@@ -1,5 +1,6 @@
-// Lays the site's content: every page under ../docs, rewritten from the MkDocs dialect it
-// is authored in to what Starlight reads, then the pages under ./pages, copied as they are.
+// Lays the site's content: every page under ../docs, rewritten from the python-markdown
+// dialect it is authored in (snippet includes, `!!!` admonitions, `===` tabs, relative `.md`
+// links) to what Starlight reads, then the pages under ./pages, copied as they are.
 // The output, src/content/docs and the copied public files, is build input and never
 // committed.
 
@@ -12,8 +13,6 @@ const REPO = join(WEB, '..');
 const DOCS = join(REPO, 'docs');
 const OUT = join(WEB, 'src/content/docs');
 
-/** Pages the site writes itself, under ./pages, in place of the MkDocs one. */
-const REPLACED = new Set(['index.md']);
 /** Heading ids python-markdown mints that the site's slugger spells another way. */
 const ANCHORS = {
 	'#a-column-zero-always-opens-a-card-yaml-block': '#a-column-zero--always-opens-a-card-yaml-block',
@@ -202,7 +201,7 @@ function readme(entry) {
 rmSync(OUT, { recursive: true, force: true });
 for (const file of walk(DOCS)) {
 	const rel = relative(DOCS, file);
-	if (!rel.endsWith('.md') || rel.startsWith('assets') || REPLACED.has(rel)) continue;
+	if (!rel.endsWith('.md') || rel.startsWith('assets')) continue;
 	page(file);
 }
 for (const entry of READMES) readme(entry);

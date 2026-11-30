@@ -24,7 +24,3 @@ node_modules/
 dist/
 
 .env
-
-# MkDocs build artifacts
-site/
-.cache/

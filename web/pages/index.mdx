@@ -4,6 +4,13 @@ description: 'quillmark is an open source, schema-driven document framework: wri
 template: splash
 hero:
   tagline: Open source document framework. Turn data into documents.
+head:
+  - tag: title
+    content: 'quillmark: schema-driven Markdown to PDF, with Typst and PDF forms'
+  - tag: script
+    attrs:
+      type: application/ld+json
+    content: '{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://quillmark.dev/#website","name":"quillmark","url":"https://quillmark.dev/","publisher":{"@type":"Organization","@id":"https://birdorbs.com/#organization","name":"birdorbs","url":"https://birdorbs.com/"}},{"@type":"SoftwareSourceCode","@id":"https://quillmark.dev/#software","name":"quillmark","url":"https://quillmark.dev/","codeRepository":"https://github.com/birdorbs/quillmark","programmingLanguage":"Rust","license":"https://www.apache.org/licenses/LICENSE-2.0","maintainer":{"@id":"https://birdorbs.com/#organization"}}]}'
 ---
 
 import { Code, LinkCard, CardGrid, Tabs, TabItem } from '@astrojs/starlight/components';

@@ -1,0 +1,28 @@
+---
+import Default from '@astrojs/starlight/components/Footer.astro';
+---
+
+<Default><slot /></Default>
+<p class="credit">
+	<a href="https://birdorbs.com/">
+		<img src="/assets/birdorbs.svg" alt="" width="24" height="24" />
+		<span>quillmark is maintained by birdorbs</span>
+	</a>
+</p>
+
+<style>
+	.credit {
+		margin-top: 2rem;
+		font-size: var(--sl-text-sm);
+	}
+	.credit a {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5em;
+		color: var(--sl-color-gray-3);
+		text-decoration: none;
+	}
+	.credit a:hover span {
+		text-decoration: underline;
+	}
+</style>

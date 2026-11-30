@@ -22,10 +22,19 @@ export default defineConfig({
 			],
 			head: [
 				{ tag: 'meta', attrs: { property: 'og:image', content: 'https://quillmark.dev/assets/og.png' } },
+				{ tag: 'meta', attrs: { property: 'og:image:width', content: '1200' } },
+				{ tag: 'meta', attrs: { property: 'og:image:height', content: '630' } },
+				{
+					tag: 'meta',
+					attrs: {
+						property: 'og:image:alt',
+						content: 'The quillmark wordmark beside a memorandum page rendered from Markdown.'
+					}
+				},
 				{ tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } }
 			],
 			customCss: ['./src/styles/site.css'],
-			components: { Hero: './src/components/Hero.astro' },
+			components: { Hero: './src/components/Hero.astro', Footer: './src/components/Footer.astro' },
 			plugins: [starlightLinksValidator(), starlightLlmsTxt({ rawContent: true })],
 			sidebar: [
 				{
