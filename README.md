@@ -52,8 +52,6 @@ cd my-quiver && npm install && npx quillkit studio
 
 [TongueToQuill](https://tonguetoquill.com) produces Air and Space Force correspondence with Quillmark. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
 
-Maintained by [birdorbs](https://github.com/birdorbs).
-
 ## Status
 
 Quillmark is pre-1.0. It promises process, not formats:

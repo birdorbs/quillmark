@@ -927,7 +927,7 @@ Typst PDF now carries a title.
   `RenderOptions` gains `title`, the WASM and Python render options carry it,
   and `quillmark render` takes `--title`.
 - fix(typst): **a table cell breaks inside an email address or dotted name**,
-  such as `Michael.Marshall@us.af.mil`, where one wider than its column ran
+  such as `Jane.Doe@us.af.mil`, where one wider than its column ran
   into the next cell. The address still copies out of the PDF whole.
 
 ## v0.131.0 - 2026-10-26

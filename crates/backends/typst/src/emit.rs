@@ -2324,12 +2324,12 @@ mod tests {
                 .collect::<Vec<String>>()
         };
         assert_eq!(
-            breaks("Michael.Marshall@us.af.mil", &[]),
+            breaks("Jane.Doe@us.af.mil", &[]),
             [
-                "Michael.",
-                "Michael.Marshall@",
-                "Michael.Marshall@us.",
-                "Michael.Marshall@us.af."
+                "Jane.",
+                "Jane.Doe@",
+                "Jane.Doe@us.",
+                "Jane.Doe@us.af."
             ]
         );
         assert_eq!(breaks("x@(y)", &[]), ["x@"]);
@@ -2345,7 +2345,7 @@ mod tests {
             breaks("a.b.c", &[(0, 3)]).is_empty(),
             "one dot past a code span"
         );
-        for text in ["Michael.Marshall@us.af.mil", "x@(y)", "a@b.c", "1.2.3"] {
+        for text in ["Jane.Doe@us.af.mil", "x@(y)", "a@b.c", "1.2.3"] {
             let markup = cell_markup(text, &[], true);
             assert_eq!(
                 markup.matches("#box()").count(),
