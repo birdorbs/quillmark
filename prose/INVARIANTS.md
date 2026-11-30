@@ -170,6 +170,8 @@ The table of codes and keys lives in [Diagnostic Codes § Args](../docs/referenc
 
 **Exactly one copy of the WASM package per process.** Two copies are two linear memories and two `Document` classes, and every seam taking a handle refuses one from the other copy.
 
+**A trap latches its build.** After `runtime::backend_trapped` the build's state is undefined, so every later call into that build module rejects with the same trap without running, whichever `Engine` or `LiveSession` makes it. The build is one instance per realm and a host calls it from more than one place, so the latch lives where every call passes. Rejected: a latch in each caller, which missed a trap caught by another caller and kept compiling on the broken build.
+
 **An options object refuses a key it does not read.** The underlying reader ignores unknown keys, so a misspelled option would read as absent and the call would go ahead on its default.
 
 ## Preview

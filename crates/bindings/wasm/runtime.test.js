@@ -1164,6 +1164,36 @@ schema:
     expect(err.cause).toBeInstanceOf(WebAssembly.RuntimeError)
   })
 
+  it('a trapped build rejects every later call with its trap, from any Engine, without running', async () => {
+    let renders = 0
+    let build
+    const load = async () => {
+      if (build) return build
+      const real = await import('../../../pkg/render/wasm.js')
+      class TrappingEngine {
+        render() {
+          renders++
+          throw new WebAssembly.RuntimeError('unreachable')
+        }
+      }
+      build = new Proxy(real, {
+        get(target, prop, receiver) {
+          if (prop === 'Engine') return TrappingEngine
+          return Reflect.get(target, prop, receiver)
+        },
+      })
+      return build
+    }
+    const engine = () => new Engine({ backends: { typst: { load, formats: ['pdf', 'svg', 'png'] } } })
+    const render = (e) => e.render(makeRuntimeQuill(), Document.parse(TEST_MARKDOWN)).catch((err) => err)
+
+    const trap = await render(engine())
+    expect(trap.diagnostics[0].code).toBe('runtime::backend_trapped')
+    expect(await render(engine())).toBe(trap)
+    expect(await engine().open(makeRuntimeQuill(), Document.parse(TEST_MARKDOWN)).catch((err) => err)).toBe(trap)
+    expect(renders).toBe(1)
+  })
+
   it('a RangeError or InternalError for stack exhaustion rejects as runtime::backend_trapped, any other as itself', async () => {
     const throwingEngine = (err) =>
       new Engine({

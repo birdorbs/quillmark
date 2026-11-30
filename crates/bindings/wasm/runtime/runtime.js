@@ -174,19 +174,37 @@ function quillmarkError(code, message, hint) {
 }
 
 /**
+ * build module → the trap it raised. A build is one instance per realm and its
+ * state is undefined after a trap, so every later call into it rethrows the
+ * trap instead of running, whichever `Engine` or session makes it.
+ * @type {WeakMap<object, Error>}
+ */
+const trappedBuilds = new WeakMap();
+
+/**
+ * Throw the trap `mod` raised, if it has.
+ * @param {object} mod
+ */
+function requireUntrapped(mod) {
+	const trap = trappedBuilds.get(mod);
+	if (trap) throw trap;
+}
+
+/**
  * `err` as `runtime::backend_trapped` when it is a `WebAssembly.RuntimeError`,
  * or a `RangeError` (V8, JavaScriptCore) or `InternalError` (SpiderMonkey) for
  * stack or memory exhaustion, which those engines raise for native stack
- * overflow inside wasm; else unchanged.
+ * overflow inside wasm, latching `mod` as trapped; else unchanged.
  * @param {unknown} err
+ * @param {object} mod the build the call ran in
  * @returns {unknown}
  */
-function backendTrap(err) {
+function backendTrap(err, mod) {
 	const exhausted =
 		(err instanceof RangeError || (err instanceof Error && err.name === 'InternalError')) &&
 		/Maximum call stack|stack overflow|too much recursion|out of memory/i.test(err.message);
 	if (!(err instanceof WebAssembly.RuntimeError) && !exhausted) return err;
-	return Object.assign(
+	const trap = Object.assign(
 		quillmarkError(
 			'runtime::backend_trapped',
 			`The backend build trapped (${err.message}); its state is now undefined.`,
@@ -194,6 +212,8 @@ function backendTrap(err) {
 		),
 		{ cause: err }
 	);
+	trappedBuilds.set(mod, trap);
+	return trap;
 }
 
 /**
@@ -603,6 +623,7 @@ export class Engine {
 			? null
 			: quill.toTree();
 		const { mod, engine } = await this.#resolveBackend(backendId);
+		requireUntrapped(mod);
 		// The cached quill clone is intentionally not freed. `fn` MUST be
 		// synchronous: an async one would run against a freed doc clone.
 		try {
@@ -611,7 +632,7 @@ export class Engine {
 				fn({ mod, engine, quill: backendQuill, doc: backendDoc })
 			);
 		} catch (err) {
-			throw backendTrap(err);
+			throw backendTrap(err, mod);
 		}
 	}
 
@@ -659,10 +680,11 @@ export class Engine {
 			? null
 			: quill.toTree();
 		const { mod, engine } = await this.#resolveBackend(backendId);
+		requireUntrapped(mod);
 		try {
 			return fn({ engine, quill: this.#cachedQuillClone(mod, backendId, quill, quillTree) });
 		} catch (err) {
-			throw backendTrap(err);
+			throw backendTrap(err, mod);
 		}
 	}
 
@@ -717,11 +739,12 @@ export class LiveSession {
 	 */
 	update(doc) {
 		requireLocalDoc(doc, 'session.update(doc)');
+		requireUntrapped(this.#mod);
 		const docJson = doc.toStored();
 		try {
 			return withDocClone(this.#mod, docJson, (backendDoc) => this.#inner.update(backendDoc));
 		} catch (err) {
-			throw backendTrap(err);
+			throw backendTrap(err, this.#mod);
 		}
 	}
 
@@ -734,10 +757,11 @@ export class LiveSession {
 
 	/** @param {object} [options] */
 	render(options) {
+		requireUntrapped(this.#mod);
 		try {
 			return this.#inner.render(options ?? undefined);
 		} catch (err) {
-			throw backendTrap(err);
+			throw backendTrap(err, this.#mod);
 		}
 	}
 
@@ -805,10 +829,11 @@ export class LiveSession {
 	 * @param {number} scale
 	 */
 	paint(ctx, page, scale) {
+		requireUntrapped(this.#mod);
 		try {
 			this.#inner.paint(ctx, page, scale);
 		} catch (err) {
-			throw backendTrap(err);
+			throw backendTrap(err, this.#mod);
 		}
 	}
 
