@@ -61,7 +61,6 @@ export default defineConfig({
 						'embed/editor',
 						'embed/svelte',
 						'embed/theming',
-						'embed/customizing',
 						'embed/quivers',
 						'embed/fonts',
 						'embed/collab',

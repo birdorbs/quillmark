@@ -32,7 +32,7 @@ npx quillkit serve --open
 | `quillkit build [target]` | write the target's deployable files into `dist/`                           |
 | `quillkit preview`        | serve the build in `dist/` the way a static host will                      |
 
-A target is `studio`, where you judge the quills, or `app`, the form the people filling your documents in use. `studio` is the target when none is named.
+A target is `studio`, where you judge the quills, or `quiver`, the packed quiver alone for a host of your own. `studio` is the target when none is named.
 
 ## The loop
 
@@ -64,4 +64,4 @@ Add the same line to an existing project that runs prettier, along with any othe
 
 ## More
 
-[quillkit's README](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillkit#readme) covers every flag, the app and how to brand it, and deploying to Vercel, Netlify or GitHub Pages.
+The [quillkit Reference](/quills/quillkit-reference/) covers every flag and deploying to Vercel, Netlify or GitHub Pages.
