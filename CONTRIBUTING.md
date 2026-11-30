@@ -57,8 +57,8 @@ recorded and the last place to catch a missing one.
   working consumer reads that stops meaning what it meant. A break a type
   checker cannot report is the one that most needs the marker.
 - A release carrying a `!` ships `docs/migrations/<prev>-to-<next>.md` and a row
-  in `docs/migrations/index.md`; the site builds every guide in the directory, so
-  the nav needs nothing. Lead the guide with the breaks no type checker reports; the
+  in `docs/migrations/index.md`. The guides are read on GitHub and the site carries
+  none of them. Lead the guide with the breaks no type checker reports; the
   changelog is organized by feature, which is the wrong index for an upgrade.
 - A Typst minor bump is a `!`, since a plate is Typst source and a Typst minor
   release can change what a plate compiles to. The release's guide names the

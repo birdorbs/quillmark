@@ -6,7 +6,7 @@ description: "quillmark Markdown is CommonMark with GitHub Flavored Markdown ext
 
 quillmark Markdown is a **superset of [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/)** with a small set of [GitHub Flavored Markdown](https://github.github.com/gfm/) extensions and **three declared deviations**: [raw HTML](#raw-html-is-not-rendered-except-u-and-br), [a newline](#a-newline-is-a-line-break) and [`~~~` fences](#a-column-zero-always-opens-a-card-yaml-block). If you already know CommonMark, you only need to learn what is on this page.
 
-For the authoritative grammar, block-detection rules, normalization, and limits, see the formal [Markdown specification](../reference/markdown-spec.md).
+For the authoritative grammar, block-detection rules, normalization, and limits, see the formal [Markdown specification](https://github.com/birdorbs/quillmark/blob/main/prose/references/markdown-spec.md).
 
 ## Foundation
 
@@ -230,4 +230,4 @@ quillmark carries structured data in [card-yaml blocks](card-yaml.md),
 each followed by its Markdown prose body. The full block-detection rules:
 fence syntax, the blank-line rule, and the backtick escape hatch for literal
 code blocks: are in
-[§4 of the spec](../reference/markdown-spec.md#4-block-detection).
+[§4 of the spec](https://github.com/birdorbs/quillmark/blob/main/prose/references/markdown-spec.md#4-block-detection).

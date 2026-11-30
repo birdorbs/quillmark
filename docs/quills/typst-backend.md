@@ -113,6 +113,8 @@ An `enum` needs this most: its blank is `""`, which is never one of its `values:
 
 ### Blank values
 
+A plate renders the empty document, the one holding only `$quill`, without error: every field then arrives at its blank. So no plate asserts that a field is non-empty, and a branch on an `enum` covers its blank beside its values. `quillkit check` and `quillmark validate` render the empty document to hold a quill to this.
+
 What an unanswered field holds when it reaches the plate, and the guard that tests for it:
 
 | Declared type | Blank in the plate | Guard |

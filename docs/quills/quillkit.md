@@ -1,5 +1,5 @@
 ---
-description: "quillkit keeps a quiver of quillmark quills as an npm project, and studio shows a quill's form beside its rendered page while you edit."
+description: "quillkit keeps a quiver of quillmark quills as an npm project, studio shows a quill's form beside its rendered page while you edit, and the Claude Code plugin builds a quill from example PDFs."
 ---
 
 # quillkit & studio
@@ -62,6 +62,16 @@ quills/
 
 Add the same line to an existing project that runs prettier, along with any other directory holding quillmark documents.
 
+## Build a quill with Claude Code
+
+The `quillmark` plugin for [Claude Code](https://claude.com/claude-code) builds a Typst quill from documents you already have. Hand it one to three examples as PDFs and it writes the `Quill.yaml` and the plate, then renders and compares until the page matches.
+
+```
+/plugin install quillmark --marketplace birdorbs/quillmark-js
+```
+
+Then ask for a quill and attach the examples, or run `/quillmark:create-quill`. The plugin measures each example, sorts its content into fixed text, fields and repeating parts, asks once for what no example shows, and stops when the render is inside 1 pt of the example or after five rounds. It finishes with `quillkit check --strict` and reports what matches, what it substituted and what it guessed.
+
 ## More
 
-The [quillkit Reference](/quills/quillkit-reference/) covers every flag and deploying to Vercel, Netlify or GitHub Pages.
+The [quillkit README](https://github.com/birdorbs/quillmark-js/blob/main/packages/quillkit/README.md) covers every flag and deploying to Vercel, Netlify or GitHub Pages.

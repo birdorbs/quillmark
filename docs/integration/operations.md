@@ -2,7 +2,7 @@
 description: "Run quillmark in a long-lived service: what it bounds on input and not on render, what an engine holds in memory, and what is safe to share across threads."
 ---
 
-# Operations
+# Running in Production
 
 quillmark bounds what it ingests and not what it renders. That asymmetry is the thing to plan around; the rest of this page is what a long-lived process holds and what crosses threads.
 
@@ -10,7 +10,9 @@ quillmark bounds what it ingests and not what it renders. That asymmetry is the 
 
 **There is no render budget.** No deadline, no cancellation, no fuel, no progress callback. `Engine::render` returns when the backend is done.
 
-The parse limits ([Markdown Specification §8](../reference/markdown-spec.md#8-limits)) bound the input, and the card ceiling bounds a stored document too: a row holding more cards fails to load, and an edit placing one more is refused. Nothing translates them into a bound on the work, so a document inside every ceiling can hold a core indefinitely. Cost is a property of the quill at least as much as of the document: a plate is a Typst program, and layout has superlinear shapes. Typst refuses an infinite loop and unbounded recursion, which bounds iteration rather than work — a loop that terminates after enough expensive iterations is refused by neither.
+The parse limits ([Markdown Specification §8](https://github.com/birdorbs/quillmark/blob/main/prose/references/markdown-spec.md#8-limits)) bound the input, and the card ceiling bounds a stored document too: a row holding more cards fails to load, and an edit placing one more is refused. Nothing translates them into a bound on the work, so a document inside every ceiling can hold a core indefinitely.
+
+Cost is a property of the quill at least as much as of the document: a plate is a Typst program, and layout has superlinear shapes. Typst refuses an infinite loop and unbounded recursion, which bounds iteration rather than work — a loop that terminates after enough expensive iterations is refused by neither.
 
 So the bound comes from the host:
 
@@ -52,4 +54,4 @@ Nothing in the workspace catches unwind, so a panic is terminal on every surface
 
 Under WASM, running out of linear memory (at most 4 GiB, less in some browsers) traps the same way. A trap rejects as `runtime::backend_trapped`, carrying the `WebAssembly.RuntimeError` as `cause`; so does exhausting the native stack, which V8 and JavaScriptCore report as a `RangeError` and Firefox as an `InternalError`, carried the same way. It leaves the instance's state undefined, and the instance is module-scoped, so a new `Engine` inherits it: discard the realm before rendering again.
 
-Ordinary failures are not panics. Every documented error path returns a `RenderError` or a parse diagnostic carrying a stable `code`; route on the code, not the message ([Error Handling](error-handling.md)).
+Ordinary failures are not panics. Every documented error path returns a `RenderError` or a parse diagnostic carrying a stable `code`; route on the code, not the message ([Errors and Warnings](error-handling.md)).

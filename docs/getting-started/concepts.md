@@ -1,95 +1,64 @@
 ---
-description: "How quillmark fits together: the engine, quills, documents, cards, the Typst and acroform backends, and the Rust, Python, JavaScript and CLI surfaces."
+description: "How quillmark fits together: quills, documents, cards, the Typst and PDF form backends, and every term the docs use."
 ---
 
 # Concepts
 
-quillmark is the whole framework: the Markdown format and its card-yaml blocks, the quill schema model, the engine that renders, the Typst and acroform backends, and the Rust, Python, JavaScript and CLI surfaces over them.
+quillmark keeps three things apart. A **quill** declares the fields a document has and lays out its pages. A **document** is Markdown that fills those fields in. The **engine** renders one through the other into PDF, SVG, PNG or Word.
 
-## Terms
+## A quill
 
-The engine's own terms are below. The words a quill author meets (card, seed, authoring document, blank, ink, region, quiver and the rest) are in the [Glossary](glossary.md).
+A quill is a document format, kept as a directory:
 
-| Term | Means |
-|---|---|
-| quillmark | The framework. Also a release of it. |
-| engine | The runtime object that renders: a backend registry and render dispatcher, `Engine` in Rust, Python and JavaScript alike. |
-| backend | Typst or acroform: turns a quill plus document data into PDF, SVG, PNG or, on Typst, Word. |
-| parser | serde-saphyr for YAML, pulldown-cmark for Markdown. |
-| core | The `quillmark-core` crate: parsing, schema validation, and the diagnostic printer. The *core build* is the Typst-free WASM build. |
-| quill | A document format: a schema for a document's fields, a layout for its pages, and the assets the layout uses. `Quill` is its class. |
-| plate | The Typst template a Typst quill lays its pages out with. An acroform quill has none. |
+- `Quill.yaml` names the quill, its backend and its fields.
+- The layout is a Typst file, `plate.typ`, or for a PDF form, `form.pdf` and `Form.yaml`.
+- Fonts, images and other assets sit beside them.
 
-## How quillmark separates concerns
+[Creating Quills](../quills/creating-quills.md) writes one from scratch.
 
-quillmark separates content, schema, and presentation:
+## A document
 
-- **A quill's schema drives the data**: it validates the card-yaml metadata and applies coercion, defaults, and scaffolding. The schema is the contract every render consumes.
-- **A quill's layout controls presentation**: a Typst plate, or for acroform a PDF form, lays out and typesets the output artifact.
-- **Markdown provides content**: authors write plain Markdown with card-yaml blocks; quillmark renders it through the quill into a fully typeset document.
-
-## Core Components
-
-### Quills
-
-A **quill** is a document format: a schema for a document's fields, a layout for its pages, and the assets the layout uses. On disk it is a directory holding:
-
-- **Metadata** (`Quill.yaml`): name, backend, and field schemas
-- **Layout**: a Typst plate, or for acroform, `form.pdf` and `Form.yaml`
-- **Assets**: fonts, images, and other resources the layout uses
-
-### card-yaml Blocks
-
-quillmark documents use **card-yaml blocks** to provide structured metadata. A
-card-yaml block is delimited by bare `~~~` / `~~~` fences and may begin
-with a run of `$`-prefixed system metadata lines followed by a YAML payload.
-(The opener's info string is ignored, so `~~~card-yaml` and `~~~yaml` are
-accepted too; the canonical opener is a bare `~~~`. To write a literal fenced
-*code* block in prose, use a backtick fence: no tilde form escapes, as both
-`~~~~` and `~~~rust` still open a card.)
+A document is Markdown with one or more `~~~` blocks of YAML. Each block and the Markdown under it is a **card**. The first is the main card, which names its quill:
 
 ```markdown
 ~~~
 $quill: my_format
-$kind: main
 title: My Document
-author: John Doe
 date: 2025-01-15
 ~~~
 
-# Content starts here
+The body starts here.
 ```
 
-The plate reads these fields, and the quill's schema validates them. See [card-yaml Blocks](../authoring/card-yaml.md) for the full syntax.
+The quill's schema checks the fields and the layout prints them. A quill name is `snake_case`. [card-yaml Blocks](../authoring/card-yaml.md) has the full syntax.
 
-### Backends
+## A render
 
-A backend compiles a quill's backend-specific inputs plus injected JSON data into the final artifact. quillmark ships two backends:
+1. **Parse.** quillmark reads the cards and checks each value against the quill's schema. A field the document leaves out takes its default, else its blank, so a half-written document still renders.
+2. **Compile.** The backend lays the pages out from the quill's layout and the document's data.
 
 | Backend | Reads | Produces |
 |---|---|---|
-| Typst | a plate | PDF, SVG, PNG, and DOCX; fields declared `type: richtext` are lowered to Typst markup during compilation |
-| acroform | a stripped PDF background and field spec, instead of a plate | an existing PDF form with its fields filled directly |
+| [Typst](../quills/typst-backend.md) | a plate | PDF, SVG, PNG and Word |
+| [acroform](../quills/acroform-backend.md) | an existing PDF form | that form with its fields filled |
 
-### Required `$quill` Metadata
+## Terms
 
-Each document names its quill in the root block's `$quill` system metadata line. If missing, parsing fails. Quill names must be `snake_case` (`[a-z][a-z0-9_]*`); hyphens are not allowed.
-
-## The Rendering Pipeline
-
-quillmark follows a three-stage pipeline:
-
-1. **Parse** - Read the card-yaml blocks and the Markdown under them, and check each value against the quill's schema, converting it to the field's type and filling in defaults. A field the document leaves out reaches the backend as its blank, so a half-written document still renders; the blank is never saved into the document.
-2. **Compile** - The backend takes the quill's layout and the document's data and produces the pages (PDF, SVG, PNG or DOCX).
-3. **Output** - The render returns the pages, each as bytes.
-
-```
-Markdown + YAML → Parse/Normalize → Compile (Backend) → Artifacts
-```
-
-## Next Steps
-
-- [Create your first quill](../quills/creating-quills.md)
-- [Learn quill versioning](../quills/versioning.md)
-- [Learn about Markdown syntax](../authoring/markdown-syntax.md)
-- [Explore the Typst backend](../quills/typst-backend.md)
+| Term | Means |
+|---|---|
+| authoring document | A document as JSON, the form a model reads and writes. See [LLM Authoring](../integration/llm-authoring.md). |
+| backend | What turns a quill and a document into pages: `typst` or `acroform`. |
+| blank | The value a field holds when nobody answered it: `""` for text, `0` for a number, `false` for a boolean, an empty list, `none` for a date. See [Blank values](../quills/typst-backend.md#blank-values). |
+| body | The Markdown under a card's `~~~` block. |
+| card | One `~~~` block and the Markdown below it. Cards after the first name their kind with `$kind`. |
+| card kind | A kind of card a quill accepts, declared in `Quill.yaml` with its own fields. See [Card kinds](../quills/quill-yaml-reference.md#card-kinds). |
+| default | The value a field takes when a document leaves it out. See [`default`](../quills/quill-yaml-reference.md#default). |
+| example | A quill filled in with the made-up values its fields declare as `example:`. |
+| field | One named value a card holds, declared in `Quill.yaml` with a type. |
+| ink | Text on the page that stays linked to the field it came from, so a click on it in a live preview finds that field. See [Editor Regions](../quills/editor-regions.md). |
+| plate | The Typst file that lays out the pages of a `typst` quill. |
+| quillkit | The command-line tool for writing quills. See [quillkit & studio](../quills/quillkit.md). |
+| quiver | A collection of quills, kept as an npm project. |
+| region | An area of the page that maps a click back to a field. |
+| seed | The starter document a quill generates: what a new document opens as. |
+| studio | A browser page, served by `quillkit serve`, that shows a quill's form beside its rendered page. |

@@ -109,7 +109,7 @@ on the block's typed metadata.
 - **`$seed: <mapping>`** is a **root-only** mapping of per-kind seed overlays,
   keyed by card-kind. Like `$ext` it round-trips through Markdown and storage
   but **never** appears in the plate JSON; the seeding layer interprets it (see
-  [Per-kind seed overlays](../quills/seeding.md#per-kind-seed-overlays)). A composable card carrying `$seed` is rejected.
+  [card-level `seed`](../quills/quill-yaml-reference.md#card-level-seed)). A composable card carrying `$seed` is rejected.
 
 `$` metadata entries may appear anywhere in the block's payload (the
 canonical emission puts them first, in the order `$quill`, `$kind`, `$id`,

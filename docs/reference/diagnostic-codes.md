@@ -4,7 +4,7 @@ description: "The complete list of quillmark diagnostic codes by namespace: pars
 
 # Diagnostic Codes
 
-Every `code` a `Diagnostic` can carry, by namespace. Route on these, not on `message` ([Error Handling](../integration/error-handling.md)). The list is complete. A code leaves this page only in a release whose migration guide names it.
+Every `code` a `Diagnostic` can carry, by namespace. Route on these, not on `message` ([Errors and Warnings](../integration/error-handling.md)). The list is complete. A code leaves this page only in a release whose migration guide names it.
 
 ## `parse::`
 

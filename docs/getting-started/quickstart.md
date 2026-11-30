@@ -188,6 +188,6 @@ This paragraph is the document body. *Markdown* works here.
   repeating cards.
 - [Markdown Syntax](../authoring/markdown-syntax.md) and
   [card-yaml Blocks](../authoring/card-yaml.md): what a document can say.
-- [Integrating quillmark](../integration/index.md): documents built in code,
-  error handling, storage, and [live preview](../integration/live-preview.md)
-  in a canvas.
+- [Render from Code](../integration/index.md): documents built from data,
+  error handling and storage.
+- [Editor and Preview](/embed/editor/): the form and the live page in an app.

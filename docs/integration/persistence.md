@@ -2,7 +2,7 @@
 description: "Store quillmark documents as a versioned JSON envelope that later releases migrate forward on read, instead of persisting Markdown."
 ---
 
-# Persistence
+# Storing Documents
 
 A `Document`'s in-memory layout tracks the evolving quillmark model and is not a stable interface. To store a document (a database row, a cache, a message payload) without persisting Markdown (whose syntax also evolves), serialize to a **versioned JSON envelope** with `to_stored`. That is the one form frozen per schema version; `to_markdown` drops every comment anchor and engine-minted id, and its syntax moves.
 

@@ -7,6 +7,24 @@ import starlightLlmsTxt from 'starlight-llms-txt';
 export default defineConfig({
 	site: 'https://quillmark.dev',
 	trailingSlash: 'always',
+	redirects: {
+		'/getting-started/glossary': '/getting-started/concepts/#terms',
+		'/quills/seeding': '/quills/quill-yaml-reference/#card-level-seed',
+		'/quills/claude-code': '/quills/quillkit/#build-a-quill-with-claude-code',
+		'/quills/quillkit-reference': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/quillkit/README.md',
+		'/integration/programmatic': '/integration/',
+		'/integration/live-preview': 'https://github.com/birdorbs/quillmark/blob/main/crates/bindings/wasm/README.md',
+		'/integration/javascript': 'https://github.com/birdorbs/quillmark/blob/main/crates/bindings/wasm/README.md',
+		'/integration/python': 'https://github.com/birdorbs/quillmark/blob/main/crates/bindings/python/README.md',
+		'/embed/svelte': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/svelte/README.md',
+		'/embed/customizing': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/svelte/README.md',
+		'/embed/theming': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/svelte/THEMING.md',
+		'/embed/quivers': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/quiver/README.md',
+		'/embed/fonts': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/fonts/README.md',
+		'/embed/collab': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/collab/README.md',
+		'/reference/markdown-spec': 'https://github.com/birdorbs/quillmark/blob/main/prose/references/markdown-spec.md',
+		'/migrations': 'https://github.com/birdorbs/quillmark/blob/main/docs/migrations/index.md'
+	},
 	integrations: [
 		starlight({
 			title: 'quillmark',
@@ -37,17 +55,12 @@ export default defineConfig({
 			components: { Hero: './src/components/Hero.astro', Footer: './src/components/Footer.astro' },
 			plugins: [starlightLinksValidator(), starlightLlmsTxt({ rawContent: true })],
 			sidebar: [
-				{
-					label: 'Start',
-					items: ['getting-started/quickstart', 'getting-started/concepts', 'getting-started/glossary']
-				},
+				{ label: 'Start', items: ['getting-started/quickstart', 'getting-started/concepts'] },
 				{
 					label: 'Build a quill',
 					items: [
 						'quills/creating-quills',
 						'quills/quillkit',
-						'quills/claude-code',
-						'quills/seeding',
 						'quills/typst-backend',
 						'quills/editor-regions',
 						'quills/acroform-backend',
@@ -56,41 +69,20 @@ export default defineConfig({
 				},
 				{ label: 'Write a document', items: ['authoring/markdown-syntax', 'authoring/card-yaml'] },
 				{
-					label: 'Embed in an app',
+					label: 'Use it from code',
 					items: [
 						'embed/editor',
-						'embed/svelte',
-						'embed/theming',
-						'embed/quivers',
-						'embed/fonts',
-						'embed/collab',
-						'integration/live-preview'
-					]
-				},
-				{
-					label: 'Render from code',
-					items: [
 						'integration',
-						'integration/programmatic',
 						'integration/llm-authoring',
 						'integration/error-handling',
 						'integration/persistence',
-						'integration/operations',
-						'integration/python',
-						'integration/javascript'
+						'integration/operations'
 					]
 				},
 				{
 					label: 'Reference',
-					items: [
-						'quills/quill-yaml-reference',
-						'quills/quillkit-reference',
-						'cli/reference',
-						'reference/markdown-spec',
-						'reference/diagnostic-codes'
-					]
-				},
-				{ label: 'Migration', link: '/migrations/' }
+					items: ['quills/quill-yaml-reference', 'cli/reference', 'reference/diagnostic-codes']
+				}
 			]
 		}),
 		svelte()

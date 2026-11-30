@@ -18,6 +18,8 @@ const ANCHORS = {
 	'#a-column-zero-always-opens-a-card-yaml-block': '#a-column-zero--always-opens-a-card-yaml-block',
 	'#title_1': '#title-1'
 };
+/** A directory of docs/ the site leaves on GitHub, where links into it go. */
+const OFF_SITE = 'migrations/';
 const ADMONITION = { note: 'note', info: 'note', example: 'note', tip: 'tip', warning: 'caution', danger: 'danger' };
 
 function walk(dir, out = []) {
@@ -110,6 +112,7 @@ function links(src, rel) {
 	return src.replace(/\]\((?!https?:|mailto:|#|\/)([^)\s#]+)(#[^)\s]*)?\)/g, (whole, target, hash = '') => {
 		const at = posix.normalize(posix.join(here, target));
 		if (at.startsWith('..')) return whole;
+		if (at.startsWith(OFF_SITE)) return `](https://github.com/birdorbs/quillmark/blob/main/docs/${at}${hash})`;
 		if (!at.endsWith('.md')) return `](/${at}${hash})`;
 		const page = at.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '/');
 		return `](/${page}${hash})`;
@@ -137,73 +140,12 @@ function page(file) {
 	writeFileSync(out, `---\n${front}---\n\n${body.replace(/^\n+/, '')}`);
 }
 
-/**
- * Pages taken from a README: the published npm packages under node_modules, at the version
- * the site installs, and the two bindings in this repository. `file` is the page's source,
- * `source` the directory it sits in on GitHub, where every link this table does not place
- * goes.
- */
-const JS = 'https://github.com/birdorbs/quillmark-js';
-const ENGINE = 'https://github.com/birdorbs/quillmark';
-const READMES = [
-	{ slug: 'embed/svelte', title: '@quillmark/svelte', pkg: '@quillmark/svelte', file: 'README.md', source: `${JS}/blob/main/packages/svelte`, description: 'The quillmark form editor and live page preview as Svelte components: sessions, the workspace, review, fonts and the caret bridge.' },
-	{ slug: 'embed/theming', title: 'Theming', pkg: '@quillmark/svelte', file: 'THEMING.md', source: `${JS}/blob/main/packages/svelte`, description: 'Style the quillmark editor and preview: the preset stylesheet, the --qm-* dials, colour schemes and what a stylesheet may aim at.' },
-	{ slug: 'embed/quivers', title: '@quillmark/quiver', pkg: '@quillmark/quiver', file: 'README.md', source: `${JS}/blob/main/packages/quiver`, description: 'Load and build collections of quills in Node and the browser with @quillmark/quiver.' },
-	{ slug: 'embed/fonts', title: '@quillmark/fonts', pkg: '@quillmark/fonts', file: 'README.md', source: `${JS}/blob/main/packages/fonts`, description: 'The font suite every quillmark client hands its engine, so a family a document names sets the same way everywhere.' },
-	{ slug: 'embed/collab', title: '@quillmark/collab', pkg: '@quillmark/collab', file: 'README.md', source: `${JS}/blob/main/packages/collab`, description: 'Live collaborative editing of quillmark documents over Yjs with @quillmark/collab.' },
-	{ slug: 'quills/quillkit-reference', title: 'quillkit Reference', pkg: 'quillkit', file: 'README.md', source: `${JS}/blob/main/packages/quillkit`, description: 'Every quillkit verb and flag: starting a quiver, the gate, studio, building and deploying.' },
-	{ slug: 'integration/javascript', title: 'JavaScript API', repo: 'crates/bindings/wasm/README.md', source: `${ENGINE}/blob/main/crates/bindings/wasm`, description: 'The @quillmark/wasm API for browsers and Node: Engine, Quill, Document, typed writers, sessions, canvas preview and errors.' },
-	{ slug: 'integration/python', title: 'Python API', repo: 'crates/bindings/python/README.md', source: `${ENGINE}/blob/main/crates/bindings/python`, description: 'The quillmark Python package: Engine, Quill, Document, the typed writer and reader, and the error contract.' }
-];
-
-/** Sections a README carries for its repository, which the site leaves out. */
-const DROPPED = new Set(['Development', 'Build', 'Test', 'License', 'Changelog']);
-
-function readme(entry) {
-	const at = entry.pkg ? join(WEB, 'node_modules', entry.pkg, entry.file) : join(REPO, entry.repo);
-	const version = entry.pkg ? JSON.parse(readFileSync(join(WEB, 'node_modules', entry.pkg, 'package.json'), 'utf8')).version : null;
-	let src = readFileSync(at, 'utf8');
-	const h1 = /^# .+\n/m.exec(src);
-	if (!h1) throw new Error(`${at}: no title`);
-	src = src.slice(h1.index + h1[0].length);
-
-	const kept = [];
-	let dropping = false;
-	let fence = null;
-	for (const line of src.split('\n')) {
-		const fenced = /^\s*(`{3,}|~{3,})/.exec(line);
-		if (fenced && !fence) fence = fenced[1][0];
-		else if (fenced && fence === fenced[1][0]) fence = null;
-		const h2 = fence ? null : /^## (.+)$/.exec(line);
-		if (h2) dropping = DROPPED.has(h2[1].trim());
-		if (!dropping) kept.push(line);
-	}
-	src = kept.join('\n');
-
-	const dir = entry.source.replace(/^.*\/blob\/main\//, '');
-	const placed = (path) => READMES.find((e) => `${e.source.replace(/^.*\/blob\/main\//, '')}/${e.file ?? 'README.md'}` === path && e.source.startsWith(entry.source.split('/blob/')[0]));
-	src = src.replace(/\]\((?!https?:|mailto:|#)([^)\s#]*)(#[^)\s]*)?\)/g, (_, target, hash = '') => {
-		const path = posix.normalize(posix.join(dir, target));
-		const page = placed(path) ?? placed(`${path}/README.md`);
-		if (page) return `](/${page.slug}/${hash === '#readme' ? '' : hash})`;
-		const repo = entry.source.split('/blob/')[0];
-		return path === '.' ? `](${repo}${hash})` : `](${repo}/blob/main/${path}${hash})`;
-	});
-
-	const from = entry.pkg ? `This page is the README of \`${entry.pkg}\` ${version}, the release this site runs.` : '';
-	const front = `title: ${JSON.stringify(entry.title)}\nslug: ${JSON.stringify(entry.slug)}\neditUrl: ${JSON.stringify(`${entry.source.replace('/blob/', '/edit/')}/${entry.file ?? 'README.md'}`)}\ndescription: ${JSON.stringify(entry.description)}\n`;
-	const out = join(OUT, `${entry.slug}.md`);
-	mkdirSync(dirname(out), { recursive: true });
-	writeFileSync(out, `---\n${front}---\n\n${from ? from + '\n\n' : ''}${src.replace(/^\n+/, '')}`);
-}
-
 rmSync(OUT, { recursive: true, force: true });
 for (const file of walk(DOCS)) {
 	const rel = relative(DOCS, file);
-	if (!rel.endsWith('.md') || rel.startsWith('assets')) continue;
+	if (!rel.endsWith('.md') || rel.startsWith('assets') || rel.startsWith(OFF_SITE)) continue;
 	page(file);
 }
-for (const entry of READMES) readme(entry);
 cpSync(join(WEB, 'pages'), OUT, { recursive: true });
 
 for (const dir of ['assets', 'schemas']) {

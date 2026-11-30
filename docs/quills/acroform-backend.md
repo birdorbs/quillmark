@@ -262,8 +262,7 @@ PDF is emitted whole, so a `RenderOptions::pages` selection errors with
 `backend::page_selection_not_supported`.
 
 **Canvas** is a separate surface from `render()`: it is the WASM `paint()`
-raster path (`render_rgba`), not an `OutputFormat`, and this backend paints. See
-[Live Preview](../integration/live-preview.md).
+raster path (`render_rgba`), not an `OutputFormat`, and this backend paints.
 
 The PDF is the real deliverable, and the canvas rasterizes the same stamp but for each checkbox's and radio button's `/AP` `/N`, which there names only the state the box shows (the canvas rasterizer reads no state dictionary).
 

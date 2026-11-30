@@ -16,4 +16,59 @@ import { files, markdown } from '../../../demo/invoice';
 npm install @quillmark/svelte @quillmark/wasm @quillmark/fonts
 ```
 
-[`@quillmark/svelte`](/embed/svelte/) covers the components and the workspace that wires them, [Theming](/embed/theming/) how they look, and [`@quillmark/fonts`](/embed/fonts/) the fonts the engine sets the page in.
+## Mount it
+
+`createWorkspace` opens the session, recompiles as the writer types and links the form to the page. The component above is this, plus loading states:
+
+```svelte
+<script lang="ts">
+	import { Engine } from '@quillmark/wasm';
+	import { loadSuite } from '@quillmark/fonts';
+	import { createWorkspace, init, Preview, VisualEditor } from '@quillmark/svelte';
+
+	const { files, markdown } = $props();
+
+	let editor = $state.raw();
+	let preview = $state.raw();
+	let quill = $state.raw();
+	let doc = $state.raw();
+	let ws = $state.raw();
+	let now = $state.raw();
+
+	const engine = loadSuite().then((fonts) => new Engine({ fonts }));
+
+	init().then(({ Quill }) => {
+		quill = Quill.fromTree(files); // Map<string, Uint8Array> of the quill directory
+		doc = quill.parse(markdown);
+		ws = createWorkspace({
+			engine,
+			quill,
+			doc,
+			editor: () => editor,
+			preview: () => preview,
+			onState: (next) => (now = next)
+		});
+		now = ws.state;
+	});
+</script>
+
+{#if ws && now}
+	<VisualEditor bind:this={editor} {doc} {quill} diagnostics={now.diagnostics} {...ws.editor} />
+	{#if now.session}
+		<Preview bind:this={preview} session={now.session} {...ws.preview} />
+	{/if}
+{/if}
+```
+
+A real component also frees the workspace, the document and the quill when it unmounts, which the README shows.
+
+## The packages
+
+Each package's README is its reference.
+
+| Package | What it is |
+|---|---|
+| [`@quillmark/svelte`](https://github.com/birdorbs/quillmark-js/blob/main/packages/svelte/README.md) | The editor, the preview and the workspace, and [how to theme them](https://github.com/birdorbs/quillmark-js/blob/main/packages/svelte/THEMING.md) |
+| [`@quillmark/fonts`](https://github.com/birdorbs/quillmark-js/blob/main/packages/fonts/README.md) | The fonts the engine sets a page in |
+| [`@quillmark/quiver`](https://github.com/birdorbs/quillmark-js/blob/main/packages/quiver/README.md) | Loading a collection of quills in Node and the browser |
+| [`@quillmark/collab`](https://github.com/birdorbs/quillmark-js/blob/main/packages/collab/README.md) | Several people editing one document over Yjs |
