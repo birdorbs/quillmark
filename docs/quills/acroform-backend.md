@@ -1,8 +1,7 @@
 ---
+title: "PDF Form Backend (acroform)"
 description: "Fill existing PDF forms from Markdown with Quillmark's acroform backend: a stripped background PDF, a Form.yaml that places each widget, and no Typst."
 ---
-
-# PDF Form Backend (acroform)
 
 The `acroform` backend fills an existing PDF form. Where the Typst backend draws pages from a plate, `acroform` stamps a fresh AcroForm onto a background PDF and binds the document's values into its widgets. It compiles no Typst.
 
@@ -28,8 +27,9 @@ The background's cross-reference data is a classic `xref` table. One held in a c
 
 A tagged background stays tagged: each widget joins its structure tree as a `Form` element. A tree in a shape the stamp leaves as written, a `/ParentTree` of `/Kids`, or a `/K` array held in an object of its own where the widgets would join it, keeps the widgets out of it, and the PDF render warns `pdf::widgets_untagged`.
 
-!!! note "Where the assets come from"
-    Quillmark checks a stripped `form.pdf` and does not produce one: decrypting, stripping and extracting a source PDF is a separate step. The `sample_form` fixture in `crates/fixtures/resources/quills/sample_form/` is a worked example.
+:::note[Where the assets come from]
+Quillmark checks a stripped `form.pdf` and does not produce one: decrypting, stripping and extracting a source PDF is a separate step. The `sample_form` fixture in `crates/fixtures/resources/quills/sample_form/` is a worked example.
+:::
 
 ## `Quill.yaml`
 
@@ -147,8 +147,9 @@ The file is read as `Quill.yaml` is: YAML 1.2, where only `true` and `false` are
 
 A YAML error, one of those three, or a key missing from an entry fails the load as `acroform::invalid_form_spec`, located at its line and column in `Form.yaml`.
 
-!!! warning "Quote text holding ` #` or `: `"
-    An unquoted ` #` starts a comment, so `tooltip: Box 14b #2` reads as `Box 14b` with no error, and an unquoted `: ` fails the load. Quote such a value: `tooltip: "Box 14b #2"`.
+:::caution[Quote text holding ` #` or `: `]
+An unquoted ` #` starts a comment, so `tooltip: Box 14b #2` reads as `Box 14b` with no error, and an unquoted `: ` fails the load. Quote such a value: `tooltip: "Box 14b #2"`.
+:::
 
 A bound field carries no `type`, `options` or `multiline`: `FullName` is a text box because `full_name` is a `text`, and `FavoriteColor` a dropdown of the `enum`'s values. The schema is the one place a field's kind is written.
 
@@ -237,8 +238,9 @@ A `schema_field` rooted at the reserved `$cards` key binds one card instance fro
 
 An absolute index (`$cards.0.from`) is refused: the card at a position varies per document, so only the kind says which schema field a slot binds. A form lays out a fixed number of card slots this way, each a bound field on its own page.
 
-!!! warning "Static forms only"
-    `acroform` stamps over the pages `form.pdf` has. It appends no continuation page, so a document carrying more cards than the form has slots leaves the extra ones off the page.
+:::caution[Static forms only]
+`acroform` stamps over the pages `form.pdf` has. It appends no continuation page, so a document carrying more cards than the form has slots leaves the extra ones off the page.
+:::
 
 ## Signature fields
 

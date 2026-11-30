@@ -1,8 +1,9 @@
 ---
+title: "Storing Documents"
 description: "Store Quillmark documents as a versioned JSON envelope that later releases migrate forward on read, instead of persisting Markdown."
 ---
 
-# Storing Documents
+import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 A `Document`'s in-memory layout tracks the evolving Quillmark model and is not a stable interface. To store a document (a database row, a cache, a message payload) without persisting Markdown (whose syntax also evolves), serialize to a **versioned JSON envelope** with `to_stored`. That is the one form frozen per schema version; `to_markdown` drops every comment anchor and engine-minted id, and its syntax moves.
 
@@ -12,24 +13,29 @@ projection, never a stored row: persist with `to_stored`.
 
 ## Round-trip
 
-=== "Python"
+<Tabs syncKey="surface">
+<TabItem label="Python">
 
-    ```python
-    blob = doc.to_stored()              # versioned JSON string
-    # … store blob …
-    doc = Document.from_stored(blob)    # exact reconstruction
-    ```
+```python
+blob = doc.to_stored()              # versioned JSON string
+# … store blob …
+doc = Document.from_stored(blob)    # exact reconstruction
+```
 
-=== "JavaScript"
+</TabItem>
+<TabItem label="JavaScript">
 
-    ```javascript
-    import { init } from "@quillmark/wasm";
+```javascript
+import { init } from "@quillmark/wasm";
 
-    const { Document } = await init();
+const { Document } = await init();
 
-    const blob = doc.toStored();
-    const doc2 = Document.fromStored(blob);   // Document.storageVersionOf(blob) first to test without throwing
-    ```
+const blob = doc.toStored();
+const doc2 = Document.fromStored(blob);   // Document.storageVersionOf(blob) first to test without throwing
+```
+
+</TabItem>
+</Tabs>
 
 Every blob carries a `schema` tag (`quillmark/document@<version>`). Readers dispatch on it, accept every still-supported past version by migrating forward on read, and **reject an unknown version** rather than guessing. A save writes `quillmark/document@0.135.0`, which stores each body and richtext field as the content model: blocks, containers, anchors and island slots carrying ids. A row under an older tag loads with its content migrated, and gets the same ids on every load.
 

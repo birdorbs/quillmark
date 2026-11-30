@@ -1,8 +1,7 @@
 ---
+title: "LLM Authoring"
 description: "Have an LLM write documents as JSON against a JSON Schema the quill emits, then validate and render them to PDF with Quillmark."
 ---
-
-# LLM Authoring
 
 A model writes a Quillmark document as JSON: the quill emits a JSON Schema, and the model replies with a document whose rich-text fields and bodies are Markdown strings. Quillmark Markdown, with its card fences and YAML, stays the surface for people.
 

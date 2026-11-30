@@ -1,8 +1,7 @@
 ---
+title: "Typst Backend"
 description: "Typeset PDF, SVG, PNG and Word documents from Markdown with Typst: how Quillmark injects document fields into a Typst plate and compiles it."
 ---
-
-# Typst Backend
 
 The Typst backend generates PDF, SVG, PNG, and Word (DOCX) documents using the [Typst](https://typst.app/) typesetting system. It converts card-yaml payload fields to Typst markup, injects them into the plate via a generated helper package, and compiles to the requested format.
 

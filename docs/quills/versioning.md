@@ -1,8 +1,7 @@
 ---
+title: "Quill Versioning"
 description: "Version Quillmark quills by what a change costs a stored document: when to bump PATCH, MINOR or MAJOR, and how documents pin a quill version."
 ---
-
-# Quill Versioning
 
 ## Version Field in `Quill.yaml`
 

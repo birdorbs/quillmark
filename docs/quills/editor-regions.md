@@ -1,8 +1,7 @@
 ---
+title: "Editor Regions"
 description: "Map a click on a rendered page back to the schema field that printed it: Quillmark's geometry sidecar, ink, claims and form widgets for live editors."
 ---
-
-# Editor Regions
 
 A live preview maps a click on the page back to the schema field that produced the ink under it, through the geometry sidecar (`session.regions()`) and `session.fieldAt(...)`. This page is for plates whose quill will be edited that way. A quill rendered only to files can skip it: nothing here changes the output.
 

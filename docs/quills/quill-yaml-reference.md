@@ -1,8 +1,7 @@
 ---
+title: "Quill.yaml Reference"
 description: "Complete reference for Quill.yaml: quill metadata, field types, card kinds, defaults, examples, UI hints and backend settings, with a JSON Schema for editors."
 ---
-
-# Quill.yaml Reference
 
 Every key of `Quill.yaml`. [Creating Quills](creating-quills.md) is the hands-on introduction.
 
@@ -118,7 +117,7 @@ A card's own key written directly under `schema:` is a `main:` left out, so `fie
 
 ## `schema.main`
 
-The main document card holds **root-block field schemas** under `main.fields`. Optional `main.description` describes the root card, the authoring schema's own `description` (`quill.description` describes the package and never appears there), and optional `main.title` labels the card as a [card kind's `title`](#title_1) does. Optional `main.ui` sets container-level UI for that card. `quill.ui` is a fallback for `main.ui`, not a merge: any `main.ui` (even an empty `ui: {}`) wins wholesale, and `quill.ui` applies only when `main.ui` is absent.
+The main document card holds **root-block field schemas** under `main.fields`. Optional `main.description` describes the root card, the authoring schema's own `description` (`quill.description` describes the package and never appears there), and optional `main.title` labels the card as a [card kind's `title`](#title-1) does. Optional `main.ui` sets container-level UI for that card. `quill.ui` is a fallback for `main.ui`, not a merge: any `main.ui` (even an empty `ui: {}`) wins wholesale, and `quill.ui` applies only when `main.ui` is absent.
 
 Field order is display order, at every depth: an editor walks the fields as `Quill.yaml` declares them. There is no `ui.order` key, and one is a load error (`quill::field_parse_error`). Related fields group under a top-level `object` (see [Grouping](#grouping)).
 
@@ -878,7 +877,7 @@ A kind declaring `body.enabled: false` warns `quill::bodiless_card_kind`, pointi
 
 | Property      | Type   | Required | Description |
 |---------------|--------|----------|-------------|
-| `title`       | string | no       | The kind's label, a literal (see [`title`](#title_1)) |
+| `title`       | string | no       | The kind's label, a literal (see [`title`](#title-1)) |
 | `description` | string | no       | Help text describing the card's purpose |
 | `fields`      | object | no       | Field schemas (same structure as `main`'s fields) |
 | `ui`          | object | no       | Container-level UI hints (see [Card-level `ui`](#card-level-ui)) |

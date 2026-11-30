@@ -40,7 +40,7 @@ const walkFiles = (dir) =>
 const mdFiles = (dir) =>
   existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.md')).sort() : [];
 
-// Every .md under `dir`, minus `docs/migrations/`: released guides are
+// Every .md and .mdx under `dir`, minus `docs/migrations/`: released guides are
 // era-stamped, so no rule applies to them.
 const walkDocs = (dir) =>
   !existsSync(dir)
@@ -50,7 +50,7 @@ const walkDocs = (dir) =>
         .flatMap((name) => {
           const p = join(dir, name);
           if (statSync(p).isDirectory()) return name === 'migrations' ? [] : walkDocs(p);
-          return name.endsWith('.md') ? [p] : [];
+          return /\.mdx?$/.test(name) ? [p] : [];
         });
 
 // Lines outside fenced code, with their line numbers.

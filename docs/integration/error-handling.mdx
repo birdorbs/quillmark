@@ -1,8 +1,9 @@
 ---
+title: "Errors and Warnings"
 description: "Quillmark reports every parse, validation, quill and render failure as a Diagnostic with a namespaced code, severity and document path. Route on the code."
 ---
 
-# Errors and Warnings
+import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 Every failure (parse, validation, quill config, backend compile) travels as a **`Diagnostic`**, and each binding raises a single error type that always carries a non-empty `diagnostics` list. Consumers route on a diagnostic's namespaced `code`, never on an exception subclass.
 
@@ -23,35 +24,40 @@ One thing never reaches a diagnostic: an argument the binding cannot convert at 
 
 ## Catching errors
 
-=== "Python"
+<Tabs syncKey="surface">
+<TabItem label="Python">
 
-    ```python
-    from quillmark import Engine, OutputFormat, QuillmarkError
+```python
+from quillmark import Engine, OutputFormat, QuillmarkError
 
-    engine = Engine()
-    try:
-        result = engine.render(quill, doc, OutputFormat.PDF)
-    except QuillmarkError as exc:
-        for d in exc.diagnostics:            # always non-empty
-            print(d.severity, d.code, d.message)
-            if d.path:
-                print("  at", d.path)
-    ```
+engine = Engine()
+try:
+    result = engine.render(quill, doc, OutputFormat.PDF)
+except QuillmarkError as exc:
+    for d in exc.diagnostics:            # always non-empty
+        print(d.severity, d.code, d.message)
+        if d.path:
+            print("  at", d.path)
+```
 
-=== "JavaScript"
+</TabItem>
+<TabItem label="JavaScript">
 
-    ```javascript
-    import { isQuillmarkError } from "@quillmark/wasm";
+```javascript
+import { isQuillmarkError } from "@quillmark/wasm";
 
-    try {
-      const result = await engine.render(quill, doc, { format: "pdf" });
-    } catch (err) {
-      if (!isQuillmarkError(err)) throw err;
-      for (const d of err.diagnostics) {     // always non-empty
-        console.error(d.severity, d.code, d.message);
-      }
-    }
-    ```
+try {
+  const result = await engine.render(quill, doc, { format: "pdf" });
+} catch (err) {
+  if (!isQuillmarkError(err)) throw err;
+  for (const d of err.diagnostics) {     // always non-empty
+    console.error(d.severity, d.code, d.message);
+  }
+}
+```
+
+</TabItem>
+</Tabs>
 
 A multi-problem stage (validation, quill config, backend compile) reports **every** problem in one pass, so `diagnostics` may carry several entries; `diagnostics[0]` is the primary, and an error. A `Warning` after the errors is one raised before the failure that can explain it ([below](#warnings-vs-errors)). The error's `message` follows a count-based rule: the primary message for one error, `"<N> error(s): <first message>"` for more, warnings not counted.
 

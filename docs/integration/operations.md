@@ -1,8 +1,7 @@
 ---
+title: "Running in Production"
 description: "Run Quillmark in a long-lived service: what it bounds on input and not on render, what an engine holds in memory, and what is safe to share across threads."
 ---
-
-# Running in Production
 
 Quillmark bounds what it ingests and not what it renders. That asymmetry is the thing to plan around; the rest of this page is what a long-lived process holds and what crosses threads.
 
@@ -54,4 +53,4 @@ Nothing in the workspace catches unwind, so a panic is terminal on every surface
 
 Under WASM, running out of linear memory (at most 4 GiB, less in some browsers) traps the same way. A trap rejects as `runtime::backend_trapped`, carrying the `WebAssembly.RuntimeError` as `cause`; so does exhausting the native stack, which V8 and JavaScriptCore report as a `RangeError` and Firefox as an `InternalError`, carried the same way. It leaves the instance's state undefined, and the instance is module-scoped, so a new `Engine` inherits it: discard the realm before rendering again.
 
-Ordinary failures are not panics. Every documented error path returns a `RenderError` or a parse diagnostic carrying a stable `code`; route on the code, not the message ([Errors and Warnings](error-handling.md)).
+Ordinary failures are not panics. Every documented error path returns a `RenderError` or a parse diagnostic carrying a stable `code`; route on the code, not the message ([Errors and Warnings](error-handling.mdx)).

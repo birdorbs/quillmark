@@ -1,8 +1,7 @@
 ---
+title: "Concepts"
 description: "How Quillmark fits together: quills, documents, cards, the Typst and PDF form backends, and every term the docs use."
 ---
-
-# Concepts
 
 Quillmark keeps three things apart. A **quill** declares the fields a document has and lays out its pages. A **document** is Markdown that fills those fields in. The **engine** renders one through the other into PDF, SVG, PNG or Word.
 

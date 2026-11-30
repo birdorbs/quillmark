@@ -1,8 +1,9 @@
 ---
+title: "Render from Code"
 description: "Render Quillmark documents from Python, JavaScript or Rust: load a quill, build a document from your data through the typed writer, and render it to PDF."
 ---
 
-# Render from Code
+import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 Quillmark is one Rust library with two published bindings. Each package's README is its API reference.
 
@@ -12,7 +13,7 @@ Quillmark is one Rust library with two published bindings. Each package's README
 | JavaScript | `@quillmark/wasm` on npm | [README](https://github.com/birdorbs/quillmark/blob/main/crates/bindings/wasm/README.md) |
 | Rust | `quillmark` on crates.io | [docs.rs](https://docs.rs/quillmark) |
 
-The [Quickstart](../getting-started/quickstart.md) renders a first PDF from each. Three objects carry every integration:
+The [Quickstart](../getting-started/quickstart.mdx) renders a first PDF from each. Three objects carry every integration:
 
 - **`Engine`** renders. It holds no quills, and one engine serves a whole process.
 - **`Quill`** is a loaded quill: its schema, its layout and its assets. Load it once and share it.
@@ -34,38 +35,43 @@ A browser editor that repaints as the writer types uses `@quillmark/svelte` ([Ed
 
 The writer resolves each field's declared type, coerces the value (`"3"` → `3`, a Markdown string → richtext content), and fails at the write on a mismatch. A name the schema does not declare is a typo (`edit::unknown_field`), not a silent fallback. `set_all` and `add_card` are atomic: on any bad field nothing is applied, and the raised error carries one diagnostic per offending field, so a whole-form batch surfaces every problem at once.
 
-=== "Python"
+<Tabs syncKey="surface">
+<TabItem label="Python">
 
-    ```python
-    from quillmark import Document, Engine, Quill, OutputFormat
+```python
+from quillmark import Document, Engine, Quill, OutputFormat
 
-    engine = Engine()
-    quill = Quill.from_path("invoice-quill")
+engine = Engine()
+quill = Quill.from_path("invoice-quill")
 
-    doc = Document("invoice")                       # blank canvas
-    w = quill.writer(doc)
-    w.set_all({"customer": row.name, "total": row.total})
-    for item in row.items:
-        w.add_card("line_item", {"desc": item.desc, "qty": item.qty})
+doc = Document("invoice")                       # blank canvas
+w = quill.writer(doc)
+w.set_all({"customer": row.name, "total": row.total})
+for item in row.items:
+    w.add_card("line_item", {"desc": item.desc, "qty": item.qty})
 
-    result = engine.render(quill, doc, OutputFormat.PDF)
-    ```
+result = engine.render(quill, doc, OutputFormat.PDF)
+```
 
-=== "JavaScript"
+</TabItem>
+<TabItem label="JavaScript">
 
-    ```javascript
-    import { init } from "@quillmark/wasm";
+```javascript
+import { init } from "@quillmark/wasm";
 
-    const { Document } = await init();
+const { Document } = await init();
 
-    const doc = new Document("invoice");            // blank canvas
-    const w = quill.writer(doc);
-    w.setAll({ customer: row.name, total: row.total });
-    for (const item of row.items) {
-      w.addCard("line_item", { desc: item.desc, qty: item.qty });
-    }
-    const result = await engine.render(quill, doc, { format: "pdf" });
-    ```
+const doc = new Document("invoice");            // blank canvas
+const w = quill.writer(doc);
+w.setAll({ customer: row.name, total: row.total });
+for (const item of row.items) {
+  w.addCard("line_item", { desc: item.desc, qty: item.qty });
+}
+const result = await engine.render(quill, doc, { format: "pdf" });
+```
+
+</TabItem>
+</Tabs>
 
 `add_card` fuses build + typed-commit + insert in one atomic call: `at` inserts at an index, and absent it appends. Values convert in place at each boundary (Python objects, JS values); no surface asks you to serialize YAML.
 

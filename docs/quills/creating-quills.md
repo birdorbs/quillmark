@@ -1,8 +1,7 @@
 ---
+title: "Creating Quills"
 description: "Build a document format with Quillmark: start a quiver with quillkit, open it in studio beside the live page, and change the quill's fields and layout step by step."
 ---
-
-# Creating Quills
 
 A quill is a document format: the fields a document fills in, the layout that prints them, and the assets the layout uses. Quills live in a **quiver**, a collection of quills kept as an npm project. This tutorial starts a quiver with one quill in it, opens it in **studio** (a form beside a live page), and then changes the quill one step at a time.
 
@@ -249,17 +248,7 @@ Use `default` for the value most authors will accept as-is. A field with no `def
 
 ## A larger plate
 
-`status_report` puts the same ideas in a longer plate: card kinds with fields of their own, a date on each card, and an enum mapped to a banner. Its `Quill.yaml`:
-
-```yaml
---8<-- "crates/fixtures/resources/quills/status_report/0.2.0/Quill.yaml"
-```
-
-Its `plate.typ`:
-
-```typst
---8<-- "crates/fixtures/resources/quills/status_report/0.2.0/plate.typ"
-```
+`status_report` puts the same ideas in a longer plate: card kinds with fields of their own, a date on each card, and an enum mapped to a banner. Read its [`Quill.yaml`](https://github.com/birdorbs/quillmark/blob/main/crates/fixtures/resources/quills/status_report/0.2.0/Quill.yaml) beside its [`plate.typ`](https://github.com/birdorbs/quillmark/blob/main/crates/fixtures/resources/quills/status_report/0.2.0/plate.typ).
 
 Three things it adds to the letter:
 

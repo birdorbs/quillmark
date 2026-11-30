@@ -1,8 +1,7 @@
 ---
+title: "Why Quillmark"
 description: "What Quillmark is for, what it gives you over a Typst template, a Word template, HTML to PDF or a PDF library, and when it is the wrong tool."
 ---
-
-# Why Quillmark
 
 Quillmark is for documents with a set format and many writers: memos, letters, invoices, certificates, government forms. The format is built once, as a quill. Every document after that is its content alone.
 
@@ -29,4 +28,4 @@ Quillmark is for documents with a set format and many writers: memos, letters, i
 - A one-off document with a free layout is quicker in a word processor, or in Typst itself.
 - Quillmark is pre-1.0. Any release can change `Quill.yaml`, the Markdown or an API, and each breaking release ships a migration guide.
 
-[Quickstart](quickstart.md) renders a first PDF in a few minutes.
+[Quickstart](quickstart.mdx) renders a first PDF in a few minutes.
