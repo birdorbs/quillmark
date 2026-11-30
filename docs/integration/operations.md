@@ -1,10 +1,10 @@
 ---
-description: "Run Quillmark in a long-lived service: what it bounds on input and not on render, what an engine holds in memory, and what is safe to share across threads."
+description: "Run quillmark in a long-lived service: what it bounds on input and not on render, what an engine holds in memory, and what is safe to share across threads."
 ---
 
 # Operations
 
-Quillmark bounds what it ingests and not what it renders. That asymmetry is the thing to plan around; the rest of this page is what a long-lived process holds and what crosses threads.
+quillmark bounds what it ingests and not what it renders. That asymmetry is the thing to plan around; the rest of this page is what a long-lived process holds and what crosses threads.
 
 ## Render is not bounded
 
@@ -36,11 +36,11 @@ Python's `Engine.render` releases the GIL while it compiles, so renders on separ
 
 ## Isolation
 
-**No network**, so a deployment needs no egress: Quillmark never downloads a Typst package, and `QuillWorld` loads them only from `{quill}/packages/` in the quill's in-memory tree, so a plate's `#import` resolves against what the quill ships or fails. **No ambient filesystem**: a plate reads through that same tree.
+**No network**, so a deployment needs no egress: quillmark never downloads a Typst package, and `QuillWorld` loads them only from `{quill}/packages/` in the quill's in-memory tree, so a plate's `#import` resolves against what the quill ships or fails. **No ambient filesystem**: a plate reads through that same tree.
 
 ## Untrusted input
 
-A document is data. Its text reaches a plate escaped, never as Typst code, and it names no file outside the quill. Quillmark does not bound what it costs to render; the host does, as above.
+A document is data. Its text reaches a plate escaped, never as Typst code, and it names no file outside the quill. quillmark does not bound what it costs to render; the host does, as above.
 
 A quill is code. A plate is a Typst program, and an acroform quill's `form.pdf` is parsed in full; `quill_from_path` skips symlinks in a directory, refuses any file over 50 MiB, and caps neither file count nor total size. A `.quill` bundle carries its own budget, 2048 entries, 32 MiB a file and 64 MiB in all, spent off the sizes it declares before anything inflates. Load a quill from someone you do not trust inside the same bounded worker as its renders.
 

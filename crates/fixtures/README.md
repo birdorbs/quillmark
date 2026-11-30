@@ -1,6 +1,6 @@
 # quillmark-fixtures
 
-Sample Quill templates and markdown files backing [Quillmark](https://github.com/birdorbs/quillmark)'s tests and examples, the helpers that resolve their paths, and the base PDFs (`pdf`) and AcroForm readers (`acroform`) the PDF form tests use.
+Sample Quill templates and markdown files backing [quillmark](https://github.com/birdorbs/quillmark)'s tests and examples, the helpers that resolve their paths, and the base PDFs (`pdf`) and AcroForm readers (`acroform`) the PDF form tests use.
 
 ## Usage
 
@@ -37,4 +37,4 @@ Apache-2.0 ([LICENSE](../../LICENSE)), except the third-party files below, each 
 | `taro/0.1.0/assets/fonts/` (Figtree) | SIL Open Font License 1.1 ([OFL.txt](resources/quills/taro/0.1.0/assets/fonts/OFL.txt)) |
 | `usaf_memo/0.2.0/assets/dod_seal.png`, `dow_seal.png` | United States government insignia: not licensed, and their use is restricted by law |
 
-The `usaf_memo` quill reproduces the format of AFH 33-337 correspondence. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
+The `usaf_memo` quill reproduces the format of AFH 33-337 correspondence. quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.

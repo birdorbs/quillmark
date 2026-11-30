@@ -4,11 +4,11 @@
 
 Report privately through GitHub: [open a draft security advisory](https://github.com/birdorbs/quillmark/security/advisories/new). Do not open a public issue for a vulnerability.
 
-Include the Quillmark version, the surface (Rust, Python, WASM, CLI), and the smallest document or quill that reproduces it. The fix ships in a new release, and the advisory is published with it.
+Include the quillmark version, the surface (Rust, Python, WASM, CLI), and the smallest document or quill that reproduces it. The fix ships in a new release, and the advisory is published with it.
 
 ## Supported versions
 
-Quillmark is pre-1.0. Fixes land on the latest release only; upgrade to receive them.
+quillmark is pre-1.0. Fixes land on the latest release only; upgrade to receive them.
 
 ## What counts
 
@@ -18,7 +18,7 @@ A vulnerability, report it privately:
 
 - A document that runs Typst code, reads a file outside its quill, or reaches the network.
 - A quill that reads outside its own file tree or reaches the network.
-- A document that panics Quillmark.
+- A document that panics quillmark.
 - A Markdown link in a document that reaches SVG or PDF output as a script link.
 
 Not a vulnerability, open an ordinary issue:

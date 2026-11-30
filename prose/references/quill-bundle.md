@@ -3,7 +3,7 @@
 > **Status**: Authoritative specification
 > **Implementation**: `crates/core/src/quill/`
 
-A `.quill` bundle is one quill's file tree as one ZIP archive. It is the form a quill takes wherever it travels as bytes: a download, an attachment, a database row, a request between platforms, the output of a tool that writes quills. Every runtime reads and writes it through one implementation, Quillmark's.
+A `.quill` bundle is one quill's file tree as one ZIP archive. It is the form a quill takes wherever it travels as bytes: a download, an attachment, a database row, a request between platforms, the output of a tool that writes quills. Every runtime reads and writes it through one implementation, quillmark's.
 
 The bundle holds the tree and nothing else. It carries no manifest, no index, and no part shared with another bundle, and it names no file outside itself. Fonts, assets and vendored packages are files in the tree like any other.
 
@@ -50,7 +50,7 @@ The entry that trips a bound is refused. The limits are constants of the format,
 
 ## 5. Writing
 
-Quillmark's writer emits one canonical form:
+quillmark's writer emits one canonical form:
 
 - File entries only, in bytewise path order.
 - Each file deflated where that makes it smaller, and stored where it does not.

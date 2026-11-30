@@ -2,7 +2,7 @@
 
 Contributor-facing documentation, in two parts:
 
-- **[`INVARIANTS.md`](INVARIANTS.md)**: the rules a change to Quillmark must keep, why each holds, and the designs already rejected.
+- **[`INVARIANTS.md`](INVARIANTS.md)**: the rules a change to quillmark must keep, why each holds, and the designs already rejected.
 - **`references/`**: authoritative, standalone specifications. Each reference is self-contained: it makes no outbound links to other prose docs, so it can be cited freely from user docs and code comments without forming a cycle.
 
 [`docs/`](../docs/) is the published MkDocs site for quill authors and integrators: the task and the lookup, such as authoring a quill, persisting a document, or the codes a diagnostic carries.

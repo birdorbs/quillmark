@@ -1,5 +1,5 @@
 ---
-description: "Map a click on a rendered page back to the schema field that printed it: Quillmark's geometry sidecar, ink, claims and form widgets for live editors."
+description: "Map a click on a rendered page back to the schema field that printed it: quillmark's geometry sidecar, ink, claims and form widgets for live editors."
 ---
 
 # Editor Regions
@@ -64,7 +64,7 @@ A value the plate prints itself carries the plate's own source position, which n
 
 ## Tying Composed Content to a Field
 
-A live preview routes a click back to the schema field that produced the ink under it, and it finds that field automatically for content it generated: a `richtext` field's markup, a field printed through `qm.ink`. Content your plate *composes* — a banner keyed off `qm.data.classification`, an address block a vendored package lays out, a computed table — draws ink Quillmark cannot attribute to anything. `qm.region` claims it:
+A live preview routes a click back to the schema field that produced the ink under it, and it finds that field automatically for content it generated: a `richtext` field's markup, a field printed through `qm.ink`. Content your plate *composes* — a banner keyed off `qm.data.classification`, an address block a vendored package lays out, a computed table — draws ink quillmark cannot attribute to anything. `qm.region` claims it:
 
 ```typst
 #import "@local/quillmark-helper:0.2.0" as qm

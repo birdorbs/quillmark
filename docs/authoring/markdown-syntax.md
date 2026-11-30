@@ -1,10 +1,10 @@
 ---
-description: "Quillmark Markdown is CommonMark with GitHub Flavored Markdown extensions and three declared deviations. Learn what to write in a Quillmark document."
+description: "quillmark Markdown is CommonMark with GitHub Flavored Markdown extensions and three declared deviations. Learn what to write in a quillmark document."
 ---
 
 # Markdown Syntax
 
-Quillmark Markdown is a **superset of [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/)** with a small set of [GitHub Flavored Markdown](https://github.github.com/gfm/) extensions and **three declared deviations**: [raw HTML](#raw-html-is-not-rendered-except-u-and-br), [a newline](#a-newline-is-a-line-break) and [`~~~` fences](#a-column-zero-always-opens-a-card-yaml-block). If you already know CommonMark, you only need to learn what is on this page.
+quillmark Markdown is a **superset of [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/)** with a small set of [GitHub Flavored Markdown](https://github.github.com/gfm/) extensions and **three declared deviations**: [raw HTML](#raw-html-is-not-rendered-except-u-and-br), [a newline](#a-newline-is-a-line-break) and [`~~~` fences](#a-column-zero-always-opens-a-card-yaml-block). If you already know CommonMark, you only need to learn what is on this page.
 
 For the authoritative grammar, block-detection rules, normalization, and limits, see the formal [Markdown specification](../reference/markdown-spec.md).
 
@@ -19,7 +19,7 @@ For the conventional syntax of these elements, refer to:
 
 ## Selected GFM extensions
 
-Quillmark enables a small, stable subset of GFM:
+quillmark enables a small, stable subset of GFM:
 
 | Feature | Syntax | Notes |
 |---|---|---|
@@ -79,7 +79,7 @@ A command outside these draws as its own name and warns `typst::unsupported_tex`
 
 ## Tables
 
-A table is a GFM pipe table or an HTML table, and Quillmark reads both. A pipe table holds one header row, its cells and each column's text alignment, set in the delimiter row (`:---:`). Anything else a table holds is spelled in HTML:
+A table is a GFM pipe table or an HTML table, and quillmark reads both. A pipe table holds one header row, its cells and each column's text alignment, set in the delimiter row (`:---:`). Anything else a table holds is spelled in HTML:
 
 ```markdown
 <table widths="1 2 2" aligns="left left right" align="center">
@@ -117,14 +117,14 @@ On `<td>` and `<th>`:
 - A table is one HTML block, so a blank line inside it ends the table there; keep a table's lines together. Text right after `</table>` reads as ordinary markdown.
 - A table holds at most 100 000 cells, rows times columns; the rows past that drop, warning `table:size`.
 - `widths` or `aligns` with fewer entries than the table has columns leaves the rest `auto` or `none`, and one with more ignores the extra entries.
-- Quillmark reads what HTML leaves out: unquoted values, a missing `<tbody>`, and missing `</td>`, `</th>` and `</tr>` tags. `<tfoot>` rows read as body rows at the end.
+- quillmark reads what HTML leaves out: unquoted values, a missing `<tbody>`, and missing `</td>`, `</th>` and `</tr>` tags. `<tfoot>` rows read as body rows at the end.
 - A row too short for the table, which is as wide as its widest row, fills with empty cells. Any other tag, an attribute not on this page and text outside every cell, such as a `<caption>`'s, drop, and each warns `parse::dropped_construct`, naming what dropped (`td[nowrap]`, `table:row`). `border`, `class`, `scope` and `style` drop without a warning.
 
 Export writes a table as pipes when pipes hold all of it, and as HTML otherwise, whichever spelling the document used: a table that gains a merged cell writes as HTML, and one that loses its last merge, width or header row change writes as pipes again. A cell is one paragraph: `<br>` breaks a line inside it, and `<br><br>` or a `<p>` boundary in a cell reads as one line break.
 
 ## `qm-*` tags
 
-Markdown has no syntax for a run of text's font. Quillmark spells it with a `qm-span` tag pair: an HTML custom element, which a browser or GitHub draws as just what it wraps.
+Markdown has no syntax for a run of text's font. quillmark spells it with a `qm-span` tag pair: an HTML custom element, which a browser or GitHub draws as just what it wraps.
 
 A `qm-*` tag inside a line of text is read only as `qm-span`. A line holding only `qm-*` tags reads as a tag line wherever it stands, tight against a paragraph or a table included. No tag line wraps anything: its tags drop and the blocks around them stay. Any other `qm-<name>` tag, such as `<qm-keep>`, carries nothing: the open tag drops with a `parse::dropped_construct` warning naming it, the close tag drops silently, and what lies between imports as written. A tag line still ends the paragraph above it, as any tag line does.
 
@@ -150,7 +150,7 @@ The <qm-span family="Carlito">phrase sits in **bold <qm-span family="Arimo">sans
 
 ### Raw HTML is not rendered, except `<u>` and `<br>`
 
-CommonMark passes raw HTML through to the output. Quillmark recognises raw HTML as CommonMark does (so it does not break paragraph structure) but **discards every tag**, except the ones it supports: `<u>…</u>` renders as underline, an inline `<br>` is a line break, a `<table>` is a [table](#tables), whose cells also read `<b>`, `<i>`, `<code>`, `<a href>` and their kin as marks, and a `qm-span` pair sets [a font run](#font-family).
+CommonMark passes raw HTML through to the output. quillmark recognises raw HTML as CommonMark does (so it does not break paragraph structure) but **discards every tag**, except the ones it supports: `<u>…</u>` renders as underline, an inline `<br>` is a line break, a `<table>` is a [table](#tables), whose cells also read `<b>`, `<i>`, `<code>`, `<a href>` and their kin as marks, and a `qm-span` pair sets [a font run](#font-family).
 
 ```markdown
 <u>This is underlined</u>, even <u>across word boundaries</u>.
@@ -178,7 +178,7 @@ Consequences:
 
 ### A newline is a line break
 
-CommonMark reads a newline inside a paragraph as a space. Quillmark reads it as a line break, and a blank line as a paragraph break:
+CommonMark reads a newline inside a paragraph as a space. quillmark reads it as a line break, and a blank line as a paragraph break:
 
 ```markdown
 1st Lt Jane Doe
@@ -195,7 +195,7 @@ A [`richtext` field](../quills/quill-yaml-reference.md#the-shape-of-a-text-field
 
 ### A column-zero `~~~` always opens a card-yaml block
 
-CommonMark reads a `~~~` fence as a code block, like a backtick fence. Quillmark
+CommonMark reads a `~~~` fence as a code block, like a backtick fence. quillmark
 reads a `~~~` at column zero with a blank line above it as a
 [card-yaml block](card-yaml.md), whatever its info string: `~~~python` opens a
 card, not Python.
@@ -226,7 +226,7 @@ A link's title (`[text](url "Title")`) drops at import, with no warning. A const
 
 ## Structured data: card-yaml blocks
 
-Quillmark carries structured data in [card-yaml blocks](card-yaml.md),
+quillmark carries structured data in [card-yaml blocks](card-yaml.md),
 each followed by its Markdown prose body. The full block-detection rules:
 fence syntax, the blank-line rule, and the backtick escape hatch for literal
 code blocks: are in

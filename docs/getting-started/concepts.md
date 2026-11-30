@@ -1,10 +1,10 @@
 ---
-description: "How Quillmark fits together: the engine, quills, documents, cards, the Typst and acroform backends, and the Rust, Python, JavaScript and CLI surfaces."
+description: "How quillmark fits together: the engine, quills, documents, cards, the Typst and acroform backends, and the Rust, Python, JavaScript and CLI surfaces."
 ---
 
 # Concepts
 
-Quillmark is the whole framework: the Markdown format and its card-yaml blocks, the quill schema model, the engine that renders, the Typst and acroform backends, and the Rust, Python, JavaScript and CLI surfaces over them.
+quillmark is the whole framework: the Markdown format and its card-yaml blocks, the quill schema model, the engine that renders, the Typst and acroform backends, and the Rust, Python, JavaScript and CLI surfaces over them.
 
 ## Terms
 
@@ -12,7 +12,7 @@ The engine's own terms are below. The words a quill author meets (card, seed, au
 
 | Term | Means |
 |---|---|
-| Quillmark | The framework. Also a release of it. |
+| quillmark | The framework. Also a release of it. |
 | engine | The runtime object that renders: a backend registry and render dispatcher, `Engine` in Rust, Python and JavaScript alike. |
 | backend | Typst or acroform: turns a quill plus document data into PDF, SVG, PNG or, on Typst, Word. |
 | parser | serde-saphyr for YAML, pulldown-cmark for Markdown. |
@@ -20,13 +20,13 @@ The engine's own terms are below. The words a quill author meets (card, seed, au
 | quill | A document format: a schema for a document's fields, a layout for its pages, and the assets the layout uses. `Quill` is its class. |
 | plate | The Typst template a Typst quill lays its pages out with. An acroform quill has none. |
 
-## How Quillmark separates concerns
+## How quillmark separates concerns
 
-Quillmark separates content, schema, and presentation:
+quillmark separates content, schema, and presentation:
 
 - **A quill's schema drives the data**: it validates the card-yaml metadata and applies coercion, defaults, and scaffolding. The schema is the contract every render consumes.
 - **A quill's layout controls presentation**: a Typst plate, or for acroform a PDF form, lays out and typesets the output artifact.
-- **Markdown provides content**: authors write plain Markdown with card-yaml blocks; Quillmark renders it through the quill into a fully typeset document.
+- **Markdown provides content**: authors write plain Markdown with card-yaml blocks; quillmark renders it through the quill into a fully typeset document.
 
 ## Core Components
 
@@ -40,7 +40,7 @@ A **quill** is a document format: a schema for a document's fields, a layout for
 
 ### card-yaml Blocks
 
-Quillmark documents use **card-yaml blocks** to provide structured metadata. A
+quillmark documents use **card-yaml blocks** to provide structured metadata. A
 card-yaml block is delimited by bare `~~~` / `~~~` fences and may begin
 with a run of `$`-prefixed system metadata lines followed by a YAML payload.
 (The opener's info string is ignored, so `~~~card-yaml` and `~~~yaml` are
@@ -64,7 +64,7 @@ The plate reads these fields, and the quill's schema validates them. See [card-y
 
 ### Backends
 
-A backend compiles a quill's backend-specific inputs plus injected JSON data into the final artifact. Quillmark ships two backends:
+A backend compiles a quill's backend-specific inputs plus injected JSON data into the final artifact. quillmark ships two backends:
 
 | Backend | Reads | Produces |
 |---|---|---|
@@ -77,7 +77,7 @@ Each document names its quill in the root block's `$quill` system metadata line.
 
 ## The Rendering Pipeline
 
-Quillmark follows a three-stage pipeline:
+quillmark follows a three-stage pipeline:
 
 1. **Parse** - Read the card-yaml blocks and the Markdown under them, and check each value against the quill's schema, converting it to the field's type and filling in defaults. A field the document leaves out reaches the backend as its blank, so a half-written document still renders; the blank is never saved into the document.
 2. **Compile** - The backend takes the quill's layout and the document's data and produces the pages (PDF, SVG, PNG or DOCX).

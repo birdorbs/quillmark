@@ -1,9 +1,9 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/logo-on-dark.svg">
-  <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/logo-on-light.svg" width="88" alt="The Quillmark mark: a Q of three field segments with a pen nib">
+  <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/logo-on-light.svg" width="88" alt="The quillmark mark: a Q of three field segments with a pen nib">
 </picture>
 
-# Quillmark
+# quillmark
 
 [![Crates.io](https://img.shields.io/crates/v/quillmark.svg)](https://crates.io/crates/quillmark)
 [![PyPI](https://img.shields.io/pypi/v/quillmark.svg?color=3776AB)](https://pypi.org/project/quillmark/)
@@ -11,7 +11,7 @@
 [![CI](https://github.com/birdorbs/quillmark/workflows/CI/badge.svg)](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-lightgray.svg)](LICENSE)
 
-Quillmark is a schema-driven document framework. You define a document format once, as a **quill**: a schema for its fields and a layout for its pages, either a Typst plate or an existing PDF form. Authors then write plain Markdown, and Quillmark validates each document against its quill and renders it to PDF, SVG, or PNG.
+quillmark is a schema-driven document framework. You define a document format once, as a **quill**: a schema for its fields and a layout for its pages, either a Typst plate or an existing PDF form. Authors then write plain Markdown, and quillmark validates each document against its quill and renders it to PDF, SVG, or PNG.
 
 <p>
   <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/memo-1.png" width="49%" alt="Page 1 of a rendered memorandum: letterhead, addressees, subject, references, numbered paragraphs, and a signature block">
@@ -50,14 +50,14 @@ npx quillkit@latest init my-quiver
 cd my-quiver && npm install && npx quillkit studio
 ```
 
-[TongueToQuill](https://tonguetoquill.com) produces Air and Space Force correspondence with Quillmark. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
+[TongueToQuill](https://tonguetoquill.com) produces Air and Space Force correspondence with quillmark. quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
 
 Maintained by [birdorbs](https://github.com/birdorbs).
 
 ## Status
 
 <!-- --8<-- [start:status] -->
-Quillmark is pre-1.0. It promises process, not formats:
+quillmark is pre-1.0. It promises process, not formats:
 
 - **Anything can change.** `Quill.yaml`, the document Markdown and every API can change in any release.
 - **Every breaking release ships a migration guide.** Each [guide](https://quillmark.dev/migrations/) covers one version step, and a crossing of several works through them in order.

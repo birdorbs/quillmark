@@ -1,5 +1,5 @@
 ---
-description: "The complete list of Quillmark diagnostic codes by namespace: parse, validation, quill and backend codes to route errors on."
+description: "The complete list of quillmark diagnostic codes by namespace: parse, validation, quill and backend codes to route errors on."
 ---
 
 # Diagnostic Codes
@@ -342,7 +342,7 @@ The `@quillmark/wasm` JavaScript runtime.
 A diagnostic's `message` is the canonical English, and its `args` are what that message interpolates, keyed by name. A consumer with its own string table selects a sentence by `code` and fills it from `args`. Values keep their JSON shape: `allowed` arrives as a list and `len` as a number, so joining and pluralizing stay the consumer's.
 
 - **Fall back wholesale.** A template that needs a key the diagnostic lacks renders `message` instead, and takes `hint` with it, since the hint is the same English as the message's tail.
-- **Quillmark's own prose never rides under a key.** Where a message ends in text minted per site, that text stays in `message`, so a consumer's sentence can be coarser than Quillmark's.
+- **quillmark's own prose never rides under a key.** Where a message ends in text minted per site, that text stays in `message`, so a consumer's sentence can be coarser than quillmark's.
 - **`path` is never an arg.** The anchor travels once.
 - **Keys only grow.** Per code, keys are append-only and never retyped, and value spellings are as frozen as keys: `sourceToken` is the verbatim YAML token (`42`, `null`, `""`), and `actual` speaks `integer` or `number`.
 

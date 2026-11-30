@@ -1,5 +1,5 @@
 ---
-description: "Build a document format with Quillmark: start a quiver with quillkit, open it in studio beside the live page, and change the quill's fields and layout step by step."
+description: "Build a document format with quillmark: start a quiver with quillkit, open it in studio beside the live page, and change the quill's fields and layout step by step."
 ---
 
 # Creating Quills
@@ -149,7 +149,7 @@ An `enum` stores one of its `values`, which are ids rather than the words printe
 
 An enum can also be blank, `""`, so the plate checks for it. The words here are drawn by the plate rather than printed with `qm.ink`, so `qm.region("closing")` is what links them back to the field. See [Tying Composed Content to a Field](editor-regions.md#tying-composed-content-to-a-field).
 
-List only real choices in `values`. Quillmark supplies the blank itself, and declaring `""` is a load error. See [the blank](quill-yaml-reference.md#the-blank-values-is-for-choices-not-for-the-absence-of-one).
+List only real choices in `values`. quillmark supplies the blank itself, and declaring `""` is a load error. See [the blank](quill-yaml-reference.md#the-blank-values-is-for-choices-not-for-the-absence-of-one).
 
 ## 6. A card
 

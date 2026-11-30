@@ -1,10 +1,10 @@
 ---
-description: "Install the Quillmark CLI and render, validate and check quills and documents from the command line or CI: every command and flag."
+description: "Install the quillmark CLI and render, validate and check quills and documents from the command line or CI: every command and flag."
 ---
 
 # CLI Reference
 
-Command-line interface for Quillmark rendering.
+Command-line interface for quillmark rendering.
 
 ## Installation
 
@@ -264,7 +264,7 @@ still fail to render, as `typst::file_not_found`:
 | A file under `assets/`, for `image`, `read`, `json` and the like | Loads it | Loads it |
 | Any other file in the quill: `read("data.csv")` beside the plate, or a vendored package's `/packages/<dir>/lib.typ` by its path | Refuses it | Loads it |
 | A file the quill's load skips: a symlink, or anything under the quill's own `.git/`, `target/` or `node_modules/` | Refuses it | Loads it |
-| A package the quill does not vendor | Refuses it: Quillmark never downloads a package | Loads it from Typst's package cache, downloading an `@preview` package the cache lacks |
+| A package the quill does not vendor | Refuses it: quillmark never downloads a package | Loads it from Typst's package cache, downloading an `@preview` package the cache lacks |
 
 The printed command also runs the installed `typst`, whose release can differ
 from the one `quillmark --version` names. A plate using a feature added after

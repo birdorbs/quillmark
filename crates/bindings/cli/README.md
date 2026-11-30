@@ -1,10 +1,10 @@
-# Quillmark CLI
+# quillmark CLI
 
-`quillmark`, the command-line interface to [Quillmark](https://github.com/birdorbs/quillmark): renders Markdown with card-yaml blocks through a quill into PDF, SVG, or PNG.
+`quillmark`, the command-line interface to [quillmark](https://github.com/birdorbs/quillmark): renders Markdown with card-yaml blocks through a quill into PDF, SVG, or PNG.
 
 Maintained by [birdorbs](https://github.com/birdorbs).
 
-Quillmark is pre-1.0. Its [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps.
+quillmark is pre-1.0. Its [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps.
 
 ## Installation
 

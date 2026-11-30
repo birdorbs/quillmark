@@ -1,5 +1,5 @@
 ---
-description: "quillkit keeps a quiver of Quillmark quills as an npm project, and studio shows a quill's form beside its rendered page while you edit."
+description: "quillkit keeps a quiver of quillmark quills as an npm project, and studio shows a quill's form beside its rendered page while you edit."
 ---
 
 # quillkit & studio
@@ -60,7 +60,7 @@ Prettier rewrites a card's `~~~` fence as a backtick fence, and a backtick fence
 quills/
 ```
 
-Add the same line to an existing project that runs prettier, along with any other directory holding Quillmark documents.
+Add the same line to an existing project that runs prettier, along with any other directory holding quillmark documents.
 
 ## More
 

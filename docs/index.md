@@ -1,15 +1,15 @@
 ---
-description: "Quillmark is an open source, schema-driven document framework: write Markdown, validate it against a schema, and render PDF, SVG, PNG or Word through Typst or a PDF form."
+description: "quillmark is an open source, schema-driven document framework: write Markdown, validate it against a schema, and render PDF, SVG, PNG or Word through Typst or a PDF form."
 ---
 
-# Quillmark
+# quillmark
 
 [![Crates.io](https://img.shields.io/crates/v/quillmark.svg)](https://crates.io/crates/quillmark)
 [![PyPI](https://img.shields.io/pypi/v/quillmark.svg?color=3776AB)](https://pypi.org/project/quillmark/)
 [![npm](https://img.shields.io/npm/v/@quillmark/wasm.svg?color=CB3837)](https://www.npmjs.com/package/@quillmark/wasm)
 [![Documentation](https://docs.rs/quillmark/badge.svg)](https://docs.rs/quillmark)
 
-Quillmark is a schema-driven document framework. You define a document format once, as a **quill**: a schema for its fields and a layout for its pages, either a Typst plate or an existing PDF form. Authors then write plain Markdown, and Quillmark validates each document against its quill and renders it to PDF, SVG, PNG, or, from a Typst plate, Word.
+quillmark is a schema-driven document framework. You define a document format once, as a **quill**: a schema for its fields and a layout for its pages, either a Typst plate or an existing PDF form. Authors then write plain Markdown, and quillmark validates each document against its quill and renders it to PDF, SVG, PNG, or, from a Typst plate, Word.
 
 <div class="grid" markdown>
 
@@ -25,7 +25,7 @@ Quillmark is a schema-driven document framework. You define a document format on
     --8<-- "docs/assets/gallery/memo.md"
     ```
 
-<small>Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.</small>
+<small>quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.</small>
 
 [Try it in the browser](https://play.quillmark.dev/playground): edit a document and watch the page re-render.
 
@@ -41,8 +41,8 @@ Quillmark is a schema-driven document framework. You define a document format on
 - **Building quills?** You create quills, the document formats that control rendering. `npx quillkit@latest init` starts one, and studio shows its form beside the live page.  
   → [Creating Quills](quills/creating-quills.md) · [quillkit & studio](quills/quillkit.md)
 
-- **Integrating into an app?** You use Quillmark via Python or JavaScript.  
-  → [Quickstart](getting-started/quickstart.md) · [Integrating Quillmark](integration/index.md)
+- **Integrating into an app?** You use quillmark via Python or JavaScript.  
+  → [Quickstart](getting-started/quickstart.md) · [Integrating quillmark](integration/index.md)
 
 - **Using the CLI?** You render and validate from the command line.  
   → [CLI Reference](cli/reference.md)

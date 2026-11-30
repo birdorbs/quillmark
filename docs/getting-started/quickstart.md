@@ -1,12 +1,12 @@
 ---
-description: "Render your first PDF with Quillmark from Python, JavaScript, Rust or the CLI: a two-file quill, one Markdown document, and the code that renders it."
+description: "Render your first PDF with quillmark from Python, JavaScript, Rust or the CLI: a two-file quill, one Markdown document, and the code that renders it."
 ---
 
 # Quickstart
 
 From nothing to a PDF. Every path below renders the same two-file quill: a
 document format that declares one field, `title`, and prints it above the
-document body. To try Quillmark without installing anything, open the
+document body. To try quillmark without installing anything, open the
 [playground](https://play.quillmark.dev/playground).
 
 ## 1. Write a quill
@@ -53,7 +53,7 @@ fields, and `$quill` names the quill that renders them:
 ```markdown
 ~~~
 $quill: my_quill
-title: Hello, Quillmark
+title: Hello, quillmark
 ~~~
 
 This paragraph is the document body. *Markdown* works here.
@@ -135,7 +135,7 @@ This paragraph is the document body. *Markdown* works here.
 
     const doc = quill.parse(`~~~
     $quill: my_quill
-    title: Hello, Quillmark
+    title: Hello, quillmark
     ~~~
 
     This paragraph is the document body. *Markdown* works here.
@@ -188,6 +188,6 @@ This paragraph is the document body. *Markdown* works here.
   repeating cards.
 - [Markdown Syntax](../authoring/markdown-syntax.md) and
   [card-yaml Blocks](../authoring/card-yaml.md): what a document can say.
-- [Integrating Quillmark](../integration/index.md): documents built in code,
+- [Integrating quillmark](../integration/index.md): documents built in code,
   error handling, storage, and [live preview](../integration/live-preview.md)
   in a canvas.

@@ -1,16 +1,16 @@
 ---
-description: "Embed Quillmark in an app with the Python package, the npm WebAssembly package or the Rust crates: the Engine, Quill and Document objects every integration uses."
+description: "Embed quillmark in an app with the Python package, the npm WebAssembly package or the Rust crates: the Engine, Quill and Document objects every integration uses."
 ---
 
-# Integrating Quillmark
+# Integrating quillmark
 
-Quillmark embeds in an app through two published bindings (**Python** (`quillmark` on PyPI) and **JavaScript/WASM** (`@quillmark/wasm` on npm)) over one Rust library. Rust consumers use the crates directly ([docs.rs](https://docs.rs/quillmark)).
+quillmark embeds in an app through two published bindings (**Python** (`quillmark` on PyPI) and **JavaScript/WASM** (`@quillmark/wasm` on npm)) over one Rust library. Rust consumers use the crates directly ([docs.rs](https://docs.rs/quillmark)).
 
 Three objects carry every integration:
 
 - **Engine**: a backend registry and render dispatcher. It holds no quills; every render routes through it, and it never constructs a quill. `Engine::new()` in Rust, `Engine()` in Python, `new Engine()` in JavaScript.
 - **Quill**: a loaded quill. A quill is a document format: a schema for a document's fields, a layout for its pages, and the assets the layout uses. Loaded once as portable, declarative data, it renders through any `Engine` that registers its backend, and never renders itself.
-- **Document**: the typed model of one Quillmark Markdown file (root block, body, cards). Built from Markdown, from a blank canvas, or from stored JSON.
+- **Document**: the typed model of one quillmark Markdown file (root block, body, cards). Built from Markdown, from a blank canvas, or from stored JSON.
 
 Field I/O is schema-bound: `quill.writer(doc)` writes each field by its declared type and `quill.reader(doc)` reads it back. `Document` itself is quill-free data: parse, persist, structure.
 
@@ -25,4 +25,4 @@ Both bindings share the core model, diagnostics, and storage format; they differ
 - **[LLM Authoring](llm-authoring.md)**: the JSON document a model writes, its schema, and the import and export.
 
 !!! note "Advanced: live preview"
-    Canvas / `LiveSession` editor integration (incremental `update`, `paint`, and the click/caret geometry bridge) is WASM-only and single-consumer. Its rules live in [Quillmark invariants § Preview](https://github.com/birdorbs/quillmark/blob/main/prose/INVARIANTS.md#preview); [Live Preview](live-preview.md) has the minimal paint loop.
+    Canvas / `LiveSession` editor integration (incremental `update`, `paint`, and the click/caret geometry bridge) is WASM-only and single-consumer. Its rules live in [quillmark invariants § Preview](https://github.com/birdorbs/quillmark/blob/main/prose/INVARIANTS.md#preview); [Live Preview](live-preview.md) has the minimal paint loop.

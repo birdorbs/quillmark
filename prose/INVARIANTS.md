@@ -1,6 +1,6 @@
-# Quillmark invariants
+# quillmark invariants
 
-The rules a change to Quillmark must keep, the reason behind each, and the designs already weighed and rejected. Each rule here is one the code cannot carry where it is broken: its reason sits in another crate, in a storage promise, or in a design that looks attractive until its cost shows up a release later.
+The rules a change to quillmark must keep, the reason behind each, and the designs already weighed and rejected. Each rule here is one the code cannot carry where it is broken: its reason sits in another crate, in a storage promise, or in a design that looks attractive until its cost shows up a release later.
 
 This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) and [`references/`](references/) do that. A rule belongs here only if a capable reader of the code would plausibly break it. A change that breaks one either updates this page in the same commit, with the new reason, or is wrong.
 
@@ -32,7 +32,7 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **The args contract.** `message` is the canonical English and `args` is what it interpolates, so a consumer with its own string table selects a sentence by `code` and fills it from `args`.
 
-- Quillmark prose never rides under a key. Text minted per site stays in `message`; a coarser sentence the consumer owns beats a fluent one half in the wrong language.
+- quillmark prose never rides under a key. Text minted per site stays in `message`; a coarser sentence the consumer owns beats a fluent one half in the wrong language.
 - Values keep their JSON shape, since joining and pluralizing are locale decisions.
 - `hint` is a function of `code` and `args`, so a datum a hint branches on is an arg. Rejected: a `hint_code`, which would be derived state on the wire.
 - `path` is never an arg.
@@ -50,13 +50,13 @@ The table of codes and keys lives in [Diagnostic Codes § Args](../docs/referenc
 
 **What earns a `Quill.yaml` key.** A key earns its place when some surface is otherwise *wrong*, not merely underserved, and wrong needs a witness: a document that overflows, misrenders, validates falsely or is edited by the wrong control. A key then states its behavior on all four surfaces (plate, editor, authoring schema, `validate`), and "inert here, deliberately" is a valid answer that is written down. A preference is not a witness: a key costs its teaching surface from the day it exists.
 
-**The commitment ladder: authored › `default:` › blank.** The render fills every absent value from the first source that has one. Quillmark never writes a `default` or a blank into a document. A persisted blank is indistinguishable from an authored empty, so it erases the absence signal and blinds a later schema migration to author intent, and a persisted default freezes it against a quill change.
+**The commitment ladder: authored › `default:` › blank.** The render fills every absent value from the first source that has one. quillmark never writes a `default` or a blank into a document. A persisted blank is indistinguishable from an authored empty, so it erases the absence signal and blinds a later schema migration to author intent, and a persisted default freezes it against a quill change.
 
 **Null ≡ absent, finally.** A present-null value and an omitted one are one state, on every surface. `removeField` is the one unset verb. Rejected: a tri-state absent/null/value, which doubles every field's state space for one rarely authored distinction and makes a loaded-then-saved document sprout `field: null` lines.
 
 **A blank is a property of the field, not a member of its domain.** An enum's blank is `""` and is never in `values:` (a load error), because a blank inside the domain is a real choice nobody made, and a cosmetic reorder of `values:` would change what an unanswered document renders. At `integer`, `number` and `boolean` the blank reads as an answer, so a field whose plate must see "unanswered" declares itself optional, `t?`, which renders `none`. Rejected: a uniform `none` blank, which Typst arithmetic and comparison reject, costing every plate the totality the blank exists to buy.
 
-**A render fails only where Quillmark would have to invent what the author wrote.** Malformed input, a value that will not read as its type or markup the grammar cannot read, is fatal. Unanswered input blank-fills. Unclaimed input, an undeclared key or a card of an unknown kind, renders and warns, and stays in the document for a later schema to read. A line break in a one-line `text` folds to a space and warns. Malformed is fatal because the plate is total: every substitute (the blank, the default, a guessed coercion) asserts something the author did not write.
+**A render fails only where quillmark would have to invent what the author wrote.** Malformed input, a value that will not read as its type or markup the grammar cannot read, is fatal. Unanswered input blank-fills. Unclaimed input, an undeclared key or a card of an unknown kind, renders and warns, and stays in the document for a later schema to read. A line break in a one-line `text` folds to a space and warns. Malformed is fatal because the plate is total: every substitute (the blank, the default, a guessed coercion) asserts something the author did not write.
 
 **Coercion is the type predicate; validation reads its result.** Validation judges each value in the form the render floor builds, so a type has one predicate. Document payloads are lenient (a bare scalar where text is expected, a one-element list), while schema literals are strict, so a schema never teaches authors a spelling it would refuse.
 
@@ -78,13 +78,13 @@ The table of codes and keys lives in [Diagnostic Codes § Args](../docs/referenc
 
 **A declared type change is a new quill version.** The next bound load rewrites every stored value in a retyped field, and scalar to content is lossy: markup in the string is consumed as structure. Nothing enforces the version bump, because an in-place schema edit at the same version matches every check.
 
-**`$quill` is a pairing assertion, not a resolver.** Quillmark loads exactly one quill and enforces the reference against it: the name first, then the selector. It never picks among versions; resolution belongs to a higher layer. A selector names a compatible series, so there is no `@latest` and no lone major.
+**`$quill` is a pairing assertion, not a resolver.** quillmark loads exactly one quill and enforces the reference against it: the name first, then the selector. It never picks among versions; resolution belongs to a higher layer. A selector names a compatible series, so there is no `@latest` and no lone major.
 
 **A canonical ref is immutable within a process.** The caches between a document and its rendered output key on the ref, and none exposes invalidation, by design. To invalidate is to replace the `Quill` instance with a new one at a new ref.
 
 **A PDF claims PDF/UA-1 only where it conforms, and no author opts in.** Every Typst PDF render tries UA-1; a refusal exports a plain tagged PDF and warns at the source, and a document with form fields exports plain because a stamped widget has no accessible name. Rejected: a `Quill.yaml` opt-in, which asks every author to know a standard, and a fatal refusal, which would stop a document from rendering over its accessibility.
 
-**`Quill.yaml` parses strictly and reports every problem in one pass**, so a typo never loads as a silently ignored key. `quill.requires` is read first and reported alone, so a newer Quillmark's keys are not reported as typos by an older one.
+**`Quill.yaml` parses strictly and reports every problem in one pass**, so a typo never loads as a silently ignored key. `quill.requires` is read first and reported alone, so a newer quillmark's keys are not reported as typos by an older one.
 
 **A quill's cards are peers of one `schema:` block, and the file, the API and a document spell a card one way.** `main` and each kind are keyed as a document's `$kind` names them, `quill.schema` returns the block's own shape, and a load diagnostic names a card as the quill spells it. A card's own key is no kind name there, so a `main:` left out is reported as that. Rejected: a top-level `main:` beside a `card_kinds:` map, which gave the root one address in the file and the API and another in every document.
 
@@ -106,12 +106,12 @@ The table of codes and keys lives in [Diagnostic Codes § Args](../docs/referenc
 
 **One spelling per value.** A write decodes only a value in canonical form and refuses any other; `normalize` is the producer's verb. Decoding then encoding is therefore the identity, and equal values serialize to equal bytes. A stored value is read leniently: one not in canonical form is rewritten to it with a `content::noncanonical_read` warning, so the host stores the row again.
 
-**Every id Quillmark mints is a function of the values in play.** None comes from an RNG, clock or process state, so the same markdown imports to the same bytes and hashes hold.
+**Every id quillmark mints is a function of the values in play.** None comes from an RNG, clock or process state, so the same markdown imports to the same bytes and hashes hold.
 
 - An import mints structural ids positionally, past the highest number the value holds.
 - A write mints a new block's id from a digest of the value it lands on, so a retired block id returns only on a write against that same value, and a writer naming one is refused rather than landing on a stranger. Rejected: a stored high-water mark, state the value would carry for no reader but the minter.
 - A card that spells no valid `$id` mints one from a hash of the first index no card holds.
-- Anchor ids are the host's: no content determines what a comment refers to, so Quillmark mints none.
+- Anchor ids are the host's: no content determines what a comment refers to, so quillmark mints none.
 
 **The change laws hold for every change.** Apply then invert is the identity; compose agrees with applying in sequence; position mapping agrees with apply; parse and serialize round trip; every change yields a valid value or fails and changes nothing; repair is total and deterministic. They are property tests, and a change that breaks one is wrong.
 
@@ -137,7 +137,7 @@ The table of codes and keys lives in [Diagnostic Codes § Args](../docs/referenc
 
 - the lenient read of a non-canonical value stays, however long ago it was stored;
 - a bound a value is held to only loosens, since a lowered bound makes a stored row unreadable;
-- a legacy tag's reader stays; a tag retires only in a major release, because Quillmark cannot count its hosts' rows;
+- a legacy tag's reader stays; a tag retires only in a major release, because quillmark cannot count its hosts' rows;
 - a change to the content encoding stays readable permanently, because content inside an untagged payload value is reachable by no migration hop.
 
 **Adding a built-in vocabulary member is a storage-version event.** Block kinds, container kinds, mark types and island types are closed sets, and a name outside them refuses the row. Projecting an unknown kind as a paragraph would move canonical bytes on a read with no edit. A name under the reserved `x-` prefix is not a member: it rides as written, so a construct that must open in an older build ships under an `x-` name first.
@@ -182,7 +182,7 @@ The table of codes and keys lives in [Diagnostic Codes § Args](../docs/referenc
 
 **A claim is a fallback, and ink belongs to exactly one field.** The innermost producer wins, so wrapping only adds regions and never moves one. A claim never takes a stroke, which would steal clicks from the content beneath, or out-of-flow ink opened outside it, such as page chrome, a footnote or a float.
 
-**Hit tolerance is the caller's number.** A pointer's imprecision is a screen quantity, so only the consumer, who knows the display scale, can convert it to points. Quillmark holds no default.
+**Hit tolerance is the caller's number.** A pointer's imprecision is a screen quantity, so only the consumer, who knows the display scale, can convert it to points. quillmark holds no default.
 
 ## The Typst backend
 
@@ -211,7 +211,7 @@ The table of codes and keys lives in [Diagnostic Codes § Args](../docs/referenc
 
 - Text no element tags is the exception: it is a paragraph per printed line, with a notice. Nothing says where its paragraphs end, so joining its lines would run separate paragraphs together.
 
-**Every walk of the frames shares one barrier rule and one marker recognizer.** An artifact, and a group whose logical parent is a footnote or a place, is out of the flow around it: inside it, what the flow has open (a field's claim, an underline, a bracket) does not apply, and it is restored at the end. The span scan and the Word reader both take this rule and Quillmark's `__qm_` metadata markers from `tags.rs`. Rejected: a rule per walk, under which a paragraph crossing a page break lends its underline to the next page's header in one reader and not the other.
+**Every walk of the frames shares one barrier rule and one marker recognizer.** An artifact, and a group whose logical parent is a footnote or a place, is out of the flow around it: inside it, what the flow has open (a field's claim, an underline, a bracket) does not apply, and it is restored at the end. The span scan and the Word reader both take this rule and quillmark's `__qm_` metadata markers from `tags.rs`. Rejected: a rule per walk, under which a paragraph crossing a page break lends its underline to the next page's header in one reader and not the other.
 
 **A probe emits only labelled metadata, and the export compile is checked against the live one.** The Word export compiles the session's sources a second time with show and set rules in the library's base styles that record what Typst lays out without tagging it, and each returns its element unchanged. A probe brackets or precedes its element and never labels it, since a second label warns. The export reads the probed compile only when its ink equals the live compile's, so a probe that moved ink costs the export its structure, never the document its layout. Rejected: probes in every compile, which a session pays for on each keystroke.
 

@@ -1,10 +1,10 @@
-# Quillmark: Python bindings
+# quillmark: Python bindings
 
-Python bindings for Quillmark, a schema-driven document framework.
+Python bindings for quillmark, a schema-driven document framework.
 
 Maintained by [birdorbs](https://github.com/birdorbs).
 
-Quillmark is pre-1.0. Its [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps.
+quillmark is pre-1.0. Its [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps.
 
 ## Installation
 
@@ -153,7 +153,7 @@ restored = Document.from_stored(stored)
 Document.storage_version_of(blob)                # raw tag, even one this build does not read; None when not a DTO
 Document.current_storage_version()               # newest tag this build writes; a row holding no vocabulary the previous tag lacks keeps the previous tag
 
-Document.markdown_rules()                        # Quillmark Markdown rules (static text)
+Document.markdown_rules()                        # quillmark Markdown rules (static text)
 Document.quill_ref_hint()                        # $quill reference grammar (static text)
 
 doc.clone()
@@ -197,7 +197,7 @@ A field declares no `required:` key and an unanswered field draws no diagnostic;
 
 ## Error contract
 
-A Quillmark refusal raises `QuillmarkError`, carrying a non-empty `.diagnostics`
+A quillmark refusal raises `QuillmarkError`, carrying a non-empty `.diagnostics`
 list of `Diagnostic` objects, the first an error; [Error Handling](https://quillmark.dev/integration/error-handling/) has the shape, the code namespaces and the warnings that follow. An argument the binding cannot read at all — a
 non-finite float, a value with no JSON form, a malformed `path` sequence —
 raises `ValueError` before core is called, described by no diagnostic.

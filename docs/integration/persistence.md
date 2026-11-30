@@ -1,10 +1,10 @@
 ---
-description: "Store Quillmark documents as a versioned JSON envelope that later releases migrate forward on read, instead of persisting Markdown."
+description: "Store quillmark documents as a versioned JSON envelope that later releases migrate forward on read, instead of persisting Markdown."
 ---
 
 # Persistence
 
-A `Document`'s in-memory layout tracks the evolving Quillmark model and is not a stable interface. To store a document (a database row, a cache, a message payload) without persisting Markdown (whose syntax also evolves), serialize to a **versioned JSON envelope** with `to_stored`. That is the one form frozen per schema version; `to_markdown` drops every comment anchor and engine-minted id, and its syntax moves.
+A `Document`'s in-memory layout tracks the evolving quillmark model and is not a stable interface. To store a document (a database row, a cache, a message payload) without persisting Markdown (whose syntax also evolves), serialize to a **versioned JSON envelope** with `to_stored`. That is the one form frozen per schema version; `to_markdown` drops every comment anchor and engine-minted id, and its syntax moves.
 
 What `quill.reader(doc)` hands a consumer to edit is the values form — content
 as its codec's text, sparse, carrying neither anchors nor `$quill`. It is a
@@ -45,4 +45,4 @@ Equal documents serialize to byte-equal JSON, and re-serializing under any later
 
 A row still carrying an older schema tag migrates forward on read; that migrated form's bytes become stable once you **rewrite the row under its current tag** (read-repair).
 
-The rules behind this: [Quillmark invariants § Storage](https://github.com/birdorbs/quillmark/blob/main/prose/INVARIANTS.md#storage).
+The rules behind this: [quillmark invariants § Storage](https://github.com/birdorbs/quillmark/blob/main/prose/INVARIANTS.md#storage).

@@ -1,5 +1,5 @@
-site_name: Quillmark
-site_description: "Quillmark is a schema-driven document framework: Markdown in, typeset PDF, SVG, PNG and Word out, through Typst or an existing PDF form."
+site_name: quillmark
+site_description: "quillmark is a schema-driven document framework: Markdown in, typeset PDF, SVG, PNG and Word out, through Typst or an existing PDF form."
 site_url: https://quillmark.dev/
 repo_url: https://github.com/birdorbs/quillmark
 repo_name: birdorbs/quillmark
@@ -102,4 +102,4 @@ plugins:
   - search
 
 extra:
-  home_title: "Quillmark: schema-driven Markdown to PDF, with Typst and PDF forms"
+  home_title: "quillmark: schema-driven Markdown to PDF, with Typst and PDF forms"

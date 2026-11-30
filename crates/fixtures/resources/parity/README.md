@@ -1,6 +1,6 @@
 # The parity matrix
 
-What each surface does with each content construct, one row per entry of [`parity.json`](parity.json), the corpus beside this page. `crates/quillmark/tests/parity.rs` holds every entry on every surface Quillmark owns, and holds this matrix to the corpus: a row per entry, an entry per row, and each row's signal cells agreeing with what the entry warns.
+What each surface does with each content construct, one row per entry of [`parity.json`](parity.json), the corpus beside this page. `crates/quillmark/tests/parity.rs` holds every entry on every surface quillmark owns, and holds this matrix to the corpus: a row per entry, an entry per row, and each row's signal cells agreeing with what the entry warns.
 
 The rule the matrix pins is in [`prose/INVARIANTS.md`](../../../../prose/INVARIANTS.md) § "The content model": for every construct, quill and backend, the outcome is honored, declined with a signal, or refused at the write, and a surface that cannot spell a construct carries it opaquely or refuses. Where the code falls short, the cell says so: `drops silently` is the outcome that rule rules out.
 
@@ -114,8 +114,8 @@ Roboto.
 | `island.table.cell.colspan`: a cell spanning two columns | spells | spells | spells | honors | silent: honored | none |
 | `island.table.cell.rowspan`: a cell spanning two rows | spells | spells | spells | honors | silent: honored | none |
 | `island.table.cell.font`: a cell holding a font run, one in an aligned cell | spells | spells | spells | honors | silent: honored | none |
-| `island.table.props.unnamed`: a props key Quillmark does not name | drops silently | carries opaquely | carries opaquely | drops silently | drops silently | none |
-| `island.table.cell.unnamed`: a cell key Quillmark does not name | drops silently | carries opaquely | carries opaquely | drops silently | drops silently | none |
+| `island.table.props.unnamed`: a props key quillmark does not name | drops silently | carries opaquely | carries opaquely | drops silently | drops silently | none |
+| `island.table.cell.unnamed`: a cell key quillmark does not name | drops silently | carries opaquely | carries opaquely | drops silently | drops silently | none |
 | `island.table.cell.value`: a cell `valign` outside its set | drops silently | carries opaquely | carries opaquely | drops silently | drops silently | none |
 | `island.table.props.value`: a table `align` outside its set | drops silently | carries opaquely | carries opaquely | drops silently | drops silently | none |
 | `island.table.props.widths`: column weights, `null` an auto-fit column | spells | spells | spells | honors | silent: honored | none |
@@ -130,7 +130,7 @@ Roboto.
 | `island.math.unsupported`: a TeX command the lowering does not know | spells | spells | spells | declines with a signal | drops silently | `typst::unsupported_tex` |
 
 A table re-imports from its spelling, so `to_markdown` and a revise of it mint
-the table without a key Quillmark does not name. The annotated read writes
+the table without a key quillmark does not name. The annotated read writes
 such a table as its `qm-island` token, which a revise keeps as stored, so the
 key survives a writer that keeps the token; the corpus entry pins the token
 under `annotated`.
@@ -146,7 +146,7 @@ A cell a span covers is an empty placeholder in storage. The HTML leaves it
 out, as HTML does, and the lowering skips it.
 
 A table or cell key holding a value outside its set is stored as written and rides
-as a key Quillmark does not name does.
+as a key quillmark does not name does.
 
 A footnote's island sits at its reference and holds the note in its `note`
 slot, one paragraph as a cell is. Markdown writes the reference as `[^n]` and the note as a definition
@@ -268,5 +268,5 @@ Each binding holds what only it can break, the crossing: every entry's
 `fromStored`; Python's `tests/test_parity.py` through `Document.parse`
 and a stored load.
 
-A construct enters Quillmark with its row and its entry, and a change to what
+A construct enters quillmark with its row and its entry, and a change to what
 a surface does with one edits both.

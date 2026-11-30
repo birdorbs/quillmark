@@ -1,5 +1,5 @@
 ---
-description: "Paint Quillmark pages straight into a canvas for a live editor preview in the browser with the WebAssembly package, from a cached compile."
+description: "Paint quillmark pages straight into a canvas for a live editor preview in the browser with the WebAssembly package, from a cached compile."
 ---
 
 # Live Preview
@@ -56,4 +56,4 @@ Key contract points:
   `update` is transactional: if it throws, the canvas still shows the
   last-good compile, so keep it up and surface the diagnostics.
 
-The rules behind this design: [Quillmark invariants § Preview](https://github.com/birdorbs/quillmark/blob/main/prose/INVARIANTS.md#preview).
+The rules behind this design: [quillmark invariants § Preview](https://github.com/birdorbs/quillmark/blob/main/prose/INVARIANTS.md#preview).

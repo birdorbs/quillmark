@@ -1,5 +1,5 @@
 ---
-description: "How a Quillmark quill yields a seed, the starter document an editor opens, and the empty document every plate must render, from Quill.yaml alone."
+description: "How a quillmark quill yields a seed, the starter document an editor opens, and the empty document every plate must render, from Quill.yaml alone."
 ---
 
 # Seeding & the Empty Document

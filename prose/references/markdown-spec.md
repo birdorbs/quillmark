@@ -1,10 +1,10 @@
-# Quillmark Markdown Specification
+# quillmark Markdown Specification
 
 > **Status**: Authoritative specification
 > **Base**: [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/)
 > **Implementation**: `crates/core/src/document/`
 
-Quillmark Markdown is a **superset of CommonMark** with three declared
+quillmark Markdown is a **superset of CommonMark** with three declared
 deviations (§6.2). It layers a structured-data system (the **card-yaml**
 format) on top of ordinary markdown, and selects a small, stable set of GFM
 extensions.
@@ -297,7 +297,7 @@ Quill and collection names match `/^[a-z][a-z0-9_]*$/`, at most 64
 characters each. The selector is a pin, not a
 resolver: this spec fixes the surface syntax accepted on the `$quill` line,
 and matching a partial selector against a set of installed versions belongs to
-a layer above Quillmark.
+a layer above quillmark.
 
 ## 4. Block Detection
 
@@ -377,7 +377,7 @@ collide, because field names exclude the `$` sigil.
 - Body text is preserved verbatim: whitespace, line endings, and inline
   CommonMark are untouched by the splitter.
 
-How Quillmark serialises this model onto the wire for backends (the plate JSON)
+How quillmark serialises this model onto the wire for backends (the plate JSON)
 lies outside this markdown standard.
 
 ## 6. Markdown Content
@@ -472,7 +472,7 @@ No other syntax deviates from CommonMark. Delimiter-run semantics for `*`,
 ### 6.3 Limited or Out of Scope
 
 The following are parsed where CommonMark or pulldown-cmark already
-handles them, but produce limited or no Quillmark-specific output:
+handles them, but produce limited or no quillmark-specific output:
 
 - Images (`![alt](src)`): parsed into an `image` island carrying `{url, alt}`,
   which stores, round-trips to markdown, and reaches an editor — but no backend
@@ -611,7 +611,7 @@ A <qm-anchor ref="c1"></qm-anchor>**flagged** phrase.
 
 **`qm-island`**, `<qm-island ref="ID"></qm-island>`, stands for the stored
 island `ID` with its type and props as stored: a table's spans, widths and
-keys Quillmark does not name, an equation's TeX its dollars cannot write, an
+keys quillmark does not name, an equation's TeX its dollars cannot write, an
 image's props beyond `url` and `alt`. The annotated read writes it in place of
 the markup of each island that does not read back as itself, an anchor in a
 cell aside, and writes every other island as markup. A revise reads each

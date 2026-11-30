@@ -1,5 +1,5 @@
 ---
-description: "Version Quillmark quills by what a change costs a stored document: when to bump PATCH, MINOR or MAJOR, and how documents pin a quill version."
+description: "Version quillmark quills by what a change costs a stored document: when to bump PATCH, MINOR or MAJOR, and how documents pin a quill version."
 ---
 
 # Quill Versioning
@@ -71,7 +71,7 @@ version.
 
 ## Compatibility Checks
 
-A selector is a **pin, not a resolver**: Quillmark renders with the quill it was
+A selector is a **pin, not a resolver**: quillmark renders with the quill it was
 handed and never picks among versions. At render time (and in `dry_run`) it
 checks that quill against the reference and rejects a mismatch —
 `quill::name_mismatch` where the names differ, `quill::version_mismatch` where
@@ -82,7 +82,7 @@ Fix either by rendering with the quill the document targets, or by amending the
 any version. A bare name matches any version, so a document that targets its
 quill correctly never trips these checks.
 
-The host picks which matching quill to hand Quillmark; in Rust,
+The host picks which matching quill to hand quillmark; in Rust,
 `quillmark_core::version::VersionSelector::matches` tests a candidate's version
 against the selector.
 

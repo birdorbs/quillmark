@@ -1,10 +1,10 @@
 ---
-description: "card-yaml blocks carry a Quillmark document's structured fields as YAML between ~~~ fences: the root block that names the quill, and composable cards."
+description: "card-yaml blocks carry a quillmark document's structured fields as YAML between ~~~ fences: the root block that names the quill, and composable cards."
 ---
 
 # card-yaml Blocks
 
-Quillmark documents carry structured metadata in **card-yaml blocks**:
+quillmark documents carry structured metadata in **card-yaml blocks**:
 explicitly delimited blocks that isolate YAML data from the surrounding
 Markdown prose. The first such block (the *root block*) names the quill that
 renders the document; later blocks are composable [cards](#card-blocks).
@@ -35,7 +35,7 @@ The rules a writer meets first:
 
 !!! warning "Prettier breaks cards"
     Prettier reprints every `~~~` fence as a backtick fence, which opens no
-    card, so a formatted document fails to parse. Keep Quillmark documents
+    card, so a formatted document fails to parse. Keep quillmark documents
     out of prettier with a `.prettierignore` line naming their directory, such
     as `quills/` in a quiver.
 
@@ -135,7 +135,7 @@ page owns the full selector semantics.
 
 Quill names are `[a-z][a-z0-9_]*`, at most 64 characters. A `$quill` name may
 carry the collection the quill comes from, `$quill: borb.usaf_memo@1.2`, under
-the same rule; the host resolves the collection, and Quillmark pairs the
+the same rule; the host resolves the collection, and quillmark pairs the
 document with its quill by the name after the `.`.
 
 ## Payload Data Types

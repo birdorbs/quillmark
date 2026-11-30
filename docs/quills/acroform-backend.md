@@ -1,5 +1,5 @@
 ---
-description: "Fill existing PDF forms from Markdown with Quillmark's acroform backend: a stripped background PDF, a Form.yaml that places each widget, and no Typst."
+description: "Fill existing PDF forms from Markdown with quillmark's acroform backend: a stripped background PDF, a Form.yaml that places each widget, and no Typst."
 ---
 
 # PDF Form Backend (acroform)
@@ -33,7 +33,7 @@ Nulling the key (PyMuPDF's `xref_set_key` sets a key to `null` rather than delet
 A tagged background stays tagged: each widget joins its structure tree as a `Form` element. A tree in a shape the stamp leaves as written, a `/ParentTree` of `/Kids`, or a `/K` array held in an object of its own where the widgets would join it, keeps the widgets out of it, and the PDF render warns `pdf::widgets_untagged`.
 
 !!! note "Where the assets come from"
-    Producing a clean `form.pdf` + `Form.yaml` from a raw source PDF (decrypt, strip, extract, verify) is the job of a separate *quillification* layer and is out of scope for Quillmark, which checks the result of the stripping, not how it was reached. V1 quills hand-author both assets; the `sample_form` fixture in `crates/fixtures/resources/quills/sample_form/` is a worked example.
+    Producing a clean `form.pdf` + `Form.yaml` from a raw source PDF (decrypt, strip, extract, verify) is the job of a separate *quillification* layer and is out of scope for quillmark, which checks the result of the stripping, not how it was reached. V1 quills hand-author both assets; the `sample_form` fixture in `crates/fixtures/resources/quills/sample_form/` is a worked example.
 
 ## `Quill.yaml`
 
@@ -165,7 +165,7 @@ Note what is **absent** from the bound fields: no `type`, `options`, or `multili
 | `page` | yes | 0-based page index into `form.pdf`. |
 | `rect` | yes | `{x, y, w, h}` in **PDF points** (1/72"), **top-left origin**, page-relative (see below). A box with no width or height, or wholly off its page, is a load error (`acroform::invalid_field_rect`). |
 | `tooltip` | no | Overrides the widget's `/TU`. When omitted, the field inherits the schema field's `description`. |
-| `option` | no | One value of an `enum` field. The widget is a radio button whose on-state is named by that value, checked when the field holds it, and its `/TU` defaults to the field's description followed by the value. Bind one per value to lay out a printed group of boxes that answers one question: the boxes binding one field are one radio field, so a viewer keeps them exclusive, and a person cannot untick the answer once there are two or more. A variant container binds its discriminant, `classification.value`. A field that is not an `enum`, a value outside it, or the value `Off`, the name a PDF gives every button's off-state, is a load error (`acroform::invalid_option`). `option` is `quillmark/form@0.3.0` vocabulary: Quillmark before 0.127 ignores it and draws a dropdown in the box, so a quill using it declares `requires: ">=0.127"`. |
+| `option` | no | One value of an `enum` field. The widget is a radio button whose on-state is named by that value, checked when the field holds it, and its `/TU` defaults to the field's description followed by the value. Bind one per value to lay out a printed group of boxes that answers one question: the boxes binding one field are one radio field, so a viewer keeps them exclusive, and a person cannot untick the answer once there are two or more. A variant container binds its discriminant, `classification.value`. A field that is not an `enum`, a value outside it, or the value `Off`, the name a PDF gives every button's off-state, is a load error (`acroform::invalid_option`). `option` is `quillmark/form@0.3.0` vocabulary: quillmark before 0.127 ignores it and draws a dropdown in the box, so a quill using it declares `requires: ">=0.127"`. |
 
 ### Unbound-widget keys (`widgets`)
 
@@ -244,13 +244,13 @@ Absolute-index addressing (`$cards.0.from`) is **not accepted** in `form@0.2.0`:
 This lets a **static, fixed-capacity** form lay out a bounded number of card slots across its existing pages: each slot a bound field with its own `page`, bound to a distinct instance.
 
 !!! warning "Static forms only"
-    `acroform` stamps over a fixed, pre-existing page set. It never composes content, appends continuation pages, or merges PDFs. A document carrying more card instances than the form has slots is the author's concern, not Quillmark's.
+    `acroform` stamps over a fixed, pre-existing page set. It never composes content, appends continuation pages, or merges PDFs. A document carrying more card instances than the form has slots is the author's concern, not quillmark's.
 
 ## Signature fields
 
 A `type: signature` entry in the `widgets` section produces a clickable, **unsigned** AcroForm signature widget. Open the result in Acrobat (or any reader that supports form signing) and the widget presents a "Sign Here" affordance.
 
-The widget is unsigned: Quillmark performs no cryptography. To produce a signed PDF, run the output through pyHanko, Acrobat, endesive, or another signing tool.
+The widget is unsigned: quillmark performs no cryptography. To produce a signed PDF, run the output through pyHanko, Acrobat, endesive, or another signing tool.
 
 ## Output formats
 

@@ -24,7 +24,7 @@ cargo test --workspace
 
 ## AI-assisted work
 
-Most of Quillmark's code is written by AI coding agents working for the maintainer. Each change lands through a pull request, CI, and the maintainer's review. [`CLAUDE.md`](CLAUDE.md) is the instructions those agents follow, and it binds human contributors the same way.
+Most of quillmark's code is written by AI coding agents working for the maintainer. Each change lands through a pull request, CI, and the maintainer's review. [`CLAUDE.md`](CLAUDE.md) is the instructions those agents follow, and it binds human contributors the same way.
 
 AI-assisted pull requests are welcome on the same terms as any other: you ran the tests, you can explain each change, and you answer review yourself.
 
