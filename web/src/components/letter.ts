@@ -24,7 +24,7 @@ schema:
 
 export const markdown = `~~~
 $quill: my_quill
-title: Hello, Quillmark
+title: Hello, quillmark
 ~~~
 
 This paragraph is the document body. *Markdown* works here.
