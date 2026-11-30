@@ -118,6 +118,8 @@ cargo run --example taro
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+quillmark is maintained by [birdorbs](https://birdorbs.com/).
+
 ## License
 
 Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
