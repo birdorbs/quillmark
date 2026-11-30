@@ -1,0 +1,34 @@
+---
+title: Quillmark
+description: 'Quillmark is an open source, schema-driven document framework: write Markdown, validate it against a schema, and render PDF, SVG, PNG or Word through Typst or a PDF form.'
+template: splash
+hero:
+  tagline: Define a document format once. Write Markdown, and print a typeset page.
+  image:
+    file: ../../../public/assets/logo.svg
+  actions:
+    - text: Create a quill
+      link: /quills/creating-quills/
+      icon: right-arrow
+    - text: Try the playground
+      link: https://play.quillmark.dev/playground
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import LiveQuill from '../../components/LiveQuill.svelte';
+import { files, markdown } from '../../components/letter';
+
+<LiveQuill client:only="svelte" files={files} markdown={markdown} />
+
+A **quill** is a document format: a schema for its fields and a layout for its pages, either a Typst plate or an existing PDF form. Quillmark validates each Markdown document against its quill and renders it to PDF, SVG, PNG or Word.
+
+<CardGrid>
+	<LinkCard title="Build a quill" description="Start a quiver with quillkit and watch the form beside the page." href="/quills/creating-quills/" />
+	<LinkCard title="Embed in an app" description="The form editor and live preview, as Svelte components." href="/integration/editor/" />
+	<LinkCard title="Render from code" description="Python, JavaScript, Rust or the CLI." href="/getting-started/quickstart/" />
+	<LinkCard title="Write a document" description="The Markdown a quill reads." href="/authoring/markdown-syntax/" />
+</CardGrid>
+
+Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.

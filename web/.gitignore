@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.astro/
+
+# Laid by scripts/sync.mjs.
+src/content/docs/
+public/assets/
+public/schemas/

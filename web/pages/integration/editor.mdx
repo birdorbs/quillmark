@@ -1,0 +1,19 @@
+---
+title: Editor and Preview
+description: 'Mount the Quillmark form editor and live page preview in a Svelte app with @quillmark/svelte.'
+---
+
+import LiveQuill from '../../../components/LiveQuill.svelte';
+import { files, markdown } from '../../../components/letter';
+
+`@quillmark/svelte` gives an app the form a quill declares and the page it prints, side by side. This is the [Quickstart](/getting-started/quickstart/) quill, running in this page. Type in the form, or click a word on the page.
+
+<LiveQuill client:only="svelte" files={files} markdown={markdown} />
+
+## Install
+
+```sh
+npm install @quillmark/svelte @quillmark/wasm @quillmark/fonts
+```
+
+The components, the workspace that wires them, and theming are in the package's [README](https://github.com/birdorbs/quillmark-js/tree/main/packages/svelte#readme).
