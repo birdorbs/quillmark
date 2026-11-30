@@ -28,16 +28,15 @@ export default defineConfig({
 			plugins: [starlightLinksValidator(), starlightLlmsTxt({ rawContent: true })],
 			sidebar: [
 				{
-					label: 'Getting Started',
+					label: 'Start',
 					items: ['getting-started/quickstart', 'getting-started/concepts', 'getting-started/glossary']
 				},
-				{ label: 'Authoring', items: ['authoring/markdown-syntax', 'authoring/card-yaml'] },
 				{
-					label: 'Quills',
+					label: 'Build a quill',
 					items: [
 						'quills/creating-quills',
 						'quills/quillkit',
-						'quills/quill-yaml-reference',
+						'quills/claude-code',
 						'quills/seeding',
 						'quills/typst-backend',
 						'quills/editor-regions',
@@ -45,21 +44,43 @@ export default defineConfig({
 						'quills/versioning'
 					]
 				},
+				{ label: 'Write a document', items: ['authoring/markdown-syntax', 'authoring/card-yaml'] },
 				{
-					label: 'Integrating',
+					label: 'Embed in an app',
+					items: [
+						'embed/editor',
+						'embed/svelte',
+						'embed/theming',
+						'embed/customizing',
+						'embed/quivers',
+						'embed/fonts',
+						'embed/collab',
+						'integration/live-preview'
+					]
+				},
+				{
+					label: 'Render from code',
 					items: [
 						'integration',
-						'integration/editor',
 						'integration/programmatic',
 						'integration/llm-authoring',
 						'integration/error-handling',
 						'integration/persistence',
 						'integration/operations',
-						'integration/live-preview'
+						'integration/python',
+						'integration/javascript'
 					]
 				},
-				{ label: 'CLI', items: ['cli/reference'] },
-				{ label: 'Reference', items: ['reference/markdown-spec', 'reference/diagnostic-codes'] },
+				{
+					label: 'Reference',
+					items: [
+						'quills/quill-yaml-reference',
+						'quills/quillkit-reference',
+						'cli/reference',
+						'reference/markdown-spec',
+						'reference/diagnostic-codes'
+					]
+				},
 				{ label: 'Migration', link: '/migrations/' }
 			]
 		}),
