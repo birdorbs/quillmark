@@ -83,11 +83,11 @@ A present `type: date` / `type: datetime` field is a native `datetime`; a blank 
 
 `datetime.today()` returns the render date the host supplied, the same date a `today` field renders as. A render reads no clock, and the host owns the time zone, so an `offset:` is ignored: `datetime.today(offset: 0)` is the host's date, not UTC's.
 
-Everything except the two `qm.ink` calls is ordinary Typst, because the value is an ordinary `datetime`. On a date address, `qm.ink(dict, key, ..args)` prints the date as `datetime.display` would with the same patterns, its default display with none; a blank date gives `none`, and a pattern on any other address fails the render. Reach for `qm.data.<field>` whenever you want the value itself: math, comparison, components, or handing it to a package. The two print the same text and differ only in [editor previews](editor-regions.md#dates-print-through-qmink), where `qm.ink` keeps the printed date clickable.
+On a date address, `qm.ink(dict, key, ..args)` prints the date as `datetime.display` would with the same patterns. A blank date gives `none`, and a pattern on any other address fails the render. It prints the same text as `.display(..)` and keeps the date clickable in an [editor preview](editor-regions.md#dates-print-through-qmink).
 
 ### Which accessor to reach for
 
-A key's *declaration* decides whether it can be absent, and that decides the accessor. Three cases, no judgement calls:
+A key's declaration decides whether it can be absent, and that decides the accessor:
 
 | Key | Accessor | Why |
 |---|---|---|
@@ -95,7 +95,7 @@ A key's *declaration* decides whether it can be absent, and that decides the acc
 | A `$`-sigiled key (`$kind`, `$body`, `$cards`, `$path`) | `qm.data.at("$body", default: "")` | Typst identifiers exclude `$`, *and* `$`-metadata is present only where it is defined: `$kind` on every card, `$body` only where the kind enables a body. |
 | An undeclared key, or any field of a card whose `$kind` is unknown | `qm.data.at("logo", default: none)` | No schema fills it, so absence is real. `quill.validate(doc)` warns on it (`validation::unknown_field`, `validation::unknown_card`), so a key the plate reads belongs in `Quill.yaml`. |
 
-So a `default:` on a declared field is dead code, and an `#if "field" in qm.data` guard on one is always true. When a declared field may be left blank, guard its *value*, not its presence:
+So an `#if "field" in qm.data` guard on a declared field is always true, and a default restated in the plate is never read: a default belongs in `Quill.yaml`. Guard a field's value, not its presence:
 
 ```typst
 #if qm.data.subtitle != "" {
@@ -103,17 +103,9 @@ So a `default:` on a declared field is dead code, and an `#if "field" in qm.data
 }
 ```
 
-If a default belongs anywhere, it belongs in `Quill.yaml` — a `default:` restated in the plate is never read, and silently diverges when the schema's own default changes.
-
-An `enum` needs this most: its blank is `""`, which is never one of its `values:`, so branch over `values ∪ blank` and never let an `else` swallow the blank into a variant nobody picked.
-
-```typst
-#if qm.data.seal != "" { .. }        // the blank means "no seal", not the first value
-```
-
 ### Blank values
 
-A plate renders the empty document, the one holding only `$quill`, without error: every field then arrives at its blank. So no plate asserts that a field is non-empty, and a branch on an `enum` covers its blank beside its values. `quillkit check` and `quillmark validate` render the empty document to hold a quill to this.
+A plate renders the empty document, the one holding only `$quill`, without error: every field then arrives at its blank. So no plate asserts that a field is non-empty. An `enum`'s blank is `""`, which is never one of its `values:`, so a branch covers the blank beside the values and no `else` takes it for a value nobody picked. `quillkit check` and `quillmark validate` render the empty document to hold a quill to this.
 
 What an unanswered field holds when it reaches the plate, and the guard that tests for it:
 
@@ -334,7 +326,7 @@ Plate authors style output with Typst's standard `#set` directives:
 #set par(justify: true, leading: 0.65em)
 ```
 
-See the [Typst tutorial](https://typst.app/docs/tutorial/) for the full styling vocabulary. For a worked plate that combines data access with real layout, read [A larger plate](creating-quills.md#a-larger-plate); for larger ones, the `plate.typ` of the `usaf_memo` and `taro` quills in `crates/fixtures/resources/quills/`.
+The [Typst tutorial](https://typst.app/docs/tutorial/) has the full styling vocabulary, and [A larger plate](creating-quills.md#a-larger-plate) is a worked example.
 
 ## Form Fields
 
@@ -344,9 +336,7 @@ See the [Typst tutorial](https://typst.app/docs/tutorial/) for the full styling 
 #import "@local/quillmark-helper:0.2.0" as qm
 ```
 
-Value binding is the plate author's job: pass `value:` straight from your data; there is no resolver on the Typst side.
-
-`signature-field` is the wrapper for the common case — it is exactly `qm.form-field(name, type: "signature", width: width, height: height, field: field, tooltip: tooltip)`, with `height` defaulting to `50pt` instead of `20pt`:
+The plate passes `value:` from its data itself. `signature-field` is `form-field` with `type: "signature"` and a `height` of `50pt`:
 
 ```typst
 Approving authority:
@@ -358,29 +348,16 @@ Witness:
 
 ### Positioning
 
-A widget is ordinary Typst inline content sized `width × height`, laid out the way `#box(width: 200pt, height: 50pt)` would be: it sits on the line it is called on, and the line grows to its height. Two modes:
+A widget is inline content sized `width × height`, laid out as `#box(width: 200pt, height: 50pt)` would be: it sits on the line it is called on, and the line grows to its height. A paragraph break on each side gives it a line of its own.
 
-**In-flow (reserves layout space).** Drop the call where you want to claim that space and let the rest of the document flow around it. A paragraph break on each side of the call gives the widget a line of its own:
-
-```typst
-Sign here:
-
-#qm.signature-field("approver")  // its own paragraph: 200×50pt below the label
-
-The above signature acknowledges receipt.
-```
-
-**Overlay (no displacement).** Wrap in `#place(...)` to anchor the widget without consuming flow. This is what you want when the surrounding template *already* reserves space, for example, the four blank lines above a typed-name signature block in a USAF memo:
+Wrap the call in `#place(..)` to anchor the widget without taking space, where the template already leaves room for it:
 
 ```typst
-// At the cursor position where the typed-name signature block begins:
 #place(dx: 0pt, dy: -3.5in,
        qm.signature-field("approver", width: 3in, height: 0.5in))
 ```
 
-`#place` without an alignment argument anchors the widget at the current cursor (then offsets by `dx`/`dy`); `#place(top + left, ...)` anchors to the containing block's top-left. Either way, the call consumes no flow space and the surrounding template stays put.
-
-Inside `#box`, `#table`, `#figure`, `#footnote`, `#move`, `#pad`: a widget tracks the layout system normally. Multi-page documents work; each field's `page` is the page it lays out on, not where it was written in source.
+Inside `#box`, `#table`, `#figure`, `#footnote`, `#move` and `#pad` a widget follows the layout, and each field's `page` is the page it lays out on.
 
 ### Parameters
 
@@ -402,8 +379,6 @@ Inside `#box`, `#table`, `#figure`, `#footnote`, `#move`, `#pad`: a widget track
 
 ### The two field types
 
-`value:` is forwarded verbatim; the Rust adapter maps it to the AcroForm value per `type`:
-
 **Text**: `value` is a string, a number, a boolean, or `none`, so it takes a data field: `enum`, `integer`, `number`, or `boolean`, or a `text` field through `qm.str(..)`. A number or boolean stringifies, and a blank value emits no `/V`. A `text` or `richtext` value reaches the plate as content and a `date` or `datetime` value as a `datetime`, and passing either as it is fails the render. Set `multiline: true` for a multi-line box.
 
 ```typst
@@ -411,13 +386,13 @@ Inside `#box`, `#table`, `#figure`, `#footnote`, `#move`, `#pad`: a widget track
 #qm.form-field("bio", type: "text", value: qm.str(qm.data.bio), multiline: true, height: 80pt)  // bio: { type: text, shape: lines }
 ```
 
-**Signature**: `value` is ignored. PDF output gains a clickable SigField widget at the call site, which Acrobat — or any reader that supports form signing — presents as a "Sign Here" affordance.
+**Signature**: `value` is ignored. The PDF gains a signature widget at the call site, which a reader that supports form signing presents as a place to sign.
 
 ```typst
 #qm.form-field("approver", type: "signature", height: 50pt)
 ```
 
-**The widget is unsigned.** quillmark performs no cryptography: to produce a signed PDF, run the output through pyHanko, Acrobat, endesive, or another signing tool.
+The widget is unsigned. quillmark performs no cryptography: sign the output with Acrobat, pyHanko or another signing tool.
 
 ### Binding to a schema field
 
@@ -450,11 +425,9 @@ A widget carrying a `value:` bakes it into an appearance stream, and a viewer re
             font: "times", size: 12pt, align: "right", width: 1.2in, height: 16pt)
 ```
 
-**`size` is worth setting whenever the value has to match surrounding text.** The default `auto` is the AcroForm auto-size, which fits text to the box *and refits as the user types*, so a long value renders smaller than a short one in the same field. An explicit size is the only way to make the rendered size predictable.
-
-**`align` is the only way to pin a value to an edge.** A fillable box has to be sized for the longest plausible value, not the value actually typed, so its width says nothing about where the text lands: under the default `"left"` the value starts at the box's left edge and the leftover space trails off to the right. Right-aligning the box in Typst does not help, because that moves the box, not the text inside it. Reach for `align: "right"` wherever a template calls for a right-aligned fill-in, as a USAF memo does for its date.
-
-**`font` is limited to the three base-14 families** (`"helvetica"`, `"times"`, `"courier"`), which every PDF viewer is required to have. A widget cannot carry a font program, so a quill's own bundled fonts are not reachable here; pick the base-14 family closest to the surrounding type. `"times"` is a close match for the Times-alike faces most formal templates use.
+- **`size`**: the default `auto` fits the text to the box and refits as someone types, so a long value renders smaller than a short one. Set a size where the value has to match the text around it.
+- **`align`**: a fillable box is sized for the longest value, so its width says nothing about where the text lands. `align: "right"` pins the value to the right edge; right-aligning the box in Typst moves the box, not the text in it.
+- **`font`**: one of the three families every PDF viewer has. A widget cannot carry a font program, so the quill's own fonts are out of reach.
 
 These affect the PDF only. SVG and PNG reserve the same invisible layout space regardless.
 
@@ -476,30 +449,7 @@ The label `<__qm_field__>` and metadata `kind: "__qm_field__"` are reserved for 
 
 PDF and DOCX render as a single artifact. SVG and PNG render one artifact per page. A page selection is refused for PDF and DOCX as `backend::page_selection_not_supported`.
 
-Python binding (rendering lives on the engine, not the quill):
-
-```python
-from quillmark import Engine, OutputFormat
-engine = Engine()
-result = engine.render(quill, doc, OutputFormat.PDF)   # or .SVG, .PNG
-```
-
-WASM/JS binding (rendering lives on the engine, not the quill):
-
-```javascript
-await engine.render(quill, doc, { format: 'png' });           // 144 PPI
-await engine.render(quill, doc, { format: 'png', ppi: 300 });  // print quality
-```
-
-PNG resolution is set via the `ppi` option (default **144**, 2× at 72pt/inch, suitable for retina previews):
-
-| PPI | Use case |
-|-----|----------|
-| 72  | Low-res web thumbnails |
-| 144 | Retina screen preview (2×) |
-| 192 | High-DPI screen display |
-| 300 | Standard print quality |
-| 600 | High-quality print / archival |
+A PNG renders at 144 ppi, twice screen size, unless the render's `ppi` option names another: 300 suits print.
 
 ### Word
 
@@ -564,13 +514,3 @@ to render; the
 [CLI reference](../cli/reference.md#workspace) lists what each one loads. The
 command also runs the installed `typst`, whose release can differ from the one
 `quillmark --version` names.
-
-## Resources
-
-- [Typst Documentation](https://typst.app/docs/), which describes the newest Typst release; [Typst Version](#typst-version) names the one plates compile against
-
-## Next Steps
-
-- [Create your own Typst quill](creating-quills.md)
-- [Editor Regions](editor-regions.md): keeping plate ink clickable in a live preview
-- [Learn about Markdown syntax](../authoring/markdown-syntax.md)

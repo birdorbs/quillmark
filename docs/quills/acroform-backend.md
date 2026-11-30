@@ -4,9 +4,7 @@ description: "Fill existing PDF forms from Markdown with quillmark's acroform ba
 
 # PDF Form Backend (acroform)
 
-The `acroform` backend fills existing PDF forms: something the Typst backend fundamentally cannot do (Typst cannot embed a PDF page, so a Typst path would rasterize the form and lose fidelity). Instead of generating a page from a plate, `acroform` stamps a fresh AcroForm onto a pre-existing background and binds your document's values into the widgets.
-
-It is Typst-free: an `acroform` quill never compiles Typst code and a form-only build never links the Typst compiler.
+The `acroform` backend fills an existing PDF form. Where the Typst backend draws pages from a plate, `acroform` stamps a fresh AcroForm onto a background PDF and binds the document's values into its widgets. It compiles no Typst.
 
 ## The two-asset model
 
@@ -24,20 +22,18 @@ my-form/
 
 At load the backend binds each field's value from your document data and writes the AcroForm **fresh** from `Form.yaml` onto the background. It never reconciles a form already in `form.pdf`: a background that still carries one is refused (`pdf::existing_acroform`), since a second `/AcroForm` on the catalog is a dict the spec does not define and the old widgets would stay live in the page `/Annots`.
 
-A catalog `/AcroForm null` is no form: ISO 32000-1 §7.3.9 reads an entry whose value is `null` as absent, so the background stamps and the fresh `/AcroForm` replaces the null entry. A reference to a `null` object, or to an object the file does not hold, is `null` too (§7.3.10), so `/AcroForm 7 0 R` over `7 0 obj null endobj` is no form either. Every optional entry the backend reads off `form.pdf` reads a `null` the same way, written directly or referenced.
+A catalog `/AcroForm null`, or a reference to a `null` or missing object, is no form (ISO 32000-1 §7.3.9), and the fresh `/AcroForm` replaces it. Nulling the key strips the catalog entry alone, as PyMuPDF's `xref_set_key` does, and leaves the old widgets in the page `/Annots`. A page whose `/Annots` hold a `/Subtype /Widget` is refused as `pdf::existing_acroform` too, and the message names the page.
 
 The background's cross-reference data is a classic `xref` table. One held in a cross-reference stream, or a hybrid file whose trailer names `/XRefStm` or whose `/Prev` chain reaches such a stream, is refused as `pdf::xref_stream`: objects inside an object stream are invisible to the stamp. `qpdf --object-streams=disable in.pdf form.pdf` writes a classic table.
-
-Nulling the key (PyMuPDF's `xref_set_key` sets a key to `null` rather than deleting it) strips the catalog entry alone, and the old widget annotations stay live in the page `/Annots`. A background whose page `/Annots` hold a `/Subtype /Widget`, written directly or referenced, is refused as `pdf::existing_acroform` too, whatever its catalog holds, and the message names the page.
 
 A tagged background stays tagged: each widget joins its structure tree as a `Form` element. A tree in a shape the stamp leaves as written, a `/ParentTree` of `/Kids`, or a `/K` array held in an object of its own where the widgets would join it, keeps the widgets out of it, and the PDF render warns `pdf::widgets_untagged`.
 
 !!! note "Where the assets come from"
-    Producing a clean `form.pdf` + `Form.yaml` from a raw source PDF (decrypt, strip, extract, verify) is the job of a separate *quillification* layer and is out of scope for quillmark, which checks the result of the stripping, not how it was reached. V1 quills hand-author both assets; the `sample_form` fixture in `crates/fixtures/resources/quills/sample_form/` is a worked example.
+    quillmark checks a stripped `form.pdf` and does not produce one: decrypting, stripping and extracting a source PDF is a separate step. The `sample_form` fixture in `crates/fixtures/resources/quills/sample_form/` is a worked example.
 
 ## `Quill.yaml`
 
-An `acroform` quill declares `backend: acroform` and has **no plate file**. The document body is typically disabled: a form is filled from fields, not prose. Fields under `schema.main.fields` define the document schema exactly as for any other backend:
+An `acroform` quill declares `backend: acroform` and has no plate. Its body is usually disabled, since a form is filled from fields. Fields are declared as for any quill:
 
 ```yaml
 # yaml-language-server: $schema=https://quillmark.dev/schemas/quill.schema.json
@@ -88,7 +84,7 @@ See the [Quill.yaml Reference](quill-yaml-reference.md) for the full field-type 
 
 ## `Form.yaml`
 
-`Form.yaml` is a durable, version-controlled artifact: readable, diffable, and commentable. It carries two populations: **bound `fields`** that reference a `schema_field` and inherit their widget kind from the schema, and **unbound `widgets`** with no schema field (a signer fills them), which declare their own `type`:
+`Form.yaml` carries two populations: **bound `fields`** that reference a `schema_field` and inherit their widget kind from the schema, and **unbound `widgets`** with no schema field (a signer fills them), which declare their own `type`:
 
 ```yaml
 schema: quillmark/form@0.2.0
@@ -154,7 +150,7 @@ A YAML error, one of those three, or a key missing from an entry fails the load 
 !!! warning "Quote text holding ` #` or `: `"
     An unquoted ` #` starts a comment, so `tooltip: Box 14b #2` reads as `Box 14b` with no error, and an unquoted `: ` fails the load. Quote such a value: `tooltip: "Box 14b #2"`.
 
-Note what is **absent** from the bound fields: no `type`, `options`, or `multiline`. `FullName` is a text box because `full_name` is a `text`; `Agree` is a checkbox because `agree` is a `boolean`; `FavoriteColor` is a dropdown whose options are the schema field's `enum` values; `Comments` is a multi-line text box because `comments` is a scalar array, one element per line. The two files cannot drift, because there is only one source of truth.
+A bound field carries no `type`, `options` or `multiline`: `FullName` is a text box because `full_name` is a `text`, and `FavoriteColor` a dropdown of the `enum`'s values. The schema is the one place a field's kind is written.
 
 ### Bound-field keys (`fields`)
 
@@ -204,23 +200,23 @@ A text widget takes a richtext value's plain text: the backend draws paragraphs 
 
 ### Top-left coordinates
 
-`rect` is authored **top-left origin**: `x`/`y` measured from the top-left corner of the page, the way a human reads a form. The corner is the one a viewer shows you — the page's canvas box, `/CropBox` intersected with `/MediaBox` — so a background cropped or shifted away from PDF user-space `(0,0)` (anything through `pdfcrop`, say) needs no adjustment on your side. The backend flips to PDF's native bottom-left origin when it builds the widget. You never reason about page height or coordinate flipping yourself.
+`rect` measures `x` and `y` from the top-left corner of the page as a viewer shows it: the page's `/CropBox` intersected with its `/MediaBox`. A background cropped or shifted away from `(0,0)`, as `pdfcrop` leaves one, needs no adjustment, and the backend flips to PDF's bottom-left origin itself.
 
 A page whose canvas box is under a point per side carries no canvas to place anything on, and loading refuses it with `pdf::degenerate_page_box`.
 
 ### Schema versioning and unknown keys
 
-`schema` follows the convention `quillmark/form@<version>`, hand-set at the last format change (never auto-derived from a crate version). The current format is **`quillmark/form@0.3.0`**, which adds a bound field's `option`; a `0.2` file reads unchanged. Unknown *keys* are **ignored, not rejected**, so the format grows additively under a later minor: every `0.x` from `0.2` on is read, and a new major is where a break goes. A version below `0.2` or under another major is rejected: a `form@0.1.0` file (which restated `type`/`options`/`multiline` on each field) fails to load with `acroform::invalid_form_spec`.
+`schema` is `quillmark/form@<version>`. The current format is `quillmark/form@0.3.0`, which adds a bound field's `option`, and a `0.2` file reads unchanged. An unknown key is ignored, so the format grows under a later minor. A version below `0.2` or under another major fails to load with `acroform::invalid_form_spec`.
 
-### Opinionated styling
+### Styling
 
-The background owns all visual chrome; each widget is a transparent input over it. The backend therefore picks one house style (a standard font, auto-sized black text, a fixed checkbox on-state) and `Form.yaml` carries **no** styling: no fonts, colors, borders, flag bitfields, or per-field appearance. Keep `Form.yaml` to geometry and type.
+The background draws everything visible, and each widget is a transparent input over it. The backend sets every widget in one style, a standard font and auto-sized black text, and `Form.yaml` carries no fonts, colors or borders.
 
 ## Binding values
 
-Each field's value comes from the **resolver**: for every bound field, the backend dereferences its `schema_field` against your document data and coerces it to the field's derived widget kind.
+For every bound field, the backend reads its `schema_field` from the document's data and coerces it to the widget's kind.
 
-- **Bound against the same validated data the Typst plate sees.** Schema validation, defaults, blank-fill, and scalar coercion are all inherited: there is no second data pipeline.
+- **The data is what a Typst plate sees**: validated, with defaults and blanks filled.
 - **Addressing** is a shallow path rooted at a schema field name, optionally with an array index or nested key: `full_name`, `comments.0`, `address.street`. The path is validated against the schema at load: a `.N` segment requires an array, a `.key` segment requires an object, and any miss is a `acroform::dangling_binding` load error naming the failing segment.
 - **Coercion is type-directed:**
 
@@ -239,32 +235,18 @@ A `schema_field` rooted at the reserved `$cards` key binds one card instance fro
 
 - `$cards.indorsement.1.from`: the `from` field of the second card whose `$kind` is `indorsement`, skipping intervening cards of other kinds.
 
-Absolute-index addressing (`$cards.0.from`) is **not accepted** in `form@0.2.0`: a widget's kind must be statically derivable at load, and only the *kind* names which schema field the slot binds (an absolute index does not, since the card at that position varies per document).
-
-This lets a **static, fixed-capacity** form lay out a bounded number of card slots across its existing pages: each slot a bound field with its own `page`, bound to a distinct instance.
+An absolute index (`$cards.0.from`) is refused: the card at a position varies per document, so only the kind says which schema field a slot binds. A form lays out a fixed number of card slots this way, each a bound field on its own page.
 
 !!! warning "Static forms only"
-    `acroform` stamps over a fixed, pre-existing page set. It never composes content, appends continuation pages, or merges PDFs. A document carrying more card instances than the form has slots is the author's concern, not quillmark's.
+    `acroform` stamps over the pages `form.pdf` has. It appends no continuation page, so a document carrying more cards than the form has slots leaves the extra ones off the page.
 
 ## Signature fields
 
-A `type: signature` entry in the `widgets` section produces a clickable, **unsigned** AcroForm signature widget. Open the result in Acrobat (or any reader that supports form signing) and the widget presents a "Sign Here" affordance.
-
-The widget is unsigned: quillmark performs no cryptography. To produce a signed PDF, run the output through pyHanko, Acrobat, endesive, or another signing tool.
+A `type: signature` entry under `widgets` is an unsigned signature widget, which a reader that supports form signing presents as a place to sign. quillmark performs no cryptography: sign the output with Acrobat, pyHanko or another signing tool.
 
 ## Output formats
 
-The backend's output formats are `[Pdf]`: the deliverable, always an interactive
-AcroForm. SVG and PNG error with `backend::format_not_supported`, the code both
-built-in backends share.
-
-PDF is emitted whole, so a `RenderOptions::pages` selection errors with
-`backend::page_selection_not_supported`.
-
-**Canvas** is a separate surface from `render()`: it is the WASM `paint()`
-raster path (`render_rgba`), not an `OutputFormat`, and this backend paints.
-
-The PDF is the real deliverable, and the canvas rasterizes the same stamp but for each checkbox's and radio button's `/AP` `/N`, which there names only the state the box shows (the canvas rasterizer reads no state dictionary).
+The backend renders PDF alone, always an interactive form. SVG and PNG fail with `backend::format_not_supported`, and a page selection with `backend::page_selection_not_supported`. A live preview still paints: the canvas draws the same stamp as the PDF.
 
 Each widget is a real field carrying `/NeedAppearances` **and** a baked `/AP` appearance stream drawing its current value. The two split the work: a viewer that synthesizes appearances (Acrobat, Chrome/pdfium, Preview.app, pdf.js's forms layer) rebuilds each value from `/V` and `/DA`, refitting it as the user types; a consumer that synthesizes nothing (a raster pipeline, Ghostscript, the canvas) draws the baked stream and shows the value rather than an empty box.
 
@@ -274,13 +256,11 @@ A checkbox bakes both of its states, checked or not: `/AP << /N << /Yes … /Off
 
 ### Baked-appearance fidelity limits
 
-The `/V` a stamped field carries is always faithful, and a synthesizing viewer renders from it. The **baked stream is an approximation** in three ways, because it commits to one encoding and one measurement where a form renderer would defer. In all three the delivered `/V` is correct, only the drawn pixels differ, and no diagnostic is raised.
+The `/V` a stamped field carries is always the value, and a synthesizing viewer renders from it. The baked stream approximates it in three ways:
 
 - **Non-WinAnsi characters draw as `?`.** The stream encodes text as WinAnsi (CP1252). Any code point outside that range (CJK, emoji, and many symbols) is substituted with `?`, while `/V` keeps full Unicode (UTF-16BE). A field whose value is `日本語` shows correctly in Acrobat but as `???` on the canvas. The session warns `acroform::unencodable_text` at each such field, with how many characters it draws as `?`.
 - **Justification is not applied.** The stream draws from the box's left edge; `/Q` (the `align` dial) moves the text only in a viewer that re-synthesizes.
 - **Overflow is clipped.** A value wider or taller than its field box is clipped to the box by the appearance's `/BBox`, whereas a synthesizing viewer wraps or scrolls it. A canvas can therefore look truncated where the same field in Acrobat is complete.
-
-Treat `/V`, not the drawn pixels, as the source of truth for what a field actually contains.
 
 ### Regions sidecar
 
@@ -295,15 +275,4 @@ pub struct RenderedRegion {
 }
 ```
 
-`regions()` reads off the compiled session without producing another byte artifact, so a GUI can fetch geometry once and overlay it on whatever surface it shows (a `paint`-ed canvas or a rendered page), independent of which format it goes on to render. A field with no `schema_field` never surfaces a region. The `acroform_preview` example (`crates/quillmark/examples/`) opens a session for the `sample_form` fixture and prints its regions for cross-checking against a viewer.
-
-## Resources
-
-- [PDF AcroForm reference](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf): §12.7, Interactive Forms
-- [pyHanko](https://github.com/MatthiasValvekens/pyHanko): signing a stamped PDF
-
-## Next steps
-
-- [Creating Quills](creating-quills.md): quill bundle layout and workflow
-- [Quill.yaml Reference](quill-yaml-reference.md): full field types and constraints
-- [Typst Backend](typst-backend.md): the other backend, for generated documents
+`regions()` reads the compiled session and renders nothing, so an app fetches the geometry once and overlays it on whatever it shows. A widget with no `schema_field` has no region.

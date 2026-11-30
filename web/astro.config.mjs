@@ -55,7 +55,7 @@ export default defineConfig({
 			components: { Hero: './src/components/Hero.astro', Footer: './src/components/Footer.astro' },
 			plugins: [starlightLinksValidator(), starlightLlmsTxt({ rawContent: true })],
 			sidebar: [
-				{ label: 'Start', items: ['getting-started/quickstart', 'getting-started/concepts'] },
+				{ label: 'Start', items: ['getting-started/why', 'getting-started/quickstart', 'getting-started/concepts'] },
 				{
 					label: 'Build a quill',
 					items: [

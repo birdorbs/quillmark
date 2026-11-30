@@ -4,7 +4,7 @@ description: "Complete reference for Quill.yaml: quill metadata, field types, ca
 
 # Quill.yaml Reference
 
-Complete reference for authoring `Quill.yaml` configuration files. For a hands-on introduction, see [Creating Quills](creating-quills.md).
+Every key of `Quill.yaml`. [Creating Quills](creating-quills.md) is the hands-on introduction.
 
 ## File Structure
 
@@ -30,7 +30,7 @@ typst:        # Optional: backend-specific configuration
 
 A field is declared on a card, so root-level `fields:` is refused; the main document's fields go under `schema.main.fields`.
 
-`Quill.yaml` is parsed strictly. Unknown keys in the `quill:` section or the backend's section, unknown top-level sections, malformed `ui:` blocks, and field schemas that can't be parsed all produce errors: they are never silently dropped. Every error is collected in a single pass, so authors see all problems at once; the one exception is a [`requires`](#quill-section) floor above the running quillmark release, which is reported alone. Run `quillmark validate <quill_dir>` to surface them.
+`Quill.yaml` is parsed strictly: an unknown key or section, a malformed `ui:` block and a field that does not parse are each an error. `quillmark validate <quill_dir>` reports every error in one pass. A [`requires`](#quill-section) floor above the running release is the exception, reported alone.
 
 ### Editor support
 
@@ -45,8 +45,6 @@ The schema checks the file's shape: its keys, each field's `type` and the keys t
 ---
 
 ## `quill` Section
-
-Every Quill.yaml must have a `quill` section with the quill's metadata.
 
 `quill.name` must be `snake_case` (`^[a-z][a-z0-9_]*$`), at most 64 characters.
 
@@ -122,7 +120,7 @@ A card's own key written directly under `schema:` is a `main:` left out, so `fie
 
 The main document card holds **root-block field schemas** under `main.fields`. Optional `main.description` describes the root card, the authoring schema's own `description` (`quill.description` describes the package and never appears there), and optional `main.title` labels the card as a [card kind's `title`](#title_1) does. Optional `main.ui` sets container-level UI for that card. `quill.ui` is a fallback for `main.ui`, not a merge: any `main.ui` (even an empty `ui: {}`) wins wholesale, and `quill.ui` applies only when `main.ui` is absent.
 
-Field order under `main.fields` **is** display order in UIs: the declaration order of the keys is carried structurally through parsing and schema emission, so consumers walk the fields in key order. There is no `ui.order` knob: to reorder fields, reorder them in `Quill.yaml`. Related fields group under a top-level `object` (see [Grouping](#grouping)).
+Field order is display order, at every depth: an editor walks the fields as `Quill.yaml` declares them. There is no `ui.order` key, and one is a load error (`quill::field_parse_error`). Related fields group under a top-level `object` (see [Grouping](#grouping)).
 
 Field keys must be `snake_case` (`^[a-z][a-z0-9_]*$`). Capitalized field keys are reserved, and `body` is refused (`quill::reserved_field_name`): it is the address of the card's own body.
 
@@ -179,8 +177,7 @@ none (`quill::title_on_items`): the array's own title names the list.
 
 ### `default`
 
-One question per field: **does it have a value when nobody types anything?**
-`default` is the answer, and the only value a field declares.
+The value a field has when nobody types anything.
 
 ```yaml
 # The value most authors want.
@@ -321,28 +318,15 @@ A value written through the content model that holds a block its shape does not,
 
 A name, a URL or a reference key is `text` too: the plate prints it as content, and where it computes with it (`set document(author: ..)`, `upper`, a comparison) it reads `qm.str(..)`, the value's string ([Text as a str](typst-backend.md#text-as-a-str)).
 
-Any field the plate prints through `qm.ink`, `enum` included, gets a region and click-to-edit in editor consumers ([Print with `ink`](editor-regions.md#print-with-ink)). A content field rides the canonical content model and adds navigation inside its value: a click lands a caret in the text. `text` and `richtext` share that entire stack and the same backend lowering, so they are indistinguishable in an editor and diverge only at emit, where the codec decides whether a delimiter is markup or a character.
-
-Changing a declared type reinterprets every stored value in that field at the next bound load, with no diagnostic, and `text` → `richtext` is the lossy direction: the stored string enters the markdown import and its delimiters are consumed as structure, leaving the literal characters unrecoverable. A declared type change is a new quill version ([Quill Versioning](versioning.md)); audit the corpus before publishing one, as under [Date and Datetime Grammars](#date-and-datetime-grammars).
+Changing a declared type reinterprets every stored value in that field at the next load, with no diagnostic. `text` to `richtext` is the lossy direction: the stored string's delimiters are read as markup. A type change is a new quill version ([Quill Versioning](versioning.md)).
 
 ### Date and Datetime Grammars
 
 The two grammars are **disjoint**: `date` rejects any time component, `datetime` rejects a bare date, and neither truncates. A field holding a mix of `2026-06-01` and `2026-06-01T09:30` has no correct declaration, since whichever type it takes strands the other half. Normalize the values, or split the field in two.
 
-Coercion runs when the document lowers into the backend's data, **upstream of the plate**. A value outside its declared grammar fails the render before any template code executes, so a plate that never mentions the field fails identically and no plate-side coercion repairs it. `quill.validate(doc)` is what names the field and its path. A `date` or `datetime` field is a scalar, so `quill.conform(doc)` passes it in silence: the conform walk covers content fields only.
+A value outside its declared grammar fails the render before the plate runs, and `quill.validate(doc)` names the field and its path.
 
-**Changing a declared date type on a deployed corpus is a corpus operation, not a schema edit.** The stored string is never rewritten: neither the transport input path nor `conform` touches a scalar. Nothing is lost, and every document holding a value the new grammar rejects strands at render. Audit before publishing the change: load each stored row through the transport input path, read the field, and test it against the target grammar. `reader.get` returns the stored string verbatim for both date types.
-
-```js
-const doc = Document.fromStored(row);
-const value = quill.reader(doc).get('issued');
-if (value && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-  // Strands under `type: date`. Repair before the schema change ships.
-  quill.writer(doc).set('issued', value.slice(0, 10));
-}
-```
-
-`writer.set` refuses the same values the render does (`edit::field_coercion_failed`), so the repair writes the corrected string rather than the original.
+Changing a date field's type on documents already stored rewrites nothing: every document holding a value the new grammar rejects fails at render. Before publishing the change, read the field from each stored document with `quill.reader(doc).get(..)`, which returns the stored string, and write a corrected one with `quill.writer(doc).set(..)`.
 
 ### Enum Constraints
 
@@ -384,19 +368,14 @@ renders its blank rather than the first variant, so reordering `values:` never
 changes what an unanswered document renders, and no reader ever sees a choice
 nobody made.
 
-The two keys range over different sets, which is why `""` is rejected in one and
-accepted in the other:
+`values:` lists the choices, and `default:` and documents range over the choices and the blank, so `default: ""` is legal and renders as no default does:
 
 ```yaml
     classification:
       type: enum
-      values: [UNCLASSIFIED, CUI, SECRET]   # the choices — no "" here
-      default: ""                           # the blank — a value, and legal
+      values: [UNCLASSIFIED, CUI, SECRET]   # the choices, with no ""
+      default: ""                           # the blank
 ```
-
-`values:` enumerates *choices*. `default:`, your documents, and the projections
-all range over `values ∪ blank`. `default: ""` renders as no default does;
-whether an author should answer the field is its `description`'s to say.
 
 Where the empty state is itself a decision someone makes and the document should
 record it, make it a member — `undecided`, `waived`, `n_a` — not the blank. The
@@ -405,19 +384,7 @@ blank means nobody chose; a member means someone chose "none".
 Name the blank's label with `ui.blank_title` when a bare empty row would read
 badly; absent one, consumers supply their own conventional label.
 
-If you arrive from **web forms**, your prior transfers: this is HTML's
-placeholder `<option value="">`, Django's `("", "---------")`, Rails'
-`include_blank:`. One caveat — the affordance carries over, the enforcement does
-not. There is no `required:`; an unanswered field draws no diagnostic and
-renders. If you arrive from **protobuf**, your
-prior is a near-miss: proto3 reserves slot 0 *inside* the enum
-(`FOO_UNSPECIFIED = 0`), whereas here the sentinel lives outside the domain and
-your `values:` list stays clean.
-
-> **Writing a plate against an enum:** branch over `values ∪ blank`
-> exhaustively. An `else` fallback silently renders a variant nobody chose, and
-> `qm.data.at(key, default: X)` is not a guard — every declared key is always
-> present at render, so its `default:` never fires and the blank flows through.
+A plate branching on an enum covers the blank beside the values ([Blank values](typst-backend.md#blank-values)).
 
 #### Variants: fields that exist only for one choice
 
@@ -457,13 +424,7 @@ discriminant alone (`default: ""`, `default: CUI`); a container-shaped one is a
 load error, because each value position in a world carries its literal on its own
 declaration.
 
-Two things follow, and they are the reason to reach for this over a
-`cui_`-prefixed row of flat fields:
-
-- **The names shorten.** The prefix was hand-written namespacing; nesting
-  supplies it structurally, so `cui_poc` becomes `poc`.
-- **Editors know.** The schema says which value positions are out of play, so a form
-  retires them instead of showing a CUI block on an unclassified memo.
+An editor then retires a world's fields when another choice is made, and the names need no prefix: `cui_poc` becomes `poc`.
 
 **Writing a plate against variants.** The live world's fields arrive only inside
 the branch that selects it, which is the branch you already owe every enum:
@@ -680,24 +641,7 @@ its answers go with it.
 A member the roster does not declare is refused, as an out-of-domain `enum`
 value is. A mapping has one entry per key, so a member cannot be ticked twice.
 
-The plate receives the held set: each held member's columns, keyed by id, in
-roster order. A member the document does not tick is absent, so print the
-vocabulary through `qm.roster`, which hands your plate every member, held or not,
-without a copy of the roster of its own:
-
-```typst
-#import "@local/quillmark-helper:0.2.0" as qm
-
-#for row in qm.roster(qm.data, "qualifications") {
-  qm.region(row.path)[#(if row.held [☒] else [☐]) #row.title]
-  if row.held [ — #qm.ink(row.value, "detail")]
-}
-```
-
-Each row is `(id, title, held, value, path)`: `value` is the member's columns,
-`none` where unheld, and `path` its address. Pass the dictionary that declares
-the matrix and its name: `qm.roster(card, "qualifications")` on a card,
-`qm.roster(row, "quals")` in a table row.
+The plate receives the held members, each one's columns keyed by id, in roster order. [`qm.roster`](typst-backend.md#matrices) hands it every member, held or not, so it prints the whole vocabulary without a copy of the roster.
 
 Three things to author against. Declare a `default:` on each column to say
 what a ticked member's unanswered column renders; without one it renders the
@@ -799,26 +743,9 @@ So moving a field between groups is an address change, a MINOR bump like a renam
 
 #### Legacy `ui.group`
 
-The older spelling still loads: a `ui.groups` registry on the card, and a `ui.group` reference on each field naming its entry.
+The older spelling still loads: a `ui.groups` registry on the card, and a `ui: { group: <id> }` on each field naming its entry. A group here is a frame, not data: the document stores `memo_for:` and a plate reads `data.memo_for`. It warns `quill::deprecated_groups`, and loads with ungrouped fields first, then each group's fields in registry order.
 
-```yaml
-schema:
-  main:
-    ui:
-      groups:
-        addressing: {}
-        letterhead: { title: "Letterhead & Seal" }
-    fields:
-      memo_for:
-        type: array
-        items: { type: text }
-        ui: { group: addressing }
-      letterhead_title:
-        type: text
-        ui: { group: letterhead }
-```
-
-A group here is a frame, not data: the document stores `memo_for:` and a plate reads `data.memo_for`. It warns `quill::deprecated_groups` and loads with ungrouped fields first, then each group's fields in registry order, whatever order they were declared in. To rewrite it as [Grouping](#grouping), make each group an `object` keyed by its id, in registry order, carrying the registry `title:`; move each grouped field into its `properties`; and drop `ui.group` and `ui.groups`.
+To rewrite it as [Grouping](#grouping), make each group an `object` keyed by its id, in registry order, carrying the registry `title:`; move each grouped field into its `properties`; and drop `ui.group` and `ui.groups`.
 
 A group holding one `object` and nothing else needs no wrapper: that object carries the group's `title:` and stands at the top level itself, its value and addresses unchanged. Documents then nest each group's keys under its id, and plates gain the one path segment.
 
@@ -836,12 +763,6 @@ The `ui` property on fields controls how form builders and wizards render the fi
 Nor does `ui` carry a field's shape: that is the field's own `shape:`,
 which validation, the editor and a PDF form all read, and `ui: { multiline: … }`
 is a load error.
-
-### field order
-
-Field display order is **declaration order**: the order the keys appear in `Quill.yaml`. This holds at every level: card-level fields, and the properties of a typed dictionary or typed-table row. The order is carried structurally (the schema's field maps preserve key order, and `schema()` re-emits that order), so no per-field knob is involved.
-
-There is no `ui.order` key: an authored `ui: { order: N }` is a load error (`quill::field_parse_error`). To move a field, move its block in `Quill.yaml`.
 
 ### `blank_title`
 
@@ -916,21 +837,9 @@ schema:
 Without it, an editor draws a typed table as a stack of collapsed rows that open
 one at a time — right for a row of long prose, wrong for four short cells.
 
-Declaring it says two things.
+Every column of a `table` is a leaf. A column holding an `array`, an `object` or a `matrix` is a load error naming the column (`quill::table_column_not_leaf`), and the key on a field that is no typed table is `quill::invalid_ui`.
 
-**A contract: every column is a leaf.** A column holding an `array`, an `object`
-or a `matrix` addresses below itself and is not one value position, so it is a load
-error naming the column — `quill::table_column_not_leaf` on
-`appendices[].entries`. Text is a column whatever its `shape`: how tall a cell
-renders is the editor's call, what it contains is not. On any field that is not a
-typed table at all, the key is `quill::invalid_ui`.
-
-**A request: draw it as a grid.** An editor may still decline — a width that will
-not hold the columns, a cell renderer that will not take a block `richtext` — and
-fall back to the record list. What it will not meet is a shape it cannot draw at
-all; the contract decided that at load. Nothing else reads the key: the plate,
-document validation and the authoring schema are all deliberately inert on it, and `schema()`
-echoes it verbatim for the editor to find.
+The grid is a request: an editor falls back to the record list where the columns do not fit. Nothing but an editor reads the key.
 
 ### A row's label
 
@@ -942,7 +851,7 @@ leading, so a list of rows reads as a list of things rather than "Item 1, Item
 
 ## Card kinds
 
-Every entry of `schema:` but `main` is a card kind: a composable, repeatable content block (a document can then carry zero or more *instances* of each kind, interleaved with body content). Each entry is shaped exactly like `main:` (`fields`, optional `title`, `description`, `ui`, `body`); think of `main:` as the single mandatory card-kind for the document body, and its peers as the library of additional kinds that may attach to it.
+Every entry of `schema:` but `main` is a card kind: a repeatable block a document carries any number of, in any order. Each is shaped as `main:` is.
 
 Card-kind names (the keys beside `main`) must match `[a-z_][a-z0-9_]*` (leading underscore is allowed), and none is a card's own key (see [`schema`](#schema-section)).
 
@@ -959,32 +868,11 @@ schema:
         type: text
 ```
 
-Invalid card-kind names include:
-
-- `BadCard` (uppercase letters)
-- `my-card` (hyphen)
-- `2nd_card` (starts with a digit)
-
 ### When not to declare one
 
-A card is a **part someone writes**; a repeated record someone fills in is a
-**row**, and a row is an `array<object>` field on the card that owns it — not a
-card kind. The test is a disjunction: a unit that stands in document order among
-units of *other kinds*, **or** whose substance is flowing prose, is a card;
-otherwise it is a row.
+A card is a part someone writes. A repeated record someone fills in is a row: an `array` of `object` on the card that owns it. A unit is a card when it stands in document order among units of other kinds, or when its substance is flowing prose. Otherwise it is a row, which nests under its parent and reaches the plate as `card.rows`.
 
-A kind declaring `body.enabled: false` draws a warning,
-`quill::bodiless_card_kind`, pointing at the row shape. It is advice and not a
-refusal: no body is only a proxy for "not prose", and a bodiless kind that truly
-interleaves — a page break, a rule, an inserted signature block, all of which
-exist for their position — is a card by the first clause, which no schema can
-state. `main` is never warned: a form has no root prose.
-
-Rows are cheaper where they fit. They nest lexically, so a row belongs to its
-parent by position in the file rather than by counting cards in the stream, and
-a plate reads `card.rows` instead of reassembling a run. What rows give up is
-the fence-native body: a row's prose is a `richtext` cell, one quoted YAML
-scalar, which is fine for a few lines and wrong for a memo's worth.
+A kind declaring `body.enabled: false` warns `quill::bodiless_card_kind`, pointing at the row shape. It is advice: a page break or an inserted signature block has no body and is still a card, because it exists for its position. `main` is never warned.
 
 ### Card Properties
 
@@ -1050,8 +938,6 @@ schema:
         type: text
 ```
 
-Loading this draws `quill::bodiless_card_kind`, which asks whether the kind is a card at all: a repeated record with no prose is a row (see [When not to declare one](#when-not-to-declare-one)). The example above stands because a page break exists for its position in the stream, which no row can occupy. `main` is never warned.
-
 `description` and `example` describe a body, so either beside `enabled: false` is a load error (`quill::invalid_body`), as is any other key under `body`.
 
 #### `body.description` and `body.example`
@@ -1093,9 +979,7 @@ schema:
 - Each value must pass its field's checks, `$body` needs the body enabled, and a seed that renders as the unanswered field does (an empty `seed: {}`, a `null`, a blank `$body`, the field's `default:`, its blank when it has none, or `{}` for a typed dictionary) is refused (`quill::seed_redundant`). Each failure is a load error under `quill::seed_*`.
 - `main` declares no `seed`.
 
-### Using Cards in Markdown
-
-Card kinds defined here are authored as `~~~` blocks (with a `$kind: <kind>` line) in the document body. See [card-yaml Blocks](../authoring/card-yaml.md#card-blocks) for the markdown syntax.
+A document writes a card as a `~~~` block with a `$kind: <kind>` line ([card-yaml Blocks](../authoring/card-yaml.md#card-blocks)).
 
 ---
 
@@ -1136,70 +1020,3 @@ quillmark emits a public schema contract derived from `Quill.yaml`. Accessors:
 - CLI: `quillmark schema <path>`
 
 `ui:` hints are preserved verbatim in the output.
-
----
-
-## Complete Example
-
-```yaml
-# yaml-language-server: $schema=https://quillmark.dev/schemas/quill.schema.json
-quill:
-  name: project_report
-  version: "1.0.0"
-  backend: typst
-  description: Monthly project status report
-  author: Engineering Team
-
-schema:
-  main:
-    fields:
-      project_name:
-        type: text
-
-      status:
-        type: enum
-        values: [on_track, at_risk, blocked]
-
-      risk_description:
-        type: text
-        default: ""
-        description: Describe the risk or blocker. Only needed when status is not on_track.
-
-      date:
-        type: date
-
-      team:
-        type: object
-        properties:
-          members:
-            type: array
-            items:
-              type: text
-            default: []
-
-      financials:
-        type: object
-        properties:
-          budget:
-            type: number
-            default: 0
-
-  milestone:
-    description: A project milestone with target date and status.
-    fields:
-      name:
-        type: text
-      target_date:
-        type: date
-      completed:
-        type: boolean
-        default: false
-```
-
----
-
-## Next Steps
-
-- [Creating Quills](creating-quills.md): hands-on tutorial
-- [Markdown Syntax](../authoring/markdown-syntax.md): document authoring syntax
-- [CLI Reference](../cli/reference.md): validating quills with the `validate` command
