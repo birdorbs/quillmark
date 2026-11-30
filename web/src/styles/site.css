@@ -1,10 +1,71 @@
+@import '@fontsource/dejavu-sans/latin-700.css';
+@import '@fontsource-variable/inter';
+@import '@fontsource/jetbrains-mono/latin-400.css';
+@import '@fontsource/jetbrains-mono/latin-500.css';
+
+/* Ink and paper, from the mark: zinc-900 for the nib, zinc-500 for the ring. The only
+   colour on a page is what a rendered document brings. */
 :root {
-	--sl-color-accent-low: #e0e7ff;
-	--sl-color-accent: #4f46e5;
-	--sl-color-accent-high: #312e81;
+	--qd-display: 'DejaVu Sans', 'Inter Variable', sans-serif;
+	--qd-mono: 'JetBrains Mono', ui-monospace, monospace;
+	--sl-font: 'Inter Variable', system-ui, sans-serif;
+	--sl-font-mono: var(--qd-mono);
+}
+:root,
+:root[data-theme='light'] {
+	--qd-ink: #18181b;
+	--qd-quiet: #71717a;
+	--qd-paper: #fafafa;
+	--qd-panel: #ffffff;
+	--qd-desk: #f4f4f5;
+	--qd-rule: #e4e4e7;
+	--sl-color-accent-low: #e4e4e7;
+	--sl-color-accent: #18181b;
+	--sl-color-accent-high: #18181b;
+	--sl-color-bg: #fafafa;
+	--sl-color-bg-nav: #fafafa;
+	--sl-color-bg-sidebar: #fafafa;
 }
 :root[data-theme='dark'] {
-	--sl-color-accent-low: #1e1b4b;
-	--sl-color-accent: #6366f1;
-	--sl-color-accent-high: #c7d2fe;
+	--qd-ink: #fafafa;
+	--qd-quiet: #a1a1aa;
+	--qd-paper: #18181b;
+	--qd-panel: #1f1f23;
+	--qd-desk: #27272a;
+	--qd-rule: #3f3f46;
+	--sl-color-accent-low: #3f3f46;
+	--sl-color-accent: #fafafa;
+	--sl-color-accent-high: #fafafa;
+	--sl-color-text-invert: #18181b;
+	--sl-color-bg: #18181b;
+	--sl-color-bg-nav: #18181b;
+	--sl-color-bg-sidebar: #18181b;
+}
+
+.sl-markdown-content :is(h1, h2, h3),
+.content-panel h1 {
+	font-family: var(--qd-display);
+	letter-spacing: -0.03em;
+}
+.site-title {
+	font-family: var(--qd-display);
+	letter-spacing: -0.03em;
+	color: var(--qd-ink);
+}
+
+.two-files {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 1rem;
+	align-items: start;
+}
+.two-files > * {
+	margin-top: 0 !important;
+	max-height: 26rem;
+	overflow: auto;
+}
+@media (max-width: 50rem) {
+	.two-files {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }

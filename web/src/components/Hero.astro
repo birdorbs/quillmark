@@ -1,0 +1,71 @@
+---
+import DataToPage from './DataToPage.svelte';
+import { files, markdown } from '../demo/invoice';
+---
+
+<div class="hero">
+	<p class="eyebrow">Open source document framework</p>
+	<h1 id="_top">Turn data into documents.</h1>
+	<p class="lede">
+		Define a document format once, as a schema and a layout. quillmark checks every document against it and
+		typesets the page: PDF, SVG, PNG or Word.
+	</p>
+	<div class="actions">
+		<a class="primary" href="/quills/creating-quills/">Build a quill</a>
+		<a href="/getting-started/quickstart/">Render from code</a>
+		<a href="https://github.com/birdorbs/quillmark">GitHub</a>
+	</div>
+	<DataToPage client:only="svelte" files={files} markdown={markdown} name="invoice.md" />
+</div>
+
+<style>
+	.hero {
+		padding-block: clamp(2rem, 6vw, 4.5rem) 1rem;
+	}
+	.eyebrow {
+		margin: 0 0 1.25rem;
+		font: 500 0.8125rem/1 var(--qd-mono);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--qd-quiet);
+	}
+	h1 {
+		margin: 0;
+		max-width: 14ch;
+		font: 700 clamp(2.6rem, 7.2vw, 5.25rem) / 0.98 var(--qd-display);
+		letter-spacing: -0.045em;
+		color: var(--qd-ink);
+	}
+	.lede {
+		margin: 1.5rem 0 0;
+		max-width: 46ch;
+		font-size: 1.125rem;
+		line-height: 1.55;
+		color: var(--qd-quiet);
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1.5rem;
+		margin-block: 2rem 3rem;
+	}
+	.actions a {
+		font-weight: 600;
+		color: var(--qd-ink);
+		text-decoration: underline;
+		text-decoration-thickness: 1px;
+		text-underline-offset: 0.3em;
+	}
+	.actions a.primary {
+		padding: 0.7rem 1.2rem;
+		border-radius: 6px;
+		background: var(--qd-ink);
+		color: var(--qd-paper);
+		text-decoration: none;
+	}
+	.actions a:focus-visible {
+		outline: 2px solid var(--qd-ink);
+		outline-offset: 3px;
+	}
+</style>

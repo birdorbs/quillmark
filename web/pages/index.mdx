@@ -4,31 +4,55 @@ description: 'quillmark is an open source, schema-driven document framework: wri
 template: splash
 hero:
   tagline: Open source document framework. Turn data into documents.
-  image:
-    file: ../../../public/assets/logo.svg
-  actions:
-    - text: Create a quill
-      link: /quills/creating-quills/
-      icon: right-arrow
-    - text: Try the playground
-      link: https://play.quillmark.dev/playground
-      icon: external
-      variant: minimal
 ---
 
-import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
-import LiveQuill from '../../components/LiveQuill.svelte';
-import { files, markdown } from '../../components/letter';
+import { Code, LinkCard, CardGrid, Tabs, TabItem } from '@astrojs/starlight/components';
+import { plate, quillYaml } from '../../demo/invoice';
 
-<LiveQuill client:only="svelte" files={files} markdown={markdown} />
+## A quill is two files
 
-A **quill** is a document format: a schema for its fields and a layout for its pages, either a Typst plate or an existing PDF form. quillmark validates each Markdown document against its quill and renders it to PDF, SVG, PNG or Word.
+The invoice above is a **quill**: a schema that says what an invoice holds, and a layout that prints it. The schema drives the form, the validation and the JSON Schema an LLM writes against. The layout is [Typst](https://typst.app), or an existing PDF form.
+
+<div class="two-files">
+	<Code code={quillYaml} lang="yaml" title="Quill.yaml" />
+	<Code code={plate} lang="typst" title="plate.typ" />
+</div>
+
+## Start from what you are doing
 
 <CardGrid>
-	<LinkCard title="Build a quill" description="Start a quiver with quillkit and watch the form beside the page." href="/quills/creating-quills/" />
-	<LinkCard title="Embed in an app" description="The form editor and live preview, as Svelte components." href="/embed/editor/" />
-	<LinkCard title="Render from code" description="Python, JavaScript, Rust or the CLI." href="/getting-started/quickstart/" />
-	<LinkCard title="Write a document" description="The Markdown a quill reads." href="/authoring/markdown-syntax/" />
+	<LinkCard title="Build a quill" description="Start a quiver with quillkit and watch the form beside the page, or hand Claude Code your example documents." href="/quills/creating-quills/" />
+	<LinkCard title="Embed in an app" description="The form editor and live preview as Svelte components, with collaboration and theming." href="/embed/editor/" />
+	<LinkCard title="Render from code" description="Build documents from your data in Python, JavaScript or Rust, or have an LLM write them as JSON." href="/integration/" />
+	<LinkCard title="Write a document" description="The Markdown a quill reads, and the blocks that carry its fields." href="/authoring/markdown-syntax/" />
 </CardGrid>
 
-quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
+## One engine, four surfaces
+
+The same Rust core parses, validates and typesets everywhere, so a document renders the same page in a browser tab and on a server.
+
+<Tabs syncKey="surface">
+	<TabItem label="CLI">
+		```sh
+		cargo install quillmark-cli --locked
+		quillmark render my_quill document.md
+		```
+	</TabItem>
+	<TabItem label="Python">
+		```sh
+		pip install quillmark
+		```
+	</TabItem>
+	<TabItem label="JavaScript">
+		```sh
+		npm install @quillmark/wasm
+		```
+	</TabItem>
+	<TabItem label="Rust">
+		```sh
+		cargo add quillmark
+		```
+	</TabItem>
+</Tabs>
+
+The [Quickstart](/getting-started/quickstart/) renders a first PDF from each.

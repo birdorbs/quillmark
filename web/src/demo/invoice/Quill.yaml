@@ -1,0 +1,43 @@
+quill:
+  name: invoice
+  backend: typst
+  version: "1.0.0"
+  description: An invoice, with one card per line item
+
+schema:
+  main:
+    description: One invoice. Its body is the note under the total.
+    fields:
+      number:
+        type: text
+        description: The invoice number, as it prints.
+      issued:
+        type: date
+        default: ""
+        description: YYYY-MM-DD. Leave blank to print no date.
+      seller:
+        type: text
+        description: Who is billing.
+      bill_to:
+        type: text
+        description: Who pays.
+      tax_rate:
+        type: number
+        default: 0
+        description: Sales tax, in percent.
+
+  line:
+    title: Line items
+    description: One thing billed.
+    fields:
+      item:
+        type: text
+        description: What was delivered.
+      quantity:
+        type: number
+        default: 1
+        description: How many, or how many hours.
+      rate:
+        type: number
+        default: 0
+        description: The price of one.

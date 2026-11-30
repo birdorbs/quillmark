@@ -25,6 +25,7 @@ export default defineConfig({
 				{ tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } }
 			],
 			customCss: ['./src/styles/site.css'],
+			components: { Hero: './src/components/Hero.astro' },
 			plugins: [starlightLinksValidator(), starlightLlmsTxt({ rawContent: true })],
 			sidebar: [
 				{
