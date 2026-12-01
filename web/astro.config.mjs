@@ -64,7 +64,11 @@ export default defineConfig({
 			],
 			customCss: ['./src/styles/site.css'],
 			components: { Hero: './src/components/Hero.astro', Footer: './src/components/Footer.astro' },
-			plugins: [starlightLinksValidator(), starlightLlmsTxt({ rawContent: true })],
+			plugins: [
+				starlightLinksValidator(),
+				// The small set leaves out the lookup pages: rawContent skips the plugin's minifier.
+				starlightLlmsTxt({ rawContent: true, exclude: ['reference/diagnostic-codes', 'cli/reference', 'quills/versioning'] })
+			],
 			sidebar: [
 				{ label: 'Start', items: ['getting-started/why', 'getting-started/quickstart', 'getting-started/concepts'] },
 				{
