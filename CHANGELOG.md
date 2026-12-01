@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+**Intel Macs are no longer a release target.** A release attaches no `x86_64-apple-darwin` CLI binary and publishes no macOS x86_64 wheel; `pip install quillmark` on an Intel Mac builds from the source distribution, which needs a Rust toolchain. Apple silicon is unchanged, and the npm package runs anywhere.
+
 ## v0.143.0 - 2026-12-01
 
 Upgrade path: [0.142 → 0.143](docs/migrations/0.142-to-0.143.md). `quillmark workspace --standalone` writes one document as a directory a stock `typst` compiles without the quill or Quillmark, and `workspace` now refuses any non-empty directory that is not an earlier export. A Typst plate reaches any quill file outside `packages/`, and every font file in the quill loads. A link renders as a link only to an `http`, `https`, `mailto` or `tel` URL or a schemeless target, in every format and whether the body or the plate builds it. Word export carries equations as editable Word equations, a page number a quill tags with `pdf.artifact(kind: "page-number")` as a live `PAGE` field, numbered bibliography labels, shading and borders, task boxes and right-to-left text, and `docx::place_anchored` is retired in favour of codes grouped by whether content is left out, frozen or the quill's to fix.

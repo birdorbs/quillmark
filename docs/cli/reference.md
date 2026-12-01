@@ -8,7 +8,7 @@ Command-line interface for Quillmark rendering.
 ## Installation
 
 Each [GitHub Release](https://github.com/birdorbs/quillmark/releases) carries
-prebuilt binaries for Linux (x86_64, aarch64), macOS (Apple silicon, Intel) and
+prebuilt binaries for Linux (x86_64, aarch64), macOS (Apple silicon) and
 Windows (x86_64). With
 [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), the same
 binaries install by crate name:

@@ -521,7 +521,6 @@ jobs:
           - { target: x86_64-unknown-linux-musl, os: ubuntu-latest }
           - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
           - { target: aarch64-apple-darwin, os: macos-latest }
-          - { target: x86_64-apple-darwin, os: macos-latest, cross: true }
           - { target: x86_64-pc-windows-msvc, os: windows-latest, rustflags: -C target-feature=+crt-static }
     runs-on: ${{ matrix.os }}
     permissions:
@@ -554,7 +553,6 @@ jobs:
         run: cargo build --release --locked -p quillmark-cli --target ${{ matrix.target }}
 
       - name: Smoke test
-        if: ${{ !matrix.cross }}
         run: |
           bin=target/${{ matrix.target }}/release/quillmark
           "$bin" --version
@@ -617,13 +615,6 @@ jobs:
           name: cli-aarch64-apple-darwin
           path: dist/
 
-      - name: Download cli-x86_64-apple-darwin
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: cli-x86_64-apple-darwin
-          path: dist/
-
       - name: Download cli-x86_64-pc-windows-msvc
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -647,7 +638,7 @@ jobs:
             "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?filter=latest&per_page=100" \
             --jq '.jobs[] | select(.conclusion == "success") | .name')
           missing=0
-          for target in x86_64-unknown-linux-musl aarch64-unknown-linux-musl aarch64-apple-darwin x86_64-apple-darwin x86_64-pc-windows-msvc; do
+          for target in x86_64-unknown-linux-musl aarch64-unknown-linux-musl aarch64-apple-darwin x86_64-pc-windows-msvc; do
             grep -qF "build-cli (${target}," <<<"$built" || continue
             if ! compgen -G "dist/quillmark-cli-${target}-v${VERSION}.*" >/dev/null; then
               echo "::error::cli-${target} built but its archive did not download"
@@ -715,7 +706,7 @@ jobs:
     runs-on: macos-latest
     strategy:
       matrix:
-        target: [aarch64, x86_64]
+        target: [aarch64]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -849,12 +840,6 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: wheels-macos-aarch64
-          path: dist/
-
-      - name: Download wheels-macos-x86_64
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: wheels-macos-x86_64
           path: dist/
 
       - name: Download wheels-sdist
