@@ -33,12 +33,6 @@ typst-render = { workspace = true }
 png = { workspace = true }
 typst-svg = { workspace = true }
 unicode-math-class = { workspace = true }
-# `adopt` alone reads the machine's fonts and Typst's package directories.
-typst-kit = { version = "0.15.1", default-features = false, features = ["embedded-fonts"], optional = true }
-fontdb = { version = "0.23", default-features = false, features = ["fs", "memmap", "fontconfig"], optional = true }
-
-[features]
-adopt = ["dep:typst-kit", "dep:fontdb"]
 
 [dev-dependencies]
 proptest = { workspace = true }

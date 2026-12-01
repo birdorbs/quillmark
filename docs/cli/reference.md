@@ -306,40 +306,6 @@ quillmark pack ./my-quill
 quillmark render my_quill@1.0.0.quill input.md
 ```
 
-### adopt
-
-Make a Typst project a quill, in place: `adopt` writes `Quill.yaml` naming the main file as the plate, vendors every package the project reaches under `packages/<name>-<version>/`, and copies each font it sets text in under `fonts/`. The `.typ`, `.bib`, image and data files stay where they are, so the project still compiles with `typst compile`, and `quillmark render` renders it as a quill with an empty schema.
-
-```bash
-quillmark adopt [OPTIONS] <MAIN_TYP>
-```
-
-`adopt` compiles the project once, reading what a render never does: packages from `--package-path`, Typst's package data directory and its package cache, and fonts from `--font-path`, the installed fonts and Typst's embedded faces. It downloads nothing: a package found in none of those fails with `typst::adopt_compile`, so run `typst compile` on the project once first. Only the packages and faces that compile used are copied. A face read from the installed fonts is named in the report, since its licence decides whether the quill can be shared.
-
-It then opens the new quill as a render does, fails with the render's errors if it does not compile, and warns `typst::adopt_drift` when the render lays the project out on a different page count than Typst did.
-
-**Arguments:**
-
-- `<MAIN_TYP>`: The project's main file
-
-**Options:**
-
-- `--root <DIR>`: The project root (default: the main file's directory)
-- `-o <DIR>` / `--output <DIR>`: Copy the project into this new or empty directory and adopt the copy
-- `--name <NAME>`: The quill's name (default: the root directory's name in snake_case)
-- `--package-path <DIR>`: A package directory in Typst's `namespace/name/version` layout, searched first; repeat for more
-- `--font-path <DIR>`: A font directory, searched before the installed fonts; repeat for more
-- `--ignore-system-fonts`: Copy no installed font
-
-**Failures:** a root already holding `Quill.yaml` or `packages/` is refused, so adopting twice needs both removed. A project importing `@local/quillmark-helper` is a `workspace` export, whose quill already exists, and is refused as `typst::adopt_helper`.
-
-**Examples:**
-
-```bash
-quillmark adopt paper/main.typ
-quillmark render paper -o paper.docx
-```
-
 ## Exit Codes
 
 - `0`: success, `--help`, and `--version`

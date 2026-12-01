@@ -12,8 +12,6 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **Core reads no clock and no filesystem.** The render date is a required input every host supplies, and a session keeps the date it opened with. Disk walking lives in `quillmark`; core builds a quill from an in-memory tree or a `.quill` bundle. Both keep core deterministic and portable to WASM.
 
-**Only `adopt` reads the machine's fonts or Typst's package directories.** It is the one step a person runs by hand, once, and its output is files they can inspect; everything after it renders from the quill alone, so a render reads no installed font, fetches nothing, and gives the same pages on every host. It never downloads: a package missing from the cache is the adopter's to fetch with `typst compile`. `typst-kit` stays behind the `adopt` feature, so neither WASM nor Python links it.
-
 **A `Quill` is data.** It holds its file tree and parsed config, tagged with a declared backend id, and needs no engine or backend to construct or read. The `Engine` resolves the backend at render time, so whether a quill can render is the engine's answer, never the quill's.
 
 **Backends are an in-workspace seam, not an extension point.** Registration is private and a session is built only from a hidden handle. A quill declares exactly one backend, so rendering one schema two ways is two quills. Preview (`page_size_pt`, `render_rgba`) is required of every session rather than declared, so a `None` from either says only that the page is out of range.
