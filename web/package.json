@@ -14,6 +14,7 @@
 		"dev": "astro dev",
 		"prebuild": "npm run sync",
 		"build": "astro build",
+		"postbuild": "node scripts/llms.mjs",
 		"preview": "astro preview"
 	},
 	"devDependencies": {

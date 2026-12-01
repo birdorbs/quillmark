@@ -92,7 +92,7 @@
 	</section>
 	<section class="side page" aria-label="The rendered page">
 		<header><span class="file">invoice.pdf</span></header>
-		<div class="sheet">
+		<div class="sheet" class:stale={refusal !== ''}>
 			{#if session}
 				<Preview bind:this={preview} {session} />
 			{:else if !refusal}
@@ -155,6 +155,9 @@
 		color: var(--qd-quiet);
 	}
 	.status.refused {
+		max-height: 12rem;
+		overflow: auto;
+		white-space: pre-wrap;
 		color: var(--qd-ink);
 		font-weight: 700;
 	}
@@ -162,6 +165,9 @@
 		flex: 1;
 		padding: 1.25rem;
 		min-height: 26rem;
+	}
+	.stale {
+		opacity: 0.45;
 	}
 	.loading {
 		font: 400 0.8125rem/1.6 var(--qd-mono);

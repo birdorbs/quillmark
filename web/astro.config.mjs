@@ -1,8 +1,18 @@
 import starlight from '@astrojs/starlight';
 import svelte from '@astrojs/svelte';
+import { readdirSync } from 'node:fs';
 import { defineConfig } from 'astro/config';
 import starlightLinksValidator from 'starlight-links-validator';
 import starlightLlmsTxt from 'starlight-llms-txt';
+
+const guides = Object.fromEntries(
+	readdirSync(new URL('../docs/migrations/', import.meta.url))
+		.filter((name) => name !== 'index.md' && name.endsWith('.md'))
+		.map((name) => [
+			`/migrations/${name.slice(0, -3)}`,
+			`https://github.com/birdorbs/quillmark/blob/main/docs/migrations/${name}`
+		])
+);
 
 export default defineConfig({
 	site: 'https://quillmark.dev',
@@ -23,7 +33,8 @@ export default defineConfig({
 		'/embed/fonts': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/fonts/README.md',
 		'/embed/collab': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/collab/README.md',
 		'/reference/markdown-spec': 'https://github.com/birdorbs/quillmark/blob/main/prose/references/markdown-spec.md',
-		'/migrations': 'https://github.com/birdorbs/quillmark/blob/main/docs/migrations/index.md'
+		'/migrations': 'https://github.com/birdorbs/quillmark/blob/main/docs/migrations/index.md',
+		...guides
 	},
 	integrations: [
 		starlight({

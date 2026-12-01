@@ -1,8 +1,13 @@
 ---
+import Default from '@astrojs/starlight/components/Hero.astro';
 import DataToPage from './DataToPage.svelte';
 import { files, markdown } from '../demo/invoice';
+
+const home = Astro.locals.starlightRoute.id === '';
 ---
 
+{!home && <Default />}
+{home && (
 <div class="hero">
 	<p class="eyebrow">Open source document framework</p>
 	<h1 id="_top">Turn data into documents.</h1>
@@ -17,6 +22,7 @@ import { files, markdown } from '../demo/invoice';
 	</div>
 	<DataToPage client:only="svelte" files={files} markdown={markdown} name="invoice.md" />
 </div>
+)}
 
 <style>
 	.hero {
