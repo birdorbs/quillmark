@@ -5,7 +5,7 @@ The documentation site, an [Astro Starlight](https://starlight.astro.build) buil
 ```sh
 npm ci
 npm run dev      # sync, then serve at :4321
-npm run build    # sync, build into dist/, and fail on a broken internal link
+npm run build    # sync, build into dist/, fail on a broken internal link, then flatten the MDX in llms-*.txt
 ```
 
 `src/components/LiveQuill.svelte` mounts `@quillmark/svelte`'s editor and preview over a quill handed to it as files, from the published packages.
