@@ -11,7 +11,7 @@ The result is for the people who will never write Typst. They get a form beside 
 
 Wrap a template whose documents are data and prose: a letter, an invoice, a memo, a certificate, a CV, a short report.
 
-Stay in Typst when the people writing the documents write Typst in the body. A quill's body is [Markdown](../authoring/markdown-syntax.md), so it has no form for the template's own functions, figures with labels and `@references`, `#cite` or `#bibliography`. A thesis, a paper or a slide deck stays a Typst project.
+Stay in Typst when the people writing the documents write Typst in the body. A quill's body is [Markdown](../authoring/markdown-syntax.md), so it has no form for the template's own functions, figures with labels and `@references`, `#cite` or `#bibliography`. A thesis, a paper or a slide deck stays a Typst project; to render one as a Word file, [`quillmark adopt`](../cli/reference.md#adopt) makes it a quill with no fields.
 
 If you are comfortable in Typst and fill your own documents, a template that reads `yaml("data.yml")` is a fine setup, and you do not need this. A quill is for when the person filling in the data is not you.
 

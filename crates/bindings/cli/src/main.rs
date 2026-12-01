@@ -45,6 +45,9 @@ enum Commands {
 
     /// Write a quill as one .quill bundle file
     Pack(commands::pack::PackArgs),
+
+    /// Make a Typst project a quill: write Quill.yaml, vendor its packages and copy its fonts
+    Adopt(commands::adopt::AdoptArgs),
 }
 
 fn main() {
@@ -58,6 +61,7 @@ fn main() {
         Commands::Info(args) => commands::info::execute(args),
         Commands::Workspace(args) => commands::workspace::execute(args),
         Commands::Pack(args) => commands::pack::execute(args),
+        Commands::Adopt(args) => commands::adopt::execute(args),
     };
 
     if let Err(e) = result {

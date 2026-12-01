@@ -1,3 +1,4 @@
+pub mod adopt;
 pub mod check;
 pub mod info;
 pub mod pack;

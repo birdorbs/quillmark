@@ -71,5 +71,8 @@ pub use quillmark_typst::{
     FontLibrary, plate_file as typst_plate_file, typst_version, workspace as typst_workspace,
 };
 
+#[cfg(feature = "adopt")]
+pub use quillmark_typst::adopt as typst_adopt;
+
 #[cfg(feature = "acroform")]
 pub use quillmark_acroform::check_form as acroform_check_form;

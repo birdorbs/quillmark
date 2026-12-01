@@ -201,8 +201,12 @@ Importing an [authoring document](../integration/llm-authoring.md): a value that
 
 ## `typst::`
 
-Opening a Typst quill and compiling its plate.
+Opening a Typst quill and compiling its plate, and `quillmark adopt`'s compile of a Typst project.
 
+- `typst::adopt_compile`
+- `typst::adopt_drift`
+- `typst::adopt_helper`
+- `typst::adopt_io`
 - `typst::compile`
 - `typst::duplicate_form_field`
 - `typst::emit`

@@ -7,6 +7,8 @@
 //! virtual package. Form-field widgets become AcroForm widgets on PDF output
 //! only; SVG and PNG render an invisible placeholder.
 
+#[cfg(feature = "adopt")]
+pub mod adopt;
 mod compile;
 mod docx;
 /// Content → Typst-markup lowering plus its per-segment source map.

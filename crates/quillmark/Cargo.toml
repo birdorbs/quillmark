@@ -30,6 +30,9 @@ jsonschema = { workspace = true }
 [features]
 default = ["typst", "acroform"]
 typst = ["dep:quillmark-typst"]
+# `adopt`: a quill around a Typst project, reading the machine's fonts and
+# Typst's package directories. Native only.
+adopt = ["typst", "quillmark-typst/adopt"]
 # The acroform backend renders forms → PDF, and paints canvas pages via its
 # always-linked hayro seam, so a canvas binding can paint acroform quills.
 acroform = ["dep:quillmark-acroform"]
