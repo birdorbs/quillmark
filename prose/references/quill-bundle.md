@@ -77,6 +77,6 @@ A tree that reads and does not load fails as the in-memory constructor fails, `q
 | --- | --- | --- |
 | Rust (`quillmark-core`) | `Quill::from_bundle(&[u8])` | `quill.to_bundle()` |
 | Rust (`quillmark`) | `quill_from_path` on a `.quill` file | — |
-| WASM (`@quillmark/wasm`) | `Quill.fromBundle(Uint8Array)` | `quill.toBundle()` |
+| WASM (`quillmark` on npm) | `Quill.fromBundle(Uint8Array)` | `quill.toBundle()` |
 | Python | `Quill.from_bundle(bytes)`, `Quill.from_path` on a `.quill` file | `quill.to_bundle()` |
 | CLI | every command taking a quill path, but `workspace` | `quillmark pack` |

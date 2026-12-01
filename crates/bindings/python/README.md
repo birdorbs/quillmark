@@ -42,7 +42,7 @@ Field I/O flows through `quill.writer(doc)` and `quill.reader(doc)`, the
 schema-bound writer and reader. `Document` carries the quill-free surface:
 parse, storage, structure, `$ext` / `$seed`, and `remove_field`. Names follow
 `snake_case`, and the shared model (the `Document` / `Card` shapes,
-`Diagnostic`s, the storage DTO) is identical to [`@quillmark/wasm`](../wasm)'s.
+`Diagnostic`s, the storage DTO) is identical to the npm package [`quillmark`](../wasm)'s.
 
 ### `Engine`
 

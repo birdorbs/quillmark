@@ -282,7 +282,7 @@ compiles here.
 
 ### pack
 
-Write a quill as one `.quill` bundle: its file tree as a ZIP archive, `Quill.yaml` at the archive root. The bundle is what `Quill.fromBundle` in `@quillmark/wasm` and `Quill.from_bundle` in Python read, and any command here takes it as a quill path. The quill loads first, so a quill whose `Quill.yaml` fails is not packed.
+Write a quill as one `.quill` bundle: its file tree as a ZIP archive, `Quill.yaml` at the archive root. The bundle is what `Quill.fromBundle` in the npm package `quillmark` and `Quill.from_bundle` in Python read, and any command here takes it as a quill path. The quill loads first, so a quill whose `Quill.yaml` fails is not packed.
 
 ```bash
 quillmark pack [OPTIONS] <QUILL_PATH>

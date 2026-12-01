@@ -7,7 +7,7 @@
 
 [![Crates.io](https://img.shields.io/crates/v/quillmark.svg)](https://crates.io/crates/quillmark)
 [![PyPI](https://img.shields.io/pypi/v/quillmark.svg?color=3776AB)](https://pypi.org/project/quillmark/)
-[![npm](https://img.shields.io/npm/v/@quillmark/wasm.svg?color=CB3837)](https://www.npmjs.com/package/@quillmark/wasm)
+[![npm](https://img.shields.io/npm/v/quillmark.svg?color=CB3837)](https://www.npmjs.com/package/quillmark)
 [![CI](https://github.com/birdorbs/quillmark/workflows/CI/badge.svg)](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-lightgray.svg)](LICENSE)
 

@@ -1,11 +1,11 @@
-// The canonical consumer API, and the package's sole export: `@quillmark/wasm`
+// The canonical consumer API, and the package's sole export: `quillmark`
 // resolves here.
 //
 // The `Quill`/`Document` `init` resolves to ARE the core build's classes, never
 // wrappers. Two copies of this package are two WASM linear memories and two
 // `Quill`/`Document` classes, so every method taking a handle refuses one
 // belonging to another copy, with a `QuillmarkError` naming
-// `npm ls @quillmark/wasm`. Errors are the exception: `isQuillmarkError` is
+// `npm ls quillmark`. Errors are the exception: `isQuillmarkError` is
 // structural.
 
 // The instance types, so an annotation (`let q: Quill`) needs no await. Their
@@ -64,7 +64,7 @@ export interface CoreSurface {
  * Instantiate the core WASM build and resolve to its surface.
  *
  * ```ts
- * import { init } from '@quillmark/wasm';
+ * import { init } from 'quillmark';
  * const { Quill, Document } = await init();
  * ```
  *

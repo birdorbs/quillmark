@@ -1,5 +1,5 @@
 {
-  "name": "@quillmark/wasm",
+  "name": "quillmark",
   "version": "VERSION_PLACEHOLDER",
   "description": "WebAssembly bindings for Quillmark, a schema-driven document framework",
   "type": "module",

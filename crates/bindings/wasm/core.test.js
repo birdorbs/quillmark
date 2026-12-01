@@ -1,5 +1,5 @@
 /**
- * The Typst-less `@quillmark/wasm/core` bundle: a `Quill` loads, validates,
+ * The Typst-less `quillmark/core` bundle: a `Quill` loads, validates,
  * seeds, and exposes schema/authoring/metadata with no engine and no render
  * surface. The render suites cover the superset.
  */
@@ -35,7 +35,7 @@ schema:
   return new Map([['Quill.yaml', enc.encode(yaml)]])
 }
 
-describe('@quillmark/wasm/core surface', () => {
+describe('quillmark/core surface', () => {
   it('loads a quill with no engine and carries no render API', () => {
     // The engine and session live only in the render build.
     expect(core.Engine).toBeUndefined()
@@ -151,7 +151,7 @@ schema:
 
 // The core bundle's reason to exist is the editor: the full Document mutation +
 // persistence surface must work with Typst absent, not merely be present.
-describe('@quillmark/wasm/core Document editing (Typst-free)', () => {
+describe('quillmark/core Document editing (Typst-free)', () => {
   it('keyed card reads mirror the card write verbs', () => {
     const doc = Document.parse(`~~~
 $quill: core_test

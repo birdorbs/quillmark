@@ -35,7 +35,7 @@ for arg in "$@"; do
     esac
 done
 
-echo "Building WASM modules for @quillmark/wasm... [profile: $MODE_LABEL]"
+echo "Building WASM modules for the quillmark npm package... [profile: $MODE_LABEL]"
 
 cd "$(dirname "$0")/.."
 

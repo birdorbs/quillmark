@@ -127,7 +127,7 @@ async function instantiateCore(source) {
 				`init(): could not load or instantiate the core WASM binary: ${
 					/** @type {any} */ (cause)?.message ?? cause
 				}`,
-				"The binary ships beside the package files; check the network tab for a 404 or an HTML response. Under Vite's dev server, dependency pre-bundling moves the package away from it: add optimizeDeps: { exclude: ['@quillmark/wasm'] }."
+				"The binary ships beside the package files; check the network tab for a 404 or an HTML response. Under Vite's dev server, dependency pre-bundling moves the package away from it: add optimizeDeps: { exclude: ['quillmark'] }."
 			),
 			{ cause }
 		);
@@ -306,11 +306,11 @@ function unknownKeyRefusal(options, known, what) {
 const HANDLE_KINDS = {
 	Quill: {
 		code: 'runtime::not_a_quill',
-		hint: 'Pass a Quill built by Quill.fromTree. A Quill from another copy of @quillmark/wasm is refused too — each copy is its own WASM linear memory and its own class — so run `npm ls @quillmark/wasm` and dedupe to one.'
+		hint: 'Pass a Quill built by Quill.fromTree. A Quill from another copy of quillmark is refused too — each copy is its own WASM linear memory and its own class — so run `npm ls quillmark` and dedupe to one.'
 	},
 	Document: {
 		code: 'runtime::not_a_document',
-		hint: 'Pass a Document built by Document.parse / fromStored or quill.seedDocument / emptyDocument / fromAuthoring. A Document from another copy of @quillmark/wasm is refused too — each copy is its own WASM linear memory and its own class — so run `npm ls @quillmark/wasm` and dedupe to one.'
+		hint: 'Pass a Document built by Document.parse / fromStored or quill.seedDocument / emptyDocument / fromAuthoring. A Document from another copy of quillmark is refused too — each copy is its own WASM linear memory and its own class — so run `npm ls quillmark` and dedupe to one.'
 	}
 };
 

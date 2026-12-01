@@ -10,7 +10,7 @@ Quillmark is one Rust library with two published bindings. Each package's README
 | Language | Package | API |
 |---|---|---|
 | Python | `quillmark` on PyPI | [README](https://github.com/birdorbs/quillmark/blob/main/crates/bindings/python/README.md) |
-| JavaScript | `@quillmark/wasm` on npm | [README](https://github.com/birdorbs/quillmark/blob/main/crates/bindings/wasm/README.md) |
+| JavaScript | `quillmark` on npm | [README](https://github.com/birdorbs/quillmark/blob/main/crates/bindings/wasm/README.md) |
 | Rust | `quillmark` on crates.io | [docs.rs](https://docs.rs/quillmark) |
 
 The [Quickstart](../getting-started/quickstart.mdx) renders a first PDF from each, and the same call with `docx` renders a [Word file](../quills/typst-backend.md#word). Three objects carry every integration:
@@ -19,7 +19,7 @@ The [Quickstart](../getting-started/quickstart.mdx) renders a first PDF from eac
 - **`Quill`** is a loaded quill: its schema, its layout and its assets. Load it once and share it.
 - **`Document`** is one document: the main card, its body and its cards. It comes from Markdown, from stored JSON, or from code.
 
-A browser editor that repaints as the writer types uses `@quillmark/svelte` ([Editor and Preview](/embed/editor/)), or drives a `LiveSession` itself, which the `@quillmark/wasm` README covers.
+A browser editor that repaints as the writer types uses `@quillmark/svelte` ([Editor and Preview](/embed/editor/)), or drives a `LiveSession` itself, which the npm package's README covers.
 
 ## Build a document from data
 
@@ -57,7 +57,7 @@ result = engine.render(quill, doc, OutputFormat.PDF)
 <TabItem label="JavaScript">
 
 ```javascript
-import { init } from "@quillmark/wasm";
+import { init } from "quillmark";
 
 const { Document } = await init();
 

@@ -101,14 +101,14 @@ result.artifacts[0].save("document.pdf")
 <TabItem label="JavaScript">
 
 ```bash
-npm install @quillmark/wasm
+npm install quillmark
 ```
 
 The package runs in Node and the browser, so this builds the quill in
 memory rather than reading the directory:
 
 ```javascript
-import { init, Engine } from "@quillmark/wasm";
+import { init, Engine } from "quillmark";
 
 const { Quill } = await init();
 const enc = new TextEncoder();
@@ -159,7 +159,7 @@ The first `render` loads the Typst backend, a separate multi-MB binary;
 `init` is idempotent and concurrency-safe, so await it at each entry point
 (route loader, hydration path, worker) rather than threading one result
 around. A type annotation needs no await: `Quill` and `Document` are also
-exported as types (`import type { Quill } from "@quillmark/wasm"`).
+exported as types (`import type { Quill } from "quillmark"`).
 
 </TabItem>
 <TabItem label="Rust">

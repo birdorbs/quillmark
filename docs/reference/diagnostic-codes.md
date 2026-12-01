@@ -336,7 +336,7 @@ The `quillmark` command line.
 
 ## `runtime::`
 
-The `@quillmark/wasm` JavaScript runtime.
+The JavaScript runtime of the npm package `quillmark`.
 
 - `runtime::backend_load_failed`
 - `runtime::backend_trapped`

@@ -632,7 +632,7 @@ impl Quill {
     ///
     /// This is how a quill crosses a WASM linear-memory boundary as data: a
     /// `Quill` built in one build cannot be passed to an engine in another, so
-    /// the `@quillmark/wasm` runtime layer re-feeds this tree to the backend
+    /// the `quillmark` runtime layer re-feeds this tree to the backend
     /// build's `Quill.fromTree` on demand.
     #[wasm_bindgen(js_name = toTree, unchecked_return_type = "Map<string, Uint8Array>")]
     pub fn to_tree(&self) -> JsValue {

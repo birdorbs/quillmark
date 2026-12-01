@@ -11,7 +11,7 @@ Quillmark is pre-1.0. Its [stability statement](https://github.com/birdorbs/quil
 Quillmark in browsers and Node, over explicit in-memory trees
 (`Map<string, Uint8Array>` / `Record<string, Uint8Array>`).
 
-The package has one import surface: `@quillmark/wasm`, whose `init` resolves to
+The package has one import surface: `quillmark`, whose `init` resolves to
 `Quill` and `Document`, plus an `Engine` that renders them.
 
 `Quill` and `Document` are the internal Typst-less core build's own classes,
@@ -28,13 +28,13 @@ object or cross a memory boundary yourself.
 ## Installation
 
 ```bash
-npm install @quillmark/wasm
+npm install quillmark
 ```
 
 ## Usage
 
 ```ts
-import { init, Engine } from "@quillmark/wasm";
+import { init, Engine } from "quillmark";
 
 const { Quill } = await init(); // see Initialization
 
@@ -60,7 +60,7 @@ functions. Everything after the await is the synchronous surface the rest of
 this README describes.
 
 ```js
-import { init, Engine } from "@quillmark/wasm";
+import { init, Engine } from "quillmark";
 const { Quill, Document } = await init();
 ```
 
@@ -97,7 +97,7 @@ from its binary. Exclude it:
 
 ```js
 // vite.config.js
-export default { optimizeDeps: { exclude: ["@quillmark/wasm"] } };
+export default { optimizeDeps: { exclude: ["quillmark"] } };
 ```
 
 A load failure surfaces as `runtime::init_failed`, whose hint names that line.
@@ -188,7 +188,7 @@ const doc = Document.storageVersionOf(content)
 
 The tag model, what upgrading reads, and the one-time rewrites a release asks of stored rows are in [Persistence](https://quillmark.dev/integration/persistence/).
 
-An anchor whose id opens with **`TRANSIENT_ANCHOR_PREFIX`** (from `@quillmark/wasm`) never reaches `toStored`, the annotated `toMarkdown` or a hash, while the live document carries it like any other: [Persistence § Transient anchors](https://quillmark.dev/integration/persistence/#transient-anchors).
+An anchor whose id opens with **`TRANSIENT_ANCHOR_PREFIX`** (from `quillmark`) never reaches `toStored`, the annotated `toMarkdown` or a hash, while the live document carries it like any other: [Persistence § Transient anchors](https://quillmark.dev/integration/persistence/#transient-anchors).
 
 `Document.currentStorageVersion()` is the tag every save this build makes writes; a row under an older tag this build reads is not a mismatch. Use `storageVersionOf` after `fromStored` throws, to tell "a version this build does not read" from "corrupt":
 
@@ -265,7 +265,7 @@ through the transport input path. For the `Content` either way read
 field's declared type names. Card-scoped verbs take a
 `CardAddr` (`{ card? }`) first: `doc.getExt({ card: 2 })`. An address parses
 strictly: a stray key throws rather than silently reading as `{}`. The main
-card is `{}`, or **`MAIN_CARD_ADDR`** (from `@quillmark/wasm`), a frozen alias
+card is `{}`, or **`MAIN_CARD_ADDR`** (from `quillmark`), a frozen alias
 that spells the intent: `doc.getExt(MAIN_CARD_ADDR)`.
 
 ### Typed writes: `commit*` is the default, `store*` is the quill-free primitive
@@ -436,7 +436,7 @@ Every method that can fail throws a **`QuillmarkError`**: a JS `Error` with
 `.diagnostics` attached. The type and a guard are exported from the root:
 
 ```ts
-import { isQuillmarkError, type QuillmarkError } from "@quillmark/wasm";
+import { isQuillmarkError, type QuillmarkError } from "quillmark";
 
 try {
   const result = await engine.render(quill, doc);
@@ -488,8 +488,8 @@ from any build or WASM instance in the page.
   condition, hinting the registered ids.
 - The `Engine` verbs, `session.update`, and the writer/reader binds against a
   value that is not one of *this* copy's handles — the wrong type, or the right
-  class from a second copy of `@quillmark/wasm`: `runtime::not_a_quill` /
-  `runtime::not_a_document`, hinting `npm ls @quillmark/wasm` for the second
+  class from a second copy of `quillmark`: `runtime::not_a_quill` /
+  `runtime::not_a_document`, hinting `npm ls quillmark` for the second
   case. Two copies are two WASM memories and two `Quill`/`Document` classes;
   dedupe to one. Elsewhere a foreign handle meets wasm-bindgen's own
   `expected instance of …`, which is not a `QuillmarkError`.

@@ -9,7 +9,7 @@ body:
       options:
         - Rust crate
         - Python (quillmark on PyPI)
-        - JavaScript (@quillmark/wasm)
+        - JavaScript (quillmark)
         - CLI (quillmark-cli)
         - Other (docs site, a bundled quill, not sure)
     validations:

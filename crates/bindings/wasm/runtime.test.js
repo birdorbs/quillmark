@@ -1,5 +1,5 @@
 /**
- * The canonical `@quillmark/wasm` API end to end: a CORE quill and
+ * The canonical `quillmark` API end to end: a CORE quill and
  * document handed to `Engine` render correctly, the engine cloning them into the
  * Typst backend's memory on demand without the caller ever seeing a backend
  * handle.
@@ -44,7 +44,7 @@ const PKG_DIR = path.resolve(import.meta.dirname, '..', '..', '..', 'pkg')
 const fieldOf = (card, key) =>
   card.payloadItems.find((i) => i.type === 'field' && i.key === key)?.value
 
-describe('@quillmark/wasm: surface', () => {
+describe('quillmark: surface', () => {
   it('builds a canonical Quill with a backendId and a round-tripping tree', () => {
     const quill = makeRuntimeQuill()
     expect(quill.backendId).toBe('typst')
@@ -95,7 +95,7 @@ describe('@quillmark/wasm: surface', () => {
 // `quill.writer(doc)`. Each verb forwards to the right address, coerces the
 // value through its declared type, and carries a refused write's diagnostic
 // code and DocPath out to the caller unswallowed.
-describe('@quillmark/wasm: DocumentWriter / CardWriter (bind the quill once)', () => {
+describe('quillmark: DocumentWriter / CardWriter (bind the quill once)', () => {
   const EDITOR_QUILL_YAML = `quill:
   name: editor_test
   version: "1.0.0"
@@ -371,7 +371,7 @@ schema:
 // once and read each field by its declared type (a richtext field to markdown,
 // every other type verbatim) with schema authority, so an unknown field name
 // throws rather than reading back `undefined` off the quill-free `Document`.
-describe('@quillmark/wasm: DocumentReader (the schema-plane read)', () => {
+describe('quillmark: DocumentReader (the schema-plane read)', () => {
   const VIEW_QUILL_YAML = `quill:
   name: view_test
   version: "1.0.0"
@@ -573,7 +573,7 @@ schema:
 // ordered array carrying their own `name`; the card body is a `body` sibling,
 // not a row in `fields`. Value and provenance only: diagnostics stay
 // validate(), guidance stays the schema.
-describe('@quillmark/wasm: reader.resolve (the resolved-value view)', () => {
+describe('quillmark: reader.resolve (the resolved-value view)', () => {
   const QUILL_YAML = `quill:
   name: field_states_test
   version: "1.0.0"
@@ -642,7 +642,7 @@ Note body.
   })
 })
 
-describe('@quillmark/wasm: Engine (hidden core→backend crossing)', () => {
+describe('quillmark: Engine (hidden core→backend crossing)', () => {
   // Warm the lazy Typst-backend import + first Typst compile once, outside any
   // timed test. `Engine.render` dynamically `import()`s the backend wasm binary
   // on first render: a one-time cost (large module instantiation) that on a
@@ -1377,7 +1377,7 @@ schema:
 // real handle has (the shape most likely to slip a check), and a second copy of
 // the built core artifact on disk, which is a genuinely different class over a
 // different linear memory.
-describe('@quillmark/wasm: handles from another copy (duplicate install)', () => {
+describe('quillmark: handles from another copy (duplicate install)', () => {
   const foreignDoc = (doc) => ({ toStored: () => doc.toStored() })
   const foreignQuill = (quill) => ({
     toTree: () => quill.toTree(),
@@ -1391,7 +1391,7 @@ describe('@quillmark/wasm: handles from another copy (duplicate install)', () =>
     expect(isQuillmarkError(caught)).toBe(true)
     expect(caught.diagnostics[0].code).toMatch(/^runtime::not_a_(quill|document)$/)
     expect(caught.message).toContain(method)
-    expect(caught.diagnostics[0].hint).toMatch(/npm ls @quillmark\/wasm/)
+    expect(caught.diagnostics[0].hint).toMatch(/npm ls quillmark/)
     return caught
   }
   const expectForeign = (call, method) => assertForeign(caughtFrom(call), method)
@@ -1577,7 +1577,7 @@ describe('@quillmark/wasm: handles from another copy (duplicate install)', () =>
 })
 
 
-describe('@quillmark/wasm: today (the render date a host supplies)', () => {
+describe('quillmark: today (the render date a host supplies)', () => {
   const QUILL_YAML = `quill:
   name: dated
   version: "1.0.0"
