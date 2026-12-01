@@ -1221,6 +1221,22 @@ fn an_adopted_project_renders_in_place_with_what_it_reached() {
 }
 
 #[test]
+fn adopt_takes_a_dated_main_file_whose_name_yaml_would_misread() {
+    let dir = typst_project();
+    std::fs::write(
+        dir.path().join("proj/notes: #draft.typ"),
+        "Printed #datetime.today().display().\n",
+    )
+    .unwrap();
+    let out = adopt(&dir, "proj/notes: #draft.typ");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
 fn adopt_names_a_package_no_source_holds() {
     let dir = typst_project();
     std::fs::remove_dir_all(dir.path().join("pkgs/preview/inner")).unwrap();

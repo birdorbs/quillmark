@@ -106,13 +106,14 @@ pub fn execute(args: AdoptArgs) -> Result<()> {
     sources.font_paths = args.font_paths;
     sources.system_fonts = !args.ignore_system_fonts;
 
-    let adoption = adopt(&target, &main, &name, &sources)?;
+    let today = render_date(None);
+    let adoption = adopt(&target, &main, &name, &sources, today)?;
     for (path, contents) in &adoption.files {
         write_file(&target.join(path), contents, false)?;
     }
 
     let quill = load_quill(&target)?;
-    let opened = Engine::new().open(&quill, &quill.seed_document(), render_date(None));
+    let opened = Engine::new().open(&quill, &quill.seed_document(), today);
     let session = match opened {
         Ok(session) => session,
         Err(e) => {

@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use quillmark_core::error::{Diagnostic, RenderError, Severity};
+use quillmark_core::quill::CalendarDate;
 use typst::diag::{FileResult, PackageError, SourceDiagnostic};
 use typst::foundations::{Bytes, Datetime, Duration};
 use typst::layout::{Frame, FrameItem};
@@ -100,6 +101,7 @@ struct AdoptWorld {
     origins: Vec<FaceOrigin>,
     files: FileStore<Loader>,
     main: FileId,
+    today: CalendarDate,
 }
 
 impl World for AdoptWorld {
@@ -128,7 +130,8 @@ impl World for AdoptWorld {
     }
 
     fn today(&self, _offset: Option<Duration>) -> Option<Datetime> {
-        None
+        let today = self.today;
+        Datetime::from_ymd(today.year(), today.month(), today.day())
     }
 }
 
@@ -139,7 +142,7 @@ impl World for AdoptWorld {
 ///
 /// The project compiles once here, reading what a render never does: the
 /// packages and fonts `sources` names and Typst's embedded faces. It fetches
-/// nothing.
+/// nothing. `datetime.today()` reads `today`, as in a render.
 ///
 /// Fails with `typst::adopt_compile` and the compile's errors when the
 /// project does not compile, naming a package found in no source, and with
@@ -150,6 +153,7 @@ pub fn adopt(
     main: &Path,
     name: &str,
     sources: &AdoptSources,
+    today: CalendarDate,
 ) -> Result<Adoption, RenderError> {
     let main_vpath =
         VirtualPath::new(main.to_string_lossy().replace('\\', "/").as_str()).map_err(|e| {
@@ -158,7 +162,7 @@ pub fn adopt(
                 format!("'{}' is not a path Typst reads: {e}", main.display()),
             )
         })?;
-    let mut world = adopt_world(root, main_vpath, sources);
+    let mut world = adopt_world(root, main_vpath, sources, today);
     let typst::diag::Warned { output, .. } = typst::compile::<PagedDocument>(&world);
     let document = output.map_err(|errors| compile_failure(&errors[..], &world))?;
 
@@ -256,7 +260,12 @@ pub fn adopt(
     })
 }
 
-fn adopt_world(root: &Path, main: VirtualPath, sources: &AdoptSources) -> AdoptWorld {
+fn adopt_world(
+    root: &Path,
+    main: VirtualPath,
+    sources: &AdoptSources,
+    today: CalendarDate,
+) -> AdoptWorld {
     let mut packages: Vec<FsPackages> = sources.package_paths.iter().map(FsPackages::new).collect();
     if sources.system_packages {
         packages.extend(typst_package_dirs().into_iter().map(FsPackages::new));
@@ -273,6 +282,12 @@ fn adopt_world(root: &Path, main: VirtualPath, sources: &AdoptSources) -> AdoptW
             fonts.push((path, info));
         }
     }
+    // An embedded face wins a family the installed fonts also hold, so adopt
+    // copies no installed font it can do without.
+    for (font, info) in typst_kit::fonts::embedded() {
+        origins.push(FaceOrigin::Embedded);
+        fonts.push((font, info));
+    }
     if sources.system_fonts {
         for (path, info) in scan(fontdb::Database::load_system_fonts) {
             origins.push(FaceOrigin::File {
@@ -281,10 +296,6 @@ fn adopt_world(root: &Path, main: VirtualPath, sources: &AdoptSources) -> AdoptW
             });
             fonts.push((path, info));
         }
-    }
-    for (font, info) in typst_kit::fonts::embedded() {
-        origins.push(FaceOrigin::Embedded);
-        fonts.push((font, info));
     }
 
     AdoptWorld {
@@ -296,6 +307,7 @@ fn adopt_world(root: &Path, main: VirtualPath, sources: &AdoptSources) -> AdoptW
             packages,
         }),
         main: FileId::new(RootedPath::new(VirtualRoot::Project, main)),
+        today,
     }
 }
 
@@ -485,11 +497,16 @@ fn with_namespace(manifest: &str, namespace: &str) -> String {
     out
 }
 
+/// A JSON string is a YAML double-quoted scalar, so no name or path can
+/// close or retype the value it is written into.
 fn quill_yaml(name: &str, main: &Path) -> String {
+    let quoted = |s: &str| serde_json::Value::from(s).to_string();
     let plate = main.to_string_lossy().replace('\\', "/");
+    let description = quoted(&format!("Adopted from the Typst project {plate}."));
+    let (name, plate) = (quoted(name), quoted(&plate));
     format!(
         "quill:\n  name: {name}\n  version: 0.1.0\n  backend: typst\n  \
-         description: Adopted from the Typst project {plate}.\n\n\
+         description: {description}\n\n\
          typst:\n  plate_file: {plate}\n\n\
          schema:\n  main:\n    description: The plate renders the project as it is; no field \
          fills it yet.\n"
