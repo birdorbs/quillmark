@@ -58,7 +58,6 @@ The next four steps read these files one idea at a time.
 `Quill.yaml` opens with the quill's identity:
 
 ```yaml
-# yaml-language-server: $schema=https://quillmark.dev/schemas/quill.schema.json
 quill:
   name: letter
   version: 0.1.0
@@ -67,7 +66,7 @@ quill:
   license: CC0-1.0
 ```
 
-`name`, `version`, `backend` and `description` are all required, and `name` is `snake_case`. `license` names the terms the quill is shared under; `init` writes `CC0-1.0` until you name your own. The first line points an editor at the [schema of `Quill.yaml`](quill-yaml-reference.md#editor-support), so it completes keys and flags a typo as you type. The `schema:` block declares what a document holds. `main` is the document itself, and under `main.fields` are its fields. The first two are plain text:
+`name`, `version`, `backend` and `description` are all required, and `name` is `snake_case`. `license` names the terms the quill is shared under; `init` writes `CC0-1.0` until you name your own. A first line of `# yaml-language-server: $schema=https://quillmark.dev/schemas/quill.schema.json` points an editor at the [schema of `Quill.yaml`](quill-yaml-reference.md#editor-support), so it completes keys and flags a typo as you type. The `schema:` block declares what a document holds. `main` is the document itself, and under `main.fields` are its fields. The first two are plain text:
 
 ```yaml
 schema:
@@ -240,7 +239,7 @@ Three types hold text, and two questions pick one:
 1. **Is the set of allowed values closed?** Then it is an `enum`.
 2. Otherwise: **should `*text*` render as emphasis, or stay literal?** (`richtext` over `text`.)
 
-`text` and `richtext` are one line; `shape: lines` admits line breaks, and `shape: blocks` on a `richtext` admits lists, headings and other blocks. A name, a URL or a reference key is a one-line `text`, and an abstract or a summary is a `richtext`. The letter needs no `richtext` field: its prose is the document body, which is already rich text. A plate that computes with a `text` value (`upper`, a comparison, `set document(author: ..)`) reads it through [`qm.str`](typst-backend.md#text-as-a-str).
+`text` and `richtext` are one line; `shape: lines` admits line breaks, and `shape: blocks` on a `richtext` admits lists, headings and other blocks. A name, a URL or a reference key is a one-line `text`, and an abstract or a summary is a `richtext`. The letter needs no `richtext` field: its prose is the document body, which is already rich text. A plate that computes with a `text` value (`split`, a comparison, `set document(author: ..)`) reads it through [`qm.str`](typst-backend.md#text-as-a-str).
 
 Pick before documents exist. Changing a declared type reinterprets every value already stored in that field, and `text` → `richtext` is lossy: see [Choosing among `enum`, `text`, and `richtext`](quill-yaml-reference.md#choosing-among-enum-text-and-richtext).
 
@@ -264,4 +263,4 @@ Three things it adds to the letter:
 - [Quill Versioning](versioning.md): when a change needs a new version directory
 - [Typst's tutorial](https://typst.app/docs/tutorial/): the language a plate is written in
 
-**Tip:** A quill ships everything in its directory except `.git/`, `target/`, `node_modules/` and what `.gitignore` names, so keep scratch files out of it.
+**Tip:** A quill ships everything in its directory except `.git/`, `target/` and `node_modules/`; a `.gitignore` excludes nothing, so keep scratch files out of it.

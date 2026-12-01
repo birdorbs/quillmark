@@ -13,8 +13,8 @@ One thing never reaches a diagnostic: an argument the binding cannot convert at 
 
 | Field | Meaning |
 |---|---|
-| `severity` | `Error` (blocks its stage) or `Warning` (never blocks): `Severity.ERROR` / `Severity.WARNING` in Python, `"error"` / `"warning"` in JavaScript |
-| `code` | Namespaced id; e.g. `parse::missing_quill`, `validation::type_mismatch`, `quill::version_mismatch`: the machine-routable identity |
+| `severity` | `Error` (blocks its stage) or `Warning` (never blocks): `Severity.ERROR` / `Severity.WARNING` on a Python `Diagnostic`, `"error"` / `"warning"` in the dicts Python's `quill.validate` returns and in JavaScript |
+| `code` | Namespaced id; e.g. `parse::missing_quill`, `validation::type_mismatch`, `quill::version_mismatch`: the machine-routable identity. A stored row `fromStored` cannot read (malformed JSON, an unknown `schema` tag) and a JavaScript argument of the wrong shape raise a diagnostic with only a `message`: treat a missing code as unroutable |
 | `message` | Human-readable text |
 | `location` | Optional text anchor: `file`, `line` (1-based), `column` |
 | `path` | Optional document-model anchor: `main.recipient`, `cards.indorsement[0].author` (the document's first card, an `indorsement`; [card numbering](../quills/editor-regions.md#the-address-an-app-reads)) |
@@ -65,7 +65,7 @@ A multi-problem stage (validation, quill config, backend compile) reports **ever
 
 The `code` namespaces are the routing surface:
 
-`parse::*` · `validation::*` · `quill::*` · `edit::*` (mutators) · `conform::*` (`Quill::conform` warnings) · `typst::*` · `acroform::*` · `pdf::*` (the AcroForm stamping spine both PDF-producing backends share) · `backend::*` · `engine::*` · `cli::*` · `runtime::*` (the JavaScript runtime).
+`parse::*` · `validation::*` · `quill::*` · `edit::*` (mutators) · `conform::*` (`Quill::conform` warnings) · `content::*` (stored content read) · `authoring::*` (authoring import) · `typst::*` · `acroform::*` · `pdf::*` (the AcroForm stamping spine both PDF-producing backends share) · `docx::*` (Word export) · `backend::*` · `engine::*` · `cli::*` · `runtime::*` (the JavaScript runtime).
 
 [Diagnostic Codes](../reference/diagnostic-codes.md) lists every code.
 

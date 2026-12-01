@@ -31,12 +31,18 @@
 
 	init()
 		.then(async ({ Quill }) => {
+			if (gone) return;
 			const enc = new TextEncoder();
-			quill = Quill.fromTree(new Map(Object.entries(files).map(([path, body]) => [path, enc.encode(body)])));
-			doc = quill.parse(text);
-			const opened = await new Engine().open(quill, doc);
-			if (gone) opened.free();
-			else session = opened;
+			const q = (quill = Quill.fromTree(new Map(Object.entries(files).map(([path, body]) => [path, enc.encode(body)]))));
+			const d = (doc = q.parse(text));
+			const opened = await new Engine().open(q, d);
+			if (!gone) {
+				session = opened;
+				return;
+			}
+			opened.free();
+			d.free();
+			q.free();
 		})
 		.catch((err) => (refusal = said(err)));
 

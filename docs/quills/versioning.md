@@ -25,7 +25,7 @@ Bump by what the change costs a document already stored against the quill:
 
 | Bump | A stored document | Changes |
 |---|---|---|
-| **PATCH** | needs no change | Fixes, presentation changes, a new optional field, a new enum member, a `values:` reorder, a `text` or `richtext` field's `shape` widened, `line` to `lines` or `lines` to `blocks` |
+| **PATCH** | needs no change | Fixes, presentation changes, a new optional field, a new enum member, a `values:` reorder, a field's `shape` widened: `line` to `lines`, or a `richtext`'s `lines` to `blocks` |
 | **MINOR** | migrates mechanically | A field renamed, a type changed with a lossless mapping (`date` → `datetime`), an enum member renamed |
 | **MAJOR** | migrates with loss of data or function | A field or enum member removed with no counterpart, a field's meaning changed |
 

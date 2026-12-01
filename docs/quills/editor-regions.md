@@ -11,7 +11,7 @@ Regions come from three producers, each one your plate declares:
 - **A claim**: [`qm.region`](#tying-composed-content-to-a-field) on ink the plate composes.
 - **A widget**: a [form field](typst-backend.md#binding-to-a-schema-field) bound with `field:`.
 
-A value the plate prints itself — `#qm.data.subject`, `#text(size: 9pt, qm.data.name)` — carries no region. One rule covers the plate: **compute with `qm.data.x`, print with `qm.ink(..)`, claim composed ink with `qm.region(..)`.** `quillmark check --regions` lists the filled fields of a document that no click reaches.
+A value the plate prints itself from a non-text value — `#qm.data.count`, `#qm.data.issued.display()`, `#qm.str(qm.data.subject)` — carries no region. One rule covers the plate: **compute with `qm.data.x`, print with `qm.ink(..)`, claim composed ink with `qm.region(..)`.** `quillmark check --regions` lists the filled fields of a document that no click reaches.
 
 ## Print with `ink`
 
@@ -59,7 +59,7 @@ The difference matters most when a *package* does the inking: a `datetime` hande
 
 ## What carries no region
 
-A value the plate prints itself carries the plate's own source position, which names no field. That holds however the plate spells the read or wraps it: `#qm.data.subject`, `#upper(qm.data.subject)`, `#text(size: 9pt, qm.data.name)`, a row cell in a computed table. Each renders correctly and loses only the click target, which is why nothing announces it. Print the field through [`qm.ink`](#print-with-ink), or claim the composed ink with [`qm.region`](#tying-composed-content-to-a-field). `quillmark check --regions ./my-quill doc.md` names every filled field no click reaches, and each one only an enclosing field's region reaches.
+A value the plate prints itself carries the plate's own source position, which names no field. That holds however the plate spells the read or wraps it: `#qm.data.count`, `#str(qm.data.count)`, `#qm.data.issued.display(..)`, `#qm.str(qm.data.subject)`, a row cell in a computed table. Each renders correctly and loses only the click target, which is why nothing announces it. Print the field through [`qm.ink`](#print-with-ink), or claim the composed ink with [`qm.region`](#tying-composed-content-to-a-field). `quillmark check --regions ./my-quill doc.md` names every filled field no click reaches, and each one only an enclosing field's region reaches.
 
 ## Tying Composed Content to a Field
 

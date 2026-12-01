@@ -8,7 +8,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 From nothing to a PDF. Every path below renders the same two-file quill: a
 document format that declares one field, `title`, and prints it above the
 document body. To try Quillmark without installing anything, open the
-[playground](https://play.quillmark.dev/playground).
+[playground](https://play.quillmark.dev/).
 
 ## 1. Write a quill
 
@@ -41,7 +41,7 @@ finds by its name:
 
 #set page(width: 6in, height: 4in, margin: 0.75in)
 
-= #qm.ink(qm.data, "title")
+#if qm.str(qm.data.title) != "" [= #qm.ink(qm.data, "title")]
 
 #qm.data.at("$body", default: "")
 ```
@@ -131,7 +131,7 @@ schema:
 
 #set page(width: 6in, height: 4in, margin: 0.75in)
 
-= #qm.ink(qm.data, "title")
+#if qm.str(qm.data.title) != "" [= #qm.ink(qm.data, "title")]
 
 #qm.data.at("$body", default: "")
 `)],

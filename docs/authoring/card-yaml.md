@@ -47,7 +47,7 @@ A card-yaml block has three parts, in order:
    info string is accepted on input — `~~~card-yaml` and `~~~yaml` among them —
    and re-emits as a bare `~~~`.
 2. **YAML payload**: a standard YAML mapping. The reserved keys `$quill`,
-   `$kind`, `$ext`, and `$seed` carry system metadata (see below); every
+   `$kind`, `$id`, `$ext` and `$seed` carry system metadata (see below); every
    other key is a user-defined data field. The payload is one YAML value:
    text after a `{...}` mapping written as the whole payload, or after a
    `...` line, fails the parse as `parse::yaml_error_with_location` at that
@@ -73,7 +73,7 @@ fence to write instead.
 
 ## System Metadata (`$`)
 
-The block's YAML payload may contain up to four reserved `$`-prefixed keys.
+The block's YAML payload may contain up to five reserved `$`-prefixed keys.
 After parsing, these keys are extracted from the user field set and exposed
 on the block's typed metadata.
 
@@ -111,9 +111,10 @@ on the block's typed metadata.
   but **never** appears in the plate JSON; the seeding layer interprets it (see
   [card-level `seed`](../quills/quill-yaml-reference.md#card-level-seed)). A composable card carrying `$seed` is rejected.
 
-`$` metadata entries may appear anywhere in the block's payload (the
-canonical emission puts them first, in the order `$quill`, `$kind`, `$id`,
-`$ext`, `$seed`). Any other `$`-prefixed key is a parse error: the set
+`$` metadata entries may appear anywhere in the block's payload, and
+emission keeps them where they were written; a key set from code, with no
+source position, goes in the order `$quill`, `$kind`, `$id`, `$ext`,
+`$seed`. Any other `$`-prefixed key is a parse error: the set
 is closed.
 
 ### Version Selectors
@@ -284,12 +285,12 @@ Card kinds and their field schemas are declared in `Quill.yaml` under
 ## Emission
 
 `toMarkdown` always emits the canonical block form: a bare `~~~`
-opener, the `$` metadata lines in the canonical order `$quill`, `$kind`,
-`$ext`, `$seed`, the remaining data fields, and a `~~~` closer. The root
-block emits `$quill` and `$kind: main` plus any `$ext` / `$seed` it
-declared (`$seed` is root-only); composable cards emit `$kind: <kind>` plus
-any `$ext` they declared. Fence markers,
-key ordering, and YAML quoting are normalised; YAML comments (own-line and
+opener, the payload items (`$` metadata, data fields and YAML comments) in
+source order, and a `~~~` closer. The root block emits `$quill` and
+`$kind: main`, adding `$kind: main` when the input left it out, plus any
+`$ext` / `$seed` it declared (`$seed` is root-only); composable cards emit
+`$kind: <kind>`, their `$id`, and any `$ext` they declared. Fence markers
+and YAML quoting are normalised; YAML comments (own-line and
 inline trailing, including those adjacent to `$` lines) survive the
 round-trip.
 

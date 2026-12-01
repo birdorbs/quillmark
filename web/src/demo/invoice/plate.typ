@@ -45,7 +45,7 @@
   ..lines.map(card => (
     qm.ink(card, "item"),
     qm.ink(card, "quantity"),
-    money(card.rate),
+    qm.region(card.at("$path") + "rate", money(card.rate)),
     money(card.quantity * card.rate),
   )).flatten(),
 )

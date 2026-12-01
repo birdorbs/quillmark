@@ -53,7 +53,7 @@ Every field arrives at its **native** Typst type — a `date` as a `datetime`, a
 
 ### Text as a str
 
-A `text` value is content, so it prints with its click target, but a plate that computes with it needs a `str`: `set document(author: ..)` takes no content, and neither do `upper`, `split`, `len` or a comparison. `qm.str(value)` returns the value's string, markup escapes, smart quotes and line breaks undone:
+A `text` value is content, so it prints with its click target, but a plate that computes with it needs a `str`: `set document(author: ..)` takes no content, and neither do `split`, `len`, `str.replace` or a comparison. `qm.str(value)` returns the value's string, markup escapes, smart quotes and line breaks undone:
 
 ```typst
 #set document(author: qm.str(qm.data.author))
@@ -104,7 +104,7 @@ So an `#if "field" in qm.data` guard on a declared field is always true, and a d
 
 ### Blank values
 
-A plate renders the empty document, the one holding only `$quill`, without error: every field then arrives at its blank. So no plate asserts that a field is non-empty. An `enum`'s blank is `""`, which is never one of its `values:`, so a branch covers the blank beside the values and no `else` takes it for a value nobody picked. `quillkit check` and `quillmark validate` render the empty document to hold a quill to this.
+A plate renders the empty document, the one holding only `$quill`, without error: every field then arrives at its blank. So no plate asserts that a field is non-empty. An `enum`'s blank is `""`, which is never one of its `values:`, so a branch covers the blank beside the values and no `else` takes it for a value nobody picked. `quillmark validate` renders the empty document to hold a quill to this; `quillkit check` renders the seeded document and the example.
 
 What an unanswered field holds when it reaches the plate, and the guard that tests for it:
 

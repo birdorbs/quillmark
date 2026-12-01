@@ -25,7 +25,7 @@ npx quillkit serve --open
 | Verb                      | What it does                                                               |
 | ------------------------- | -------------------------------------------------------------------------- |
 | `quillkit init [<dir>]`   | write a new quiver holding one starter quill                               |
-| `quillkit check`          | render every quill's blank document and its example, and fail on an error  |
+| `quillkit check`          | render every quill's seeded document and its example, and fail on an error or on a warning the example draws |
 | `quillkit render <quill>` | render one quill's document to a PDF, a Word file or PNGs, with no browser |
 | `quillkit serve [target]` | serve the target over the quiver, and repack it whenever a file is saved   |
 | `quillkit build [target]` | write the target's deployable files into `dist/`                           |
@@ -66,7 +66,8 @@ Add the same line to an existing project that runs prettier, along with any othe
 The `quillmark` plugin for [Claude Code](https://claude.com/claude-code) builds a Typst quill from documents you already have. Hand it one to three examples as PDFs and it writes the `Quill.yaml` and the plate, then renders and compares until the page matches.
 
 ```
-/plugin install quillmark --marketplace birdorbs/quillmark-js
+/plugin marketplace add birdorbs/quillmark-js
+/plugin install quillmark@quillmark
 ```
 
 Then ask for a quill and attach the examples, or run `/quillmark:create-quill`. The plugin measures each example, sorts its content into fixed text, fields and repeating parts, asks once for what no example shows, and stops when the render is inside 1 pt of the example or after five rounds. It finishes with `quillkit check --strict` and reports what matches, what it substituted and what it guessed.

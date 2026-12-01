@@ -119,7 +119,7 @@ A card's own key written directly under `schema:` is a `main:` left out, so `fie
 
 The main document card holds **root-block field schemas** under `main.fields`. Optional `main.description` describes the root card, the authoring schema's own `description` (`quill.description` describes the package and never appears there), and optional `main.title` labels the card as a [card kind's `title`](#title-1) does. Optional `main.ui` sets container-level UI for that card. `quill.ui` is a fallback for `main.ui`, not a merge: any `main.ui` (even an empty `ui: {}`) wins wholesale, and `quill.ui` applies only when `main.ui` is absent.
 
-Field order is display order, at every depth: an editor walks the fields as `Quill.yaml` declares them. There is no `ui.order` key, and one is a load error (`quill::field_parse_error`). Related fields group under a top-level `object` (see [Grouping](#grouping)).
+Field order is display order, at every depth: an editor walks the fields as `Quill.yaml` declares them. There is no `ui.order` key: on a card it is `quill::invalid_ui`, on a field `quill::field_parse_error`. Related fields group under a top-level `object` (see [Grouping](#grouping)).
 
 Field keys must be `snake_case` (`^[a-z][a-z0-9_]*$`). Capitalized field keys are reserved, and `body` is refused (`quill::reserved_field_name`): it is the address of the card's own body.
 
@@ -315,7 +315,7 @@ Inline formatting reads in every `richtext` shape. Syntax a shape does not hold 
 
 A value written through the content model that holds a block its shape does not, a heading in a `lines` field, is refused: `validation::not_single_line` for a `line` and `validation::not_lines` for `lines`.
 
-A name, a URL or a reference key is `text` too: the plate prints it as content, and where it computes with it (`set document(author: ..)`, `upper`, a comparison) it reads `qm.str(..)`, the value's string ([Text as a str](typst-backend.md#text-as-a-str)).
+A name, a URL or a reference key is `text` too: the plate prints it as content, and where it computes with it (`set document(author: ..)`, `split`, a comparison) it reads `qm.str(..)`, the value's string ([Text as a str](typst-backend.md#text-as-a-str)).
 
 Changing a declared type reinterprets every stored value in that field at the next load, with no diagnostic. `text` to `richtext` is the lossy direction: the stored string's delimiters are read as markup. A type change is a new quill version ([Quill Versioning](versioning.md)).
 

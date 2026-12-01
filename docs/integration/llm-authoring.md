@@ -58,19 +58,26 @@ const diagnostics = quill.validate(doc)
 const current = quill.toAuthoring(doc)
 ```
 
-`fromAuthoring` refuses a value that is not the authoring document's shape, with every error at once: `authoring::invalid_shape` with its JSON Pointer in `args.pointer` (`/cards/1/kind`), or an `edit::*` code for a field name or kind no card can hold. A value of the wrong type does not fail the import. It lands with a `conform::*` warning on `doc.warnings`, and `validate` reports it at its document path (`cards.indorsement[0].date`), so a repair turn can send back only the failed fields.
+`fromAuthoring` refuses a value that is not the authoring document's shape, with every error at once: `authoring::invalid_shape` with its JSON Pointer in `args.pointer` (`/cards/1/kind`), or an `edit::*` code for a field name or kind no card can hold. A value of the wrong type does not fail the import. It lands as written, and `validate` reports it at its document path (`validation::type_mismatch` at `cards.indorsement[0].date`), so a repair turn can send back only the failed fields. A value inside a content field that the typed write would refuse also warns `conform::*` on `doc.warnings`.
 
 `toAuthoring` exports any document, so an edit turn shows the model the current state. Exporting what you imported gives back the same document. Markdown export is canonical: mark nesting, escaping and trailing whitespace may differ from the string the model sent.
 
 ## Editing one card or field
 
-A model revising a long document reads and writes one address at a time, rather than the whole document each turn (JavaScript only):
+A model revising a long document reads and writes one address at a time, rather than the whole document each turn:
 
 ```javascript
 const read = doc.toMarkdown({ card: 0 }, { annotated: true }) // the body of cards[0], with its anchor tags
 const base = quill.writer(doc).card(0).hashAt()        // the hash of the value the model read
 const reply = await model(read.markdown)              // the model edits that markdown alone
 quill.writer(doc).card(0).revise({}, reply, { baseHash: base })
+```
+
+```python
+read = doc.to_markdown_at(card=0, annotated=True)    # the body of cards[0], with its anchor tags
+base = quill.writer(doc).hash_at(card=0)              # the hash of the value the model read
+reply = model(read["markdown"])                       # the model edits that markdown alone
+quill.writer(doc).revise(reply, card=0, base_hash=base)
 ```
 
 The scoped read is the read a revise at that address takes back: kept anchor tags pin their comments, and `baseHash` refuses the edit with `edit::stale_base` where the value changed since the read, so the model reads again rather than reverting it. A model that edits while a person types shares a `@quillmark/collab` session instead.
