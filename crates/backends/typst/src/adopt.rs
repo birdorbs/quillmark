@@ -9,11 +9,11 @@ use typst::foundations::{Bytes, Datetime, Duration};
 use typst::layout::{Frame, FrameItem};
 use typst::syntax::package::PackageSpec;
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
+use typst::text::FontInfo;
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
 use typst::{Library, LibraryExt, World};
 use typst_kit::files::{FileLoader, FileStore, FsRoot};
-use typst::text::FontInfo;
 use typst_kit::fonts::{FontPath, FontStore};
 use typst_kit::packages::FsPackages;
 use typst_layout::PagedDocument;
@@ -324,7 +324,11 @@ fn scan(load: impl FnOnce(&mut fontdb::Database)) -> Vec<(FontPath, FontInfo)> {
 /// Typst's package data directory and package cache, where `typst` reads and
 /// stores packages on this platform.
 fn typst_package_dirs() -> Vec<PathBuf> {
-    let env = |key: &str| std::env::var_os(key).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let env = |key: &str| {
+        std::env::var_os(key)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
     let home = env("HOME");
     let (data, cache) = if cfg!(target_os = "windows") {
         (env("APPDATA"), env("LOCALAPPDATA"))
