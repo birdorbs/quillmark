@@ -558,6 +558,8 @@ pub enum NodeKind {
     },
     Sub,
     Super,
+    /// Small capitals for its lowercase letters.
+    SmallCaps,
     Link {
         url: String,
     },
@@ -680,6 +682,7 @@ impl NodeKind {
             | NodeKind::Highlight { .. }
             | NodeKind::Sub
             | NodeKind::Super
+            | NodeKind::SmallCaps
             | NodeKind::Link { .. }
             | NodeKind::Ref { .. }
             | NodeKind::NoBreak

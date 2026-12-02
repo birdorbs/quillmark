@@ -404,6 +404,8 @@ pub struct RunProps {
     pub font: Option<String>,
     pub bold: Option<bool>,
     pub italic: Option<bool>,
+    /// Lowercase letters as small capitals.
+    pub small_caps: bool,
     pub strike: bool,
     pub no_proof: bool,
     /// `RRGGBB`.

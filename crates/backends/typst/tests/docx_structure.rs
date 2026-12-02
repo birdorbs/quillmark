@@ -719,6 +719,21 @@ fn a_face_word_does_not_have_is_embedded_obfuscated() {
 }
 
 #[test]
+fn small_capitals_are_words_small_caps() {
+    let w = render(&format!("{PAGE}Plain #smallcaps[Introduction] text.\n"));
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let small: Vec<String> = doc
+        .descendants()
+        .filter(|r| r.has_tag_name("r"))
+        .filter(|r| r.descendants().any(|d| d.has_tag_name("smallCaps")))
+        .flat_map(|r| r.descendants().filter(|t| t.has_tag_name("t")))
+        .filter_map(|t| t.text().map(str::to_string))
+        .collect();
+    assert_eq!(small, ["Introduction"]);
+}
+
+#[test]
 fn a_centred_numbered_heading_keeps_its_gap_as_a_space_not_a_tab() {
     let w = render(&format!(
         "{PAGE}#show heading: it => align(center, block[#counter(heading).display(\"I.\") \

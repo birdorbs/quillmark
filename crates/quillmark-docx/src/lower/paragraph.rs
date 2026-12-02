@@ -949,6 +949,7 @@ impl<'a> Lower<'a> {
             font: Some(font),
             bold: face.bold.then_some(true),
             italic: face.italic.then_some(true),
+            small_caps: has(|k| matches!(k, NodeKind::SmallCaps)),
             strike: has(|k| matches!(k, NodeKind::Strike)),
             underline: has(|k| matches!(k, NodeKind::Underline)),
             color: (t.fill != Rgb(0, 0, 0)).then(|| hex(t.fill)),

@@ -538,6 +538,7 @@ fn write_run_props(x: &mut Xml, r: &RunProps, in_style: bool) {
     flag(x, "w:bCs", cs(r.bold));
     flag(x, "w:i", r.italic);
     flag(x, "w:iCs", cs(r.italic));
+    on_off(x, "w:smallCaps", r.small_caps);
     on_off(x, "w:strike", r.strike);
     on_off(x, "w:noProof", r.no_proof);
     if let Some(c) = &r.color {

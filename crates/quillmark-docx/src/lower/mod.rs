@@ -835,6 +835,7 @@ impl<'a> Lower<'a> {
             | NodeKind::Highlight { .. }
             | NodeKind::Sub
             | NodeKind::Super
+            | NodeKind::SmallCaps
             | NodeKind::Link { .. }
             | NodeKind::Ref { .. }
             | NodeKind::NoBreak

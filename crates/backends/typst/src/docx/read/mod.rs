@@ -80,6 +80,7 @@ enum Bracket {
     Columns,
     Box,
     Task,
+    SmallCaps,
 }
 
 impl Bracket {
@@ -96,6 +97,7 @@ impl Bracket {
             "columns" => Bracket::Columns,
             "box" => Bracket::Box,
             "task" => Bracket::Task,
+            "smallcaps" => Bracket::SmallCaps,
             _ => return None,
         })
     }
