@@ -1,5 +1,5 @@
 quill:
-  name: usaf_memo
+  name: memo
   version: 0.2.0
   backend: typst
   description: U.S. Air Force and Space Force Official Memorandum

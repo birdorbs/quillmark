@@ -1,4 +1,4 @@
-//! Heading survival through `usaf_memo`'s paragraph rebuild, which buffers a
+//! Heading survival through `memo`'s paragraph rebuild, which buffers a
 //! heading and prepends it to the next element as `strong[…]` (the AFH run-in
 //! style). Every heading must reach the page exactly once, in its own place.
 //!
@@ -13,7 +13,7 @@ mod common;
 
 /// `$body` regions as (content span, rect) pairs in content order.
 fn body_rects(body: &str) -> Vec<([usize; 2], [f32; 4])> {
-    let markdown = format!("~~~card-yaml\n$quill: usaf_memo\n$kind: main\n~~~\n\n{body}\n");
+    let markdown = format!("~~~card-yaml\n$quill: memo\n$kind: main\n~~~\n\n{body}\n");
     let (engine, quill) = common::memo();
     let parsed = Document::parse(&markdown).expect("parses").document;
     let session = engine

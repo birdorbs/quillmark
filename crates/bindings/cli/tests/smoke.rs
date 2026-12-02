@@ -55,13 +55,13 @@ fn check_passes_a_shipped_quill_and_gone_verbs_name_their_place() {
     }
 }
 
-/// A document `usaf_memo` renders with a warning: a number where its
+/// A document `memo` renders with a warning: a number where its
 /// `references` hold richtext, which conform leaves as authored.
 fn warning_doc(dir: &tempfile::TempDir) -> PathBuf {
     let doc = dir.path().join("warning.md");
     std::fs::write(
         &doc,
-        "~~~card-yaml\n$quill: usaf_memo\n$kind: main\nreferences: [42]\n~~~\n\none\n",
+        "~~~card-yaml\n$quill: memo\n$kind: main\nreferences: [42]\n~~~\n\none\n",
     )
     .expect("write the input document");
     doc
@@ -367,7 +367,7 @@ fn render_writes_a_pdf_creating_parent_directories() {
 fn chatter_does_not_contaminate_the_stdout_artifact() {
     let dir = tempfile::tempdir().expect("tempdir");
     let doc = warning_doc(&dir);
-    let memo = quillmark_fixtures::quills_path("usaf_memo");
+    let memo = quillmark_fixtures::quills_path("memo");
     let out = run(&[
         "render",
         memo.to_str().unwrap(),
@@ -537,7 +537,7 @@ fn check_lists_every_diagnostic_and_strict_fails_on_a_warning() {
 /// reaches; a render that fails is the document's error.
 #[test]
 fn check_regions_reports_reach_and_fails_only_on_a_failed_render() {
-    let memo = quillmark_fixtures::quills_path("usaf_memo");
+    let memo = quillmark_fixtures::quills_path("memo");
     let example_dir = tempfile::tempdir().expect("tempdir");
     let example = example_dir.path().join("example.md");
     let markdown = quillmark::quill_from_path(&memo)
@@ -803,7 +803,7 @@ fn json_prints_one_report_and_old_spellings_name_their_replacements() {
     let dir = tempfile::tempdir().expect("tempdir");
     let doc = warning_doc(&dir);
     let out_path = dir.path().join("out.pdf");
-    let memo = quillmark_fixtures::quills_path("usaf_memo");
+    let memo = quillmark_fixtures::quills_path("memo");
     let report = |out: &Output| -> serde_json::Value {
         assert!(
             out.stderr.is_empty(),
@@ -856,7 +856,7 @@ fn json_prints_one_report_and_old_spellings_name_their_replacements() {
 #[test]
 fn render_names_its_file_after_the_quill_or_beside_the_document() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let memo = quillmark_fixtures::quills_path("usaf_memo");
+    let memo = quillmark_fixtures::quills_path("memo");
     let in_dir = |args: &[&str]| {
         let out = cli()
             .current_dir(dir.path())
@@ -872,11 +872,11 @@ fn render_names_its_file_after_the_quill_or_beside_the_document() {
     };
     assert_eq!(
         in_dir(&["render", memo.to_str().unwrap()]).trim(),
-        "usaf_memo.pdf"
+        "memo.pdf"
     );
-    let example = std::fs::read(dir.path().join("usaf_memo.pdf")).expect("written");
+    let example = std::fs::read(dir.path().join("memo.pdf")).expect("written");
     in_dir(&["render", memo.to_str().unwrap(), "--blank"]);
-    let blank = std::fs::read(dir.path().join("usaf_memo.pdf")).expect("written");
+    let blank = std::fs::read(dir.path().join("memo.pdf")).expect("written");
     assert_ne!(example, blank, "--blank rendered the example");
 
     let doc = warning_doc(&dir);

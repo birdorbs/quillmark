@@ -91,7 +91,7 @@ The Typst plate's path, for example, is `typst.plate_file`, which defaults to
 
 ```yaml
 quill:
-  name: usaf_memo
+  name: memo
   version: "0.1.0"
   backend: typst
   description: Typesetted USAF Official Memorandum

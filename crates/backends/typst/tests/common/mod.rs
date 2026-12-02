@@ -1,5 +1,5 @@
 //! Quill builders shared by the backend's acceptance tests: a self-contained
-//! quill from literals, and the `usaf_memo` fixture as a host when a test needs
+//! quill from literals, and the `memo` fixture as a host when a test needs
 //! real fonts and packages but nothing quill-specific.
 
 // Each integration test binary compiles this module and uses part of it.
@@ -49,7 +49,7 @@ pub fn quill_with_plate(yaml: &str, plate: &str) -> Quill {
 }
 
 pub fn host_tree() -> FileTreeNode {
-    quillmark::tree_from_path(quillmark_fixtures::quills_path("usaf_memo")).expect("walk fixture")
+    quillmark::tree_from_path(quillmark_fixtures::quills_path("memo")).expect("walk fixture")
 }
 
 /// The fixture's `typst.plate_file: plate.typ` makes the backend read this.
@@ -133,7 +133,7 @@ pub fn glyphs(svg: &str) -> usize {
     svg.matches("<use ").count()
 }
 
-/// The PDF `plate` compiles to against the `usaf_memo` host, given `data`.
+/// The PDF `plate` compiles to against the `memo` host, given `data`.
 pub fn compile(plate: &str, data: &serde_json::Value) -> Result<Vec<u8>, RenderError> {
     let session = TypstBackend::default().open(&host_with_plate(plate), data, test_date())?;
     let result = session.render(&RenderOptions::default().with_output_format(OutputFormat::Pdf))?;

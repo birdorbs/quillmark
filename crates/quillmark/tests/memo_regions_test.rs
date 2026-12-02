@@ -1,4 +1,4 @@
-//! Region coverage on the flagship `usaf_memo` quill, whose package rebuilds
+//! Region coverage on the flagship `memo` quill, whose package rebuilds
 //! body paragraphs through a state buffer (AFH 33-337 auto-numbering): span
 //! tracking rides the rebuilt glyphs' own origins, so bodies stay addressable
 //! with no recovery step in the plate.
@@ -12,7 +12,7 @@ use quillmark::{OutputFormat, RenderOptions};
 mod common;
 
 #[test]
-fn usaf_memo_regions_cover_body_signature_and_cards() {
+fn memo_regions_cover_body_signature_and_cards() {
     // One card per declared kind, so the indorsement addresses are present.
     let (engine, quill, mut parsed) = common::seeded_memo();
     parsed
@@ -26,7 +26,7 @@ fn usaf_memo_regions_cover_body_signature_and_cards() {
 
     let mut session = engine
         .open(quill, &parsed, common::test_date())
-        .expect("usaf_memo should open a session");
+        .expect("memo should open a session");
 
     let regions = session.regions();
     let fields: HashSet<&str> = regions.iter().map(|r| r.field.as_str()).collect();
@@ -103,7 +103,7 @@ fn usaf_memo_regions_cover_body_signature_and_cards() {
                 .with_output_format(OutputFormat::Pdf)
                 .with_regions(true),
         )
-        .expect("usaf_memo should render to PDF");
+        .expect("memo should render to PDF");
     assert_eq!(
         with_regions.regions, regions,
         "one-shot sidecar matches the session query"
@@ -116,7 +116,7 @@ fn usaf_memo_regions_cover_body_signature_and_cards() {
             common::test_date(),
             &RenderOptions::default().with_output_format(OutputFormat::Pdf),
         )
-        .expect("usaf_memo should render to PDF");
+        .expect("memo should render to PDF");
     assert!(
         without_regions.regions.is_empty(),
         "the sidecar is opt-in; exports carry no regions by default"
@@ -129,7 +129,7 @@ fn usaf_memo_regions_cover_body_signature_and_cards() {
 /// helper, so its glyphs carry a helper span resolving to the recorded window
 /// wherever the package finally places them.
 #[test]
-fn usaf_memo_date_region_rides_the_vendored_display() {
+fn memo_date_region_rides_the_vendored_display() {
     let (engine, quill, parsed) = common::seeded_memo();
     let mut session = engine
         .open(quill, &parsed, common::test_date())

@@ -1,5 +1,5 @@
 ~~~
-$quill: usaf_memo
+$quill: memo
 letterhead_title: NORTHWIND REGIONAL AUTHORITY
 letterhead_caption:
   - OFFICE OF RECORDS MANAGEMENT

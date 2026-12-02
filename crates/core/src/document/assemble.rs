@@ -403,10 +403,10 @@ pub(super) fn decompose_with_warnings(
         let msg = if root_mapping.contains_key("quill") {
             "The document's root card-yaml block declares `quill:` without the `$`. \
              The format is named by the system key `$quill: <name>` \
-             (e.g. `$quill: usaf_memo@0.2.0`)."
+             (e.g. `$quill: memo@0.2.0`)."
         } else {
             "The document's root card-yaml block must declare `$quill: <name>` \
-             (e.g. `$quill: usaf_memo@0.2.0`)."
+             (e.g. `$quill: memo@0.2.0`)."
         };
         return Err(ParseError::MissingQuill(msg.to_string()));
     }

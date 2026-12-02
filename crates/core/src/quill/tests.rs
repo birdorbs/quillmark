@@ -1470,7 +1470,7 @@ fn a_literal_outside_its_declaration_is_refused_by_code() {
 
 /// `values:` enumerates choices; `default:` is a value, and the blank is a legal
 /// value that is never a choice. Both halves are pinned on one field because
-/// `usaf_memo` ships this shape: rejecting a blank `default:` breaks the
+/// `memo` ships this shape: rejecting a blank `default:` breaks the
 /// reference quill, and admitting `""` to `values:` restores the fabricated
 /// floor.
 #[test]

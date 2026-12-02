@@ -1,4 +1,4 @@
-//! An authored blank on every `usaf_memo` enum still renders.
+//! An authored blank on every `memo` enum still renders.
 //!
 //! `frontmatter` asserts `memo_style in ("usaf", "daf")` and `indorsement`
 //! asserts its `format`, so a plate that passes a blank through to either fails
@@ -11,11 +11,11 @@ use quillmark::{OutputFormat, RenderOptions};
 
 mod common;
 
-/// Every enum `usaf_memo` declares, authored blank at once: the main card's
+/// Every enum `memo` declares, authored blank at once: the main card's
 /// three and the indorsement kind's two.
 const BLANK_EVERYWHERE: &str = "\
 ~~~card-yaml
-$quill: usaf_memo@0.2.0
+$quill: memo@0.2.0
 $kind: main
 letterhead_title: DEPARTMENT OF THE AIR FORCE
 letterhead_caption: [123D EXAMPLE WING]

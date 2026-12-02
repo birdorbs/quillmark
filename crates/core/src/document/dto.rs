@@ -968,7 +968,7 @@ mod tests {
         Document::parse(
             "\
 ~~~card-yaml
-$quill: usaf_memo@0.1
+$quill: memo@0.1
 $kind: main
 # a top-level comment
 memo_for:

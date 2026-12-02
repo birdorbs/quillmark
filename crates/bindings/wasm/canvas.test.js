@@ -158,7 +158,7 @@ describe('LiveSession canvas preview', () => {
   it('positionAt and locate cross the boundary as ContentHit / caret rect', () => {
     // Where the boxes land and which offsets they cover is geometry, owned by
     // `backends/typst/tests/content_regions.rs` and
-    // `quillmark/tests/usaf_memo_regions_test.rs`. Here: the navigation verbs
+    // `quillmark/tests/memo_regions_test.rs`. Here: the navigation verbs
     // reach JS with their declared shapes, addressed by DocPath, and a miss
     // maps `None` to `undefined` rather than throwing.
     const session = openSession()
