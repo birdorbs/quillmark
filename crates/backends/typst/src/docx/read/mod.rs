@@ -26,17 +26,18 @@ use std::collections::HashMap;
 use quillmark_docx::layout::normalize::{Engine, normalize};
 use quillmark_docx::layout::{
     Child, DocInfo, FontId, ImageData, ImageFormat, ImageId, Item, ItemKind, ItemRef, LayoutDoc,
-    Line, Node, NodeId, NodeKind, Page, PageSetup, Sides,
+    Line, Node, NodeId, NodeKind, Page, PageSetup, Rgb, Sides,
 };
 use quillmark_docx::notice::{Code, Tally};
 use typst::World;
-use typst::foundations::{Dict, Value};
+use typst::foundations::{Dict, Smart, Value};
 use typst::introspection::Location;
 use typst::layout::Sizing;
 use typst::layout::{Point, Transform};
+use typst::visualize::Paint;
 use typst_layout::{PagedDocument, PagedIntrospector};
 
-use geom::{could_wrap, lang_rtl};
+use geom::{could_wrap, lang_rtl, over};
 use hints::{length, page_probe, page_setup};
 use tables::measure_tables;
 
@@ -59,6 +60,15 @@ const ASSUMED_SETUP: PageSetup = PageSetup {
     header_ascent: 0.3 * 72.0,
     footer_descent: 0.3 * 72.0,
 };
+
+/// The opaque paper colour a page fill prints as: the paint over white, or
+/// white when the page leaves its fill unset.
+fn page_fill(fill: &Smart<Option<Paint>>) -> Rgb {
+    match fill {
+        Smart::Custom(Some(p)) => over(p, Rgb(255, 255, 255)),
+        _ => Rgb(255, 255, 255),
+    }
+}
 
 #[derive(Clone, Copy, PartialEq)]
 enum Key {
@@ -238,6 +248,7 @@ pub(crate) fn read(
             setup: ASSUMED_SETUP,
             number: page.number as u64,
             number_text: None,
+            fill: page_fill(&page.fill),
             items: Vec::new(),
         });
         r.walk(&page.frame, Transform::identity());

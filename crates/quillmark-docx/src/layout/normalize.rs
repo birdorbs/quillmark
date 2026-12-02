@@ -565,6 +565,7 @@ mod tests {
             },
             number: 1,
             number_text: None,
+            fill: Rgb(255, 255, 255),
             items: Vec::new(),
         });
         let mut line = Line {
