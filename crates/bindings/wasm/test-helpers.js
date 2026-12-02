@@ -125,6 +125,10 @@ export function makeQuill({
 
 typst:
   plate_file: plate.typ
+
+schema:
+  main:
+    body:
 `
   return new Map([
     ['Quill.yaml', enc.encode(yaml)],

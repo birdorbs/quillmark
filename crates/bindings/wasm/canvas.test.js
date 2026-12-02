@@ -109,6 +109,7 @@ typst:
 
 schema:
   main:
+    body:
     fields:
       references:
         type: array

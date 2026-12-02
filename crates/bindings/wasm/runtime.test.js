@@ -104,6 +104,7 @@ describe('quillmark: DocumentWriter / CardWriter (bind the quill once)', () => {
 
 schema:
   main:
+    body:
     fields:
       subject:
         type: richtext
@@ -380,6 +381,7 @@ describe('quillmark: DocumentReader (the schema-plane read)', () => {
 
 schema:
   main:
+    body:
     fields:
       subject:
         type: richtext
@@ -582,6 +584,7 @@ describe('quillmark: reader.resolve (the resolved-value view)', () => {
 
 schema:
   main:
+    body:
     fields:
       title:
         type: text
@@ -1017,6 +1020,7 @@ A single line of body ink.`
   description: no backend registered
 schema:
   main:
+    body:
     fields:
       title:
         type: text
@@ -1589,6 +1593,7 @@ typst:
 
 schema:
   main:
+    body:
     fields:
       issued: { type: date, default: today }
 `

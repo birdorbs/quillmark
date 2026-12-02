@@ -27,6 +27,7 @@ function makeCoreQuill() {
   description: Core build smoke test
 schema:
   main:
+    body:
     fields:
       title:
         type: text
@@ -95,7 +96,7 @@ describe('quillmark/core surface', () => {
     const tree = makeCoreQuill()
     const yaml = dec.decode(tree.get('Quill.yaml'))
       .replace('        description: Document title\n', '        description: Document title\n        example: A made-up title\n')
-      .concat('    body:\n      example: Made-up prose.\n')
+      .replace('    body:\n', '    body:\n      example: Made-up prose.\n')
     tree.set('Quill.yaml', enc.encode(yaml))
     const quill = Quill.fromTree(tree)
 
@@ -115,10 +116,12 @@ describe('quillmark/core surface', () => {
   description: Seed overlay smoke test
 schema:
   main:
+    body:
     fields:
       title:
         type: text
   note:
+    body:
     fields:
       author:
         type: text
