@@ -236,8 +236,15 @@ impl<'a> Lower<'a> {
                 } => (first_line, hanging, left.filter(|_| opens)),
                 _ => (0.0, 0.0, None),
             };
-            let (left, first_off) = if lines.len() >= 2 {
-                let rest = lines[1..].iter().map(|l| l.x0).fold(f64::MAX, f64::min);
+            let column = 1 + lines
+                .windows(2)
+                .take_while(|w| w[1].page == w[0].page && w[1].baseline > w[0].baseline)
+                .count();
+            let (left, first_off) = if column >= 2 {
+                let rest = lines[1..column]
+                    .iter()
+                    .map(|l| l.x0)
+                    .fold(f64::MAX, f64::min);
                 (rest - ctx.left, first.x0 - rest)
             } else if let Some(edge) = edge {
                 let rest = edge + hanging;

@@ -2376,3 +2376,20 @@ fn a_placed_picture_painted_under_later_text_lies_behind_it() {
     assert_eq!(behind, [true, false], "{:?}", w.body_drawings());
     assert!(w.texts().iter().any(|t| t == "Over the triangle."));
 }
+
+#[test]
+fn a_paragraph_that_breaks_into_the_next_column_keeps_its_own_indent() {
+    let w = render(
+        "#set page(width: 300pt, height: 200pt, margin: 20pt, columns: 2)\n\
+         #set par(first-line-indent: (amount: 10pt, all: true))\n\
+         #lorem(30)\n\n#lorem(40)\n",
+    );
+    for p in w.body() {
+        assert!(
+            p.ind_left.unwrap_or(0) >= 0,
+            "{:?}: {:?}",
+            p.text,
+            p.ind_left
+        );
+    }
+}
