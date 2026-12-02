@@ -620,6 +620,48 @@ fn roman_front_matter_and_an_arabic_body_are_two_sections() {
 }
 
 #[test]
+fn a_page_wide_float_atop_two_columns_is_a_one_column_section_before_them() {
+    let w = render(
+        "#set page(width: 300pt, height: 300pt, margin: 30pt, columns: 2)\n\
+         #place(top, float: true, scope: \"parent\")[Title across]\n\
+         Body text.\n",
+    );
+    let sections: Vec<(Option<String>, Option<i64>)> = w
+        .sections()
+        .into_iter()
+        .map(|s| (s.start, s.columns))
+        .collect();
+    assert_eq!(
+        sections,
+        [
+            (Some("nextPage".into()), None),
+            (Some("continuous".into()), Some(2))
+        ]
+    );
+    let ends: Vec<(String, bool)> = w
+        .body()
+        .into_iter()
+        .map(|p| (p.text, p.ends_section))
+        .collect();
+    assert_eq!(
+        ends,
+        [("Title across".into(), true), ("Body text.".into(), false)]
+    );
+}
+
+#[test]
+fn a_centred_numbered_heading_keeps_its_gap_as_a_space_not_a_tab() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => align(center, block[#counter(heading).display(\"I.\") \
+         #h(7pt, weak: true)#it.body])\n#set heading(numbering: \"I.\")\n= Introduction\n"
+    ));
+    let document = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&document).expect("well-formed");
+    let p = par(&document, "I. Introduction");
+    assert!(!p.descendants().any(|d| d.has_tag_name("tab")));
+}
+
+#[test]
 fn chapter_numbers_restart_a_section_each_with_its_prefix_as_text() {
     let w = render(
         "#set page(width: 300pt, height: 300pt, margin: 30pt)\n\

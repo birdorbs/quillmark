@@ -16,8 +16,8 @@ use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
 use typst::introspection::{Introspector, Location, Tag};
 use typst::layout::{
-    Abs, Frame, FrameItem, GridCell, GridElem, GroupItem, HideElem, OuterHAlignment, Point,
-    Sides as TSides, Size, SpecificAlignment, Transform,
+    Abs, Frame, FrameItem, GridCell, GridElem, GroupItem, HideElem, OuterHAlignment, PlaceElem,
+    PlacementScope, Point, Sides as TSides, Size, SpecificAlignment, Transform,
 };
 use typst::math::EquationElem;
 use typst::model::{
@@ -301,6 +301,9 @@ impl Reader<'_> {
                         .filter(|&l| relocated(self.flow, l));
                     match barrier {
                         Some(loc) => {
+                            if !self.by_loc.contains_key(&loc) {
+                                self.page_float(loc);
+                            }
                             let node = self.by_loc.get(&loc).copied().unwrap_or(0);
                             let outer = std::mem::replace(
                                 &mut self.stack,
@@ -543,6 +546,24 @@ impl Reader<'_> {
         }
     }
 
+    /// Adds the node of a page-wide float at `loc`, whose frame Typst lays
+    /// out ahead of the columns that hold its tags.
+    fn page_float(&mut self, loc: Location) {
+        let Some(elem) = self.flow.elements().get_by_loc(&loc) else {
+            return;
+        };
+        let wide = elem.to_packed::<PlaceElem>().is_some_and(|p| {
+            p.float.get(StyleChain::default())
+                && p.scope.get(StyleChain::default()) == PlacementScope::Parent
+        });
+        if !wide {
+            return;
+        }
+        let Some(kind) = node_kind(&elem) else { return };
+        let node = self.add_node_under(0, kind);
+        self.by_loc.insert(loc, node);
+    }
+
     /// `docx::link_internal` for a link whose start tag is `elem`, which the
     /// first link item before its end tag in `rest` says leads to a place in
     /// the document other than a footnote, which Word links itself.
@@ -599,6 +620,12 @@ impl Reader<'_> {
         }
         let Some(loc) = elem.location() else { return };
         self.flush_cut();
+        if elem.is::<PlaceElem>() {
+            if let Some(&node) = self.by_loc.get(&loc) {
+                self.push(Key::Elem(loc), Some(node), false);
+                return;
+            }
+        }
         if let Some(artifact) = elem.to_packed::<ArtifactElem>() {
             let kind = match artifact.kind.get(StyleChain::default()) {
                 typst::pdf::ArtifactKind::Header => ArtifactKind::Header,

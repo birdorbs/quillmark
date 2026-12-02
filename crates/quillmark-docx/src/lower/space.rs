@@ -171,6 +171,9 @@ pub(super) enum Entry {
     Close(Hold),
     /// The entries after it belong to this section of the body.
     Section(usize),
+    /// The blocks of the section so far span its columns: Word sets them in
+    /// a one-column section of their own.
+    Split,
 }
 
 /// Where a paragraph's lines sit.
@@ -336,12 +339,19 @@ struct Flow<'a> {
     measured: HashMap<SpaceKey, Vec<f64>>,
     /// How far the last paragraph's line box reaches below its baseline.
     descent: f64,
+    /// Per section, how many of its first blocks span its columns.
+    spans: Vec<usize>,
 }
 
-/// The blocks of each section's body. The entries are spaced twice: a
-/// paragraph Typst put at a page top takes the median space above the
-/// paragraphs alike in it that the first pass measured.
-pub(super) fn body(doc: &LayoutDoc, groups: &[Vec<usize>], entries: Vec<Entry>) -> Vec<Vec<Block>> {
+/// The blocks of each section's body, and how many of its first blocks span
+/// its columns. The entries are spaced twice: a paragraph Typst put at a page
+/// top takes the median space above the paragraphs alike in it that the
+/// first pass measured.
+pub(super) fn body(
+    doc: &LayoutDoc,
+    groups: &[Vec<usize>],
+    entries: Vec<Entry>,
+) -> Vec<(Vec<Block>, usize)> {
     let none = HashMap::new();
     let usual: HashMap<SpaceKey, f64> = Flow::new(
         Some(Body {
@@ -364,7 +374,8 @@ pub(super) fn body(doc: &LayoutDoc, groups: &[Vec<usize>], entries: Vec<Entry>) 
         groups,
         usual: &usual,
     };
-    Flow::new(Some(body), groups.len()).run(entries).bodies
+    let flow = Flow::new(Some(body), groups.len()).run(entries);
+    flow.bodies.into_iter().zip(flow.spans).collect()
 }
 
 /// The blocks of a cell, text box or footnote, and the drawings no
@@ -404,6 +415,7 @@ impl<'a> Flow<'a> {
             pending: Vec::new(),
             measured: HashMap::new(),
             descent: 0.0,
+            spans: vec![0; sections.max(1)],
         }
     }
 
@@ -463,6 +475,7 @@ impl<'a> Flow<'a> {
                 hold.apply(&mut self.out()[start..]);
             }
             Entry::Section(s) => self.section = s,
+            Entry::Split => self.spans[self.section] = self.bodies[self.section].len(),
         }
     }
 

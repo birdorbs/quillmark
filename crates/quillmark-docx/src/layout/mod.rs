@@ -606,6 +606,9 @@ pub enum NodeKind {
     Place {
         float: bool,
         valign: Option<VAlign>,
+        /// Placed against the page rather than its column, spanning every
+        /// column of a multi-column page.
+        page_wide: bool,
     },
     Artifact {
         kind: ArtifactKind,
