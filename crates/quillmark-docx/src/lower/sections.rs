@@ -175,6 +175,7 @@ mod properties {
             },
             number,
             number_text: Some(text.into()),
+            fill: crate::layout::Rgb(255, 255, 255),
             items: Vec::new(),
         }
     }

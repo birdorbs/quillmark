@@ -28,6 +28,7 @@ fn page() -> Page {
         },
         number: 1,
         number_text: Some("1".into()),
+        fill: Rgb(255, 255, 255),
         items: Vec::new(),
     }
 }

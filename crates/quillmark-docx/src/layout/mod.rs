@@ -195,6 +195,9 @@ pub struct Page {
     pub number: u64,
     /// What the page's number displays as, when the reader could see it.
     pub number_text: Option<String>,
+    /// The page's fill as opaque paper, white when the engine leaves it unset.
+    /// A see-through block or box fill blends over this for Word shading.
+    pub fill: Rgb,
     /// Paint order, which is also stacking order.
     pub items: Vec<Item>,
 }

@@ -2426,6 +2426,15 @@ fn fills(w: &word::Word, text: &str, tag: &str) -> Vec<String> {
 }
 
 #[test]
+fn a_see_through_block_fill_is_shaded_as_the_colour_over_the_page() {
+    let w = render(&format!(
+        "{PAGE}#block(fill: blue.transparentize(50%), inset: 8pt)[Note]\n"
+    ));
+    assert_eq!(fills(&w, "Note", "pPr"), ["80BAEC"]);
+    assert!(w.body().iter().all(|p| p.drawings.is_empty()));
+}
+
+#[test]
 fn a_painted_block_of_text_is_shaded_paragraphs_set_where_typst_set_them() {
     let body = |paint: &str| {
         format!(

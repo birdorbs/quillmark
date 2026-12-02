@@ -79,6 +79,17 @@ fn hex(c: Rgb) -> String {
     format!("{:02X}{:02X}{:02X}", c.0, c.1, c.2)
 }
 
+/// Word shading for a fill at `opacity` over `under`: the colour Typst prints.
+fn shade(fill: Rgb, opacity: f64, under: Rgb) -> String {
+    let a = opacity.clamp(0.0, 1.0);
+    let ch = |f: u8, u: u8| ((f as f64) * a + (u as f64) * (1.0 - a)).round() as u8;
+    hex(Rgb(
+        ch(fill.0, under.0),
+        ch(fill.1, under.1),
+        ch(fill.2, under.2),
+    ))
+}
+
 /// The Word document for `doc` and what the export carries less of.
 pub fn lower(doc: &LayoutDoc) -> (Document, Vec<Notice>) {
     let pages = Pages::new(doc);

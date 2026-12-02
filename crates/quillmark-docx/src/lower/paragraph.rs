@@ -12,7 +12,7 @@ use crate::notice::Code;
 use super::lists::{first_line, num_format};
 use super::sections::{is_roman, word_number};
 use super::space::{Entry, line_props};
-use super::{Ctx, Lower, hex, tw};
+use super::{Ctx, Lower, hex, shade, tw};
 use std::collections::BTreeMap;
 
 /// Families whose metric-compatible Word face a Word machine has.
@@ -473,8 +473,11 @@ impl<'a> Lower<'a> {
         }
         let inset = shape.backdrop?;
         let pad = |d: f64| (d.round().max(0.0) as u32).min(31);
+        let paper = self.doc.pages[page as usize].fill;
         let frame = Frame {
-            fill: shape.fill.map(hex),
+            fill: shape
+                .fill
+                .map(|c| shade(c, shape.opacity.fill, paper)),
             line: shape.stroke.map(|(w, color)| Border {
                 size: ((w * 8.0).round() as u32).clamp(2, 96),
                 color: hex(color),
@@ -515,8 +518,9 @@ impl<'a> Lower<'a> {
             if *self.kind(n) == NodeKind::NoBreak
                 && let Some(s) = self.backdrop(n, page).filter(|_| self.framed(n))
             {
+                let paper = self.doc.pages[page as usize].fill;
                 return (
-                    s.fill.map(hex),
+                    s.fill.map(|c| shade(c, s.opacity.fill, paper)),
                     s.stroke.map(|(w, color)| Border {
                         size: ((w * 8.0).round() as u32).clamp(2, 96),
                         color: hex(color),
