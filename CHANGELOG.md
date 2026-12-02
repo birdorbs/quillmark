@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.144.1 - 2026-12-02
+
+- docs(invariants): state the behind-text anchoring as its own rule
+- fix(docx): anchor a placed picture behind the text Typst paints over it
+- ci: drop the --quiet flag the CLI no longer takes from the docx check and release smoke test
+- fix(docx): carry an equation whose show rule changes what it prints as a picture
+- docs: lead the README with the Typst hook
+- test(quillmark): gate the check test on the typst feature
+- docs(wasm): spell the export's typst command without angle brackets
+- fix(cli): print a refused invocation as a JSON report under --json
+- feat(cli)!: cut the native CLI to render and check, over one core check
+- docs(site): build quillmark.dev on quillmark 0.144.0 and @quillmark/svelte 0.47.0
+
 ## v0.144.0 - 2026-12-01
 
 Upgrade path: [0.143 → 0.144](docs/migrations/0.143-to-0.144.md). The JavaScript package publishes as `quillmark` on npm, the name it carries on crates.io and PyPI; `@quillmark/wasm` stops at 0.143, and only the import specifier moves. Intel Macs are no longer a release target: a release attaches no `x86_64-apple-darwin` CLI binary and publishes no macOS x86_64 wheel, so `pip install quillmark` on an Intel Mac builds from the source distribution, which needs a Rust toolchain.
