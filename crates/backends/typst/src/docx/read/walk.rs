@@ -765,14 +765,25 @@ impl Reader<'_> {
         let node = self.add_node(kind);
         let sizing = elem
             .to_packed::<TableElem>()
-            .map(|t| t.columns.get_ref(StyleChain::default()).0.to_vec())
+            .map(|t| {
+                let s = StyleChain::default();
+                (
+                    t.columns.get_ref(s).0.to_vec(),
+                    t.column_gutter.get_ref(s).0.to_vec(),
+                )
+            })
             .or_else(|| {
-                elem.to_packed::<GridElem>()
-                    .map(|g| g.columns.get_ref(StyleChain::default()).0.to_vec())
+                elem.to_packed::<GridElem>().map(|g| {
+                    let s = StyleChain::default();
+                    (
+                        g.columns.get_ref(s).0.to_vec(),
+                        g.column_gutter.get_ref(s).0.to_vec(),
+                    )
+                })
             });
-        if let Some(sizing) = sizing {
+        if let Some((sizing, gutters)) = sizing {
             let size = self.text_size();
-            self.sizings.insert(node, (sizing, size));
+            self.sizings.insert(node, (sizing, gutters, size));
         }
         self.by_loc.insert(loc, node);
         self.push(Key::Elem(loc), Some(node), false);

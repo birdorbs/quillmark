@@ -8,18 +8,19 @@ use typst::layout::{Length, Point, Sizing};
 /// by the column's own size: a fixed or relative width, the container's
 /// edge for a fraction, or the widest content plus its inset for `auto`.
 /// Its rows' tops are its cells' origins; its header rows are the rows of
-/// its header cells.
+/// its header cells. A column gutter widens the column before it, so the
+/// cells there take it as right inset to keep their content off it.
 pub(super) fn measure_tables(
     doc: &mut LayoutDoc,
     origins: &HashMap<NodeId, (u32, Point)>,
-    sizings: &HashMap<NodeId, (Vec<Sizing>, f64)>,
+    sizings: &HashMap<NodeId, (Vec<Sizing>, Vec<Sizing>, f64)>,
 ) {
     for id in 0..doc.nodes.len() {
         if !matches!(doc.nodes[id].kind, NodeKind::Table { .. }) {
             continue;
         }
         let cells = doc.cells_of(id);
-        let (sizing, size) = sizings.get(&id).cloned().unwrap_or_default();
+        let (sizing, gutters, size) = sizings.get(&id).cloned().unwrap_or_default();
         let mut starts: HashMap<u32, f64> = HashMap::new();
         let mut tops: HashMap<u32, (u32, f64)> = HashMap::new();
         let mut header = 0;
@@ -85,6 +86,23 @@ pub(super) fn measure_tables(
         let content_sized: Vec<bool> = (0..count as usize)
             .map(|c| matches!(sizing.get(c).or(sizing.last()), Some(Sizing::Auto) | None))
             .collect();
+        let gutter = |after: u32| match gutters.get(after as usize).or(gutters.last()) {
+            Some(Sizing::Rel(r)) if r.rel.is_zero() => em(r.abs).max(0.0),
+            _ => 0.0,
+        };
+        for &c in &cells {
+            if let NodeKind::Cell {
+                col,
+                colspan,
+                inset,
+                ..
+            } = &mut doc.nodes[c].kind
+            {
+                if *col + *colspan < count {
+                    inset.right += gutter(*col + *colspan - 1);
+                }
+            }
+        }
         let mut rows: Vec<(u32, u32, f64)> =
             tops.into_iter().map(|(r, (p, y))| (r, p, y)).collect();
         rows.sort_by_key(|r| r.0);

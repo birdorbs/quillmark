@@ -160,9 +160,9 @@ mod tests {
 
     #[test]
     fn a_quill_file_loads_the_quill_its_directory_does() {
-        let from_dir = quill_from_path(quillmark_fixtures::quills_path("usaf_memo")).unwrap();
+        let from_dir = quill_from_path(quillmark_fixtures::quills_path("sample_memo")).unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("usaf_memo.quill");
+        let file = dir.path().join("sample_memo.quill");
         std::fs::write(&file, from_dir.to_bundle().unwrap()).unwrap();
 
         assert_eq!(
@@ -170,7 +170,7 @@ mod tests {
             from_dir.to_tree()
         );
 
-        let zip = dir.path().join("usaf_memo.zip");
+        let zip = dir.path().join("sample_memo.zip");
         std::fs::rename(&file, &zip).unwrap();
         let refused = quill_from_path(&zip).unwrap_err();
         assert_eq!(

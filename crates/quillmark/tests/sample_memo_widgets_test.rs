@@ -24,7 +24,7 @@ static PDF: LazyLock<Vec<u8>> = LazyLock::new(|| {
             common::test_date(),
             &RenderOptions::default().with_output_format(OutputFormat::Pdf),
         )
-        .expect("usaf_memo should render to PDF")
+        .expect("sample_memo should render to PDF")
         .artifacts[0]
         .bytes
         .clone()

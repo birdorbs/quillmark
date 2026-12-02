@@ -145,8 +145,9 @@ struct Reader<'a> {
     /// The inset of each painted block and box, and the page its backdrop
     /// was last read on.
     backdrops: HashMap<NodeId, (Sides, Option<u32>)>,
-    /// A table node's column sizes and the text size an `em` resolves at.
-    sizings: HashMap<NodeId, (Vec<Sizing>, f64)>,
+    /// A table node's column sizes, its column gutters, and the text size
+    /// an `em` resolves at.
+    sizings: HashMap<NodeId, (Vec<Sizing>, Vec<Sizing>, f64)>,
     /// Inside ink already carried as a picture: tags still open and close
     /// nodes, and nothing else is read.
     in_raster: u32,

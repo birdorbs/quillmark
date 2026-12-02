@@ -27,11 +27,11 @@ npx quillkit render -o paper.docx
   <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/memo-2.png" width="49%" alt="Page 2 of the memorandum: an indorsement with an approve or disapprove line and its own signature block">
 </p>
 
-Both pages come from one Markdown file, rendered through the [`usaf_memo`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/usaf_memo/0.2.0) quill. Its main card, abridged ([full file](https://github.com/birdorbs/quillmark/blob/main/docs/assets/gallery/memo.md)):
+Both pages come from one Markdown file, rendered through the [`sample_memo`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/sample_memo/0.2.0) quill. Its main card, abridged ([full file](https://github.com/birdorbs/quillmark/blob/main/docs/assets/gallery/memo.md)):
 
 ```markdown
 ~~~
-$quill: usaf_memo
+$quill: sample_memo
 letterhead_title: NORTHWIND REGIONAL AUTHORITY
 letterhead_seal: ""
 memo_for:
@@ -117,7 +117,7 @@ let pdf_bytes = &result.artifacts[0].bytes;
 ## Examples
 
 ```bash
-cargo run --example usaf_memo
+cargo run --example sample_memo
 cargo run --example taro
 ```
 

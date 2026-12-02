@@ -1,4 +1,4 @@
-//! The `usaf_memo` fixture and an engine, loaded once per test binary rather
+//! The `sample_memo` fixture and an engine, loaded once per test binary rather
 //! than re-reading the 1.3 MB quill in every test.
 
 // Each integration test binary compiles this module and uses part of it.
@@ -12,10 +12,10 @@ use std::sync::LazyLock;
 static ENGINE: LazyLock<Engine> = LazyLock::new(Engine::new);
 
 static MEMO: LazyLock<Quill> = LazyLock::new(|| {
-    quillmark::quill_from_path(quills_path("usaf_memo")).expect("usaf_memo should load")
+    quillmark::quill_from_path(quills_path("sample_memo")).expect("sample_memo should load")
 });
 
-/// The engine and the flagship `usaf_memo` quill.
+/// The engine and the flagship `sample_memo` quill.
 pub fn memo() -> (&'static Engine, &'static Quill) {
     (&ENGINE, &MEMO)
 }

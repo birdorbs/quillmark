@@ -135,7 +135,7 @@ bare name. The [Quill Versioning](../quills/versioning.md#how-authors-select-ver
 page owns the full selector semantics.
 
 Quill names are `[a-z][a-z0-9_]*`, at most 64 characters. A `$quill` name may
-carry the collection the quill comes from, `$quill: borb.usaf_memo@1.2`, under
+carry the collection the quill comes from, `$quill: borb.sample_memo@1.2`, under
 the same rule; the host resolves the collection, and Quillmark pairs the
 document with its quill by the name after the `.`.
 

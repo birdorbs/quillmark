@@ -130,7 +130,7 @@ fn test_malformed_quill_reference_carries_code_and_grammar_hint() {
 
 #[test]
 fn test_body_prose_inside_the_block_is_told_to_close_the_block() {
-    let md = "~~~card-yaml\n$quill: usaf_memo\n$kind: main\ntitle: Near-Miss Report\n\
+    let md = "~~~card-yaml\n$quill: sample_memo\n$kind: main\ntitle: Near-Miss Report\n\
               88th Communications Squadron, Wright-Patterson AFB\n\
               This memorandum documents a near-miss on the flight line.\n~~~\n";
     let err = decompose(md).unwrap_err();
@@ -157,7 +157,7 @@ fn a_non_finite_float_fails_the_parse_hinting_its_quoted_spelling() {
 #[test]
 fn test_dash_frontmatter_with_quill_names_the_fence_edit() {
     let err =
-        decompose("---\n$quill: usaf_memo\n$kind: main\ntitle: Memo\n---\n\nBody\n").unwrap_err();
+        decompose("---\n$quill: sample_memo\n$kind: main\ntitle: Memo\n---\n\nBody\n").unwrap_err();
     let msg = err.to_string();
     assert!(msg.contains("Replace the opening `---`"), "got: {msg}");
     assert!(msg.contains("~~~"), "got: {msg}");
@@ -209,7 +209,7 @@ fn test_plain_markdown_without_a_root_reports_the_generic_shape() {
 
 #[test]
 fn test_missing_block_with_bare_yaml_calls_out_missing_fence() {
-    let err = decompose("$quill: usaf_memo\n$kind: main\ntitle: Memo\n").unwrap_err();
+    let err = decompose("$quill: sample_memo\n$kind: main\ntitle: Memo\n").unwrap_err();
     let msg = err.to_string();
     assert!(msg.contains("missing the `~~~` fence"), "got: {msg}");
 }
@@ -217,7 +217,7 @@ fn test_missing_block_with_bare_yaml_calls_out_missing_fence() {
 #[test]
 fn test_unclosed_root_fence_names_the_missing_closer_not_the_missing_block() {
     let markdown =
-        "~~~\n$quill: usaf_memo@0.3.0\n$kind: main\nsubject: Memo\nfont_size: 12\n\nThe body.\n";
+        "~~~\n$quill: sample_memo@0.3.0\n$kind: main\nsubject: Memo\nfont_size: 12\n\nThe body.\n";
     let err = decompose(markdown).unwrap_err();
     let msg = err.to_string();
     assert_eq!(
@@ -240,7 +240,7 @@ fn test_unclosed_root_fence_names_the_missing_closer_not_the_missing_block() {
 
 #[test]
 fn test_two_tilde_closer_is_named_as_the_failed_closer() {
-    let markdown = "~~~\n$quill: usaf_memo@0.3.0\n$kind: main\ntitle: Memo\n~~\n\nThe body.\n";
+    let markdown = "~~~\n$quill: sample_memo@0.3.0\n$kind: main\ntitle: Memo\n~~\n\nThe body.\n";
     let msg = decompose(markdown).unwrap_err().to_string();
     assert!(
         msg.contains("Root card-yaml block opened at line 1 is never closed"),
@@ -254,7 +254,7 @@ fn test_two_tilde_closer_is_named_as_the_failed_closer() {
 
 #[test]
 fn test_indented_closer_is_named_as_the_failed_closer() {
-    let markdown = "~~~\n$quill: usaf_memo@0.3.0\n$kind: main\ntitle: Memo\n  ~~~\n\nBody.\n";
+    let markdown = "~~~\n$quill: sample_memo@0.3.0\n$kind: main\ntitle: Memo\n  ~~~\n\nBody.\n";
     let msg = decompose(markdown).unwrap_err().to_string();
     assert!(
         msg.contains("The line `~~~` at line 5 does not close it"),
@@ -687,7 +687,7 @@ fn test_f2_strip_does_not_overstrip_content_newlines() {
 #[test]
 fn test_to_plate_json_with_cards() {
     let markdown = "~~~card-yaml
-$quill: usaf_memo
+$quill: sample_memo
 $kind: main
 title: Test
 ~~~
@@ -704,7 +704,7 @@ Card body here.
     let doc = Document::parse(markdown).unwrap().document;
     let json = doc.to_plate_json_gated(true, None);
 
-    assert_eq!(json["$quill"], "usaf_memo");
+    assert_eq!(json["$quill"], "sample_memo");
     assert_eq!(json["title"], "Test");
     assert_eq!(json["$body"]["text"], "Global body.");
 
@@ -757,7 +757,7 @@ fn line_of(markdown: &str, needle: &str) -> u32 {
 
 #[test]
 fn test_yaml_error_location_is_document_absolute() {
-    let markdown = "# Heading\n\nIntro prose.\n\n~~~\n$quill: usaf_memo\n$kind: main\ntitle: Briefing\n\n\nunit: 88th Communications Squadron: Wright-Patterson AFB\n~~~\n\nBody\n";
+    let markdown = "# Heading\n\nIntro prose.\n\n~~~\n$quill: sample_memo\n$kind: main\ntitle: Briefing\n\n\nunit: 88th Communications Squadron: Wright-Patterson AFB\n~~~\n\nBody\n";
     let diag = decompose(markdown).unwrap_err().to_diagnostic();
 
     assert_eq!(
@@ -782,7 +782,7 @@ fn test_yaml_error_location_is_document_absolute() {
 
 #[test]
 fn test_yaml_error_hint_numbers_lines_as_the_document_does() {
-    let markdown = "# Heading\n\n~~~\n$quill: usaf_memo\n$kind: main\n title: Briefing\n~~~\n";
+    let markdown = "# Heading\n\n~~~\n$quill: sample_memo\n$kind: main\n title: Briefing\n~~~\n";
     let hint = decompose(markdown)
         .unwrap_err()
         .to_diagnostic()
@@ -797,7 +797,7 @@ fn test_yaml_error_hint_numbers_lines_as_the_document_does() {
 
 #[test]
 fn test_yaml_error_message_carries_one_line_number_system() {
-    let markdown = "~~~\n$quill: usaf_memo\n$kind: main\nunit: a: b\n~~~\n\nBody\n";
+    let markdown = "~~~\n$quill: sample_memo\n$kind: main\nunit: a: b\n~~~\n\nBody\n";
     let diag = decompose(markdown).unwrap_err().to_diagnostic();
 
     assert!(
@@ -815,7 +815,7 @@ fn test_yaml_error_message_carries_one_line_number_system() {
 
 #[test]
 fn test_yaml_error_location_survives_trimmed_leading_blanks() {
-    let markdown = "~~~\n\n# leading comment\n\n$quill: usaf_memo\n$kind: main\ntitle: Briefing\n\nunit: 88th Communications Squadron: Wright-Patterson AFB\n~~~\n\nBody\n";
+    let markdown = "~~~\n\n# leading comment\n\n$quill: sample_memo\n$kind: main\ntitle: Briefing\n\nunit: 88th Communications Squadron: Wright-Patterson AFB\n~~~\n\nBody\n";
     let diag = decompose(markdown).unwrap_err().to_diagnostic();
 
     let loc = diag.location.expect("the diagnostic carries a location");
@@ -825,7 +825,7 @@ fn test_yaml_error_location_survives_trimmed_leading_blanks() {
 
 #[test]
 fn test_yaml_error_in_composable_card_names_the_block() {
-    let markdown = "~~~\n$quill: usaf_memo\n$kind: main\n~~~\n\nBody\n\n~~~\n$kind: note\n# a comment\nunit: a: b\n~~~\n";
+    let markdown = "~~~\n$quill: sample_memo\n$kind: main\n~~~\n\nBody\n\n~~~\n$kind: note\n# a comment\nunit: a: b\n~~~\n";
     let diag = decompose(markdown).unwrap_err().to_diagnostic();
 
     assert!(

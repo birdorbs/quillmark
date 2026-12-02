@@ -133,8 +133,8 @@ fn preview_regions_spell_through_the_facade() {
     };
 
     let engine = Engine::new();
-    let quill = quillmark::quill_from_path(quillmark_fixtures::quills_path("usaf_memo"))
-        .expect("usaf_memo should load");
+    let quill = quillmark::quill_from_path(quillmark_fixtures::quills_path("sample_memo"))
+        .expect("sample_memo should load");
     let doc = quill.seed_document();
     let today: CalendarDate = "2026-03-14".parse().expect("a date");
     let session: LiveSession = engine.open(&quill, &doc, today).expect("open a session");

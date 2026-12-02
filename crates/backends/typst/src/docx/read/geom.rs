@@ -126,7 +126,9 @@ pub(super) fn ink_box(item: &FrameItem, pos: Point, ts: Transform) -> Option<Rec
 pub(super) fn rgb(paint: &Paint) -> Rgb {
     match paint {
         Paint::Solid(c) => {
-            let [r, g, b, _] = c.to_vec4_u8();
+            let c = c.to_rgb();
+            let [r, g, b] =
+                [c.red, c.green, c.blue].map(|x| (x.clamp(0.0, 1.0) * 255.0).round() as u8);
             Rgb(r, g, b)
         }
         _ => Rgb(0, 0, 0),

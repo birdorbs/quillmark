@@ -725,3 +725,44 @@ fn a_document_the_probes_would_move_is_read_without_them_and_keeps_its_text() {
     assert_eq!(body.len(), 3, "{:?}", word::texts(&body));
     assert_eq!(body[0].style.as_deref(), Some("Heading1"));
 }
+
+#[test]
+fn colour_gutters_and_justified_breaks_keep_their_look_in_word() {
+    let (parts, _) = render(
+        "#set page(width: 300pt, height: 200pt)\n\
+         #set par(justify: true)\n\
+         #text(fill: oklch(rgb(\"#c0392b\")))[Warm] \\\n Next line.\n\n\
+         #table(columns: 2, column-gutter: 20pt, stroke: none, inset: 0pt, [A], [B])\n",
+    );
+    let xml = part(&parts, "word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).unwrap();
+    let colour = doc
+        .descendants()
+        .find(|n| n.tag_name().name() == "color")
+        .and_then(|n| n.attributes().find(|a| a.name() == "val"))
+        .map(|a| a.value().to_string())
+        .expect("a coloured run");
+    let channels: Vec<i32> = (0..3)
+        .map(|i| i32::from_str_radix(&colour[2 * i..2 * i + 2], 16).unwrap())
+        .collect();
+    for (got, want) in channels.iter().zip([0xc0, 0x39, 0x2b]) {
+        assert!(
+            (got - want).abs() <= 1,
+            "an oklch fill is written as sRGB: {colour}"
+        );
+    }
+    let first_cell_right = doc
+        .descendants()
+        .find(|n| n.tag_name().name() == "tcMar")
+        .and_then(|m| m.children().find(|c| c.tag_name().name() == "right"))
+        .and_then(|r| r.attributes().find(|a| a.name() == "w").map(|a| a.value()))
+        .expect("a cell margin");
+    assert_eq!(
+        first_cell_right, "400",
+        "the 20pt gutter keeps the first column's text off the second"
+    );
+    assert!(
+        part(&parts, "word/settings.xml").contains("doNotExpandShiftReturn"),
+        "a justified line that ends in a line break is not stretched"
+    );
+}
