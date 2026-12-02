@@ -139,15 +139,12 @@ impl std::fmt::Display for BlockConstruct {
 
 /// The keys [`BodyCardSchema`] deserializes, for the hint on a rejected
 /// `body:` section.
-pub(crate) const BODY_CARD_SCHEMA_KEYS: &[&str] = &["enabled", "description", "example"];
+pub(crate) const BODY_CARD_SCHEMA_KEYS: &[&str] = &["description", "example"];
 
-/// Body namespace configuration for a card kind
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// A card kind's body: declared, the kind takes prose; absent, it takes none.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BodyCardSchema {
-    /// When false, consumers must not accept or store body content for instances of this card kind.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub enabled: Option<bool>,
     /// What the body holds, for the writer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -287,7 +284,7 @@ pub struct CardSchema {
     pub fields: IndexMap<String, FieldSchema>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ui: Option<UiCardSchema>,
-    /// Controls whether a body editor is shown and provides optional guide text.
+    /// The card's body: present, the kind takes prose and an editor shows one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<BodyCardSchema>,
     /// What [`Quill::seed_card`](crate::quill::Quill::seed_card) writes into a
@@ -322,10 +319,9 @@ impl CardSchema {
             .collect()
     }
 
-    /// Returns true if body content is permitted for instances of this card.
-    /// Defaults to true when no `body` namespace is declared.
+    /// Whether this card kind takes body prose: it declares `body:`.
     pub fn body_enabled(&self) -> bool {
-        self.body.as_ref().and_then(|b| b.enabled).unwrap_or(true)
+        self.body.is_some()
     }
 }
 

@@ -51,14 +51,12 @@ export interface QuillCardUi {
     groups?: Record<string, QuillGroupUi>;
 }
 
-/** Body namespace for a card (main or named card kind). */
+/** A card kind's body. Present, the kind takes prose; absent, consumers
+ *  accept and store no body for it. */
 export interface QuillCardBody {
-    /** When false, consumers must not accept or store body content for this card kind. Defaults to true. */
-    enabled?: boolean;
-    /** What the body holds, for the writer. Never beside `enabled: false`. */
+    /** What the body holds, for the writer. */
     description?: string;
-    /** A made-up body in markdown, which `exampleDocument()` commits. Never
-     *  beside `enabled: false`. */
+    /** A made-up body in markdown, which `exampleDocument()` commits. */
     example?: string;
 }
 
@@ -127,6 +125,7 @@ export interface QuillCardSchema {
     description?: string;
     fields: Record<string, QuillFieldSchema>;
     ui?: QuillCardUi;
+    /** Present when the kind takes prose. */
     body?: QuillCardBody;
     /** What `seedCard` writes into a new card of this kind where the
      *  document's `$seed` carries no entry for it: the `$seed[kind]` shape, fields plus

@@ -18,6 +18,7 @@ quill:
   description: Seed test
 schema:
   main:
+    body:
     fields:
       title:
         type: text
@@ -27,6 +28,7 @@ schema:
       notes:
         type: text
   note:
+    body:
     fields:
       author:
         type: text
@@ -163,8 +165,6 @@ schema:
       title:
         type: text
   data:
-    body:
-      enabled: false
     fields:
       value:
         type: text
@@ -366,6 +366,7 @@ quill:
   description: Kind seed test
 schema:
   note:
+    body:
     seed:
       author: Kind Author
       tag: kind
@@ -457,7 +458,6 @@ schema:
       title: {{ type: text }}
 {main}
   note:
-    body: {{ enabled: false }}
     seed: {seed}
     fields:
       author: {{ type: text, default: Anon }}
@@ -533,6 +533,7 @@ fn a_seeded_document_validates_clean_and_conforms_as_a_no_op() {
 quill: { name: deep_seed, version: "1.0.0", backend: typst, description: x }
 schema:
   entry:
+    body:
     seed:
       office: { symbol: 49 FW/CC }
       mark: { value: CUI, note: "*Handle* with care." }

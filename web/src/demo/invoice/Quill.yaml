@@ -7,6 +7,7 @@ quill:
 schema:
   main:
     description: One invoice. Its body is the note under the total.
+    body:
     fields:
       number:
         type: text

@@ -385,8 +385,8 @@ pub(crate) fn validate_document_values(
     let mut errors =
         validate_fields_for_card(&config.main, doc.main().payload(), &DocPath::main(), drops);
 
-    // A card no declared kind claims has no field to judge, and a body under
-    // `body.enabled: false` no place to fill: both render without the input
+    // A card no declared kind claims has no field to judge, and a body on a kind
+    // declaring no `body:` no place to fill: both render without the input
     // and warn from `Quill::validate` instead.
     for (index, card) in doc.cards().iter().enumerate() {
         let Some((kind, card_schema)) = card

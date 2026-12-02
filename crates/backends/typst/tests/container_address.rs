@@ -249,10 +249,9 @@ quill:
 typst:
   plate_file: plate.typ
 schema:
-  main:
-    body:
-      enabled: false
+  main: {}
   endorsement:
+    body:
     fields:
       origin:
         type: object

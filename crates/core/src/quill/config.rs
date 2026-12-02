@@ -202,8 +202,16 @@ struct CardSchemaDef {
     pub description: Option<String>,
     pub fields: Option<serde_json::Map<String, serde_json::Value>>,
     pub ui: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "present")]
     pub body: Option<serde_json::Value>,
     pub seed: Option<serde_json::Value>,
+}
+
+/// A key written with no value, `body:`, is `Some(Null)`: declared, not absent.
+fn present<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<serde_json::Value>, D::Error> {
+    serde::Deserialize::deserialize(deserializer).map(Some)
 }
 
 #[derive(Debug, Clone, thiserror::Error, PartialEq, Eq)]
@@ -1481,40 +1489,39 @@ impl QuillConfig {
         }
     }
 
-    /// Refuse a body's `description` or `example` beside `enabled: false`,
-    /// which takes no body (`quill::invalid_body`).
-    fn validate_card_body(label: &str, card: &CardSchema, errors: &mut Vec<Diagnostic>) {
-        let Some(body) = card.body.as_ref() else {
-            return;
-        };
-        if card.body_enabled() {
-            return;
+    /// Parse a card's `body:` block. Declared, even as a bare `body:`, the
+    /// card takes prose; absent, it takes none. A malformed block reports and
+    /// still declares the body, so its prose is not dropped beside the error.
+    fn parse_body(
+        value: Option<&serde_json::Value>,
+        label: &str,
+        hint: &str,
+        errors: &mut Vec<Diagnostic>,
+    ) -> Option<BodyCardSchema> {
+        let value = value?;
+        if value.is_null() {
+            return Some(BodyCardSchema::default());
         }
-        let keys: Vec<&str> = [
-            body.description.as_ref().map(|_| "description"),
-            body.example.as_ref().map(|_| "example"),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        if keys.is_empty() {
-            return;
-        }
-        errors.push(
-            Diagnostic::new(
-                Severity::Error,
-                format!(
-                    "Invalid '{label}.body' block: `{}` describes a body, and \
-                     `enabled: false` takes none.",
-                    keys.join("` and `")
+        if value.get("enabled").is_some() {
+            errors.push(
+                Diagnostic::new(
+                    Severity::Error,
+                    format!("Invalid '{label}' block: `enabled` is not a key."),
+                )
+                .with_code("quill::invalid_body".to_string())
+                .with_hint(
+                    "Declaring `body:` gives the card a body, and leaving it out gives \
+                     none: drop `enabled: true`, and drop the whole `body:` block for \
+                     `enabled: false`."
+                        .to_string(),
                 ),
-            )
-            .with_code("quill::invalid_body".to_string())
-            .with_hint(format!(
-                "Remove `{}`, or drop `enabled: false`.",
-                keys.join("` and `")
-            )),
-        );
+            );
+            return Some(BodyCardSchema::default());
+        }
+        Some(
+            Self::parse_section(Some(value), label, "quill::invalid_body", hint, errors)
+                .unwrap_or_default(),
+        )
     }
 
     /// Validate a card's group registry and every card-level field's `ui.group`
@@ -2736,10 +2743,9 @@ impl QuillConfig {
             &mut errors,
         );
 
-        let main_body: Option<BodyCardSchema> = Self::parse_section(
+        let main_body = Self::parse_body(
             main_def.body.as_ref(),
             &format!("{main_label}.body"),
-            "quill::invalid_body",
             &body_hint,
             &mut errors,
         );
@@ -2838,10 +2844,9 @@ impl QuillConfig {
                             &mut errors,
                         );
 
-                        let card_body: Option<BodyCardSchema> = Self::parse_section(
+                        let card_body = Self::parse_body(
                             card_def.body.as_ref(),
                             &format!("{}.body", label),
-                            "quill::invalid_body",
                             &body_hint,
                             &mut errors,
                         );
@@ -2892,14 +2897,15 @@ impl QuillConfig {
                 Diagnostic::new(
                     Severity::Warning,
                     format!(
-                        "Card kind `{name}` declares `body.enabled: false`. A card is a part \
-                         someone writes; a record someone fills in is a row.",
+                        "Card kind `{name}` declares no `body:`. A card is a part someone \
+                         writes; a record someone fills in is a row.",
                         name = card.name
                     ),
                 )
                 .with_code("quill::bodiless_card_kind".to_string())
                 .with_hint(format!(
-                    "Declare `{name}` as an `array<object>` field on the card that owns it \
+                    "Declare `body:` on `{name}` if it holds prose. Otherwise declare \
+                     `{name}` as an `array<object>` field on the card that owns it \
                      — `type: array, items: {{ type: object, properties: … }}` — unless the \
                      kind stands in document order among kinds of its own, which no schema \
                      can say.",
@@ -2910,10 +2916,6 @@ impl QuillConfig {
 
         for (label, card) in &labeled {
             Self::validate_title_literal(card.title.as_deref(), label, &mut errors);
-        }
-
-        for (label, card) in &labeled {
-            Self::validate_card_body(label, card, &mut errors);
         }
 
         // An acroform quill binds a widget to each address its schema declares,

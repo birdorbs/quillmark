@@ -137,7 +137,7 @@ Printing `none` places nothing, and `+` treats it as absent (`"Dear " + none` is
 
 ### Body, arrays, and cards
 
-The document body is exposed under the `$body` key, accessed via `qm.data.at("$body")` because Typst identifiers exclude `$`. Arrays come through as Typst arrays. Cards live under the `$cards` key, each carrying its own `$kind` discriminator, fields, and `$body`:
+The document body, on a card whose kind declares `body:`, is exposed under the `$body` key, accessed via `qm.data.at("$body")` because Typst identifiers exclude `$`. Arrays come through as Typst arrays. Cards live under the `$cards` key, each carrying its own `$kind` discriminator, fields, and `$body`:
 
 ```typst
 #qm.data.at("$body", default: "")

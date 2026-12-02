@@ -9,6 +9,7 @@ typst:
 
 schema:
   main:
+    body:
     fields:
       author:
         description: Author of document
@@ -27,6 +28,7 @@ schema:
   quotes:
     title: Inspirational Quotes
     description: A collection of quotes about taro ice cream
+    body:
     fields:
       author:
         description: The person who said this quote

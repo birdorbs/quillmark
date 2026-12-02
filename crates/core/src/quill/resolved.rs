@@ -264,6 +264,7 @@ quill:
   description: Field-state tests
 schema:
   main:
+    body:
     fields:
       title:
         type: text
@@ -283,6 +284,7 @@ schema:
           properties:
             name: { type: text }
   note:
+    body:
     fields:
       author:
         type: text
@@ -506,8 +508,6 @@ schema:
       title:
         type: text
   stamp:
-    body:
-      enabled: false
     fields:
       label:
         type: text

@@ -111,8 +111,8 @@ pub const AUTHORING_KIND_KEY: &str = "kind";
 /// [`CONTENT_MEDIA_TYPE`]) and date/date-time fields with the corresponding
 /// JSON Schema `format`. A `max:` crosses as [`QUILLMARK_MAX_ITEMS_KEY`] or
 /// [`QUILLMARK_MAX_LENGTH_KEY`]. `$body` is injected into a kind's
-/// `properties` only when that kind's `body.enabled` is not `false`. A
-/// body-disabled kind's `$body` is absent, not present-and-empty, so
+/// `properties` only when that kind declares `body:`. A
+/// bodiless kind's `$body` is absent, not present-and-empty, so
 /// `form-field(field:)` rejects `$body` addresses on that kind at compile
 /// time, as authored body content on the same kind drops under
 /// `Quill::validate`'s `validation::body_disabled` warning.
@@ -808,15 +808,18 @@ quill:
 
 schema:
   main:
+    body:
     fields:
       title:
         type: text
 
   indorsement:
+    body:
     fields:
       signature_block:
         type: text
   note:
+    body:
     fields:
       author:
         type: text
@@ -848,7 +851,7 @@ schema:
     }
 
     #[test]
-    fn body_disabled_kind_omits_body_from_schema() {
+    fn a_kind_declaring_no_body_omits_body_from_schema() {
         let yaml = r#"
 quill:
   name: example
@@ -858,19 +861,16 @@ quill:
 
 schema:
   main:
-    body:
-      enabled: false
     fields:
       title:
         type: text
 
   indorsement:
-    body:
-      enabled: false
     fields:
       signature_block:
         type: text
   note:
+    body:
     fields:
       author:
         type: text
@@ -881,19 +881,19 @@ schema:
 
         assert!(
             json["properties"].get("$body").is_none(),
-            "body-disabled main should not carry $body"
+            "a main declaring no body should not carry $body"
         );
         assert!(
             json["$defs"]["indorsement_card"]["properties"]
                 .get("$body")
                 .is_none(),
-            "body-disabled card kind should not carry $body"
+            "a card kind declaring no body should not carry $body"
         );
         assert!(
             json["$defs"]["note_card"]["properties"]
                 .get("$body")
                 .is_some(),
-            "body-enabled card kind should still carry $body"
+            "a card kind declaring a body should carry $body"
         );
     }
 }

@@ -189,23 +189,8 @@ fn an_example_is_checked_at_load_as_a_default_is() {
 }
 
 #[test]
-fn a_body_example_and_description_are_checked_at_load() {
-    for (body, code) in [
-        (
-            "    enabled: false\n    example: Prose.\n",
-            "quill::invalid_body",
-        ),
-        (
-            "    enabled: false\n    description: Prose.\n",
-            "quill::invalid_body",
-        ),
-        (
-            "    example: \"<div>x</div>\"\n",
-            "quill::richtext_example_import",
-        ),
-    ] {
-        let errors =
-            config_with_sections(&main_section(&format!("  body:\n{body}"))).expect_err(body);
-        assert_eq!(codes(&errors), [code], "{body}");
-    }
+fn a_body_example_is_checked_at_load() {
+    let body = "    example: \"<div>x</div>\"\n";
+    let errors = config_with_sections(&main_section(&format!("  body:\n{body}"))).expect_err(body);
+    assert_eq!(codes(&errors), ["quill::richtext_example_import"]);
 }

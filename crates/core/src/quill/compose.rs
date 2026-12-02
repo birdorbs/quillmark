@@ -343,7 +343,7 @@ pub(crate) fn seed_overlay_diagnostics(
                         Severity::Warning,
                         format!(
                             "`{field_path}` seeds no body: card kind `{kind}` declares \
-                             `body.enabled: false`"
+                             no `body:`"
                         ),
                     )
                     .with_code("validation::seed_unknown_field".to_string())
@@ -848,7 +848,7 @@ fn schema_cards<'a>(
 }
 
 /// Report the input no declaration claims: a card whose `$kind` is
-/// undeclared, body prose under `body.enabled: false`, and a key no
+/// undeclared, body prose on a kind that declares no `body:`, and a key no
 /// declaration at its position names. Each renders without the input
 /// (`prose/INVARIANTS.md` § "The schema and the render"), so each is a warning.
 fn validate_unclaimed(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
@@ -1185,13 +1185,13 @@ pub(crate) fn body_disabled_warning(path: &DocPath, card: &str) -> Diagnostic {
         Severity::Warning,
         format!(
             "Card `{card}` has body content at `{path}`, but the card kind declares \
-             `body.enabled: false`: the body will not render."
+             no `body:`: the body will not render."
         ),
     )
     .with_code("validation::body_disabled".to_string())
     .with_path(path)
     .with_arg("card", card.into())
-    .with_hint("Remove the body content, or set `body.enabled: true` on the card kind.".to_string())
+    .with_hint("Remove the body content, or declare `body:` on the card kind.".to_string())
 }
 
 /// The `backend::declined_construct` warnings a render of `doc` raises: the
@@ -1537,6 +1537,7 @@ properties:
 quill: { name: dc, version: 1.0.0, backend: typst, description: x }
 schema:
   main:
+    body:
     fields:
       intro: { type: richtext, shape: blocks }
       banner: { type: richtext, shape: blocks, default: "![logo](l.png)" }
@@ -1628,13 +1629,9 @@ schema:
 quill: { name: uc, version: 1.0.0, backend: typst, description: x }
 schema:
   main:
-    body:
-      enabled: false
     fields:
       title: { type: text }
   stamp:
-    body:
-      enabled: false
     fields:
       label: { type: text }
 "#,

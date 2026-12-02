@@ -9,6 +9,7 @@ typst:
 
 schema:
   main:
+    body:
     fields:
       title:
         description: title of document

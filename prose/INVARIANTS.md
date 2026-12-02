@@ -88,6 +88,8 @@ The table of codes and keys lives in [Diagnostic Codes § Args](../docs/referenc
 
 **A quill's cards are peers of one `schema:` block, and the file, the API and a document spell a card one way.** `main` and each kind are keyed as a document's `$kind` names them, `quill.schema` returns the block's own shape, and a load diagnostic names a card as the quill spells it. A card's own key is no kind name there, so a `main:` left out is reported as that. Rejected: a top-level `main:` beside a `card_kinds:` map, which gave the root one address in the file and the API and another in every document.
 
+**A card takes a body only where its kind declares `body:`.** The document format always has room for Markdown after the frontmatter, and the quill decides whether anything reads it. A kind declaring no `body:` has none: no editor offers one, the plate receives no `$body`, and prose typed there renders without it and warns. A bare `body:` declares one, since YAML reads it as null and null is not absent here. The body has no type, default or `ui`: it is a `richtext` of `blocks`, the Markdown region itself. Rejected: a body on by default with `enabled: false` to remove it, because a form or a certificate built without the switch offered a body editor whose prose nothing printed.
+
 ## Writing a document
 
 **A verb that needs a schema lives on the writer or reader; `Document` is quill-free.** The typed writer (`quill.writer(doc)`) and reader own every schema-shaped verb. `Document` holds the opaque store and the content writes, which navigate by address and never consult a schema. The verb names the write path: **store** is verbatim, **set** is typed, **apply**, **revise** and **replace** are the content write.

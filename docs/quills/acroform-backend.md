@@ -33,7 +33,7 @@ Quillmark checks a stripped `form.pdf` and does not produce one: decrypting, str
 
 ## `Quill.yaml`
 
-An `acroform` quill declares `backend: acroform` and has no plate. Its body is usually disabled, since a form is filled from fields. Fields are declared as for any quill:
+An `acroform` quill declares `backend: acroform` and has no plate. It usually declares no `body:`, since a form is filled from fields. Fields are declared as for any quill:
 
 ```yaml
 # yaml-language-server: $schema=https://quillmark.dev/schemas/quill.schema.json
@@ -45,8 +45,6 @@ quill:
 
 schema:
   main:
-    body:
-      enabled: false
     fields:
       full_name:
         type: text

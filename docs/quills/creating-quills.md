@@ -72,6 +72,8 @@ quill:
 schema:
   main:
     description: A letter from one person to another.
+    body:
+      description: The letter, as plain paragraphs.
     fields:
       sender:
         type: text
@@ -101,7 +103,7 @@ The plate reads the document through the helper package, imported `as qm`:
 
 - **`qm.data`** holds the document's values. Use it to compute: `qm.data.recipient != ""` tests whether a recipient was given.
 - **`qm.ink(qm.data, "sender")`** prints a field. Text printed this way stays linked to its field, which is what lets a click on the page in studio find the field.
-- **`$body`** is the Markdown under the document's fields.
+- **`$body`** is the Markdown under the document's fields. It is there because `main` declares `body:`; a quill with no prose, such as a certificate or a form, leaves `body:` out.
 
 A field nobody filled in arrives as its **blank**: `""` for text. The plate checks for it, so an empty letter prints no stray "Dear ,". Every plate has to render a document with every field blank, because that is the document an author starts from.
 

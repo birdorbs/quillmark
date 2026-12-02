@@ -137,8 +137,6 @@ schema:
     fields:
       title: { type: text }
   skills:
-    body:
-      enabled: false
     fields:
       items: { type: array, items: { type: text } }
 "#,
@@ -340,7 +338,7 @@ fn a_defective_quill_header_names_what_it_is_missing() {
 fn the_schema_block_declares_main_and_each_card_kind_as_peers() {
     let (config, warnings) = QuillConfig::from_yaml_with_warnings(&with_header(
         "schema:\n  main:\n    fields:\n      title: { type: text }\n  \
-         note:\n    fields:\n      author: { type: text }\n",
+         note:\n    body:\n    fields:\n      author: { type: text }\n",
     ))
     .expect("loads");
     assert_eq!(codes(&warnings), [] as [&str; 0]);
@@ -1405,9 +1403,17 @@ fn a_malformed_ui_or_body_block_reports_its_own_code_on_main_and_card_kinds() {
             .and_then(|d| d.hint.clone())
             .expect("a malformed body carries a hint");
         assert!(
-            hint.contains("enabled"),
-            "{prefix}: hint omits enabled: {hint}"
+            hint.contains("example"),
+            "{prefix}: hint omits example: {hint}"
         );
+
+        for enabled in ["true", "false"] {
+            let err = config_with_sections(&format!(
+                "{prefix}{indent}body:\n{indent}  enabled: {enabled}"
+            ))
+            .expect_err("`enabled` is no body key");
+            assert!(has_code(&err, "quill::invalid_body"), "{prefix}: {err:?}");
+        }
     }
 }
 
@@ -1998,16 +2004,13 @@ fn a_bodiless_card_kind_warns_and_a_bodiless_main_does_not() {
     let (_, warnings) = QuillConfig::from_yaml_with_warnings(&with_header(
         r#"schema:
   main:
-    body:
-      enabled: false
     fields:
       title: { type: text }
   itinerary:
-    body:
-      enabled: false
     fields:
       leg: { type: text }
   note:
+    body:
     fields:
       text: { type: text }
 "#,

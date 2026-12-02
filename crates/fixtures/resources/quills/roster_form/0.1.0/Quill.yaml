@@ -9,8 +9,6 @@ typst:
 
 schema:
   main:
-    body:
-      enabled: false
     fields:
       title:
         type: text

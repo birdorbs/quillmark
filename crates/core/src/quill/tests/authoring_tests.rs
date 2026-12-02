@@ -40,8 +40,6 @@ schema:
       from: { type: text }
       kind: { type: text }
   stamp:
-    body:
-      enabled: false
     fields:
       label: { type: text }
 "#;

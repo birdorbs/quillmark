@@ -28,6 +28,7 @@ typst:
   plate_file: plate.typ
 schema:
   main:
+    body:
     fields:
       subject:
         type: text
@@ -90,6 +91,7 @@ schema:
         open: true
         members: { flight_cc: Flight CC }
   endorsement:
+    body:
     fields:
       from:
         type: text

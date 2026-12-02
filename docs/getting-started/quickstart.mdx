@@ -26,13 +26,14 @@ quill:
 
 schema:
   main:
+    body:
     fields:
       title:
         type: text
         description: The heading at the top of the page
 ```
 
-`schema:` declares what a document holds, and `main` is the document itself.
+`schema:` declares what a document holds, and `main` is the document itself. `body:` gives it a body, the Markdown under its fields.
 Beside it goes `my_quill/plate.typ`, the Typst layout that prints it, which the backend
 finds by its name:
 
@@ -122,6 +123,7 @@ const quill = Quill.fromTree(new Map([
 
 schema:
   main:
+    body:
     fields:
       title:
         type: text

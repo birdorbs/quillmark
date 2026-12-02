@@ -243,7 +243,7 @@ A core tag (`!!str 5`) takes effect as the value is read, so `k: !!str 5` keeps
 Every block after the root is a *card*: a composable, repeatable record. A card
 declares `$kind: <kind>` (matching `[a-z_][a-z0-9_]*`, never `main`) alongside its
 data fields; the Markdown after its closing `~~~` fence is the card's body. A
-card of a kind declaring `body.enabled: false` renders without its body, and
+card of a kind declaring no `body:` renders without its body, and
 `quill.validate(doc)` warns (`validation::body_disabled`).
 
 ```

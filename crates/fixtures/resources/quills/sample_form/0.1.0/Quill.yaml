@@ -6,8 +6,6 @@ quill:
 
 schema:
   main:
-    body:
-      enabled: false
     fields:
       full_name:
         type: text

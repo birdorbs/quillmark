@@ -19,6 +19,7 @@ quill:
   description: Conform test
 schema:
   main:
+    body:
     fields:
       subject:
         type: richtext
@@ -50,6 +51,7 @@ schema:
               type: richtext
               shape: blocks
   entry:
+    body:
     fields:
       prose:
         type: richtext

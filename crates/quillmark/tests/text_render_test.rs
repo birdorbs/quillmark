@@ -28,8 +28,6 @@ typst:
 
 schema:
   main:
-    body:
-      enabled: false
     fields:
       subject:
         type: text
@@ -168,8 +166,6 @@ typst:
 
 schema:
   main:
-    body:
-      enabled: false
     fields:
       one: { type: text }
       many: { type: text, shape: lines }
@@ -213,8 +209,6 @@ fn qm_str_drops_every_trailing_space() {
 
 schema:
   main:
-    body:
-      enabled: false
     fields:
       two: { type: text, shape: lines }
       three: { type: text, shape: lines }

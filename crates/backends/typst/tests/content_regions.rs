@@ -498,10 +498,7 @@ fn form_field_path_rejected_when_address_tables_are_empty() {
 "#;
     let err = TypstBackend::default()
         .open(
-            &quill(
-                &yaml("schema:\n  main:\n    body:\n      enabled: false\n"),
-                PLATE,
-            ),
+            &quill(&yaml("schema:\n  main: {}\n"), PLATE),
             &serde_json::json!({}),
             common::test_date(),
         )

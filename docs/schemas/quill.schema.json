@@ -265,13 +265,9 @@
       "additionalProperties": false
     },
     "body": {
-      "description": "The card's body region.",
-      "type": "object",
+      "description": "The card's body region. Declared, even empty, the card takes prose; absent, it takes none.",
+      "type": ["object", "null"],
       "properties": {
-        "enabled": {
-          "description": "`false` accepts and stores no body for this card.",
-          "type": "boolean"
-        },
         "description": {
           "description": "What the body holds, for the writer.",
           "type": "string"

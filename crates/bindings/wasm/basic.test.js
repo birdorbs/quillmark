@@ -1332,8 +1332,6 @@ schema:
         type: text
 
   skills:
-    body:
-      enabled: false
     fields:
       items:
         type: array

@@ -392,8 +392,6 @@ quill:
   description: bind-test schema
 schema:
   main:
-    body:
-      enabled: false
     fields:
       full_name:
         type: text
@@ -548,7 +546,6 @@ schema:
 quill: { name: switch, version: 0.1.0, backend: acroform, description: x }
 schema:
   main:
-    body: { enabled: false }
     fields:
       power: { type: enum, values: [On, Off] }
 "#;
@@ -765,8 +762,6 @@ quill:
   description: t
 schema:
   main:
-    body:
-      enabled: false
     fields:
       a:
         type: text
@@ -802,7 +797,6 @@ schema:
 quill: { name: capped, version: 0.1.0, backend: acroform, description: x }
 schema:
   main:
-    body: { enabled: false }
     fields:
       ssn: { type: text, max: 9 }
       statements:

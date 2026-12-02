@@ -19,7 +19,7 @@ schema:       # Optional: what a document holds, one entry per card
     fields:
       ...
     ui:         # optional UI hints
-    body:       # optional body-region config (enabled, description, example)
+    body:       # declared, the card takes prose (description, example)
   note:       # a card kind, any name but `main`, shaped as `main` is
     ...
 
@@ -871,7 +871,7 @@ schema:
 
 A card is a part someone writes. A repeated record someone fills in is a row: an `array` of `object` on the card that owns it. A unit is a card when it stands in document order among units of other kinds, or when its substance is flowing prose. Otherwise it is a row, which nests under its parent and reaches the plate as `card.rows`.
 
-A kind declaring `body.enabled: false` warns `quill::bodiless_card_kind`, pointing at the row shape. It is advice: a page break or an inserted signature block has no body and is still a card, because it exists for its position. `main` is never warned.
+A kind declaring no `body:` warns `quill::bodiless_card_kind`, pointing at the row shape. It is advice: a page break or an inserted signature block has no body and is still a card, because it exists for its position. `main` is never warned.
 
 ### Card Properties
 
@@ -881,7 +881,7 @@ A kind declaring `body.enabled: false` warns `quill::bodiless_card_kind`, pointi
 | `description` | string | no       | Help text describing the card's purpose |
 | `fields`      | object | no       | Field schemas (same structure as `main`'s fields) |
 | `ui`          | object | no       | Container-level UI hints (see [Card-level `ui`](#card-level-ui)) |
-| `body`        | object | no       | Body-region config (see [Card-level `body`](#card-level-body)) |
+| `body`        | object | no       | The card's prose; absent, the card takes none (see [Card-level `body`](#card-level-body)) |
 | `seed`        | object | no       | What a new card of this kind starts with (see [Card-level `seed`](#card-level-seed)) |
 
 #### `title`
@@ -917,27 +917,26 @@ names the instance.
 
 ### Card-level `body`
 
+A card takes body prose, the Markdown after its frontmatter, only when its kind declares `body:`. A bare `body:` declares it; the keys below describe it. The body's type is fixed: it is a `richtext` of `blocks`, and it takes no `type`, `default` or `ui`.
+
 | Property  | Type   | Description |
 |-----------|--------|-------------|
-| `enabled`     | bool   | Whether the body editor is enabled (default: true). When false, consumers must not accept or store body content for this card kind. |
 | `description` | string | What the body holds, for the writer. |
 | `example`     | markdown | A made-up body, which the [example document](#example-document) commits. It must import without dropping anything (`quill::richtext_example_import`). |
 
-#### `body.enabled`
+#### A card with no body
 
-When `false`, the card kind has no body/content area, and an editor should offer none. The authoring schema gives the kind no `body`. A document that provides body content for such a card anyway still renders without it: the plate receives no `$body`, and `quill.validate(doc)` warns with `validation::body_disabled`.
+A kind that declares no `body:` has no body, and an editor offers none. The authoring schema gives the kind no `$body`. A document that provides body content for such a card anyway still renders without it: the plate receives no `$body`, and `quill.validate(doc)` warns with `validation::body_disabled`.
 
 ```yaml
 schema:
   page_break:
-    body:
-      enabled: false    # Card has fields only, no body/content area
     fields:
       style:
         type: text
 ```
 
-`description` and `example` describe a body, so either beside `enabled: false` is a load error (`quill::invalid_body`), as is any other key under `body`.
+Any other key under `body` is a load error (`quill::invalid_body`), `enabled` among them.
 
 #### `body.description` and `body.example`
 
@@ -975,7 +974,7 @@ schema:
 - A document's `$seed.<kind>` replaces it whole, `$body` included: a template keeping part of the kind's seed copies that part, and `$seed.<kind>: {}` seeds nothing.
 - Once written, a seeded value is the card's own content: it prints, and a later change to `seed` does not reach cards already made. What should render when nobody answers is a `default:` instead, which tracks the quill.
 - A placeholder prints until someone replaces it. A format hint belongs in the field's `description:`.
-- Each value must pass its field's checks, `$body` needs the body enabled, and a seed that renders as the unanswered field does (an empty `seed: {}`, a `null`, a blank `$body`, the field's `default:`, its blank when it has none, or `{}` for a typed dictionary) is refused (`quill::seed_redundant`). Each failure is a load error under `quill::seed_*`.
+- Each value must pass its field's checks, `$body` needs a declared `body:`, and a seed that renders as the unanswered field does (an empty `seed: {}`, a `null`, a blank `$body`, the field's `default:`, its blank when it has none, or `{}` for a typed dictionary) is refused (`quill::seed_redundant`). Each failure is a load error under `quill::seed_*`.
 - `main` declares no `seed`.
 
 A document writes a card as a `~~~` block with a `$kind: <kind>` line ([card-yaml Blocks](../authoring/card-yaml.md#card-blocks)).
