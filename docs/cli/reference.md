@@ -96,7 +96,7 @@ quillmark check [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]...
 
 - It loads, with its load warnings, and its backend's own files are read: a Typst quill's plate, an acroform quill's `Form.yaml`.
 - The empty document, the blank form and the example, where the quill declares one, each render in the backend's first format. One that does not render, or renders nothing, fails as `check::document_failed`, beside its own diagnostics.
-- Every diagnostic on the example is an error, a warning included, since its values are the author's own. They follow a `check::example_not_clean` that counts them.
+- Every diagnostic on the example is an error, a warning included, since its values are the author's own. They follow a `check::example_not_clean` that counts them. A `typst::pdf_ua` warning stays a warning: the PDF still exports, tagged without the PDF/UA-1 claim.
 - A root `example.md` warns `check::example_file_ignored`, since a quill reads its example from `Quill.yaml`.
 
 The pass line names the documents covered: `pass  my-quill (empty, blank, example)`.

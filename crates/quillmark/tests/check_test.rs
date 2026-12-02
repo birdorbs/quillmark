@@ -53,6 +53,27 @@ fn a_root_example_file_warns_and_fails_only_under_strict() {
 }
 
 #[test]
+fn a_pdf_ua_shortfall_on_the_example_stays_a_warning() {
+    let plate = "#import \"@local/quillmark-helper:0.2.0\" as qm\n#if qm.str(qm.data.to) != \"\" { image(\"dot.svg\") }";
+    let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"><rect width=\"4\" height=\"4\"/></svg>";
+    let quill = common::quill_from_files(&[
+        ("Quill.yaml", QUILL),
+        ("plate.typ", plate),
+        ("dot.svg", svg),
+    ]);
+    let check = Engine::new().check(&quill, common::test_date());
+    let ua = check
+        .diagnostics
+        .iter()
+        .find(|d| d.code.as_deref() == Some("typst::pdf_ua"))
+        .expect("the example's image has no alt text");
+    assert_eq!(ua.severity, Severity::Warning);
+    assert!(!codes(&check).contains(&"check::example_not_clean"));
+    assert!(check.passes(false), "{:?}", check.diagnostics);
+    assert!(!check.passes(true));
+}
+
+#[test]
 fn a_typst_workspace_holds_the_plate_and_a_standalone_one_its_files() {
     let quill = common::quill_from_files(&[("Quill.yaml", QUILL), ("plate.typ", "Hello")]);
     let doc = quill.seed_document();

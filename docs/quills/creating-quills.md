@@ -203,7 +203,7 @@ Then run the gate:
 npx quillkit check
 ```
 
-`check` renders the quill's empty, blank and example documents. It fails on a document that does not render, and on any error or warning the example draws, such as an `example:` that is not its field's type.
+`check` renders the quill's empty, blank and example documents. It fails on a document that does not render, and on any error or warning the example draws, such as an `example:` that is not its field's type. A `typst::pdf_ua` warning, which says the PDF falls short of PDF/UA-1, stays a warning.
 
 ## 8. Render to a file
 

@@ -44,12 +44,15 @@ fn push_unique(out: &mut Vec<Diagnostic>, diagnostics: impl IntoIterator<Item = 
     }
 }
 
+const PDF_UA: &str = "typst::pdf_ua";
+
 impl Engine {
     /// Check `quill` alone: its load warnings and backend files, then each
     /// canonical document rendered in the backend's first format — the empty
     /// document, the blank form ([`Quill::seed_document`]) and the example
     /// where the quill declares one. Every diagnostic on the example is an
-    /// error, a warning included: its values are the author's own.
+    /// error, a warning included: its values are the author's own. A
+    /// `typst::pdf_ua` warning stays a warning.
     ///
     /// Codes it adds: `check::document_failed` for a canonical document that
     /// does not render or renders no bytes, `check::example_not_clean` heading
@@ -124,7 +127,13 @@ impl Engine {
                 !out.iter()
                     .any(|o| o.code == d.code && o.message == d.message)
             });
-            let drawn: Vec<Diagnostic> = own.into_iter().chain(fresh).collect();
+            // A PDF/UA shortfall is the plate's tagging, and the PDF still
+            // exports, tagged without the claim: it stays a warning.
+            let (not_ua, drawn): (Vec<Diagnostic>, Vec<Diagnostic>) = own
+                .into_iter()
+                .chain(fresh)
+                .partition(|d| d.code.as_deref() == Some(PDF_UA));
+            push_unique(&mut out, not_ua);
             if !drawn.is_empty() {
                 out.push(said(
                     Severity::Error,
