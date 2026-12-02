@@ -433,7 +433,8 @@ impl<'a> Lower<'a> {
                 props.indent.get_or_insert_with(Indent::default).right = Some(tw(right));
             }
         }
-        let (mut content, stops) = self.runs(n, &lines, ctx);
+        let tabs = matches!(props.align, None | Some(Align::Start | Align::Both));
+        let (mut content, stops) = self.runs(n, &lines, ctx, tabs);
         props.tabs.extend(stops);
         props.tabs.sort_by_key(|t| t.pos);
         props.tabs.dedup_by_key(|t| t.pos);
@@ -603,12 +604,16 @@ impl<'a> Lower<'a> {
     }
 
     /// The runs of `n`'s lines, joined into running text, and the left tab
-    /// stops the tabs among them set to, from the container's edge.
+    /// stops the tabs among them set to, from the container's edge. A wide
+    /// gap is a tab when `tabs` allows one, and a space otherwise, since Word sets a
+    /// left tab stop in a centred or right-aligned line from the line's
+    /// edge, not where the text after it starts.
     pub(super) fn runs(
         &mut self,
         n: NodeId,
         lines: &[crate::layout::Line],
         ctx: &Ctx,
+        tabs: bool,
     ) -> (Vec<Inline>, Vec<TabStop>) {
         let mut out: Vec<(Option<String>, Inline)> = Vec::new();
         let mut stops: Vec<TabStop> = Vec::new();
@@ -665,7 +670,7 @@ impl<'a> Lower<'a> {
                                     (true, true) => start - t.origin[0] - t.width,
                                     _ => 0.0,
                                 };
-                                gap = if wide >= GAP_EMS.1 * em && !line.rtl && !rtl {
+                                gap = if wide >= GAP_EMS.1 * em && tabs && !line.rtl && !rtl {
                                     stops.push(TabStop {
                                         kind: TabKind::Left,
                                         pos: tw(t.origin[0] - ctx.left),

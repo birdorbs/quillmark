@@ -213,7 +213,7 @@ impl<'a> Lower<'a> {
                         }));
                     }
                     let lines = self.doc.nodes[p].lines.clone();
-                    let (runs, stops) = self.runs(p, &lines, ctx);
+                    let (runs, stops) = self.runs(p, &lines, ctx, true);
                     content.extend(runs);
                     gap_stops.extend(stops);
                 }
