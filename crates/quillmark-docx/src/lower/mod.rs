@@ -154,6 +154,9 @@ impl<'a> Lower<'a> {
                     _ => None,
                 })
                 .collect(),
+            bookmarks: bookmarks(doc),
+            marked: bookmarks(doc).into_values().flatten().collect(),
+            bookmark_id: 0,
             tally: {
                 let mut tally = Tally::default();
                 tally.count(Code::PageNumberFrozen, "", pages.frozen);
@@ -240,7 +243,54 @@ struct Lower<'a> {
     /// The Word face a family with no metric clone is named as, from the
     /// quill's `font` hint, keyed by the family in lower case.
     alt_names: BTreeMap<String, String>,
+    /// The bookmarks each paragraph opens with: those of the nodes it is
+    /// the first paragraph of.
+    bookmarks: HashMap<NodeId, Vec<String>>,
+    /// The names of all of them, which a reference links to.
+    marked: HashSet<String>,
+    bookmark_id: u32,
     tally: Tally,
+}
+
+/// Each paragraph or display equation that opens a node with a bookmark,
+/// outside any table in it, with the bookmarks it carries: a node with no such paragraph takes
+/// the first of the nearest node around it that has one. A table figure's
+/// bookmark is on its caption.
+fn bookmarks(doc: &LayoutDoc) -> HashMap<NodeId, Vec<String>> {
+    fn first_par(doc: &LayoutDoc, n: NodeId) -> Option<NodeId> {
+        let node = &doc.nodes[n];
+        let math = node
+            .children
+            .iter()
+            .any(|c| matches!(c, Child::Item(r) if matches!(doc.item(*r).kind, ItemKind::Math(_))));
+        if math || (node.kind.forms_paragraph() && !node.lines.is_empty()) {
+            return Some(n);
+        }
+        if matches!(node.kind, NodeKind::Table { .. }) {
+            return None;
+        }
+        node.children.iter().find_map(|c| match c {
+            Child::Node(m) => first_par(doc, *m),
+            Child::Item(_) => None,
+        })
+    }
+    let mut out: HashMap<NodeId, Vec<String>> = HashMap::new();
+    for (n, node) in doc.nodes.iter().enumerate() {
+        let Some(name) = &node.bookmark else { continue };
+        let mut at = Some(n);
+        let mut par = None;
+        while let Some(m) = at.filter(|&m| m != 0) {
+            par = first_par(doc, m);
+            if par.is_some() {
+                break;
+            }
+            at = doc.nodes[m].parent;
+        }
+        if let Some(p) = par {
+            out.entry(p).or_default().push(name.clone());
+        }
+    }
+    out
 }
 
 impl<'a> Lower<'a> {
@@ -591,6 +641,7 @@ impl<'a> Lower<'a> {
                         }
                     }
                 }
+                self.mark(node, &mut p.content);
                 let at = Placed {
                     page: r.page,
                     baseline: eq.rect.y1,
@@ -728,7 +779,7 @@ impl<'a> Lower<'a> {
                     self.footer_floats.push(n);
                     return Vec::new();
                 }
-                if float && page_wide {
+                if float && (page_wide || valign == Some(VAlign::Top)) {
                     return self.children(n, ctx);
                 }
                 let under = self.under_later_text(n);
@@ -785,6 +836,7 @@ impl<'a> Lower<'a> {
             | NodeKind::Sub
             | NodeKind::Super
             | NodeKind::Link { .. }
+            | NodeKind::Ref { .. }
             | NodeKind::NoBreak
             | NodeKind::Columns { .. }
             | NodeKind::Cell { .. }

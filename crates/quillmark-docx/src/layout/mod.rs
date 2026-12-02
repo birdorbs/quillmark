@@ -438,6 +438,8 @@ pub struct Node {
     pub lines: Vec<Line>,
     /// The node's ink box, one per page it appears on.
     pub frames: Vec<(u32, Rect)>,
+    /// The name a [`NodeKind::Ref`] leads to it by.
+    pub bookmark: Option<String>,
 }
 
 impl Node {
@@ -448,6 +450,7 @@ impl Node {
             children: Vec::new(),
             lines: Vec::new(),
             frames: Vec::new(),
+            bookmark: None,
         }
     }
 }
@@ -554,6 +557,11 @@ pub enum NodeKind {
     Super,
     Link {
         url: String,
+    },
+    /// Inline content that leads to the node whose `bookmark` is this name,
+    /// as a reference or citation does.
+    Ref {
+        bookmark: String,
     },
     /// Inline content that must not wrap.
     NoBreak,
@@ -670,6 +678,7 @@ impl NodeKind {
             | NodeKind::Sub
             | NodeKind::Super
             | NodeKind::Link { .. }
+            | NodeKind::Ref { .. }
             | NodeKind::NoBreak
             | NodeKind::Hint(BracketHint::Label { .. })
             | NodeKind::TocFill

@@ -35,6 +35,10 @@ pub(super) const WORD_CLONES: &[(&str, &str)] = &[
 /// and a tab to where the next run starts from it.
 const GAP_EMS: (f64, f64) = (0.2, 0.4);
 
+/// Where the ids of reference targets' bookmarks start, past those of
+/// repeated footnote marks, which take their footnote's index.
+const BOOKMARK_IDS: u32 = 1 << 20;
+
 /// A child a paragraph's lines read into: an inline element, or a bracket
 /// the reader found the paragraph reads through.
 pub(super) fn read_into(k: &NodeKind) -> bool {
@@ -69,8 +73,8 @@ pub(super) fn word_font(family: &str, alt_names: &BTreeMap<String, String>) -> S
 
 /// Identical neighbouring runs as one, and neighbours under one link as one
 /// hyperlink.
-pub(super) fn merge(items: Vec<(Option<String>, Inline)>) -> Vec<Inline> {
-    let mut merged: Vec<(Option<String>, Inline)> = Vec::new();
+pub(super) fn merge(items: Vec<(Option<LinkTarget>, Inline)>) -> Vec<Inline> {
+    let mut merged: Vec<(Option<LinkTarget>, Inline)> = Vec::new();
     for (link, inline) in items {
         if let (Some((l, Inline::Run(prev))), Inline::Run(run)) = (merged.last_mut(), &inline) {
             let text_only = |r: &Run| r.content.iter().all(|c| matches!(c, RunContent::Text(_)));
@@ -92,37 +96,28 @@ pub(super) fn merge(items: Vec<(Option<String>, Inline)>) -> Vec<Inline> {
         merged.push((link, inline));
     }
     let mut out: Vec<Inline> = Vec::new();
-    let mut open: Option<(String, Vec<Run>)> = None;
+    let mut open: Option<(LinkTarget, Vec<Run>)> = None;
     for (link, inline) in merged {
         match (link, inline) {
             (Some(url), Inline::Run(run)) => match &mut open {
                 Some((u, runs)) if *u == url => runs.push(run),
                 _ => {
                     if let Some((u, runs)) = open.take() {
-                        out.push(Inline::Hyperlink(Hyperlink {
-                            target: LinkTarget::Url(u),
-                            runs,
-                        }));
+                        out.push(Inline::Hyperlink(Hyperlink { target: u, runs }));
                     }
                     open = Some((url, vec![run]));
                 }
             },
             (_, inline) => {
                 if let Some((u, runs)) = open.take() {
-                    out.push(Inline::Hyperlink(Hyperlink {
-                        target: LinkTarget::Url(u),
-                        runs,
-                    }));
+                    out.push(Inline::Hyperlink(Hyperlink { target: u, runs }));
                 }
                 out.push(inline);
             }
         }
     }
     if let Some((u, runs)) = open {
-        out.push(Inline::Hyperlink(Hyperlink {
-            target: LinkTarget::Url(u),
-            runs,
-        }));
+        out.push(Inline::Hyperlink(Hyperlink { target: u, runs }));
     }
     out
 }
@@ -438,6 +433,9 @@ impl<'a> Lower<'a> {
         props.tabs.extend(stops);
         props.tabs.sort_by_key(|t| t.pos);
         props.tabs.dedup_by_key(|t| t.pos);
+        if opens {
+            self.mark(n, &mut content);
+        }
         if let Some(label) = prefix {
             content.insert(
                 0,
@@ -615,7 +613,7 @@ impl<'a> Lower<'a> {
         ctx: &Ctx,
         tabs: bool,
     ) -> (Vec<Inline>, Vec<TabStop>) {
-        let mut out: Vec<(Option<String>, Inline)> = Vec::new();
+        let mut out: Vec<(Option<LinkTarget>, Inline)> = Vec::new();
         let mut stops: Vec<TabStop> = Vec::new();
         let mut tabbed = false;
         for (li, line) in lines.iter().enumerate() {
@@ -752,7 +750,10 @@ impl<'a> Lower<'a> {
                         }
                         let link = chain.iter().find_map(|k| match k {
                             NodeKind::Link { url } if crate::link::carried(url) => {
-                                Some(url.clone())
+                                Some(LinkTarget::Url(url.clone()))
+                            }
+                            NodeKind::Ref { bookmark } if self.marked.contains(bookmark) => {
+                                Some(LinkTarget::Bookmark(bookmark.clone()))
                             }
                             _ => None,
                         });
@@ -910,6 +911,16 @@ impl<'a> Lower<'a> {
             }
         }
         (merge(out), stops)
+    }
+
+    /// Puts the bookmarks node `n`'s paragraph carries around `content`.
+    pub(super) fn mark(&mut self, n: NodeId, content: &mut Vec<Inline>) {
+        for name in self.bookmarks.remove(&n).unwrap_or_default() {
+            self.bookmark_id += 1;
+            let id = BOOKMARK_IDS + self.bookmark_id;
+            content.insert(0, Inline::BookmarkStart { name, id });
+            content.push(Inline::BookmarkEnd { id });
+        }
     }
 
     /// The kinds from `item_node` up to and including `top`.

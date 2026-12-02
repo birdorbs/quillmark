@@ -649,6 +649,50 @@ fn a_page_wide_float_atop_two_columns_is_a_one_column_section_before_them() {
     );
 }
 
+/// Each hyperlink to a bookmark, by its text, with the text of the
+/// paragraph that holds the bookmark it names.
+fn cross_references(w: &word::Word) -> Vec<(String, String)> {
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let text = |n: roxmltree::Node| -> String {
+        n.descendants()
+            .filter(|t| t.has_tag_name("t"))
+            .filter_map(|t| t.text())
+            .collect()
+    };
+    doc.descendants()
+        .filter(|h| h.has_tag_name("hyperlink"))
+        .filter_map(|h| {
+            let anchor = attr(h, "anchor")?;
+            let mark = doc.descendants().find(|b| {
+                b.has_tag_name("bookmarkStart") && attr(*b, "name").as_deref() == Some(&anchor)
+            })?;
+            let par = mark.ancestors().find(|p| p.has_tag_name("p"))?;
+            Some((text(h), text(par)))
+        })
+        .collect()
+}
+
+#[test]
+fn a_reference_links_to_a_bookmark_on_what_it_names() {
+    let w = render(&format!(
+        "{PAGE}#set heading(numbering: \"1.\")\n#set math.equation(numbering: \"(1)\")\n\
+         = Methods <methods>\n\
+         $ a + b = c $ <sum>\n\
+         #figure(rect(width: 20pt, height: 10pt), caption: [A box]) <box>\n\
+         See @methods, @sum and @box.\n"
+    ));
+    assert_eq!(
+        cross_references(&w),
+        [
+            ("Section\u{a0}1".into(), "1. Methods".into()),
+            ("Equation\u{a0}1".into(), "a+b=c(1)".into()),
+            ("Figure\u{a0}1".into(), "Figure\u{a0}1: A box".into()),
+        ]
+    );
+    assert!(!w.has("docx::link_internal"), "{:?}", w.codes);
+}
+
 #[test]
 fn a_centred_numbered_heading_keeps_its_gap_as_a_space_not_a_tab() {
     let w = render(&format!(
@@ -1332,14 +1376,17 @@ fn a_numbered_bibliography_entry_opens_with_its_label() {
 }
 
 #[test]
-fn a_citation_or_reference_is_reported_and_a_footnote_is_not() {
-    let w = render(&format!("{PAGE}Text.#footnote[A note.]\n"));
-    assert!(!w.has("docx::link_internal"), "{:?}", w.codes);
+fn a_citation_links_to_its_bibliography_entry() {
     let w = render(&format!(
-        "{PAGE}#set heading(numbering: \"1.\")\n= Scope <scope>\n\nSee @scope and @knuth.\n{}",
-        bibliography("apa")
+        "{PAGE}See @knuth.\n{}",
+        bibliography("ieee")
     ));
-    assert!(w.has("docx::link_internal"), "{:?}", w.codes);
+    let refs = cross_references(&w);
+    assert!(
+        refs.iter().any(|(link, par)| link == "[1]" && par.contains("D. Knuth")),
+        "{refs:?}"
+    );
+    assert!(!w.has("docx::link_internal"), "{:?}", w.codes);
 }
 
 #[test]
@@ -1382,9 +1429,9 @@ fn a_fractional_spacing_is_reported_and_a_fixed_one_is_not() {
 }
 
 #[test]
-fn a_link_to_a_place_in_the_document_keeps_its_text_and_is_reported() {
+fn a_link_to_a_position_keeps_its_text_and_is_reported() {
     let w = render(&format!(
-        "{PAGE}= Scope <scope>\n\nAs #link(<scope>)[the scope] says, and #link(\"https://example.com\")[the site].\n"
+        "{PAGE}As #link((page: 1, x: 0pt, y: 0pt))[the scope] says, and #link(\"https://example.com\")[the site].\n"
     ));
     assert!(w.has("docx::link_internal"), "{:?}", w.codes);
     assert!(
