@@ -4,4 +4,4 @@ section 0, next page
       P "Cover title" before=0 after=- line=264
     box
       P "Over it" before=0 after=- line=264
-notices: docx::font_not_embedded
+notices: 

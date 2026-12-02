@@ -13,13 +13,16 @@
 	"documents": {
 		"good.md": "~~~\n$quill: letter\ntitle: Hello\n~~~\n\nBody.\n",
 		"extra.md": "~~~\n$quill: letter\ntitle: Hello\nnonesuch: 1\n~~~\n\nBody.\n",
-		"other.md": "~~~\n$quill: broken\n~~~\n"
+		"other.md": "~~~\n$quill: broken\n~~~\n",
+		"letter/inside.md": "~~~\n$quill: letter\ntitle: Inside\n~~~\n"
 	},
 	"cases": [
 		{ "args": ["render", "letter"], "exit": 0, "ok": true, "files": ["letter.pdf"] },
 		{ "args": ["render", "letter", "--blank", "-o", "out/blank.svg"], "exit": 0, "ok": true, "files": ["out/blank.svg"] },
 		{ "args": ["render", "letter", "-f", "png"], "exit": 0, "ok": true, "files": ["letter.png"] },
 		{ "args": ["render", "letter", "good.md"], "exit": 0, "ok": true, "files": ["good.pdf"] },
+		{ "args": ["render", "letter", "letter/inside.md"], "exit": 0, "ok": true, "files": ["inside.pdf"] },
+		{ "args": ["render", "letter", "letter/inside.md", "-o", "letter/inside.docx"], "exit": 0, "ok": true, "files": ["letter/inside.docx"] },
 		{ "args": ["render", "letter", "good.md", "-o", "good.docx"], "exit": 0, "ok": true, "files": ["good.docx"] },
 		{ "args": ["render", "letter", "extra.md", "-f", "svg"], "exit": 0, "ok": true, "files": ["extra.svg"] },
 		{ "args": ["render", "letter", "other.md"], "exit": 1, "ok": false, "files": [] },

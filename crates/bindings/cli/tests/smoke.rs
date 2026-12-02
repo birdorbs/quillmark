@@ -3,7 +3,7 @@
 //! the built executable: arg parsing, exit status, and the bytes that land on
 //! stdout/stderr. Depth belongs to the core tests the commands delegate to.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn cli() -> Command {
@@ -904,6 +904,47 @@ fn render_names_its_file_after_the_quill_or_beside_the_document() {
         ],
     ] {
         assert_eq!(run(&args).status.code(), Some(2), "{args:?}");
+    }
+}
+
+/// A render with no `-o` run inside a quill lands beside the quill directory,
+/// so packing the quill never carries it; an explicit `-o` is written as given.
+#[test]
+fn a_default_render_inside_a_quill_lands_beside_it() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let quill = dir.path().join("taro");
+    copy_dir(&taro(), &quill);
+    let in_quill = |args: &[&str]| {
+        let out = cli()
+            .current_dir(&quill)
+            .args(args)
+            .output()
+            .expect("the built binary is executable");
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).expect("stdout is UTF-8")
+    };
+    assert_eq!(in_quill(&["render", "."]).trim(), "../taro.pdf");
+    assert!(dir.path().join("taro.pdf").is_file());
+    assert!(!quill.join("taro.pdf").exists());
+
+    in_quill(&["render", ".", "-o", "kept.pdf"]);
+    assert!(quill.join("kept.pdf").is_file());
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("mkdir");
+    for entry in std::fs::read_dir(from).expect("read_dir") {
+        let path = entry.expect("entry").path();
+        let at = to.join(path.file_name().unwrap());
+        if path.is_dir() {
+            copy_dir(&path, &at);
+        } else {
+            std::fs::copy(&path, &at).expect("copy");
+        }
     }
 }
 

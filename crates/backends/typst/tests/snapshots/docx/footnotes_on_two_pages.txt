@@ -6,4 +6,4 @@ footnote 0
   P " A note." before=0 after=- line=224
 footnote 1
   P " Another note." before=0 after=- line=224
-notices: docx::font_not_embedded
+notices: 

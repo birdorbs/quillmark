@@ -80,6 +80,7 @@ enum Bracket {
     Columns,
     Box,
     Task,
+    SmallCaps,
 }
 
 impl Bracket {
@@ -96,6 +97,7 @@ impl Bracket {
             "columns" => Bracket::Columns,
             "box" => Bracket::Box,
             "task" => Bracket::Task,
+            "smallcaps" => Bracket::SmallCaps,
             _ => return None,
         })
     }
@@ -169,6 +171,14 @@ struct Reader<'a> {
     depth: u32,
     /// The depth each box opens at.
     boxes: HashMap<NodeId, u32>,
+    /// Each element a reference leads to, with its bookmark's name and how
+    /// many references lead to it.
+    refs: HashMap<Location, (String, usize)>,
+    /// The node open where each element that opens none of its own starts.
+    within: HashMap<Location, NodeId>,
+    /// The node of a float the walk reached ahead of its tags, by the node
+    /// of the element around those tags, such as a figure.
+    ahead: HashMap<NodeId, NodeId>,
     tally: Tally,
 }
 
@@ -210,6 +220,9 @@ pub(crate) fn read(
         cut: Vec::new(),
         depth: 0,
         boxes: HashMap::new(),
+        refs: HashMap::new(),
+        within: HashMap::new(),
+        ahead: HashMap::new(),
         tally: Tally::default(),
     };
     for (i, page) in document.pages().iter().enumerate() {
@@ -237,6 +250,16 @@ pub(crate) fn read(
         p.number_text = r.number_text.take();
     }
     r.flush_cut();
+    for (target, (bookmark, uses)) in std::mem::take(&mut r.refs) {
+        let within = r.within.get(&target).filter(|&&n| n != 0);
+        match r.by_loc.get(&target).or(within) {
+            Some(&n) => {
+                let n = r.ahead.get(&n).copied().unwrap_or(n);
+                r.out.nodes[n].bookmark = Some(bookmark);
+            }
+            None => r.tally.count(Code::LinkInternal, "", uses),
+        }
+    }
     r.out.notices = r.tally.notices();
     let mut out = r.out;
     let origins = r.origins;

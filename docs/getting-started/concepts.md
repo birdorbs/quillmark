@@ -13,6 +13,8 @@ A quill is a document format, kept as a directory:
 - The layout is a Typst file, `plate.typ`, or for a PDF form, `form.pdf` and `Form.yaml`.
 - Fonts, images and other assets sit beside them.
 
+A `.quill` file is that directory packed into one file. Several quills, or several versions of one, sit side by side as `quills/<name>/<version>/`.
+
 [Creating Quills](../quills/creating-quills.md) writes one from scratch.
 
 ## A document
@@ -56,8 +58,8 @@ The quill's schema checks the fields and the layout prints them. A quill name is
 | field | One named value a card holds, declared in `Quill.yaml` with a type. |
 | ink | Text on the page that stays linked to the field it came from, so a click on it in a live preview finds that field. See [Editor Regions](../quills/editor-regions.md). |
 | plate | The Typst file that lays out the pages of a `typst` quill. |
+| `.quill` | A quill's directory packed into one file, as `quillkit pack` writes it. |
 | quillkit | The command-line tool for writing quills. See [quillkit & studio](../quills/quillkit.md). |
-| quiver | A collection of quills, kept as an npm project. |
 | region | An area of the page that maps a click back to a field. |
 | seed | The starter document a quill generates: what a new document opens as. |
-| studio | A browser page, served by `quillkit serve`, that shows a quill's form beside its rendered page. |
+| studio | A browser page, opened by `quillkit studio`, that shows a quill's form beside its rendered page. |

@@ -2,4 +2,4 @@ section 0, next page
   P "Before." before=0 after=- line=299
   P "[math]" before=170 after=- line=- keep_lines
   P "After the display." before=181 after=- line=299
-notices: docx::font_not_embedded
+notices: 

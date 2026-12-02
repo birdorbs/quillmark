@@ -6,4 +6,4 @@ section 0, next page
   P "Plain first." before=121 after=- line=299
   P "Indented one line." before=121 after=- line=299
   P "Indented and long enough that it wraps o" before=121 after=- line=299
-notices: docx::font_not_embedded
+notices: 

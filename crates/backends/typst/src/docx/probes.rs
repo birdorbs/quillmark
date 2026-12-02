@@ -18,7 +18,7 @@ use typst::layout::{
 use typst::model::ParElem;
 use typst::routines::SpanMode;
 use typst::syntax::{Span, SyntaxMode};
-use typst::text::LinebreakElem;
+use typst::text::{LinebreakElem, SmallcapsElem};
 use typst::utils::LazyHash;
 
 /// One rule per element key, `newline` for a line break a string spells as
@@ -56,6 +56,7 @@ const PRELUDE: &str = r#"{
       h(hint: "box", edge: "close")
     },
     repeat: it => { h(hint: "repeat", edge: "open"); it; h(hint: "repeat", edge: "close") },
+    smallcaps: it => { h(hint: "smallcaps", edge: "open"); it; h(hint: "smallcaps", edge: "close") },
     v: it => { if type(it.amount) == fraction { h(hint: "fr") }; it },
     par: it => {
       context h(hint: "par", a: align.alignment, size: text.size,
@@ -75,7 +76,7 @@ const PRELUDE: &str = r#"{
   )
 }"#;
 
-fn rules() -> [(&'static str, Element); 9] {
+fn rules() -> [(&'static str, Element); 10] {
     [
         ("pagebreak", PagebreakElem::ELEM),
         ("linebreak", LinebreakElem::ELEM),
@@ -84,6 +85,7 @@ fn rules() -> [(&'static str, Element); 9] {
         ("block", BlockElem::ELEM),
         ("box", BoxElem::ELEM),
         ("repeat", RepeatElem::ELEM),
+        ("smallcaps", SmallcapsElem::ELEM),
         ("par", ParElem::ELEM),
         ("v", VElem::ELEM),
     ]

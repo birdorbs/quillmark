@@ -1,55 +1,44 @@
 ---
 title: "Creating Quills"
-description: "Build a document format with Quillmark: start a quiver with quillkit, open it in studio beside the live page, and change the quill's fields and layout step by step."
+description: "Build a document format with Quillmark: lay a quill with quillkit, open it in studio beside the live page, and change the quill's fields and layout step by step."
 ---
 
-A quill is a document format: the fields a document fills in, the layout that prints them, and the assets the layout uses. Quills live in a **quiver**, a collection of quills kept as an npm project. This tutorial starts a quiver with one quill in it, opens it in **studio** (a form beside a live page), and then changes the quill one step at a time.
+A quill is a document format: the fields a document fills in, the layout that prints them, and the assets the layout uses. A quill is a directory holding a `Quill.yaml`. This tutorial lays one quill, opens it in **studio** (a form beside a live page), and then changes the quill one step at a time.
 
 You need [Node.js](https://nodejs.org) 22 or later. Nothing else is installed by hand.
 
 The quill here uses the `typst` backend, which draws each page from a Typst file you write. If you already have a PDF form to fill, the `acroform` backend fills that form instead: start at the [PDF Form Backend (acroform)](acroform-backend.md).
 
-## 1. Start a quiver
+## 1. Start a quill
 
 ```sh
-npx quillkit@latest init my-quiver
-cd my-quiver
-npm install
-npx quillkit serve --open
+npx quillkit@latest init letter
+cd letter
+npx quillkit studio --open
 ```
 
-`init` writes a quiver holding one working quill, a letter. `serve` opens it in studio: the letter's form is on one side and its rendered page on the other. Edit a field and the page repaints. Click text on the page and the form jumps to the field that printed it.
+`init` lays one working quill, a letter. `studio` opens it: the letter's form is on one side and its rendered page on the other. Edit a field and the page repaints. Click text on the page and the form jumps to the field that printed it.
 
-Keep it running. When you save a file in the quiver, studio repacks it and repaints the document you have open.
+Keep it running. When you save a file in the quill, studio reloads it and repaints the document you have open.
 
 [quillkit & studio](quillkit.md) covers the tool itself. This page is about the quill.
 
 ## 2. What `init` wrote
 
 ```
-my-quiver/
-├── Quiver.yaml
-├── package.json
-├── .gitignore
-├── .prettierignore
-└── quills/
-    └── letter/
-        └── 0.1.0/
-            ├── Quill.yaml
-            └── plate.typ
+letter/
+├── Quill.yaml
+└── plate.typ
 ```
 
-- **`Quiver.yaml`** names the collection and describes it in one line.
-- **`package.json`** pins `quillkit`, the one tool a quiver installs. `npm test` runs `quillkit check`, which renders every quill in the quiver and fails when one does not render.
-- **`.prettierignore`** keeps prettier out of `quills/` ([why](quillkit.md#prettier)). Keep this file if your project runs prettier.
-- **`quills/letter/0.1.0/`** is the quill. A quill lives at `quills/<name>/<version>/`, and both must match what its `Quill.yaml` declares.
-
-The quill itself is two files:
+The directory is the quill, and it is two files:
 
 - **`Quill.yaml`**: the quill's name and version, and the fields a document fills in.
 - **`plate.typ`**: the [Typst](https://typst.app/docs/tutorial/) file that lays out the page. Each quill with the `typst` backend has a plate.
 
 The filled-in letter studio opens is the quill's **example document**. It has no file of its own: each field declares an `example:` in `Quill.yaml`, and the example document is the quill with every one of them filled in.
+
+`npx quillkit pack` packs the directory into one file, `letter-0.1.0.quill`, written beside the directory, which carries the quill whole. Several quills, or several versions of one, sit in one directory as `quills/<name>/<version>/`: [Several quills](quillkit.md#several-quills) covers that layout.
 
 The next four steps read these files one idea at a time.
 
@@ -211,25 +200,25 @@ Save both files. Studio's form has a new field, holding the `example:` you gave 
 Then run the gate:
 
 ```sh
-npm test
+npx quillkit check
 ```
 
-`quillkit check` renders the quill's empty, blank and example documents. It fails on a document that does not render, and on any error or warning the example draws, such as an `example:` that is not its field's type.
+`check` renders the quill's empty, blank and example documents. It fails on a document that does not render, and on any error or warning the example draws, such as an `example:` that is not its field's type.
 
 ## 8. Render to a file
 
 `quillkit render` writes a quill's page to a file with no browser, which suits scripts:
 
 ```sh
-npx quillkit render letter               # the example document, as a PDF
-npx quillkit render letter --blank -f png  # the blank document, one PNG per page
+npx quillkit render                    # the example document, as letter.pdf
+npx quillkit render --blank -f png     # the blank document, one PNG per page
 ```
 
-The native `quillmark` CLI renders and checks the same way, and needs no Node. [Install it](../cli/reference.md#installation), save a document from studio's **Edit source** view as `draft.md`, then from the quiver's root:
+The native `quillmark` CLI renders and checks the same way, and needs no Node. [Install it](../cli/reference.md#installation), save a document from studio's **Edit source** view as `draft.md`, then from the quill's directory:
 
 ```sh
-quillmark render quills/letter/0.1.0 draft.md -o letter.pdf
-quillmark check --strict --regions quills/letter/0.1.0 draft.md
+quillmark render . draft.md -o letter.pdf
+quillmark check --strict --regions . draft.md
 ```
 
 `check --regions` lists each field the document fills that no click on the page can reach: a field the plate never prints, or prints without `qm.ink` or `qm.region`. See the [CLI Reference](../cli/reference.md).
@@ -259,7 +248,7 @@ Three things it adds to the letter:
 
 ## Next steps
 
-- [quillkit & studio](quillkit.md): the authoring loop, the gate, and publishing a quiver as a site
+- [quillkit & studio](quillkit.md): the authoring loop, the gate, packing, and publishing quills as a site
 - [Quill.yaml Reference](quill-yaml-reference.md): every field type, UI hint, card kinds, and the `typst` section
 - [Typst Backend](typst-backend.md): reading data, card loops, and the helper package
 - [Quill Versioning](versioning.md): when a change needs a new version directory

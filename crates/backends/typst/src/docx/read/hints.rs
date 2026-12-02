@@ -156,6 +156,14 @@ impl Reader<'_> {
                 };
                 self.push(Key::Bracket(Bracket::Repeat), node, false);
             }
+            "smallcaps" => {
+                if close {
+                    self.close_bracket(Bracket::SmallCaps);
+                    return;
+                }
+                let node = self.top().map(|_| self.add_node(NodeKind::SmallCaps));
+                self.push(Key::Bracket(Bracket::SmallCaps), node, false);
+            }
             "block" | "align" | "columns" | "box" => {
                 let bracket = Bracket::named(hint.as_str()).expect("a probe bracket");
                 let key = Key::Bracket(bracket);

@@ -8,4 +8,4 @@ section 0, next page
   P "Text." before=22 after=- line=299
   P "Sub" before=188 after=- line=317
   P "Second" before=0 after=- line=370 page_break
-notices: docx::font_not_embedded
+notices: 

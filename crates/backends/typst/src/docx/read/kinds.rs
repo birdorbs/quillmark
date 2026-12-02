@@ -6,7 +6,7 @@ use quillmark_docx::layout::{Marker, NodeKind, NumberFormat, Rgb, Sides, VAlign}
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Smart, StyleChain};
 use typst::layout::{
-    Alignment, GridElem, HAlignment, Length, PlaceElem, Sides as TSides, VAlignment,
+    Alignment, GridElem, HAlignment, Length, PlaceElem, PlacementScope, Sides as TSides, VAlignment,
 };
 use typst::model::{
     Destination, EmphElem, EnumElem, FigureCaption, FigureElem, HeadingElem, LinkElem, LinkTarget,
@@ -164,6 +164,7 @@ pub(super) fn node_kind(elem: &Content) -> Option<NodeKind> {
         return Some(NodeKind::Place {
             float: place.float.get(styles),
             valign,
+            page_wide: place.scope.get(styles) == PlacementScope::Parent,
         });
     }
     let kind = if elem.is::<StrongElem>() {

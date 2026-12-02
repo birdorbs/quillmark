@@ -4,4 +4,4 @@ section 0, next page
     cell 0,0
       P "Cell" before=0 after=- line=299
   P "After." before=181 after=- line=299
-notices: docx::font_not_embedded
+notices: 

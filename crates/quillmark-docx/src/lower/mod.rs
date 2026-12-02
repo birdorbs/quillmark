@@ -154,6 +154,9 @@ impl<'a> Lower<'a> {
                     _ => None,
                 })
                 .collect(),
+            bookmarks: bookmarks(doc),
+            marked: bookmarks(doc).into_values().flatten().collect(),
+            bookmark_id: 0,
             tally: {
                 let mut tally = Tally::default();
                 tally.count(Code::PageNumberFrozen, "", pages.frozen);
@@ -240,7 +243,54 @@ struct Lower<'a> {
     /// The Word face a family with no metric clone is named as, from the
     /// quill's `font` hint, keyed by the family in lower case.
     alt_names: BTreeMap<String, String>,
+    /// The bookmarks each paragraph opens with: those of the nodes it is
+    /// the first paragraph of.
+    bookmarks: HashMap<NodeId, Vec<String>>,
+    /// The names of all of them, which a reference links to.
+    marked: HashSet<String>,
+    bookmark_id: u32,
     tally: Tally,
+}
+
+/// Each paragraph or display equation that opens a node with a bookmark,
+/// outside any table in it, with the bookmarks it carries: a node with no such paragraph takes
+/// the first of the nearest node around it that has one. A table figure's
+/// bookmark is on its caption.
+fn bookmarks(doc: &LayoutDoc) -> HashMap<NodeId, Vec<String>> {
+    fn first_par(doc: &LayoutDoc, n: NodeId) -> Option<NodeId> {
+        let node = &doc.nodes[n];
+        let math = node
+            .children
+            .iter()
+            .any(|c| matches!(c, Child::Item(r) if matches!(doc.item(*r).kind, ItemKind::Math(_))));
+        if math || (node.kind.forms_paragraph() && !node.lines.is_empty()) {
+            return Some(n);
+        }
+        if matches!(node.kind, NodeKind::Table { .. }) {
+            return None;
+        }
+        node.children.iter().find_map(|c| match c {
+            Child::Node(m) => first_par(doc, *m),
+            Child::Item(_) => None,
+        })
+    }
+    let mut out: HashMap<NodeId, Vec<String>> = HashMap::new();
+    for (n, node) in doc.nodes.iter().enumerate() {
+        let Some(name) = &node.bookmark else { continue };
+        let mut at = Some(n);
+        let mut par = None;
+        while let Some(m) = at.filter(|&m| m != 0) {
+            par = first_par(doc, m);
+            if par.is_some() {
+                break;
+            }
+            at = doc.nodes[m].parent;
+        }
+        if let Some(p) = par {
+            out.entry(p).or_default().push(name.clone());
+        }
+    }
+    out
 }
 
 impl<'a> Lower<'a> {
@@ -261,6 +311,7 @@ impl<'a> Lower<'a> {
         let root = doc.nodes[0].children.clone();
         let mut entries = Vec::new();
         let mut current = 0;
+        let mut filled = None;
         for c in root {
             let page = match c {
                 Child::Node(n) => {
@@ -303,8 +354,15 @@ impl<'a> Lower<'a> {
             };
             entries.push(Entry::Section(current));
             entries.extend(self.child(&c, &ctx));
+            if filled != Some(current) && self.spans_section(&c, &groups[current]) {
+                entries.push(Entry::Split);
+            }
+            if page.is_some() {
+                filled = Some(current);
+            }
         }
-        let mut bodies = space::body(doc, groups, entries);
+        let (mut bodies, spans): (Vec<_>, Vec<_>) =
+            space::body(doc, groups, entries).into_iter().unzip();
         for (body, start) in bodies.iter_mut().zip(starts) {
             if matches!(start, SectionStart::OddPage | SectionStart::EvenPage) {
                 drop_opening_break(body);
@@ -316,7 +374,8 @@ impl<'a> Lower<'a> {
         let mut footers = Vec::new();
         let mut had = [[false; 2]; 2];
         let mut prev_number: Option<u64> = None;
-        for ((pages, mut body), &start) in groups.iter().zip(bodies).zip(starts) {
+        for (((pages, mut body), &start), span) in groups.iter().zip(bodies).zip(starts).zip(spans)
+        {
             let Some(first) = pages.first().map(|&p| &doc.pages[p]) else {
                 continue;
             };
@@ -340,31 +399,51 @@ impl<'a> Lower<'a> {
                 start: restart.then_some(first.number as u32),
             });
             prev_number = Some(doc.pages[*pages.last().expect("a page")].number);
-            sections.push(Section {
-                body: Blocks::from_blocks(body),
-                props: SectionProps {
-                    header,
-                    footer,
-                    start,
-                    page_width: tw(first.size[0]),
-                    page_height: tw(first.size[1]),
-                    landscape: s.flipped,
-                    margins: PageMargins {
-                        top: tw(s.margins.top),
-                        right: tw(s.margins.right.max(0.0)),
-                        bottom: tw(s.margins.bottom),
-                        left: tw(s.margins.left.max(0.0)),
-                        header: tw((s.margins.top - s.header_ascent - 1.0).max(0.0)),
-                        footer: tw((s.margins.bottom - s.footer_descent - 1.0).max(0.0)),
-                    },
-                    page_numbers,
-                    columns: (s.columns > 1).then_some(Columns {
-                        count: s.columns,
-                        space: tw(s.gutter),
-                    }),
-                    title_page,
+            let props = SectionProps {
+                header,
+                footer,
+                start,
+                page_width: tw(first.size[0]),
+                page_height: tw(first.size[1]),
+                landscape: s.flipped,
+                margins: PageMargins {
+                    top: tw(s.margins.top),
+                    right: tw(s.margins.right.max(0.0)),
+                    bottom: tw(s.margins.bottom),
+                    left: tw(s.margins.left.max(0.0)),
+                    header: tw((s.margins.top - s.header_ascent - 1.0).max(0.0)),
+                    footer: tw((s.margins.bottom - s.footer_descent - 1.0).max(0.0)),
                 },
-            });
+                page_numbers,
+                columns: (s.columns > 1).then_some(Columns {
+                    count: s.columns,
+                    space: tw(s.gutter),
+                }),
+                title_page,
+            };
+            if span > 0 && span < body.len() {
+                let rest = body.split_off(span);
+                sections.push(Section {
+                    body: Blocks::from_blocks(body),
+                    props: SectionProps {
+                        columns: None,
+                        ..props.clone()
+                    },
+                });
+                sections.push(Section {
+                    body: Blocks::from_blocks(rest),
+                    props: SectionProps {
+                        start: SectionStart::Continuous,
+                        page_numbers: props.page_numbers.map(|p| PageNumbers { start: None, ..p }),
+                        ..props
+                    },
+                });
+            } else {
+                sections.push(Section {
+                    body: Blocks::from_blocks(body),
+                    props,
+                });
+            }
         }
         Document {
             sections,
@@ -384,6 +463,22 @@ impl<'a> Lower<'a> {
                 language: self.language.clone(),
             },
         }
+    }
+
+    /// Whether `c` is a float placed against the page at the top of the
+    /// first page of a multi-column section, `pages`, spanning its columns.
+    fn spans_section(&self, c: &Child, pages: &[usize]) -> bool {
+        let Child::Node(n) = *c else { return false };
+        let NodeKind::Place {
+            float: true,
+            valign: Some(VAlign::Top),
+            page_wide: true,
+        } = *self.kind(n)
+        else {
+            return false;
+        };
+        let first = pages[0];
+        self.doc.pages[first].setup.columns > 1 && self.first_page(n) == Some(first as u32)
     }
 
     fn child(&mut self, c: &Child, ctx: &Ctx) -> Vec<Entry> {
@@ -546,6 +641,7 @@ impl<'a> Lower<'a> {
                         }
                     }
                 }
+                self.mark(node, &mut p.content);
                 let at = Placed {
                     page: r.page,
                     baseline: eq.rect.y1,
@@ -671,13 +767,20 @@ impl<'a> Lower<'a> {
                     .map(|d| Entry::Drawing(page, d))
                     .collect()
             }
-            NodeKind::Place { float, valign } => {
+            NodeKind::Place {
+                float,
+                valign,
+                page_wide,
+            } => {
                 if self.pages.is_chrome_place(n) {
                     return Vec::new();
                 }
                 if float && valign == Some(VAlign::Bottom) && self.first_page(n) == Some(0) {
                     self.footer_floats.push(n);
                     return Vec::new();
+                }
+                if float && (page_wide || valign == Some(VAlign::Top)) {
+                    return self.children(n, ctx);
                 }
                 let under = self.under_later_text(n);
                 let mut drawings = self.text_box(n, ctx);
@@ -732,7 +835,9 @@ impl<'a> Lower<'a> {
             | NodeKind::Highlight { .. }
             | NodeKind::Sub
             | NodeKind::Super
+            | NodeKind::SmallCaps
             | NodeKind::Link { .. }
+            | NodeKind::Ref { .. }
             | NodeKind::NoBreak
             | NodeKind::Columns { .. }
             | NodeKind::Cell { .. }

@@ -36,7 +36,7 @@ The rules a writer meets first:
 Prettier reprints every `~~~` fence as a backtick fence, which opens no
 card, so a formatted document fails to parse. Keep Quillmark documents
 out of prettier with a `.prettierignore` line naming their directory, such
-as `quills/` in a quiver.
+as a quill's directory or `quills/`.
 :::
 
 ## Block Structure

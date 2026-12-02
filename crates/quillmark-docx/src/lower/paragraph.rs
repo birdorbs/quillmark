@@ -35,6 +35,10 @@ pub(super) const WORD_CLONES: &[(&str, &str)] = &[
 /// and a tab to where the next run starts from it.
 const GAP_EMS: (f64, f64) = (0.2, 0.4);
 
+/// Where the ids of reference targets' bookmarks start, past those of
+/// repeated footnote marks, which take their footnote's index.
+const BOOKMARK_IDS: u32 = 1 << 20;
+
 /// A child a paragraph's lines read into: an inline element, or a bracket
 /// the reader found the paragraph reads through.
 pub(super) fn read_into(k: &NodeKind) -> bool {
@@ -69,8 +73,8 @@ pub(super) fn word_font(family: &str, alt_names: &BTreeMap<String, String>) -> S
 
 /// Identical neighbouring runs as one, and neighbours under one link as one
 /// hyperlink.
-pub(super) fn merge(items: Vec<(Option<String>, Inline)>) -> Vec<Inline> {
-    let mut merged: Vec<(Option<String>, Inline)> = Vec::new();
+pub(super) fn merge(items: Vec<(Option<LinkTarget>, Inline)>) -> Vec<Inline> {
+    let mut merged: Vec<(Option<LinkTarget>, Inline)> = Vec::new();
     for (link, inline) in items {
         if let (Some((l, Inline::Run(prev))), Inline::Run(run)) = (merged.last_mut(), &inline) {
             let text_only = |r: &Run| r.content.iter().all(|c| matches!(c, RunContent::Text(_)));
@@ -92,37 +96,28 @@ pub(super) fn merge(items: Vec<(Option<String>, Inline)>) -> Vec<Inline> {
         merged.push((link, inline));
     }
     let mut out: Vec<Inline> = Vec::new();
-    let mut open: Option<(String, Vec<Run>)> = None;
+    let mut open: Option<(LinkTarget, Vec<Run>)> = None;
     for (link, inline) in merged {
         match (link, inline) {
             (Some(url), Inline::Run(run)) => match &mut open {
                 Some((u, runs)) if *u == url => runs.push(run),
                 _ => {
                     if let Some((u, runs)) = open.take() {
-                        out.push(Inline::Hyperlink(Hyperlink {
-                            target: LinkTarget::Url(u),
-                            runs,
-                        }));
+                        out.push(Inline::Hyperlink(Hyperlink { target: u, runs }));
                     }
                     open = Some((url, vec![run]));
                 }
             },
             (_, inline) => {
                 if let Some((u, runs)) = open.take() {
-                    out.push(Inline::Hyperlink(Hyperlink {
-                        target: LinkTarget::Url(u),
-                        runs,
-                    }));
+                    out.push(Inline::Hyperlink(Hyperlink { target: u, runs }));
                 }
                 out.push(inline);
             }
         }
     }
     if let Some((u, runs)) = open {
-        out.push(Inline::Hyperlink(Hyperlink {
-            target: LinkTarget::Url(u),
-            runs,
-        }));
+        out.push(Inline::Hyperlink(Hyperlink { target: u, runs }));
     }
     out
 }
@@ -433,10 +428,14 @@ impl<'a> Lower<'a> {
                 props.indent.get_or_insert_with(Indent::default).right = Some(tw(right));
             }
         }
-        let (mut content, stops) = self.runs(n, &lines, ctx);
+        let tabs = matches!(props.align, None | Some(Align::Start | Align::Both));
+        let (mut content, stops) = self.runs(n, &lines, ctx, tabs);
         props.tabs.extend(stops);
         props.tabs.sort_by_key(|t| t.pos);
         props.tabs.dedup_by_key(|t| t.pos);
+        if opens {
+            self.mark(n, &mut content);
+        }
         if let Some(label) = prefix {
             content.insert(
                 0,
@@ -603,14 +602,18 @@ impl<'a> Lower<'a> {
     }
 
     /// The runs of `n`'s lines, joined into running text, and the left tab
-    /// stops the tabs among them set to, from the container's edge.
+    /// stops the tabs among them set to, from the container's edge. A wide
+    /// gap is a tab when `tabs` allows one, and a space otherwise, since Word sets a
+    /// left tab stop in a centred or right-aligned line from the line's
+    /// edge, not where the text after it starts.
     pub(super) fn runs(
         &mut self,
         n: NodeId,
         lines: &[crate::layout::Line],
         ctx: &Ctx,
+        tabs: bool,
     ) -> (Vec<Inline>, Vec<TabStop>) {
-        let mut out: Vec<(Option<String>, Inline)> = Vec::new();
+        let mut out: Vec<(Option<LinkTarget>, Inline)> = Vec::new();
         let mut stops: Vec<TabStop> = Vec::new();
         let mut tabbed = false;
         for (li, line) in lines.iter().enumerate() {
@@ -665,7 +668,7 @@ impl<'a> Lower<'a> {
                                     (true, true) => start - t.origin[0] - t.width,
                                     _ => 0.0,
                                 };
-                                gap = if wide >= GAP_EMS.1 * em && !line.rtl && !rtl {
+                                gap = if wide >= GAP_EMS.1 * em && tabs && !line.rtl && !rtl {
                                     stops.push(TabStop {
                                         kind: TabKind::Left,
                                         pos: tw(t.origin[0] - ctx.left),
@@ -747,7 +750,10 @@ impl<'a> Lower<'a> {
                         }
                         let link = chain.iter().find_map(|k| match k {
                             NodeKind::Link { url } if crate::link::carried(url) => {
-                                Some(url.clone())
+                                Some(LinkTarget::Url(url.clone()))
+                            }
+                            NodeKind::Ref { bookmark } if self.marked.contains(bookmark) => {
+                                Some(LinkTarget::Bookmark(bookmark.clone()))
                             }
                             _ => None,
                         });
@@ -907,6 +913,16 @@ impl<'a> Lower<'a> {
         (merge(out), stops)
     }
 
+    /// Puts the bookmarks node `n`'s paragraph carries around `content`.
+    pub(super) fn mark(&mut self, n: NodeId, content: &mut Vec<Inline>) {
+        for name in self.bookmarks.remove(&n).unwrap_or_default() {
+            self.bookmark_id += 1;
+            let id = BOOKMARK_IDS + self.bookmark_id;
+            content.insert(0, Inline::BookmarkStart { name, id });
+            content.push(Inline::BookmarkEnd { id });
+        }
+    }
+
     /// The kinds from `item_node` up to and including `top`.
     pub(super) fn chain(&self, item_node: NodeId, top: NodeId) -> Vec<&'a NodeKind> {
         let mut out = Vec::new();
@@ -927,12 +943,13 @@ impl<'a> Lower<'a> {
         chain: &[&NodeKind],
     ) -> RunProps {
         let face = &self.doc.fonts[t.font];
-        let font = self.font(&face.family, face.monospace);
+        let font = self.font(face);
         let has = |f: fn(&NodeKind) -> bool| chain.iter().any(|k| f(k));
         RunProps {
             font: Some(font),
             bold: face.bold.then_some(true),
             italic: face.italic.then_some(true),
+            small_caps: has(|k| matches!(k, NodeKind::SmallCaps)),
             strike: has(|k| matches!(k, NodeKind::Strike)),
             underline: has(|k| matches!(k, NodeKind::Underline)),
             color: (t.fill != Rgb(0, 0, 0)).then(|| hex(t.fill)),
@@ -959,12 +976,20 @@ impl<'a> Lower<'a> {
         }
     }
 
-    pub(super) fn font(&mut self, family: &str, monospace: bool) -> String {
+    /// The Word name of `face`, declared in the font table, which carries
+    /// its file when Word has no face of that name and the file may be
+    /// embedded.
+    pub(super) fn font(&mut self, face: &crate::layout::FontFace) -> String {
+        let (family, monospace) = (face.family.as_str(), face.monospace);
         let name = word_font(family, &self.alt_names);
-        if name == family {
+        let data = face
+            .data
+            .as_ref()
+            .filter(|d| name == family && crate::font::embeddable(d));
+        if name == family && data.is_none() {
             self.tally.count(Code::FontNotEmbedded, family, 1);
         }
-        self.fonts.entry(name.clone()).or_insert_with(|| FontDecl {
+        let decl = self.fonts.entry(name.clone()).or_insert_with(|| FontDecl {
             name: name.clone(),
             alt_name: (name != family).then(|| family.to_string()),
             family: if monospace {
@@ -975,7 +1000,14 @@ impl<'a> Lower<'a> {
                 FontFamily::Roman
             },
             pitch_fixed: monospace,
+            embedded: Default::default(),
         });
+        if let Some(data) = data {
+            let slot = &mut decl.embedded[face.bold as usize + 2 * face.italic as usize];
+            if slot.is_none() {
+                *slot = Some(data.clone());
+            }
+        }
         name
     }
 }

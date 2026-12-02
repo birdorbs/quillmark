@@ -153,9 +153,12 @@ pub fn execute(args: RenderArgs) -> Result<()> {
         write_stdout(&result.artifacts[0].bytes)?;
         return Ok(());
     }
-    let output_path = args.output.unwrap_or_else(|| match &args.markdown_file {
-        Some(path) => path.with_extension(output_format.as_str()),
-        None => PathBuf::from(format!("{}.{}", quill.name(), output_format)),
+    let output_path = args.output.unwrap_or_else(|| {
+        let default = match &args.markdown_file {
+            Some(path) => path.with_extension(output_format.as_str()),
+            None => PathBuf::from(format!("{}.{}", quill.name(), output_format)),
+        };
+        outside_quill(default, &args.quill)
     });
     if let [artifact] = result.artifacts.as_slice() {
         write_file(&output_path, &artifact.bytes)?;
@@ -185,6 +188,41 @@ pub fn execute(args: RenderArgs) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// `default` moved beside the quill directory when it would land inside it, so
+/// a render nobody pointed with `-o` is never packed as part of the quill.
+fn outside_quill(default: PathBuf, quill: &Path) -> PathBuf {
+    if !quill.is_dir() {
+        return default;
+    }
+    let Some(name) = default.file_name().map(PathBuf::from) else {
+        return default;
+    };
+    let dir = match default.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    let (Ok(quill), Ok(dir)) = (quill.canonicalize(), dir.canonicalize()) else {
+        return default;
+    };
+    let Some(beside) = quill.parent().filter(|_| dir.starts_with(&quill)) else {
+        return default;
+    };
+    let Ok(cwd) = std::env::current_dir().and_then(|d| d.canonicalize()) else {
+        return beside.join(name);
+    };
+    if let Ok(below) = beside.strip_prefix(&cwd) {
+        return below.join(name);
+    }
+    match cwd.strip_prefix(beside) {
+        Ok(above) => above
+            .components()
+            .map(|_| Path::new(".."))
+            .collect::<PathBuf>()
+            .join(name),
+        Err(_) => beside.join(name),
+    }
 }
 
 /// `path` parsed against `quill`, beside its parse warnings.

@@ -16,8 +16,8 @@ use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
 use typst::introspection::{Introspector, Location, Tag};
 use typst::layout::{
-    Abs, Frame, FrameItem, GridCell, GridElem, GroupItem, HideElem, OuterHAlignment, Point,
-    Sides as TSides, Size, SpecificAlignment, Transform,
+    Abs, Frame, FrameItem, GridCell, GridElem, GroupItem, HideElem, OuterHAlignment, PlaceElem,
+    Point, Sides as TSides, Size, SpecificAlignment, Transform,
 };
 use typst::math::EquationElem;
 use typst::model::{
@@ -265,6 +265,9 @@ impl Reader<'_> {
     pub(super) fn place_held(&mut self) {
         if let (Some(kind), Some(node)) = (self.held.take(), self.top()) {
             self.add_item(node, kind);
+            if let Some(&eq) = self.equations.last() {
+                self.within.insert(eq, node);
+            }
         }
     }
 
@@ -301,6 +304,9 @@ impl Reader<'_> {
                         .filter(|&l| relocated(self.flow, l));
                     match barrier {
                         Some(loc) => {
+                            if !self.by_loc.contains_key(&loc) {
+                                self.float_ahead(loc);
+                            }
                             let node = self.by_loc.get(&loc).copied().unwrap_or(0);
                             let outer = std::mem::replace(
                                 &mut self.stack,
@@ -327,11 +333,18 @@ impl Reader<'_> {
                     if let Some(eq) = elem.to_packed::<EquationElem>() {
                         self.equation(eq, *pos, &items[i + 1..], ts);
                     }
-                    if elem.is::<LinkMarker>() {
-                        self.internal_link(elem, &items[i + 1..]);
-                    }
+                    let target = elem
+                        .is::<LinkMarker>()
+                        .then(|| self.internal_link(elem, &items[i + 1..]))
+                        .flatten();
                     let open = self.stack.len();
+                    if let (Some(loc), Some(top)) = (elem.location(), self.top()) {
+                        self.within.entry(loc).or_insert(top);
+                    }
                     self.start(elem, pos.transform(ts));
+                    if let (Some(target), Some(loc)) = (target, elem.location()) {
+                        self.reference(target, loc);
+                    }
                     if self.held.is_some() && self.stack.len() > open {
                         self.place_held();
                     }
@@ -387,6 +400,8 @@ impl Reader<'_> {
                             bold,
                             italic,
                             monospace,
+                            data: (text.font.index() == 0)
+                                .then(|| text.font.data().as_slice().to_vec()),
                         });
                     }
                     if !self.edges.is_empty() {
@@ -543,26 +558,60 @@ impl Reader<'_> {
         }
     }
 
-    /// `docx::link_internal` for a link whose start tag is `elem`, which the
-    /// first link item before its end tag in `rest` says leads to a place in
-    /// the document other than a footnote, which Word links itself.
-    fn internal_link(&mut self, elem: &Content, rest: &[(Point, FrameItem)]) {
-        if self.top().is_none() || self.in_raster > 0 || self.hidden() || self.toc_entry().is_some()
+    /// Adds the node of a float at `loc` whose frame the walk reaches before
+    /// its tags, as Typst lays a top float out ahead of the column or page
+    /// that holds them.
+    fn float_ahead(&mut self, loc: Location) {
+        let Some(elem) = self.flow.elements().get_by_loc(&loc) else {
+            return;
+        };
+        if !elem
+            .to_packed::<PlaceElem>()
+            .is_some_and(|p| p.float.get(StyleChain::default()))
         {
             return;
         }
-        let internal = match elem.location().and_then(|loc| first_link(rest, loc)) {
-            Some(Destination::Location(target)) => !self
+        let Some(kind) = node_kind(&elem) else { return };
+        let node = self.add_node_under(0, kind);
+        self.by_loc.insert(loc, node);
+    }
+
+    /// The element a link whose start tag is `elem` leads to, which the
+    /// first link item before its end tag in `rest` names, unless it is a
+    /// footnote, which Word links itself. A link to a bare position is
+    /// counted under `docx::link_internal`.
+    fn internal_link(&mut self, elem: &Content, rest: &[(Point, FrameItem)]) -> Option<Location> {
+        if self.top().is_none() || self.in_raster > 0 || self.hidden() || self.toc_entry().is_some()
+        {
+            return None;
+        }
+        match elem.location().and_then(|loc| first_link(rest, loc)) {
+            Some(Destination::Location(target)) => (!self
                 .flow
                 .elements()
                 .get_by_loc(&target)
-                .is_some_and(|e| e.is::<FootnoteElem>() || e.is::<FootnoteEntry>()),
-            Some(Destination::Position(_)) => true,
-            Some(Destination::Url(_)) | None => false,
-        };
-        if internal {
-            self.tally.count(Code::LinkInternal, "", 1);
+                .is_some_and(|e| e.is::<FootnoteElem>() || e.is::<FootnoteEntry>()))
+            .then_some(target),
+            Some(Destination::Position(_)) => {
+                self.tally.count(Code::LinkInternal, "", 1);
+                None
+            }
+            Some(Destination::Url(_)) | None => None,
         }
+    }
+
+    /// Opens the reference whose link marker is at `loc`, leading to the
+    /// element at `target`.
+    fn reference(&mut self, target: Location, loc: Location) {
+        let next = self.refs.len();
+        let (bookmark, uses) = self
+            .refs
+            .entry(target)
+            .or_insert_with(|| (format!("_Ref{}", next + 1), 0));
+        *uses += 1;
+        let bookmark = bookmark.clone();
+        let node = self.add_node(NodeKind::Ref { bookmark });
+        self.push(Key::Elem(loc), Some(node), false);
     }
 
     /// The footnote a `footnote(<label>)` repeats, through any chain of
@@ -599,6 +648,15 @@ impl Reader<'_> {
         }
         let Some(loc) = elem.location() else { return };
         self.flush_cut();
+        if elem.is::<PlaceElem>() {
+            if let Some(&node) = self.by_loc.get(&loc) {
+                if let Some(around) = self.top().filter(|&t| t != 0) {
+                    self.ahead.insert(around, node);
+                }
+                self.push(Key::Elem(loc), Some(node), false);
+                return;
+            }
+        }
         if let Some(artifact) = elem.to_packed::<ArtifactElem>() {
             let kind = match artifact.kind.get(StyleChain::default()) {
                 typst::pdf::ArtifactKind::Header => ArtifactKind::Header,

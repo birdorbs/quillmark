@@ -1,44 +1,49 @@
 ---
 title: "quillkit & studio"
-description: "quillkit keeps a quiver of Quillmark quills as an npm project, studio shows a quill's form beside its rendered page while you edit, and the Claude Code plugin builds a quill from example PDFs or a Typst template."
+description: "quillkit lays, checks and packs Quillmark quills, studio shows a quill's form beside its rendered page while you edit, and the Claude Code plugin builds a quill from example PDFs or a Typst template."
 ---
 
-`quillkit` is the tool for writing quills. It keeps a **quiver**, a collection of quills kept as an npm project, and it serves **studio**, a browser page that puts a quill's form beside its rendered page.
+`quillkit` is the tool for writing quills. It lays a new quill, checks it, packs it into a `.quill` file, and opens **studio**, a browser page that puts a quill's form beside its rendered page.
 
 quillkit is the full CLI. The native `quillmark` [CLI](../cli/reference.md) carries its `render` and `check` for CI scripts that don't run Node, and quillkit accepts every `quillmark` invocation with the same result.
 
 ## Start
 
 ```sh
-npx quillkit@latest init my-quiver
-cd my-quiver
-npm install
-npx quillkit serve --open
+npx quillkit@latest init letter
+cd letter
+npx quillkit studio --open
 ```
 
-`init` writes a quiver holding one starter quill. [Creating Quills](creating-quills.md) walks through each file it writes. quillkit needs Node.js 22 or later.
+`init` lays one starter quill, `letter/Quill.yaml` and `letter/plate.typ`, and installs nothing. [Creating Quills](creating-quills.md) walks through both files. quillkit needs Node.js 22 or later.
 
 `@latest` asks for the newest release. Without it, `npx` may pick an older release that supports your Node version.
 
 ## The verbs
 
-| Verb                      | What it does                                                               |
-| ------------------------- | -------------------------------------------------------------------------- |
-| `quillkit init [<dir>]`   | write a new quiver holding one starter quill                               |
+| Verb | What it does |
+| --- | --- |
+| `quillkit init [<dir>]` | lay a new quill, a letter, as `Quill.yaml` and `plate.typ` |
 | `quillkit adopt <main.typ>` | make a Typst project, or a Typst Universe template with `-o`, a quill |
 | `quillkit check [<quill>] [docs…]` | render each quill's empty, blank and example documents, or check documents against a quill, and fail on an error or on a warning the example draws |
-| `quillkit render <quill>` | render one quill's document to a PDF, a Word file or PNGs, with no browser |
-| `quillkit serve [target]` | serve the target over the quiver, and repack it whenever a file is saved   |
-| `quillkit build [target]` | write the target's deployable files into `dist/`                           |
-| `quillkit preview`        | serve the build in `dist/` the way a static host will                      |
+| `quillkit render [<quill>] [doc.md]` | render one quill's example, its blank form or a document to a PDF, a Word file or PNGs, with no browser |
+| `quillkit studio [target]` | open studio on the target, and repaint whenever a file in it is saved |
+| `quillkit pack [target] [-o <file\|dir>]` | pack one quill into `<name>-<version>.quill` beside its directory, or a directory holding `quills/` into its packed set and index in the directory `-o` names |
+| `quillkit build [target] [-o <dir>]` | write the studio site for the target into `dist/`, or into the directory `-o` names, which for a lone quill sits outside the quill |
+| `quillkit preview` | serve the build in `dist/` the way a static host will |
+| `quillkit docs [page]` | print the reference pages an agent reads while it writes a quill |
 
-A target is `studio`, where you judge the quills, or `quiver`, the packed quiver alone for a host of your own. `studio` is the target when none is named.
+A target is a quill's directory, a `.quill` file, or a directory holding `quills/`. Studio watches a directory and shows a `.quill` file as it is. With no target, a verb acts on the quill or the `quills/` directory the working directory is in.
+
+## Several quills
+
+Several quills, or several versions of one, sit in one directory as `quills/<name>/<version>/`, where the name and version match what each `Quill.yaml` declares. The layout has no name and no file of its own. `check`, `studio`, `pack` and `build` take the directory holding `quills/` as their target and act on every quill under it. [Quill Versioning](versioning.md) says when a change needs a new version directory.
 
 ## The loop
 
-1. Run `npx quillkit serve --open`. Studio opens on the quiver.
-2. Edit `Quill.yaml` or `plate.typ`, and save. Studio repacks and repaints the document you have open.
-3. Run `npm test` before you commit, and in CI.
+1. Run `npx quillkit studio --open` in the quill's directory. Studio opens on the quill.
+2. Edit `Quill.yaml` or `plate.typ`, and save. Studio reloads the quill and repaints the document you have open.
+3. Run `npx quillkit check` before you commit, and in CI.
 
 Studio is for looking: how the form reads, how the page looks, and where a click on the page lands. It shows errors but fails nothing. `quillkit check` is the check that passes or fails, and CI should run it.
 
@@ -47,20 +52,18 @@ Studio opens each quill on its example document: the quill filled in with every 
 `quillkit render` is the same look without a browser, for a script:
 
 ```sh
-npx quillkit render letter -f png        # the example, one PNG per page
-npx quillkit render letter --blank -f png  # the blank document
-npx quillkit render letter draft.md      # a document of your own, as draft.pdf
+npx quillkit render -f png          # the example, one PNG per page
+npx quillkit render --blank -f png  # the blank document
+npx quillkit render draft.md        # a document of your own, as draft.pdf
 ```
 
 ## Prettier
 
-Prettier rewrites a card's `~~~` fence as a backtick fence, and a backtick fence opens no card, so a formatted document no longer parses. `init` writes a `.prettierignore` that keeps prettier out of the quills:
+Prettier rewrites a card's `~~~` fence as a backtick fence, and a backtick fence opens no card, so a formatted document no longer parses. In a project that runs prettier, add a `.prettierignore` line for each directory holding quills or Quillmark documents:
 
 ```
 quills/
 ```
-
-Add the same line to an existing project that runs prettier, along with any other directory holding Quillmark documents.
 
 ## Build a quill with Claude Code
 

@@ -72,6 +72,7 @@ fn every_run_prop() -> RunProps {
         font: Some("Times New Roman".into()),
         bold: Some(true),
         italic: Some(false),
+        small_caps: true,
         strike: true,
         no_proof: true,
         color: Some("FF0000".into()),
@@ -342,6 +343,7 @@ fn kitchen() -> Document {
             alt_name: None,
             family: FontFamily::Roman,
             pitch_fixed: false,
+            embedded: Default::default(),
         }],
         media: vec![Media {
             kind: MediaKind::Png,
@@ -428,6 +430,7 @@ const RPR: &[&str] = &[
     "bCs",
     "i",
     "iCs",
+    "smallCaps",
     "strike",
     "noProof",
     "color",

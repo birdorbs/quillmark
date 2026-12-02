@@ -404,6 +404,8 @@ pub struct RunProps {
     pub font: Option<String>,
     pub bold: Option<bool>,
     pub italic: Option<bool>,
+    /// Lowercase letters as small capitals.
+    pub small_caps: bool,
     pub strike: bool,
     pub no_proof: bool,
     /// `RRGGBB`.
@@ -795,6 +797,9 @@ pub struct FontDecl {
     pub alt_name: Option<String>,
     pub family: FontFamily,
     pub pitch_fixed: bool,
+    /// The font files the document carries for it: regular, bold, italic
+    /// and bold italic.
+    pub embedded: [Option<Vec<u8>>; 4],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

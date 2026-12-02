@@ -128,6 +128,8 @@ pub struct Section {
     pub footers: Vec<(String, String)>,
     /// The `w:type` of how it starts, when it names one.
     pub start: Option<String>,
+    /// The number of columns, when it sets one.
+    pub columns: Option<i64>,
 }
 
 /// Renders `plate`, with the helper imported as `qm`, to DOCX.
@@ -268,6 +270,7 @@ impl Word {
                     start: child("type")
                         .and_then(|n| n.attribute((W, "val")))
                         .map(str::to_string),
+                    columns: num(child("cols"), "num"),
                 }
             })
             .collect()

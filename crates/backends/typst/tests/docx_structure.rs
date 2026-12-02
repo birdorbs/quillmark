@@ -620,6 +620,132 @@ fn roman_front_matter_and_an_arabic_body_are_two_sections() {
 }
 
 #[test]
+fn a_page_wide_float_atop_two_columns_is_a_one_column_section_before_them() {
+    let w = render(
+        "#set page(width: 300pt, height: 300pt, margin: 30pt, columns: 2)\n\
+         #place(top, float: true, scope: \"parent\")[Title across]\n\
+         Body text.\n",
+    );
+    let sections: Vec<(Option<String>, Option<i64>)> = w
+        .sections()
+        .into_iter()
+        .map(|s| (s.start, s.columns))
+        .collect();
+    assert_eq!(
+        sections,
+        [
+            (Some("nextPage".into()), None),
+            (Some("continuous".into()), Some(2))
+        ]
+    );
+    let ends: Vec<(String, bool)> = w
+        .body()
+        .into_iter()
+        .map(|p| (p.text, p.ends_section))
+        .collect();
+    assert_eq!(
+        ends,
+        [("Title across".into(), true), ("Body text.".into(), false)]
+    );
+}
+
+/// Each hyperlink to a bookmark, by its text, with the text of the
+/// paragraph that holds the bookmark it names.
+fn cross_references(w: &word::Word) -> Vec<(String, String)> {
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let text = |n: roxmltree::Node| -> String {
+        n.descendants()
+            .filter(|t| t.has_tag_name("t"))
+            .filter_map(|t| t.text())
+            .collect()
+    };
+    doc.descendants()
+        .filter(|h| h.has_tag_name("hyperlink"))
+        .filter_map(|h| {
+            let anchor = attr(h, "anchor")?;
+            let mark = doc.descendants().find(|b| {
+                b.has_tag_name("bookmarkStart") && attr(*b, "name").as_deref() == Some(&anchor)
+            })?;
+            let par = mark.ancestors().find(|p| p.has_tag_name("p"))?;
+            Some((text(h), text(par)))
+        })
+        .collect()
+}
+
+#[test]
+fn a_reference_links_to_a_bookmark_on_what_it_names() {
+    let w = render(&format!(
+        "{PAGE}#set heading(numbering: \"1.\")\n#set math.equation(numbering: \"(1)\")\n\
+         = Methods <methods>\n\
+         $ a + b = c $ <sum>\n\
+         #figure(rect(width: 20pt, height: 10pt), caption: [A box]) <box>\n\
+         See @methods, @sum and @box.\n"
+    ));
+    assert_eq!(
+        cross_references(&w),
+        [
+            ("Section\u{a0}1".into(), "1. Methods".into()),
+            ("Equation\u{a0}1".into(), "a+b=c(1)".into()),
+            ("Figure\u{a0}1".into(), "Figure\u{a0}1: A box".into()),
+        ]
+    );
+    assert!(!w.has("docx::link_internal"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_face_word_does_not_have_is_embedded_obfuscated() {
+    let w = render(&format!("{PAGE}Plain *bold* _italic_.\n"));
+    assert!(!w.has("docx::font_not_embedded"), "{:?}", w.codes);
+    let table = w.xml("word/fontTable.xml");
+    let table = roxmltree::Document::parse(&table).expect("well-formed");
+    let embeds: Vec<String> = table
+        .descendants()
+        .filter(|n| n.tag_name().name().starts_with("embed"))
+        .map(|n| n.tag_name().name().to_string())
+        .collect();
+    assert_eq!(embeds, ["embedRegular", "embedBold", "embedItalic"]);
+    assert!(
+        w.xml("word/settings.xml")
+            .contains("<w:embedTrueTypeFonts/>")
+    );
+    let part = &w
+        .parts
+        .iter()
+        .find(|(name, _)| name == "word/fonts/font1.odttf")
+        .expect("font part")
+        .1;
+    assert_ne!(&part[..4], b"\x00\x01\x00\x00", "the head is obfuscated");
+}
+
+#[test]
+fn small_capitals_are_words_small_caps() {
+    let w = render(&format!("{PAGE}Plain #smallcaps[Introduction] text.\n"));
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let small: Vec<String> = doc
+        .descendants()
+        .filter(|r| r.has_tag_name("r"))
+        .filter(|r| r.descendants().any(|d| d.has_tag_name("smallCaps")))
+        .flat_map(|r| r.descendants().filter(|t| t.has_tag_name("t")))
+        .filter_map(|t| t.text().map(str::to_string))
+        .collect();
+    assert_eq!(small, ["Introduction"]);
+}
+
+#[test]
+fn a_centred_numbered_heading_keeps_its_gap_as_a_space_not_a_tab() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => align(center, block[#counter(heading).display(\"I.\") \
+         #h(7pt, weak: true)#it.body])\n#set heading(numbering: \"I.\")\n= Introduction\n"
+    ));
+    let document = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&document).expect("well-formed");
+    let p = par(&document, "I. Introduction");
+    assert!(!p.descendants().any(|d| d.has_tag_name("tab")));
+}
+
+#[test]
 fn chapter_numbers_restart_a_section_each_with_its_prefix_as_text() {
     let w = render(
         "#set page(width: 300pt, height: 300pt, margin: 30pt)\n\
@@ -1290,14 +1416,15 @@ fn a_numbered_bibliography_entry_opens_with_its_label() {
 }
 
 #[test]
-fn a_citation_or_reference_is_reported_and_a_footnote_is_not() {
-    let w = render(&format!("{PAGE}Text.#footnote[A note.]\n"));
+fn a_citation_links_to_its_bibliography_entry() {
+    let w = render(&format!("{PAGE}See @knuth.\n{}", bibliography("ieee")));
+    let refs = cross_references(&w);
+    assert!(
+        refs.iter()
+            .any(|(link, par)| link == "[1]" && par.contains("D. Knuth")),
+        "{refs:?}"
+    );
     assert!(!w.has("docx::link_internal"), "{:?}", w.codes);
-    let w = render(&format!(
-        "{PAGE}#set heading(numbering: \"1.\")\n= Scope <scope>\n\nSee @scope and @knuth.\n{}",
-        bibliography("apa")
-    ));
-    assert!(w.has("docx::link_internal"), "{:?}", w.codes);
 }
 
 #[test]
@@ -1340,9 +1467,9 @@ fn a_fractional_spacing_is_reported_and_a_fixed_one_is_not() {
 }
 
 #[test]
-fn a_link_to_a_place_in_the_document_keeps_its_text_and_is_reported() {
+fn a_link_to_a_position_keeps_its_text_and_is_reported() {
     let w = render(&format!(
-        "{PAGE}= Scope <scope>\n\nAs #link(<scope>)[the scope] says, and #link(\"https://example.com\")[the site].\n"
+        "{PAGE}As #link((page: 1, x: 0pt, y: 0pt))[the scope] says, and #link(\"https://example.com\")[the site].\n"
     ));
     assert!(w.has("docx::link_internal"), "{:?}", w.codes);
     assert!(

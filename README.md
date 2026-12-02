@@ -52,11 +52,11 @@ The Records Portal replaces the shared drive for official records on 1 April 202
 
 [Try it in the browser](https://play.quillmark.dev/): edit a document and watch the page re-render.
 
-To write a quill of your own, start a quiver with [quillkit](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillkit) and open it in studio, a form beside the live page. [Creating Quills](https://quillmark.dev/quills/creating-quills/) walks through it:
+To write a quill of your own, lay one with [quillkit](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillkit) and open it in studio, a form beside the live page. [Creating Quills](https://quillmark.dev/quills/creating-quills/) walks through it:
 
 ```bash
-npx quillkit@latest init my-quiver
-cd my-quiver && npm install && npx quillkit serve
+npx quillkit@latest init letter
+cd letter && npx quillkit studio --open
 ```
 
 [TongueToQuill](https://tonguetoquill.com) produces Air and Space Force correspondence with Quillmark. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.

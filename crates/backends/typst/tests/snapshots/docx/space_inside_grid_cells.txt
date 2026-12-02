@@ -9,4 +9,4 @@ section 0, next page
       P "Right name" before=961 after=- line=299
       P "Right title" before=121 after=- line=299
   P "" before=- after=- line=-
-notices: docx::font_not_embedded
+notices: 

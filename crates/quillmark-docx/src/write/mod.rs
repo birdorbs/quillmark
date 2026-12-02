@@ -85,7 +85,20 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
     parts.push(("word/styles.xml".into(), styles_xml(&doc.styles)));
     parts.push(("word/numbering.xml".into(), numbering_xml(&doc.numbering)));
     parts.push(("word/settings.xml".into(), settings_xml(doc)));
-    parts.push(("word/fontTable.xml".into(), font_table_xml(&doc.fonts)));
+    let embeds = embedded_fonts(&doc.fonts);
+    parts.push((
+        "word/fontTable.xml".into(),
+        font_table_xml(&doc.fonts, &embeds),
+    ));
+    if !embeds.is_empty() {
+        parts.push(("word/_rels/fontTable.xml.rels".into(), font_rels(&embeds)));
+        for e in &embeds {
+            parts.push((
+                format!("word/fonts/font{}.odttf", e.number),
+                crate::font::obfuscate(e.data, &e.key),
+            ));
+        }
+    }
     parts.extend(hf);
     if let Some(f) = footnotes {
         parts.push(("word/footnotes.xml".into(), f));
@@ -525,6 +538,7 @@ fn write_run_props(x: &mut Xml, r: &RunProps, in_style: bool) {
     flag(x, "w:bCs", cs(r.bold));
     flag(x, "w:i", r.italic);
     flag(x, "w:iCs", cs(r.italic));
+    on_off(x, "w:smallCaps", r.small_caps);
     on_off(x, "w:strike", r.strike);
     on_off(x, "w:noProof", r.no_proof);
     if let Some(c) = &r.color {
@@ -1195,6 +1209,13 @@ fn numbering_xml(n: &Numbering) -> Vec<u8> {
 fn settings_xml(doc: &Document) -> Vec<u8> {
     let mut x = Xml::new();
     x.open("w:settings", &[("xmlns:w", NS_W)]);
+    if doc
+        .fonts
+        .iter()
+        .any(|f| f.embedded.iter().any(Option::is_some))
+    {
+        x.empty("w:embedTrueTypeFonts", &[]);
+    }
     x.val(
         "w:defaultTabStop",
         &doc.settings.default_tab_stop.to_string(),
@@ -1226,10 +1247,62 @@ fn settings_xml(doc: &Document) -> Vec<u8> {
     x.finish()
 }
 
-fn font_table_xml(fonts: &[FontDecl]) -> Vec<u8> {
+/// A font file the font table embeds: its declaration and style slot, the
+/// number of its part, and its key.
+struct Embed<'a> {
+    font: usize,
+    slot: usize,
+    number: usize,
+    key: String,
+    data: &'a [u8],
+}
+
+fn embedded_fonts(fonts: &[FontDecl]) -> Vec<Embed<'_>> {
+    let mut out = Vec::new();
+    for (font, f) in fonts.iter().enumerate() {
+        for (slot, data) in f.embedded.iter().enumerate() {
+            if let Some(data) = data {
+                let number = out.len() + 1;
+                out.push(Embed {
+                    font,
+                    slot,
+                    number,
+                    key: crate::font::key(data, number as u32),
+                    data,
+                });
+            }
+        }
+    }
+    out
+}
+
+fn font_rels(embeds: &[Embed]) -> Vec<u8> {
     let mut x = Xml::new();
-    x.open("w:fonts", &[("xmlns:w", NS_W)]);
-    for f in fonts {
+    x.open(
+        "Relationships",
+        &[(
+            "xmlns",
+            "http://schemas.openxmlformats.org/package/2006/relationships",
+        )],
+    );
+    for e in embeds {
+        x.empty(
+            "Relationship",
+            &[
+                ("Id", &format!("rIdFont{}", e.number)),
+                ("Type", &format!("{REL}/font")),
+                ("Target", &format!("fonts/font{}.odttf", e.number)),
+            ],
+        );
+    }
+    x.close("Relationships");
+    x.finish()
+}
+
+fn font_table_xml(fonts: &[FontDecl], embeds: &[Embed]) -> Vec<u8> {
+    let mut x = Xml::new();
+    x.open("w:fonts", &[("xmlns:w", NS_W), ("xmlns:r", NS_R)]);
+    for (i, f) in fonts.iter().enumerate() {
         x.open("w:font", &[("w:name", &f.name)]);
         if let Some(a) = &f.alt_name {
             x.val("w:altName", a);
@@ -1242,6 +1315,21 @@ fn font_table_xml(fonts: &[FontDecl]) -> Vec<u8> {
         };
         x.val("w:family", family);
         x.val("w:pitch", if f.pitch_fixed { "fixed" } else { "variable" });
+        for e in embeds.iter().filter(|e| e.font == i) {
+            let tag = [
+                "w:embedRegular",
+                "w:embedBold",
+                "w:embedItalic",
+                "w:embedBoldItalic",
+            ][e.slot];
+            x.empty(
+                tag,
+                &[
+                    ("r:id", &format!("rIdFont{}", e.number)),
+                    ("w:fontKey", &e.key),
+                ],
+            );
+        }
         x.close("w:font");
     }
     x.close("w:fonts");
@@ -1303,6 +1391,17 @@ fn content_types(doc: &Document) -> Vec<u8> {
         if doc.media.iter().any(|m| m.kind == kind) {
             default(&mut x, kind.extension(), ct);
         }
+    }
+    if doc
+        .fonts
+        .iter()
+        .any(|f| f.embedded.iter().any(Option::is_some))
+    {
+        default(
+            &mut x,
+            "odttf",
+            "application/vnd.openxmlformats-officedocument.obfuscatedFont",
+        );
     }
     let over = |x: &mut Xml, part: &str, ct: &str| {
         x.empty("Override", &[("PartName", part), ("ContentType", ct)]);

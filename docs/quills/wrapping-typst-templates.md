@@ -40,10 +40,10 @@ Thank you for your business. This invoice covers the work agreed in *February*.
 
 ## 1. Vendor the template
 
-Start a quiver as [Creating Quills](creating-quills.md) does, and make a draft quill directory. Copy the template into it as a package, with every package it imports beside it:
+Make a quill directory, `invoice/`, as [Creating Quills](creating-quills.md) does, and run the commands below from inside it. Copy the template into it as a package, with every package it imports beside it:
 
 ```
-quills/invoice/0.0.1/
+invoice/
 ├── Quill.yaml
 ├── plate.typ
 └── packages/
@@ -79,7 +79,7 @@ schema:
 ```
 
 ```sh
-npx quillkit render invoice --blank -o reference.pdf
+npx quillkit render --blank -o reference.pdf
 ```
 
 This is the template's own page, drawn by the engine your quill will use. If it fails, the cause is the vendoring: a package, a font or an asset path. Keep the PDF. It is what the finished quill must print.
@@ -197,7 +197,7 @@ Three things in it are worth knowing:
 Render the quill's example and put it beside the reference from step 2:
 
 ```sh
-npx quillkit render invoice -o compare
+npx quillkit render -o compare
 npx quillkit check --strict
 ```
 
@@ -206,7 +206,7 @@ Both pages come from the same template and the same engine, so they match line f
 Then open the quill in studio, clear the form and look at the blank page:
 
 ```sh
-npx quillkit serve --open
+npx quillkit studio --open
 ```
 
 The template decides what a blank page prints, a label with nothing under it included. Where that matters, guard the label in your vendored copy, and keep a note of the edit beside it.

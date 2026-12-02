@@ -131,6 +131,9 @@ pub struct FontFace {
     pub bold: bool,
     pub italic: bool,
     pub monospace: bool,
+    /// The face's font file, when it is one face alone rather than a member
+    /// of a collection.
+    pub data: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -438,6 +441,8 @@ pub struct Node {
     pub lines: Vec<Line>,
     /// The node's ink box, one per page it appears on.
     pub frames: Vec<(u32, Rect)>,
+    /// The name a [`NodeKind::Ref`] leads to it by.
+    pub bookmark: Option<String>,
 }
 
 impl Node {
@@ -448,6 +453,7 @@ impl Node {
             children: Vec::new(),
             lines: Vec::new(),
             frames: Vec::new(),
+            bookmark: None,
         }
     }
 }
@@ -552,8 +558,15 @@ pub enum NodeKind {
     },
     Sub,
     Super,
+    /// Small capitals for its lowercase letters.
+    SmallCaps,
     Link {
         url: String,
+    },
+    /// Inline content that leads to the node whose `bookmark` is this name,
+    /// as a reference or citation does.
+    Ref {
+        bookmark: String,
     },
     /// Inline content that must not wrap.
     NoBreak,
@@ -606,6 +619,9 @@ pub enum NodeKind {
     Place {
         float: bool,
         valign: Option<VAlign>,
+        /// Placed against the page rather than its column, spanning every
+        /// column of a multi-column page.
+        page_wide: bool,
     },
     Artifact {
         kind: ArtifactKind,
@@ -666,7 +682,9 @@ impl NodeKind {
             | NodeKind::Highlight { .. }
             | NodeKind::Sub
             | NodeKind::Super
+            | NodeKind::SmallCaps
             | NodeKind::Link { .. }
+            | NodeKind::Ref { .. }
             | NodeKind::NoBreak
             | NodeKind::Hint(BracketHint::Label { .. })
             | NodeKind::TocFill
