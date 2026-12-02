@@ -342,6 +342,7 @@ fn kitchen() -> Document {
             alt_name: None,
             family: FontFamily::Roman,
             pitch_fixed: false,
+            embedded: Default::default(),
         }],
         media: vec![Media {
             kind: MediaKind::Png,

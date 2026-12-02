@@ -15,4 +15,4 @@ section 0, next page
   P "Paragraph 14." before=137 after=- line=299
   P "Paragraph 15." before=137 after=- line=299
   P "Paragraph 16." before=137 after=- line=299
-notices: docx::font_not_embedded
+notices: 

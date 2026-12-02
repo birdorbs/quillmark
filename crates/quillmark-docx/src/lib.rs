@@ -22,6 +22,7 @@
 //! with no semver promise and no migration guide. The diagnostic codes a
 //! [`notice::Code`] names are the contract, as every diagnostic code is.
 
+mod font;
 pub mod layout;
 pub mod link;
 pub mod lower;

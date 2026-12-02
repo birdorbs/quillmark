@@ -400,6 +400,8 @@ impl Reader<'_> {
                             bold,
                             italic,
                             monospace,
+                            data: (text.font.index() == 0)
+                                .then(|| text.font.data().as_slice().to_vec()),
                         });
                     }
                     if !self.edges.is_empty() {

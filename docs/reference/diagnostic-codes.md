@@ -259,7 +259,7 @@ A Word export. Each warns that the Word file carries less than the PDF shows; no
 
 **The quill's to fix.** The export could not read or apply what the quill wrote, and the quill's author can change it.
 
-- `docx::font_not_embedded`: a font with no metric-compatible Word face and no `font` hint is named without being embedded, so Word substitutes another where it is not installed.
+- `docx::font_not_embedded`: a font with no metric-compatible Word face and no `font` hint is named without being embedded, so Word substitutes another where it is not installed. The Word file embeds every other such face: one whose licence forbids embedding, a CFF-outline (`.otf`) face, or a face from a `.ttc` collection is the one left named only.
 - `docx::hint_unchecked`: a hint claims what the frames contradict, such as a tabbed grid whose cell before the last wraps, or marks what it cannot apply to: a `label` outside any `list`, `tabbed` around no grid, or `chrome` around no place. The export does not take it.
 - `docx::hint_unclosed`: a hint bracket is still open where its element ends, so it closes there.
 - `docx::hint_unknown`: a hint names a kind the Word export does not know, so it is ignored.

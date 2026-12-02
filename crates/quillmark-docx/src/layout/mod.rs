@@ -131,6 +131,9 @@ pub struct FontFace {
     pub bold: bool,
     pub italic: bool,
     pub monospace: bool,
+    /// The face's font file, when it is one face alone rather than a member
+    /// of a collection.
+    pub data: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

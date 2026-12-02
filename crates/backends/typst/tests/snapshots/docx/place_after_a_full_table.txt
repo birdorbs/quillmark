@@ -7,4 +7,4 @@ section 0, next page
       P "Placed." before=0 after=- line=264
   P "Next paragraph after the place, long eno" before=121 after=- line=299
   P "Second paragraph." before=121 after=- line=299
-notices: docx::font_not_embedded
+notices: 

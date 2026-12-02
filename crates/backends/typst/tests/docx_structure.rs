@@ -694,6 +694,31 @@ fn a_reference_links_to_a_bookmark_on_what_it_names() {
 }
 
 #[test]
+fn a_face_word_does_not_have_is_embedded_obfuscated() {
+    let w = render(&format!("{PAGE}Plain *bold* _italic_.\n"));
+    assert!(!w.has("docx::font_not_embedded"), "{:?}", w.codes);
+    let table = w.xml("word/fontTable.xml");
+    let table = roxmltree::Document::parse(&table).expect("well-formed");
+    let embeds: Vec<String> = table
+        .descendants()
+        .filter(|n| n.tag_name().name().starts_with("embed"))
+        .map(|n| n.tag_name().name().to_string())
+        .collect();
+    assert_eq!(embeds, ["embedRegular", "embedBold", "embedItalic"]);
+    assert!(
+        w.xml("word/settings.xml")
+            .contains("<w:embedTrueTypeFonts/>")
+    );
+    let part = &w
+        .parts
+        .iter()
+        .find(|(name, _)| name == "word/fonts/font1.odttf")
+        .expect("font part")
+        .1;
+    assert_ne!(&part[..4], b"\x00\x01\x00\x00", "the head is obfuscated");
+}
+
+#[test]
 fn a_centred_numbered_heading_keeps_its_gap_as_a_space_not_a_tab() {
     let w = render(&format!(
         "{PAGE}#show heading: it => align(center, block[#counter(heading).display(\"I.\") \
@@ -1377,13 +1402,11 @@ fn a_numbered_bibliography_entry_opens_with_its_label() {
 
 #[test]
 fn a_citation_links_to_its_bibliography_entry() {
-    let w = render(&format!(
-        "{PAGE}See @knuth.\n{}",
-        bibliography("ieee")
-    ));
+    let w = render(&format!("{PAGE}See @knuth.\n{}", bibliography("ieee")));
     let refs = cross_references(&w);
     assert!(
-        refs.iter().any(|(link, par)| link == "[1]" && par.contains("D. Knuth")),
+        refs.iter()
+            .any(|(link, par)| link == "[1]" && par.contains("D. Knuth")),
         "{refs:?}"
     );
     assert!(!w.has("docx::link_internal"), "{:?}", w.codes);

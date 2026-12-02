@@ -15,4 +15,4 @@ section 0, next page
   P "Noted." before=181 after=- line=299
 footnote 0
   P " The note." before=0 after=- line=224
-notices: docx::font_not_embedded
+notices: 

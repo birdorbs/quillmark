@@ -57,6 +57,7 @@ fn doc_with(text: &str, attr: &str) -> Document {
             alt_name: Some(text.into()),
             family: FontFamily::Auto,
             pitch_fixed: false,
+            embedded: Default::default(),
         }],
         ..Document::default()
     }

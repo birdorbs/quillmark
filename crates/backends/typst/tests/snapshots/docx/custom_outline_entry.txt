@@ -6,4 +6,4 @@ section 0, next page
   P "Intro" before=245 after=- line=370
   P "Text." before=22 after=- line=299
   P "Second" before=0 after=- line=370 page_break
-notices: docx::toc_frozen docx::font_not_embedded
+notices: docx::toc_frozen

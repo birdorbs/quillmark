@@ -795,6 +795,9 @@ pub struct FontDecl {
     pub alt_name: Option<String>,
     pub family: FontFamily,
     pub pitch_fixed: bool,
+    /// The font files the document carries for it: regular, bold, italic
+    /// and bold italic.
+    pub embedded: [Option<Vec<u8>>; 4],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

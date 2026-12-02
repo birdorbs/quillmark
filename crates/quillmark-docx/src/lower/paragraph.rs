@@ -943,7 +943,7 @@ impl<'a> Lower<'a> {
         chain: &[&NodeKind],
     ) -> RunProps {
         let face = &self.doc.fonts[t.font];
-        let font = self.font(&face.family, face.monospace);
+        let font = self.font(face);
         let has = |f: fn(&NodeKind) -> bool| chain.iter().any(|k| f(k));
         RunProps {
             font: Some(font),
@@ -975,12 +975,20 @@ impl<'a> Lower<'a> {
         }
     }
 
-    pub(super) fn font(&mut self, family: &str, monospace: bool) -> String {
+    /// The Word name of `face`, declared in the font table, which carries
+    /// its file when Word has no face of that name and the file may be
+    /// embedded.
+    pub(super) fn font(&mut self, face: &crate::layout::FontFace) -> String {
+        let (family, monospace) = (face.family.as_str(), face.monospace);
         let name = word_font(family, &self.alt_names);
-        if name == family {
+        let data = face
+            .data
+            .as_ref()
+            .filter(|d| name == family && crate::font::embeddable(d));
+        if name == family && data.is_none() {
             self.tally.count(Code::FontNotEmbedded, family, 1);
         }
-        self.fonts.entry(name.clone()).or_insert_with(|| FontDecl {
+        let decl = self.fonts.entry(name.clone()).or_insert_with(|| FontDecl {
             name: name.clone(),
             alt_name: (name != family).then(|| family.to_string()),
             family: if monospace {
@@ -991,7 +999,14 @@ impl<'a> Lower<'a> {
                 FontFamily::Roman
             },
             pitch_fixed: monospace,
+            embedded: Default::default(),
         });
+        if let Some(data) = data {
+            let slot = &mut decl.embedded[face.bold as usize + 2 * face.italic as usize];
+            if slot.is_none() {
+                *slot = Some(data.clone());
+            }
+        }
         name
     }
 }

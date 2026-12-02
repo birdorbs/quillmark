@@ -30,4 +30,4 @@ section 0, next page
   P "Item 28" before=0 after=- line=299
   P "Item 29" before=0 after=- line=299
   P "Item 30" before=0 after=- line=299
-notices: docx::font_not_embedded
+notices: 

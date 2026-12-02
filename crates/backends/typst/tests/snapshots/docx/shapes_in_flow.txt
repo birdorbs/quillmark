@@ -3,4 +3,4 @@ section 0, next page
   P "After." before=785 after=- line=299
     shape
   P "" before=194 after=- line=1
-notices: docx::font_not_embedded
+notices: 

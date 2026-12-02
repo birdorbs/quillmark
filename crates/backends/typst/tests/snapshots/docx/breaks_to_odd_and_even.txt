@@ -9,4 +9,4 @@ section 2, even page
     cell 0,1
       P "B" before=0 after=- line=299
   P "" before=- after=- line=-
-notices: docx::font_not_embedded
+notices: 

@@ -6,4 +6,4 @@ section 0, next page
   P "After." before=181 after=- line=299
     box
       P "P" before=0 after=- line=299
-notices: docx::font_not_embedded
+notices: 
