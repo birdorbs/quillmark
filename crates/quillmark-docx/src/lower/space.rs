@@ -509,6 +509,9 @@ impl<'a> Flow<'a> {
             }
             Entry::Close(hold) => {
                 let start = self.scopes.pop().unwrap_or(0);
+                if let Some(left) = self.cell {
+                    self.close_cell_node(start, left);
+                }
                 hold.apply(&mut self.out()[start..]);
             }
             Entry::Section(s) => self.section = s,
@@ -605,6 +608,25 @@ impl<'a> Flow<'a> {
         self.prev = Some(at.end);
         self.line = Some((self.out().len(), at.page, top));
         self.out().push(Block::Paragraph(p));
+    }
+
+    /// Anchors the drawings a cell's node holds after its last paragraph,
+    /// as a heading's underline, in that paragraph when it starts on their
+    /// page, so they go where it goes.
+    fn close_cell_node(&mut self, start: usize, left: f64) {
+        let Some((i, page, top)) = self.line else {
+            return;
+        };
+        if i < start || i + 1 != self.out().len() {
+            return;
+        }
+        let here = self.waiting_on(page);
+        if here.is_empty() {
+            return;
+        }
+        if let Some(Block::Paragraph(p)) = self.out().last_mut() {
+            p.content.insert(0, drawing_run(in_cell(here, left, top)));
+        }
     }
 
     /// Takes the drawings waiting for a paragraph on `page`.

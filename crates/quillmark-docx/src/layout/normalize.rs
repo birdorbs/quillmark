@@ -82,6 +82,24 @@ fn only_bracket(doc: &LayoutDoc, id: NodeId) -> bool {
         == 1
 }
 
+/// Which of `children` read inline: the inline ones, and a shape between
+/// two of them with only shapes between, which Typst draws amid the text,
+/// as the underline of a wrapped line.
+fn inline_children(doc: &LayoutDoc, children: &[Child]) -> Vec<bool> {
+    let shape =
+        |c: &Child| matches!(c, Child::Item(r) if matches!(doc.item(*r).kind, ItemKind::Shape(_)));
+    let inline: Vec<bool> = children.iter().map(|c| inline_child(doc, c)).collect();
+    let text = |j: Option<usize>| j.is_some_and(|j| inline[j]);
+    (0..children.len())
+        .map(|i| {
+            inline[i]
+                || shape(&children[i])
+                    && text((0..i).rev().find(|&j| !shape(&children[j])))
+                    && text((i + 1..children.len()).find(|&j| !shape(&children[j])))
+        })
+        .collect()
+}
+
 fn inline_item(doc: &LayoutDoc, r: ItemRef) -> bool {
     matches!(
         doc.item(r).kind,
@@ -154,7 +172,8 @@ fn form_paragraphs(doc: &mut LayoutDoc) {
     let mut id = 0;
     while id < doc.nodes.len() {
         let kind = doc.nodes[id].kind.clone();
-        let mixed = doc.nodes[id].children.iter().any(|c| !inline_child(doc, c));
+        let inline = inline_children(doc, &doc.nodes[id].children);
+        let mixed = inline.contains(&false);
         let groups = !kind.is_inline()
             && !transparent(doc, id)
             && (!kind.forms_paragraph() || mixed)
@@ -173,11 +192,6 @@ fn form_paragraphs(doc: &mut LayoutDoc) {
                 } => NodeKind::Unstructured,
                 _ => NodeKind::InlineRun { style },
             };
-            let inline: Vec<bool> = doc.nodes[id]
-                .children
-                .iter()
-                .map(|c| inline_child(doc, c))
-                .collect();
             let children = std::mem::take(&mut doc.nodes[id].children);
             let mut out = Vec::new();
             let mut run: Vec<Child> = Vec::new();
@@ -247,7 +261,7 @@ fn inline_items(doc: &LayoutDoc, id: NodeId, out: &mut Vec<ItemRef>) {
 fn form_lines(doc: &mut LayoutDoc, engine: &impl Engine) {
     for id in 0..doc.nodes.len() {
         if !doc.nodes[id].kind.forms_paragraph()
-            || doc.nodes[id].children.iter().any(|c| !inline_child(doc, c))
+            || inline_children(doc, &doc.nodes[id].children).contains(&false)
         {
             continue;
         }

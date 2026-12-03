@@ -2744,6 +2744,19 @@ fn a_picture_wider_than_its_table_cell_is_anchored_where_it_sits() {
 }
 
 #[test]
+fn a_wrapped_heading_with_drawn_underlines_stays_one_heading() {
+    let w = render(&format!(
+        "{PAGE}#show heading: underline.with(stroke: 2pt, offset: 4pt)\n\
+         #grid(columns: (1fr, 120pt), column-gutter: 10pt, [Main.],\n\
+         [= Guest lecture from Dr. Elizabeth Lee on Tuesday\nIts text.])\n"
+    ));
+    let heading = w.par("Guest lecture from Dr. Elizabeth Lee on Tuesday");
+    assert_eq!(heading.style.as_deref(), Some("Heading1"), "{heading:?}");
+    assert!(heading.drawings.len() >= 2, "{heading:?}");
+    assert!(w.par("Its text.").drawings.is_empty());
+}
+
+#[test]
 fn a_shape_in_a_table_inside_a_text_box_stays_out_of_the_box() {
     let w = render(&format!(
         "{PAGE}Body.\n#place(top + right, grid(columns: 2, [Boxed], rect(width: 20pt, height: 10pt)))\n"
