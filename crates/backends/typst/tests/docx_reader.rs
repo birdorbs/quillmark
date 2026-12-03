@@ -272,7 +272,7 @@ fn marks_in_lines(doc: &LayoutDoc, note: NodeId) -> usize {
         .iter()
         .flat_map(|n| &n.lines)
         .flat_map(|l| &l.items)
-        .filter(|r| matches!(doc.item(**r).kind, ItemKind::Mark(PointHint::FootnoteRef { note: n }) if n == note))
+        .filter(|r| matches!(doc.item(**r).kind, ItemKind::Mark(PointHint::FootnoteRef { note: n, .. }) if n == note))
         .count()
 }
 
@@ -289,6 +289,24 @@ fn a_footnote_is_its_own_node_and_its_reference_a_mark_in_a_line() {
     for note in notes {
         assert_eq!(marks_in_lines(&doc, note), 1);
     }
+}
+
+#[test]
+fn a_footnote_alone_in_a_cell_is_a_line_on_its_rows_baseline() {
+    let doc = read(&format!(
+        "{PAGE}#table(columns: 2, [Cell], footnote[Celled.])\n"
+    ));
+    let baseline = |pred: &dyn Fn(&ItemKind) -> bool| {
+        doc.nodes
+            .iter()
+            .flat_map(|n| &n.lines)
+            .find(|l| l.items.iter().any(|r| pred(&doc.item(*r).kind)))
+            .map(|l| l.baseline)
+            .expect("a line")
+    };
+    let text = baseline(&|k| matches!(k, ItemKind::Text(t) if t.text == "Cell"));
+    let mark = baseline(&|k| matches!(k, ItemKind::Mark(PointHint::FootnoteRef { .. })));
+    assert!((text - mark).abs() < 0.01, "{text} {mark}");
 }
 
 #[test]

@@ -146,9 +146,10 @@ fn hoist_breaks(doc: &mut LayoutDoc) {
     }
 }
 
-/// Every run of inline children of a node that does not form a paragraph by
-/// itself, or that holds a non-inline child, becomes an `InlineRun` (an
-/// `Unstructured` run at the root and in an artifact that is not chrome).
+/// Every run of inline children holding text or a footnote's mark, of a node
+/// that does not form a paragraph by itself, or that holds a non-inline
+/// child, becomes an `InlineRun` (an `Unstructured` run at the root and in an
+/// artifact that is not chrome).
 fn form_paragraphs(doc: &mut LayoutDoc) {
     let mut id = 0;
     while id < doc.nodes.len() {
@@ -181,15 +182,19 @@ fn form_paragraphs(doc: &mut LayoutDoc) {
             let mut out = Vec::new();
             let mut run: Vec<Child> = Vec::new();
             let flush = |doc: &mut LayoutDoc, run: &mut Vec<Child>, out: &mut Vec<Child>| {
+                let reads = |r: ItemRef| {
+                    matches!(
+                        doc.item(r).kind,
+                        ItemKind::Text(_) | ItemKind::Mark(PointHint::FootnoteRef { .. })
+                    )
+                };
                 let has_text = run.iter().any(|c| match c {
-                    Child::Item(r) => matches!(doc.item(*r).kind, ItemKind::Text(_)),
+                    Child::Item(r) => reads(*r),
                     Child::Node(n) => doc
                         .subtree(*n)
                         .iter()
                         .flat_map(|&m| doc.nodes[m].children.clone())
-                        .any(|c| {
-                            matches!(c, Child::Item(r) if matches!(doc.item(r).kind, ItemKind::Text(_)))
-                        }),
+                        .any(|c| matches!(c, Child::Item(r) if reads(r))),
                 });
                 if run.is_empty() {
                     return;
@@ -333,6 +338,23 @@ fn form_lines(doc: &mut LayoutDoc, engine: &impl Engine) {
                     None => lead.push(r),
                 },
                 _ => {}
+            }
+        }
+        if lines.is_empty() {
+            let origin = lead.iter().find_map(|r| match doc.item(*r).kind {
+                ItemKind::Mark(PointHint::FootnoteRef { origin, .. }) => Some((r.page, origin)),
+                _ => None,
+            });
+            if let Some((page, [x, y])) = origin {
+                lines.push(Line {
+                    page,
+                    baseline: y,
+                    x0: x,
+                    x1: x,
+                    items: Vec::new(),
+                    end: LineEnd::Last,
+                    rtl: false,
+                });
             }
         }
         let rtl = base_rtl(doc, id, engine);

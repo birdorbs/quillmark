@@ -348,8 +348,8 @@ pub enum PointHint {
     Br,
     /// A forced page break.
     Break { weak: bool, to: Option<Parity> },
-    /// The reference mark of a footnote.
-    FootnoteRef { note: NodeId },
+    /// The reference mark of a footnote, at `origin` on its line's baseline.
+    FootnoteRef { note: NodeId, origin: [f64; 2] },
     /// No page break between the block before and the block after.
     Keep,
     /// The name a reader without the face should use for `family`.
