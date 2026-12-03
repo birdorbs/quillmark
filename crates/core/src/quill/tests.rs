@@ -109,19 +109,27 @@ fn the_ignore_set_anchors_directories_and_not_names() {
 }
 
 #[test]
-fn test_find_files_pattern() {
+fn files_under_lists_every_depth_below_a_directory() {
     let quill = quill_from(&[
-        ("Quill.yaml", &manifest("find_files")),
+        ("Quill.yaml", &manifest("files_under")),
         ("plate.typ", b"template"),
         ("assets/image.png", b"png data"),
         ("assets/data.json", b"json data"),
         ("assets/fonts/font.ttf", b"font data"),
     ]);
 
-    assert!(quill.files().find_files("assets/*").len() >= 3);
-
-    let typ_files = quill.files().find_files("*.typ");
-    assert_eq!(typ_files, vec![PathBuf::from("plate.typ")]);
+    assert_eq!(
+        quill.files().files_under("assets"),
+        [
+            "assets/data.json",
+            "assets/fonts/font.ttf",
+            "assets/image.png"
+        ]
+        .map(PathBuf::from)
+    );
+    assert_eq!(quill.files().files_under("").len(), 5);
+    assert!(quill.files().files_under("plate.typ").is_empty());
+    assert!(quill.files().files_under("missing").is_empty());
 }
 
 /// The advisory channel reaches whoever holds the quill. `from_tree` is the
