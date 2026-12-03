@@ -2757,6 +2757,25 @@ fn a_wrapped_heading_with_drawn_underlines_stays_one_heading() {
 }
 
 #[test]
+fn a_row_of_a_fixed_size_keeps_that_height_in_word() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 2, rows: (12pt, auto), [#text(40pt)[Big]], [Small], [Next], [Row])\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&doc).expect("well-formed");
+    let rules: Vec<&str> = doc
+        .descendants()
+        .filter(|n| n.tag_name().name() == "trHeight")
+        .map(|n| {
+            n.attributes()
+                .find(|a| a.name() == "hRule")
+                .map_or("", |a| a.value())
+        })
+        .collect();
+    assert_eq!(rules, ["exact", "atLeast"]);
+}
+
+#[test]
 fn a_table_in_a_table_cell_keeps_the_gap_above_it() {
     let w = render(&format!(
         "{PAGE}#grid(columns: (1fr, 1fr), [Main.],\n\

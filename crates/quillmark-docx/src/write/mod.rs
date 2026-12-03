@@ -986,13 +986,17 @@ fn write_table(x: &mut Xml, t: &Table, ctx: &mut PartCtx) {
     for row in t.rows.iter().filter(|r| !r.cells.is_empty()) {
         x.open("w:tr", &[]);
         let rp = &row.props;
-        if rp.cant_split || rp.header || rp.min_height.is_some() {
+        if rp.cant_split || rp.header || rp.height.is_some() {
             x.open("w:trPr", &[]);
             on_off(x, "w:cantSplit", rp.cant_split);
-            if let Some(h) = rp.min_height {
+            if let Some(h) = rp.height {
+                let (h, rule) = match h {
+                    RowHeight::AtLeast(h) => (h, "atLeast"),
+                    RowHeight::Exact(h) => (h, "exact"),
+                };
                 x.empty(
                     "w:trHeight",
-                    &[("w:val", &h.to_string()), ("w:hRule", "atLeast")],
+                    &[("w:val", &h.to_string()), ("w:hRule", rule)],
                 );
             }
             on_off(x, "w:tblHeader", rp.header);

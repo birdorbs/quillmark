@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use crate::layout::{BracketHint, Child, HAlign, ItemKind, LayoutDoc, Line, NodeId, NodeKind, Rgb};
 use crate::model::{
     Block, Blocks, Border, Borders, BreakKind, Cell, CellMargins, CellProps, FirstLine, Indent,
-    Inline, Paragraph, Row, RowProps, Run, RunContent, RunProps, TabKind, TabLeader, TabStop,
-    Table, TableProps, Twips, VMerge,
+    Inline, Paragraph, Row, RowHeight, RowProps, Run, RunContent, RunProps, TabKind, TabLeader,
+    TabStop, Table, TableProps, Twips, VMerge,
 };
 
 use super::paragraph::style_of;
@@ -331,6 +331,7 @@ impl<'a> Lower<'a> {
             columns,
             content_sized,
             rows: tops,
+            fixed_rows,
             header_rows,
             ..
         } = self.kind(n).clone()
@@ -578,7 +579,10 @@ impl<'a> Lower<'a> {
                     (p, bottom)
                 });
             }
-            let height = bounds.map(|(_, y0, y1)| tw(y1 - y0));
+            let height = bounds.map(|(_, y0, y1)| match fixed_rows.get(r) {
+                Some(true) => RowHeight::Exact(tw(y1 - y0)),
+                _ => RowHeight::AtLeast(tw(y1 - y0)),
+            });
             let unbreakable = cells.iter().any(|&m| {
                 matches!(*self.kind(m), NodeKind::Cell { row, rowspan, breakable: false, .. }
                     if (row as usize..(row + rowspan.max(1)) as usize).contains(&r))
@@ -587,7 +591,7 @@ impl<'a> Lower<'a> {
                 props: RowProps {
                     cant_split: unbreakable || (r as u32) < header_rows,
                     header: (r as u32) < header_rows,
-                    min_height: height,
+                    height,
                 },
                 cells: row_cells,
             });
