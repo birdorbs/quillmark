@@ -3,12 +3,13 @@
 //! characters, so `1. 123 OG/CC` in an address is that text and no list.
 //!
 //! [`admitting`] rewrites the markdown ahead of the import, which reads one
-//! grammar: each line that would open a block takes a backslash escape, an
-//! indent drops, and a one-line value's newlines are spaces.
+//! grammar: each line that would open a block takes a backslash escape, a
+//! line inside a code span joins the one before it, an indent drops, and a
+//! one-line value's newlines are spaces.
 
 use std::borrow::Cow;
 
-use pulldown_cmark::Parser;
+use pulldown_cmark::{Event, Parser};
 
 use super::import::options;
 use super::{carrier, html};
@@ -42,22 +43,64 @@ pub fn admitting(markdown: &str, admit: Admit) -> Cow<'_, str> {
         }
     }
     let mut out = String::with_capacity(markdown.len() + 8);
-    let mut paragraph = 0;
+    let mut n = 0;
+    while n < lines.len() {
+        if n > 0 {
+            out.push('\n');
+        }
+        let end = lines[n..]
+            .iter()
+            .position(String::is_empty)
+            .map_or(lines.len(), |len| n + len);
+        paragraph(&lines[n..end], &mut out);
+        n = end.max(n + 1);
+    }
+    Cow::Owned(out)
+}
+
+/// Writes the paragraph `lines` with each line's block opener escaped. A line
+/// that opens inside a code span, where a backslash is literal, joins the line
+/// before it with a space, which is what the span reads its newline as.
+fn paragraph(lines: &[String], out: &mut String) {
+    let start = out.len();
+    write(lines, &[], out);
+    let spanned = spanned_lines(&out[start..]);
+    if !spanned.is_empty() {
+        out.truncate(start);
+        write(lines, &spanned, out);
+    }
+    escape_definition(out, start);
+}
+
+fn write(lines: &[String], spanned: &[usize], out: &mut String) {
     for (n, line) in lines.iter().enumerate() {
-        let continues = n > 0 && !lines[n - 1].is_empty();
-        if !continues {
-            escape_definition(&mut out, paragraph);
+        if spanned.contains(&n) {
+            out.push(' ');
+            out.push_str(line);
+            continue;
         }
         if n > 0 {
             out.push('\n');
         }
-        if !continues {
-            paragraph = out.len();
-        }
-        literal(line, continues, &mut out);
+        literal(line, n > 0, out);
     }
-    escape_definition(&mut out, paragraph);
-    Cow::Owned(out)
+}
+
+/// The lines of `paragraph` past its first that open inside a code span.
+fn spanned_lines(paragraph: &str) -> Vec<usize> {
+    if !paragraph.contains('`') {
+        return Vec::new();
+    }
+    let spans: Vec<_> = Parser::new_ext(paragraph, options())
+        .into_offset_iter()
+        .filter_map(|(event, range)| matches!(event, Event::Code(_)).then_some(range))
+        .collect();
+    paragraph
+        .match_indices('\n')
+        .enumerate()
+        .filter(|(_, (at, _))| spans.iter().any(|span| span.start < *at && *at < span.end))
+        .map(|(n, _)| n + 1)
+        .collect()
 }
 
 /// Whether a one-line value's next line folds onto `line` with a space: it
@@ -202,6 +245,21 @@ mod tests {
                 assert_eq!(
                     plaintext(&content),
                     typed.replace('\n', newline),
+                    "{typed:?} {admit:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_code_span_across_lines_holds_its_lines_as_typed() {
+        for typed in ["`code\n- b`", "``a\n# b\n1. c``", "x `a\n```\nb` y"] {
+            for admit in [Admit::Line, Admit::Lines] {
+                let content = from_markdown_admitting(typed, admit).unwrap().content;
+                assert!(content.is_lines(), "{typed:?} {admit:?}");
+                assert_eq!(
+                    content,
+                    from_markdown(&typed.replace('\n', " ")).unwrap().content,
                     "{typed:?} {admit:?}"
                 );
             }
