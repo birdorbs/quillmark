@@ -131,8 +131,9 @@ jobs:
 
       # quillmark's default features turn its backends on, so the zero-backend
       # branch and the "no backends registered" path in
-      # crates/quillmark/src/engine.rs never compile above. The WASM `core` variant has this covered by
-      # build-wasm.sh + core.test.js; this is the native equivalent.
+      # crates/quillmark/src/engine.rs never compile above. The WASM `core`
+      # variant has this covered by build-wasm.sh + core.test.js; this is the
+      # native equivalent.
       - name: Tests (zero-backend configuration)
         run: cargo test -p quillmark --no-default-features --locked
 
