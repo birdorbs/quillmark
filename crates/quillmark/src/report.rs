@@ -1,5 +1,5 @@
 //! The one JSON object a command prints under `--json`, in every shell: the
-//! native CLI serializes it, and quillkit prints the same shape.
+//! native CLI serializes it, and `quillmark` on npm prints the same shape.
 
 use quillmark_core::error::{Diagnostic, Severity};
 use serde::Serialize;

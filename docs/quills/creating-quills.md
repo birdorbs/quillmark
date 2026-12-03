@@ -1,6 +1,6 @@
 ---
 title: "Creating Quills"
-description: "Build a document format with Quillmark: lay a quill with quillkit, open it in studio beside the live page, and change the quill's fields and layout step by step."
+description: "Build a document format with Quillmark: lay a quill with quillmark, open it in studio beside the live page, and change the quill's fields and layout step by step."
 ---
 
 A quill is a document format: the fields a document fills in, the layout that prints them, and the assets the layout uses. A quill is a directory holding a `Quill.yaml`. This tutorial lays one quill, opens it in **studio** (a form beside a live page), and then changes the quill one step at a time.
@@ -12,16 +12,16 @@ The quill here uses the `typst` backend, which draws each page from a Typst file
 ## 1. Start a quill
 
 ```sh
-npx quillkit@latest init letter
+npx quillmark@latest init letter
 cd letter
-npx quillkit studio --open
+npx quillmark studio --open
 ```
 
 `init` lays one working quill, a letter. `studio` opens it: the letter's form is on one side and its rendered page on the other. Edit a field and the page repaints. Click text on the page and the form jumps to the field that printed it.
 
 Keep it running. When you save a file in the quill, studio reloads it and repaints the document you have open.
 
-[quillkit & studio](quillkit.md) covers the tool itself. This page is about the quill.
+[quillmark & studio](quillmark.md) covers the tool itself. This page is about the quill.
 
 ## 2. What `init` wrote
 
@@ -38,7 +38,7 @@ The directory is the quill, and it is two files:
 
 The filled-in letter studio opens is the quill's **example document**. It has no file of its own: each field declares an `example:` in `Quill.yaml`, and the example document is the quill with every one of them filled in.
 
-quillkit can pack the directory into one file, `letter-0.1.0.quill`, which carries the quill whole. Several quills, or several versions of one, sit in one directory as `quills/<name>/<version>/`: [Several quills](quillkit.md#several-quills) covers that layout.
+quillmark can pack the directory into one file, `letter-0.1.0.quill`, which carries the quill whole. Several quills, or several versions of one, sit in one directory as `quills/<name>/<version>/`: [Several quills](quillmark.md#several-quills) covers that layout.
 
 The next four steps read these files one idea at a time.
 
@@ -200,14 +200,14 @@ Save both files. Studio's form has a new field, holding the `example:` you gave 
 Then run the gate:
 
 ```sh
-npx quillkit check
+npx quillmark check
 ```
 
 `check` renders the quill's empty, blank and example documents. It fails on a document that does not render, and on any error or warning the example draws, such as an `example:` that is not its field's type.
 
 ## 8. Render to a file
 
-quillkit renders a quill's example, its blank form or a document to a PDF, a Word file or PNGs with no browser, and the native `quillmark` [CLI](../cli/reference.md) renders and checks the same way without Node. The [quillkit README](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillkit#readme) has the commands.
+quillmark renders a quill's example, its blank form or a document to a PDF, a Word file or PNGs with no browser, and the native `quillmark` [CLI](../cli/reference.md) renders and checks the same way without Node. The [quillmark README](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#readme) has the commands.
 
 A packed quill carries every file in its directory, so keep documents and renders beside the quill, not inside it.
 
@@ -236,7 +236,7 @@ Three things it adds to the letter:
 
 ## Next steps
 
-- [quillkit & studio](quillkit.md): what quillkit, studio and a folder of quills are, and where quillkit's reference lives
+- [quillmark & studio](quillmark.md): what quillmark, studio and a folder of quills are, and where quillmark's reference lives
 - [Quill.yaml Reference](quill-yaml-reference.md): every field type, UI hint, card kinds, and the `typst` section
 - [Typst Backend](typst-backend.md): reading data, card loops, and the helper package
 - [Quill Versioning](versioning.md): when a change needs a new version directory

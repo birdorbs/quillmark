@@ -324,7 +324,7 @@ Backend dispatch and the host's font library.
 
 ## `check::`
 
-`Engine::check` and a document check, what `quillmark check` and `quillkit check` report.
+`Engine::check` and a document check, what `quillmark-cli check` and `quillmark-cli check` report.
 
 - `check::document_failed`
 - `check::example_file_ignored`
@@ -333,14 +333,14 @@ Backend dispatch and the host's font library.
 
 ## `cli::`
 
-The `quillmark` command line's own failures, as its `--json` report names them.
+The `quillmark-cli` command line's own failures, as its `--json` report names them.
 
 - `cli::io`
 - `cli::usage`
 
 ## `runtime::`
 
-The JavaScript runtime of the npm package `quillmark`.
+The `@quillmark/wasm` JavaScript runtime.
 
 - `runtime::backend_load_failed`
 - `runtime::backend_trapped`

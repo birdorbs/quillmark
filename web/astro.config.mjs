@@ -20,8 +20,9 @@ export default defineConfig({
 	redirects: {
 		'/getting-started/glossary': '/getting-started/concepts/#terms',
 		'/quills/seeding': '/quills/quill-yaml-reference/#card-level-seed',
-		'/quills/claude-code': '/quills/quillkit/#build-a-quill-with-claude-code',
-		'/quills/quillkit-reference': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/quillkit/README.md',
+		'/quills/claude-code': '/quills/quillmark/#build-a-quill-with-claude-code',
+		'/quills/quillkit': '/quills/quillmark/',
+		'/quills/quillkit-reference': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/cli/README.md',
 		'/integration/programmatic': '/integration/',
 		'/integration/live-preview': 'https://github.com/birdorbs/quillmark/blob/main/crates/bindings/wasm/README.md',
 		'/integration/javascript': 'https://github.com/birdorbs/quillmark/blob/main/crates/bindings/wasm/README.md',
@@ -75,7 +76,7 @@ export default defineConfig({
 					label: 'Build a quill',
 					items: [
 						'quills/creating-quills',
-						'quills/quillkit',
+						'quills/quillmark',
 						'quills/typst-backend',
 						'quills/wrapping-typst-templates',
 						'quills/editor-regions',

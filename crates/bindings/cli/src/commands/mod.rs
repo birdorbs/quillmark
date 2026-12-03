@@ -12,7 +12,7 @@ pub fn load_quill(path: &Path) -> Result<Quill> {
         if ext.eq_ignore_ascii_case("typ") {
             return Err(CliError::InvalidArgument(format!(
                 "{} is a Typst file, and a quill is the directory holding Quill.yaml: \
-                 `npx quillkit adopt {}` makes its project one",
+                 `npx quillmark adopt {}` makes its project one",
                 path.display(),
                 path.display()
             )));
@@ -76,7 +76,7 @@ impl Refused {
             (
                 self.output_data.is_some(),
                 "--output-data",
-                "the compiled data is Quill::compile_data in Rust and quill.compileData in the npm package",
+                "the compiled data is Quill::compile_data in Rust and quill.compileData in @quillmark/wasm",
             ),
             (self.seed, "--seed", "the blank form is --blank"),
         ];
