@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.147.0 - 2026-12-03
+
+- docs: link the npm CLI at packages/cli, and name @quillmark/wasm where the npm package was ambiguous
+- fix(cli): only a paged format removes stale pages
+- feat(cli)!: the native binary is quillmark-cli
+- feat(wasm)!: publish the npm package as @quillmark/wasm
+- refactor(core)!: FileTreeNode::files_under replaces the glob find_files
+- fix(cli): render removes pages an earlier render to the same -o left
+- feat(docx): a code block's lines take Word's HTML Preformatted style
+- fix(content): a code span across lines in a `line` or `lines` field holds its lines as typed
+- ci: rewrap the zero-backend comment
+- ci: drop the no-op --all-features from the test job
+- docs(quills): link the quillkit README for verbs instead of restating them
+- build(site): quillmark.dev runs quillmark 0.146.1 and @quillmark/svelte 0.48.0
+
 ## v0.146.1 - 2026-12-03
 
 A PDF render that Typst cannot make PDF/UA-1 compliant warns `not PDF/UA-1: <reason>`, where it printed "PDF/UA-1 error" although the PDF was written. Word export shades a see-through fill behind text as the colour it shows over the page, and keeps a footnote that stands alone in its paragraph. A `$` in a link or image destination exports escaped, and a field that admits no block keeps a definition that spans lines as its own text.
