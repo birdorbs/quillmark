@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import type { Document, LiveSession, Quill } from 'quillmark';
-	import { Engine } from 'quillmark';
+	import type { Document, LiveSession, Quill } from '@quillmark/wasm';
+	import { Engine } from '@quillmark/wasm';
 	import { init, Preview } from '@quillmark/svelte/preview';
 
 	interface Props {
