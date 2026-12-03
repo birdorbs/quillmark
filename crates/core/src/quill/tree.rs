@@ -85,20 +85,19 @@ impl FileTreeNode {
         }
     }
 
-    /// Get all files matching a pattern (supports glob-style wildcards).
-    /// An invalid pattern matches nothing.
-    pub fn find_files<P: AsRef<Path>>(&self, pattern: P) -> Vec<PathBuf> {
-        let Ok(glob_pattern) = glob::Pattern::new(&pattern.as_ref().to_string_lossy()) else {
+    /// Every file at any depth below `dir_path`, as a path relative to the
+    /// receiver, in path order. The empty path lists the whole tree; a path
+    /// naming a file or nothing lists none. `dir_path` is a path, never a
+    /// pattern, so no character in a directory name is special.
+    pub fn files_under<P: AsRef<Path>>(&self, dir_path: P) -> Vec<PathBuf> {
+        let dir_path = dir_path.as_ref();
+        let Some(dir @ FileTreeNode::Directory { .. }) = self.get_node(dir_path) else {
             return Vec::new();
         };
         let mut matches = Vec::new();
         // Paths only: the visitor lends the contents, so no bundle bytes are
         // copied to answer a name query.
-        self.for_each_file(&mut |path, _| {
-            if glob_pattern.matches(path) {
-                matches.push(PathBuf::from(path));
-            }
-        });
+        dir.for_each_file(&mut |path, _| matches.push(dir_path.join(path)));
         matches.sort();
         matches
     }
@@ -184,7 +183,7 @@ impl FileTreeNode {
     /// Visit every file in the tree with its `/`-joined path, depth-first in
     /// `HashMap` order (so unordered: callers that need a stable sequence sort
     /// the result). The one walk: [`flatten`](Self::flatten) copies out of it,
-    /// [`find_files`](Self::find_files) only reads the paths, and neither pays
+    /// [`files_under`](Self::files_under) only reads the paths, and neither pays
     /// for the other's work.
     fn for_each_file(&self, visit: &mut impl FnMut(&str, &[u8])) {
         self.walk_files(String::new(), visit);

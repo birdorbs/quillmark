@@ -66,7 +66,7 @@ const MATH_FAMILY: &str = "New Computer Modern Math";
 pub(crate) fn quill_fonts(source: &Quill) -> Vec<(std::path::PathBuf, &[u8])> {
     let mut fonts: Vec<_> = source
         .files()
-        .find_files("**/*")
+        .files_under("")
         .into_iter()
         .filter(|path| {
             path.extension().is_some_and(|ext| {
@@ -392,7 +392,7 @@ impl QuillWorld {
         binaries: &mut HashMap<FileId, Bytes>,
         warnings: &mut Vec<Diagnostic>,
     ) {
-        for path in source.files().find_files("**/*") {
+        for path in source.files().files_under("") {
             if path.starts_with("packages") || path.extension().is_some_and(|ext| ext == "typ") {
                 continue;
             }
@@ -419,8 +419,8 @@ impl QuillWorld {
         sources: &mut HashMap<FileId, Source>,
         warnings: &mut Vec<Diagnostic>,
     ) {
-        for path in source.files().find_files("**/*.typ") {
-            if path.starts_with("packages") {
+        for path in source.files().files_under("") {
+            if path.starts_with("packages") || path.extension().is_none_or(|ext| ext != "typ") {
                 continue;
             }
             let Some(contents) = source.files().get_file(&path) else {
@@ -545,10 +545,7 @@ impl QuillWorld {
         entrypoint: &str,
         warnings: &mut Vec<Diagnostic>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        let package_pattern = format!("{}/*", package_dir.to_string_lossy());
-        let package_files = source.files().find_files(&package_pattern);
-
-        for file_path in package_files {
+        for file_path in source.files().files_under(package_dir) {
             if let Some(contents) = source.files().get_file(&file_path) {
                 let relative_path = file_path.strip_prefix(package_dir).map_err(|_| {
                     format!("Failed to get relative path for {}", file_path.display())
@@ -773,6 +770,60 @@ mod tests {
         let plate = plate_reading("#read(\"/packages/p/lib.typ\")\n");
         let world = QuillWorld::new(&quill, &plate, &crate::FontLibrary::default()).expect("world");
         assert!(crate::compile::compile_document(&world).is_err());
+    }
+
+    /// The world's quill files, each as a diagnostic names it, the helper's
+    /// files left out.
+    fn loaded(world: &QuillWorld) -> Vec<String> {
+        let mut paths: Vec<String> = world
+            .sources
+            .keys()
+            .chain(world.binaries.keys())
+            .filter(|id| !matches!(id.root(), VirtualRoot::Package(spec) if spec.name == helper::HELPER_NAME))
+            .map(|&id| world.display_path(id))
+            .collect();
+        paths.sort();
+        paths
+    }
+
+    #[test]
+    fn a_world_loads_every_quill_file_and_each_package_below_its_directory() {
+        let manifest = |name: &str| {
+            format!(
+                "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nentrypoint = \"src/lib.typ\"\n"
+            )
+        };
+        let (p, q) = (manifest("p"), manifest("q"));
+        let quill = quill_with(&[
+            ("top.typ", ""),
+            ("mod/deep/a.typ", ""),
+            ("refs.bib", ""),
+            ("data/.keep", ""),
+            ("assets/fonts/C.ttf", ""),
+            ("packages/p/typst.toml", &p),
+            ("packages/p/src/lib.typ", ""),
+            ("packages/p/img/logo.png", ""),
+            ("packages/q[1]/typst.toml", &q),
+            ("packages/q[1]/src/lib.typ", ""),
+        ]);
+        let plate = crate::read_plate(&quill).expect("plate");
+        let world = QuillWorld::new(&quill, &plate, &crate::FontLibrary::default()).expect("world");
+        assert_eq!(
+            loaded(&world),
+            [
+                "@local/p:0.1.0/img/logo.png",
+                "@local/p:0.1.0/src/lib.typ",
+                "@local/p:0.1.0/typst.toml",
+                "@local/q:0.1.0/src/lib.typ",
+                "@local/q:0.1.0/typst.toml",
+                "Quill.yaml",
+                "assets/fonts/C.ttf",
+                "data/.keep",
+                "mod/deep/a.typ",
+                "refs.bib",
+                "top.typ",
+            ]
+        );
     }
 
     #[test]

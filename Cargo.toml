@@ -42,7 +42,6 @@ jsonschema = { version = "~0.63", default-features = false }
 thiserror = "~2.0"
 # The version Typst links, so the workspace builds one copy.
 toml = "~1.2"
-glob = "0.3.3"
 unicode-normalization = "0.1"
 
 # Preserves insertion order, so serialization is deterministic.

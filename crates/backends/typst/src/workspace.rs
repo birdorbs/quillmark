@@ -117,8 +117,7 @@ pub fn workspace(
             .join(spec.namespace.as_str())
             .join(spec.name.as_str())
             .join(spec.version.to_string());
-        let pattern = format!("{}/*", package_dir.to_string_lossy());
-        for path in source.files().find_files(&pattern) {
+        for path in source.files().files_under(&package_dir) {
             let (Ok(relative), Some(contents)) = (
                 path.strip_prefix(&package_dir),
                 source.files().get_file(&path),
