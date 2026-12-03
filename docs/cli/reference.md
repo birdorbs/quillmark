@@ -23,11 +23,11 @@ From source, which needs a Rust toolchain:
 cargo install quillmark-cli --locked
 ```
 
-`quillmark --version` prints the CLI's version and, in parentheses, the Typst release plates compile against.
+`quillmark-cli --version` prints the CLI's version and, in parentheses, the Typst release plates compile against.
 
 ## Commands
 
-The native CLI has two commands, `render` and `check`. [quillkit](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillkit) (`npx quillkit`) is the full CLI: it accepts every `quillmark` invocation with the same exit code, report and files, and adds the authoring tools (`init`, `adopt`, `studio`, `pack`, `build`, `preview`, `docs`). `quillmark --help` says so.
+The native CLI has two commands, `render` and `check`. [quillmark](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillmark) (`npx quillmark`) is the full CLI: it accepts every `quillmark-cli` invocation with the same exit code, report and files, and adds the authoring tools (`init`, `adopt`, `studio`, `pack`, `build`, `preview`, `docs`). `quillmark-cli --help` says so.
 
 Each command takes a quill as its directory, the one holding `Quill.yaml`, or as a `.quill` bundle. Any other file in its place, a `.typ` file included, is refused with exit `2`.
 
@@ -36,7 +36,7 @@ Each command takes a quill as its directory, the one holding `Quill.yaml`, or as
 Render a quill's example, its blank form, or a Markdown document.
 
 ```bash
-quillmark render [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]
+quillmark-cli render [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]
 ```
 
 **Arguments:**
@@ -55,7 +55,7 @@ quillmark render [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]
 - `--title <TITLE>`: The `pdf` and `docx` document title (default: the plate's own, else the quill's `description`); `png` and `svg` ignore it
 - `--json`: Print one [report](#the-json-report) on stdout and nothing else. Refused beside `-o -`, which owns stdout.
 
-**Output:** each file written prints as its path, one per line, on stdout. Warnings and errors go to stderr, so `quillmark render ./my-quill input.md -o - > out.pdf` writes a valid PDF.
+**Output:** each file written prints as its path, one per line, on stdout. Warnings and errors go to stderr, so `quillmark-cli render ./my-quill input.md -o - > out.pdf` writes a valid PDF.
 
 **Warnings:** `render` prints the parse warnings, then each warning for input the page leaves out — an undeclared key (`validation::unknown_field`), a card no kind claims, a body on a card whose kind declares no `body:`, a stranded variant cell, elements or characters past `max:` — then the backend's. A render that fails prints its warnings ahead of its errors, among them the backend's from loading the quill, which a failed compile still carries. Those explain an error naming only a missing file: a package skipped for its manifest warns `typst::package_manifest`, and an import of it fails as `typst::file_not_found`.
 
@@ -67,24 +67,24 @@ quillmark render [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]
 
 ```bash
 # The quill's example, to my-quill.pdf
-quillmark render ./my-quill
+quillmark-cli render ./my-quill
 
 # A document to Word
-quillmark render ./my-quill input.md -o input.docx
+quillmark-cli render ./my-quill input.md -o input.docx
 
 # The blank form as PNG at 300 ppi
-quillmark render ./my-quill --blank -f png --ppi 300
+quillmark-cli render ./my-quill --blank -f png --ppi 300
 
 # A document to stdout
-quillmark render ./my-quill input.md -o - > output.pdf
+quillmark-cli render ./my-quill input.md -o - > output.pdf
 ```
 
 ### check
 
-Check a quill, or documents against a quill's schema. `check` and quillkit's `check` report one verdict, `Engine::check` in Rust.
+Check a quill, or documents against a quill's schema. `check` and npm `quillmark`'s `check` report one verdict, `Engine::check` in Rust.
 
 ```bash
-quillmark check [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]...
+quillmark-cli check [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]...
 ```
 
 **Arguments:**
@@ -113,13 +113,13 @@ The pass line names the documents covered: `pass  my-quill (empty, blank, exampl
 
 ```bash
 # The quill itself: loads, and its empty, blank and example documents render
-quillmark check ./my-quill
+quillmark-cli check ./my-quill
 
 # CI gate: fail on anything unread (an undeclared key, a card no kind claims)
-quillmark check --strict ./my-quill documents/*.md
+quillmark-cli check --strict ./my-quill documents/*.md
 
 # Which filled fields a click on the preview cannot reach
-quillmark check --regions ./my-quill input.md
+quillmark-cli check --regions ./my-quill input.md
 ```
 
 ## The JSON report
@@ -136,7 +136,7 @@ Under `--json` either command prints one object on stdout and nothing else, a re
 }
 ```
 
-`ok` is whether the command succeeded, the exit code's `0`. `files` lists each file written, relative to the working directory. A diagnostic leaves out each of `code`, `file`, `line`, `col` and `hint` it does not carry. quillkit prints the same object, and adds `next`, the command to run next, where it has one.
+`ok` is whether the command succeeded, the exit code's `0`. `files` lists each file written, relative to the working directory. A diagnostic leaves out each of `code`, `file`, `line`, `col` and `hint` it does not carry. npm `quillmark` prints the same object, and adds `next`, the command to run next, where it has one.
 
 ## Removed commands
 
@@ -144,10 +144,10 @@ A removed command exits `2` and names its replacement:
 
 | Command | Instead |
 | --- | --- |
-| `quillmark validate <quill>` | `quillmark check <quill>` |
-| `quillmark schema <quill>`, `quillmark info <quill>` | `quill.schema` in `@quillmark/wasm` on npm or `quillmark` on PyPI |
-| `quillmark pack <quill>` | `quill.toBundle()` in `@quillmark/wasm` on npm |
-| `quillmark workspace <quill>` | `typstWorkspace(engine, quill, doc)` in `@quillmark/wasm` on npm |
+| `quillmark-cli validate <quill>` | `quillmark-cli check <quill>` |
+| `quillmark-cli schema <quill>`, `quillmark-cli info <quill>` | `quill.schema` in `@quillmark/wasm` on npm or `quillmark` on PyPI |
+| `quillmark-cli pack <quill>` | `quill.toBundle()` in `@quillmark/wasm` on npm |
+| `quillmark-cli workspace <quill>` | `typstWorkspace(engine, quill, doc)` in `@quillmark/wasm` on npm |
 
 `render` refuses `--stdout` (give `-o -`), `--quiet` (`--json` prints the report alone) and `--output-data` (`Quill::compile_data` in Rust, `quill.compileData` in the npm package), each naming its replacement.
 
@@ -157,4 +157,4 @@ A removed command exits `2` and names its replacement:
 - `1`: the thing is wrong — an invalid quill, a parse error, a failed render, a failed `check` (any warning under `--strict`), a file that cannot be read or written
 - `2`: the invocation is wrong — an unknown flag or command, a missing argument, a value the command refuses (`-f odt`, a `-f` that disagrees with `-o`, `-o` naming a directory, `--blank` beside a document), or a removed command or flag
 
-The same invocation exits with the same code under quillkit.
+The same invocation exits with the same code under npm `quillmark`.

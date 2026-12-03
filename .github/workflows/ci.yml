@@ -119,7 +119,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       # `cargo test` builds each cdylib's rlib for the harness and stops there,
-      # so nothing links `quillmark_wasm`, `_quillmark`, or the `quillmark` bin
+      # so nothing links `quillmark_wasm`, `_quillmark`, or the `quillmark-cli` bin
       # on the host. `--all-targets` links every artifact the workspace ships
       # and compiles the examples, which no test target reaches.
       - name: Build every target

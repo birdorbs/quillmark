@@ -1,5 +1,5 @@
 {
-	"about": "Invocations of the shared render and check grammar, with the exit code, the --json report's ok, and the files each must produce. Run by the native CLI's tests and by quillkit's against the quillmark release it pins. Each case runs with --json in a directory holding the quills and documents below; paths are relative to it.",
+	"about": "Invocations of the shared render and check grammar, with the exit code, the --json report's ok, and the files each must produce. Run by the native CLI's tests and by the npm quillmark CLI's against the @quillmark/wasm release it pins. Each case runs with --json in a directory holding the quills and documents below; paths are relative to it.",
 	"quills": {
 		"letter": {
 			"Quill.yaml": "quill:\n  name: letter\n  version: 0.1.0\n  backend: typst\n  description: A letter with a title\ntypst:\n  plate_file: plate.typ\nschema:\n  main:\n    fields:\n      title:\n        type: text\n        default: Untitled\n        example: Dear reader\n        description: The letter's title\n",

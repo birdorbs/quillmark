@@ -13,13 +13,9 @@ categories = ["command-line-utilities", "text-processing"]
 publish = true
 
 [[bin]]
-name = "quillmark"
+name = "quillmark-cli"
 path = "src/main.rs"
 test = false
-# The binary shares the `quillmark` name with the library crate; documenting it
-# would collide at `target/doc/quillmark/index.html`. CLI internals don't need
-# rustdoc HTML, so skip them.
-doc = false
 
 [package.metadata.binstall]
 pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }-v{ version }{ archive-suffix }"

@@ -9,7 +9,7 @@ The plate is `plate.typ` at the quill root, found by name. A quill keeping it el
 
 ## Typst Version
 
-Plates compile against Typst 0.15. `quillmark --version` names the exact release after its own version, and a plate reads the same value as `sys.version`.
+Plates compile against Typst 0.15. `quillmark-cli --version` names the exact release after its own version, and a plate reads the same value as `sys.version`.
 
 typst.app documents the newest Typst release, and its [changelog](https://typst.app/docs/changelog/) lists what each release adds. A plate using a feature added after 0.15 fails to compile.
 
@@ -104,7 +104,7 @@ So an `#if "field" in qm.data` guard on a declared field is always true, and a d
 
 ### Blank values
 
-A plate renders the empty document, the one holding only `$quill`, without error: every field then arrives at its blank. So no plate asserts that a field is non-empty. An `enum`'s blank is `""`, which is never one of its `values:`, so a branch covers the blank beside the values and no `else` takes it for a value nobody picked. `quillmark check <quill>` renders the empty document, the blank form and the example to hold a quill to this.
+A plate renders the empty document, the one holding only `$quill`, without error: every field then arrives at its blank. So no plate asserts that a field is non-empty. An `enum`'s blank is `""`, which is never one of its `values:`, so a branch covers the blank beside the values and no `else` takes it for a value nobody picked. `quillmark-cli check <quill>` renders the empty document, the blank form and the example to hold a quill to this.
 
 What an unanswered field holds when it reaches the plate, and the guard that tests for it:
 
@@ -517,7 +517,7 @@ vendor, and draws an equation only in a math font the quill ships, the
 embedded one being Quillmark's alone. A plate that compiles here can still fail
 to render. The
 command also runs the installed `typst`, whose release can differ from the one
-`quillmark --version` names.
+`quillmark-cli --version` names.
 
 ## Exporting a Typst Project
 

@@ -1,5 +1,5 @@
 //! The shared grammar, held: every case in `conformance.json` produces its
-//! exit code, its report's `ok` and its files. quillkit runs the same file, so
+//! exit code, its report's `ok` and its files. npm quillmark runs the same file, so
 //! the two shells cannot drift on what an invocation means.
 
 use std::path::Path;
@@ -56,14 +56,14 @@ fn every_case_produces_its_exit_report_and_files() {
         lay(dir.path(), documents);
         laid.extend(documents.keys().cloned());
 
-        let out = Command::new(env!("CARGO_BIN_EXE_quillmark"))
+        let out = Command::new(env!("CARGO_BIN_EXE_quillmark-cli"))
             .current_dir(dir.path())
             .args(&args)
             .arg("--json")
             .output()
             .expect("the built binary is executable");
         let what = format!(
-            "quillmark {}\nstdout: {}\nstderr: {}",
+            "quillmark-cli {}\nstdout: {}\nstderr: {}",
             args.join(" "),
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)

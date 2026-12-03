@@ -64,7 +64,7 @@ The table of codes and keys lives in [Diagnostic Codes § Args](../docs/referenc
 
 **Variants open at most one level of conditionality.** An enum's `variants:` may sit on a card field or a typed dictionary's property, and is refused in an array element, a matrix column or another variant's field, a ban inherited by any object inside them. One level is what lets a form bind once at open, a plate branch once with no guard inside the branch, and one name be one field across worlds. A value stranded in a world the discriminant left is kept and warns, rather than being dropped at coercion, so flipping the discriminant and back loses no answers.
 
-**The plate contract.** A quill's plate must render the empty document, its `$quill` and nothing else. A plate branching on an enum covers `values ∪ blank` exhaustively, since an `else` renders a member nobody chose. It reads a variant's fields only inside the branch that selects them. `quillmark check <quill>` holds a quill outside the fixtures to this.
+**The plate contract.** A quill's plate must render the empty document, its `$quill` and nothing else. A plate branching on an enum covers `values ∪ blank` exhaustively, since an `else` renders a member nobody chose. It reads a variant's fields only inside the branch that selects them. `quillmark-cli check <quill>` holds a quill outside the fixtures to this.
 
 **A `default:` is an answer; a `seed:` is a prompt.** A default is what an unanswered field renders and is never persisted. A seed is starter content written into a new card, which then belongs to the card. A seed equal to what the field renders anyway is refused at load, since it freezes that floor into every card.
 
@@ -166,9 +166,9 @@ The table of codes and keys lives in [Diagnostic Codes § Args](../docs/referenc
 
 **Every binding verb is identical to core, or names its one forced difference**: an FFI constraint, a language idiom, or a surface the binding omits on purpose. WASM is the reference surface and new contract work lands there first; Python mirrors it within storage, render and the writer.
 
-**What checking a quill means lives in `Engine::check`, once.** The native CLI calls it directly and quillkit calls it through WASM, so the two tools cannot disagree on a quill. A shell adds no rule of its own to a quill's verdict; it only reports it. Rejected: a check per shell, which forked the verdict the moment one shell grew a lint the other lacked.
+**What checking a quill means lives in `Engine::check`, once.** The native CLI calls it directly and npm `quillmark` calls it through WASM, so the two tools cannot disagree on a quill. A shell adds no rule of its own to a quill's verdict; it only reports it. Rejected: a check per shell, which forked the verdict the moment one shell grew a lint the other lacked.
 
-**The native CLI is a subset of quillkit.** It has `render` and `check`, and quillkit accepts every native invocation with the same exit code, report and files. The conformance file shipped in the npm package pins that, and both tools run it. A verb or flag added to the native CLI is added to quillkit and the conformance file in the same release. Rejected: two full CLIs, which drifted in grammar, defaults and exit codes.
+**The native CLI is a subset of npm `quillmark`.** It has `render` and `check`, and npm `quillmark` accepts every native invocation with the same exit code, report and files. The conformance file shipped in `@quillmark/wasm` pins that, and both tools run it. A verb or flag added to the native CLI is added to npm `quillmark` and the conformance file in the same release. Rejected: two full CLIs, which drifted in grammar, defaults and exit codes.
 
 **A binding speaks its host's units.** Storage and core count Unicode scalar values. WASM converts to UTF-16 code units and Python speaks code points, at every surface that takes or answers an offset.
 

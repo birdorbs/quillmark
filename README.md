@@ -16,11 +16,11 @@ Quillmark is a schema-driven document framework. You define a document format on
 Have a Typst project? Run these in its directory to make it a quill and render it as a Word file:
 
 ```bash
-npx quillkit adopt main.typ
-npx quillkit render -o paper.docx
+npx quillmark adopt main.typ
+npx quillmark render -o paper.docx
 ```
 
-`adopt` keeps the project as written and lays in it what it reaches beyond itself: each `@preview` package it imports, and the Typst fonts it sets text in. [Adopting a Typst project](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillkit#adopting-a-typst-project) says more.
+`adopt` keeps the project as written and lays in it what it reaches beyond itself: each `@preview` package it imports, and the Typst fonts it sets text in. [Adopting a Typst project](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillmark#adopting-a-typst-project) says more.
 
 <p>
   <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/memo-1.png" width="49%" alt="Page 1 of a rendered memorandum: letterhead, addressees, subject, references, numbered paragraphs, and a signature block">
@@ -52,11 +52,11 @@ The Records Portal replaces the shared drive for official records on 1 April 202
 
 [Try it in the browser](https://play.quillmark.dev/): edit a document and watch the page re-render. [Why Quillmark](https://quillmark.dev/getting-started/why/) says what it gives you over a Typst template, a Word template or a PDF library, and when it is the wrong tool.
 
-To write a quill of your own, lay one with [quillkit](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillkit) and open it in studio, a form beside the live page. [Creating Quills](https://quillmark.dev/quills/creating-quills/) walks through it:
+To write a quill of your own, lay one with [quillmark](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillmark) and open it in studio, a form beside the live page. [Creating Quills](https://quillmark.dev/quills/creating-quills/) walks through it:
 
 ```bash
-npx quillkit@latest init letter
-cd letter && npx quillkit studio --open
+npx quillmark@latest init letter
+cd letter && npx quillmark studio --open
 ```
 
 [TongueToQuill](https://tonguetoquill.com) produces Air and Space Force correspondence with Quillmark. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.

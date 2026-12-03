@@ -12,7 +12,7 @@ pub fn load_quill(path: &Path) -> Result<Quill> {
         if ext.eq_ignore_ascii_case("typ") {
             return Err(CliError::InvalidArgument(format!(
                 "{} is a Typst file, and a quill is the directory holding Quill.yaml: \
-                 `npx quillkit adopt {}` makes its project one",
+                 `npx quillmark adopt {}` makes its project one",
                 path.display(),
                 path.display()
             )));

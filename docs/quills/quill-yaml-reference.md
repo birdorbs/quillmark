@@ -29,7 +29,7 @@ typst:        # Optional: backend-specific configuration
 
 A field is declared on a card, so root-level `fields:` is refused; the main document's fields go under `schema.main.fields`.
 
-`Quill.yaml` is parsed strictly: an unknown key or section, a malformed `ui:` block and a field that does not parse are each an error. `quillmark check <quill_dir>` reports every error in one pass. A [`requires`](#quill-section) floor above the running release is the exception, reported alone.
+`Quill.yaml` is parsed strictly: an unknown key or section, a malformed `ui:` block and a field that does not parse are each an error. `quillmark-cli check <quill_dir>` reports every error in one pass. A [`requires`](#quill-section) floor above the running release is the exception, reported alone.
 
 ### Editor support
 
@@ -39,7 +39,7 @@ A field is declared on a card, so root-level `fields:` is refused; the main docu
 # yaml-language-server: $schema=https://quillmark.dev/schemas/quill.schema.json
 ```
 
-The schema checks the file's shape: its keys, each field's `type` and the keys that type takes, and the `ui`, `body`, `schema` and backend sections. A value's own rules, such as a `default` matching its `type`, a license expression, or a `seed`, are the loader's, so `quillmark check` stays the final word.
+The schema checks the file's shape: its keys, each field's `type` and the keys that type takes, and the `ui`, `body`, `schema` and backend sections. A value's own rules, such as a `default` matching its `type`, a license expression, or a `seed`, are the loader's, so `quillmark-cli check` stays the final word.
 
 ---
 
@@ -105,7 +105,7 @@ A quill's example document shows it filled in. It is derived from `Quill.yaml`: 
 - A field without an `example` is left out and renders its default. A typed table without one gets one row of its columns' examples, a matrix its first member with its columns' examples, and a `variants:` enum the world its `example` names.
 - An `example` outranks a card kind's `seed` where both name a field.
 - A quill declaring no example has no example document. A file named `example.md` is an ordinary file.
-- `quillmark check` renders it after the empty document and the seeded document, and any diagnostic on it fails the quill, a warning included.
+- `quillmark-cli check` renders it after the empty document and the seeded document, and any diagnostic on it fails the quill, a warning included.
 
 ---
 
@@ -258,7 +258,7 @@ issued:
   default: today   # every document leaving the field unset renders on its render date
 ```
 
-The document stores `today`, not a date. The render supplies the date: the CLI and the WASM and Python bindings use the local date unless given one (`quillmark render --today 2026-03-14`, `engine.render(quill, doc, opts, "2026-03-14")`, `engine.render(..., today=date(2026, 3, 14))`). A plate's `datetime.today()` returns the same date. A document that writes a date instead pins it.
+The document stores `today`, not a date. The render supplies the date: the CLI and the WASM and Python bindings use the local date unless given one (`quillmark-cli render --today 2026-03-14`, `engine.render(quill, doc, opts, "2026-03-14")`, `engine.render(..., today=date(2026, 3, 14))`). A plate's `datetime.today()` returns the same date. A document that writes a date instead pins it.
 
 #### Optional fields: `t?`
 
@@ -502,7 +502,7 @@ schema:
               type: number
 ```
 
-A document may write a single value where an array is declared: it is a spelling of a one-element array, and the schema is what disambiguates it. `tags: one` renders as `tags: [one]` does, and `quillmark check` passes it. The element is then judged against `items`, so a mapping written for `tags` is a `validation::type_mismatch` at `tags[0]`, while one written for `cells` is its one row. Likewise, a bare boolean, integer, or number written where `text` is declared adopts its canonical scalar token (`true`, `47`, `1.0`; `1.50` reads `1.5`) instead of failing.
+A document may write a single value where an array is declared: it is a spelling of a one-element array, and the schema is what disambiguates it. `tags: one` renders as `tags: [one]` does, and `quillmark-cli check` passes it. The element is then judged against `items`, so a mapping written for `tags` is a `validation::type_mismatch` at `tags[0]`, while one written for `cells` is its one row. Likewise, a bare boolean, integer, or number written where `text` is declared adopts its canonical scalar token (`true`, `47`, `1.0`; `1.50` reads `1.5`) instead of failing.
 
 Use `type: object` with `properties:` for a single structured mapping:
 
@@ -1000,7 +1000,7 @@ typst:
   plate_file: tpl/main.typ
 ```
 
-A quill holding no `plate.typ` and declaring no `plate_file` fails to render as `typst::plate_missing`, its hint naming both. Core reads no backend file at load: the backend resolves the plate when it opens a session, and `quillmark check` checks it.
+A quill holding no `plate.typ` and declaring no `plate_file` fails to render as `typst::plate_missing`, its hint naming both. Core reads no backend file at load: the backend resolves the plate when it opens a session, and `quillmark-cli check` checks it.
 
 A `.` step or an empty one drops, so `./plate.typ` names `plate.typ` and `tpl//layout.typ` names `tpl/layout.typ`, the path every diagnostic and the Typst export give. A leading `/` or a `..` step is refused as `typst::plate_missing`, its hint naming the spelling from the quill root, and so is a `plate_file` naming no file. A `plate_file` naming a file at a path holding a `\`, which Typst refuses, fails as `typst::plate_path_invalid`: separate the path with `/`, and rename a file whose own name holds a `\`. So does a `plate_file` that is not a string, or that names no path once its `.` and empty steps drop, such as `""` or `./`.
 

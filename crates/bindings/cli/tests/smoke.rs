@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn cli() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_quillmark"))
+    Command::new(env!("CARGO_BIN_EXE_quillmark-cli"))
 }
 
 fn taro() -> PathBuf {
@@ -42,7 +42,7 @@ fn check_passes_a_shipped_quill_and_gone_verbs_name_their_place() {
     let stdout = ok(&["check", quill.to_str().unwrap()]);
     assert!(stdout.starts_with("pass "), "{stdout}");
     for (verb, instead) in [
-        ("validate", "quillmark check"),
+        ("validate", "quillmark-cli check"),
         ("info", "quill.schema"),
         ("schema", "quill.schema"),
         ("pack", "quill.toBundle()"),
