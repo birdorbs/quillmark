@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.146.1 - 2026-12-03
+
+A PDF render that Typst cannot make PDF/UA-1 compliant warns `not PDF/UA-1: <reason>`, where it printed "PDF/UA-1 error" although the PDF was written. Word export shades a see-through fill behind text as the colour it shows over the page, and keeps a footnote that stands alone in its paragraph. A `$` in a link or image destination exports escaped, and a field that admits no block keeps a definition that spans lines as its own text.
+
+- fix(typst): a PDF/UA refusal warns without calling itself an error (#2681)
+- fix(docx): shade a see-through block fill as the colour over the page, by @Beehtrix (#2680)
+- fix(docx): keep a footnote that stands alone in its paragraph (#2681)
+- fix(content): a `$` in a link or image destination exports escaped (#2682)
+- fix(content): a field that admits no block reads a definition spanning lines as its characters (#2682)
+- docs: the Word export issue form takes attachments, and the launch docs point at the discussion (#2671)
+
 ## v0.146.0 - 2026-12-02
 
 Upgrade path: [0.145 → 0.146](docs/migrations/0.145-to-0.146.md). A card kind, `main` included, takes body prose only where its `Quill.yaml` declares `body:`, and `body.enabled` is a load error: a quill that relied on the default body loads and stops printing its prose until it adds `body:`. `quill.schema` carries a kind's `body` exactly when it takes prose. `render` with no `-o` writes a file that would land inside the quill directory beside that directory instead. The Typst workspace export is a free function, `quillmark::typst::workspace` in Rust and `typstWorkspace(engine, quill, doc)` in the npm package, where it was an `Engine` method. Word export of a two-column paper keeps its title across both columns, its references clickable and its headings numbered, and embeds the fonts it names.
