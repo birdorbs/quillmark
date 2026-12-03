@@ -8,6 +8,9 @@
 
 use std::borrow::Cow;
 
+use pulldown_cmark::Parser;
+
+use super::import::options;
 use super::{carrier, html};
 
 /// What a value admits beyond marked text.
@@ -26,21 +29,57 @@ pub fn admitting(markdown: &str, admit: Admit) -> Cow<'_, str> {
     if admit == Admit::Blocks {
         return Cow::Borrowed(markdown);
     }
-    let mut out = String::with_capacity(markdown.len() + 8);
-    let mut joins = false;
-    let mut continues = false;
-    for (n, line) in markdown.split('\n').enumerate() {
+    let mut lines: Vec<String> = Vec::new();
+    for line in markdown.split('\n') {
         let line = line.strip_suffix('\r').unwrap_or(line);
         let text = line.trim_start_matches([' ', '\t']);
-        if n > 0 {
-            let folds = admit == Admit::Line && joins && !text.is_empty();
-            out.push(if folds { ' ' } else { '\n' });
+        match lines.last_mut() {
+            Some(last) if admit == Admit::Line && !text.is_empty() && joins(last) => {
+                last.push(' ');
+                last.push_str(text);
+            }
+            _ => lines.push(text.to_owned()),
         }
-        literal(text, continues, &mut out);
-        continues = !text.is_empty();
-        joins = !text.is_empty() && !text.ends_with('\\') && !text.ends_with("  ");
     }
+    let mut out = String::with_capacity(markdown.len() + 8);
+    let mut paragraph = 0;
+    for (n, line) in lines.iter().enumerate() {
+        let continues = n > 0 && !lines[n - 1].is_empty();
+        if !continues {
+            escape_definition(&mut out, paragraph);
+        }
+        if n > 0 {
+            out.push('\n');
+        }
+        if !continues {
+            paragraph = out.len();
+        }
+        literal(line, continues, &mut out);
+    }
+    escape_definition(&mut out, paragraph);
     Cow::Owned(out)
+}
+
+/// Whether a one-line value's next line folds onto `line` with a space: it
+/// holds text and ends in no hard break.
+fn joins(line: &str) -> bool {
+    !line.is_empty() && !line.ends_with('\\') && !line.ends_with("  ")
+}
+
+/// Escapes the bracket opening the paragraph at `start` when the paragraph
+/// opens with a link reference definition, whose label and destination can
+/// span lines.
+fn escape_definition(out: &mut String, start: usize) {
+    let paragraph = &out[start..];
+    if paragraph.starts_with('[')
+        && Parser::new_ext(paragraph, options())
+            .reference_definitions()
+            .iter()
+            .next()
+            .is_some()
+    {
+        out.insert(start, '\\');
+    }
 }
 
 /// `line`, its indent gone, with the character that would open a block
@@ -152,6 +191,20 @@ mod tests {
                 typed.lines().count(),
                 "{typed:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_definition_spanning_lines_is_its_characters() {
+        for typed in ["[\n[a]:0", "[a\nb]: 0", "[a]:\n0"] {
+            for (admit, newline) in [(Admit::Line, " "), (Admit::Lines, "\n")] {
+                let content = from_markdown_admitting(typed, admit).unwrap().content;
+                assert_eq!(
+                    plaintext(&content),
+                    typed.replace('\n', newline),
+                    "{typed:?} {admit:?}"
+                );
+            }
         }
     }
 
