@@ -340,7 +340,7 @@ The `quillmark` command line's own failures, as its `--json` report names them.
 
 ## `runtime::`
 
-The JavaScript runtime of the npm package `quillmark`.
+The `@quillmark/wasm` JavaScript runtime.
 
 - `runtime::backend_load_failed`
 - `runtime::backend_trapped`

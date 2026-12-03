@@ -40,19 +40,19 @@ const GONE: &[(&str, &str)] = &[
     ("validate", "quillmark check <quill>"),
     (
         "info",
-        "read quill.schema in the quillmark library on npm or PyPI",
+        "read quill.schema in @quillmark/wasm on npm or quillmark on PyPI",
     ),
     (
         "schema",
-        "read quill.schema in the quillmark library on npm or PyPI",
+        "read quill.schema in @quillmark/wasm on npm or quillmark on PyPI",
     ),
     (
         "pack",
-        "call quill.toBundle() in the quillmark library on npm",
+        "call quill.toBundle() in @quillmark/wasm on npm",
     ),
     (
         "workspace",
-        "call typstWorkspace(engine, quill, doc) in the quillmark library on npm",
+        "call typstWorkspace(engine, quill, doc) in @quillmark/wasm on npm",
     ),
 ];
 

@@ -145,9 +145,9 @@ A removed command exits `2` and names its replacement:
 | Command | Instead |
 | --- | --- |
 | `quillmark validate <quill>` | `quillmark check <quill>` |
-| `quillmark schema <quill>`, `quillmark info <quill>` | `quill.schema` in the `quillmark` library on npm or PyPI |
-| `quillmark pack <quill>` | `quill.toBundle()` in the `quillmark` library on npm |
-| `quillmark workspace <quill>` | `typstWorkspace(engine, quill, doc)` in the `quillmark` library on npm |
+| `quillmark schema <quill>`, `quillmark info <quill>` | `quill.schema` in `@quillmark/wasm` on npm or `quillmark` on PyPI |
+| `quillmark pack <quill>` | `quill.toBundle()` in `@quillmark/wasm` on npm |
+| `quillmark workspace <quill>` | `typstWorkspace(engine, quill, doc)` in `@quillmark/wasm` on npm |
 
 `render` refuses `--stdout` (give `-o -`), `--quiet` (`--json` prints the report alone) and `--output-data` (`Quill::compile_data` in Rust, `quill.compileData` in the npm package), each naming its replacement.
 
