@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.147.1 - 2026-12-03
+
+Word export draws a `page.background` in the page header, behind the text, so a coloured sidebar band shows on every page it is set on. A table cell keeps its shapes and placed boxes in its own cell where they were set on the page after the table, a heading in a cell no longer holds its whole row back to the next page, and a picture wider than its cell is drawn whole where Typst draws it. A heading whose show rule draws an underline under each wrapped line stays one heading, and the space above a table set in a cell is kept.
+
+- fix(docx): keep a page background, a table cell's shapes and its headings where the PDF has them (#2697)
+- build(site): quillmark.dev runs @quillmark/wasm 0.147.0 and @quillmark/svelte 0.49.0 (#2696)
+
 ## v0.147.0 - 2026-12-03
 
 Upgrade path: [0.146 → 0.147](docs/migrations/0.146-to-0.147.md). The npm engine publishes as `@quillmark/wasm` again, and `quillmark` on npm becomes the command line tool formerly published as `quillkit`, from its 0.200.0. The native binary is `quillmark-cli`, the name of the crate that installs it, and the release archives hold it under that name. `FileTreeNode::find_files(pattern)` is `FileTreeNode::files_under(dir)`, every file below a directory, and `quillmark-core` no longer depends on `glob`; a vendored package directory whose name holds a glob character loads its own files. A PNG or SVG render removes the pages an earlier render to the same `-o` left that it did not write. Word export sets a code block's lines in Word's HTML Preformatted style, and a code span across lines in a `line` or `lines` field keeps its lines as typed.
