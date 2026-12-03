@@ -31,7 +31,7 @@
 	},
 	"dependencies": {
 		"@quillmark/fonts": "^0.4.0",
-		"@quillmark/svelte": "^0.47.0",
-		"quillmark": "^0.144.0"
+		"@quillmark/svelte": "^0.48.0",
+		"quillmark": "^0.146.1"
 	}
 }
