@@ -2638,3 +2638,50 @@ fn a_footnote_alone_in_its_paragraph_is_a_word_footnote() {
     );
     assert_eq!(marked, 6);
 }
+
+/// The drawings of the header of `kind` in each section.
+fn header_drawings(w: &word::Word, kind: &str) -> Vec<Vec<word::Drawing>> {
+    w.sections()
+        .iter()
+        .map(|s| {
+            s.headers
+                .iter()
+                .filter(|(k, _)| k == kind)
+                .flat_map(|(_, part)| w.part_paragraphs(part))
+                .flat_map(|p| p.drawings)
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn a_page_background_is_a_header_shape_behind_the_text_of_the_pages_that_draw_it() {
+    const BAND: &str = "place(right + top, rect(fill: red, height: 100%, width: 60pt))";
+    let long = "Lorem ipsum dolor sit amet. ".repeat(60);
+    let w = render(&format!(
+        "{PAGE}#set page(background: {BAND})\n#grid(columns: (1fr, 60pt), [{long}], [Side.])\n"
+    ));
+    let bands = header_drawings(&w, "default");
+    assert_eq!(bands.len(), 1, "{bands:?}");
+    assert_eq!(bands[0].len(), 1, "{bands:?}");
+    assert!(bands[0][0].behind);
+    assert!(w.body_drawings().is_empty());
+
+    let w = render(&format!(
+        "{PAGE}#set page(background: context if here().page() == 1 {{ {BAND} }})\n\
+         One.\n#pagebreak()\nTwo.\n#pagebreak()\nThree.\n"
+    ));
+    assert_eq!(header_drawings(&w, "first")[0].len(), 1);
+    assert!(header_drawings(&w, "default")[0].is_empty());
+
+    let w = render(&format!(
+        "{PAGE}#set page(background: {BAND})\nOne.\n#pagebreak()\nTwo.\n\
+         #set page(background: rect(fill: blue, width: 40pt, height: 40pt))\nThree.\n"
+    ));
+    let widths: Vec<Vec<i64>> = header_drawings(&w, "default")
+        .iter()
+        .map(|s| s.iter().map(|d| d.width).collect())
+        .collect();
+    assert_eq!(widths.len(), 2, "{widths:?}");
+    assert_ne!(widths[0], widths[1]);
+}

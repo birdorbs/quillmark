@@ -392,6 +392,19 @@ impl<'a> Pages<'a> {
                                 (eq.rect.y0 * 10.0).round() as i64,
                                 format!("{:?}@{}", eq.body, (eq.rect.x0 * 10.0).round()),
                             )),
+                            ItemKind::Shape(s) => out.push((
+                                (s.rect.y0 * 10.0).round() as i64,
+                                format!(
+                                    "{:?}{:?}{:?}{:?}@{},{},{}",
+                                    s.geometry,
+                                    s.fill,
+                                    s.stroke,
+                                    s.opacity,
+                                    (s.rect.x0 * 10.0).round(),
+                                    (s.rect.x1 * 10.0).round(),
+                                    (s.rect.y1 * 10.0).round(),
+                                ),
+                            )),
                             ItemKind::Mark(PointHint::FootnoteRef { note, .. }) => {
                                 out.push((0, format!("note{note}")))
                             }
