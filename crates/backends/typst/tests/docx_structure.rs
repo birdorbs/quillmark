@@ -1546,6 +1546,29 @@ fn a_raw_block_is_a_paragraph_per_line_with_proofing_off() {
 }
 
 #[test]
+fn a_code_blocks_lines_take_words_preformatted_style_and_keep_their_colours() {
+    let w = render(&format!(
+        "{PAGE}Before.\n\n```rust\nfn main() {{}}\nlet x = 1;\n```\n"
+    ));
+    let body = w.body();
+    let [before, code @ ..] = body.as_slice() else {
+        panic!("empty body");
+    };
+    assert_eq!(before.text, "Before.");
+    assert_eq!(before.style, None);
+    assert_eq!(code.len(), 2);
+    for p in code {
+        assert_eq!(p.style.as_deref(), Some("HTMLPreformatted"), "{}", p.text);
+        assert!(p.runs.iter().any(|r| r.color.is_some()), "{:?}", p.runs);
+    }
+    let styles = w.xml("word/styles.xml");
+    assert!(
+        styles.contains("w:styleId=\"HTMLPreformatted\"><w:name w:val=\"HTML Preformatted\"/>"),
+        "{styles}"
+    );
+}
+
+#[test]
 fn inline_raw_text_stays_in_its_paragraph() {
     let w = render(&format!("{PAGE}Run `code` inline.\n"));
     assert_eq!(w.texts(), ["Run code inline."]);
