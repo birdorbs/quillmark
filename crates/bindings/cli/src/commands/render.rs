@@ -172,7 +172,11 @@ pub fn execute(args: RenderArgs) -> Result<()> {
             files.push(path);
         }
     }
-    remove_stale_pages(&output_path, result.artifacts.len())?;
+    // A format that writes one file never numbered a page, so a numbered
+    // file beside its output is not this command's.
+    if matches!(output_format, OutputFormat::Svg | OutputFormat::Png) {
+        remove_stale_pages(&output_path, result.artifacts.len())?;
+    }
 
     let files: Vec<String> = files.iter().map(|f| f.display().to_string()).collect();
     if json {
