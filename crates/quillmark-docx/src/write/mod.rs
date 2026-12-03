@@ -356,6 +356,14 @@ fn on_off(x: &mut Xml, tag: &str, on: bool) {
     }
 }
 
+fn tri_state(x: &mut Xml, tag: &str, on: Option<bool>) {
+    match on {
+        Some(true) => x.empty(tag, &[]),
+        Some(false) => x.val(tag, "0"),
+        None => {}
+    }
+}
+
 fn par_props_empty(p: &ParProps) -> bool {
     *p == ParProps::default()
 }
@@ -378,14 +386,10 @@ fn write_par_props_body(x: &mut Xml, p: &ParProps, in_style: bool) {
     if let (Some(s), false) = (&p.style, in_style) {
         x.val("w:pStyle", s);
     }
-    on_off(x, "w:keepNext", p.keep_next);
+    tri_state(x, "w:keepNext", p.keep_next);
     on_off(x, "w:keepLines", p.keep_lines);
     on_off(x, "w:pageBreakBefore", p.page_break_before);
-    match p.widow_control {
-        Some(true) => x.empty("w:widowControl", &[]),
-        Some(false) => x.val("w:widowControl", "0"),
-        None => {}
-    }
+    tri_state(x, "w:widowControl", p.widow_control);
     if let Some(n) = p.numbering {
         x.open("w:numPr", &[]);
         x.val("w:ilvl", &n.level.to_string());
@@ -730,10 +734,14 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
             ]);
             x.open("wp:anchor", &attrs);
             x.empty("wp:simplePos", &[("x", "0"), ("y", "0")]);
-            x.open("wp:positionH", &[("relativeFrom", "page")]);
+            let (h, v) = match a.from {
+                AnchorFrom::Page => ("page", "page"),
+                AnchorFrom::Paragraph => ("column", "paragraph"),
+            };
+            x.open("wp:positionH", &[("relativeFrom", h)]);
             x.leaf("wp:posOffset", &[], &a.x.to_string());
             x.close("wp:positionH");
-            x.open("wp:positionV", &[("relativeFrom", "page")]);
+            x.open("wp:positionV", &[("relativeFrom", v)]);
             x.leaf("wp:posOffset", &[], &a.y.to_string());
             x.close("wp:positionV");
         }

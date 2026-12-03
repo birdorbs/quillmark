@@ -481,9 +481,7 @@ impl<'a> Lower<'a> {
         let pad = |d: f64| (d.round().max(0.0) as u32).min(31);
         let paper = self.doc.pages[page as usize].fill;
         let frame = Frame {
-            fill: shape
-                .fill
-                .map(|c| shade(c, shape.opacity.fill, paper)),
+            fill: shape.fill.map(|c| shade(c, shape.opacity.fill, paper)),
             line: shape.stroke.map(|(w, color)| Border {
                 size: ((w * 8.0).round() as u32).clamp(2, 96),
                 color: hex(color),
@@ -496,12 +494,7 @@ impl<'a> Lower<'a> {
         let nodes = self.doc.subtree(block);
         let lines = || nodes.iter().flat_map(|m| self.doc.nodes[*m].lines.iter());
         let wraps = lines().any(|l| matches!(l.end, LineEnd::Soft | LineEnd::Hyphenated));
-        let setup = &self.doc.pages[page as usize];
-        let edge = if ctx.width > 0.0 {
-            ctx.left + ctx.width
-        } else {
-            setup.size[0] - setup.setup.margins.right
-        };
+        let edge = self.right_edge(ctx, page);
         let slack = if wraps {
             0.0
         } else {

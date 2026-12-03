@@ -197,7 +197,7 @@ impl<'a> Lower<'a> {
                 quick: true,
                 ui_priority: Some(9),
                 par: ParProps {
-                    keep_next: true,
+                    keep_next: Some(true),
                     outline_level: Some(level - 1),
                     ..ParProps::default()
                 },
@@ -210,7 +210,7 @@ impl<'a> Lower<'a> {
                 next: Some("Normal".into()),
                 quick: true,
                 par: ParProps {
-                    keep_next: true,
+                    keep_next: Some(true),
                     ..ParProps::default()
                 },
                 ..Style::paragraph(

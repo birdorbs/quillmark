@@ -3,7 +3,7 @@ section 0, next page
   T
     cell 0,0
       P "Text" before=0 after=- line=299
+        box
+          P "P" before=0 after=- line=299
   P "After." before=181 after=- line=299
-    box
-      P "P" before=0 after=- line=299
 notices: 

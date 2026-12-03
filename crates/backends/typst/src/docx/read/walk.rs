@@ -675,7 +675,9 @@ impl Reader<'_> {
             let kind = match artifact.kind.get(StyleChain::default()) {
                 typst::pdf::ArtifactKind::Header => ArtifactKind::Header,
                 typst::pdf::ArtifactKind::Footer => ArtifactKind::Footer,
-                typst::pdf::ArtifactKind::Watermark => ArtifactKind::Background,
+                typst::pdf::ArtifactKind::Watermark | typst::pdf::ArtifactKind::Background => {
+                    ArtifactKind::Background
+                }
                 typst::pdf::ArtifactKind::PageNumber => ArtifactKind::PageNumber,
                 _ if self.before_notes => ArtifactKind::FootnoteSeparator,
                 _ => ArtifactKind::Other,

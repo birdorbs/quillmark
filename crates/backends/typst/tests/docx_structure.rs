@@ -2638,3 +2638,184 @@ fn a_footnote_alone_in_its_paragraph_is_a_word_footnote() {
     );
     assert_eq!(marked, 6);
 }
+
+/// The drawings of the header of `kind` in each section.
+fn header_drawings(w: &word::Word, kind: &str) -> Vec<Vec<word::Drawing>> {
+    w.sections()
+        .iter()
+        .map(|s| {
+            s.headers
+                .iter()
+                .filter(|(k, _)| k == kind)
+                .flat_map(|(_, part)| w.part_paragraphs(part))
+                .flat_map(|p| p.drawings)
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn a_page_background_is_a_header_shape_behind_the_text_of_the_pages_that_draw_it() {
+    const BAND: &str = "place(right + top, rect(fill: red, height: 100%, width: 60pt))";
+    let long = "Lorem ipsum dolor sit amet. ".repeat(60);
+    let w = render(&format!(
+        "{PAGE}#set page(background: {BAND})\n#grid(columns: (1fr, 60pt), [{long}], [Side.])\n"
+    ));
+    let bands = header_drawings(&w, "default");
+    assert_eq!(bands.len(), 1, "{bands:?}");
+    assert_eq!(bands[0].len(), 1, "{bands:?}");
+    assert!(bands[0][0].behind);
+    assert!(w.body_drawings().is_empty());
+
+    let w = render(&format!(
+        "{PAGE}#set page(background: context if here().page() == 1 {{ {BAND} }})\n\
+         One.\n#pagebreak()\nTwo.\n#pagebreak()\nThree.\n"
+    ));
+    assert_eq!(header_drawings(&w, "first")[0].len(), 1);
+    assert!(header_drawings(&w, "default")[0].is_empty());
+
+    let w = render(&format!(
+        "{PAGE}#set page(background: {BAND})\nOne.\n#pagebreak()\nTwo.\n\
+         #set page(background: rect(fill: blue, width: 40pt, height: 40pt))\nThree.\n"
+    ));
+    let widths: Vec<Vec<i64>> = header_drawings(&w, "default")
+        .iter()
+        .map(|s| s.iter().map(|d| d.width).collect())
+        .collect();
+    assert_eq!(widths.len(), 2, "{widths:?}");
+    assert_ne!(widths[0], widths[1]);
+}
+
+#[test]
+fn a_shape_in_a_table_cell_is_anchored_in_a_paragraph_of_that_cell() {
+    let long = "Lorem ipsum dolor sit amet. ".repeat(60);
+    let w = render(&format!(
+        "{PAGE}#grid(columns: (1fr, 80pt), column-gutter: 10pt,\n\
+         [{long}\n\n#rect(width: 30pt, height: 10pt, fill: red)\n\nBelow the first.],\n\
+         [Side.\n\n#rect(width: 40pt, height: 10pt, fill: red)])\n\nAfter.\n"
+    ));
+    let held: Vec<(word::Par, word::Drawing)> = w
+        .body()
+        .into_iter()
+        .flat_map(|p| p.drawings.clone().into_iter().map(move |d| (p.clone(), d)))
+        .collect();
+    assert_eq!(held.len(), 2, "{held:?}");
+    for (p, d) in &held {
+        assert!(p.in_table, "{p:?}");
+        assert_eq!(d.x, Some(("column".into(), 0)));
+    }
+    let offset = |text: &str| {
+        let (_, d) = held
+            .iter()
+            .find(|(p, _)| p.text == text)
+            .unwrap_or_else(|| panic!("no drawing in {text:?}: {held:?}"));
+        let (from, y) = d.y.clone().expect("anchored");
+        assert_eq!(from, "paragraph");
+        (y, d.height)
+    };
+    let below = w.par("Below the first.");
+    let (y, height) = offset("Below the first.");
+    let above = below.space_before.expect("space before") * 635;
+    assert!(
+        y >= 0 && y + height <= above,
+        "{y} + {height} against {above}"
+    );
+    let (y, _) = offset("Side.");
+    assert!(y > 0, "{y}");
+}
+
+#[test]
+fn a_picture_wider_than_its_table_cell_is_anchored_where_it_sits() {
+    let w = render(&format!(
+        "{PAGE}#grid(columns: (1fr, 20pt), [Main.],\n\
+         move(dx: 10pt, rotate(90deg, origin: top + left, box(width: 80pt, text(16pt)[Caption]))))\n"
+    ));
+    let held: Vec<(word::Par, word::Drawing)> = w
+        .body()
+        .into_iter()
+        .flat_map(|p| p.drawings.clone().into_iter().map(move |d| (p.clone(), d)))
+        .collect();
+    assert_eq!(held.len(), 1, "{held:?}");
+    let (p, d) = &held[0];
+    assert!(p.in_table && d.picture, "{held:?}");
+    let (from, x) = d.x.clone().expect("anchored");
+    assert_eq!(from, "column");
+    assert!(x < 0, "{x}");
+}
+
+#[test]
+fn a_wrapped_heading_with_drawn_underlines_stays_one_heading() {
+    let w = render(&format!(
+        "{PAGE}#show heading: underline.with(stroke: 2pt, offset: 4pt)\n\
+         #grid(columns: (1fr, 120pt), column-gutter: 10pt, [Main.],\n\
+         [= Guest lecture from Dr. Elizabeth Lee on Tuesday\nIts text.])\n"
+    ));
+    let heading = w.par("Guest lecture from Dr. Elizabeth Lee on Tuesday");
+    assert_eq!(heading.style.as_deref(), Some("Heading1"), "{heading:?}");
+    assert!(heading.drawings.len() >= 2, "{heading:?}");
+    assert!(w.par("Its text.").drawings.is_empty());
+}
+
+#[test]
+fn a_table_in_a_table_cell_keeps_the_gap_above_it() {
+    let w = render(&format!(
+        "{PAGE}#grid(columns: (1fr, 1fr), [Main.],\n\
+         [Text above.\n#block(above: 30pt, table(columns: 1, [In]))])\n"
+    ));
+    let above = w.par("Text above.");
+    assert!(above.in_table);
+    let after = above.space_after.expect("space after");
+    assert!((500..700).contains(&after), "{above:?}");
+}
+
+#[test]
+fn a_shape_in_a_table_inside_a_text_box_stays_out_of_the_box() {
+    let w = render(&format!(
+        "{PAGE}Body.\n#place(top + right, grid(columns: 2, [Boxed], rect(width: 20pt, height: 10pt)))\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&doc).expect("well-formed");
+    let nested = doc
+        .descendants()
+        .filter(|n| n.tag_name().name() == "txbxContent")
+        .flat_map(|t| t.descendants())
+        .filter(|n| n.tag_name().name() == "anchor")
+        .count();
+    assert_eq!(nested, 0);
+    let drawings = w.body_drawings();
+    assert_eq!(drawings.len(), 2, "{drawings:?}");
+    assert!(
+        drawings
+            .iter()
+            .all(|(_, d)| d.x.as_ref().is_some_and(|x| x.0 == "page"))
+    );
+}
+
+#[test]
+fn a_paragraph_in_a_table_cell_keeps_with_the_next_only_in_a_header_row() {
+    let w = render(&format!(
+        "{PAGE}= Top\nUnder it.\n\
+         #table(columns: 2, table.header[Name][Value], [= Celled\nIts text.], [Other])\n"
+    ));
+    let top = w.par("Top");
+    assert!(!top.keep_next && !top.keep_next_off, "{top:?}");
+    let celled = w.par("Celled");
+    assert!(celled.keep_next_off, "{celled:?}");
+    assert!(w.par("Name").keep_next);
+}
+
+#[test]
+fn a_shape_in_a_table_cell_is_not_anchored_past_a_table_after_it() {
+    let w = render(&format!(
+        "{PAGE}#grid(columns: (1fr, 80pt), [Main.],\n\
+         [Score\n\n#rect(width: 40pt, height: 2pt, fill: red)\n\
+         #table(columns: 2, [12], [4])\n\nAfter the score.])\n"
+    ));
+    let held: Vec<String> = w
+        .body()
+        .into_iter()
+        .filter(|p| !p.drawings.is_empty())
+        .map(|p| p.text)
+        .collect();
+    assert_eq!(held, ["Score"]);
+}

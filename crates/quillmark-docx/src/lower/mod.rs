@@ -4,7 +4,7 @@
 //! Word paragraph whose lines are joined back into running text; its kind
 //! decides its style, numbering and keeps, and measurement decides only the
 //! numbers: indents, spacing, line pitch, widths. Chrome and placed content
-//! become page-anchored text boxes. Every text and image item the walk does
+//! become anchored text boxes. Every text and image item the walk does
 //! not place is counted under `docx::ink_dropped`.
 //!
 //! The walk yields each scope (the body, a cell, a text box, a footnote) as a
@@ -673,6 +673,9 @@ impl<'a> Lower<'a> {
                     ItemKind::Raster { image, rect, alt } => (*image, *rect, alt.clone()),
                     _ => unreachable!(),
                 };
+                if rect.x0 < ctx.left - 0.5 || rect.x1 > self.right_edge(ctx, r.page) + 0.5 {
+                    return vec![self.anchored_picture(r.page, image, rect, alt)];
+                }
                 let rect = &rect;
                 let drawing = self.picture(image, *rect, alt, Placement::Inline);
                 let mut p = Paragraph {
@@ -702,6 +705,16 @@ impl<'a> Lower<'a> {
                 vec![Entry::Par(p, at)]
             }
             _ => Vec::new(),
+        }
+    }
+
+    /// The x of the right edge of `ctx`'s container on `page`.
+    fn right_edge(&self, ctx: &Ctx, page: u32) -> f64 {
+        if ctx.width > 0.0 {
+            ctx.left + ctx.width
+        } else {
+            let page = &self.doc.pages[page as usize];
+            page.size[0] - page.setup.margins.right
         }
     }
 
@@ -1052,7 +1065,7 @@ impl<'a> Lower<'a> {
         self.in_note += 1;
         let entries = self.children(note, &ctx);
         self.in_note -= 1;
-        let (mut blocks, _) = space::nested(entries, None);
+        let (mut blocks, _) = space::nested(entries, None, None);
         if let Some(Block::Paragraph(p)) = blocks.first_mut() {
             if let Some(x) = indent.filter(|x| x.abs() >= 0.25) {
                 p.props.indent = Some(Indent {

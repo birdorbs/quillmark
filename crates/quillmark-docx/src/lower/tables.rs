@@ -324,8 +324,8 @@ impl<'a> Lower<'a> {
             .unwrap_or((0.0, 0.0))
     }
 
-    /// Table `n`, then the drawings in its cells that no paragraph there
-    /// takes.
+    /// Table `n`, then the drawings in its cells when it stands in a text
+    /// box or a footnote, where Word anchors none.
     pub(super) fn table(&mut self, n: NodeId, ctx: &Ctx) -> Vec<Entry> {
         let NodeKind::Table {
             columns,
@@ -487,7 +487,9 @@ impl<'a> Lower<'a> {
                 let (body, merge) = if here.is_some() {
                     let inner = Ctx {
                         left: columns.get(c).copied().unwrap_or(ctx.left) + inset.left,
-                        width: grid.iter().skip(c).take(span as usize).sum::<i32>() as f64 / 20.0,
+                        width: grid.iter().skip(c).take(span as usize).sum::<i32>() as f64 / 20.0
+                            - inset.left
+                            - inset.right,
                         ..Ctx::default()
                     };
                     let top = self
@@ -496,7 +498,8 @@ impl<'a> Lower<'a> {
                         .into_iter()
                         .find_map(|d| self.doc.nodes[d].lines.first().map(|l| l.page))
                         .and_then(|page| Some((page, self.row_top(starts, page)?)));
-                    let (mut blocks, left) = space::nested(self.children(m, &inner), top);
+                    let cell = self.in_body().then_some(inner.left);
+                    let (mut blocks, left) = space::nested(self.children(m, &inner), top, cell);
                     drawings.extend(left);
                     if matches!(blocks.last(), Some(Block::Table(_))) {
                         blocks.push(Block::Paragraph(spacer(CLOSING)));
@@ -508,7 +511,7 @@ impl<'a> Lower<'a> {
                     let header = (r as u32) < header_rows;
                     for b in &mut blocks {
                         if let Block::Paragraph(p) = b {
-                            p.props.keep_next |= header;
+                            p.props.keep_next = Some(header);
                         }
                     }
                     opens |=

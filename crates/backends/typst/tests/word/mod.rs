@@ -64,6 +64,8 @@ pub struct Par {
     pub ind_first: Option<i64>,
     pub page_break_before: bool,
     pub keep_next: bool,
+    /// It turns its style's keep with the next off.
+    pub keep_next_off: bool,
     /// It draws a bottom border.
     pub rule: bool,
     /// Inside a table cell.
@@ -468,7 +470,8 @@ pub fn paragraphs(xml: &str) -> Vec<Par> {
             ind_left: int("ind", "left"),
             ind_first: int("ind", "firstLine"),
             page_break_before,
-            keep_next: prop("keepNext").is_some(),
+            keep_next: prop("keepNext").is_some_and(|k| k.attribute((W, "val")) != Some("0")),
+            keep_next_off: attr("keepNext", "val") == Some("0"),
             rule: prop("pBdr").is_some_and(|b| b.children().any(|c| c.has_tag_name((W, "bottom")))),
             in_table,
             ends_section,

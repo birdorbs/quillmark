@@ -2,10 +2,11 @@ use std::collections::HashMap;
 
 use crate::layout::{ItemKind, LayoutDoc, NodeId, NodeKind, ParStyle};
 use crate::model::{
-    Block, Drawing, Frame, Inline, Line, ParProps, Paragraph, Row, Run, RunContent, RunProps,
-    Spacing, Table, Toc, Twips,
+    AnchorFrom, Block, Drawing, Frame, Inline, Line, ParProps, Paragraph, Placement, Row, Run,
+    RunContent, RunProps, Spacing, Table, Toc, Twips,
 };
 
+use super::drawings::{EMU_PER_PT, emu};
 use super::paragraph::style_of;
 use super::{Ctx, Lower, spacer, tw};
 
@@ -161,7 +162,8 @@ pub(super) enum Entry {
     Keep,
     /// A page break before the next paragraph or table on a later page.
     Break,
-    /// An object anchored to a page, waiting for a paragraph there.
+    /// An object placed on a page, waiting for a paragraph there to be
+    /// anchored in.
     Drawing(u32, Drawing),
     /// A child of the flow begins, on this page when it has one.
     Child(Option<u32>),
@@ -193,6 +195,13 @@ pub(super) struct Placed {
     /// Where its last line box ends, which the gap above a table after it
     /// is measured from.
     pub(super) bottom: Option<(u32, f64)>,
+}
+
+impl Placed {
+    /// Where its first line box starts.
+    fn top(&self) -> f64 {
+        self.baseline - if self.object { 1.0 } else { 0.8 } * self.pitch
+    }
 }
 
 /// Where a table's rows sit.
@@ -245,13 +254,13 @@ impl Hold {
             match self {
                 Hold::None => {}
                 Hold::Block { sticky, breakable } => {
-                    if !breakable {
-                        p.props.keep_lines = true;
-                        p.props.keep_next |= !last;
+                    p.props.keep_lines |= !breakable;
+                    if (last && sticky) || (!last && !breakable) {
+                        p.props.keep_next = Some(true);
                     }
-                    p.props.keep_next |= sticky && last;
                 }
-                Hold::Figure => p.props.keep_next |= !last,
+                Hold::Figure if !last => p.props.keep_next = Some(true),
+                Hold::Figure => {}
             }
         }
     }
@@ -281,10 +290,10 @@ fn keep_row(row: &mut Row) {
     for cell in &mut row.cells {
         for b in &mut cell.body.blocks {
             if let Block::Paragraph(p) = b {
-                p.props.keep_next = true;
+                p.props.keep_next = Some(true);
             }
         }
-        cell.body.last.props.keep_next = true;
+        cell.body.last.props.keep_next = Some(true);
     }
 }
 
@@ -322,9 +331,15 @@ struct Body<'a> {
 /// neighbour: the space above each paragraph, the gap above a table, keeps,
 /// page breaks, and the paragraph each drawing is anchored in. A cell, text
 /// box or footnote has no body: space above only from what stands above on
-/// its page, no page break, and its drawings left to the scope around it.
+/// its page, and no page break. A cell's drawings are anchored in its own
+/// paragraphs; a text box's or footnote's are left to the scope around it.
 struct Flow<'a> {
     body: Option<Body<'a>>,
+    /// The left edge of the cell whose drawings are anchored in it.
+    cell: Option<f64>,
+    /// The last paragraph set: its place among the blocks, its page and
+    /// where it starts, above its space before.
+    line: Option<(usize, u32, f64)>,
     bodies: Vec<Vec<Block>>,
     section: usize,
     /// Where the blocks of each open node begin in the section's body.
@@ -378,18 +393,33 @@ pub(super) fn body(
     flow.bodies.into_iter().zip(flow.spans).collect()
 }
 
-/// The blocks of a cell, text box or footnote, and the drawings no
-/// paragraph in it takes, with their pages. A paragraph takes the space
-/// above it from the one before it on its page, the first from where its
-/// scope's text starts when `top` gives that.
+/// The blocks of a cell, text box or footnote, and its drawings with their
+/// pages when `cell` does not give the left edge of a cell to anchor them
+/// in. A paragraph takes the space above it from the one before it on its
+/// page, the first from where its scope's text starts when `top` gives that.
 pub(super) fn nested(
     entries: Vec<Entry>,
     top: Option<(u32, f64)>,
+    cell: Option<f64>,
 ) -> (Vec<Block>, Vec<(u32, Drawing)>) {
     let mut flow = Flow::new(None, 1);
+    flow.cell = cell;
     flow.prev = top.map(|(page, y)| Prev::Bottom(page, y));
     let mut flow = flow.run(entries);
     (flow.bodies.pop().unwrap_or_default(), flow.pending)
+}
+
+/// `drawings` with their offsets counted from a cell's `left` edge and the
+/// `top` of the paragraph they are anchored in.
+fn in_cell(mut drawings: Vec<(u32, Drawing)>, left: f64, top: f64) -> Vec<(u32, Drawing)> {
+    for (_, d) in &mut drawings {
+        if let Placement::Anchor(a) = &mut d.placement {
+            a.x -= emu(left);
+            a.y -= emu(top);
+            a.from = AnchorFrom::Paragraph;
+        }
+    }
+    drawings
 }
 
 fn drawing_run(drawings: Vec<(u32, Drawing)>) -> Inline {
@@ -406,6 +436,8 @@ impl<'a> Flow<'a> {
     fn new(body: Option<Body<'a>>, sections: usize) -> Self {
         Flow {
             body,
+            cell: None,
+            line: None,
             bodies: vec![Vec::new(); sections.max(1)],
             section: 0,
             scopes: Vec::new(),
@@ -423,7 +455,7 @@ impl<'a> Flow<'a> {
         for e in entries {
             self.entry(e);
         }
-        if self.body.is_some() {
+        if self.anchors() {
             self.flush(None);
         }
         self
@@ -431,6 +463,11 @@ impl<'a> Flow<'a> {
 
     fn out(&mut self) -> &mut Vec<Block> {
         &mut self.bodies[self.section]
+    }
+
+    /// Whether the scope anchors its drawings in its own paragraphs.
+    fn anchors(&self) -> bool {
+        self.body.is_some() || self.cell.is_some()
     }
 
     fn entry(&mut self, e: Entry) {
@@ -455,14 +492,14 @@ impl<'a> Flow<'a> {
                 }
             }
             Entry::Keep => match self.out().last_mut() {
-                Some(Block::Paragraph(p)) => p.props.keep_next = true,
+                Some(Block::Paragraph(p)) => p.props.keep_next = Some(true),
                 Some(Block::Table(t)) => keep_last(t),
                 _ => {}
             },
             Entry::Break => self.broken |= self.body.is_some(),
             Entry::Drawing(page, d) => self.pending.push((page, d)),
             Entry::Child(page) => {
-                if self.body.is_some() {
+                if self.anchors() {
                     self.flush(page);
                 }
             }
@@ -472,6 +509,9 @@ impl<'a> Flow<'a> {
             }
             Entry::Close(hold) => {
                 let start = self.scopes.pop().unwrap_or(0);
+                if let Some(left) = self.cell {
+                    self.close_cell_node(start, left);
+                }
                 hold.apply(&mut self.out()[start..]);
             }
             Entry::Section(s) => self.section = s,
@@ -534,6 +574,9 @@ impl<'a> Flow<'a> {
     }
 
     fn paragraph(&mut self, mut p: Paragraph, at: Placed) {
+        if self.cell.is_some() {
+            self.flush(Some(at.page));
+        }
         let before = self.before(&at);
         let before = if at.rule {
             match self.prev {
@@ -550,14 +593,84 @@ impl<'a> Flow<'a> {
         } else {
             0.2 * at.pitch
         };
-        let before = before - self.frame_edges(&p);
-        p.props.spacing.get_or_insert_with(Spacing::default).before = Some(tw(before.max(0.0)));
+        let before = tw((before - self.frame_edges(&p)).max(0.0));
+        p.props.spacing.get_or_insert_with(Spacing::default).before = Some(before);
+        let top = at.top() - before as f64 / 20.0;
+        self.bottom = at.bottom.or(self.bottom);
         if self.body.is_some() {
             self.open(&mut p, at.page);
-            self.bottom = at.bottom.or(self.bottom);
+        } else if let Some(left) = self.cell {
+            let here = self.waiting_on(at.page);
+            if !here.is_empty() {
+                p.content.insert(0, drawing_run(in_cell(here, left, top)));
+            }
         }
         self.prev = Some(at.end);
+        self.line = Some((self.out().len(), at.page, top));
         self.out().push(Block::Paragraph(p));
+    }
+
+    /// Anchors the drawings a cell's node holds after its last paragraph,
+    /// as a heading's underline, in that paragraph when it starts on their
+    /// page, so they go where it goes.
+    fn close_cell_node(&mut self, start: usize, left: f64) {
+        let Some((i, page, top)) = self.line else {
+            return;
+        };
+        if i < start || i + 1 != self.out().len() {
+            return;
+        }
+        let here = self.waiting_on(page);
+        if here.is_empty() {
+            return;
+        }
+        if let Some(Block::Paragraph(p)) = self.out().last_mut() {
+            p.content.insert(0, drawing_run(in_cell(here, left, top)));
+        }
+    }
+
+    /// Takes the drawings waiting for a paragraph on `page`.
+    fn waiting_on(&mut self, page: u32) -> Vec<(u32, Drawing)> {
+        let (here, rest) = std::mem::take(&mut self.pending)
+            .into_iter()
+            .partition(|d| d.0 == page);
+        self.pending = rest;
+        here
+    }
+
+    /// A cell's drawings waiting on `page`, anchored in its last paragraph
+    /// when that starts there, else in a 1 pt paragraph of their own under
+    /// what stands above them on the page, or where the first of them sits
+    /// when nothing does.
+    fn settle(&mut self, page: u32, left: f64) {
+        let here = self.waiting_on(page);
+        let at = self.out().len();
+        match (self.line, self.out().last_mut()) {
+            (Some((i, p, top)), Some(Block::Paragraph(last))) if i + 1 == at && p == page => {
+                last.content
+                    .insert(0, drawing_run(in_cell(here, left, top)));
+            }
+            _ => {
+                let top = match self.prev {
+                    Some(Prev::Baseline(p, y)) if p == page => y + self.descent,
+                    Some(Prev::Bottom(p, y)) if p == page => y,
+                    _ => here
+                        .iter()
+                        .filter_map(|(_, d)| match d.placement {
+                            Placement::Anchor(a) => Some(a.y as f64 / EMU_PER_PT),
+                            Placement::Inline => None,
+                        })
+                        .reduce(f64::min)
+                        .unwrap_or_default(),
+                };
+                let mut anchor = spacer(20);
+                anchor.content.push(drawing_run(in_cell(here, left, top)));
+                self.prev = Some(Prev::Bottom(page, top + 1.0));
+                self.descent = 0.0;
+                self.line = Some((at, page, top));
+                self.out().push(Block::Paragraph(anchor));
+            }
+        }
     }
 
     /// The height Word gives the frame edges between the block before and
@@ -583,15 +696,29 @@ impl<'a> Flow<'a> {
 
     /// A table: the paragraph before it takes the gap above it as space
     /// after, or a spacer of that height stands for it after a table or
-    /// contents, and a spacer separates two tables Word would join.
+    /// contents, and a spacer separates two tables Word would join. In a
+    /// cell, the drawings waiting for a paragraph are anchored above it, so
+    /// a height Word gives the table differently does not move them.
     fn table(&mut self, mut t: Table, rows: Rows) {
-        if self.body.is_some() {
-            let gap = match (rows.top, self.bottom) {
-                (Some((page, first)), Some((p, bottom))) if p == page => {
-                    Some(tw((first - bottom).max(0.0)))
+        if self.cell.is_some() {
+            self.flush(None);
+        }
+        let gap = match (rows.top, self.bottom) {
+            (Some((page, first)), Some((p, bottom))) if p == page => {
+                Some(tw((first - bottom).max(0.0)))
+            }
+            _ => None,
+        };
+        if let Some(gap) = gap {
+            match self.out().last_mut() {
+                Some(Block::Paragraph(p)) => {
+                    p.props.spacing.get_or_insert_with(Spacing::default).after = Some(gap);
                 }
-                _ => None,
-            };
+                Some(_) => self.separate(gap),
+                None => {}
+            }
+        }
+        if self.body.is_some() {
             let forced = self.broken
                 && match (self.prev, rows.top) {
                     (Some(p), Some((q, _))) => p.page() < q,
@@ -607,15 +734,6 @@ impl<'a> Flow<'a> {
                     }
                 }
             }
-            if let Some(gap) = gap {
-                match self.out().last_mut() {
-                    Some(Block::Paragraph(p)) => {
-                        p.props.spacing.get_or_insert_with(Spacing::default).after = Some(gap);
-                    }
-                    Some(_) => self.separate(gap),
-                    None => {}
-                }
-            }
         }
         if matches!(self.out().last(), Some(Block::Table(_))) {
             self.separate(0);
@@ -623,9 +741,7 @@ impl<'a> Flow<'a> {
         self.out().push(Block::Table(t));
         if let Some((page, bottom)) = rows.end {
             self.prev = Some(Prev::Bottom(page, bottom));
-            if self.body.is_some() {
-                self.bottom = rows.end;
-            }
+            self.bottom = rows.end;
         }
     }
 
@@ -640,6 +756,10 @@ impl<'a> Flow<'a> {
         };
         if before.is_some_and(|q| q <= page) {
             return;
+        }
+        if let Some(left) = self.cell {
+            self.settle(page, left);
+            return self.flush(before);
         }
         let (section, start) = match (self.scopes.last(), self.body) {
             (Some(&start), _) => (self.section, start),

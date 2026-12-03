@@ -24,7 +24,7 @@ fn par(text: &str) -> Paragraph {
 fn every_par_prop() -> ParProps {
     ParProps {
         style: Some("Body".into()),
-        keep_next: true,
+        keep_next: Some(true),
         keep_lines: true,
         page_break_before: true,
         widow_control: Some(true),
@@ -97,6 +97,7 @@ fn anchored(content: DrawingContent) -> Drawing {
         placement: Placement::Anchor(Anchor {
             x: 914400,
             y: 457200,
+            from: AnchorFrom::Page,
             behind_text: false,
             z: 3,
             wrap: Wrap::None,

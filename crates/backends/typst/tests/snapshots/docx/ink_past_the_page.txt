@@ -1,5 +1,5 @@
 section 0, next page
   P "Text." before=0 after=- line=299
-  P "" before=0 after=- line=- keep_lines
+  P "" before=0 after=0 line=20 keep_lines page_break
     picture
 notices: docx::rasterized
