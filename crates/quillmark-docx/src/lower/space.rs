@@ -245,13 +245,13 @@ impl Hold {
             match self {
                 Hold::None => {}
                 Hold::Block { sticky, breakable } => {
-                    if !breakable {
-                        p.props.keep_lines = true;
-                        p.props.keep_next |= !last;
+                    p.props.keep_lines |= !breakable;
+                    if (last && sticky) || (!last && !breakable) {
+                        p.props.keep_next = Some(true);
                     }
-                    p.props.keep_next |= sticky && last;
                 }
-                Hold::Figure => p.props.keep_next |= !last,
+                Hold::Figure if !last => p.props.keep_next = Some(true),
+                Hold::Figure => {}
             }
         }
     }
@@ -281,10 +281,10 @@ fn keep_row(row: &mut Row) {
     for cell in &mut row.cells {
         for b in &mut cell.body.blocks {
             if let Block::Paragraph(p) = b {
-                p.props.keep_next = true;
+                p.props.keep_next = Some(true);
             }
         }
-        cell.body.last.props.keep_next = true;
+        cell.body.last.props.keep_next = Some(true);
     }
 }
 
@@ -455,7 +455,7 @@ impl<'a> Flow<'a> {
                 }
             }
             Entry::Keep => match self.out().last_mut() {
-                Some(Block::Paragraph(p)) => p.props.keep_next = true,
+                Some(Block::Paragraph(p)) => p.props.keep_next = Some(true),
                 Some(Block::Table(t)) => keep_last(t),
                 _ => {}
             },

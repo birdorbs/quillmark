@@ -67,7 +67,7 @@ fn paragraph(p: &Paragraph, depth: usize, out: &mut String) {
         }
     );
     for (on, name) in [
-        (p.props.keep_next, "keep_next"),
+        (p.props.keep_next == Some(true), "keep_next"),
         (p.props.keep_lines, "keep_lines"),
         (p.props.page_break_before, "page_break"),
     ] {

@@ -508,7 +508,7 @@ impl<'a> Lower<'a> {
                     let header = (r as u32) < header_rows;
                     for b in &mut blocks {
                         if let Block::Paragraph(p) = b {
-                            p.props.keep_next |= header;
+                            p.props.keep_next = Some(header);
                         }
                     }
                     opens |=

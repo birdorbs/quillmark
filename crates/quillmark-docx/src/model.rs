@@ -227,7 +227,8 @@ impl Paragraph {
 pub struct ParProps {
     /// A style id from [`Styles`].
     pub style: Option<String>,
-    pub keep_next: bool,
+    /// `None` leaves the style's keep standing.
+    pub keep_next: Option<bool>,
     pub keep_lines: bool,
     pub page_break_before: bool,
     pub widow_control: Option<bool>,

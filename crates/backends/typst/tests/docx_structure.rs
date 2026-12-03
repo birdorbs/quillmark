@@ -2685,3 +2685,16 @@ fn a_page_background_is_a_header_shape_behind_the_text_of_the_pages_that_draw_it
     assert_eq!(widths.len(), 2, "{widths:?}");
     assert_ne!(widths[0], widths[1]);
 }
+
+#[test]
+fn a_paragraph_in_a_table_cell_keeps_with_the_next_only_in_a_header_row() {
+    let w = render(&format!(
+        "{PAGE}= Top\nUnder it.\n\
+         #table(columns: 2, table.header[Name][Value], [= Celled\nIts text.], [Other])\n"
+    ));
+    let top = w.par("Top");
+    assert!(!top.keep_next && !top.keep_next_off, "{top:?}");
+    let celled = w.par("Celled");
+    assert!(celled.keep_next_off, "{celled:?}");
+    assert!(w.par("Name").keep_next);
+}
