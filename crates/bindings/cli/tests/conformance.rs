@@ -1,5 +1,5 @@
 //! The shared grammar, held: every case in `conformance.json` produces its
-//! exit code, its report's `ok` and its files. npm quillmark runs the same file, so
+//! exit code, its report's `ok` and its files. `quillmark` on npm runs the same file, so
 //! the two shells cannot drift on what an invocation means.
 
 use std::path::Path;

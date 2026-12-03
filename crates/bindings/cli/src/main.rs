@@ -15,12 +15,12 @@ static VERSION: LazyLock<String> = LazyLock::new(|| {
 });
 
 /// The engine's own command line: `render` and `check`, in the grammar
-/// npm quillmark shares. Every other verb is npm quillmark's.
+/// `quillmark` on npm shares. Every other verb is only on npm.
 #[derive(Parser)]
 #[command(name = "quillmark-cli")]
 #[command(about = "Render and check Quillmark quills and documents", long_about = None)]
 #[command(version = VERSION.as_str())]
-#[command(after_help = "npm quillmark carries every other verb: npx quillmark --help")]
+#[command(after_help = "quillmark on npm carries every other verb: npx quillmark --help")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -46,10 +46,7 @@ const GONE: &[(&str, &str)] = &[
         "schema",
         "read quill.schema in @quillmark/wasm on npm or quillmark on PyPI",
     ),
-    (
-        "pack",
-        "call quill.toBundle() in @quillmark/wasm on npm",
-    ),
+    ("pack", "call quill.toBundle() in @quillmark/wasm on npm"),
     (
         "workspace",
         "call typstWorkspace(engine, quill, doc) in @quillmark/wasm on npm",

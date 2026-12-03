@@ -26,7 +26,7 @@ fn ok(args: &[&str]) -> String {
     let out = run(args);
     assert!(
         out.status.success(),
-        "`quillmark {}` exited {:?}\nstderr: {}",
+        "`quillmark-cli {}` exited {:?}\nstderr: {}",
         args.join(" "),
         out.status.code(),
         String::from_utf8_lossy(&out.stderr)
@@ -716,10 +716,14 @@ fn a_missing_quill_path_exits_one_naming_the_path_on_every_command() {
     for cmd in ["render", "check"] {
         let out = run(&[cmd, "/nonexistent/quill/path"]);
         let stderr = String::from_utf8_lossy(&out.stderr);
-        assert_eq!(out.status.code(), Some(1), "`quillmark {cmd}`: {stderr}");
+        assert_eq!(
+            out.status.code(),
+            Some(1),
+            "`quillmark-cli {cmd}`: {stderr}"
+        );
         assert!(
             stderr.contains("/nonexistent/quill/path") && !stderr.contains("Quill.yaml"),
-            "`quillmark {cmd}` on a missing path: {stderr}"
+            "`quillmark-cli {cmd}` on a missing path: {stderr}"
         );
     }
 }

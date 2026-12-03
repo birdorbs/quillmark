@@ -22,7 +22,7 @@ export default defineConfig({
 		'/quills/seeding': '/quills/quill-yaml-reference/#card-level-seed',
 		'/quills/claude-code': '/quills/quillmark/#build-a-quill-with-claude-code',
 		'/quills/quillkit': '/quills/quillmark/',
-		'/quills/quillkit-reference': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/quillmark/README.md',
+		'/quills/quillkit-reference': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/cli/README.md',
 		'/integration/programmatic': '/integration/',
 		'/integration/live-preview': 'https://github.com/birdorbs/quillmark/blob/main/crates/bindings/wasm/README.md',
 		'/integration/javascript': 'https://github.com/birdorbs/quillmark/blob/main/crates/bindings/wasm/README.md',

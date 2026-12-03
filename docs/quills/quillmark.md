@@ -80,4 +80,4 @@ The plugin also wraps a Typst template you already have. Hand it the template's 
 
 ## More
 
-The [quillmark README](https://github.com/birdorbs/quillmark-js/blob/main/packages/quillmark/README.md) covers every flag and deploying to Vercel, Netlify or GitHub Pages.
+The [quillmark README](https://github.com/birdorbs/quillmark-js/blob/main/packages/cli/README.md) covers every flag and deploying to Vercel, Netlify or GitHub Pages.

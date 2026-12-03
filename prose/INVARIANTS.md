@@ -162,7 +162,7 @@ The table of codes and keys lives in [Diagnostic Codes § Args](../docs/referenc
 
 ## The bindings
 
-**`Engine` carries only what every backend does.** A capability one backend alone has is a free function in that backend's namespace taking the engine, `quillmark::typst::workspace(&engine, …)` and `typstWorkspace(engine, …)` in the npm package, so a second backend's needs never grow `Engine` and a caller reads from the name which backend a call requires. Rejected: a backend-gated method on `Engine`, which made the generic type list what one backend can do.
+**`Engine` carries only what every backend does.** A capability one backend alone has is a free function in that backend's namespace taking the engine, `quillmark::typst::workspace(&engine, …)` and `typstWorkspace(engine, …)` in `@quillmark/wasm`, so a second backend's needs never grow `Engine` and a caller reads from the name which backend a call requires. Rejected: a backend-gated method on `Engine`, which made the generic type list what one backend can do.
 
 **Every binding verb is identical to core, or names its one forced difference**: an FFI constraint, a language idiom, or a surface the binding omits on purpose. WASM is the reference surface and new contract work lands there first; Python mirrors it within storage, render and the writer.
 

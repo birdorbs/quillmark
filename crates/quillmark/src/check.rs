@@ -1,5 +1,5 @@
 //! What checking a quill means, in one place: every shell that checks a quill
-//! (the native CLI, npm quillmark through WASM) calls [`Engine::check`].
+//! (the native CLI, `quillmark` on npm through WASM) calls [`Engine::check`].
 
 use crate::Engine;
 use quillmark_core::{

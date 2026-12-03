@@ -27,7 +27,7 @@ cargo install quillmark-cli --locked
 
 ## Commands
 
-The native CLI has two commands, `render` and `check`. [quillmark](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillmark) (`npx quillmark`) is the full CLI: it accepts every `quillmark-cli` invocation with the same exit code, report and files, and adds the authoring tools (`init`, `adopt`, `studio`, `pack`, `build`, `preview`, `docs`). `quillmark-cli --help` says so.
+The native CLI has two commands, `render` and `check`. [quillmark](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli) (`npx quillmark`) is the full CLI: it accepts every `quillmark-cli` invocation with the same exit code, report and files, and adds the authoring tools (`init`, `adopt`, `studio`, `pack`, `build`, `preview`, `docs`). `quillmark-cli --help` says so.
 
 Each command takes a quill as its directory, the one holding `Quill.yaml`, or as a `.quill` bundle. Any other file in its place, a `.typ` file included, is refused with exit `2`.
 
@@ -149,7 +149,7 @@ A removed command exits `2` and names its replacement:
 | `quillmark-cli pack <quill>` | `quill.toBundle()` in `@quillmark/wasm` on npm |
 | `quillmark-cli workspace <quill>` | `typstWorkspace(engine, quill, doc)` in `@quillmark/wasm` on npm |
 
-`render` refuses `--stdout` (give `-o -`), `--quiet` (`--json` prints the report alone) and `--output-data` (`Quill::compile_data` in Rust, `quill.compileData` in the npm package), each naming its replacement.
+`render` refuses `--stdout` (give `-o -`), `--quiet` (`--json` prints the report alone) and `--output-data` (`Quill::compile_data` in Rust, `quill.compileData` in `@quillmark/wasm`), each naming its replacement.
 
 ## Exit Codes
 

@@ -76,7 +76,7 @@ impl Refused {
             (
                 self.output_data.is_some(),
                 "--output-data",
-                "the compiled data is Quill::compile_data in Rust and quill.compileData in the npm package",
+                "the compiled data is Quill::compile_data in Rust and quill.compileData in @quillmark/wasm",
             ),
             (self.seed, "--seed", "the blank form is --blank"),
         ];
