@@ -487,7 +487,9 @@ impl<'a> Lower<'a> {
                 let (body, merge) = if here.is_some() {
                     let inner = Ctx {
                         left: columns.get(c).copied().unwrap_or(ctx.left) + inset.left,
-                        width: grid.iter().skip(c).take(span as usize).sum::<i32>() as f64 / 20.0,
+                        width: grid.iter().skip(c).take(span as usize).sum::<i32>() as f64 / 20.0
+                            - inset.left
+                            - inset.right,
                         ..Ctx::default()
                     };
                     let top = self

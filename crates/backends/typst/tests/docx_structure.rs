@@ -2725,6 +2725,25 @@ fn a_shape_in_a_table_cell_is_anchored_in_a_paragraph_of_that_cell() {
 }
 
 #[test]
+fn a_picture_wider_than_its_table_cell_is_anchored_where_it_sits() {
+    let w = render(&format!(
+        "{PAGE}#grid(columns: (1fr, 20pt), [Main.],\n\
+         move(dx: 10pt, rotate(90deg, origin: top + left, box(width: 80pt, text(16pt)[Caption]))))\n"
+    ));
+    let held: Vec<(word::Par, word::Drawing)> = w
+        .body()
+        .into_iter()
+        .flat_map(|p| p.drawings.clone().into_iter().map(move |d| (p.clone(), d)))
+        .collect();
+    assert_eq!(held.len(), 1, "{held:?}");
+    let (p, d) = &held[0];
+    assert!(p.in_table && d.picture, "{held:?}");
+    let (from, x) = d.x.clone().expect("anchored");
+    assert_eq!(from, "column");
+    assert!(x < 0, "{x}");
+}
+
+#[test]
 fn a_shape_in_a_table_inside_a_text_box_stays_out_of_the_box() {
     let w = render(&format!(
         "{PAGE}Body.\n#place(top + right, grid(columns: 2, [Boxed], rect(width: 20pt, height: 10pt)))\n"

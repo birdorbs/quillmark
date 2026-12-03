@@ -57,6 +57,26 @@ impl<'a> Lower<'a> {
         }
     }
 
+    /// Picture `image` anchored to `page` where it sits.
+    pub(super) fn anchored_picture(
+        &mut self,
+        page: u32,
+        image: usize,
+        rect: Rect,
+        alt: Option<String>,
+    ) -> Entry {
+        self.z += 1;
+        let placement = Placement::Anchor(Anchor {
+            x: emu(rect.x0),
+            y: emu(rect.y0),
+            from: AnchorFrom::Page,
+            behind_text: false,
+            z: self.z,
+            wrap: Wrap::None,
+        });
+        Entry::Drawing(page, self.picture(image, rect, alt, placement))
+    }
+
     /// A drawn line or box as a shape anchored to the page where it sits.
     pub(super) fn shape(&mut self, shape: &crate::layout::Shape) -> Drawing {
         self.z += 1;
@@ -127,12 +147,7 @@ impl<'a> Lower<'a> {
         };
         let (w, color) = shape.stroke.expect("a stroked rule");
         let rect = shape.rect;
-        let page = &self.doc.pages[r.page as usize];
-        let right_edge = if ctx.width > 0.0 {
-            ctx.left + ctx.width
-        } else {
-            page.size[0] - page.setup.margins.right
-        };
+        let right_edge = self.right_edge(ctx, r.page);
         let indent = |d: f64| (d.abs() >= 0.25).then(|| tw(d));
         let (left, right) = (indent(rect.x0 - ctx.left), indent(right_edge - rect.x1));
         let mut props = space::line_props(0.05, false);
@@ -238,19 +253,7 @@ impl<'a> Lower<'a> {
                     continue;
                 };
                 self.consumed.insert(r);
-                self.z += 1;
-                let placement = Placement::Anchor(Anchor {
-                    x: emu(rect.x0),
-                    y: emu(rect.y0),
-                    from: AnchorFrom::Page,
-                    behind_text: false,
-                    z: self.z,
-                    wrap: Wrap::None,
-                });
-                out.push(Entry::Drawing(
-                    r.page,
-                    self.picture(image, rect, alt, placement),
-                ));
+                out.push(self.anchored_picture(r.page, image, rect, alt));
             }
             out.extend(self.inline_images(m));
         }
