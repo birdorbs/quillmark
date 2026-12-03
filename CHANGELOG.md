@@ -2,12 +2,14 @@
 
 ## v0.146.1 - 2026-12-03
 
-- fix(content): a `$` in a link or image destination exports escaped
-- fix(content): a field that admits no block reads a definition spanning lines as its characters
-- fix(docx): keep a footnote that stands alone in its paragraph
-- fix(typst): a PDF/UA refusal warns without calling itself an error
-- fix(docx): shade a see-through block fill as the colour over the page
-- docs: Word export issue form takes attachments, and the launch docs point at the discussion
+A PDF render that Typst cannot make PDF/UA-1 compliant warns `not PDF/UA-1: <reason>`, where it printed "PDF/UA-1 error" although the PDF was written. Word export shades a see-through fill behind text as the colour it shows over the page, and keeps a footnote that stands alone in its paragraph. A `$` in a link or image destination exports escaped, and a field that admits no block keeps a definition that spans lines as its own text.
+
+- fix(typst): a PDF/UA refusal warns without calling itself an error (#2681)
+- fix(docx): shade a see-through block fill as the colour over the page, by @Beehtrix (#2680)
+- fix(docx): keep a footnote that stands alone in its paragraph (#2681)
+- fix(content): a `$` in a link or image destination exports escaped (#2682)
+- fix(content): a field that admits no block reads a definition spanning lines as its characters (#2682)
+- docs: the Word export issue form takes attachments, and the launch docs point at the discussion (#2671)
 
 ## v0.146.0 - 2026-12-02
 
