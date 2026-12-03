@@ -2357,15 +2357,15 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 
 ## Apache License 2.0
 
-- quillmark-acroform 0.146.1 (https://github.com/birdorbs/quillmark)
-- quillmark-typst 0.146.1 (https://github.com/birdorbs/quillmark)
-- quillmark-cli 0.146.1 (https://github.com/birdorbs/quillmark)
-- quillmark-python 0.146.1
-- quillmark-content 0.146.1 (https://github.com/birdorbs/quillmark)
-- quillmark-core 0.146.1 (https://github.com/birdorbs/quillmark)
-- quillmark 0.146.1 (https://github.com/birdorbs/quillmark)
-- quillmark-docx 0.146.1 (https://github.com/birdorbs/quillmark)
-- quillmark-pdf 0.146.1 (https://github.com/birdorbs/quillmark)
+- quillmark-acroform 0.147.0 (https://github.com/birdorbs/quillmark)
+- quillmark-typst 0.147.0 (https://github.com/birdorbs/quillmark)
+- quillmark-cli 0.147.0 (https://github.com/birdorbs/quillmark)
+- quillmark-python 0.147.0
+- quillmark-content 0.147.0 (https://github.com/birdorbs/quillmark)
+- quillmark-core 0.147.0 (https://github.com/birdorbs/quillmark)
+- quillmark 0.147.0 (https://github.com/birdorbs/quillmark)
+- quillmark-docx 0.147.0 (https://github.com/birdorbs/quillmark)
+- quillmark-pdf 0.147.0 (https://github.com/birdorbs/quillmark)
 - ciborium-io 0.2.2 (https://github.com/enarx/ciborium)
 - ciborium-ll 0.2.2 (https://github.com/enarx/ciborium)
 - ciborium 0.2.2 (https://github.com/enarx/ciborium)
@@ -5139,7 +5139,6 @@ limitations under the License.
 - fnv 1.0.7 (https://github.com/servo/rust-fnv)
 - form_urlencoded 1.2.2 (https://github.com/servo/rust-url)
 - getopts 0.2.24 (https://github.com/rust-lang/getopts)
-- glob 0.3.4 (https://github.com/rust-lang/glob)
 - hashbrown 0.17.1 (https://github.com/rust-lang/hashbrown)
 - heck 0.5.0 (https://github.com/withoutboats/heck)
 - idna 1.1.0 (https://github.com/servo/rust-url/)
@@ -7020,8 +7019,8 @@ limitations under the License.
 
 ## Apache License 2.0
 
-- quillmark-wasm 0.146.1 (https://github.com/birdorbs/quillmark)
-- quillmark-fixtures 0.146.1
+- quillmark-wasm 0.147.0 (https://github.com/birdorbs/quillmark)
+- quillmark-fixtures 0.147.0
 - arraydeque 0.5.1 (https://github.com/andylokandy/arraydeque)
 - codex 0.3.0 (https://github.com/typst/codex)
 - color 0.3.3 (https://github.com/linebender/color)

@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.147.0 - 2026-12-03
+
+Upgrade path: [0.146 → 0.147](docs/migrations/0.146-to-0.147.md). The npm engine publishes as `@quillmark/wasm` again, and `quillmark` on npm becomes the command line tool formerly published as `quillkit`, from its 0.200.0. The native binary is `quillmark-cli`, the name of the crate that installs it, and the release archives hold it under that name. `FileTreeNode::find_files(pattern)` is `FileTreeNode::files_under(dir)`, every file below a directory, and `quillmark-core` no longer depends on `glob`; a vendored package directory whose name holds a glob character loads its own files. A PNG or SVG render removes the pages an earlier render to the same `-o` left that it did not write. Word export sets a code block's lines in Word's HTML Preformatted style, and a code span across lines in a `line` or `lines` field keeps its lines as typed.
+
+- feat(wasm)!: the npm package publishes as `@quillmark/wasm` (#2691)
+- feat(cli)!: the native binary is `quillmark-cli` (#2691)
+- refactor(core)!: `FileTreeNode::files_under` replaces the glob `find_files` (#2690)
+- fix(cli): a PNG or SVG render removes the pages an earlier render to the same `-o` left (#2689)
+- feat(docx): a code block's lines take Word's HTML Preformatted style (#2688)
+- fix(content): a code span across lines in a `line` or `lines` field holds its lines as typed (#2687)
+- docs(quills): link the CLI's README for verbs instead of restating them (#2685)
+- ci: drop the no-op `--all-features` from the test job (#2686)
+- build(site): quillmark.dev runs quillmark 0.146.1 and @quillmark/svelte 0.48.0 (#2684)
+
 ## v0.146.1 - 2026-12-03
 
 A PDF render that Typst cannot make PDF/UA-1 compliant warns `not PDF/UA-1: <reason>`, where it printed "PDF/UA-1 error" although the PDF was written. Word export shades a see-through fill behind text as the colour it shows over the page, and keeps a footnote that stands alone in its paragraph. A `$` in a link or image destination exports escaped, and a field that admits no block keeps a definition that spans lines as its own text.
