@@ -2757,6 +2757,18 @@ fn a_wrapped_heading_with_drawn_underlines_stays_one_heading() {
 }
 
 #[test]
+fn a_table_in_a_table_cell_keeps_the_gap_above_it() {
+    let w = render(&format!(
+        "{PAGE}#grid(columns: (1fr, 1fr), [Main.],\n\
+         [Text above.\n#block(above: 30pt, table(columns: 1, [In]))])\n"
+    ));
+    let above = w.par("Text above.");
+    assert!(above.in_table);
+    let after = above.space_after.expect("space after");
+    assert!((500..700).contains(&after), "{above:?}");
+}
+
+#[test]
 fn a_shape_in_a_table_inside_a_text_box_stays_out_of_the_box() {
     let w = render(&format!(
         "{PAGE}Body.\n#place(top + right, grid(columns: 2, [Boxed], rect(width: 20pt, height: 10pt)))\n"

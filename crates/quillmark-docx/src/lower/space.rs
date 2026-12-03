@@ -596,9 +596,9 @@ impl<'a> Flow<'a> {
         let before = tw((before - self.frame_edges(&p)).max(0.0));
         p.props.spacing.get_or_insert_with(Spacing::default).before = Some(before);
         let top = at.top() - before as f64 / 20.0;
+        self.bottom = at.bottom.or(self.bottom);
         if self.body.is_some() {
             self.open(&mut p, at.page);
-            self.bottom = at.bottom.or(self.bottom);
         } else if let Some(left) = self.cell {
             let here = self.waiting_on(at.page);
             if !here.is_empty() {
@@ -703,13 +703,22 @@ impl<'a> Flow<'a> {
         if self.cell.is_some() {
             self.flush(None);
         }
-        if self.body.is_some() {
-            let gap = match (rows.top, self.bottom) {
-                (Some((page, first)), Some((p, bottom))) if p == page => {
-                    Some(tw((first - bottom).max(0.0)))
+        let gap = match (rows.top, self.bottom) {
+            (Some((page, first)), Some((p, bottom))) if p == page => {
+                Some(tw((first - bottom).max(0.0)))
+            }
+            _ => None,
+        };
+        if let Some(gap) = gap {
+            match self.out().last_mut() {
+                Some(Block::Paragraph(p)) => {
+                    p.props.spacing.get_or_insert_with(Spacing::default).after = Some(gap);
                 }
-                _ => None,
-            };
+                Some(_) => self.separate(gap),
+                None => {}
+            }
+        }
+        if self.body.is_some() {
             let forced = self.broken
                 && match (self.prev, rows.top) {
                     (Some(p), Some((q, _))) => p.page() < q,
@@ -725,15 +734,6 @@ impl<'a> Flow<'a> {
                     }
                 }
             }
-            if let Some(gap) = gap {
-                match self.out().last_mut() {
-                    Some(Block::Paragraph(p)) => {
-                        p.props.spacing.get_or_insert_with(Spacing::default).after = Some(gap);
-                    }
-                    Some(_) => self.separate(gap),
-                    None => {}
-                }
-            }
         }
         if matches!(self.out().last(), Some(Block::Table(_))) {
             self.separate(0);
@@ -741,9 +741,7 @@ impl<'a> Flow<'a> {
         self.out().push(Block::Table(t));
         if let Some((page, bottom)) = rows.end {
             self.prev = Some(Prev::Bottom(page, bottom));
-            if self.body.is_some() {
-                self.bottom = rows.end;
-            }
+            self.bottom = rows.end;
         }
     }
 
