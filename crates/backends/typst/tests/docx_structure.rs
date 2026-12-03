@@ -2759,3 +2759,19 @@ fn a_paragraph_in_a_table_cell_keeps_with_the_next_only_in_a_header_row() {
     assert!(celled.keep_next_off, "{celled:?}");
     assert!(w.par("Name").keep_next);
 }
+
+#[test]
+fn a_shape_in_a_table_cell_is_not_anchored_past_a_table_after_it() {
+    let w = render(&format!(
+        "{PAGE}#grid(columns: (1fr, 80pt), [Main.],\n\
+         [Score\n\n#rect(width: 40pt, height: 2pt, fill: red)\n\
+         #table(columns: 2, [12], [4])\n\nAfter the score.])\n"
+    ));
+    let held: Vec<String> = w
+        .body()
+        .into_iter()
+        .filter(|p| !p.drawings.is_empty())
+        .map(|p| p.text)
+        .collect();
+    assert_eq!(held, ["Score"]);
+}

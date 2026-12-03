@@ -674,8 +674,13 @@ impl<'a> Flow<'a> {
 
     /// A table: the paragraph before it takes the gap above it as space
     /// after, or a spacer of that height stands for it after a table or
-    /// contents, and a spacer separates two tables Word would join.
+    /// contents, and a spacer separates two tables Word would join. In a
+    /// cell, the drawings waiting for a paragraph are anchored above it, so
+    /// a height Word gives the table differently does not move them.
     fn table(&mut self, mut t: Table, rows: Rows) {
+        if self.cell.is_some() {
+            self.flush(None);
+        }
         if self.body.is_some() {
             let gap = match (rows.top, self.bottom) {
                 (Some((page, first)), Some((p, bottom))) if p == page => {
