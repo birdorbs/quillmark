@@ -97,6 +97,7 @@ fn anchored(content: DrawingContent) -> Drawing {
         placement: Placement::Anchor(Anchor {
             x: 914400,
             y: 457200,
+            from: AnchorFrom::Page,
             behind_text: false,
             z: 3,
             wrap: Wrap::None,

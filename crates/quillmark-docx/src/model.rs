@@ -485,7 +485,7 @@ pub enum ControlKind {
     Date,
 }
 
-/// A picture, a text box or a shape, in line or anchored to the page.
+/// A picture, a text box or a shape, in line or anchored.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Drawing {
     pub placement: Placement,
@@ -502,15 +502,26 @@ pub enum Placement {
     Anchor(Anchor),
 }
 
-/// A page-anchored object: offsets from the page's top-left corner.
+/// An anchored object: offsets from where `from` says.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Anchor {
     pub x: Emu,
     pub y: Emu,
+    pub from: AnchorFrom,
     pub behind_text: bool,
     /// Stacking order: a larger value paints later.
     pub z: u32,
     pub wrap: Wrap,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnchorFrom {
+    /// The page's top-left corner.
+    Page,
+    /// The left edge of the column of text the anchor's paragraph is set
+    /// in, a table cell's inside its margin, and the top of the line that
+    /// holds the anchor.
+    Line,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

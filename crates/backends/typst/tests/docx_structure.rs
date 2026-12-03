@@ -2687,6 +2687,62 @@ fn a_page_background_is_a_header_shape_behind_the_text_of_the_pages_that_draw_it
 }
 
 #[test]
+fn a_shape_in_a_table_cell_is_anchored_in_a_paragraph_of_that_cell() {
+    let long = "Lorem ipsum dolor sit amet. ".repeat(60);
+    let w = render(&format!(
+        "{PAGE}#grid(columns: (1fr, 80pt), column-gutter: 10pt,\n\
+         [{long}\n\n#rect(width: 30pt, height: 10pt, fill: red)\n\nBelow the first.],\n\
+         [Side.\n\n#rect(width: 40pt, height: 10pt, fill: red)])\n\nAfter.\n"
+    ));
+    let held: Vec<(word::Par, word::Drawing)> = w
+        .body()
+        .into_iter()
+        .flat_map(|p| p.drawings.clone().into_iter().map(move |d| (p.clone(), d)))
+        .collect();
+    assert_eq!(held.len(), 2, "{held:?}");
+    for (p, d) in &held {
+        assert!(p.in_table, "{p:?}");
+        assert_eq!(d.x, Some(("column".into(), 0)));
+    }
+    let offset = |text: &str| {
+        let (_, d) = held
+            .iter()
+            .find(|(p, _)| p.text == text)
+            .unwrap_or_else(|| panic!("no drawing in {text:?}: {held:?}"));
+        let (from, y) = d.y.clone().expect("anchored");
+        assert_eq!(from, "line");
+        (y, d.height)
+    };
+    let (y, height) = offset("Below the first.");
+    assert!(y + height < 0, "{y} + {height}");
+    let (y, _) = offset("Side.");
+    assert!(y > 0, "{y}");
+}
+
+#[test]
+fn a_shape_in_a_table_inside_a_text_box_stays_out_of_the_box() {
+    let w = render(&format!(
+        "{PAGE}Body.\n#place(top + right, grid(columns: 2, [Boxed], rect(width: 20pt, height: 10pt)))\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&doc).expect("well-formed");
+    let nested = doc
+        .descendants()
+        .filter(|n| n.tag_name().name() == "txbxContent")
+        .flat_map(|t| t.descendants())
+        .filter(|n| n.tag_name().name() == "anchor")
+        .count();
+    assert_eq!(nested, 0);
+    let drawings = w.body_drawings();
+    assert_eq!(drawings.len(), 2, "{drawings:?}");
+    assert!(
+        drawings
+            .iter()
+            .all(|(_, d)| d.x.as_ref().is_some_and(|x| x.0 == "page"))
+    );
+}
+
+#[test]
 fn a_paragraph_in_a_table_cell_keeps_with_the_next_only_in_a_header_row() {
     let w = render(&format!(
         "{PAGE}= Top\nUnder it.\n\

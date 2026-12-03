@@ -734,10 +734,14 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
             ]);
             x.open("wp:anchor", &attrs);
             x.empty("wp:simplePos", &[("x", "0"), ("y", "0")]);
-            x.open("wp:positionH", &[("relativeFrom", "page")]);
+            let (h, v) = match a.from {
+                AnchorFrom::Page => ("page", "page"),
+                AnchorFrom::Line => ("column", "line"),
+            };
+            x.open("wp:positionH", &[("relativeFrom", h)]);
             x.leaf("wp:posOffset", &[], &a.x.to_string());
             x.close("wp:positionH");
-            x.open("wp:positionV", &[("relativeFrom", "page")]);
+            x.open("wp:positionV", &[("relativeFrom", v)]);
             x.leaf("wp:posOffset", &[], &a.y.to_string());
             x.close("wp:positionV");
         }

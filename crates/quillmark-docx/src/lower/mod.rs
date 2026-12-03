@@ -4,7 +4,7 @@
 //! Word paragraph whose lines are joined back into running text; its kind
 //! decides its style, numbering and keeps, and measurement decides only the
 //! numbers: indents, spacing, line pitch, widths. Chrome and placed content
-//! become page-anchored text boxes. Every text and image item the walk does
+//! become anchored text boxes. Every text and image item the walk does
 //! not place is counted under `docx::ink_dropped`.
 //!
 //! The walk yields each scope (the body, a cell, a text box, a footnote) as a
@@ -1052,7 +1052,7 @@ impl<'a> Lower<'a> {
         self.in_note += 1;
         let entries = self.children(note, &ctx);
         self.in_note -= 1;
-        let (mut blocks, _) = space::nested(entries, None);
+        let (mut blocks, _) = space::nested(entries, None, None);
         if let Some(Block::Paragraph(p)) = blocks.first_mut() {
             if let Some(x) = indent.filter(|x| x.abs() >= 0.25) {
                 p.props.indent = Some(Indent {

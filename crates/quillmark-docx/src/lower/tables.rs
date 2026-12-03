@@ -324,8 +324,8 @@ impl<'a> Lower<'a> {
             .unwrap_or((0.0, 0.0))
     }
 
-    /// Table `n`, then the drawings in its cells that no paragraph there
-    /// takes.
+    /// Table `n`, then the drawings in its cells when it stands in a text
+    /// box or a footnote, where Word anchors none.
     pub(super) fn table(&mut self, n: NodeId, ctx: &Ctx) -> Vec<Entry> {
         let NodeKind::Table {
             columns,
@@ -496,7 +496,8 @@ impl<'a> Lower<'a> {
                         .into_iter()
                         .find_map(|d| self.doc.nodes[d].lines.first().map(|l| l.page))
                         .and_then(|page| Some((page, self.row_top(starts, page)?)));
-                    let (mut blocks, left) = space::nested(self.children(m, &inner), top);
+                    let cell = self.in_body().then_some(inner.left);
+                    let (mut blocks, left) = space::nested(self.children(m, &inner), top, cell);
                     drawings.extend(left);
                     if matches!(blocks.last(), Some(Block::Table(_))) {
                         blocks.push(Block::Paragraph(spacer(CLOSING)));

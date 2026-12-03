@@ -3,8 +3,8 @@ use crate::layout::{
     NodeKind, Rect,
 };
 use crate::model::{
-    Anchor, Block, Blocks, Border, Drawing, DrawingContent, Indent, Line, Media, MediaKind,
-    Paragraph, Placement, ShapeGeometry, Stroke, TextBox, Wrap,
+    Anchor, AnchorFrom, Block, Blocks, Border, Drawing, DrawingContent, Indent, Line, Media,
+    MediaKind, Paragraph, Placement, ShapeGeometry, Stroke, TextBox, Wrap,
 };
 
 use super::paragraph::read_into;
@@ -64,6 +64,7 @@ impl<'a> Lower<'a> {
             placement: Placement::Anchor(Anchor {
                 x: emu(shape.rect.x0),
                 y: emu(shape.rect.y0),
+                from: AnchorFrom::Page,
                 behind_text: shape.fill.is_some(),
                 z: self.z,
                 wrap: Wrap::None,
@@ -241,6 +242,7 @@ impl<'a> Lower<'a> {
                 let placement = Placement::Anchor(Anchor {
                     x: emu(rect.x0),
                     y: emu(rect.y0),
+                    from: AnchorFrom::Page,
                     behind_text: false,
                     z: self.z,
                     wrap: Wrap::None,
@@ -337,7 +339,7 @@ impl<'a> Lower<'a> {
             _ => self.node(n, &inner),
         };
         self.boxed -= 1;
-        let (blocks, inner) = space::nested(entries, None);
+        let (blocks, inner) = space::nested(entries, None, None);
         let inner_boxes: Vec<Drawing> = inner.into_iter().map(|(_, d)| d).collect();
         let has_content = blocks.iter().any(|b| match b {
             Block::Paragraph(p) => !p.content.is_empty(),
@@ -375,6 +377,7 @@ impl<'a> Lower<'a> {
             placement: Placement::Anchor(Anchor {
                 x: emu(x),
                 y: emu(top),
+                from: AnchorFrom::Page,
                 behind_text: matches!(
                     self.kind(n),
                     NodeKind::Artifact {
