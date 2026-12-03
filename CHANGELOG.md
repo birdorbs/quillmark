@@ -2,8 +2,10 @@
 
 ## v0.147.1 - 2026-12-03
 
+Word export draws a `page.background` in the page header, behind the text, so a coloured sidebar band shows on every page it is set on. A table cell keeps its shapes and placed boxes in its own cell where they were set on the page after the table, a heading in a cell no longer holds its whole row back to the next page, and a picture wider than its cell is drawn whole where Typst draws it. A heading whose show rule draws an underline under each wrapped line stays one heading, and the space above a table set in a cell is kept.
+
 - fix(docx): keep a page background, a table cell's shapes and its headings where the PDF has them (#2697)
-- build(site): quillmark.dev runs @quillmark/wasm 0.147.0 and @quillmark/svelte 0.49.0
+- build(site): quillmark.dev runs @quillmark/wasm 0.147.0 and @quillmark/svelte 0.49.0 (#2696)
 
 ## v0.147.0 - 2026-12-03
 
