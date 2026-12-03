@@ -50,6 +50,7 @@ fn a_refused_document_exports_plain_with_a_located_warning() {
     let ua = ua_warnings(&warnings);
     assert_eq!(ua.len(), 1, "{warnings:?}");
     assert_eq!(ua[0].severity, Severity::Warning);
+    assert!(!ua[0].message.contains("error"), "{:?}", ua[0].message);
     let location = ua[0].location.as_ref().expect("located");
     assert!(location.file.ends_with("plate.typ"), "{location:?}");
     assert_eq!(location.line, 3);
