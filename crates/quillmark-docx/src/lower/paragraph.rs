@@ -605,11 +605,39 @@ impl<'a> Lower<'a> {
         }
     }
 
-    /// The runs of `n`'s lines, joined into running text, and the left tab
-    /// stops the tabs among them set to, from the container's edge. A wide
-    /// gap is a tab when `tabs` allows one, and a space otherwise, since Word sets a
-    /// left tab stop in a centred or right-aligned line from the line's
-    /// edge, not where the text after it starts.
+    fn right_tab_edge(&self, n: NodeId, node: NodeId, tail: &[ItemRef], edge: f64) -> Option<f64> {
+        let alignment = self
+            .doc
+            .ancestor(node, |k| matches!(k, NodeKind::Align { .. }))?;
+        let parent = self.doc.nodes[alignment].parent?;
+        if !matches!(self.kind(alignment), NodeKind::Align { h: HAlign::End })
+            || !matches!(self.kind(parent), NodeKind::NoBreak)
+            || self.doc.ancestor(alignment, NodeKind::forms_paragraph) != Some(n)
+        {
+            return None;
+        }
+        tail.iter().try_fold(edge, |edge, r| {
+            let item = self.doc.item(*r);
+            match &item.kind {
+                ItemKind::Text(t)
+                    if self
+                        .doc
+                        .ancestor(item.node, |k| matches!(k, NodeKind::Align { .. }))
+                        == Some(alignment) =>
+                {
+                    Some(edge.max(t.origin[0] + t.width))
+                }
+                ItemKind::Mark(PointHint::Keep | PointHint::Font { .. }) => Some(edge),
+                _ => None,
+            }
+        })
+    }
+
+    /// The runs of `n`'s lines, joined into running text, and their tab
+    /// stops from the container's edge. A wide gap is a tab when `tabs`
+    /// allows one, and a space otherwise, since Word sets a left tab stop in a
+    /// centred or right-aligned line from the line's edge, not where the text
+    /// after it starts.
     pub(super) fn runs(
         &mut self,
         n: NodeId,
@@ -619,6 +647,7 @@ impl<'a> Lower<'a> {
     ) -> (Vec<Inline>, Vec<TabStop>) {
         let mut out: Vec<(Option<LinkTarget>, Inline)> = Vec::new();
         let mut stops: Vec<TabStop> = Vec::new();
+        let mut right_edge = None;
         let mut tabbed = false;
         for (li, line) in lines.iter().enumerate() {
             // Where the last text run that is not raised starts and ends,
@@ -673,6 +702,14 @@ impl<'a> Lower<'a> {
                                     _ => 0.0,
                                 };
                                 gap = if wide >= GAP_EMS.1 * em && tabs && !line.rtl && !rtl {
+                                    if stops.is_empty() {
+                                        right_edge = self.right_tab_edge(
+                                            n,
+                                            item.node,
+                                            &texts[i + 1..],
+                                            t.origin[0] + t.width,
+                                        );
+                                    }
                                     stops.push(TabStop {
                                         kind: TabKind::Left,
                                         pos: tw(t.origin[0] - ctx.left),
@@ -913,6 +950,15 @@ impl<'a> Lower<'a> {
                     }),
                 ));
             }
+        }
+        // A right tab aligns only up to the next tab. A single stop can align
+        // the remaining text of the box as a whole.
+        if let [stop] = stops.as_mut_slice()
+            && let Some(edge) = right_edge
+            && !tabbed
+        {
+            stop.kind = TabKind::Right;
+            stop.pos = tw(edge - ctx.left);
         }
         (merge(out), stops)
     }

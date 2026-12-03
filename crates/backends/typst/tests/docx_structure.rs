@@ -498,6 +498,51 @@ fn an_aligned_box_in_a_grid_cell_is_aligned_not_indented() {
 }
 
 #[test]
+fn paragraphs_in_aligned_inline_boxes_keep_their_text_and_right_edge() {
+    let w = render(&format!(
+        r#"{PAGE}
+#show heading.where(level: 2): it => it.body
+#block[Meeting #box(width: 1fr)[#align(right)[#par[January]]]]
+#block[#heading(level: 2, outlined: false)[Role] #box(width: 1fr)[#align(right)[#par[Harbor]]]]
+#block[#heading(level: 2, outlined: false)[Prior]#linebreak()#box(width: 1fr)[#align(right)[#par[Separate]]]]
+#block[#heading(level: 2)[Listed] #box(width: 1fr)[#align(right)[#par[Details]]]]
+#block[Position #box(width: 1fr)[#align(right)[#par[First#h(36pt)Second]]]]
+"#,
+    ));
+    assert!(!w.has("docx::ink_dropped"), "{:?}", w.codes);
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let row = par(&doc, "Meeting January");
+    let tab = row
+        .descendants()
+        .find(|n| n.has_tag_name("tab") && attr(*n, "val") == Some("right".into()))
+        .expect("right tab stop");
+    assert_eq!(attr(tab, "pos").as_deref(), Some("4800"));
+    assert!(
+        row.descendants()
+            .any(|n| n.has_tag_name("tab") && n.parent().is_some_and(|p| p.has_tag_name("r")))
+    );
+    let texts = w.texts();
+    assert!(texts.iter().any(|t| t.trim() == "Role"), "{texts:?}");
+    par(&doc, "Harbor");
+    par(&doc, "Prior");
+    par(&doc, "Separate");
+    assert_eq!(
+        val(par(&doc, "Listed"), "pStyle").as_deref(),
+        Some("Heading2")
+    );
+    par(&doc, "Details");
+
+    let with_internal_gap = par(&doc, "Position FirstSecond");
+    let stops: Vec<_> = with_internal_gap
+        .descendants()
+        .filter(|n| n.has_tag_name("tab"))
+        .filter_map(|n| attr(n, "val"))
+        .collect();
+    assert_eq!(stops, ["left", "left"]);
+}
+
+#[test]
 fn a_footer_of_two_lines_is_two_paragraphs() {
     let w = render(
         "#set page(width: 300pt, height: 300pt, margin: 40pt, numbering: \"1\", \

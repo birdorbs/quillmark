@@ -815,14 +815,22 @@ impl Reader<'_> {
         self.push(Key::Elem(loc), Some(node), false);
     }
 
-    /// Whether the walk is directly in a box and inside the frame it lays
-    /// its content out in, where a paragraph is lines of the paragraph
-    /// around the box. A paragraph the box leads starts at the box's own
-    /// depth.
+    /// Whether the walk is inside the frame of an inline box, where
+    /// paragraphs contribute lines to the one around the box. Alignment
+    /// is part of the box's layout. A paragraph the box leads starts at
+    /// the box's own depth.
     fn in_box(&self) -> bool {
-        self.top()
-            .and_then(|n| self.boxes.get(&n))
-            .is_some_and(|&d| self.depth > d)
+        let mut at = self.top();
+        while let Some(n) = at {
+            if let Some(&d) = self.boxes.get(&n) {
+                return self.depth > d;
+            }
+            if !matches!(self.out.nodes[n].kind, NodeKind::Align { .. }) {
+                break;
+            }
+            at = self.out.nodes[n].parent;
+        }
+        false
     }
 
     /// Whether the walk is directly in a list, through any blocks, as a
