@@ -2710,11 +2710,16 @@ fn a_shape_in_a_table_cell_is_anchored_in_a_paragraph_of_that_cell() {
             .find(|(p, _)| p.text == text)
             .unwrap_or_else(|| panic!("no drawing in {text:?}: {held:?}"));
         let (from, y) = d.y.clone().expect("anchored");
-        assert_eq!(from, "line");
+        assert_eq!(from, "paragraph");
         (y, d.height)
     };
+    let below = w.par("Below the first.");
     let (y, height) = offset("Below the first.");
-    assert!(y + height < 0, "{y} + {height}");
+    let above = below.space_before.expect("space before") * 635;
+    assert!(
+        y >= 0 && y + height <= above,
+        "{y} + {height} against {above}"
+    );
     let (y, _) = offset("Side.");
     assert!(y > 0, "{y}");
 }

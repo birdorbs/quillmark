@@ -519,9 +519,9 @@ pub enum AnchorFrom {
     /// The page's top-left corner.
     Page,
     /// The left edge of the column of text the anchor's paragraph is set
-    /// in, a table cell's inside its margin, and the top of the line that
-    /// holds the anchor.
-    Line,
+    /// in, a table cell's inside its margin, and the top of that paragraph,
+    /// above its space before.
+    Paragraph,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

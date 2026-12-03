@@ -338,7 +338,7 @@ struct Flow<'a> {
     /// The left edge of the cell whose drawings are anchored in it.
     cell: Option<f64>,
     /// The last paragraph set: its place among the blocks, its page and
-    /// where its first line box starts.
+    /// where it starts, above its space before.
     line: Option<(usize, u32, f64)>,
     bodies: Vec<Vec<Block>>,
     section: usize,
@@ -410,13 +410,13 @@ pub(super) fn nested(
 }
 
 /// `drawings` with their offsets counted from a cell's `left` edge and the
-/// `top` of the line they are anchored in.
+/// `top` of the paragraph they are anchored in.
 fn in_cell(mut drawings: Vec<(u32, Drawing)>, left: f64, top: f64) -> Vec<(u32, Drawing)> {
     for (_, d) in &mut drawings {
         if let Placement::Anchor(a) = &mut d.placement {
             a.x -= emu(left);
             a.y -= emu(top);
-            a.from = AnchorFrom::Line;
+            a.from = AnchorFrom::Paragraph;
         }
     }
     drawings
@@ -590,20 +590,20 @@ impl<'a> Flow<'a> {
         } else {
             0.2 * at.pitch
         };
-        let before = before - self.frame_edges(&p);
-        p.props.spacing.get_or_insert_with(Spacing::default).before = Some(tw(before.max(0.0)));
+        let before = tw((before - self.frame_edges(&p)).max(0.0));
+        p.props.spacing.get_or_insert_with(Spacing::default).before = Some(before);
+        let top = at.top() - before as f64 / 20.0;
         if self.body.is_some() {
             self.open(&mut p, at.page);
             self.bottom = at.bottom.or(self.bottom);
         } else if let Some(left) = self.cell {
             let here = self.waiting_on(at.page);
             if !here.is_empty() {
-                p.content
-                    .insert(0, drawing_run(in_cell(here, left, at.top())));
+                p.content.insert(0, drawing_run(in_cell(here, left, top)));
             }
         }
         self.prev = Some(at.end);
-        self.line = Some((self.out().len(), at.page, at.top()));
+        self.line = Some((self.out().len(), at.page, top));
         self.out().push(Block::Paragraph(p));
     }
 
