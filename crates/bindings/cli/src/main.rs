@@ -20,7 +20,7 @@ static VERSION: LazyLock<String> = LazyLock::new(|| {
 #[command(name = "quillmark-cli")]
 #[command(about = "Render and check Quillmark quills and documents", long_about = None)]
 #[command(version = VERSION.as_str())]
-#[command(after_help = "quillmark on npm carries every other verb: npx quillmark --help")]
+#[command(after_help = "quillmark on npm carries every other verb: npx quillmark-cli --help")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,

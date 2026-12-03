@@ -38,7 +38,7 @@ The directory is the quill, and it is two files:
 
 The filled-in letter studio opens is the quill's **example document**. It has no file of its own: each field declares an `example:` in `Quill.yaml`, and the example document is the quill with every one of them filled in.
 
-`npx quillmark pack` packs the directory into one file, `letter-0.1.0.quill`, written beside the directory, which carries the quill whole. Several quills, or several versions of one, sit in one directory as `quills/<name>/<version>/`: [Several quills](quillmark.md#several-quills) covers that layout.
+quillmark can pack the directory into one file, `letter-0.1.0.quill`, which carries the quill whole. Several quills, or several versions of one, sit in one directory as `quills/<name>/<version>/`: [Several quills](quillmark.md#several-quills) covers that layout.
 
 The next four steps read these files one idea at a time.
 
@@ -207,23 +207,9 @@ npx quillmark check
 
 ## 8. Render to a file
 
-`quillmark render` writes a quill's page to a file with no browser, which suits scripts:
+quillmark renders a quill's example, its blank form or a document to a PDF, a Word file or PNGs with no browser, and the native `quillmark` [CLI](../cli/reference.md) renders and checks the same way without Node. The [quillmark README](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#readme) has the commands.
 
-```sh
-npx quillmark render                    # the example document, as ../letter.pdf
-npx quillmark render --blank -f png     # the blank document, one PNG per page
-```
-
-The native `quillmark-cli` renders and checks the same way, and needs no Node. [Install it](../cli/reference.md#installation), save a document from studio's **Edit source** view as `draft.md` beside the `letter/` directory, then from there:
-
-```sh
-quillmark-cli render letter draft.md
-quillmark-cli check --strict --regions letter draft.md
-```
-
-A render with no `-o` never lands inside the quill directory, and `pack` carries every file in it, so keep documents and renders beside the quill.
-
-`check --regions` lists each field the document fills that no click on the page can reach: a field the plate never prints, or prints without `qm.ink` or `qm.region`. See the [CLI Reference](../cli/reference.md).
+A packed quill carries every file in its directory, so keep documents and renders beside the quill, not inside it.
 
 ## Picking a text type
 
@@ -250,7 +236,7 @@ Three things it adds to the letter:
 
 ## Next steps
 
-- [quillmark & studio](quillmark.md): the authoring loop, the gate, packing, and publishing quills as a site
+- [quillmark & studio](quillmark.md): what quillmark, studio and a folder of quills are, and where quillmark's reference lives
 - [Quill.yaml Reference](quill-yaml-reference.md): every field type, UI hint, card kinds, and the `typst` section
 - [Typst Backend](typst-backend.md): reading data, card loops, and the helper package
 - [Quill Versioning](versioning.md): when a change needs a new version directory

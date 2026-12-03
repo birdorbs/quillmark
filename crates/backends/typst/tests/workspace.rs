@@ -194,3 +194,44 @@ fn a_standalone_export_carries_the_quill_beside_the_workspace() {
     assert!(has("packages/local/quillmark-helper/0.2.0/lib.typ"));
     assert!(!has("packages/vendor-x/lib.typ"));
 }
+
+/// A package's whole directory lands under its spec, whatever characters the
+/// directory name holds.
+#[test]
+fn a_workspace_carries_each_package_file_below_its_directory() {
+    let manifest = |name: &str| {
+        format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nentrypoint = \"src/lib.typ\"\n")
+    };
+    let (p, q) = (manifest("p"), manifest("q"));
+    let q = quill(
+        "quill:\n  name: t\n  version: 0.1.0\n  backend: typst\n  description: t\n\
+         typst:\n  plate_file: plate.typ\n",
+        &[
+            ("plate.typ", b"hi\n"),
+            ("packages/p/typst.toml", p.as_bytes()),
+            ("packages/p/src/lib.typ", b""),
+            ("packages/p/img/logo.png", b""),
+            ("packages/q[1]/typst.toml", q.as_bytes()),
+            ("packages/q[1]/src/lib.typ", b""),
+        ],
+    );
+    let ws = workspace(&q, &serde_json::json!({}), &Default::default()).expect("workspace");
+    let mut packaged: Vec<_> = ws
+        .files
+        .iter()
+        .filter_map(|(path, _)| path.strip_prefix("packages/local").ok())
+        .filter(|path| !path.starts_with("quillmark-helper"))
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect();
+    packaged.sort();
+    assert_eq!(
+        packaged,
+        [
+            "p/0.1.0/img/logo.png",
+            "p/0.1.0/src/lib.typ",
+            "p/0.1.0/typst.toml",
+            "q/0.1.0/src/lib.typ",
+            "q/0.1.0/typst.toml",
+        ]
+    );
+}

@@ -1,6 +1,6 @@
 use crate::commands::{Refused, load_quill, read_fonts, render_date};
 use crate::errors::{CliError, Result};
-use crate::output::{page_output_path, print_report, write_file, write_stdout};
+use crate::output::{page_output_path, print_report, remove_stale_pages, write_file, write_stdout};
 use clap::Parser;
 use quillmark::{
     CalendarDate, Diagnostic, Document, Engine, OutputFormat, RenderError, RenderOptions, Report,
@@ -162,7 +162,7 @@ pub fn execute(args: RenderArgs) -> Result<()> {
     });
     if let [artifact] = result.artifacts.as_slice() {
         write_file(&output_path, &artifact.bytes)?;
-        files.push(output_path);
+        files.push(output_path.clone());
     } else {
         // Every page numbered, page one included: an unnumbered file beside
         // numbered ones reads as the whole document.
@@ -171,6 +171,11 @@ pub fn execute(args: RenderArgs) -> Result<()> {
             write_file(&path, &artifact.bytes)?;
             files.push(path);
         }
+    }
+    // A format that writes one file never numbered a page, so a numbered
+    // file beside its output is not this command's.
+    if matches!(output_format, OutputFormat::Svg | OutputFormat::Png) {
+        remove_stale_pages(&output_path, result.artifacts.len())?;
     }
 
     let files: Vec<String> = files.iter().map(|f| f.display().to_string()).collect();

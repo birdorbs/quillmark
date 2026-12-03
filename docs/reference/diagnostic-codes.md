@@ -324,7 +324,7 @@ Backend dispatch and the host's font library.
 
 ## `check::`
 
-`Engine::check` and a document check, what `quillmark-cli check` and `quillmark check` report.
+`Engine::check` and a document check, what `quillmark-cli check` and `quillmark-cli check` report.
 
 - `check::document_failed`
 - `check::example_file_ignored`

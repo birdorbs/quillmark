@@ -21,7 +21,7 @@ body:
     id: warnings
     attributes:
       label: What render printed
-      description: "Paste everything `npx quillmark render -o out.docx` printed, warnings included (codes such as `docx::ink_dropped`). Running it with `--json` gives the same as one report."
+      description: "Paste everything `npx quillmark-cli render -o out.docx` printed, warnings included (codes such as `docx::ink_dropped`). Running it with `--json` gives the same as one report."
       render: text
     validations:
       required: true
@@ -43,6 +43,6 @@ body:
     id: version
     attributes:
       label: quillmark version
-      description: "`npx quillmark --version`"
+      description: "`npx quillmark-cli --version`"
     validations:
       required: true

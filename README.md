@@ -17,7 +17,7 @@ Have a Typst project? Run these in its directory to make it a quill and render i
 
 ```bash
 npx quillmark adopt main.typ
-npx quillmark render -o paper.docx
+npx quillmark-cli render -o paper.docx
 ```
 
 `adopt` keeps the project as written and lays in it what it reaches beyond itself: each `@preview` package it imports, and the Typst fonts it sets text in. [Adopting a Typst project](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#adopting-a-typst-project) says more.

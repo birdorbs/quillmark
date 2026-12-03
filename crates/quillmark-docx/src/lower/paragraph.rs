@@ -314,6 +314,12 @@ impl<'a> Lower<'a> {
             Some(("Caption", "caption"))
         } else if self
             .doc
+            .ancestor(n, |k| matches!(k, NodeKind::RawLine))
+            .is_some()
+        {
+            Some(("HTMLPreformatted", "HTML Preformatted"))
+        } else if self
+            .doc
             .ancestor(n, |k| matches!(k, NodeKind::Quote))
             .is_some()
         {

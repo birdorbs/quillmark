@@ -87,6 +87,7 @@ pub struct TextRun {
     pub text: String,
     pub bold: bool,
     pub no_proof: bool,
+    pub color: Option<String>,
     /// In half-points.
     pub size: Option<i64>,
     pub vert: Option<String>,
@@ -448,6 +449,7 @@ pub fn paragraphs(xml: &str) -> Vec<Par> {
                     text,
                     bold: has("b"),
                     no_proof: has("noProof"),
+                    color: val("color").map(str::to_string),
                     size: val("sz").and_then(|v| v.parse().ok()),
                     vert: val("vertAlign").map(str::to_string),
                     rtl: has("rtl"),
