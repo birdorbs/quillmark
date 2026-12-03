@@ -171,7 +171,7 @@ fn kitchen() -> Document {
                 props: RowProps {
                     cant_split: true,
                     header: true,
-                    height: Some(RowHeight::AtLeast(300)),
+                    min_height: Some(300),
                 },
                 cells: vec![
                     Cell {

@@ -798,7 +798,6 @@ impl Reader<'_> {
                 (
                     t.columns.get_ref(s).0.to_vec(),
                     t.column_gutter.get_ref(s).0.to_vec(),
-                    t.rows.get_ref(s).0.to_vec(),
                 )
             })
             .or_else(|| {
@@ -807,21 +806,12 @@ impl Reader<'_> {
                     (
                         g.columns.get_ref(s).0.to_vec(),
                         g.column_gutter.get_ref(s).0.to_vec(),
-                        g.rows.get_ref(s).0.to_vec(),
                     )
                 })
             });
-        if let Some((columns, gutters, rows)) = sizing {
+        if let Some((sizing, gutters)) = sizing {
             let size = self.text_size();
-            self.sizings.insert(
-                node,
-                super::tables::Tracks {
-                    columns,
-                    gutters,
-                    rows,
-                    size,
-                },
-            );
+            self.sizings.insert(node, (sizing, gutters, size));
         }
         self.by_loc.insert(loc, node);
         self.push(Key::Elem(loc), Some(node), false);

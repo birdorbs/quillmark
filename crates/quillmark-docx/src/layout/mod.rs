@@ -590,13 +590,11 @@ pub enum NodeKind {
     Figure,
     /// `columns` holds the n + 1 column boundaries; `content_sized` says
     /// which columns are as wide as their content; `rows` holds each row's
-    /// page and top; `fixed_rows` says which rows keep their size whatever
-    /// they hold, their content overflowing it.
+    /// page and top.
     Table {
         columns: Vec<f64>,
         content_sized: Vec<bool>,
         rows: Vec<(u32, f64)>,
-        fixed_rows: Vec<bool>,
         header_rows: u32,
         grid: bool,
     },

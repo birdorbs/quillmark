@@ -192,7 +192,6 @@ pub(super) fn node_kind(elem: &Content) -> Option<NodeKind> {
             columns: Vec::new(),
             content_sized: Vec::new(),
             rows: Vec::new(),
-            fixed_rows: Vec::new(),
             header_rows: 0,
             grid: elem.is::<GridElem>(),
         }

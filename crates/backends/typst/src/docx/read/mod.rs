@@ -29,10 +29,10 @@ use quillmark_docx::layout::{
     Line, Node, NodeId, NodeKind, Page, PageSetup, Rgb, Sides,
 };
 use quillmark_docx::notice::{Code, Tally};
-use tables::Tracks;
 use typst::World;
 use typst::foundations::{Dict, Smart, Value};
 use typst::introspection::Location;
+use typst::layout::Sizing;
 use typst::layout::{Point, Transform};
 use typst::visualize::Paint;
 use typst_layout::{PagedDocument, PagedIntrospector};
@@ -155,8 +155,9 @@ struct Reader<'a> {
     /// The inset of each painted block and box, and the page its backdrop
     /// was last read on.
     backdrops: HashMap<NodeId, (Sides, Option<u32>)>,
-    /// A table node's track sizes.
-    sizings: HashMap<NodeId, Tracks>,
+    /// A table node's column sizes, its column gutters, and the text size
+    /// an `em` resolves at.
+    sizings: HashMap<NodeId, (Vec<Sizing>, Vec<Sizing>, f64)>,
     /// Inside ink already carried as a picture: tags still open and close
     /// nodes, and nothing else is read.
     in_raster: u32,

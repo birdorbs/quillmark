@@ -660,14 +660,7 @@ pub struct RowProps {
     pub cant_split: bool,
     /// The row repeats at the top of each page the table continues on.
     pub header: bool,
-    pub height: Option<RowHeight>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RowHeight {
-    AtLeast(Twips),
-    /// The row cuts off what overflows it.
-    Exact(Twips),
+    pub min_height: Option<Twips>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
