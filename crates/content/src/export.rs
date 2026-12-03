@@ -934,7 +934,9 @@ fn emit_image(isl: &Island, out: &mut String) {
 /// `>`, `\`, or `&`, and balanced parentheses. Anything else is angle-wrapped,
 /// with `<`, `>`, `\` and `&` backslash-escaped, since unescaped `<`/`>` are
 /// illegal even inside the wrap and `\`/`&` would be consumed as an escape or
-/// entity reference on re-import.
+/// entity reference on re-import. A `$` escapes in either form, since a `$`
+/// before the destination would pair with it into an equation spanning the
+/// link's `](`.
 ///
 /// Every character re-imports to itself except the two
 /// [`url_is_writable`] refuses: a line ending is illegal inside the wrap too, so
@@ -946,13 +948,13 @@ pub(crate) fn emit_url(url: &str, out: &mut String) {
         false => std::borrow::Cow::Owned(url.replace('\n', "%0A").replace('\r', "%0D")),
     };
     if url_is_bare_safe(&url) {
-        out.push_str(&url);
+        out.push_str(&url.replace('$', "\\$"));
         return;
     }
     out.push('<');
     for c in url.chars() {
         match c {
-            '<' | '>' | '\\' | '&' => {
+            '<' | '>' | '\\' | '&' | '$' => {
                 out.push('\\');
                 out.push(c);
             }

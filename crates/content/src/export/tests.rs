@@ -510,6 +510,20 @@ fn a_bang_before_a_link_round_trips() {
     round_trips("wow!![i](y)");
 }
 
+/// A `$` in a destination pairs with no `$` before it into an equation.
+#[test]
+fn a_dollar_in_a_destination_round_trips() {
+    for md in [
+        "AA<A0:$>",
+        "x \\$y [a](b$)",
+        "x \\$y [a](<b $>)",
+        "\\$y ![a](b$)",
+        "![a\\$](b$)",
+    ] {
+        round_trips(md);
+    }
+}
+
 /// The link arm must route its display text through the island renderer
 /// rather than emit the slot char raw, which re-imports as nothing.
 #[test]
