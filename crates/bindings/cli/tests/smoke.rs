@@ -394,7 +394,8 @@ fn chatter_does_not_contaminate_the_stdout_artifact() {
 }
 
 /// No unnumbered file sits beside the numbered pages, claiming to be the whole
-/// document, and `-o -` refuses loudly rather than writing page one as the
+/// document, a shorter render to the same `-o` leaves none of the earlier
+/// pages, and `-o -` refuses loudly rather than writing page one as the
 /// document.
 #[test]
 fn multi_page_svg_writes_one_file_per_page_and_refuses_stdout() {
@@ -422,6 +423,13 @@ fn multi_page_svg_writes_one_file_per_page_and_refuses_stdout() {
         let svg = std::fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("page {page} was not written: {e}"));
         assert!(svg.contains("<svg"), "page {page} is not SVG");
+    }
+
+    ok(&["render", quill, "-f", "svg", "-o", out.to_str().unwrap()]);
+    assert!(out.exists(), "a one-page render wrote no out.svg");
+    for page in 1..=2 {
+        let path = dir.path().join(format!("out-{page}.svg"));
+        assert!(!path.exists(), "page {page} of the earlier render remains");
     }
 
     let out = run(&["render", quill, &doc, "-f", "svg", "-o", "-"]);
