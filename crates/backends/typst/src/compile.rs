@@ -213,6 +213,11 @@ fn export_pdf(
     let warnings = map_typst_errors(&refused, world)
         .into_iter()
         .map(|mut diag| {
+            let reason = diag
+                .message
+                .strip_prefix("PDF/UA-1 error: ")
+                .unwrap_or(&diag.message);
+            diag.message = format!("not PDF/UA-1: {reason}");
             diag.severity = Severity::Warning;
             diag.code = Some(CODE_NOT_UA.to_string());
             diag

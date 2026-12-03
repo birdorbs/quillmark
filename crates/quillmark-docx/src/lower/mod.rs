@@ -126,7 +126,7 @@ impl<'a> Lower<'a> {
                     .iter()
                     .flat_map(|p| &p.items)
                     .filter_map(|i| match i.kind {
-                        ItemKind::Mark(PointHint::FootnoteRef { note }) => Some(note),
+                        ItemKind::Mark(PointHint::FootnoteRef { note, .. }) => Some(note),
                         _ => None,
                     })
                     .filter(|&n| !seen.insert(n))

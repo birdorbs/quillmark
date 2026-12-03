@@ -189,6 +189,11 @@ struct Reader<'a> {
     /// The node of a float the walk reached ahead of its tags, by the node
     /// of the element around those tags, such as a figure.
     ahead: HashMap<NodeId, NodeId>,
+    /// The footnote whose reference mark takes its origin from the ink Typst
+    /// prints it with. A footnote that starts a cell's, list item's or
+    /// block's text is tagged at the top of its line, and its ink sits on
+    /// the baseline.
+    note_ink: Option<(Location, ItemRef)>,
     tally: Tally,
 }
 
@@ -233,6 +238,7 @@ pub(crate) fn read(
         refs: HashMap::new(),
         within: HashMap::new(),
         ahead: HashMap::new(),
+        note_ink: None,
         tally: Tally::default(),
     };
     for (i, page) in document.pages().iter().enumerate() {

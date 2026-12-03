@@ -2576,3 +2576,42 @@ fn a_paragraph_that_breaks_into_the_next_column_keeps_its_own_indent() {
         );
     }
 }
+
+#[test]
+fn a_footnote_alone_in_its_paragraph_is_a_word_footnote() {
+    let w = render(&format!(
+        "{PAGE}Some text.\n\n#footnote[Alone.]\n\nText#footnote[After text.] then.\n\n\
+         #footnote[Leading.] starts this.\n\n#footnote[First lone.]#footnote[Second lone.]\n\n\
+         - #footnote[Listed.]\n\n#table(columns: 2, [Cell], footnote[Celled.])\n\nMore text.\n"
+    ));
+    assert!(!w.has("docx::ink_dropped"), "{:?}", w.codes);
+    let doc = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&doc).expect("well-formed");
+    let marked = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("p"))
+        .filter(|p| {
+            p.descendants()
+                .any(|r| r.tag_name().name() == "footnoteReference")
+        })
+        .count();
+    let notes = word::texts(&w.part_paragraphs("word/footnotes.xml"));
+    let notes: Vec<&str> = notes
+        .iter()
+        .map(|t| t.trim())
+        .filter(|t| !t.is_empty())
+        .collect();
+    assert_eq!(
+        notes,
+        [
+            "Alone.",
+            "After text.",
+            "Leading.",
+            "First lone.",
+            "Second lone.",
+            "Listed.",
+            "Celled."
+        ]
+    );
+    assert_eq!(marked, 6);
+}

@@ -9,8 +9,8 @@ use super::kinds::{cell_style, node_kind, smart_index};
 use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
-    ArtifactKind, Equation, EquationNumber, FontFace, Geometry, ImageFormat, ItemKind, NodeId,
-    NodeKind, Opacity, PointHint, Rect, Shape, Sides, TextRun,
+    ArtifactKind, Equation, EquationNumber, FontFace, Geometry, ImageFormat, ItemKind, ItemRef,
+    NodeId, NodeKind, Opacity, PointHint, Rect, Shape, Sides, TextRun,
 };
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
@@ -350,6 +350,9 @@ impl Reader<'_> {
                     }
                 }
                 FrameItem::Tag(Tag::End(loc, ..)) => {
+                    if self.note_ink.is_some_and(|(l, _)| l == *loc) {
+                        self.note_ink = None;
+                    }
                     if self.equations.last() == Some(loc) {
                         self.place_held();
                         self.equations.pop();
@@ -363,6 +366,17 @@ impl Reader<'_> {
                     }
                 }
                 FrameItem::Text(text) => {
+                    if self.top().is_none() {
+                        if let Some((_, r)) = self.note_ink.take() {
+                            let at = pos.transform(ts);
+                            let item = &mut self.out.pages[r.page as usize].items[r.index as usize];
+                            if let ItemKind::Mark(PointHint::FootnoteRef { origin, .. }) =
+                                &mut item.kind
+                            {
+                                *origin = [at.x.to_pt(), at.y.to_pt()];
+                            }
+                        }
+                    }
                     if self.top().is_none() || self.hidden() {
                         continue;
                     }
@@ -693,7 +707,19 @@ impl Reader<'_> {
                 }
             };
             if !self.hidden() {
-                self.ink(ItemKind::Mark(PointHint::FootnoteRef { note }));
+                let before = self.out.pages[self.page as usize].items.len();
+                self.ink(ItemKind::Mark(PointHint::FootnoteRef {
+                    note,
+                    origin: [at.x.to_pt(), at.y.to_pt()],
+                }));
+                let items = self.out.pages[self.page as usize].items.len();
+                self.note_ink = (items > before).then(|| {
+                    let r = ItemRef {
+                        page: self.page,
+                        index: before as u32,
+                    };
+                    (loc, r)
+                });
             }
             self.push(Key::Elem(loc), None, false);
             return;

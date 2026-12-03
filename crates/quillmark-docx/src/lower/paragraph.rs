@@ -836,12 +836,12 @@ impl<'a> Lower<'a> {
                         run.content.push(RunContent::Text(" ".into()));
                         out.push((None, Inline::Run(run)));
                     }
-                    ItemKind::Mark(PointHint::FootnoteRef { note })
+                    ItemKind::Mark(PointHint::FootnoteRef { note, .. })
                         if !self.in_body() && !self.notes.contains_key(note) =>
                     {
                         out.push((None, Inline::Run(self.stranded_mark(*note))));
                     }
-                    ItemKind::Mark(PointHint::FootnoteRef { note })
+                    ItemKind::Mark(PointHint::FootnoteRef { note, .. })
                         if self.stranded.contains(note) =>
                     {
                         out.push((
@@ -855,7 +855,7 @@ impl<'a> Lower<'a> {
                             }),
                         ));
                     }
-                    ItemKind::Mark(PointHint::FootnoteRef { note }) => {
+                    ItemKind::Mark(PointHint::FootnoteRef { note, .. }) => {
                         let props = RunProps {
                             vert: Some(VertAlign::Superscript),
                             ..RunProps::default()
