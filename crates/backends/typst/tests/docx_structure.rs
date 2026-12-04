@@ -238,10 +238,13 @@ fn the_document_language_is_the_default_and_a_run_in_another_states_its_own() {
     ));
     let styles = w.xml("word/styles.xml");
     let defaults = &styles[..styles.find("</w:docDefaults>").expect("defaults")];
-    assert!(defaults.contains(r#"<w:lang w:val="de"/>"#), "{defaults}");
+    assert!(
+        defaults.contains(r#"<w:lang w:val="de-DE"/>"#),
+        "{defaults}"
+    );
     assert!(
         w.xml("docProps/core.xml")
-            .contains("<dc:language>de</dc:language>")
+            .contains("<dc:language>de-DE</dc:language>")
     );
     let doc = w.xml("word/document.xml");
     let langs: Vec<&str> = doc
