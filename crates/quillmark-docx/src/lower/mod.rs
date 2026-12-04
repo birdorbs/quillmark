@@ -614,15 +614,19 @@ impl<'a> Lower<'a> {
                     props: space::line_props(eq.rect.height(), true),
                     content: Vec::new(),
                 };
-                let math = |display| {
+                let math = |display, number| {
                     Inline::Math(OfficeMath {
                         body: eq.body.clone(),
                         size: Some((eq.size * 2.0).round().max(2.0) as u32),
                         display,
+                        number,
                     })
                 };
                 match &eq.number {
-                    None => p.content.push(math(Some(align))),
+                    None => p.content.push(math(Some(align), None)),
+                    Some(number) if !number.start => {
+                        p.content.push(math(Some(align), Some(number.text.clone())))
+                    }
                     Some(number) => {
                         let page = &self.doc.pages[r.page as usize];
                         let width = if ctx.width > 0.0 {
@@ -651,12 +655,7 @@ impl<'a> Lower<'a> {
                             _ => (width / 2.0, TabKind::Center),
                         };
                         p.props.tabs.push(stop(kind, at));
-                        if number.start {
-                            p.content.extend([text, tab(), math(None)]);
-                        } else {
-                            p.props.tabs.push(stop(TabKind::Right, width));
-                            p.content.extend([tab(), math(None), tab(), text]);
-                        }
+                        p.content.extend([text, tab(), math(None, None)]);
                     }
                 }
                 self.mark(node, &mut p.content);

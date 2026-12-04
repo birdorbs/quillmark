@@ -18,6 +18,7 @@ mod geom;
 mod hints;
 mod kinds;
 mod math;
+mod spread;
 mod tables;
 mod walk;
 
@@ -120,6 +121,13 @@ impl Bracket {
     }
 }
 
+/// What the flow has open that a barrier sets aside until its end: the
+/// equations whose ink is carried already, and a held display equation.
+struct Aside {
+    equations: Vec<Location>,
+    held: Option<(u32, ItemKind)>,
+}
+
 #[derive(Clone, Copy)]
 struct Open {
     key: Key,
@@ -134,7 +142,7 @@ struct Reader<'a> {
     world: &'a dyn World,
     out: LayoutDoc,
     stack: Vec<Open>,
-    saved: Vec<(Location, Vec<Open>)>,
+    saved: Vec<(Location, Vec<Open>, Aside)>,
     /// What the last fragment of a broken element left open, by element.
     unfinished: HashMap<Location, Vec<Open>>,
     by_loc: HashMap<Location, NodeId>,
@@ -165,10 +173,14 @@ struct Reader<'a> {
     /// The text size the page probe records for the page being read, which
     /// it paints last.
     page_text: f64,
-    /// The equations carried as pictures whose end tag is still to come.
+    /// The equations carried already, as Office Math or a picture, whose
+    /// end tag is still to come.
     equations: Vec<Location>,
-    /// A display equation's picture, until the block that shows it opens.
-    held: Option<ItemKind>,
+    /// A display equation's item and the page it is on, until the block
+    /// that shows it opens.
+    held: Option<(u32, ItemKind)>,
+    /// The ink of each equation Typst sets across frames.
+    spread: HashMap<Location, Vec<spread::Piece>>,
     /// Inside the group Typst places directly before a page's footnote
     /// entries: the footnote separator.
     before_notes: bool,
@@ -230,6 +242,7 @@ pub(crate) fn read(
         page_text: DEFAULT_TEXT_SIZE,
         equations: Vec::new(),
         held: None,
+        spread: spread::spread_equations(document),
         cut: Vec::new(),
         depth: 0,
         boxes: HashMap::new(),
@@ -311,6 +324,23 @@ impl Reader<'_> {
     fn push(&mut self, key: Key, node: Option<NodeId>, hide: bool) {
         let hidden = hide || self.hidden();
         self.stack.push(Open { key, node, hidden });
+    }
+
+    /// Sets aside what the flow has open, at a barrier's start.
+    fn set_aside(&mut self) -> Aside {
+        let equations = std::mem::take(&mut self.equations);
+        self.in_raster -= equations.len() as u32;
+        Aside {
+            equations,
+            held: self.held.take(),
+        }
+    }
+
+    /// Restores what [`Self::set_aside`] set aside, at the barrier's end.
+    fn restore(&mut self, aside: Aside) {
+        self.in_raster += aside.equations.len() as u32;
+        self.equations = aside.equations;
+        self.held = aside.held;
     }
 
     /// Closes the element at `loc`.
@@ -453,16 +483,16 @@ impl Reader<'_> {
 
     fn ink_under(&mut self, node: NodeId, kind: ItemKind) {
         if self.in_raster == 0 {
-            self.add_item(node, kind);
+            self.add_item(self.page, node, kind);
         }
     }
 
-    fn add_item(&mut self, node: NodeId, kind: ItemKind) {
-        let page = &mut self.out.pages[self.page as usize];
+    fn add_item(&mut self, page: u32, node: NodeId, kind: ItemKind) {
         let at = ItemRef {
-            page: self.page,
-            index: page.items.len() as u32,
+            page,
+            index: self.out.pages[page as usize].items.len() as u32,
         };
+        let page = &mut self.out.pages[page as usize];
         page.items.push(Item { node, kind });
         self.out.nodes[node].children.push(Child::Item(at));
     }

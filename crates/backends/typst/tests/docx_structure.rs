@@ -705,7 +705,7 @@ fn a_reference_links_to_a_bookmark_on_what_it_names() {
         cross_references(&w),
         [
             ("Section\u{a0}1".into(), "1. Methods".into()),
-            ("Equation\u{a0}1".into(), "a+b=c(1)".into()),
+            ("Equation\u{a0}1".into(), "a+b=c#(1)".into()),
             ("Figure\u{a0}1".into(), "Figure\u{a0}1: A box".into()),
         ]
     );
@@ -1894,19 +1894,23 @@ fn display_math_is_one_centred_math_paragraph() {
 }
 
 #[test]
-fn a_numbered_equation_prints_its_number_and_one_word_cannot_hold_is_a_picture() {
+fn a_numbered_equation_is_words_numbered_display_and_one_word_cannot_hold_is_a_picture() {
     let w = render(&format!(
         "{PAGE}#set math.equation(numbering: \"(1)\")\n\
-         $ sum_(i=1)^n i $\n\n$ #box[boxed] + 1 $\n"
+         $ sum_(i=1)^n i $ <sum>\n\n$ #box[boxed] + 1 $\n\nSee @sum.\n"
     ));
     let [(text, kinds, jc)] = &office_math(&w)[..] else {
         panic!("{:?}", office_math(&w))
     };
-    assert_eq!(text, "i=1ni");
+    assert_eq!(text, "i=1ni#(1)");
     assert!(kinds.contains(&"nary".into()), "{kinds:?}");
-    assert_eq!(*jc, None, "a number beside it keeps it inline");
-    let numbered = w.body().into_iter().find(|p| p.text.ends_with("(1)"));
-    assert_eq!(numbered.map(|p| p.text).as_deref(), Some("\t\t(1)"));
+    assert_eq!(kinds[1], "eqArr", "{kinds:?}");
+    assert_eq!(jc.as_deref(), Some("center"), "set in display style");
+    let xml = w.xml("word/document.xml");
+    let at = xml.find("<m:oMathPara>").expect("a math paragraph");
+    let bookmark = xml[..at].rfind("w:bookmarkStart").expect("a bookmark");
+    assert!(!xml[bookmark..at].contains("<w:p>"), "on the equation");
+    assert!(xml.contains("<w:hyperlink w:anchor=\"_Ref1\">"), "{xml}");
     let pictured = w
         .body()
         .into_iter()
@@ -1924,19 +1928,56 @@ fn a_numbered_equation_prints_its_number_and_one_word_cannot_hold_is_a_picture()
 }
 
 #[test]
-fn an_equation_that_wraps_keeps_its_text_and_is_reported() {
+fn an_equation_typst_sets_across_lines_is_one_office_math() {
     let w = render(&format!(
         "{PAGE}Before $a^2 + b^2 + c^2 + d^2 + e^2 + f^2 + g^2 + h^2 + i^2 + j^2 + k^2 + l^2$ after.\n\n\
+         A line that breaks \\ $x^2 + y^2$ starts the next.\n\n\
          The next paragraph, long enough that it wraps onto a second line too.\n"
     ));
-    assert!(w.has("docx::equation_text"), "{:?}", w.codes);
-    let math = starting(&w, "Before");
-    assert!(math.drawings.is_empty());
+    assert!(!w.has("docx::equation_text"), "{:?}", w.codes);
+    let texts: Vec<String> = office_math(&w).into_iter().map(|(t, ..)| t).collect();
+    assert_eq!(texts, ["a2+b2+c2+d2+e2+f2+g2+h2+i2+j2+k2+l2", "x2+y2"]);
+    assert_eq!(
+        starting(&w, "Before").text,
+        "Before  after.",
+        "one paragraph"
+    );
+    assert_eq!(
+        starting(&w, "A line").text,
+        "A line that breaks\n starts the next."
+    );
     let (line, next) = (
-        math.line.unwrap(),
+        starting(&w, "Before").line.unwrap(),
         starting(&w, "The next paragraph").line.unwrap(),
     );
     assert!((line - next).abs() <= 2, "{line} against {next}");
+}
+
+#[test]
+fn a_display_equation_that_ends_a_page_is_office_math_a_reference_links_to() {
+    let w = render(
+        "#set page(width: 300pt, height: 300pt, margin: 30pt, header: [Running head])\n\
+         #set math.equation(numbering: \"(1)\")\n#v(198pt)\nText.\n\
+         $ x^2 + y^2 = z^2 $ <eq>\nAfter, see @eq.\n",
+    );
+    assert!(!w.has("docx::equation_text"), "{:?}", w.codes);
+    let [(text, _, jc)] = &office_math(&w)[..] else {
+        panic!("{:?}", office_math(&w))
+    };
+    assert_eq!(
+        (text.as_str(), jc.as_deref()),
+        ("x2+y2=z2#(1)", Some("center"))
+    );
+    assert_eq!(
+        cross_references(&w),
+        [("Equation\u{a0}1".into(), "x2+y2=z2#(1)".into())]
+    );
+    let (_, part) = &w.sections()[0].headers[0];
+    let header = w.xml(part);
+    assert!(
+        header.contains("Running head") && !header.contains("m:oMath"),
+        "{header}"
+    );
 }
 
 #[test]

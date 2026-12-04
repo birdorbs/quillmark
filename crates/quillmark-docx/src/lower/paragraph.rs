@@ -960,6 +960,7 @@ impl<'a> Lower<'a> {
                             body: eq.body.clone(),
                             size: Some((main.unwrap_or(eq.size) * 2.0).round().max(2.0) as u32),
                             display: None,
+                            number: None,
                         }),
                     )),
                     ItemKind::Mark(PointHint::Task { done, size, .. }) => {
