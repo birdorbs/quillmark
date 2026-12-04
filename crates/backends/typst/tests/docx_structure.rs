@@ -498,6 +498,22 @@ fn an_aligned_box_in_a_grid_cell_is_aligned_not_indented() {
 }
 
 #[test]
+fn a_raw_block_in_a_centred_figure_keeps_its_lines_aligned_to_its_start() {
+    let w = render(&format!(
+        "{PAGE}#figure(```\ndef f():\n    return 1\n```, caption: [Code])\n\
+         #figure({{ set raw(align: center); ```\nshort\na longer line\n``` }}, caption: [Centred])\n"
+    ));
+    let def = w.par("def f():");
+    let ret = w.par("    return 1");
+    assert_eq!(def.jc, None);
+    assert_eq!(ret.jc, None);
+    assert!(def.ind_left.is_some_and(|l| l > 0), "{def:?}");
+    assert_eq!(def.ind_left, ret.ind_left);
+    assert_eq!(w.par("short").jc.as_deref(), Some("center"));
+    assert_eq!(w.par("Listing\u{a0}1: Code").jc.as_deref(), Some("center"));
+}
+
+#[test]
 fn a_footer_of_two_lines_is_two_paragraphs() {
     let w = render(
         "#set page(width: 300pt, height: 300pt, margin: 40pt, numbering: \"1\", \

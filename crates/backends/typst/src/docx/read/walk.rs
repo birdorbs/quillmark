@@ -9,8 +9,8 @@ use super::kinds::{cell_style, node_kind, smart_index};
 use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
-    ArtifactKind, Equation, EquationNumber, Flow, FontFace, Geometry, ImageFormat, ItemKind, ItemRef,
-    NodeId, NodeKind, Opacity, PointHint, Rect, Shape, Sides, TextRun,
+    ArtifactKind, Equation, EquationNumber, Flow, FontFace, Geometry, ImageFormat, ItemKind,
+    ItemRef, NodeId, NodeKind, Opacity, PointHint, Rect, Shape, Sides, TextRun,
 };
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
@@ -777,7 +777,7 @@ impl Reader<'_> {
                 .stack
                 .iter()
                 .filter_map(|o| o.node)
-                .any(|n| matches!(self.out.nodes[n].kind, NodeKind::Raw));
+                .any(|n| matches!(self.out.nodes[n].kind, NodeKind::Raw { .. }));
             if in_raw && self.top().is_some() {
                 let node = self.add_node(NodeKind::RawLine);
                 self.push(Key::Elem(loc), Some(node), false);

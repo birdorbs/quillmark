@@ -767,7 +767,7 @@ impl<'a> Lower<'a> {
             NodeKind::Block {
                 sticky, breakable, ..
             } => self.held(n, ctx, Hold::Block { sticky, breakable }),
-            NodeKind::Align { h } => {
+            NodeKind::Align { h } | NodeKind::Raw { align: h } => {
                 let ctx = Ctx {
                     align: Some(h),
                     ..ctx.clone()
@@ -873,8 +873,7 @@ impl<'a> Lower<'a> {
             )
             | NodeKind::TocFill
             | NodeKind::TocPage
-            | NodeKind::Quote
-            | NodeKind::Raw => self.children(n, ctx),
+            | NodeKind::Quote => self.children(n, ctx),
         }
     }
 

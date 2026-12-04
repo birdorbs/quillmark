@@ -2,7 +2,7 @@
 
 use super::Reader;
 use super::geom::rgb;
-use quillmark_docx::layout::{Marker, NodeKind, NumberFormat, Rgb, Sides, VAlign};
+use quillmark_docx::layout::{HAlign, Marker, NodeKind, NumberFormat, Rgb, Sides, VAlign};
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Smart, StyleChain};
 use typst::layout::{
@@ -208,11 +208,17 @@ pub(super) fn node_kind(elem: &Content) -> Option<NodeKind> {
         .is_some_and(|q| q.block.get(styles))
     {
         NodeKind::Quote
-    } else if elem
+    } else if let Some(raw) = elem
         .to_packed::<RawElem>()
-        .is_some_and(|r| r.block.get(styles))
+        .filter(|r| r.block.get(styles))
     {
-        NodeKind::Raw
+        NodeKind::Raw {
+            align: match raw.align.get(styles) {
+                HAlignment::Center => HAlign::Center,
+                HAlignment::End | HAlignment::Right => HAlign::End,
+                HAlignment::Start | HAlignment::Left => HAlign::Start,
+            },
+        }
     } else if elem.is::<FigureElem>() {
         NodeKind::Figure
     } else if elem.is::<FigureCaption>() {
