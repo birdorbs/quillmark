@@ -3,7 +3,7 @@ title: "Why Quillmark"
 description: "What Quillmark is for, what it gives you over a Typst template, a Word template, HTML to PDF or a PDF library, and when it is the wrong tool."
 ---
 
-Quillmark is for documents with a set format and many writers: memos, letters, invoices, certificates, government forms. The format lives in a quill, and every document is its content alone.
+Quillmark is for documents with a set format and many writers: memos, letters, invoices, certificates, government forms. The quill holds the format; documents hold only content.
 
 ## What you get
 

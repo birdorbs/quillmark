@@ -40,10 +40,10 @@ The Records Portal replaces the shared drive for official records on 1 April 202
 …
 ```
 
-- **Four surfaces, one implementation**: Rust, Python, npm (WebAssembly, with a live preview), and a CLI.
+- **One implementation** for Rust, Python, JavaScript (WebAssembly), and a CLI.
 - **Two backends**: Typst typesets new pages; `acroform` fills an existing PDF form.
 
-[Try it in the browser](https://play.quillmark.dev/), or read [why Quillmark](https://quillmark.dev/getting-started/why/) and when it is the wrong tool. To write your own quill, scaffold one and open it in studio, a form beside the live page ([Creating Quills](https://quillmark.dev/quills/creating-quills/)):
+[Try it in the browser](https://play.quillmark.dev/) or read [why Quillmark](https://quillmark.dev/getting-started/why/). To write your own quill ([Creating Quills](https://quillmark.dev/quills/creating-quills/)):
 
 ```bash
 npx quillmark@latest init letter
@@ -54,12 +54,12 @@ Already have a Typst project? `npx quillmark adopt main.typ` makes it a quill ([
 
 ## Status
 
-Quillmark is pre-1.0. It promises process, not formats:
+Quillmark is pre-1.0:
 
 - **Anything can change.** `Quill.yaml`, the document Markdown and every API can change in any release.
-- **Every breaking release ships a migration guide.** Each [guide](https://github.com/birdorbs/quillmark/blob/main/docs/migrations/index.md) covers one version step, and a crossing of several works through them in order.
-- **A stored document migrates forward on read.** A document saved as [versioned JSON](https://quillmark.dev/integration/persistence/) carries a version tag, and later releases migrate every supported past tag forward on read. A release that stops reading a tag says so in its guide, with how to rewrite the row before upgrading.
-- **A released quill version keeps meaning what it meant.** A change to a quill ships as a new version, bumped by what it costs a document already stored against it ([Quill Versioning](https://quillmark.dev/quills/versioning/)), so every patch in a `MAJOR.MINOR` series reads the documents an earlier patch stored, unchanged.
+- **Breaking releases ship a [migration guide](https://github.com/birdorbs/quillmark/blob/main/docs/migrations/index.md)**, one per version step.
+- **Stored documents migrate forward.** A document saved as [versioned JSON](https://quillmark.dev/integration/persistence/) carries a version tag that later releases read and migrate. A release that drops a tag says so in its guide, with how to rewrite stored documents first.
+- **Released quill versions don't change.** A change to a quill ships as a new version ([Quill Versioning](https://quillmark.dev/quills/versioning/)), so every patch in a `MAJOR.MINOR` series reads documents an earlier patch stored.
 
 ## Install
 
@@ -69,7 +69,7 @@ pip install quillmark        # Python
 npm install @quillmark/wasm  # JavaScript
 ```
 
-The [user guide](https://quillmark.dev/) covers each binding; the Rust API is on [docs.rs](https://docs.rs/quillmark). Release notes are in the [changelog](CHANGELOG.md).
+Docs: [user guide](https://quillmark.dev/), [Rust API](https://docs.rs/quillmark), [changelog](CHANGELOG.md).
 
 ## Used by
 
