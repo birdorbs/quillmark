@@ -2446,7 +2446,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark"
-version = "0.147.1"
+version = "0.147.2"
 dependencies = [
  "jsonschema",
  "quillmark-acroform",
@@ -2461,7 +2461,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-acroform"
-version = "0.147.1"
+version = "0.147.2"
 dependencies = [
  "hayro",
  "lopdf",
@@ -2477,7 +2477,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-cli"
-version = "0.147.1"
+version = "0.147.2"
 dependencies = [
  "clap",
  "quillmark",
@@ -2489,7 +2489,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-content"
-version = "0.147.1"
+version = "0.147.2"
 dependencies = [
  "proptest",
  "pulldown-cmark",
@@ -2504,7 +2504,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-core"
-version = "0.147.1"
+version = "0.147.2"
 dependencies = [
  "crc32fast",
  "indexmap",
@@ -2525,7 +2525,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-docx"
-version = "0.147.1"
+version = "0.147.2"
 dependencies = [
  "crc32fast",
  "miniz_oxide",
@@ -2537,7 +2537,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-fixtures"
-version = "0.147.1"
+version = "0.147.2"
 dependencies = [
  "lopdf",
  "pdf-writer",
@@ -2545,7 +2545,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-pdf"
-version = "0.147.1"
+version = "0.147.2"
 dependencies = [
  "lopdf",
  "pdf-writer",
@@ -2557,7 +2557,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-python"
-version = "0.147.1"
+version = "0.147.2"
 dependencies = [
  "pyo3",
  "quillmark",
@@ -2568,7 +2568,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-typst"
-version = "0.147.1"
+version = "0.147.2"
 dependencies = [
  "getrandom 0.4.3",
  "lopdf",
@@ -2596,7 +2596,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-wasm"
-version = "0.147.1"
+version = "0.147.2"
 dependencies = [
  "console_error_panic_hook",
  "getrandom 0.4.3",

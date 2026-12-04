@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.147.2 - 2026-12-04
+
+Word export follows Typst's layout more closely. Word kerns the text and hyphenates the paragraphs Typst does, and a bare `lang` such as `en` is written with a common region so Word finds its dictionary. A numbered display equation is Word's own math with its number at the right margin, and an equation that wraps, starts at a line's end or ends on the next page is Office Math, not loose glyphs. Tables keep their row heights, a `stroke: 0pt` draws no border, `table.hline` and `table.vline` and a cell's own alignment reach Word, and a glyph taller than its fixed row shows whole. The last `h(1fr)` gap on a line is a right tab, so what follows stays flush right. A code block in a centred figure keeps its own alignment, and a rounded highlight is its text's shading. A page number in a header or footer grid is a `PAGE` field, the space above a multi-column body sits above every column, and a second float placed across the columns stays across them. An embedded font keeps only the characters the document shows, so a one-page document in New Computer Modern drops from about 1.2 MB to about 50 KB.
+
+- fix(docx): spanning floats, table lines and set cell alignment in Word (#2716)
+- fix(docx): embed each face cut to the characters the document shows (#2715)
+- fix(docx): a page number in a header or footer grid is a PAGE field, and the grid shows in Word (#2714)
+- fix(docx): table borders of no width, cell alignment and row heights in Word (#2707)
+- fix(docx): numbered display equations and equations across frames are Word's own math (#2706)
+- fix(docx): flush-right runs at a right tab stop, raw block alignment in figures, rounded highlights as shading (#2705)
+- fix(docx): Word kerns the text, as Typst does (#2704)
+- fix(docx): a glyph taller than its fixed row keeps the row's height and shows whole in Word (#2703)
+- fix(docx): Word hyphenates the paragraphs Typst does, in a language with a region (#2702)
+- test(docx): a highlighted code line keeps every space between its tokens (#2700)
+- fix(docx): set the space above columns above all of them (#2701)
+
 ## v0.147.1 - 2026-12-03
 
 Word export draws a `page.background` in the page header, behind the text, so a coloured sidebar band shows on every page it is set on. A table cell keeps its shapes and placed boxes in its own cell where they were set on the page after the table, a heading in a cell no longer holds its whole row back to the next page, and a picture wider than its cell is drawn whole where Typst draws it. A heading whose show rule draws an underline under each wrapped line stays one heading, and the space above a table set in a cell is kept.
