@@ -436,16 +436,16 @@ impl<'a> Lower<'a> {
                 title_page,
             };
             if span > 0 && span < body.len() {
-                let rest = body.split_off(span);
+                let (spanning, rest) = space::split_columns(body, span);
                 sections.push(Section {
-                    body: Blocks::from_blocks(body),
+                    body: spanning,
                     props: SectionProps {
                         columns: None,
                         ..props.clone()
                     },
                 });
                 sections.push(Section {
-                    body: Blocks::from_blocks(rest),
+                    body: rest,
                     props: SectionProps {
                         start: SectionStart::Continuous,
                         page_numbers: props.page_numbers.map(|p| PageNumbers { start: None, ..p }),

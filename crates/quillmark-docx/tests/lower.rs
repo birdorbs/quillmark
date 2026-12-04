@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use quillmark_docx::layout::{
     BracketHint, Child, FontFace, HintLevel, Item, ItemKind, ItemRef, LayoutDoc, Line, LineEnd,
-    Node, NodeKind, NumberFormat, Page, PageSetup, Rgb, Sides, TextRun,
+    Node, NodeKind, NumberFormat, Page, PageSetup, Rect, Rgb, Sides, TextRun, VAlign,
 };
 use quillmark_docx::lower::lower;
 use quillmark_docx::model::{Block, Inline, Paragraph, RunContent, Twips};
@@ -382,6 +382,55 @@ fn a_contents_entry_is_spaced_from_the_entry_before_it_past_what_sits_between() 
         before(&body.last),
         Some(0),
         "Word sets it after Beta, which is below it"
+    );
+}
+
+#[test]
+fn the_space_above_columns_is_set_above_all_of_them() {
+    let mut doc = paragraph("TeX Gyre Termes", &[]);
+    doc.pages[0].setup.columns = 2;
+    doc.pages[0].setup.gutter = 12.0;
+    let title = push_node(
+        &mut doc,
+        0,
+        NodeKind::Place {
+            float: true,
+            valign: Some(VAlign::Top),
+            page_wide: true,
+        },
+    );
+    doc.nodes[title].frames.push((
+        0,
+        Rect {
+            x0: 72.0,
+            y0: 72.0,
+            x1: 540.0,
+            y1: 104.0,
+        },
+    ));
+    line_under(&mut doc, title, "Title", 100.0);
+    line_under(&mut doc, 0, "Left", 150.0);
+    let (word, _) = lower(&doc);
+    let [spanning, columns] = &word.sections[..] else {
+        panic!("a section each side of the break: {:?}", word.sections);
+    };
+    assert!(spanning.props.columns.is_none() && columns.props.columns.is_some());
+    let spacing = |p: &Paragraph| p.props.spacing.unwrap_or_default();
+    let first = match columns.body.blocks.first() {
+        Some(Block::Paragraph(p)) => p,
+        _ => &columns.body.last,
+    };
+    assert_eq!(texts(&[], first), ["Left"]);
+    assert_eq!(
+        spacing(first).before,
+        Some(0),
+        "Word sets space before in the first column alone"
+    );
+    assert_eq!(texts(&[], &spanning.body.last), ["Title"]);
+    assert_eq!(
+        spacing(&spanning.body.last).after,
+        Some(((150.0 - 100.0 - 14.4) * 20.0f64).round() as Twips),
+        "the paragraph that holds the break carries the gap above both columns"
     );
 }
 
