@@ -16,6 +16,8 @@ publish = true
 [dependencies]
 miniz_oxide = { workspace = true }
 crc32fast = { workspace = true }
+read-fonts = { workspace = true }
+skera = { workspace = true }
 
 [dev-dependencies]
 proptest = { workspace = true }

@@ -17,13 +17,20 @@ pub(super) fn emu(pt: f64) -> i64 {
     (pt * EMU_PER_PT).round() as i64
 }
 
-/// The exact line height of the first paragraph in `blocks`.
+/// The exact line height of the first paragraph in `blocks` that holds
+/// something and has one, a table's cells read in order.
 fn first_pitch(blocks: &[Block]) -> Option<f64> {
+    let exact = |p: &Paragraph| match p.props.spacing.as_ref()?.line? {
+        Line::Exact(v) if !p.content.is_empty() => Some(v as f64 / 20.0),
+        _ => None,
+    };
     blocks.iter().find_map(|b| match b {
-        Block::Paragraph(p) => match p.props.spacing.as_ref()?.line? {
-            Line::Exact(v) => Some(v as f64 / 20.0),
-            _ => None,
-        },
+        Block::Paragraph(p) => exact(p),
+        Block::Table(t) => t
+            .rows
+            .iter()
+            .flat_map(|r| &r.cells)
+            .find_map(|c| first_pitch(&c.body.blocks).or_else(|| exact(&c.body.last))),
         _ => None,
     })
 }
@@ -359,7 +366,7 @@ impl<'a> Lower<'a> {
         if !has_content {
             return inner_boxes;
         }
-        let lines: Vec<&crate::layout::Line> = self
+        let mut baselines: Vec<f64> = self
             .doc
             .subtree(n)
             .into_iter()
@@ -370,16 +377,19 @@ impl<'a> Lower<'a> {
             })
             .flat_map(|m| self.doc.nodes[m].lines.iter())
             .filter(|l| l.page == page)
+            .map(|l| l.baseline)
             .collect();
-        let (top, height) = match (lines.first(), lines.last()) {
-            (Some(a), Some(b)) => {
-                let pitch = if lines.len() >= 2 {
-                    (b.baseline - a.baseline) / (lines.len() - 1) as f64
-                } else {
-                    first_pitch(&blocks).unwrap_or(1.2 * rect.height().min(14.0).max(6.0))
+        baselines.sort_by(f64::total_cmp);
+        baselines.dedup_by(|a, b| (*a - *b).abs() < 0.01);
+        let (top, height) = match (baselines.first(), baselines.last()) {
+            (Some(&a), Some(&b)) => {
+                let stride = (baselines.len() >= 2).then(|| (b - a) / (baselines.len() - 1) as f64);
+                let pitch = match (stride, first_pitch(&blocks)) {
+                    (Some(s), Some(p)) => s.max(p),
+                    (s, p) => s.or(p).unwrap_or(1.2 * rect.height().min(14.0).max(6.0)),
                 };
-                let top = a.baseline - 0.8 * pitch;
-                (top, (b.baseline - top + 0.4 * pitch).max(rect.y1 - top))
+                let top = a - 0.8 * pitch;
+                (top, (b - top + 0.4 * pitch).max(rect.y1 - top))
             }
             _ => (rect.y0, rect.height()),
         };

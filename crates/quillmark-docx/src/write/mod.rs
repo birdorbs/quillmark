@@ -7,6 +7,7 @@ mod math;
 mod xml;
 pub(crate) mod zip;
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use crate::model::*;
@@ -77,15 +78,22 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
         xml
     });
 
+    let numbering = numbering_xml(&doc.numbering);
+    let shown = crate::font::shown(
+        [body.as_slice(), numbering.as_slice()]
+            .into_iter()
+            .chain(hf.iter().map(|(_, x)| x.as_slice()))
+            .chain(footnotes.as_deref()),
+    );
     parts.push(("[Content_Types].xml".into(), content_types(doc)));
     parts.push(("_rels/.rels".into(), package_rels()));
     parts.push(("docProps/core.xml".into(), core_xml(&doc.info)));
     parts.push(("docProps/app.xml".into(), app_xml()));
     parts.push(("word/document.xml".into(), body));
     parts.push(("word/styles.xml".into(), styles_xml(&doc.styles)));
-    parts.push(("word/numbering.xml".into(), numbering_xml(&doc.numbering)));
+    parts.push(("word/numbering.xml".into(), numbering));
     parts.push(("word/settings.xml".into(), settings_xml(doc)));
-    let embeds = embedded_fonts(&doc.fonts);
+    let embeds = embedded_fonts(&doc.fonts, &shown);
     parts.push((
         "word/fontTable.xml".into(),
         font_table_xml(&doc.fonts, &embeds),
@@ -95,7 +103,7 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
         for e in &embeds {
             parts.push((
                 format!("word/fonts/font{}.odttf", e.number),
-                crate::font::obfuscate(e.data, &e.key),
+                crate::font::obfuscate(&e.data, &e.key),
             ));
         }
     }
@@ -1247,6 +1255,7 @@ fn settings_xml(doc: &Document) -> Vec<u8> {
         .any(|f| f.embedded.iter().any(Option::is_some))
     {
         x.empty("w:embedTrueTypeFonts", &[]);
+        x.empty("w:saveSubsetFonts", &[]);
     }
     x.val(
         "w:defaultTabStop",
@@ -1281,26 +1290,28 @@ fn settings_xml(doc: &Document) -> Vec<u8> {
 }
 
 /// A font file the font table embeds: its declaration and style slot, the
-/// number of its part, and its key.
+/// number of its part, its key, and the face cut to the characters `shown`.
 struct Embed<'a> {
     font: usize,
     slot: usize,
     number: usize,
     key: String,
-    data: &'a [u8],
+    data: Cow<'a, [u8]>,
 }
 
-fn embedded_fonts(fonts: &[FontDecl]) -> Vec<Embed<'_>> {
+fn embedded_fonts<'a>(fonts: &'a [FontDecl], shown: &BTreeSet<char>) -> Vec<Embed<'a>> {
     let mut out = Vec::new();
     for (font, f) in fonts.iter().enumerate() {
         for (slot, data) in f.embedded.iter().enumerate() {
             if let Some(data) = data {
                 let number = out.len() + 1;
+                let data = crate::font::subset(data, shown)
+                    .map_or(Cow::Borrowed(data.as_slice()), Cow::Owned);
                 out.push(Embed {
                     font,
                     slot,
                     number,
-                    key: crate::font::key(data, number as u32),
+                    key: crate::font::key(&data, number as u32),
                     data,
                 });
             }

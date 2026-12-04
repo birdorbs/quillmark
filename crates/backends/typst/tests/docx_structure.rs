@@ -761,6 +761,60 @@ fn a_face_word_does_not_have_is_embedded_obfuscated() {
 }
 
 #[test]
+fn an_embedded_face_is_cut_to_the_characters_the_document_shows() {
+    let shown = "Café über α";
+    let w = render(&format!("{PAGE}{shown}\n"));
+    let table = w.xml("word/fontTable.xml");
+    let table = roxmltree::Document::parse(&table).expect("well-formed");
+    let font = table
+        .descendants()
+        .find(|n| n.has_tag_name("font") && n.children().any(|c| c.has_tag_name("embedRegular")))
+        .expect("an embedded face");
+    let embed = font
+        .children()
+        .find(|c| c.has_tag_name("embedRegular"))
+        .unwrap();
+    let key: Vec<u8> = attr(embed, "fontKey")
+        .unwrap()
+        .chars()
+        .filter_map(|c| c.to_digit(16))
+        .collect::<Vec<_>>()
+        .chunks(2)
+        .map(|p| (p[0] << 4 | p[1]) as u8)
+        .rev()
+        .collect();
+    let mut data = w
+        .parts
+        .iter()
+        .find(|(name, _)| name == "word/fonts/font1.odttf")
+        .expect("font part")
+        .1
+        .clone();
+    for (i, b) in data.iter_mut().take(32).enumerate() {
+        *b ^= key[i % 16];
+    }
+
+    let whole = include_bytes!("../src/fonts/Roboto.ttf");
+    assert!(
+        data.len() * 4 < whole.len(),
+        "{} of {}",
+        data.len(),
+        whole.len()
+    );
+    let face = ttf_parser::Face::parse(&data, 0).expect("a face");
+    for c in shown.chars().chain(['0', '9']) {
+        assert!(face.glyph_index(c).is_some(), "{c:?} is unmapped");
+    }
+    let family = face
+        .names()
+        .into_iter()
+        .filter(|n| n.name_id == ttf_parser::name_id::FAMILY)
+        .find_map(|n| n.to_string());
+    assert_eq!(family, attr(font, "name"));
+    assert!(w.xml("word/settings.xml").contains("<w:saveSubsetFonts/>"));
+}
+
+#[test]
 fn small_capitals_are_words_small_caps() {
     let w = render(&format!("{PAGE}Plain #smallcaps[Introduction] text.\n"));
     let xml = w.xml("word/document.xml");
@@ -865,6 +919,34 @@ fn page_n_of_m_is_one_section_with_a_page_field_and_a_page_count_field() {
         )]
     );
     assert!(!w.has("docx::page_number_frozen"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_page_number_in_a_footer_grid_cell_is_a_page_field() {
+    let w = render(
+        "#set page(width: 300pt, height: 200pt, margin: 40pt, footer: context grid(\
+         columns: (1fr, 1fr), align: (left, right), [Report], \
+         counter(page).display(\"1 / 1\", both: true)))\n\
+         One.\n#pagebreak()\nTwo.\n#pagebreak()\nThree.\n",
+    );
+    let sections = numbering(&w);
+    assert_eq!(sections.len(), 1, "{sections:?}");
+    assert_eq!(sections[0].3, strings(&["PAGE", "NUMPAGES"]));
+    assert!(!w.has("docx::page_number_frozen"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_header_grid_of_cells_on_one_line_is_a_text_box_a_line_tall() {
+    let w = render(
+        "#set page(width: 300pt, height: 200pt, margin: 40pt, header: grid(\
+         columns: (1fr, 1fr), align: (left, right), [Report], [Annex]))\n\
+         One.\n",
+    );
+    let boxes: Vec<word::Drawing> = header_drawings(&w, "default").concat();
+    let [text_box] = &boxes[..] else {
+        panic!("{boxes:?}")
+    };
+    assert!(text_box.height >= 11 * 12700, "{text_box:?}");
 }
 
 #[test]
