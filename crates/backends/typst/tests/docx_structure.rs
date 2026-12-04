@@ -3359,3 +3359,39 @@ fn a_table_that_runs_on_into_the_next_column_is_measured_in_each_column() {
         assert!(b < 200, "a cell's bottom margin is its inset: {b}");
     }
 }
+
+#[test]
+fn a_pictures_height_moves_no_gap_around_it() {
+    let spacing = |height: u32| {
+        let w = render(&format!(
+            "{PAGE}#let dot = image(bytes((137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 0, 0, 3, 1, 1, 0, 201, 254, 146, 239, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130)), width: 80pt, height: {height}pt)\n\
+             Above.\n\n#figure(dot, caption: [Cap.])\n\nAfter.\n\nMore.\n"
+        ));
+        w.body()
+            .iter()
+            .map(|p| (p.text.clone(), p.space_before))
+            .collect::<Vec<_>>()
+    };
+    let (short, tall) = (spacing(30), spacing(150));
+    assert_eq!(short, tall);
+    assert!(
+        short.iter().skip(1).all(|(_, b)| b.is_some_and(|b| b > 0)),
+        "{short:?}"
+    );
+}
+
+#[test]
+fn a_negative_spacing_at_a_pages_top_moves_nothing_in_word() {
+    let stack = "#align(center, text(16pt)[Title])\n#v(4pt)\nAuthors\n\nBody one.\n\nBody two.\n";
+    let spacing = |plate: String| {
+        render(&plate)
+            .body()
+            .iter()
+            .map(|p| (p.text.clone(), p.space_before, p.line))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        spacing(format!("{PAGE}#v(-20pt)\n{stack}")),
+        spacing(format!("{PAGE}{stack}"))
+    );
+}
