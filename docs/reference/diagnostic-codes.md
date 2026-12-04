@@ -242,6 +242,7 @@ A Word export. Each warns that the Word file carries less than the PDF shows; no
 - `docx::ink_dropped`: text or an image that no paragraph, table, text box or picture holds is left out.
 - `docx::picture_failed`: a group that needs to be carried as a picture could not be drawn as one, so its ink is read as it is laid out, unrotated and unclipped.
 - `docx::shape_dropped`: a drawn line or box that no table border, text decoration or footnote rule explains is left out.
+- `docx::spacing_dropped`: a fractional `v` spacing, such as `v(1fr)` pushing content to the bottom of a page or table cell, is left out, so in Word what follows it takes the space between its paragraphs below the text before it. Its height is the room Typst's page break left, and kept fixed it would push what follows onto a page of its own as soon as Word sets the text before it longer.
 
 **Kept, not live.** The content is in the Word file, but frozen as printed, flattened or carried as a picture, so editing it in Word does not behave as it would in a document written there.
 
@@ -255,7 +256,6 @@ A Word export. Each warns that the Word file carries less than the PDF shows; no
 - `docx::list_marker_replaced`: a list's marker is not text, so its items carry a bullet, or its numbering is not a pattern Word can count, so its numbers are kept as printed.
 - `docx::page_number_frozen`: a page's header or footer prints the page's own number, and no `PAGE` field is written for it on that page, so it stays as printed text and does not follow the page. The number is not literal text around a number Word can count in one of its formats, or it is printed around text that no other page prints around a different number, as on a one-page document. Text printed the same on pages of different numbers, such as a form or revision number, is not reported.
 - `docx::rasterized`: an equation that holds content other than math, such as a box, a curve, a gradient or pattern paint, an image that is neither PNG nor JPEG, or a rotated, skewed, mirrored, unevenly scaled or clipped group is carried as a picture of its ink where it shows on the page, at 300 dpi or at the density that keeps its longer side within a PNG render's limit.
-- `docx::spacing_frozen`: a fractional `v` spacing, such as `v(1fr)` pushing content to the bottom of a page, is carried as the fixed space Typst set, so in Word what follows it does not move as the text before it grows or shrinks.
 - `docx::toc_frozen`: a table of contents prints page numbers with a prefix Word's `PAGE` field cannot print, so its field is locked against an update.
 - `docx::unstructured_text`: text that no element tags, so nothing says where its paragraphs begin, is set as one paragraph per printed line.
 

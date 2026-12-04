@@ -43,7 +43,8 @@ impl Reader<'_> {
             "keep" => self.ink(ItemKind::Mark(PointHint::Keep)),
             "fr" => {
                 if self.top().is_some() && !self.hidden() {
-                    self.tally.count(Code::SpacingFrozen, "", 1);
+                    self.tally.count_on(Code::SpacingDropped, "", self.page);
+                    self.ink(ItemKind::Mark(PointHint::Fill));
                 }
             }
             "font" => {
