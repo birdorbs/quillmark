@@ -2437,6 +2437,26 @@ fn a_stroke_of_no_width_draws_no_border() {
 }
 
 #[test]
+fn a_row_starts_at_its_highest_line_box_not_its_highest_baseline() {
+    let plate = format!(
+        "{PAGE}Before.\n#table(columns: (auto, 3cm), stroke: none, [*1.*], \
+         [#set par(leading: 1.2em)\nA description that wraps])\nAfter.\n"
+    );
+    let w = render(&plate);
+    let quill = common::quill_with_plate(
+        &common::yaml(""),
+        &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
+    );
+    gaps(&w, &quill, &[("Before.", "1.")]);
+    let word = w.word_baseline("A description that wraps") - w.word_baseline("1.");
+    let typst = word::typst_baseline(&quill, "A description") - word::typst_baseline(&quill, "1.");
+    assert!(
+        (word - typst).abs() < 0.25,
+        "Word {word:.2} pt, Typst {typst:.2} pt"
+    );
+}
+
+#[test]
 fn an_image_inside_a_box_in_a_line_of_text_is_placed() {
     let w = render(&format!(
         "{PAGE}#let dot = image(bytes((137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 0, 0, 3, 1, 1, 0, 201, 254, 146, 239, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130)), width: 20pt)\n\

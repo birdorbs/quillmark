@@ -243,39 +243,22 @@ impl<'a> Lower<'a> {
         Some(out)
     }
 
-    /// The paragraph whose first line is the highest of a row's `cells` on
-    /// `page`, with its cell's top inset: where Word's row starts from.
-    pub(super) fn first_line_in_row(&self, cells: &[NodeId], page: u32) -> Option<(NodeId, f64)> {
+    /// Where the highest first line box of a row's `cells` starts on `page`,
+    /// which is where Word's row starts from. Lines of different pitch that
+    /// share a baseline start at different heights, so the highest box is
+    /// not always the one of the highest baseline.
+    fn row_top(&self, cells: &[NodeId], page: u32) -> Option<f64> {
         cells
             .iter()
-            .filter_map(|&c| match self.kind(c) {
-                NodeKind::Cell { inset, .. } => Some((c, inset.top)),
-                _ => None,
+            .filter(|&&c| matches!(self.kind(c), NodeKind::Cell { .. }))
+            .flat_map(|&c| self.doc.subtree(c))
+            .filter_map(|m| {
+                let lines = &self.doc.nodes[m].lines;
+                let first = lines.first().filter(|l| l.page == page)?;
+                let pitch = self.strides.pitch(m, lines, self.par_style(m));
+                Some(first.baseline - 0.8 * pitch)
             })
-            .flat_map(|(c, inset)| {
-                self.doc
-                    .subtree(c)
-                    .into_iter()
-                    .filter(|&m| {
-                        self.doc.nodes[m]
-                            .lines
-                            .first()
-                            .is_some_and(|l| l.page == page)
-                    })
-                    .map(move |m| (m, inset))
-            })
-            .min_by(|a, b| {
-                let y = |m: NodeId| self.doc.nodes[m].lines[0].baseline;
-                y(a.0).total_cmp(&y(b.0))
-            })
-    }
-
-    /// Where the first line box of a row's `cells` starts on `page`.
-    fn row_top(&self, cells: &[NodeId], page: u32) -> Option<f64> {
-        let (m, _) = self.first_line_in_row(cells, page)?;
-        let lines = &self.doc.nodes[m].lines;
-        let pitch = self.strides.pitch(m, lines, self.par_style(m));
-        Some(lines[0].baseline - 0.8 * pitch)
+            .reduce(f64::min)
     }
 
     /// Where the last line box of `cells`, those that end in one row, ends on
