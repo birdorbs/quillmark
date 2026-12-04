@@ -208,10 +208,7 @@ pub(super) fn node_kind(elem: &Content) -> Option<NodeKind> {
         .is_some_and(|q| q.block.get(styles))
     {
         NodeKind::Quote
-    } else if let Some(raw) = elem
-        .to_packed::<RawElem>()
-        .filter(|r| r.block.get(styles))
-    {
+    } else if let Some(raw) = elem.to_packed::<RawElem>().filter(|r| r.block.get(styles)) {
         NodeKind::Raw {
             align: match raw.align.get(styles) {
                 HAlignment::Center => HAlign::Center,

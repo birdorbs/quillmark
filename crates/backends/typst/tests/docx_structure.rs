@@ -2213,7 +2213,7 @@ fn a_keep_opening_a_footnote_cell_or_text_box_keeps_nothing_outside_it() {
 }
 
 /// The left tab stops of the paragraph holding `text`, in twips.
-fn left_stops(w: &word::Word, text: &str) -> Vec<i64> {
+fn stops(w: &word::Word, text: &str, kind: &str) -> Vec<i64> {
     let xml = w.xml("word/document.xml");
     let doc = roxmltree::Document::parse(&xml).expect("well-formed");
     let p = doc
@@ -2233,7 +2233,7 @@ fn left_stops(w: &word::Word, text: &str) -> Vec<i64> {
                 && n.attribute((
                     "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
                     "val",
-                )) == Some("left")
+                )) == Some(kind)
         })
         .filter_map(|n| n.attributes().find(|a| a.name() == "pos"))
         .map(|a| a.value().parse().expect("twips"))
@@ -2272,10 +2272,38 @@ fn spacing_typst_sets_between_runs_is_a_space_or_a_tab_to_where_the_next_run_sta
         })
         .expect("Dated");
     assert_eq!(
-        left_stops(&w, "Dated"),
+        stops(&w, "Dated", "left"),
         [((dated - 30.0) * 20.0).round() as i64]
     );
-    assert_eq!(left_stops(&w, "Right").len(), 1);
+    assert_eq!(stops(&w, "Value", "left").len(), 1);
+}
+
+#[test]
+fn a_run_set_flush_against_the_edge_after_a_gap_is_at_a_right_tab_stop() {
+    let w = render(&format!(
+        "{PAGE}Role #h(1fr) Dates \\\n Place #h(1fr) Remote\n\n\
+         Short #h(2cm) mid #h(1fr) End\n\n\
+         Name #h(1fr) Date #h(1cm)\n\n\
+         #stack(dir: ltr, spacing: 1fr, [JOHN DOE], [12 Nov 2026])\n\n\
+         #grid(columns: (1fr, 1fr), [Left #h(1fr) 2019], [Right #h(1fr) 2021])\n"
+    ));
+    assert_eq!(stops(&w, "Remote", "right"), [4800]);
+    assert!(stops(&w, "Remote", "left").is_empty());
+    assert_eq!(stops(&w, "End", "right"), [4800]);
+    assert_eq!(stops(&w, "End", "left").len(), 1);
+    assert_eq!(stops(&w, "12 Nov 2026", "right"), [4800]);
+    assert!(stops(&w, "NameDate", "right").is_empty());
+    assert_eq!(stops(&w, "NameDate", "left").len(), 1);
+    assert_eq!(stops(&w, "2019", "right"), [2400]);
+    assert_eq!(stops(&w, "2021", "right"), [2400]);
+
+    let w = render(&format!(
+        "{PAGE}#set page(columns: 2)\nName #h(1fr) Date\n#colbreak()\nOther #h(1fr) Year\n"
+    ));
+    let column = stops(&w, "NameDate", "right");
+    assert_eq!(column.len(), 1, "{column:?}");
+    assert!(column[0] < 2400, "{column:?}");
+    assert_eq!(stops(&w, "OtherYear", "right"), column);
 }
 
 #[test]
