@@ -1,6 +1,6 @@
 section 0, next page
   P "Paragraph 1." before=0 after=- line=299
-  P "Paragraph 2." before=137 after=- line=299
+  P "Paragraph 2." before=54 after=- line=299
   P "Paragraph 3." before=137 after=- line=299
   P "Paragraph 4." before=137 after=- line=299
   P "Paragraph 5." before=137 after=- line=299

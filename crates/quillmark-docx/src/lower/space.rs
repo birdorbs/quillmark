@@ -391,6 +391,9 @@ struct Flow<'a> {
     descent: f64,
     /// Per section, how many of its first blocks span its columns.
     spans: Vec<usize>,
+    /// The space above the last block that Word could not take because it
+    /// was negative, on its page, which the next gap there gives back.
+    owed: Option<(u32, f64)>,
 }
 
 /// The blocks of each section's body, and how many of its first blocks span
@@ -501,6 +504,7 @@ impl<'a> Flow<'a> {
             measured: HashMap::new(),
             descent: 0.0,
             spans: vec![0; sections.max(1)],
+            owed: None,
         }
     }
 
@@ -623,6 +627,22 @@ impl<'a> Flow<'a> {
         }
     }
 
+    /// The space Word takes for a `gap` on `page`: the gap less what the
+    /// block above it still owes, never below zero. What it cannot give
+    /// back is owed by the next gap on the page, so a block Typst sets
+    /// closer than Word's line model allows does not push down the rest.
+    fn settle_owed(&mut self, page: u32, gap: f64) -> f64 {
+        let owed = match self.owed.take() {
+            Some((p, owed)) if p == page => owed,
+            _ => 0.0,
+        };
+        let gap = gap - owed;
+        if gap < 0.0 {
+            self.owed = Some((page, -gap));
+        }
+        gap.max(0.0)
+    }
+
     /// The space above a paragraph with nothing above it on its page.
     fn across(&self, body: Body, at: &Placed) -> f64 {
         match self.prev {
@@ -672,7 +692,8 @@ impl<'a> Flow<'a> {
         } else {
             0.2 * at.pitch
         };
-        let before = tw((before - self.frame_edges(&p)).max(0.0));
+        let before = before - self.frame_edges(&p);
+        let before = tw(self.settle_owed(at.page, before));
         let spacing = p.props.spacing.get_or_insert_with(Spacing::default);
         let display = p
             .content
@@ -799,7 +820,7 @@ impl<'a> Flow<'a> {
         let gap = match (rows.top, self.bottom) {
             _ if std::mem::take(&mut self.fill) => None,
             (Some((page, first)), Some((p, bottom))) if p == page && t.props.float.is_none() => {
-                Some(tw((first - bottom).max(0.0)))
+                Some(tw(self.settle_owed(page, first - bottom)))
             }
             _ => None,
         };
