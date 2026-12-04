@@ -79,7 +79,7 @@ schema:
 ```
 
 ```sh
-npx quillmark-cli render --blank -o ../reference.pdf
+npx quillmark render --blank -o ../reference.pdf
 ```
 
 This is the template's own page, drawn by the engine your quill will use. If it fails, the cause is the vendoring: a package, a font or an asset path. Keep the PDF, outside the quill so packing never carries it. It is what the finished quill must print.
@@ -197,8 +197,8 @@ Three things in it are worth knowing:
 Render the quill's example and put it beside the reference from step 2:
 
 ```sh
-npx quillmark-cli render -o ../compare.pdf
-npx quillmark-cli check --strict
+npx quillmark render -o ../compare.pdf
+npx quillmark check --strict
 ```
 
 Both pages come from the same template and the same engine, so they match line for line. A difference is a field wired wrong.
