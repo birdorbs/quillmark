@@ -6,7 +6,7 @@ Maintained by [birdorbs](https://github.com/birdorbs).
 
 This is the library. The command line is [quillmark](https://www.npmjs.com/package/quillmark): `npx quillmark adopt main.typ`, then `npx quillmark render -o paper.docx`, turns a Typst project into a Word file. The native binary is `cargo install quillmark-cli`.
 
-Quillmark is pre-1.0. Its [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps.
+Quillmark's [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps.
 
 ## Overview
 
