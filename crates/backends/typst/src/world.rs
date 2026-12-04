@@ -14,7 +14,7 @@ use crate::families::Families;
 use crate::{FontLibrary, Plate, helper};
 use quillmark_core::{
     error::{Diagnostic, Severity},
-    quill::{CalendarDate, Quill},
+    quill::{CalendarDate, Quill, QuillExclude},
 };
 
 /// One shape for assets and package files alike, so a consumer routing on the
@@ -195,6 +195,9 @@ pub(crate) struct QuillWorld {
     /// an unresolved `#import` naming the plate. Static for the session.
     load_warnings: Vec<Diagnostic>,
     today: Option<CalendarDate>,
+    /// What the quill's directory held that is not the quill, so a path the
+    /// plate finds missing for that reason says so.
+    exclude: QuillExclude,
 }
 
 impl QuillWorld {
@@ -242,6 +245,7 @@ impl QuillWorld {
 
         let main_id = file_id(None, plate.path.clone());
         Self::load_project_sources(source, main_id, &mut sources, &mut load_warnings);
+        let exclude = source.exclude().clone();
         let source = Source::new(main_id, plate.text.clone());
 
         let mut world = Self {
@@ -255,6 +259,7 @@ impl QuillWorld {
             binaries,
             load_warnings,
             today: None,
+            exclude,
         };
         if let Some(library) =
             crate::families::with_run_rule(&world, &world.library, &world.families)
@@ -287,6 +292,10 @@ impl QuillWorld {
 
     pub(crate) fn set_today(&mut self, today: CalendarDate) {
         self.today = Some(today);
+    }
+
+    pub(crate) fn exclude(&self) -> &QuillExclude {
+        &self.exclude
     }
 
     pub(crate) fn load_warnings(&self) -> &[Diagnostic] {

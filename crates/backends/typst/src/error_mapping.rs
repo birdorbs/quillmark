@@ -24,10 +24,8 @@ fn map_single_diagnostic(error: &SourceDiagnostic, world: &QuillWorld) -> Diagno
     let span = helper_call_site(error).unwrap_or(error.span);
     let location = resolve_span_to_location(span, world);
 
-    let hint = error
-        .hints
-        .first()
-        .map(|h| h.v.to_string())
+    let hint = excluded_hint(&error.message, error.span, world)
+        .or_else(|| error.hints.first().map(|h| h.v.to_string()))
         .or_else(|| rooted_path_hint(&error.message, error.span, world))
         .or_else(|| path_key_hint(&error.message));
 
@@ -71,6 +69,20 @@ const PACKAGE_NOT_FOUND: &str = "package not found (searched for ";
 /// `@preview/name:1.0.0`.
 fn missing_package(message: &str) -> Option<&str> {
     message.strip_prefix(PACKAGE_NOT_FOUND)?.strip_suffix(')')
+}
+
+/// A searched path `quill.exclude` leaves out of the quill: the file may sit
+/// in the quill's directory, and the pattern is why the plate cannot read it.
+fn excluded_hint(message: &str, span: DiagSpan, world: &QuillWorld) -> Option<String> {
+    let searched = message.strip_prefix(FILE_NOT_FOUND)?.strip_suffix(')')?;
+    if !matches!(span.id()?.root(), VirtualRoot::Project) {
+        return None;
+    }
+    let pattern = world.exclude().pattern_excluding(searched, false)?;
+    Some(format!(
+        "`{searched}` is left out of the quill by the quill.exclude pattern `{pattern}` in \
+         Quill.yaml: remove the pattern, or add `!{searched}` after it, to include it"
+    ))
 }
 
 /// The searched path past the naming module's directory, rooted, offered only
@@ -359,6 +371,44 @@ mod tests {
             diag.location.as_ref().map(|l| (l.file.as_str(), l.line)),
             Some(("plate.typ", 1))
         );
+    }
+
+    #[test]
+    fn a_file_quill_exclude_leaves_out_says_so() {
+        let mut tree = walk_fixture();
+        let yaml = String::from_utf8(tree.get_file("Quill.yaml").unwrap().to_vec())
+            .unwrap()
+            .replacen("quill:\n", "quill:\n  exclude: [\"*.png\"]\n", 1);
+        tree.insert(
+            "Quill.yaml",
+            FileTreeNode::File {
+                contents: yaml.into_bytes(),
+            },
+        )
+        .unwrap();
+        tree.insert(
+            "plate.typ",
+            FileTreeNode::File {
+                contents: b"#image(\"assets/seal.png\")\n".to_vec(),
+            },
+        )
+        .unwrap();
+        tree.insert(
+            "assets/seal.png",
+            FileTreeNode::File {
+                contents: b"png".to_vec(),
+            },
+        )
+        .unwrap();
+        let source = Quill::from_tree(tree).expect("load source");
+
+        let diags = failure_diagnostics(&source, "an excluded image should fail to compile");
+        let diag = diags
+            .iter()
+            .find(|d| d.code.as_deref() == Some("typst::file_not_found"))
+            .expect("expected a file-not-found diagnostic");
+        let hint = diag.hint.as_deref().unwrap_or_default();
+        assert!(hint.contains("`*.png`"), "{hint}");
     }
 
     #[test]

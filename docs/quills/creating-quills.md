@@ -242,4 +242,4 @@ Three things it adds to the letter:
 - [Quill Versioning](versioning.md): when a change needs a new version directory
 - [Typst's tutorial](https://typst.app/docs/tutorial/): the language a plate is written in
 
-**Tip:** A quill ships everything in its directory except `.git/`, `target/` and `node_modules/`; a `.gitignore` excludes nothing, so keep scratch files out of it.
+**Tip:** A quill ships everything in its directory except `.git/`, `target/`, `node_modules/` and `out/`, and what [`quill.exclude`](quill-yaml-reference.md#quill-section) lists; a `.gitignore` excludes nothing, so list scratch files under `exclude`.

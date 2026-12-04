@@ -162,7 +162,7 @@ pub fn execute(args: RenderArgs) -> Result<()> {
             Some(path) => path.with_extension(output_format.as_str()),
             None => PathBuf::from(format!("{}.{}", quill.name(), output_format)),
         };
-        outside_quill(default, &args.quill)
+        into_out(default, &args.quill)
     });
     if let [artifact] = result.artifacts.as_slice() {
         write_file(&output_path, &artifact.bytes)?;
@@ -199,9 +199,10 @@ pub fn execute(args: RenderArgs) -> Result<()> {
     Ok(())
 }
 
-/// `default` moved beside the quill directory when it would land inside it, so
-/// a render nobody pointed with `-o` is never packed as part of the quill.
-fn outside_quill(default: PathBuf, quill: &Path) -> PathBuf {
+/// `default` moved into the quill's `out/` when it would land inside the quill,
+/// so a render nobody pointed with `-o` is never part of the quill: `out` at
+/// its root is reserved, and no load or pack reads it.
+fn into_out(default: PathBuf, quill: &Path) -> PathBuf {
     if !quill.is_dir() {
         return default;
     }
@@ -215,22 +216,23 @@ fn outside_quill(default: PathBuf, quill: &Path) -> PathBuf {
     let (Ok(quill), Ok(dir)) = (quill.canonicalize(), dir.canonicalize()) else {
         return default;
     };
-    let Some(beside) = quill.parent().filter(|_| dir.starts_with(&quill)) else {
+    if !dir.starts_with(&quill) {
         return default;
-    };
-    let Ok(cwd) = std::env::current_dir().and_then(|d| d.canonicalize()) else {
-        return beside.join(name);
-    };
-    if let Ok(below) = beside.strip_prefix(&cwd) {
-        return below.join(name);
     }
-    match cwd.strip_prefix(beside) {
-        Ok(above) => above
+    let out = quill.join(quillmark::OUT_DIR).join(name);
+    let Ok(cwd) = std::env::current_dir().and_then(|d| d.canonicalize()) else {
+        return out;
+    };
+    if let Ok(below) = out.strip_prefix(&cwd) {
+        return below.to_path_buf();
+    }
+    match (cwd.strip_prefix(&quill), out.strip_prefix(&quill)) {
+        (Ok(above), Ok(below)) => above
             .components()
             .map(|_| Path::new(".."))
             .collect::<PathBuf>()
-            .join(name),
-        Err(_) => beside.join(name),
+            .join(below),
+        _ => out,
     }
 }
 

@@ -32,7 +32,7 @@ A bundle is a ZIP archive as PKWARE's APPNOTE specifies it, within this subset:
 - **A directory entry carries nothing.** A name ending in `/` is a directory entry. It holds zero bytes and may be absent, so an empty directory does not survive a bundle.
 - **A path appears once.** An archive listing one path twice, or one path as a file and as a directory (`a` and `a/b`), is refused.
 - **Names are compared as written.** Case is significant and no Unicode normalization applies.
-- **Every file is in the tree.** Reading applies no ignore rules. A filesystem walk's ignore set is applied before a bundle is written, by the walk.
+- **The tree is what `Quill.yaml` says the quill is.** A file the reserved set or `quill.exclude` leaves out is dropped when the tree loads, as it is from any in-memory tree, so a bundle written by a tool that kept one loads as if it had not. A writer leaves them out.
 
 The tree a bundle holds then loads as any in-memory tree does, under the `Quill.yaml` rules.
 

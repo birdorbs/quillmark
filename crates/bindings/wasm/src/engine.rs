@@ -439,6 +439,29 @@ pub struct Quill {
     inner: quillmark::Quill,
 }
 
+/// What a quill's directory holds that is not the quill: the reserved set
+/// (`.git`, `target`, `node_modules` and `out` at the root, `.gitignore`
+/// anywhere) and the gitignore patterns `quill.exclude` lists. From
+/// [`Quill.excludeOf`](Quill::exclude_of).
+#[wasm_bindgen]
+pub struct QuillExclude {
+    inner: quillmark::QuillExclude,
+}
+
+#[wasm_bindgen]
+impl QuillExclude {
+    /// Whether `path`, relative to the quill root and `/`-separated, is left
+    /// out of the quill. A path under a directory left out is left out.
+    #[wasm_bindgen(js_name = excludes)]
+    pub fn excludes(
+        &self,
+        path: &str,
+        #[wasm_bindgen(js_name = isDirectory)] is_directory: bool,
+    ) -> bool {
+        self.inner.excludes(path, is_directory)
+    }
+}
+
 /// Live render session: every read serves the current compile. `update(doc)`
 /// recompiles a whole document in place, transactionally — on throw the reads
 /// keep serving the last-good compile. Geometry is per-compile, so re-read it
@@ -640,6 +663,18 @@ impl Quill {
         let quill = quillmark::Quill::from_tree(root)
             .map_err(|diags| WasmError { diagnostics: diags }.to_js_value())?;
         Ok(Quill { inner: quill })
+    }
+
+    /// What a directory whose `Quill.yaml` reads `quillYaml` holds that is not
+    /// the quill, for a walk to skip before it reads a file. Lenient: a
+    /// manifest that does not parse leaves the reserved set, and
+    /// [`fromTree`](Self::from_tree) reports what is wrong with it.
+    /// `fromTree` drops the same paths from any tree it is handed.
+    #[wasm_bindgen(js_name = excludeOf)]
+    pub fn exclude_of(#[wasm_bindgen(js_name = quillYaml)] quill_yaml: &str) -> QuillExclude {
+        QuillExclude {
+            inner: quillmark::QuillExclude::of_manifest(quill_yaml),
+        }
     }
 
     /// Flatten this quill back into its canonical file tree, the inverse of

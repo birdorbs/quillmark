@@ -10,12 +10,13 @@
 
 // The instance types, so an annotation (`let q: Quill`) needs no await. Their
 // values are `CoreSurface`'s.
-export type { Quill, Document } from '../core/wasm.js';
+export type { Quill, Document, QuillExclude } from '../core/wasm.js';
 
 import type {
 	InitInput,
 	Quill as CoreQuill,
 	Document as CoreDocument,
+	QuillExclude as CoreQuillExclude,
 	importMarkdown,
 	exportMarkdown,
 	normalize,
@@ -43,6 +44,7 @@ import type {
 export interface CoreSurface {
 	Quill: typeof CoreQuill;
 	Document: typeof CoreDocument;
+	QuillExclude: typeof CoreQuillExclude;
 	importMarkdown: typeof importMarkdown;
 	exportMarkdown: typeof exportMarkdown;
 	normalize: typeof normalize;

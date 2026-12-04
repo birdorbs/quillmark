@@ -1,7 +1,7 @@
 //! Quill loading and construction routines.
 use crate::error::{Diagnostic, Severity};
 
-use super::{FileTreeNode, Quill, QuillConfig};
+use super::{FileTreeNode, Quill, QuillConfig, QuillExclude};
 
 fn diag(message: impl Into<String>, code: &str) -> Diagnostic {
     Diagnostic::new(Severity::Error, message.into()).with_code(code.to_string())
@@ -9,7 +9,9 @@ fn diag(message: impl Into<String>, code: &str) -> Diagnostic {
 
 impl Quill {
     /// Build a Quill from an in-memory file tree. Filesystem walking belongs
-    /// upstream (see `quillmark::quill_from_path`).
+    /// upstream (see `quillmark::quill_from_path`). What
+    /// [`QuillExclude`] leaves out of the tree is dropped, so every host that
+    /// hands over a directory's whole tree loads the same quill.
     ///
     /// # Errors
     ///
@@ -37,10 +39,12 @@ impl Quill {
         })?;
 
         let (config, warnings) = QuillConfig::from_yaml_with_warnings(&quill_yaml_content)?;
+        let exclude = QuillExclude::new(&config.exclude)?;
 
         Ok(Quill {
+            files: exclude.apply(root),
+            exclude,
             config,
-            files: root,
             warnings,
         })
     }

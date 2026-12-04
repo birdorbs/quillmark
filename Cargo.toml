@@ -65,6 +65,9 @@ spdx = "0.13.6"
 # through Typst, so the core artifact adds them and the render one adds nothing.
 miniz_oxide = "0.8.9"
 crc32fast = "1.5"
+# `quill.exclude`: gitignore patterns, matched by ripgrep's own matcher rather
+# than a parser of ours. Its walker goes unused; core reads no filesystem.
+ignore = "0.4.25"
 # Subsets the faces a Word file embeds, keeping cmap, name and the layout
 # tables. Releases before 0.10, the ones on the fontations versions krilla
 # links, drop pair kerning from a cut GPOS. read-fonts is the one skera reads.

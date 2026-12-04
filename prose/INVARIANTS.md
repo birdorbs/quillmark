@@ -12,6 +12,12 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **Core reads no clock and no filesystem.** The render date is a required input every host supplies, and a session keeps the date it opened with. Disk walking lives in `quillmark`; core builds a quill from an in-memory tree or a `.quill` bundle. Both keep core deterministic and portable to WASM.
 
+**Every reader of a quill leaves out the same paths.** `Quill::from_tree` drops what `QuillExclude` leaves out, so a tree from the Rust walk, a JS walk, a bundle or memory loads as one quill. `out/` among the reserved paths is where a tool writes what it makes from a quill it runs inside. `exclude` is the `Quill.yaml` key whose witness is a quill packing its own render, and it is inert on the plate, the editor, the authoring schema and `validate`.
+
+- A walk asks the same matcher before it reads a file, through `Quill.excludeOf` in JavaScript, so an excluded file is never read.
+- A walk refuses a tree over the bundle budget, naming the file that crosses it, so a quill on disk is what a `.quill` can carry.
+- Rejected: `.quillignore`, a second file with a hand-rolled parser and no user; leaving out render-named files such as `<name>.pdf` by default, which drops a file a plate may embed without a word; a filter in the walks alone, under which the tree a JS tool packed and the quill the engine loaded could differ.
+
 **A `Quill` is data.** It holds its file tree and parsed config, tagged with a declared backend id, and needs no engine or backend to construct or read. The `Engine` resolves the backend at render time, so whether a quill can render is the engine's answer, never the quill's.
 
 **Backends are an in-workspace seam, not an extension point.** Registration is private and a session is built only from a hidden handle. A quill declares exactly one backend, so rendering one schema two ways is two quills. Preview (`page_size_pt`, `render_rgba`) is required of every session rather than declared, so a `None` from either says only that the page is out of range.

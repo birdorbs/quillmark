@@ -46,7 +46,7 @@ quillmark-cli render [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]
 
 **Options:**
 
-- `-o <FILE>` / `--output <FILE>`: The file to write; `-` writes to stdout. Default: beside the document with the format's extension (`input.md` → `input.pdf`), else `<quill name>.<format>` in the working directory; a default that falls inside the quill directory lands beside that directory instead, so the quill never carries its own render. `-o` names a file: a directory is refused.
+- `-o <FILE>` / `--output <FILE>`: The file to write; `-` writes to stdout. Default: beside the document with the format's extension (`input.md` → `input.pdf`), else `<quill name>.<format>` in the working directory; a default that falls inside the quill directory lands in the quill's `out/` instead, which is never part of the quill. `-o` names a file: a directory is refused.
 - `-f <FORMAT>` / `--format <FORMAT>`: `pdf`, `svg`, `png` or `docx` (default: the `-o` extension when it names one of these, else `pdf`). A `-f` that disagrees with such an extension is refused (`-f png -o out.pdf`); an `-o` naming no format (`-o out.odt`, `-o out`) needs `-f`, and is then written as given.
 - `--blank`: Render the blank form, one card per kind with every field at its `default:` or blank, rather than the example. Refused beside a document.
 - `--font <FONT_FILE>`: A font file for the engine's font library, repeatable: what an app supplies as its own fonts. Each is a `.ttf`, `.otf`, `.ttc` or `.otc`; any other fails with `engine::font_unsupported`. A render reads the quill's own fonts before these.

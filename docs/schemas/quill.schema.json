@@ -165,6 +165,14 @@
           "$ref": "#/definitions/card_ui",
           "description": "Fallback for `main.ui`, applied only when `main.ui` is absent."
         },
+        "exclude": {
+          "description": "Gitignore patterns, from the quill root, for what the quill's directory holds that is not the quill.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
         "requires": {
           "description": "The oldest Quillmark this quill loads on, quoted: \">=MAJOR.MINOR\" or \">=MAJOR.MINOR.PATCH\".",
           "type": "string",
