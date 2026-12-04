@@ -554,6 +554,9 @@ fn write_run_props(x: &mut Xml, r: &RunProps, in_style: bool) {
     if let Some(w) = r.scale {
         x.val("w:w", &w.to_string());
     }
+    if let Some(k) = r.kern {
+        x.val("w:kern", &k.to_string());
+    }
     if let Some(p) = r.position {
         x.val("w:position", &p.to_string());
     }
