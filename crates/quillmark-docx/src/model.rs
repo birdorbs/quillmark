@@ -633,6 +633,19 @@ pub struct TableProps {
     /// The fixed layout, so Word keeps the grid's widths.
     pub fixed: bool,
     pub cell_margins: Option<CellMargins>,
+    /// Where it floats, in place of a place in the flow.
+    pub float: Option<TableFloat>,
+}
+
+/// A floating table: its top-left corner's offset from the page's margins,
+/// and how far text keeps from each side.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct TableFloat {
+    pub x: Twips,
+    pub y: Twips,
+    pub left: Twips,
+    pub right: Twips,
+    pub bottom: Twips,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]

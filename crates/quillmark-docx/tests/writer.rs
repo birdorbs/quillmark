@@ -167,6 +167,7 @@ fn kitchen() -> Document {
                     bottom: 0,
                     right: 108,
                 }),
+                float: None,
             },
             grid: vec![4680, 4680],
             rows: vec![Row {

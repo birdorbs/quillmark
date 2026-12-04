@@ -151,7 +151,12 @@ impl Reader<'_> {
         };
         let image = self.image(ImageFormat::Png, &png);
         self.tally.count(Code::Rasterized, "", 1);
-        Some(Some(ItemKind::Raster { image, rect, alt }))
+        Some(Some(ItemKind::Raster {
+            image,
+            rect,
+            alt,
+            flow: self.flow_box(rect, ts),
+        }))
     }
 
     /// Carries the equation `eq` as Office Math, or as one picture of
@@ -313,6 +318,7 @@ impl Reader<'_> {
         for (i, (pos, item)) in items.iter().enumerate() {
             match item {
                 FrameItem::Group(group) => {
+                    self.meet_transform(group, *pos, ts);
                     let raster = self.in_raster == 0
                         && needs_raster(group, ts)
                         && match self.raster(item, *pos, ts) {
@@ -580,16 +586,65 @@ impl Reader<'_> {
                     };
                     let id = self.image(format, raster.data());
                     let rect = transformed(*pos, Point::zero(), size.to_point(), ts);
+                    let flow = self.flow_box(rect, ts);
                     self.ink(ItemKind::Image {
                         image: id,
                         rect,
                         alt: image.alt().map(str::to_string),
+                        flow,
                     });
                 }
                 _ => {}
             }
         }
         self.depth -= 1;
+    }
+
+    /// Records the box the flow gives the content of the innermost scale or
+    /// rotation that does not reflow, when `group` at `pos` is the first
+    /// group in it that draws more than a shift: its frame laid out unmoved,
+    /// where the group draws it in another box. A mirror draws it in place.
+    fn meet_transform(&mut self, group: &GroupItem, pos: Point, ts: Transform) {
+        let Some(t) = self.transforms.last_mut() else {
+            return;
+        };
+        let g = group.transform;
+        let shifts =
+            g.sx.get() == 1.0 && g.sy.get() == 1.0 && g.kx.get() == 0.0 && g.ky.get() == 0.0;
+        if t.reflow || t.shift.is_some() || t.met || shifts {
+            return;
+        }
+        t.met = true;
+        let size = group.frame.size().to_point();
+        let laid = transformed(pos, Point::zero(), size, ts);
+        let drawn = transformed(
+            Point::zero(),
+            Point::zero(),
+            size,
+            ts.pre_concat(Transform::translate(pos.x, pos.y))
+                .pre_concat(g),
+        );
+        t.flow = apart(laid, drawn).then_some(laid);
+    }
+
+    /// The box the flow gives a picture Typst draws in `rect` under `ts`,
+    /// where that is not `rect`: a move's draws it shifted, and a scale's or
+    /// rotation's that does not reflow in the box its group was laid out in.
+    fn flow_box(&self, rect: Rect, ts: Transform) -> Option<Rect> {
+        let t = self.transforms.last()?;
+        let flow = match t.shift {
+            Some((dx, dy)) => {
+                let (dx, dy) = (dx * ts.sx.get(), dy * ts.sy.get());
+                Rect {
+                    x0: rect.x0 - dx,
+                    y0: rect.y0 - dy,
+                    x1: rect.x1 - dx,
+                    y1: rect.y1 - dy,
+                }
+            }
+            None => t.flow?,
+        };
+        apart(flow, rect).then_some(flow)
     }
 
     /// Walks a fragment of the element at `loc` that Typst laid out apart
@@ -1023,4 +1078,12 @@ fn placed(pieces: &[Piece]) -> FrameItem {
         frame.push(Point::zero(), FrameItem::Group(group));
     }
     FrameItem::Group(GroupItem::new(frame))
+}
+
+/// Whether two boxes differ by more than half a point on a side.
+fn apart(a: Rect, b: Rect) -> bool {
+    (a.x0 - b.x0).abs() > 0.5
+        || (a.y0 - b.y0).abs() > 0.5
+        || (a.x1 - b.x1).abs() > 0.5
+        || (a.y1 - b.y1).abs() > 0.5
 }

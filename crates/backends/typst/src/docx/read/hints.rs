@@ -1,7 +1,7 @@
 //! The probes' and the quill's hint records, read from their metadata.
 
 use super::geom::lang_rtl;
-use super::{Bracket, HINT, Key, Reader};
+use super::{Bracket, HINT, Key, Reader, Transformed};
 use crate::tags::marker;
 use quillmark_docx::layout::{
     BracketHint, HAlign, HintLevel, ItemKind, NodeKind, NumberFormat, PageSetup, ParStyle, Parity,
@@ -145,6 +145,22 @@ impl Reader<'_> {
                         self.edges.insert(n, (get("top"), get("bottom")));
                     }
                 }
+            }
+            "transform" => {
+                if close {
+                    self.transforms.pop();
+                    return;
+                }
+                let shift = match (length(&get("dx"), size), length(&get("dy"), size)) {
+                    (Some(dx), Some(dy)) => Some((dx, dy)),
+                    _ => None,
+                };
+                self.transforms.push(Transformed {
+                    reflow: matches!(get("reflow"), Value::Bool(true)),
+                    shift,
+                    met: false,
+                    flow: None,
+                });
             }
             "repeat" => {
                 let entry = self.toc_entry();

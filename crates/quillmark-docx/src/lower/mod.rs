@@ -610,6 +610,7 @@ impl<'a> Lower<'a> {
                     rule: false,
                     end: Prev::Bottom(r.page, *baseline),
                     bottom: None,
+                    anchored: false,
                 };
                 vec![Entry::Par(p, at)]
             }
@@ -688,16 +689,30 @@ impl<'a> Lower<'a> {
                     rule: false,
                     end: Prev::Bottom(r.page, eq.rect.y1),
                     bottom: None,
+                    anchored: false,
                 };
                 vec![Entry::Par(p, at)]
             }
             ItemKind::Image { .. } | ItemKind::Raster { .. } => {
                 self.consumed.insert(r);
-                let (image, rect, alt) = match &self.doc.item(r).kind {
-                    ItemKind::Image { image, rect, alt } => (*image, *rect, alt.clone()),
-                    ItemKind::Raster { image, rect, alt } => (*image, *rect, alt.clone()),
+                let (image, rect, alt, flow) = match &self.doc.item(r).kind {
+                    ItemKind::Image {
+                        image,
+                        rect,
+                        alt,
+                        flow,
+                    }
+                    | ItemKind::Raster {
+                        image,
+                        rect,
+                        alt,
+                        flow,
+                    } => (*image, *rect, alt.clone(), *flow),
                     _ => unreachable!(),
                 };
+                if let Some(flow) = flow.filter(|_| self.in_body()) {
+                    return self.drawn_apart(r, image, rect, alt, flow, ctx);
+                }
                 if rect.x0 < ctx.left - 0.5 || rect.x1 > self.right_edge(ctx, r.page) + 0.5 {
                     return vec![self.anchored_picture(r.page, image, rect, alt)];
                 }
@@ -726,6 +741,7 @@ impl<'a> Lower<'a> {
                     rule: false,
                     end: Prev::Bottom(r.page, rect.y1),
                     bottom: None,
+                    anchored: false,
                 };
                 vec![Entry::Par(p, at)]
             }

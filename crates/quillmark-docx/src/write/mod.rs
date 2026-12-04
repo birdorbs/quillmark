@@ -993,6 +993,22 @@ fn write_table(x: &mut Xml, t: &Table, ctx: &mut PartCtx) {
     if let Some(s) = &p.style {
         x.val("w:tblStyle", s);
     }
+    if let Some(f) = &p.float {
+        x.empty(
+            "w:tblpPr",
+            &[
+                ("w:leftFromText", &f.left.to_string()),
+                ("w:rightFromText", &f.right.to_string()),
+                ("w:topFromText", "0"),
+                ("w:bottomFromText", &f.bottom.to_string()),
+                ("w:vertAnchor", "margin"),
+                ("w:horzAnchor", "margin"),
+                ("w:tblpX", &f.x.to_string()),
+                ("w:tblpY", &f.y.to_string()),
+            ],
+        );
+        x.val("w:tblOverlap", "never");
+    }
     match p.width {
         Some(w) => x.empty("w:tblW", &[("w:w", &w.to_string()), ("w:type", "dxa")]),
         None => x.empty("w:tblW", &[("w:w", "0"), ("w:type", "auto")]),

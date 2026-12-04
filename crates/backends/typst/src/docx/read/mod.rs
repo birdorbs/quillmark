@@ -27,7 +27,7 @@ use std::collections::HashMap;
 use quillmark_docx::layout::normalize::{Engine, normalize};
 use quillmark_docx::layout::{
     Child, DocInfo, FontId, HAlign, ImageData, ImageFormat, ImageId, Item, ItemKind, ItemRef,
-    LayoutDoc, Line, Node, NodeId, NodeKind, Page, PageSetup, Rgb, Sides,
+    LayoutDoc, Line, Node, NodeId, NodeKind, Page, PageSetup, Rect, Rgb, Sides,
 };
 use quillmark_docx::notice::{Code, Tally};
 use typst::World;
@@ -209,7 +209,25 @@ struct Reader<'a> {
     /// block's text is tagged at the top of its line, and its ink sits on
     /// the baseline.
     note_ink: Option<(Location, ItemRef)>,
+    /// The scales, rotations and moves open around the walk, innermost
+    /// last.
+    transforms: Vec<Transformed>,
     tally: Tally,
+}
+
+/// A scale, rotation or move the transform probe brackets.
+struct Transformed {
+    /// It lays its content out at the size it draws it, so the flow gives
+    /// its ink the box it is drawn in.
+    reflow: bool,
+    /// How far a move draws its content from where it lays it out.
+    shift: Option<(f64, f64)>,
+    /// The walk has met the group that draws its content scaled or
+    /// rotated.
+    met: bool,
+    /// The box the flow gives its content, where that group draws it in
+    /// another.
+    flow: Option<Rect>,
 }
 
 /// The Layout IR of `document`, compiled from `world`'s sources.
@@ -256,6 +274,7 @@ pub(crate) fn read(
         within: HashMap::new(),
         ahead: HashMap::new(),
         note_ink: None,
+        transforms: Vec::new(),
         tally: Tally::default(),
     };
     for (i, page) in document.pages().iter().enumerate() {

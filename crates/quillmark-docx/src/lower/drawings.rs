@@ -3,8 +3,9 @@ use crate::layout::{
     NodeKind, Rect,
 };
 use crate::model::{
-    Anchor, AnchorFrom, Block, Blocks, Drawing, DrawingContent, Indent, Line, Media, MediaKind,
-    Paragraph, Placement, ShapeGeometry, Stroke, TextBox, Wrap,
+    Anchor, AnchorFrom, Block, Blocks, Drawing, DrawingContent, Indent, Inline, Line, Media,
+    MediaKind, Paragraph, Placement, Run, RunContent, RunProps, ShapeGeometry, Stroke, TextBox,
+    Wrap,
 };
 
 use super::paragraph::read_into;
@@ -82,6 +83,53 @@ impl<'a> Lower<'a> {
             wrap: Wrap::None,
         });
         Entry::Drawing(page, self.picture(image, rect, alt, placement))
+    }
+
+    /// A picture Typst draws in `rect` and lays out in `flow`: a paragraph
+    /// whose one line is as tall as `flow`, with the picture anchored in it
+    /// where Typst draws it, in front of the text around, so Word gives it
+    /// the space Typst gives it and prints it where Typst does.
+    pub(super) fn drawn_apart(
+        &mut self,
+        r: ItemRef,
+        image: usize,
+        rect: Rect,
+        alt: Option<String>,
+        flow: Rect,
+        ctx: &Ctx,
+    ) -> Vec<Entry> {
+        self.z += 1;
+        let placement = Placement::Anchor(Anchor {
+            x: emu(rect.x0 - ctx.left),
+            y: emu(rect.y0 - flow.y0),
+            from: AnchorFrom::Paragraph,
+            behind_text: false,
+            z: self.z,
+            wrap: Wrap::None,
+        });
+        let drawing = self.picture(image, rect, alt, placement);
+        let mut props = space::line_props(flow.height().max(0.05), false);
+        props.keep_lines = true;
+        let p = Paragraph {
+            props,
+            content: vec![Inline::Run(Run {
+                props: RunProps::default(),
+                content: vec![RunContent::Drawing(drawing)],
+            })],
+        };
+        let at = Placed {
+            page: r.page,
+            baseline: flow.y1,
+            pitch: flow.height(),
+            key: None,
+            spacing: 0.0,
+            object: true,
+            rule: false,
+            end: Prev::Bottom(r.page, flow.y1),
+            bottom: Some((r.page, flow.y1)),
+            anchored: true,
+        };
+        vec![Entry::Par(p, at)]
     }
 
     /// A drawn line or box as a shape anchored to the page where it sits.
@@ -176,6 +224,7 @@ impl<'a> Lower<'a> {
             rule: true,
             end: Prev::Bottom(r.page, rect.y1),
             bottom: Some((r.page, rect.y1)),
+            anchored: false,
         };
         vec![Entry::Par(
             Paragraph {
@@ -264,7 +313,10 @@ impl<'a> Lower<'a> {
             }
             for d in self.doc.nodes[m].children.clone() {
                 let Child::Item(r) = d else { continue };
-                let ItemKind::Image { image, rect, alt } = self.doc.item(r).kind.clone() else {
+                let ItemKind::Image {
+                    image, rect, alt, ..
+                } = self.doc.item(r).kind.clone()
+                else {
                     continue;
                 };
                 self.consumed.insert(r);

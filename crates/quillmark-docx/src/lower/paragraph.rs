@@ -923,7 +923,9 @@ impl<'a> Lower<'a> {
                             }),
                         ));
                     }
-                    ItemKind::Raster { image, rect, alt } => {
+                    ItemKind::Raster {
+                        image, rect, alt, ..
+                    } => {
                         let drawing = self.picture(*image, *rect, alt.clone(), Placement::Inline);
                         let position = (2.0 * (line.baseline - rect.y1)).round() as i32;
                         out.push((
