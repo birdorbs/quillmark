@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.148.0 - 2026-12-04
+
+- docs: trim the README and carry the new framing into the docs (#2735)
+- docs: describe Quillmark without schema jargon (#2734)
+- fix(docx): a picture after text starts below that line's descent, and a quill's negative spacing is not taken from later gaps (#2732)
+- fix(docx): a pad inside a line of text or a small-caps cell sets no indent of its own (#2730)
+- fix(docx): wide blocks keep their overhang, columns blocks are sections, cells keep vertical alignment (#2729)
+- fix(docx): a space Word cannot hold because it is negative is taken from the next gap on the page (#2726)
+- fix(docx): a table pulled above the first page's text area floats where Typst sets it, and a scaled picture keeps the space Typst gives it (#2728)
+- docs(typst): Word for Mac draws bold and italic from an embedded font's regular face (#2664) (#2727)
+- fix(docx)!: leave out a fractional spacing rather than freeze its height (#2725)
+- feat(core)!: quill.exclude lists what a quill's directory holds that is not the quill, and out/ at its root is reserved (#2723)
+- feat(typst): an unvendored package fails as typst::package_not_found, and render names adopt (#2722)
+- docs: quote `npx quillmark`, the npm name of the CLI (#2721)
+- perf(content): a lines field's code spans are found in one pass, so a long field imports in linear time (#2720)
+
 ## v0.147.2 - 2026-12-04
 
 Word export follows Typst's layout more closely. Word kerns the text and hyphenates the paragraphs Typst does, and a bare `lang` such as `en` is written with a common region so Word finds its dictionary. A numbered display equation is Word's own math with its number at the right margin, and an equation that wraps, starts at a line's end or ends on the next page is Office Math, not loose glyphs. Tables keep their row heights, a `stroke: 0pt` draws no border, `table.hline` and `table.vline` and a cell's own alignment reach Word, and a glyph taller than its fixed row shows whole. The last `h(1fr)` gap on a line is a right tab, so what follows stays flush right. A code block in a centred figure keeps its own alignment, and a rounded highlight is its text's shading. A page number in a header or footer grid is a `PAGE` field, the space above a multi-column body sits above every column, and a second float placed across the columns stays across them. An embedded font keeps only the characters the document shows, so a one-page document in New Computer Modern drops from about 1.2 MB to about 50 KB.

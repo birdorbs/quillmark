@@ -2357,15 +2357,15 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 
 ## Apache License 2.0
 
-- quillmark-acroform 0.147.2 (https://github.com/birdorbs/quillmark)
-- quillmark-typst 0.147.2 (https://github.com/birdorbs/quillmark)
-- quillmark-cli 0.147.2 (https://github.com/birdorbs/quillmark)
-- quillmark-python 0.147.2
-- quillmark-content 0.147.2 (https://github.com/birdorbs/quillmark)
-- quillmark-core 0.147.2 (https://github.com/birdorbs/quillmark)
-- quillmark 0.147.2 (https://github.com/birdorbs/quillmark)
-- quillmark-docx 0.147.2 (https://github.com/birdorbs/quillmark)
-- quillmark-pdf 0.147.2 (https://github.com/birdorbs/quillmark)
+- quillmark-acroform 0.148.0 (https://github.com/birdorbs/quillmark)
+- quillmark-typst 0.148.0 (https://github.com/birdorbs/quillmark)
+- quillmark-cli 0.148.0 (https://github.com/birdorbs/quillmark)
+- quillmark-python 0.148.0
+- quillmark-content 0.148.0 (https://github.com/birdorbs/quillmark)
+- quillmark-core 0.148.0 (https://github.com/birdorbs/quillmark)
+- quillmark 0.148.0 (https://github.com/birdorbs/quillmark)
+- quillmark-docx 0.148.0 (https://github.com/birdorbs/quillmark)
+- quillmark-pdf 0.148.0 (https://github.com/birdorbs/quillmark)
 - ciborium-io 0.2.2 (https://github.com/enarx/ciborium)
 - ciborium-ll 0.2.2 (https://github.com/enarx/ciborium)
 - ciborium 0.2.2 (https://github.com/enarx/ciborium)
@@ -5121,6 +5121,7 @@ limitations under the License.
 - az 1.3.0 (https://gitlab.com/tspiteri/az)
 - base64 0.22.1 (https://github.com/marshallpierce/rust-base64)
 - bitflags 2.13.1 (https://github.com/bitflags/bitflags)
+- bstr 1.13.0 (https://github.com/BurntSushi/bstr)
 - bumpalo 3.20.2 (https://github.com/fitzgen/bumpalo)
 - by_address 1.2.1 (https://github.com/mbrubeck/by_address)
 - cfg-if 1.0.4 (https://github.com/rust-lang/cfg-if)
@@ -7098,8 +7099,8 @@ limitations under the License.
 
 ## Apache License 2.0
 
-- quillmark-wasm 0.147.2 (https://github.com/birdorbs/quillmark)
-- quillmark-fixtures 0.147.2
+- quillmark-wasm 0.148.0 (https://github.com/birdorbs/quillmark)
+- quillmark-fixtures 0.148.0
 - arraydeque 0.5.1 (https://github.com/andylokandy/arraydeque)
 - codex 0.3.0 (https://github.com/typst/codex)
 - color 0.3.3 (https://github.com/linebender/color)
@@ -8981,6 +8982,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 - byteorder-lite 0.1.0 (https://github.com/image-rs/byteorder-lite)
 - csv-core 0.1.13 (https://github.com/BurntSushi/rust-csv)
 - csv 1.4.0 (https://github.com/BurntSushi/rust-csv)
+- globset 0.4.22 (https://github.com/BurntSushi/ripgrep/tree/master/crates/globset)
+- ignore 0.4.35 (https://github.com/BurntSushi/ripgrep/tree/master/crates/ignore)
 - memchr 2.8.0 (https://github.com/BurntSushi/memchr)
 - walkdir 2.5.0 (https://github.com/BurntSushi/walkdir)
 
