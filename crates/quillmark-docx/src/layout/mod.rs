@@ -384,6 +384,8 @@ pub enum PointHint {
     /// The block before and the block after are set apart by the room their
     /// region has left.
     Fill,
+    /// A negative spacing pulls the block after it up by this much.
+    Pull(f64),
     /// The name a reader without the face should use for `family`.
     Font { family: String, alt: String },
     /// A task item's box, ticked where `done`, on `baseline` in text of

@@ -668,6 +668,10 @@ impl<'a> Lower<'a> {
                 self.consumed.insert(r);
                 vec![Entry::Fill]
             }
+            ItemKind::Mark(PointHint::Pull(by)) => {
+                self.consumed.insert(r);
+                vec![Entry::Pull(*by)]
+            }
             ItemKind::Mark(PointHint::Font { .. }) => {
                 self.consumed.insert(r);
                 Vec::new()

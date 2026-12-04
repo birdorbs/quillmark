@@ -67,7 +67,12 @@ const PRELUDE: &str = r#"{
     rotate: it => { h(hint: "transform", edge: "open", reflow: it.at("reflow", default: false)); it; h(hint: "transform", edge: "close") },
     move: it => { h(hint: "transform", edge: "open", dx: it.at("dx", default: 0pt), dy: it.at("dy", default: 0pt)); it; h(hint: "transform", edge: "close") },
     smallcaps: it => { h(hint: "smallcaps", edge: "open"); it; h(hint: "smallcaps", edge: "close") },
-    v: it => { if type(it.amount) == fraction { h(hint: "fr") }; it },
+    v: it => {
+      if type(it.amount) == fraction { h(hint: "fr") } else if type(it.amount) == length {
+        context { let by = it.amount.to-absolute(); if by < 0pt { h(hint: "pull", by: by) } }
+      }
+      it
+    },
     par: it => {
       context h(hint: "par", a: align.alignment, size: text.size,
         leading: par.leading, spacing: par.spacing, top: text.top-edge, bottom: text.bottom-edge,

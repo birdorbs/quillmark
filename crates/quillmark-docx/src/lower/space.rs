@@ -166,6 +166,9 @@ pub(super) enum Entry {
     /// A fractional spacing: the block after takes no measure of the gap
     /// above it, whose height is the room Typst's page break left.
     Fill,
+    /// A negative spacing the quill writes pulls the next paragraph or
+    /// table up by this much.
+    Pull(f64),
     /// A page break before the next paragraph or table on a later page.
     Break,
     /// An object placed on a page, waiting for a paragraph there to be
@@ -433,6 +436,8 @@ struct Flow<'a> {
     /// The space above the last block that Word could not take because it
     /// was negative, on its page, which the next gap there gives back.
     owed: Option<(u32, f64)>,
+    /// How far negative spacings the quill writes pull the next block up.
+    pulled: f64,
 }
 
 /// The blocks of each section's body, and how many of its first blocks span
@@ -544,6 +549,7 @@ impl<'a> Flow<'a> {
             descent: 0.0,
             cuts: vec![Vec::new(); sections.max(1)],
             owed: None,
+            pulled: 0.0,
         }
     }
 
@@ -593,6 +599,7 @@ impl<'a> Flow<'a> {
                 _ => {}
             },
             Entry::Fill => self.fill = true,
+            Entry::Pull(by) => self.pulled += by,
             Entry::Break => {
                 self.broken |= self.body.is_some();
                 self.fill = false;
@@ -673,14 +680,17 @@ impl<'a> Flow<'a> {
     /// block above it still owes, never below zero. What it cannot give
     /// back is owed by the next gap on the page, so a block Typst sets
     /// closer than Word's line model allows does not push down the rest.
+    /// A negative spacing the quill writes is never owed: Word drops it.
     fn settle_owed(&mut self, page: u32, gap: f64) -> f64 {
         let owed = match self.owed.take() {
             Some((p, owed)) if p == page => owed,
             _ => 0.0,
         };
+        let pulled = std::mem::take(&mut self.pulled);
         let gap = gap - owed;
-        if gap < 0.0 {
-            self.owed = Some((page, -gap));
+        let short = -gap - pulled;
+        if short > 0.0 {
+            self.owed = Some((page, short));
         }
         gap.max(0.0)
     }
@@ -718,11 +728,20 @@ impl<'a> Flow<'a> {
         if self.cell.is_some() {
             self.flush(Some(at.page));
         }
+        let display = p
+            .content
+            .iter()
+            .any(|c| matches!(c, Inline::Math(m) if m.display.is_some()));
         let before = self.before(&at);
         let before = if at.rule {
             match self.prev {
                 Some(Prev::Baseline(p, _)) if p == at.page => before - self.descent,
                 _ => before,
+            }
+        } else if at.object && !display {
+            match self.prev {
+                Some(Prev::Baseline(p, _)) if p == at.page => before - self.descent,
+                _ => before - 0.2 * at.pitch,
             }
         } else if at.object {
             before.max(0.0) - 0.2 * at.pitch
@@ -737,10 +756,6 @@ impl<'a> Flow<'a> {
         let before = before - self.frame_edges(&p);
         let before = tw(self.settle_owed(at.page, before));
         let spacing = p.props.spacing.get_or_insert_with(Spacing::default);
-        let display = p
-            .content
-            .iter()
-            .any(|c| matches!(c, Inline::Math(m) if m.display.is_some()));
         match display {
             true => {
                 spacing.before = Some(0);
