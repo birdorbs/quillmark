@@ -74,7 +74,7 @@ fn paragraph(lines: &[String], out: &mut String) {
 
 fn write(lines: &[String], spanned: &[usize], out: &mut String) {
     for (n, line) in lines.iter().enumerate() {
-        if spanned.contains(&n) {
+        if spanned.binary_search(&n).is_ok() {
             out.push(' ');
             out.push_str(line);
             continue;
@@ -91,14 +91,17 @@ fn spanned_lines(paragraph: &str) -> Vec<usize> {
     if !paragraph.contains('`') {
         return Vec::new();
     }
-    let spans: Vec<_> = Parser::new_ext(paragraph, options())
+    let mut spans = Parser::new_ext(paragraph, options())
         .into_offset_iter()
         .filter_map(|(event, range)| matches!(event, Event::Code(_)).then_some(range))
-        .collect();
+        .peekable();
     paragraph
         .match_indices('\n')
         .enumerate()
-        .filter(|(_, (at, _))| spans.iter().any(|span| span.start < *at && *at < span.end))
+        .filter(|(_, (at, _))| {
+            while spans.next_if(|span| span.end <= *at).is_some() {}
+            spans.peek().is_some_and(|span| span.start < *at)
+        })
         .map(|(n, _)| n + 1)
         .collect()
 }
