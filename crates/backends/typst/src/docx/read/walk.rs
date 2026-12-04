@@ -6,6 +6,7 @@ use super::geom::{
 };
 use super::hints::length;
 use super::kinds::{cell_style, node_kind, smart_index};
+use super::tables::Tracks;
 use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
@@ -805,27 +806,36 @@ impl Reader<'_> {
             return;
         }
         let node = self.add_node(kind);
-        let sizing = elem
+        let s = StyleChain::default();
+        let tracks = elem
             .to_packed::<TableElem>()
             .map(|t| {
-                let s = StyleChain::default();
                 (
                     t.columns.get_ref(s).0.to_vec(),
                     t.column_gutter.get_ref(s).0.to_vec(),
+                    t.rows.get_ref(s).0.to_vec(),
                 )
             })
             .or_else(|| {
                 elem.to_packed::<GridElem>().map(|g| {
-                    let s = StyleChain::default();
                     (
                         g.columns.get_ref(s).0.to_vec(),
                         g.column_gutter.get_ref(s).0.to_vec(),
+                        g.rows.get_ref(s).0.to_vec(),
                     )
                 })
             });
-        if let Some((sizing, gutters)) = sizing {
+        if let Some((columns, gutters, rows)) = tracks {
             let size = self.text_size();
-            self.sizings.insert(node, (sizing, gutters, size));
+            self.sizings.insert(
+                node,
+                Tracks {
+                    columns,
+                    gutters,
+                    rows,
+                    size,
+                },
+            );
         }
         self.by_loc.insert(loc, node);
         self.push(Key::Elem(loc), Some(node), false);
