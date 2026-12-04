@@ -146,6 +146,7 @@ impl<'a> Lower<'a> {
             z: 0,
             boxed: 0,
             language: doc.info.language.clone().or_else(|| dominant_language(doc)),
+            hyphenates: false,
             headings: BTreeSet::new(),
             unlisted: BTreeSet::new(),
             builtin: BTreeSet::new(),
@@ -230,6 +231,8 @@ struct Lower<'a> {
     /// The document's language, which a run states only where its own
     /// differs.
     language: Option<String>,
+    /// A paragraph Typst may hyphenate has been lowered.
+    hyphenates: bool,
     headings: BTreeSet<u8>,
     unlisted: BTreeSet<u8>,
     /// Word's own paragraph styles in use, by id and name.
@@ -441,16 +444,16 @@ impl<'a> Lower<'a> {
                 title_page,
             };
             if span > 0 && span < body.len() {
-                let rest = body.split_off(span);
+                let (spanning, rest) = space::split_columns(body, span);
                 sections.push(Section {
-                    body: Blocks::from_blocks(body),
+                    body: spanning,
                     props: SectionProps {
                         columns: None,
                         ..props.clone()
                     },
                 });
                 sections.push(Section {
-                    body: Blocks::from_blocks(rest),
+                    body: rest,
                     props: SectionProps {
                         start: SectionStart::Continuous,
                         page_numbers: props.page_numbers.map(|p| PageNumbers { start: None, ..p }),
@@ -476,6 +479,7 @@ impl<'a> Lower<'a> {
             settings: Settings {
                 default_tab_stop: 720,
                 even_and_odd_headers: false,
+                auto_hyphenation: self.hyphenates,
             },
             info: Info {
                 title: doc.info.title.clone(),

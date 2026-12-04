@@ -238,10 +238,13 @@ fn the_document_language_is_the_default_and_a_run_in_another_states_its_own() {
     ));
     let styles = w.xml("word/styles.xml");
     let defaults = &styles[..styles.find("</w:docDefaults>").expect("defaults")];
-    assert!(defaults.contains(r#"<w:lang w:val="de"/>"#), "{defaults}");
+    assert!(
+        defaults.contains(r#"<w:lang w:val="de-DE"/>"#),
+        "{defaults}"
+    );
     assert!(
         w.xml("docProps/core.xml")
-            .contains("<dc:language>de</dc:language>")
+            .contains("<dc:language>de-DE</dc:language>")
     );
     let doc = w.xml("word/document.xml");
     let langs: Vec<&str> = doc
@@ -1582,6 +1585,30 @@ fn a_code_blocks_lines_take_words_preformatted_style_and_keep_their_colours() {
         styles.contains("w:styleId=\"HTMLPreformatted\"><w:name w:val=\"HTML Preformatted\"/>"),
         "{styles}"
     );
+}
+
+#[test]
+fn a_highlighted_code_line_keeps_every_space_between_its_tokens() {
+    let w = word::render_hosted(&format!(
+        "{PAGE}#show raw: set text(font: \"Liberation Mono\")\n\
+         ```rust\nfn main() {{}}\nlet x = 1;\n```\n\n\
+         ```python\ndef f(a, b):\n    return a + b\n```\n\n\
+         Set #raw(lang: \"rust\", \"let z = a + b;\") inline.\n"
+    ));
+    let body = w.body();
+    assert_eq!(
+        word::texts(&body),
+        [
+            "fn main() {}",
+            "let x = 1;",
+            "def f(a, b):",
+            "    return a + b",
+            "Set let z = a + b; inline.",
+        ]
+    );
+    for p in &body[..4] {
+        assert!(p.runs.iter().any(|r| r.color.is_some()), "{:?}", p.runs);
+    }
 }
 
 #[test]
