@@ -421,6 +421,8 @@ pub struct RunProps {
     pub spacing: Option<Twips>,
     /// Character scale in percent.
     pub scale: Option<u32>,
+    /// Pair kerning for text at this size and above.
+    pub kern: Option<HalfPoints>,
     /// Raise (positive) or lower, in half-points.
     pub position: Option<i32>,
     pub size: Option<HalfPoints>,

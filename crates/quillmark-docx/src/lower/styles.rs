@@ -256,6 +256,7 @@ impl<'a> Lower<'a> {
             default_run: RunProps {
                 font: top(&families),
                 size: top(&sizes),
+                kern: Some(1),
                 lang: self.language.clone(),
                 ..RunProps::default()
             },
