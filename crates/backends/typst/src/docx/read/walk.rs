@@ -10,8 +10,8 @@ use super::tables::Tracks;
 use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
-    ArtifactKind, Equation, EquationNumber, FontFace, Geometry, ImageFormat, ItemKind, ItemRef,
-    NodeId, NodeKind, Opacity, PointHint, Rect, Shape, Sides, TextRun,
+    ArtifactKind, Equation, EquationNumber, Flow, FontFace, Geometry, ImageFormat, ItemKind,
+    ItemRef, NodeId, NodeKind, Opacity, PointHint, Rect, Shape, Sides, TextRun,
 };
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
@@ -469,7 +469,21 @@ impl Reader<'_> {
                         typst::visualize::Geometry::Line(_) => None,
                         _ => self.backdrop(),
                     };
+                    let decoration = self
+                        .stack
+                        .iter()
+                        .rev()
+                        .filter_map(|o| o.node)
+                        .map(|n| &self.out.nodes[n].kind)
+                        .take_while(|k| matches!(k.flow(), Flow::Inline))
+                        .any(|k| {
+                            matches!(
+                                k,
+                                NodeKind::Underline | NodeKind::Strike | NodeKind::Highlight { .. }
+                            )
+                        });
                     if (backdrop.is_none()
+                        && !decoration
                         && matches!(shape.geometry, typst::visualize::Geometry::Curve(_)))
                         || shape.fill.as_ref().is_some_and(|p| !flat(p))
                         || shape.stroke.as_ref().is_some_and(|s| !flat(&s.paint))
@@ -764,7 +778,7 @@ impl Reader<'_> {
                 .stack
                 .iter()
                 .filter_map(|o| o.node)
-                .any(|n| matches!(self.out.nodes[n].kind, NodeKind::Raw));
+                .any(|n| matches!(self.out.nodes[n].kind, NodeKind::Raw { .. }));
             if in_raw && self.top().is_some() {
                 let node = self.add_node(NodeKind::RawLine);
                 self.push(Key::Elem(loc), Some(node), false);

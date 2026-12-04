@@ -652,8 +652,10 @@ pub enum NodeKind {
     TocPage,
     /// A block quote: its body and its attribution.
     Quote,
-    /// A raw block.
-    Raw,
+    /// A raw block, whose lines take `align` whatever the block sits in.
+    Raw {
+        align: HAlign,
+    },
     /// One line of a raw block.
     RawLine,
 }
@@ -719,7 +721,7 @@ impl NodeKind {
             | NodeKind::Toc { .. }
             | NodeKind::TocEntry { .. }
             | NodeKind::Quote
-            | NodeKind::Raw => Flow::Container,
+            | NodeKind::Raw { .. } => Flow::Container,
         }
     }
 

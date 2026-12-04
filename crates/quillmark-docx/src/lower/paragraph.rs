@@ -63,6 +63,11 @@ pub(super) const WORD_CLONES: &[(&str, &str)] = &[
 /// and a tab to where the next run starts from it.
 const GAP_EMS: (f64, f64) = (0.2, 0.4);
 
+/// How near its container's edge, in points, a line Word does not wrap ends
+/// for the run after its last tab to be set flush against that edge: a right
+/// tab stop there holds it flush whatever widths Word's glyphs take.
+const FLUSH: f64 = 1.0;
+
 /// Where the ids of reference targets' bookmarks start, past those of
 /// repeated footnote marks, which take their footnote's index.
 const BOOKMARK_IDS: u32 = 1 << 20;
@@ -727,11 +732,13 @@ impl<'a> Lower<'a> {
         }
     }
 
-    /// The runs of `n`'s lines, joined into running text, and the left tab
-    /// stops the tabs among them set to, from the container's edge. A wide
-    /// gap is a tab when `tabs` allows one, and a space otherwise, since Word sets a
-    /// left tab stop in a centred or right-aligned line from the line's
-    /// edge, not where the text after it starts.
+    /// The runs of `n`'s lines, joined into running text, and the tab stops
+    /// the tabs among them set to, from the container's edge: a left stop
+    /// where the run after a tab starts, or a right stop at the edge for the
+    /// last tab of a line that ends there. A wide gap is a tab when `tabs`
+    /// allows one, and a space otherwise, since Word sets a left tab stop in
+    /// a centred or right-aligned line from the line's edge, not where the
+    /// text after it starts.
     pub(super) fn runs(
         &mut self,
         n: NodeId,
@@ -747,6 +754,7 @@ impl<'a> Lower<'a> {
             // its size, whether whitespace ends it, and whether it reads
             // right to left.
             let mut prev: Option<(f64, f64, f64, bool, bool)> = None;
+            let mut last_tab = None;
             let texts: Vec<ItemRef> = line.items.clone();
             let main = texts
                 .iter()
@@ -795,6 +803,7 @@ impl<'a> Lower<'a> {
                                     _ => 0.0,
                                 };
                                 gap = if wide >= GAP_EMS.1 * em && tabs && !line.rtl && !rtl {
+                                    last_tab = Some(stops.len());
                                     stops.push(TabStop {
                                         kind: TabKind::Left,
                                         pos: tw(t.origin[0] - ctx.left),
@@ -1025,6 +1034,18 @@ impl<'a> Lower<'a> {
                     }
                     _ => {}
                 }
+            }
+            let edge = self.text_edge(ctx, line.page);
+            if let Some(i) = last_tab
+                && !tabbed
+                && matches!(line.end, LineEnd::Forced | LineEnd::Last)
+                && (edge - line.x1).abs() < FLUSH
+            {
+                stops[i] = TabStop {
+                    kind: TabKind::Right,
+                    pos: tw(edge - ctx.left),
+                    leader: TabLeader::None,
+                };
             }
             if li + 1 < lines.len() && line.end == LineEnd::Forced {
                 out.push((
