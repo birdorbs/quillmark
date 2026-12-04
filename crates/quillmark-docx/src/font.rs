@@ -1,5 +1,13 @@
-//! Embedding a face in the Word file: which faces may be embedded, and the
-//! obfuscation ECMA-376 Part 1 §17.8.1 asks of an embedded font part.
+//! Embedding a face in the Word file: which faces may be embedded, the cut to
+//! the characters the document shows, and the obfuscation ECMA-376 Part 1
+//! §17.8.1 asks of an embedded font part.
+
+use std::collections::BTreeSet;
+
+use read_fonts::collections::IntSet;
+use read_fonts::types::{NameId, Tag};
+use read_fonts::{FontRef, TableProvider};
+use skera::{DEFAULT_DROP_TABLES, DEFAULT_LAYOUT_FEATURES, Plan, SubsetFlags};
 
 /// Whether `data` is a TrueType-outline font its licence lets a document
 /// carry: OS/2 `fsType` neither restricts embedding nor allows a bitmap
@@ -26,6 +34,56 @@ pub(crate) fn embeddable(data: &[u8]) -> bool {
         return false;
     };
     fs_type & 0x0002 == 0 && fs_type & 0x0200 == 0
+}
+
+/// The characters an embedded face must map: printable ASCII, which also
+/// holds what Word draws itself (page and list numbers), and every other
+/// character `parts` carry. Markup is ASCII, so the parts' text needs no
+/// parsing.
+pub(crate) fn shown<'a>(parts: impl IntoIterator<Item = &'a [u8]>) -> BTreeSet<char> {
+    let mut chars: BTreeSet<char> = (' '..='~').collect();
+    for part in parts {
+        let text = String::from_utf8_lossy(part);
+        chars.extend(text.chars().filter(|c| *c > '~' && !c.is_control()));
+    }
+    chars
+}
+
+/// `data` cut to the glyphs that draw `chars` and what they reach through
+/// composites and the default layout features, keeping every table Word
+/// reads of a face (`cmap`, `name`, `OS/2`, metrics, `GSUB` and `GPOS`). A
+/// face whose pair kerning lives in a `kern` table, which the subsetter
+/// cannot cut, and one it fails on stay whole: `None`.
+pub(crate) fn subset(data: &[u8], chars: &BTreeSet<char>) -> Option<Vec<u8>> {
+    let font = FontRef::new(data).ok()?;
+    if font.table_data(Tag::new(b"kern")).is_some() {
+        return None;
+    }
+    let unicodes: IntSet<u32> = chars.iter().map(|&c| u32::from(c)).collect();
+    let mut scripts = IntSet::<Tag>::empty();
+    scripts.invert();
+    let mut name_ids = IntSet::<NameId>::empty();
+    name_ids.invert();
+    let mut languages = IntSet::<u16>::empty();
+    languages.invert();
+    let plan = Plan::new(
+        &IntSet::empty(),
+        &unicodes,
+        &font,
+        SubsetFlags::SUBSET_FLAGS_NOTDEF_OUTLINE,
+        &DEFAULT_DROP_TABLES.iter().copied().collect(),
+        &scripts,
+        &DEFAULT_LAYOUT_FEATURES.iter().copied().collect(),
+        &name_ids,
+        &languages,
+    );
+    let out = skera::subset_font(&font, &plan).ok()?;
+    let cut = FontRef::new(&out).ok()?;
+    let (before, after) = (font.cmap().ok()?, cut.cmap().ok()?);
+    let kept = chars
+        .iter()
+        .all(|&c| before.map_codepoint(c).is_none() || after.map_codepoint(c).is_some());
+    (kept && embeddable(&out) && out.len() < data.len()).then_some(out)
 }
 
 /// The `w:fontKey` of an embedded face: a GUID drawn from its bytes, so the

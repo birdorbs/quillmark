@@ -65,6 +65,11 @@ spdx = "0.13.6"
 # through Typst, so the core artifact adds them and the render one adds nothing.
 miniz_oxide = "0.8.9"
 crc32fast = "1.5"
+# Subsets the faces a Word file embeds, keeping cmap, name and the layout
+# tables. Releases before 0.10, the ones on the fontations versions krilla
+# links, drop pair kerning from a cut GPOS. read-fonts is the one skera reads.
+skera = "0.10.0"
+read-fonts = { version = "0.47", default-features = false, features = ["std"] }
 
 pulldown-cmark = "0.13.0"
 # pulldown-cmark's own label fold, so a footnote reference finds the

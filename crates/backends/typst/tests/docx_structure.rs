@@ -759,6 +759,60 @@ fn a_face_word_does_not_have_is_embedded_obfuscated() {
 }
 
 #[test]
+fn an_embedded_face_is_cut_to_the_characters_the_document_shows() {
+    let shown = "Café über α";
+    let w = render(&format!("{PAGE}{shown}\n"));
+    let table = w.xml("word/fontTable.xml");
+    let table = roxmltree::Document::parse(&table).expect("well-formed");
+    let font = table
+        .descendants()
+        .find(|n| n.has_tag_name("font") && n.children().any(|c| c.has_tag_name("embedRegular")))
+        .expect("an embedded face");
+    let embed = font
+        .children()
+        .find(|c| c.has_tag_name("embedRegular"))
+        .unwrap();
+    let key: Vec<u8> = attr(embed, "fontKey")
+        .unwrap()
+        .chars()
+        .filter_map(|c| c.to_digit(16))
+        .collect::<Vec<_>>()
+        .chunks(2)
+        .map(|p| (p[0] << 4 | p[1]) as u8)
+        .rev()
+        .collect();
+    let mut data = w
+        .parts
+        .iter()
+        .find(|(name, _)| name == "word/fonts/font1.odttf")
+        .expect("font part")
+        .1
+        .clone();
+    for (i, b) in data.iter_mut().take(32).enumerate() {
+        *b ^= key[i % 16];
+    }
+
+    let whole = include_bytes!("../src/fonts/Roboto.ttf");
+    assert!(
+        data.len() * 4 < whole.len(),
+        "{} of {}",
+        data.len(),
+        whole.len()
+    );
+    let face = ttf_parser::Face::parse(&data, 0).expect("a face");
+    for c in shown.chars().chain(['0', '9']) {
+        assert!(face.glyph_index(c).is_some(), "{c:?} is unmapped");
+    }
+    let family = face
+        .names()
+        .into_iter()
+        .filter(|n| n.name_id == ttf_parser::name_id::FAMILY)
+        .find_map(|n| n.to_string());
+    assert_eq!(family, attr(font, "name"));
+    assert!(w.xml("word/settings.xml").contains("<w:saveSubsetFonts/>"));
+}
+
+#[test]
 fn small_capitals_are_words_small_caps() {
     let w = render(&format!("{PAGE}Plain #smallcaps[Introduction] text.\n"));
     let xml = w.xml("word/document.xml");
