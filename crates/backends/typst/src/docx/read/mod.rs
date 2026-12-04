@@ -26,7 +26,7 @@ use std::collections::{HashMap, HashSet};
 
 use quillmark_docx::layout::normalize::{Engine, normalize};
 use quillmark_docx::layout::{
-    Child, DocInfo, FontId, HAlign, ImageData, ImageFormat, ImageId, Item, ItemKind, ItemRef,
+    Child, DocInfo, Flow, FontId, HAlign, ImageData, ImageFormat, ImageId, Item, ItemKind, ItemRef,
     LayoutDoc, Line, Node, NodeId, NodeKind, Page, PageSetup, Rect, Rgb, Sides,
 };
 use quillmark_docx::notice::{Code, Tally};
@@ -356,10 +356,13 @@ fn with_engine<T>(
 impl Reader<'_> {
     /// Whether a pad opening under `top` is the one Typst sets a cell's body
     /// in for the cell's inset: the first pad directly in a cell with an
-    /// inset, past the cell's alignment.
+    /// inset, past the cell's alignment and the text styles a show rule
+    /// wraps the cell in, such as small caps or strong.
     fn cell_pad(&mut self, top: NodeId) -> bool {
         let mut at = top;
-        while matches!(self.out.nodes[at].kind, NodeKind::Align { .. }) {
+        while matches!(self.out.nodes[at].kind, NodeKind::Align { .. })
+            || self.out.nodes[at].kind.is_inline()
+        {
             match self.out.nodes[at].parent {
                 Some(p) => at = p,
                 None => return false,
@@ -372,6 +375,23 @@ impl Reader<'_> {
             .iter()
             .any(|&s| s != 0.0);
         padded && self.cell_pads.insert(at)
+    }
+
+    /// Whether `top` is inside a line of text, where a pad's edges set no
+    /// paragraph's.
+    fn in_line(&self, top: NodeId) -> bool {
+        let mut at = Some(top);
+        while let Some(n) = at {
+            let kind = &self.out.nodes[n].kind;
+            if kind.is_inline() || kind.forms_paragraph() {
+                return true;
+            }
+            if matches!(kind, NodeKind::Block { .. }) || kind.flow() == Flow::Container {
+                return false;
+            }
+            at = self.out.nodes[n].parent;
+        }
+        false
     }
 
     fn top(&self) -> Option<NodeId> {

@@ -193,7 +193,7 @@ impl Reader<'_> {
                 let Some(top) = self.top() else {
                     return self.push(key, None, false);
                 };
-                if self.cell_pad(top) {
+                if self.cell_pad(top) || self.in_line(top) {
                     return self.push(key, Some(top), false);
                 }
                 let node = self.add_node(NodeKind::Pad { edges: None });
