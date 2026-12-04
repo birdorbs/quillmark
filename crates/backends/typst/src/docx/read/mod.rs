@@ -32,14 +32,13 @@ use quillmark_docx::notice::{Code, Tally};
 use typst::World;
 use typst::foundations::{Dict, Smart, Value};
 use typst::introspection::Location;
-use typst::layout::Sizing;
 use typst::layout::{Point, Transform};
 use typst::visualize::Paint;
 use typst_layout::{PagedDocument, PagedIntrospector};
 
 use geom::{could_wrap, lang_rtl, over};
 use hints::{length, page_probe, page_setup};
-use tables::measure_tables;
+use tables::{Tracks, measure_tables};
 
 const HINT: &str = "__qm_hint__";
 
@@ -155,9 +154,8 @@ struct Reader<'a> {
     /// The inset of each painted block and box, and the page its backdrop
     /// was last read on.
     backdrops: HashMap<NodeId, (Sides, Option<u32>)>,
-    /// A table node's column sizes, its column gutters, and the text size
-    /// an `em` resolves at.
-    sizings: HashMap<NodeId, (Vec<Sizing>, Vec<Sizing>, f64)>,
+    /// A table node's track sizes.
+    sizings: HashMap<NodeId, Tracks>,
     /// Inside ink already carried as a picture: tags still open and close
     /// nodes, and nothing else is read.
     in_raster: u32,
