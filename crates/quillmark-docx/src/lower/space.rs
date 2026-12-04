@@ -621,7 +621,18 @@ impl<'a> Flow<'a> {
             0.2 * at.pitch
         };
         let before = tw((before - self.frame_edges(&p)).max(0.0));
-        p.props.spacing.get_or_insert_with(Spacing::default).before = Some(before);
+        let spacing = p.props.spacing.get_or_insert_with(Spacing::default);
+        let display = p
+            .content
+            .iter()
+            .any(|c| matches!(c, Inline::Math(m) if m.display.is_some()));
+        match display {
+            true => {
+                spacing.before = Some(0);
+                spacing.line = Some(Line::AtLeast(before + tw(at.pitch)));
+            }
+            false => spacing.before = Some(before),
+        }
         let top = at.top() - before as f64 / 20.0;
         self.bottom = at.bottom.or(self.bottom);
         if self.body.is_some() {
