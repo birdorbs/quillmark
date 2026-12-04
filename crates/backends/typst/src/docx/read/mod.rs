@@ -26,8 +26,8 @@ use std::collections::HashMap;
 
 use quillmark_docx::layout::normalize::{Engine, normalize};
 use quillmark_docx::layout::{
-    Child, DocInfo, FontId, ImageData, ImageFormat, ImageId, Item, ItemKind, ItemRef, LayoutDoc,
-    Line, Node, NodeId, NodeKind, Page, PageSetup, Rgb, Sides,
+    Child, DocInfo, FontId, HAlign, ImageData, ImageFormat, ImageId, Item, ItemKind, ItemRef,
+    LayoutDoc, Line, Node, NodeId, NodeKind, Page, PageSetup, Rgb, Sides,
 };
 use quillmark_docx::notice::{Code, Tally};
 use typst::World;
@@ -164,6 +164,11 @@ struct Reader<'a> {
     backdrops: HashMap<NodeId, (Sides, Option<u32>)>,
     /// A table node's track sizes.
     sizings: HashMap<NodeId, Tracks>,
+    /// The alignment set rules in a cell's body give all its content, by
+    /// the cell's node. A block that opens directly in the cell, as the one
+    /// its inset pads does, takes it: its probe sees only the styles outside
+    /// the body.
+    shared_aligns: HashMap<NodeId, HAlign>,
     /// Inside ink already carried as a picture: tags still open and close
     /// nodes, and nothing else is read.
     in_raster: u32,
@@ -236,6 +241,7 @@ pub(crate) fn read(
         edges: HashMap::new(),
         backdrops: HashMap::new(),
         sizings: HashMap::new(),
+        shared_aligns: HashMap::new(),
         in_raster: 0,
         toc_led: None,
         before_notes: false,
@@ -295,6 +301,27 @@ pub(crate) fn read(
     normalize(&mut out, &Typst);
     measure_tables(&mut out, &origins, &sizings);
     out
+}
+
+/// `f` run with an engine outside the compile, over `world` and the
+/// compiled document's introspector `flow`.
+fn with_engine<T>(
+    world: &dyn World,
+    flow: &dyn typst::introspection::Introspector,
+    f: impl FnOnce(&mut typst::engine::Engine) -> T,
+) -> T {
+    use typst::comemo::Track;
+    let traced = typst::engine::Traced::default();
+    let mut sink = typst::engine::Sink::new();
+    let mut engine = typst::engine::Engine {
+        library: world.library(),
+        world: world.track(),
+        introspector: typst::utils::Protected::new(flow.track()),
+        traced: traced.track(),
+        sink: sink.track_mut(),
+        route: typst::engine::Route::default(),
+    };
+    f(&mut engine)
 }
 
 impl Reader<'_> {

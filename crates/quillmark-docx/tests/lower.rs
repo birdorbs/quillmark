@@ -386,29 +386,31 @@ fn a_contents_entry_is_spaced_from_the_entry_before_it_past_what_sits_between() 
 }
 
 #[test]
-fn the_space_above_columns_is_set_above_all_of_them() {
+fn the_floats_at_the_top_and_the_space_below_them_span_the_columns() {
     let mut doc = paragraph("TeX Gyre Termes", &[]);
     doc.pages[0].setup.columns = 2;
     doc.pages[0].setup.gutter = 12.0;
-    let title = push_node(
-        &mut doc,
-        0,
-        NodeKind::Place {
-            float: true,
-            valign: Some(VAlign::Top),
-            page_wide: true,
-        },
-    );
-    doc.nodes[title].frames.push((
-        0,
-        Rect {
-            x0: 72.0,
-            y0: 72.0,
-            x1: 540.0,
-            y1: 104.0,
-        },
-    ));
-    line_under(&mut doc, title, "Title", 100.0);
+    for (text, top, baseline) in [("Venue", 60.0, 70.0), ("Title", 72.0, 100.0)] {
+        let float = push_node(
+            &mut doc,
+            0,
+            NodeKind::Place {
+                float: true,
+                valign: Some(VAlign::Top),
+                page_wide: true,
+            },
+        );
+        doc.nodes[float].frames.push((
+            0,
+            Rect {
+                x0: 72.0,
+                y0: top,
+                x1: 540.0,
+                y1: baseline + 4.0,
+            },
+        ));
+        line_under(&mut doc, float, text, baseline);
+    }
     line_under(&mut doc, 0, "Left", 150.0);
     let (word, _) = lower(&doc);
     let [spanning, columns] = &word.sections[..] else {
@@ -426,7 +428,11 @@ fn the_space_above_columns_is_set_above_all_of_them() {
         Some(0),
         "Word sets space before in the first column alone"
     );
-    assert_eq!(texts(&[], &spanning.body.last), ["Title"]);
+    assert_eq!(
+        texts(&spanning.body.blocks, &spanning.body.last),
+        ["Venue", "Title"],
+        "every float at the top spans the columns"
+    );
     assert_eq!(
         spacing(&spanning.body.last).after,
         Some(((150.0 - 100.0 - 14.4) * 20.0f64).round() as Twips),

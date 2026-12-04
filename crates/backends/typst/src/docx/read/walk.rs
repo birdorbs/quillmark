@@ -4,15 +4,15 @@ use super::geom::{
     EMBEDDINGS, ink_box, justified, needs_raster, opacity, rgb, shaped_rtl, tracking, transformed,
     unshaped_advance,
 };
-use super::hints::{h_align, length};
+use super::hints::{h_align, length, shared_align};
 use super::kinds::{cell_style, node_kind, smart_index};
 use super::spread::{Piece, first_line};
-use super::tables::Tracks;
+use super::tables::{Tracks, rules};
 use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
-    ArtifactKind, Equation, EquationNumber, Flow, FontFace, Geometry, ImageFormat, ItemKind,
-    ItemRef, NodeId, NodeKind, Opacity, PointHint, Rect, Shape, Sides, TextRun,
+    ArtifactKind, Equation, EquationNumber, Flow, FontFace, Geometry, HAlign, ImageFormat,
+    ItemKind, ItemRef, NodeId, NodeKind, Opacity, PointHint, Rect, Shape, Sides, TextRun,
 };
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
@@ -30,16 +30,17 @@ use typst::text::{RawLine, StandardAxes};
 use typst::visualize::{ExchangeFormat, ImageKind, Paint, RasterFormat};
 
 /// The `Cell` node of a table or grid cell, whose elements share these
-/// fields.
+/// fields, and the alignment set rules in its body give all its content.
 macro_rules! cell_kind {
     ($cell:expr, $header:expr, $size:expr, $rtl:expr) => {{
+        let shared = shared_align(&$cell.body).and_then(|a| h_align(a, $rtl));
         let (fill, inset, borders) = cell_style(
             $cell.inset.get(StyleChain::default()),
             $cell.fill.get_ref(StyleChain::default()),
             &$cell.stroke.get_cloned(StyleChain::default()),
             $size,
         );
-        NodeKind::Cell {
+        let kind = NodeKind::Cell {
             col: smart_index($cell.x.get(StyleChain::default())),
             row: smart_index($cell.y.get(StyleChain::default())),
             colspan: $cell.colspan.get(StyleChain::default()).get() as u32,
@@ -49,11 +50,12 @@ macro_rules! cell_kind {
             fill,
             inset,
             borders,
-            align: match $cell.align.get(StyleChain::default()) {
+            align: shared.or(match $cell.align.get(StyleChain::default()) {
                 typst::foundations::Smart::Custom(a) => h_align(a, $rtl),
                 typst::foundations::Smart::Auto => None,
-            },
-        }
+            }),
+        };
+        (kind, shared)
     }};
 }
 
@@ -698,8 +700,17 @@ impl Reader<'_> {
         None
     }
 
-    pub(super) fn add_cell(&mut self, kind: NodeKind, loc: Location, at: Point) {
+    pub(super) fn add_cell(
+        &mut self,
+        kind: NodeKind,
+        shared: Option<HAlign>,
+        loc: Location,
+        at: Point,
+    ) {
         let node = self.add_node(kind);
+        if let Some(a) = shared {
+            self.shared_aligns.insert(node, a);
+        }
         self.origins.insert(node, (self.page, at));
         self.by_loc.insert(loc, node);
         self.push(Key::Elem(loc), Some(node), false);
@@ -788,16 +799,16 @@ impl Reader<'_> {
                 cell.kind.get(StyleChain::default()),
                 typst::foundations::Smart::Custom(TableCellKind::Header(..))
             );
-            let kind = cell_kind!(cell, header, self.text_size(), self.text_rtl());
-            self.add_cell(kind, loc, at);
+            let (kind, shared) = cell_kind!(cell, header, self.text_size(), self.text_rtl());
+            self.add_cell(kind, shared, loc, at);
             return;
         }
         if let Some(cell) = elem.to_packed::<GridCell>() {
             if self.in_list() {
                 return;
             }
-            let kind = cell_kind!(cell, false, self.text_size(), self.text_rtl());
-            self.add_cell(kind, loc, at);
+            let (kind, shared) = cell_kind!(cell, false, self.text_size(), self.text_rtl());
+            self.add_cell(kind, shared, loc, at);
             return;
         }
         if let Some(m) = elem.to_packed::<PdfMarkerTag>() {
@@ -865,6 +876,7 @@ impl Reader<'_> {
             });
         if let Some((columns, gutters, rows)) = tracks {
             let size = self.text_size();
+            let (hlines, vlines) = rules(elem, self.world, self.flow).unwrap_or_default();
             self.sizings.insert(
                 node,
                 Tracks {
@@ -872,6 +884,8 @@ impl Reader<'_> {
                     gutters,
                     rows,
                     size,
+                    hlines,
+                    vlines,
                 },
             );
         }

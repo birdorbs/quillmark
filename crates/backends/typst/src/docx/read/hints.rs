@@ -8,9 +8,11 @@ use quillmark_docx::layout::{
     PointHint, Sides,
 };
 use quillmark_docx::notice::Code;
-use typst::foundations::{Dict, Value};
+use typst::foundations::{Content, Dict, SequenceElem, StyleChain, StyledElem, Styles, Value};
 use typst::introspection::Tag;
-use typst::layout::{Alignment, Dir, Frame, FrameItem, HAlignment, Point};
+use typst::layout::{AlignElem, Alignment, Dir, Frame, FrameItem, HAlignment, Point, VAlignment};
+use typst::model::ParbreakElem;
+use typst::text::SpaceElem;
 
 impl Reader<'_> {
     /// Reads the probe or hint `d`, whose tag sits at `at`.
@@ -180,7 +182,10 @@ impl Reader<'_> {
                             above: length(&get("above"), size).unwrap_or(spacing),
                             below: length(&get("below"), size).unwrap_or(spacing),
                             style: ParStyle {
-                                align: halign(&get("a"), rtl),
+                                align: self
+                                    .top()
+                                    .and_then(|n| self.shared_aligns.get(&n).copied())
+                                    .unwrap_or_else(|| halign(&get("a"), rtl)),
                                 size,
                                 leading: length(&get("leading"), size).unwrap_or(0.65 * size),
                                 spacing,
@@ -268,6 +273,44 @@ pub(super) fn hint_level(v: &Value, size: f64) -> Option<HintLevel> {
         visible: !matches!(get("visible"), Value::Bool(false)),
         indent: length(&get("indent"), size),
     })
+}
+
+/// The alignment whose horizontal part set rules give all of `body`, spaces
+/// left out, or `None` where they give none. Typst aligns content that forms
+/// no paragraph, such as a cell's text, by the styles all of it shares,
+/// which a probe outside `body` cannot see. The rules are folded over two
+/// outer alignments: a horizontal part they set wins over both.
+pub(super) fn shared_align(body: &Content) -> Option<Alignment> {
+    let mut styles = Styles::new();
+    let mut at = body;
+    loop {
+        if let Some(s) = at.to_packed::<StyledElem>() {
+            let mut inner = s.styles.clone();
+            inner.apply(styles);
+            styles = inner;
+            at = &s.child;
+        } else if let Some(seq) = at.to_packed::<SequenceElem>() {
+            let mut rest = seq
+                .children
+                .iter()
+                .filter(|c| !c.is::<SpaceElem>() && !c.is::<ParbreakElem>());
+            match (rest.next(), rest.next()) {
+                (Some(only), None) => at = only,
+                _ => break,
+            }
+        } else {
+            break;
+        }
+    }
+    let under = |x: HAlignment| {
+        let mut outer = Styles::new();
+        outer.set(AlignElem::alignment, x + VAlignment::Top);
+        StyleChain::new(&outer)
+            .chain(&styles)
+            .get(AlignElem::alignment)
+    };
+    let a = under(HAlignment::Left);
+    (a.x() == under(HAlignment::Right).x()).then_some(a)
 }
 
 /// The alignment `v` names, as start or end of text running right to left

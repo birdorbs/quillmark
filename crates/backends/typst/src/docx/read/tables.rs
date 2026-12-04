@@ -1,17 +1,112 @@
-//! Table columns and rows, measured from the grid's track sizes.
+//! Table columns and rows, measured from the grid's track sizes, and the
+//! lines a table declares, resolved again from its element's children.
 
-use quillmark_docx::layout::{LayoutDoc, NodeId, NodeKind};
+use super::geom::rgb;
+use quillmark_docx::layout::{LayoutDoc, NodeId, NodeKind, Rgb};
 use std::collections::HashMap;
-use typst::layout::{Length, Point, Sizing};
+use typst::World;
+use typst::foundations::{Content, StyleChain};
+use typst::introspection::Introspector;
+use typst::layout::grid::resolve::{Line, LinePosition, grid_to_cellgrid, table_to_cellgrid};
+use typst::layout::{GridElem, Length, Point, Sizing};
+use typst::model::TableElem;
 
-/// A table's column sizes and gutters, its row sizes, and the text size an
-/// `em` resolves at.
+/// A table's column sizes and gutters, its row sizes, the text size an
+/// `em` resolves at, and the lines it declares between its rows and between
+/// its columns.
 #[derive(Clone, Default)]
 pub(super) struct Tracks {
     pub(super) columns: Vec<Sizing>,
     pub(super) gutters: Vec<Sizing>,
     pub(super) rows: Vec<Sizing>,
     pub(super) size: f64,
+    pub(super) hlines: Vec<Rule>,
+    pub(super) vlines: Vec<Rule>,
+}
+
+/// A `hline` or `vline` as Typst resolves it: the edge between tracks it is
+/// on, the tracks it runs through, and its stroke's width and paint where it
+/// sets them, or `None` where it takes the line away.
+#[derive(Clone)]
+pub(super) struct Rule {
+    pub(super) edge: u32,
+    pub(super) start: u32,
+    pub(super) end: Option<u32>,
+    pub(super) stroke: Option<(Option<f64>, Option<Rgb>)>,
+}
+
+/// The lines `elem`, a table or grid, declares, in the order a later one
+/// wins in, resolved against its cells as Typst places them. `None` where
+/// `elem` is neither or Typst cannot resolve it.
+pub(super) fn rules(
+    elem: &Content,
+    world: &dyn World,
+    flow: &dyn Introspector,
+) -> Option<(Vec<Rule>, Vec<Rule>)> {
+    let styles = StyleChain::new(&world.library().styles);
+    let grid = super::with_engine(world, flow, |engine| {
+        if let Some(t) = elem.to_packed::<TableElem>() {
+            table_to_cellgrid(t, engine, styles).ok()
+        } else {
+            grid_to_cellgrid(elem.to_packed::<GridElem>()?, engine, styles).ok()
+        }
+    })?;
+    let rule = |l: &Line| Rule {
+        edge: (l.index + usize::from(l.position == LinePosition::After)) as u32,
+        start: l.start as u32,
+        end: l.end.map(|e| e.get() as u32),
+        stroke: l.stroke.as_ref().map(|s| {
+            (
+                s.thickness.custom().map(|t| t.to_pt()),
+                s.paint.as_ref().custom().map(rgb),
+            )
+        }),
+    };
+    let all = |lines: &[Vec<Line>]| lines.iter().flatten().map(rule).collect();
+    Some((all(&grid.hlines), all(&grid.vlines)))
+}
+
+/// Gives each cell side a declared line runs along that line's stroke, over
+/// the cell's own: Typst draws an explicit line over the cells' strokes, and
+/// takes a side's width or paint from the cell where the line sets none.
+fn rule_cells(doc: &mut LayoutDoc, cells: &[NodeId], hlines: &[Rule], vlines: &[Rule]) {
+    let apply = |side: &mut Option<(f64, Rgb)>, stroke: Option<(Option<f64>, Option<Rgb>)>| {
+        *side = stroke.map(|(width, paint)| {
+            let (w, p) = side.unwrap_or((1.0, Rgb(0, 0, 0)));
+            (width.unwrap_or(w), paint.unwrap_or(p))
+        });
+    };
+    let runs =
+        |r: &Rule, from: u32, span: u32| from < r.end.unwrap_or(u32::MAX) && r.start < from + span;
+    for &c in cells {
+        let NodeKind::Cell {
+            col,
+            row,
+            colspan,
+            rowspan,
+            borders,
+            ..
+        } = &mut doc.nodes[c].kind
+        else {
+            continue;
+        };
+        for r in hlines.iter().filter(|r| runs(r, *col, *colspan)) {
+            if r.edge == *row {
+                apply(&mut borders[0], r.stroke);
+            }
+            if r.edge == *row + *rowspan {
+                apply(&mut borders[2], r.stroke);
+            }
+        }
+        for r in vlines.iter().filter(|r| runs(r, *row, *rowspan)) {
+            if r.edge == *col {
+                apply(&mut borders[3], r.stroke);
+            }
+            if r.edge == *col + *colspan {
+                apply(&mut borders[1], r.stroke);
+            }
+        }
+    }
 }
 
 /// A table's column boundaries are its cells' origins, the last one closed
@@ -37,7 +132,10 @@ pub(super) fn measure_tables(
             gutters,
             rows: row_sizing,
             size,
+            hlines,
+            vlines,
         } = sizings.get(&id).cloned().unwrap_or_default();
+        rule_cells(doc, &cells, &hlines, &vlines);
         let mut starts: HashMap<u32, f64> = HashMap::new();
         let mut tops: HashMap<u32, (u32, f64)> = HashMap::new();
         let mut header = 0;
