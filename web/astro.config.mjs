@@ -41,7 +41,7 @@ export default defineConfig({
 		starlight({
 			title: 'Quillmark',
 			description:
-				'Quillmark is a schema-driven document framework: Markdown in, typeset PDF, SVG, PNG and Word out, through Typst or an existing PDF form.',
+				'Quillmark is a document framework that maps content to layout through a quill: Markdown, JSON or an editor in, validated PDF, SVG, PNG and Word out, through Typst or a PDF form.',
 			logo: {
 				light: './public/assets/logo-on-light.svg',
 				dark: './public/assets/logo-on-dark.svg'

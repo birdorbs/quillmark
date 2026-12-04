@@ -11,7 +11,7 @@
 [![CI](https://github.com/birdorbs/quillmark/workflows/CI/badge.svg)](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-lightgray.svg)](LICENSE)
 
-Quillmark is a schema-driven document framework. You define a document format once, as a **quill**: a schema for its fields and a layout for its pages, either a Typst plate or an existing PDF form. Authors then write plain Markdown, and Quillmark validates each document against its quill and renders it to PDF, SVG, PNG, or Word.
+Quillmark is a document framework that maps content to layout through a **quill**. Define a document's fields and how they flow into Typst. Your users fill in the document with Markdown, JSON, or the [Svelte editor](https://play.quillmark.dev) and get back validated PDF, SVG, PNG, or Word files.
 
 Have a Typst project? Run these in its directory to make it a quill and render it as a Word file:
 

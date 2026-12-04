@@ -1,6 +1,6 @@
 # Quillmark: Python bindings
 
-Python bindings for Quillmark, a schema-driven document framework.
+Python bindings for Quillmark, a document framework that maps content to layout.
 
 Maintained by [birdorbs](https://github.com/birdorbs).
 

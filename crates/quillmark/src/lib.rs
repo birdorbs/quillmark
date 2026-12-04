@@ -1,7 +1,8 @@
 //! # Quillmark
 //!
-//! Quillmark is a schema-driven document framework that turns Markdown
-//! with card-yaml metadata blocks into a fully typeset document (PDF, SVG, PNG).
+//! Quillmark is a document framework that maps content to layout through a
+//! quill: it turns Markdown with card-yaml metadata blocks into a fully
+//! typeset document (PDF, SVG, PNG).
 //!
 //! `Quill::parse` reads Markdown and conforms it to the quill's schema.
 //!
