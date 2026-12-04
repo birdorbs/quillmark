@@ -352,6 +352,9 @@ pub enum PointHint {
     FootnoteRef { note: NodeId, origin: [f64; 2] },
     /// No page break between the block before and the block after.
     Keep,
+    /// The block before and the block after are set apart by the room their
+    /// region has left.
+    Fill,
     /// The name a reader without the face should use for `family`.
     Font { family: String, alt: String },
     /// A task item's box, ticked where `done`, on `baseline` in text of

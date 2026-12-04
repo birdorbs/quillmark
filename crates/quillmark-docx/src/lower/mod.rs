@@ -557,6 +557,10 @@ impl<'a> Lower<'a> {
                 self.consumed.insert(r);
                 vec![Entry::Keep]
             }
+            ItemKind::Mark(PointHint::Fill) => {
+                self.consumed.insert(r);
+                vec![Entry::Fill]
+            }
             ItemKind::Mark(PointHint::Font { .. }) => {
                 self.consumed.insert(r);
                 Vec::new()

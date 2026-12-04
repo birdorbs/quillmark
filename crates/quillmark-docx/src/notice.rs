@@ -19,7 +19,7 @@ pub enum Code {
     PictureFailed,
     EquationText,
     LinkInternal,
-    SpacingFrozen,
+    SpacingDropped,
     TocFrozen,
     LabelMismatch,
     PageNumberFrozen,
@@ -50,7 +50,7 @@ impl Code {
             Code::PictureFailed => "docx::picture_failed",
             Code::EquationText => "docx::equation_text",
             Code::LinkInternal => "docx::link_internal",
-            Code::SpacingFrozen => "docx::spacing_frozen",
+            Code::SpacingDropped => "docx::spacing_dropped",
             Code::TocFrozen => "docx::toc_frozen",
             Code::LabelMismatch => "docx::label_mismatch",
             Code::PageNumberFrozen => "docx::page_number_frozen",
@@ -103,9 +103,9 @@ impl Code {
             Code::LinkInternal => {
                 format!("{n} link(s) to a place in the document are carried as plain text")
             }
-            Code::SpacingFrozen => format!(
-                "{n} fractional spacing(s), such as `v(1fr)`, are carried as the fixed space \
-                 Typst set, so what follows does not move as the text before it grows"
+            Code::SpacingDropped => format!(
+                "{n} fractional spacing(s){on}, such as `v(1fr)`, are left out, so what they \
+                 push to the bottom of a page or cell follows the text before it"
             ),
             Code::TocFrozen => format!(
                 "{n} table(s) of contents print page numbers Word's PAGE field cannot, so they \

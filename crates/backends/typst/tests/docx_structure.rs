@@ -1461,12 +1461,20 @@ fn a_boxs_paragraphs_are_lines_of_the_paragraph_around_it() {
 }
 
 #[test]
-fn a_fractional_spacing_is_reported_and_a_fixed_one_is_not() {
+fn a_fractional_spacing_is_left_out_in_the_body_and_in_a_cell() {
     let w = render(&format!("{PAGE}Top.\n#v(12pt)\nBottom.\n"));
-    assert!(!w.has("docx::spacing_frozen"), "{:?}", w.codes);
-    let w = render(&format!("{PAGE}Top.\n#v(1fr)\nBottom.\n"));
-    assert!(w.has("docx::spacing_frozen"), "{:?}", w.codes);
-    assert!(!w.has("docx::probes_disabled"), "{:?}", w.codes);
+    assert!(!w.has("docx::spacing_dropped"), "{:?}", w.codes);
+    for doc in [
+        "Top.\n\nMiddle.\n#v(1fr)\nBottom.\n",
+        "#table(rows: 200pt, [Top.\n\nMiddle.\n#v(1fr)\nBottom.])\n",
+    ] {
+        let w = render(&format!("{PAGE}{doc}"));
+        assert!(w.has("docx::spacing_dropped"), "{doc}: {:?}", w.codes);
+        assert!(!w.has("docx::probes_disabled"), "{doc}: {:?}", w.codes);
+        let middle = w.par("Middle.").space_before.expect("space before");
+        let bottom = w.par("Bottom.").space_before.expect("space before");
+        assert_eq!(bottom, middle, "{doc}");
+    }
 }
 
 #[test]

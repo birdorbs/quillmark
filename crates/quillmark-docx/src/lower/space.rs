@@ -160,6 +160,9 @@ pub(super) enum Entry {
     Toc(Toc, Vec<Entry>),
     /// No page break between the block before and the one after.
     Keep,
+    /// A fractional spacing: the block after takes no measure of the gap
+    /// above it, whose height is the room Typst's page break left.
+    Fill,
     /// A page break before the next paragraph or table on a later page.
     Break,
     /// An object placed on a page, waiting for a paragraph there to be
@@ -349,6 +352,8 @@ struct Flow<'a> {
     bottom: Option<(u32, f64)>,
     /// A page break waits for the next paragraph or table.
     broken: bool,
+    /// A fractional spacing stands above the next paragraph or table.
+    fill: bool,
     pending: Vec<(u32, Drawing)>,
     /// The space above each paragraph that follows a paragraph on its page.
     measured: HashMap<SpaceKey, Vec<f64>>,
@@ -444,6 +449,7 @@ impl<'a> Flow<'a> {
             prev: None,
             bottom: None,
             broken: false,
+            fill: false,
             pending: Vec::new(),
             measured: HashMap::new(),
             descent: 0.0,
@@ -496,7 +502,11 @@ impl<'a> Flow<'a> {
                 Some(Block::Table(t)) => keep_last(t),
                 _ => {}
             },
-            Entry::Break => self.broken |= self.body.is_some(),
+            Entry::Fill => self.fill = true,
+            Entry::Break => {
+                self.broken |= self.body.is_some();
+                self.fill = false;
+            }
             Entry::Drawing(page, d) => self.pending.push((page, d)),
             Entry::Child(page) => {
                 if self.anchors() {
@@ -543,6 +553,13 @@ impl<'a> Flow<'a> {
     }
 
     fn before(&mut self, at: &Placed) -> f64 {
+        if std::mem::take(&mut self.fill) {
+            return if self.broken {
+                0.0
+            } else {
+                self.unmeasured(at)
+            };
+        }
         match self.prev {
             Some(Prev::Baseline(p, y)) if p == at.page => {
                 let gap = at.baseline - y - at.pitch;
@@ -562,15 +579,30 @@ impl<'a> Flow<'a> {
     /// The space above a paragraph with nothing above it on its page.
     fn across(&self, body: Body, at: &Placed) -> f64 {
         match self.prev {
-            Some(_) if !self.broken => at
-                .key
-                .and_then(|k| body.usual.get(&k).copied())
-                .unwrap_or(at.spacing),
+            Some(_) if !self.broken => self.unmeasured(at),
             _ => {
                 let top = body.doc.pages[at.page as usize].setup.margins.top;
                 at.baseline - top - 0.8 * at.pitch
             }
         }
+    }
+
+    /// The space above a paragraph that has no measure of it: that of the
+    /// paragraphs alike in it, in the body or else so far in this scope,
+    /// else its style's.
+    fn unmeasured(&self, at: &Placed) -> f64 {
+        let Some(key) = at.key else {
+            return at.spacing;
+        };
+        let here = || {
+            let mut v = self.measured.get(&key)?.clone();
+            v.sort_by(f64::total_cmp);
+            v.get(v.len() / 2).copied()
+        };
+        self.body
+            .and_then(|body| body.usual.get(&key).copied())
+            .or_else(here)
+            .unwrap_or(at.spacing)
     }
 
     fn paragraph(&mut self, mut p: Paragraph, at: Placed) {
@@ -704,6 +736,7 @@ impl<'a> Flow<'a> {
             self.flush(None);
         }
         let gap = match (rows.top, self.bottom) {
+            _ if std::mem::take(&mut self.fill) => None,
             (Some((page, first)), Some((p, bottom))) if p == page => {
                 Some(tw((first - bottom).max(0.0)))
             }
