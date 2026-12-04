@@ -16,5 +16,5 @@ section 0, next page
       P "B3" before=0 after=- line=299
     cell 2,2
       P "C3" before=0 after=- line=299
-  P "" before=- after=- line=-
+  P "" before=0 after=0 line=1
 notices: 

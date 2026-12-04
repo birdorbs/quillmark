@@ -325,7 +325,9 @@ pub(super) fn line_props(pitch: f64, object: bool) -> ParProps {
 /// left out. The space above the first block of a part is the space after
 /// the paragraph that ends the part before it, a spacer of that height when
 /// a table ends it: Word sets a paragraph's space before in the first column
-/// alone, and the paragraph that ends a section holds its break.
+/// alone, and the paragraph that ends a section holds its break. A part that
+/// ends in a table closes with a paragraph one twip tall, which a full page
+/// or column still holds.
 pub(super) fn split_columns(
     mut body: Vec<Block>,
     own: Option<Columns>,
@@ -370,7 +372,12 @@ pub(super) fn split_columns(
     }
     parts
         .into_iter()
-        .map(|(blocks, columns)| (Blocks::from_blocks(blocks), columns))
+        .map(|(mut blocks, columns)| {
+            if !matches!(blocks.last(), None | Some(Block::Paragraph(_))) {
+                blocks.push(Block::Paragraph(spacer(1)));
+            }
+            (Blocks::from_blocks(blocks), columns)
+        })
         .collect()
 }
 

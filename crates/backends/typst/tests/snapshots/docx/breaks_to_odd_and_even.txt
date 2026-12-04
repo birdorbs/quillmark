@@ -8,5 +8,5 @@ section 2, even page
       P "A" before=0 after=- line=299
     cell 0,1
       P "B" before=0 after=- line=299
-  P "" before=- after=- line=-
+  P "" before=0 after=0 line=1
 notices: 

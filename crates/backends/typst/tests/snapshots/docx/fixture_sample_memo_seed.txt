@@ -34,5 +34,5 @@ section 0, next page
       P "  " before=0 after=- line=279 keep_next
     cell 0,2
       P "" before=0 after=0 line=20 keep_next
-  P "" before=- after=- line=-
+  P "" before=0 after=0 line=1
 notices: docx::font_not_embedded
