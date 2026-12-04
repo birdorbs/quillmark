@@ -391,10 +391,10 @@ impl<'a> Lower<'a> {
             };
             entries.push(Entry::Section(current));
             entries.extend(self.child(&c, &ctx));
-            if filled != Some(current) && self.spans_section(&c, &groups[current]) {
+            let spanning = filled != Some(current) && self.spans_section(&c, &groups[current]);
+            if spanning {
                 entries.push(Entry::Split);
-            }
-            if page.is_some() {
+            } else if page.is_some() {
                 filled = Some(current);
             }
         }
