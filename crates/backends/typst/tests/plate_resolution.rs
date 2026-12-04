@@ -379,8 +379,8 @@ fn tree_quill(files: &[(&str, &str)]) -> quillmark_core::quill::Quill {
     common::quill(yaml[0].1, &rest)
 }
 
-/// An import of a package the load skipped fails as the missing file it is,
-/// and the failure carries the load's reason after that error.
+/// An import of a package the load skipped fails as the missing package it
+/// is, and the failure carries the load's reason after that error.
 #[test]
 fn a_failed_open_carries_the_load_warnings_that_explain_it() {
     use quillmark_core::error::Severity;
@@ -401,7 +401,7 @@ fn a_failed_open_carries_the_load_warnings_that_explain_it() {
     assert_eq!(
         codes,
         [
-            (Severity::Error, Some("typst::file_not_found")),
+            (Severity::Error, Some("typst::package_not_found")),
             (Severity::Warning, Some("typst::package_manifest")),
         ],
         "{diags:?}"

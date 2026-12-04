@@ -1089,12 +1089,12 @@ schema:
         }
     }
 
-    /// `docx::` rows are the Typst backend's, which tests them against what
-    /// its Word export mints.
+    /// `docx::` and `typst::` rows are the Typst backend's, which tests them
+    /// against what it mints.
     #[test]
     fn diagnostic_args_match_reference() {
         let mut declared = declared();
-        declared.retain(|code, _| !code.starts_with("docx::"));
+        declared.retain(|code, _| !code.starts_with("docx::") && !code.starts_with("typst::"));
         assert_eq!(
             declared,
             minted(),

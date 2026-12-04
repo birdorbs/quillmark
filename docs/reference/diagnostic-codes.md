@@ -216,6 +216,7 @@ Opening a Typst quill and compiling its plate.
 - `typst::overlay_internal`
 - `typst::package_entrypoint_missing`
 - `typst::package_manifest`
+- `typst::package_not_found`
 - `typst::path_skipped`
 - `typst::pdf_generation`
 - `typst::pdf_ua`
@@ -364,7 +365,7 @@ Each code below falls in one of three outcomes. The wire tells the last two apar
 - **code-determined**: the sentence follows from `code` and the diagnostic's anchor alone.
 - **fallback**: render `message`.
 
-A code missing from the table carries no args, and a consumer falls back on it. `quill::*` reads to a quill author, for whom the English is the deliverable, and `typst::*` classifies a compiler message without taking it apart, so neither carries args.
+A code missing from the table carries no args, and a consumer falls back on it. `quill::*` reads to a quill author, for whom the English is the deliverable, and `typst::*` classifies a compiler message without taking it apart, so neither carries args, but for a `typst::` code the table lists.
 
 | Code | Args | Outcome |
 |---|---|---|
@@ -415,6 +416,7 @@ A code missing from the table carries no args, and a consumer falls back on it. 
 | `conform::field_not_single_line` | `field`, `codec` | structured |
 | `conform::field_coercion_failed` | `field`, `target` | structured, coarser |
 | `conform::field_decode` | `field`, `codec` | structured, coarser |
+| `typst::package_not_found` | `package` | structured |
 | `parse::input_too_large` | `size`, `max` | structured |
 | `parse::too_many_fields` | `count`, `max` | structured |
 | `parse::too_many_cards` | `count`, `max` | structured |
