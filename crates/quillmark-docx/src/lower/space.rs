@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use crate::layout::{ItemKind, LayoutDoc, NodeId, NodeKind, ParStyle};
 use crate::model::{
-    AnchorFrom, Block, Blocks, Drawing, Frame, Inline, Line, ParProps, Paragraph, Placement, Row,
-    Run, RunContent, RunProps, Spacing, Table, Toc, Twips,
+    AnchorFrom, Block, Blocks, Columns, Drawing, Frame, Inline, Line, ParProps, Paragraph,
+    Placement, Row, Run, RunContent, RunProps, Spacing, Table, Toc, Twips,
 };
 
 use super::drawings::{EMU_PER_PT, emu};
@@ -148,6 +148,9 @@ impl<'a> Strides<'a> {
     }
 }
 
+/// Where a section's blocks start to be set in other columns, and in which.
+pub(super) type Cuts = Vec<(usize, Option<Columns>)>;
+
 /// What lowering yields, in reading order: the blocks of a scope and what
 /// they ask of their neighbours, which [`Flow`] settles in one pass.
 #[derive(Clone)]
@@ -176,9 +179,10 @@ pub(super) enum Entry {
     Close(Hold),
     /// The entries after it belong to this section of the body.
     Section(usize),
-    /// The blocks of the section so far span its columns: Word sets them in
-    /// a one-column section of their own.
-    Split,
+    /// The blocks after it, up to the next of these, are set in these
+    /// columns, or in one where it gives none: Word sets them in a
+    /// continuous section of their own.
+    Columns(Option<Columns>),
 }
 
 /// Where a paragraph's lines sit.
@@ -316,31 +320,58 @@ pub(super) fn line_props(pitch: f64, object: bool) -> ParProps {
     }
 }
 
-/// A section's `body` split after the first `span` blocks, which span its
-/// columns, from the blocks set in its columns. The space above the first
-/// block in the columns is the space after the paragraph that ends the
-/// spanning part, a spacer of that height when a table ends it: Word sets a
-/// paragraph's space before in the first column alone, and the paragraph
-/// that ends a section holds its break.
-pub(super) fn split_columns(mut body: Vec<Block>, span: usize) -> (Blocks, Blocks) {
-    let mut rest = body.split_off(span);
-    let gap = match rest.first_mut() {
-        Some(Block::Paragraph(p)) => p
-            .props
-            .spacing
-            .as_mut()
-            .and_then(|s| s.before.replace(0))
-            .unwrap_or(0),
-        _ => 0,
+/// A section's `body` split where `cuts` start other columns, each part
+/// with its columns, the first with `own`; a part that holds no block is
+/// left out. The space above the first block of a part is the space after
+/// the paragraph that ends the part before it, a spacer of that height when
+/// a table ends it: Word sets a paragraph's space before in the first column
+/// alone, and the paragraph that ends a section holds its break.
+pub(super) fn split_columns(
+    mut body: Vec<Block>,
+    own: Option<Columns>,
+    cuts: &[(usize, Option<Columns>)],
+) -> Vec<(Blocks, Option<Columns>)> {
+    let mut parts: Vec<(Vec<Block>, Option<Columns>)> = Vec::new();
+    let mut push = |part: Vec<Block>, columns| match parts.last_mut() {
+        Some((last, c)) if *c == columns => last.extend(part),
+        _ if part.is_empty() => {}
+        _ => parts.push((part, columns)),
     };
-    match body.last_mut() {
-        Some(Block::Paragraph(p)) => {
-            let spacing = p.props.spacing.get_or_insert_with(Spacing::default);
-            spacing.after = Some(spacing.after.unwrap_or(0) + gap);
-        }
-        _ => body.push(Block::Paragraph(spacer(gap))),
+    let mut columns = own;
+    let mut taken = 0;
+    for &(at, next) in cuts {
+        let rest = body.split_off(at.saturating_sub(taken).min(body.len()));
+        taken = at.max(taken);
+        push(std::mem::replace(&mut body, rest), columns);
+        columns = next;
     }
-    (Blocks::from_blocks(body), Blocks::from_blocks(rest))
+    push(body, columns);
+    if parts.is_empty() {
+        parts.push((Vec::new(), own));
+    }
+    for k in 1..parts.len() {
+        let gap = match parts[k].0.first_mut() {
+            Some(Block::Paragraph(p)) => p
+                .props
+                .spacing
+                .as_mut()
+                .and_then(|s| s.before.replace(0))
+                .unwrap_or(0),
+            _ => 0,
+        };
+        let before = &mut parts[k - 1].0;
+        match before.last_mut() {
+            Some(Block::Paragraph(p)) => {
+                let spacing = p.props.spacing.get_or_insert_with(Spacing::default);
+                spacing.after = Some(spacing.after.unwrap_or(0) + gap);
+            }
+            _ => before.push(Block::Paragraph(spacer(gap))),
+        }
+    }
+    parts
+        .into_iter()
+        .map(|(blocks, columns)| (Blocks::from_blocks(blocks), columns))
+        .collect()
 }
 
 /// The section of `groups` that holds `page`.
@@ -389,8 +420,9 @@ struct Flow<'a> {
     measured: HashMap<SpaceKey, Vec<f64>>,
     /// How far the last paragraph's line box reaches below its baseline.
     descent: f64,
-    /// Per section, how many of its first blocks span its columns.
-    spans: Vec<usize>,
+    /// Per section, where its blocks start to be set in other columns, and
+    /// in which.
+    cuts: Vec<Cuts>,
     /// The space above the last block that Word could not take because it
     /// was negative, on its page, which the next gap there gives back.
     owed: Option<(u32, f64)>,
@@ -404,7 +436,7 @@ pub(super) fn body(
     doc: &LayoutDoc,
     groups: &[Vec<usize>],
     entries: Vec<Entry>,
-) -> Vec<(Vec<Block>, usize)> {
+) -> Vec<(Vec<Block>, Cuts)> {
     let none = HashMap::new();
     let usual: HashMap<SpaceKey, f64> = Flow::new(
         Some(Body {
@@ -428,7 +460,7 @@ pub(super) fn body(
         usual: &usual,
     };
     let flow = Flow::new(Some(body), groups.len()).run(entries);
-    flow.bodies.into_iter().zip(flow.spans).collect()
+    flow.bodies.into_iter().zip(flow.cuts).collect()
 }
 
 /// The blocks of a cell, text box or footnote, and its drawings with their
@@ -503,7 +535,7 @@ impl<'a> Flow<'a> {
             pending: Vec::new(),
             measured: HashMap::new(),
             descent: 0.0,
-            spans: vec![0; sections.max(1)],
+            cuts: vec![Vec::new(); sections.max(1)],
             owed: None,
         }
     }
@@ -576,7 +608,10 @@ impl<'a> Flow<'a> {
                 hold.apply(&mut self.out()[start..]);
             }
             Entry::Section(s) => self.section = s,
-            Entry::Split => self.spans[self.section] = self.bodies[self.section].len(),
+            Entry::Columns(columns) => {
+                let at = self.bodies[self.section].len();
+                self.cuts[self.section].push((at, columns));
+            }
         }
     }
 

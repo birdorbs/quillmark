@@ -204,6 +204,36 @@ impl<'a> Lower<'a> {
             .any(|r| matches!(&self.doc.item(*r).kind, ItemKind::Text(t) if t.justified))
     }
 
+    /// The edges of the content of the nearest block or pad around paragraph
+    /// `n` that sets its own, where `n`'s lines are measured in the page's
+    /// text area, a column or a cell, as those edges are: not in a text box
+    /// or a note.
+    fn content_edges(&self, n: NodeId) -> Option<(f64, f64)> {
+        let mut found = None;
+        let mut at = self.doc.nodes[n].parent;
+        while let Some(m) = at {
+            match self.kind(m) {
+                NodeKind::Block { edges: Some(e), .. } | NodeKind::Pad { edges: Some(e) }
+                    if found.is_none() =>
+                {
+                    found = Some(*e)
+                }
+                NodeKind::Root
+                | NodeKind::Cell { .. }
+                | NodeKind::Table { .. }
+                | NodeKind::Columns { .. } => return found,
+                NodeKind::Place { .. }
+                | NodeKind::Artifact { .. }
+                | NodeKind::Footnote
+                | NodeKind::Toc { .. }
+                | NodeKind::TocEntry { .. } => return None,
+                _ => {}
+            }
+            at = self.doc.nodes[m].parent;
+        }
+        found
+    }
+
     /// How far short of the page's right margin the wrapped lines of a
     /// justified paragraph in the body end, where a narrower container set
     /// them. The shortest line is the edge: one ending in punctuation hangs
@@ -322,12 +352,26 @@ impl<'a> Lower<'a> {
                 Some(FirstLine::Hanging(tw(-first_off)))
             };
             let left = (left.abs() >= 0.25).then_some(tw(left));
-            let right = justify
-                .then(|| self.right_gap(n, &lines, ctx))
-                .flatten()
-                .map(tw);
+            let right = match self.content_edges(n) {
+                Some((_, x1)) => Some(self.right_edge(ctx, lines[0].page) - x1),
+                None => justify.then(|| self.right_gap(n, &lines, ctx)).flatten(),
+            }
+            .filter(|r| r.abs() >= 0.25)
+            .map(tw);
             if left.is_some() || right.is_some() || first.is_some() {
                 props.indent = Some(Indent { left, right, first });
+            }
+        } else if let Some((x0, x1)) = self.content_edges(n) {
+            let left =
+                (ctx.list.is_none() && (x0 - ctx.left).abs() >= 0.25).then(|| tw(x0 - ctx.left));
+            let right = self.right_edge(ctx, first.page) - x1;
+            let right = (right.abs() >= 0.25).then(|| tw(right));
+            if left.is_some() || right.is_some() {
+                props.indent = Some(Indent {
+                    left,
+                    right,
+                    first: None,
+                });
             }
         }
         if let Some((level, outlined)) = self.heading_of(n) {
@@ -460,8 +504,14 @@ impl<'a> Lower<'a> {
         }
         if let Some((frame, right)) = self.frame(n, first.page, ctx) {
             props.frame = Some(frame);
-            if right.abs() >= 0.25 {
-                props.indent.get_or_insert_with(Indent::default).right = Some(tw(right));
+            let right = (right.abs() >= 0.25).then(|| tw(right));
+            if let Some(indent) = props.indent.as_mut() {
+                indent.right = right;
+            } else if right.is_some() {
+                props.indent = Some(Indent {
+                    right,
+                    ..Indent::default()
+                });
             }
         }
         let tabs = matches!(props.align, None | Some(Align::Start | Align::Both));
@@ -538,7 +588,7 @@ impl<'a> Lower<'a> {
     /// baseline four fifths of the way down, however short the line, and
     /// clips the ink above the line's top. So the line ends at the box's
     /// bottom, and its runs drop to Typst's baseline, or further where their
-    /// ascent would reach above the line's top: Typst draws a glyph taller
+    /// ink would reach above the line's top: Typst draws a glyph taller
     /// than its line box above the box, where Word would cut it.
     pub(super) fn overflow(
         &self,
@@ -558,15 +608,15 @@ impl<'a> Lower<'a> {
         }
         let start = (line.baseline - 0.8 * pitch).max(top);
         let room = bottom - start;
-        let size = line
+        let ascent = line
             .items
             .iter()
             .filter_map(|r| match &self.doc.item(*r).kind {
-                ItemKind::Text(t) => Some(t.size),
+                ItemKind::Text(t) => Some(t.ink_top.unwrap_or(0.8 * t.size)),
                 _ => None,
             })
             .fold(0.0, f64::max);
-        let baseline = line.baseline.max(start + 0.8 * size);
+        let baseline = line.baseline.max(start + ascent);
         (room > 0.0).then_some(Overflow {
             room,
             lower: baseline - (start + 0.8 * room),

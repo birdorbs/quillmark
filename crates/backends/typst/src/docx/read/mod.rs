@@ -22,7 +22,7 @@ mod spread;
 mod tables;
 mod walk;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use quillmark_docx::layout::normalize::{Engine, normalize};
 use quillmark_docx::layout::{
@@ -89,6 +89,7 @@ enum Bracket {
     Align,
     Columns,
     Box,
+    Pad,
     Task,
     SmallCaps,
 }
@@ -106,6 +107,7 @@ impl Bracket {
             "align" => Bracket::Align,
             "columns" => Bracket::Columns,
             "box" => Bracket::Box,
+            "pad" => Bracket::Pad,
             "task" => Bracket::Task,
             "smallcaps" => Bracket::SmallCaps,
             _ => return None,
@@ -162,6 +164,11 @@ struct Reader<'a> {
     /// The inset of each painted block and box, and the page its backdrop
     /// was last read on.
     backdrops: HashMap<NodeId, (Sides, Option<u32>)>,
+    /// What sets the content of a block, pad or columns node apart from the
+    /// edges of what holds it, to measure once the tree is read.
+    extents: HashMap<NodeId, tables::Extent>,
+    /// The cells whose inset Typst has opened as a pad.
+    cell_pads: HashSet<NodeId>,
     /// A table node's track sizes.
     sizings: HashMap<NodeId, Tracks>,
     /// The alignment set rules in a cell's body give all its content, by
@@ -258,6 +265,8 @@ pub(crate) fn read(
         number_text: None,
         edges: HashMap::new(),
         backdrops: HashMap::new(),
+        extents: HashMap::new(),
+        cell_pads: HashSet::new(),
         sizings: HashMap::new(),
         shared_aligns: HashMap::new(),
         in_raster: 0,
@@ -317,8 +326,9 @@ pub(crate) fn read(
     let mut out = r.out;
     let origins = r.origins;
     let sizings = std::mem::take(&mut r.sizings);
+    let extents = std::mem::take(&mut r.extents);
     normalize(&mut out, &Typst);
-    measure_tables(&mut out, &origins, &sizings);
+    measure_tables(&mut out, &origins, &sizings, &extents);
     out
 }
 
@@ -344,6 +354,26 @@ fn with_engine<T>(
 }
 
 impl Reader<'_> {
+    /// Whether a pad opening under `top` is the one Typst sets a cell's body
+    /// in for the cell's inset: the first pad directly in a cell with an
+    /// inset, past the cell's alignment.
+    fn cell_pad(&mut self, top: NodeId) -> bool {
+        let mut at = top;
+        while matches!(self.out.nodes[at].kind, NodeKind::Align { .. }) {
+            match self.out.nodes[at].parent {
+                Some(p) => at = p,
+                None => return false,
+            }
+        }
+        let NodeKind::Cell { inset, .. } = self.out.nodes[at].kind else {
+            return false;
+        };
+        let padded = [inset.top, inset.right, inset.bottom, inset.left]
+            .iter()
+            .any(|&s| s != 0.0);
+        padded && self.cell_pads.insert(at)
+    }
+
     fn top(&self) -> Option<NodeId> {
         match self.stack.last() {
             Some(o) => o.node,

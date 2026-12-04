@@ -246,7 +246,7 @@ A Word export. Each warns that the Word file carries less than the PDF shows; no
 
 **Kept, not live.** The content is in the Word file, but frozen as printed, flattened or carried as a picture, so editing it in Word does not behave as it would in a document written there.
 
-- `docx::columns_flattened`: a `columns` block within the flow, rather than a page's `columns`, is written as one column.
+- `docx::columns_flattened`: a `columns` block in a table cell, placed content, a footnote or a list, or on a page already set in columns, is written as one column. Elsewhere in the flow it is a section set in its columns.
 - `docx::direction_dropped`: a paragraph runs right to left in a list or a table, and the Word file measures the list's indents and the table's columns from the left.
 - `docx::equation_text`: an equation that wraps across lines keeps its glyphs as text, set in their face and size, rather than being one picture.
 - `docx::footnote_frozen`: a footnote is marked where Word holds no footnote reference, in a header, footer, placed object or another footnote, so its mark is its number as printed text. A note marked in another footnote follows that note; the text Typst sets for one marked elsewhere ends its section of the body.

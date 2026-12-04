@@ -49,6 +49,15 @@ fn column_width(page: &crate::layout::Page) -> f64 {
     (body - setup.gutter * (count - 1.0)) / count
 }
 
+/// The columns `page` sets its text in, none for one.
+fn page_columns(page: &crate::layout::Page) -> Option<Columns> {
+    let setup = page.setup;
+    (setup.columns > 1).then_some(Columns {
+        count: setup.columns,
+        space: tw(setup.gutter),
+    })
+}
+
 fn tw(pt: f64) -> Twips {
     (pt * 20.0).round() as Twips
 }
@@ -216,6 +225,32 @@ struct Ctx {
     hint_list: Option<(usize, u32, bool)>,
     /// Inside a table of contents entry at this level.
     toc: Option<u8>,
+    /// The columns a `columns` sets the content in: the first one's left
+    /// edge, their width, the gap between them and how many there are.
+    columns: Option<ColumnSet>,
+}
+
+#[derive(Clone, Copy)]
+struct ColumnSet {
+    left: f64,
+    width: f64,
+    gutter: f64,
+    count: u32,
+}
+
+impl ColumnSet {
+    /// The column whose span holds `x`.
+    fn of(&self, x: f64) -> u32 {
+        (0..self.count)
+            .rev()
+            .find(|&k| x >= self.edge(k) - 0.5)
+            .unwrap_or(0)
+    }
+
+    /// The left edge of column `k`.
+    fn edge(&self, k: u32) -> f64 {
+        self.left + k as f64 * (self.width + self.gutter)
+    }
 }
 
 struct Lower<'a> {
@@ -390,15 +425,18 @@ impl<'a> Lower<'a> {
                 ..Ctx::default()
             };
             entries.push(Entry::Section(current));
-            entries.extend(self.child(&c, &ctx));
             let spanning = filled != Some(current) && self.spans_section(&c, &groups[current]);
             if spanning {
-                entries.push(Entry::Split);
+                entries.push(Entry::Columns(None));
+            }
+            entries.extend(self.child(&c, &ctx));
+            if spanning {
+                entries.push(Entry::Columns(page_columns(&doc.pages[groups[current][0]])));
             } else if page.is_some() {
                 filled = Some(current);
             }
         }
-        let (mut bodies, spans): (Vec<_>, Vec<_>) =
+        let (mut bodies, cuts): (Vec<_>, Vec<_>) =
             space::body(doc, groups, entries).into_iter().unzip();
         for (body, start) in bodies.iter_mut().zip(starts) {
             if matches!(start, SectionStart::OddPage | SectionStart::EvenPage) {
@@ -411,8 +449,7 @@ impl<'a> Lower<'a> {
         let mut footers = Vec::new();
         let mut had = [[false; 2]; 2];
         let mut prev_number: Option<u64> = None;
-        for (((pages, mut body), &start), span) in groups.iter().zip(bodies).zip(starts).zip(spans)
-        {
+        for (((pages, mut body), &start), cuts) in groups.iter().zip(bodies).zip(starts).zip(cuts) {
             let Some(first) = pages.first().map(|&p| &doc.pages[p]) else {
                 continue;
             };
@@ -452,34 +489,27 @@ impl<'a> Lower<'a> {
                     footer: tw((s.margins.bottom - s.footer_descent - 1.0).max(0.0)),
                 },
                 page_numbers,
-                columns: (s.columns > 1).then_some(Columns {
-                    count: s.columns,
-                    space: tw(s.gutter),
-                }),
+                columns: page_columns(first),
                 title_page,
             };
-            if span > 0 && span < body.len() {
-                let (spanning, rest) = space::split_columns(body, span);
-                sections.push(Section {
-                    body: spanning,
-                    props: SectionProps {
-                        columns: None,
+            for (i, (body, columns)) in space::split_columns(body, props.columns, &cuts)
+                .into_iter()
+                .enumerate()
+            {
+                let props = if i == 0 {
+                    SectionProps {
+                        columns,
                         ..props.clone()
-                    },
-                });
-                sections.push(Section {
-                    body: rest,
-                    props: SectionProps {
+                    }
+                } else {
+                    SectionProps {
+                        columns,
                         start: SectionStart::Continuous,
                         page_numbers: props.page_numbers.map(|p| PageNumbers { start: None, ..p }),
-                        ..props
-                    },
-                });
-            } else {
-                sections.push(Section {
-                    body: Blocks::from_blocks(body),
-                    props,
-                });
+                        ..props.clone()
+                    }
+                };
+                sections.push(Section { body, props });
             }
         }
         Document {
@@ -535,11 +565,16 @@ impl<'a> Lower<'a> {
         }
     }
 
-    /// The left edge of the page column `n` starts in, where `ctx` measures
-    /// from a column's edge and `n` starts in another column. Word measures
-    /// a paragraph's indents from its own column.
+    /// The left edge of the column `n` starts in, where `ctx` measures from
+    /// the edge of a page's column or of one a `columns` sets, and `n`
+    /// starts in another column. Word measures a paragraph's indents from its
+    /// own column.
     fn column(&self, n: NodeId, ctx: &Ctx) -> Option<f64> {
         let &(page, rect) = self.doc.nodes[n].frames.first()?;
+        if let Some(set) = ctx.columns {
+            let edge = set.edge(set.of(rect.x0));
+            return ((edge - ctx.left).abs() >= 0.5).then_some(edge);
+        }
         let page = &self.doc.pages[page as usize];
         let setup = page.setup;
         if setup.columns < 2 {
@@ -554,6 +589,57 @@ impl<'a> Lower<'a> {
         }
         let edge = edges.into_iter().rev().find(|e| rect.x0 >= e - 0.5)?;
         ((edge - ctx.left).abs() >= 0.5).then_some(edge)
+    }
+
+    /// Columns node `n` in the body as a continuous section of its own set
+    /// in its columns, each child measured from the column it starts in, or
+    /// `None` where Word holds no section: in a cell, a text box, a note, a
+    /// list or a page already set in columns.
+    fn columns(&mut self, n: NodeId, ctx: &Ctx) -> Option<Vec<Entry>> {
+        let NodeKind::Columns { count, gutter } = *self.kind(n) else {
+            return None;
+        };
+        let page = self.first_page(n)?;
+        let sectioned = self.in_body()
+            && ctx.width <= 0.0
+            && ctx.list.is_none()
+            && ctx.hint_list.is_none()
+            && ctx.toc.is_none()
+            && self.doc.pages[page as usize].setup.columns < 2;
+        if !sectioned {
+            return None;
+        }
+        let set = ColumnSet {
+            left: ctx.left,
+            width: (self.right_edge(ctx, page) - ctx.left - gutter * (count - 1) as f64)
+                / count as f64,
+            gutter,
+            count,
+        };
+        let mut out = vec![Entry::Columns(Some(Columns {
+            count,
+            space: tw(gutter),
+        }))];
+        let mut inner = vec![Entry::Open];
+        for c in self.doc.nodes[n].children.clone() {
+            let x = match c {
+                Child::Node(m) => self.doc.nodes[m].frames.first().map(|f| f.1.x0),
+                Child::Item(_) => None,
+            }
+            .unwrap_or(ctx.left);
+            let column = Ctx {
+                left: set.edge(set.of(x)),
+                width: set.width,
+                columns: Some(set),
+                ..ctx.clone()
+            };
+            inner.push(Entry::Child(self.child_page(&c)));
+            inner.extend(self.child(&c, &column));
+        }
+        inner.push(Entry::Close(Hold::None));
+        out.extend(inner);
+        out.push(Entry::Columns(None));
+        Some(out)
     }
 
     fn children(&mut self, n: NodeId, ctx: &Ctx) -> Vec<Entry> {
@@ -829,10 +915,13 @@ impl<'a> Lower<'a> {
                 };
                 self.children(n, &ctx)
             }
-            NodeKind::Columns { count, .. } if count > 1 => {
-                self.tally.count(Code::ColumnsFlattened, "", 1);
-                self.children(n, ctx)
-            }
+            NodeKind::Columns { count, .. } if count > 1 => match self.columns(n, ctx) {
+                Some(entries) => entries,
+                None => {
+                    self.tally.count(Code::ColumnsFlattened, "", 1);
+                    self.children(n, ctx)
+                }
+            },
             NodeKind::Artifact {
                 kind: ArtifactKind::Other,
             } if self.doc.nodes[n].parent == Some(0) => {
@@ -928,7 +1017,8 @@ impl<'a> Lower<'a> {
             )
             | NodeKind::TocFill
             | NodeKind::TocPage
-            | NodeKind::Quote => self.children(n, ctx),
+            | NodeKind::Quote
+            | NodeKind::Pad { .. } => self.children(n, ctx),
         }
     }
 

@@ -2266,13 +2266,19 @@ fn form_and_signature_fields_are_reported_as_left_out_with_their_pages_and_kinds
 }
 
 #[test]
-fn columns_in_the_flow_are_reported_as_one_column() {
+fn columns_in_the_flow_are_a_continuous_section_of_their_own() {
     let w = render(&format!(
         "{PAGE}Before.\n\n#columns(2)[Left column text.\n#colbreak()\nRight column text.]\n"
     ));
-    assert!(w.has("docx::columns_flattened"), "{:?}", w.codes);
-    assert_eq!(w.sections().len(), 1);
-    assert!(!render(&format!("{PAGE}#columns(1)[One.]\n")).has("docx::columns_flattened"));
+    assert!(!w.has("docx::columns_flattened"), "{:?}", w.codes);
+    let sections = w.sections();
+    let columns: Vec<Option<i64>> = sections.iter().map(|s| s.columns).collect();
+    assert_eq!(columns, [None, Some(2)]);
+    assert_eq!(sections[1].start.as_deref(), Some("continuous"));
+    let cell = render(&format!(
+        "{PAGE}#table(columns: 1)[#columns(2)[Left.\n#colbreak()\nRight.]]\n"
+    ));
+    assert!(cell.has("docx::columns_flattened"), "{:?}", cell.codes);
 }
 
 #[test]
@@ -3247,4 +3253,84 @@ fn a_scaled_picture_keeps_the_line_typst_lays_it_out_in_and_is_drawn_where_typst
     assert_eq!(picture(false), (Some(200), true, 40 * 12700));
     let (_, anchored, height) = picture(true);
     assert_eq!((anchored, height), (false, 40 * 12700));
+}
+
+#[test]
+fn a_block_or_pad_wider_than_the_text_keeps_its_overhang() {
+    let w = render(&format!(
+        "{PAGE}#block(width: 100% + 2in)[#set align(center)\nA centred title.]\n\
+         #pad(left: -30pt, right: -30pt, table(columns: (1fr,), [Wide cell.]))\n"
+    ));
+    let title = w.par("A centred title.");
+    assert_eq!(title.jc.as_deref(), Some("center"));
+    assert_eq!((title.ind_left, title.ind_right), (None, Some(-2880)));
+    let xml = w.xml("word/document.xml");
+    assert!(xml.contains("<w:tblW w:w=\"6000\""), "the page's width");
+    assert!(
+        xml.contains("<w:tblInd w:w=\"-600\""),
+        "from the page's edge"
+    );
+}
+
+#[test]
+fn a_blocks_right_inset_ends_its_lines_short_of_the_edge() {
+    let w = render(&format!(
+        "{PAGE}#block(inset: (right: 40pt))[#align(right)[Right text.]]\n"
+    ));
+    assert_eq!(w.par("Right text.").ind_right, Some(800));
+}
+
+#[test]
+fn a_list_whose_marker_is_empty_prints_none() {
+    let w = render(&format!("{PAGE}#set list(marker: \"\")\n- one\n- two\n"));
+    assert_eq!(numbered(&w, "one").expect("numbered").text, "");
+    assert!(!w.has("docx::list_marker_replaced"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_cell_keeps_where_typst_sets_its_content_in_the_row() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 3, align: horizon, [A], table.cell(align: bottom)[B], [C \\ D])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let valigns: Vec<&str> = xml
+        .split("<w:vAlign w:val=\"")
+        .skip(1)
+        .filter_map(|s| s.split('"').next())
+        .collect();
+    assert_eq!(valigns, ["center", "bottom", "center"]);
+}
+
+#[test]
+fn a_placed_paragraph_typst_wraps_wraps_at_its_box() {
+    let w = render(&format!(
+        "{PAGE}Body.\n#place(top + left, dy: 120pt, box(width: 100pt)[Words enough that \
+         Typst wraps them onto more than one line.])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(xml.contains("wrap=\"square\""), "{xml}");
+}
+
+#[test]
+fn a_table_that_runs_on_into_the_next_column_is_measured_in_each_column() {
+    let rows: String = (1..=24).map(|i| format!("[Row {i}.], ")).collect();
+    let w = render(&format!("{PAGE}#columns(2)[#table(columns: 1, {rows})]\n"));
+    let cells: Vec<_> = w.body().into_iter().filter(|p| p.in_table).collect();
+    assert!(cells.iter().any(|p| p.text == "Row 24."));
+    for p in &cells {
+        assert!(
+            p.ind_left.is_none_or(|l| l.abs() < 100),
+            "{}: {:?}",
+            p.text,
+            p.ind_left
+        );
+    }
+    let xml = w.xml("word/document.xml");
+    let bottoms = xml
+        .split("<w:bottom w:w=\"")
+        .skip(1)
+        .filter_map(|s| s.split('"').next()?.parse::<i64>().ok());
+    for b in bottoms {
+        assert!(b < 200, "a cell's bottom margin is its inset: {b}");
+    }
 }

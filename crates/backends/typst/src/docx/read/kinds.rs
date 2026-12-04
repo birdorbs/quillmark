@@ -14,7 +14,9 @@ use typst::model::{
     TableElem,
 };
 use typst::pdf::{PdfMarkerTag, PdfMarkerTagKind};
-use typst::text::{HighlightElem, RawElem, StrikeElem, SubElem, SuperElem, UnderlineElem};
+use typst::text::{
+    HighlightElem, RawElem, SpaceElem, StrikeElem, SubElem, SuperElem, TextElem, UnderlineElem,
+};
 use typst::visualize::Paint;
 
 impl Reader<'_> {
@@ -33,11 +35,14 @@ impl Reader<'_> {
         let end = |a: Alignment| matches!(a.x(), Some(HAlignment::Right | HAlignment::End));
         if let Some(list) = elem.to_packed::<ListElem>() {
             let depth = self.depth(|m| matches!(m, Marker::Bullet(_)));
-            let glyph = match list.marker.get_ref(styles) {
-                ListMarker::Content(v) if !v.is_empty() => v[depth % v.len()].plain_text(),
-                _ => Default::default(),
+            let marker = match list.marker.get_ref(styles) {
+                ListMarker::Content(v) if !v.is_empty() => Some(&v[depth % v.len()]),
+                _ => None,
             };
-            let glyph = if glyph.trim().is_empty() {
+            let glyph = marker.map(|m| m.plain_text()).unwrap_or_default();
+            let glyph = if marker.is_some_and(blank) {
+                String::new()
+            } else if glyph.trim().is_empty() {
                 self.tally.raise(Code::BulletReplaced, "");
                 "\u{2022}".to_string()
             } else {
@@ -105,6 +110,15 @@ impl Reader<'_> {
             label_end: end(list.number_align.get(styles)),
         })
     }
+}
+
+/// Whether a marker prints nothing: no content, or text of spaces alone.
+fn blank(marker: &Content) -> bool {
+    marker.is_empty()
+        || marker.is::<SpaceElem>()
+        || marker
+            .to_packed::<TextElem>()
+            .is_some_and(|t| t.text.trim().is_empty())
 }
 
 pub(super) fn node_kind(elem: &Content) -> Option<NodeKind> {

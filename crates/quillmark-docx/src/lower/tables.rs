@@ -1,10 +1,12 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::layout::{BracketHint, Child, HAlign, ItemKind, LayoutDoc, Line, NodeId, NodeKind};
+use crate::layout::{
+    BracketHint, Child, HAlign, ItemKind, LayoutDoc, Line, NodeId, NodeKind, VAlign as LayoutVAlign,
+};
 use crate::model::{
     Block, Blocks, Borders, BreakKind, Cell, CellMargins, CellProps, FirstLine, Indent, Inline,
     Paragraph, Row, RowProps, Run, RunContent, RunProps, TabKind, TabLeader, TabStop, Table,
-    TableFloat, TableProps, Twips, VMerge,
+    TableFloat, TableProps, Twips, VAlign, VMerge,
 };
 
 use super::paragraph::style_of;
@@ -431,10 +433,37 @@ impl<'a> Lower<'a> {
                 _ => None,
             })
             .fold(0.0, f64::max);
-        let last_frame = self.doc.nodes[n]
-            .frames
-            .last()
-            .map(|&(p, f)| (p, f.y1 - closing_stroke / 2.0));
+        let column_of = |x: f64| ctx.columns.map_or(0, |set| set.of(x));
+        let last_frame = self.doc.nodes[n].frames.last().map(|&(p, f)| {
+            let bottom = match ctx.columns {
+                Some(_) => {
+                    let on = |m: NodeId| {
+                        self.doc.nodes[m]
+                            .frames
+                            .iter()
+                            .find(|(q, _)| *q == p)
+                            .map(|(_, r)| *r)
+                    };
+                    let last = cells
+                        .iter()
+                        .filter_map(|&m| on(m).map(|r| (m, r)))
+                        .max_by_key(|&(m, _)| match self.kind(m) {
+                            NodeKind::Cell { row, .. } => *row,
+                            _ => 0,
+                        })
+                        .map(|(_, r)| column_of(r.x0));
+                    cells
+                        .iter()
+                        .filter_map(|&m| on(m))
+                        .filter(|r| Some(column_of(r.x0)) == last)
+                        .map(|r| r.y1)
+                        .reduce(f64::max)
+                        .unwrap_or(f.y1)
+                }
+                None => f.y1,
+            };
+            (p, bottom - closing_stroke / 2.0)
+        });
         let rule = |w: f64| border_size(w).map_or(0.0, |s| s as f64 / 8.0);
         let top_rules: Vec<f64> = (0..nrows)
             .map(|r| {
@@ -515,6 +544,7 @@ impl<'a> Lower<'a> {
                     fill,
                     inset,
                     borders,
+                    valign,
                     ..
                 } = self.kind(m).clone()
                 else {
@@ -522,8 +552,15 @@ impl<'a> Lower<'a> {
                 };
                 let span = colspan.max(1).min((ncols - c) as u32);
                 let (body, merge) = if here.is_some() {
+                    let shift = match (ctx.columns, self.doc.nodes[m].frames.first()) {
+                        (Some(set), Some((_, r))) => {
+                            let from = columns.first().map_or(0, |&x| column_of(x));
+                            column_of(r.x0).saturating_sub(from) as f64 * (set.width + set.gutter)
+                        }
+                        _ => 0.0,
+                    };
                     let inner = Ctx {
-                        left: columns.get(c).copied().unwrap_or(ctx.left) + inset.left,
+                        left: columns.get(c).copied().unwrap_or(ctx.left) + inset.left + shift,
                         width: grid.iter().skip(c).take(span as usize).sum::<i32>() as f64 / 20.0
                             - inset.left
                             - inset.right,
@@ -586,7 +623,11 @@ impl<'a> Lower<'a> {
                             bottom: tw(inset.bottom),
                             right: tw(inset.right),
                         }),
-                        valign: None,
+                        valign: match valign {
+                            Some(LayoutVAlign::Horizon) => Some(VAlign::Center),
+                            Some(LayoutVAlign::Bottom) => Some(VAlign::Bottom),
+                            _ => None,
+                        },
                     },
                     body,
                 });

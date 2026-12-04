@@ -132,7 +132,10 @@ impl Code {
                  so they stay tables"
             ),
             Code::ColumnsFlattened => {
-                format!("{n} block(s) set in columns within the flow are written as one column")
+                format!(
+                    "{n} block(s) set in columns inside a cell, placed content, a note, a list \
+                     or a page in columns are written as one column"
+                )
             }
             Code::DirectionDropped => format!(
                 "{n} paragraph(s) run right to left in a list or a table, whose indents and \
