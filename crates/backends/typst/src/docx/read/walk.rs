@@ -7,11 +7,12 @@ use super::geom::{
 use super::hints::length;
 use super::kinds::{cell_style, node_kind, smart_index};
 use super::spread::{Piece, first_line};
+use super::tables::Tracks;
 use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
-    ArtifactKind, Equation, EquationNumber, FontFace, Geometry, ImageFormat, ItemKind, ItemRef,
-    NodeId, NodeKind, Opacity, PointHint, Rect, Shape, Sides, TextRun,
+    ArtifactKind, Equation, EquationNumber, Flow, FontFace, Geometry, ImageFormat, ItemKind,
+    ItemRef, NodeId, NodeKind, Opacity, PointHint, Rect, Shape, Sides, TextRun,
 };
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
@@ -501,7 +502,21 @@ impl Reader<'_> {
                         typst::visualize::Geometry::Line(_) => None,
                         _ => self.backdrop(),
                     };
+                    let decoration = self
+                        .stack
+                        .iter()
+                        .rev()
+                        .filter_map(|o| o.node)
+                        .map(|n| &self.out.nodes[n].kind)
+                        .take_while(|k| matches!(k.flow(), Flow::Inline))
+                        .any(|k| {
+                            matches!(
+                                k,
+                                NodeKind::Underline | NodeKind::Strike | NodeKind::Highlight { .. }
+                            )
+                        });
                     if (backdrop.is_none()
+                        && !decoration
                         && matches!(shape.geometry, typst::visualize::Geometry::Curve(_)))
                         || shape.fill.as_ref().is_some_and(|p| !flat(p))
                         || shape.stroke.as_ref().is_some_and(|s| !flat(&s.paint))
@@ -797,7 +812,7 @@ impl Reader<'_> {
                 .stack
                 .iter()
                 .filter_map(|o| o.node)
-                .any(|n| matches!(self.out.nodes[n].kind, NodeKind::Raw));
+                .any(|n| matches!(self.out.nodes[n].kind, NodeKind::Raw { .. }));
             if in_raw && self.top().is_some() {
                 let node = self.add_node(NodeKind::RawLine);
                 self.push(Key::Elem(loc), Some(node), false);
@@ -825,27 +840,36 @@ impl Reader<'_> {
             return;
         }
         let node = self.add_node(kind);
-        let sizing = elem
+        let s = StyleChain::default();
+        let tracks = elem
             .to_packed::<TableElem>()
             .map(|t| {
-                let s = StyleChain::default();
                 (
                     t.columns.get_ref(s).0.to_vec(),
                     t.column_gutter.get_ref(s).0.to_vec(),
+                    t.rows.get_ref(s).0.to_vec(),
                 )
             })
             .or_else(|| {
                 elem.to_packed::<GridElem>().map(|g| {
-                    let s = StyleChain::default();
                     (
                         g.columns.get_ref(s).0.to_vec(),
                         g.column_gutter.get_ref(s).0.to_vec(),
+                        g.rows.get_ref(s).0.to_vec(),
                     )
                 })
             });
-        if let Some((sizing, gutters)) = sizing {
+        if let Some((columns, gutters, rows)) = tracks {
             let size = self.text_size();
-            self.sizings.insert(node, (sizing, gutters, size));
+            self.sizings.insert(
+                node,
+                Tracks {
+                    columns,
+                    gutters,
+                    rows,
+                    size,
+                },
+            );
         }
         self.by_loc.insert(loc, node);
         self.push(Key::Elem(loc), Some(node), false);

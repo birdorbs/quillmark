@@ -238,10 +238,13 @@ fn the_document_language_is_the_default_and_a_run_in_another_states_its_own() {
     ));
     let styles = w.xml("word/styles.xml");
     let defaults = &styles[..styles.find("</w:docDefaults>").expect("defaults")];
-    assert!(defaults.contains(r#"<w:lang w:val="de"/>"#), "{defaults}");
+    assert!(
+        defaults.contains(r#"<w:lang w:val="de-DE"/>"#),
+        "{defaults}"
+    );
     assert!(
         w.xml("docProps/core.xml")
-            .contains("<dc:language>de</dc:language>")
+            .contains("<dc:language>de-DE</dc:language>")
     );
     let doc = w.xml("word/document.xml");
     let langs: Vec<&str> = doc
@@ -495,6 +498,22 @@ fn an_aligned_box_in_a_grid_cell_is_aligned_not_indented() {
     let centred = w.par("Centred alone");
     assert_eq!(centred.jc.as_deref(), Some("center"));
     assert_eq!(centred.ind_left, None);
+}
+
+#[test]
+fn a_raw_block_in_a_centred_figure_keeps_its_lines_aligned_to_its_start() {
+    let w = render(&format!(
+        "{PAGE}#figure(```\ndef f():\n    return 1\n```, caption: [Code])\n\
+         #figure({{ set raw(align: center); ```\nshort\na longer line\n``` }}, caption: [Centred])\n"
+    ));
+    let def = w.par("def f():");
+    let ret = w.par("    return 1");
+    assert_eq!(def.jc, None);
+    assert_eq!(ret.jc, None);
+    assert!(def.ind_left.is_some_and(|l| l > 0), "{def:?}");
+    assert_eq!(def.ind_left, ret.ind_left);
+    assert_eq!(w.par("short").jc.as_deref(), Some("center"));
+    assert_eq!(w.par("Listing\u{a0}1: Code").jc.as_deref(), Some("center"));
 }
 
 #[test]
@@ -1569,6 +1588,30 @@ fn a_code_blocks_lines_take_words_preformatted_style_and_keep_their_colours() {
 }
 
 #[test]
+fn a_highlighted_code_line_keeps_every_space_between_its_tokens() {
+    let w = word::render_hosted(&format!(
+        "{PAGE}#show raw: set text(font: \"Liberation Mono\")\n\
+         ```rust\nfn main() {{}}\nlet x = 1;\n```\n\n\
+         ```python\ndef f(a, b):\n    return a + b\n```\n\n\
+         Set #raw(lang: \"rust\", \"let z = a + b;\") inline.\n"
+    ));
+    let body = w.body();
+    assert_eq!(
+        word::texts(&body),
+        [
+            "fn main() {}",
+            "let x = 1;",
+            "def f(a, b):",
+            "    return a + b",
+            "Set let z = a + b; inline.",
+        ]
+    );
+    for p in &body[..4] {
+        assert!(p.runs.iter().any(|r| r.color.is_some()), "{:?}", p.runs);
+    }
+}
+
+#[test]
 fn inline_raw_text_stays_in_its_paragraph() {
     let w = render(&format!("{PAGE}Run `code` inline.\n"));
     assert_eq!(w.texts(), ["Run code inline."]);
@@ -2238,7 +2281,7 @@ fn a_keep_opening_a_footnote_cell_or_text_box_keeps_nothing_outside_it() {
 }
 
 /// The left tab stops of the paragraph holding `text`, in twips.
-fn left_stops(w: &word::Word, text: &str) -> Vec<i64> {
+fn stops(w: &word::Word, text: &str, kind: &str) -> Vec<i64> {
     let xml = w.xml("word/document.xml");
     let doc = roxmltree::Document::parse(&xml).expect("well-formed");
     let p = doc
@@ -2258,7 +2301,7 @@ fn left_stops(w: &word::Word, text: &str) -> Vec<i64> {
                 && n.attribute((
                     "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
                     "val",
-                )) == Some("left")
+                )) == Some(kind)
         })
         .filter_map(|n| n.attributes().find(|a| a.name() == "pos"))
         .map(|a| a.value().parse().expect("twips"))
@@ -2297,10 +2340,38 @@ fn spacing_typst_sets_between_runs_is_a_space_or_a_tab_to_where_the_next_run_sta
         })
         .expect("Dated");
     assert_eq!(
-        left_stops(&w, "Dated"),
+        stops(&w, "Dated", "left"),
         [((dated - 30.0) * 20.0).round() as i64]
     );
-    assert_eq!(left_stops(&w, "Right").len(), 1);
+    assert_eq!(stops(&w, "Value", "left").len(), 1);
+}
+
+#[test]
+fn a_run_set_flush_against_the_edge_after_a_gap_is_at_a_right_tab_stop() {
+    let w = render(&format!(
+        "{PAGE}Role #h(1fr) Dates \\\n Place #h(1fr) Remote\n\n\
+         Short #h(2cm) mid #h(1fr) End\n\n\
+         Name #h(1fr) Date #h(1cm)\n\n\
+         #stack(dir: ltr, spacing: 1fr, [JOHN DOE], [12 Nov 2026])\n\n\
+         #grid(columns: (1fr, 1fr), [Left #h(1fr) 2019], [Right #h(1fr) 2021])\n"
+    ));
+    assert_eq!(stops(&w, "Remote", "right"), [4800]);
+    assert!(stops(&w, "Remote", "left").is_empty());
+    assert_eq!(stops(&w, "End", "right"), [4800]);
+    assert_eq!(stops(&w, "End", "left").len(), 1);
+    assert_eq!(stops(&w, "12 Nov 2026", "right"), [4800]);
+    assert!(stops(&w, "NameDate", "right").is_empty());
+    assert_eq!(stops(&w, "NameDate", "left").len(), 1);
+    assert_eq!(stops(&w, "2019", "right"), [2400]);
+    assert_eq!(stops(&w, "2021", "right"), [2400]);
+
+    let w = render(&format!(
+        "{PAGE}#set page(columns: 2)\nName #h(1fr) Date\n#colbreak()\nOther #h(1fr) Year\n"
+    ));
+    let column = stops(&w, "NameDate", "right");
+    assert_eq!(column.len(), 1, "{column:?}");
+    assert!(column[0] < 2400, "{column:?}");
+    assert_eq!(stops(&w, "OtherYear", "right"), column);
 }
 
 #[test]
@@ -2859,4 +2930,98 @@ fn a_shape_in_a_table_cell_is_not_anchored_past_a_table_after_it() {
         .map(|p| p.text)
         .collect();
     assert_eq!(held, ["Score"]);
+}
+
+/// The `w:line` of the paragraph reading `text` and the `w:position` of its
+/// first run, in twips and half-points.
+fn line_and_position(w: &word::Word, text: &str) -> (Option<i64>, Option<i64>) {
+    let xml = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&xml).expect("well-formed");
+    let p = par(&document, text);
+    let line = p
+        .descendants()
+        .find(|d| d.has_tag_name("spacing"))
+        .and_then(|s| attr(s, "line"))
+        .and_then(|v| v.parse().ok());
+    let position = val(p, "position").and_then(|v| v.parse().ok());
+    (line, position)
+}
+
+#[test]
+fn a_glyph_taller_than_its_fixed_row_keeps_the_row_and_its_baseline() {
+    let grid = "#grid(columns: (1em, auto), rows: (1em, auto), row-gutter: 8pt, inset: (top: 6pt), \
+                text(5em)[Q], none, none, par[Quoted words.], none, par[Someone])";
+    let plate = format!("{PAGE}Before.\n\n{grid}\n\nAfter.\n");
+    let w = render(&plate);
+    let quill = common::quill_with_plate(
+        &common::yaml(""),
+        &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
+    );
+    gaps(
+        &w,
+        &quill,
+        &[("Before.", "Quoted words."), ("Quoted words.", "Someone")],
+    );
+    let (line, position) = line_and_position(&w, "Q");
+    let xml = w.xml("word/document.xml");
+    let height: i64 = xml
+        .split("<w:trHeight w:val=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|v| v.parse().ok())
+        .expect("a row height");
+    assert!(line.is_some_and(|l| l <= height), "{line:?} in {height}");
+    assert!(position.is_some_and(|p| p < 0), "{position:?}");
+
+    let auto = format!("{PAGE}#grid(columns: (1em, auto), text(5em)[Q], [Quoted words.])\n");
+    let (line, position) = line_and_position(&render(&auto), "Q");
+    assert!(line.is_some_and(|l| l > 900), "{line:?}");
+    assert_eq!(position, None);
+}
+
+#[test]
+fn a_glyph_taller_than_its_fixed_height_block_keeps_what_follows_in_place() {
+    let plate = format!("{PAGE}Before.\n\n#block(height: 20pt, text(60pt)[Q])\n\nAfter.\n");
+    let w = render(&plate);
+    let quill = common::quill_with_plate(
+        &common::yaml(""),
+        &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
+    );
+    let (line, position) = line_and_position(&w, "Q");
+    assert!(line.is_some_and(|l| l <= 400), "{line:?}");
+    assert!(position.is_some_and(|p| p < 0), "{position:?}");
+    let word = w.word_baseline("After.") - w.word_baseline("Before.");
+    let typst = word::typst_baseline(&quill, "After.") - word::typst_baseline(&quill, "Before.");
+    assert!(
+        (word - typst).abs() < 1.0,
+        "Word {word:.2} pt, Typst {typst:.2} pt"
+    );
+}
+
+#[test]
+fn a_glyph_overflowing_a_tables_last_fixed_row_leaves_the_row_its_height() {
+    let grid = "#grid(columns: (1em, auto), rows: (auto, 1em), row-gutter: 8pt, inset: (top: 6pt), \
+                none, par[Top words.], text(5em)[Q], par[Quoted words.])";
+    let plate = format!("{PAGE}Before.\n\n{grid}\n\nAfter.\n");
+    let w = render(&plate);
+    let quill = common::quill_with_plate(
+        &common::yaml(""),
+        &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
+    );
+    let xml = w.xml("word/document.xml");
+    let last: i64 = xml
+        .rsplit("<w:trHeight w:val=\"")
+        .next()
+        .and_then(|s| s.split('"').next())
+        .and_then(|v| v.parse().ok())
+        .expect("a row height");
+    assert_eq!(last, 220, "the row's 1em, not the glyph's ink");
+    let (_, position) = line_and_position(&w, "Q");
+    assert!(position.is_some_and(|p| p < 0), "{position:?}");
+    let word = w.word_baseline("After.") - w.word_baseline("Before.");
+    let typst = word::typst_baseline(&quill, "After.") - word::typst_baseline(&quill, "Before.");
+    assert!(
+        (word - typst).abs() < 1.0,
+        "Word {word:.2} pt, Typst {typst:.2} pt"
+    );
 }

@@ -298,7 +298,10 @@ impl<'a> Lower<'a> {
                             let lines = &self.doc.nodes[m].lines;
                             let last = lines.last().filter(|l| l.page == page)?;
                             let pitch = self.strides.pitch(m, lines, self.par_style(m));
-                            Some(last.baseline + 0.2 * pitch)
+                            Some(match self.overflow(m, lines, pitch) {
+                                Some(o) => o.bottom,
+                                None => last.baseline + 0.2 * pitch,
+                            })
                         })
                         .reduce(f64::max)?;
                     let closing = if closed.contains(&c) {
@@ -331,6 +334,7 @@ impl<'a> Lower<'a> {
             columns,
             content_sized,
             rows: tops,
+            fixed_rows,
             header_rows,
             ..
         } = self.kind(n).clone()
@@ -435,7 +439,10 @@ impl<'a> Lower<'a> {
             let bounds = tops.get(r).and_then(|&(page, y0)| {
                 let y1 = match tops.get(r + 1) {
                     Some(&(q, y1)) => (q == page).then_some(y1),
-                    None => last_frame.and_then(|(q, y1)| (q == page).then_some(y1)),
+                    None => match fixed_rows.get(r) {
+                        Some(&Some(height)) => Some(y0 + height),
+                        _ => last_frame.and_then(|(q, y1)| (q == page).then_some(y1)),
+                    },
                 }?;
                 Some((page, y0, y1))
             });

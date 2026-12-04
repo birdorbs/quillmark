@@ -41,6 +41,14 @@ use space::{Entry, Hold, Placed, Prev, Strides, drop_opening_break};
 use styles::StyleNames;
 use tables::tabbed_hint;
 
+/// The width of one of `page`'s columns.
+fn column_width(page: &crate::layout::Page) -> f64 {
+    let setup = page.setup;
+    let count = setup.columns.max(1) as f64;
+    let body = page.size[0] - setup.margins.left - setup.margins.right;
+    (body - setup.gutter * (count - 1.0)) / count
+}
+
 fn tw(pt: f64) -> Twips {
     (pt * 20.0).round() as Twips
 }
@@ -138,6 +146,7 @@ impl<'a> Lower<'a> {
             z: 0,
             boxed: 0,
             language: doc.info.language.clone().or_else(|| dominant_language(doc)),
+            hyphenates: false,
             headings: BTreeSet::new(),
             unlisted: BTreeSet::new(),
             builtin: BTreeSet::new(),
@@ -222,6 +231,8 @@ struct Lower<'a> {
     /// The document's language, which a run states only where its own
     /// differs.
     language: Option<String>,
+    /// A paragraph Typst may hyphenate has been lowered.
+    hyphenates: bool,
     headings: BTreeSet<u8>,
     unlisted: BTreeSet<u8>,
     /// Word's own paragraph styles in use, by id and name.
@@ -468,6 +479,7 @@ impl<'a> Lower<'a> {
             settings: Settings {
                 default_tab_stop: 720,
                 even_and_odd_headers: false,
+                auto_hyphenation: self.hyphenates,
             },
             info: Info {
                 title: doc.info.title.clone(),
@@ -518,9 +530,7 @@ impl<'a> Lower<'a> {
         if setup.columns < 2 {
             return None;
         }
-        let count = setup.columns as f64;
-        let body = page.size[0] - setup.margins.left - setup.margins.right;
-        let width = (body - setup.gutter * (count - 1.0)) / count;
+        let width = column_width(page);
         let edges: Vec<f64> = (0..setup.columns)
             .map(|k| setup.margins.left + k as f64 * (width + setup.gutter))
             .collect();
@@ -586,10 +596,7 @@ impl<'a> Lower<'a> {
             }
             ItemKind::Shape(shape) => {
                 self.consumed.insert(r);
-                let decoration = matches!(
-                    self.kind(self.doc.item(r).node),
-                    NodeKind::Underline | NodeKind::Strike | NodeKind::Highlight { .. }
-                );
+                let decoration = self.decorates(self.doc.item(r).node);
                 if decoration || (shape.backdrop.is_some() && self.framed(self.doc.item(r).node)) {
                     return Vec::new();
                 }
@@ -707,6 +714,17 @@ impl<'a> Lower<'a> {
         }
     }
 
+    /// The x where a line of text in `ctx` ends at the most on `page`: its
+    /// container's right edge, or the edge of the page column it starts in.
+    fn text_edge(&self, ctx: &Ctx, page: u32) -> f64 {
+        let p = &self.doc.pages[page as usize];
+        if ctx.width <= 0.0 && p.setup.columns > 1 {
+            ctx.left + column_width(p)
+        } else {
+            self.right_edge(ctx, page)
+        }
+    }
+
     /// The x of the right edge of `ctx`'s container on `page`.
     fn right_edge(&self, ctx: &Ctx, page: u32) -> f64 {
         if ctx.width > 0.0 {
@@ -769,7 +787,7 @@ impl<'a> Lower<'a> {
             NodeKind::Block {
                 sticky, breakable, ..
             } => self.held(n, ctx, Hold::Block { sticky, breakable }),
-            NodeKind::Align { h } => {
+            NodeKind::Align { h } | NodeKind::Raw { align: h } => {
                 let ctx = Ctx {
                     align: Some(h),
                     ..ctx.clone()
@@ -875,8 +893,7 @@ impl<'a> Lower<'a> {
             )
             | NodeKind::TocFill
             | NodeKind::TocPage
-            | NodeKind::Quote
-            | NodeKind::Raw => self.children(n, ctx),
+            | NodeKind::Quote => self.children(n, ctx),
         }
     }
 

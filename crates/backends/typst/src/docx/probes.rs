@@ -46,7 +46,7 @@ const PRELUDE: &str = r#"{
         leading: par.leading, spacing: par.spacing, top: text.top-edge, bottom: text.bottom-edge,
         dir: text.dir, lang: text.lang,
         fill: it.at("fill", default: none), stroke: it.at("stroke", default: none),
-        inset: it.at("inset", default: none))
+        inset: it.at("inset", default: none), height: it.at("height", default: auto))
       it
       h(hint: "block", edge: "close")
     },

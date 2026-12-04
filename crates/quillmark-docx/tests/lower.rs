@@ -5,10 +5,10 @@ use std::collections::HashSet;
 
 use quillmark_docx::layout::{
     BracketHint, Child, FontFace, HintLevel, Item, ItemKind, ItemRef, LayoutDoc, Line, LineEnd,
-    Node, NodeKind, NumberFormat, Page, PageSetup, Rect, Rgb, Sides, TextRun, VAlign,
+    Node, NodeKind, NumberFormat, Page, PageSetup, ParStyle, Rect, Rgb, Sides, TextRun, VAlign,
 };
 use quillmark_docx::lower::lower;
-use quillmark_docx::model::{Block, Inline, Paragraph, RunContent, Twips};
+use quillmark_docx::model::{Block, Inline, Line as WordLine, Paragraph, RunContent, Twips};
 
 fn page() -> Page {
     Page {
@@ -144,6 +144,38 @@ fn a_paragraphs_lines_join_into_one_run_and_only_a_forced_end_breaks() {
         Some(quillmark_docx::model::Line::Exact(280)),
         "the measured stride"
     );
+}
+
+#[test]
+fn word_hyphenates_only_the_paragraphs_typst_does() {
+    let ragged = paragraph(
+        "TeX Gyre Termes",
+        &[("A wrapped ", LineEnd::Soft), ("line", LineEnd::Last)],
+    );
+    let (word, _) = lower(&ragged);
+    assert!(!word.settings.auto_hyphenation);
+    assert_eq!(word.sections[0].body.last.props.suppress_auto_hyphens, None);
+
+    let mut justified = ragged.clone();
+    if let NodeKind::Par { justify, .. } = &mut justified.nodes[1].kind {
+        *justify = true;
+    }
+    let hyphenated = paragraph(
+        "TeX Gyre Termes",
+        &[
+            ("hyphen\u{ad}", LineEnd::Hyphenated),
+            ("ated", LineEnd::Last),
+        ],
+    );
+    for doc in [&justified, &hyphenated] {
+        let (word, _) = lower(doc);
+        assert!(word.settings.auto_hyphenation);
+        assert_eq!(word.styles.default_par.suppress_auto_hyphens, Some(true));
+        assert_eq!(
+            word.sections[0].body.last.props.suppress_auto_hyphens,
+            Some(false)
+        );
+    }
 }
 
 /// `paragraph` with its lines set as one line: each run starts at its x,
@@ -466,4 +498,106 @@ fn styles_take_distinct_ids_and_names_past_words_own_and_each_other() {
         .map(|a| a.levels[0].style.as_deref().unwrap())
         .collect();
     assert_eq!(level_styles.len(), 3, "{level_styles:?}");
+}
+
+/// A grid of a fixed 12 pt row then an 8 pt gutter, the first holding a
+/// 60 pt glyph whose line box is `pitch` tall and the next row a 12 pt line.
+fn tall_glyph(pitch: f64) -> (Vec<Paragraph>, f64) {
+    let mut doc = paragraph("TeX Gyre Termes", &[("Before", LineEnd::Last)]);
+    let table = push_node(
+        &mut doc,
+        0,
+        NodeKind::Table {
+            columns: vec![72.0, 300.0],
+            content_sized: vec![false],
+            rows: vec![(0, 90.0), (0, 110.0)],
+            fixed_rows: vec![Some(12.0), None],
+            header_rows: 0,
+            grid: true,
+        },
+    );
+    doc.nodes[table].frames.push((
+        0,
+        Rect {
+            x0: 72.0,
+            y0: 40.0,
+            x1: 300.0,
+            y1: 130.0,
+        },
+    ));
+    let cell = |row| NodeKind::Cell {
+        col: 0,
+        row,
+        colspan: 1,
+        rowspan: 1,
+        header: false,
+        breakable: true,
+        fill: None,
+        inset: Sides::default(),
+        borders: [None; 4],
+    };
+    let baseline = 90.0 + 0.8 * pitch;
+    let mark = push_node(&mut doc, table, cell(0));
+    let par = line_under(&mut doc, mark, "\u{201c}", baseline);
+    if let NodeKind::Par { style, .. } = &mut doc.nodes[par].kind {
+        *style = Some(ParStyle {
+            align: Default::default(),
+            size: 12.0,
+            leading: pitch / 2.0,
+            spacing: 0.0,
+            top_edge: pitch / 2.0,
+            bottom_edge: 0.0,
+            rtl: false,
+        });
+    }
+    if let Some(ItemKind::Text(t)) = doc.pages[0].items.last_mut().map(|i| &mut i.kind) {
+        t.size = 60.0;
+    }
+    let quote = push_node(&mut doc, table, cell(1));
+    line_under(&mut doc, quote, "Quote", 125.0);
+    let (word, _) = lower(&doc);
+    let Some(Block::Table(t)) = word.sections[0].body.blocks.get(1) else {
+        panic!("a table second: {:?}", word.sections[0].body.blocks);
+    };
+    let pars = t
+        .rows
+        .iter()
+        .map(|r| r.cells[0].body.last.clone())
+        .collect();
+    (pars, baseline)
+}
+
+#[test]
+fn a_glyph_taller_than_its_fixed_row_ends_its_line_at_the_row_and_drops_where_word_shows_it_whole()
+{
+    let line = |p: &Paragraph| p.props.spacing.and_then(|s| s.line);
+    let position = |p: &Paragraph| match p.content.first() {
+        Some(Inline::Run(r)) => r.props.position,
+        other => panic!("a run: {other:?}"),
+    };
+    let half_points = |pt: f64| -(2.0 * pt).round() as i32;
+    let start = 90.0;
+    let room = 110.0 - start;
+    let word_baseline = start + 0.8 * room;
+
+    let (pars, baseline) = tall_glyph(72.0);
+    assert_eq!(
+        line(&pars[0]),
+        Some(WordLine::Exact((room * 20.0) as Twips)),
+        "the line ends where the next row starts"
+    );
+    assert_eq!(
+        position(&pars[0]),
+        Some(half_points(baseline - word_baseline)),
+        "a glyph within its line box drops to Typst's baseline"
+    );
+    assert_eq!(line(&pars[1]), Some(WordLine::Exact(288)));
+    assert_eq!(position(&pars[1]), None, "a line within its row");
+
+    let (pars, _) = tall_glyph(40.0);
+    assert_eq!(
+        position(&pars[0]),
+        Some(half_points(start + 0.8 * 60.0 - word_baseline)),
+        "a glyph taller than its line box drops until its ascent clears the line's top"
+    );
 }

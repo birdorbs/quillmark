@@ -256,6 +256,7 @@ impl<'a> Lower<'a> {
             default_run: RunProps {
                 font: top(&families),
                 size: top(&sizes),
+                kern: Some(1),
                 lang: self.language.clone(),
                 ..RunProps::default()
             },
@@ -266,6 +267,7 @@ impl<'a> Lower<'a> {
                     line: None,
                 }),
                 widow_control: Some(true),
+                suppress_auto_hyphens: self.hyphenates.then_some(true),
                 ..ParProps::default()
             },
             styles,
