@@ -356,13 +356,13 @@ fn with_engine<T>(
 impl Reader<'_> {
     /// Whether a pad opening under `top` is the one Typst sets a cell's body
     /// in for the cell's inset: the first pad directly in a cell with an
-    /// inset, past the cell's alignment and a show rule's small caps.
+    /// inset, past the cell's alignment and the text styles a show rule
+    /// wraps the cell in, such as small caps or strong.
     fn cell_pad(&mut self, top: NodeId) -> bool {
         let mut at = top;
-        while matches!(
-            self.out.nodes[at].kind,
-            NodeKind::Align { .. } | NodeKind::SmallCaps
-        ) {
+        while matches!(self.out.nodes[at].kind, NodeKind::Align { .. })
+            || self.out.nodes[at].kind.is_inline()
+        {
             match self.out.nodes[at].parent {
                 Some(p) => at = p,
                 None => return false,
