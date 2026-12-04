@@ -45,7 +45,7 @@ pub use quillmark_core::{
     path::DocPath,
     quill::{
         BUNDLE_EXTENSION, BoundParseError, CalendarDate, CardSchema, FieldSchema, FieldType,
-        FileTreeNode, ParseDateError, Quill, QuillConfig, QuillIgnore, ValidationError,
+        FileTreeNode, OUT_DIR, ParseDateError, Quill, QuillConfig, QuillExclude, ValidationError,
     },
     reader::{CardReader, TypedReader},
     region::{

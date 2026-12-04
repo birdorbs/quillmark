@@ -925,10 +925,10 @@ fn render_names_its_file_after_the_quill_or_beside_the_document() {
     }
 }
 
-/// A render with no `-o` run inside a quill lands beside the quill directory,
-/// so packing the quill never carries it; an explicit `-o` is written as given.
+/// A render with no `-o` run inside a quill lands in its reserved `out/`, so the
+/// quill never carries it; an explicit `-o` is written as given.
 #[test]
-fn a_default_render_inside_a_quill_lands_beside_it() {
+fn a_default_render_inside_a_quill_lands_in_its_out() {
     let dir = tempfile::tempdir().expect("tempdir");
     let quill = dir.path().join("taro");
     copy_dir(&taro(), &quill);
@@ -945,9 +945,16 @@ fn a_default_render_inside_a_quill_lands_beside_it() {
         );
         String::from_utf8(out.stdout).expect("stdout is UTF-8")
     };
-    assert_eq!(in_quill(&["render", "."]).trim(), "../taro.pdf");
-    assert!(dir.path().join("taro.pdf").is_file());
+    assert_eq!(in_quill(&["render", "."]).trim(), "out/taro.pdf");
+    assert!(quill.join("out/taro.pdf").is_file());
     assert!(!quill.join("taro.pdf").exists());
+    assert!(
+        quillmark::quill_from_path(&quill)
+            .unwrap()
+            .files()
+            .get_node("out")
+            .is_none()
+    );
 
     in_quill(&["render", ".", "-o", "kept.pdf"]);
     assert!(quill.join("kept.pdf").is_file());

@@ -7,11 +7,14 @@ use std::path::{Path, PathBuf};
 
 use quillmark_core::{
     error::RenderError,
-    quill::{BUNDLE_EXTENSION, FileTreeNode, Quill, QuillIgnore},
+    quill::{
+        BUNDLE_EXTENSION, FileTreeNode, MAX_BUNDLE_BYTES, MAX_BUNDLE_ENTRIES,
+        MAX_BUNDLE_FILE_BYTES, Quill, QuillExclude,
+    },
 };
 
-/// Load a quill from a filesystem directory, skipping what [`QuillIgnore`]
-/// excludes, or from a `.quill` bundle file, read whole as
+/// Load a quill from a filesystem directory, skipping what [`QuillExclude`]
+/// leaves out, or from a `.quill` bundle file, read whole as
 /// [`Quill::from_bundle`] reads it.
 ///
 /// A pure config load: the declared backend is resolved later, at render time.
@@ -36,7 +39,9 @@ fn is_bundle_file(path: &Path) -> bool {
 
 /// Walk a filesystem path into an in-memory [`FileTreeNode`], for a caller that
 /// wants to edit the tree before [`Quill::from_tree`] reads it. Skips what
-/// [`QuillIgnore`] excludes.
+/// [`QuillExclude`] leaves out, by the root `Quill.yaml`'s `quill.exclude`, so an
+/// excluded file is never read. Refuses a tree over the `.quill` bundle budget,
+/// naming the file that crosses it: a quill on disk is what a bundle can carry.
 pub fn tree_from_path<P: AsRef<Path>>(
     path: P,
 ) -> Result<FileTreeNode, Box<dyn StdError + Send + Sync>> {
@@ -56,65 +61,88 @@ pub fn tree_from_path<P: AsRef<Path>>(
         return Err(format!("Quill directory not found: {}", path.display()).into());
     }
 
-    load_dir(path, path)
+    let exclude = std::fs::read_to_string(path.join("Quill.yaml"))
+        .map(|yaml| QuillExclude::of_manifest(&yaml))
+        .unwrap_or_default();
+    let mut walk = Walk {
+        root: path,
+        exclude,
+        entries: 0,
+        bytes: 0,
+    };
+    walk.dir(path)
 }
 
-/// Bounds one oversize file from an untrusted directory; neither file count nor
-/// aggregate bytes is capped.
-const MAX_QUILL_FILE_SIZE: u64 = 50 * 1024 * 1024;
+struct Walk<'a> {
+    root: &'a Path,
+    exclude: QuillExclude,
+    entries: usize,
+    bytes: u64,
+}
 
-fn load_dir(
-    current_dir: &Path,
-    base_dir: &Path,
-) -> Result<FileTreeNode, Box<dyn StdError + Send + Sync>> {
-    use std::fs;
+impl Walk<'_> {
+    fn dir(&mut self, dir: &Path) -> Result<FileTreeNode, Box<dyn StdError + Send + Sync>> {
+        let mut files = HashMap::new();
+        for entry in std::fs::read_dir(dir)? {
+            let path = entry?.path();
+            let relative: PathBuf = path
+                .strip_prefix(self.root)
+                .map_err(|e| format!("Failed to get relative path: {}", e))?
+                .to_path_buf();
 
-    let mut files = HashMap::new();
-    for entry in fs::read_dir(current_dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        let relative_path: PathBuf = path
-            .strip_prefix(base_dir)
-            .map_err(|e| format!("Failed to get relative path: {}", e))?
-            .to_path_buf();
+            let filename = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .ok_or_else(|| format!("Invalid filename: {}", path.display()))?
+                .to_string();
 
-        if QuillIgnore.is_ignored(&relative_path) {
-            continue;
-        }
-
-        let filename = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .ok_or_else(|| format!("Invalid filename: {}", path.display()))?
-            .to_string();
-
-        // symlink_metadata, so a crafted bundle cannot point a symlink at a
-        // sensitive host file and pull it into the tree the backend reads.
-        let meta = std::fs::symlink_metadata(&path)
-            .map_err(|e| format!("Failed to stat '{}': {}", path.display(), e))?;
-        let file_type = meta.file_type();
-
-        if file_type.is_symlink() {
-            continue;
-        } else if file_type.is_file() {
-            if meta.len() > MAX_QUILL_FILE_SIZE {
-                return Err(format!(
-                    "File '{}' exceeds the {} MiB quill file-size limit",
-                    path.display(),
-                    MAX_QUILL_FILE_SIZE / (1024 * 1024)
-                )
-                .into());
+            // symlink_metadata, so a crafted bundle cannot point a symlink at a
+            // sensitive host file and pull it into the tree the backend reads.
+            let meta = std::fs::symlink_metadata(&path)
+                .map_err(|e| format!("Failed to stat '{}': {}", path.display(), e))?;
+            let file_type = meta.file_type();
+            if file_type.is_symlink() || self.exclude.excludes(&relative, file_type.is_dir()) {
+                continue;
             }
-            let contents = fs::read(&path)
-                .map_err(|e| format!("Failed to read file '{}': {}", path.display(), e))?;
-            files.insert(filename, FileTreeNode::File { contents });
-        } else if file_type.is_dir() {
-            let subdir_tree = load_dir(&path, base_dir)?;
-            files.insert(filename, subdir_tree);
-        }
-    }
 
-    Ok(FileTreeNode::Directory { files })
+            if file_type.is_file() {
+                self.entries += 1;
+                self.bytes += meta.len();
+                let over = if meta.len() > MAX_BUNDLE_FILE_BYTES {
+                    Some(format!(
+                        "over the {} MiB one file may be",
+                        MAX_BUNDLE_FILE_BYTES >> 20
+                    ))
+                } else if self.bytes > MAX_BUNDLE_BYTES {
+                    Some(format!(
+                        "past the {} MiB a quill may hold in all",
+                        MAX_BUNDLE_BYTES >> 20
+                    ))
+                } else if self.entries > MAX_BUNDLE_ENTRIES {
+                    Some(format!(
+                        "past the {MAX_BUNDLE_ENTRIES} files a quill may hold"
+                    ))
+                } else {
+                    None
+                };
+                if let Some(over) = over {
+                    return Err(format!(
+                        "'{}' is {} MiB, {over}: if it is not part of the quill, list it under \
+                         quill.exclude in Quill.yaml",
+                        relative.display(),
+                        meta.len().div_ceil(1 << 20)
+                    )
+                    .into());
+                }
+                let contents = std::fs::read(&path)
+                    .map_err(|e| format!("Failed to read file '{}': {}", path.display(), e))?;
+                files.insert(filename, FileTreeNode::File { contents });
+            } else if file_type.is_dir() {
+                files.insert(filename, self.dir(&path)?);
+            }
+        }
+        Ok(FileTreeNode::Directory { files })
+    }
 }
 
 #[cfg(test)]
@@ -142,10 +170,18 @@ mod tests {
     }
 
     #[test]
-    fn load_dir_skips_what_the_ignore_set_excludes() {
+    fn the_walk_skips_what_the_quill_excludes() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
 
+        std::fs::write(root.join("Quill.yaml"), b"quill:\n  exclude: [\"*.mp4\"]\n").unwrap();
+        // Sparse, so the test writes no 600 MiB: the walk must never read it.
+        std::fs::File::create(root.join("clip.mp4"))
+            .unwrap()
+            .set_len(600 << 20)
+            .unwrap();
+        std::fs::create_dir(root.join("out")).unwrap();
+        std::fs::write(root.join("out/paper.pdf"), b"drop").unwrap();
         std::fs::write(root.join(".gitignore"), b"drop").unwrap();
         std::fs::create_dir_all(root.join("target/debug")).unwrap();
         std::fs::write(root.join("target/debug/build.log"), b"drop").unwrap();
@@ -154,8 +190,25 @@ mod tests {
 
         let tree = tree_from_path(root).unwrap();
         assert!(tree.get_file(".gitignore").is_none());
+        assert!(tree.get_file("clip.mp4").is_none());
+        assert!(tree.get_file("out/paper.pdf").is_none());
         assert!(tree.get_file("target/debug/build.log").is_none());
         assert_eq!(tree.get_file("nested/plate.typ"), Some(&b"keep"[..]));
+    }
+
+    #[test]
+    fn a_file_over_the_bundle_budget_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir(root.join("media")).unwrap();
+        std::fs::File::create(root.join("media/clip.mp4"))
+            .unwrap()
+            .set_len(600 << 20)
+            .unwrap();
+
+        let refused = tree_from_path(root).unwrap_err().to_string();
+        assert!(refused.contains("media/clip.mp4"), "{refused}");
+        assert!(refused.contains("quill.exclude"), "{refused}");
     }
 
     #[test]

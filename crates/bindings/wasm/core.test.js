@@ -61,6 +61,26 @@ describe('@quillmark/wasm/core surface', () => {
     expect(caught?.diagnostics?.[0]?.code).toBe('quill::bundle_invalid')
   })
 
+  it('a walk skips what fromTree drops: the reserved set and quill.exclude', () => {
+    const yaml = dec
+      .decode(makeCoreQuill().get('Quill.yaml'))
+      .replace('quill:\n', 'quill:\n  exclude: ["*.pdf", "drafts/"]\n')
+    const exclude = Quill.excludeOf(yaml)
+    expect(exclude.excludes('paper.pdf', false)).toBe(true)
+    expect(exclude.excludes('drafts', true)).toBe(true)
+    expect(exclude.excludes('out', true)).toBe(true)
+    expect(exclude.excludes('plate.typ', false)).toBe(false)
+    exclude.free()
+
+    const tree = new Map([
+      ['Quill.yaml', enc.encode(yaml)],
+      ['paper.pdf', enc.encode('render')],
+      ['drafts/a.typ', enc.encode('draft')],
+      ['out/paper.docx', enc.encode('render')]
+    ])
+    expect([...Quill.fromTree(tree).toTree().keys()]).toEqual(['Quill.yaml'])
+  })
+
   it('schema, authoring, seed, and validate work without a backend', () => {
     const quill = Quill.fromTree(makeCoreQuill())
 

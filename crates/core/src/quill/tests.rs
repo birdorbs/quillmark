@@ -93,19 +93,26 @@ fn codes_of(quill: &Quill, document: &Document) -> Vec<(String, String)> {
 }
 
 #[test]
-fn the_ignore_set_anchors_directories_and_not_names() {
-    let ignore = QuillIgnore;
+fn a_tree_loads_without_what_quill_exclude_leaves_out() {
+    let yaml = with_header("  exclude: [\"*.pdf\", \"drafts/\"]\n");
+    let quill = quill_from(&[
+        ("Quill.yaml", yaml.as_bytes()),
+        ("plate.typ", b"plate"),
+        ("paper.pdf", b"render"),
+        ("drafts/old.typ", b"old"),
+        ("out/paper.docx", b"render"),
+        ("assets/logo.svg", b"svg"),
+    ]);
+    let mut paths: Vec<String> = quill.to_tree().into_iter().map(|(path, _)| path).collect();
+    paths.sort();
+    assert_eq!(paths, ["Quill.yaml", "assets/logo.svg", "plate.typ"]);
 
-    assert!(ignore.is_ignored("target"));
-    assert!(ignore.is_ignored("target/debug/deps"));
-    assert!(ignore.is_ignored(".git/HEAD"));
-    assert!(!ignore.is_ignored("src/target.rs"));
-    assert!(!ignore.is_ignored("packages/vendor/node_modules"));
-    assert!(!ignore.is_ignored("my_node_modules"));
-
-    assert!(ignore.is_ignored(".gitignore"));
-    assert!(ignore.is_ignored("packages/vendor/.gitignore"));
-    assert!(!ignore.is_ignored("plate.typ"));
+    let refused = Quill::from_tree(tree(&[(
+        "Quill.yaml",
+        with_header("  exclude: \"*.pdf\"\n").as_bytes(),
+    )]))
+    .unwrap_err();
+    assert_eq!(codes(&refused), ["quill::invalid_exclude"]);
 }
 
 #[test]

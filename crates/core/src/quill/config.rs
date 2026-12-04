@@ -161,6 +161,10 @@ pub struct QuillConfig {
     /// source or docs live.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub homepage: Option<String>,
+    /// `quill.exclude`: gitignore patterns for what the quill's directory
+    /// holds that is not the quill, as written.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude: Vec<String>,
     /// The top-level YAML section whose key matches `backend`.
     #[serde(default)]
     pub backend_config: HashMap<String, QuillValue>,
@@ -168,7 +172,7 @@ pub struct QuillConfig {
 
 impl QuillConfig {
     /// The four fields `Quill.yaml` requires. `description`, `author`,
-    /// `card_kinds`, and `backend_config` start empty; `license` and `homepage`
+    /// `card_kinds`, `exclude` and `backend_config` start empty; `license` and `homepage`
     /// start absent.
     ///
     /// This bypasses [`Self::from_yaml_with_warnings`] and its validation, so a
@@ -186,6 +190,7 @@ impl QuillConfig {
             author: String::new(),
             license: None,
             homepage: None,
+            exclude: Vec::new(),
             backend_config: HashMap::new(),
         }
     }
@@ -274,6 +279,7 @@ pub(crate) const QUILL_SECTION_KEYS: &[&str] = &[
     "homepage",
     "ui",
     "requires",
+    "exclude",
 ];
 
 /// The keys of one card schema. A `schema:` entry carrying one of these names
@@ -2653,6 +2659,7 @@ impl QuillConfig {
 
         let license = super::package_meta::parse_license(quill_section, &mut errors, &mut warnings);
         let homepage = super::package_meta::parse_homepage(quill_section, &mut errors);
+        let exclude = super::exclude::parse_exclude(quill_section, &mut errors);
 
         let body_hint = format!(
             "Valid keys under 'body' are: {}.",
@@ -3001,6 +3008,7 @@ impl QuillConfig {
                 author,
                 license,
                 homepage,
+                exclude,
                 backend_config,
             },
             warnings,

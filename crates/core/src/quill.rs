@@ -6,9 +6,9 @@ pub(crate) mod compose;
 mod config;
 pub(crate) mod conform;
 mod example;
+mod exclude;
 mod fill;
 mod formats;
-mod ignore;
 mod load;
 mod package_meta;
 mod resolved;
@@ -25,9 +25,9 @@ pub use compose::PLATE_PATH_KEY;
 pub use config::{CoercionError, QuillConfig};
 pub(crate) use config::{Leniency, RICHTEXT_SINGLE_LINE_TARGET, TEXT_SINGLE_LINE_TARGET};
 pub use conform::BoundParseError;
+pub use exclude::{OUT_DIR, QuillExclude, RESERVED_ROOTS};
 pub use fill::blank;
 pub use formats::{CalendarDate, ParseDateError, TODAY, parse_date, parse_datetime};
-pub use ignore::QuillIgnore;
 pub(crate) use resolved::resolve_document;
 pub use resolved::{FieldSource, Resolved, ResolvedCard, ResolvedField, ResolvedMain};
 pub use schema::{
@@ -54,6 +54,7 @@ pub use validation::ValidationError;
 pub struct Quill {
     pub(crate) config: QuillConfig,
     pub(crate) files: FileTreeNode,
+    pub(crate) exclude: QuillExclude,
     pub(crate) warnings: Vec<crate::error::Diagnostic>,
 }
 
@@ -97,6 +98,13 @@ impl Quill {
         doc: &'a crate::document::Document,
     ) -> crate::reader::TypedReader<'a> {
         crate::reader::TypedReader::new(&self.config, doc)
+    }
+
+    /// What this quill's directory holds that is not the quill: the files
+    /// [`from_tree`](Self::from_tree) left out, and a path a backend finds
+    /// missing because it is one of them.
+    pub fn exclude(&self) -> &QuillExclude {
+        &self.exclude
     }
 
     pub fn files(&self) -> &FileTreeNode {

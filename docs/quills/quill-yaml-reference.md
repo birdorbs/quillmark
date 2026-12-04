@@ -58,6 +58,7 @@ The schema checks the file's shape: its keys, each field's `type` and the keys t
 | `homepage`       | string | no       | Where the quill's source or docs live, as an absolute `http` or `https` URL |
 | `ui`             | object | no       | Document-level UI metadata |
 | `requires`       | string | no       | The oldest Quillmark this quill loads on, as `">=MAJOR.MINOR"` or `">=MAJOR.MINOR.PATCH"` |
+| `exclude`        | list   | no       | Gitignore patterns for what the quill's directory holds that is not the quill |
 
 `requires` is quoted: a bare `>` opens a YAML folded scalar. A Quillmark release older
 than it refuses the quill with one `quill::requires_unmet` error, ahead of every
@@ -84,6 +85,21 @@ Neither key reaches the plate or the authoring schema; both surface on
 `Quill.metadata`. They arrive in the same release as
 `requires`, so an older Quillmark reports them as `quill::unknown_key` whether or
 not the quill sets `requires`.
+
+`exclude` lists what the quill's directory holds that is not part of the quill, such as a render of it or the PDF `typst compile` wrote. Each entry is a quoted gitignore pattern read from the quill root: `"*.pdf"` matches at any depth, `"/notes.md"` at the root alone, `"drafts/"` a directory, and `"!cover.pdf"` keeps a file an earlier pattern left out.
+
+Loading the quill, rendering it and packing it into a `.quill` all leave those files out, and a walk of the directory never reads them, so a large file there costs nothing. A plate that reads an excluded file fails with `typst::file_not_found`, and the hint names the pattern. A pattern that does not parse, and a value that is not a list of strings, fail the load with `quill::invalid_exclude`.
+
+Some paths are never part of a quill, whatever `exclude` says: `.git`, `target`, `node_modules` and `out` at the quill root, and a `.gitignore` anywhere. `out/` is where a tool run inside the quill writes what it makes, such as `quillmark-cli render` with no `-o`. `Quill.yaml` is always part of the quill.
+
+```yaml
+quill:
+  name: paper
+  version: "0.1.0"
+  backend: typst
+  description: A conference paper
+  exclude: ["*.pdf", "*.docx", "drafts/"]
+```
 
 A backend's own settings live under its backend-named section, not in `quill:`.
 The Typst plate's path, for example, is `typst.plate_file`, which defaults to

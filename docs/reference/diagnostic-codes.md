@@ -95,6 +95,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::invalid_card_schema`
 - `quill::invalid_field_name`
 - `quill::invalid_group_id`
+- `quill::invalid_exclude`
 - `quill::invalid_homepage`
 - `quill::invalid_license`
 - `quill::invalid_matrix_member`
