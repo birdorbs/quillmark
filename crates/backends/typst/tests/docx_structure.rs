@@ -880,6 +880,20 @@ fn a_page_number_in_a_footer_grid_cell_is_a_page_field() {
 }
 
 #[test]
+fn a_header_grid_of_cells_on_one_line_is_a_text_box_a_line_tall() {
+    let w = render(
+        "#set page(width: 300pt, height: 200pt, margin: 40pt, header: grid(\
+         columns: (1fr, 1fr), align: (left, right), [Report], [Annex]))\n\
+         One.\n",
+    );
+    let boxes: Vec<word::Drawing> = header_drawings(&w, "default").concat();
+    let [text_box] = &boxes[..] else {
+        panic!("{boxes:?}")
+    };
+    assert!(text_box.height >= 11 * 12700, "{text_box:?}");
+}
+
+#[test]
 fn a_count_of_the_body_alone_is_its_section_pages() {
     let w = render(
         "#set page(width: 300pt, height: 200pt, margin: 40pt, numbering: \"i\")\n\
