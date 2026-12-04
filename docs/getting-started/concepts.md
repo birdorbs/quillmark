@@ -3,7 +3,7 @@ title: "Concepts"
 description: "How Quillmark fits together: quills, documents, cards, the Typst and PDF form backends, and every term the docs use."
 ---
 
-Quillmark keeps three things apart. A **quill** declares the fields a document has and lays out its pages. A **document** is Markdown that fills those fields in. The **engine** renders one through the other into PDF, SVG, PNG or Word.
+Quillmark maps content to layout and keeps three things apart. A **quill** declares the fields a document has and how they flow into its pages. A **document** fills those fields in, from Markdown, JSON or the editor. The **engine** renders one through the other into validated PDF, SVG, PNG or Word.
 
 ## A quill
 

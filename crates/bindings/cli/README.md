@@ -4,7 +4,7 @@
 
 Maintained by [birdorbs](https://github.com/birdorbs).
 
-Quillmark is pre-1.0. Its [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps.
+Quillmark's [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps.
 
 ## Installation
 

@@ -3,7 +3,7 @@ title: Quillmark
 description: 'Quillmark is an open-source document framework that maps content to layout through a quill: fill a document in from Markdown, JSON or an editor, and get back validated PDF, SVG, PNG or Word through Typst or a PDF form.'
 template: splash
 hero:
-  tagline: Open source document framework. Data in. Pages out.
+  tagline: Map content to layout. Data in. Pages out.
 head:
   - tag: title
     content: 'Quillmark: map content to layout, with Typst and PDF forms'
@@ -18,7 +18,7 @@ import { plate, quillYaml } from '../../demo/invoice';
 
 ## A quill is two files
 
-The invoice above is a **quill**: a schema for its fields, and a layout in [Typst](https://typst.app) or an existing PDF form. The schema drives validation, the editing form, and the JSON Schema an LLM writes against.
+The invoice above is a **quill**: the fields a document fills in, and how they flow into a layout in [Typst](https://typst.app) or an existing PDF form. Those fields drive validation and the editing form.
 
 <div class="two-files">
 	<Code code={quillYaml} lang="yaml" title="Quill.yaml" />

@@ -3,12 +3,12 @@ title: "Why Quillmark"
 description: "What Quillmark is for, what it gives you over a Typst template, a Word template, HTML to PDF or a PDF library, and when it is the wrong tool."
 ---
 
-Quillmark is for documents with a set format and many writers: memos, letters, invoices, certificates, government forms. The format is built once, as a quill. Every document after that is its content alone.
+Quillmark is for documents with a set format and many writers: memos, letters, invoices, certificates, government forms. The quill holds the format; documents hold only content.
 
 ## What you get
 
-- **Writers never touch layout.** A document is Markdown and a few named fields. The quill owns the fonts, the margins and the numbering.
-- **One schema does four jobs.** The fields a quill declares check a document, draw the form an editor shows, give a model the JSON Schema it writes against, and feed the page.
+- **Writers never touch layout.** A document is a few named fields and its body, written in Markdown, JSON or the editor. The quill owns the fonts, the margins and the numbering.
+- **One set of fields does three jobs.** The fields a quill declares check a document, draw the form an editor shows, and feed the page.
 - **The same page everywhere.** One engine sits behind the command line, Python, and JavaScript in the browser or on a server. A quill carries its own fonts, and a render reads no network and no installed font.
 - **A live editor.** `@quillmark/svelte` puts the form beside the page, and a click on a word in the page lands in its field.
 - **Documents that last.** A stored document carries a version and later releases read it. A quill is versioned too, so a document keeps rendering as the version it names.
@@ -26,6 +26,6 @@ Quillmark is for documents with a set format and many writers: memos, letters, i
 ## When it is the wrong tool
 
 - A one-off document with a free layout is quicker in a word processor, or in Typst itself.
-- Quillmark is pre-1.0. Any release can change `Quill.yaml`, the Markdown or an API, and each breaking release ships a migration guide.
+- Quillmark's [stability statement](https://github.com/birdorbs/quillmark#status) says what a release can change, and each breaking release ships a migration guide.
 
 [Quickstart](quickstart.mdx) renders a first PDF in a few minutes.
