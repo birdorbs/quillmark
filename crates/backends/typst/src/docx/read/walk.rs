@@ -6,6 +6,7 @@ use super::geom::{
 };
 use super::hints::length;
 use super::kinds::{cell_style, node_kind, smart_index};
+use super::spread::{Piece, first_line};
 use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
@@ -53,8 +54,6 @@ macro_rules! cell_kind {
 
 const LARGE_RASTER_PIXELS: f64 = 1_000_000.0;
 
-/// The largest size of the text `frame` sets, which in an equation is the
-/// size of all but its scripts.
 /// The letters and digits `frame` paints, each as often as it paints it.
 fn painted_letters(frame: &Frame, out: &mut Vec<char>) {
     for (_, item) in frame.items() {
@@ -66,12 +65,14 @@ fn painted_letters(frame: &Frame, out: &mut Vec<char>) {
     }
 }
 
+/// The largest size of the text `frame` sets, which in an equation is the
+/// size of all but its scripts.
 fn text_size(frame: &Frame) -> Option<f64> {
     frame
         .items()
         .filter_map(|(_, item)| match item {
             FrameItem::Text(t) => Some(t.size.to_pt()),
-            FrameItem::Group(g) => text_size(&g.frame),
+            FrameItem::Group(g) => text_size(&g.frame).map(|s| s * g.transform.sy.get().abs()),
             _ => None,
         })
         .reduce(f64::max)
@@ -146,11 +147,14 @@ impl Reader<'_> {
         Some(Some(ItemKind::Raster { image, rect, alt }))
     }
 
-    /// Carries the equation `eq` as one picture of everything painted
-    /// between its start tag at `at` and its end tag in `rest`, as wide as
-    /// its advance when it is inline. A display equation's picture is held
-    /// for the block that shows it. An equation whose end tag lies in
-    /// another frame is left to be read as text.
+    /// Carries the equation `eq` as Office Math, or as one picture of
+    /// everything painted between its start tag at `at` and its end tag, as
+    /// wide as its advance when it is inline. Its ink is what follows the
+    /// start tag in `rest` up to the end tag, or where Typst sets the end tag
+    /// in another frame, the ink [`super::spread`] found for it. A display
+    /// equation's item is held for the block that shows it. An equation
+    /// with no Office Math form whose ink spans lines or pages is left to be
+    /// read as text.
     pub(super) fn equation(
         &mut self,
         eq: &Packed<EquationElem>,
@@ -162,31 +166,49 @@ impl Reader<'_> {
             return;
         }
         let Some(loc) = eq.location() else { return };
+        let block = eq.block.get(StyleChain::default());
         let end = rest
             .iter()
             .position(|(_, item)| matches!(item, FrameItem::Tag(Tag::End(l, ..)) if *l == loc));
-        let Some(end) = end else {
-            self.tally.count(Code::EquationText, "", 1);
-            return;
-        };
-        let mut inner = Frame::soft(Size::zero());
-        for (pos, item) in &rest[..end] {
-            inner.push(*pos, item.clone());
-        }
-        let group = FrameItem::Group(GroupItem::new(inner));
-        let span = (!eq.block.get(StyleChain::default())).then(|| {
-            (
-                at.transform(ts).x.to_pt(),
-                rest[end].0.transform(ts).x.to_pt(),
-            )
-        });
-        if let Some(kind) = self.office_math(eq, &group, ts, span) {
-            match span {
-                Some(_) => self.ink(kind),
-                None => self.held = Some(kind),
+        let (ink, line, whole, page, ts, span) = match end {
+            Some(end) => {
+                let mut inner = Frame::soft(Size::zero());
+                for (pos, item) in &rest[..end] {
+                    inner.push(*pos, item.clone());
+                }
+                let span = (!block).then(|| {
+                    (
+                        at.transform(ts).x.to_pt(),
+                        rest[end].0.transform(ts).x.to_pt(),
+                    )
+                });
+                let group = FrameItem::Group(GroupItem::new(inner));
+                (group.clone(), group, true, self.page, ts, span)
             }
-            self.in_raster += 1;
-            self.equations.push(loc);
+            None => {
+                let pieces = self.spread.remove(&loc).unwrap_or_default();
+                let Some(page) = pieces.first().map(|p| p.page) else {
+                    return;
+                };
+                if !block && page != self.page {
+                    self.tally.count(Code::EquationText, "", 1);
+                    return;
+                }
+                let first = match block {
+                    true => pieces.iter().take_while(|p| p.page == page).count(),
+                    false => first_line(&pieces),
+                };
+                let whole = block && first == pieces.len();
+                let line = placed(&pieces[..first]);
+                let ink = placed(&pieces);
+                (ink, line, whole, page, Transform::identity(), None)
+            }
+        };
+        if let Some(kind) = self.office_math(eq, &ink, &line, ts, span) {
+            return self.carry(loc, block, page, kind);
+        }
+        if !whole {
+            self.tally.count(Code::EquationText, "", 1);
             return;
         }
         let source = eq.span().id().and_then(|id| {
@@ -200,36 +222,43 @@ impl Reader<'_> {
             .map(|a| a.to_string())
             .or(source)
             .unwrap_or_else(|| eq.body.plain_text().to_string());
-        match self.picture(&group, Point::zero(), ts, Some(alt), span) {
-            Some(Some(kind)) => {
-                match span {
-                    Some(_) => self.ink(kind),
-                    None => self.held = Some(kind),
-                }
-                self.in_raster += 1;
-                self.equations.push(loc);
-            }
+        match self.picture(&line, Point::zero(), ts, Some(alt), span) {
+            Some(Some(kind)) => self.carry(loc, block, page, kind),
             Some(None) => self.tally.count(Code::PictureFailed, "", 1),
             None => {}
         }
     }
 
-    /// The equation `eq`, whose ink is `group`, as Office Math, across
-    /// `span` where it is inline: `None` where it has no Office Math form or
-    /// no ink of it shows on the page.
+    /// Carries the equation at `loc` as `kind`, on `page`: inked where it is
+    /// inline, held where it is a display equation. Nothing else is read
+    /// until its end tag.
+    fn carry(&mut self, loc: Location, block: bool, page: u32, kind: ItemKind) {
+        match block {
+            true => self.held = Some((page, kind)),
+            false => self.ink(kind),
+        }
+        self.in_raster += 1;
+        self.equations.push(loc);
+    }
+
+    /// The equation `eq` as Office Math, its letters checked against those
+    /// `ink` paints and its box that of `line`, across `span` where it is
+    /// inline: `None` where it has no Office Math form or no ink of it shows
+    /// on the page.
     fn office_math(
         &mut self,
         eq: &Packed<EquationElem>,
-        group: &FrameItem,
+        ink: &FrameItem,
+        line: &FrameItem,
         ts: Transform,
         span: Option<(f64, f64)>,
     ) -> Option<ItemKind> {
         let (body, number) = super::math::office_math(eq, self.world, self.flow)?;
-        let FrameItem::Group(g) = group else {
+        let (FrameItem::Group(all), FrameItem::Group(g)) = (ink, line) else {
             return None;
         };
         let mut painted = Vec::new();
-        painted_letters(&g.frame, &mut painted);
+        painted_letters(&all.frame, &mut painted);
         let mut read = super::math::letters(&body);
         read.extend(
             number
@@ -242,7 +271,7 @@ impl Reader<'_> {
         if painted != read {
             return None;
         }
-        let r = ink_box(group, Point::zero(), ts)?;
+        let r = ink_box(line, Point::zero(), ts)?;
         let (x0, x1) = span.map_or((r.x0, r.x1), |(a, b)| (a.min(r.x0), b.max(r.x1)));
         let rect = Rect { x0, x1, ..r };
         let size = text_size(&g.frame)? * ts.sy.get().abs();
@@ -263,8 +292,8 @@ impl Reader<'_> {
     /// node. The walk is inside that picture then, so the raster guard of
     /// [`Self::ink_under`] does not apply.
     pub(super) fn place_held(&mut self) {
-        if let (Some(kind), Some(node)) = (self.held.take(), self.top()) {
-            self.add_item(node, kind);
+        if let (Some((page, kind)), Some(node)) = (self.held.take(), self.top()) {
+            self.add_item(page, node, kind);
             if let Some(&eq) = self.equations.last() {
                 self.within.insert(eq, node);
             }
@@ -316,7 +345,9 @@ impl Reader<'_> {
                                     hidden: false,
                                 }],
                             );
+                            let aside = self.set_aside();
                             self.walk(&group.frame, ts);
+                            self.restore(aside);
                             self.stack = outer;
                         }
                         None => match group.parent.map(|p| p.location) {
@@ -358,8 +389,10 @@ impl Reader<'_> {
                         self.equations.pop();
                         self.in_raster -= 1;
                     }
-                    if let Some(i) = self.saved.iter().rposition(|(l, _)| l == loc) {
-                        self.stack = self.saved.remove(i).1;
+                    if let Some(i) = self.saved.iter().rposition(|(l, ..)| l == loc) {
+                        let (_, stack, aside) = self.saved.remove(i);
+                        self.stack = stack;
+                        self.restore(aside);
                         self.saved.truncate(i);
                     } else {
                         self.close(*loc);
@@ -689,7 +722,8 @@ impl Reader<'_> {
             }
             let node = self.add_node_under(0, NodeKind::Artifact { kind });
             let outer = std::mem::take(&mut self.stack);
-            self.saved.push((loc, outer));
+            let aside = self.set_aside();
+            self.saved.push((loc, outer, aside));
             self.push(Key::Elem(loc), Some(node), false);
             return;
         }
@@ -919,4 +953,17 @@ fn first_link(items: &[(Point, FrameItem)], loc: Location) -> Option<Destination
         std::ops::ControlFlow::Break(d) => d,
         std::ops::ControlFlow::Continue(()) => None,
     }
+}
+
+/// `pieces` as one group, each where its frame sets it on the page.
+fn placed(pieces: &[Piece]) -> FrameItem {
+    let mut frame = Frame::soft(Size::zero());
+    for p in pieces {
+        let mut inner = Frame::soft(Size::zero());
+        inner.push(p.pos, p.item.clone());
+        let mut group = GroupItem::new(inner);
+        group.transform = p.ts;
+        frame.push(Point::zero(), FrameItem::Group(group));
+    }
+    FrameItem::Group(GroupItem::new(frame))
 }

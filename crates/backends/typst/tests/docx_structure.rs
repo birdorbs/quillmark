@@ -1885,19 +1885,56 @@ fn a_numbered_equation_is_words_numbered_display_and_one_word_cannot_hold_is_a_p
 }
 
 #[test]
-fn an_equation_that_wraps_keeps_its_text_and_is_reported() {
+fn an_equation_typst_sets_across_lines_is_one_office_math() {
     let w = render(&format!(
         "{PAGE}Before $a^2 + b^2 + c^2 + d^2 + e^2 + f^2 + g^2 + h^2 + i^2 + j^2 + k^2 + l^2$ after.\n\n\
+         A line that breaks \\ $x^2 + y^2$ starts the next.\n\n\
          The next paragraph, long enough that it wraps onto a second line too.\n"
     ));
-    assert!(w.has("docx::equation_text"), "{:?}", w.codes);
-    let math = starting(&w, "Before");
-    assert!(math.drawings.is_empty());
+    assert!(!w.has("docx::equation_text"), "{:?}", w.codes);
+    let texts: Vec<String> = office_math(&w).into_iter().map(|(t, ..)| t).collect();
+    assert_eq!(texts, ["a2+b2+c2+d2+e2+f2+g2+h2+i2+j2+k2+l2", "x2+y2"]);
+    assert_eq!(
+        starting(&w, "Before").text,
+        "Before  after.",
+        "one paragraph"
+    );
+    assert_eq!(
+        starting(&w, "A line").text,
+        "A line that breaks\n starts the next."
+    );
     let (line, next) = (
-        math.line.unwrap(),
+        starting(&w, "Before").line.unwrap(),
         starting(&w, "The next paragraph").line.unwrap(),
     );
     assert!((line - next).abs() <= 2, "{line} against {next}");
+}
+
+#[test]
+fn a_display_equation_that_ends_a_page_is_office_math_a_reference_links_to() {
+    let w = render(
+        "#set page(width: 300pt, height: 300pt, margin: 30pt, header: [Running head])\n\
+         #set math.equation(numbering: \"(1)\")\n#v(198pt)\nText.\n\
+         $ x^2 + y^2 = z^2 $ <eq>\nAfter, see @eq.\n",
+    );
+    assert!(!w.has("docx::equation_text"), "{:?}", w.codes);
+    let [(text, _, jc)] = &office_math(&w)[..] else {
+        panic!("{:?}", office_math(&w))
+    };
+    assert_eq!(
+        (text.as_str(), jc.as_deref()),
+        ("x2+y2=z2#(1)", Some("center"))
+    );
+    assert_eq!(
+        cross_references(&w),
+        [("Equation\u{a0}1".into(), "x2+y2=z2#(1)".into())]
+    );
+    let (_, part) = &w.sections()[0].headers[0];
+    let header = w.xml(part);
+    assert!(
+        header.contains("Running head") && !header.contains("m:oMath"),
+        "{header}"
+    );
 }
 
 #[test]
