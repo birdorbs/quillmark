@@ -50,8 +50,6 @@ cd letter && npx quillmark studio --open
 
 Already have a Typst project? `npx quillmark adopt main.typ` makes it a quill where it stands ([Adopting a Typst project](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#adopting-a-typst-project)).
 
-[TongueToQuill](https://tonguetoquill.com) produces Air and Space Force correspondence with Quillmark. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
-
 ## Status
 
 Quillmark is pre-1.0. It promises process, not formats:
@@ -70,6 +68,10 @@ npm install @quillmark/wasm  # JavaScript
 ```
 
 The [user guide](https://quillmark.dev/) covers each binding; the Rust API is on [docs.rs](https://docs.rs/quillmark). Release notes are in the [changelog](CHANGELOG.md).
+
+## Used by
+
+[TongueToQuill](https://tonguetoquill.com) produces Air and Space Force correspondence with Quillmark. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
 
 ## Contributing and license
 
