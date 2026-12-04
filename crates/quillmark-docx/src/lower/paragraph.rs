@@ -283,6 +283,10 @@ impl<'a> Lower<'a> {
             (HAlign::Start, false) => None,
         };
         props.bidi = first.rtl;
+        if justify || lines.iter().any(|l| l.end == LineEnd::Hyphenated) {
+            props.suppress_auto_hyphens = Some(false);
+            self.hyphenates = true;
+        }
         if align == HAlign::Start && ctx.list.is_none() && !first.rtl {
             let (field_first, hanging, edge) = match kind {
                 NodeKind::Par {

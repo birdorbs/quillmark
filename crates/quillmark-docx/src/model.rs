@@ -41,6 +41,9 @@ pub struct Settings {
     /// Whether the even-page header and footer of a section differ from the
     /// default ones.
     pub even_and_odd_headers: bool,
+    /// Word hyphenates every paragraph whose `suppress_auto_hyphens` is not
+    /// on.
+    pub auto_hyphenation: bool,
 }
 
 impl Default for Settings {
@@ -48,6 +51,7 @@ impl Default for Settings {
         Self {
             default_tab_stop: 720,
             even_and_odd_headers: false,
+            auto_hyphenation: false,
         }
     }
 }
@@ -246,6 +250,8 @@ pub struct ParProps {
     pub frame: Option<Frame>,
     /// Properties of the paragraph mark.
     pub mark: Option<RunProps>,
+    /// `None` leaves the style's setting standing.
+    pub suppress_auto_hyphens: Option<bool>,
     /// The paragraph's base direction is right to left.
     pub bidi: bool,
 }
