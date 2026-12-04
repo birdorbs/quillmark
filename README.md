@@ -59,7 +59,7 @@ Quillmark is pre-1.0:
 - **Anything can change.** `Quill.yaml`, the document Markdown and every API can change in any release.
 - **Breaking releases ship a [migration guide](https://github.com/birdorbs/quillmark/blob/main/docs/migrations/index.md)**, one per version step.
 - **Stored documents migrate forward.** A document saved as [versioned JSON](https://quillmark.dev/integration/persistence/) carries a version tag that later releases read and migrate. A release that drops a tag says so in its guide, with how to rewrite stored documents first.
-- **Released quill versions don't change.** A change to a quill ships as a new version ([Quill Versioning](https://quillmark.dev/quills/versioning/)), and only a PATCH bump is guaranteed to read documents stored against an earlier patch: a document pinned to `1.2` keeps rendering on every `1.2.x`.
+- **Released quill versions don't change.** A change to a quill ships as a new version, and a document pinned to `1.2` keeps rendering on every `1.2.x` patch ([Quill Versioning](https://quillmark.dev/quills/versioning/)).
 
 ## Install
 
