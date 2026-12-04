@@ -866,6 +866,20 @@ fn page_n_of_m_is_one_section_with_a_page_field_and_a_page_count_field() {
 }
 
 #[test]
+fn a_page_number_in_a_footer_grid_cell_is_a_page_field() {
+    let w = render(
+        "#set page(width: 300pt, height: 200pt, margin: 40pt, footer: context grid(\
+         columns: (1fr, 1fr), align: (left, right), [Report], \
+         counter(page).display(\"1 / 1\", both: true)))\n\
+         One.\n#pagebreak()\nTwo.\n#pagebreak()\nThree.\n",
+    );
+    let sections = numbering(&w);
+    assert_eq!(sections.len(), 1, "{sections:?}");
+    assert_eq!(sections[0].3, strings(&["PAGE", "NUMPAGES"]));
+    assert!(!w.has("docx::page_number_frozen"), "{:?}", w.codes);
+}
+
+#[test]
 fn a_count_of_the_body_alone_is_its_section_pages() {
     let w = render(
         "#set page(width: 300pt, height: 200pt, margin: 40pt, numbering: \"i\")\n\
