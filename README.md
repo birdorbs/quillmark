@@ -13,13 +13,6 @@
 
 Quillmark is a document framework that maps content to layout through a **quill**. Define a document's fields and how they flow into Typst. Your users fill in the document with Markdown, JSON, or the [Svelte editor](https://play.quillmark.dev) and get back validated PDF, SVG, PNG, or Word files.
 
-Have a Typst project? Make it a quill and render it to Word ([more on `adopt`](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#adopting-a-typst-project)):
-
-```bash
-npx quillmark adopt main.typ
-npx quillmark render -o paper.docx
-```
-
 <p>
   <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/memo-1.png" width="49%" alt="Page 1 of a rendered memorandum: letterhead, addressees, subject, references, numbered paragraphs, and a signature block">
   <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/memo-2.png" width="49%" alt="Page 2 of the memorandum: an indorsement with an approve or disapprove line and its own signature block">
@@ -54,6 +47,8 @@ The Records Portal replaces the shared drive for official records on 1 April 202
 npx quillmark@latest init letter
 cd letter && npx quillmark studio --open
 ```
+
+Already have a Typst project? `npx quillmark adopt main.typ` makes it a quill where it stands ([Adopting a Typst project](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#adopting-a-typst-project)).
 
 [TongueToQuill](https://tonguetoquill.com) produces Air and Space Force correspondence with Quillmark. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
 
