@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::Path;
-use typst::diag::{FileError, FileResult};
+use typst::diag::{FileError, FileResult, PackageError};
 use typst::foundations::{Bytes, Datetime, Duration};
 use typst::syntax::{
     FileId, RootedPath, Source, VirtualPath, VirtualRoot,
@@ -601,6 +601,26 @@ impl QuillWorld {
     }
 }
 
+impl QuillWorld {
+    /// A file of a package the quill vendors none of is the package missing,
+    /// not the file: Typst reads the manifest first, and would name only
+    /// `typst.toml`.
+    fn not_found(&self, id: FileId) -> FileError {
+        match id.root() {
+            VirtualRoot::Package(spec)
+                if !self
+                    .sources
+                    .keys()
+                    .chain(self.binaries.keys())
+                    .any(|held| held.root() == id.root()) =>
+            {
+                FileError::Package(PackageError::NotFound(spec.clone()))
+            }
+            _ => FileError::NotFound(id.vpath().get_without_slash().into()),
+        }
+    }
+}
+
 impl World for QuillWorld {
     fn library(&self) -> &LazyHash<Library> {
         &self.library
@@ -620,7 +640,7 @@ impl World for QuillWorld {
         } else if let Some(source) = self.sources.get(&id) {
             Ok(source.clone())
         } else {
-            Err(FileError::NotFound(id.vpath().get_without_slash().into()))
+            Err(self.not_found(id))
         }
     }
 
@@ -628,7 +648,7 @@ impl World for QuillWorld {
         if let Some(bytes) = self.binaries.get(&id) {
             Ok(bytes.clone())
         } else {
-            Err(FileError::NotFound(id.vpath().get_without_slash().into()))
+            Err(self.not_found(id))
         }
     }
 
