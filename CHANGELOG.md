@@ -2,6 +2,8 @@
 
 ## v0.147.2 - 2026-12-04
 
+Word export follows Typst's layout more closely. Word kerns the text and hyphenates the paragraphs Typst does, and a bare `lang` such as `en` is written with a common region so Word finds its dictionary. A numbered display equation is Word's own math with its number at the right margin, and an equation that wraps, starts at a line's end or ends on the next page is Office Math, not loose glyphs. Tables keep their row heights, a `stroke: 0pt` draws no border, `table.hline` and `table.vline` and a cell's own alignment reach Word, and a glyph taller than its fixed row shows whole. The last `h(1fr)` gap on a line is a right tab, so what follows stays flush right. A code block in a centred figure keeps its own alignment, and a rounded highlight is its text's shading. A page number in a header or footer grid is a `PAGE` field, the space above a multi-column body sits above every column, and a second float placed across the columns stays across them. An embedded font keeps only the characters the document shows, so a one-page document in New Computer Modern drops from about 1.2 MB to about 50 KB.
+
 - fix(docx): spanning floats, table lines and set cell alignment in Word (#2716)
 - fix(docx): embed each face cut to the characters the document shows (#2715)
 - fix(docx): a page number in a header or footer grid is a PAGE field, and the grid shows in Word (#2714)
