@@ -2379,6 +2379,20 @@ fn a_table_row_is_as_tall_as_typst_sets_it_and_an_empty_cell_adds_no_height() {
 }
 
 #[test]
+fn a_row_whose_cell_ends_in_a_table_ends_where_that_table_does() {
+    let plate = format!(
+        "{PAGE}Before.\n#table(columns: 2, inset: 4pt, [Outer], \
+         table(rows: (20pt, 60pt), stroke: none, inset: (bottom: 30pt), [Inner], [Deep]))\nAfter.\n"
+    );
+    let w = render(&plate);
+    let quill = common::quill_with_plate(
+        &common::yaml(""),
+        &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
+    );
+    gaps(&w, &quill, &[("Before.", "Outer"), ("Outer", "After.")]);
+}
+
+#[test]
 fn a_rows_cell_margins_and_top_border_are_inside_its_height() {
     let plate = format!(
         "{PAGE}Before.\n#table(columns: 3, [Name], [Value], [Unit], [Speed], [299], [m/s], \

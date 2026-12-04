@@ -261,8 +261,10 @@ impl<'a> Lower<'a> {
             .reduce(f64::min)
     }
 
-    /// Where the last line box of `cells`, those that end in one row, ends on
-    /// `page`, past the closing paragraph of a cell that ends in a table.
+    /// Where the last line box or nested table of `cells`, those that end in
+    /// one row, ends on `page`, past the closing paragraph of a cell that ends
+    /// in a table. A nested table ends below its last line, by its own rows'
+    /// bottom margins.
     fn row_text_bottom(
         &self,
         cells: &[NodeId],
@@ -278,6 +280,9 @@ impl<'a> Lower<'a> {
                         .subtree(c)
                         .into_iter()
                         .filter_map(|m| {
+                            if matches!(self.kind(m), NodeKind::Table { .. }) {
+                                return self.table_end(m, page);
+                            }
                             let lines = &self.doc.nodes[m].lines;
                             let last = lines.last().filter(|l| l.page == page)?;
                             let pitch = self.strides.pitch(m, lines, self.par_style(m));
@@ -297,6 +302,30 @@ impl<'a> Lower<'a> {
                 _ => None,
             })
             .reduce(f64::max)
+    }
+
+    /// Where table `n` ends on `page`: its last row's fixed height below that
+    /// row's top, else the foot of its ink.
+    fn table_end(&self, n: NodeId, page: u32) -> Option<f64> {
+        let NodeKind::Table {
+            rows, fixed_rows, ..
+        } = self.kind(n)
+        else {
+            return None;
+        };
+        let last = rows.len().checked_sub(1)?;
+        let fixed = match (rows[last], fixed_rows.get(last)) {
+            ((p, y0), Some(&Some(height))) if p == page => Some(y0 + height),
+            _ => None,
+        };
+        fixed.or_else(|| {
+            self.doc.nodes[n]
+                .frames
+                .iter()
+                .filter(|(p, _)| *p == page)
+                .map(|(_, f)| f.y1)
+                .reduce(f64::max)
+        })
     }
 
     /// The inset of a row's `cells`, by the first of them.
