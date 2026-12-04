@@ -2885,3 +2885,31 @@ fn a_glyph_taller_than_its_fixed_height_block_keeps_what_follows_in_place() {
         "Word {word:.2} pt, Typst {typst:.2} pt"
     );
 }
+
+#[test]
+fn a_glyph_overflowing_a_tables_last_fixed_row_leaves_the_row_its_height() {
+    let grid = "#grid(columns: (1em, auto), rows: (auto, 1em), row-gutter: 8pt, inset: (top: 6pt), \
+                none, par[Top words.], text(5em)[Q], par[Quoted words.])";
+    let plate = format!("{PAGE}Before.\n\n{grid}\n\nAfter.\n");
+    let w = render(&plate);
+    let quill = common::quill_with_plate(
+        &common::yaml(""),
+        &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
+    );
+    let xml = w.xml("word/document.xml");
+    let last: i64 = xml
+        .rsplit("<w:trHeight w:val=\"")
+        .next()
+        .and_then(|s| s.split('"').next())
+        .and_then(|v| v.parse().ok())
+        .expect("a row height");
+    assert_eq!(last, 220, "the row's 1em, not the glyph's ink");
+    let (_, position) = line_and_position(&w, "Q");
+    assert!(position.is_some_and(|p| p < 0), "{position:?}");
+    let word = w.word_baseline("After.") - w.word_baseline("Before.");
+    let typst = word::typst_baseline(&quill, "After.") - word::typst_baseline(&quill, "Before.");
+    assert!(
+        (word - typst).abs() < 1.0,
+        "Word {word:.2} pt, Typst {typst:.2} pt"
+    );
+}

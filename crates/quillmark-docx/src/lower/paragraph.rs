@@ -18,10 +18,10 @@ use std::collections::BTreeMap;
 /// The one line of a paragraph that overflows a box of fixed height: the
 /// room the box leaves it, how far its runs drop, and where the box ends.
 #[derive(Clone, Copy)]
-struct Overflow {
+pub(super) struct Overflow {
     room: f64,
     lower: f64,
-    bottom: f64,
+    pub(super) bottom: f64,
 }
 
 fn lower_runs(content: &mut [Inline], by: i32) {
@@ -536,12 +536,18 @@ impl<'a> Lower<'a> {
 
     /// How the one line of paragraph `n`, set at `pitch`, fits the box of
     /// fixed height it overflows, as Typst lets it. Word grows a row or
-    /// pushes what follows to hold a line, and in an exact line it sets the
-    /// line box's descent at the line's bottom and clips ink above its top.
-    /// So the line ends at the box's bottom, and its runs drop by as far as
-    /// Typst's line box reaches past it, which puts each baseline back where
-    /// Typst set it.
-    fn overflow(&self, n: NodeId, lines: &[crate::layout::Line], pitch: f64) -> Option<Overflow> {
+    /// pushes what follows to hold a line; in an exact line it sets the
+    /// baseline four fifths of the way down, however short the line, and
+    /// clips the ink above the line's top. So the line ends at the box's
+    /// bottom, and its runs drop to Typst's baseline, or further where their
+    /// ascent would reach above the line's top: Typst draws a glyph taller
+    /// than its line box above the box, where Word would cut it.
+    pub(super) fn overflow(
+        &self,
+        n: NodeId,
+        lines: &[crate::layout::Line],
+        pitch: f64,
+    ) -> Option<Overflow> {
         let [line] = lines else {
             return None;
         };
@@ -549,11 +555,23 @@ impl<'a> Lower<'a> {
             return None;
         }
         let (top, bottom) = self.fixed_box(n, line.page)?;
-        let lower = line.baseline + 0.2 * pitch - bottom;
-        let room = bottom - (line.baseline - 0.8 * pitch).max(top);
-        (lower >= 0.5 && room > 0.0).then_some(Overflow {
+        if line.baseline + 0.2 * pitch - bottom < 0.5 {
+            return None;
+        }
+        let start = (line.baseline - 0.8 * pitch).max(top);
+        let room = bottom - start;
+        let size = line
+            .items
+            .iter()
+            .filter_map(|r| match &self.doc.item(*r).kind {
+                ItemKind::Text(t) => Some(t.size),
+                _ => None,
+            })
+            .fold(0.0, f64::max);
+        let baseline = line.baseline.max(start + 0.8 * size);
+        (room > 0.0).then_some(Overflow {
             room,
-            lower,
+            lower: baseline - (start + 0.8 * room),
             bottom,
         })
     }
