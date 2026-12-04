@@ -90,10 +90,16 @@ fn hex(c: Rgb) -> String {
 /// The Word border a stroke of a width in points draws, none for a stroke of
 /// no width, which Typst does not paint.
 fn border(stroke: Option<(f64, Rgb)>) -> Option<Border> {
-    stroke.filter(|&(w, _)| w > 0.0).map(|(w, c)| Border {
-        size: ((w * 8.0).round() as u32).clamp(2, 96),
+    let (w, c) = stroke?;
+    Some(Border {
+        size: border_size(w)?,
         color: hex(c),
     })
+}
+
+/// The eighths of a point a Word border for a stroke `w` points wide is.
+fn border_size(w: f64) -> Option<u32> {
+    (w > 0.0).then(|| ((w * 8.0).round() as u32).clamp(2, 96))
 }
 
 /// Word shading for a fill at `opacity` over `under`: the colour Typst prints.

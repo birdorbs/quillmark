@@ -1345,19 +1345,6 @@ fn a_picture_of_ink_past_the_page_is_clipped_to_the_page() {
     assert!(!w.has("docx::picture_failed"), "{:?}", w.codes);
 }
 
-/// A cell margin side's twips, from the cell's own margins or the table's.
-fn cell_margin_top(xml: &str) -> i64 {
-    let tag = |name: &str| {
-        xml.split(&format!("<w:{name}>"))
-            .nth(1)
-            .and_then(|m| m.split(&format!("</w:{name}>")).next())
-            .and_then(|m| m.split("<w:top w:w=\"").nth(1))
-            .and_then(|v| v.split('"').next())
-            .and_then(|v| v.parse().ok())
-    };
-    tag("tcMar").or_else(|| tag("tblCellMar")).unwrap_or(0)
-}
-
 #[test]
 fn the_space_above_a_table_sets_its_first_line_on_typsts_baseline() {
     let plate = format!("{PAGE}Above.\n#table(columns: 1, inset: 8pt, [Cell])\n");
@@ -1366,34 +1353,7 @@ fn the_space_above_a_table_sets_its_first_line_on_typsts_baseline() {
         &common::yaml(""),
         &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
     );
-    let doc = quillmark_typst::testing::layout(&quill, &serde_json::json!({}), common::test_date())
-        .expect("layout");
-    let baseline = |text: &str| {
-        doc.nodes
-            .iter()
-            .flat_map(|n| &n.lines)
-            .find(|l| {
-                l.items.iter().any(|r| {
-                    matches!(&doc.item(*r).kind,
-                        quillmark_docx::layout::ItemKind::Text(t) if t.text.trim() == text)
-                })
-            })
-            .map(|l| l.baseline)
-            .expect("a line")
-    };
-    let pars = w.body();
-    let above = w.par("Above.");
-    let cell = pars.iter().find(|p| p.text == "Cell").expect("the cell");
-    let pt = |tw: Option<i64>| tw.unwrap_or(0) as f64 / 20.0;
-    let above_baseline = pt(above.space_before) + 0.8 * pt(above.line);
-    let row_top = pt(above.space_before) + pt(above.line) + pt(above.space_after);
-    let margin = cell_margin_top(&w.xml("word/document.xml")) as f64 / 20.0;
-    let word = row_top + margin + 0.8 * pt(cell.line) - above_baseline;
-    let typst = baseline("Cell") - baseline("Above.");
-    assert!(
-        (word - typst).abs() < 0.2,
-        "from the line above: Word {word} pt, Typst {typst} pt"
-    );
+    gaps(&w, &quill, &[("Above.", "Cell")]);
 }
 
 #[test]
@@ -2395,37 +2355,54 @@ fn a_stacks_lines_break_where_a_wrap_could_not_and_wraps_still_join() {
     );
 }
 
-/// A cell margin side's twips in the cell holding `text`.
-fn cell_margin(xml: &str, text: &str, side: &str) -> i64 {
-    let cell = &xml[..xml.find(text).expect(text)];
-    let cell = &cell[cell.rfind("<w:tc>").expect("a cell")..];
-    cell.split("<w:tcMar>")
-        .nth(1)
-        .and_then(|m| m.split("</w:tcMar>").next())
-        .and_then(|m| m.split(&format!("<w:{side} w:w=\"")).nth(1))
-        .and_then(|v| v.split('"').next())
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0)
-}
-
 #[test]
 fn a_table_row_is_as_tall_as_typst_sets_it_and_an_empty_cell_adds_no_height() {
-    let w = render(&format!(
-        "{PAGE}#table(columns: 2, rows: (40pt, 26pt), inset: 6pt, [Tall], [], [Short], [Other])\n"
-    ));
-    let xml = w.xml("word/document.xml");
-    let pars = w.body();
-    for (text, height) in [("Tall", 800), ("Short", 520)] {
-        let line = pars.iter().find(|p| p.text == text).expect(text).line;
-        let row =
-            cell_margin(&xml, text, "top") + line.unwrap() + cell_margin(&xml, text, "bottom");
-        assert!((row - height).abs() <= 1, "{text}: {row}");
-    }
-    let empty = pars
-        .iter()
+    let plate = format!(
+        "{PAGE}Before.\n#table(columns: 2, rows: (40pt, 26pt), inset: 6pt, [Tall], [], [Short], [Other])\nAfter.\n"
+    );
+    let w = render(&plate);
+    let quill = common::quill_with_plate(
+        &common::yaml(""),
+        &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
+    );
+    gaps(
+        &w,
+        &quill,
+        &[("Before.", "Tall"), ("Tall", "Short"), ("Short", "After.")],
+    );
+    let empty = w
+        .body()
+        .into_iter()
         .find(|p| p.in_table && p.text.is_empty())
         .expect("the empty cell");
     assert_eq!(empty.line, Some(20));
+}
+
+#[test]
+fn a_rows_cell_margins_and_top_border_are_inside_its_height() {
+    let plate = format!(
+        "{PAGE}Before.\n#table(columns: 3, [Name], [Value], [Unit], [Speed], [299], [m/s], \
+         [Mass], [9.1], [kg])\n\n\
+         #table(columns: 2, stroke: (top: 2pt, rest: none), inset: (y: 8pt), [Ruled], [rows], \
+         [twice], [over])\nAfter.\n"
+    );
+    let w = render(&plate);
+    let quill = common::quill_with_plate(
+        &common::yaml(""),
+        &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
+    );
+    gaps(
+        &w,
+        &quill,
+        &[
+            ("Before.", "Name"),
+            ("Name", "Speed"),
+            ("Speed", "Mass"),
+            ("Mass", "Ruled"),
+            ("Ruled", "twice"),
+            ("twice", "After."),
+        ],
+    );
 }
 
 /// The `w:tcBorders` sides of the cell holding `text` that draw a line.
@@ -3020,13 +2997,19 @@ fn a_glyph_overflowing_a_tables_last_fixed_row_leaves_the_row_its_height() {
         &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
     );
     let xml = w.xml("word/document.xml");
-    let last: i64 = xml
-        .rsplit("<w:trHeight w:val=\"")
-        .next()
-        .and_then(|s| s.split('"').next())
-        .and_then(|v| v.parse().ok())
-        .expect("a row height");
-    assert_eq!(last, 220, "the row's 1em, not the glyph's ink");
+    let row = xml.rsplit("<w:tr>").next().expect("a row");
+    let twips = |after: &str| -> i64 {
+        row.split(after)
+            .nth(1)
+            .and_then(|s| s.split('"').next())
+            .and_then(|v| v.parse().ok())
+            .expect(after)
+    };
+    let last = twips("<w:trHeight w:val=\"") + twips("<w:top w:w=\"") + twips("<w:bottom w:w=\"");
+    assert!(
+        (last - 220).abs() <= 1,
+        "the row's 1em, not the glyph's ink: {last}"
+    );
     let (_, position) = line_and_position(&w, "Q");
     assert!(position.is_some_and(|p| p < 0), "{position:?}");
     let word = w.word_baseline("After.") - w.word_baseline("Before.");

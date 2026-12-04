@@ -9,7 +9,7 @@ use crate::model::{
 
 use super::paragraph::style_of;
 use super::space::{self, Entry, Rows, line_props};
-use super::{Ctx, Lower, border, hex, spacer, tw};
+use super::{Ctx, Lower, border, border_size, hex, spacer, tw};
 
 /// The height of the paragraph that closes a table cell ending in a table,
 /// which Word requires and draws a line tall unless told otherwise.
@@ -423,6 +423,20 @@ impl<'a> Lower<'a> {
             .frames
             .last()
             .map(|&(p, f)| (p, f.y1 - closing_stroke / 2.0));
+        let rule = |w: f64| border_size(w).map_or(0.0, |s| s as f64 / 8.0);
+        let top_rules: Vec<f64> = (0..nrows)
+            .map(|r| {
+                starting
+                    .get(&(r as u32))
+                    .unwrap_or(&none)
+                    .iter()
+                    .filter_map(|&m| match self.kind(m) {
+                        NodeKind::Cell { borders, .. } => borders[0].map(|(w, _)| rule(w)),
+                        _ => None,
+                    })
+                    .fold(0.0, f64::max)
+            })
+            .collect();
         let mut top = None;
         let mut end = None;
         let mut opens = false;
@@ -440,6 +454,15 @@ impl<'a> Lower<'a> {
                 }?;
                 Some((page, y0, y1))
             });
+            let (rule_top, rule_bottom) = (
+                top_rules[r],
+                top_rules
+                    .get(r + 1)
+                    .copied()
+                    .unwrap_or_else(|| rule(closing_stroke)),
+            );
+            let bounds =
+                bounds.map(|(page, y0, y1)| (page, y0 + rule_top / 2.0, y1 - rule_bottom / 2.0));
             let starts = starting.get(&(r as u32)).unwrap_or(&none);
             let ends = ending.get(&(r as u32)).unwrap_or(&none);
             let (inset_top, inset_bottom) = self.row_inset(starts);
@@ -452,9 +475,10 @@ impl<'a> Lower<'a> {
                 _ => inset_top,
             };
             if r == 0 {
-                top = tops
-                    .first()
-                    .map(|&(page, y)| (page, first_line.map_or(y, |line| line - margin_top)));
+                top = tops.first().map(|&(page, y)| {
+                    let inner = first_line.map_or(y + rule_top / 2.0, |line| line - margin_top);
+                    (page, inner - rule_top)
+                });
             }
             let mut row_cells = Vec::new();
             let mut c = 0;
@@ -575,11 +599,14 @@ impl<'a> Lower<'a> {
                 end = last_frame.map(|(p, y1)| {
                     let bottom = self
                         .row_text_bottom(ends, p, &closed)
-                        .map_or(y1, |text| text + margin_bottom);
+                        .map_or(y1 + rule_bottom / 2.0, |text| {
+                            text + margin_bottom + rule_bottom
+                        });
                     (p, bottom)
                 });
             }
-            let height = bounds.map(|(_, y0, y1)| tw(y1 - y0));
+            let height =
+                bounds.map(|(_, y0, y1)| tw((y1 - y0 - margin_top - margin_bottom).max(0.0)));
             let unbreakable = cells.iter().any(|&m| {
                 matches!(*self.kind(m), NodeKind::Cell { row, rowspan, breakable: false, .. }
                     if (row as usize..(row + rowspan.max(1)) as usize).contains(&r))

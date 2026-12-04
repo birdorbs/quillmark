@@ -668,6 +668,9 @@ pub struct RowProps {
     pub cant_split: bool,
     /// The row repeats at the top of each page the table continues on.
     pub header: bool,
+    /// The least height of the row's content. Word sets the row that tall,
+    /// or as tall as its content, and adds the cells' top and bottom margins
+    /// and the row's top border.
     pub min_height: Option<Twips>,
 }
 
