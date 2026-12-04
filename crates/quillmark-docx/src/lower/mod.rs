@@ -28,10 +28,10 @@ use crate::layout::{
     NodeKind, Notice, PointHint, Rgb, VAlign,
 };
 use crate::model::{
-    Align, Block, Blocks, Columns, Document, FirstLine, FontDecl, Footnote, Indent, Info, Inline,
-    Line, Media, NumRef, OfficeMath, PageMargins, PageNumbers, ParProps, Paragraph, Placement, Run,
-    RunContent, RunProps, Section, SectionProps, SectionStart, Settings, Spacing, Style, TabKind,
-    TabLeader, TabStop, Toc, Twips, VertAlign, Wrap,
+    Align, Block, Blocks, Border, Columns, Document, FirstLine, FontDecl, Footnote, Indent, Info,
+    Inline, Line, Media, NumRef, OfficeMath, PageMargins, PageNumbers, ParProps, Paragraph,
+    Placement, Run, RunContent, RunProps, Section, SectionProps, SectionStart, Settings, Spacing,
+    Style, TabKind, TabLeader, TabStop, Toc, Twips, VertAlign, Wrap,
 };
 use crate::notice::{Code, Tally};
 
@@ -85,6 +85,15 @@ fn dominant_language(doc: &LayoutDoc) -> Option<String> {
 
 fn hex(c: Rgb) -> String {
     format!("{:02X}{:02X}{:02X}", c.0, c.1, c.2)
+}
+
+/// The Word border a stroke of a width in points draws, none for a stroke of
+/// no width, which Typst does not paint.
+fn border(stroke: Option<(f64, Rgb)>) -> Option<Border> {
+    stroke.filter(|&(w, _)| w > 0.0).map(|(w, c)| Border {
+        size: ((w * 8.0).round() as u32).clamp(2, 96),
+        color: hex(c),
+    })
 }
 
 /// Word shading for a fill at `opacity` over `under`: the colour Typst prints.

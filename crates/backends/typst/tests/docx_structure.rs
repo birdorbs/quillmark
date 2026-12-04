@@ -2407,6 +2407,37 @@ fn a_table_row_is_as_tall_as_typst_sets_it_and_an_empty_cell_adds_no_height() {
     assert_eq!(empty.line, Some(20));
 }
 
+/// The `w:tcBorders` sides of the cell holding `text` that draw a line.
+fn cell_lines(xml: &str, text: &str) -> Vec<String> {
+    let cell = &xml[..xml.find(&format!(">{text}<")).expect(text)];
+    let cell = &cell[cell.rfind("<w:tc>").expect("a cell")..];
+    let borders = cell
+        .split("<w:tcBorders>")
+        .nth(1)
+        .and_then(|b| b.split("</w:tcBorders>").next())
+        .unwrap_or_default();
+    borders
+        .split("<w:")
+        .filter(|side| side.contains("w:val=\"single\""))
+        .filter_map(|side| side.split(' ').next())
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn a_stroke_of_no_width_draws_no_border() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 2, stroke: 0pt, [a], [b])\n\n\
+         #grid(columns: 2, stroke: (top: none, bottom: 0pt, left: 0pt, right: none), [c], [d])\n\n\
+         #table(columns: 2, stroke: (bottom: 0.5pt, rest: 0pt), [e], [f])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    for text in ["a", "b", "c", "d"] {
+        assert_eq!(cell_lines(&xml, text), Vec::<String>::new(), "{text}");
+    }
+    assert_eq!(cell_lines(&xml, "e"), ["bottom"]);
+}
+
 #[test]
 fn an_image_inside_a_box_in_a_line_of_text_is_placed() {
     let w = render(&format!(

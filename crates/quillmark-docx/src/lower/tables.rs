@@ -1,15 +1,15 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::layout::{BracketHint, Child, HAlign, ItemKind, LayoutDoc, Line, NodeId, NodeKind, Rgb};
+use crate::layout::{BracketHint, Child, HAlign, ItemKind, LayoutDoc, Line, NodeId, NodeKind};
 use crate::model::{
-    Block, Blocks, Border, Borders, BreakKind, Cell, CellMargins, CellProps, FirstLine, Indent,
-    Inline, Paragraph, Row, RowProps, Run, RunContent, RunProps, TabKind, TabLeader, TabStop,
-    Table, TableProps, Twips, VMerge,
+    Block, Blocks, Borders, BreakKind, Cell, CellMargins, CellProps, FirstLine, Indent, Inline,
+    Paragraph, Row, RowProps, Run, RunContent, RunProps, TabKind, TabLeader, TabStop, Table,
+    TableProps, Twips, VMerge,
 };
 
 use super::paragraph::style_of;
 use super::space::{self, Entry, Rows, line_props};
-use super::{Ctx, Lower, hex, spacer, tw};
+use super::{Ctx, Lower, border, hex, spacer, tw};
 
 /// The height of the paragraph that closes a table cell ending in a table,
 /// which Word requires and draws a line tall unless told otherwise.
@@ -428,12 +428,6 @@ impl<'a> Lower<'a> {
         let mut opens = false;
         let mut drawings = Vec::new();
         let mut closed = HashSet::new();
-        let border = |b: Option<(f64, Rgb)>| {
-            b.map(|(w, c)| Border {
-                size: ((w * 8.0).round() as u32).clamp(2, 96),
-                color: hex(c),
-            })
-        };
         let mut rows = Vec::new();
         for r in 0..nrows {
             let bounds = tops.get(r).and_then(|&(page, y0)| {

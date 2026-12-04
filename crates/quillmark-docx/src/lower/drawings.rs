@@ -3,13 +3,13 @@ use crate::layout::{
     NodeKind, Rect,
 };
 use crate::model::{
-    Anchor, AnchorFrom, Block, Blocks, Border, Drawing, DrawingContent, Indent, Line, Media,
-    MediaKind, Paragraph, Placement, ShapeGeometry, Stroke, TextBox, Wrap,
+    Anchor, AnchorFrom, Block, Blocks, Drawing, DrawingContent, Indent, Line, Media, MediaKind,
+    Paragraph, Placement, ShapeGeometry, Stroke, TextBox, Wrap,
 };
 
 use super::paragraph::read_into;
 use super::space::{self, Entry, Placed, Prev};
-use super::{Ctx, Lower, hex, tw};
+use super::{Ctx, Lower, border, hex, tw};
 
 pub(super) const EMU_PER_PT: f64 = 12700.0;
 
@@ -98,7 +98,7 @@ impl<'a> Lower<'a> {
                 },
                 fill: shape.fill.map(hex),
                 fill_alpha: alpha(shape.opacity.fill),
-                stroke: shape.stroke.map(|(w, c)| Stroke {
+                stroke: shape.stroke.filter(|&(w, _)| w > 0.0).map(|(w, c)| Stroke {
                     width: emu(w),
                     color: hex(c),
                     alpha: alpha(shape.opacity.stroke),
@@ -158,10 +158,7 @@ impl<'a> Lower<'a> {
                 first: None,
             });
         }
-        props.bottom_border = Some(Border {
-            size: ((w * 8.0).round() as u32).clamp(2, 96),
-            color: hex(color),
-        });
+        props.bottom_border = border(Some((w, color)));
         let at = Placed {
             page: r.page,
             baseline: rect.y1,
