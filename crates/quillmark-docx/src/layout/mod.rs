@@ -308,6 +308,9 @@ pub struct TextRun {
     /// It reads right to left: the engine shaped it so, or it sits in text
     /// that does.
     pub rtl: bool,
+    /// How far its glyphs' ink reaches above the baseline, where the face
+    /// says.
+    pub ink_top: Option<f64>,
 }
 
 impl TextRun {
@@ -543,7 +546,8 @@ pub enum NumberFormat {
 /// What a list prints before each item, from the list's own fields.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Marker {
-    /// The glyph printed at this nesting depth.
+    /// The glyph printed at this nesting depth, empty where the list prints
+    /// no marker.
     Bullet(String),
     /// The counters printed at this level, outermost first, each with the
     /// text before it, then the text after the last; `start` is the first
@@ -611,6 +615,15 @@ pub enum NodeKind {
         /// The page, top and bottom of a block Typst gave a fixed height,
         /// which its content may overflow.
         extent: Option<(u32, f64, f64)>,
+        /// The x of its content's left and right edges, where its width or
+        /// inset sets them apart from those of what holds it.
+        edges: Option<(f64, f64)>,
+    },
+    /// Padding around block content, which may reach past what holds it.
+    Pad {
+        /// The x of its content's left and right edges, where they differ
+        /// from those of what holds it.
+        edges: Option<(f64, f64)>,
     },
     Align {
         h: HAlign,
@@ -647,6 +660,9 @@ pub enum NodeKind {
         /// The horizontal alignment the cell sets its content in, where it
         /// sets one, which wins over the alignment around the table.
         align: Option<HAlign>,
+        /// Where the cell sets its content in the row's height, where it sets
+        /// it anywhere.
+        valign: Option<VAlign>,
     },
     List {
         marker: Marker,
@@ -732,6 +748,7 @@ impl NodeKind {
             | NodeKind::TocFill
             | NodeKind::TocPage => Flow::Inline,
             NodeKind::Block { .. }
+            | NodeKind::Pad { .. }
             | NodeKind::Align { .. }
             | NodeKind::Hint(
                 BracketHint::List { .. }

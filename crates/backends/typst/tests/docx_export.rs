@@ -285,6 +285,12 @@ fn measured_pitch_distances_tables_and_a_first_page_float() {
                     .tag_name()
                     .name()
                     == "body"
+                && n.parent()
+                    .unwrap()
+                    .parent()
+                    .unwrap()
+                    .children()
+                    .any(|r| r.tag_name().name() == "r")
         })
         .filter_map(|n| {
             n.attributes()

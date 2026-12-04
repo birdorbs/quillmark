@@ -1,11 +1,12 @@
 //! The probes' and the quill's hint records, read from their metadata.
 
 use super::geom::lang_rtl;
+use super::tables::Extent;
 use super::{Bracket, HINT, Key, Reader, Transformed};
 use crate::tags::marker;
 use quillmark_docx::layout::{
     BracketHint, HAlign, HintLevel, ItemKind, NodeKind, NumberFormat, PageSetup, ParStyle, Parity,
-    PointHint, Sides,
+    PointHint, Sides, VAlign,
 };
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Dict, SequenceElem, StyleChain, StyledElem, Styles, Value};
@@ -183,6 +184,28 @@ impl Reader<'_> {
                 let node = self.top().map(|_| self.add_node(NodeKind::SmallCaps));
                 self.push(Key::Bracket(Bracket::SmallCaps), node, false);
             }
+            "pad" => {
+                let key = Key::Bracket(Bracket::Pad);
+                if close {
+                    self.close_bracket(Bracket::Pad);
+                    return;
+                }
+                let Some(top) = self.top() else {
+                    return self.push(key, None, false);
+                };
+                if self.cell_pad(top) {
+                    return self.push(key, Some(top), false);
+                }
+                let node = self.add_node(NodeKind::Pad { edges: None });
+                self.extents.insert(
+                    node,
+                    Extent::Pad {
+                        left: rel(&get("left"), size).unwrap_or_default(),
+                        right: rel(&get("right"), size).unwrap_or_default(),
+                    },
+                );
+                self.push(key, Some(node), false);
+            }
             "block" | "align" | "columns" | "box" => {
                 let bracket = Bracket::named(hint.as_str()).expect("a probe bracket");
                 let key = Key::Bracket(bracket);
@@ -199,9 +222,14 @@ impl Reader<'_> {
                             above: length(&get("above"), size).unwrap_or(spacing),
                             below: length(&get("below"), size).unwrap_or(spacing),
                             style: ParStyle {
-                                align: self
-                                    .top()
-                                    .and_then(|n| self.shared_aligns.get(&n).copied())
+                                align: get("body")
+                                    .cast::<Content>()
+                                    .ok()
+                                    .and_then(|b| shared_align(&b))
+                                    .and_then(|a| h_align(a, rtl))
+                                    .or_else(|| {
+                                        self.top().and_then(|n| self.shared_aligns.get(&n).copied())
+                                    })
                                     .unwrap_or_else(|| halign(&get("a"), rtl)),
                                 size,
                                 leading: length(&get("leading"), size).unwrap_or(0.65 * size),
@@ -214,6 +242,7 @@ impl Reader<'_> {
                                 let top = at.y.to_pt();
                                 (self.page, top, top + h)
                             }),
+                            edges: None,
                         }
                     }
                     "align" => NodeKind::Align {
@@ -232,9 +261,27 @@ impl Reader<'_> {
                     Some(_) => {
                         let block = matches!(kind, NodeKind::Block { .. });
                         let boxed = block || kind == NodeKind::NoBreak;
+                        let columns = matches!(kind, NodeKind::Columns { .. });
                         let node = self.add_node(kind);
+                        if columns {
+                            self.extents.insert(
+                                node,
+                                Extent::Columns {
+                                    gutter: rel(&get("gutter"), size).unwrap_or_default(),
+                                },
+                            );
+                        }
                         if block {
                             self.edges.insert(node, (get("top"), get("bottom")));
+                            let inset = inset(&get("inset"), size);
+                            self.extents.insert(
+                                node,
+                                Extent::Block {
+                                    width: rel(&get("width"), size),
+                                    inset: (inset.left, inset.right),
+                                    align: halign(&get("a"), rtl),
+                                },
+                            );
                         } else if boxed {
                             self.boxes.insert(node, self.depth);
                         }
@@ -350,6 +397,24 @@ pub(super) fn h_align(a: Alignment, rtl: bool) -> Option<HAlign> {
         HAlignment::Left if rtl => HAlign::End,
         _ => HAlign::Start,
     })
+}
+
+pub(super) fn v_align(a: Alignment) -> Option<VAlign> {
+    Some(match a.y()? {
+        VAlignment::Top => VAlign::Top,
+        VAlignment::Horizon => VAlign::Horizon,
+        VAlignment::Bottom => VAlign::Bottom,
+    })
+}
+
+/// A relative length as its ratio and its length in points, an `em`
+/// resolved against `size`.
+pub(super) fn rel(v: &Value, size: f64) -> Option<(f64, f64)> {
+    match v {
+        Value::Ratio(r) => Some((r.get(), 0.0)),
+        Value::Relative(r) => Some((r.rel.get(), r.abs.abs.to_pt() + r.abs.em.get() * size)),
+        v => length(v, size).map(|l| (0.0, l)),
+    }
 }
 
 /// An absolute length in points, an `em` resolved against `size`.

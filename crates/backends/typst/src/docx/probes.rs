@@ -13,8 +13,8 @@ use typst::foundations::{
 };
 use typst::introspection::EmptyIntrospector;
 use typst::layout::{
-    AlignElem, BlockElem, BoxElem, ColumnsElem, MoveElem, PageElem, PagebreakElem, RepeatElem,
-    RotateElem, ScaleElem, VElem,
+    AlignElem, BlockElem, BoxElem, ColumnsElem, MoveElem, PadElem, PageElem, PagebreakElem,
+    RepeatElem, RotateElem, ScaleElem, VElem,
 };
 use typst::model::ParElem;
 use typst::routines::SpanMode;
@@ -47,7 +47,8 @@ const PRELUDE: &str = r#"{
         leading: par.leading, spacing: par.spacing, top: text.top-edge, bottom: text.bottom-edge,
         dir: text.dir, lang: text.lang,
         fill: it.at("fill", default: none), stroke: it.at("stroke", default: none),
-        inset: it.at("inset", default: none), height: it.at("height", default: auto))
+        inset: it.at("inset", default: none), height: it.at("height", default: auto),
+        width: it.at("width", default: auto), body: it.at("body", default: none))
       it
       h(hint: "block", edge: "close")
     },
@@ -55,6 +56,11 @@ const PRELUDE: &str = r#"{
       h(hint: "box", edge: "open", fill: it.at("fill", default: none), stroke: it.at("stroke", default: none))
       it
       h(hint: "box", edge: "close")
+    },
+    pad: it => {
+      h(hint: "pad", edge: "open", left: it.at("left", default: 0pt), right: it.at("right", default: 0pt))
+      it
+      h(hint: "pad", edge: "close")
     },
     repeat: it => { h(hint: "repeat", edge: "open"); it; h(hint: "repeat", edge: "close") },
     scale: it => { h(hint: "transform", edge: "open", reflow: it.at("reflow", default: false)); it; h(hint: "transform", edge: "close") },
@@ -80,7 +86,7 @@ const PRELUDE: &str = r#"{
   )
 }"#;
 
-fn rules() -> [(&'static str, Element); 13] {
+fn rules() -> [(&'static str, Element); 14] {
     [
         ("pagebreak", PagebreakElem::ELEM),
         ("linebreak", LinebreakElem::ELEM),
@@ -88,6 +94,7 @@ fn rules() -> [(&'static str, Element); 13] {
         ("columns", ColumnsElem::ELEM),
         ("block", BlockElem::ELEM),
         ("box", BoxElem::ELEM),
+        ("pad", PadElem::ELEM),
         ("repeat", RepeatElem::ELEM),
         ("scale", ScaleElem::ELEM),
         ("rotate", RotateElem::ELEM),

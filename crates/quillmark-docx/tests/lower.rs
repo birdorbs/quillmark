@@ -76,6 +76,7 @@ fn paragraph(family: &str, lines: &[(&str, LineEnd)]) -> LayoutDoc {
                 justified: false,
                 lang: None,
                 rtl: false,
+                ink_top: None,
             }),
         });
         doc.nodes[par].children.push(Child::Item(r));
@@ -262,6 +263,7 @@ fn ink_no_node_places_is_counted_as_dropped_on_its_page() {
             justified: false,
             lang: None,
             rtl: false,
+            ink_top: None,
         }),
     });
     doc.nodes[id]
@@ -329,6 +331,7 @@ fn line_under(doc: &mut LayoutDoc, parent: usize, text: &str, baseline: f64) -> 
             justified: false,
             lang: None,
             rtl: false,
+            ink_top: None,
         }),
     });
     doc.nodes[par].children.push(Child::Item(r));
@@ -507,8 +510,9 @@ fn styles_take_distinct_ids_and_names_past_words_own_and_each_other() {
 }
 
 /// A grid of a fixed 12 pt row then an 8 pt gutter, the first holding a
-/// 60 pt glyph whose line box is `pitch` tall and the next row a 12 pt line.
-fn tall_glyph(pitch: f64) -> (Vec<Paragraph>, f64) {
+/// 60 pt glyph whose line box is `pitch` tall and whose ink reaches `ink_top`
+/// above its baseline, and the next row a 12 pt line.
+fn tall_glyph(pitch: f64, ink_top: Option<f64>) -> (Vec<Paragraph>, f64) {
     let mut doc = paragraph("TeX Gyre Termes", &[("Before", LineEnd::Last)]);
     let table = push_node(
         &mut doc,
@@ -542,6 +546,7 @@ fn tall_glyph(pitch: f64) -> (Vec<Paragraph>, f64) {
         inset: Sides::default(),
         borders: [None; 4],
         align: None,
+        valign: None,
     };
     let baseline = 90.0 + 0.8 * pitch;
     let mark = push_node(&mut doc, table, cell(0));
@@ -559,6 +564,7 @@ fn tall_glyph(pitch: f64) -> (Vec<Paragraph>, f64) {
     }
     if let Some(ItemKind::Text(t)) = doc.pages[0].items.last_mut().map(|i| &mut i.kind) {
         t.size = 60.0;
+        t.ink_top = ink_top;
     }
     let quote = push_node(&mut doc, table, cell(1));
     line_under(&mut doc, quote, "Quote", 125.0);
@@ -587,7 +593,7 @@ fn a_glyph_taller_than_its_fixed_row_ends_its_line_at_the_row_and_drops_where_wo
     let room = 110.0 - start;
     let word_baseline = start + 0.8 * room;
 
-    let (pars, baseline) = tall_glyph(72.0);
+    let (pars, baseline) = tall_glyph(72.0, None);
     assert_eq!(
         line(&pars[0]),
         Some(WordLine::Exact((room * 20.0) as Twips)),
@@ -601,10 +607,10 @@ fn a_glyph_taller_than_its_fixed_row_ends_its_line_at_the_row_and_drops_where_wo
     assert_eq!(line(&pars[1]), Some(WordLine::Exact(288)));
     assert_eq!(position(&pars[1]), None, "a line within its row");
 
-    let (pars, _) = tall_glyph(40.0);
+    let (pars, _) = tall_glyph(40.0, Some(42.0));
     assert_eq!(
         position(&pars[0]),
-        Some(half_points(start + 0.8 * 60.0 - word_baseline)),
-        "a glyph taller than its line box drops until its ascent clears the line's top"
+        Some(half_points(start + 42.0 - word_baseline)),
+        "a glyph taller than its line box drops until its ink clears the line's top"
     );
 }

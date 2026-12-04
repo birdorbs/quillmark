@@ -384,10 +384,10 @@ impl<'a> Lower<'a> {
         };
         let centre = (rect.x0 + rect.x1) / 2.0;
         let (x, width, wrap) = match align {
-            HAlign::Start => (rect.x0, tight, false),
             // Wrapped lines fill the width Typst wrapped them in, so the ink
             // gives it; a single line takes all the room there is, since a
             // wider face in Word must not wrap it.
+            HAlign::Start => (rect.x0, tight, wraps),
             HAlign::End if wraps => (rect.x1 - tight, tight, true),
             HAlign::End => (lo.min(rect.x0), rect.x1 - lo.min(rect.x0), true),
             _ if wraps => (centre - tight / 2.0, tight, true),

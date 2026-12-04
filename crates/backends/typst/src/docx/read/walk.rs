@@ -4,7 +4,7 @@ use super::geom::{
     EMBEDDINGS, ink_box, justified, needs_raster, opacity, rgb, shaped_rtl, tracking, transformed,
     unshaped_advance,
 };
-use super::hints::{h_align, length, shared_align};
+use super::hints::{h_align, length, shared_align, v_align};
 use super::kinds::{cell_style, node_kind, smart_index};
 use super::spread::{Piece, first_line};
 use super::tables::{Tracks, rules};
@@ -54,6 +54,10 @@ macro_rules! cell_kind {
                 typst::foundations::Smart::Custom(a) => h_align(a, $rtl),
                 typst::foundations::Smart::Auto => None,
             }),
+            valign: match $cell.align.get(StyleChain::default()) {
+                typst::foundations::Smart::Custom(a) => v_align(a),
+                typst::foundations::Smart::Auto => None,
+            },
         };
         (kind, shared)
     }};
@@ -499,6 +503,7 @@ impl Reader<'_> {
                             None => text.lang.as_str().to_string(),
                         }),
                         rtl: shaped_rtl(text),
+                        ink_top: ink_box(item, *pos, ts).map(|r| origin.y.to_pt() - r.y0),
                     });
                     match self.toc_page() {
                         Some(page) => self.ink_under(page, run),

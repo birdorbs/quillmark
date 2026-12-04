@@ -623,6 +623,7 @@ mod tests {
                     justified: false,
                     lang: None,
                     rtl,
+                    ink_top: None,
                 }),
             });
             line.items.push(ItemRef {

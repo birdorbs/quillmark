@@ -3,5 +3,5 @@ section 0, next page
   T
     cell 0,0
       P "Cell" before=0 after=- line=299
-  P "" before=- after=- line=-
+  P "" before=0 after=0 line=1
 notices: 

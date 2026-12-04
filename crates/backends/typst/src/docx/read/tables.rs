@@ -2,7 +2,7 @@
 //! lines a table declares, resolved again from its element's children.
 
 use super::geom::rgb;
-use quillmark_docx::layout::{LayoutDoc, NodeId, NodeKind, Rgb};
+use quillmark_docx::layout::{HAlign, LayoutDoc, NodeId, NodeKind, Rgb};
 use std::collections::HashMap;
 use typst::World;
 use typst::foundations::{Content, StyleChain};
@@ -22,6 +22,69 @@ pub(super) struct Tracks {
     pub(super) size: f64,
     pub(super) hlines: Vec<Rule>,
     pub(super) vlines: Vec<Rule>,
+}
+
+/// What a probe saw set a node's content apart from the edges of what holds
+/// it, each relative length as its ratio and its points.
+#[derive(Clone, Copy)]
+pub(super) enum Extent {
+    Block {
+        width: Option<(f64, f64)>,
+        /// The left and right inset.
+        inset: (f64, f64),
+        /// Where it sits in what holds it.
+        align: HAlign,
+    },
+    Pad {
+        left: (f64, f64),
+        right: (f64, f64),
+    },
+    Columns {
+        gutter: (f64, f64),
+    },
+}
+
+/// The edges of the content of block, pad or columns node `id`, and the gap
+/// between columns, from what holds it and what its probe saw. A block as
+/// wide as its width says sits where its alignment puts it.
+fn measure_extent(doc: &mut LayoutDoc, id: NodeId, extent: Extent) {
+    let (left, right) = container(doc, id);
+    let width = right - left;
+    let of = |(ratio, abs): (f64, f64)| ratio * width + abs;
+    let edges = match extent {
+        Extent::Block {
+            width: w,
+            inset,
+            align,
+        } => {
+            let (x0, x1) = match w {
+                Some(w) => {
+                    let w = of(w);
+                    match align {
+                        HAlign::Start => (left, left + w),
+                        HAlign::Center => (left + (width - w) / 2.0, right - (width - w) / 2.0),
+                        HAlign::End => (right - w, right),
+                    }
+                }
+                _ => (left, right),
+            };
+            (x0 + inset.0, x1 - inset.1)
+        }
+        Extent::Pad { left: l, right: r } => (left + of(l), right - of(r)),
+        Extent::Columns { gutter } => {
+            if let NodeKind::Columns { gutter: g, .. } = &mut doc.nodes[id].kind {
+                *g = of(gutter).max(0.0);
+            }
+            return;
+        }
+    };
+    let apart = (edges.0 - left).abs() >= 0.01 || (edges.1 - right).abs() >= 0.01;
+    match &mut doc.nodes[id].kind {
+        NodeKind::Block { edges: e, .. } | NodeKind::Pad { edges: e } => {
+            *e = apart.then_some(edges);
+        }
+        _ => {}
+    }
 }
 
 /// A `hline` or `vline` as Typst resolves it: the edge between tracks it is
@@ -121,8 +184,13 @@ pub(super) fn measure_tables(
     doc: &mut LayoutDoc,
     origins: &HashMap<NodeId, (u32, Point)>,
     sizings: &HashMap<NodeId, Tracks>,
+    extents: &HashMap<NodeId, Extent>,
 ) {
     for id in 0..doc.nodes.len() {
+        if let Some(&extent) = extents.get(&id) {
+            measure_extent(doc, id, extent);
+            continue;
+        }
         if !matches!(doc.nodes[id].kind, NodeKind::Table { .. }) {
             continue;
         }
@@ -248,32 +316,54 @@ pub(super) fn measure_tables(
     }
 }
 
-/// The left and right edges a table at `id` lays out in: the inside of the
-/// cell it sits in, else its page's text area.
+/// The left and right edges content at `id` lays out in: those of the
+/// nearest block or pad around it that sets its own, else the inside of the
+/// cell it sits in, else its page's text area; within that, the column it
+/// starts in where a `columns` between them sets it in columns.
 pub(super) fn container(doc: &LayoutDoc, id: NodeId) -> (f64, f64) {
-    let outer = doc.nodes[id]
-        .parent
-        .and_then(|p| doc.ancestor(p, |k| matches!(k, NodeKind::Cell { .. })));
-    if let Some(cell) = outer {
-        if let NodeKind::Cell {
-            col,
-            colspan,
-            inset,
-            ..
-        } = doc.nodes[cell].kind
-        {
-            let table = doc.ancestor(cell, |k| matches!(k, NodeKind::Table { .. }));
-            if let Some(NodeKind::Table { columns, .. }) = table.map(|t| &doc.nodes[t].kind) {
-                if let (Some(a), Some(b)) = (
-                    columns.get(col as usize),
-                    columns.get((col + colspan) as usize),
-                ) {
-                    return (a + inset.left, b - inset.right);
+    let mut columns = None;
+    let mut at = doc.nodes[id].parent;
+    let edges = loop {
+        let Some(p) = at else { break None };
+        match doc.nodes[p].kind {
+            NodeKind::Block { edges: Some(e), .. } | NodeKind::Pad { edges: Some(e) } => {
+                break Some(e);
+            }
+            NodeKind::Columns { count, gutter } if count > 1 && columns.is_none() => {
+                columns = Some((count, gutter));
+            }
+            NodeKind::Cell {
+                col,
+                colspan,
+                inset,
+                ..
+            } => {
+                let table = doc.ancestor(p, |k| matches!(k, NodeKind::Table { .. }));
+                if let Some(NodeKind::Table { columns: c, .. }) = table.map(|t| &doc.nodes[t].kind)
+                    && let (Some(a), Some(b)) =
+                        (c.get(col as usize), c.get((col + colspan) as usize))
+                {
+                    break Some((a + inset.left, b - inset.right));
                 }
             }
+            _ => {}
         }
-    }
-    let page = doc.nodes[id].frames.first().map_or(0, |f| f.0) as usize;
-    let p = &doc.pages[page];
-    (p.setup.margins.left, p.size[0] - p.setup.margins.right)
+        at = doc.nodes[p].parent;
+    };
+    let (left, right) = edges.unwrap_or_else(|| {
+        let page = doc.nodes[id].frames.first().map_or(0, |f| f.0) as usize;
+        let p = &doc.pages[page];
+        (p.setup.margins.left, p.size[0] - p.setup.margins.right)
+    });
+    let Some((count, gutter)) = columns else {
+        return (left, right);
+    };
+    let width = (right - left - gutter * (count - 1) as f64) / count as f64;
+    let x = doc.nodes[id].frames.first().map_or(left, |f| f.1.x0);
+    let k = (0..count)
+        .rev()
+        .find(|&k| x >= left + k as f64 * (width + gutter) - 0.5)
+        .unwrap_or(0);
+    let x0 = left + k as f64 * (width + gutter);
+    (x0, x0 + width)
 }

@@ -6,5 +6,5 @@ section 0, next page
       P "Key" before=0 after=- line=299
     cell 0,1
       P "Value" before=0 after=- line=299
-  P "" before=- after=- line=-
+  P "" before=0 after=0 line=1
 notices: 
