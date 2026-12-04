@@ -1,6 +1,6 @@
 # Quillmark
 
-Schema-driven document framework: Markdown + YAML card metadata → rendered PDF/SVG/PNG via a Typst or acroform backend.
+Document framework that maps content to layout through a quill: Markdown + YAML card metadata → rendered PDF/SVG/PNG via a Typst or acroform backend.
 
 - Read [`prose/INVARIANTS.md`](prose/INVARIANTS.md) before changing behavior: it holds the rules the code cannot carry where they are broken, and why. Each crate's `lib.rs` rustdoc describes the crate.
 - Commit subjects, the `!` break marker, and what earns a test a place: [`CONTRIBUTING.md`](CONTRIBUTING.md).

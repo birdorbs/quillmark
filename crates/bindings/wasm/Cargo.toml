@@ -2,7 +2,7 @@
 name = "quillmark-wasm"
 version.workspace = true
 edition.workspace = true
-description = "WebAssembly bindings for Quillmark, a schema-driven document framework"
+description = "WebAssembly bindings for Quillmark, a document framework that maps content to layout"
 license.workspace = true
 repository = "https://github.com/birdorbs/quillmark"
 readme = "README.md"
