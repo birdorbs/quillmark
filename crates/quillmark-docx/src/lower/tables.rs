@@ -4,7 +4,7 @@ use crate::layout::{BracketHint, Child, HAlign, ItemKind, LayoutDoc, Line, NodeI
 use crate::model::{
     Block, Blocks, Borders, BreakKind, Cell, CellMargins, CellProps, FirstLine, Indent, Inline,
     Paragraph, Row, RowProps, Run, RunContent, RunProps, TabKind, TabLeader, TabStop, Table,
-    TableProps, Twips, VMerge,
+    TableFloat, TableProps, Twips, VMerge,
 };
 
 use super::paragraph::style_of;
@@ -633,14 +633,31 @@ impl<'a> Lower<'a> {
                 cells: row_cells,
             });
         }
+        let width: Twips = grid.iter().sum();
+        let float = self.floats(n, ctx).map(|(page, y)| {
+            let setup = self.doc.pages[page as usize].setup;
+            let x = columns.first().map_or(0, |x| tw(x - setup.margins.left));
+            let text = tw(self.right_edge(ctx, page) - setup.margins.left);
+            TableFloat {
+                x,
+                y: tw(y - setup.margins.top),
+                left: x.max(0),
+                right: (text - x - width).max(0),
+                bottom: 0,
+            }
+        });
         let table = Table {
             props: TableProps {
                 style: None,
-                width: Some(grid.iter().sum()),
-                indent: columns.first().map(|x| tw(x - ctx.left)),
+                width: Some(width),
+                indent: match float {
+                    Some(_) => None,
+                    None => columns.first().map(|x| tw(x - ctx.left)),
+                },
                 borders: None,
                 fixed: true,
                 cell_margins: None,
+                float,
             },
             grid,
             rows,
@@ -652,5 +669,31 @@ impl<'a> Lower<'a> {
                 .map(|(page, d)| Entry::Drawing(page, d)),
         );
         out
+    }
+
+    /// The page and top of table `n` where it stands in the body's flow and
+    /// Typst sets its first row above the first page's text area, as a block
+    /// pulled up into the top margin: Word gives a block in the flow no
+    /// negative space above it, so the table floats where Typst set it.
+    fn floats(&self, n: NodeId, ctx: &Ctx) -> Option<(u32, f64)> {
+        let NodeKind::Table { rows, .. } = self.kind(n) else {
+            return None;
+        };
+        let &(page, top) = rows.first()?;
+        let margin = self.doc.pages.first()?.setup.margins.top;
+        let nested = self.doc.nodes[n].parent.and_then(|p| {
+            self.doc.ancestor(p, |k| {
+                matches!(
+                    k,
+                    NodeKind::Table { .. }
+                        | NodeKind::Cell { .. }
+                        | NodeKind::Place { .. }
+                        | NodeKind::Artifact { .. }
+                        | NodeKind::Footnote
+                )
+            })
+        });
+        (page == 0 && top < margin - 0.5 && nested.is_none() && self.in_body() && ctx.toc.is_none())
+            .then_some((page, top))
     }
 }

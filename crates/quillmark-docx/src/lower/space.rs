@@ -195,6 +195,9 @@ pub(super) struct Placed {
     /// Where its last line box ends, which the gap above a table after it
     /// is measured from.
     pub(super) bottom: Option<(u32, f64)>,
+    /// It holds drawings anchored at offsets from the top of its line box,
+    /// which its space before moves down.
+    pub(super) anchored: bool,
 }
 
 impl Placed {
@@ -449,6 +452,23 @@ fn in_cell(mut drawings: Vec<(u32, Drawing)>, left: f64, top: f64) -> Vec<(u32, 
     drawings
 }
 
+/// Moves the drawings anchored in `p` down by its space before, `before`
+/// twips, which Word counts their offsets from above.
+fn lower_anchors(p: &mut Paragraph, before: Twips) {
+    for c in &mut p.content {
+        let Inline::Run(run) = c else { continue };
+        for rc in &mut run.content {
+            if let RunContent::Drawing(Drawing {
+                placement: Placement::Anchor(a),
+                ..
+            }) = rc
+            {
+                a.y += emu(before as f64 / 20.0);
+            }
+        }
+    }
+}
+
 fn drawing_run(drawings: Vec<(u32, Drawing)>) -> Inline {
     Inline::Run(Run {
         props: RunProps::default(),
@@ -633,6 +653,9 @@ impl<'a> Flow<'a> {
             }
             false => spacing.before = Some(before),
         }
+        if at.anchored {
+            lower_anchors(&mut p, before);
+        }
         let top = at.top() - before as f64 / 20.0;
         self.bottom = at.bottom.or(self.bottom);
         if self.body.is_some() {
@@ -733,7 +756,7 @@ impl<'a> Flow<'a> {
     }
 
     /// A table: the paragraph before it takes the gap above it as space
-    /// after, or a spacer of that height stands for it after a table or
+    /// after, unless it floats, or a spacer of that height stands for it after a table or
     /// contents, and a spacer separates two tables Word would join. In a
     /// cell, the drawings waiting for a paragraph are anchored above it, so
     /// a height Word gives the table differently does not move them.
@@ -742,7 +765,7 @@ impl<'a> Flow<'a> {
             self.flush(None);
         }
         let gap = match (rows.top, self.bottom) {
-            (Some((page, first)), Some((p, bottom))) if p == page => {
+            (Some((page, first)), Some((p, bottom))) if p == page && t.props.float.is_none() => {
                 Some(tw((first - bottom).max(0.0)))
             }
             _ => None,
@@ -844,6 +867,7 @@ impl<'a> Lower<'a> {
             rule: false,
             end: Prev::Baseline(last.page, last.baseline),
             bottom: Some((last.page, last.baseline + 0.2 * pitch)),
+            anchored: false,
         }
     }
 

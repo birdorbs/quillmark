@@ -3195,3 +3195,44 @@ fn a_glyph_overflowing_a_tables_last_fixed_row_leaves_the_row_its_height() {
         "Word {word:.2} pt, Typst {typst:.2} pt"
     );
 }
+
+#[test]
+fn a_table_typst_pulls_above_the_first_pages_text_area_floats_where_typst_sets_it() {
+    let float = |plate: &str| {
+        let xml = render(&format!("{PAGE}{plate}Body.\n")).xml("word/document.xml");
+        let doc = roxmltree::Document::parse(&xml).expect("xml");
+        doc.descendants()
+            .find(|n| n.has_tag_name("tblpPr"))
+            .map(|n| {
+                (
+                    attr(n, "vertAnchor"),
+                    attr(n, "tblpY").and_then(|y| y.parse::<i64>().ok()),
+                )
+            })
+    };
+    assert_eq!(
+        float("#pad(top: -30pt, table(columns: 1, [Head]))\n"),
+        Some((Some("margin".into()), Some(-600)))
+    );
+    assert_eq!(float("#table(columns: 1, [Head])\n"), None);
+}
+
+#[test]
+fn a_scaled_picture_keeps_the_line_typst_lays_it_out_in_and_is_drawn_where_typst_draws_it() {
+    let picture = |reflow: bool| {
+        let w = render(&format!(
+            "{PAGE}#let dot = image(bytes((137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 0, 0, 3, 1, 1, 0, 201, 254, 146, 239, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130)), width: 10pt)\n\
+             Above.\n\n#scale(origin: top + left, 400%, reflow: {reflow}, dot)\n\nBelow.\n"
+        ));
+        w.body()
+            .into_iter()
+            .find_map(|p| {
+                let d = p.drawings.into_iter().find(|d| d.picture)?;
+                Some((p.line, d.anchored, d.height))
+            })
+            .expect("the picture")
+    };
+    assert_eq!(picture(false), (Some(200), true, 40 * 12700));
+    let (_, anchored, height) = picture(true);
+    assert_eq!((anchored, height), (false, 40 * 12700));
+}

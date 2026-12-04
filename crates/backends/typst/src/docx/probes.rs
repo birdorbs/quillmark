@@ -13,7 +13,8 @@ use typst::foundations::{
 };
 use typst::introspection::EmptyIntrospector;
 use typst::layout::{
-    AlignElem, BlockElem, BoxElem, ColumnsElem, PageElem, PagebreakElem, RepeatElem, VElem,
+    AlignElem, BlockElem, BoxElem, ColumnsElem, MoveElem, PageElem, PagebreakElem, RepeatElem,
+    RotateElem, ScaleElem, VElem,
 };
 use typst::model::ParElem;
 use typst::routines::SpanMode;
@@ -56,6 +57,9 @@ const PRELUDE: &str = r#"{
       h(hint: "box", edge: "close")
     },
     repeat: it => { h(hint: "repeat", edge: "open"); it; h(hint: "repeat", edge: "close") },
+    scale: it => { h(hint: "transform", edge: "open", reflow: it.at("reflow", default: false)); it; h(hint: "transform", edge: "close") },
+    rotate: it => { h(hint: "transform", edge: "open", reflow: it.at("reflow", default: false)); it; h(hint: "transform", edge: "close") },
+    move: it => { h(hint: "transform", edge: "open", dx: it.at("dx", default: 0pt), dy: it.at("dy", default: 0pt)); it; h(hint: "transform", edge: "close") },
     smallcaps: it => { h(hint: "smallcaps", edge: "open"); it; h(hint: "smallcaps", edge: "close") },
     v: it => { if type(it.amount) == fraction { h(hint: "fr") }; it },
     par: it => {
@@ -76,7 +80,7 @@ const PRELUDE: &str = r#"{
   )
 }"#;
 
-fn rules() -> [(&'static str, Element); 10] {
+fn rules() -> [(&'static str, Element); 13] {
     [
         ("pagebreak", PagebreakElem::ELEM),
         ("linebreak", LinebreakElem::ELEM),
@@ -85,6 +89,9 @@ fn rules() -> [(&'static str, Element); 10] {
         ("block", BlockElem::ELEM),
         ("box", BoxElem::ELEM),
         ("repeat", RepeatElem::ELEM),
+        ("scale", ScaleElem::ELEM),
+        ("rotate", RotateElem::ELEM),
+        ("move", MoveElem::ELEM),
         ("smallcaps", SmallcapsElem::ELEM),
         ("par", ParElem::ELEM),
         ("v", VElem::ELEM),

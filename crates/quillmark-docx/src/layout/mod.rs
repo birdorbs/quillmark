@@ -248,6 +248,9 @@ pub enum ItemKind {
         image: ImageId,
         rect: Rect,
         alt: Option<String>,
+        /// The box the flow gives it, where that is not the box it is drawn
+        /// in, as a scale, rotation or move that does not reflow draws it.
+        flow: Option<Rect>,
     },
     Shape(Shape),
     /// Ink the IR cannot hold, as a picture of it.
@@ -255,6 +258,8 @@ pub enum ItemKind {
         image: ImageId,
         rect: Rect,
         alt: Option<String>,
+        /// As an image's.
+        flow: Option<Rect>,
     },
     Mark(PointHint),
     /// An equation Word can edit.
