@@ -273,13 +273,23 @@ pub(super) fn hint_level(v: &Value, size: f64) -> Option<HintLevel> {
 /// The alignment `v` names, as start or end of text running right to left
 /// when `rtl`.
 pub(super) fn halign(v: &Value, rtl: bool) -> HAlign {
-    match v.clone().cast::<Alignment>().ok().and_then(Alignment::x) {
-        Some(HAlignment::Center) => HAlign::Center,
-        Some(HAlignment::End) => HAlign::End,
-        Some(HAlignment::Right) if !rtl => HAlign::End,
-        Some(HAlignment::Left) if rtl => HAlign::End,
+    v.clone()
+        .cast::<Alignment>()
+        .ok()
+        .and_then(|a| h_align(a, rtl))
+        .unwrap_or_default()
+}
+
+/// The horizontal part of `a`, as start or end of text running right to
+/// left when `rtl`; `None` when `a` is only vertical.
+pub(super) fn h_align(a: Alignment, rtl: bool) -> Option<HAlign> {
+    Some(match a.x()? {
+        HAlignment::Center => HAlign::Center,
+        HAlignment::End => HAlign::End,
+        HAlignment::Right if !rtl => HAlign::End,
+        HAlignment::Left if rtl => HAlign::End,
         _ => HAlign::Start,
-    }
+    })
 }
 
 /// An absolute length in points, an `em` resolved against `size`.

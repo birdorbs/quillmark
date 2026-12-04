@@ -309,7 +309,10 @@ impl Word {
     /// Each paragraph's text and first baseline in points below the body's
     /// top, stacked as the export models Word on one page: a paragraph is its
     /// space before, its exact line with the baseline 0.8 down, and its space
-    /// after; a row is its tallest cell, margins included, or its height.
+    /// after; a row is its cells' top border, then its tallest cell's content
+    /// or its height, whichever is more, with that cell's top and bottom
+    /// margins, as Word sets an `atLeast` row; a table ends with its last
+    /// row's bottom border.
     pub fn word_baselines(&self) -> Vec<(String, f64)> {
         let xml = self.xml("word/document.xml");
         let doc = roxmltree::Document::parse(&xml).expect("well-formed");
@@ -340,6 +343,17 @@ fn twips(n: Option<roxmltree::Node>, name: &str, attr: &str) -> f64 {
         / 20.0
 }
 
+/// The width in points of the `side` border cell `tc` draws.
+fn rule(tc: roxmltree::Node, side: &str) -> f64 {
+    tc.descendants()
+        .find(|n| n.has_tag_name((W, "tcBorders")))
+        .and_then(|b| b.children().find(|c| c.has_tag_name((W, side))))
+        .filter(|b| b.attribute((W, "val")) == Some("single"))
+        .and_then(|b| b.attribute((W, "sz")))
+        .and_then(|v| v.parse::<f64>().ok())
+        .map_or(0.0, |sz| sz / 8.0)
+}
+
 /// The blocks under `parent` stacked from `top`; returns their bottom.
 fn stack(parent: roxmltree::Node, top: f64, out: &mut Vec<(String, f64)>) -> f64 {
     let mut y = top;
@@ -359,20 +373,33 @@ fn stack(parent: roxmltree::Node, top: f64, out: &mut Vec<(String, f64)>) -> f64
             out.push((text, y + 0.8 * line));
             y += line + twips(ppr, "spacing", "after");
         } else if b.has_tag_name((W, "tbl")) {
+            let mut last = Vec::new();
             for tr in b.children().filter(|c| c.has_tag_name((W, "tr"))) {
                 let trpr = tr.children().find(|c| c.has_tag_name((W, "trPr")));
-                let mut height = twips(trpr, "trHeight", "val");
-                for tc in tr.children().filter(|c| c.has_tag_name((W, "tc"))) {
+                let at_least = twips(trpr, "trHeight", "val");
+                let cells: Vec<_> = tr
+                    .children()
+                    .filter(|c| c.has_tag_name((W, "tc")))
+                    .collect();
+                let rule = cells.iter().map(|&tc| rule(tc, "top")).fold(0.0, f64::max);
+                let mut height: f64 = 0.0;
+                for &tc in &cells {
                     let mar = tc
                         .children()
                         .find(|c| c.has_tag_name((W, "tcPr")))
                         .and_then(|p| p.children().find(|c| c.has_tag_name((W, "tcMar"))));
-                    let inner = y + twips(mar, "top", "w");
-                    let bottom = stack(tc, inner, out) + twips(mar, "bottom", "w");
-                    height = height.max(bottom - y);
+                    let inner = y + rule + twips(mar, "top", "w");
+                    let content = stack(tc, inner, out) - inner;
+                    let margins = twips(mar, "top", "w") + twips(mar, "bottom", "w");
+                    height = height.max(content.max(at_least) + margins);
                 }
-                y += height;
+                y += rule + height;
+                last = cells;
             }
+            y += last
+                .iter()
+                .map(|&tc| rule(tc, "bottom"))
+                .fold(0.0, f64::max);
         }
     }
     y

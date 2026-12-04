@@ -4,7 +4,7 @@ use super::geom::{
     EMBEDDINGS, ink_box, justified, needs_raster, opacity, rgb, shaped_rtl, tracking, transformed,
     unshaped_advance,
 };
-use super::hints::length;
+use super::hints::{h_align, length};
 use super::kinds::{cell_style, node_kind, smart_index};
 use super::spread::{Piece, first_line};
 use super::tables::Tracks;
@@ -32,7 +32,7 @@ use typst::visualize::{ExchangeFormat, ImageKind, Paint, RasterFormat};
 /// The `Cell` node of a table or grid cell, whose elements share these
 /// fields.
 macro_rules! cell_kind {
-    ($cell:expr, $header:expr, $size:expr) => {{
+    ($cell:expr, $header:expr, $size:expr, $rtl:expr) => {{
         let (fill, inset, borders) = cell_style(
             $cell.inset.get(StyleChain::default()),
             $cell.fill.get_ref(StyleChain::default()),
@@ -49,6 +49,10 @@ macro_rules! cell_kind {
             fill,
             inset,
             borders,
+            align: match $cell.align.get(StyleChain::default()) {
+                typst::foundations::Smart::Custom(a) => h_align(a, $rtl),
+                typst::foundations::Smart::Auto => None,
+            },
         }
     }};
 }
@@ -784,7 +788,7 @@ impl Reader<'_> {
                 cell.kind.get(StyleChain::default()),
                 typst::foundations::Smart::Custom(TableCellKind::Header(..))
             );
-            let kind = cell_kind!(cell, header, self.text_size());
+            let kind = cell_kind!(cell, header, self.text_size(), self.text_rtl());
             self.add_cell(kind, loc, at);
             return;
         }
@@ -792,7 +796,7 @@ impl Reader<'_> {
             if self.in_list() {
                 return;
             }
-            let kind = cell_kind!(cell, false, self.text_size());
+            let kind = cell_kind!(cell, false, self.text_size(), self.text_rtl());
             self.add_cell(kind, loc, at);
             return;
         }
@@ -918,6 +922,21 @@ impl Reader<'_> {
                 _ => None,
             })
             .unwrap_or(self.page_text)
+    }
+
+    /// Whether the text around runs right to left, by the innermost open
+    /// par or block.
+    pub(super) fn text_rtl(&self) -> bool {
+        self.stack
+            .iter()
+            .rev()
+            .filter_map(|o| o.node)
+            .find_map(|n| match &self.out.nodes[n].kind {
+                NodeKind::Block { style, .. } => Some(style.rtl),
+                NodeKind::Par { style: Some(s), .. } => Some(s.rtl),
+                _ => None,
+            })
+            .unwrap_or(false)
     }
 
     /// The text edges of the open par and block nodes still waiting for a

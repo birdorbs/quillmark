@@ -12,7 +12,7 @@ use crate::notice::Code;
 use super::lists::{first_line, num_format};
 use super::sections::{is_roman, word_number};
 use super::space::{Entry, Prev, line_props};
-use super::{Ctx, Lower, hex, shade, tw};
+use super::{Ctx, Lower, border, hex, shade, tw};
 use std::collections::BTreeMap;
 
 /// The one line of a paragraph that overflows a box of fixed height: the
@@ -83,12 +83,7 @@ pub(super) fn read_into(k: &NodeKind) -> bool {
 pub(super) fn style_of(doc: &LayoutDoc, n: NodeId) -> Option<ParStyle> {
     match &doc.nodes[n].kind {
         NodeKind::Par { style: Some(s), .. } | NodeKind::InlineRun { style: Some(s) } => Some(*s),
-        _ => doc
-            .ancestor(n, |k| matches!(k, NodeKind::Block { .. }))
-            .and_then(|b| match doc.nodes[b].kind {
-                NodeKind::Block { style, .. } => Some(style),
-                _ => None,
-            }),
+        _ => doc.inherited_style(n),
     }
 }
 
@@ -166,13 +161,7 @@ impl<'a> Lower<'a> {
     pub(super) fn par_style(&self, n: NodeId) -> Option<ParStyle> {
         match self.kind(n) {
             NodeKind::Par { style, .. } | NodeKind::InlineRun { style } => *style,
-            _ => self
-                .doc
-                .ancestor(n, |k| matches!(k, NodeKind::Block { .. }))
-                .and_then(|b| match self.doc.nodes[b].kind {
-                    NodeKind::Block { style, .. } => Some(style),
-                    _ => None,
-                }),
+            _ => self.doc.inherited_style(n),
         }
     }
 
@@ -610,10 +599,7 @@ impl<'a> Lower<'a> {
         let paper = self.doc.pages[page as usize].fill;
         let frame = Frame {
             fill: shape.fill.map(|c| shade(c, shape.opacity.fill, paper)),
-            line: shape.stroke.map(|(w, color)| Border {
-                size: ((w * 8.0).round() as u32).clamp(2, 96),
-                color: hex(color),
-            }),
+            line: border(shape.stroke),
             top: pad(inset.top),
             right: pad(inset.right),
             bottom: pad(inset.bottom),
@@ -648,10 +634,7 @@ impl<'a> Lower<'a> {
                 let paper = self.doc.pages[page as usize].fill;
                 return (
                     s.fill.map(|c| shade(c, s.opacity.fill, paper)),
-                    s.stroke.map(|(w, color)| Border {
-                        size: ((w * 8.0).round() as u32).clamp(2, 96),
-                        color: hex(color),
-                    }),
+                    border(s.stroke),
                 );
             }
             at = self.doc.nodes[n].parent;

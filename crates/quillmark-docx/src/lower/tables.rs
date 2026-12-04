@@ -1,15 +1,15 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::layout::{BracketHint, Child, HAlign, ItemKind, LayoutDoc, Line, NodeId, NodeKind, Rgb};
+use crate::layout::{BracketHint, Child, HAlign, ItemKind, LayoutDoc, Line, NodeId, NodeKind};
 use crate::model::{
-    Block, Blocks, Border, Borders, BreakKind, Cell, CellMargins, CellProps, FirstLine, Indent,
-    Inline, Paragraph, Row, RowProps, Run, RunContent, RunProps, TabKind, TabLeader, TabStop,
-    Table, TableProps, Twips, VMerge,
+    Block, Blocks, Borders, BreakKind, Cell, CellMargins, CellProps, FirstLine, Indent, Inline,
+    Paragraph, Row, RowProps, Run, RunContent, RunProps, TabKind, TabLeader, TabStop, Table,
+    TableProps, Twips, VMerge,
 };
 
 use super::paragraph::style_of;
 use super::space::{self, Entry, Rows, line_props};
-use super::{Ctx, Lower, hex, spacer, tw};
+use super::{Ctx, Lower, border, border_size, hex, spacer, tw};
 
 /// The height of the paragraph that closes a table cell ending in a table,
 /// which Word requires and draws a line tall unless told otherwise.
@@ -243,43 +243,28 @@ impl<'a> Lower<'a> {
         Some(out)
     }
 
-    /// The paragraph whose first line is the highest of a row's `cells` on
-    /// `page`, with its cell's top inset: where Word's row starts from.
-    pub(super) fn first_line_in_row(&self, cells: &[NodeId], page: u32) -> Option<(NodeId, f64)> {
+    /// Where the highest first line box of a row's `cells` starts on `page`,
+    /// which is where Word's row starts from. Lines of different pitch that
+    /// share a baseline start at different heights, so the highest box is
+    /// not always the one of the highest baseline.
+    fn row_top(&self, cells: &[NodeId], page: u32) -> Option<f64> {
         cells
             .iter()
-            .filter_map(|&c| match self.kind(c) {
-                NodeKind::Cell { inset, .. } => Some((c, inset.top)),
-                _ => None,
+            .filter(|&&c| matches!(self.kind(c), NodeKind::Cell { .. }))
+            .flat_map(|&c| self.doc.subtree(c))
+            .filter_map(|m| {
+                let lines = &self.doc.nodes[m].lines;
+                let first = lines.first().filter(|l| l.page == page)?;
+                let pitch = self.strides.pitch(m, lines, self.par_style(m));
+                Some(first.baseline - 0.8 * pitch)
             })
-            .flat_map(|(c, inset)| {
-                self.doc
-                    .subtree(c)
-                    .into_iter()
-                    .filter(|&m| {
-                        self.doc.nodes[m]
-                            .lines
-                            .first()
-                            .is_some_and(|l| l.page == page)
-                    })
-                    .map(move |m| (m, inset))
-            })
-            .min_by(|a, b| {
-                let y = |m: NodeId| self.doc.nodes[m].lines[0].baseline;
-                y(a.0).total_cmp(&y(b.0))
-            })
+            .reduce(f64::min)
     }
 
-    /// Where the first line box of a row's `cells` starts on `page`.
-    fn row_top(&self, cells: &[NodeId], page: u32) -> Option<f64> {
-        let (m, _) = self.first_line_in_row(cells, page)?;
-        let lines = &self.doc.nodes[m].lines;
-        let pitch = self.strides.pitch(m, lines, self.par_style(m));
-        Some(lines[0].baseline - 0.8 * pitch)
-    }
-
-    /// Where the last line box of `cells`, those that end in one row, ends on
-    /// `page`, past the closing paragraph of a cell that ends in a table.
+    /// Where the last line box or nested table of `cells`, those that end in
+    /// one row, ends on `page`, past the closing paragraph of a cell that ends
+    /// in a table. A nested table ends below its last line, by its own rows'
+    /// bottom margins.
     fn row_text_bottom(
         &self,
         cells: &[NodeId],
@@ -295,6 +280,9 @@ impl<'a> Lower<'a> {
                         .subtree(c)
                         .into_iter()
                         .filter_map(|m| {
+                            if matches!(self.kind(m), NodeKind::Table { .. }) {
+                                return self.table_end(m, page);
+                            }
                             let lines = &self.doc.nodes[m].lines;
                             let last = lines.last().filter(|l| l.page == page)?;
                             let pitch = self.strides.pitch(m, lines, self.par_style(m));
@@ -314,6 +302,30 @@ impl<'a> Lower<'a> {
                 _ => None,
             })
             .reduce(f64::max)
+    }
+
+    /// Where table `n` ends on `page`: its last row's fixed height below that
+    /// row's top, else the foot of its ink.
+    fn table_end(&self, n: NodeId, page: u32) -> Option<f64> {
+        let NodeKind::Table {
+            rows, fixed_rows, ..
+        } = self.kind(n)
+        else {
+            return None;
+        };
+        let last = rows.len().checked_sub(1)?;
+        let fixed = match (rows[last], fixed_rows.get(last)) {
+            ((p, y0), Some(&Some(height))) if p == page => Some(y0 + height),
+            _ => None,
+        };
+        fixed.or_else(|| {
+            self.doc.nodes[n]
+                .frames
+                .iter()
+                .filter(|(p, _)| *p == page)
+                .map(|(_, f)| f.y1)
+                .reduce(f64::max)
+        })
     }
 
     /// The inset of a row's `cells`, by the first of them.
@@ -423,17 +435,25 @@ impl<'a> Lower<'a> {
             .frames
             .last()
             .map(|&(p, f)| (p, f.y1 - closing_stroke / 2.0));
+        let rule = |w: f64| border_size(w).map_or(0.0, |s| s as f64 / 8.0);
+        let top_rules: Vec<f64> = (0..nrows)
+            .map(|r| {
+                starting
+                    .get(&(r as u32))
+                    .unwrap_or(&none)
+                    .iter()
+                    .filter_map(|&m| match self.kind(m) {
+                        NodeKind::Cell { borders, .. } => borders[0].map(|(w, _)| rule(w)),
+                        _ => None,
+                    })
+                    .fold(0.0, f64::max)
+            })
+            .collect();
         let mut top = None;
         let mut end = None;
         let mut opens = false;
         let mut drawings = Vec::new();
         let mut closed = HashSet::new();
-        let border = |b: Option<(f64, Rgb)>| {
-            b.map(|(w, c)| Border {
-                size: ((w * 8.0).round() as u32).clamp(2, 96),
-                color: hex(c),
-            })
-        };
         let mut rows = Vec::new();
         for r in 0..nrows {
             let bounds = tops.get(r).and_then(|&(page, y0)| {
@@ -446,6 +466,15 @@ impl<'a> Lower<'a> {
                 }?;
                 Some((page, y0, y1))
             });
+            let (rule_top, rule_bottom) = (
+                top_rules[r],
+                top_rules
+                    .get(r + 1)
+                    .copied()
+                    .unwrap_or_else(|| rule(closing_stroke)),
+            );
+            let bounds =
+                bounds.map(|(page, y0, y1)| (page, y0 + rule_top / 2.0, y1 - rule_bottom / 2.0));
             let starts = starting.get(&(r as u32)).unwrap_or(&none);
             let ends = ending.get(&(r as u32)).unwrap_or(&none);
             let (inset_top, inset_bottom) = self.row_inset(starts);
@@ -458,9 +487,10 @@ impl<'a> Lower<'a> {
                 _ => inset_top,
             };
             if r == 0 {
-                top = tops
-                    .first()
-                    .map(|&(page, y)| (page, first_line.map_or(y, |line| line - margin_top)));
+                top = tops.first().map(|&(page, y)| {
+                    let inner = first_line.map_or(y + rule_top / 2.0, |line| line - margin_top);
+                    (page, inner - rule_top)
+                });
             }
             let mut row_cells = Vec::new();
             let mut c = 0;
@@ -581,11 +611,14 @@ impl<'a> Lower<'a> {
                 end = last_frame.map(|(p, y1)| {
                     let bottom = self
                         .row_text_bottom(ends, p, &closed)
-                        .map_or(y1, |text| text + margin_bottom);
+                        .map_or(y1 + rule_bottom / 2.0, |text| {
+                            text + margin_bottom + rule_bottom
+                        });
                     (p, bottom)
                 });
             }
-            let height = bounds.map(|(_, y0, y1)| tw(y1 - y0));
+            let height =
+                bounds.map(|(_, y0, y1)| tw((y1 - y0 - margin_top - margin_bottom).max(0.0)));
             let unbreakable = cells.iter().any(|&m| {
                 matches!(*self.kind(m), NodeKind::Cell { row, rowspan, breakable: false, .. }
                     if (row as usize..(row + rowspan.max(1)) as usize).contains(&r))

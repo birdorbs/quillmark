@@ -77,6 +77,27 @@ impl LayoutDoc {
         None
     }
 
+    /// The style content at `id`, `id` included, inherits: its nearest
+    /// block's, aligned as a table cell nearer than that block aligns its
+    /// content. The block around a table holds the alignment around the
+    /// table, which a cell's own alignment overrides.
+    pub fn inherited_style(&self, id: NodeId) -> Option<ParStyle> {
+        let mut align = None;
+        let mut at = Some(id);
+        while let Some(n) = at {
+            match self.nodes[n].kind {
+                NodeKind::Block { mut style, .. } => {
+                    style.align = align.unwrap_or(style.align);
+                    return Some(style);
+                }
+                NodeKind::Cell { align: a, .. } if align.is_none() => align = a,
+                _ => {}
+            }
+            at = self.nodes[n].parent;
+        }
+        None
+    }
+
     /// The cells of `table` itself, not of a table nested in it, in reading
     /// order.
     pub fn cells_of(&self, table: NodeId) -> Vec<NodeId> {
@@ -615,6 +636,9 @@ pub enum NodeKind {
         fill: Option<Rgb>,
         inset: Sides,
         borders: [Option<(f64, Rgb)>; 4],
+        /// The horizontal alignment the cell sets its content in, where it
+        /// sets one, which wins over the alignment around the table.
+        align: Option<HAlign>,
     },
     List {
         marker: Marker,
