@@ -3281,6 +3281,31 @@ fn a_blocks_right_inset_ends_its_lines_short_of_the_edge() {
 }
 
 #[test]
+fn a_cell_set_in_small_caps_by_a_show_rule_takes_its_inset_once() {
+    let w = render(&format!(
+        "{PAGE}#set table(inset: 7pt)\n#show table.cell.where(y: 0): smallcaps\n\
+         #table(columns: 2, table.header[Quantity][Unit], [length], [m])\n"
+    ));
+    let head = w.par("Quantity");
+    assert_eq!((head.ind_left, head.ind_right), (None, None));
+    let xml = w.xml("word/document.xml");
+    assert_eq!(xml.matches("<w:smallCaps/>").count(), 2, "{xml}");
+}
+
+#[test]
+fn a_pad_in_a_box_keeps_its_text_in_the_line() {
+    let w = render(&format!(
+        "{PAGE}Before #box(pad(left: 10pt, bottom: 10pt, [Padded])) after.\n"
+    ));
+    let texts = w.texts();
+    assert!(
+        texts.iter().any(|t| t.contains("Padded after.")),
+        "{texts:?}"
+    );
+    assert!(!w.has("docx::ink_dropped"), "{:?}", w.codes);
+}
+
+#[test]
 fn a_list_whose_marker_is_empty_prints_none() {
     let w = render(&format!("{PAGE}#set list(marker: \"\")\n- one\n- two\n"));
     assert_eq!(numbered(&w, "one").expect("numbered").text, "");
