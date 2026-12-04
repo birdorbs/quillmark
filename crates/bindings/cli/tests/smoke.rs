@@ -1037,7 +1037,34 @@ fn a_skipped_package_warns_on_a_failed_render() {
             .unwrap_or_else(|| panic!("no {code}: {stderr}"))
     };
     assert!(
-        at("typst::package_manifest") < at("typst::file_not_found"),
+        at("typst::package_manifest") < at("typst::package_not_found"),
+        "{stderr}"
+    );
+}
+
+/// The engine names the spec a render reaches and the quill does not vendor;
+/// the CLI names the command that fetches it.
+#[test]
+fn an_unvendored_preview_package_names_adopt() {
+    let dir = quill_with_config(
+        "quill:\n  name: pkg\n  version: 0.1.0\n  backend: typst\n  description: d\n\
+         typst:\n  plate_file: plate.typ\n",
+    );
+    std::fs::write(
+        dir.path().join("plate.typ"),
+        "#import \"@preview/cetz:0.4.2\": canvas\n",
+    )
+    .expect("write plate.typ");
+    let quill = dir.path().to_str().unwrap();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let out_path = elsewhere.path().join("out.pdf");
+
+    let out = run(&["render", quill, "-o", out_path.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("@preview/cetz:0.4.2"), "{stderr}");
+    assert!(
+        stderr.contains(&format!("npx quillmark adopt {quill} fetches")),
         "{stderr}"
     );
 }
