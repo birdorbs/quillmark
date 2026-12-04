@@ -18,7 +18,7 @@ Quillmark is a document framework that maps content to layout through a **quill*
   <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/memo-2.png" width="49%" alt="Page 2 of the memorandum: an indorsement with an approve or disapprove line and its own signature block">
 </p>
 
-Both pages come from [one Markdown file](https://github.com/birdorbs/quillmark/blob/main/docs/assets/gallery/memo.md) and the [`sample_memo`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/sample_memo/0.2.0) quill. Its main card, abridged:
+Both pages come from [one Markdown file](https://github.com/birdorbs/quillmark/blob/main/docs/assets/gallery/memo.md) and the [`sample_memo`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/sample_memo/0.2.0) quill:
 
 ```markdown
 ~~~
@@ -32,9 +32,12 @@ signature_block:
   - JANE Q. DOE
   - Chief, Records Management
 date: 2026-02-02
+# …
 ~~~
 
 The Records Portal replaces the shared drive for official records on 1 April 2026.
+
+…
 ```
 
 - **Four surfaces, one implementation**: Rust, Python, npm (WebAssembly, with a live preview), and a CLI.
