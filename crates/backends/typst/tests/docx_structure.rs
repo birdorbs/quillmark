@@ -2819,3 +2819,69 @@ fn a_shape_in_a_table_cell_is_not_anchored_past_a_table_after_it() {
         .collect();
     assert_eq!(held, ["Score"]);
 }
+
+/// The `w:line` of the paragraph reading `text` and the `w:position` of its
+/// first run, in twips and half-points.
+fn line_and_position(w: &word::Word, text: &str) -> (Option<i64>, Option<i64>) {
+    let xml = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&xml).expect("well-formed");
+    let p = par(&document, text);
+    let line = p
+        .descendants()
+        .find(|d| d.has_tag_name("spacing"))
+        .and_then(|s| attr(s, "line"))
+        .and_then(|v| v.parse().ok());
+    let position = val(p, "position").and_then(|v| v.parse().ok());
+    (line, position)
+}
+
+#[test]
+fn a_glyph_taller_than_its_fixed_row_keeps_the_row_and_its_baseline() {
+    let grid = "#grid(columns: (1em, auto), rows: (1em, auto), row-gutter: 8pt, inset: (top: 6pt), \
+                text(5em)[Q], none, none, par[Quoted words.], none, par[Someone])";
+    let plate = format!("{PAGE}Before.\n\n{grid}\n\nAfter.\n");
+    let w = render(&plate);
+    let quill = common::quill_with_plate(
+        &common::yaml(""),
+        &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
+    );
+    gaps(
+        &w,
+        &quill,
+        &[("Before.", "Quoted words."), ("Quoted words.", "Someone")],
+    );
+    let (line, position) = line_and_position(&w, "Q");
+    let xml = w.xml("word/document.xml");
+    let height: i64 = xml
+        .split("<w:trHeight w:val=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|v| v.parse().ok())
+        .expect("a row height");
+    assert!(line.is_some_and(|l| l <= height), "{line:?} in {height}");
+    assert!(position.is_some_and(|p| p < 0), "{position:?}");
+
+    let auto = format!("{PAGE}#grid(columns: (1em, auto), text(5em)[Q], [Quoted words.])\n");
+    let (line, position) = line_and_position(&render(&auto), "Q");
+    assert!(line.is_some_and(|l| l > 900), "{line:?}");
+    assert_eq!(position, None);
+}
+
+#[test]
+fn a_glyph_taller_than_its_fixed_height_block_keeps_what_follows_in_place() {
+    let plate = format!("{PAGE}Before.\n\n#block(height: 20pt, text(60pt)[Q])\n\nAfter.\n");
+    let w = render(&plate);
+    let quill = common::quill_with_plate(
+        &common::yaml(""),
+        &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
+    );
+    let (line, position) = line_and_position(&w, "Q");
+    assert!(line.is_some_and(|l| l <= 400), "{line:?}");
+    assert!(position.is_some_and(|p| p < 0), "{position:?}");
+    let word = w.word_baseline("After.") - w.word_baseline("Before.");
+    let typst = word::typst_baseline(&quill, "After.") - word::typst_baseline(&quill, "Before.");
+    assert!(
+        (word - typst).abs() < 1.0,
+        "Word {word:.2} pt, Typst {typst:.2} pt"
+    );
+}
