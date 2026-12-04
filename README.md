@@ -42,7 +42,6 @@ The Records Portal replaces the shared drive for official records on 1 April 202
 
 - **Four surfaces, one implementation**: Rust, Python, npm (WebAssembly, with a live preview), and a CLI.
 - **Two backends**: Typst typesets new pages; `acroform` fills an existing PDF form.
-- **Built for LLMs too**: each quill emits a JSON Schema, and diagnostics carry machine-readable codes and document paths.
 
 [Try it in the browser](https://play.quillmark.dev/), or read [why Quillmark](https://quillmark.dev/getting-started/why/) and when it is the wrong tool. To write your own quill, scaffold one and open it in studio, a form beside the live page ([Creating Quills](https://quillmark.dev/quills/creating-quills/)):
 
