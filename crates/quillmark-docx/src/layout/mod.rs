@@ -582,6 +582,9 @@ pub enum NodeKind {
         above: f64,
         below: f64,
         style: ParStyle,
+        /// The page, top and bottom of a block Typst gave a fixed height,
+        /// which its content may overflow.
+        extent: Option<(u32, f64, f64)>,
     },
     Align {
         h: HAlign,
@@ -593,11 +596,13 @@ pub enum NodeKind {
     Figure,
     /// `columns` holds the n + 1 column boundaries; `content_sized` says
     /// which columns are as wide as their content; `rows` holds each row's
-    /// page and top.
+    /// page and top; `fixed_rows` holds the height of each row sized at a
+    /// fixed length, which its content may overflow.
     Table {
         columns: Vec<f64>,
         content_sized: Vec<bool>,
         rows: Vec<(u32, f64)>,
+        fixed_rows: Vec<Option<f64>>,
         header_rows: u32,
         grid: bool,
     },

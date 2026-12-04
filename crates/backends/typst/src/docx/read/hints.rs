@@ -189,6 +189,10 @@ impl Reader<'_> {
                                 bottom_edge: 0.0,
                                 rtl,
                             },
+                            extent: length(&get("height"), size).map(|h| {
+                                let top = at.y.to_pt();
+                                (self.page, top, top + h)
+                            }),
                         }
                     }
                     "align" => NodeKind::Align {

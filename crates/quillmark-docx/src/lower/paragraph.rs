@@ -11,9 +11,37 @@ use crate::notice::Code;
 
 use super::lists::{first_line, num_format};
 use super::sections::{is_roman, word_number};
-use super::space::{Entry, line_props};
+use super::space::{Entry, Prev, line_props};
 use super::{Ctx, Lower, hex, shade, tw};
 use std::collections::BTreeMap;
+
+/// The one line of a paragraph that overflows a box of fixed height: the
+/// room the box leaves it, how far its runs drop, and where the box ends.
+#[derive(Clone, Copy)]
+struct Overflow {
+    room: f64,
+    lower: f64,
+    bottom: f64,
+}
+
+fn lower_runs(content: &mut [Inline], by: i32) {
+    let lower = |props: &mut RunProps| {
+        let at = props.position.unwrap_or(0) - by;
+        props.position = (at != 0).then_some(at);
+    };
+    for inline in content {
+        match inline {
+            Inline::Run(r) => lower(&mut r.props),
+            Inline::Hyperlink(h) => h.runs.iter_mut().for_each(|r| lower(&mut r.props)),
+            Inline::Field(f) => {
+                lower(&mut f.props);
+                f.result.iter_mut().for_each(|r| lower(&mut r.props));
+            }
+            Inline::Control(c) => lower_runs(&mut c.content, by),
+            Inline::BookmarkStart { .. } | Inline::BookmarkEnd { .. } | Inline::Math(_) => {}
+        }
+    }
+}
 
 /// Families whose metric-compatible Word face a Word machine has.
 pub(super) const WORD_CLONES: &[(&str, &str)] = &[
@@ -231,11 +259,15 @@ impl<'a> Lower<'a> {
             .flat_map(|l| &l.items)
             .any(|r| matches!(&self.doc.item(*r).kind, ItemKind::Math(_)));
         let mut props = line_props(pitch, false);
+        let mut overflow = None;
         if let Some(sp) = props.spacing.as_mut() {
             if tall {
                 sp.line = Some(Line::Auto(240));
             } else if math {
                 sp.line = Some(Line::AtLeast(tw(pitch)));
+            } else if let Some(o) = self.overflow(n, &lines, pitch) {
+                sp.line = Some(Line::Exact(tw(o.room).max(1)));
+                overflow = Some(o);
             }
         }
         let justify = matches!(kind, NodeKind::Par { justify: true, .. }) || self.justified(&lines);
@@ -456,9 +488,78 @@ impl<'a> Lower<'a> {
             );
         }
         let last = lines.last().expect("a line");
-        let at = self.placed(n, ctx, style, first, last, pitch);
+        let mut at = self.placed(n, ctx, style, first, last, pitch);
+        if let Some(o) = overflow {
+            lower_runs(&mut content, (2.0 * o.lower).round() as i32);
+            at.end = Prev::Baseline(first.page, o.bottom - 0.2 * pitch);
+            at.bottom = Some((first.page, o.bottom));
+        }
         out.push(Entry::Par(Paragraph { props, content }, at));
         out
+    }
+
+    /// The box of fixed height paragraph `n` sits in on `page`: its top and
+    /// bottom. It is the nearest of a block Typst gave a height, and a cell
+    /// every row of which Typst sized at a length.
+    fn fixed_box(&self, n: NodeId, page: u32) -> Option<(f64, f64)> {
+        let mut at = self.doc.nodes[n].parent;
+        while let Some(m) = at {
+            match *self.kind(m) {
+                NodeKind::Block {
+                    extent: Some((p, top, bottom)),
+                    ..
+                } => return (p == page).then_some((top, bottom)),
+                NodeKind::Cell { row, rowspan, .. } => {
+                    let table = self
+                        .doc
+                        .ancestor(m, |k| matches!(k, NodeKind::Table { .. }))?;
+                    let NodeKind::Table {
+                        rows, fixed_rows, ..
+                    } = self.kind(table)
+                    else {
+                        return None;
+                    };
+                    let span = row as usize..(row + rowspan.max(1)) as usize;
+                    let height = span
+                        .clone()
+                        .map(|r| fixed_rows.get(r).copied().flatten())
+                        .sum::<Option<f64>>()?;
+                    let &(p, top) = rows.get(span.start)?;
+                    let bottom = match rows.get(span.end) {
+                        Some(&(q, next)) if q == p => next,
+                        _ => top + height,
+                    };
+                    return (p == page).then_some((top, bottom));
+                }
+                _ => {}
+            }
+            at = self.doc.nodes[m].parent;
+        }
+        None
+    }
+
+    /// How the one line of paragraph `n`, set at `pitch`, fits the box of
+    /// fixed height it overflows, as Typst lets it. Word grows a row or
+    /// pushes what follows to hold a line, and in an exact line it sets the
+    /// line box's descent at the line's bottom and clips ink above its top.
+    /// So the line ends at the box's bottom, and its runs drop by as far as
+    /// Typst's line box reaches past it, which puts each baseline back where
+    /// Typst set it.
+    fn overflow(&self, n: NodeId, lines: &[crate::layout::Line], pitch: f64) -> Option<Overflow> {
+        let [line] = lines else {
+            return None;
+        };
+        if self.doc.nodes[n].lines.len() != 1 {
+            return None;
+        }
+        let (top, bottom) = self.fixed_box(n, line.page)?;
+        let lower = line.baseline + 0.2 * pitch - bottom;
+        let room = bottom - (line.baseline - 0.8 * pitch).max(top);
+        (lower >= 0.5 && room > 0.0).then_some(Overflow {
+            room,
+            lower,
+            bottom,
+        })
     }
 
     /// The frame the nearest painted block around paragraph `n` gives it on
