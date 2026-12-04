@@ -10,11 +10,15 @@
 # DIR/NAME-window.png, which needs Screen Recording for the calling app.
 #
 # Needs Word, `pdftoppm`, and Automation permission for the calling app to
-# control Word. Word gets each file through `open` and writes each PDF on an
-# Apple Event, so its sandbox asks nothing for either path.
+# control Word. Word reads each file through `open`, which its sandbox allows
+# anywhere. Writing, it asks once per folder, and a grant does not cover a
+# folder made after it, so Word always writes into target/word-shots and the
+# script moves the PDF to DIR. On a volume other than the home folder's, grant
+# Word target/word-shots once.
 set -euo pipefail
 
-out="$(cd "$(dirname "$0")/.." && pwd)/target/word-shots"
+stage="$(cd "$(dirname "$0")/.." && pwd)/target/word-shots"
+out="$stage"
 dpi=100
 window=0
 files=()
@@ -23,13 +27,13 @@ while [ $# -gt 0 ]; do
     --window) window=1 ;;
     --dpi) dpi="$2"; shift ;;
     --out) out="$2"; shift ;;
-    -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) files+=("$1") ;;
   esac
   shift
 done
 [ ${#files[@]} -gt 0 ] || { echo "usage: $0 [--window] [--dpi N] [--out DIR] FILE.docx..." >&2; exit 2; }
-mkdir -p "$out"
+mkdir -p "$out" "$stage"
 out="$(cd "$out" && pwd)"
 
 word() { osascript - "$@" <<'EOF'
@@ -102,14 +106,15 @@ for f in "${files[@]}"; do
 
   saved=0
   for _ in 1 2 3 4 5; do
-    if word pdf "$doc" "$out/$stem-word.pdf" >/dev/null 2>&1; then saved=1; break; fi
+    if word pdf "$doc" "$stage/.$stem-$$.pdf" >/dev/null 2>&1; then saved=1; break; fi
     sleep 1
   done
   for _ in $(seq 1 40); do
-    [ "$saved" = 1 ] && pdfinfo "$out/$stem-word.pdf" >/dev/null 2>&1 && break
+    [ "$saved" = 1 ] && pdfinfo "$stage/.$stem-$$.pdf" >/dev/null 2>&1 && break
     sleep 0.5
   done
   word close "$doc" >/dev/null || true
+  [ -f "$stage/.$stem-$$.pdf" ] && mv -f "$stage/.$stem-$$.pdf" "$out/$stem-word.pdf"
   if [ "$saved" = 0 ] || ! pdfinfo "$out/$stem-word.pdf" >/dev/null 2>&1; then
     echo "FAIL $doc: Word did not save it as PDF"
     failed=1
