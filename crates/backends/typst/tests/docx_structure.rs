@@ -1546,8 +1546,8 @@ fn a_fractional_spacing_is_left_out_in_the_body_and_in_a_cell() {
     let w = render(&format!("{PAGE}Top.\n#v(12pt)\nBottom.\n"));
     assert!(!w.has("docx::spacing_dropped"), "{:?}", w.codes);
     for doc in [
-        "Top.\n\nMiddle.\n#v(1fr)\nBottom.\n",
-        "#table(rows: 200pt, [Top.\n\nMiddle.\n#v(1fr)\nBottom.])\n",
+        "Top.\n\nNext.\n\nMiddle.\n#v(1fr)\nBottom.\n",
+        "#table(rows: 200pt, [Top.\n\nNext.\n\nMiddle.\n#v(1fr)\nBottom.])\n",
     ] {
         let w = render(&format!("{PAGE}{doc}"));
         assert!(w.has("docx::spacing_dropped"), "{doc}: {:?}", w.codes);
@@ -1710,15 +1710,19 @@ fn a_block_quote_and_a_caption_take_words_own_styles() {
     );
 }
 
-/// Word's distance between two lines, by the export's model, against
-/// Typst's.
+/// Where Word sets the second line of each pair, by the export's model,
+/// against Typst's place for it below the margin. A page's first line can
+/// sit lower in Word than in Typst, and each gap after it gives back what
+/// it can hold, so the second line sits no lower than the first does, and
+/// never higher than Typst sets it.
 fn gaps(w: &word::Word, quill: &quillmark_core::quill::Quill, pairs: &[(&str, &str)]) {
+    let top = word::top_margin(w);
+    let low = |text: &str| w.word_baseline(text) - (word::typst_baseline(quill, text) - top);
     for (a, b) in pairs {
-        let word = w.word_baseline(b) - w.word_baseline(a);
-        let typst = word::typst_baseline(quill, b) - word::typst_baseline(quill, a);
+        let (low_a, low_b) = (low(a), low(b));
         assert!(
-            (word - typst).abs() < 0.25,
-            "{a:?} to {b:?}: Word {word:.2} pt, Typst {typst:.2} pt"
+            low_b > -0.25 && low_b < low_a.max(0.0) + 0.25,
+            "{a:?} to {b:?}: Word sets {a:?} {low_a:+.2} pt and {b:?} {low_b:+.2} pt from Typst's place"
         );
     }
 }
@@ -3162,11 +3166,11 @@ fn a_glyph_taller_than_its_fixed_height_block_keeps_what_follows_in_place() {
     let (line, position) = line_and_position(&w, "Q");
     assert!(line.is_some_and(|l| l <= 400), "{line:?}");
     assert!(position.is_some_and(|p| p < 0), "{position:?}");
-    let word = w.word_baseline("After.") - w.word_baseline("Before.");
-    let typst = word::typst_baseline(&quill, "After.") - word::typst_baseline(&quill, "Before.");
+    let word = w.word_baseline("After.");
+    let typst = word::typst_baseline(&quill, "After.") - word::top_margin(&w);
     assert!(
         (word - typst).abs() < 1.0,
-        "Word {word:.2} pt, Typst {typst:.2} pt"
+        "Word {word:.2} pt, Typst {typst:.2} pt below the margin"
     );
 }
 
@@ -3196,11 +3200,11 @@ fn a_glyph_overflowing_a_tables_last_fixed_row_leaves_the_row_its_height() {
     );
     let (_, position) = line_and_position(&w, "Q");
     assert!(position.is_some_and(|p| p < 0), "{position:?}");
-    let word = w.word_baseline("After.") - w.word_baseline("Before.");
-    let typst = word::typst_baseline(&quill, "After.") - word::typst_baseline(&quill, "Before.");
+    let word = w.word_baseline("After.");
+    let typst = word::typst_baseline(&quill, "After.") - word::top_margin(&w);
     assert!(
         (word - typst).abs() < 1.0,
-        "Word {word:.2} pt, Typst {typst:.2} pt"
+        "Word {word:.2} pt, Typst {typst:.2} pt below the margin"
     );
 }
 

@@ -1,5 +1,5 @@
 section 0, next page
-  P "Before." before=0 after=194 line=299
+  P "Before." before=0 after=111 line=299
   T
     cell 0,0
       P "Text" before=0 after=- line=299

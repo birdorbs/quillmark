@@ -1,4 +1,4 @@
 section 0, next page
   P "Before [math] after." before=0 after=- line=300+
-  P "The next paragraph, long enough that it " before=121 after=- line=299
+  P "The next paragraph, long enough that it " before=38 after=- line=299
 notices: 

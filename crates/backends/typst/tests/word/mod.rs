@@ -159,6 +159,18 @@ pub fn hosted(plate: &str) -> quillmark_core::quill::Quill {
 }
 
 /// The baseline Typst sets the first line holding `text` on, in points.
+/// The first section's top margin, in points.
+pub fn top_margin(w: &Word) -> f64 {
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    doc.descendants()
+        .find(|n| n.has_tag_name((W, "pgMar")))
+        .and_then(|n| n.attribute((W, "top")))
+        .and_then(|v| v.parse::<f64>().ok())
+        .expect("a top margin")
+        / 20.0
+}
+
 pub fn typst_baseline(quill: &quillmark_core::quill::Quill, text: &str) -> f64 {
     typst_line(quill, text).1
 }
