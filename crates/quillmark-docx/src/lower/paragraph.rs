@@ -83,12 +83,7 @@ pub(super) fn read_into(k: &NodeKind) -> bool {
 pub(super) fn style_of(doc: &LayoutDoc, n: NodeId) -> Option<ParStyle> {
     match &doc.nodes[n].kind {
         NodeKind::Par { style: Some(s), .. } | NodeKind::InlineRun { style: Some(s) } => Some(*s),
-        _ => doc
-            .ancestor(n, |k| matches!(k, NodeKind::Block { .. }))
-            .and_then(|b| match doc.nodes[b].kind {
-                NodeKind::Block { style, .. } => Some(style),
-                _ => None,
-            }),
+        _ => doc.inherited_style(n),
     }
 }
 
@@ -166,13 +161,7 @@ impl<'a> Lower<'a> {
     pub(super) fn par_style(&self, n: NodeId) -> Option<ParStyle> {
         match self.kind(n) {
             NodeKind::Par { style, .. } | NodeKind::InlineRun { style } => *style,
-            _ => self
-                .doc
-                .ancestor(n, |k| matches!(k, NodeKind::Block { .. }))
-                .and_then(|b| match self.doc.nodes[b].kind {
-                    NodeKind::Block { style, .. } => Some(style),
-                    _ => None,
-                }),
+            _ => self.doc.inherited_style(n),
         }
     }
 

@@ -535,6 +535,7 @@ fn tall_glyph(pitch: f64) -> (Vec<Paragraph>, f64) {
         fill: None,
         inset: Sides::default(),
         borders: [None; 4],
+        align: None,
     };
     let baseline = 90.0 + 0.8 * pitch;
     let mark = push_node(&mut doc, table, cell(0));

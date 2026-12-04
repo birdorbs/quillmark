@@ -517,6 +517,27 @@ fn a_raw_block_in_a_centred_figure_keeps_its_lines_aligned_to_its_start() {
 }
 
 #[test]
+fn a_cells_own_alignment_wins_over_the_alignment_around_its_grid() {
+    let w = render(&format!(
+        "{PAGE}#set align(center)\n\
+         #grid(columns: 2, gutter: 8pt, align: (right, left), [*Label:*], [Value])\n\
+         #set align(left)\n\
+         #grid(columns: (3cm, 4cm), align: (right, left), [*Name:*], grid.cell(align: center)[Middle])\n"
+    ));
+    for (text, jc) in [
+        ("Label:", Some("right")),
+        ("Value", None),
+        ("Name:", Some("right")),
+        ("Middle", Some("center")),
+    ] {
+        let p = w.par(text);
+        assert!(p.in_table, "{text}");
+        assert_eq!(p.jc.as_deref(), jc, "{text}");
+        assert_eq!(p.ind_left, None, "{text}");
+    }
+}
+
+#[test]
 fn a_footer_of_two_lines_is_two_paragraphs() {
     let w = render(
         "#set page(width: 300pt, height: 300pt, margin: 40pt, numbering: \"1\", \

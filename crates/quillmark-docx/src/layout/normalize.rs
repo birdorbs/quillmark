@@ -179,12 +179,7 @@ fn form_paragraphs(doc: &mut LayoutDoc) {
             && (!kind.forms_paragraph() || mixed)
             && !matches!(kind, NodeKind::ListLabel);
         if groups {
-            let style = doc
-                .ancestor(id, |k| matches!(k, NodeKind::Block { .. }))
-                .and_then(|b| match doc.nodes[b].kind {
-                    NodeKind::Block { style, .. } => Some(style),
-                    _ => None,
-                });
+            let style = doc.inherited_style(id);
             let run_kind = match kind {
                 NodeKind::Root
                 | NodeKind::Artifact {
