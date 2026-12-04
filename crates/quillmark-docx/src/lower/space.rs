@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use crate::layout::{ItemKind, LayoutDoc, NodeId, NodeKind, ParStyle};
 use crate::model::{
-    AnchorFrom, Block, Drawing, Frame, Inline, Line, ParProps, Paragraph, Placement, Row, Run,
-    RunContent, RunProps, Spacing, Table, Toc, Twips,
+    AnchorFrom, Block, Blocks, Drawing, Frame, Inline, Line, ParProps, Paragraph, Placement, Row,
+    Run, RunContent, RunProps, Spacing, Table, Toc, Twips,
 };
 
 use super::drawings::{EMU_PER_PT, emu};
@@ -308,6 +308,33 @@ pub(super) fn line_props(pitch: f64, object: bool) -> ParProps {
         }),
         ..ParProps::default()
     }
+}
+
+/// A section's `body` split after the first `span` blocks, which span its
+/// columns, from the blocks set in its columns. The space above the first
+/// block in the columns is the space after the paragraph that ends the
+/// spanning part, a spacer of that height when a table ends it: Word sets a
+/// paragraph's space before in the first column alone, and the paragraph
+/// that ends a section holds its break.
+pub(super) fn split_columns(mut body: Vec<Block>, span: usize) -> (Blocks, Blocks) {
+    let mut rest = body.split_off(span);
+    let gap = match rest.first_mut() {
+        Some(Block::Paragraph(p)) => p
+            .props
+            .spacing
+            .as_mut()
+            .and_then(|s| s.before.replace(0))
+            .unwrap_or(0),
+        _ => 0,
+    };
+    match body.last_mut() {
+        Some(Block::Paragraph(p)) => {
+            let spacing = p.props.spacing.get_or_insert_with(Spacing::default);
+            spacing.after = Some(spacing.after.unwrap_or(0) + gap);
+        }
+        _ => body.push(Block::Paragraph(spacer(gap))),
+    }
+    (Blocks::from_blocks(body), Blocks::from_blocks(rest))
 }
 
 /// The section of `groups` that holds `page`.
