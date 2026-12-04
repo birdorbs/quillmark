@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.147.2 - 2026-12-04
+
+- fix(docx): spanning floats, table lines and set cell alignment in Word (#2716)
+- fix(docx): embed each face cut to the characters the document shows (#2715)
+- fix(docx): a page number in a header or footer grid is a PAGE field, and the grid shows in Word (#2714)
+- fix(docx): table borders of no width, cell alignment and row heights in Word (#2707)
+- fix(docx): numbered display equations and equations across frames are Word's own math (#2706)
+- fix(docx): flush-right runs at a right tab stop, raw block alignment in figures, rounded highlights as shading (#2705)
+- fix(docx): Word kerns the text, as Typst does (#2704)
+- fix(docx): a glyph taller than its fixed row keeps the row's height and shows whole in Word (#2703)
+- fix(docx): Word hyphenates the paragraphs Typst does, in a language with a region (#2702)
+- test(docx): a highlighted code line keeps every space between its tokens (#2700)
+- fix(docx): set the space above columns above all of them (#2701)
+
 ## v0.147.1 - 2026-12-03
 
 Word export draws a `page.background` in the page header, behind the text, so a coloured sidebar band shows on every page it is set on. A table cell keeps its shapes and placed boxes in its own cell where they were set on the page after the table, a heading in a cell no longer holds its whole row back to the next page, and a picture wider than its cell is drawn whole where Typst draws it. A heading whose show rule draws an underline under each wrapped line stays one heading, and the space above a table set in a cell is kept.
