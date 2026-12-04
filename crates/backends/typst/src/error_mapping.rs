@@ -33,6 +33,12 @@ fn map_single_diagnostic(error: &SourceDiagnostic, world: &QuillWorld) -> Diagno
     diag.code = Some(classify(&error.message).to_string());
     diag.location = location;
     diag.hint = hint;
+    if let Some(spec) = missing_package(&error.message) {
+        diag.hint = Some(format!(
+            "a quill reaches only the packages under its `packages/`: vendor `{spec}` there"
+        ));
+        diag = diag.with_arg("package", spec.into());
+    }
     diag
 }
 
@@ -57,6 +63,13 @@ fn is_helper(file: FileId) -> bool {
 }
 
 const FILE_NOT_FOUND: &str = "file not found (searched at ";
+const PACKAGE_NOT_FOUND: &str = "package not found (searched for ";
+
+/// The spec of a package the quill does not vendor, as the import names it:
+/// `@preview/name:1.0.0`.
+fn missing_package(message: &str) -> Option<&str> {
+    message.strip_prefix(PACKAGE_NOT_FOUND)?.strip_suffix(')')
+}
 
 /// A searched path `quill.exclude` leaves out of the quill: the file may sit
 /// in the quill's directory, and the pattern is why the plate cannot read it.
@@ -136,6 +149,8 @@ fn is_type_error(message: &str) -> bool {
 fn classify(message: &str) -> &'static str {
     if message.starts_with(FILE_NOT_FOUND) {
         "typst::file_not_found"
+    } else if message.starts_with(PACKAGE_NOT_FOUND) {
+        "typst::package_not_found"
     } else if message.starts_with("unknown variable: ") {
         "typst::unknown_variable"
     } else if is_type_error(message) {
@@ -243,6 +258,10 @@ mod tests {
             "file not found (searched at https:/example.com/x.png)",
             "typst::file_not_found",
         ),
+        (
+            "package not found (searched for @preview/cetz:0.4.2)",
+            "typst::package_not_found",
+        ),
         ("unknown variable: general", "typst::unknown_variable"),
         ("cannot add integer and string", "typst::type_error"),
         ("expected length, found string", "typst::type_error"),
@@ -320,6 +339,37 @@ mod tests {
             diag.message.contains("assets/marc.png"),
             "the searched path stays in the message: {}",
             diag.message
+        );
+    }
+
+    /// Typst reads a package's manifest before any of its files, so without
+    /// the world's answer the compile names only `typst.toml`.
+    #[test]
+    fn an_unvendored_package_names_its_spec() {
+        let source = source_with_plate("#import \"@preview/cetz:0.4.2\": canvas\n");
+
+        let diags = failure_diagnostics(&source, "an unvendored package should fail to compile");
+
+        let diag = diags
+            .iter()
+            .find(|d| d.code.as_deref() == Some("typst::package_not_found"))
+            .unwrap_or_else(|| panic!("no typst::package_not_found: {diags:?}"));
+        assert_eq!(
+            diag.args.get("package"),
+            Some(&serde_json::json!("@preview/cetz:0.4.2"))
+        );
+        let row = include_str!("../../../../docs/reference/diagnostic-codes.md")
+            .lines()
+            .find(|l| l.starts_with("| `typst::package_not_found` |"))
+            .expect("an args row for typst::package_not_found");
+        let keys: Vec<String> = diag.args.keys().map(|k| format!("`{k}`")).collect();
+        assert_eq!(
+            row.split('|').nth(2).map(str::trim),
+            Some(keys.join(", ").as_str())
+        );
+        assert_eq!(
+            diag.location.as_ref().map(|l| (l.file.as_str(), l.line)),
+            Some(("plate.typ", 1))
         );
     }
 

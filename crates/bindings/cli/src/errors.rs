@@ -97,3 +97,27 @@ pub fn print_warnings(warnings: &[quillmark::Diagnostic]) {
         eprintln!("{}", warning.fmt_pretty());
     }
 }
+
+/// `diag` with a hint naming `npx quillmark adopt`, which vendors a
+/// `@preview` package into the quill directory at `quill`. A `.quill` bundle
+/// is not a directory adopt tops up, and keeps the engine's hint.
+pub fn with_adopt_hint(
+    mut diag: quillmark::Diagnostic,
+    quill: &std::path::Path,
+) -> quillmark::Diagnostic {
+    let preview = diag
+        .args
+        .get("package")
+        .and_then(|spec| spec.as_str())
+        .is_some_and(|spec| spec.starts_with("@preview/"));
+    if diag.code.as_deref() == Some("typst::package_not_found") && preview && quill.is_dir() {
+        let at = match quill.to_str() {
+            Some("." | "./") => String::new(),
+            _ => format!(" {}", quill.display()),
+        };
+        diag.hint = Some(format!(
+            "npx quillmark adopt{at} fetches the packages it imports"
+        ));
+    }
+    diag
+}

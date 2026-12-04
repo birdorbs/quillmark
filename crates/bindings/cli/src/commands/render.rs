@@ -120,6 +120,10 @@ pub fn execute(args: RenderArgs) -> Result<()> {
                 .partition(|d| d.severity == Severity::Error);
             said.extend(warnings);
             said.extend(errors);
+            let said: Vec<_> = said
+                .into_iter()
+                .map(|d| crate::errors::with_adopt_hint(d, &args.quill))
+                .collect();
             if json {
                 print_report(&Report {
                     ok: false,

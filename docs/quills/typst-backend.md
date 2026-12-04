@@ -229,7 +229,8 @@ plate does. Its prints keep their click targets under the rules a plate's do
 
 Quillmark never downloads a package. A plate imports only packages the quill
 vendors under `packages/`, one directory each, and an `#import` of any other
-fails the render with `typst::file_not_found`.
+fails the render with `typst::package_not_found`, whose `args.package` is the
+spec the import names (`@preview/cetz:0.4.2`).
 
 ```
 my-quill/
@@ -272,8 +273,9 @@ to each dependency's lets the plate and the package import them as published.
 A `packages/<dir>/` whose `typst.toml` is absent, does not parse, or lacks a
 required key is skipped at load with a `typst::package_manifest` warning, and
 an entrypoint the package does not ship warns `typst::package_entrypoint_missing`.
-Either way, the plate's `#import` for it then fails as `typst::file_not_found`,
-and the failed render carries the warning after that error.
+The plate's `#import` of a skipped package then fails as
+`typst::package_not_found`, and of one missing its entrypoint as
+`typst::file_not_found`; the failed render carries the warning after that error.
 
 ## Fonts
 
