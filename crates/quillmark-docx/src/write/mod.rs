@@ -418,6 +418,7 @@ fn write_par_props_body(x: &mut Xml, p: &ParProps, in_style: bool) {
         (None, None) => {}
     }
     write_tabs(x, &p.tabs);
+    tri_state(x, "w:suppressAutoHyphens", p.suppress_auto_hyphens);
     on_off(x, "w:bidi", p.bidi);
     if let Some(s) = &p.spacing {
         write_spacing(x, s);
@@ -576,12 +577,32 @@ fn write_run_props(x: &mut Xml, r: &RunProps, in_style: bool) {
         None => {}
     }
     on_off(x, "w:rtl", r.rtl);
-    match (&r.lang, r.rtl) {
+    match (r.lang.as_deref().map(word_lang), r.rtl) {
         (Some(l), true) => x.empty("w:lang", &[("w:bidi", l)]),
         (Some(l), false) => x.val("w:lang", l),
         _ => {}
     }
     x.close("w:rPr");
+}
+
+/// `lang` with the region Word needs to pick a hyphenation dictionary: a
+/// bare language takes the region most of its text is written for.
+fn word_lang(lang: &str) -> &str {
+    match lang {
+        "en" => "en-US",
+        "de" => "de-DE",
+        "fr" => "fr-FR",
+        "es" => "es-ES",
+        "it" => "it-IT",
+        "pt" => "pt-BR",
+        "nl" => "nl-NL",
+        "sv" => "sv-SE",
+        "da" => "da-DK",
+        "fi" => "fi-FI",
+        "pl" => "pl-PL",
+        "ru" => "ru-RU",
+        _ => lang,
+    }
 }
 
 fn write_inline(x: &mut Xml, inline: &Inline, ctx: &mut PartCtx) {
@@ -1228,6 +1249,7 @@ fn settings_xml(doc: &Document) -> Vec<u8> {
         "w:defaultTabStop",
         &doc.settings.default_tab_stop.to_string(),
     );
+    on_off(&mut x, "w:autoHyphenation", doc.settings.auto_hyphenation);
     on_off(
         &mut x,
         "w:evenAndOddHeaders",
@@ -1526,7 +1548,7 @@ fn core_xml(info: &Info) -> Vec<u8> {
         x.leaf("dc:title", &[], t);
     }
     if let Some(l) = &info.language {
-        x.leaf("dc:language", &[], l);
+        x.leaf("dc:language", &[], word_lang(l));
     }
     x.close("cp:coreProperties");
     x.finish()
