@@ -97,8 +97,8 @@ impl Code {
                  pictures, so their ink is read as it is laid out, unrotated and unclipped"
             ),
             Code::EquationText => format!(
-                "{n} equation(s) that wrap across lines or frames are carried as their glyphs' \
-                 text, not as pictures"
+                "{n} equation(s) with no Office Math form that Typst sets across lines or pages \
+                 are carried as their glyphs' text, not as pictures"
             ),
             Code::LinkInternal => {
                 format!("{n} link(s) to a place in the document are carried as plain text")
