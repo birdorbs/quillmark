@@ -686,7 +686,7 @@ fn a_reference_links_to_a_bookmark_on_what_it_names() {
         cross_references(&w),
         [
             ("Section\u{a0}1".into(), "1. Methods".into()),
-            ("Equation\u{a0}1".into(), "a+b=c(1)".into()),
+            ("Equation\u{a0}1".into(), "a+b=c#(1)".into()),
             ("Figure\u{a0}1".into(), "Figure\u{a0}1: A box".into()),
         ]
     );
@@ -1851,19 +1851,23 @@ fn display_math_is_one_centred_math_paragraph() {
 }
 
 #[test]
-fn a_numbered_equation_prints_its_number_and_one_word_cannot_hold_is_a_picture() {
+fn a_numbered_equation_is_words_numbered_display_and_one_word_cannot_hold_is_a_picture() {
     let w = render(&format!(
         "{PAGE}#set math.equation(numbering: \"(1)\")\n\
-         $ sum_(i=1)^n i $\n\n$ #box[boxed] + 1 $\n"
+         $ sum_(i=1)^n i $ <sum>\n\n$ #box[boxed] + 1 $\n\nSee @sum.\n"
     ));
     let [(text, kinds, jc)] = &office_math(&w)[..] else {
         panic!("{:?}", office_math(&w))
     };
-    assert_eq!(text, "i=1ni");
+    assert_eq!(text, "i=1ni#(1)");
     assert!(kinds.contains(&"nary".into()), "{kinds:?}");
-    assert_eq!(*jc, None, "a number beside it keeps it inline");
-    let numbered = w.body().into_iter().find(|p| p.text.ends_with("(1)"));
-    assert_eq!(numbered.map(|p| p.text).as_deref(), Some("\t\t(1)"));
+    assert_eq!(kinds[1], "eqArr", "{kinds:?}");
+    assert_eq!(jc.as_deref(), Some("center"), "set in display style");
+    let xml = w.xml("word/document.xml");
+    let at = xml.find("<m:oMathPara>").expect("a math paragraph");
+    let bookmark = xml[..at].rfind("w:bookmarkStart").expect("a bookmark");
+    assert!(!xml[bookmark..at].contains("<w:p>"), "on the equation");
+    assert!(xml.contains("<w:hyperlink w:anchor=\"_Ref1\">"), "{xml}");
     let pictured = w
         .body()
         .into_iter()

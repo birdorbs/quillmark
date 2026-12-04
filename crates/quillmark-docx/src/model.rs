@@ -371,6 +371,10 @@ pub struct OfficeMath {
     pub body: Vec<crate::math::Math>,
     pub size: Option<HalfPoints>,
     pub display: Option<Align>,
+    /// The number a display equation prints at the right margin, as Word
+    /// numbers one: its body in an `m:eqArr` row that ends in `#` and the
+    /// number.
+    pub number: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
