@@ -1569,6 +1569,30 @@ fn a_code_blocks_lines_take_words_preformatted_style_and_keep_their_colours() {
 }
 
 #[test]
+fn a_highlighted_code_line_keeps_every_space_between_its_tokens() {
+    let w = word::render_hosted(&format!(
+        "{PAGE}#show raw: set text(font: \"Liberation Mono\")\n\
+         ```rust\nfn main() {{}}\nlet x = 1;\n```\n\n\
+         ```python\ndef f(a, b):\n    return a + b\n```\n\n\
+         Set #raw(lang: \"rust\", \"let z = a + b;\") inline.\n"
+    ));
+    let body = w.body();
+    assert_eq!(
+        word::texts(&body),
+        [
+            "fn main() {}",
+            "let x = 1;",
+            "def f(a, b):",
+            "    return a + b",
+            "Set let z = a + b; inline.",
+        ]
+    );
+    for p in &body[..4] {
+        assert!(p.runs.iter().any(|r| r.color.is_some()), "{:?}", p.runs);
+    }
+}
+
+#[test]
 fn inline_raw_text_stays_in_its_paragraph() {
     let w = render(&format!("{PAGE}Run `code` inline.\n"));
     assert_eq!(w.texts(), ["Run code inline."]);
