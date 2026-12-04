@@ -250,6 +250,18 @@ fn a_highlight_rule_and_picture_keep_their_ink() {
 }
 
 #[test]
+fn a_rounded_highlight_is_its_texts_shading_alone() {
+    let (parts, codes) = render(&format!(
+        "{PAGE}Only the #highlight(radius: 2pt, fill: luma(230))[title and *bold* part] here.\n"
+    ));
+    let xml = part(&parts, "word/document.xml");
+    assert_eq!(xml.matches("w:fill=\"E6E6E6\"").count(), 3, "{xml}");
+    assert!(!xml.contains("<w:drawing>"), "{xml}");
+    assert!(!parts.iter().any(|(n, _)| n.starts_with("word/media/")));
+    assert!(!codes.iter().any(|c| c == "docx::rasterized"), "{codes:?}");
+}
+
+#[test]
 fn measured_pitch_distances_tables_and_a_first_page_float() {
     let (parts, codes) = render(&format!(
         "{PAGE}A paragraph with words enough that it wraps onto a second line of text here.\n\n\

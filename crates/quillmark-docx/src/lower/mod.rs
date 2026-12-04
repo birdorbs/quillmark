@@ -586,10 +586,7 @@ impl<'a> Lower<'a> {
             }
             ItemKind::Shape(shape) => {
                 self.consumed.insert(r);
-                let decoration = matches!(
-                    self.kind(self.doc.item(r).node),
-                    NodeKind::Underline | NodeKind::Strike | NodeKind::Highlight { .. }
-                );
+                let decoration = self.decorates(self.doc.item(r).node);
                 if decoration || (shape.backdrop.is_some() && self.framed(self.doc.item(r).node)) {
                     return Vec::new();
                 }

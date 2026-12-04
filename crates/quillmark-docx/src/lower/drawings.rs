@@ -193,6 +193,20 @@ impl<'a> Lower<'a> {
         })
     }
 
+    /// Whether a shape under `n` is an underline's, strike's or highlight's,
+    /// which `n` is or holds through inline elements.
+    pub(super) fn decorates(&self, n: NodeId) -> bool {
+        let mut at = Some(n);
+        while let Some(m) = at {
+            match self.kind(m) {
+                NodeKind::Underline | NodeKind::Strike | NodeKind::Highlight { .. } => return true,
+                k if matches!(k.flow(), Flow::Inline) => at = self.doc.nodes[m].parent,
+                _ => return false,
+            }
+        }
+        false
+    }
+
     /// Whether Word can paint `n`'s backdrop as the shading and borders of
     /// its text: `n` holds running text and nothing else that draws.
     pub(super) fn framed(&self, n: NodeId) -> bool {
@@ -202,10 +216,7 @@ impl<'a> Lower<'a> {
             if m != n && !matches!(kind.flow(), Flow::Paragraph | Flow::Inline | Flow::Bracket) {
                 return false;
             }
-            let decoration = matches!(
-                kind,
-                NodeKind::Underline | NodeKind::Strike | NodeKind::Highlight { .. }
-            );
+            let decoration = self.decorates(m);
             for c in &self.doc.nodes[m].children {
                 let Child::Item(r) = c else { continue };
                 match &self.doc.item(*r).kind {

@@ -9,7 +9,7 @@ use super::kinds::{cell_style, node_kind, smart_index};
 use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
-    ArtifactKind, Equation, EquationNumber, FontFace, Geometry, ImageFormat, ItemKind, ItemRef,
+    ArtifactKind, Equation, EquationNumber, Flow, FontFace, Geometry, ImageFormat, ItemKind, ItemRef,
     NodeId, NodeKind, Opacity, PointHint, Rect, Shape, Sides, TextRun,
 };
 use quillmark_docx::notice::Code;
@@ -468,7 +468,21 @@ impl Reader<'_> {
                         typst::visualize::Geometry::Line(_) => None,
                         _ => self.backdrop(),
                     };
+                    let decoration = self
+                        .stack
+                        .iter()
+                        .rev()
+                        .filter_map(|o| o.node)
+                        .map(|n| &self.out.nodes[n].kind)
+                        .take_while(|k| matches!(k.flow(), Flow::Inline))
+                        .any(|k| {
+                            matches!(
+                                k,
+                                NodeKind::Underline | NodeKind::Strike | NodeKind::Highlight { .. }
+                            )
+                        });
                     if (backdrop.is_none()
+                        && !decoration
                         && matches!(shape.geometry, typst::visualize::Geometry::Curve(_)))
                         || shape.fill.as_ref().is_some_and(|p| !flat(p))
                         || shape.stroke.as_ref().is_some_and(|s| !flat(&s.paint))
