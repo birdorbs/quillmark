@@ -62,6 +62,7 @@ fn every_par_prop() -> ParProps {
             size: Some(24),
             ..RunProps::default()
         }),
+        suppress_auto_hyphens: Some(false),
         bidi: true,
     }
 }
@@ -417,6 +418,7 @@ const PPR: &[&str] = &[
     "pBdr",
     "shd",
     "tabs",
+    "suppressAutoHyphens",
     "bidi",
     "spacing",
     "ind",
@@ -725,6 +727,39 @@ fn an_empty_document_writes_one_paragraph_and_its_section() {
         .map(local)
         .collect();
     assert_eq!(kids, ["p", "sectPr"]);
+}
+
+#[test]
+fn a_bare_language_is_written_with_the_region_word_hyphenates_it_in() {
+    let lang = |tag: &str| {
+        let doc = Document {
+            sections: vec![Section {
+                body: Blocks::from_paragraphs(vec![Paragraph {
+                    props: ParProps::default(),
+                    content: vec![Inline::Run(Run {
+                        props: RunProps {
+                            lang: Some(tag.into()),
+                            ..RunProps::default()
+                        },
+                        content: vec![RunContent::Text("x".into())],
+                    })],
+                }]),
+                props: SectionProps::default(),
+            }],
+            ..Document::default()
+        };
+        let text = Package::of(&doc).xml("word/document.xml");
+        let doc = roxmltree::Document::parse(&text).unwrap();
+        doc.descendants()
+            .find(|n| local(*n) == "lang")
+            .and_then(|n| n.attributes().next())
+            .map(|a| a.value().to_string())
+            .unwrap()
+    };
+    assert_eq!(lang("en"), "en-US");
+    assert_eq!(lang("de"), "de-DE");
+    assert_eq!(lang("en-GB"), "en-GB");
+    assert_eq!(lang("eu"), "eu");
 }
 
 #[test]

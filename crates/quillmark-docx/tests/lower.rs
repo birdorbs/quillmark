@@ -146,6 +146,38 @@ fn a_paragraphs_lines_join_into_one_run_and_only_a_forced_end_breaks() {
     );
 }
 
+#[test]
+fn word_hyphenates_only_the_paragraphs_typst_does() {
+    let ragged = paragraph(
+        "TeX Gyre Termes",
+        &[("A wrapped ", LineEnd::Soft), ("line", LineEnd::Last)],
+    );
+    let (word, _) = lower(&ragged);
+    assert!(!word.settings.auto_hyphenation);
+    assert_eq!(word.sections[0].body.last.props.suppress_auto_hyphens, None);
+
+    let mut justified = ragged.clone();
+    if let NodeKind::Par { justify, .. } = &mut justified.nodes[1].kind {
+        *justify = true;
+    }
+    let hyphenated = paragraph(
+        "TeX Gyre Termes",
+        &[
+            ("hyphen\u{ad}", LineEnd::Hyphenated),
+            ("ated", LineEnd::Last),
+        ],
+    );
+    for doc in [&justified, &hyphenated] {
+        let (word, _) = lower(doc);
+        assert!(word.settings.auto_hyphenation);
+        assert_eq!(word.styles.default_par.suppress_auto_hyphens, Some(true));
+        assert_eq!(
+            word.sections[0].body.last.props.suppress_auto_hyphens,
+            Some(false)
+        );
+    }
+}
+
 /// `paragraph` with its lines set as one line: each run starts at its x,
 /// 6pt to a character at 12pt.
 fn one_line(runs: &[(&str, f64)]) -> LayoutDoc {
