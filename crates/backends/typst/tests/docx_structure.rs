@@ -522,13 +522,15 @@ fn a_cells_own_alignment_wins_over_the_alignment_around_its_grid() {
         "{PAGE}#set align(center)\n\
          #grid(columns: 2, gutter: 8pt, align: (right, left), [*Label:*], [Value])\n\
          #set align(left)\n\
-         #grid(columns: (3cm, 4cm), align: (right, left), [*Name:*], grid.cell(align: center)[Middle])\n"
+         #grid(columns: (3cm, 4cm), align: (right, left), [*Name:*], grid.cell(align: center)[Middle])\n\
+         #table(columns: (2cm, 5cm), stroke: none, [], [\n  #set align(end)\n  Total:\n])\n"
     ));
     for (text, jc) in [
         ("Label:", Some("right")),
         ("Value", None),
         ("Name:", Some("right")),
         ("Middle", Some("center")),
+        ("Total:", Some("right")),
     ] {
         let p = w.par(text);
         assert!(p.in_table, "{text}");
@@ -2489,6 +2491,23 @@ fn a_stroke_of_no_width_draws_no_border() {
         assert_eq!(cell_lines(&xml, text), Vec::<String>::new(), "{text}");
     }
     assert_eq!(cell_lines(&xml, "e"), ["bottom"]);
+}
+
+#[test]
+fn a_tables_own_lines_are_its_cells_borders() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 3, stroke: none, table.hline(), [a], [b], [c], \
+         table.hline(start: 2), [d], [e], [f], table.vline(x: 1, start: 1))\n\n\
+         #grid(columns: 2, stroke: 1pt, [g], [h], grid.hline(y: 1, stroke: none))\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let lines = |text| cell_lines(&xml, text);
+    assert_eq!(lines("a"), ["top"]);
+    assert_eq!(lines("c"), ["top", "bottom"]);
+    assert_eq!(lines("d"), ["right"]);
+    assert_eq!(lines("e"), ["left"]);
+    assert_eq!(lines("f"), ["top"]);
+    assert_eq!(lines("g"), ["top", "left", "right"]);
 }
 
 #[test]
