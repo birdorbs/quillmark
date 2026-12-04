@@ -527,6 +527,7 @@ impl<'a> Lower<'a> {
                         width: grid.iter().skip(c).take(span as usize).sum::<i32>() as f64 / 20.0
                             - inset.left
                             - inset.right,
+                        page_number: ctx.page_number,
                         ..Ctx::default()
                     };
                     let top = self
