@@ -924,7 +924,10 @@ impl<'a> Emit<'a> {
             escape_string(&crate::helper::attachment_file(url)),
             format.as_str(),
         );
-        match prop("caption").filter(|_| self.stands_alone(pos)) {
+        if !self.stands_alone(pos) {
+            return format!("#box({mark})");
+        }
+        match prop("caption") {
             Some(caption) => format!("#figure({mark}, caption: \"{}\")", escape_string(caption)),
             None => format!("#{mark}"),
         }
