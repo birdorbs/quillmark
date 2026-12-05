@@ -588,7 +588,9 @@ impl Engine {
         quill: &Quill,
         doc: &Document,
         today: Option<String>,
-        #[wasm_bindgen(unchecked_optional_param_type = "Map<string, Uint8Array> | Record<string, Uint8Array>")]
+        #[wasm_bindgen(
+            unchecked_optional_param_type = "Map<string, Uint8Array> | Record<string, Uint8Array>"
+        )]
         attachments: JsValue,
     ) -> Result<LiveSession, JsValue> {
         let today = render_date(today)?;
@@ -616,7 +618,9 @@ impl Engine {
         doc: &Document,
         opts: Option<Ts<RenderOptions>>,
         today: Option<String>,
-        #[wasm_bindgen(unchecked_optional_param_type = "Map<string, Uint8Array> | Record<string, Uint8Array>")]
+        #[wasm_bindgen(
+            unchecked_optional_param_type = "Map<string, Uint8Array> | Record<string, Uint8Array>"
+        )]
         attachments: JsValue,
     ) -> Result<Ts<RenderResult>, JsValue> {
         let rust_opts = render_options_or_throw(
@@ -627,7 +631,14 @@ impl Engine {
         let attachments = attachments_from_js(&attachments)?;
         let result = self
             .inner
-            .render_with(&quill.inner, &doc.inner, today, attachments, &rust_opts, Utf16)
+            .render_with(
+                &quill.inner,
+                &doc.inner,
+                today,
+                attachments,
+                &rust_opts,
+                Utf16,
+            )
             .map_err(js_err)?;
         let kinds: Vec<Option<&str>> = doc.inner.cards().iter().map(|c| c.kind()).collect();
         render_result_to_ts(result, &kinds)
@@ -2865,17 +2876,18 @@ fn file_tree_from_js_tree(tree: &JsValue) -> Result<quillmark_core::quill::FileT
 
 /// The attachments a host passes beside a document: none when absent.
 #[cfg(feature = "render")]
-fn attachments_from_js(value: &JsValue) -> Result<quillmark_core::attachment::Attachments, JsValue> {
+fn attachments_from_js(
+    value: &JsValue,
+) -> Result<quillmark_core::attachment::Attachments, JsValue> {
     let mut attachments = quillmark_core::attachment::Attachments::new();
     if value.is_undefined() || value.is_null() {
         return Ok(attachments);
     }
     for (key, bytes) in js_tree_entries(value, "attachments")? {
         if !bytes.is_instance_of::<Uint8Array>() {
-            return Err(WasmError::from(format!(
-                "attachment '{key}' is not a Uint8Array"
-            ))
-            .to_js_value());
+            return Err(
+                WasmError::from(format!("attachment '{key}' is not a Uint8Array")).to_js_value(),
+            );
         }
         attachments.insert(key, bytes.unchecked_into::<Uint8Array>().to_vec());
     }
@@ -2897,10 +2909,9 @@ fn js_tree_entries(tree: &JsValue, what: &str) -> Result<Vec<(String, JsValue)>,
                 WasmError::from(format!("Failed to read Map entry: {:?}", e)).to_js_value()
             })?;
             let pair = Array::from(&pair);
-            let path = pair
-                .get(0)
-                .as_string()
-                .ok_or_else(|| WasmError::from(format!("{what} Map key must be a string")).to_js_value())?;
+            let path = pair.get(0).as_string().ok_or_else(|| {
+                WasmError::from(format!("{what} Map key must be a string")).to_js_value()
+            })?;
             let value = pair.get(1);
             entries.push((path, value));
         }
@@ -2921,12 +2932,10 @@ fn js_tree_entries(tree: &JsValue, what: &str) -> Result<Vec<(String, JsValue)>,
         return Ok(entries);
     }
 
-    Err(
-        WasmError::from(format!(
-            "{what} requires a Map<string, Uint8Array> or Record<string, Uint8Array>"
-        ))
-        .to_js_value(),
-    )
+    Err(WasmError::from(format!(
+        "{what} requires a Map<string, Uint8Array> or Record<string, Uint8Array>"
+    ))
+    .to_js_value())
 }
 
 fn js_bytes_for_tree_entry(path: &str, value: JsValue) -> Result<Vec<u8>, JsValue> {

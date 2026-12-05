@@ -61,6 +61,7 @@ pub use quillmark_core::{
 };
 
 pub use quillmark_content::change::{Change, Dropped, MoveReason, Moved};
+pub use quillmark_content::units::{Scalars, Units};
 
 mod check;
 mod engine;

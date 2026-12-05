@@ -128,7 +128,14 @@ impl PyEngine {
         let (engine, quill) = (&self.inner, &quill.inner);
         let mut result = py
             .detach(|| {
-                engine.render_with(quill, &document, today, files, &opts, quillmark_content::units::Scalars)
+                engine.render_with(
+                    quill,
+                    &document,
+                    today,
+                    files,
+                    &opts,
+                    quillmark_content::units::Scalars,
+                )
             })
             .map_err(convert_render_error)?;
         let kinds: Vec<Option<&str>> = document.cards().iter().map(|c| c.kind()).collect();
