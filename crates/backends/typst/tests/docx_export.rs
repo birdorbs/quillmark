@@ -17,7 +17,12 @@ fn docx_parts(plate: &str, data: serde_json::Value) -> Vec<(String, Vec<u8>)> {
         plate,
     );
     let session = TypstBackend::default()
-        .open(&quill, &data, common::test_date())
+        .open(
+            &quill,
+            &data,
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("open");
     let result = session
         .render(&RenderOptions::default().with_output_format(OutputFormat::Docx))
@@ -61,7 +66,12 @@ fn render(plate: &str) -> (Vec<(String, Vec<u8>)>, Vec<String>) {
     let plate = format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}");
     let quill = common::quill_with_plate(&common::yaml(""), &plate);
     let session = TypstBackend::default()
-        .open(&quill, &json!({}), common::test_date())
+        .open(
+            &quill,
+            &json!({}),
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("open");
     let result = session
         .render(&RenderOptions::default().with_output_format(OutputFormat::Docx))
@@ -191,7 +201,12 @@ fn page_setup_chrome_and_numbers_become_section_properties_and_fields() {
 fn every_fixture_exports_with_all_its_text_placed() {
     for (name, quill, data) in common::typst_fixture_documents() {
         let session = TypstBackend::default()
-            .open(&quill, &data, common::test_date())
+            .open(
+                &quill,
+                &data,
+                common::test_date(),
+                quillmark_core::attachment::Attachments::new(),
+            )
             .expect("open");
         let result = session
             .render(&RenderOptions::default().with_output_format(OutputFormat::Docx))
@@ -398,7 +413,12 @@ fn fixture_parts(name: &str) -> (Vec<(String, Vec<u8>)>, Vec<String>) {
         .compile_checked(&doc, common::test_date())
         .expect("data");
     let result = TypstBackend::default()
-        .open(&quill, &data, common::test_date())
+        .open(
+            &quill,
+            &data,
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("open")
         .render(&RenderOptions::default().with_output_format(OutputFormat::Docx))
         .expect("render");
@@ -608,7 +628,12 @@ fn a_misspelt_or_mistyped_hint_fails_the_compile_with_its_message() {
         let plate = format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{HINTS}{hint}\n");
         let quill = common::quill_with_plate(&common::yaml(""), &plate);
         let err = TypstBackend::default()
-            .open(&quill, &json!({}), common::test_date())
+            .open(
+                &quill,
+                &json!({}),
+                common::test_date(),
+                quillmark_core::attachment::Attachments::new(),
+            )
             .and_then(|s| s.render(&RenderOptions::default().with_output_format(OutputFormat::Pdf)))
             .err()
             .expect("a compile error");

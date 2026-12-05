@@ -1,0 +1,118 @@
+//! The `image` field's value: `{src, alt}`, where `src` is an attachment key.
+
+use crate::path::DocPath;
+
+/// The key naming the attachment.
+pub const IMAGE_SRC_KEY: &str = "src";
+/// The picture's description.
+pub const IMAGE_ALT_KEY: &str = "alt";
+
+/// An image value read as the render reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImageRef {
+    /// The attachment key.
+    pub src: String,
+    /// The description, `""` where the value holds none.
+    pub alt: String,
+}
+
+/// What a stored image value reads as.
+pub(crate) enum ImageRead {
+    /// Unanswered: null, `""`, or a content value holding no text.
+    Blank,
+    Answered(ImageRef),
+    /// A content value an earlier `text` type left, whose plain text reads as
+    /// `src`: a write refuses it, so `conform` warns.
+    FromText(ImageRef),
+    /// Nothing an image reads as: a value with no `src`, or one of another
+    /// shape.
+    Malformed,
+}
+
+pub(crate) fn read(value: &serde_json::Value) -> ImageRead {
+    use serde_json::Value;
+    match value {
+        Value::Null => ImageRead::Blank,
+        Value::String(s) if s.is_empty() => ImageRead::Blank,
+        Value::String(s) => ImageRead::Answered(ImageRef {
+            src: s.clone(),
+            alt: String::new(),
+        }),
+        Value::Object(obj)
+            if obj.contains_key(IMAGE_SRC_KEY) || obj.contains_key(IMAGE_ALT_KEY) =>
+        {
+            let known = obj.keys().all(|k| k == IMAGE_SRC_KEY || k == IMAGE_ALT_KEY);
+            let src = obj.get(IMAGE_SRC_KEY).and_then(Value::as_str);
+            let alt = match obj.get(IMAGE_ALT_KEY) {
+                None | Some(Value::Null) => Some(""),
+                Some(Value::String(alt)) => Some(alt.as_str()),
+                Some(_) => None,
+            };
+            match (known, src, alt) {
+                (true, Some(src), Some(alt)) if !src.is_empty() => ImageRead::Answered(ImageRef {
+                    src: src.to_string(),
+                    alt: alt.to_string(),
+                }),
+                _ => ImageRead::Malformed,
+            }
+        }
+        Value::Object(_) => match quillmark_content::model::Content::from_value_lenient(value) {
+            Ok(read) => {
+                let text = quillmark_content::markdown::to_plaintext(&read.content);
+                let src = text.trim();
+                if src.is_empty() {
+                    ImageRead::Blank
+                } else {
+                    ImageRead::FromText(ImageRef {
+                        src: src.to_string(),
+                        alt: String::new(),
+                    })
+                }
+            }
+            Err(_) => ImageRead::Malformed,
+        },
+        _ => ImageRead::Malformed,
+    }
+}
+
+/// The reference an answered image value holds, read leniently: `None` for a
+/// blank or a value no image reads as.
+pub fn image_ref(value: &serde_json::Value) -> Option<ImageRef> {
+    match read(value) {
+        ImageRead::Answered(r) | ImageRead::FromText(r) => Some(r),
+        ImageRead::Blank | ImageRead::Malformed => None,
+    }
+}
+
+impl ImageRef {
+    /// The one stored spelling: `alt` only where it holds text.
+    pub fn to_value(&self) -> serde_json::Value {
+        let mut obj = serde_json::Map::new();
+        obj.insert(IMAGE_SRC_KEY.to_string(), self.src.clone().into());
+        if !self.alt.is_empty() {
+            obj.insert(IMAGE_ALT_KEY.to_string(), self.alt.clone().into());
+        }
+        serde_json::Value::Object(obj)
+    }
+}
+
+/// Each `(path, key)` an image reference at `path` in `value` names, where the
+/// field `field` declares it.
+pub(crate) fn each_field_image(
+    field: &super::FieldSchema,
+    value: &serde_json::Value,
+    path: &DocPath,
+    f: &mut dyn FnMut(&DocPath, &str),
+) {
+    match field.r#type {
+        super::FieldType::Image => {
+            if let Some(r) = image_ref(value) {
+                f(path, &r.src);
+            }
+        }
+        _ if field.r#type.is_leaf() => {}
+        _ => field.each_child(value, path, &mut |child, v, at| {
+            each_field_image(child, v, at, f)
+        }),
+    }
+}

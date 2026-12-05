@@ -519,6 +519,10 @@ fn validate_value(
         FieldType::RichText { .. } | FieldType::Text { .. } => {
             value.as_json().is_object() || value.as_str().is_some()
         }
+        FieldType::Image => !matches!(
+            super::image::read(value.as_json()),
+            super::image::ImageRead::Malformed
+        ),
         FieldType::Integer => value.as_json().is_i64(),
         FieldType::Number => value.as_json().is_number(),
         FieldType::Boolean => value.as_bool().is_some(),

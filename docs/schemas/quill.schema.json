@@ -321,6 +321,7 @@
             "richtext",
             "enum",
             "matrix",
+            "image",
             "number?",
             "integer?",
             "boolean?",
@@ -330,7 +331,8 @@
             "text?",
             "richtext?",
             "enum?",
-            "matrix?"
+            "matrix?",
+            "image?"
           ]
         },
         "title": {

@@ -24,7 +24,12 @@ fn link_hrefs_parse_as_xml_and_decode_to_the_url() {
         &plate,
     );
     let session = TypstBackend::default()
-        .open(&quill, &serde_json::json!({}), common::test_date())
+        .open(
+            &quill,
+            &serde_json::json!({}),
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("compiles");
     let result = session
         .render(&RenderOptions::default().with_output_format(OutputFormat::Svg))
@@ -70,7 +75,12 @@ fn a_link_the_quill_builds_to_a_refused_target_is_its_text_alone() {
         &plate,
     );
     let session = TypstBackend::default()
-        .open(&quill, &serde_json::json!({}), common::test_date())
+        .open(
+            &quill,
+            &serde_json::json!({}),
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("compiles");
     let render = |format| {
         session

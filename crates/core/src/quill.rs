@@ -9,6 +9,7 @@ mod example;
 mod exclude;
 mod fill;
 mod formats;
+mod image;
 mod load;
 mod package_meta;
 mod resolved;
@@ -28,12 +29,13 @@ pub use conform::BoundParseError;
 pub use exclude::{OUT_DIR, QuillExclude, RESERVED_ROOTS};
 pub use fill::blank;
 pub use formats::{CalendarDate, ParseDateError, TODAY, parse_date, parse_datetime};
+pub use image::{IMAGE_ALT_KEY, IMAGE_SRC_KEY, ImageRef, image_ref};
 pub(crate) use resolved::resolve_document;
 pub use resolved::{FieldSource, Resolved, ResolvedCard, ResolvedField, ResolvedMain};
 pub use schema::{
-    AUTHORING_KIND_KEY, CONTENT_MEDIA_TYPE, MARKDOWN_MEDIA_TYPE, QUILLMARK_MAX_ITEMS_KEY,
-    QUILLMARK_MAX_LENGTH_KEY, QUILLMARK_ROSTER_KEY, QUILLMARK_SHAPE_KEY, SchemaCodec,
-    build_transform_schema,
+    AUTHORING_KIND_KEY, CONTENT_MEDIA_TYPE, MARKDOWN_MEDIA_TYPE, QUILLMARK_IMAGE_KEY,
+    QUILLMARK_MAX_ITEMS_KEY, QUILLMARK_MAX_LENGTH_KEY, QUILLMARK_ROSTER_KEY, QUILLMARK_SHAPE_KEY,
+    SchemaCodec, build_transform_schema,
 };
 pub use tree::FileTreeNode;
 pub use types::{
@@ -59,6 +61,12 @@ pub struct Quill {
 }
 
 impl Quill {
+    /// Every attachment key `doc` names, each once, in document order
+    /// ([`QuillConfig::references`]).
+    pub fn references(&self, doc: &crate::document::Document) -> Vec<String> {
+        self.config.references(doc)
+    }
+
     pub fn name(&self) -> &str {
         &self.config.name
     }

@@ -1,5 +1,5 @@
 {
-	"about": "Invocations of the shared render and check grammar, with the exit code, the --json report's ok, and the files each must produce. Run by the native CLI's tests and by the npm quillmark CLI's against the @quillmark/wasm release it pins. Each case runs with --json in a directory holding the quills and documents below; paths are relative to it.",
+	"about": "Invocations of the shared render and check grammar, with the exit code, the --json report's ok, the files each must produce, and, where a case lists them, the codes of the report's diagnostics in order. Run by the native CLI's tests and by the npm quillmark CLI's against the @quillmark/wasm release it pins. Each case runs with --json in a directory holding the quills and documents below; paths are relative to it.",
 	"quills": {
 		"letter": {
 			"Quill.yaml": "quill:\n  name: letter\n  version: 0.1.0\n  backend: typst\n  description: A letter with a title\ntypst:\n  plate_file: plate.typ\nschema:\n  main:\n    fields:\n      title:\n        type: text\n        default: Untitled\n        example: Dear reader\n        description: The letter's title\n",
@@ -8,13 +8,20 @@
 		"broken": {
 			"Quill.yaml": "quill:\n  name: broken\n  version: 0.1.0\n  backend: typst\n  description: A plate that does not compile\ntypst:\n  plate_file: plate.typ\n",
 			"plate.typ": "#panic(\"broken\")\n"
+		},
+		"pictured": {
+			"Quill.yaml": "quill:\n  name: pictured\n  version: 0.1.0\n  backend: typst\n  description: A body that holds images\ntypst:\n  plate_file: plate.typ\nschema:\n  main:\n    body:\n      description: Prose and pictures\n",
+			"plate.typ": "#import \"@local/quillmark-helper:0.2.0\" as qm\n#qm.data.at(\"$body\")\n"
 		}
 	},
 	"documents": {
 		"good.md": "~~~\n$quill: letter\ntitle: Hello\n~~~\n\nBody.\n",
 		"extra.md": "~~~\n$quill: letter\ntitle: Hello\nnonesuch: 1\n~~~\n\nBody.\n",
 		"other.md": "~~~\n$quill: broken\n~~~\n",
-		"letter/inside.md": "~~~\n$quill: letter\ntitle: Inside\n~~~\n"
+		"letter/inside.md": "~~~\n$quill: letter\ntitle: Inside\n~~~\n",
+		"photo.png": "text, not a PNG",
+		"pictured.md": "~~~\n$quill: pictured\n~~~\n\n![A photo](photo.png)\n",
+		"sub/escape.md": "~~~\n$quill: pictured\n~~~\n\n![A photo](../photo.png)\n"
 	},
 	"cases": [
 		{ "args": ["render", "letter"], "exit": 0, "ok": true, "files": ["letter.pdf"] },
@@ -26,6 +33,11 @@
 		{ "args": ["render", "letter", "good.md", "-o", "good.docx"], "exit": 0, "ok": true, "files": ["good.docx"] },
 		{ "args": ["render", "letter", "extra.md", "-f", "svg"], "exit": 0, "ok": true, "files": ["extra.svg"] },
 		{ "args": ["render", "letter", "other.md"], "exit": 1, "ok": false, "files": [] },
+		{ "args": ["render", "pictured", "pictured.md"], "exit": 0, "ok": true, "files": ["pictured.pdf"], "codes": ["image::unsupported"] },
+		{ "args": ["render", "pictured", "pictured.md", "--attachments", "sub"], "exit": 0, "ok": true, "files": ["pictured.pdf"], "codes": ["image::missing"] },
+		{ "args": ["render", "pictured", "sub/escape.md"], "exit": 0, "ok": true, "files": ["sub/escape.pdf"], "codes": ["image::missing"] },
+		{ "args": ["render", "pictured", "sub/escape.md", "--attachments", "."], "exit": 0, "ok": true, "files": ["sub/escape.pdf"], "codes": ["image::missing"] },
+		{ "args": ["render", "pictured", "pictured.md", "--attachments", "nowhere"], "exit": 2, "ok": false, "files": [] },
 		{ "args": ["render", "broken"], "exit": 1, "ok": false, "files": [] },
 		{ "args": ["render", "letter", "-f", "odt"], "exit": 2, "ok": false, "files": [] },
 		{ "args": ["render", "letter", "-f", "png", "-o", "x.pdf"], "exit": 2, "ok": false, "files": [] },

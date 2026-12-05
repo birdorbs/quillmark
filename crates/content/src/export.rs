@@ -925,7 +925,21 @@ fn emit_image(isl: &Island, out: &mut String) {
         },
     ));
     out.push_str("](");
-    emit_url(url, out);
+    let caption = isl.props.get("caption").and_then(|v| v.as_str());
+    match url.is_empty() && caption.is_some() {
+        true => out.push_str("<>"),
+        false => emit_url(url, out),
+    }
+    if let Some(caption) = caption {
+        out.push_str(" \"");
+        for c in caption.chars() {
+            if matches!(c, '"' | '\\' | '&') {
+                out.push('\\');
+            }
+            out.push(c);
+        }
+        out.push('"');
+    }
     out.push(')');
 }
 

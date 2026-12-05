@@ -15,6 +15,7 @@ use form::{FORM_YAML, FormSpec};
 use quillmark_core::quill::{FileTreeNode, QuillConfig};
 use quillmark_core::session::SessionHandle;
 use quillmark_core::{
+    attachment::Attachments,
     backend::Backend,
     error::{Diagnostic, RenderError, RenderResult, Severity},
     quill::{CalendarDate, Quill},
@@ -53,6 +54,7 @@ impl Backend for AcroformBackend {
         source: &Quill,
         json_data: &serde_json::Value,
         today: CalendarDate,
+        attachments: Attachments,
     ) -> Result<LiveSession, RenderError> {
         let Form {
             base_pdf,
@@ -75,6 +77,7 @@ impl Backend for AcroformBackend {
             source.config().clone(),
             today,
             json_data,
+            attachments,
         ))
     }
 }

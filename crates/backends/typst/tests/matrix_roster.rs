@@ -55,6 +55,7 @@ fn open(body: &str) -> Result<quillmark_core::session::LiveSession, String> {
             &common::quill_with_plate(&common::yaml(SCHEMA), &plate),
             &data(),
             common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
         )
         .map_err(|e| format!("{e:?}"))
 }

@@ -82,7 +82,12 @@ pub fn workspace(
     for (family, alias) in &mut families.offered {
         alias.clone_from(family);
     }
-    let (lib_typ, _) = helper::generate_lib_typ(json_data, &meta, &families)?;
+    let (lib_typ, _) = helper::generate_lib_typ(
+        json_data,
+        &meta,
+        &families,
+        &quillmark_core::attachment::Resolution::default(),
+    )?;
     let helper_dir = PathBuf::from(PACKAGES_DIR)
         .join(HELPER_DIR)
         .join(HELPER_VERSION);
