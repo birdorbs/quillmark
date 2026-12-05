@@ -579,18 +579,23 @@ impl Engine {
     }
 
     /// Open a live render session for `doc` against `quill`'s backend, on the
-    /// render date `today` (`YYYY-MM-DD`, default the local date).
+    /// render date `today` (`YYYY-MM-DD`, default the local date), drawing
+    /// its images from `attachments`, the bytes under each key
+    /// `quill.references(doc)` names.
     #[wasm_bindgen(js_name = open)]
     pub fn open(
         &self,
         quill: &Quill,
         doc: &Document,
         today: Option<String>,
+        #[wasm_bindgen(unchecked_optional_param_type = "Map<string, Uint8Array> | Record<string, Uint8Array>")]
+        attachments: JsValue,
     ) -> Result<LiveSession, JsValue> {
         let today = render_date(today)?;
+        let attachments = attachments_from_js(&attachments)?;
         let session = self
             .inner
-            .open(&quill.inner, &doc.inner, today)
+            .open_with(&quill.inner, &doc.inner, today, attachments)
             .map_err(js_err)?;
         Ok(LiveSession {
             inner: session,
@@ -603,7 +608,7 @@ impl Engine {
     /// with every `quill.validate` warning in `warnings`, a decline among the
     /// compile's and the rest ahead of them; the load's stay on `doc.warnings`.
     /// An unset `output_format` falls back to the backend's first supported
-    /// format. `today` reads as on `open`.
+    /// format. `today` and `attachments` read as on `open`.
     #[wasm_bindgen(js_name = render)]
     pub fn render(
         &self,
@@ -611,15 +616,18 @@ impl Engine {
         doc: &Document,
         opts: Option<Ts<RenderOptions>>,
         today: Option<String>,
+        #[wasm_bindgen(unchecked_optional_param_type = "Map<string, Uint8Array> | Record<string, Uint8Array>")]
+        attachments: JsValue,
     ) -> Result<Ts<RenderResult>, JsValue> {
         let rust_opts = render_options_or_throw(
             opts,
             "the render date is the trailing argument: engine.render(quill, doc, options, today)",
         )?;
         let today = render_date(today)?;
+        let attachments = attachments_from_js(&attachments)?;
         let result = self
             .inner
-            .render_in(&quill.inner, &doc.inner, today, &rust_opts, Utf16)
+            .render_with(&quill.inner, &doc.inner, today, attachments, &rust_opts, Utf16)
             .map_err(js_err)?;
         let kinds: Vec<Option<&str>> = doc.inner.cards().iter().map(|c| c.kind()).collect();
         render_result_to_ts(result, &kinds)
@@ -807,6 +815,15 @@ impl Quill {
     pub fn validate(&self, doc: &Document) -> Result<JsValue, JsValue> {
         let diags = self.inner.validate(&doc.inner);
         serialize_or_throw(&diags, "validate")
+    }
+
+    /// Every attachment key `doc` names, each once, in document order: what a
+    /// host fetches and passes to `engine.open` or `session.attach`. A
+    /// default naming an image counts; a document that does not compile names
+    /// none.
+    #[wasm_bindgen(js_name = references)]
+    pub fn references(&self, doc: &Document) -> Vec<String> {
+        self.inner.references(&doc.inner)
     }
 
     /// Parse `markdown` and conform it against this quill: the primary ingestion
@@ -2827,7 +2844,7 @@ fn js_to_card(value: &JsValue) -> Result<quillmark_core::document::Card, JsValue
 }
 
 fn file_tree_from_js_tree(tree: &JsValue) -> Result<quillmark_core::quill::FileTreeNode, JsValue> {
-    let entries = js_tree_entries(tree)?;
+    let entries = js_tree_entries(tree, "quill")?;
     let mut root = quillmark_core::quill::FileTreeNode::Directory {
         files: HashMap::new(),
     };
@@ -2846,7 +2863,26 @@ fn file_tree_from_js_tree(tree: &JsValue) -> Result<quillmark_core::quill::FileT
     Ok(root)
 }
 
-fn js_tree_entries(tree: &JsValue) -> Result<Vec<(String, JsValue)>, JsValue> {
+/// The attachments a host passes beside a document: none when absent.
+#[cfg(feature = "render")]
+fn attachments_from_js(value: &JsValue) -> Result<quillmark_core::attachment::Attachments, JsValue> {
+    let mut attachments = quillmark_core::attachment::Attachments::new();
+    if value.is_undefined() || value.is_null() {
+        return Ok(attachments);
+    }
+    for (key, bytes) in js_tree_entries(value, "attachments")? {
+        if !bytes.is_instance_of::<Uint8Array>() {
+            return Err(WasmError::from(format!(
+                "attachment '{key}' is not a Uint8Array"
+            ))
+            .to_js_value());
+        }
+        attachments.insert(key, bytes.unchecked_into::<Uint8Array>().to_vec());
+    }
+    Ok(attachments)
+}
+
+fn js_tree_entries(tree: &JsValue, what: &str) -> Result<Vec<(String, JsValue)>, JsValue> {
     if tree.is_instance_of::<js_sys::Map>() {
         let map = tree.clone().unchecked_into::<js_sys::Map>();
         let iter = js_sys::try_iter(&map.entries())
@@ -2864,7 +2900,7 @@ fn js_tree_entries(tree: &JsValue) -> Result<Vec<(String, JsValue)>, JsValue> {
             let path = pair
                 .get(0)
                 .as_string()
-                .ok_or_else(|| WasmError::from("quill Map key must be a string").to_js_value())?;
+                .ok_or_else(|| WasmError::from(format!("{what} Map key must be a string")).to_js_value())?;
             let value = pair.get(1);
             entries.push((path, value));
         }
@@ -2878,7 +2914,7 @@ fn js_tree_entries(tree: &JsValue) -> Result<Vec<(String, JsValue)>, JsValue> {
         for i in 0..pairs.length() {
             let pair = Array::from(&pairs.get(i));
             let path = pair.get(0).as_string().ok_or_else(|| {
-                WasmError::from("quill object key must be a string").to_js_value()
+                WasmError::from(format!("{what} object key must be a string")).to_js_value()
             })?;
             entries.push((path, pair.get(1)));
         }
@@ -2886,8 +2922,10 @@ fn js_tree_entries(tree: &JsValue) -> Result<Vec<(String, JsValue)>, JsValue> {
     }
 
     Err(
-        WasmError::from("quill requires a Map<string, Uint8Array> or Record<string, Uint8Array>")
-            .to_js_value(),
+        WasmError::from(format!(
+            "{what} requires a Map<string, Uint8Array> or Record<string, Uint8Array>"
+        ))
+        .to_js_value(),
     )
 }
 
@@ -2972,6 +3010,28 @@ impl LiveSession {
     pub fn update(&mut self, doc: &Document) -> Result<Ts<ChangeSet>, JsValue> {
         let cs = self.inner.update(&doc.inner).map_err(js_err)?;
         self.card_kinds = card_kinds_of(&doc.inner);
+        to_ts_or_throw(&ChangeSet {
+            page_count: cs.page_count,
+            dirty_pages: cs.dirty_pages,
+        })
+    }
+
+    /// Supply `bytes` under `key` and recompile, as `update` does. Bytes
+    /// already under `key` are replaced.
+    #[wasm_bindgen(js_name = attach)]
+    pub fn attach(&mut self, key: String, bytes: Uint8Array) -> Result<Ts<ChangeSet>, JsValue> {
+        let cs = self.inner.attach(key, bytes.to_vec()).map_err(js_err)?;
+        to_ts_or_throw(&ChangeSet {
+            page_count: cs.page_count,
+            dirty_pages: cs.dirty_pages,
+        })
+    }
+
+    /// Remove the bytes under `key` and recompile, as `update` does. A key
+    /// the session does not hold changes nothing.
+    #[wasm_bindgen(js_name = detach)]
+    pub fn detach(&mut self, key: &str) -> Result<Ts<ChangeSet>, JsValue> {
+        let cs = self.inner.detach(key).map_err(js_err)?;
         to_ts_or_throw(&ChangeSet {
             page_count: cs.page_count,
             dirty_pages: cs.dirty_pages,

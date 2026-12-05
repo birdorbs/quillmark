@@ -207,10 +207,10 @@ schema:
     const result = engine.render(quill, doc, { format: 'svg' })
     expect(result.artifacts.length).toBeGreaterThan(0)
     expect(result.warnings.map((d) => d.code)).not.toContain('conform::field_decode')
-    const declined = result.warnings.find((d) => d.code === 'backend::declined_construct')
-    expect(declined).toBeDefined()
-    expect(declined.args).not.toBeInstanceOf(Map)
-    expect(declined.args.construct).toBe('image')
+    const missing = result.warnings.find((d) => d.code === 'image::missing')
+    expect(missing).toBeDefined()
+    expect(missing.args).not.toBeInstanceOf(Map)
+    expect(missing.args.key).toBe('https://example.com/a.png')
   })
 
   it('should throw a quill::name_mismatch error when the document quill ref differs from the quill name', () => {

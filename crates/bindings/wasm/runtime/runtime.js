@@ -647,14 +647,16 @@ export class Engine {
 	 * @param {Document} doc
 	 * @param {object} [options] render options (`{ format, ppi, pages, regions, title }`)
 	 * @param {string} [today] the render date, `YYYY-MM-DD`
+	 * @param {Map<string, Uint8Array> | Record<string, Uint8Array>} [attachments] the bytes under each key `quill.references(doc)` names
 	 * @returns {Promise<import('./runtime.js').RenderResult>}
 	 */
-	async render(quill, doc, options, today) {
+	async render(quill, doc, options, today, attachments) {
 		return this.#withClones(
 			'engine.render(quill, doc)',
 			quill,
 			doc,
-			({ engine, quill: q, doc: d }) => engine.render(q, d, options ?? undefined, today)
+			({ engine, quill: q, doc: d }) =>
+				engine.render(q, d, options ?? undefined, today, attachments ?? undefined)
 		);
 	}
 
@@ -662,14 +664,16 @@ export class Engine {
 	 * @param {Quill} quill
 	 * @param {Document} doc
 	 * @param {string} [today] the render date, `YYYY-MM-DD`
+	 * @param {Map<string, Uint8Array> | Record<string, Uint8Array>} [attachments] the bytes under each key `quill.references(doc)` names
 	 * @returns {Promise<LiveSession>}
 	 */
-	async open(quill, doc, today) {
+	async open(quill, doc, today, attachments) {
 		return this.#withClones(
 			'engine.open(quill, doc)',
 			quill,
 			doc,
-			({ mod, engine, quill: q, doc: d }) => new LiveSession(engine.open(q, d, today), mod)
+			({ mod, engine, quill: q, doc: d }) =>
+				new LiveSession(engine.open(q, d, today, attachments ?? undefined), mod)
 		);
 	}
 
@@ -801,6 +805,23 @@ export class LiveSession {
 		return this.#guarded(() =>
 			withDocClone(this.#mod, docJson, (backendDoc) => this.#inner.update(backendDoc))
 		);
+	}
+
+	/**
+	 * @param {string} key
+	 * @param {Uint8Array} bytes
+	 * @returns {import('./runtime.d.ts').ChangeSet}
+	 */
+	attach(key, bytes) {
+		return this.#guarded(() => this.#inner.attach(key, bytes));
+	}
+
+	/**
+	 * @param {string} key
+	 * @returns {import('./runtime.d.ts').ChangeSet}
+	 */
+	detach(key) {
+		return this.#guarded(() => this.#inner.detach(key));
 	}
 
 	get pageCount() {
