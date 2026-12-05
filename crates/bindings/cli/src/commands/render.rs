@@ -295,12 +295,12 @@ fn attachment_hint(d: Diagnostic, dir: Option<&Path>) -> Diagnostic {
     }
     let hint = match dir {
         Some(dir) => format!(
-            "quillmark-cli reads an image's src as a file inside {}: a relative path, \
+            "an image's src is read as a file inside {}: a relative path, \
              with no `..`, to a file there. --attachments names another directory.",
             dir.display()
         ),
-        None => "quillmark-cli reads images only beside a named document, or in \
-                 the directory --attachments names."
+        None => "an image is read only beside a named document, or in the \
+                 directory --attachments names."
             .to_string(),
     };
     d.with_hint(hint)
