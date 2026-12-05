@@ -190,6 +190,14 @@ fn dropped_message(construct: &DroppedConstruct, n: usize) -> (String, String) {
              U+2066–U+2069); the renderer orders mixed-direction text by the Unicode bidi algorithm."
                 .to_string(),
         ),
+        DroppedConstruct::Image => (
+            format!(
+                "markdown import kept {} in this field as its alt text",
+                some("image", "images")
+            ),
+            "An image `![alt](src)` reads as one in prose, outside a table cell and a footnote's note."
+                .to_string(),
+        ),
         DroppedConstruct::Math => (
             format!(
                 "markdown import kept {} as written text in this field",

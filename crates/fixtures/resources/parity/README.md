@@ -123,7 +123,8 @@ Roboto.
 | `island.table.props.align`: the table's placement | spells | spells | spells | honors | silent: honored | none |
 | `island.table.props.head`: two header rows, one holding a span | spells | spells | spells | honors | silent: honored | none |
 | `island.table.props.head.zero`: a table drawn with no header row | spells | spells | spells | honors | silent: honored | none |
-| `island.image` | spells | spells | spells | declines with a signal | declines with a signal | `backend::declined_construct`, `image` |
+| `island.image` | spells | spells | spells | declines with a signal | silent: honored | `image::missing` |
+| `island.image.caption`: an image's caption, spelled as its title | spells | spells | spells | declines with a signal | silent: honored | `image::missing` |
 | `island.footnote`: a footnote reference and its note | spells | spells | spells | honors | silent: honored | none |
 | `island.math`: an inline equation's TeX | spells | spells | spells | honors | silent: honored | none |
 | `island.math.display`: a display equation's TeX | spells | spells | spells | honors | silent: honored | none |
@@ -147,6 +148,8 @@ out, as HTML does, and the lowering skips it.
 
 A table or cell key holding a value outside its set is stored as written and rides
 as a key Quillmark does not name does.
+
+An image's island holds its `url`, `alt` and, from a CommonMark title, its `caption`. The url names an attachment the host supplies with the session; the corpus supplies none, so each image row's render reports `image::missing`. With its attachment, the Typst lowering draws the image, as a figure when it carries a caption and stands alone and unmarked in its paragraph.
 
 A footnote's island sits at its reference and holds the note in its `note`
 slot, one paragraph as a cell is. Markdown writes the reference as `[^n]` and the note as a definition
@@ -188,7 +191,8 @@ above, or markup the content does not store.
 | `carrier.font.unclosed`: a `qm-span` still open where its text ends | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `qm-span` |
 | `carrier.anchor`: an echoed `qm-anchor` | silent: honored | n/a | n/a | n/a | n/a | none |
 | `markdown.link_title`: a link's title | drops silently | n/a | n/a | n/a | n/a | none |
-| `markdown.cell_image`: an image in a table cell | drops silently | n/a | n/a | n/a | n/a | none |
+| `markdown.cell_image`: an image in a table cell, kept as its alt text | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `image` |
+| `markdown.image.in_note`: an image in a footnote's note, kept as its alt text | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `image` |
 | `markdown.footnote.unused`: a footnote definition nothing references | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `footnote` |
 | `markdown.footnote.block`: a note holding a block quote, flattened to its text | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `footnote[quote]` |
 | `markdown.footnote.in_cell`: a footnote reference in a table cell, and its note | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `footnote` |
@@ -198,8 +202,7 @@ above, or markup the content does not store.
 
 `html.br` and `html.u` land as a hard break and an underline, so their cells
 past markdown read those constructs. What a markup row wraps imports as
-markdown and has its own row. A cell image's alt text lands as the cell's text
-and its url nowhere.
+markdown and has its own row.
 
 `html.table` and `html.table.lenient` land as a table, so their cells past
 markdown read the table construct. The first re-exports as pipes and the

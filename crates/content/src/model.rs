@@ -1606,6 +1606,14 @@ pub(crate) fn check_island(island: &Island) -> Result<(), Invariant> {
             if !island.props.get("url").is_some_and(JsonValue::is_string) {
                 return Err(bad("an image's `url` is not a string"));
             }
+            if let Some(caption) = island.props.get("caption") {
+                if !caption
+                    .as_str()
+                    .is_some_and(|c| !c.is_empty() && c == c.trim() && !c.contains(['\n', '\r']))
+                {
+                    return Err(bad("an image's `caption` is not one trimmed line of text"));
+                }
+            }
         }
         IslandType::Ext(name) => {
             if !crate::ids::is_ext_name(name) {

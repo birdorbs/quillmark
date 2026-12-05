@@ -225,7 +225,7 @@ fn check_fails_a_quill_whose_example_warns() {
     assert_eq!(out.status.code(), Some(1), "{:?}", out.status.code());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("check::example_not_clean"), "{stderr}");
-    let declines = stderr.matches("backend::declined_construct").count();
+    let declines = stderr.matches("image::missing").count();
     assert_eq!(
         declines, 1,
         "the image is reported {declines} times: {stderr}"

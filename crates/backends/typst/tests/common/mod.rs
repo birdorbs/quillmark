@@ -75,6 +75,20 @@ pub fn content(markdown: &str) -> serde_json::Value {
     rt.to_value()
 }
 
+/// A `width` × `height` PNG of one colour.
+pub fn png(width: u32, height: u32) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, width, height);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().expect("header");
+    writer
+        .write_image_data(&vec![200; (width * height * 3) as usize])
+        .expect("pixels");
+    writer.finish().expect("finish");
+    out
+}
+
 /// The render date the tests open sessions with.
 pub fn test_date() -> CalendarDate {
     CalendarDate::new(2026, 3, 14).expect("a calendar day")
@@ -108,7 +122,12 @@ pub fn typst_fixture_documents() -> impl Iterator<Item = (String, Quill, serde_j
 pub fn body_svgs(quill: &Quill, markdown: &str) -> (Vec<String>, Vec<Diagnostic>) {
     let data = serde_json::json!({ "$body": content(markdown) });
     let session = TypstBackend::default()
-        .open(quill, &data, test_date())
+        .open(
+            quill,
+            &data,
+            test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .unwrap_or_else(|e| panic!("{markdown:?} compiles: {e}"));
     let result = session
         .render(&RenderOptions::default().with_output_format(OutputFormat::Svg))
@@ -135,7 +154,12 @@ pub fn glyphs(svg: &str) -> usize {
 
 /// The PDF `plate` compiles to against the `sample_memo` host, given `data`.
 pub fn compile(plate: &str, data: &serde_json::Value) -> Result<Vec<u8>, RenderError> {
-    let session = TypstBackend::default().open(&host_with_plate(plate), data, test_date())?;
+    let session = TypstBackend::default().open(
+        &host_with_plate(plate),
+        data,
+        test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )?;
     let result = session.render(&RenderOptions::default().with_output_format(OutputFormat::Pdf))?;
     Ok(result.artifacts[0].bytes.clone())
 }
@@ -156,6 +180,7 @@ pub fn body_session(body: serde_json::Value) -> LiveSession {
             ),
             &serde_json::json!({ "prose": body }),
             test_date(),
+            quillmark_core::attachment::Attachments::new(),
         )
         .expect("open")
 }

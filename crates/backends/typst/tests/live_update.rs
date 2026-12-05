@@ -45,7 +45,12 @@ fn update_commits_and_dirties_only_the_touched_suffix() {
     let n = 60;
 
     let mut session = backend
-        .open(&q, &json!({ "msg": msg(n, None, "") }), common::test_date())
+        .open(
+            &q,
+            &json!({ "msg": msg(n, None, "") }),
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("open");
     let pages = session.page_count();
     assert!(pages >= 3, "fixture must span several pages, got {pages}");
@@ -117,7 +122,12 @@ fn update_with_reordered_fields_same_content_is_clean() {
     .unwrap();
 
     let mut session = backend
-        .open(&q, &opened, common::test_date())
+        .open(
+            &q,
+            &opened,
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("open");
     let cs = session.update_data(&reordered).expect("update reordered");
     assert!(
@@ -138,7 +148,12 @@ fn update_is_transactional_on_compile_failure() {
     let q = quill();
 
     let mut session = backend
-        .open(&q, &json!({ "msg": "last good" }), common::test_date())
+        .open(
+            &q,
+            &json!({ "msg": "last good" }),
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("open");
     let pages = session.page_count();
 
@@ -165,7 +180,12 @@ fn update_tracks_page_count_growth_and_shrink() {
     let q = quill();
 
     let mut session = backend
-        .open(&q, &json!({ "msg": msg(4, None, "") }), common::test_date())
+        .open(
+            &q,
+            &json!({ "msg": msg(4, None, "") }),
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("open");
     let small = session.page_count();
 

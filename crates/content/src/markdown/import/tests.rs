@@ -724,6 +724,34 @@ fn image_is_inline_island() {
     assert_eq!(rt.islands[0].props["alt"], "a cat");
 }
 
+/// A CommonMark title is the image's caption, and writes back as its title.
+#[test]
+fn an_image_title_is_its_caption() {
+    let imported = from_markdown(r#"![a cat](cat.png "The \"cat\" \\ &amp; co")"#).unwrap();
+    let rt = Read::of(imported.content.clone());
+    assert_eq!(rt.islands[0].props["caption"], r#"The "cat" \ & co"#);
+    let md = crate::markdown::to_markdown(&imported.content);
+    assert_eq!(
+        from_markdown(&md).unwrap().content,
+        imported.content,
+        "{md:?}"
+    );
+    let bare = imp("![a cat](cat.png \"  \")");
+    assert!(bare.islands[0].props.get("caption").is_none());
+}
+
+/// An image where no island sits keeps its alt text and reports `image`.
+#[test]
+fn an_image_in_a_cell_or_a_note_stays_as_its_alt() {
+    let cell = imp_fixed("| h |\n|---|\n| ![a cat](cat.png) |");
+    assert_eq!(dropped(&cell), [("image", 1)]);
+    assert_eq!(table_rows(&cell.content), [["a cat"]]);
+    let note = imp_fixed("x[^n]\n\n[^n]: ![a cat](cat.png)");
+    assert_eq!(dropped(&note), [("image", 1)]);
+    let prose = imp_fixed("![a ![b](y)](x)");
+    assert_eq!(dropped(&prose), []);
+}
+
 /// A task marker is its item's own: a list mixes tasks and plain items,
 /// `[X]` reads as done, and every line of an item carries its marker.
 #[test]

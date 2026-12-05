@@ -239,7 +239,12 @@ mod tests {
         source: &Quill,
         expectation: &str,
     ) -> Vec<quillmark_core::error::Diagnostic> {
-        match TypstBackend::default().open(source, &serde_json::json!({}), test_date()) {
+        match TypstBackend::default().open(
+            source,
+            &serde_json::json!({}),
+            test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        ) {
             Ok(session) => session
                 .render(&RenderOptions::default().with_output_format(OutputFormat::Pdf))
                 .expect_err(expectation)

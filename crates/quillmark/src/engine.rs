@@ -1,5 +1,6 @@
 use quillmark_content::units::{Scalars, Units};
 use quillmark_core::{
+    attachment::Attachments,
     backend::{Backend, FontFace},
     document::Document,
     error::{RenderError, RenderResult, Severity},
@@ -100,9 +101,22 @@ impl Engine {
         doc: &Document,
         today: CalendarDate,
     ) -> Result<LiveSession, RenderError> {
+        self.open_with(quill, doc, today, Attachments::new())
+    }
+
+    /// [`open`](Self::open) with `attachments`, the bytes the document's image
+    /// references name ([`Quill::references`]). The session owns them, and
+    /// [`LiveSession::attach`] and [`LiveSession::detach`] edit them.
+    pub fn open_with(
+        &self,
+        quill: &Quill,
+        doc: &Document,
+        today: CalendarDate,
+        attachments: Attachments,
+    ) -> Result<LiveSession, RenderError> {
         let backend = self.resolve_backend(quill)?;
         let json_data = quill.compile_checked(doc, today)?;
-        backend.open(quill, &json_data, today)
+        backend.open(quill, &json_data, today, attachments)
     }
 
     /// Render `doc` against `quill` in one shot: [`open`](Self::open) +
@@ -131,12 +145,26 @@ impl Engine {
         opts: &RenderOptions,
         u: impl Units,
     ) -> Result<RenderResult, RenderError> {
+        self.render_with(quill, doc, today, Attachments::new(), opts, u)
+    }
+
+    /// [`render_in`](Self::render_in) with `attachments`, as
+    /// [`open_with`](Self::open_with) takes them.
+    pub fn render_with(
+        &self,
+        quill: &Quill,
+        doc: &Document,
+        today: CalendarDate,
+        attachments: Attachments,
+        opts: &RenderOptions,
+        u: impl Units,
+    ) -> Result<RenderResult, RenderError> {
         let default_format = self
             .resolve_backend(quill)?
             .supported_formats()
             .first()
             .copied();
-        let session = self.open(quill, doc, today)?;
+        let session = self.open_with(quill, doc, today, attachments)?;
         // Clone-and-narrow so a new RenderOptions field is carried through by
         // default; only `output_format` gets the backend-default fallback.
         let mut resolved = opts.clone();

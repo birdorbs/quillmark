@@ -314,9 +314,22 @@ A vendored package's files are its own: `/packages/..` by path is not found.
 #image("/assets/logo.svg", width: 2cm)
 ```
 
-**A markdown image in a `richtext` field draws nothing.** `![logo](assets/logo.svg)` in document content reaches no page, and the render warns under `backend::declined_construct`, naming the field and how many images it holds; `quill.validate(doc)` warns the same.
+### Writer-supplied images
 
-The backend resolves such a url under no reading: not as a file in this quill, a path beside the document, or a remote address. A document is portable across every version a `$quill` selector admits, so a path into one quill's file tree is not a binding it can take. The construct still stores and round-trips; only the page declines it.
+A picture the writer supplies is an attachment: bytes the host hands the session under a key, never a file of the quill, a path beside the document or a remote address. A document is portable across every version a `$quill` selector admits, so a path into one quill's file tree is not a binding it can take. `quill.references(doc)` lists the keys a document names; the host supplies their bytes when it opens the session and adds or removes one later. The CLI reads them from the files beside the document.
+
+An attachment draws when its bytes are a PNG or a JPEG within the session's pixel limits. Anything else draws nothing and warns on the field that names it: `image::missing` for a key with no bytes, `image::unsupported` for bytes of another format, and `image::too_large` or `image::over_budget` past the limits.
+
+An [`image` field](quill-yaml-reference.md#field-types) draws where the plate calls `qm.image`, with the field's dictionary and key and any argument Typst's `image` takes:
+
+```typst
+#qm.image(qm.data, "logo", decorative: true, width: 3cm)
+#figure(qm.image(qm.data, "photo", width: 100%), caption: [Site photo])
+```
+
+An unanswered field, or one whose attachment does not draw, draws nothing. The field's `alt` becomes the image's alternative text, and an image with none warns `image::no_alt`, since a PDF/UA reader has nothing to say for it. `decorative: true` marks an image that carries no meaning, a logo or a rule, as an artifact: it needs no alt and warns nothing.
+
+A markdown image in a `richtext` field, `![A grey square](square.png)`, names an attachment the same way and draws inline where it stands. One with a title, `![A grey square](square.png "The square")`, alone in its paragraph and under no link or other mark, draws as a figure with the title as its caption, numbered and styled by the plate's `figure` rules.
 
 ## Typesetting
 

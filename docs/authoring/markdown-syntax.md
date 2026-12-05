@@ -9,7 +9,7 @@ For the authoritative grammar, block-detection rules, normalization, and limits,
 
 ## Foundation
 
-Body content (the prose after each [card-yaml block](card-yaml.md), including any [card](card-yaml.md#card-blocks)) is parsed as CommonMark 0.31.2. Headings, emphasis, links, images, lists, code blocks, blockquotes, thematic breaks, and inline code all behave as the [CommonMark spec](https://spec.commonmark.org/0.31.2/) defines them, but for the deviations below. (An image parses, stores and round-trips, but **no backend typesets one**: the Typst backend drops it and warns under `backend::declined_construct`, because no backend resolves a content image's `src`.)
+Body content (the prose after each [card-yaml block](card-yaml.md), including any [card](card-yaml.md#card-blocks)) is parsed as CommonMark 0.31.2. Headings, emphasis, links, images, lists, code blocks, blockquotes, thematic breaks, and inline code all behave as the [CommonMark spec](https://spec.commonmark.org/0.31.2/) defines them, but for the deviations below. (An image's `src` is the key of an attachment the app supplies, not a file path or a web address; see [Writer-supplied images](../quills/typst-backend.md#writer-supplied-images).)
 
 For the conventional syntax of these elements, refer to:
 
@@ -221,7 +221,7 @@ Consequences:
 
 ## Out of scope
 
-A link's title (`[text](url "Title")`) drops at import, with no warning. A construct the active backend has no target for, such as an image under Typst, drops at render with a `backend::declined_construct` warning; see each backend's documentation.
+A link's title (`[text](url "Title")`) drops at import, with no warning. An image's title (`![alt](src "Title")`) is its caption. An image in a table cell or a footnote stays as its alt text and warns under `parse::dropped_construct` (`image`). A construct the active backend has no target for drops at render with a `backend::declined_construct` warning; see each backend's documentation.
 
 ## Structured data: card-yaml blocks
 

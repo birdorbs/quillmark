@@ -141,7 +141,12 @@ fn a_workspace_carries_the_load_warnings_a_render_does() {
     let ws = workspace(&q, &serde_json::json!({}), &Default::default()).expect("workspace");
     let today = CalendarDate::new(2026, 3, 14).expect("a calendar day");
     let session = quillmark_typst::TypstBackend::default()
-        .open(&q, &serde_json::json!({}), today)
+        .open(
+            &q,
+            &serde_json::json!({}),
+            today,
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("the plate renders");
     assert_eq!(ws.warnings, session.warnings());
     let codes: Vec<_> = ws.warnings.iter().map(|d| d.code.as_deref()).collect();

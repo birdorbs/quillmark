@@ -20,6 +20,7 @@ mod tags;
 mod tex;
 
 mod helper;
+mod images;
 mod overlay;
 pub mod workspace;
 mod world;
@@ -29,9 +30,13 @@ use std::sync::Arc;
 
 pub use library::FontLibrary;
 use quillmark_core::{
+    attachment::{Attachments, Resolution},
     backend::{Backend, FontFace},
     error::{Diagnostic, RenderError, RenderResult, Severity},
-    quill::{CalendarDate, QUILLMARK_ROSTER_KEY, Quill, QuillConfig, build_transform_schema},
+    quill::{
+        CalendarDate, QUILLMARK_IMAGE_KEY, QUILLMARK_ROSTER_KEY, Quill, QuillConfig,
+        build_transform_schema,
+    },
     region::{ContentHit, RenderedRegion},
     session::{ChangeSet, LiveSession, SessionHandle},
     types::{OutputFormat, RenderOptions},
@@ -74,6 +79,12 @@ struct TypstSession {
     live: Compiled,
 }
 
+/// The attachments a compile read, and its verdict on each reference.
+struct Images {
+    attachments: Attachments,
+    resolution: Resolution,
+}
+
 /// One compile plus everything derived from it. Derived here rather than per
 /// query: a point hit or a region scan is a read of these tables.
 struct Compiled {
@@ -98,6 +109,9 @@ struct Compiled {
     /// region and point query. Computed with the compile rather than per query:
     /// `field_at` cannot derive it from the page prefix it walks.
     unclosed_claims: Vec<usize>,
+    /// What every later compile of this session reads unless an attach
+    /// replaces it, and what the Word export's second compile draws.
+    images: Images,
 }
 
 /// Inject the data, compile, and derive every table a query reads. Nothing a
@@ -108,10 +122,19 @@ fn recompile(
     data: &serde_json::Value,
     config: &QuillConfig,
     schema_meta: &SchemaMeta,
+    attachments: &Attachments,
 ) -> Result<Compiled, RenderError> {
+    let mut refs = Vec::new();
+    config.each_plate_image(data, &mut |at, key| {
+        refs.push((at.clone(), key.to_string()))
+    });
+    let resolution = attachments.resolve(refs.iter().map(|(at, key)| (at.clone(), key.as_str())));
+    world.set_attachments(attachments, resolution.clone());
     let windows = world.inject_helper_package(data, schema_meta)?;
 
-    let (document, compile_warnings) = compile::compile_document(world)?;
+    let (document, mut compile_warnings) = compile::compile_document(world)?;
+    compile_warnings.splice(0..0, resolution.warnings.iter().cloned());
+    compile_warnings.extend(images::alt_warnings(&document, data));
     let helper_source = helper_source(world)?;
     let placements = overlay::extract(&document)?;
     let field_specs = overlay::build_field_specs(&document, &placements, config)?;
@@ -137,6 +160,10 @@ fn recompile(
         page_hashes: hashes,
         warnings,
         unclosed_claims: unclosed.into_iter().map(|(claim, _)| claim).collect(),
+        images: Images {
+            attachments: attachments.clone(),
+            resolution,
+        },
     })
 }
 
@@ -389,7 +416,11 @@ pub(crate) fn page_hashes(document: &typst_layout::PagedDocument) -> Vec<u128> {
 impl SessionHandle for TypstSession {
     fn render(&self, opts: &RenderOptions) -> Result<RenderResult, RenderError> {
         let world = match opts.output_format {
-            Some(OutputFormat::Docx) => &self.world.with_helper(&self.live.helper_source),
+            Some(OutputFormat::Docx) => &self.world.with_helper(
+                &self.live.helper_source,
+                &self.live.images.attachments,
+                &self.live.images.resolution,
+            ),
             _ => &self.world,
         };
         compile::render_document_pages(
@@ -410,15 +441,31 @@ impl SessionHandle for TypstSession {
         config: &QuillConfig,
         json_data: &serde_json::Value,
     ) -> Result<ChangeSet, RenderError> {
-        let compiled = recompile(&mut self.world, json_data, config, &self.schema_meta)?;
+        let attachments = self.live.images.attachments.clone();
+        let compiled = recompile(
+            &mut self.world,
+            json_data,
+            config,
+            &self.schema_meta,
+            &attachments,
+        )?;
+        Ok(self.commit(compiled))
+    }
 
-        let page_count = compiled.page_hashes.len();
-        let dirty_pages = (0..page_count)
-            .filter(|&i| self.live.page_hashes.get(i) != Some(&compiled.page_hashes[i]))
-            .collect();
-
-        self.live = compiled;
-        Ok(ChangeSet::new(page_count, dirty_pages))
+    fn attach(
+        &mut self,
+        config: &QuillConfig,
+        json_data: &serde_json::Value,
+        attachments: &Attachments,
+    ) -> Result<ChangeSet, RenderError> {
+        let compiled = recompile(
+            &mut self.world,
+            json_data,
+            config,
+            &self.schema_meta,
+            attachments,
+        )?;
+        Ok(self.commit(compiled))
     }
 
     fn warnings(&self) -> &[Diagnostic] {
@@ -482,6 +529,16 @@ impl SessionHandle for TypstSession {
 }
 
 impl TypstSession {
+    /// Serve `compiled` from here on, reporting the pages it changed.
+    fn commit(&mut self, compiled: Compiled) -> ChangeSet {
+        let page_count = compiled.page_hashes.len();
+        let dirty_pages = (0..page_count)
+            .filter(|&i| self.live.page_hashes.get(i) != Some(&compiled.page_hashes[i]))
+            .collect();
+        self.live = compiled;
+        ChangeSet::new(page_count, dirty_pages)
+    }
+
     /// The nearest widget within `tol` and its gap, later-painted on a tie.
     fn widget_at(&self, page: usize, x: f32, y: f32, tol: f32) -> Option<(f32, String)> {
         quillmark_core::region::nearest_region(&self.live.widget_regions, page, x, y, tol)
@@ -590,6 +647,7 @@ impl Backend for TypstBackend {
         source: &Quill,
         json_data: &serde_json::Value,
         today: CalendarDate,
+        attachments: Attachments,
     ) -> Result<LiveSession, RenderError> {
         let plate = read_plate(source)?;
 
@@ -603,11 +661,12 @@ impl Backend for TypstBackend {
         world.set_today(today);
         // No session survives to serve the load warnings, and a package they
         // name as skipped otherwise fails only as an unresolved import.
-        let live = recompile(&mut world, json_data, config, &schema_meta).map_err(|e| {
-            let mut diags = e.into_diagnostics();
-            diags.extend(world.load_warnings().iter().cloned());
-            RenderError::new(diags)
-        })?;
+        let live =
+            recompile(&mut world, json_data, config, &schema_meta, &attachments).map_err(|e| {
+                let mut diags = e.into_diagnostics();
+                diags.extend(world.load_warnings().iter().cloned());
+                RenderError::new(diags)
+            })?;
         let session = TypstSession {
             world,
             schema_meta,
@@ -619,6 +678,7 @@ impl Backend for TypstBackend {
             config.clone(),
             today,
             json_data,
+            attachments,
         ))
     }
 
@@ -892,10 +952,18 @@ pub(crate) struct AddressNode {
     item: Option<Box<AddressNode>>,
     added: Option<Box<AddressNode>>,
     roster: Option<serde_json::Value>,
+    /// An `image` field: a leaf, though its value is an object.
+    image: bool,
 }
 
 impl AddressNode {
     pub(crate) fn from_schema(node: &serde_json::Value) -> Self {
+        if node.get(QUILLMARK_IMAGE_KEY).and_then(|v| v.as_bool()) == Some(true) {
+            return Self {
+                image: true,
+                ..Self::default()
+            };
+        }
         let props = node
             .get("properties")
             .and_then(|v| v.as_object())
@@ -918,6 +986,7 @@ impl AddressNode {
             item,
             added,
             roster,
+            image: false,
         }
     }
 
@@ -944,6 +1013,9 @@ impl AddressNode {
         }
         if let Some(roster) = &self.roster {
             out.insert("roster".to_string(), roster.clone());
+        }
+        if self.image {
+            out.insert("image".to_string(), true.into());
         }
         serde_json::Value::Object(out)
     }

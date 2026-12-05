@@ -87,6 +87,8 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::example_type_mismatch`
 - `quill::field_after_object`
 - `quill::field_parse_error`
+- `quill::image_literal`
+- `quill::image_unsupported`
 - `quill::implicit_group`
 - `quill::invalid_backend_section`
 - `quill::invalid_body`
@@ -231,6 +233,16 @@ Opening a Typst quill and compiling its plate.
 - `typst::unsupported_tex`
 - `typst::world_creation`
 - `typst::wrong_backend`
+
+## `image::`
+
+An image reference the render draws nothing for, or draws without what it owes a reader. Each warns on the referring field's path, and the render succeeds.
+
+- `image::missing`
+- `image::no_alt`
+- `image::over_budget`
+- `image::too_large`
+- `image::unsupported`
 
 ## `docx::`
 
@@ -434,6 +446,10 @@ A code missing from the table carries no args, and a consumer falls back on it. 
 | `parse::missing_quill` | — | fallback |
 | `parse::body_import` | — | fallback |
 | `backend::declined_construct` | `backend`, `construct`, `count` | structured |
+| `image::missing` | `key` | structured |
+| `image::unsupported` | `key` | structured |
+| `image::too_large` | `key`, `pixels`, `limit` | structured |
+| `image::over_budget` | `key`, `pixels`, `limit` | structured |
 | `docx::form_field_declined` | `count`, `pages`, `kinds` | structured |
 | `docx::ink_dropped` | `count`, `pages` | structured |
 | `docx::shape_dropped` | `count`, `pages` | structured |

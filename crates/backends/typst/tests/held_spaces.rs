@@ -63,6 +63,7 @@ fn a_text_value_inks_no_space_it_does_not_hold() {
             ),
             &serde_json::json!({ "name": content("Mr. Babbage") }),
             common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
         )
         .expect("the ink sits flush against the text around it");
 }
