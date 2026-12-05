@@ -10,10 +10,12 @@ typst:
 schema:
   main:
     body:
+      example: In my younger and more vulnerable years my father gave me some advice that I've been turning over in my mind ever since. Across the bay, the green light burned at the end of Daisy's dock.
     fields:
       author:
         description: Author of document
         type: text
+        example: Nick Carraway
       drink:
         description: what the host is pouring tonight
         type: text
@@ -21,6 +23,7 @@ schema:
       title:
         description: title of document
         type: text
+        example: My Younger and More Vulnerable Years
       picture:
         description: path of an image under the quill's assets
         example: assets/green-light.svg
