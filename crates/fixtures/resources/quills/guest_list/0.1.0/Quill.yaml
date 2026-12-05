@@ -10,7 +10,17 @@ typst:
 schema:
   main:
     body:
+      example: |
+        | Guest | From | Note |
+        |:------|:-----|-----:|
+        | The Chester Beckers | East Egg | **regulars** |
+        | Doctor Webster Civet | East Egg | *drowned in Maine* |
+        | The Hornbeams | East Egg | |
+        | Edgar Beaver | East Egg | hair turned cotton-white |
+        | Clarence Endive | East Egg | came once, in white knickerbockers |
+        | The Stonewall Jackson Abrams | Georgia | |
     fields:
       title:
         description: title of document
         type: text
+        example: This schedule in effect July 5th, 1922

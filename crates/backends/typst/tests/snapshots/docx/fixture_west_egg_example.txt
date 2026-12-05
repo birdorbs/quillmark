@@ -1,0 +1,9 @@
+section 0, next page
+  P "" before=0 after=- line=1
+  P "Author:" before=156 after=- line=297
+  P "Drink of the Evening: champagne" before=121 after=- line=297
+  P ": " before=539 after=- line=297
+    picture
+  P "" before=205 after=- line=- keep_lines
+    picture
+notices: docx::rasterized

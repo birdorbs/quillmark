@@ -23,7 +23,13 @@ schema:
         type: text
       picture:
         description: path of an image under the quill's assets
+        example: assets/green-light.svg
         type: text
+      picture_alt:
+        description: what the picture shows, for readers who cannot see it
+        example: The green light at the end of Daisy's dock, across the bay at night
+        type: text
+        default: ""
 
   overheard:
     title: Overheard at the Party

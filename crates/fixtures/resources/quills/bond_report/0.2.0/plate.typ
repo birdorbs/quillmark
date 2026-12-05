@@ -3,12 +3,18 @@
 #set page(paper: "us-letter", margin: 1in)
 #set text(size: 11pt)
 
+#let gold = rgb("#B8902F")
+#let night = rgb("#0B1A2A")
+#show heading.where(level: 1): it => block(width: 100%, inset: (y: 4pt), stroke: (bottom: 2pt + gold))[#text(tracking: 1.5pt)[#upper(it.body)]]
+#show heading.where(level: 2): it => block(inset: (left: 8pt), stroke: (left: 3pt + gold), it.body)
+#place(top + center, dy: -0.6in, text(fill: gold, tracking: 4pt, size: 9pt, weight: "bold")[THE PROBITY TRUST · NEW YORK])
+
 // A stored enum value is an id. The words it prints are the plate's.
 #let state-text = (on_track: "On track", at_risk: "At risk", blocked: "Blocked")
 
 // The banner's glyphs are drawn here rather than by the field, so nothing ties
 // a click on them to `state` until `qm.region` claims them.
-#let banner(level) = box(fill: luma(230), inset: 6pt, radius: 2pt)[*#upper(state-text.at(level))*]
+#let banner(level) = box(fill: night, inset: 6pt, stroke: 1pt + gold)[#text(fill: gold)[*#upper(state-text.at(level))*]]
 
 // An enum's blank is a value no `values:` list holds: here, nobody has said
 // where the project stands. Guarding on it is what keeps an `else` over the
