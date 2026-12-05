@@ -1,5 +1,5 @@
 ~~~
-$quill: sample_memo
+$quill: probity_memo
 letterhead_title: NORTHWIND REGIONAL AUTHORITY
 letterhead_caption:
   - OFFICE OF RECORDS MANAGEMENT

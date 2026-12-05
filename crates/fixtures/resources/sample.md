@@ -1,35 +1,35 @@
-# Sample Document
+# A Saturday at Gatsby's
 
-This is a **bold** statement with *emphasis* and ~~strikethrough~~ text.
+There was **music** from my neighbor's house through the *summer* nights, and ~~nobody~~ everybody came uninvited.
 
-Here's a paragraph with a [link to Rust](https://www.rust-lang.org/) and some `inline code`.
+Here's a paragraph with a [link to West Egg](https://example.com/west-egg) and the `little party` that started it.
 
 ## Lists
 
-Bullet list:
-- First item
-- Second item with **bold text**
-  - Nested bullet item
-  - Another nested item with *emphasis*
-- Third item with `code`
+Delivered every Friday:
+- Five crates of oranges and lemons
+- A corps of caterers with **several hundred feet** of canvas
+  - Enough colored lights to make a Christmas tree
+  - Hors-d'oeuvre in *glistening* rows
+- An orchestra, `no thin five-piece affair`
 
-Numbered list:
-1. First numbered item
-2. Second numbered item with [a link](https://github.com)
-   1. Nested numbered item
-   2. Another nested numbered item with ~~strikethrough~~
-3. Third numbered item
+By seven o'clock:
+1. The orchestra arrives
+2. The cars from New York are parked five deep in the [drive](https://example.com/drive)
+   1. The bar is in full swing
+   2. The cocktails float ~~on trays~~ through the garden
+3. The lights grow brighter
 
 ## More Examples
 
-Another paragraph with mixed *emphasis* and **strong** and `code` formatting.
+Another paragraph with mixed *laughter* and **champagne** and `cocktail music`.
 
-Check out this [GitHub link](https://github.com) for more information.
+Check out the [guest list](https://example.com/guests) for the whole summer.
 
 ### Additional Features
 
-Testing paragraph breaks and line formatting.
+On Mondays eight servants spent the day repairing the ravages of the night before.
 
-This paragraph has `multiple inline code` segments and **bold formatting** mixed with *italic text*.
+This paragraph has `oranges` and `lemons` going out the back door with **bold formatting** and *pulpless halves*.
 
-Testing ~~multiple~~ ~~strikethrough~~ elements in a single paragraph.
+Testing ~~two~~ ~~hundred~~ oranges in a single paragraph.

@@ -447,7 +447,7 @@ schema:
             urgent: { type: boolean }
       quals:
         type: matrix
-        members: { flight_cc: Flight CC, dco: DCO }
+        members: { golf: Golf, oxford: Oxford }
         properties:
           detail: { type: text }
   indorsement:
@@ -668,9 +668,9 @@ schema:
     /// columns bind one step further down.
     #[test]
     fn a_matrix_member_binds_its_tick_as_a_checkbox() {
-        assert_eq!(kind("quals.flight_cc").unwrap(), WidgetType::Checkbox);
+        assert_eq!(kind("quals.golf").unwrap(), WidgetType::Checkbox);
         assert_eq!(
-            kind("quals.dco.detail").unwrap(),
+            kind("quals.oxford.detail").unwrap(),
             WidgetType::Text { multiline: false }
         );
     }
@@ -706,7 +706,7 @@ schema:
             ("classification.value.oops", "oops"),
             ("quals.nosuch", "nosuch"),
             // Presence is the tick, so a member stores none to bind.
-            ("quals.flight_cc.held", "held"),
+            ("quals.golf.held", "held"),
         ] {
             let c = config();
             match bind(&c, "W", path) {

@@ -422,11 +422,11 @@ fn style_of(xml: &str, text: &str) -> Option<String> {
 
 #[test]
 fn hints_number_paragraphs_live_and_name_their_roles_tabs_chrome_keep_and_font() {
-    let (parts, codes) = fixture_parts("numbered_letter");
+    let (parts, codes) = fixture_parts("invitation_letter");
     let xml = part(&parts, "word/document.xml");
     let texts: Vec<String> = paragraphs(&xml).into_iter().map(|p| p.0).collect();
     assert!(
-        texts.contains(&"The second paragraph is the last one.".to_string()),
+        texts.contains(&"My chauffeur will call for your reply.".to_string()),
         "{texts:?}"
     );
     assert!(
@@ -436,11 +436,15 @@ fn hints_number_paragraphs_live_and_name_their_roles_tabs_chrome_keep_and_font()
         "{texts:?}"
     );
     assert_eq!(
-        style_of(&xml, "The second paragraph is the last one.").as_deref(),
+        style_of(&xml, "My chauffeur will call for your reply.").as_deref(),
         Some("LetterParagraph1")
     );
     assert_eq!(
-        style_of(&xml, "A sub-paragraph sits under its parent\u{2019}s text.").as_deref(),
+        style_of(
+            &xml,
+            "The orchestra arrives by seven o\u{2019}clock, and it is no thin five-piece affair."
+        )
+        .as_deref(),
         Some("LetterParagraph2")
     );
     let numbering = part(&parts, "word/numbering.xml");
@@ -457,10 +461,10 @@ fn hints_number_paragraphs_live_and_name_their_roles_tabs_chrome_keep_and_font()
 
     let from = paragraphs(&xml)
         .into_iter()
-        .find(|p| p.0 == "FROM:123 Example Office");
+        .find(|p| p.0 == "FROM:Jay Gatsby, West Egg");
     assert!(from.is_some(), "the grid line is one paragraph: {texts:?}");
     assert_eq!(
-        style_of(&xml, "FROM:123 Example Office").as_deref(),
+        style_of(&xml, "FROM:Jay Gatsby, West Egg").as_deref(),
         Some("LetterHeading")
     );
     assert!(!xml.contains("<w:tbl>"), "a tabbed grid is not a table");
@@ -473,8 +477,8 @@ fn hints_number_paragraphs_live_and_name_their_roles_tabs_chrome_keep_and_font()
     assert!(styles.contains("w:styleId=\"LetterBody\""));
 
     let header = part(&parts, "word/header1.xml");
-    assert!(header.contains("NUMBERED LETTER"));
-    assert!(!xml.contains("NUMBERED LETTER"));
+    assert!(header.contains("WEST EGG, LONG ISLAND"));
+    assert!(!xml.contains("WEST EGG, LONG ISLAND"));
     let keep = paragraphs(&xml)
         .into_iter()
         .find(|p| p.0 == "Respectfully,")

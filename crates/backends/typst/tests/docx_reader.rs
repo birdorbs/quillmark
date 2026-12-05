@@ -397,13 +397,13 @@ fn a_list_number_format_comes_from_the_enum_and_not_its_labels() {
 #[test]
 fn a_newline_a_string_spells_inside_a_grid_cell_is_a_forced_line_end() {
     let doc = read(&format!(
-        "{PAGE}#grid(columns: 2, [#\"123 Street\\nSpringfield\"], [right])\n"
+        "{PAGE}#grid(columns: 2, [#\"123 Street\\nWest Egg\"], [right])\n"
     ));
     let cell = paragraphs(&doc)
         .into_iter()
         .find(|&p| text(&doc, p).starts_with("123"))
         .expect("the cell's paragraph");
-    assert_eq!(lines(&doc, cell), ["123 Street", "Springfield"]);
+    assert_eq!(lines(&doc, cell), ["123 Street", "West Egg"]);
     assert_eq!(doc.nodes[cell].lines[0].end, LineEnd::Forced);
 }
 

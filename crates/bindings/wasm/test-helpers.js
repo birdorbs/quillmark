@@ -108,7 +108,7 @@ export function expectEditCode(fn, code) {
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const TEST_FONT_PATH = join(
   __dirname,
-  '../../fixtures/resources/quills/sample_memo/0.2.0/packages/tonguetoquill-usaf-memo/fonts/CopperplateCC/CopperplateCC-Heavy.otf',
+  '../../fixtures/resources/quills/probity_memo/0.2.0/packages/tonguetoquill-usaf-memo/fonts/CopperplateCC/CopperplateCC-Heavy.otf',
 )
 const TEST_FONT_BYTES = new Uint8Array(readFileSync(TEST_FONT_PATH))
 
@@ -137,11 +137,11 @@ schema:
   ])
 }
 
-// The hand-authored `sample_form` fixture: an `acroform`-backend quill shipping a
+// The hand-authored `chauffeur_application` fixture: an `acroform`-backend quill shipping a
 // stripped background (`form.pdf`) and a value-free field spec (`Form.yaml`).
 // Loaded as a tree so the canvas tests can drive the acroform backend
 // (which rasterizes its stamped PDF) exactly like a typst quill.
-const SAMPLE_FORM_DIR = join(__dirname, '../../fixtures/resources/quills/sample_form/0.1.0')
+const SAMPLE_FORM_DIR = join(__dirname, '../../fixtures/resources/quills/chauffeur_application/0.1.0')
 
 export function makeSampleFormQuill() {
   return new Map([
@@ -151,10 +151,10 @@ export function makeSampleFormQuill() {
   ])
 }
 
-// A filled sample_form document: binds the FullName text field (among others), so
+// A filled chauffeur_application document: binds the FullName text field (among others), so
 // the raster carries visible field-value ink.
 export const SAMPLE_FORM_MARKDOWN = `~~~
-$quill: sample_form
+$quill: chauffeur_application
 $kind: main
 full_name: Ada Lovelace
 comments:

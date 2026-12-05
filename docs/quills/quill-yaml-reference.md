@@ -107,7 +107,7 @@ The Typst plate's path, for example, is `typst.plate_file`, which defaults to
 
 ```yaml
 quill:
-  name: sample_memo
+  name: probity_memo
   version: "0.1.0"
   backend: typst
   description: Typesetted USAF Official Memorandum
@@ -625,9 +625,9 @@ qualifications:
   type: matrix
   description: Tick each qualification held.
   members:                      # ordered; `id: Title`
-    sq_cc_candidate: Sq/CC Candidate
-    flight_cc: Flight CC
-    dodin_ops: DODIN Ops
+    polo: Polo
+    golf: Golf
+    piano: Piano
   properties:                   # the columns; omit them for a plain checklist
     detail:
       type: text
@@ -643,9 +643,9 @@ A document ticks sparsely. A member is held by being present:
 
 ```yaml
 qualifications:
-  flight_cc: true                  # held; columns take their defaults
-  dodin_ops: { detail: "2024" }    # held, with columns
-  sq_cc_candidate: false           # not held, as if absent
+  golf: true                  # held; columns take their defaults
+  piano: { detail: "2024" }    # held, with columns
+  polo: false           # not held, as if absent
 ```
 
 A mapping is held whatever it carries, `{}` included, and a bare scalar is the
@@ -665,9 +665,9 @@ document that leaves it out holds, and `type: matrix?` renders an unanswered one
 `none`; without either it renders `{}`, nothing ticked. A fresh document ticks
 nothing, and the authoring schema shows the vocabulary as the matrix's
 properties, one per member, and its roster as `quillmark:roster`. And each member is an
-address — `qualifications.flight_cc` is its tick, a region on Typst and a
+address — `qualifications.golf` is its tick, a region on Typst and a
 checkbox on acroform checked by its presence, and
-`qualifications.flight_cc.detail` its column.
+`qualifications.golf.detail` its column.
 
 #### Open rosters: items the author adds
 
@@ -679,15 +679,15 @@ carrying a `title`:
 qualifications:
   type: matrix
   open: true
-  members: { flight_cc: Flight CC, dodin_ops: DODIN Ops }
+  members: { golf: Golf, piano: Piano }
   properties:
     detail: { type: text, default: "" }
 ```
 
 ```yaml
 qualifications:
-  flight_cc: { detail: UMS Flt/CC }
-  wing_ig: { title: Wing IG, detail: 81 TRW }   # an added item
+  golf: { detail: Semifinal round }
+  hydroplane: { title: Hydroplane, detail: Long Island Sound }   # an added item
 ```
 
 - An added item is held by being present and takes the same columns a member

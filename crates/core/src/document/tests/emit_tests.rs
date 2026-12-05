@@ -68,7 +68,7 @@ fn round_trip_value_shapes() {
     for (label, src) in [
         (
             "nested map",
-            "~~~card-yaml\n$quill: q\n$kind: main\nsender:\n  name: Alice\n  city: Springfield\n~~~\n",
+            "~~~card-yaml\n$quill: q\n$kind: main\nsender:\n  name: Daisy\n  city: West Egg\n~~~\n",
         ),
         (
             "sequence",

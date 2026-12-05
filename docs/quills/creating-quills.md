@@ -226,7 +226,7 @@ Use `default` for the value most authors will accept as-is. A field with no `def
 
 ## A larger plate
 
-`status_report` puts the same ideas in a longer plate: card kinds with fields of their own, a date on each card, and an enum mapped to a banner. Read its [`Quill.yaml`](https://github.com/birdorbs/quillmark/blob/main/crates/fixtures/resources/quills/status_report/0.2.0/Quill.yaml) beside its [`plate.typ`](https://github.com/birdorbs/quillmark/blob/main/crates/fixtures/resources/quills/status_report/0.2.0/plate.typ).
+`bond_report` puts the same ideas in a longer plate: card kinds with fields of their own, a date on each card, and an enum mapped to a banner. Read its [`Quill.yaml`](https://github.com/birdorbs/quillmark/blob/main/crates/fixtures/resources/quills/bond_report/0.2.0/Quill.yaml) beside its [`plate.typ`](https://github.com/birdorbs/quillmark/blob/main/crates/fixtures/resources/quills/bond_report/0.2.0/plate.typ).
 
 Three things it adds to the letter:
 

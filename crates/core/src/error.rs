@@ -753,7 +753,7 @@ mod args_reference {
                 open: true,
             },
             ValidationError::HeldStored {
-                path: "main.quals.dco.held".into(),
+                path: "main.quals.oxford.held".into(),
             },
             ValidationError::FormatViolation {
                 path: "main.when".into(),

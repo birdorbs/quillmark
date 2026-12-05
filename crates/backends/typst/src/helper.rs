@@ -1199,17 +1199,17 @@ mod tests {
             "properties": {
                 "quals": {
                     "type": "object",
-                    "quillmark:roster": [["dco", "DCO"], ["cyber", "Cyber"]],
-                    "properties": { "dco": member(false), "cyber": member(false) },
+                    "quillmark:roster": [["oxford", "Oxford"], ["bonds", "Bonds"]],
+                    "properties": { "oxford": member(false), "bonds": member(false) },
                     "additionalProperties": member(true),
                 }
             }
         }));
         let data = serde_json::json!({
             "quals": {
-                "wing_ig": { "title": "Wing IG", "detail": content("81 TRW") },
-                "cyber": { "detail": content("") },
-                "aide": { "title": "Aide", "detail": content("") },
+                "hydroplane": { "title": "Hydroplane", "detail": content("Long Island Sound") },
+                "bonds": { "detail": content("") },
+                "cufflinks": { "title": "Cufflinks", "detail": content("") },
             }
         });
         let (lib, windows) = generate_lib_typ(&data, &meta, &Families::default()).unwrap();
@@ -1219,14 +1219,14 @@ mod tests {
                 .unwrap_or_else(|| panic!("{key} in {lib}"))
         };
         assert!(
-            at("cyber") < at("aide") && at("aide") < at("wing_ig"),
+            at("bonds") < at("cufflinks") && at("cufflinks") < at("hydroplane"),
             "{lib}"
         );
         let paths: Vec<&str> = windows.iter().map(|w| w.path.as_str()).collect();
-        for path in ["quals.wing_ig.detail", "quals.wing_ig.title"] {
+        for path in ["quals.hydroplane.detail", "quals.hydroplane.title"] {
             assert!(paths.contains(&path), "{path} in {paths:?}");
         }
-        assert!(lib.contains("#let data = {(\"$path\": \"\", \"quals\": {(\"cyber\": {(\"$path\": \"quals.cyber.\""), "{lib}");
+        assert!(lib.contains("#let data = {(\"$path\": \"\", \"quals\": {(\"bonds\": {(\"$path\": \"quals.bonds.\""), "{lib}");
 
         let tables = |lib: &str| {
             lib.lines()
@@ -1238,7 +1238,7 @@ mod tests {
             generate_lib_typ(&serde_json::json!({}), &meta, &Families::default()).unwrap();
         assert_eq!(tables(&lib), tables(&bare));
         for piece in [
-            "\"roster\": ((\"dco\", \"DCO\",), (\"cyber\", \"Cyber\",),)",
+            "\"roster\": ((\"oxford\", \"Oxford\",), (\"bonds\", \"Bonds\",),)",
             "\"added\": (\"props\": (\"detail\": (:), \"title\": (:),),)",
         ] {
             assert!(tables(&lib).contains(piece), "{piece} in {}", tables(&lib));

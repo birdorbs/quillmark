@@ -1705,7 +1705,7 @@ schema:
       quals:
         type: matrix
         members:
-          flight_cc: Flight CC
+          golf: Golf
         properties:
           detail: { type: text, default: "" }
   item:
@@ -1717,7 +1717,7 @@ schema:
         let md = "~~~\n$quill: uk@1.0.0\n$kind: main\nsecretery: Grace Hopper\n\
                   outcome: { value: motion, presenter: P, extra: Z }\nmoved_by: Ada\n\
                   address: { stret: Main }\nrows:\n  - { nme: A }\n\
-                  quals:\n  flight_cc: { detial: x }\n~~~\n\n\
+                  quals:\n  golf: { detial: x }\n~~~\n\n\
                   ~~~\n$kind: item\npresentr: Alan Turing\n~~~\n";
         let doc = Document::parse(md).expect("parse").document;
 
@@ -1751,7 +1751,7 @@ schema:
             ("main.moved_by", "moved_by", Some("outcome/motion")),
             ("main.address.stret", "stret", Some("street")),
             ("main.rows[0].nme", "nme", Some("name")),
-            ("main.quals.flight_cc.detial", "detial", Some("detail")),
+            ("main.quals.golf.detial", "detial", Some("detail")),
             ("cards.item[0].presentr", "presentr", Some("presenter")),
         ]
         .map(|(p, f, h)| (p.to_string(), Some(f.to_string()), h.map(String::from)));

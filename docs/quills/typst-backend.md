@@ -118,7 +118,7 @@ What an unanswered field holds when it reaches the plate, and the guard that tes
 | `boolean` | `false` | `qm.data.f` |
 | `array` | `()` | `qm.data.f.len() > 0` |
 | `object` | a dictionary of its properties, each at its own blank | guard the properties |
-| `matrix` | `(:)`, nothing held | `"flight_cc" in qm.data.f`, or `row.held` per [`roster`](#matrices) row |
+| `matrix` | `(:)`, nothing held | `"golf" in qm.data.f`, or `row.held` per [`roster`](#matrices) row |
 | any optional type (`integer?`, `boolean?`, …) | `none` | `qm.data.f != none` |
 
 `$body` follows the content rule: `qm.data.at("$body", default: "") != ""` is true only when the body has text.

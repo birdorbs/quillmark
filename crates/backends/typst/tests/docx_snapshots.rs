@@ -244,12 +244,12 @@ fn fixture(name: &str) {
 }
 
 const FIXTURES: [&str; 6] = [
-    "numbered_letter",
-    "roster_form",
-    "status_report",
-    "table_demo",
-    "taro",
-    "sample_memo",
+    "invitation_letter",
+    "party_roster",
+    "bond_report",
+    "guest_list",
+    "west_egg",
+    "probity_memo",
 ];
 
 #[test]
@@ -265,33 +265,33 @@ fn every_typst_fixture_has_a_case() {
 }
 
 #[test]
-fn fixture_numbered_letter() {
-    fixture("numbered_letter");
+fn fixture_invitation_letter() {
+    fixture("invitation_letter");
 }
 
 #[test]
-fn fixture_roster_form() {
-    fixture("roster_form");
+fn fixture_party_roster() {
+    fixture("party_roster");
 }
 
 #[test]
-fn fixture_status_report() {
-    fixture("status_report");
+fn fixture_bond_report() {
+    fixture("bond_report");
 }
 
 #[test]
-fn fixture_table_demo() {
-    fixture("table_demo");
+fn fixture_guest_list() {
+    fixture("guest_list");
 }
 
 #[test]
-fn fixture_taro() {
-    fixture("taro");
+fn fixture_west_egg() {
+    fixture("west_egg");
 }
 
 #[test]
-fn fixture_sample_memo() {
-    fixture("sample_memo");
+fn fixture_probity_memo() {
+    fixture("probity_memo");
 }
 
 macro_rules! plates {

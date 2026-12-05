@@ -13,21 +13,21 @@ schema:
       quals:
         type: matrix
         open: true
-        members: { dco: DCO, cyber: Cyber }
+        members: { oxford: Oxford, bonds: Bonds }
         properties:
           detail: { type: text }
       later:
         type: matrix?
-        members: { dco: DCO }
+        members: { oxford: Oxford }
       rows:
         type: array
         items:
           type: object
           properties:
-            quals: { type: matrix, members: { dco: DCO, cyber: Cyber } }
+            quals: { type: matrix, members: { oxford: Oxford, bonds: Bonds } }
   entry:
     fields:
-      quals: { type: matrix, members: { dco: DCO, cyber: Cyber } }
+      quals: { type: matrix, members: { oxford: Oxford, bonds: Bonds } }
 "#;
 
 /// Plate data as `compile_data` composes it: a matrix holds its held members
@@ -35,13 +35,13 @@ schema:
 fn data() -> serde_json::Value {
     serde_json::json!({
         "quals": {
-            "dco": { "detail": common::content("Ops") },
-            "aide": { "title": common::content("Aide"), "detail": common::content("") },
-            "wing_ig": { "title": common::content("Wing IG"), "detail": common::content("81 TRW") },
+            "oxford": { "detail": common::content("Ops") },
+            "cufflinks": { "title": common::content("Cufflinks"), "detail": common::content("") },
+            "hydroplane": { "title": common::content("Hydroplane"), "detail": common::content("Long Island Sound") },
         },
         "later": null,
-        "rows": [{ "quals": { "cyber": {} } }],
-        "$cards": [{ "$kind": "entry", "quals": { "dco": {} } }],
+        "rows": [{ "quals": { "bonds": {} } }],
+        "$cards": [{ "$kind": "entry", "quals": { "oxford": {} } }],
     })
 }
 
@@ -67,16 +67,16 @@ fn open(body: &str) -> Result<quillmark_core::session::LiveSession, String> {
 fn roster_rows_are_the_vocabulary_in_order_from_every_container() {
     open(
         r#"#let rows = qm.roster(qm.data, "quals")
-#assert.eq(rows.map(r => r.id), ("dco", "cyber", "aide", "wing_ig"))
+#assert.eq(rows.map(r => r.id), ("oxford", "bonds", "cufflinks", "hydroplane"))
 #assert.eq(rows.map(r => r.held), (true, false, true, true))
-#assert.eq(rows.map(r => qm.str(r.title)), ("DCO", "Cyber", "Aide", "Wing IG"))
-#assert.eq(rows.map(r => r.path), ("quals.dco", "quals.cyber", "quals.aide", "quals.wing_ig"))
+#assert.eq(rows.map(r => qm.str(r.title)), ("Oxford", "Bonds", "Cufflinks", "Hydroplane"))
+#assert.eq(rows.map(r => r.path), ("quals.oxford", "quals.bonds", "quals.cufflinks", "quals.hydroplane"))
 #assert.eq(rows.at(1).value, none)
-#assert.eq(qm.str(rows.at(3).value.title), "Wing IG")
+#assert.eq(qm.str(rows.at(3).value.title), "Hydroplane")
 #assert.eq(qm.roster(qm.data.rows.at(0), "quals").map(r => r.held), (false, true))
-#assert.eq(qm.roster(qm.data.rows.at(0), "quals").at(1).path, "rows.0.quals.cyber")
+#assert.eq(qm.roster(qm.data.rows.at(0), "quals").at(1).path, "rows.0.quals.bonds")
 #let card = qm.data.at("$cards").at(0)
-#assert.eq(qm.roster(card, "quals").map(r => r.path), ("$cards.entry.0.quals.dco", "$cards.entry.0.quals.cyber"))
+#assert.eq(qm.roster(card, "quals").map(r => r.path), ("$cards.entry.0.quals.oxford", "$cards.entry.0.quals.bonds"))
 #assert.eq(qm.roster(qm.data, "later").map(r => r.held), (false,))"#,
     )
     .expect("every assertion holds");
@@ -104,11 +104,11 @@ fn a_rows_path_claims_its_region() {
     .expect("opens");
     let fields: Vec<String> = session.regions().into_iter().map(|r| r.field).collect();
     for field in [
-        "quals.dco",
-        "quals.cyber",
-        "quals.aide",
-        "quals.wing_ig",
-        "quals.wing_ig.title",
+        "quals.oxford",
+        "quals.bonds",
+        "quals.cufflinks",
+        "quals.hydroplane",
+        "quals.hydroplane.title",
     ] {
         assert!(fields.iter().any(|f| f == field), "{field} in {fields:?}");
     }
@@ -118,15 +118,15 @@ fn a_rows_path_claims_its_region() {
 /// member's `title` is no address, and a display pattern belongs to a date.
 #[test]
 fn ink_answers_a_blank_cell_and_refuses_what_no_address_carries() {
-    open(r#"#assert.eq(qm.ink(qm.data.quals.aide, "detail"), none)"#)
+    open(r#"#assert.eq(qm.ink(qm.data.quals.cufflinks, "detail"), none)"#)
         .expect("a blank cell is none");
     for (body, refusal) in [
         (
-            r#"#qm.ink(qm.data.quals.dco, "title")"#,
+            r#"#qm.ink(qm.data.quals.oxford, "title")"#,
             "not a schema field address",
         ),
         (
-            r#"#qm.ink(qm.data.quals.dco, "detail", "[year]")"#,
+            r#"#qm.ink(qm.data.quals.oxford, "detail", "[year]")"#,
             "display pattern",
         ),
     ] {

@@ -1,0 +1,16 @@
+quill:
+  name: guest_list
+  version: 0.1.0
+  backend: typst
+  description: Exercises a GFM table through the full markdown -> Content -> Typst pipeline
+
+typst:
+  plate_file: plate.typ
+
+schema:
+  main:
+    body:
+    fields:
+      title:
+        description: title of document
+        type: text

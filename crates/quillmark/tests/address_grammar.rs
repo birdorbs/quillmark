@@ -83,13 +83,13 @@ schema:
                   when: { type: text }
       quals:
         type: matrix
-        members: { flight_cc: Flight CC }
+        members: { golf: Golf }
         properties:
           detail: { type: text }
       extra:
         type: matrix
         open: true
-        members: { flight_cc: Flight CC }
+        members: { golf: Golf }
   endorsement:
     body:
     fields:
@@ -128,7 +128,7 @@ schema:
 ///
 /// An index is not bounds-checked: `refs.9` resolves against a document carrying
 /// one ref, because the grammar asks about the schema alone. An open matrix's
-/// added step is not checked against the data either: `extra.wing_ig` resolves
+/// added step is not checked against the data either: `extra.hydroplane` resolves
 /// against a document adding no item.
 const GRAMMAR: &[(&str, bool)] = &[
     ("subject", true),
@@ -168,11 +168,11 @@ const GRAMMAR: &[(&str, bool)] = &[
     ("$cards.endorsement.0.level.value", true),
     ("$cards.endorsement.0.level.endorser", true),
     ("quals", true),
-    ("quals.flight_cc", true),
-    ("quals.flight_cc.detail", true),
-    ("extra.flight_cc", true),
-    ("extra.wing_ig", true),
-    ("extra.wing_ig.title", true),
+    ("quals.golf", true),
+    ("quals.golf.detail", true),
+    ("extra.golf", true),
+    ("extra.hydroplane", true),
+    ("extra.hydroplane.title", true),
     ("nonesuch", false),
     ("subject.0", false),
     ("deadline.0", false),
@@ -208,11 +208,11 @@ const GRAMMAR: &[(&str, bool)] = &[
     ("$cards.endorsement.0.origin.geo.lon", false),
     ("quals.0", false),
     ("quals.nosuch", false),
-    ("quals.flight_cc.held", false),
-    ("quals.flight_cc.title", false),
+    ("quals.golf.held", false),
+    ("quals.golf.title", false),
     ("extra.Wing", false),
-    ("extra.flight_cc.title", false),
-    ("extra.wing_ig.detail", false),
+    ("extra.golf.title", false),
+    ("extra.hydroplane.detail", false),
 ];
 
 const PREAMBLE: &str = r#"#import "@local/quillmark-helper:0.2.0" as qm

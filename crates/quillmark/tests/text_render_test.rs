@@ -233,9 +233,9 @@ schema:
 /// `text` drops: the document validates, renders, and conforms to the line.
 #[test]
 fn a_one_line_text_written_as_a_block_scalar_renders() {
-    let quill = quillmark::quill_from_path(quillmark_fixtures::quills_path("status_report"))
-        .expect("load status_report");
-    let md = "~~~\n$quill: status_report\nproject: |\n  Harbor Migration\nstate: at_risk\n~~~\n\nBody.\n";
+    let quill = quillmark::quill_from_path(quillmark_fixtures::quills_path("bond_report"))
+        .expect("load bond_report");
+    let md = "~~~\n$quill: bond_report\nproject: |\n  Probity Trust Bond Desk\nstate: at_risk\n~~~\n\nBody.\n";
     let mut doc = Document::parse(md).expect("parse").document;
     assert!(
         quill.validate(&doc).is_empty(),
@@ -249,7 +249,8 @@ fn a_one_line_text_written_as_a_block_scalar_renders() {
         .expect("renders");
     quill.conform(&mut doc).expect("conforms");
     assert!(
-        doc.to_markdown().contains("\nproject: Harbor Migration\n"),
+        doc.to_markdown()
+            .contains("\nproject: Probity Trust Bond Desk\n"),
         "{}",
         doc.to_markdown()
     );

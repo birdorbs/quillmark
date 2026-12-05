@@ -2,7 +2,7 @@
 $quill: test_quill
 $kind: main
 title: Quillmark Card-YAML Demo
-author: Quillmark Team
+author: Nick Carraway
 date: 2024-01-01
 version: 1.0
 tags:
@@ -43,7 +43,7 @@ When you process this document with Quillmark:
 - **Strings**: `title: "My Document"`
 - **Numbers**: `version: 1.0`
 - **Arrays**: `tags: [demo, yaml]`
-- **Objects**: `author: {name: "John", email: "john@example.com"}`
+- **Objects**: `author: {name: "Nick", email: "nick@west.egg.example"}`
 - **Multi-line**: Using `>` or `|` syntax
 
 ## Implementation

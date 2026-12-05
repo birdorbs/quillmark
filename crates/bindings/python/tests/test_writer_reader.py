@@ -6,20 +6,20 @@ import pytest
 from quillmark import Document, Quill, QuillmarkError
 
 from conftest import (
-    TARO_MARKDOWN,
+    WEST_EGG_MARKDOWN,
     field,
     has_field,
     raises_edit_code,
     richtext_quill,
-    taro_quill,
+    west_egg_quill,
 )
 
 
 def test_writer_set_all_reports_every_unknown_field():
     """set_all is all-or-nothing and reports one diagnostic per undeclared name:
     externally-sourced keys surface every violation at once."""
-    quill = taro_quill()
-    doc = Document("taro@0.1.0")
+    quill = west_egg_quill()
+    doc = Document("west_egg@0.1.0")
     with raises_edit_code("edit::unknown_field") as exc_info:
         quill.writer(doc).set_all({"title": "ok", "stray1": "x", "stray2": "y"})
     paths = [d.path for d in exc_info.value.diagnostics]
@@ -32,10 +32,10 @@ def test_every_mutator_verb_anchors_its_diagnostic_at_one_doc_path():
     routes on `path` without knowing which one did. `add_card` is the exception
     it names: the card is committed before it joins the document, so it has no
     slot to anchor in and its bundle keys the bare `$kind`."""
-    quill = taro_quill()
-    doc = Document("taro@0.1.0")
+    quill = west_egg_quill()
+    doc = Document("west_egg@0.1.0")
     writer = quill.writer(doc)
-    writer.add_card("quotes", {"author": "Basho"})
+    writer.add_card("overheard", {"author": "Jordan Baker"})
 
     def path_of(call):
         with pytest.raises(QuillmarkError) as excinfo:
@@ -45,8 +45,8 @@ def test_every_mutator_verb_anchors_its_diagnostic_at_one_doc_path():
     cases = [
         ("set", lambda: writer.set("stray", "x"), "main.stray"),
         ("set_all", lambda: writer.set_all({"stray": "x"}), "main.stray"),
-        ("set card=", lambda: writer.set("stray", "x", card=0), "cards.quotes[0].stray"),
-        ("add_card", lambda: writer.add_card("quotes", {}, at=99), "$kind"),
+        ("set card=", lambda: writer.set("stray", "x", card=0), "cards.overheard[0].stray"),
+        ("add_card", lambda: writer.add_card("overheard", {}, at=99), "$kind"),
         ("move_card", lambda: doc.move_card(9, 0), "cards[9]"),
     ]
     for verb, call, expected in cases:
@@ -56,31 +56,31 @@ def test_every_mutator_verb_anchors_its_diagnostic_at_one_doc_path():
 def test_writer_add_card_transactional_and_positioned():
     """add_card fuses make + typed commit + insert at `at=`; a refusal leaves
     the doc untouched."""
-    quill = taro_quill()
-    doc = Document("taro@0.1.0")
+    quill = west_egg_quill()
+    doc = Document("west_egg@0.1.0")
     ed = quill.writer(doc)
-    first = ed.add_card("quotes", {"author": "First"}, "A quote body.")
-    ed.add_card("quotes", {"author": "Second"}, at=0)
+    first = ed.add_card("overheard", {"author": "First"}, "A quote body.")
+    ed.add_card("overheard", {"author": "Second"}, at=0)
     assert [field(c, "author")["text"] for c in doc.cards] == ["Second", "First"]
     assert first == {"id": doc.cards[1]["id"], "warnings": []}
     with raises_edit_code("edit::unknown_field"):
-        ed.add_card("quotes", {"stray": "x"})
+        ed.add_card("overheard", {"stray": "x"})
     with raises_edit_code("edit::index_out_of_range"):
-        ed.add_card("quotes", {"author": "x"}, at=99)
+        ed.add_card("overheard", {"author": "x"}, at=99)
     assert len(doc.cards) == 2
 
 
 def test_card_selector_targets_the_composable_card_on_both_lanes():
     """`card=i` reads and writes through the kind's schema, and an index
     addressing no card raises on either lane."""
-    quill = taro_quill()
-    doc = Document("taro@0.1.0")
+    quill = west_egg_quill()
+    doc = Document("west_egg@0.1.0")
     ed = quill.writer(doc)
-    ed.add_card("quotes", {"author": "Basho"}, "A quote body.")
+    ed.add_card("overheard", {"author": "Jordan Baker"}, "A quote body.")
     v = quill.reader(doc)
 
-    assert doc.card(0)["kind"] == "quotes"
-    assert v.get("author", card=0) == "Basho"
+    assert doc.card(0)["kind"] == "overheard"
+    assert v.get("author", card=0) == "Jordan Baker"
     assert doc.to_markdown_at(card=0) == "A quote body."
 
     ed.set("author", "Issa", card=0)
@@ -101,7 +101,7 @@ def test_writer_revise_field():
     """revise_field diff-imports markdown into a richtext field under the same
     guards as `set`, returning the receipt a content write answers."""
     quill = richtext_quill()
-    doc = Document("sample_form@0.1.0")
+    doc = Document("chauffeur_application@0.1.0")
     w = quill.writer(doc)
     receipt = w.revise("make it **bold**", "bio")
     assert sorted(receipt) == ["applied", "dropped_anchors", "hash", "minted", "moved_anchors", "warnings"]
@@ -122,7 +122,7 @@ def test_writer_set_returns_what_its_markdown_dropped():
     """set and set_all return a parse::dropped_construct per construct a
     richtext string drops, at the string's path."""
     quill = richtext_quill()
-    w = quill.writer(Document("sample_form@0.1.0"))
+    w = quill.writer(Document("chauffeur_application@0.1.0"))
     (dropped,) = w.set("bio", "make it <kbd>**bold**</kbd>")
     assert (dropped.code, dropped.path) == ("parse::dropped_construct", "main.bio")
     (dropped,) = w.set_all({"bio": "plain", "headline": "a <span>b</span>"})
@@ -135,12 +135,12 @@ def test_writer_revise_document():
     returns the warnings, clearing the load's; a foreign `$quill` raises and
     changes nothing."""
     quill = richtext_quill()
-    doc = quill.parse("~~~\n$quill: sample_form@0.1.0\n~~~\n\n<span>Body.</span>\n")
+    doc = quill.parse("~~~\n$quill: chauffeur_application@0.1.0\n~~~\n\n<span>Body.</span>\n")
     assert [d.code for d in doc.warnings] == ["parse::dropped_construct"]
     w = quill.writer(doc)
     w.revise("make it **bold**", "bio")
     receipt = w.revise_document(
-        "~~~\n$quill: sample_form@0.1.0\nbio: make it <kbd>**bold**</kbd>\n~~~\n\nBody.\n"
+        "~~~\n$quill: chauffeur_application@0.1.0\nbio: make it <kbd>**bold**</kbd>\n~~~\n\nBody.\n"
     )
     assert sorted(receipt) == ["dropped_anchors", "from", "warnings"]
     assert (receipt["dropped_anchors"], receipt["from"]) == ([], [])
@@ -158,7 +158,7 @@ def test_a_stale_base_hash_refuses_naming_the_hash_now():
     """A revise or a document revise lands under the hash now and refuses a
     stale one, naming the hash now and writing nothing."""
     quill = richtext_quill()
-    doc = quill.parse("~~~\n$quill: sample_form@0.1.0\n~~~\n\nAlpha.\n\nBeta.\n")
+    doc = quill.parse("~~~\n$quill: chauffeur_application@0.1.0\n~~~\n\nAlpha.\n\nBeta.\n")
     w = quill.writer(doc)
     read, hash, body_hash = doc.to_markdown(), w.hash(), w.hash_at()
     assert body_hash == doc.hash_at()
@@ -183,7 +183,7 @@ def test_a_field_hash_reads_through_the_schema():
     string or as conformed content, so a conform between the read and the
     write does not stale the base; an undeclared name raises."""
     quill = richtext_quill()
-    doc = Document.parse("~~~\n$quill: sample_form@0.1.0\nbio: Hello *world*\n~~~\n")
+    doc = Document.parse("~~~\n$quill: chauffeur_application@0.1.0\nbio: Hello *world*\n~~~\n")
     w = quill.writer(doc)
     hash, whole = w.hash_at("bio"), w.hash()
     assert hash == doc.hash_at("bio")
@@ -197,14 +197,14 @@ def test_a_field_hash_reads_through_the_schema():
 def test_an_anchor_survives_the_field_and_document_revises():
     """revise_field and revise_document carry an anchor the field holds."""
     quill = richtext_quill()
-    doc = Document("sample_form@0.1.0")
+    doc = Document("chauffeur_application@0.1.0")
     quill.writer(doc).revise("make it bold here", "bio")
     doc.apply({"steps": [{"anchor": {"id": "a1", "start": 8, "end": 12}}]}, field="bio")
 
     w = quill.writer(doc)
     assert w.revise("now make it bold here", "bio")["dropped_anchors"] == []
     assert doc.read("bio")["anchors"] == [{"id": "a1", "start": 12, "end": 16}]
-    receipt = w.revise_document("~~~\n$quill: sample_form@0.1.0\nbio: so now make it bold here\n~~~\n")
+    receipt = w.revise_document("~~~\n$quill: chauffeur_application@0.1.0\nbio: so now make it bold here\n~~~\n")
     assert receipt["dropped_anchors"] == []
     assert doc.read("bio")["anchors"] == [{"id": "a1", "start": 15, "end": 19}]
 
@@ -214,7 +214,7 @@ def test_a_dropped_anchor_is_named_and_reattached_where_its_text_is_found_once()
     the selector a host keeps, and reattach places it again under the exact
     rule, or reports it orphaned."""
     quill = richtext_quill()
-    doc = quill.parse("~~~\n$quill: sample_form@0.1.0\n~~~\n\nThe committee met on Monday to plan.\n")
+    doc = quill.parse("~~~\n$quill: chauffeur_application@0.1.0\n~~~\n\nThe committee met on Monday to plan.\n")
     doc.apply({"steps": [{"anchor": {"id": "m1", "start": 14, "end": 27}}]})
     context = {
         "id": "m1",
@@ -233,7 +233,7 @@ def test_a_dropped_anchor_is_named_and_reattached_where_its_text_is_found_once()
     assert receipt["dropped_anchors"] == [context]
     assert doc.reattach([context], {"main.body": receipt["applied"]}) == {"reattached": [], "orphaned": [context]}
 
-    receipt = w.revise_document("~~~\n$quill: sample_form@0.1.0\n~~~\n\nMinutes.\n\nThe committee met on Monday to plan.\n")
+    receipt = w.revise_document("~~~\n$quill: chauffeur_application@0.1.0\n~~~\n\nMinutes.\n\nThe committee met on Monday to plan.\n")
     assert receipt["dropped_anchors"] == []
     out = doc.reattach([context])
     assert out == {"reattached": [{**context, "prefix": "Minutes.\nThe committee "}], "orphaned": []}
@@ -245,8 +245,8 @@ def test_a_dropped_anchor_is_named_and_reattached_where_its_text_is_found_once()
 def test_markdown_writes_return_their_drops_at_the_body_written():
     """revise and add_card return the import's drops, each at the body
     it wrote."""
-    quill = taro_quill()
-    doc = Document("taro@0.1.0")
+    quill = west_egg_quill()
+    doc = Document("west_egg@0.1.0")
     w = quill.writer(doc)
 
     def drops(warnings):
@@ -255,14 +255,14 @@ def test_markdown_writes_return_their_drops_at_the_body_written():
     assert drops(w.revise("a <kbd>b</kbd>")["warnings"]) == [
         ("parse::dropped_construct", "main.body", "kbd")
     ]
-    assert drops(w.add_card("quotes", {"author": "A"}, "x <span>y</span>")["warnings"]) == [
-        ("parse::dropped_construct", "cards.quotes[0].body", "span")
+    assert drops(w.add_card("overheard", {"author": "A"}, "x <span>y</span>")["warnings"]) == [
+        ("parse::dropped_construct", "cards.overheard[0].body", "span")
     ]
-    assert drops(w.add_card("quotes", {"author": "B"}, "<em>z</em>", at=0)["warnings"]) == [
-        ("parse::dropped_construct", "cards.quotes[0].body", "em")
+    assert drops(w.add_card("overheard", {"author": "B"}, "<em>z</em>", at=0)["warnings"]) == [
+        ("parse::dropped_construct", "cards.overheard[0].body", "em")
     ]
     assert drops(w.revise("c <kbd>d</kbd>", card=1)["warnings"]) == [
-        ("parse::dropped_construct", "cards.quotes[1].body", "kbd")
+        ("parse::dropped_construct", "cards.overheard[1].body", "kbd")
     ]
     assert doc.to_markdown_at(card=1) == "c d"
 
@@ -271,7 +271,7 @@ def test_reader_interprets_by_declared_type():
     """reader.get reads richtext as markdown, absence as None; an undeclared
     name raises."""
     quill = richtext_quill()
-    doc = Document("sample_form@0.1.0")
+    doc = Document("chauffeur_application@0.1.0")
     w = quill.writer(doc)
     v = quill.reader(doc)
     assert v.get("bio") is None
@@ -288,7 +288,7 @@ def test_reader_richtext_holding_scalar_raises_mismatch():
     Seated quill-free via `Document.parse`: a bare number under a richtext field."""
     quill = richtext_quill()
     doc = Document.parse(
-        "~~~card-yaml\n$quill: sample_form@0.1.0\n$kind: main\nbio: 3\n~~~\n"
+        "~~~card-yaml\n$quill: chauffeur_application@0.1.0\n$kind: main\nbio: 3\n~~~\n"
     )
     with raises_edit_code("edit::field_decode"):
         quill.reader(doc).get("bio")
@@ -301,12 +301,12 @@ def test_reader_get_content_spans_both_storage_forms():
     authored string. Both read back as the same corpus, so the storage form
     stops being the caller's business."""
     quill = richtext_quill()
-    committed = Document("sample_form@0.1.0")
+    committed = Document("chauffeur_application@0.1.0")
     quill.writer(committed).set("bio", "A **bold** intro.")
     assert isinstance(field(committed.main, "bio"), dict)  # committed lane
 
     parsed = Document.parse(
-        "~~~card-yaml\n$quill: sample_form@0.1.0\n$kind: main\nbio: A **bold** intro.\n~~~\n"
+        "~~~card-yaml\n$quill: chauffeur_application@0.1.0\n$kind: main\nbio: A **bold** intro.\n~~~\n"
     )
     assert isinstance(field(parsed.main, "bio"), str)  # parsed lane
 
@@ -320,11 +320,11 @@ def test_reader_get_content_spans_both_storage_forms():
 def test_reader_get_content_absence_unknown_and_non_content():
     """Absent → None; an undeclared name and a non-content type each raise."""
     quill = richtext_quill()
-    assert quill.reader(Document("sample_form@0.1.0")).get_content("bio") is None
+    assert quill.reader(Document("chauffeur_application@0.1.0")).get_content("bio") is None
     with raises_edit_code("edit::unknown_field"):
-        quill.reader(Document("sample_form@0.1.0")).get_content("nope")
+        quill.reader(Document("chauffeur_application@0.1.0")).get_content("nope")
 
-    doc = Document("sample_form@0.1.0")
+    doc = Document("chauffeur_application@0.1.0")
     quill.writer(doc).set("favorite_color", "red")
     # A declared type carrying no content answers from the schema, not the
     # payload: `favorite_color` holds a string and is still not content.
@@ -451,17 +451,17 @@ def test_get_content_at_path_and_card_selector(element_quill):
 
 def test_to_markdown_at_reads_the_main_body():
     """to_markdown_at() with no address reads the main body markdown."""
-    quill = taro_quill()
-    doc = Document("taro@0.1.0")
-    quill.writer(doc).revise("A **taro** essay.")
-    assert doc.to_markdown_at() == "A **taro** essay."
+    quill = west_egg_quill()
+    doc = Document("west_egg@0.1.0")
+    quill.writer(doc).revise("A **West Egg** essay.")
+    assert doc.to_markdown_at() == "A **West Egg** essay."
 
 
 def test_a_text_field_revise_answers_one_splice_over_its_literal_text():
     """A `text` field's receipt is one splice over the literal text, in code
     points."""
-    doc = taro_quill().parse(TARO_MARKDOWN)
-    w = taro_quill().writer(doc)
+    doc = west_egg_quill().parse(WEST_EGG_MARKDOWN)
+    w = west_egg_quill().writer(doc)
     w.revise("a \U0001F600 \\*b\\*", "title")
     receipt = w.revise("a \U0001F600 \\*b\\* c", "title")
     assert receipt["applied"] == {"steps": [{"splice": {"at": 9, "delete": "", "insert": " c", "removed": {}}}]}

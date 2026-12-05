@@ -2,7 +2,7 @@
 $quill: test_quill
 $kind: main
 title: Extended Metadata Demo
-author: Quillmark Team
+author: Nick Carraway
 version: 1.0
 ~~~
 

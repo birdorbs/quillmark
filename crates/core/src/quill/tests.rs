@@ -774,7 +774,7 @@ schema:
         type: object
         ui: { group: quals }
         properties:
-          dco: { type: boolean }
+          oxford: { type: boolean }
       notes: { type: text }
 "#;
     let (config, warnings) = QuillConfig::from_yaml_with_warnings(&with_header(legacy)).unwrap();
@@ -1238,7 +1238,7 @@ fn a_title_that_is_not_a_literal_label_is_refused_by_code() {
 #[test]
 fn test_unknown_key_in_quill_section_errors() {
     let yaml_content = &with_header(
-        r#"  auther: Jane Doe
+        r#"  auther: Jordan Baker
 "#,
     );
 
@@ -1491,7 +1491,7 @@ fn a_literal_outside_its_declaration_is_refused_by_code() {
 
 /// `values:` enumerates choices; `default:` is a value, and the blank is a legal
 /// value that is never a choice. Both halves are pinned on one field because
-/// `sample_memo` ships this shape: rejecting a blank `default:` breaks the
+/// `probity_memo` ships this shape: rejecting a blank `default:` breaks the
 /// reference quill, and admitting `""` to `values:` restores the fabricated
 /// floor.
 #[test]

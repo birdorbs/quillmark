@@ -1,0 +1,35 @@
+quill:
+  name: west_egg
+  version: 0.1.0
+  backend: typst
+  description: A simple West Egg document for testing
+
+typst:
+  plate_file: plate.typ
+
+schema:
+  main:
+    body:
+    fields:
+      author:
+        description: Author of document
+        type: text
+      drink:
+        description: what the host is pouring tonight
+        type: text
+        default: champagne
+      title:
+        description: title of document
+        type: text
+      picture:
+        description: path of an image under the quill's assets
+        type: text
+
+  overheard:
+    title: Overheard at the Party
+    description: Things the guests said at one of Gatsby's parties
+    body:
+    fields:
+      author:
+        description: The guest who said it
+        type: text

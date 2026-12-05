@@ -486,7 +486,7 @@ fn declared_schema(field: &FieldSchema, codec: SchemaCodec) -> serde_json::Value
             close(&mut schema, codec);
         }
         // Each roster id's node is the member schema, so
-        // `qualifications.flight_cc.detail` resolves as a typed dictionary's
+        // `qualifications.golf.detail` resolves as a typed dictionary's
         // leaf does; an open matrix's added items are `additionalProperties`,
         // where `title` is a cell. None is required: a value holds only the
         // members it ticks.

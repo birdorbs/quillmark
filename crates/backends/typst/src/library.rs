@@ -124,9 +124,9 @@ mod tests {
     use quillmark_core::backend::Backend;
     use quillmark_core::quill::{FileTreeNode, Quill};
 
-    fn taro_font(name: &str) -> Vec<u8> {
+    fn west_egg_font(name: &str) -> Vec<u8> {
         std::fs::read(
-            quillmark_fixtures::quills_path("taro")
+            quillmark_fixtures::quills_path("west_egg")
                 .join("assets/fonts")
                 .join(name),
         )
@@ -177,8 +177,9 @@ mod tests {
     /// fallback set its plate, never a mark.
     #[test]
     fn a_session_lists_only_the_librarys_faces() {
-        let host = || FontLibrary::new(vec![taro_font("Figtree-Bold.ttf")]).expect("library");
-        let shipping = quill_shipping(&[("Figtree-Regular.ttf", taro_font("Figtree-Regular.ttf"))]);
+        let host = || FontLibrary::new(vec![west_egg_font("Figtree-Bold.ttf")]).expect("library");
+        let shipping =
+            quill_shipping(&[("Figtree-Regular.ttf", west_egg_font("Figtree-Regular.ttf"))]);
         assert_eq!(faces_of(&shipping, host()), [("Figtree".into(), 700)]);
         assert_eq!(
             faces_of(&quill_shipping(&[]), host()),
@@ -191,12 +192,15 @@ mod tests {
     #[test]
     fn a_listed_face_shares_the_librarys_file() {
         let backend = crate::TypstBackend::new(Arc::new(
-            FontLibrary::new(vec![taro_font("Figtree-Regular.ttf")]).expect("library"),
+            FontLibrary::new(vec![west_egg_font("Figtree-Regular.ttf")]).expect("library"),
         ));
         let quill = quill_shipping(&[]);
         let (first, second) = (backend.font_faces(&quill), backend.font_faces(&quill));
         assert!(Arc::ptr_eq(&first[0].data, &second[0].data));
-        assert_eq!(&first[0].data[..], &taro_font("Figtree-Regular.ttf")[..]);
+        assert_eq!(
+            &first[0].data[..],
+            &west_egg_font("Figtree-Regular.ttf")[..]
+        );
     }
 
     #[test]

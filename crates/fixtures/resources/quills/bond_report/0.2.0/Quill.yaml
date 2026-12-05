@@ -1,0 +1,54 @@
+quill:
+  name: bond_report
+  version: 0.2.0
+  backend: typst
+  description: A Probity Trust bond desk report — a date, a state enum, and one card per milestone
+
+typst:
+  plate_file: plate.typ
+
+schema:
+  main:
+    description: One period's report on one project.
+    body:
+      example: The Chicago accounts slipped a week while Mr. Carraway attended a party next door. The desk holds its date if they sign by Friday.
+    fields:
+      project:
+        type: text
+        example: Probity Trust Bond Desk
+        description: Project this report covers.
+      issued:
+        type: date
+        default: ""
+        example: 1922-07-05
+        description: YYYY-MM-DD. Leave blank to omit the issue line.
+      state:
+        type: enum
+        values:
+          - on_track
+          - at_risk
+          - blocked
+        default: ""
+        example: at_risk
+        description: Where the project stands. Leave blank for no banner.
+      lead:
+        type: text
+        default: ""
+        example: Nick Carraway
+        description: Who to ask about this report.
+
+  milestone:
+    title: Milestones
+    description: One milestone and what is left on it.
+    body:
+      example: A dozen volumes on banking and credit and investment securities, still unread.
+    fields:
+      title:
+        type: text
+        example: Learn the bond business
+        description: What the milestone delivers.
+      due:
+        type: date
+        default: ""
+        example: 1922-09-01
+        description: YYYY-MM-DD. Leave blank while the date is unset.

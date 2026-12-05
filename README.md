@@ -18,11 +18,11 @@ Quillmark is a document framework that maps content to layout. Just define the d
   <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/memo-2.png" width="49%" alt="Page 2 of the memorandum: an indorsement with an approve or disapprove line and its own signature block">
 </p>
 
-Both pages come from [one Markdown file](https://github.com/birdorbs/quillmark/blob/main/docs/assets/gallery/memo.md) and the [`sample_memo`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/sample_memo/0.2.0) quill:
+Both pages come from [one Markdown file](https://github.com/birdorbs/quillmark/blob/main/docs/assets/gallery/memo.md) and the [`probity_memo`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/probity_memo/0.2.0) quill:
 
 ```markdown
 ~~~
-$quill: sample_memo
+$quill: probity_memo
 letterhead_title: NORTHWIND REGIONAL AUTHORITY
 letterhead_seal: ""
 memo_for:

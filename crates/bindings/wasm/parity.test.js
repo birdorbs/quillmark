@@ -14,7 +14,7 @@ const { Document, importMarkdown } = await init()
 
 const CORPUS = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'fixtures', 'resources', 'parity', 'parity.json')
 const corpus = JSON.parse(readFileSync(CORPUS, 'utf8'))
-const FRONTMATTER = '~~~\n$quill: table_demo@0.1.0\n$kind: main\ntitle: Parity\n~~~\n'
+const FRONTMATTER = '~~~\n$quill: guest_list@0.1.0\n$kind: main\ntitle: Parity\n~~~\n'
 
 const dropped = (warnings) =>
   warnings.map((w) => ({ code: w.code, path: w.path, construct: w.args.construct, count: w.args.count }))

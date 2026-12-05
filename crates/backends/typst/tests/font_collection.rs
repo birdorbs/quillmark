@@ -38,7 +38,7 @@ fn collection_of(fonts: &[Vec<u8>]) -> Vec<u8> {
 #[test]
 fn a_ttc_under_assets_fonts_sets_every_family_it_holds() {
     let figtree = std::fs::read(
-        quillmark_fixtures::quills_path("taro").join("assets/fonts/Figtree-Regular.ttf"),
+        quillmark_fixtures::quills_path("west_egg").join("assets/fonts/Figtree-Regular.ttf"),
     )
     .expect("read Figtree");
     let roboto = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/src/fonts/Roboto.ttf"))

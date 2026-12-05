@@ -246,7 +246,7 @@ fails:
   annotated read that revises the document through `Document::revise`,
   warning nothing, to a body holding `content`; the read lists each anchor of
   `content` at `main.body` and spells `annotated`.
-- The rest runs through the fixture quill `table_demo`, against `typst` and
+- The rest runs through the fixture quill `guest_list`, against `typst` and
   `signals`.
 - The body's block in the generated helper, which is `emit_content`'s markup,
   contains every `typst` substring.

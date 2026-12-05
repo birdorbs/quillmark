@@ -7,12 +7,13 @@ use quillmark_fixtures::acroform::{acroform, fields, widget};
 
 mod common;
 
-const DOC: &str = "~~~\n$quill: sample_form\n$kind: main\nfull_name: Ada Lovelace\n~~~\n";
+const DOC: &str = "~~~\n$quill: chauffeur_application\n$kind: main\nfull_name: Ada Lovelace\n~~~\n";
 
-/// `sample_form`'s tree with `Form.yaml` dropped and `files` added.
+/// `chauffeur_application`'s tree with `Form.yaml` dropped and `files` added.
 fn sample_form_with(files: &[(&str, &str)]) -> FileTreeNode {
-    let mut tree = quillmark::tree_from_path(quillmark_fixtures::quills_path("sample_form"))
-        .expect("load sample_form tree");
+    let mut tree =
+        quillmark::tree_from_path(quillmark_fixtures::quills_path("chauffeur_application"))
+            .expect("load chauffeur_application tree");
     let FileTreeNode::Directory { files: root } = &mut tree else {
         unreachable!("a quill tree is a directory")
     };
@@ -31,8 +32,10 @@ fn sample_form_with(files: &[(&str, &str)]) -> FileTreeNode {
 }
 
 fn fixture_form_yaml() -> String {
-    std::fs::read_to_string(quillmark_fixtures::quills_path("sample_form").join("Form.yaml"))
-        .expect("the fixture ships Form.yaml")
+    std::fs::read_to_string(
+        quillmark_fixtures::quills_path("chauffeur_application").join("Form.yaml"),
+    )
+    .expect("the fixture ships Form.yaml")
 }
 
 /// The fixture's field spec, written as JSON.

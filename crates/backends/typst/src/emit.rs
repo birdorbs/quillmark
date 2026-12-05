@@ -1554,7 +1554,7 @@ mod tests {
             "![](x.png)",
             "![a *b* `c`](x.png)",
             // tables (plain cells only: formatted cells are a residual)
-            "| Name | Age |\n|------|-----|\n| Alice | 30 |\n| Bob | 25 |",
+            "| Name | Age |\n|------|-----|\n| Daisy | 30 |\n| Tom | 25 |",
             "| A | B |\n|---|---|\n| 1 | 2 |",
             "| L | C | R |\n|:---|:---:|---:|\n| a | b | c |",
             "| L | D | R |\n|:---|---|---:|\n| a | b | c |",
@@ -2372,8 +2372,13 @@ mod tests {
                 .collect::<Vec<String>>()
         };
         assert_eq!(
-            breaks("Jane.Doe@us.af.mil", &[]),
-            ["Jane.", "Jane.Doe@", "Jane.Doe@us.", "Jane.Doe@us.af."]
+            breaks("Nick.Carraway@west.egg.ny", &[]),
+            [
+                "Nick.",
+                "Nick.Carraway@",
+                "Nick.Carraway@west.",
+                "Nick.Carraway@west.egg."
+            ]
         );
         assert_eq!(breaks("x@(y)", &[]), ["x@"]);
         assert_eq!(
@@ -2388,7 +2393,7 @@ mod tests {
             breaks("a.b.c", &[(0, 3)]).is_empty(),
             "one dot past a code span"
         );
-        for text in ["Jane.Doe@us.af.mil", "x@(y)", "a@b.c", "1.2.3"] {
+        for text in ["Nick.Carraway@west.egg.ny", "x@(y)", "a@b.c", "1.2.3"] {
             let markup = cell_markup(text, &[], true);
             assert_eq!(
                 markup.matches("#box()").count(),

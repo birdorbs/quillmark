@@ -407,7 +407,7 @@ schema:
     fn every_row_is_byte_for_byte_with_compile_data() {
         let quill = quill_from_yaml(QUILL);
         let md = "~~~card-yaml\n$quill: fs_test@1.0\n$kind: main\n\
-                  title: Hello\nintro: \"**bold**\"\nrecipients:\n  - name: Alice\n~~~\n\n\
+                  title: Hello\nintro: \"**bold**\"\nrecipients:\n  - name: Daisy\n~~~\n\n\
                   Body prose here.\n\n\
                   ~~~card-yaml\n$kind: note\nauthor: Zed\n~~~\nNote body.\n";
         let doc = parse(md);

@@ -1,0 +1,20 @@
+quill:
+  name: invitation_letter
+  version: 0.1.0
+  backend: typst
+  description: Gatsby's invitation, a letter that numbers its paragraphs by hand and marks them with Word export hints
+
+typst:
+  plate_file: plate.typ
+
+schema:
+  main:
+    fields:
+      from:
+        description: Who the letter is from
+        type: text
+        example: Jay Gatsby, West Egg
+      subject:
+        description: What the letter is about
+        type: text
+        example: A little party tonight

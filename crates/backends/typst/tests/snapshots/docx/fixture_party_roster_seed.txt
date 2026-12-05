@@ -1,0 +1,4 @@
+section 0, next page
+  P "Guests of the Summer" before=0 after=- line=299
+  P "[ ] Polo\n[ ] Golf\n[ ] Piano\n[ ] Oxford M" before=38 after=- line=299
+notices: 

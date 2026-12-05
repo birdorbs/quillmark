@@ -10,8 +10,8 @@ fn cli() -> Command {
     Command::new(env!("CARGO_BIN_EXE_quillmark-cli"))
 }
 
-fn taro() -> PathBuf {
-    quillmark_fixtures::quills_path("taro")
+fn west_egg() -> PathBuf {
+    quillmark_fixtures::quills_path("west_egg")
 }
 
 fn run(args: &[&str]) -> Output {
@@ -38,7 +38,7 @@ fn ok(args: &[&str]) -> String {
 /// carries exits 2 naming where it went.
 #[test]
 fn check_passes_a_shipped_quill_and_gone_verbs_name_their_place() {
-    let quill = taro();
+    let quill = west_egg();
     let stdout = ok(&["check", quill.to_str().unwrap()]);
     assert!(stdout.starts_with("pass "), "{stdout}");
     for (verb, instead) in [
@@ -55,19 +55,19 @@ fn check_passes_a_shipped_quill_and_gone_verbs_name_their_place() {
     }
 }
 
-/// A document `sample_memo` renders with a warning: a number where its
+/// A document `probity_memo` renders with a warning: a number where its
 /// `references` hold richtext, which conform leaves as authored.
 fn warning_doc(dir: &tempfile::TempDir) -> PathBuf {
     let doc = dir.path().join("warning.md");
     std::fs::write(
         &doc,
-        "~~~card-yaml\n$quill: sample_memo\n$kind: main\nreferences: [42]\n~~~\n\none\n",
+        "~~~card-yaml\n$quill: probity_memo\n$kind: main\nreferences: [42]\n~~~\n\none\n",
     )
     .expect("write the input document");
     doc
 }
 
-/// A taro document long enough to span pages.
+/// A west_egg document long enough to span pages.
 fn long_doc(dir: &tempfile::TempDir) -> PathBuf {
     let doc = dir.path().join("long.md");
     let body: String = (0..120)
@@ -75,7 +75,7 @@ fn long_doc(dir: &tempfile::TempDir) -> PathBuf {
         .collect();
     std::fs::write(
         &doc,
-        format!("~~~card-yaml\n$quill: taro\ntitle: Long\nauthor: Tester\n~~~\n\n{body}"),
+        format!("~~~card-yaml\n$quill: west_egg\ntitle: Long\nauthor: Tester\n~~~\n\n{body}"),
     )
     .expect("write the input document");
     doc
@@ -281,7 +281,7 @@ fn check_refuses_a_plate_a_render_refuses() {
 /// or unparseable fails it.
 #[test]
 fn check_refuses_a_form_spec_a_render_refuses() {
-    let form = quillmark_fixtures::quills_path("sample_form");
+    let form = quillmark_fixtures::quills_path("chauffeur_application");
     let quill = |spec: Option<(&str, &[u8])>| {
         let dir = tempfile::tempdir().expect("tempdir");
         for file in ["Quill.yaml", "form.pdf"] {
@@ -345,7 +345,7 @@ fn render_writes_a_pdf_creating_parent_directories() {
 
     let out = run(&[
         "render",
-        taro().to_str().unwrap(),
+        west_egg().to_str().unwrap(),
         "-o",
         path.to_str().unwrap(),
     ]);
@@ -367,7 +367,7 @@ fn render_writes_a_pdf_creating_parent_directories() {
 fn chatter_does_not_contaminate_the_stdout_artifact() {
     let dir = tempfile::tempdir().expect("tempdir");
     let doc = warning_doc(&dir);
-    let memo = quillmark_fixtures::quills_path("sample_memo");
+    let memo = quillmark_fixtures::quills_path("probity_memo");
     let out = run(&[
         "render",
         memo.to_str().unwrap(),
@@ -401,7 +401,7 @@ fn chatter_does_not_contaminate_the_stdout_artifact() {
 fn multi_page_svg_writes_one_file_per_page_and_refuses_stdout() {
     let dir = tempfile::tempdir().expect("tempdir");
     let doc = long_doc(&dir);
-    let (quill, doc) = (taro(), doc.to_str().unwrap().to_owned());
+    let (quill, doc) = (west_egg(), doc.to_str().unwrap().to_owned());
     let quill = quill.to_str().unwrap();
 
     let out = dir.path().join("out.svg");
@@ -486,8 +486,8 @@ schema:
     assert!(bytes.starts_with(b"\x89PNG"), "output is not a PNG");
 }
 
-/// taro obliges `author` and `title`; `titel` is a typo of the second.
-const TYPO_DOC: &str = "~~~card-yaml\n$quill: taro\ntitel: Hello\n~~~\n\nBody.\n";
+/// west_egg obliges `author` and `title`; `titel` is a typo of the second.
+const TYPO_DOC: &str = "~~~card-yaml\n$quill: west_egg\ntitel: Hello\n~~~\n\nBody.\n";
 
 /// A warning passes and `--strict` fails it; an error fails either way, and a
 /// document that is missing or fails to read or parse does not stop the ones
@@ -498,12 +498,12 @@ fn check_lists_every_diagnostic_and_strict_fails_on_a_warning() {
     let typo = dir.path().join("typo.md");
     std::fs::write(&typo, TYPO_DOC).expect("write the typo document");
     let bad = dir.path().join("bad.md");
-    std::fs::write(&bad, "~~~card-yaml\n$quill: taro\ntitle: [1\n~~~\n")
+    std::fs::write(&bad, "~~~card-yaml\n$quill: west_egg\ntitle: [1\n~~~\n")
         .expect("write the malformed document");
     let binary = dir.path().join("binary.md");
     std::fs::write(&binary, b"\xff\xfe").expect("write the non-UTF-8 document");
     let missing = dir.path().join("missing.md");
-    let quill = taro();
+    let quill = west_egg();
     let (quill, typo, bad, binary, missing) = (
         quill.to_str().unwrap(),
         typo.to_str().unwrap(),
@@ -551,7 +551,7 @@ fn check_lists_every_diagnostic_and_strict_fails_on_a_warning() {
 /// reaches; a render that fails is the document's error.
 #[test]
 fn check_regions_reports_reach_and_fails_only_on_a_failed_render() {
-    let memo = quillmark_fixtures::quills_path("sample_memo");
+    let memo = quillmark_fixtures::quills_path("probity_memo");
     let example_dir = tempfile::tempdir().expect("tempdir");
     let example = example_dir.path().join("example.md");
     let markdown = quillmark::quill_from_path(&memo)
@@ -598,7 +598,7 @@ fn render_warns_on_unclaimed_input() {
 
     let out = run(&[
         "render",
-        taro().to_str().unwrap(),
+        west_egg().to_str().unwrap(),
         doc.to_str().unwrap(),
         "-o",
         dir.path().join("typo.pdf").to_str().unwrap(),
@@ -744,7 +744,7 @@ fn a_missing_quill_path_exits_one_naming_the_path_on_every_command() {
 
 #[test]
 fn unknown_format_fails_loudly() {
-    let quill = taro();
+    let quill = west_egg();
     let out = run(&["render", quill.to_str().unwrap(), "-f", "odt", "-o", "-"]);
     assert_eq!(out.status.code(), Some(2), "unknown format was not refused");
     assert!(
@@ -759,7 +759,7 @@ fn unknown_format_fails_loudly() {
 #[test]
 fn the_output_extension_reconciles_with_the_format_flag() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let quill = taro();
+    let quill = west_egg();
     let quill = quill.to_str().unwrap();
     let path = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
 
@@ -791,7 +791,7 @@ fn the_output_extension_reconciles_with_the_format_flag() {
 #[test]
 fn format_casing_does_not_reach_the_output_filename() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let quill = taro();
+    let quill = west_egg();
 
     let out = cli()
         .current_dir(dir.path())
@@ -805,8 +805,8 @@ fn format_casing_does_not_reach_the_output_filename() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(
-        dir.path().join("taro.pdf").is_file(),
-        "taro.pdf missing; dir holds {:?}",
+        dir.path().join("west_egg.pdf").is_file(),
+        "west_egg.pdf missing; dir holds {:?}",
         std::fs::read_dir(dir.path())
             .unwrap()
             .map(|e| e.unwrap().file_name())
@@ -821,7 +821,7 @@ fn json_prints_one_report_and_old_spellings_name_their_replacements() {
     let dir = tempfile::tempdir().expect("tempdir");
     let doc = warning_doc(&dir);
     let out_path = dir.path().join("out.pdf");
-    let memo = quillmark_fixtures::quills_path("sample_memo");
+    let memo = quillmark_fixtures::quills_path("probity_memo");
     let report = |out: &Output| -> serde_json::Value {
         assert!(
             out.stderr.is_empty(),
@@ -874,7 +874,7 @@ fn json_prints_one_report_and_old_spellings_name_their_replacements() {
 #[test]
 fn render_names_its_file_after_the_quill_or_beside_the_document() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let memo = quillmark_fixtures::quills_path("sample_memo");
+    let memo = quillmark_fixtures::quills_path("probity_memo");
     let in_dir = |args: &[&str]| {
         let out = cli()
             .current_dir(dir.path())
@@ -890,11 +890,11 @@ fn render_names_its_file_after_the_quill_or_beside_the_document() {
     };
     assert_eq!(
         in_dir(&["render", memo.to_str().unwrap()]).trim(),
-        "sample_memo.pdf"
+        "probity_memo.pdf"
     );
-    let example = std::fs::read(dir.path().join("sample_memo.pdf")).expect("written");
+    let example = std::fs::read(dir.path().join("probity_memo.pdf")).expect("written");
     in_dir(&["render", memo.to_str().unwrap(), "--blank"]);
-    let blank = std::fs::read(dir.path().join("sample_memo.pdf")).expect("written");
+    let blank = std::fs::read(dir.path().join("probity_memo.pdf")).expect("written");
     assert_ne!(example, blank, "--blank rendered the example");
 
     let doc = warning_doc(&dir);
@@ -930,8 +930,8 @@ fn render_names_its_file_after_the_quill_or_beside_the_document() {
 #[test]
 fn a_default_render_inside_a_quill_lands_in_its_out() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let quill = dir.path().join("taro");
-    copy_dir(&taro(), &quill);
+    let quill = dir.path().join("west_egg");
+    copy_dir(&west_egg(), &quill);
     let in_quill = |args: &[&str]| {
         let out = cli()
             .current_dir(&quill)
@@ -945,9 +945,9 @@ fn a_default_render_inside_a_quill_lands_in_its_out() {
         );
         String::from_utf8(out.stdout).expect("stdout is UTF-8")
     };
-    assert_eq!(in_quill(&["render", "."]).trim(), "out/taro.pdf");
-    assert!(quill.join("out/taro.pdf").is_file());
-    assert!(!quill.join("taro.pdf").exists());
+    assert_eq!(in_quill(&["render", "."]).trim(), "out/west_egg.pdf");
+    assert!(quill.join("out/west_egg.pdf").is_file());
+    assert!(!quill.join("west_egg.pdf").exists());
     assert!(
         quillmark::quill_from_path(&quill)
             .unwrap()

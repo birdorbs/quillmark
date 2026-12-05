@@ -183,16 +183,16 @@ title: Draft
 ~~~
 
 # Body`)
-    doc._uncheckedInsertCard(makeCard('note', { author: 'Alice' }, 'A note body.'))
+    doc._uncheckedInsertCard(makeCard('note', { author: 'Daisy' }, 'A note body.'))
 
     // getStored: value keyed by name; undefined when the field is absent.
-    expect(doc.getStored({ card: 0, field: 'author' })).toBe('Alice')
+    expect(doc.getStored({ card: 0, field: 'author' })).toBe('Daisy')
     expect(doc.getStored({ card: 0, field: 'missing' })).toBeUndefined()
 
     // toMarkdown at an address reads that value alone, a field's string as
     // the markdown it imports to.
     expect(doc.toMarkdown({ card: 0 })).toContain('A note body.')
-    expect(doc.toMarkdown({ card: 0, field: 'author' })).toBe('Alice')
+    expect(doc.toMarkdown({ card: 0, field: 'author' })).toBe('Daisy')
 
     // An out-of-range index is a boundary error: it throws, the way the card
     // write verbs do, rather than reading back as undefined/"".

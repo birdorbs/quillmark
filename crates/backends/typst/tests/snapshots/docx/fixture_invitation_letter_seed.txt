@@ -1,0 +1,9 @@
+section 0, next page
+  P "FROM:\t" before=0 after=- line=-
+  P "SUBJECT:\t" before=0 after=- line=-
+  P "The honor would be entirely mine if you " before=77 after=- line=327
+  P "The orchestra arrives by seven o’clock, " before=84 after=- line=327
+  P "My chauffeur will call for your reply." before=84 after=- line=327
+  P "Respectfully," before=84 after=- line=327 keep_next
+  P "JAY GATSBY" before=84 after=- line=327
+notices: 

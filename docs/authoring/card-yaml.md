@@ -13,7 +13,7 @@ renders the document; later blocks are composable [cards](#card-blocks).
 $quill: my_format
 $kind: main
 title: My Document
-author: Jane Doe
+author: Jordan Baker
 date: 2025-01-15
 tags: ["important", "draft"]
 ~~~
@@ -135,7 +135,7 @@ bare name. The [Quill Versioning](../quills/versioning.md#how-authors-select-ver
 page owns the full selector semantics.
 
 Quill names are `[a-z][a-z0-9_]*`, at most 64 characters. A `$quill` name may
-carry the collection the quill comes from, `$quill: borb.sample_memo@1.2`, under
+carry the collection the quill comes from, `$quill: borb.probity_memo@1.2`, under
 the same rule; the host resolves the collection, and Quillmark pairs the
 document with its quill by the name after the `.`.
 
@@ -190,14 +190,14 @@ draft: false
 tags: ["tech", "tutorial"]
 # or
 authors:
-  - Alice
-  - Bob
+  - Daisy
+  - Tom
 ```
 
 **Objects:**
 ```yaml
 author:
-  name: John Doe
+  name: Nick Carraway
   email: john@example.com
 ```
 

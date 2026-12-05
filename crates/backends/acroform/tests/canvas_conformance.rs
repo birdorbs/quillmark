@@ -15,7 +15,7 @@ use quillmark_fixtures::pdf::BasePdf;
 mod common;
 
 const FILLED: &str = "~~~\n\
-$quill: sample_form\n\
+$quill: chauffeur_application\n\
 $kind: main\n\
 full_name: Ada Lovelace\n\
 comments:\n\
@@ -30,8 +30,9 @@ fn open() -> quillmark_core::session::LiveSession {
 }
 
 fn open_markdown(markdown: &str) -> quillmark_core::session::LiveSession {
-    let quill = quillmark::quill_from_path(quillmark_fixtures::quills_path("sample_form"))
-        .expect("load sample_form quill");
+    let quill =
+        quillmark::quill_from_path(quillmark_fixtures::quills_path("chauffeur_application"))
+            .expect("load chauffeur_application quill");
     let engine = Engine::new();
     let doc = Document::parse(markdown).expect("parse markdown").document;
     engine
@@ -145,7 +146,7 @@ fn a_checked_box_puts_its_mark_on_the_canvas() {
 #[test]
 fn every_counted_page_paints_and_an_undrawable_scale_is_refused() {
     let session = open();
-    assert!(session.page_count() > 0, "sample_form has pages");
+    assert!(session.page_count() > 0, "chauffeur_application has pages");
     for page in 0..session.page_count() {
         let (width_pt, height_pt) = session
             .page_size_pt(page)
@@ -205,8 +206,9 @@ fields:
     rect: { x: 180, y: 90, w: 200, h: 20 }
 ";
 
-    let mut tree = quillmark::tree_from_path(quillmark_fixtures::quills_path("sample_form"))
-        .expect("load sample_form tree");
+    let mut tree =
+        quillmark::tree_from_path(quillmark_fixtures::quills_path("chauffeur_application"))
+            .expect("load chauffeur_application tree");
     tree.insert("form.pdf", FileTreeNode::File { contents: form_pdf })
         .expect("replace form.pdf");
     tree.insert(

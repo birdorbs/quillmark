@@ -77,7 +77,7 @@ describe('Document.toMarkdown', () => {
   it('a mutated document survives emit → re-parse', () => {
     const doc = Document.parse(TEST_MARKDOWN)
     doc._uncheckedStoreField('title', 'New Title')
-    doc._uncheckedInsertCard(makeCard('note', { author: 'Alice' }, 'Hello'))
+    doc._uncheckedInsertCard(makeCard('note', { author: 'Daisy' }, 'Hello'))
     doc.revise({}, 'Updated body')
 
     const doc2 = Document.parse(doc.toMarkdown())
@@ -85,7 +85,7 @@ describe('Document.toMarkdown', () => {
     expect(exportMarkdown(doc2.main.body)).toBe('Updated body')
     expect(doc2.cards.length).toBe(1)
     expect(doc2.cards[0].kind).toBe('note')
-    expect(field(doc2.cards[0], 'author')).toBe('Alice')
+    expect(field(doc2.cards[0], 'author')).toBe('Daisy')
     expect(exportMarkdown(doc2.cards[0].body)).toBe('Hello')
   })
 })
@@ -103,7 +103,7 @@ describe('Document JSON DTO: toStored / fromStored', () => {
   it('round-trips a mutated document with cards back to an equal handle', () => {
     const doc = Document.parse(TEST_MARKDOWN)
     doc._uncheckedStoreField('title', 'New Title')
-    doc._uncheckedInsertCard(makeCard('note', { author: 'Alice' }, 'Hello'))
+    doc._uncheckedInsertCard(makeCard('note', { author: 'Daisy' }, 'Hello'))
 
     const restored = Document.fromStored(doc.toStored())
 

@@ -9,27 +9,27 @@ from quillmark import Document, QuillmarkError
 from conftest import field, has_field, raises_edit_code
 
 
-def test_projection(taro_md):
+def test_projection(west_egg_md):
     """`main` exposes payload fields but not `$` metadata; `body` is the content
     dict; `cards` projects each card's kind, fields and body."""
-    doc = Document.parse(taro_md)
-    assert "Ice Cream" in field(doc.main, "title")
+    doc = Document.parse(west_egg_md)
+    assert "Vulnerable" in field(doc.main, "title")
     assert not has_field(doc.main, "$quill")
-    assert "nutty" in doc.read()["text"]
+    assert "father" in doc.read()["text"]
     assert len(doc.cards) == 1
     card = doc.cards[0]
-    assert card["kind"] == "quotes"
-    assert field(card, "author") == "Albert Einstein"
-    assert "mistake" in card["body"]["text"]
+    assert card["kind"] == "overheard"
+    assert field(card, "author") == "Owl Eyes"
+    assert "pages" in card["body"]["text"]
 
 
-def test_json_dto_round_trip(taro_md):
+def test_json_dto_round_trip(west_egg_md):
     """to_stored emits a DTO that from_stored round-trips, tagged with the
     newest version."""
-    doc = Document.parse(taro_md)
+    doc = Document.parse(west_egg_md)
     dto = doc.to_stored()
     assert Document.storage_version_of(dto) == Document.current_storage_version()
-    main_only = Document.parse("~~~\n$quill: taro@0.1.0\n~~~\n\nSet\n")
+    main_only = Document.parse("~~~\n$quill: west_egg@0.1.0\n~~~\n\nSet\n")
     assert Document.storage_version_of(main_only.to_stored()) == Document.current_storage_version()
 
     restored = Document.from_stored(dto)
@@ -54,11 +54,11 @@ def test_storage_version_of():
     assert Document.storage_version_of('{"foo":"bar"}') is None
 
 
-def test_clone_and_copy_isolate_mutations(taro_md):
+def test_clone_and_copy_isolate_mutations(west_egg_md):
     """clone(), copy.copy and copy.deepcopy compare equal and are independent."""
     import copy
 
-    doc = Document.parse(taro_md)
+    doc = Document.parse(west_egg_md)
     for dup in (doc.clone(), copy.copy(doc), copy.deepcopy(doc)):
         assert dup == doc and dup.equals(doc)
         dup.remove_field("title")

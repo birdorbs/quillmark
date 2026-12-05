@@ -28,7 +28,7 @@ const SCHEMA: &str = r#"schema:
       quals:
         type: matrix
         description: Qualifications held
-        members: { dco: DCO }
+        members: { oxford: Oxford }
         properties:
           detail: { type: text, description: Qualification detail }
   endorsement:
@@ -55,9 +55,9 @@ const PLATE: &str = r#"
 
 #qm.form-field("Level", field: "classification.value")
 
-#qm.form-field("Member", field: "quals.dco")
+#qm.form-field("Member", field: "quals.oxford")
 
-#qm.form-field("Column", field: "quals.dco.detail")
+#qm.form-field("Column", field: "quals.oxford.detail")
 
 #for card in qm.data.at("$cards") {
   qm.form-field("Office", field: card.at("$path") + "office")
@@ -68,7 +68,7 @@ const PLATE: &str = r#"
 fn tooltip_overrides_the_description_it_otherwise_inherits() {
     let quill = common::quill_with_plate(&common::yaml(SCHEMA), PLATE);
     let data = serde_json::json!({
-        "approver": common::content("Col A. Smith"),
+        "approver": common::content("Dan Cody"),
         "bare": common::content(""),
         "classification": { "value": "CUI", "poc": common::content("Capt B") },
         "$cards": [ { "$kind": "endorsement", "office": common::content("SAF/AA") } ],
