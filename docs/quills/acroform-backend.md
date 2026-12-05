@@ -28,7 +28,7 @@ The background's cross-reference data is a classic `xref` table. One held in a c
 A tagged background stays tagged: each widget joins its structure tree as a `Form` element. A tree in a shape the stamp leaves as written, a `/ParentTree` of `/Kids`, or a `/K` array held in an object of its own where the widgets would join it, keeps the widgets out of it, and the PDF render warns `pdf::widgets_untagged`.
 
 :::note[Where the assets come from]
-Quillmark checks a stripped `form.pdf` and does not produce one: decrypting, stripping and extracting a source PDF is a separate step. The `sample_form` fixture in `crates/fixtures/resources/quills/sample_form/` is a worked example.
+Quillmark checks a stripped `form.pdf` and does not produce one: decrypting, stripping and extracting a source PDF is a separate step. The `chauffeur_application` fixture in `crates/fixtures/resources/quills/chauffeur_application/` is a worked example.
 :::
 
 ## `Quill.yaml`
@@ -38,7 +38,7 @@ An `acroform` quill declares `backend: acroform` and has no plate. It usually de
 ```yaml
 # yaml-language-server: $schema=https://quillmark.dev/schemas/quill.schema.json
 quill:
-  name: sample_form
+  name: chauffeur_application
   version: 0.1.0
   backend: acroform
   description: "Demo PDF form filled by the Typst-free acroform backend, over every field type it binds."
@@ -189,7 +189,7 @@ A bound field's kind is derived from the **capability of the resolved schema fie
 | array of the above (scalar or prose) | **text**: elements joined with newlines |
 | `object`, `matrix`, or array of objects | **load error** `acroform::unbindable_field` |
 
-A container has no widget shape of its own; the value positions inside it do, and each binds at its own address. A matrix member's own address is its tick, a checkbox at `qualifications.flight_cc` checked when the document holds the member, and its columns are text widgets beside it (`qualifications.flight_cc.detail`). An open matrix fails to load (`quill::open_matrix_unsupported`): a form has no widget for an item a document adds.
+A container has no widget shape of its own; the value positions inside it do, and each binds at its own address. A matrix member's own address is its tick, a checkbox at `qualifications.golf` checked when the document holds the member, and its columns are text widgets beside it (`qualifications.golf.detail`). An open matrix fails to load (`quill::open_matrix_unsupported`): a form has no widget for an item a document adds.
 
 A text widget bound to a `text` or `richtext` field declaring `max:` carries it as `/MaxLen`, so a viewer stops input at the cap. A value already past the cap stamps without `/MaxLen`, since a viewer would otherwise cut the value the document holds. The widget counts as a viewer does, in UTF-16 units of the drawn text, so a value under the cap that holds a character outside the Basic Multilingual Plane, such as an emoji, can also stamp without it. `validate` warns `validation::over_length` on a value past the cap either way. A scalar array's `max:` counts elements, so the joined widget carries none.
 

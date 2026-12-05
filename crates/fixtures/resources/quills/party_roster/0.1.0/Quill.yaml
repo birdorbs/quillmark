@@ -1,0 +1,63 @@
+quill:
+  name: party_roster
+  version: 0.1.0
+  backend: typst
+  description: Exercises an open matrix vocabulary, a capped array, and a table-layout typed table
+
+typst:
+  plate_file: plate.typ
+
+schema:
+  main:
+    fields:
+      title:
+        type: text
+        default: Guests of the Summer
+
+      qualifications:
+        type: matrix
+        open: true
+        description: Tick each accomplishment a guest claims; annotate a tick with where it was earned, and add one the roster lacks.
+        example:
+          golf: { detail: Semifinal round }
+          bonds: true
+          hydroplane: { title: Hydroplane, detail: Long Island Sound }
+          war_medal: { title: Orderi di Danilo }
+        members:
+          polo: Polo
+          golf: Golf
+          piano: Piano
+          oxford: Oxford Man
+          bonds: Bond Sales
+        properties:
+          detail:
+            type: text
+            default: ""
+            description: What the tick is qualified by.
+
+      endorsements:
+        type: array
+        max: 3
+        description: Endorsing officials, in routing order.
+        example:
+          - Dan Cody
+        items:
+          type: text
+
+      tours:
+        type: array
+        max: 2
+        description: Assignments, newest first.
+        example:
+          - { unit: Machine-Gun Bn, duration: 2 }
+        ui:
+          layout: table
+        items:
+          type: object
+          properties:
+            unit:
+              type: text
+              default: ""
+            duration:
+              type: integer
+              default: 0

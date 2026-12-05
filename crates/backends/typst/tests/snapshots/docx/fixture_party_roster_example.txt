@@ -1,0 +1,6 @@
+section 0, next page
+  P "Guests of the Summer" before=0 after=- line=299
+  P "[ ] Polo\n[x] Golf Semifinal round\n[ ] Pi" before=38 after=- line=299
+  P "Dan Cody" before=121 after=- line=299
+  P "Machine-Gun Bn — 2" before=121 after=- line=299
+notices: 

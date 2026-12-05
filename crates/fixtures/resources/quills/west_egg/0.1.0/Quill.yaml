@@ -1,0 +1,46 @@
+quill:
+  name: west_egg
+  version: 0.1.0
+  backend: typst
+  description: A simple West Egg document for testing
+
+typst:
+  plate_file: plate.typ
+
+schema:
+  main:
+    body:
+      example: In my younger and more vulnerable years my father gave me some advice that I've been turning over in my mind ever since. Across the bay, the green light burned at the end of Daisy's dock.
+    fields:
+      author:
+        description: Author of document
+        type: text
+        example: Nick Carraway
+      drink:
+        description: what the host is pouring tonight
+        type: text
+        default: champagne
+      title:
+        description: title of document
+        type: text
+        example: My Younger and More Vulnerable Years
+      picture:
+        description: path of an image under the quill's assets
+        example: assets/green-light.svg
+        type: text
+      picture_alt:
+        description: what the picture shows, for readers who cannot see it
+        example: The green light at the end of Daisy's dock, across the bay at night
+        type: text
+        default: ""
+
+  overheard:
+    title: Overheard at the Party
+    description: Things the guests said at one of Gatsby's parties
+    body:
+      example: Absolutely real—have pages and everything.
+    fields:
+      author:
+        description: The guest who said it
+        type: text
+        example: Owl Eyes

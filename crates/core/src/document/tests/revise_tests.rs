@@ -292,10 +292,10 @@ fn a_deleted_card_never_hands_its_ext_to_an_edited_neighbour() {
     let mut doc = parse(
         "~~~\n$quill: q\n~~~\n\n\
 ~~~\n$kind: note\nowner: Ann\nstatus: done\n$ext:\n  app:\n    key: ann\n~~~\n\nWrite the intro section.\n\n\
-~~~\n$kind: note\nowner: Bob\nstatus: open\n$ext:\n  app:\n    key: bob\n~~~\n\nReview the budget table.\n",
+~~~\n$kind: note\nowner: Tom\nstatus: open\n$ext:\n  app:\n    key: bob\n~~~\n\nReview the budget table.\n",
     );
     let md = "~~~\n$quill: q\n~~~\n\n\
-~~~\n$kind: note\nowner: Bob\nstatus: done\n~~~\n\nReview the budget table and sign off.\n\n\
+~~~\n$kind: note\nowner: Tom\nstatus: done\n~~~\n\nReview the budget table and sign off.\n\n\
 ~~~\n$kind: note\nowner: Cy\nstatus: open\n~~~\n\nDraft the appendix.\n";
     assert_eq!(doc.revise(md).unwrap().from, [Some(1), None]);
     assert_eq!(doc.cards()[0].ext().unwrap()["app"]["key"], "bob");

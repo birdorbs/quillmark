@@ -157,14 +157,14 @@ fn test_document_new_blank_canvas() {
 #[test]
 fn test_store_field_scalar_conversions() {
     let mut card = Card::new("note").unwrap();
-    card.store_field("name", "Alice").unwrap();
+    card.store_field("name", "Daisy").unwrap();
     card.store_field("qty", 3).unwrap();
     card.store_field("price", 2.5).unwrap();
     card.store_field("active", true).unwrap();
     card.store_field("tags", serde_json::json!(["a", "b"]))
         .unwrap();
     card.store_field("total", 2).unwrap();
-    assert_eq!(card.payload().get("name").unwrap().as_str(), Some("Alice"));
+    assert_eq!(card.payload().get("name").unwrap().as_str(), Some("Daisy"));
     assert_eq!(card.payload().get("qty").unwrap().as_i64(), Some(3));
     assert_eq!(card.payload().get("price").unwrap().as_f64(), Some(2.5));
     assert_eq!(card.payload().get("active").unwrap().as_bool(), Some(true));

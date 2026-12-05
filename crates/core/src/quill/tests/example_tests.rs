@@ -16,7 +16,7 @@ schema:
       contact:
         type: object
         properties:
-          city: { type: text, example: Springfield }
+          city: { type: text, example: West Egg }
           zip: { type: text }
       refs:
         type: array
@@ -78,7 +78,7 @@ fn the_example_document_commits_every_declared_example() {
     assert_eq!(field(main, "subject"), json!("Budget review"));
     assert_eq!(field(main, "count"), json!(7));
     assert_eq!(field(main, "note"), json!(null));
-    assert_eq!(field(main, "contact"), json!({ "city": "Springfield" }));
+    assert_eq!(field(main, "contact"), json!({ "city": "West Egg" }));
     assert_eq!(field(main, "refs"), json!([{ "org": "ACME" }]));
     assert_eq!(field(main, "rows"), json!([{ "org": "Initech" }]));
     assert_eq!(field(main, "tags"), json!(["urgent"]));

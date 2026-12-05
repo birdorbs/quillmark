@@ -179,7 +179,7 @@ mod tests {
             "bad_color": "purple",
             "empty": "",
             "score": 42,
-            "quals": { "flight_cc": { "detail": "x" }, "dco": {} }
+            "quals": { "golf": { "detail": "x" }, "oxford": {} }
         })
     }
 
@@ -287,9 +287,9 @@ mod tests {
             ("agree", true),
             ("decline", false),
             ("missing", false),
-            ("quals.flight_cc", true),
-            ("quals.dco", true),
-            ("quals.cyber", false),
+            ("quals.golf", true),
+            ("quals.oxford", true),
+            ("quals.bonds", false),
         ] {
             assert_eq!(on(field).is_some(), checked, "{field}");
         }
@@ -318,9 +318,9 @@ mod tests {
     fn card_data() -> Value {
         json!({
             "$cards": [
-                { "$kind": "indorsement", "from": "Alice", "agree": true },
+                { "$kind": "indorsement", "from": "Daisy", "agree": true },
                 { "$kind": "note",        "from": "ignored" },
-                { "$kind": "indorsement", "from": "Bob",   "agree": false }
+                { "$kind": "indorsement", "from": "Tom",   "agree": false }
             ]
         })
     }
@@ -335,8 +335,8 @@ mod tests {
 
     #[test]
     fn card_by_kind_index() {
-        assert_eq!(card_text("$cards.indorsement.0.from"), Some("Alice".into()));
-        assert_eq!(card_text("$cards.indorsement.1.from"), Some("Bob".into()));
+        assert_eq!(card_text("$cards.indorsement.0.from"), Some("Daisy".into()));
+        assert_eq!(card_text("$cards.indorsement.1.from"), Some("Tom".into()));
         assert_eq!(card_text("$cards.note.0.from"), Some("ignored".into()));
         assert_eq!(card_text("$cards.indorsement.2.from"), None);
         assert_eq!(card_text("$cards.memo.0.from"), None);
@@ -381,7 +381,7 @@ mod tests {
             .to_value();
         let data = json!({
             "bio": two_paragraphs,
-            "address": "1 Main St\nSpringfield",
+            "address": "1 Main St\nWest Egg",
             "full_name": "Ada Lovelace",
         });
         let multiline = |field: &str| match field_spec(&text_widget(field), &data).field_type {

@@ -338,13 +338,13 @@ mod tests {
             ),
             (
                 "note",
-                "owner: Bob\nstatus: open\n\nReview the budget table.",
+                "owner: Tom\nstatus: open\n\nReview the budget table.",
             ),
         ];
         let incoming = [
             (
                 "note",
-                "owner: Bob\nstatus: done\n\nReview the budget table and sign off.",
+                "owner: Tom\nstatus: done\n\nReview the budget table and sign off.",
             ),
             ("note", "owner: Cy\nstatus: open\n\nDraft the appendix."),
         ];

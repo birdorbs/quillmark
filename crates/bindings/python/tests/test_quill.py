@@ -4,13 +4,13 @@ import pytest
 from quillmark import Engine, Quill, Document, OutputFormat, QuillmarkError
 
 
-def test_quill_properties(engine, taro_quill_dir):
+def test_quill_properties(engine, west_egg_quill_dir):
     """Quill.from_path loads engine-free, validated config data; capability
     lives on the engine, not the quill."""
-    quill = Quill.from_path(str(taro_quill_dir))
+    quill = Quill.from_path(str(west_egg_quill_dir))
 
     metadata = quill.metadata
-    assert metadata["name"] == "taro"
+    assert metadata["name"] == "west_egg"
     # The key order both bindings share.
     assert list(metadata) == ["name", "version", "backend", "author", "description"]
     assert quill.backend_id == "typst"
@@ -19,19 +19,19 @@ def test_quill_properties(engine, taro_quill_dir):
     assert OutputFormat.PDF in engine.supported_formats(quill)
 
 
-def test_a_document_crosses_the_authoring_form(taro_quill_dir):
-    quill = Quill.from_path(str(taro_quill_dir))
+def test_a_document_crosses_the_authoring_form(west_egg_quill_dir):
+    quill = Quill.from_path(str(west_egg_quill_dir))
     schema = quill.authoring_schema
-    assert schema["properties"]["fields"]["properties"]["ice_cream"]["default"] == "taro"
-    assert schema["$defs"]["quotes"]["properties"]["kind"] == {"const": "quotes"}
+    assert schema["properties"]["fields"]["properties"]["drink"]["default"] == "champagne"
+    assert schema["$defs"]["overheard"]["properties"]["kind"] == {"const": "overheard"}
 
     authored = {
         "fields": {"title": "Hello", "author": None},
         "body": "Some *prose*.",
-        "cards": [{"kind": "quotes", "fields": {"author": "Nibs"}, "body": "Taro."}],
+        "cards": [{"kind": "overheard", "fields": {"author": "Nick Carraway"}, "body": "Old sport."}],
     }
     doc = quill.from_authoring(authored)
-    assert doc.quill_ref == "taro@0.1"
+    assert doc.quill_ref == "west_egg@0.1"
     del authored["fields"]["author"]
     assert quill.to_authoring(doc) == authored
 
@@ -43,12 +43,12 @@ def test_a_document_crosses_the_authoring_form(taro_quill_dir):
     ]
 
 
-def test_a_quill_round_trips_through_its_bundle_and_path(taro_quill_dir, tmp_path):
-    quill = Quill.from_path(str(taro_quill_dir))
+def test_a_quill_round_trips_through_its_bundle_and_path(west_egg_quill_dir, tmp_path):
+    quill = Quill.from_path(str(west_egg_quill_dir))
     bundle = quill.to_bundle()
     assert Quill.from_bundle(bundle).to_bundle() == bundle
 
-    path = tmp_path / "taro.quill"
+    path = tmp_path / "west_egg.quill"
     path.write_bytes(bundle)
     assert Quill.from_path(str(path)).metadata == quill.metadata
 
@@ -98,9 +98,9 @@ def test_quill_from_path_bad_backend_loads_then_fails_at_render(tmp_path):
         Engine().render(quill, doc, OutputFormat.PDF)
 
 
-def test_warnings_carry_the_loads_advisories(taro_quill_dir, tmp_path):
+def test_warnings_carry_the_loads_advisories(west_egg_quill_dir, tmp_path):
     """A config warning reaches the host off the loaded quill."""
-    assert Quill.from_path(str(taro_quill_dir)).warnings == []
+    assert Quill.from_path(str(west_egg_quill_dir)).warnings == []
 
     quill_dir = tmp_path / "warn_quill"
     quill_dir.mkdir()

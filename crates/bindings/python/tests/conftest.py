@@ -65,24 +65,24 @@ def _latest_version(quill_dir: Path) -> Path:
     return quill_dir
 
 
-def taro_quill():
-    """The taro fixture quill (main text fields; a `quotes` card kind)."""
-    return Quill.from_path(str(_latest_version(QUILLS_PATH / "taro")))
+def west_egg_quill():
+    """The west_egg fixture quill (main text fields; an `overheard` card kind)."""
+    return Quill.from_path(str(_latest_version(QUILLS_PATH / "west_egg")))
 
 
 def richtext_quill():
-    """The sample_form fixture quill, reached for its richtext fields (headline:
+    """The chauffeur_application fixture quill, reached for its richtext fields (headline:
     one-paragraph richtext, bio: multiline richtext)."""
-    return Quill.from_path(str(_latest_version(QUILLS_PATH / "sample_form")))
+    return Quill.from_path(str(_latest_version(QUILLS_PATH / "chauffeur_application")))
 
 
 @pytest.fixture
-def taro_quill_dir():
-    """Return the path to the taro fixture quill (latest version).
+def west_egg_quill_dir():
+    """Return the path to the west_egg fixture quill (latest version).
 
     Tests must not mutate it in place.
     """
-    fixture_path = _latest_version(QUILLS_PATH / "taro")
+    fixture_path = _latest_version(QUILLS_PATH / "west_egg")
 
     assert fixture_path.exists(), f"Preferred fixture not found: {fixture_path}"
 
@@ -94,28 +94,28 @@ def engine():
     return Engine()
 
 
-TARO_MARKDOWN = '''~~~card-yaml
-$quill: taro@0.1
+WEST_EGG_MARKDOWN = '''~~~card-yaml
+$quill: west_egg@0.1
 $kind: main
-author: Nibs
-ice_cream: Taro
-title: "My Favorite Ice Cream Flavor"
+author: Nick Carraway
+drink: Champagne
+title: "My Younger and More Vulnerable Years"
 ~~~
 
-I love Taro ice cream for its subtly sweet, nutty flavor and creamy, earthy undertones.
+In my younger and more vulnerable years my father gave me some advice that I've been turning over in my mind ever since.
 
 ~~~card-yaml
-$kind: quotes
-author: Albert Einstein
+$kind: overheard
+author: Owl Eyes
 ~~~
-Without taro ice cream, life would be a mistake.
+Absolutely real—have pages and everything.
 '''
 
 
 @pytest.fixture
-def taro_md():
-    """Return a sample taro markdown document.
+def west_egg_md():
+    """Return a sample west_egg markdown document.
 
     The test owns its input: it does not depend on a bundled fixture file.
     """
-    return TARO_MARKDOWN
+    return WEST_EGG_MARKDOWN

@@ -14,7 +14,7 @@ on:
       - '.github/workflows/docs.yml'
       # Included into pages, or pages themselves, which the build checks.
       - 'prose/references/**'
-      - 'crates/fixtures/resources/quills/status_report/**'
+      - 'crates/fixtures/resources/quills/bond_report/**'
       - 'crates/bindings/wasm/README.md'
       - 'crates/bindings/python/README.md'
   # The release deploy, dispatched by release.yml at the tag, and a manual

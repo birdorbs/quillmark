@@ -7,10 +7,10 @@ import pytest
 from quillmark import OutputFormat, Document, Quill, QuillmarkError
 
 
-def test_pdf_artifact_reads_share_one_buffer(engine, taro_quill_dir, taro_md, tmp_path):
+def test_pdf_artifact_reads_share_one_buffer(engine, west_egg_quill_dir, west_egg_md, tmp_path):
     """Re-reading `artifacts` hands back the same objects, and `bytes` is what `save` wrote."""
-    quill = Quill.from_path(str(taro_quill_dir))
-    result = engine.render(quill, Document.parse(taro_md), OutputFormat.PDF)
+    quill = Quill.from_path(str(west_egg_quill_dir))
+    result = engine.render(quill, Document.parse(west_egg_md), OutputFormat.PDF)
 
     artifact = result.artifacts[0]
     assert result.artifacts[0] is artifact
@@ -24,9 +24,9 @@ def test_pdf_artifact_reads_share_one_buffer(engine, taro_quill_dir, taro_md, tm
     assert output_path.read_bytes() == artifact.bytes
 
 
-def test_engine_render_svg_page_selection(engine, taro_quill_dir, taro_md):
-    quill = Quill.from_path(str(taro_quill_dir))
-    parsed = Document.parse(taro_md)
+def test_engine_render_svg_page_selection(engine, west_egg_quill_dir, west_egg_md):
+    quill = Quill.from_path(str(west_egg_quill_dir))
+    parsed = Document.parse(west_egg_md)
 
     subset = engine.render(quill, parsed, OutputFormat.SVG, pages=[0])
     assert len(subset.artifacts) == 1
@@ -34,14 +34,14 @@ def test_engine_render_svg_page_selection(engine, taro_quill_dir, taro_md):
     assert subset.artifacts[0].format == OutputFormat.SVG
 
 
-def test_engine_render_name_mismatch_errors(engine, taro_quill_dir):
+def test_engine_render_name_mismatch_errors(engine, west_egg_quill_dir):
     """A render error crosses as QuillmarkError with its diagnostic `code` intact.
 
     `$quill` mismatch is the representative case; that it is a hard error at all
     (and the version-selector half of the rule) is pinned in
     `crates/quillmark/tests/version_mismatch_test.rs`.
     """
-    quill = Quill.from_path(str(taro_quill_dir))
+    quill = Quill.from_path(str(west_egg_quill_dir))
 
     # Build a document that names a different quill
     mismatch_md = (
@@ -49,7 +49,7 @@ def test_engine_render_name_mismatch_errors(engine, taro_quill_dir):
         "$quill: completely_different_quill\n"
         "$kind: main\n"
         "author: Test Author\n"
-        "ice_cream: Chocolate\n"
+        "drink: Lemonade\n"
         "title: Mismatch Test\n"
         "~~~\n\nContent.\n"
     )
@@ -61,11 +61,11 @@ def test_engine_render_name_mismatch_errors(engine, taro_quill_dir):
     assert "quill::name_mismatch" in [d.code for d in exc_info.value.diagnostics]
 
 
-def test_engine_render_negative_page_is_out_of_bounds(engine, taro_quill_dir, taro_md):
+def test_engine_render_negative_page_is_out_of_bounds(engine, west_egg_quill_dir, west_egg_md):
     """Page indices count from the first page, so a negative one is refused under
     the code a page past the last is refused under."""
-    quill = Quill.from_path(str(taro_quill_dir))
-    parsed = Document.parse(taro_md)
+    quill = Quill.from_path(str(west_egg_quill_dir))
+    parsed = Document.parse(west_egg_md)
 
     with pytest.raises(QuillmarkError) as exc_info:
         engine.render(quill, parsed, OutputFormat.SVG, pages=[-1])
@@ -73,18 +73,18 @@ def test_engine_render_negative_page_is_out_of_bounds(engine, taro_quill_dir, ta
     assert exc_info.value.diagnostics[0].code == "backend::page_index_out_of_bounds"
 
 
-def test_engine_render_regions_sidecar(engine, taro_quill_dir, taro_md):
+def test_engine_render_regions_sidecar(engine, west_egg_quill_dir, west_egg_md):
     """render(.., regions=True) populates the schema-field geometry sidecar.
 
     Mirrors the WASM regions contract: each entry is a dict carrying `field`,
     `page`, `rect`, and `span` (the covered USV content range for content ink,
     `None` for a scalar/widget). `field` is a `DocPath` address, translated from
     the backend's plate space at the boundary, so the main body reads
-    `main.body` and a card field `cards.<kind>[<i>].<field>`. The taro plate
+    `main.body` and a card field `cards.<kind>[<i>].<field>`. The west_egg plate
     interpolates the body, so it auto-tags at least one segment carrying a span.
     """
-    quill = Quill.from_path(str(taro_quill_dir))
-    parsed = Document.parse(taro_md)
+    quill = Quill.from_path(str(west_egg_quill_dir))
+    parsed = Document.parse(west_egg_md)
 
     result = engine.render(quill, parsed, OutputFormat.PDF, regions=True)
 
@@ -145,25 +145,25 @@ def test_render_dates_a_today_field(engine, tmp_path):
     engine.render(local, doc, OutputFormat.SVG)
 
 
-def test_a_render_leaves_the_load_warnings_on_the_document(engine, taro_quill_dir, taro_md):
+def test_a_render_leaves_the_load_warnings_on_the_document(engine, west_egg_quill_dir, west_egg_md):
     """A parse's warnings report the load: `doc.warnings` keeps them and no
     render carries them."""
-    quill = Quill.from_path(str(taro_quill_dir))
-    doc = quill.parse(taro_md.replace("I love Taro", "I <span>love</span> Taro"))
+    quill = Quill.from_path(str(west_egg_quill_dir))
+    doc = quill.parse(west_egg_md.replace("my father gave me", "my <span>father</span> gave me"))
     assert [w.code for w in doc.warnings] == ["parse::dropped_construct"]
     result = engine.render(quill, doc, OutputFormat.SVG)
     assert "parse::dropped_construct" not in [w.code for w in result.warnings]
     assert [w.code for w in doc.warnings] == ["parse::dropped_construct"]
 
 
-def test_render_releases_the_gil(engine, taro_quill_dir, taro_md):
+def test_render_releases_the_gil(engine, west_egg_quill_dir, west_egg_md):
     """Another Python thread runs, and edits the document, while a render compiles."""
     import threading
     import time
 
-    quill = Quill.from_path(str(taro_quill_dir))
+    quill = Quill.from_path(str(west_egg_quill_dir))
     body = "".join(f"\n\nLorem ipsum dolor sit amet {i}." for i in range(4000))
-    doc = Document.parse(taro_md + body)
+    doc = Document.parse(west_egg_md + body)
     quill_ref = doc.quill_ref
     ticks = []
     stop = threading.Event()

@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 mod common;
 
-const QUILL: &str = "table_demo";
+const QUILL: &str = "guest_list";
 
 fn frontmatter(quill: &str) -> String {
     format!("~~~\n$quill: {quill}@0.1.0\n$kind: main\ntitle: Parity\n~~~\n")

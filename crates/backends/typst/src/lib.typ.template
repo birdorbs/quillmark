@@ -21,7 +21,7 @@
 /// The address tree node `path` reaches, or `none` where it takes a step the
 /// schema does not offer: a top-level field (`subject`), an array element
 /// (`refs.2`), a container property (`classification.poc`,
-/// `contact.address.city`), a matrix member (`qualifications.flight_cc`), or a
+/// `contact.address.city`), a matrix member (`qualifications.golf`), or a
 /// card address (`$cards.<kind>.<n>.<field>` with any of those suffixes). Each
 /// step is gated on what the node it steps out of actually offers, so
 /// `subject.0` and `subject.poc` are both rejected on a scalar `subject`. A

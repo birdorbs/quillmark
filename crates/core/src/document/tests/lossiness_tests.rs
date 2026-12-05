@@ -104,11 +104,11 @@ fn unknown_tag_warns_and_is_not_emitted() {
 fn a_tag_keeps_its_value_and_warns_at_its_path() {
     let src = "~~~card-yaml\n$quill: q\n$kind: main\n\
                subject: !custom Example # string\n\
-               recipient: !custom # array<string>\n  - Mr. John Doe\n\
+               recipient: !custom # array<string>\n  - Mr. Nick Carraway\n\
                bare: !custom\n\
-               addr:\n  street: !custom Main\n  city: Springfield\n\
+               addr:\n  street: !custom Main\n  city: West Egg\n\
                x: !custom {a: 1}\n\
-               to:\n  - name: !custom Jane\n    rank: Capt\n~~~\n\n\
+               to:\n  - name: !custom Jordan\n    rank: Capt\n~~~\n\n\
                ~~~card-yaml\n$kind: intro\n~~~\n\n\
                ~~~card-yaml\n$kind: note\nsubject: !custom Example\n~~~\n";
     let out = Document::parse(src).unwrap();
@@ -122,16 +122,16 @@ fn a_tag_keeps_its_value_and_warns_at_its_path() {
             .clone()
     };
     assert_eq!(get("subject"), "Example");
-    assert_eq!(get("recipient"), serde_json::json!(["Mr. John Doe"]));
+    assert_eq!(get("recipient"), serde_json::json!(["Mr. Nick Carraway"]));
     assert_eq!(get("bare"), serde_json::Value::Null);
     assert_eq!(
         get("addr"),
-        serde_json::json!({"street": "Main", "city": "Springfield"})
+        serde_json::json!({"street": "Main", "city": "West Egg"})
     );
     assert_eq!(get("x"), serde_json::json!({"a": 1}));
     assert_eq!(
         get("to"),
-        serde_json::json!([{"name": "Jane", "rank": "Capt"}])
+        serde_json::json!([{"name": "Jordan", "rank": "Capt"}])
     );
     assert_eq!(
         out.document.cards()[1]

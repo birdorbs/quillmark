@@ -1,0 +1,26 @@
+quill:
+  name: guest_list
+  version: 0.1.0
+  backend: typst
+  description: Exercises a GFM table through the full markdown -> Content -> Typst pipeline
+
+typst:
+  plate_file: plate.typ
+
+schema:
+  main:
+    body:
+      example: |
+        | Guest | From | Note |
+        |:------|:-----|-----:|
+        | The Chester Beckers | East Egg | **regulars** |
+        | Doctor Webster Civet | East Egg | *drowned in Maine* |
+        | The Hornbeams | East Egg | |
+        | Edgar Beaver | East Egg | hair turned cotton-white |
+        | Clarence Endive | East Egg | came once, in white knickerbockers |
+        | The Stonewall Jackson Abrams | Georgia | |
+    fields:
+      title:
+        description: title of document
+        type: text
+        example: This schedule in effect July 5th, 1922

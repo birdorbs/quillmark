@@ -89,11 +89,11 @@ reference and owns neither: bind, write, discard.
 
 ```python
 w = quill.writer(doc)
-w.set("title", "On Taro")                 # typed-commit one field (mismatch raises now)
+w.set("title", "On West Egg")                 # typed-commit one field (mismatch raises now)
 w.set_all({"title": "T", "author": "A"})  # atomic batch; one diagnostic per bad field
-w.revise("A **taro** essay.")             # body write: no field is the body (edit semantics, anchors ride the diff)
+w.revise("A **West Egg** essay.")             # body write: no field is the body (edit semantics, anchors ride the diff)
 w.revise("make it **bold**", "bio")       # typed *and* anchor-preserving content write (codec by declared type)
-w.add_card("quotes", {"author": "Basho"}, "…", at=None)  # make + typed commit + insert (at appends/inserts)
+w.add_card("overheard", {"author": "Jordan Baker"}, "…", at=None)  # make + typed commit + insert (at appends/inserts)
                                           # set and set_all return the parse::dropped_construct
                                           # warnings their markdown raised: [Diagnostic, ...]
                                           # add_card returns {"id", "warnings": [Diagnostic, ...]}

@@ -13,7 +13,7 @@ mod common;
 #[test]
 fn unclaimed_cards_render_and_warn() {
     let engine = Engine::new();
-    let quill = quillmark::quill_from_path(quills_path("taro")).expect("taro loads");
+    let quill = quillmark::quill_from_path(quills_path("west_egg")).expect("west_egg loads");
     let seeded = quill.seed_document().to_markdown();
     let markdown = format!("{seeded}\n~~~\n$kind: ghost\nnote: unknown\n~~~\n\nGhost body.\n");
     let doc = Document::parse(&markdown)

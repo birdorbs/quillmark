@@ -1,0 +1,47 @@
+section 0, next page
+  P "This schedule in effect July 5th, 1922" before=0 after=308 line=299
+  T
+    cell 0,0
+      P "Guest" before=0 after=- line=299 keep_next
+    cell 0,1
+      P "From" before=0 after=- line=299 keep_next
+    cell 0,2
+      P "Note" before=0 after=- line=299 keep_next
+    cell 1,0
+      P "The Chester Beckers" before=0 after=- line=299
+    cell 1,1
+      P "East Egg" before=0 after=- line=299
+    cell 1,2
+      P "regulars" before=0 after=- line=299
+    cell 2,0
+      P "Doctor Webster Civet" before=0 after=- line=299
+    cell 2,1
+      P "East Egg" before=0 after=- line=299
+    cell 2,2
+      P "drowned in Maine" before=0 after=- line=299
+    cell 3,0
+      P "The Hornbeams" before=0 after=- line=299
+    cell 3,1
+      P "East Egg" before=0 after=- line=299
+    cell 3,2
+      P "" before=0 after=0 line=20
+    cell 4,0
+      P "Edgar Beaver" before=0 after=- line=299
+    cell 4,1
+      P "East Egg" before=0 after=- line=299
+    cell 4,2
+      P "hair turned cotton-white" before=0 after=- line=299
+    cell 5,0
+      P "Clarence Endive" before=0 after=- line=299
+    cell 5,1
+      P "East Egg" before=0 after=- line=299
+    cell 5,2
+      P "came once, in white knickerbockers" before=0 after=- line=299
+    cell 6,0
+      P "The Stonewall Jackson Abrams" before=0 after=- line=299
+    cell 6,1
+      P "Georgia" before=0 after=- line=299
+    cell 6,2
+      P "" before=0 after=0 line=20
+  P "" before=0 after=0 line=1
+notices: 

@@ -12,11 +12,11 @@ from conftest import (
     field_keys,
     make_card,
     raises_edit_code,
-    taro_quill,
+    west_egg_quill,
 )
 
 
-SIMPLE_MD = "~~~card-yaml\n$quill: test_quill\n$kind: main\ntitle: Hello\nauthor: Alice\n~~~\n\nBody text.\n"
+SIMPLE_MD = "~~~card-yaml\n$quill: test_quill\n$kind: main\ntitle: Hello\nauthor: Daisy\n~~~\n\nBody text.\n"
 
 MD_WITH_CARDS = """\
 ~~~card-yaml
@@ -50,8 +50,8 @@ def test_parsed_document_quill_ref():
 
 def test_blank_document_constructor():
     """Document(quill_ref) starts blank: main card only, no fields, no cards."""
-    doc = Document("taro@0.1.0")
-    assert doc.quill_ref == "taro@0.1.0"
+    doc = Document("west_egg@0.1.0")
+    assert doc.quill_ref == "west_egg@0.1.0"
     assert doc.card_count == 0
     assert doc.read()["text"] == ""
     assert field_keys(doc.main) == []
@@ -65,17 +65,17 @@ def test_remove_card_then_insert_card_round_trips_fields():
     its fields intact: the one-Card-shape contract. Exercises the explicit
     quill/ext=None keys the dict carries against `deny_unknown_fields`."""
     doc = Document.parse(SIMPLE_MD)
-    doc.unchecked.insert_card(make_card("note", {"author": "Alice"}, "Body"))
+    doc.unchecked.insert_card(make_card("note", {"author": "Daisy"}, "Body"))
 
     removed = doc.remove_card(0)
     # The returned dict carries explicit None for the absent $ entries.
     assert removed["quill"] is None
-    assert field(removed, "author") == "Alice"
+    assert field(removed, "author") == "Daisy"
 
     doc.unchecked.insert_card(removed)  # must not raise (deny_unknown_fields accepts the shape)
     assert len(doc.cards) == 1
     assert doc.cards[0]["kind"] == "note"
-    assert field(doc.cards[0], "author") == "Alice"  # field survived the round-trip
+    assert field(doc.cards[0], "author") == "Daisy"  # field survived the round-trip
     assert doc.cards[0]["body"]["text"] == "Body"
 
 
@@ -190,10 +190,10 @@ def test_negative_index_is_out_of_range():
     assert doc.remove_card(99) is None
     assert len(doc.cards) == 2
 
-    quill = taro_quill()
-    typed = Document("taro@0.1.0")
+    quill = west_egg_quill()
+    typed = Document("west_egg@0.1.0")
     ed = quill.writer(typed)
-    ed.add_card("quotes", {"author": "Basho"})
+    ed.add_card("overheard", {"author": "Jordan Baker"})
     with raises_edit_code("edit::index_out_of_range"):
         ed.set("author", "Issa", card=-1)
     with raises_edit_code("edit::index_out_of_range"):
@@ -297,17 +297,17 @@ def test_a_mutation_sequence_keeps_its_order_and_its_invariants():
     assert removed["kind"] == "intro"
     assert kinds() == ["appendix", "note", "summary"]
 
-    assert doc.remove_field("author") == "Alice"
+    assert doc.remove_field("author") == "Daisy"
 
 
 def test_to_markdown_general_round_trip():
     """A typed-writer mutation survives emit → re-parse with structure intact."""
-    quill = taro_quill()
-    doc = Document("taro@0.1.0")
+    quill = west_egg_quill()
+    doc = Document("west_egg@0.1.0")
 
     # Mutate: typed field + typed body + a quill-free card.
     quill.writer(doc).set("title", "New Title")
-    doc.unchecked.insert_card(make_card("note", {"author": "Alice"}, "Hello"))
+    doc.unchecked.insert_card(make_card("note", {"author": "Daisy"}, "Hello"))
     quill.writer(doc).revise("Updated body")
 
     doc2 = Document.parse(doc.to_markdown())
@@ -315,5 +315,5 @@ def test_to_markdown_general_round_trip():
     assert doc2.read()["text"].rstrip("\n") == "Updated body"
     assert len(doc2.cards) == 1
     assert doc2.cards[0]["kind"] == "note"
-    assert field(doc2.cards[0], "author") == "Alice"
+    assert field(doc2.cards[0], "author") == "Daisy"
     assert doc2.cards[0]["body"]["text"] == "Hello"

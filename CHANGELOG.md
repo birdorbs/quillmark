@@ -73,7 +73,7 @@ Upgrade path: [0.145 → 0.146](docs/migrations/0.145-to-0.146.md). A card kind,
 - refactor!: the Typst workspace export is a free function, not an `Engine` method (#2668)
 - fix(docx): charged-ieee in Word: title across the columns, clickable references, heading numbers, embedded fonts and small caps (#2659)
 - fix(docx): keep a table's column gutter as the cell's right margin, write a colour outside sRGB as sRGB, and keep a justified line that ends in a line break from stretching (#2652)
-- refactor(fixtures): name the memo fixture `sample_memo` (#2652)
+- refactor(fixtures): name the memo fixture `probity_memo` (#2652)
 - docs(quills): teach a quill as a directory, and quillkit's `studio`, `pack` and `docs` verbs in place of the quiver (#2661)
 - docs(quills): keep renders and drafts beside the quill, and give `-o` a format (#2666)
 - build(deps): bump taiki-e/install-action, toml 1.2.1 and jsonschema 0.63.1 (#2588, #2532, #2589)
@@ -248,7 +248,7 @@ reads its field spec from `Form.yaml` alone.
 - test(docx): a document the probes would move is read without them
 - fix(docx): a page that sets its own foreground keeps its margins
 - fix(docx): a label Word does not count keeps no list number of its own
-- test(docx): the hinted numbered_letter face raises no font_not_embedded
+- test(docx): the hinted invitation_letter face raises no font_not_embedded
 - feat(docx): a hinted font with no Word clone is named as its alt
 - fix(docx): keep the space above a paragraph inside a table cell
 - feat(core)!: a quill declares main and each card kind as peers of one schema block
@@ -399,7 +399,7 @@ read and edit a content value's blocks by id.
 - fix(typst): a font run stays reachable to a plate walking content
 - test: share the AcroForm field walk and collapse the hit-tolerance openers
 - test(core): let the authoring fixed point name a mark markdown cannot write
-- fix(fixtures): alt text on usaf_memo seals, no empty status_report headings
+- fix(fixtures): alt text on usaf_memo seals, no empty bond_report headings
 - refactor(core): TypedReader::at reads the main card or a card through one CardReader
 
 ## v0.136.0 - 2026-11-08
@@ -1416,7 +1416,7 @@ font covers warns `typst::missing_glyph`, an acroform quill's field spec is
 where it declared `sections:`, a `$quill` name may carry a collection, a
 quill's `version` is `MAJOR.MINOR.PATCH` and a `$quill` selector
 `@MAJOR.MINOR` or exact, a document the quill creates pins its `MAJOR.MINOR`,
-`status_report` stores enum ids, a blueprint prints a blank `default:` as no
+`bond_report` stores enum ids, a blueprint prints a blank `default:` as no
 default, a WASM trap rejects coded, a text field is `text` or `richtext`, one
 line unless it declares `multiline: true`, and prebuilt `quillmark` binaries
 ship on every GitHub Release.
@@ -1667,9 +1667,9 @@ ship on every GitHub Release.
 
 ### Fixtures
 
-- fix(fixtures)!: **`status_report`'s `state` stores `on_track`, `at_risk` and
+- fix(fixtures)!: **`bond_report`'s `state` stores `on_track`, `at_risk` and
   `blocked`**, where it stored `on track`, `at risk` and `blocked`, and its
-  `version` is `0.2.0`, so a document pinned `status_report@0.1` fails
+  `version` is `0.2.0`, so a document pinned `bond_report@0.1` fails
   `quill::version_mismatch`. A document holding the old text fails
   `validation::enum_violation`; the banner prints the same words. (#2167,
   #2234)
@@ -2296,7 +2296,7 @@ Upgrade path: [0.116 → 0.117](https://github.com/birdorbs/quillmark/blob/v0.14
   `EXAMPLE_FILE`. `quillmark validate` reads, validates and renders it, and
   fails the quill on any diagnostic it carries, a warning included
   (`cli::example_not_clean`, `cli::example_render_failed`): a quill keeping a
-  root `example.md` for another purpose renames it. `status_report` and
+  root `example.md` for another purpose renames it. `bond_report` and
   `usaf_memo` ship one. (#2002, #2007, #2009)
 
 ### Quill references
@@ -2830,7 +2830,7 @@ Upgrade path: [0.114 → 0.115](https://github.com/birdorbs/quillmark/blob/v0.14
   wording its own selects by `code` + `args` and owns the layout with the
   sentence.
 - docs(acroform): **the worked example gains the richtext field the fixture
-  does.** `sample_form` is what the backend guide points at for a hand-authored
+  does.** `chauffeur_application` is what the backend guide points at for a hand-authored
   `form.pdf` + `form.json`, so its excerpts state what that fixture declares.
 - test(core): **one fixture walk, one scalar-fidelity home, one card-order
   test.** Closes #1676.
@@ -4315,7 +4315,7 @@ Upgrade path: [0.112 → 0.113](https://github.com/birdorbs/quillmark/blob/v0.14
   `classic_resume` was named by one three-line gate that also runs on `taro`
   and `usaf_memo`, and by the usage line of `print_blueprint`. What they
   exercised beyond the other five is covered without them: `body.enabled:
-  false` by `sample_form` and `richtext_form`, a templated `ui.title` by
+  false` by `chauffeur_application` and `richtext_form`, a templated `ui.title` by
   `core/src/quill/tests.rs`, an object-typed schema by `address_grammar.rs` and
   `default_values_test.rs`. The `quillmark-fixtures` crate is `publish =
   false`, so nothing outside the workspace read them.
@@ -5658,7 +5658,7 @@ Upgrade path: [0.112 → 0.113](https://github.com/birdorbs/quillmark/blob/v0.14
   with no warning code behind it. `QuillConfig::schema()` re-emits every
   domain as `values:`, so a consumer reading `enum:` off the schema echo (the
   wasm `QuillFieldSchema.enum`, dropped here) reads `values:` instead. The
-  `usaf_memo` and `sample_form` fixtures migrate; wire data and rendered
+  `usaf_memo` and `chauffeur_application` fixtures migrate; wire data and rendered
   output are unchanged, the projections being domain-keyed already.
 - fix(core): `build_transform_schema` keys a field's finite domain on the
   domain itself rather than the `Enum` token, joining the render floor, the

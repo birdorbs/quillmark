@@ -180,7 +180,7 @@ Consequences:
 CommonMark reads a newline inside a paragraph as a space. Quillmark reads it as a line break, and a blank line as a paragraph break:
 
 ```markdown
-1st Lt Jane Doe
+1st Lt Jay Gatsby
 Flight Commander
 
 A second paragraph.

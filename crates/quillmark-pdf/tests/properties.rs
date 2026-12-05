@@ -17,8 +17,8 @@ use quillmark_pdf::{FieldSpec, FieldType, StampOptions, page_canvas_boxes, stamp
 /// A real AcroForm the spine accepts, so a mutant of it exercises parse paths a
 /// random buffer never reaches.
 static BASE_PDF: LazyLock<Vec<u8>> = LazyLock::new(|| {
-    let path = quillmark_fixtures::quills_path("sample_form").join("form.pdf");
-    std::fs::read(&path).expect("the sample_form fixture ships a form.pdf")
+    let path = quillmark_fixtures::quills_path("chauffeur_application").join("form.pdf");
+    std::fs::read(&path).expect("the chauffeur_application fixture ships a form.pdf")
 });
 
 fn base_pdf() -> Vec<u8> {

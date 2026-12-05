@@ -8,7 +8,7 @@ use quillmark_core::error::RenderError;
 mod common;
 
 const FILLED: &str = "~~~\n\
-$quill: sample_form\n\
+$quill: chauffeur_application\n\
 $kind: main\n\
 full_name: Ada Lovelace\n\
 comments:\n\
@@ -17,14 +17,14 @@ agree: true\n\
 favorite_color: green\n\
 ~~~\n";
 
-fn sample_form() -> Quill {
-    quillmark::quill_from_path(quillmark_fixtures::quills_path("sample_form"))
-        .expect("load sample_form quill")
+fn chauffeur_application() -> Quill {
+    quillmark::quill_from_path(quillmark_fixtures::quills_path("chauffeur_application"))
+        .expect("load chauffeur_application quill")
 }
 
 fn render(opts: &RenderOptions) -> Result<quillmark::RenderResult, RenderError> {
     let doc = Document::parse(FILLED).expect("parse markdown").document;
-    Engine::new().render(&sample_form(), &doc, common::test_date(), opts)
+    Engine::new().render(&chauffeur_application(), &doc, common::test_date(), opts)
 }
 
 fn refusal_code(opts: &RenderOptions) -> String {
@@ -40,7 +40,7 @@ fn pdf_is_the_only_output_format() {
     let engine = Engine::new();
     assert_eq!(
         engine
-            .supported_formats(&sample_form())
+            .supported_formats(&chauffeur_application())
             .expect("the acroform backend resolves"),
         [OutputFormat::Pdf]
     );

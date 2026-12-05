@@ -1633,7 +1633,7 @@ schema:
 })
 
 describe('the font library', () => {
-  const FONTS = path.resolve(import.meta.dirname, '..', '..', 'fixtures', 'resources', 'quills', 'taro', '0.1.0', 'assets', 'fonts')
+  const FONTS = path.resolve(import.meta.dirname, '..', '..', 'fixtures', 'resources', 'quills', 'west_egg', '0.1.0', 'assets', 'fonts')
   const font = (name) => new Uint8Array(fs.readFileSync(path.join(FONTS, name)))
   const FONTED = `${TEST_MARKDOWN}\nSet in <qm-span family="Figtree">Figtree</qm-span>.\n`
   const unknownFamilies = (result) =>

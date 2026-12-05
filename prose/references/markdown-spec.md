@@ -355,7 +355,7 @@ A thematic break in prose stays a thematic break.
 
 ~~~
 $kind: profile
-name: "Alice"
+name: "Daisy"
 ~~~
 
 Profile body.

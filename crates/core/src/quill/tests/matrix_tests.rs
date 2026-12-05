@@ -31,10 +31,10 @@ schema:
       qualifications:
         type: matrix
         members:
-          sq_cc_candidate: Sq/CC Candidate
-          flight_cc: Flight CC
-          dodin_ops: DODIN Ops
-          cyber_200: Cyber 200
+          polo: Polo
+          golf: Golf
+          piano: Piano
+          bonds: Bond Sales
         properties:
           detail: { type: text, default: "" }
       title:
@@ -105,22 +105,18 @@ fn a_member_is_held_by_being_present() {
         &yaml,
         &doc(concat!(
             "qualifications:\n",
-            "  flight_cc: true\n",
-            "  dodin_ops: { detail: X }\n",
-            "  cyber_200: {}\n",
-            "  sq_cc_candidate: false\n",
+            "  golf: true\n",
+            "  piano: { detail: X }\n",
+            "  bonds: {}\n",
+            "  polo: false\n",
         )),
     );
     let members = wire.as_object().expect("a matrix projects as a mapping");
     assert_eq!(
         members.keys().collect::<Vec<_>>(),
-        ["flight_cc", "dodin_ops", "cyber_200"]
+        ["golf", "piano", "bonds"]
     );
-    for (id, detail) in [
-        ("flight_cc", "TBD"),
-        ("dodin_ops", "X"),
-        ("cyber_200", "TBD"),
-    ] {
+    for (id, detail) in [("golf", "TBD"), ("piano", "X"), ("bonds", "TBD")] {
         assert_eq!(
             wire[id].as_object().unwrap().keys().collect::<Vec<_>>(),
             ["detail"],
@@ -129,7 +125,7 @@ fn a_member_is_held_by_being_present() {
         assert_eq!(wire[id]["detail"]["text"], json!(detail), "{id}");
     }
 
-    let absent = plate_of(&yaml, &doc("qualifications:\n  flight_cc: null\n"));
+    let absent = plate_of(&yaml, &doc("qualifications:\n  golf: null\n"));
     assert_eq!(absent, json!({}));
 }
 
@@ -139,12 +135,12 @@ fn a_member_is_held_by_being_present() {
 #[test]
 fn a_stored_tick_is_refused() {
     for spelling in ["{ held: true, detail: X }", "{ held: false }"] {
-        let document = doc(&format!("qualifications:\n  flight_cc: {spelling}\n"));
+        let document = doc(&format!("qualifications:\n  golf: {spelling}\n"));
         assert_eq!(
             codes(&document),
             [(
                 "validation::held_stored".to_string(),
-                "main.qualifications.flight_cc.held".to_string()
+                "main.qualifications.golf.held".to_string()
             )],
             "{spelling}"
         );
@@ -153,7 +149,7 @@ fn a_stored_tick_is_refused() {
             "{spelling}"
         );
     }
-    assert!(codes(&doc("qualifications:\n  flight_cc: { held: null }\n")).is_empty());
+    assert!(codes(&doc("qualifications:\n  golf: { held: null }\n")).is_empty());
 }
 
 /// The refusal holds wherever a matrix nests, and a quill's own literals are
@@ -170,22 +166,22 @@ schema:
         items:
           type: object
           properties:
-            quals: { type: matrix, members: { flight_cc: Flight CC } }
+            quals: { type: matrix, members: { golf: Golf } }
   entry:
     fields:
-      quals: { type: matrix, members: { flight_cc: Flight CC } }
+      quals: { type: matrix, members: { golf: Golf } }
 "#;
     let quill = quill_from_yaml(yaml);
     let markdown = concat!(
         "~~~\n$quill: deep@1.0.0\n$kind: main\n",
-        "rows:\n  - quals: { flight_cc: { held: true } }\n~~~\n\n",
-        "~~~\n$kind: entry\nquals: { flight_cc: { held: false } }\n~~~\n",
+        "rows:\n  - quals: { golf: { held: true } }\n~~~\n\n",
+        "~~~\n$kind: entry\nquals: { golf: { held: false } }\n~~~\n",
     );
     let document = Document::parse(markdown).expect("parses").document;
     let found = codes_of(&quill, &document);
     for path in [
-        "main.rows[0].quals.flight_cc.held",
-        "cards.entry[0].quals.flight_cc.held",
+        "main.rows[0].quals.golf.held",
+        "cards.entry[0].quals.golf.held",
     ] {
         assert!(
             found.contains(&("validation::held_stored".to_string(), path.to_string())),
@@ -196,7 +192,7 @@ schema:
 
     for (literal, code) in [
         (
-            "        default: [ { quals: { flight_cc: { held: false } } } ]\n",
+            "        default: [ { quals: { golf: { held: false } } } ]\n",
             "quill::default_held_stored",
         ),
         ("", "quill::seed_held_stored"),
@@ -209,7 +205,7 @@ schema:
             .replace(
                 "  entry:\n",
                 if literal.is_empty() {
-                    "  entry:\n    seed:\n      quals: { flight_cc: { held: true } }\n"
+                    "  entry:\n    seed:\n      quals: { golf: { held: true } }\n"
                 } else {
                     "  entry:\n"
                 },
@@ -228,7 +224,7 @@ schema:
 fn a_held_member_with_no_answers_rests_as_the_bare_tick() {
     let markdown = concat!(
         "~~~\n$quill: matrix_probe@0.1.0\n$kind: main\n",
-        "qualifications:\n  flight_cc: {}\n  dodin_ops: { detail: X }\n  cyber_200: false\n",
+        "qualifications:\n  golf: {}\n  piano: { detail: X }\n  bonds: false\n",
         "~~~\n",
     );
     let quill = quill();
@@ -242,14 +238,14 @@ fn a_held_member_with_no_answers_rests_as_the_bare_tick() {
             .get("qualifications")
             .map(|v| crate::quill::plain_leaves(v.as_json()))
             .unwrap(),
-        json!({ "flight_cc": true, "dodin_ops": { "detail": "X" }, "cyber_200": false })
+        json!({ "golf": true, "piano": { "detail": "X" }, "bonds": false })
     );
 
     quill
         .writer(&mut parsed.document)
         .set(
             "qualifications",
-            QuillValue::from_json(json!({ "sq_cc_candidate": {}, "flight_cc": "true" })),
+            QuillValue::from_json(json!({ "polo": {}, "golf": "true" })),
         )
         .expect("the typed write lands");
     assert_eq!(
@@ -260,7 +256,7 @@ fn a_held_member_with_no_answers_rests_as_the_bare_tick() {
             .get("qualifications")
             .unwrap()
             .as_json(),
-        &json!({ "sq_cc_candidate": true, "flight_cc": true })
+        &json!({ "polo": true, "golf": true })
     );
 }
 
@@ -269,22 +265,19 @@ fn a_held_member_with_no_answers_rests_as_the_bare_tick() {
 /// `title` onto it, and one a document authors is warned at.
 #[test]
 fn the_plate_holds_the_held_set_in_roster_order() {
-    let document = doc("qualifications:\n  cyber_200: true\n  flight_cc: { title: Forged }\n");
+    let document = doc("qualifications:\n  bonds: true\n  golf: { title: Forged }\n");
     assert_eq!(
         codes(&document),
         [(
             "validation::unknown_field".to_string(),
-            "main.qualifications.flight_cc.title".to_string()
+            "main.qualifications.golf.title".to_string()
         )]
     );
     let wire = plate(&document);
     let members = wire.as_object().expect("a matrix projects as a mapping");
 
-    assert_eq!(
-        members.keys().collect::<Vec<_>>(),
-        ["flight_cc", "cyber_200"]
-    );
-    assert!(wire["cyber_200"].get("title").is_none(), "{wire}");
+    assert_eq!(members.keys().collect::<Vec<_>>(), ["golf", "bonds"]);
+    assert!(wire["bonds"].get("title").is_none(), "{wire}");
 }
 
 /// The roster is what a document may name, as an enum's `values:` is.
@@ -310,9 +303,9 @@ fn an_open_matrix_prints_added_items_after_the_roster_in_id_order() {
     let yaml = open_yaml();
     let document = doc(concat!(
         "qualifications:\n",
-        "  wing_ig: { title: Wing IG, detail: 81 TRW }\n",
-        "  flight_cc: true\n",
-        "  aide: { title: Flight CC }\n",
+        "  hydroplane: { title: Hydroplane, detail: Long Island Sound }\n",
+        "  golf: true\n",
+        "  cufflinks: { title: Golf }\n",
     ));
     assert!(codes_of(&quill_from_yaml(&yaml), &document).is_empty());
 
@@ -320,13 +313,13 @@ fn an_open_matrix_prints_added_items_after_the_roster_in_id_order() {
     let members = wire.as_object().expect("a matrix projects as a mapping");
     assert_eq!(
         members.keys().collect::<Vec<_>>(),
-        ["flight_cc", "aide", "wing_ig"]
+        ["golf", "cufflinks", "hydroplane"]
     );
     let reordered = doc(concat!(
         "qualifications:\n",
-        "  aide: { title: Flight CC }\n",
-        "  flight_cc: true\n",
-        "  wing_ig: { title: Wing IG, detail: 81 TRW }\n",
+        "  cufflinks: { title: Golf }\n",
+        "  golf: true\n",
+        "  hydroplane: { title: Hydroplane, detail: Long Island Sound }\n",
     ));
     assert_eq!(reordered, document);
     let rewire = plate_of(&yaml, &reordered);
@@ -334,10 +327,13 @@ fn an_open_matrix_prints_added_items_after_the_roster_in_id_order() {
         rewire.as_object().unwrap().keys().collect::<Vec<_>>(),
         members.keys().collect::<Vec<_>>()
     );
-    assert_eq!(wire["wing_ig"]["title"]["text"], json!("Wing IG"));
-    assert_eq!(wire["wing_ig"]["detail"]["text"], json!("81 TRW"));
-    assert_eq!(wire["aide"]["title"]["text"], json!("Flight CC"));
-    assert_eq!(wire["aide"]["detail"]["text"], json!(""));
+    assert_eq!(wire["hydroplane"]["title"]["text"], json!("Hydroplane"));
+    assert_eq!(
+        wire["hydroplane"]["detail"]["text"],
+        json!("Long Island Sound")
+    );
+    assert_eq!(wire["cufflinks"]["title"]["text"], json!("Golf"));
+    assert_eq!(wire["cufflinks"]["detail"]["text"], json!(""));
 }
 
 /// An open matrix's domain is its roster and every key spelled as a member id
@@ -348,12 +344,12 @@ fn an_open_matrix_prints_added_items_after_the_roster_in_id_order() {
 fn a_key_outside_an_open_roster_needs_an_id_and_a_title() {
     let quill = quill_from_yaml(&open_yaml());
     for (spelling, key) in [
-        ("wing_ig: true", "wing_ig"),
-        ("wing_ig: { detail: X }", "wing_ig"),
-        ("wing_ig: { title: null }", "wing_ig"),
-        ("wing_ig: { title: \"\" }", "wing_ig"),
-        ("wing_ig: { title: \" \\t \" }", "wing_ig"),
-        ("Wing IG: { title: Wing IG }", "Wing IG"),
+        ("hydroplane: true", "hydroplane"),
+        ("hydroplane: { detail: X }", "hydroplane"),
+        ("hydroplane: { title: null }", "hydroplane"),
+        ("hydroplane: { title: \"\" }", "hydroplane"),
+        ("hydroplane: { title: \" \\t \" }", "hydroplane"),
+        ("Hydroplane: { title: Hydroplane }", "Hydroplane"),
     ] {
         let document = doc(&format!("qualifications:\n  {spelling}\n"));
         let diags = quill.validate(&document);
@@ -382,13 +378,13 @@ fn a_key_outside_an_open_roster_needs_an_id_and_a_title() {
 
     let titled = codes_of(
         &quill,
-        &doc("qualifications:\n  wing_ig: { title: { a: 1 } }\n"),
+        &doc("qualifications:\n  hydroplane: { title: { a: 1 } }\n"),
     );
     assert_eq!(
         titled,
         [(
             "validation::type_mismatch".to_string(),
-            "main.qualifications.wing_ig.title".to_string()
+            "main.qualifications.hydroplane.title".to_string()
         )],
         "an added item's title is a string cell"
     );
@@ -410,15 +406,15 @@ fn a_matrix_is_a_cell_with_a_default_and_a_question_mark() {
 
     let defaulted = quill_yaml().replace(
         "        properties:\n",
-        "        default: { flight_cc: { detail: \"*Flt* CC\" }, cyber_200: true }\n        properties:\n",
+        "        default: { golf: { detail: \"*Semifinal* round\" }, bonds: true }\n        properties:\n",
     );
     let wire = plate_of(&defaulted, &doc("title: T\n"));
     assert_eq!(
         wire.as_object().unwrap().keys().collect::<Vec<_>>(),
-        ["flight_cc", "cyber_200"]
+        ["golf", "bonds"]
     );
-    assert_eq!(wire["flight_cc"]["detail"]["text"], json!("*Flt* CC"));
-    assert_eq!(wire["cyber_200"]["detail"]["text"], json!(""));
+    assert_eq!(wire["golf"]["detail"]["text"], json!("*Semifinal* round"));
+    assert_eq!(wire["bonds"]["detail"]["text"], json!(""));
     assert_eq!(
         plate_of(&defaulted, &doc("qualifications: {}\n")),
         json!({})
@@ -507,15 +503,15 @@ fn a_matrix_seeds_empty() {
 fn a_members_cells_are_addressable() {
     let schema = build_transform_schema(&config(), crate::quill::SchemaCodec::Content);
     let matrix = &schema.as_json()["properties"]["qualifications"];
-    let member = &matrix["properties"]["flight_cc"];
+    let member = &matrix["properties"]["golf"];
 
     assert_eq!(
         matrix["quillmark:roster"],
         json!([
-            ["sq_cc_candidate", "Sq/CC Candidate"],
-            ["flight_cc", "Flight CC"],
-            ["dodin_ops", "DODIN Ops"],
-            ["cyber_200", "Cyber 200"],
+            ["polo", "Polo"],
+            ["golf", "Golf"],
+            ["piano", "Piano"],
+            ["bonds", "Bond Sales"],
         ])
     );
     assert_eq!(
@@ -571,9 +567,9 @@ fn an_overfull_column_warns_under_every_held_member() {
         &quill,
         &doc(concat!(
             "qualifications:\n",
-            "  flight_cc: { units: [a, b] }\n",
-            "  wing_ig: { title: Wing IG, units: [a, b] }\n",
-            "  dodin_ops: false\n",
+            "  golf: { units: [a, b] }\n",
+            "  hydroplane: { title: Hydroplane, units: [a, b] }\n",
+            "  piano: false\n",
         )),
     );
     assert_eq!(
@@ -581,11 +577,11 @@ fn an_overfull_column_warns_under_every_held_member() {
         [
             (
                 "validation::cardinality".to_string(),
-                "main.qualifications.flight_cc.units".to_string()
+                "main.qualifications.golf.units".to_string()
             ),
             (
                 "validation::cardinality".to_string(),
-                "main.qualifications.wing_ig.units".to_string()
+                "main.qualifications.hydroplane.units".to_string()
             ),
         ]
     );
@@ -607,19 +603,19 @@ fn the_tick_is_judged_by_the_render_floor_not_by_raw_truthiness() {
         quill
             .compile_data(&document, test_date())
             .expect("compiles")["qualifications"]
-            .get("flight_cc")
+            .get("golf")
             .is_some()
     };
 
     for (spelling, held) in [
         ("title: T\n", false),
-        ("qualifications:\n  flight_cc: {}\n", true),
-        ("qualifications:\n  flight_cc: true\n", true),
-        ("qualifications:\n  flight_cc: false\n", false),
-        ("qualifications:\n  flight_cc: \"false\"\n", false),
-        ("qualifications:\n  flight_cc: \"true\"\n", true),
-        ("qualifications:\n  flight_cc: 0\n", false),
-        ("qualifications:\n  flight_cc: 1\n", true),
+        ("qualifications:\n  golf: {}\n", true),
+        ("qualifications:\n  golf: true\n", true),
+        ("qualifications:\n  golf: false\n", false),
+        ("qualifications:\n  golf: \"false\"\n", false),
+        ("qualifications:\n  golf: \"true\"\n", true),
+        ("qualifications:\n  golf: 0\n", false),
+        ("qualifications:\n  golf: 1\n", true),
     ] {
         assert_eq!(held_at(spelling), held, "wire disagrees on {spelling:?}");
     }
@@ -631,9 +627,7 @@ fn the_tick_is_judged_by_the_render_floor_not_by_raw_truthiness() {
 /// at a path the author cannot act on.
 #[test]
 fn one_members_refusal_does_not_convict_the_matrix_or_its_siblings() {
-    let found = codes(&doc(
-        "qualifications:\n  flight_cc: true\n  dodin_ops: [1, 2]\n",
-    ));
+    let found = codes(&doc("qualifications:\n  golf: true\n  piano: [1, 2]\n"));
     let mismatches: Vec<&String> = found
         .iter()
         .filter(|(code, _)| code == "validation::type_mismatch")
@@ -642,7 +636,7 @@ fn one_members_refusal_does_not_convict_the_matrix_or_its_siblings() {
 
     assert_eq!(
         mismatches,
-        [&"main.qualifications.dodin_ops".to_string()],
+        [&"main.qualifications.piano".to_string()],
         "only the refused member reports: {found:?}"
     );
 }

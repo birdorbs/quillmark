@@ -1,0 +1,15 @@
+section 0, next page
+  P "AT RISK" before=65 after=- line=264
+    box
+      P "THE PROBITY TRUST · NEW YORK" before=0 after=- line=216
+    shape
+  P "PROBITY TRUST BOND DESK" before=445 after=- line=370
+    picture
+  P "Issued 5 July 1922" before=102 after=- line=299
+  P "Lead: Nick Carraway" before=121 after=- line=299
+  P "The Chicago accounts slipped a week whil" before=121 after=- line=299
+  P "Learn the bond business" before=188 after=- line=317
+    picture
+  P "Due 1922-09-01" before=22 after=- line=299
+  P "A dozen volumes on banking and credit an" before=121 after=- line=299
+notices: docx::rasterized

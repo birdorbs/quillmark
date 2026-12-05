@@ -1,0 +1,11 @@
+section 0, next page
+  P "My Younger and More Vulnerable Years" before=0 after=- line=540
+  P "" before=45 after=- line=1
+  P "Author: Nick Carraway" before=165 after=- line=297
+  P "Drink of the Evening: champagne" before=121 after=- line=297
+  P "In my younger and more vulnerable years " before=121 after=- line=297
+  P "Owl Eyes: Absolutely real—have pages and" before=121 after=- line=297
+    picture
+  P "" before=205 after=- line=- keep_lines
+    picture
+notices: docx::rasterized
