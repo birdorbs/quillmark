@@ -38,7 +38,9 @@ schema:
     title: Overheard at the Party
     description: Things the guests said at one of Gatsby's parties
     body:
+      example: Absolutely real—have pages and everything.
     fields:
       author:
         description: The guest who said it
         type: text
+        example: Owl Eyes
