@@ -1737,8 +1737,6 @@ schema:
       expect(codes(session.warnings)).toEqual([['image::missing', 'main.body']])
       expect(session.attach('dot.png', PNG).pageCount).toBe(1)
       expect(session.warnings).toEqual([])
-      session.detach('logo.png')
-      expect(codes(session.warnings)).toEqual([['image::missing', 'main.logo']])
     } finally {
       session.free()
     }

@@ -824,14 +824,6 @@ export class LiveSession {
 		return this.#guarded(() => this.#inner.attach(key, bytes));
 	}
 
-	/**
-	 * @param {string} key
-	 * @returns {import('./runtime.d.ts').ChangeSet}
-	 */
-	detach(key) {
-		return this.#guarded(() => this.#inner.detach(key));
-	}
-
 	get pageCount() {
 		return this.#guarded(() => this.#inner.pageCount);
 	}
