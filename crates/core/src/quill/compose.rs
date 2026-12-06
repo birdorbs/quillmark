@@ -993,6 +993,12 @@ fn collect_unknown_in(
         collect_unknown_keys(&declared, &authored, path, out);
         return;
     }
+    if matches!(field.r#type, FieldType::Image) {
+        for key in super::image::unclaimed_keys(json) {
+            out.push(unknown_field_warning(&path.field(key), key, None, None));
+        }
+        return;
+    }
     if let (FieldType::Array, Some(items)) = (&field.r#type, &field.items) {
         // The floor wraps a bare value as the one element it lays out.
         match json.as_array() {

@@ -524,7 +524,8 @@ export declare class Engine {
 	 *
 	 * `attachments` holds the bytes under each key `quill.references(doc)`
 	 * names, a writer-supplied image's. A PNG or JPEG within the engine's pixel
-	 * limits draws; any other reference draws nothing and warns on its field
+	 * ceiling (50 megapixels an image, 200 a session; no lower limit is taken
+	 * from the host) draws; any other reference draws nothing and warns on its field
 	 * (`image::missing`, `image::unsupported`, `image::too_large`,
 	 * `image::over_budget`). The session copies them and keeps them across
 	 * `update`; {@link LiveSession.attach} and {@link LiveSession.detach}

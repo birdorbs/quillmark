@@ -29,6 +29,17 @@ pub(crate) enum ImageRead {
     Malformed,
 }
 
+/// The keys of an image object no image reads: input a later image type may
+/// claim, kept and warned of, never read.
+pub(crate) fn unclaimed_keys(value: &serde_json::Value) -> impl Iterator<Item = &str> {
+    value
+        .as_object()
+        .into_iter()
+        .flat_map(|obj| obj.keys())
+        .map(String::as_str)
+        .filter(|k| *k != IMAGE_SRC_KEY && *k != IMAGE_ALT_KEY)
+}
+
 pub(crate) fn read(value: &serde_json::Value) -> ImageRead {
     use serde_json::Value;
     match value {
@@ -41,15 +52,14 @@ pub(crate) fn read(value: &serde_json::Value) -> ImageRead {
         Value::Object(obj)
             if obj.contains_key(IMAGE_SRC_KEY) || obj.contains_key(IMAGE_ALT_KEY) =>
         {
-            let known = obj.keys().all(|k| k == IMAGE_SRC_KEY || k == IMAGE_ALT_KEY);
             let src = obj.get(IMAGE_SRC_KEY).and_then(Value::as_str);
             let alt = match obj.get(IMAGE_ALT_KEY) {
                 None | Some(Value::Null) => Some(""),
                 Some(Value::String(alt)) => Some(alt.as_str()),
                 Some(_) => None,
             };
-            match (known, src, alt) {
-                (true, Some(src), Some(alt)) if !src.is_empty() => ImageRead::Answered(ImageRef {
+            match (src, alt) {
+                (Some(src), Some(alt)) if !src.is_empty() => ImageRead::Answered(ImageRef {
                     src: src.to_string(),
                     alt: alt.to_string(),
                 }),

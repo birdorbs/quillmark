@@ -412,7 +412,7 @@ const session = await engine.open(quill, doc, undefined, attachments);
 session.attach("photo.jpg", bytes);
 ```
 
-A PNG or JPEG within the engine's pixel limits draws. Any other reference draws nothing and warns on the field naming it: `image::missing`, `image::unsupported`, `image::too_large` or `image::over_budget`.
+A PNG or JPEG within the engine's pixel ceiling, 50 megapixels an image and 200 a session, draws. Any other reference draws nothing and warns on the field naming it: `image::missing`, `image::unsupported`, `image::too_large` or `image::over_budget`. The ceiling is the only limit here: this package takes no lower limit from the host.
 
 ### Canvas Preview
 

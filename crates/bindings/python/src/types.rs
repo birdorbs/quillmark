@@ -88,7 +88,9 @@ impl PyEngine {
     ///
     /// `attachments` maps each key `quill.references(doc)` names to its bytes,
     /// a writer-supplied image's. A PNG or JPEG within the engine's pixel
-    /// limits draws; any other reference draws nothing and warns on its field.
+    /// ceiling, 50 megapixels an image and 200 a render, draws; any other
+    /// reference draws nothing and warns on its field. The ceiling is the only
+    /// limit: the binding takes no lower one from the host.
     ///
     /// The result's `warnings` are every `quill.validate(doc)` warning but
     /// `backend::declined_construct`, then the compile's, a decline among them;

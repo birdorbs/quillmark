@@ -899,7 +899,18 @@ impl QuillConfig {
             }
             FieldType::Image => match super::image::read(json_value) {
                 super::image::ImageRead::Blank => Ok(value.clone()),
-                super::image::ImageRead::Answered(r) => Ok(QuillValue::from_json(r.to_value())),
+                super::image::ImageRead::Answered(r) => {
+                    match (super::image::unclaimed_keys(json_value).next(), mode) {
+                        (None, _) => Ok(QuillValue::from_json(r.to_value())),
+                        (Some(_), Leniency::Render) => Ok(value.clone()),
+                        (Some(key), Leniency::Write) => Err(CoercionError::uncoercible(
+                            path,
+                            json_value,
+                            "image",
+                            format!("an image is `{{src, alt}}`, and `{key}` is neither"),
+                        )),
+                    }
+                }
                 super::image::ImageRead::FromText(r) if mode == Leniency::Render => {
                     Ok(QuillValue::from_json(r.to_value()))
                 }
