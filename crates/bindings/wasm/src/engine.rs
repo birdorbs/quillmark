@@ -3336,8 +3336,10 @@ struct PageSize {
 /// The files Typst's own tooling needs to compile `quill`'s plate against
 /// `doc`'s data on `today`, with `engine`'s font library under `fonts/`:
 /// `typst watch --root QUILL --package-path DIR/packages --font-path
-/// DIR/fonts`. Under `standalone` the quill's own files are laid beside
-/// them, so the directory compiles with Typst alone. Throws
+/// DIR/fonts`. Each of `attachments` a render would draw lands in the
+/// helper package, and each image it would not draw warns as a render warns.
+/// Under `standalone` the quill's own files are laid beside them, so the
+/// directory compiles with Typst alone. Throws
 /// `typst::wrong_backend` for a quill of another backend, and each plate
 /// refusal a render raises.
 #[cfg(feature = "render")]
@@ -3348,12 +3350,18 @@ pub fn typst_workspace(
     doc: &Document,
     standalone: Option<bool>,
     today: Option<String>,
+    #[wasm_bindgen(
+        unchecked_optional_param_type = "Map<string, Uint8Array> | Record<string, Uint8Array>"
+    )]
+    attachments: JsValue,
 ) -> Result<Ts<TypstWorkspace>, JsValue> {
+    let attachments = attachments_from_js(&attachments)?;
     let workspace = quillmark::typst::workspace(
         &engine.inner,
         &quill.inner,
         &doc.inner,
         render_date(today)?,
+        &attachments,
         standalone.unwrap_or(false),
     )
     .map_err(js_err)?;

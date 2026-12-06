@@ -725,7 +725,14 @@ export class Engine {
 				quill,
 				doc,
 				({ mod, engine: e, quill: q, doc: d }) =>
-					mod.typstWorkspace(e, q, d, options?.standalone ?? undefined, today)
+					mod.typstWorkspace(
+						e,
+						q,
+						d,
+						options?.standalone ?? undefined,
+						today,
+						options?.attachments
+					)
 			);
 	}
 
@@ -756,7 +763,7 @@ export class Engine {
  * @param {Engine} engine
  * @param {Quill} quill
  * @param {Document} doc
- * @param {{ standalone?: boolean }} [options]
+ * @param {{ standalone?: boolean, attachments?: import('./runtime.d.ts').Attachments }} [options]
  * @param {string} [today] the render date, `YYYY-MM-DD`
  * @returns {Promise<import('./runtime.d.ts').TypstWorkspace>}
  */
@@ -764,7 +771,7 @@ export async function typstWorkspace(engine, quill, doc, options, today) {
 	if (!(engine instanceof Engine)) {
 		throw new TypeError('typstWorkspace(engine, quill, doc): engine is not an Engine');
 	}
-	rejectUnknownKeys(options, ['standalone'], 'typstWorkspace options');
+	rejectUnknownKeys(options, ['standalone', 'attachments'], 'typstWorkspace options');
 	return workspaceOf(engine, quill, doc, options, today);
 }
 

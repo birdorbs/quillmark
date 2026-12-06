@@ -573,9 +573,11 @@ export declare class Engine {
 
 /**
  * The files Typst's own tooling needs to compile `quill`'s plate against
- * `doc`'s data, with `engine`'s font library under `fonts/`. Under
- * `standalone` the quill's own files are laid beside them, so the directory
- * compiles with Typst alone. Rejects `typst::wrong_backend` for a quill of
+ * `doc`'s data, with `engine`'s font library under `fonts/`. Each of
+ * `attachments` a render would draw lands in the helper package, and each
+ * image it would not draw warns as a render warns. Under `standalone` the
+ * quill's own files are laid beside them, so the directory compiles with
+ * Typst alone. Rejects `typst::wrong_backend` for a quill of
  * another backend. `today` reads as on {@link Engine.open}. A free function
  * rather than an `Engine` method, since `Engine` carries only what every
  * backend does.
@@ -584,7 +586,7 @@ export declare function typstWorkspace(
 	engine: Engine,
 	quill: Quill,
 	doc: Document,
-	options?: { standalone?: boolean },
+	options?: { standalone?: boolean; attachments?: Attachments },
 	today?: string
 ): Promise<TypstWorkspace>;
 
