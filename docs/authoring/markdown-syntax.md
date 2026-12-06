@@ -221,7 +221,7 @@ Consequences:
 
 ## Out of scope
 
-A link's title (`[text](url "Title")`) drops at import, with no warning. An image's title (`![alt](src "Title")`) is its caption. An image in a table cell or a footnote stays as its alt text and warns under `parse::dropped_construct` (`image`). A construct the active backend has no target for drops at render with a `backend::declined_construct` warning; see each backend's documentation.
+A link's title (`[text](url "Title")`) drops at import, with no warning. So does an image's (`![alt](src "Title")`). An image in a table cell or a footnote stays as its alt text and warns under `parse::dropped_construct` (`image`). A construct the active backend has no target for drops at render with a `backend::declined_construct` warning; see each backend's documentation.
 
 ## Structured data: card-yaml blocks
 

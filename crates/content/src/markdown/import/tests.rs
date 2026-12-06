@@ -724,22 +724,6 @@ fn image_is_inline_island() {
     assert_eq!(rt.islands[0].props["alt"], "a cat");
 }
 
-/// A CommonMark title is the image's caption, and writes back as its title.
-#[test]
-fn an_image_title_is_its_caption() {
-    let imported = from_markdown(r#"![a cat](cat.png "The \"cat\" \\ &amp; co")"#).unwrap();
-    let rt = Read::of(imported.content.clone());
-    assert_eq!(rt.islands[0].props["caption"], r#"The "cat" \ & co"#);
-    let md = crate::markdown::to_markdown(&imported.content);
-    assert_eq!(
-        from_markdown(&md).unwrap().content,
-        imported.content,
-        "{md:?}"
-    );
-    let bare = imp("![a cat](cat.png \"  \")");
-    assert!(bare.islands[0].props.get("caption").is_none());
-}
-
 /// An image where no island sits keeps its alt text and reports `image`.
 #[test]
 fn an_image_in_a_cell_or_a_note_stays_as_its_alt() {

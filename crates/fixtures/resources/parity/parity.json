@@ -2383,37 +2383,6 @@
     }
   },
   {
-    "name": "island.image.caption",
-    "markdown": "![A grey square](square.png \"The square\")",
-    "content": {
-      "blocks": [
-        {
-          "id": "b0",
-          "kind": "para"
-        }
-      ],
-      "islands": [
-        {
-          "id": "isl-0",
-          "props": {
-            "alt": "A grey square",
-            "caption": "The square",
-            "url": "square.png"
-          },
-          "type": "image"
-        }
-      ],
-      "text": "￼"
-    },
-    "typst": [],
-    "signals": {
-      "import": [],
-      "render": [
-        "image::missing"
-      ]
-    }
-  },
-  {
     "name": "island.footnote",
     "markdown": "Cited.[^1]\n\n[^1]: The *source*.",
     "content": {

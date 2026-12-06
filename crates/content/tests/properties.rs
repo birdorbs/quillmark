@@ -265,21 +265,16 @@ proptest! {
         alt in r"[a-z0-9\]\[\\&<>*_~#().+ -]{0,10}",
         img_url in r"[a-z0-9 ()&<>\\]{0,10}",
         link_url in r"[a-z0-9 ()&<>\\]{0,10}",
-        caption in r#"[a-z0-9 ()&<>\\"']{0,10}"#,
     ) {
         // Import trims alt, so match that to stay in the fixed-point domain.
         let alt = alt.trim().to_string();
-        let caption = caption.trim().to_string();
-        let mut props = json!({ "alt": alt, "url": img_url });
-        if !caption.is_empty() {
-            props["caption"] = json!(caption);
-        }
         let text = "lnk\u{FFFC}".to_string(); // link over "lnk", image slot after
         let rt = paragraph(
             &text,
             vec![Mark::new(0, 3, MarkKind::Link { url: link_url })],
             // The id import mints for the first island, so re-import compares equal.
-            vec![Island::new("isl-0", IslandType::Image).with_props(props)],
+            vec![Island::new("isl-0", IslandType::Image)
+                .with_props(json!({ "alt": alt, "url": img_url }))],
         );
         prop_assert_eq!(rt.validate(), Ok(()), "hand-built content invalid");
         prop_assert_eq!(&renormalized(&rt), &rt, "the mint left a repairable shape");

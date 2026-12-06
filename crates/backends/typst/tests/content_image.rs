@@ -1,6 +1,5 @@
 //! An image island in a content field draws the attachment its url names:
-//! as a figure when it carries a caption and stands alone in its paragraph,
-//! inline otherwise. Every url the session cannot draw warns on the field's
+//! as a block when it stands alone in its paragraph, inline otherwise. Every url the session cannot draw warns on the field's
 //! own path, and the plate's own quill assets keep drawing.
 
 use quillmark_core::{
@@ -93,10 +92,10 @@ fn document_xml(session: &LiveSession) -> String {
 }
 
 #[test]
-fn a_content_image_draws_its_attachment_and_a_caption_makes_a_figure() {
+fn a_content_image_draws_its_attachment_and_its_title_draws_nothing() {
     let data = serde_json::json!({
         "$body": content(
-            "Before ![a dot](dot.png) after.\n\n![A square](square.png \"The square\")\n\n![gone](gone.png)",
+            "![a dot](dot.png)\n\n![A square](square.png \"The square\")\n\n![gone](gone.png)",
         ),
     });
     let mut attachments = Attachments::new();
@@ -113,16 +112,14 @@ fn a_content_image_draws_its_attachment_and_a_caption_makes_a_figure() {
         3,
         "the logo and two images: {document}"
     );
-    assert!(document.contains("The square"), "{document}");
-    assert!(document.contains("Figure"), "{document}");
+    assert!(!document.contains("The square"), "{document}");
+    assert!(!document.contains("Figure"), "{document}");
 }
 
 #[test]
-fn a_caption_under_a_link_or_beside_text_draws_inline_and_shows_no_figure() {
+fn an_image_beside_text_sits_on_its_line() {
     let data = serde_json::json!({
-        "$body": content(
-            "[![A](a.png \"Linked\")](https://example.com)\n\nText ![A](a.png \"Beside\")",
-        ),
+        "$body": content("Before ![A](a.png) after."),
     });
     let mut attachments = Attachments::new();
     attachments.insert("a.png", common::png(2, 2));
@@ -133,8 +130,14 @@ fn a_caption_under_a_link_or_beside_text_draws_inline_and_shows_no_figure() {
         session.warnings()
     );
     let document = document_xml(&session);
-    assert!(!document.contains("Figure"), "{document}");
-    assert!(!document.contains("Linked"), "{document}");
+    let line = document
+        .split("</w:p>")
+        .find(|p| p.contains("Before"))
+        .expect("the text's paragraph");
+    assert!(
+        line.contains("<pic:pic") && line.contains("after."),
+        "{line}"
+    );
 }
 
 #[test]

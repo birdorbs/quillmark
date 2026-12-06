@@ -888,7 +888,6 @@ struct Builder {
     image_depth: usize,
     image_url: String,
     image_alt: String,
-    image_caption: String,
     // table collection
     table: Option<TableAcc>,
     /// Each `qm-*` name's open tags no close tag has met yet, which a close tag
@@ -1441,11 +1440,8 @@ impl Builder {
                     ..TableAcc::default()
                 });
             }
-            Tag::Image {
-                dest_url, title, ..
-            } => {
+            Tag::Image { dest_url, .. } => {
                 self.image_url = admit_url(&dest_url);
-                self.image_caption = admitted(&title).collect::<String>().trim().to_string();
                 self.image_alt.clear();
                 self.image_depth = 1;
             }
@@ -1851,13 +1847,10 @@ impl Builder {
     fn emit_image(&mut self) {
         self.ensure_open(BlockKind::Para);
         self.inline.push_raw(ISLAND_SLOT);
-        let mut props = json!({
+        let props = json!({
             "url": self.image_url,
             "alt": self.image_alt.trim(),
         });
-        if !self.image_caption.is_empty() {
-            props["caption"] = json!(self.image_caption);
-        }
         self.mint_island(IslandType::Image, props, BTreeMap::new());
     }
 

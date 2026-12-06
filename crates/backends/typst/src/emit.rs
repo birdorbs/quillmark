@@ -902,9 +902,9 @@ impl<'a> Emit<'a> {
         }
     }
 
-    /// An image whose url names a drawable attachment, as a figure when it
-    /// carries a caption and is its paragraph's whole unmarked line; anything
-    /// else draws nothing, and the attachment resolution reports why.
+    /// An image whose url names a drawable attachment: a block when it is its
+    /// paragraph's whole unmarked line, inline on its line otherwise. Any
+    /// other url draws nothing, and the attachment resolution reports why.
     fn image_markup(&self, isl: &Island, pos: usize) -> String {
         let Some(draw) = self.draw else {
             return String::new();
@@ -924,12 +924,9 @@ impl<'a> Emit<'a> {
             escape_string(&crate::helper::attachment_file(url)),
             format.as_str(),
         );
-        if !self.stands_alone(pos) {
-            return format!("#box({mark})");
-        }
-        match prop("caption") {
-            Some(caption) => format!("#figure({mark}, caption: \"{}\")", escape_string(caption)),
-            None => format!("#{mark}"),
+        match self.stands_alone(pos) {
+            true => format!("#{mark}"),
+            false => format!("#box({mark})"),
         }
     }
 

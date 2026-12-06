@@ -474,11 +474,9 @@ No other syntax deviates from CommonMark. Delimiter-run semantics for `*`,
 The following are parsed where CommonMark or pulldown-cmark already
 handles them, but produce limited or no Quillmark-specific output:
 
-- Images (`![alt](src "title")`): parsed into an `image` island carrying
-  `{url, alt}`, and `caption` from a title that is not blank, which stores and
-  round-trips to markdown. Export writes the caption as a double-quoted title,
-  escaping `"`, `\` and `&`, and an empty `src` beside one as `<>`. `src` names
-  an attachment key the host supplies, never a path or a network address. An
+- Images (`![alt](src)`): parsed into an `image` island carrying `{url, alt}`,
+  which stores and round-trips to markdown; a title drops. `src` names an
+  attachment key the host supplies, never a path or a network address. An
   image in a table cell or a footnote's note keeps its alt text there and drops
   reported as `image`.
 - HTML comments: accepted syntactically, not rendered (see §6.2).

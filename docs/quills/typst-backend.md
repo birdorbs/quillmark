@@ -329,7 +329,7 @@ An [`image` field](quill-yaml-reference.md#field-types) draws where the plate ca
 
 An unanswered field, or one whose attachment does not draw, draws nothing. The field's `alt` becomes the image's alternative text, and an image with none warns `image::no_alt`, since a PDF/UA reader has nothing to say for it. `decorative: true` marks an image that carries no meaning, a logo or a rule, as an artifact: it needs no alt and warns nothing.
 
-A markdown image in a `richtext` field, `![A grey square](square.png)`, names an attachment the same way and draws inline where it stands. One with a title, `![A grey square](square.png "The square")`, alone in its paragraph and under no link or other mark, draws as a figure with the title as its caption, numbered and styled by the plate's `figure` rules.
+A markdown image in a `richtext` field, `![A grey square](square.png)`, names an attachment the same way. Alone in its paragraph and under no link or other mark it draws as a block; beside text it draws inline on its line. Its title, if it has one, draws nothing.
 
 ## Typesetting
 
