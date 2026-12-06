@@ -316,7 +316,11 @@ A vendored package's files are its own: `/packages/..` by path is not found.
 
 ### Writer-supplied images
 
-A picture the writer supplies is an attachment: bytes the host hands the session under a key, never a file of the quill, a path beside the document or a remote address. A document is portable across every version a `$quill` selector admits, so a path into one quill's file tree is not a binding it can take. A key is a relative path: segments of ASCII letters, digits, `.`, `-` and `_` joined by `/`, none empty, `.` or `..`, at most 255 bytes, such as `images/logo.png`. A `src` holding any other string, a web address among them, is no key: it draws nothing and warns `image::invalid_key`, and the host verbs refuse bytes under it. `quill.references(doc)` lists the keys a document names; the host supplies their bytes when it opens the session and adds or removes one later. The CLI reads them from the files beside the document.
+A picture the writer supplies is an attachment: bytes the host hands the session under a key, never a file of the quill, a path beside the document or a remote address. A document is portable across every version a `$quill` selector admits, so a path into one quill's file tree is not a binding it can take.
+
+A key is a relative path: segments of ASCII letters, digits, `.`, `-` and `_` joined by `/`, none empty, `.` or `..`, at most 255 bytes, such as `images/logo.png`. A `src` holding any other string, a web address among them, is no key: it draws nothing and warns `image::invalid_key`, and the host verbs refuse bytes under it.
+
+`quill.references(doc)` lists the keys a document names; the host supplies their bytes when it opens the session and adds or removes one later. The CLI reads them from the files beside the document.
 
 An attachment draws when its bytes are a PNG or a JPEG within the session's pixel limits: the engine's ceiling of 50 megapixels an image and 200 a session, which a Rust host may lower with `Attachments::with_limits` and the npm and Python bindings take as it stands. Anything else draws nothing and warns on the field that names it: `image::invalid_key` for a string that is no key, `image::missing` for a key with no bytes, `image::unsupported` for bytes of another format, and `image::too_large` or `image::over_budget` past the limits.
 
