@@ -422,11 +422,11 @@ fn style_of(xml: &str, text: &str) -> Option<String> {
 
 #[test]
 fn hints_number_paragraphs_live_and_name_their_roles_tabs_chrome_keep_and_font() {
-    let (parts, codes) = fixture_parts("invitation_letter");
+    let (parts, codes) = fixture_parts("household_orders");
     let xml = part(&parts, "word/document.xml");
     let texts: Vec<String> = paragraphs(&xml).into_iter().map(|p| p.0).collect();
     assert!(
-        texts.contains(&"My chauffeur will call for your reply.".to_string()),
+        texts.contains(&"The orchestra is to be here by seven o\u{2019}clock, and it is no thin five-piece affair.".to_string()),
         "{texts:?}"
     );
     assert!(
@@ -436,13 +436,13 @@ fn hints_number_paragraphs_live_and_name_their_roles_tabs_chrome_keep_and_font()
         "{texts:?}"
     );
     assert_eq!(
-        style_of(&xml, "My chauffeur will call for your reply.").as_deref(),
+        style_of(&xml, "The orchestra is to be here by seven o\u{2019}clock, and it is no thin five-piece affair.").as_deref(),
         Some("LetterParagraph1")
     );
     assert_eq!(
         style_of(
             &xml,
-            "The orchestra arrives by seven o\u{2019}clock, and it is no thin five-piece affair."
+            "Every one goes through the machine in the kitchen before the first car turns in."
         )
         .as_deref(),
         Some("LetterParagraph2")
@@ -481,7 +481,7 @@ fn hints_number_paragraphs_live_and_name_their_roles_tabs_chrome_keep_and_font()
     assert!(!xml.contains("WEST EGG, LONG ISLAND"));
     let keep = paragraphs(&xml)
         .into_iter()
-        .find(|p| p.0 == "Respectfully,")
+        .find(|p| p.0 == "By order,")
         .unwrap()
         .1;
     let doc = roxmltree::Document::parse(&xml).unwrap();

@@ -23,7 +23,7 @@
 
 #align(center, image("assets/sunburst.svg", width: 150pt, alt: "A gold Art Deco sunburst"))
 #v(-6pt)
-#align(center, text(font: "Cinzel", size: 22pt, tracking: 2pt, weight: "bold")[An Invitation])
+#align(center, text(font: "Cinzel", size: 22pt, tracking: 2pt, weight: "bold")[Arrangements])
 #v(10pt)
 
 #hints.role("Letter Heading", next: "Letter Body")[
@@ -38,14 +38,14 @@
 
 #hints.list(levels, name: "Letter Paragraph")[
   #hints.role("Letter Body")[
-    #hints.label(1)[1.#h(1em)]The honor would be entirely mine if you would attend my little party tonight. I have seen you several times, and had intended to call on you long before.
+    #hints.label(1)[1.#h(1em)]Five crates of oranges and lemons are to arrive from the fruiterer in New York every Friday, counted at the back door before noon.
 
-    #h(18pt)#hints.label(2)[a.#h(1em)]The orchestra arrives by seven o'clock, and it is no thin five-piece affair.
+    #h(18pt)#hints.label(2)[a.#h(1em)]Every one goes through the machine in the kitchen before the first car turns in.
 
-    #hints.label(1)[2.#h(1em)]My chauffeur will call for your reply.
+    #hints.label(1)[2.#h(1em)]The orchestra is to be here by seven o'clock, and it is no thin five-piece affair.
   ]
 ]
 
-Respectfully,#hints.keep()
+By order,#hints.keep()
 
 #pad(left: 252pt)[#text(font: "Cinzel", weight: "bold", tracking: 1.5pt)[JAY GATSBY]]

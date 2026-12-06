@@ -1,8 +1,8 @@
 quill:
-  name: invitation_letter
+  name: household_orders
   version: 0.1.0
   backend: typst
-  description: Gatsby's invitation, a letter that numbers its paragraphs by hand and marks them with Word export hints
+  description: Gatsby's orders to his household for a Saturday party, a letter that numbers its paragraphs by hand and marks them with Word export hints
 
 typst:
   plate_file: plate.typ
@@ -17,4 +17,4 @@ schema:
       subject:
         description: What the letter is about
         type: text
-        example: A little party tonight
+        example: Arrangements for Saturday

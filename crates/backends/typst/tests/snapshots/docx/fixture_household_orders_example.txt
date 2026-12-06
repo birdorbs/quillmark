@@ -1,0 +1,12 @@
+section 0, next page
+  P "" before=0 after=- line=- keep_lines
+    picture
+  P "Arrangements" before=0 after=- line=594
+  P "FROM:\tJay Gatsby, West Egg" before=284 after=- line=-
+  P "SUBJECT:\tArrangements for Saturday" before=84 after=- line=-
+  P "Five crates of oranges and lemons are to" before=84 after=- line=327
+  P "Every one goes through the machine in th" before=84 after=- line=327
+  P "The orchestra is to be here by seven o’c" before=84 after=- line=327
+  P "By order," before=84 after=- line=327 keep_next
+  P "JAY GATSBY" before=84 after=- line=324
+notices: docx::rasterized

@@ -244,7 +244,7 @@ fn fixture(name: &str) {
 }
 
 const FIXTURES: [&str; 6] = [
-    "invitation_letter",
+    "household_orders",
     "party_roster",
     "bond_report",
     "guest_list",
@@ -265,8 +265,8 @@ fn every_typst_fixture_has_a_case() {
 }
 
 #[test]
-fn fixture_invitation_letter() {
-    fixture("invitation_letter");
+fn fixture_household_orders() {
+    fixture("household_orders");
 }
 
 #[test]

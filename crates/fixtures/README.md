@@ -35,7 +35,7 @@ Apache-2.0 ([LICENSE](../../LICENSE)), except the third-party files below, each 
 | `…/tonguetoquill-usaf-memo/fonts/Cinzel/`, `CopperplateCC/`, `LiberationMono/` | SIL Open Font License 1.1, text beside each font |
 | `…/tonguetoquill-usaf-memo/fonts/TeXGyreTermes/` | GUST Font License, text beside the fonts |
 | `west_egg/0.1.0/assets/fonts/` (Figtree) | SIL Open Font License 1.1 ([OFL.txt](resources/quills/west_egg/0.1.0/assets/fonts/OFL.txt)) |
-| `west_egg/0.1.0/assets/fonts/Cinzel/`, `invitation_letter/0.1.0/assets/fonts/Cinzel/`, `invitation_letter/0.1.0/assets/fonts/Roboto/` | SIL Open Font License 1.1, text beside each font |
+| `west_egg/0.1.0/assets/fonts/Cinzel/`, `household_orders/0.1.0/assets/fonts/Cinzel/`, `household_orders/0.1.0/assets/fonts/Roboto/` | SIL Open Font License 1.1, text beside each font |
 | `probity_memo/0.2.0/assets/dod_seal.png`, `dow_seal.png` | United States government insignia: not licensed, and their use is restricted by law |
 
 The `probity_memo` quill reproduces the format of AFH 33-337 correspondence. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
