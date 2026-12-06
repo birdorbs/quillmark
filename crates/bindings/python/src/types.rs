@@ -326,10 +326,6 @@ impl PyQuill {
         })
     }
 
-    /// Validate `doc` against this quill's schema, returning a list of diagnostic
-    /// dicts: an error blocks a render, a warning does not. Returns the
-    /// schema's `validation::*`, a markdown string's `parse::dropped_construct`
-    /// and the backend's `backend::declined_construct`.
     /// Every attachment key `doc` names, each once, in document order: what a
     /// host fetches and passes to `engine.render(..., attachments=...)`. A
     /// default naming an image counts; a document that does not compile names
@@ -337,6 +333,11 @@ impl PyQuill {
     fn references(&self, doc: PyRef<'_, PyDocument>) -> Vec<String> {
         self.inner.references(&doc.inner)
     }
+
+    /// Validate `doc` against this quill's schema, returning a list of diagnostic
+    /// dicts: an error blocks a render, a warning does not. Returns the
+    /// schema's `validation::*`, a markdown string's `parse::dropped_construct`
+    /// and the backend's `backend::declined_construct`.
 
     fn validate<'py>(
         &self,
