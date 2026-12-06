@@ -90,7 +90,8 @@ impl PyEngine {
     /// a writer-supplied image's. A PNG or JPEG within the engine's pixel
     /// ceiling, 50 megapixels an image and 200 a render, draws; any other
     /// reference draws nothing and warns on its field. The ceiling is the only
-    /// limit: the binding takes no lower one from the host.
+    /// limit: the binding takes no lower one from the host. A key that is not
+    /// an attachment key raises `image::invalid_key`.
     ///
     /// The result's `warnings` are every `quill.validate(doc)` warning but
     /// `backend::declined_construct`, then the compile's, a decline among them;
@@ -115,7 +116,9 @@ impl PyEngine {
         let today = render_date(py, today.map(Bound::into_any))?;
         let mut files = quillmark::Attachments::new();
         for (key, bytes) in attachments.into_iter().flatten() {
-            files.insert(key, bytes);
+            files
+                .insert(key, bytes)
+                .map_err(|e| crate::errors::raise_summarized(vec![e.to_diagnostic()]))?;
         }
         let mut opts = quillmark_core::types::RenderOptions::default();
         opts.output_format = format.map(OutputFormat::from);

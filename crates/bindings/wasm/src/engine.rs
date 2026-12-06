@@ -581,7 +581,8 @@ impl Engine {
     /// Open a live render session for `doc` against `quill`'s backend, on the
     /// render date `today` (`YYYY-MM-DD`, default the local date), drawing
     /// its images from `attachments`, the bytes under each key
-    /// `quill.references(doc)` names.
+    /// `quill.references(doc)` names. A key that is not an attachment key
+    /// throws `image::invalid_key`.
     #[wasm_bindgen(js_name = open)]
     pub fn open(
         &self,
@@ -2351,6 +2352,15 @@ pub fn is_plain(
     Ok(content::content_in(content, "isPlain")?.is_plain())
 }
 
+/// Whether `key` is an attachment key: segments of ASCII letters, digits,
+/// `.`, `-` and `_`, joined by `/`, none empty, `.` or `..`, at most 255
+/// bytes. A reference holding any other string draws nothing and warns
+/// `image::invalid_key`, and `attach` refuses it.
+#[wasm_bindgen(js_name = isAttachmentKey)]
+pub fn is_attachment_key(key: &str) -> bool {
+    quillmark_core::attachment::is_key(key)
+}
+
 #[wasm_bindgen(typescript_custom_section)]
 const DOCPATH_TS: &'static str = r#"
 /**
@@ -2889,7 +2899,9 @@ fn attachments_from_js(
                 WasmError::from(format!("attachment '{key}' is not a Uint8Array")).to_js_value(),
             );
         }
-        attachments.insert(key, bytes.unchecked_into::<Uint8Array>().to_vec());
+        attachments
+            .insert(key, bytes.unchecked_into::<Uint8Array>().to_vec())
+            .map_err(|e| WasmError::from(vec![e.to_diagnostic()]).to_js_value())?;
     }
     Ok(attachments)
 }
@@ -3026,7 +3038,8 @@ impl LiveSession {
     }
 
     /// Supply `bytes` under `key` and recompile, as `update` does. Bytes
-    /// already under `key` are replaced.
+    /// already under `key` are replaced; a key that is not an attachment key
+    /// throws `image::invalid_key`.
     #[wasm_bindgen(js_name = attach)]
     pub fn attach(&mut self, key: String, bytes: Uint8Array) -> Result<Ts<ChangeSet>, JsValue> {
         let cs = self.inner.attach(key, bytes.to_vec()).map_err(js_err)?;

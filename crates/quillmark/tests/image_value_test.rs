@@ -31,7 +31,7 @@ fn an_image_holding_an_unread_key_renders_and_warns_at_it() {
     assert_eq!(quill.references(&doc), ["a.png"]);
 
     let mut attachments = Attachments::new();
-    attachments.insert("a.png", PNG.to_vec());
+    attachments.insert("a.png", PNG.to_vec()).unwrap();
     let result = Engine::new()
         .render_with(
             &quill,

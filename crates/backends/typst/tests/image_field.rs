@@ -62,7 +62,7 @@ fn an_attached_image_draws_and_a_missing_one_warns_on_its_path() {
         "figure": { "src": "fig.png", "alt": "A grey square" },
     });
     let mut attachments = Attachments::new();
-    attachments.insert("logo.png", common::png(4, 4));
+    attachments.insert("logo.png", common::png(4, 4)).unwrap();
     let mut session = open(PLATE, data, attachments);
     assert_eq!(
         codes(session.warnings()),
@@ -96,7 +96,7 @@ fn an_image_without_alt_warns_unless_the_plate_draws_it_as_decoration() {
         "figure": { "src": "a.png" },
     });
     let mut attachments = Attachments::new();
-    attachments.insert("a.png", common::png(4, 4));
+    attachments.insert("a.png", common::png(4, 4)).unwrap();
     let session = open(PLATE, data, attachments);
     assert_eq!(
         codes(session.warnings()),
@@ -108,7 +108,9 @@ fn an_image_without_alt_warns_unless_the_plate_draws_it_as_decoration() {
 fn bytes_that_are_no_png_or_jpeg_draw_nothing() {
     let data = serde_json::json!({ "logo": "", "figure": { "src": "f", "alt": "x" } });
     let mut attachments = Attachments::new();
-    attachments.insert("f", b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>".to_vec());
+    attachments
+        .insert("f", b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>".to_vec())
+        .unwrap();
     let session = open(PLATE, data, attachments);
     assert_eq!(
         codes(session.warnings()),
@@ -146,7 +148,7 @@ fn a_decorative_image_claims_pdf_ua_and_stays_a_picture_in_word() {
         "figure": { "src": "a.png", "alt": "Grey" },
     });
     let mut attachments = Attachments::new();
-    attachments.insert("a.png", common::png(4, 4));
+    attachments.insert("a.png", common::png(4, 4)).unwrap();
     let session = open(PLATE, data, attachments);
     let pdf = session
         .render(&RenderOptions::default().with_output_format(OutputFormat::Pdf))

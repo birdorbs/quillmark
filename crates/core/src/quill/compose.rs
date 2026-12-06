@@ -1292,8 +1292,9 @@ impl QuillConfig {
 
     /// Every attachment key `doc` names, each once, in document order: what a
     /// host fetches and supplies before it opens or updates a session. A
-    /// default naming an image counts, as the render draws it; a document that
-    /// does not compile names none.
+    /// default naming an image counts, as the render draws it; a string that
+    /// is no key ([`is_key`](crate::attachment::is_key)) does not, and a
+    /// document that does not compile names none.
     pub fn references(&self, doc: &Document) -> Vec<String> {
         let Some(epoch) = CalendarDate::new(1970, 1, 1) else {
             return Vec::new();
@@ -1302,7 +1303,11 @@ impl QuillConfig {
             return Vec::new();
         };
         let mut keys = Vec::new();
-        self.each_plate_image(&data, &mut |_, key| keys.push(key.to_string()));
+        self.each_plate_image(&data, &mut |_, key| {
+            if crate::attachment::is_key(key) {
+                keys.push(key.to_string());
+            }
+        });
         crate::attachment::distinct(keys.iter().map(String::as_str))
     }
 

@@ -29,6 +29,7 @@ import type {
 	isInline,
 	isLines,
 	isPlain,
+	isAttachmentKey,
 	parseDocPath,
 	formatDocPath,
 	formatDiagnostic
@@ -57,6 +58,7 @@ export interface CoreSurface {
 	isInline: typeof isInline;
 	isLines: typeof isLines;
 	isPlain: typeof isPlain;
+	isAttachmentKey: typeof isAttachmentKey;
 	parseDocPath: typeof parseDocPath;
 	formatDocPath: typeof formatDocPath;
 	formatDiagnostic: typeof formatDiagnostic;

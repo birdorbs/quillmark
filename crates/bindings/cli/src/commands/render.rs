@@ -256,10 +256,10 @@ fn into_out(default: PathBuf, quill: &Path) -> PathBuf {
     }
 }
 
-/// The bytes of each key `keys` names that is a file inside `dir`. A key
-/// that is absolute, climbs out with `..`, or resolves through a link to a
-/// file outside `dir` is not read, nor is one naming no file, so the render
-/// warns `image::missing` for it.
+/// The bytes of each key in `keys`, every one a relative path in the key
+/// grammar, that is a file inside `dir`. A key that resolves through a link
+/// to a file outside `dir` is not read, nor is one naming no file, so the
+/// render warns `image::missing` for it.
 fn read_attachments(dir: &Path, keys: &[String]) -> Result<Attachments> {
     let mut attachments = Attachments::new();
     let Ok(root) = dir.canonicalize() else {
@@ -269,20 +269,12 @@ fn read_attachments(dir: &Path, keys: &[String]) -> Result<Attachments> {
         )));
     };
     for key in keys {
-        let relative = Path::new(key);
-        let plain = relative
-            .components()
-            .all(|c| matches!(c, std::path::Component::Normal(_)));
-        if !plain || key.contains('\\') || key.contains(':') {
-            continue;
-        }
-        let Ok(path) = root.join(relative).canonicalize() else {
+        let Ok(path) = root.join(key).canonicalize() else {
             continue;
         };
-        if !path.starts_with(&root) || !path.is_file() {
-            continue;
+        if path.starts_with(&root) && path.is_file() {
+            let _ = attachments.insert(key.clone(), std::fs::read(&path)?);
         }
-        attachments.insert(key.clone(), std::fs::read(&path)?);
     }
     Ok(attachments)
 }
@@ -295,8 +287,8 @@ fn attachment_hint(d: Diagnostic, dir: Option<&Path>) -> Diagnostic {
     }
     let hint = match dir {
         Some(dir) => format!(
-            "an image's src is read as a file inside {}: a relative path, \
-             with no `..`, to a file there. --attachments names another directory.",
+            "an image's src is read as the file at that relative path inside {}. \
+             --attachments names another directory.",
             dir.display()
         ),
         None => "an image is read only beside a named document, or in the \

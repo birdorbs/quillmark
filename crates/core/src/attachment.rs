@@ -1,8 +1,10 @@
-//! Attachments: bytes a host supplies a render under keys it defines, which an
-//! image reference in a document names.
+//! Attachments: bytes a host supplies a render under keys, which an image
+//! reference in a document names.
 //!
-//! A document carries the key, never the bytes, and a quill holds no
-//! attachments. A render reads an attachment only through a reference, and
+//! A key is a relative path in one grammar on every host ([`is_key`]): what a
+//! CLI reads beside the document, a store keeps and an export writes needs no
+//! translation between them. A document carries the key, never the bytes, and
+//! a quill holds no attachments. A render reads an attachment only through a reference, and
 //! only after its header passed [`read_header`] and its pixels fit the
 //! session's [`ImageLimits`]: [`Attachments::resolve`] judges each reference
 //! once per compile, in document order.
@@ -142,8 +144,46 @@ impl Default for ImageLimits {
     }
 }
 
-/// The bytes a host supplies a session under keys it defines, and the limits
-/// it holds them to. A key is opaque: Quillmark neither parses nor resolves it.
+/// The longest key, in bytes.
+pub const KEY_MAX_LEN: usize = 255;
+
+/// Whether `s` is an attachment key: segments of ASCII letters, digits, `.`,
+/// `-` and `_`, joined by `/`, none empty, `.` or `..`, at most
+/// [`KEY_MAX_LEN`] bytes. Every other string is reserved, so the grammar can
+/// loosen and never tighten.
+pub fn is_key(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= KEY_MAX_LEN
+        && s.split('/').all(|seg| {
+            !seg.is_empty()
+                && seg != "."
+                && seg != ".."
+                && seg
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+        })
+}
+
+/// A string handed as a key that is none ([`is_key`]).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "'{0}' is not an attachment key: a key is a relative path of ASCII letters, digits, `.`, `-` \
+     and `_` segments joined by `/`, at most {max} bytes",
+    max = KEY_MAX_LEN
+)]
+pub struct InvalidKey(pub String);
+
+impl InvalidKey {
+    /// The refusal a verb handed this key returns.
+    pub fn to_diagnostic(&self) -> Diagnostic {
+        Diagnostic::new(Severity::Error, self.to_string())
+            .with_code("image::invalid_key".to_string())
+            .with_args(diag_args! { "key" => self.0.as_str() })
+    }
+}
+
+/// The bytes a host supplies a session under keys, and the limits it holds
+/// them to.
 #[derive(Debug, Clone, Default)]
 pub struct Attachments {
     files: BTreeMap<String, Arc<[u8]>>,
@@ -166,13 +206,18 @@ impl Attachments {
         self.limits
     }
 
-    /// Supply `bytes` under `key`, returning what it held.
+    /// Supply `bytes` under `key`, returning what it held. Refuses a string
+    /// that is no key ([`is_key`]), which no reference could name.
     pub fn insert(
         &mut self,
         key: impl Into<String>,
         bytes: impl Into<Arc<[u8]>>,
-    ) -> Option<Arc<[u8]>> {
-        self.files.insert(key.into(), bytes.into())
+    ) -> Result<Option<Arc<[u8]>>, InvalidKey> {
+        let key = key.into();
+        if !is_key(&key) {
+            return Err(InvalidKey(key));
+        }
+        Ok(self.files.insert(key, bytes.into()))
     }
 
     /// Withdraw `key`, returning what it held.
@@ -207,6 +252,9 @@ impl Attachments {
         let mut warnings = Vec::new();
         for (path, key) in refs {
             let verdict = *verdicts.entry(key).or_insert_with(|| {
+                if !is_key(key) {
+                    return Verdict::NotAKey;
+                }
                 let Some(bytes) = self.files.get(key) else {
                     return Verdict::Missing;
                 };
@@ -243,6 +291,7 @@ impl Attachments {
 #[derive(Clone, Copy)]
 enum Verdict {
     Drawable(ImageFormat),
+    NotAKey,
     Missing,
     Unsupported,
     TooLarge(u64),
@@ -253,6 +302,31 @@ impl Verdict {
     fn warning(self, key: &str, path: &DocPath, limits: ImageLimits) -> Option<Diagnostic> {
         let (code, message, hint, args) = match self {
             Verdict::Drawable(_) => return None,
+            Verdict::NotAKey => {
+                let web = ["http:", "https:"].into_iter().find(|scheme| {
+                    key.get(..scheme.len())
+                        .is_some_and(|s| s.eq_ignore_ascii_case(scheme))
+                });
+                let mut args = diag_args! { "key" => key };
+                if let Some(scheme) = web {
+                    args.insert("scheme".to_string(), scheme.trim_end_matches(':').into());
+                }
+                (
+                    "image::invalid_key",
+                    format!("'{key}' is not an attachment key, so this image draws nothing"),
+                    match web {
+                        Some(_) => {
+                            "A web address is not an image key: download the image and \
+                                    add it as a file, then name it by its relative path."
+                        }
+                        None => {
+                            "Name the image by a relative path of ASCII letters, digits, \
+                                 `.`, `-` and `_` segments joined by `/`."
+                        }
+                    },
+                    args,
+                )
+            }
             Verdict::Missing => (
                 "image::missing",
                 format!("no attachment is supplied under '{key}', so this image draws nothing"),
@@ -386,10 +460,10 @@ mod tests {
             image_pixels: 1_000,
             session_pixels: 1_500,
         });
-        files.insert("a", png(30, 30));
-        files.insert("b", png(30, 30));
-        files.insert("big", png(40, 40));
-        files.insert("gif", b"GIF89a".to_vec());
+        files.insert("a", png(30, 30)).unwrap();
+        files.insert("b", png(30, 30)).unwrap();
+        files.insert("big", png(40, 40)).unwrap();
+        files.insert("gif", b"GIF89a".to_vec()).unwrap();
         let resolution = files.resolve(refs(&[
             ("one", "a"),
             ("two", "a"),
@@ -412,6 +486,69 @@ mod tests {
         let over = &resolution.warnings[0].args;
         assert_eq!(over["pixels"], 1_800);
         assert_eq!(over["limit"], 1_500);
+    }
+
+    #[test]
+    fn a_key_is_a_relative_path_in_one_grammar() {
+        let longest = "a".repeat(KEY_MAX_LEN);
+        for key in [
+            "a",
+            "photo.png",
+            "images/2f9c.jpg",
+            "a/b-c/d_e.f",
+            ".hidden",
+            "a..b",
+            &longest,
+        ] {
+            assert!(is_key(key), "{key}");
+        }
+        let long = "a".repeat(KEY_MAX_LEN + 1);
+        for key in [
+            "",
+            "/a.png",
+            "a/",
+            "a//b",
+            ".",
+            "./a.png",
+            "a/../b",
+            "..",
+            "a\\b",
+            "C:a.png",
+            "a b.png",
+            "é.png",
+            "https://example.com/a.png",
+            "a?b",
+            &long,
+        ] {
+            assert!(!is_key(key), "{key}");
+        }
+    }
+
+    #[test]
+    fn a_string_that_is_no_key_is_refused_by_insert_and_warns_at_its_reference() {
+        let mut files = Attachments::new();
+        assert_eq!(
+            files.insert("../a.png", png(1, 1)),
+            Err(InvalidKey("../a.png".into()))
+        );
+        assert!(files.is_empty());
+        let resolution = files.resolve(refs(&[
+            ("one", "../a.png"),
+            ("two", "HTTPS://example.com/a.png"),
+        ]));
+        assert_eq!(
+            codes(&resolution),
+            [
+                ("image::invalid_key".to_string(), "main.one".to_string()),
+                ("image::invalid_key".to_string(), "main.two".to_string()),
+            ]
+        );
+        let [path, web] = &resolution.warnings[..] else {
+            unreachable!()
+        };
+        assert!(!path.args.contains_key("scheme"));
+        assert_eq!(web.args["scheme"], "https");
+        assert_ne!(path.hint, web.hint);
     }
 
     #[test]

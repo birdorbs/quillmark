@@ -99,8 +99,8 @@ fn a_content_image_draws_its_attachment_and_its_title_draws_nothing() {
         ),
     });
     let mut attachments = Attachments::new();
-    attachments.insert("dot.png", common::png(2, 2));
-    attachments.insert("square.png", common::png(8, 8));
+    attachments.insert("dot.png", common::png(2, 2)).unwrap();
+    attachments.insert("square.png", common::png(8, 8)).unwrap();
     let session = open(data, attachments);
     assert_eq!(
         codes(session.warnings()),
@@ -122,7 +122,7 @@ fn an_image_beside_text_sits_on_its_line() {
         "$body": content("Before ![A](a.png) after."),
     });
     let mut attachments = Attachments::new();
-    attachments.insert("a.png", common::png(2, 2));
+    attachments.insert("a.png", common::png(2, 2)).unwrap();
     let session = open(data, attachments);
     assert!(
         codes(session.warnings()).is_empty(),
@@ -150,7 +150,7 @@ fn every_field_warns_on_its_own_path() {
         ],
     });
     let mut attachments = Attachments::new();
-    attachments.insert("y.png", common::png(2, 2));
+    attachments.insert("y.png", common::png(2, 2)).unwrap();
     let session = open(data, attachments);
     assert_eq!(
         codes(session.warnings()),

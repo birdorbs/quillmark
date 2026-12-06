@@ -21,7 +21,7 @@ import initCore, { Quill, Document, QuillExclude } from '../core/wasm.js';
 import { toModuleSource } from '#quillmark-env';
 import { importMarkdown, exportMarkdown, normalize, invert, diff, diffRange } from '../core/wasm.js';
 import { inheritedMarks, mapPos, repair } from '../core/wasm.js';
-import { isInline, isLines, isPlain } from '../core/wasm.js';
+import { isInline, isLines, isPlain, isAttachmentKey } from '../core/wasm.js';
 import { parseDocPath, formatDocPath, formatDiagnostic } from '../core/wasm.js';
 
 // A `--target web` build exports its classes synchronously but carries no wasm
@@ -60,6 +60,7 @@ const CORE_SURFACE = Object.freeze({
 	isInline,
 	isLines,
 	isPlain,
+	isAttachmentKey,
 	parseDocPath,
 	formatDocPath,
 	formatDiagnostic

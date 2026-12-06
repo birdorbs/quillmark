@@ -196,7 +196,7 @@ schema:
       makeQuill({ name: 'notes', plate: NOTES_PLATE, quillYaml: NOTES_QUILL_YAML }),
     )
     const doc = quill.parse(
-      '~~~card-yaml\n$quill: notes\nnotes: [42]\n~~~\n\nAlpha ![a](https://example.com/a.png)\n',
+      '~~~card-yaml\n$quill: notes\nnotes: [42]\n~~~\n\nAlpha ![a](images/a.png)\n',
     )
 
     const loaded = doc.warnings.find((d) => d.code === 'conform::field_decode')
@@ -210,7 +210,7 @@ schema:
     const missing = result.warnings.find((d) => d.code === 'image::missing')
     expect(missing).toBeDefined()
     expect(missing.args).not.toBeInstanceOf(Map)
-    expect(missing.args.key).toBe('https://example.com/a.png')
+    expect(missing.args.key).toBe('images/a.png')
   })
 
   it('should throw a quill::name_mismatch error when the document quill ref differs from the quill name', () => {

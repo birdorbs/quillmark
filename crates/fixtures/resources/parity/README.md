@@ -123,7 +123,7 @@ Roboto.
 | `island.table.props.align`: the table's placement | spells | spells | spells | honors | silent: honored | none |
 | `island.table.props.head`: two header rows, one holding a span | spells | spells | spells | honors | silent: honored | none |
 | `island.table.props.head.zero`: a table drawn with no header row | spells | spells | spells | honors | silent: honored | none |
-| `island.image` | spells | spells | spells | declines with a signal | silent: honored | `image::missing` |
+| `island.image` | spells | spells | spells | declines with a signal | silent: honored | `image::invalid_key` |
 | `island.footnote`: a footnote reference and its note | spells | spells | spells | honors | silent: honored | none |
 | `island.math`: an inline equation's TeX | spells | spells | spells | honors | silent: honored | none |
 | `island.math.display`: a display equation's TeX | spells | spells | spells | honors | silent: honored | none |
@@ -148,7 +148,7 @@ out, as HTML does, and the lowering skips it.
 A table or cell key holding a value outside its set is stored as written and rides
 as a key Quillmark does not name does.
 
-An image's island holds its `url` and `alt`; a CommonMark title drops. The url names an attachment the host supplies with the session; the corpus supplies none, so each image row's render reports `image::missing`. With its attachment, the Typst lowering draws the image, as a block when it stands alone and unmarked in its paragraph and inline on its line otherwise.
+An image's island holds its `url` and `alt`; a CommonMark title drops. The url names an attachment the host supplies with the session, by a key in the attachment-key grammar. The row's url is a web address, which is no key, so its render reports `image::invalid_key`; a key the host supplies no bytes for reports `image::missing`. With its attachment, the Typst lowering draws the image, as a block when it stands alone and unmarked in its paragraph and inline on its line otherwise.
 
 A footnote's island sits at its reference and holds the note in its `note`
 slot, one paragraph as a cell is. Markdown writes the reference as `[^n]` and the note as a definition

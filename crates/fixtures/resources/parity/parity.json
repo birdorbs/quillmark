@@ -2378,7 +2378,7 @@
     "signals": {
       "import": [],
       "render": [
-        "image::missing"
+        "image::invalid_key"
       ]
     }
   },
