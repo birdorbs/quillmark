@@ -338,7 +338,6 @@ impl PyQuill {
     /// dicts: an error blocks a render, a warning does not. Returns the
     /// schema's `validation::*`, a markdown string's `parse::dropped_construct`
     /// and the backend's `backend::declined_construct`.
-
     fn validate<'py>(
         &self,
         py: Python<'py>,
