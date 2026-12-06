@@ -1023,12 +1023,12 @@ schema:
             bytes.extend(h.to_be_bytes());
             bytes
         };
-        files.insert("fits", png(2, 2));
-        files.insert("over", png(1, 1));
-        files.insert("big", png(3, 3));
-        files.insert("gif", b"GIF89a".to_vec());
+        files.insert("fits", png(2, 2)).unwrap();
+        files.insert("over", png(1, 1)).unwrap();
+        files.insert("big", png(3, 3)).unwrap();
+        files.insert("gif", b"GIF89a".to_vec()).unwrap();
         let resolution = files.resolve(
-            ["fits", "over", "big", "gif", "gone"]
+            ["fits", "over", "big", "gif", "gone", "https://a/b.png"]
                 .into_iter()
                 .map(|key| (path.field(key), key)),
         );

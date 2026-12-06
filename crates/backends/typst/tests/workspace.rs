@@ -290,7 +290,7 @@ fn a_workspace_carries_the_attachments_a_render_draws() {
         )],
     );
     let mut attachments = quillmark_core::attachment::Attachments::new();
-    attachments.insert("site.png", common::png(2, 2));
+    attachments.insert("site.png", common::png(2, 2)).unwrap();
     let data = serde_json::json!({ "photo": { "src": "site.png" }, "logo": { "src": "gone.png" } });
     let ws = workspace(&q, &data, &Default::default(), &attachments).expect("workspace");
 

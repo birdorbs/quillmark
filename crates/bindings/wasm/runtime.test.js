@@ -1753,4 +1753,27 @@ schema:
       .catch((err) => err)
     expect(refused.diagnostics[0].message).toContain('Uint8Array')
   })
+
+  it('refuses a string that is no attachment key, and a reference holding one warns', async () => {
+    const { isAttachmentKey } = await init()
+    expect(isAttachmentKey('images/dot.png')).toBe(true)
+    expect(isAttachmentKey('../dot.png')).toBe(false)
+
+    const quill = Quill.fromTree(makeQuill({ quillYaml, plate }))
+    const doc = Document.parse(markdown.replace('dot.png', 'https://example.com/dot.png'))
+    expect(quill.references(doc)).toEqual(['logo.png'])
+    const engine = new Engine()
+    const session = await engine.open(quill, doc, '2026-03-14', { 'logo.png': PNG })
+    try {
+      expect(codes(session.warnings)).toEqual([['image::invalid_key', 'main.body']])
+      expect(session.warnings[0].args.scheme).toBe('https')
+      expect(() => session.attach('/dot.png', PNG)).toThrow(/not an attachment key/)
+    } finally {
+      session.free()
+    }
+    const refused = await engine
+      .open(quill, doc, '2026-03-14', { 'a\\b.png': PNG })
+      .catch((err) => err)
+    expect(refused.diagnostics[0].code).toBe('image::invalid_key')
+  })
 })

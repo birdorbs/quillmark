@@ -899,6 +899,20 @@ impl QuillConfig {
             }
             FieldType::Image => match super::image::read(json_value) {
                 super::image::ImageRead::Blank => Ok(value.clone()),
+                super::image::ImageRead::Answered(r)
+                    if mode == Leniency::Write && !crate::attachment::is_key(&r.src) =>
+                {
+                    Err(CoercionError::uncoercible(
+                        path,
+                        json_value,
+                        "image",
+                        format!(
+                            "`{}` is not an attachment key: a relative path of ASCII letters, \
+                             digits, `.`, `-` and `_` segments joined by `/`",
+                            r.src
+                        ),
+                    ))
+                }
                 super::image::ImageRead::Answered(r) => {
                     match (super::image::unclaimed_keys(json_value).next(), mode) {
                         (None, _) => Ok(QuillValue::from_json(r.to_value())),
@@ -911,15 +925,6 @@ impl QuillConfig {
                         )),
                     }
                 }
-                super::image::ImageRead::FromText(r) if mode == Leniency::Render => {
-                    Ok(QuillValue::from_json(r.to_value()))
-                }
-                super::image::ImageRead::FromText(_) => Err(CoercionError::uncoercible(
-                    path,
-                    "<text>",
-                    "image",
-                    "a text value is not an image reference; store `{src, alt}`",
-                )),
                 super::image::ImageRead::Malformed => match mode {
                     Leniency::Render => Ok(value.clone()),
                     Leniency::Write => Err(CoercionError::uncoercible(

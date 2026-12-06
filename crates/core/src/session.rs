@@ -458,7 +458,8 @@ impl LiveSession {
     }
 
     /// Supply `bytes` under `key` and recompile, so every reference to `key`
-    /// draws them. Transactional as [`update`](Self::update): on `Err` the
+    /// draws them. A string that is no key is refused with
+    /// `image::invalid_key`. Transactional as [`update`](Self::update): on `Err` the
     /// session keeps its last good compile and its attachments.
     pub fn attach(
         &mut self,
@@ -466,7 +467,8 @@ impl LiveSession {
         bytes: impl Into<std::sync::Arc<[u8]>>,
     ) -> Result<ChangeSet, RenderError> {
         let mut next = self.attachments.clone();
-        next.insert(key, bytes);
+        next.insert(key, bytes)
+            .map_err(|e| RenderError::from_diag(e.to_diagnostic()))?;
         self.recompile_attached(next)
     }
 

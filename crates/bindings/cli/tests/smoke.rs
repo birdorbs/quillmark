@@ -1131,5 +1131,5 @@ fn render_reads_images_beside_the_document_and_no_further() {
         "{said:?}"
     );
     let hint = report["diagnostics"][0]["hint"].as_str().unwrap();
-    assert!(hint.contains("a file inside"), "{hint}");
+    assert!(hint.contains("relative path inside"), "{hint}");
 }
