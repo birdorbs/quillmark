@@ -86,12 +86,18 @@ impl PyEngine {
     /// `datetime.date.today()`): a `today` date field renders as it, and so does
     /// a plate's `datetime.today()`.
     ///
+    /// `attachments` maps each key `quill.references(doc)` names to its bytes,
+    /// a writer-supplied image's. A PNG or JPEG within the engine's pixel
+    /// ceiling, 50 megapixels an image and 200 a render, draws; any other
+    /// reference draws nothing and warns on its field. The ceiling is the only
+    /// limit: the binding takes no lower one from the host.
+    ///
     /// The result's `warnings` are every `quill.validate(doc)` warning but
     /// `backend::declined_construct`, then the compile's, a decline among them;
     /// the load's stay on `doc.warnings`.
     ///
     /// The GIL is released while the backend compiles.
-    #[pyo3(signature = (quill, doc, format=None, ppi=None, pages=None, regions=false, today=None, title=None))]
+    #[pyo3(signature = (quill, doc, format=None, ppi=None, pages=None, regions=false, today=None, title=None, attachments=None))]
     #[allow(clippy::too_many_arguments)]
     fn render(
         &self,
@@ -104,8 +110,13 @@ impl PyEngine {
         regions: bool,
         today: Option<Bound<'_, PyDate>>,
         title: Option<String>,
+        attachments: Option<std::collections::HashMap<String, Vec<u8>>>,
     ) -> PyResult<PyRenderResult> {
         let today = render_date(py, today.map(Bound::into_any))?;
+        let mut files = quillmark::Attachments::new();
+        for (key, bytes) in attachments.into_iter().flatten() {
+            files.insert(key, bytes);
+        }
         let mut opts = quillmark_core::types::RenderOptions::default();
         opts.output_format = format.map(OutputFormat::from);
         opts.ppi = ppi;
@@ -118,7 +129,16 @@ impl PyEngine {
         drop(doc);
         let (engine, quill) = (&self.inner, &quill.inner);
         let mut result = py
-            .detach(|| engine.render(quill, &document, today, &opts))
+            .detach(|| {
+                engine.render_with(
+                    quill,
+                    &document,
+                    today,
+                    files,
+                    &opts,
+                    quillmark_content::units::Scalars,
+                )
+            })
             .map_err(convert_render_error)?;
         let kinds: Vec<Option<&str>> = document.cards().iter().map(|c| c.kind()).collect();
         result.regions = quillmark_core::region::regions_to_doc_path(result.regions, &kinds);
@@ -308,6 +328,14 @@ impl PyQuill {
     /// dicts: an error blocks a render, a warning does not. Returns the
     /// schema's `validation::*`, a markdown string's `parse::dropped_construct`
     /// and the backend's `backend::declined_construct`.
+    /// Every attachment key `doc` names, each once, in document order: what a
+    /// host fetches and passes to `engine.render(..., attachments=...)`. A
+    /// default naming an image counts; a document that does not compile names
+    /// none.
+    fn references(&self, doc: PyRef<'_, PyDocument>) -> Vec<String> {
+        self.inner.references(&doc.inner)
+    }
+
     fn validate<'py>(
         &self,
         py: Python<'py>,

@@ -79,7 +79,12 @@ fn marked_content_nested_to_the_bound_renders_and_round_trips() {
             }
             let data = serde_json::json!({ "$body": content.to_value() });
             let session = TypstBackend::default()
-                .open(&quill, &data, common::test_date())
+                .open(
+                    &quill,
+                    &data,
+                    common::test_date(),
+                    quillmark_core::attachment::Attachments::new(),
+                )
                 .unwrap_or_else(|e| panic!("{markdown:?} opens: {e}"));
             assert!(
                 session.warnings().is_empty(),

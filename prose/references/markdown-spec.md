@@ -475,12 +475,10 @@ The following are parsed where CommonMark or pulldown-cmark already
 handles them, but produce limited or no Quillmark-specific output:
 
 - Images (`![alt](src)`): parsed into an `image` island carrying `{url, alt}`,
-  which stores, round-trips to markdown, and reaches an editor — but no backend
-  typesets one. The Typst backend draws nothing for it and warns under
-  `backend::declined_construct`. `src` names no space: a document is portable
-  across the versions its `$quill` selector admits and declares every other
-  thing it references, so a path into one quill's file tree is not a binding a
-  document may take.
+  which stores and round-trips to markdown; a title drops. `src` names an
+  attachment key the host supplies, never a path or a network address. An
+  image in a table cell or a footnote's note keeps its alt text there and drops
+  reported as `image`.
 - HTML comments: accepted syntactically, not rendered (see §6.2).
 - `<br>` (any case, with attributes or a closing `/`) inside a paragraph or a
   table cell: a hard break. In a paragraph, one at its block's start or right
@@ -647,6 +645,7 @@ What the island cannot hold drops, reported under `parse::dropped_construct`:
 | A reference in a table cell, an image's alt text or a note | `footnote` |
 | A reference past the budget the copies of the notes share | `footnote:size` |
 | A heading, list, code block, block quote, table or rule in a note, which keeps its text as lines of the note | `footnote[<block>]`: `heading`, `list`, `code`, `quote`, `table`, `rule` |
+| An image in a note, which keeps its alt text | `image` |
 
 Export numbers the references `[^1]`, `[^2]`, … in reading order and writes
 each note as a definition after the body, a line break as `<br>`. Link text

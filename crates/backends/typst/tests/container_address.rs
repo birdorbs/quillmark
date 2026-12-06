@@ -94,6 +94,7 @@ fn open(plate: &str) -> quillmark_core::session::LiveSession {
             &common::quill_with_plate(YAML, plate),
             &data(),
             common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
         )
         .expect("open")
 }
@@ -273,6 +274,7 @@ schema:
                 "$cards": [ { "$kind": "endorsement", "origin": { "office": "SAF/AA" } } ]
             }),
             common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
         )
         .expect("open");
     let regions = session.regions();
@@ -300,6 +302,7 @@ fn a_blank_date_still_projects_none() {
             &common::quill_with_plate(YAML, plate),
             &blank,
             common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
         )
         .expect("a blank date compiles");
 }
@@ -314,7 +317,12 @@ fn spreading_a_typed_dictionary_hints_its_path_key() {
 #line(..qm.data.address)
 "#;
     let quill = common::quill_with_plate(YAML, plate);
-    let diags = match TypstBackend::default().open(&quill, &data(), common::test_date()) {
+    let diags = match TypstBackend::default().open(
+        &quill,
+        &data(),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    ) {
         Ok(_) => panic!("the spread must fail"),
         Err(e) => e.into_diagnostics(),
     };
@@ -331,6 +339,7 @@ fn spreading_a_typed_dictionary_hints_its_path_key() {
             &common::quill_with_plate(YAML, &sunk),
             &data(),
             common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
         )
         .expect("the hinted sink takes `$path`");
 }

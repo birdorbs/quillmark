@@ -296,7 +296,12 @@ fn bound(call: &str, address: &str) -> String {
 
 fn compile(plate: &str) -> Result<quillmark::LiveSession, String> {
     TypstBackend::default()
-        .open(&quill(plate), &data(), common::test_date())
+        .open(
+            &quill(plate),
+            &data(),
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .map_err(|e| format!("{e}"))
 }
 

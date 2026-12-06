@@ -46,6 +46,7 @@ fn coverage_names_what_claims_reach_and_what_nothing_does() {
                 ],
             }),
             common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
         )
         .expect("open");
     let got: Vec<(String, Option<String>)> = session

@@ -51,6 +51,7 @@ engine = Engine()
 engine.registered_backends()              # ['typst', 'acroform'] (order not guaranteed)
 engine.render(quill, doc, OutputFormat.PDF)      # ppi=, pages=, regions=, title= optional
                                           # today=datetime.date, default the local date
+                                          # attachments={key: bytes}, the images quill.references(doc) names
 engine.supported_formats(quill)           # [OutputFormat.PDF, ...] (raises if backend unregistered)
 ```
 
@@ -69,6 +70,7 @@ doc     = quill.parse(markdown)           # parse + conform to the quill's schem
 diags   = quill.conform(doc)              # the same walk in place on a transported document ([] = in its stored form)
 diags   = quill.validate(doc)             # list of diagnostic dicts ([] = valid): validation::*,
                                           # parse::dropped_construct, backend::declined_construct
+keys    = quill.references(doc)           # the attachment keys doc's images name, each once, in order
 empty   = quill.empty_document()          # the empty Document: $quill + $kind: main, nothing committed
 doc     = quill.from_authoring(reply)     # an LLM's JSON document, conformed like parse
 reply   = quill.to_authoring(doc)         # the document as JSON: rich text as Markdown strings

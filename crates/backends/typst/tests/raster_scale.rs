@@ -27,6 +27,7 @@ fn open() -> LiveSession {
             ),
             &serde_json::json!({}),
             common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
         )
         .expect("open")
 }
@@ -110,6 +111,7 @@ fn the_ppi_a_refusal_names_renders_every_selected_page() {
             ),
             &serde_json::json!({}),
             common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
         )
         .expect("open");
     let png = |ppi: f32| {

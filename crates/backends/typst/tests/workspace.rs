@@ -3,6 +3,8 @@
 use quillmark_core::quill::{FileTreeNode, Quill};
 use quillmark_typst::workspace::{standalone, workspace};
 
+mod common;
+
 /// `files` are inserted under their `/`-joined tree paths.
 fn quill(yaml: &str, files: &[(&str, &[u8])]) -> Quill {
     let mut root = FileTreeNode::Directory {
@@ -41,6 +43,7 @@ fn a_workspace_lays_out_packages_by_spec_and_carries_the_fallback_fonts() {
         &q,
         &serde_json::json!({ "title": "Quarterly Findings" }),
         &Default::default(),
+        &Default::default(),
     )
     .expect("workspace");
     assert_eq!(ws.plate_file, "plate.typ");
@@ -70,7 +73,12 @@ fn a_quill_of_another_backend_has_no_workspace() {
         "quill:\n  name: f\n  version: 0.1.0\n  backend: acroform\n  description: f\n",
         &[],
     );
-    let Err(err) = workspace(&q, &serde_json::json!({}), &Default::default()) else {
+    let Err(err) = workspace(
+        &q,
+        &serde_json::json!({}),
+        &Default::default(),
+        &Default::default(),
+    ) else {
         panic!("an acroform quill exported a Typst workspace");
     };
     assert_eq!(
@@ -108,7 +116,13 @@ fn a_manifest_cannot_escape_the_workspace_or_replace_the_helper() {
             ("packages/d/lib.typ", b"#let data = none\n"),
         ],
     );
-    let ws = workspace(&q, &serde_json::json!({}), &Default::default()).expect("workspace");
+    let ws = workspace(
+        &q,
+        &serde_json::json!({}),
+        &Default::default(),
+        &Default::default(),
+    )
+    .expect("workspace");
     let packages: Vec<_> = ws
         .files
         .iter()
@@ -138,10 +152,21 @@ fn a_workspace_carries_the_load_warnings_a_render_does() {
             ("packages/bare/lib.typ", b"#let x = 1\n"),
         ],
     );
-    let ws = workspace(&q, &serde_json::json!({}), &Default::default()).expect("workspace");
+    let ws = workspace(
+        &q,
+        &serde_json::json!({}),
+        &Default::default(),
+        &Default::default(),
+    )
+    .expect("workspace");
     let today = CalendarDate::new(2026, 3, 14).expect("a calendar day");
     let session = quillmark_typst::TypstBackend::default()
-        .open(&q, &serde_json::json!({}), today)
+        .open(
+            &q,
+            &serde_json::json!({}),
+            today,
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("the plate renders");
     assert_eq!(ws.warnings, session.warnings());
     let codes: Vec<_> = ws.warnings.iter().map(|d| d.code.as_deref()).collect();
@@ -158,7 +183,8 @@ fn a_workspace_carries_the_library_font_files() {
     );
     let roboto = include_bytes!("../src/fonts/Roboto.ttf").to_vec();
     let library = quillmark_typst::FontLibrary::new(vec![roboto]).expect("library");
-    let ws = workspace(&q, &serde_json::json!({}), &library).expect("workspace");
+    let ws =
+        workspace(&q, &serde_json::json!({}), &library, &Default::default()).expect("workspace");
     let fonts: Vec<_> = ws
         .files
         .iter()
@@ -183,7 +209,13 @@ fn a_standalone_export_carries_the_quill_beside_the_workspace() {
             ("packages/vendor-x/lib.typ", b"#let x = 1\n"),
         ],
     );
-    let ws = standalone(&q, &serde_json::json!({}), &Default::default()).expect("standalone");
+    let ws = standalone(
+        &q,
+        &serde_json::json!({}),
+        &Default::default(),
+        &Default::default(),
+    )
+    .expect("standalone");
     let has = |path: &str| {
         ws.files
             .iter()
@@ -215,7 +247,13 @@ fn a_workspace_carries_each_package_file_below_its_directory() {
             ("packages/q[1]/src/lib.typ", b""),
         ],
     );
-    let ws = workspace(&q, &serde_json::json!({}), &Default::default()).expect("workspace");
+    let ws = workspace(
+        &q,
+        &serde_json::json!({}),
+        &Default::default(),
+        &Default::default(),
+    )
+    .expect("workspace");
     let mut packaged: Vec<_> = ws
         .files
         .iter()
@@ -234,4 +272,55 @@ fn a_workspace_carries_each_package_file_below_its_directory() {
             "q/0.1.0/typst.toml",
         ]
     );
+}
+
+/// An image a render would draw lands in the helper package at the path its
+/// generated source reads, and one it would not draws nothing there and warns
+/// as a render warns.
+#[test]
+fn a_workspace_carries_the_attachments_a_render_draws() {
+    let q = quill(
+        "quill:\n  name: t\n  version: 0.1.0\n  backend: typst\n  description: t\n\
+         schema:\n  main:\n    fields:\n      photo: { type: image }\n      logo: { type: image }\n",
+        &[(
+            "plate.typ",
+            b"#import \"@local/quillmark-helper:0.2.0\" as qm\n\
+              #qm.image(qm.data, \"photo\", decorative: true)\n\
+              #qm.image(qm.data, \"logo\", decorative: true)\n",
+        )],
+    );
+    let mut attachments = quillmark_core::attachment::Attachments::new();
+    attachments.insert("site.png", common::png(2, 2));
+    let data = serde_json::json!({ "photo": { "src": "site.png" }, "logo": { "src": "gone.png" } });
+    let ws = workspace(&q, &data, &Default::default(), &attachments).expect("workspace");
+
+    let helper = std::path::Path::new("packages/local/quillmark-helper/0.2.0");
+    let lib = ws
+        .files
+        .iter()
+        .find(|(p, _)| p == &helper.join("lib.typ"))
+        .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+        .expect("lib.typ");
+    let carried: Vec<_> = ws
+        .files
+        .iter()
+        .filter_map(|(p, b)| {
+            p.strip_prefix(helper.join("attachments"))
+                .ok()
+                .map(|n| (n, b))
+        })
+        .collect();
+    assert_eq!(carried.len(), 1, "{carried:?}");
+    let (name, bytes) = carried[0];
+    assert!(
+        lib.contains(&format!("attachments/{}", name.display())),
+        "{lib}"
+    );
+    assert_eq!(bytes.as_slice(), common::png(2, 2).as_slice());
+    let codes: Vec<_> = ws
+        .warnings
+        .iter()
+        .filter_map(|w| w.code.as_deref())
+        .collect();
+    assert_eq!(codes, ["image::missing"]);
 }

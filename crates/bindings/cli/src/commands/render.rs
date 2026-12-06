@@ -3,8 +3,8 @@ use crate::errors::{CliError, Result};
 use crate::output::{page_output_path, print_report, remove_stale_pages, write_file, write_stdout};
 use clap::Parser;
 use quillmark::{
-    CalendarDate, Diagnostic, Document, Engine, OutputFormat, RenderError, RenderOptions, Report,
-    ReportDiagnostic, Severity,
+    Attachments, CalendarDate, Diagnostic, Document, Engine, OutputFormat, RenderError,
+    RenderOptions, Report, ReportDiagnostic, Scalars, Severity,
 };
 use std::path::{Path, PathBuf};
 
@@ -41,6 +41,11 @@ pub struct RenderArgs {
     /// The render date a `today` date renders as (default: the local date)
     #[arg(long, value_name = "YYYY-MM-DD")]
     today: Option<CalendarDate>,
+
+    /// The directory an image's src names a file in (default: the document's
+    /// directory; the example and the blank form read none)
+    #[arg(long, value_name = "DIR")]
+    attachments: Option<PathBuf>,
 
     /// Pixels per inch for png output (default: 144); pdf, svg and docx ignore it
     #[arg(long, value_name = "PPI")]
@@ -102,7 +107,20 @@ pub fn execute(args: RenderArgs) -> Result<()> {
     options.ppi = args.ppi;
     options.title = args.title;
     let engine = Engine::with_fonts(read_fonts(&args.fonts)?)?;
-    let result = match engine.render(&quill, &document, today, &options) {
+    let images = args.attachments.clone().or_else(|| {
+        let path = args.markdown_file.as_deref()?;
+        Some(match path.parent() {
+            Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
+            _ => PathBuf::from("."),
+        })
+    });
+    let attachments = match &images {
+        Some(dir) => read_attachments(dir, &quill.references(&document))?,
+        None => Attachments::new(),
+    };
+    let hinted = |d: Diagnostic| attachment_hint(d, images.as_deref());
+    let result = match engine.render_with(&quill, &document, today, attachments, &options, Scalars)
+    {
         Ok(result) => result,
         Err(e) => {
             // Only a result carries `validate`'s warnings, and a failed render
@@ -123,6 +141,7 @@ pub fn execute(args: RenderArgs) -> Result<()> {
             let said: Vec<_> = said
                 .into_iter()
                 .map(|d| crate::errors::with_adopt_hint(d, &args.quill))
+                .map(hinted)
                 .collect();
             if json {
                 print_report(&Report {
@@ -136,6 +155,7 @@ pub fn execute(args: RenderArgs) -> Result<()> {
         }
     };
     said.extend(result.warnings);
+    let said: Vec<_> = said.into_iter().map(hinted).collect();
 
     if result.artifacts.is_empty() {
         return Err(CliError::Render(RenderError::coded(
@@ -234,6 +254,56 @@ fn into_out(default: PathBuf, quill: &Path) -> PathBuf {
             .join(below),
         _ => out,
     }
+}
+
+/// The bytes of each key `keys` names that is a file inside `dir`. A key
+/// that is absolute, climbs out with `..`, or resolves through a link to a
+/// file outside `dir` is not read, nor is one naming no file, so the render
+/// warns `image::missing` for it.
+fn read_attachments(dir: &Path, keys: &[String]) -> Result<Attachments> {
+    let mut attachments = Attachments::new();
+    let Ok(root) = dir.canonicalize() else {
+        return Err(CliError::InvalidArgument(format!(
+            "--attachments {} is not a directory",
+            dir.display()
+        )));
+    };
+    for key in keys {
+        let relative = Path::new(key);
+        let plain = relative
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)));
+        if !plain || key.contains('\\') || key.contains(':') {
+            continue;
+        }
+        let Ok(path) = root.join(relative).canonicalize() else {
+            continue;
+        };
+        if !path.starts_with(&root) || !path.is_file() {
+            continue;
+        }
+        attachments.insert(key.clone(), std::fs::read(&path)?);
+    }
+    Ok(attachments)
+}
+
+/// `d` with the hint saying where the CLI looked, when it reports an image
+/// the render was handed no bytes for.
+fn attachment_hint(d: Diagnostic, dir: Option<&Path>) -> Diagnostic {
+    if d.code.as_deref() != Some("image::missing") {
+        return d;
+    }
+    let hint = match dir {
+        Some(dir) => format!(
+            "an image's src is read as a file inside {}: a relative path, \
+             with no `..`, to a file there. --attachments names another directory.",
+            dir.display()
+        ),
+        None => "an image is read only beside a named document, or in the \
+                 directory --attachments names."
+            .to_string(),
+    };
+    d.with_hint(hint)
 }
 
 /// `path` parsed against `quill`, beside its parse warnings.

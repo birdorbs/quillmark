@@ -10,6 +10,8 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **Core is single-writer.** A write that names a base, the hash its writer read, lands only while the value still hashes to it; otherwise it is refused with `edit::stale_base`, carrying the current hash, and writes nothing. Core never merges. Concurrent editing, writers that answer late, sessions and history are `@quillmark/collab`'s, over Yjs. Rejected: a merge in core, which would need a history core does not keep and would fork the model collab already owns.
 
+**Writer-supplied bytes pass a header check and a pixel budget before any compile reads them.** An attachment is the one input a writer supplies as bytes, so its PNG or JPEG header is read and its decoded pixels are spent against a per-image and a per-session limit before a backend sees it. A host may lower the limits and never raise them past the engine's ceiling. Rejected: SVG, which runs a parser and font lookup over writer markup, and leaning on a decoder's own limits, which a decompression bomb meets only after allocating.
+
 **Core reads no clock and no filesystem.** The render date is a required input every host supplies, and a session keeps the date it opened with. Disk walking lives in `quillmark`; core builds a quill from an in-memory tree or a `.quill` bundle. Both keep core deterministic and portable to WASM.
 
 **Every reader of a quill leaves out the same paths.** `Quill::from_tree` drops what `QuillExclude` leaves out, so a tree from the Rust walk, a JS walk, a bundle or memory loads as one quill. `out/` among the reserved paths is where a tool writes what it makes from a quill it runs inside. `exclude` is the `Quill.yaml` key whose witness is a quill packing its own render, and it is inert on the plate, the editor, the authoring schema and `validate`.
@@ -168,7 +170,7 @@ The table of codes and keys lives in [Diagnostic Codes § Args](../docs/referenc
 
 ## The bindings
 
-**`Engine` carries only what every backend does.** A capability one backend alone has is a free function in that backend's namespace taking the engine, `quillmark::typst::workspace(&engine, …)` and `typstWorkspace(engine, …)` in `@quillmark/wasm`, so a second backend's needs never grow `Engine` and a caller reads from the name which backend a call requires. Rejected: a backend-gated method on `Engine`, which made the generic type list what one backend can do.
+**`Engine` carries only what every backend does.** A capability one backend alone has is a free function in that backend's namespace taking the engine, `quillmark::typst::workspace(&engine, …)` and `typstWorkspace(engine, …)` in `@quillmark/wasm`, so a second backend's needs never grow `Engine` and a caller reads from the name which backend a call requires. Rejected: a backend-gated method on `Engine`, which made the generic type list what one backend can do. Attachments are document input, not a capability: every backend's open receives them, and a backend that draws no image refuses an `image` field when the quill loads.
 
 **Every binding verb is identical to core, or names its one forced difference**: an FFI constraint, a language idiom, or a surface the binding omits on purpose. WASM is the reference surface and new contract work lands there first; Python mirrors it within storage, render and the writer.
 
@@ -208,7 +210,7 @@ The table of codes and keys lives in [Diagnostic Codes § Args](../docs/referenc
 
 **The helper imports as a module and in no other form.** Any other import of it is refused, so a helper export never shadows a plate's own names.
 
-**No backend resolves a content image's url.** A document is quill-free but for `$quill`, which is a selector, so a path into one quill's file tree would bind documents to something nothing versions. An image declines with a signal instead.
+**An image reference names an attachment the host supplies, never a quill path or a network address.** A document is quill-free but for `$quill`, which is a selector, so a path into one quill's file tree would bind documents to something nothing versions, and a fetch would make a render read the network. The host supplies each key's bytes with the session and adds or removes one later, and a key with no drawable bytes draws nothing and warns on the field naming it. Rejected: resolving a reference against the quill's assets or a document's directory inside the engine; a CLI reads files beside the document and supplies them as attachments, confined to that directory.
 
 **A note one content repeats prints once.** Markdown reads each reference to one definition into a note of its own, so the emitter labels a note's first footnote and points every later footnote whose note markup is identical at that label, per content block, which keeps the label unique to the document. Two definitions with the same text print as one note, which reads the same on the page. Rejected: sharing one note between islands in the content model, which every editor and codec would have to carry.
 

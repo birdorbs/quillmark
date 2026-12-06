@@ -74,7 +74,12 @@ fn tooltip_overrides_the_description_it_otherwise_inherits() {
         "$cards": [ { "$kind": "endorsement", "office": common::content("SAF/AA") } ],
     });
     let session = TypstBackend::default()
-        .open(&quill, &data, common::test_date())
+        .open(
+            &quill,
+            &data,
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("open");
     let pdf = session
         .render(&RenderOptions::default().with_output_format(OutputFormat::Pdf))
@@ -116,10 +121,14 @@ fn a_non_string_tooltip_is_an_assert() {
 #qm.form-field("A", tooltip: [content])
 "#;
     let quill = common::quill_with_plate(&common::yaml(SCHEMA), plate);
-    let err =
-        match TypstBackend::default().open(&quill, &serde_json::json!({}), common::test_date()) {
-            Ok(_) => panic!("a content tooltip must fail the compile"),
-            Err(err) => err.to_string(),
-        };
+    let err = match TypstBackend::default().open(
+        &quill,
+        &serde_json::json!({}),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    ) {
+        Ok(_) => panic!("a content tooltip must fail the compile"),
+        Err(err) => err.to_string(),
+    };
     assert!(err.contains("tooltip must be a string"), "{err}");
 }

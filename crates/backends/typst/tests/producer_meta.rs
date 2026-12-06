@@ -20,7 +20,12 @@ fn render_pdf(plate: &str) -> Vec<u8> {
 fn render_titled(plate: &str, title: Option<&str>) -> Vec<u8> {
     let source = source_with_plate(plate);
     let session = TypstBackend::default()
-        .open(&source, &serde_json::json!({}), common::test_date())
+        .open(
+            &source,
+            &serde_json::json!({}),
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("open session");
     let opts = RenderOptions::default().with_output_format(OutputFormat::Pdf);
     let result = session

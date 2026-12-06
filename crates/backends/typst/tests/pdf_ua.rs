@@ -16,6 +16,7 @@ fn render(plate: &str) -> (Vec<u8>, Vec<Diagnostic>) {
             &common::host_with_plate(plate),
             &serde_json::json!({}),
             common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
         )
         .expect("open");
     let result = session

@@ -1,5 +1,6 @@
 //! Backend trait for output backends.
 
+use crate::attachment::Attachments;
 use crate::error::RenderError;
 use crate::quill::{BlockConstruct, CalendarDate, Quill};
 use crate::{session::LiveSession, types::OutputFormat};
@@ -24,11 +25,15 @@ pub trait Backend: Send + Sync + std::fmt::Debug {
     /// `today` is the render date `json_data` was compiled with. A backend
     /// whose plates can ask for the date answers with it, and the session keeps
     /// it for every [`update`](LiveSession::update).
+    ///
+    /// `attachments` is the document's other input: the bytes its image
+    /// references name. A backend that draws no images ignores it.
     fn open(
         &self,
         source: &Quill,
         json_data: &serde_json::Value,
         today: CalendarDate,
+        attachments: Attachments,
     ) -> Result<LiveSession, RenderError>;
 
     /// The text faces a `font_family` mark may set in a session of
@@ -85,7 +90,7 @@ pub const DECLINED_CONSTRUCT: &str = "backend::declined_construct";
 /// disagree. An id the table does not name declines nothing.
 pub fn declines(id: &str) -> &'static [BlockConstruct] {
     match id {
-        "typst" => &[BlockConstruct::Image],
+        "typst" => &[],
         "acroform" => BlockConstruct::ALL,
         _ => &[],
     }
@@ -164,7 +169,7 @@ pub fn declined_construct(
     count: usize,
     path: &crate::path::DocPath,
 ) -> crate::error::Diagnostic {
-    let diag = crate::error::Diagnostic::new(
+    crate::error::Diagnostic::new(
         crate::error::Severity::Warning,
         format!(
             "the {backend} backend does not typeset {}: {count} in this field \
@@ -178,15 +183,7 @@ pub fn declined_construct(
         "backend" => backend,
         "construct" => construct.as_str(),
         "count" => count,
-    });
-    match (backend, construct) {
-        ("typst", BlockConstruct::Image) => diag.with_hint(
-            "a content image's url resolves to nothing; a plate draws a \
-             quill asset with `#image(\"/assets/…\")`"
-                .to_string(),
-        ),
-        _ => diag,
-    }
+    })
 }
 
 /// English enough for Quillmark's own sentence; a consumer wording this

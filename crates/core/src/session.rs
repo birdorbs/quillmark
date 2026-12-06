@@ -1,3 +1,4 @@
+use crate::attachment::Attachments;
 use crate::quill::{CalendarDate, QuillConfig};
 use crate::{
     document::Document,
@@ -47,6 +48,21 @@ pub trait SessionHandle: Send + Sync + 'static {
         config: &QuillConfig,
         json_data: &serde_json::Value,
     ) -> Result<ChangeSet, RenderError>;
+
+    /// Recompile the current document data against `attachments`, which
+    /// replace the session's own. Transactional as [`update`](Self::update):
+    /// on `Err` the session keeps its last good compile and its attachments.
+    ///
+    /// The default draws no images and so changes nothing.
+    fn attach(
+        &mut self,
+        config: &QuillConfig,
+        json_data: &serde_json::Value,
+        attachments: &Attachments,
+    ) -> Result<ChangeSet, RenderError> {
+        let _ = (config, json_data, attachments);
+        Ok(ChangeSet::new(self.page_count(), Vec::new()))
+    }
 
     /// Page dimensions in points (1 pt = 1/72"). `Some` for every `page` below
     /// [`page_count`](Self::page_count); a `None` is an out-of-range page.
@@ -178,6 +194,9 @@ pub struct LiveSession {
     warnings: Vec<Diagnostic>,
     /// The plate data the current compile read, for [`coverage`](Self::coverage).
     data: serde_json::Value,
+    /// The attachments the current compile read, which
+    /// [`attach`](Self::attach) and [`detach`](Self::detach) edit.
+    attachments: Attachments,
 }
 
 impl LiveSession {
@@ -195,6 +214,7 @@ impl LiveSession {
         config: QuillConfig,
         today: CalendarDate,
         json_data: &serde_json::Value,
+        attachments: Attachments,
     ) -> Self {
         let mut session = Self {
             inner,
@@ -203,6 +223,7 @@ impl LiveSession {
             regions: OnceLock::new(),
             warnings: Vec::new(),
             data: serde_json::Value::Null,
+            attachments,
         };
         session.commit(json_data);
         session
@@ -435,6 +456,43 @@ impl LiveSession {
         self.commit(json_data);
         Ok(changes)
     }
+
+    /// Supply `bytes` under `key` and recompile, so every reference to `key`
+    /// draws them. Transactional as [`update`](Self::update): on `Err` the
+    /// session keeps its last good compile and its attachments.
+    pub fn attach(
+        &mut self,
+        key: impl Into<String>,
+        bytes: impl Into<std::sync::Arc<[u8]>>,
+    ) -> Result<ChangeSet, RenderError> {
+        let mut next = self.attachments.clone();
+        next.insert(key, bytes);
+        self.recompile_attached(next)
+    }
+
+    /// Withdraw `key` and recompile, so every reference to it draws nothing
+    /// and warns `image::missing`. A key the session does not hold changes
+    /// nothing.
+    pub fn detach(&mut self, key: &str) -> Result<ChangeSet, RenderError> {
+        let mut next = self.attachments.clone();
+        if next.remove(key).is_none() {
+            return Ok(ChangeSet::new(self.page_count(), Vec::new()));
+        }
+        self.recompile_attached(next)
+    }
+
+    /// The keys the session holds bytes under.
+    pub fn attachment_keys(&self) -> impl Iterator<Item = &str> {
+        self.attachments.keys()
+    }
+
+    fn recompile_attached(&mut self, next: Attachments) -> Result<ChangeSet, RenderError> {
+        let data = self.data.clone();
+        let changes = self.inner.attach(&self.config, &data, &next)?;
+        self.attachments = next;
+        self.commit(&data);
+        Ok(changes)
+    }
 }
 
 #[cfg(test)]
@@ -536,6 +594,7 @@ schema:
             config(),
             test_date(),
             &serde_json::Value::Null,
+            Attachments::new(),
         );
         assert_eq!(session.warnings()[0].message, "open-time");
 
@@ -628,7 +687,13 @@ schema:
                 { "$kind": "note", "$body": text("😀😀") },
             ],
         });
-        let session = LiveSession::new(Box::new(SpanHandle), config(), test_date(), &data);
+        let session = LiveSession::new(
+            Box::new(SpanHandle),
+            config(),
+            test_date(),
+            &data,
+            Attachments::new(),
+        );
         let spans: Vec<_> = session
             .regions_in(quillmark_content::units::Utf16)
             .into_iter()
@@ -684,6 +749,7 @@ schema:
             config(),
             test_date(),
             &serde_json::Value::Null,
+            Attachments::new(),
         );
         assert_eq!(session.field_at(0, 5.0, 5.0, 0.0).as_deref(), Some("over"));
         // Outside both rects by the same gap: the tolerant path ties too.
@@ -697,6 +763,7 @@ schema:
             config(),
             test_date(),
             &serde_json::Value::Null,
+            Attachments::new(),
         );
         let boxes = session.field_boxes("subject");
         assert_eq!(boxes.len(), 1, "one span-bearing region → one box");

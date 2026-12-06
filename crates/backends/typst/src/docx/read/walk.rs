@@ -794,7 +794,10 @@ impl Reader<'_> {
                 return;
             }
         }
-        if let Some(artifact) = elem.to_packed::<ArtifactElem>() {
+        if let Some(artifact) = elem
+            .to_packed::<ArtifactElem>()
+            .filter(|_| crate::tags::barrier_artifact(elem))
+        {
             let kind = match artifact.kind.get(StyleChain::default()) {
                 typst::pdf::ArtifactKind::Header => ArtifactKind::Header,
                 typst::pdf::ArtifactKind::Footer => ArtifactKind::Footer,

@@ -196,7 +196,12 @@ pub fn typst_line(quill: &quillmark_core::quill::Quill, text: &str) -> (u32, f64
 
 pub fn render_quill(quill: &quillmark_core::quill::Quill) -> Word {
     let session = TypstBackend::default()
-        .open(quill, &json!({}), common::test_date())
+        .open(
+            quill,
+            &json!({}),
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("open");
     let result = session
         .render(&RenderOptions::default().with_output_format(OutputFormat::Docx))
