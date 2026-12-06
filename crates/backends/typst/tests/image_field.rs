@@ -80,13 +80,6 @@ fn an_attached_image_draws_and_a_missing_one_warns_on_its_path() {
         session.warnings()
     );
     assert_eq!(images_in_pdf(&session), 2);
-
-    session.detach("logo.png").expect("detach");
-    assert_eq!(
-        codes(session.warnings()),
-        [("image::missing".to_string(), "main.logo".to_string())]
-    );
-    assert_eq!(images_in_pdf(&session), 1);
 }
 
 #[test]

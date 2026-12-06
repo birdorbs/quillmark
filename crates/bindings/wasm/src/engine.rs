@@ -3049,17 +3049,6 @@ impl LiveSession {
         })
     }
 
-    /// Remove the bytes under `key` and recompile, as `update` does. A key
-    /// the session does not hold changes nothing.
-    #[wasm_bindgen(js_name = detach)]
-    pub fn detach(&mut self, key: &str) -> Result<Ts<ChangeSet>, JsValue> {
-        let cs = self.inner.detach(key).map_err(js_err)?;
-        to_ts_or_throw(&ChangeSet {
-            page_count: cs.page_count,
-            dirty_pages: cs.dirty_pages,
-        })
-    }
-
     #[wasm_bindgen(js_name = render)]
     pub fn render(&self, opts: Option<Ts<RenderOptions>>) -> Result<Ts<RenderResult>, JsValue> {
         let rust_opts = render_options_or_throw(

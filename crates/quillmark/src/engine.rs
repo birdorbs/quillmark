@@ -106,7 +106,7 @@ impl Engine {
 
     /// [`open`](Self::open) with `attachments`, the bytes the document's image
     /// references name ([`Quill::references`]). The session owns them, and
-    /// [`LiveSession::attach`] and [`LiveSession::detach`] edit them.
+    /// [`LiveSession::attach`] edits them.
     pub fn open_with(
         &self,
         quill: &Quill,

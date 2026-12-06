@@ -195,7 +195,7 @@ pub struct LiveSession {
     /// The plate data the current compile read, for [`coverage`](Self::coverage).
     data: serde_json::Value,
     /// The attachments the current compile read, which
-    /// [`attach`](Self::attach) and [`detach`](Self::detach) edit.
+    /// [`attach`](Self::attach) edits.
     attachments: Attachments,
 }
 
@@ -469,17 +469,6 @@ impl LiveSession {
         let mut next = self.attachments.clone();
         next.insert(key, bytes)
             .map_err(|e| RenderError::from_diag(e.to_diagnostic()))?;
-        self.recompile_attached(next)
-    }
-
-    /// Withdraw `key` and recompile, so every reference to it draws nothing
-    /// and warns `image::missing`. A key the session does not hold changes
-    /// nothing.
-    pub fn detach(&mut self, key: &str) -> Result<ChangeSet, RenderError> {
-        let mut next = self.attachments.clone();
-        if next.remove(key).is_none() {
-            return Ok(ChangeSet::new(self.page_count(), Vec::new()));
-        }
         self.recompile_attached(next)
     }
 

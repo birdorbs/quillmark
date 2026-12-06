@@ -110,8 +110,7 @@ fn sized(format: ImageFormat, width: u32, height: u32) -> Option<ImageHeader> {
 }
 
 /// How many decoded pixels a session may hold: one image's ceiling, and the
-/// whole session's. A host passes its own below [`ImageLimits::CEILING`],
-/// which protects the build and is the same on every host.
+/// whole session's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ImageLimits {
     /// The most pixels one image may decode to.
@@ -122,20 +121,13 @@ pub struct ImageLimits {
 }
 
 impl ImageLimits {
-    /// The engine's ceiling: a 50-megapixel image, and 200 megapixels a
-    /// session, which is about 800 MB decoded in a 4 GB WASM memory.
+    /// The engine's ceiling, the same on every host: a 50-megapixel image,
+    /// and 200 megapixels a session, which is about 800 MB decoded in a 4 GB
+    /// WASM memory.
     pub const CEILING: ImageLimits = ImageLimits {
         image_pixels: 50_000_000,
         session_pixels: 200_000_000,
     };
-
-    /// Each limit no higher than the ceiling's.
-    pub fn clamped(self) -> Self {
-        Self {
-            image_pixels: self.image_pixels.min(Self::CEILING.image_pixels),
-            session_pixels: self.session_pixels.min(Self::CEILING.session_pixels),
-        }
-    }
 }
 
 impl Default for ImageLimits {
@@ -182,8 +174,7 @@ impl InvalidKey {
     }
 }
 
-/// The bytes a host supplies a session under keys, and the limits it holds
-/// them to.
+/// The bytes a host supplies a session under keys.
 #[derive(Debug, Clone, Default)]
 pub struct Attachments {
     files: BTreeMap<String, Arc<[u8]>>,
@@ -195,15 +186,10 @@ impl Attachments {
         Self::default()
     }
 
-    /// These attachments held to `limits`, each clamped to
-    /// [`ImageLimits::CEILING`].
-    pub fn with_limits(mut self, limits: ImageLimits) -> Self {
-        self.limits = limits.clamped();
+    #[cfg(test)]
+    pub(crate) fn with_limits(mut self, limits: ImageLimits) -> Self {
+        self.limits = limits;
         self
-    }
-
-    pub fn limits(&self) -> ImageLimits {
-        self.limits
     }
 
     /// Supply `bytes` under `key`, returning what it held. Refuses a string
@@ -218,11 +204,6 @@ impl Attachments {
             return Err(InvalidKey(key));
         }
         Ok(self.files.insert(key, bytes.into()))
-    }
-
-    /// Withdraw `key`, returning what it held.
-    pub fn remove(&mut self, key: &str) -> Option<Arc<[u8]>> {
-        self.files.remove(key)
     }
 
     pub fn get(&self, key: &str) -> Option<&Arc<[u8]>> {
@@ -549,21 +530,6 @@ mod tests {
         assert!(!path.args.contains_key("scheme"));
         assert_eq!(web.args["scheme"], "https");
         assert_ne!(path.hint, web.hint);
-    }
-
-    #[test]
-    fn a_host_limit_never_passes_the_ceiling() {
-        let files = Attachments::new().with_limits(ImageLimits {
-            image_pixels: u64::MAX,
-            session_pixels: 10,
-        });
-        assert_eq!(
-            files.limits(),
-            ImageLimits {
-                image_pixels: ImageLimits::CEILING.image_pixels,
-                session_pixels: 10,
-            }
-        );
     }
 
     mod properties {

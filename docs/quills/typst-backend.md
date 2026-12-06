@@ -322,7 +322,7 @@ A key is a relative path: segments of ASCII letters, digits, `.`, `-` and `_` jo
 
 `quill.references(doc)` lists the keys a document names; the host supplies their bytes when it opens the session and adds or removes one later. The CLI reads them from the files beside the document.
 
-An attachment draws when its bytes are a PNG or a JPEG within the session's pixel limits: the engine's ceiling of 50 megapixels an image and 200 a session, which a Rust host may lower with `Attachments::with_limits` and the npm and Python bindings take as it stands. Anything else draws nothing and warns on the field that names it: `image::invalid_key` for a string that is no key, `image::missing` for a key with no bytes, `image::unsupported` for bytes of another format, and `image::too_large` or `image::over_budget` past the limits.
+An attachment draws when its bytes are a PNG or a JPEG within the session's pixel limits: the engine's ceiling of 50 megapixels an image and 200 a session, the same on every host. Anything else draws nothing and warns on the field that names it: `image::invalid_key` for a string that is no key, `image::missing` for a key with no bytes, `image::unsupported` for bytes of another format, and `image::too_large` or `image::over_budget` past the limits.
 
 An [`image` field](quill-yaml-reference.md#field-types) draws where the plate calls `qm.image`, with the field's dictionary and key and any argument Typst's `image` takes:
 

@@ -403,7 +403,7 @@ differently from the laid-out page.
 
 ### Writer-supplied images
 
-An image a writer supplies, an `image` field's `src` or a markdown image's url, names an attachment: bytes the host passes beside the document, never a path or a network address. A key is a relative path of ASCII letters, digits, `.`, `-` and `_` segments joined by `/`, such as `images/photo.jpg`, and `isAttachmentKey(s)` (on `init()`'s surface) tests one; `open`, `render` and `attach` throw `image::invalid_key` for any other string. `quill.references(doc)` lists the keys a document names; fetch their bytes and pass them as the trailing `attachments`, a `Map<string, Uint8Array>` or a plain object. A session copies them and keeps them across `update`, and `session.attach(key, bytes)` and `session.detach(key)` change them, recompiling as `update` does:
+An image a writer supplies, an `image` field's `src` or a markdown image's url, names an attachment: bytes the host passes beside the document, never a path or a network address. A key is a relative path of ASCII letters, digits, `.`, `-` and `_` segments joined by `/`, such as `images/photo.jpg`, and `isAttachmentKey(s)` (on `init()`'s surface) tests one; `open`, `render` and `attach` throw `image::invalid_key` for any other string. `quill.references(doc)` lists the keys a document names; fetch their bytes and pass them as the trailing `attachments`, a `Map<string, Uint8Array>` or a plain object. A session copies them and keeps them across `update`, and `session.attach(key, bytes)` adds or replaces one, recompiling as `update` does:
 
 ```js
 const keys = quill.references(doc);
@@ -412,7 +412,7 @@ const session = await engine.open(quill, doc, undefined, attachments);
 session.attach("images/photo.jpg", bytes);
 ```
 
-A PNG or JPEG within the engine's pixel ceiling, 50 megapixels an image and 200 a session, draws. Any other reference draws nothing and warns on the field naming it: `image::invalid_key` for a string that is no key, `image::missing`, `image::unsupported`, `image::too_large` or `image::over_budget`. The ceiling is the only limit here: this package takes no lower limit from the host.
+A PNG or JPEG within the engine's pixel ceiling, 50 megapixels an image and 200 a session, draws. Any other reference draws nothing and warns on the field naming it: `image::invalid_key` for a string that is no key, `image::missing`, `image::unsupported`, `image::too_large` or `image::over_budget`.
 
 ### Canvas Preview
 
