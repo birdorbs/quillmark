@@ -925,15 +925,6 @@ impl QuillConfig {
                         )),
                     }
                 }
-                super::image::ImageRead::FromText(r) if mode == Leniency::Render => {
-                    Ok(QuillValue::from_json(r.to_value()))
-                }
-                super::image::ImageRead::FromText(_) => Err(CoercionError::uncoercible(
-                    path,
-                    "<text>",
-                    "image",
-                    "a text value is not an image reference; store `{src, alt}`",
-                )),
                 super::image::ImageRead::Malformed => match mode {
                     Leniency::Render => Ok(value.clone()),
                     Leniency::Write => Err(CoercionError::uncoercible(

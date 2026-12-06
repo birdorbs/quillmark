@@ -18,12 +18,9 @@ pub struct ImageRef {
 
 /// What a stored image value reads as.
 pub(crate) enum ImageRead {
-    /// Unanswered: null, `""`, or a content value holding no text.
+    /// Unanswered: null or `""`.
     Blank,
     Answered(ImageRef),
-    /// A content value an earlier `text` type left, whose plain text reads as
-    /// `src`: a write refuses it, so `conform` warns.
-    FromText(ImageRef),
     /// Nothing an image reads as: a value with no `src`, or one of another
     /// shape.
     Malformed,
@@ -66,21 +63,6 @@ pub(crate) fn read(value: &serde_json::Value) -> ImageRead {
                 _ => ImageRead::Malformed,
             }
         }
-        Value::Object(_) => match quillmark_content::model::Content::from_value_lenient(value) {
-            Ok(read) => {
-                let text = quillmark_content::markdown::to_plaintext(&read.content);
-                let src = text.trim();
-                if src.is_empty() {
-                    ImageRead::Blank
-                } else {
-                    ImageRead::FromText(ImageRef {
-                        src: src.to_string(),
-                        alt: String::new(),
-                    })
-                }
-            }
-            Err(_) => ImageRead::Malformed,
-        },
         _ => ImageRead::Malformed,
     }
 }
@@ -89,7 +71,7 @@ pub(crate) fn read(value: &serde_json::Value) -> ImageRead {
 /// blank or a value no image reads as.
 pub fn image_ref(value: &serde_json::Value) -> Option<ImageRef> {
     match read(value) {
-        ImageRead::Answered(r) | ImageRead::FromText(r) => Some(r),
+        ImageRead::Answered(r) => Some(r),
         ImageRead::Blank | ImageRead::Malformed => None,
     }
 }
@@ -124,5 +106,30 @@ pub(crate) fn each_field_image(
         _ => field.each_child(value, path, &mut |child, v, at| {
             each_field_image(child, v, at, f)
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ImageRead, read};
+    use serde_json::json;
+
+    #[test]
+    fn an_image_reads_from_a_blank_a_bare_string_or_an_object_with_src_and_nothing_else() {
+        assert!(matches!(read(&json!(null)), ImageRead::Blank));
+        assert!(matches!(read(&json!("")), ImageRead::Blank));
+        assert!(matches!(read(&json!("a.png")), ImageRead::Answered(r) if r.src == "a.png"));
+        assert!(
+            matches!(read(&json!({ "src": "a.png", "alt": "A" })), ImageRead::Answered(r) if r.alt == "A")
+        );
+        for value in [
+            json!({ "text": "a.png", "blocks": [{ "id": "b0", "kind": "para" }] }),
+            json!({ "alt": "A" }),
+            json!({ "src": 1 }),
+            json!(["a.png"]),
+            json!(1),
+        ] {
+            assert!(matches!(read(&value), ImageRead::Malformed), "{value}");
+        }
     }
 }
