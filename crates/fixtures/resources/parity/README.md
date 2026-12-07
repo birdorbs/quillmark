@@ -148,7 +148,7 @@ out, as HTML does, and the lowering skips it.
 A table or cell key holding a value outside its set is stored as written and rides
 as a key Quillmark does not name does.
 
-An image's island holds its `url` and `alt`; a CommonMark title drops. The url names an attachment the host supplies with the session, by a key in the attachment-key grammar. The row's url is a web address, which is no key, so its render reports `image::invalid_key`; a key the host supplies no bytes for reports `image::missing`. With its attachment, the Typst lowering draws the image, as a block when it stands alone and unmarked in its paragraph and inline on its line otherwise.
+An image's island holds its `url` and `alt`; a CommonMark title drops. The url names an attachment the host supplies with the session, by a key in the attachment-key grammar. The row's url is a web address, which is no key, so its render reports `image::invalid_key`; a key the host supplies no bytes for reports `image::missing`. With its attachment, the Typst lowering draws the image, as a block when it stands alone and unmarked in its paragraph and otherwise as a glyph of its line, one em tall.
 
 A footnote's island sits at its reference and holds the note in its `note`
 slot, one paragraph as a cell is. Markdown writes the reference as `[^n]` and the note as a definition

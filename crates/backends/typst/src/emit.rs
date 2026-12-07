@@ -903,7 +903,8 @@ impl<'a> Emit<'a> {
     }
 
     /// An image whose url names a drawable attachment: a block when it is its
-    /// paragraph's whole unmarked line, inline on its line otherwise. Any
+    /// paragraph's whole unmarked line, otherwise a glyph of its line, one em
+    /// tall at its aspect ratio, whatever size a plate's `set image` gives. Any
     /// other url draws nothing, and the attachment resolution reports why.
     fn image_markup(&self, isl: &Island, pos: usize) -> String {
         let Some(draw) = self.draw else {
@@ -918,13 +919,19 @@ impl<'a> Emit<'a> {
             Some(alt) => format!("\"{}\"", escape_string(alt)),
             None => "none".to_string(),
         };
+        let alone = self.stands_alone(pos);
         let mark = format!(
-            "_qm-image-mark(false, \"{}\", {alt}, std.image(\"{}\", format: \"{}\", alt: {alt}))",
+            "_qm-image-mark(false, \"{}\", {alt}, std.image(\"{}\", format: \"{}\", alt: {alt}{}))",
             escape_string(draw.field),
             escape_string(&crate::helper::attachment_file(url)),
             format.as_str(),
+            if alone {
+                ""
+            } else {
+                ", width: auto, height: 1em"
+            },
         );
-        match self.stands_alone(pos) {
+        match alone {
             true => format!("#{mark}"),
             false => format!("#box({mark})"),
         }

@@ -43,6 +43,8 @@ schema:
 const PLATE: &str = r#"
 #import "@local/quillmark-helper:0.2.0" as qm
 #set page(width: 300pt, height: 400pt, margin: 20pt)
+#set text(size: 10pt)
+#set image(width: 100%)
 
 #image("assets/logo.svg", width: 16pt)
 
@@ -138,6 +140,40 @@ fn an_image_beside_text_sits_on_its_line() {
         line.contains("<pic:pic") && line.contains("after."),
         "{line}"
     );
+}
+
+/// The `extent` of each picture `document` places, in points.
+fn extents(document: &str) -> Vec<(f64, f64)> {
+    document
+        .split("<wp:extent ")
+        .skip(1)
+        .map(|tail| {
+            let attr = |name: &str| {
+                let at = tail.find(&format!("{name}=\"")).expect("extent attr") + name.len() + 2;
+                let emu: f64 = tail[at..tail[at..].find('"').unwrap() + at]
+                    .parse()
+                    .unwrap();
+                (emu / 12_700.0 * 10.0).round() / 10.0
+            };
+            (attr("cx"), attr("cy"))
+        })
+        .collect()
+}
+
+/// The plate sets text at 10pt and images to the column's width: a picture
+/// beside text is one em tall at its aspect ratio, and one alone keeps the
+/// plate's width.
+#[test]
+fn an_image_beside_text_is_one_em_tall() {
+    let data = serde_json::json!({
+        "$body": content("Before ![A](wide.png) after.\n\n![B](wide.png)"),
+    });
+    let mut attachments = Attachments::new();
+    attachments.insert("wide.png", common::png(40, 20)).unwrap();
+    let session = open(data, attachments);
+    let placed = extents(&document_xml(&session));
+    assert_eq!(placed[1], (20.0, 10.0), "{placed:?}");
+    assert_eq!(placed[2], (260.0, 130.0), "{placed:?}");
 }
 
 #[test]
