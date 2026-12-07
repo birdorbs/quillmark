@@ -2,25 +2,15 @@
 
 ## v0.149.0 - 2026-12-07
 
-- fix(typst): an image beside text is one em tall, a glyph of its line
-- docs(python): no blank line parts validate from its doc comment
-- docs(python): validate keeps its doc comment, and references has its own
-- refactor(core): a session's image limits are the engine's, and attachments are added, never withdrawn
-- docs(typst): the attachment-key grammar is its own paragraph
-- refactor(core)!: an image field reads no text value as its src
-- feat(core)!: an attachment key is a relative path in one grammar
-- fix(core): an image value holding a key no image reads renders and warns at it
-- fix(content)!: an image's title drops at import, and a markdown image draws no figure
-- feat(typst)!: a Typst workspace export carries the attachments a render draws
-- fix(cli): the image::missing hint names no tool, so both CLIs say it
-- fix(typst): a content image beside text draws on its line
-- fix(wasm): QuillFieldType names image
-- docs(migrations): 0.148 → 0.149, writer-supplied images
-- feat(cli): render reads a document's images from the files beside it
-- feat(bindings): attachments on WASM open and render, session attach and detach, Python render
-- feat!: writer-supplied images, drawn from attachments the host supplies
-- build(site): quillmark.dev runs @quillmark/wasm 0.148.0
-- Update README
+A writer can add images. A markdown image in a body or `richtext` field names an attachment by its `src`, and the render draws the bytes the host supplies under that key: alone in its paragraph and under no mark it is a block, sized by the plate's `set image` rules, and beside text it is a glyph of its line, one em tall at its aspect ratio. `type: image` is a field holding `{src, alt}`, drawn by `qm.image`. A key is a relative path of ASCII letters, digits, `.`, `-` and `_` segments joined by `/`; a `src` that is no key, a web address among them, warns `image::invalid_key`, and a key with no bytes warns `image::missing`, where every image warned `backend::declined_construct`. Only PNG and JPEG draw, within a per-image and a per-session pixel budget. A host supplies attachments through `Engine::open_with` and `render_with` in Rust, a trailing `attachments` on `engine.open` and `engine.render` and `session.attach` in `@quillmark/wasm`, and `attachments=` on Python's `render`; `quill.references(doc)` lists the keys a document names. `quillmark-cli render` reads them from the files beside the document, or the directory `--attachments` names. Upgrading: [0.148 → 0.149](docs/migrations/0.148-to-0.149.md).
+
+- feat!: writer-supplied images, named by a relative path and drawn from attachments the host supplies (#2741)
+- feat(core)!: an attachment key is a relative path in one grammar, and an image field reads no text value as its src (#2740)
+- feat(typst)!: a Typst workspace export carries the attachments a render draws (#2741)
+- fix(content)!: an image in a table cell or a footnote warns `parse::dropped_construct`, an image's title drops at import, and a markdown image draws no figure (#2741)
+- fix(typst): an image beside text is one em tall, a glyph of its line (#2742)
+- feat(cli): render reads a document's images from the files beside it, and the `image::missing` hint names no tool (#2741)
+- build(site): quillmark.dev runs @quillmark/wasm 0.148.0 (#2737)
 
 ## v0.148.0 - 2026-12-04
 
