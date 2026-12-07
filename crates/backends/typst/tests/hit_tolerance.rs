@@ -26,7 +26,12 @@ const PLATE: &str = r#"
 
 fn open_with(schema: &str, plate: &str, data: &serde_json::Value) -> LiveSession {
     TypstBackend::default()
-        .open(&quill(&yaml(schema), plate), data, common::test_date())
+        .open(
+            &quill(&yaml(schema), plate),
+            data,
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("open")
 }
 

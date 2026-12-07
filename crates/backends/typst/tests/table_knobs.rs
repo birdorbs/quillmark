@@ -183,7 +183,12 @@ fn every_head_row_repeats_with_the_header() {
     );
     let data = serde_json::json!({ "$body": content(&md) });
     let session = TypstBackend::default()
-        .open(&quill, &data, common::test_date())
+        .open(
+            &quill,
+            &data,
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("compiles");
     let result = session
         .render(&RenderOptions::default().with_output_format(OutputFormat::Svg))
@@ -233,6 +238,7 @@ fn a_table_sharing_its_line_draws_as_the_broken_line_does() {
                 &quill,
                 &serde_json::json!({ "$body": value }),
                 common::test_date(),
+                quillmark_core::attachment::Attachments::new(),
             )
             .unwrap_or_else(|e| panic!("{text:?} compiles: {e}"));
         let result = session

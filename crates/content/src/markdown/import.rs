@@ -161,6 +161,9 @@ pub enum DroppedConstruct {
     Math,
     /// A bidi formatting control, which the content does not admit: `bidi`.
     Bidi,
+    /// An image where no island can sit (a table cell, a footnote), which
+    /// stays as its alt text: `image`.
+    Image,
 }
 
 impl DroppedConstruct {
@@ -191,6 +194,7 @@ impl std::fmt::Display for DroppedConstruct {
             DroppedConstruct::NoteBlock(block) => write!(f, "footnote[{block}]"),
             DroppedConstruct::Math => f.write_str("math"),
             DroppedConstruct::Bidi => f.write_str("bidi"),
+            DroppedConstruct::Image => f.write_str("image"),
             DroppedConstruct::Table => f.write_str("table"),
             DroppedConstruct::TableRow => f.write_str("table:row"),
             DroppedConstruct::TableText => f.write_str("table:text"),
@@ -1253,6 +1257,10 @@ impl Builder {
                     self.held_tag(tag);
                     continue;
                 }
+                Fixed::Image(event, at) => {
+                    self.image_open(at);
+                    event
+                }
             };
             if self.note.is_some() {
                 self.note_event(event);
@@ -1966,6 +1974,21 @@ impl Builder {
         self.mint_island(IslandType::Footnote, json!({}), BTreeMap::new());
     }
 
+    /// Report an image opening where no island can sit: its alt text stays.
+    fn image_open(&mut self, at: usize) {
+        if self.image_depth > 0 {
+            return;
+        }
+        match self.note.as_mut() {
+            Some(note) if note.img_depth == 0 => note.dropped.add(DroppedConstruct::Image, at),
+            Some(_) => {}
+            None if self.table.as_ref().is_some_and(|acc| acc.cell.is_some()) => {
+                self.dropped.add(DroppedConstruct::Image, at)
+            }
+            None => {}
+        }
+    }
+
     /// An equation: an island in prose, and its markup's text, `source`,
     /// where no island can sit.
     fn math(&mut self, tex: &str, display: bool, source: &str, at: usize) {
@@ -2219,6 +2242,8 @@ enum Fixed<'a> {
     HtmlTable(crate::markdown::html_table::Table),
     /// An inline `qm-anchor` or `qm-island` open tag.
     Held(HeldTag),
+    /// An image's start event, at its byte offset.
+    Image(Event<'a>, usize),
 }
 
 /// An inline open tag of a [reserved](carrier::RESERVED) element: an anchor
@@ -2244,6 +2269,7 @@ impl Fixed<'_> {
             Fixed::DroppedConstruct(construct, at) => Fixed::DroppedConstruct(construct, at + by),
             Fixed::NoteDef { label, at } => Fixed::NoteDef { label, at: at + by },
             Fixed::NoteRef { label, at } => Fixed::NoteRef { label, at: at + by },
+            Fixed::Image(event, at) => Fixed::Image(event, at + by),
             Fixed::Math {
                 tex,
                 display,
@@ -2701,6 +2727,7 @@ where
                 label: label.to_string(),
                 at: range.start,
             },
+            event @ Event::Start(Tag::Image { .. }) => Fixed::Image(event, range.start),
             Event::InlineMath(tex) => Fixed::Math {
                 tex,
                 display: false,

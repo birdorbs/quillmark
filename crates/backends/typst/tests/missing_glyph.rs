@@ -12,7 +12,12 @@ fn missing(a: &str) -> Vec<String> {
         "#import \"@local/quillmark-helper:0.2.0\" as qm\n#set text(font: \"Roboto\")\n#qm.data.a\n",
     );
     let session = TypstBackend::default()
-        .open(&quill, &serde_json::json!({ "a": a }), common::test_date())
+        .open(
+            &quill,
+            &serde_json::json!({ "a": a }),
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("the plate compiles");
     session
         .warnings()
@@ -65,6 +70,7 @@ fn text_the_page_never_draws_warns_nothing() {
             &quill,
             &serde_json::json!({ "a": "中文" }),
             common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
         )
         .expect("the plate compiles");
     assert!(

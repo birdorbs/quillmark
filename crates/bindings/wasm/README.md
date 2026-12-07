@@ -360,7 +360,7 @@ value throws `FieldDecode`; an absent field reads back `undefined` and a
 present-null `null`. A read never coerces a scalar (`qty: "3"` reads `"3"`);
 `resolve()` is the coerced view.
 
-### `engine.render(quill, parsed, opts?, today?)` vs. `engine.open(quill, parsed, today?)`
+### `engine.render(quill, parsed, opts?, today?, attachments?)` vs. `engine.open(quill, parsed, today?, attachments?)`
 
 Use **`engine.render`** for one-shot exports (PDF/SVG/PNG/DOCX): compiles, emits
 artifacts, done. Use **`LiveSession`** (returned by `engine.open`) for
@@ -400,6 +400,19 @@ compile's own, a decline among them;
 `doc.warnings`, and a revise's on its receipt. A DOCX render adds the
 export's `docx::*` warnings: what the Word file leaves out or carries
 differently from the laid-out page.
+
+### Writer-supplied images
+
+An image a writer supplies, an `image` field's `src` or a markdown image's url, names an attachment: bytes the host passes beside the document, never a path or a network address. A key is a relative path of ASCII letters, digits, `.`, `-` and `_` segments joined by `/`, such as `images/photo.jpg`, and `isAttachmentKey(s)` (on `init()`'s surface) tests one; `open`, `render` and `attach` throw `image::invalid_key` for any other string. `quill.references(doc)` lists the keys a document names; fetch their bytes and pass them as the trailing `attachments`, a `Map<string, Uint8Array>` or a plain object. A session copies them and keeps them across `update`, and `session.attach(key, bytes)` adds or replaces one, recompiling as `update` does:
+
+```js
+const keys = quill.references(doc);
+const attachments = new Map(await Promise.all(keys.map(async (k) => [k, await store.get(k)])));
+const session = await engine.open(quill, doc, undefined, attachments);
+session.attach("images/photo.jpg", bytes);
+```
+
+A PNG or JPEG within the engine's pixel ceiling, 50 megapixels an image and 200 a session, draws. Any other reference draws nothing and warns on the field naming it: `image::invalid_key` for a string that is no key, `image::missing`, `image::unsupported`, `image::too_large` or `image::over_budget`.
 
 ### Canvas Preview
 

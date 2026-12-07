@@ -372,6 +372,10 @@ pub enum FieldType {
         roster: IndexMap<String, String>,
         open: bool,
     },
+    /// A writer-supplied picture: a reference to an attachment the host
+    /// supplies, as `{src, alt}`. `src` is the attachment's key and `alt` the
+    /// picture's description. The bytes never enter the document.
+    Image,
 }
 
 /// How much a `text` or `richtext` value holds, each rung admitting what the
@@ -445,9 +449,9 @@ impl FieldType {
         }
     }
 
-    pub(crate) const NAMES: [&'static str; 11] = [
+    pub(crate) const NAMES: [&'static str; 12] = [
         "number", "integer", "boolean", "array", "object", "date", "datetime", "text", "richtext",
-        "enum", "matrix",
+        "enum", "matrix", "image",
     ];
 
     /// The `type:` token alone. An `enum`'s domain and a text type's
@@ -470,6 +474,7 @@ impl FieldType {
                 roster: IndexMap::new(),
                 open: false,
             }),
+            "image" => Some(FieldType::Image),
             _ => None,
         }
     }
@@ -487,6 +492,7 @@ impl FieldType {
             FieldType::RichText { .. } => "richtext",
             FieldType::Enum { .. } => "enum",
             FieldType::Matrix { .. } => "matrix",
+            FieldType::Image => "image",
         }
     }
 
@@ -509,7 +515,8 @@ impl FieldType {
             | FieldType::DateTime
             | FieldType::RichText { .. }
             | FieldType::Text { .. }
-            | FieldType::Enum { .. } => true,
+            | FieldType::Enum { .. }
+            | FieldType::Image => true,
             FieldType::Array | FieldType::Object | FieldType::Matrix { .. } => false,
         }
     }

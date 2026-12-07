@@ -21,8 +21,10 @@ use crate::emit::{
     Emission, EmitError, SegmentMap, emit_content, emit_content_inline, escape_string,
 };
 use crate::families::Families;
+use quillmark_core::attachment::Resolution;
 use quillmark_core::quill::{
-    CONTENT_MEDIA_TYPE, PLATE_PATH_KEY as PATH_KEY, QUILLMARK_ROSTER_KEY, QUILLMARK_SHAPE_KEY,
+    CONTENT_MEDIA_TYPE, PLATE_PATH_KEY as PATH_KEY, QUILLMARK_IMAGE_KEY, QUILLMARK_ROSTER_KEY,
+    QUILLMARK_SHAPE_KEY,
 };
 
 pub const HELPER_VERSION: &str = "0.2.0";
@@ -54,8 +56,9 @@ pub fn generate_lib_typ(
     data: &serde_json::Value,
     meta: &SchemaMeta,
     families: &Families,
+    images: &Resolution,
 ) -> Result<(String, Vec<ContentMap>), EmitError> {
-    let mut cg = Codegen::new(meta);
+    let mut cg = Codegen::new(meta, images);
     let empty = serde_json::Map::new();
     let data_obj = data.as_object().unwrap_or(&empty);
     let data_literal = cg.emit_data(data_obj);
@@ -153,6 +156,10 @@ fn rebase_segment(mut s: SegmentMap, shift: usize) -> SegmentMap {
 /// Accumulates the generated helper across one render.
 struct Codegen<'m> {
     meta: &'m SchemaMeta,
+    /// Which attachment keys this compile may draw: a call to Typst's `image`
+    /// on a file that is not there is fatal, so codegen emits one only for a
+    /// key that passed the header check and the pixel budget.
+    images: &'m Resolution,
     blocks: String,
     windows: Vec<(String, Range<usize>, Vec<SegmentMap>)>,
     counter: usize,
@@ -162,9 +169,10 @@ struct Codegen<'m> {
 }
 
 impl<'m> Codegen<'m> {
-    fn new(meta: &'m SchemaMeta) -> Self {
+    fn new(meta: &'m SchemaMeta, images: &'m Resolution) -> Self {
         Self {
             meta,
+            images,
             blocks: String::new(),
             windows: Vec::new(),
             counter: 0,
@@ -240,7 +248,14 @@ impl<'m> Codegen<'m> {
         };
         let scope = format!("_qm_c{}", self.counter);
         match quillmark_content::model::Content::from_value_lenient(value).map(|r| r.content) {
-            Ok(rt) if !rt.is_blank() => match emit(&rt, &scope) {
+            Ok(rt) if !rt.is_blank() => match emit(
+                &rt,
+                &scope,
+                Some(crate::emit::Draw {
+                    images: self.images,
+                    field: path,
+                }),
+            ) {
                 Ok(ec) => {
                     let id = self.content_block(path, ec, inline && rt.is_inline());
                     (id.clone(), Some(id))
@@ -417,6 +432,7 @@ impl<'m> Codegen<'m> {
                     None,
                 )
             }
+            (Lower::Image, _) => self.image_field(path, value),
             (
                 Lower::Native,
                 serde_json::Value::String(_)
@@ -434,6 +450,65 @@ impl<'m> Codegen<'m> {
     }
 }
 
+impl Codegen<'_> {
+    /// An image's data cell, its alt text and nothing a plate could hand to
+    /// Typst's own `image`, and the ink an array of images holds in its place.
+    /// The `_qm-ink` entry takes `decorative` and `image`'s own arguments, and
+    /// draws only a key this compile may draw; any other answers `none`.
+    fn image_field(&mut self, path: &str, value: &serde_json::Value) -> (String, Option<Frag>) {
+        let Some(image) = quillmark_core::quill::image_ref(value) else {
+            self.ink.push((
+                path.to_string(),
+                Frag::from("(decorative: false, ..args) => none"),
+            ));
+            return ("none".to_string(), None);
+        };
+        let data = format!("(alt: \"{}\")", escape_string(&image.alt));
+        let Some(format) = self.images.drawable(&image.src) else {
+            self.ink.push((
+                path.to_string(),
+                Frag::from("(decorative: false, ..args) => none"),
+            ));
+            return (data, None);
+        };
+        let file = escape_string(&attachment_file(&image.src));
+        let alt = match image.alt.as_str() {
+            "" => "none".to_string(),
+            alt => format!("\"{}\"", escape_string(alt)),
+        };
+        let mark = |decorative: &str, alt_arg: &str, args: &str| {
+            let mut out = Frag::from(format!(
+                "_qm-image-mark({decorative}, \"{}\", {alt}, ",
+                escape_string(path)
+            ));
+            out.append(Frag::window(
+                path,
+                format!(
+                    "std.image(\"{file}\", format: \"{}\", alt: {alt_arg}{args})",
+                    format.as_str()
+                ),
+            ));
+            out.push_str(")");
+            out
+        };
+        let mut entry = Frag::from("(decorative: false, ..args) => ");
+        entry.append(mark(
+            "decorative",
+            &format!("if decorative {{ none }} else {{ {alt} }}"),
+            ", ..args",
+        ));
+        self.ink.push((path.to_string(), entry));
+        (data, Some(mark("false", &alt, "")))
+    }
+}
+
+/// The helper-package path `key`'s bytes are served at: a digest of the key,
+/// so no key spells a path and no plate can reach it, since a plate reads no
+/// package file by path.
+pub(crate) fn attachment_file(key: &str) -> String {
+    format!("attachments/{:032x}", typst::utils::hash128(key))
+}
+
 /// Whether a field declared by `node` has ink: every declared type a plate
 /// prints, and an array of them. A container does not; it carries `$path` for
 /// its own cells' ink to address by.
@@ -442,7 +517,7 @@ fn inks(node: Option<&serde_json::Value>) -> bool {
         return false;
     };
     match lowering(node) {
-        Lower::Content { .. } | Lower::Date(_) => true,
+        Lower::Content { .. } | Lower::Date(_) | Lower::Image => true,
         Lower::Array(items) => inks(items),
         Lower::Object(..) => false,
         Lower::Native => node_type(n) != Some("object"),
@@ -575,6 +650,8 @@ enum Lower<'a> {
         inline: bool,
     },
     Date(DateKind),
+    /// `image`: an attachment reference, drawn through `qm.image`.
+    Image,
     /// The element node, absent where an array declares no `items`.
     Array(Option<&'a serde_json::Value>),
     /// The declared members, the key order the schema fixes for them
@@ -600,6 +677,9 @@ fn lowering(node: Option<&serde_json::Value>) -> Lower<'_> {
         return Lower::Content {
             inline: str_key(QUILLMARK_SHAPE_KEY).is_none(),
         };
+    }
+    if node.get(QUILLMARK_IMAGE_KEY).and_then(|v| v.as_bool()) == Some(true) {
+        return Lower::Image;
     }
     match str_key("format") {
         Some("date") => return Lower::Date(DateKind::Date),
@@ -824,7 +904,8 @@ mod tests {
             "subject": content("A **bold** subject"),
             "intro": content("An intro."),
         });
-        let (lib, _) = generate_lib_typ(&data, &meta, &Families::default()).unwrap();
+        let (lib, _) =
+            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
         assert!(
             lib.contains("[A #strong[bold] subject]"),
             "inline block should carry no parbreak: {lib}"
@@ -842,7 +923,8 @@ mod tests {
             "cc": { "type": "array", "items": inline_richtext_field() }
         }}));
         let data = serde_json::json!({ "cc": [content("First"), content("Second **bold**")] });
-        let (lib, _) = generate_lib_typ(&data, &meta, &Families::default()).unwrap();
+        let (lib, _) =
+            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
         assert!(lib.contains("[First]"), "{lib}");
         assert!(lib.contains("[Second #strong[bold]]"), "{lib}");
     }
@@ -851,7 +933,8 @@ mod tests {
     fn content_field_becomes_a_referenced_block_with_a_bracket_window() {
         let meta = meta_from(serde_json::json!({ "properties": { "intro": richtext_field() } }));
         let data = serde_json::json!({ "intro": content("A **bold** intro.") });
-        let (lib, windows) = generate_lib_typ(&data, &meta, &Families::default()).unwrap();
+        let (lib, windows) =
+            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
 
         let block = "[\nA #strong[bold] intro.\n\n\n]";
         assert!(lib.contains(&format!("#let _qm_c0 = {block}")));
@@ -871,7 +954,8 @@ mod tests {
             .expect("import")
             .content;
         let data = serde_json::json!({ "intro": rt.to_value() });
-        let (lib, windows) = generate_lib_typ(&data, &meta, &Families::default()).unwrap();
+        let (lib, windows) =
+            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
 
         assert_eq!(windows.len(), 1);
         let cm = &windows[0];
@@ -912,7 +996,8 @@ mod tests {
         let data = serde_json::json!({
             "sections": [content("one"), content(""), content("three")]
         });
-        let (lib, windows) = generate_lib_typ(&data, &meta, &Families::default()).unwrap();
+        let (lib, windows) =
+            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
 
         let paths: Vec<&str> = windows.iter().map(|w| w.path.as_str()).collect();
         assert_eq!(paths, vec!["sections.0", "sections.2"]);
@@ -933,7 +1018,8 @@ mod tests {
             "at": "2026-07-03T09:30",
             "signed": null
         });
-        let (lib, windows) = generate_lib_typ(&data, &meta, &Families::default()).unwrap();
+        let (lib, windows) =
+            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
         // The data cell is the constructor itself: `data.issued.year()` and
         // `data.issued < data.at` are ordinary Typst.
         assert!(
@@ -986,7 +1072,8 @@ mod tests {
             "contact": { "reply_by": "2026-03-04", "note": content("a **nested** note") },
             "rows": [{ "on": "2026-05-06", "notes": content("row _one_") }],
         });
-        let (lib, windows) = generate_lib_typ(&data, &meta, &Families::default()).unwrap();
+        let (lib, windows) =
+            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
 
         assert!(
             lib.contains("\"stamps\": (datetime(year: 2026, month: 1, day: 2),)"),
@@ -1034,14 +1121,15 @@ mod tests {
             }},
         }}));
         let data = serde_json::json!({ "contact": { "reply_by": "not-a-date" } });
-        let err = generate_lib_typ(&data, &meta, &Families::default())
+        let err = generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default())
             .expect_err("a bad date stops codegen");
         assert_eq!(err.code(), "backend::invalid_date");
         assert!(err.to_string().contains("contact.reply_by"), "{err}");
 
         // A blank stays `none`, so a plate's `!= none` guard is untouched.
         let blank = serde_json::json!({ "contact": { "reply_by": "" } });
-        let (lib, _) = generate_lib_typ(&blank, &meta, &Families::default()).unwrap();
+        let (lib, _) =
+            generate_lib_typ(&blank, &meta, &Families::default(), &Resolution::default()).unwrap();
         assert!(lib.contains("\"reply_by\": none"), "{lib}");
     }
 
@@ -1064,7 +1152,8 @@ mod tests {
                 { "$kind": "note", "$body": content("Second body") }
             ]
         });
-        let (lib, windows) = generate_lib_typ(&data, &meta, &Families::default()).unwrap();
+        let (lib, windows) =
+            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
         // Each instance gets its own windows, keyed by the card's full address.
         let paths: Vec<&str> = windows.iter().map(|w| w.path.as_str()).collect();
         assert!(paths.contains(&"$cards.note.0.$body"), "{paths:?}");
@@ -1109,7 +1198,8 @@ mod tests {
             "rows": [{ "org": "AFRL", "$path": "spoofed" }],
             "grid": { "a": { "x": "1" } },
         });
-        let (lib, windows) = generate_lib_typ(&data, &meta, &Families::default()).unwrap();
+        let (lib, windows) =
+            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
 
         assert!(
             lib.contains(r#"#let data = {("$path": "", "count": -3, "due": none, "grid": {("$path": "grid.", "a": {("$path": "grid.a.", "x": "1",)},)}, "rows": ({("$path": "rows.0.", "org": "AFRL",)},), "subject": "Widgets","#),
@@ -1154,6 +1244,7 @@ mod tests {
             &serde_json::json!({ "grid": { "a": { "x": "1" } } }),
             &meta,
             &Families::default(),
+            &Resolution::default(),
         )
         .unwrap();
         assert!(
@@ -1170,8 +1261,13 @@ mod tests {
                 "refs": { "type": "array", "items": { "type": "string" } }
             }
         }));
-        let (lib, _) =
-            generate_lib_typ(&serde_json::json!({}), &meta, &Families::default()).unwrap();
+        let (lib, _) = generate_lib_typ(
+            &serde_json::json!({}),
+            &meta,
+            &Families::default(),
+            &Resolution::default(),
+        )
+        .unwrap();
         assert!(lib.contains("#let _qm-meta = ("));
         // A scalar is a leaf, and a primitive-element array offers its index
         // step onto one: neither carries a `props` entry.
@@ -1212,7 +1308,8 @@ mod tests {
                 "aide": { "title": "Aide", "detail": content("") },
             }
         });
-        let (lib, windows) = generate_lib_typ(&data, &meta, &Families::default()).unwrap();
+        let (lib, windows) =
+            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
 
         let at = |key: &str| {
             lib.find(&format!("\"{key}\": {{"))
@@ -1234,8 +1331,13 @@ mod tests {
                 .expect("the address tables")
                 .to_string()
         };
-        let (bare, _) =
-            generate_lib_typ(&serde_json::json!({}), &meta, &Families::default()).unwrap();
+        let (bare, _) = generate_lib_typ(
+            &serde_json::json!({}),
+            &meta,
+            &Families::default(),
+            &Resolution::default(),
+        )
+        .unwrap();
         assert_eq!(tables(&lib), tables(&bare));
         for piece in [
             "\"roster\": ((\"dco\", \"DCO\",), (\"cyber\", \"Cyber\",),)",
@@ -1273,7 +1375,8 @@ mod tests {
         let data = serde_json::json!({
             "note": "quoting the template: {content_blocks} and {data_literal}"
         });
-        let (lib, _) = generate_lib_typ(&data, &meta, &Families::default()).unwrap();
+        let (lib, _) =
+            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
         let payload = lib.find("quoting the template").expect("payload present");
         let data_binding = lib.find("#let data =").expect("data binding present");
         assert!(
@@ -1316,8 +1419,10 @@ mod tests {
             "body": content("The body.")
         });
 
-        let (lib_a, win_a) = generate_lib_typ(&a, &meta, &Families::default()).unwrap();
-        let (lib_b, win_b) = generate_lib_typ(&b, &meta, &Families::default()).unwrap();
+        let (lib_a, win_a) =
+            generate_lib_typ(&a, &meta, &Families::default(), &Resolution::default()).unwrap();
+        let (lib_b, win_b) =
+            generate_lib_typ(&b, &meta, &Families::default(), &Resolution::default()).unwrap();
         assert_eq!(lib_a, lib_b, "reordered input must emit identical source");
         let wa: Vec<_> = win_a.iter().map(|w| (&w.path, w.block.clone())).collect();
         let wb: Vec<_> = win_b.iter().map(|w| (&w.path, w.block.clone())).collect();

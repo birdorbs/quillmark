@@ -21,6 +21,7 @@ fn compile(
         &source,
         &serde_json::json!({ "classification": "SECRET", "subject": "Widgets" }),
         common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
     )
 }
 
@@ -197,6 +198,7 @@ fn a_claim_around_a_content_field_moves_none_of_its_regions() {
                 &source,
                 &serde_json::json!({ "subject": "Widgets", "prose": body }),
                 common::test_date(),
+                quillmark_core::attachment::Attachments::new(),
             )
             .expect("open")
     };

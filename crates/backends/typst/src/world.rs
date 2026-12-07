@@ -13,6 +13,7 @@ use typst::{Library, World};
 use crate::families::Families;
 use crate::{FontLibrary, Plate, helper};
 use quillmark_core::{
+    attachment::{Attachments, Resolution},
     error::{Diagnostic, Severity},
     quill::{CalendarDate, Quill, QuillExclude},
 };
@@ -198,6 +199,8 @@ pub(crate) struct QuillWorld {
     /// What the quill's directory held that is not the quill, so a path the
     /// plate finds missing for that reason says so.
     exclude: QuillExclude,
+    /// The attachment keys the helper may draw, and the files serving them.
+    images: Resolution,
 }
 
 impl QuillWorld {
@@ -260,6 +263,7 @@ impl QuillWorld {
             load_warnings,
             today: None,
             exclude,
+            images: Resolution::default(),
         };
         if let Some(library) =
             crate::families::with_run_rule(&world, &world.library, &world.families)
@@ -282,12 +286,38 @@ impl QuillWorld {
         })
     }
 
-    /// This world with the helper `lib.typ` as `source` holds it: the sources
-    /// a served compile was built from, which a failed update leaves behind.
-    pub(crate) fn with_helper(&self, source: &Source) -> Self {
+    /// This world with the helper `lib.typ` as `source` holds it and the
+    /// attachments `images` drew: the inputs a served compile was built from,
+    /// which a failed update leaves behind.
+    pub(crate) fn with_helper(
+        &self,
+        source: &Source,
+        attachments: &Attachments,
+        images: &Resolution,
+    ) -> Self {
         let mut world = self.clone();
         world.set_source(Self::helper_fid("lib.typ"), source.text());
+        world.set_attachments(attachments, images.clone());
         world
+    }
+
+    /// Serve each key `images` may draw from `attachments` inside the helper
+    /// package, and nothing else: the files the next helper injection's
+    /// `image` calls read.
+    pub(crate) fn set_attachments(&mut self, attachments: &Attachments, images: Resolution) {
+        for key in self.images.keys() {
+            self.binaries
+                .remove(&Self::helper_fid(&helper::attachment_file(key)));
+        }
+        for key in images.keys() {
+            if let Some(bytes) = attachments.get(key) {
+                self.binaries.insert(
+                    Self::helper_fid(&helper::attachment_file(key)),
+                    Bytes::new(bytes.clone()),
+                );
+            }
+        }
+        self.images = images;
     }
 
     pub(crate) fn set_today(&mut self, today: CalendarDate) {
@@ -381,7 +411,7 @@ impl QuillWorld {
         data: &serde_json::Value,
         meta: &crate::SchemaMeta,
     ) -> Result<Vec<crate::overlay::FieldWindow>, crate::emit::EmitError> {
-        let (src, windows) = helper::generate_lib_typ(data, meta, &self.families)?;
+        let (src, windows) = helper::generate_lib_typ(data, meta, &self.families, &self.images)?;
         self.set_source(Self::helper_fid("lib.typ"), &src);
         Ok(windows
             .into_iter()

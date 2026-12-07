@@ -27,6 +27,7 @@ fn session() -> LiveSession {
             &common::quill_with_plate(yaml, PLATE),
             &json!({ "msg": "first" }),
             common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
         )
         .expect("open")
 }

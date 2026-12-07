@@ -188,6 +188,7 @@ fn form_field_regions_key_on_bound_schema_field() {
             &source,
             &serde_json::json!({ "f_txt": common::content("FIRST M. LAST"), "f_sig": common::content("") }),
             common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
         )
         .expect("open");
     let regions = session.regions();

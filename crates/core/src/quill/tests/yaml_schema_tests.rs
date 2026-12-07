@@ -67,7 +67,9 @@ fn minimal_field(token: &str) -> String {
         "array" => ", items: { type: text }",
         "object" => ", properties: { a: { type: text } }",
         "matrix" => ", members: { a: A }",
-        "number" | "integer" | "boolean" | "date" | "datetime" | "text" | "richtext" => "",
+        "number" | "integer" | "boolean" | "date" | "datetime" | "text" | "richtext" | "image" => {
+            ""
+        }
         other => panic!("give type `{other}` its companion keys here"),
     };
     format!("{HEADER}schema:\n  main:\n    fields:\n      f: {{ type: \"{token}\"{companion} }}\n")

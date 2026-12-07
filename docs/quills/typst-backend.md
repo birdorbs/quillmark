@@ -314,9 +314,26 @@ A vendored package's files are its own: `/packages/..` by path is not found.
 #image("/assets/logo.svg", width: 2cm)
 ```
 
-**A markdown image in a `richtext` field draws nothing.** `![logo](assets/logo.svg)` in document content reaches no page, and the render warns under `backend::declined_construct`, naming the field and how many images it holds; `quill.validate(doc)` warns the same.
+### Writer-supplied images
 
-The backend resolves such a url under no reading: not as a file in this quill, a path beside the document, or a remote address. A document is portable across every version a `$quill` selector admits, so a path into one quill's file tree is not a binding it can take. The construct still stores and round-trips; only the page declines it.
+A picture the writer supplies is an attachment: bytes the host hands the session under a key, never a file of the quill, a path beside the document or a remote address. A document is portable across every version a `$quill` selector admits, so a path into one quill's file tree is not a binding it can take.
+
+A key is a relative path: segments of ASCII letters, digits, `.`, `-` and `_` joined by `/`, none empty, `.` or `..`, at most 255 bytes, such as `images/logo.png`. A `src` holding any other string, a web address among them, is no key: it draws nothing and warns `image::invalid_key`, and the host verbs refuse bytes under it.
+
+`quill.references(doc)` lists the keys a document names; the host supplies their bytes when it opens the session and adds or removes one later. The CLI reads them from the files beside the document.
+
+An attachment draws when its bytes are a PNG or a JPEG within the session's pixel limits: the engine's ceiling of 50 megapixels an image and 200 a session, the same on every host. Anything else draws nothing and warns on the field that names it: `image::invalid_key` for a string that is no key, `image::missing` for a key with no bytes, `image::unsupported` for bytes of another format, and `image::too_large` or `image::over_budget` past the limits.
+
+An [`image` field](quill-yaml-reference.md#field-types) draws where the plate calls `qm.image`, with the field's dictionary and key and any argument Typst's `image` takes:
+
+```typst
+#qm.image(qm.data, "logo", decorative: true, width: 3cm)
+#figure(qm.image(qm.data, "photo", width: 100%), caption: [Site photo])
+```
+
+An unanswered field, or one whose attachment does not draw, draws nothing. The field's `alt` becomes the image's alternative text, and an image with none warns `image::no_alt`, since a PDF/UA reader has nothing to say for it. `decorative: true` marks an image that carries no meaning, a logo or a rule, as an artifact: it needs no alt and warns nothing.
+
+A markdown image in a `richtext` field, `![A grey square](square.png)`, names an attachment the same way. Alone in its paragraph and under no link or other mark it draws as a block; beside text it draws inline on its line. Its title, if it has one, draws nothing.
 
 ## Typesetting
 
@@ -527,3 +544,5 @@ command also runs the installed `typst`, whose release can differ from the one
 ## Exporting a Typst Project
 
 `typstWorkspace(engine, quill, doc, { standalone: true })` returns one document as a directory Typst compiles alone: the quill's files, its packages and fonts, and the helper holding the document's data as Typst values and its prose as Typst markup. Nothing in it calls Quillmark, so a document is never held by the engine that rendered it. The prose lives in the generated `packages/local/quillmark-helper/` and the plate reads it from there, which is the plate's structure and not that of a hand-written Typst document. Quillmark adds a `form-field` widget to the PDF after Typst compiles, so the export's PDF keeps each widget's space but holds no fillable field.
+
+`typstWorkspace(engine, quill, doc, { attachments })` draws a document's images as a render handed the same bytes does: each attachment the render would draw is written into the helper package, and each image it would not draw warns in the workspace's `warnings`.

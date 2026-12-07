@@ -36,6 +36,10 @@
 // and name `quillmark-core` directly.
 pub use quillmark_core::{
     Content,
+    attachment::{
+        Attachments, ImageFormat, ImageHeader, ImageLimits, InvalidKey, KEY_MAX_LEN, Resolution,
+        is_key, read_header,
+    },
     backend::{Backend, FontFace},
     document::{
         AnchorRead, AnchorSelector, Annotated, AnnotatedMarkdown, Card, CardMut, Document,
@@ -60,6 +64,7 @@ pub use quillmark_core::{
 };
 
 pub use quillmark_content::change::{Change, Dropped, MoveReason, Moved};
+pub use quillmark_content::units::{Scalars, Units};
 
 mod check;
 mod engine;

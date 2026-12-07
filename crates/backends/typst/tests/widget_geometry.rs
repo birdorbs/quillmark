@@ -35,7 +35,7 @@ fn open() -> LiveSession {
         .open(&quill(
             &yaml("schema:\n  main:\n    fields:\n      inline_field: { type: text }\n      centered_field: { type: text }\n"),
             PLATE,
-        ), &serde_json::json!({}), common::test_date())
+        ), &serde_json::json!({}), common::test_date(), quillmark_core::attachment::Attachments::new())
         .expect("open")
 }
 

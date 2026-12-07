@@ -66,7 +66,12 @@ fn a_ttc_under_assets_fonts_sets_every_family_it_holds() {
     }
     let q = Quill::from_tree(root).expect("load quill");
     let session = TypstBackend::default()
-        .open(&q, &serde_json::json!({}), common::test_date())
+        .open(
+            &q,
+            &serde_json::json!({}),
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("the plate compiles");
     let unknown: Vec<_> = session
         .warnings()
@@ -101,7 +106,12 @@ fn a_collection_header_declaring_u32_max_faces_opens_promptly() {
     }
     let q = Quill::from_tree(root).expect("load quill");
     TypstBackend::default()
-        .open(&q, &serde_json::json!({}), common::test_date())
+        .open(
+            &q,
+            &serde_json::json!({}),
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("the plate compiles");
 }
 
@@ -131,7 +141,12 @@ fn a_collection_declaring_past_the_face_cap_loads_none_and_warns() {
     }
     let q = Quill::from_tree(root).expect("load quill");
     let session = TypstBackend::default()
-        .open(&q, &serde_json::json!({}), common::test_date())
+        .open(
+            &q,
+            &serde_json::json!({}),
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("the plate compiles");
     let skipped: Vec<_> = session
         .warnings()

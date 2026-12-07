@@ -1368,6 +1368,7 @@ fn a_failed_update_leaves_the_word_export_of_the_served_document() {
             &quill,
             &serde_json::json!({ "title": "ok" }),
             common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
         )
         .expect("open");
     let docx = RenderOptions::default().with_output_format(OutputFormat::Docx);

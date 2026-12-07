@@ -51,6 +51,7 @@ quillmark-cli render [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]
 - `--blank`: Render the blank form, one card per kind with every field at its `default:` or blank, rather than the example. Refused beside a document.
 - `--font <FONT_FILE>`: A font file for the engine's font library, repeatable: what an app supplies as its own fonts. Each is a `.ttf`, `.otf`, `.ttc` or `.otc`; any other fails with `engine::font_unsupported`. A render reads the quill's own fonts before these.
 - `--today <YYYY-MM-DD>`: The render date: what a `today` date field and a plate's `datetime.today()` render as (default: the local date)
+- `--attachments <DIR>`: The directory an image's `src` names a file in (default: the named document's directory; the example and the blank form read none). A `src` is an attachment key, a relative path, and is read as the file at that path inside it, a link out of it not followed. A `src` that is no key warns `image::invalid_key`, and one read from no file draws nothing and warns `image::missing`, its hint naming the directory.
 - `--ppi <PPI>`: Pixels per inch for `png` output (default: `144`); `pdf`, `svg` and `docx` ignore it
 - `--title <TITLE>`: The `pdf` and `docx` document title (default: the plate's own, else the quill's `description`); `png` and `svg` ignore it
 - `--json`: Print one [report](#the-json-report) on stdout and nothing else. Refused beside `-o -`, which owns stdout.

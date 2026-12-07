@@ -22,7 +22,12 @@ fn the_plate_is_plate_typ_by_name_unless_plate_file_names_another() {
         "plate.typ"
     );
     TypstBackend::default()
-        .open(&by_name, &serde_json::json!({}), common::test_date())
+        .open(
+            &by_name,
+            &serde_json::json!({}),
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("plate.typ renders");
 
     let declared = tree_quill(&[
@@ -38,7 +43,12 @@ fn the_plate_is_plate_typ_by_name_unless_plate_file_names_another() {
         "tpl/main.typ"
     );
     TypstBackend::default()
-        .open(&declared, &serde_json::json!({}), common::test_date())
+        .open(
+            &declared,
+            &serde_json::json!({}),
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("the declared plate renders, and plate.typ is not compiled");
 }
 
@@ -104,7 +114,12 @@ fn a_plate_file_drops_its_dot_and_empty_steps() {
             file
         );
         let session = TypstBackend::default()
-            .open(&q, &serde_json::json!({}), common::test_date())
+            .open(
+                &q,
+                &serde_json::json!({}),
+                common::test_date(),
+                quillmark_core::attachment::Attachments::new(),
+            )
             .expect("the plate loads");
         let pdf = session
             .render(&RenderOptions::default().with_output_format(OutputFormat::Pdf))
@@ -357,6 +372,7 @@ fn every_helper_import_but_the_module_form_fails_at_open() {
         ]),
         &serde_json::json!({}),
         common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
     );
     assert!(session.is_ok(), "the module form compiles under any name");
 }
@@ -366,6 +382,7 @@ fn open_err(files: &[(&str, &str)]) -> Vec<quillmark_core::error::Diagnostic> {
         &tree_quill(files),
         &serde_json::json!({}),
         common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
     ) {
         Ok(_) => panic!("the compile must fail"),
         Err(e) => e.into_diagnostics(),

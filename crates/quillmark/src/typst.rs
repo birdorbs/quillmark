@@ -1,10 +1,11 @@
 //! What only the Typst backend offers, as free functions over an [`Engine`], so
 //! `Engine` carries only what every backend does.
 
-use crate::{CalendarDate, Document, Engine, Quill, RenderError};
+use crate::{Attachments, CalendarDate, Document, Engine, Quill, RenderError};
 
 /// The files Typst's own tooling needs to compile `quill`'s plate against
-/// `doc`'s data on `today`, with `engine`'s font library in `fonts/`
+/// `doc`'s data on `today`, drawing `attachments` as a render does, with
+/// `engine`'s font library in `fonts/`
 /// ([`quillmark_typst::workspace::workspace`]). Under `standalone` the quill's
 /// own files are laid beside them, so the directory compiles with Typst alone
 /// ([`quillmark_typst::workspace::standalone`]).
@@ -13,12 +14,14 @@ pub fn workspace(
     quill: &Quill,
     doc: &Document,
     today: CalendarDate,
+    attachments: &Attachments,
     standalone: bool,
 ) -> Result<quillmark_typst::workspace::Workspace, RenderError> {
     let data = quill.compile_checked(doc, today)?;
+    let library = engine.font_library();
     if standalone {
-        quillmark_typst::workspace::standalone(quill, &data, engine.font_library())
+        quillmark_typst::workspace::standalone(quill, &data, library, attachments)
     } else {
-        quillmark_typst::workspace::workspace(quill, &data, engine.font_library())
+        quillmark_typst::workspace::workspace(quill, &data, library, attachments)
     }
 }

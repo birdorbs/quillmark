@@ -1699,3 +1699,79 @@ describe('quillmark: the check and the Typst export', () => {
     expect(data.$quill).toBeDefined()
   })
 })
+
+describe('@quillmark/wasm: writer-supplied images', () => {
+  const PNG = Uint8Array.from(
+    atob('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAADklEQVR4nGM4AQYMEAoAQa4JYQOnncMAAAAASUVORK5CYII='),
+    (c) => c.charCodeAt(0)
+  )
+  const quillYaml = `quill:
+  name: images
+  version: "1.0.0"
+  backend: typst
+  description: Writer-supplied images
+
+typst:
+  plate_file: plate.typ
+
+schema:
+  main:
+    body:
+    fields:
+      logo:
+        type: image
+`
+  const plate =
+    '#import "@local/quillmark-helper:0.2.0" as qm\n#qm.image(qm.data, "logo", width: 1cm)\n#qm.data.at("$body")\n'
+  const markdown = '~~~\n$quill: images@1.0.0\nlogo:\n  src: logo.png\n  alt: The logo\n~~~\n\n![A dot](dot.png)\n'
+  const codes = (warnings) => warnings.map((d) => [d.code, d.path])
+
+  it('names the keys a document references, and a session draws what it is handed', async () => {
+    const quill = Quill.fromTree(makeQuill({ quillYaml, plate }))
+    const doc = Document.parse(markdown)
+    expect(quill.references(doc)).toEqual(['logo.png', 'dot.png'])
+
+    const engine = new Engine()
+    const session = await engine.open(quill, doc, '2026-03-14', new Map([['logo.png', PNG]]))
+    try {
+      expect(codes(session.warnings)).toEqual([['image::missing', 'main.body']])
+      expect(session.attach('dot.png', PNG).pageCount).toBe(1)
+      expect(session.warnings).toEqual([])
+    } finally {
+      session.free()
+    }
+
+    const result = await engine.render(quill, doc, { format: 'svg' }, '2026-03-14', {
+      'logo.png': PNG,
+      'dot.png': PNG,
+    })
+    expect(result.warnings).toEqual([])
+    const refused = await engine
+      .render(quill, doc, {}, '2026-03-14', { 'dot.png': 'bytes' })
+      .catch((err) => err)
+    expect(refused.diagnostics[0].message).toContain('Uint8Array')
+  })
+
+  it('refuses a string that is no attachment key, and a reference holding one warns', async () => {
+    const { isAttachmentKey } = await init()
+    expect(isAttachmentKey('images/dot.png')).toBe(true)
+    expect(isAttachmentKey('../dot.png')).toBe(false)
+
+    const quill = Quill.fromTree(makeQuill({ quillYaml, plate }))
+    const doc = Document.parse(markdown.replace('dot.png', 'https://example.com/dot.png'))
+    expect(quill.references(doc)).toEqual(['logo.png'])
+    const engine = new Engine()
+    const session = await engine.open(quill, doc, '2026-03-14', { 'logo.png': PNG })
+    try {
+      expect(codes(session.warnings)).toEqual([['image::invalid_key', 'main.body']])
+      expect(session.warnings[0].args.scheme).toBe('https')
+      expect(() => session.attach('/dot.png', PNG)).toThrow(/not an attachment key/)
+    } finally {
+      session.free()
+    }
+    const refused = await engine
+      .open(quill, doc, '2026-03-14', { 'a\\b.png': PNG })
+      .catch((err) => err)
+    expect(refused.diagnostics[0].code).toBe('image::invalid_key')
+  })
+})

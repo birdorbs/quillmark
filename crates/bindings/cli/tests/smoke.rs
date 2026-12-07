@@ -225,7 +225,7 @@ fn check_fails_a_quill_whose_example_warns() {
     assert_eq!(out.status.code(), Some(1), "{:?}", out.status.code());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("check::example_not_clean"), "{stderr}");
-    let declines = stderr.matches("backend::declined_construct").count();
+    let declines = stderr.matches("image::missing").count();
     assert_eq!(
         declines, 1,
         "the image is reported {declines} times: {stderr}"
@@ -1074,4 +1074,62 @@ fn an_unvendored_preview_package_names_adopt() {
         stderr.contains(&format!("npx quillmark adopt {quill} fetches")),
         "{stderr}"
     );
+}
+
+/// An image beside the document draws; one reached through a link out of
+/// the directory is not read, and its warning says where the CLI looked.
+#[cfg(unix)]
+#[test]
+fn render_reads_images_beside_the_document_and_no_further() {
+    const PNG: &[u8] = &[
+        0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, b'I', b'H', b'D', b'R', 0,
+        0, 0, 2, 0, 0, 0, 2, 8, 2, 0, 0, 0, 0xfd, 0xd4, 0x9a, 0x73, 0, 0, 0, 0x0e, b'I', b'D',
+        b'A', b'T', 0x78, 0x9c, 0x63, 0x38, 0x01, 0x06, 0x0c, 0x10, 0x0a, 0x00, 0x41, 0xae, 0x09,
+        0x61, 0x03, 0xa7, 0x9d, 0xc3, 0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82,
+    ];
+    let quill = quill_with_config(
+        "quill:\n  name: pictured\n  version: 0.1.0\n  backend: typst\n  description: p\n\
+         typst:\n  plate_file: plate.typ\nschema:\n  main:\n    body:\n      description: prose\n",
+    );
+    std::fs::write(
+        quill.path().join("plate.typ"),
+        "#import \"@local/quillmark-helper:0.2.0\" as qm\n#qm.data.at(\"$body\")\n",
+    )
+    .expect("write plate.typ");
+    let outside = tempfile::tempdir().expect("tempdir");
+    std::fs::write(outside.path().join("secret.png"), PNG).expect("write secret.png");
+    let docs = tempfile::tempdir().expect("tempdir");
+    std::fs::write(docs.path().join("photo.png"), PNG).expect("write photo.png");
+    std::os::unix::fs::symlink(
+        outside.path().join("secret.png"),
+        docs.path().join("link.png"),
+    )
+    .expect("symlink");
+    let doc = docs.path().join("doc.md");
+    std::fs::write(
+        &doc,
+        "~~~\n$quill: pictured\n~~~\n\n![A photo](photo.png)\n\n![A secret](link.png)\n",
+    )
+    .expect("write doc.md");
+
+    let out = run(&[
+        "render",
+        quill.path().to_str().unwrap(),
+        doc.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(out.status.code(), Some(0));
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).expect("report");
+    let said: Vec<(&str, &str)> = report["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| (d["code"].as_str().unwrap(), d["message"].as_str().unwrap()))
+        .collect();
+    assert!(
+        matches!(said[..], [("image::missing", message)] if message.contains("link.png")),
+        "{said:?}"
+    );
+    let hint = report["diagnostics"][0]["hint"].as_str().unwrap();
+    assert!(hint.contains("relative path inside"), "{hint}");
 }
