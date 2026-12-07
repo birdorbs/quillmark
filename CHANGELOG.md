@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.149.0 - 2026-12-07
+
+- fix(typst): an image beside text is one em tall, a glyph of its line
+- docs(python): no blank line parts validate from its doc comment
+- docs(python): validate keeps its doc comment, and references has its own
+- refactor(core): a session's image limits are the engine's, and attachments are added, never withdrawn
+- docs(typst): the attachment-key grammar is its own paragraph
+- refactor(core)!: an image field reads no text value as its src
+- feat(core)!: an attachment key is a relative path in one grammar
+- fix(core): an image value holding a key no image reads renders and warns at it
+- fix(content)!: an image's title drops at import, and a markdown image draws no figure
+- feat(typst)!: a Typst workspace export carries the attachments a render draws
+- fix(cli): the image::missing hint names no tool, so both CLIs say it
+- fix(typst): a content image beside text draws on its line
+- fix(wasm): QuillFieldType names image
+- docs(migrations): 0.148 → 0.149, writer-supplied images
+- feat(cli): render reads a document's images from the files beside it
+- feat(bindings): attachments on WASM open and render, session attach and detach, Python render
+- feat!: writer-supplied images, drawn from attachments the host supplies
+- build(site): quillmark.dev runs @quillmark/wasm 0.148.0
+- Update README
+
 ## v0.148.0 - 2026-12-04
 
 - docs: trim the README and carry the new framing into the docs (#2735)
