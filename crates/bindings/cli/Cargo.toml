@@ -13,7 +13,7 @@ categories = ["command-line-utilities", "text-processing"]
 publish = true
 
 [[bin]]
-name = "quillmark-cli"
+name = "qmcli"
 path = "src/main.rs"
 test = false
 

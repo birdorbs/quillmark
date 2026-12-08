@@ -68,7 +68,7 @@ This paragraph is the document body. *Markdown* works here.
 
 ```bash
 cargo install quillmark-cli --locked
-quillmark-cli render my_quill document.md
+qmcli render my_quill document.md
 ```
 
 `cargo install` builds from source, so it needs a
@@ -76,9 +76,9 @@ quillmark-cli render my_quill document.md
 `cargo binstall quillmark-cli` installs one, and each
 [GitHub Release](https://github.com/birdorbs/quillmark/releases) carries the
 archives ([Installation](../cli/reference.md#installation)).
-`render` writes `document.pdf`. `quillmark-cli check my_quill document.md`
+`render` writes `document.pdf`. `qmcli check my_quill document.md`
 reports what the document gets wrong without rendering, and
-`quillmark-cli check my_quill` checks the quill itself.
+`qmcli check my_quill` checks the quill itself.
 
 </TabItem>
 <TabItem label="Python">
@@ -195,7 +195,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 Every quill on the Typst backend also renders to Word, with no change to the
 quill, for someone who keeps editing the document there:
 
-- CLI: `quillmark-cli render my_quill document.md -o document.docx`
+- CLI: `qmcli render my_quill document.md -o document.docx`
 - Python: `OutputFormat.DOCX`
 - JavaScript: `{ format: "docx" }`
 - Rust: `OutputFormat::Docx`
