@@ -4,6 +4,9 @@
 //! quill: it turns Markdown with card-yaml metadata blocks into a fully
 //! typeset document (PDF, SVG, PNG).
 //!
+//! Guides, the quill reference and the CLI live at
+//! [quillmark.dev](https://quillmark.dev/).
+//!
 //! `Quill::parse` reads Markdown and conforms it to the quill's schema.
 //!
 //! ```no_run
