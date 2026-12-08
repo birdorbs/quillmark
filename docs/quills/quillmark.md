@@ -1,6 +1,8 @@
 ---
-title: "quillmark & studio"
-description: "quillmark lays, checks and packs Quillmark quills, studio shows a quill's form beside its rendered page while you edit, and the Claude Code plugin builds a quill from example PDFs or a Typst template."
+title: "The quillmark CLI and studio"
+description: "Lay, check and pack quills with the quillmark CLI, see a quill's form beside its page in studio, and build a quill from example PDFs with Claude Code."
+sidebar:
+  label: "quillmark & studio"
 ---
 
 `quillmark` is the tool for writing quills. It lays a new quill, checks it, packs it into a `.quill` file, builds a site for the people who fill it in, and opens **studio**, a browser page that puts a quill's form beside its rendered page.
