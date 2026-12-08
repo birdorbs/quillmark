@@ -56,14 +56,14 @@ fn every_case_produces_its_exit_report_and_files() {
         lay(dir.path(), documents);
         laid.extend(documents.keys().cloned());
 
-        let out = Command::new(env!("CARGO_BIN_EXE_quillmark-cli"))
+        let out = Command::new(env!("CARGO_BIN_EXE_qmcli"))
             .current_dir(dir.path())
             .args(&args)
             .arg("--json")
             .output()
             .expect("the built binary is executable");
         let what = format!(
-            "quillmark-cli {}\nstdout: {}\nstderr: {}",
+            "qmcli {}\nstdout: {}\nstderr: {}",
             args.join(" "),
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)

@@ -72,7 +72,7 @@ The table of codes and keys lives in [Diagnostic Codes § Args](../docs/referenc
 
 **Variants open at most one level of conditionality.** An enum's `variants:` may sit on a card field or a typed dictionary's property, and is refused in an array element, a matrix column or another variant's field, a ban inherited by any object inside them. One level is what lets a form bind once at open, a plate branch once with no guard inside the branch, and one name be one field across worlds. A value stranded in a world the discriminant left is kept and warns, rather than being dropped at coercion, so flipping the discriminant and back loses no answers.
 
-**The plate contract.** A quill's plate must render the empty document, its `$quill` and nothing else. A plate branching on an enum covers `values ∪ blank` exhaustively, since an `else` renders a member nobody chose. It reads a variant's fields only inside the branch that selects them. `quillmark-cli check <quill>` holds a quill outside the fixtures to this.
+**The plate contract.** A quill's plate must render the empty document, its `$quill` and nothing else. A plate branching on an enum covers `values ∪ blank` exhaustively, since an `else` renders a member nobody chose. It reads a variant's fields only inside the branch that selects them. `qmcli check <quill>` holds a quill outside the fixtures to this.
 
 **A `default:` is an answer; a `seed:` is a prompt.** A default is what an unanswered field renders and is never persisted. A seed is starter content written into a new card, which then belongs to the card. A seed equal to what the field renders anyway is refused at load, since it freezes that floor into every card.
 

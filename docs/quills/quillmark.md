@@ -7,7 +7,7 @@ sidebar:
 
 `quillmark` is the tool for writing quills. It lays a new quill, checks it, packs it into a `.quill` file, builds a site for the people who fill it in, and opens **studio**, a browser page that puts a quill's form beside its rendered page.
 
-quillmark is the full CLI. The native [`quillmark-cli`](../cli/reference.md) carries its `render` and `check` for CI scripts that don't run Node, and quillmark accepts every `quillmark-cli` invocation with the same result.
+quillmark is the full CLI. The native [`qmcli`](../cli/reference.md) carries its `render` and `check` for CI scripts that don't run Node, and quillmark accepts every `qmcli` invocation with the same result.
 
 The [quillmark README](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#readme) is the reference for its verbs, their flags, and deploying a site to Vercel, Netlify or GitHub Pages. [Creating Quills](creating-quills.md) walks through a first quill.
 

@@ -17,7 +17,7 @@ static VERSION: LazyLock<String> = LazyLock::new(|| {
 /// The engine's own command line: `render` and `check`, in the grammar
 /// `quillmark` on npm shares. Every other verb is only on npm.
 #[derive(Parser)]
-#[command(name = "quillmark-cli")]
+#[command(name = "qmcli")]
 #[command(about = "Render and check Quillmark quills and documents", long_about = None)]
 #[command(version = VERSION.as_str())]
 #[command(after_help = "quillmark on npm carries every other verb: npx quillmark --help")]
@@ -37,7 +37,7 @@ enum Commands {
 
 /// The verbs this binary no longer carries, each with where it went.
 const GONE: &[(&str, &str)] = &[
-    ("validate", "quillmark-cli check <quill>"),
+    ("validate", "qmcli check <quill>"),
     (
         "info",
         "read quill.schema in @quillmark/wasm on npm or quillmark on PyPI",
@@ -60,7 +60,7 @@ fn main() {
         .get(1)
         .and_then(|verb| GONE.iter().find(|(gone, _)| gone == verb))
     {
-        refuse(json, format!("quillmark-cli {verb} is gone: {instead}"));
+        refuse(json, format!("qmcli {verb} is gone: {instead}"));
     }
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,

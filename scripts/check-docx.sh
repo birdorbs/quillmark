@@ -5,11 +5,11 @@
 # reflows text in the fonts it has.
 #
 # Needs `soffice` and `pdfinfo` on PATH. QUILLMARK names the CLI binary
-# (default: target/debug/quillmark-cli).
+# (default: target/debug/qmcli).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-quillmark="${QUILLMARK:-target/debug/quillmark-cli}"
+quillmark="${QUILLMARK:-target/debug/qmcli}"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn cli() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_quillmark-cli"))
+    Command::new(env!("CARGO_BIN_EXE_qmcli"))
 }
 
 fn taro() -> PathBuf {
@@ -26,7 +26,7 @@ fn ok(args: &[&str]) -> String {
     let out = run(args);
     assert!(
         out.status.success(),
-        "`quillmark-cli {}` exited {:?}\nstderr: {}",
+        "`qmcli {}` exited {:?}\nstderr: {}",
         args.join(" "),
         out.status.code(),
         String::from_utf8_lossy(&out.stderr)
@@ -42,7 +42,7 @@ fn check_passes_a_shipped_quill_and_gone_verbs_name_their_place() {
     let stdout = ok(&["check", quill.to_str().unwrap()]);
     assert!(stdout.starts_with("pass "), "{stdout}");
     for (verb, instead) in [
-        ("validate", "quillmark-cli check"),
+        ("validate", "qmcli check"),
         ("info", "quill.schema"),
         ("schema", "quill.schema"),
         ("pack", "quill.toBundle()"),
@@ -733,11 +733,11 @@ fn a_missing_quill_path_exits_one_naming_the_path_on_every_command() {
         assert_eq!(
             out.status.code(),
             Some(1),
-            "`quillmark-cli {cmd}`: {stderr}"
+            "`qmcli {cmd}`: {stderr}"
         );
         assert!(
             stderr.contains("/nonexistent/quill/path") && !stderr.contains("Quill.yaml"),
-            "`quillmark-cli {cmd}` on a missing path: {stderr}"
+            "`qmcli {cmd}` on a missing path: {stderr}"
         );
     }
 }

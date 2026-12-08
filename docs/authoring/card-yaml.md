@@ -158,7 +158,7 @@ are text, which a `number` or `integer` field refuses. Quote these too:
 | `id: 18446744073709551616`, an integer past 64 bits | nothing: the parse fails | `id: "18446744073709551616"` |
 | `text: Approve Item #12`, a space or tab then `#` | `Approve Item`: the rest is a comment | `text: "Approve Item #12"` |
 
-`quillmark-cli check` reports only the rows that fail the parse; the last is
+`qmcli check` reports only the rows that fail the parse; the last is
 well-formed YAML, cut at a comment. A word needs no quotes
 unless it is `true`, `false` or `null` all lowercase, capitalized or all
 uppercase, or `~`: `tRue`, `nUlL`, `yes`, `no`, `on`, `off`, `y` and `n` stay

@@ -566,7 +566,7 @@ export declare class Engine {
 	 * Check `quill` alone: its load warnings and backend files, then its empty
 	 * document, blank form and example rendered in the backend's first format.
 	 * Every diagnostic on the example is an error, a warning included. The
-	 * judgment the native CLI's `quillmark-cli check <quill>` makes. `today` reads
+	 * judgment the native CLI's `qmcli check <quill>` makes. `today` reads
 	 * as on {@link open}.
 	 */
 	check(quill: Quill, today?: string): Promise<QuillCheck>;

@@ -19,6 +19,7 @@
 	let preview = $state.raw<ReturnType<typeof Preview>>();
 	let session = $state.raw<LiveSession>();
 	let refusal = $state('');
+	let warning = $state('');
 	let quill: Quill | undefined;
 	let doc: Document | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -29,12 +30,18 @@
 		return first?.message ?? (err instanceof Error ? err.message : String(err));
 	};
 
+	const flagged = (q: Quill, d: Document): string => {
+		const first = [...d.warnings, ...q.validate(d)][0];
+		return first ? [first.message, first.hint].filter(Boolean).join(' ') : '';
+	};
+
 	init()
 		.then(async ({ Quill }) => {
 			if (gone) return;
 			const enc = new TextEncoder();
 			const q = (quill = Quill.fromTree(new Map(Object.entries(files).map(([path, body]) => [path, enc.encode(body)]))));
 			const d = (doc = q.parse(text));
+			warning = flagged(q, d);
 			const opened = await new Engine().open(q, d);
 			if (!gone) {
 				session = opened;
@@ -60,6 +67,7 @@
 			doc?.free();
 			doc = next;
 			refusal = '';
+			warning = flagged(quill, next);
 		} catch (err) {
 			if (next && next !== doc) next.free();
 			refusal = said(err);
@@ -86,8 +94,8 @@
 			autocomplete="off"
 			aria-label="The document's data, as Quillmark Markdown"
 		></textarea>
-		<p class="status" class:refused={refusal !== ''} role="status">
-			{refusal || 'Rendered in your browser by the engine that runs in Rust and Python.'}
+		<p class="status" class:refused={refusal !== ''} class:warned={refusal === '' && warning !== ''} role="status">
+			{refusal || warning || 'Rendered in your browser by the engine that runs in Rust and Python.'}
 		</p>
 	</section>
 	<section class="side page" aria-label="The rendered page">
@@ -154,11 +162,14 @@
 		font: 400 0.75rem/1.4 var(--qd-mono);
 		color: var(--qd-quiet);
 	}
-	.status.refused {
+	.status.refused,
+	.status.warned {
 		max-height: 12rem;
 		overflow: auto;
 		white-space: pre-wrap;
 		color: var(--qd-ink);
+	}
+	.status.refused {
 		font-weight: 700;
 	}
 	.sheet {

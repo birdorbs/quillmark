@@ -1,6 +1,6 @@
 # Quillmark CLI
 
-`quillmark-cli`, the command-line interface to [Quillmark](https://github.com/birdorbs/quillmark): renders Markdown with card-yaml blocks through a quill into PDF, SVG, PNG, or Word.
+`qmcli`, the command-line interface to [Quillmark](https://github.com/birdorbs/quillmark): renders Markdown with card-yaml blocks through a quill into PDF, SVG, PNG, or Word.
 
 Maintained by [birdorbs](https://github.com/birdorbs).
 
@@ -8,25 +8,25 @@ Quillmark's [stability statement](https://github.com/birdorbs/quillmark#status) 
 
 ## Installation
 
-Prebuilt binaries are on each [GitHub Release](https://github.com/birdorbs/quillmark/releases), and `cargo install quillmark-cli --locked` builds from source. The [CLI reference](https://quillmark.dev/cli/reference/#installation) has the other routes and what `quillmark-cli --version` prints.
+Prebuilt binaries are on each [GitHub Release](https://github.com/birdorbs/quillmark/releases), and `cargo install quillmark-cli --locked` builds the `qmcli` command from source. The [CLI reference](https://quillmark.dev/cli/reference/#installation) has the other routes and what `qmcli --version` prints.
 
 ## Quick start
 
 ```bash
 # The quill itself: it loads, and its empty, blank and example documents render
-quillmark-cli check my_quill
+qmcli check my_quill
 
 # Render a document; output defaults to document.pdf
-quillmark-cli render my_quill document.md
+qmcli render my_quill document.md
 
 # Omit the document to render the quill's example; --blank for its blank form
-quillmark-cli render my_quill -o preview.docx
+qmcli render my_quill -o preview.docx
 
 # Every diagnostic a document draws; --strict fails on warnings too
-quillmark-cli check --strict my_quill document.md
+qmcli check --strict my_quill document.md
 
 # Pipe the artifact instead of writing a file
-quillmark-cli render my_quill document.md -o - | lpr
+qmcli render my_quill document.md -o - | lpr
 ```
 
 `my_quill` is a quill directory, the one holding `Quill.yaml`. The
@@ -39,7 +39,7 @@ Each command and its options are in the [CLI reference](https://quillmark.dev/cl
 - [`render`](https://quillmark.dev/cli/reference/#render): a quill's example, its blank form or a document into PDF, SVG, PNG or Word
 - [`check`](https://quillmark.dev/cli/reference/#check): a quill itself, or documents against its schema, optionally as a CI gate
 
-[quillmark](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli) (`npx quillmark`) is the full CLI: it accepts every `quillmark-cli` invocation with the same result and adds the authoring tools: `init`, `adopt`, `studio`, `pack`, `build`, `preview` and `docs`.
+[quillmark](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli) (`npx quillmark`) is the full CLI: it accepts every `qmcli` invocation with the same result and adds the authoring tools: `init`, `adopt`, `studio`, `pack`, `build`, `preview` and `docs`.
 
 ## Exit codes and `--json`
 
