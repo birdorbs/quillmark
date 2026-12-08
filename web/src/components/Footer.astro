@@ -9,6 +9,9 @@ import Default from '@astrojs/starlight/components/Footer.astro';
 		<span>Quillmark is maintained by birdorbs</span>
 	</a>
 </p>
+<p class="star">
+	Give us a <a href="https://github.com/birdorbs/quillmark">star</a> if this was useful.
+</p>
 
 <style>
 	.credit {
@@ -24,5 +27,9 @@ import Default from '@astrojs/starlight/components/Footer.astro';
 	}
 	.credit a:hover span {
 		text-decoration: underline;
+	}
+	.star {
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-3);
 	}
 </style>

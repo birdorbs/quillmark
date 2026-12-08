@@ -71,6 +71,8 @@ npm install @quillmark/wasm  # JavaScript
 
 Docs: [user guide](https://quillmark.dev/), [Rust API](https://docs.rs/quillmark), [changelog](CHANGELOG.md).
 
+Give us a star if this was useful: https://github.com/birdorbs/quillmark
+
 ## Used by
 
 [TongueToQuill](https://tonguetoquill.com) produces Air and Space Force correspondence with Quillmark. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
