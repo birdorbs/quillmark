@@ -13,7 +13,7 @@ Wrap a template whose documents are data and prose: a letter, an invoice, a memo
 
 Stay in Typst when the people writing the documents write Typst in the body. A quill's body is [Markdown](../authoring/markdown-syntax.md), so it has no form for the template's own functions, figures with labels and `@references`, `#cite` or `#bibliography`. A thesis, a paper or a slide deck stays a Typst project.
 
-If you are comfortable in Typst and fill your own documents, a template that reads `yaml("data.yml")` is a fine setup, and you do not need this. A quill is for when the person filling in the data is not you.
+If you are comfortable in Typst and fill your own documents, a template that reads `yaml("data.yml")` is a fine setup, and you do not need this. To get such a project as a Word file, see [Convert Typst to Word](../getting-started/typst-to-word.md). A quill is for when the person filling in the data is not you.
 
 ## The template
 
