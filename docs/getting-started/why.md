@@ -19,7 +19,7 @@ Quillmark is for documents with a set format and many writers: memos, letters, i
 | Instead of | The difference |
 |---|---|
 | A Typst template alone | Quillmark's layout is plain Typst. It adds what goes around a template: typed fields, checks, defaults, an editor, and documents a writer fills in without knowing Typst. |
-| A Word template or mail merge | Documents are text files that diff, validate and render with no Word installed. A quill still exports a Word file for someone who has to keep editing there. |
+| A Word template or mail merge | Documents are text files that diff, validate and render with no Word installed. A quill still exports a Word file for someone who has to keep editing there, and so does a plain [Typst project](typst-to-word.md). |
 | HTML to PDF | Pages are typeset, with real page breaks, footnotes and tagged PDF, and there is no browser to run. |
 | A PDF library | Layout lives in a template and content in a document, where a PDF library puts both in code. |
 

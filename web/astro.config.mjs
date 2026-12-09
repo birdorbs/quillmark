@@ -71,7 +71,7 @@ export default defineConfig({
 				starlightLlmsTxt({ rawContent: true, exclude: ['reference/diagnostic-codes', 'cli/reference', 'quills/versioning'] })
 			],
 			sidebar: [
-				{ label: 'Start', items: ['getting-started/why', 'getting-started/quickstart', 'getting-started/concepts'] },
+				{ label: 'Start', items: ['getting-started/why', 'getting-started/quickstart', 'getting-started/typst-to-word', 'getting-started/concepts'] },
 				{
 					label: 'Build a quill',
 					items: [
