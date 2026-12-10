@@ -83,7 +83,7 @@ fn every_run_prop() -> RunProps {
         kern: Some(1),
         position: Some(-3),
         size: Some(21),
-        underline: true,
+        underline: Some(quillmark_docx::model::Underline::Single),
         border: Some(Border {
             size: 4,
             color: "00FF00".into(),
@@ -358,6 +358,7 @@ fn kitchen() -> Document {
         media: vec![Media {
             kind: MediaKind::Png,
             bytes: vec![0x89, b'P', b'N', b'G'],
+            svg: None,
         }],
         settings: Settings::default(),
         info: Info {

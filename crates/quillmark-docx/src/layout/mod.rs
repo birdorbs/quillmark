@@ -170,6 +170,8 @@ pub enum ImageFormat {
 pub struct ImageData {
     pub format: ImageFormat,
     pub bytes: Vec<u8>,
+    /// The same picture as SVG, for a picture drawn from vectors.
+    pub svg: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -341,6 +343,8 @@ pub struct Shape {
     /// The shape is what the block or box of its node paints behind its
     /// content, which sits this far inside it.
     pub backdrop: Option<Sides>,
+    /// Its stroke is dashed or dotted.
+    pub dashed: bool,
     /// A backdrop's stroke on each side, top, right, bottom and left, where
     /// the element says it: Typst draws a stroke that differs by side or
     /// rounds a corner as shapes of their own after the backdrop, each
@@ -368,7 +372,7 @@ impl Default for Opacity {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Geometry {
     /// From the rect's top-left corner to its bottom-right, or from its
     /// bottom-left to its top-right when `rising`.
@@ -378,6 +382,25 @@ pub enum Geometry {
         horizontal: bool,
     },
     Rect,
+    /// A path, in points from the rect's top-left corner.
+    Path(Vec<PathOp>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PathOp {
+    Move([f64; 2]),
+    Line([f64; 2]),
+    Cubic([f64; 2], [f64; 2], [f64; 2]),
+    Close,
+}
+
+/// How an underline's line is drawn.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum UnderlineStyle {
+    #[default]
+    Single,
+    Dotted,
+    Dashed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -613,7 +636,7 @@ pub enum NodeKind {
     Caption,
     Strong,
     Emph,
-    Underline,
+    Underline(UnderlineStyle),
     Strike,
     Highlight {
         fill: Rgb,
@@ -764,7 +787,7 @@ impl NodeKind {
             | NodeKind::RawLine => Flow::Paragraph,
             NodeKind::Strong
             | NodeKind::Emph
-            | NodeKind::Underline
+            | NodeKind::Underline(_)
             | NodeKind::Strike
             | NodeKind::Highlight { .. }
             | NodeKind::Sub

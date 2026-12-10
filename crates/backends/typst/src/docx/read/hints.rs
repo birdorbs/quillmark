@@ -9,7 +9,9 @@ use quillmark_docx::layout::{
     PointHint, Rgb, SideStrokes, Sides, VAlign,
 };
 use quillmark_docx::notice::Code;
-use typst::foundations::{Content, Dict, SequenceElem, StyleChain, StyledElem, Styles, Value};
+use typst::foundations::{
+    Content, Dict, SequenceElem, Smart, StyleChain, StyledElem, Styles, Value,
+};
 use typst::introspection::Tag;
 use typst::layout::{AlignElem, Alignment, Dir, Frame, FrameItem, HAlignment, Point, VAlignment};
 use typst::model::ParbreakElem;
@@ -467,6 +469,13 @@ fn strokes(v: &Value, size: f64) -> Option<SideStrokes> {
         .clone()
         .cast::<typst::layout::Sides<Option<Option<Stroke>>>>()
         .ok()?;
+    let all = [&sides.top, &sides.right, &sides.bottom, &sides.left];
+    if all
+        .iter()
+        .any(|s| matches!(s, Some(Some(s)) if matches!(s.dash, Smart::Custom(Some(_)))))
+    {
+        return None;
+    }
     let side = |s: Option<Option<Stroke>>| {
         let s = s.flatten()?;
         let w = s

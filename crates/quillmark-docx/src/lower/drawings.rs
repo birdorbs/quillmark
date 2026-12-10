@@ -2,12 +2,12 @@ use std::collections::HashSet;
 
 use crate::layout::{
     ArtifactKind, Child, Flow, Geometry, HAlign, ImageFormat, ItemKind, ItemRef, LineEnd, NodeId,
-    NodeKind, Rect,
+    NodeKind, PathOp, Rect,
 };
 use crate::model::{
     Anchor, AnchorFrom, Block, Blocks, Drawing, DrawingContent, Indent, Inline, Line, Media,
-    MediaKind, Paragraph, Placement, Run, RunContent, RunProps, ShapeGeometry, Stroke, TextBox,
-    Wrap,
+    MediaKind, Paragraph, PathCmd, Placement, Run, RunContent, RunProps, ShapeGeometry, Stroke,
+    TextBox, Wrap,
 };
 
 use super::paragraph::read_into;
@@ -56,6 +56,7 @@ impl<'a> Lower<'a> {
                     ImageFormat::Jpeg => MediaKind::Jpeg,
                 },
                 bytes: data.bytes.clone(),
+                svg: data.svg.clone(),
             });
         }
         Drawing {
@@ -144,16 +145,29 @@ impl<'a> Lower<'a> {
                 x: emu(shape.rect.x0),
                 y: emu(shape.rect.y0),
                 from: AnchorFrom::Page,
-                behind_text: shape.fill.is_some(),
+                behind_text: shape.fill.is_some() && !matches!(shape.geometry, Geometry::Path(_)),
                 z: self.z,
                 wrap: Wrap::None,
             }),
             width: emu(shape.rect.width().max(0.05)),
             height: emu(shape.rect.height().max(0.05)),
             content: DrawingContent::Shape(crate::model::Shape {
-                geometry: match shape.geometry {
-                    Geometry::Line { rising, .. } => ShapeGeometry::Line { rising },
+                geometry: match &shape.geometry {
+                    Geometry::Line { rising, .. } => ShapeGeometry::Line { rising: *rising },
                     Geometry::Rect => ShapeGeometry::Rect,
+                    Geometry::Path(ops) => {
+                        let p = |[x, y]: [f64; 2]| [emu(x), emu(y)];
+                        ShapeGeometry::Path(
+                            ops.iter()
+                                .map(|op| match *op {
+                                    PathOp::Move(a) => PathCmd::Move(p(a)),
+                                    PathOp::Line(a) => PathCmd::Line(p(a)),
+                                    PathOp::Cubic(a, b, c) => PathCmd::Cubic([p(a), p(b), p(c)]),
+                                    PathOp::Close => PathCmd::Close,
+                                })
+                                .collect(),
+                        )
+                    }
                 },
                 fill: shape.fill.map(hex),
                 fill_alpha: alpha(shape.opacity.fill),
@@ -185,7 +199,7 @@ impl<'a> Lower<'a> {
                         horizontal: true, ..
                     },
                     Some(_),
-                ) = (s.geometry, s.stroke)
+                ) = (&s.geometry, s.stroke)
                 else {
                     return None;
                 };
@@ -259,7 +273,9 @@ impl<'a> Lower<'a> {
         let mut at = Some(n);
         while let Some(m) = at {
             match self.kind(m) {
-                NodeKind::Underline | NodeKind::Strike | NodeKind::Highlight { .. } => return true,
+                NodeKind::Underline(_) | NodeKind::Strike | NodeKind::Highlight { .. } => {
+                    return true;
+                }
                 k if matches!(k.flow(), Flow::Inline)
                     || matches!(k, NodeKind::Par { .. } | NodeKind::InlineRun { .. }) =>
                 {
@@ -274,6 +290,9 @@ impl<'a> Lower<'a> {
     /// Whether Word can paint `n`'s backdrop as the shading and borders of
     /// its text: `n` holds running text and nothing else that draws.
     pub(super) fn framed(&self, n: NodeId) -> bool {
+        if self.in_line(n) && self.tall(n) {
+            return false;
+        }
         let mut text = false;
         for m in self.doc.subtree(n) {
             let kind = self.kind(m);
@@ -293,6 +312,44 @@ impl<'a> Lower<'a> {
             }
         }
         text
+    }
+
+    /// Whether `n` sits in a line of text, as the content of a box does.
+    pub(super) fn in_line(&self, n: NodeId) -> bool {
+        let mut at = Some(n);
+        while let Some(m) = at {
+            match self.kind(m) {
+                NodeKind::NoBreak => return true,
+                k if matches!(k.flow(), Flow::Inline | Flow::Bracket) => {}
+                _ => return false,
+            }
+            at = self.doc.nodes[m].parent;
+        }
+        false
+    }
+
+    /// Whether `n`'s backdrop stands more than twice as tall as its text,
+    /// which a run's shading, a line high, would not cover.
+    fn tall(&self, n: NodeId) -> bool {
+        let size = self
+            .doc
+            .subtree(n)
+            .into_iter()
+            .flat_map(|m| self.doc.nodes[m].children.iter())
+            .filter_map(|c| match c {
+                Child::Item(r) => match &self.doc.item(*r).kind {
+                    ItemKind::Text(t) => Some(t.size),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .fold(0.0, f64::max);
+        self.doc.nodes[n].children.iter().any(|c| match c {
+            Child::Item(r) => matches!(&self.doc.item(*r).kind,
+                ItemKind::Shape(s) if s.backdrop.is_some()
+                    && s.rect.y1 - s.rect.y0 > 2.0 * size),
+            _ => false,
+        })
     }
 
     /// The shapes inside `n`'s inline content that no decoration explains,

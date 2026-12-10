@@ -1,18 +1,18 @@
 use crate::layout::{
     BracketHint, Child, Flow, HAlign, ItemKind, ItemRef, LayoutDoc, LineEnd, NodeId, NodeKind,
-    ParStyle, PointHint, Rgb,
+    ParStyle, PointHint, Rgb, UnderlineStyle,
 };
 use crate::model::{
     Align, Border, BreakKind, Field, FirstLine, FontDecl, FontFamily, Frame, Hyperlink, Indent,
     Inline, Line, LinkTarget, NumRef, OfficeMath, Paragraph, Placement, Run, RunContent, RunProps,
-    TabKind, TabLeader, TabStop, VertAlign,
+    TabKind, TabLeader, TabStop, Underline, VertAlign,
 };
 use crate::notice::Code;
 
 use super::lists::{first_line, num_format};
 use super::sections::{is_roman, word_number};
 use super::space::{self, Entry, Prev, line_props};
-use super::{Ctx, Lower, border, hex, shade, tw};
+use super::{Ctx, Lower, border, hex, shade, tw, width};
 use std::collections::BTreeMap;
 
 /// The one line of a paragraph that overflows a box of fixed height: the
@@ -62,6 +62,10 @@ pub(super) const WORD_CLONES: &[(&str, &str)] = &[
 /// words: a word space below the tab width, which Word cannot tell from one,
 /// and a tab to where the next run starts from it.
 const GAP_EMS: (f64, f64) = (0.2, 0.4);
+
+/// The width of a space, in ems, where the face is not carried to measure
+/// it.
+const SPACE_EMS: f64 = 0.25;
 
 /// How near its container's edge, in points, a line Word does not wrap ends
 /// for the run after its last tab to be set flush against that edge: a right
@@ -232,7 +236,7 @@ impl<'a> Lower<'a> {
             .doc
             .subtree(h)
             .into_iter()
-            .filter(|&m| self.kind(m).forms_paragraph() && !self.line_text(m).is_empty())
+            .filter(|&m| self.kind(m).forms_paragraph() && !self.line_text(m).trim().is_empty())
             .collect();
         if printing.first() == Some(&h) || printing.len() == 1 {
             return printing.first().copied();
@@ -272,13 +276,8 @@ impl<'a> Lower<'a> {
         order.iter().position(|&m| m == n) < order.iter().position(|&m| m == title)
     }
 
-    /// The text of the lines paragraph `n` holds, trimmed.
-    pub(super) fn line_text(&self, n: NodeId) -> String {
-        self.line_text_raw(n).trim().to_string()
-    }
-
     /// The text of the lines paragraph `n` holds.
-    fn line_text_raw(&self, n: NodeId) -> String {
+    pub(super) fn line_text(&self, n: NodeId) -> String {
         self.doc.nodes[n]
             .lines
             .iter()
@@ -291,10 +290,10 @@ impl<'a> Lower<'a> {
     }
 
     /// The paragraph `n` runs on into, and whether `n` runs on from the one
-    /// before: one Typst paragraph whose
-    /// tags hold a heading, as a run-in heading's show rule sets it, is the
-    /// heading's paragraph and the text's either side of it, each but the
-    /// last with its mark hidden, which is how Word sets a run-in heading.
+    /// before: one Typst paragraph whose tags hold a heading, as a run-in
+    /// heading's show rule sets it, is the heading's paragraph and the
+    /// text's either side of it, each but the last with its mark hidden,
+    /// which is how Word sets a run-in heading.
     fn run_in(&self, n: NodeId) -> (Option<NodeId>, bool) {
         let Some(p) = self.doc.nodes[n].parent else {
             return (None, false);
@@ -503,6 +502,14 @@ impl<'a> Lower<'a> {
         let tall = lines.iter().flat_map(|l| &l.items).any(|r| {
             matches!(&self.doc.item(*r).kind, ItemKind::Raster { rect, .. } if rect.height() > pitch)
         });
+        let rise = first
+            .items
+            .iter()
+            .filter_map(|r| match &self.doc.item(*r).kind {
+                ItemKind::Raster { rect, .. } => Some(rect.height()),
+                _ => None,
+            })
+            .fold(0.0_f64, f64::max);
         let math = lines
             .iter()
             .flat_map(|l| &l.items)
@@ -538,8 +545,7 @@ impl<'a> Lower<'a> {
             self.hyphenates = true;
         }
         let (next, joined) = self.run_in(n);
-        let leads = next.is_some();
-        let par = match (leads || joined, self.doc.nodes[n].parent) {
+        let par = match (next.is_some() || joined, self.doc.nodes[n].parent) {
             (true, Some(p)) => self.kind(p).clone(),
             _ => kind.clone(),
         };
@@ -761,6 +767,23 @@ impl<'a> Lower<'a> {
         if let Some((frame, right, line)) = self.frame(n, first.page, ctx) {
             props.frame = Some(frame);
             under = line;
+            if let Some((_, s)) = self.backdrop_within(n, first.page) {
+                let inset = s.backdrop.unwrap_or_default();
+                let (start, end) = (s.rect.x0 + inset.left, s.rect.x1 - inset.right);
+                let one = lines.len() == 1;
+                let (before, after) = (first.x0 - start, end - first.x1);
+                if one && matches!(props.align, None | Some(Align::Start)) && before > 1.0 {
+                    if (before - after).abs() <= 2.0 {
+                        props.align = Some(Align::Center);
+                    } else if after <= 1.0 {
+                        props.align = Some(Align::End);
+                    }
+                }
+                let indent = props.indent.get_or_insert_with(Indent::default);
+                let left = tw(start - ctx.left);
+                indent.left = (left != 0).then_some(left);
+                indent.first = None;
+            }
             if let Some(right) = right {
                 let right = (right.abs() >= 0.25).then(|| tw(right));
                 if let Some(indent) = props.indent.as_mut() {
@@ -802,7 +825,7 @@ impl<'a> Lower<'a> {
                 },
                 _ => None,
             });
-            let spaced = self.line_text_raw(next).starts_with(char::is_whitespace);
+            let spaced = self.line_text(next).starts_with(char::is_whitespace);
             if let Some(t) = end.filter(|t| !spaced && !t.ends_with(char::is_whitespace)) {
                 t.push(' ');
             }
@@ -811,6 +834,13 @@ impl<'a> Lower<'a> {
         let mut at = self.placed(n, ctx, style, first, last, pitch);
         at.joined = joined;
         at.under = under.map(|y| (first.page, y));
+        // Word sets a picture taller than the line on the baseline and
+        // raises the line's top to the picture's.
+        if tall && rise > pitch {
+            at.object = true;
+            at.pitch = rise;
+            at.key = None;
+        }
         if let Some(o) = overflow {
             lower_runs(&mut content, (2.0 * o.lower).round() as i32);
             at.end = Prev::Baseline(first.page, o.bottom - 0.2 * pitch);
@@ -910,36 +940,40 @@ impl<'a> Lower<'a> {
     /// its line.
     /// It also gives where the top of the block's bottom line stands.
     fn frame(&self, n: NodeId, page: u32, ctx: &Ctx) -> Option<(Frame, Option<f64>, Option<f64>)> {
-        let mut at = self.doc.nodes[n].parent;
-        let (block, shape) = loop {
-            let m = at?;
-            if !matches!(self.kind(m).flow(), Flow::Bracket) {
-                return None;
+        let (block, shape) = match self.backdrop_within(n, page) {
+            Some(found) => found,
+            None => {
+                let mut at = self.doc.nodes[n].parent;
+                loop {
+                    let m = at?;
+                    if !matches!(self.kind(m).flow(), Flow::Bracket) {
+                        return None;
+                    }
+                    if let Some(s) = self.backdrop(m, page) {
+                        break (m, s);
+                    }
+                    at = self.doc.nodes[m].parent;
+                }
             }
-            if let Some(s) = self.backdrop(m, page) {
-                break (m, s);
-            }
-            at = self.doc.nodes[m].parent;
         };
         if !self.framed(block) {
             return None;
         }
         let inset = shape.backdrop?;
         let pad = |d: f64| (d.round().max(0.0) as u32).min(31);
-        // A side's line stands inside the box, as Typst's centred stroke
-        // nearly does, so a table cell with no margin keeps it.
         let paper = self.doc.pages[page as usize].fill;
         let lines = match shape.sides {
             Some(sides) => sides.map(border),
             None => std::array::from_fn(|_| border(shape.stroke)),
         };
-        let width =
-            |b: &Option<crate::model::Border>| b.as_ref().map_or(0.0, |b| b.size as f64 / 8.0);
+        let (top, bottom) = self.frame_pads(block, page, shape, &lines);
+        // A side's line stands inside the box, as Typst's centred stroke
+        // nearly does, so a table cell with no margin keeps it.
         let frame = Frame {
             fill: shape.fill.map(|c| shade(c, shape.opacity.fill, paper)),
-            top: pad(inset.top),
+            top: pad(top.unwrap_or(inset.top)),
             right: pad(inset.right - width(&lines[1])),
-            bottom: pad(inset.bottom),
+            bottom: pad(bottom.unwrap_or(inset.bottom)),
             left: pad(inset.left - width(&lines[3])),
             lines,
         };
@@ -960,6 +994,117 @@ impl<'a> Lower<'a> {
         Some((frame, right, under))
     }
 
+    /// The painted block that paragraph `n` sets all its content in, as a
+    /// heading a show rule draws a box around does.
+    fn backdrop_within(&self, n: NodeId, page: u32) -> Option<(NodeId, &'a crate::layout::Shape)> {
+        let mut at = n;
+        loop {
+            let mut kids = self.doc.nodes[at]
+                .children
+                .iter()
+                .filter_map(|c| match c {
+                    Child::Node(m) => Some(*m),
+                    Child::Item(_) => None,
+                })
+                .filter(|&m| self.inks(m));
+            let (Some(m), None) = (kids.next(), kids.next()) else {
+                return None;
+            };
+            if !matches!(self.kind(m).flow(), Flow::Bracket) {
+                return None;
+            }
+            if let Some(s) = self.backdrop(m, page) {
+                return Some((m, s));
+            }
+            at = m;
+        }
+    }
+
+    /// Whether a paragraph takes painted block `block`'s backdrop on `page`
+    /// as its frame: one inside it with only brackets between, or the one
+    /// it sets all the content of.
+    pub(super) fn claimed(&self, block: NodeId, page: u32) -> bool {
+        let inside = self.doc.subtree(block).into_iter().any(|m| {
+            if m == block || !matches!(self.kind(m).flow(), Flow::Paragraph) {
+                return false;
+            }
+            let mut at = self.doc.nodes[m].parent;
+            while let Some(p) = at {
+                if p == block {
+                    return true;
+                }
+                if !matches!(self.kind(p).flow(), Flow::Bracket) {
+                    return false;
+                }
+                at = self.doc.nodes[p].parent;
+            }
+            false
+        });
+        inside || {
+            let mut at = self.doc.nodes[block].parent;
+            while let Some(p) = at.filter(|&p| matches!(self.kind(p).flow(), Flow::Bracket)) {
+                at = self.doc.nodes[p].parent;
+            }
+            at.is_some_and(|p| {
+                matches!(self.kind(p).flow(), Flow::Paragraph)
+                    && self
+                        .backdrop_within(p, page)
+                        .is_some_and(|(b, _)| b == block)
+            })
+        }
+    }
+
+    /// Whether anything under `n` draws.
+    fn inks(&self, n: NodeId) -> bool {
+        self.doc.subtree(n).into_iter().any(|m| {
+            self.doc.nodes[m]
+                .children
+                .iter()
+                .any(|c| matches!(c, Child::Item(r) if !matches!(self.doc.item(*r).kind, ItemKind::Mark(_))))
+        })
+    }
+
+    /// The space between a frame's top and bottom lines and its text that
+    /// sets those lines where `shape` draws its edges: Word measures from
+    /// the top of a paragraph's first line and the bottom of its last, where
+    /// Typst's inset is from the text's edges.
+    fn frame_pads(
+        &self,
+        block: NodeId,
+        page: u32,
+        shape: &crate::layout::Shape,
+        lines: &[Option<crate::model::Border>; 4],
+    ) -> (Option<f64>, Option<f64>) {
+        let pars: Vec<NodeId> = self
+            .doc
+            .subtree(block)
+            .into_iter()
+            .filter(|&m| self.doc.nodes[m].lines.iter().any(|l| l.page == page))
+            .collect();
+        let on_page = |m: NodeId| -> Vec<crate::layout::Line> {
+            self.doc.nodes[m]
+                .lines
+                .iter()
+                .filter(|l| l.page == page)
+                .cloned()
+                .collect()
+        };
+        let pitch =
+            |m: NodeId, ls: &[crate::layout::Line]| self.strides.pitch(m, ls, self.par_style(m));
+        let top = pars.first().and_then(|&m| {
+            let ls = on_page(m);
+            Some(ls.first()?.baseline - 0.8 * pitch(m, &ls))
+        });
+        let bottom = pars.last().and_then(|&m| {
+            let ls = on_page(m);
+            Some(ls.last()?.baseline + 0.2 * pitch(m, &ls))
+        });
+        (
+            top.map(|t| t - shape.rect.y0 - width(&lines[0])),
+            bottom.map(|b| shape.rect.y1 - b - width(&lines[2])),
+        )
+    }
+
     /// The fill and line the painted boxes between `item_node` and `top`
     /// give a run on `page`.
     fn box_paint(
@@ -970,7 +1115,8 @@ impl<'a> Lower<'a> {
     ) -> (Option<String>, Option<Border>) {
         let mut at = Some(item_node);
         while let Some(n) = at.filter(|n| *n != top) {
-            if *self.kind(n) == NodeKind::NoBreak
+            if (*self.kind(n) == NodeKind::NoBreak
+                || matches!(self.kind(n), NodeKind::Block { .. }) && self.in_line(n))
                 && let Some(s) = self.backdrop(n, page).filter(|_| self.framed(n))
             {
                 let paper = self.doc.pages[page as usize].fill;
@@ -1085,7 +1231,32 @@ impl<'a> Lower<'a> {
             // The repeat the last text run sits in, whose copies Typst
             // spaces to fill its box, so no gap between them is a space.
             let mut in_repeat: Option<NodeId> = None;
+            // The props, face and size of the last text run written, which a
+            // fill-in line after it is set in.
+            let mut written: Option<(RunProps, crate::layout::FontId, f64)> = None;
+            let edge = self.text_edge(ctx, line.page);
+            let flush = matches!(line.end, LineEnd::Forced | LineEnd::Last)
+                && (edge - line.x1).abs() < FLUSH;
+            // Whether the leader or fill-in line at item `i` (of leader `l`)
+            // is followed by text alone on a line that ends at the edge: a
+            // right tab stop there holds that text flush however wide Word
+            // sets the text before.
+            let closing = |this: &Self, i: usize, l: Option<NodeId>| {
+                flush
+                    && line.items[i + 1..].iter().all(|r| {
+                        let item = this.doc.item(*r);
+                        match item.kind {
+                            ItemKind::Text(_) => {
+                                let o = this.leader_of(item.node, n);
+                                o.is_none() || o == l
+                            }
+                            ItemKind::Mark(_) => true,
+                            _ => false,
+                        }
+                    })
+            };
             let texts: Vec<ItemRef> = line.items.clone();
+            let squeeze = self.squeeze(line, n);
             let main = texts
                 .iter()
                 .filter_map(|r| match &self.doc.item(*r).kind {
@@ -1118,19 +1289,18 @@ impl<'a> Lower<'a> {
                             repeat.is_some() && std::mem::replace(&mut in_repeat, repeat) == repeat;
                         let leader = repeat
                             .filter(|_| tabs && !line.rtl && !fill && !page && !tabbed)
-                            .and_then(|l| {
-                                self.leader(l, n, line).map(|(end, kind)| (l, end, kind))
-                            });
-                        if let Some((l, end, kind)) = leader {
+                            .filter(|&l| closing(self, i, Some(l)))
+                            .and_then(|l| Some((l, self.leader(l, n, line)?)));
+                        if let Some((l, kind)) = leader {
                             prev = None;
                             if led.contains(&l) {
                                 continue;
                             }
                             led.push(l);
-                            last_tab = Some(stops.len());
+                            last_tab = None;
                             stops.push(TabStop {
-                                kind: TabKind::Left,
-                                pos: tw(end - ctx.left),
+                                kind: TabKind::Right,
+                                pos: tw(edge - ctx.left),
                                 leader: kind,
                             });
                             let props = self.run_props(t, &chain);
@@ -1140,6 +1310,9 @@ impl<'a> Lower<'a> {
                         let raised = self.doc.raised(item.node, n);
                         let before = prev.take();
                         let mut gap = None;
+                        // Spacing that widens the space the text before ends
+                        // with, or this text starts with, to the gap.
+                        let mut widen: Option<crate::model::Twips> = None;
                         if !raised && !fill && !page && !tabbed {
                             prev = Some((
                                 t.origin[0],
@@ -1158,16 +1331,25 @@ impl<'a> Lower<'a> {
                                     (true, true) => start - t.origin[0] - t.width,
                                     _ => 0.0,
                                 };
-                                gap = if wide >= GAP_EMS.1 * em && tabs && !line.rtl && !rtl {
+                                let ltr = !line.rtl && !rtl;
+                                let kept = matches!(line.end, LineEnd::Forced | LineEnd::Last);
+                                gap = if wide >= GAP_EMS.1 * em && tabs && ltr && kept {
                                     last_tab = Some(stops.len());
                                     stops.push(TabStop {
                                         kind: TabKind::Left,
                                         pos: tw(t.origin[0] - ctx.left),
                                         leader: TabLeader::None,
                                     });
-                                    Some(RunContent::Tab)
+                                    Some((RunContent::Tab, None))
+                                } else if wide >= GAP_EMS.1 * em && ltr && spaced {
+                                    widen = Some(tw(wide - squeeze));
+                                    None
+                                } else if wide >= GAP_EMS.1 * em && ltr {
+                                    let room =
+                                        wide - self.space_width(Some(t.font), t.size) - squeeze;
+                                    Some((RunContent::Text(" ".into()), Some(tw(room))))
                                 } else if wide >= GAP_EMS.0 * em && !spaced {
-                                    Some(RunContent::Text(" ".into()))
+                                    Some((RunContent::Text(" ".into()), None))
                                 } else {
                                     None
                                 };
@@ -1219,21 +1401,22 @@ impl<'a> Lower<'a> {
                             text = text.trim_end_matches('\u{ad}').to_string();
                         }
                         let mut props = self.run_props(t, &chain);
+                        written = Some((props.clone(), t.font, t.size));
                         let (shade, border) = self.box_paint(item.node, n, r.page);
                         props.shade = props.shade.or(shade);
                         props.border = border;
                         if let (Some(_), Some(main)) = (props.vert, main) {
                             props.size = Some((main * 2.0).round().max(2.0) as u32);
                         }
-                        if let Some(content) = gap {
+                        if let Some((content, widened)) = gap {
                             out.push((
                                 None,
                                 Inline::Run(Run {
                                     props: RunProps {
-                                        underline: false,
-                                        strike: false,
-                                        shade: None,
-                                        ..props.clone()
+                                        spacing: widened
+                                            .map(|w| w + props.spacing.unwrap_or(0))
+                                            .or(props.spacing),
+                                        ..bare(props.clone())
                                     },
                                     content: vec![content],
                                 }),
@@ -1280,6 +1463,33 @@ impl<'a> Lower<'a> {
                             }
                             continue;
                         }
+                        if let Some(w) = widen {
+                            let ended = match out.last_mut() {
+                                Some((_, Inline::Run(r))) => widen_end(r, w),
+                                _ => None,
+                            };
+                            if let Some(tail) = ended {
+                                if let Some(tail) = tail {
+                                    let link = out.last().and_then(|(l, _)| l.clone());
+                                    out.push((link, Inline::Run(tail)));
+                                }
+                            } else if let Some(space) =
+                                text.chars().next().filter(|c| c.is_whitespace())
+                            {
+                                let n = space.len_utf8();
+                                out.push((
+                                    link.clone(),
+                                    Inline::Run(Run {
+                                        props: RunProps {
+                                            spacing: Some(w + props.spacing.unwrap_or(0)),
+                                            ..props.clone()
+                                        },
+                                        content: vec![RunContent::Text(text[..n].to_string())],
+                                    }),
+                                ));
+                                text = text[n..].to_string();
+                            }
+                        }
                         out.push((
                             link,
                             Inline::Run(Run {
@@ -1304,23 +1514,36 @@ impl<'a> Lower<'a> {
                             }),
                         ));
                     }
-                    ItemKind::Shape(shape) if tabs && !line.rtl && !tabbed => {
-                        last_tab = Some(stops.len());
+                    ItemKind::Shape(shape)
+                        if tabs && !line.rtl && !tabbed && closing(self, i, None) =>
+                    {
+                        last_tab = None;
                         stops.push(TabStop {
-                            kind: TabKind::Left,
-                            pos: tw(shape.rect.x1 - ctx.left),
-                            leader: TabLeader::Underscore,
+                            kind: TabKind::Right,
+                            pos: tw(edge - ctx.left),
+                            leader: match shape.dashed {
+                                true => TabLeader::Dot,
+                                false => TabLeader::Underscore,
+                            },
                         });
-                        out.push((None, Inline::Run(tab_run(RunProps::default()))));
+                        let props = written.as_ref().map(|w| w.0.clone()).unwrap_or_default();
+                        out.push((None, Inline::Run(tab_run(inked(shape, props)))));
                     }
                     ItemKind::Shape(shape) => {
-                        let em = main.unwrap_or(10.0);
-                        let count = (shape.rect.width() / (0.5 * em)).round().max(1.0) as usize;
+                        let (props, font, size) = match &written {
+                            Some((p, f, s)) => (p.clone(), Some(*f), *s),
+                            None => (RunProps::default(), None, main.unwrap_or(10.0)),
+                        };
+                        let room = shape.rect.width() - self.space_width(font, size);
                         out.push((
                             None,
                             Inline::Run(Run {
-                                props: RunProps::default(),
-                                content: vec![RunContent::Text("_".repeat(count))],
+                                props: RunProps {
+                                    underline: Some(Underline::Single),
+                                    spacing: Some(tw(room.max(0.0))),
+                                    ..bare(inked(shape, props))
+                                },
+                                content: vec![RunContent::Text("\u{a0}".into())],
                             }),
                         ));
                     }
@@ -1406,17 +1629,9 @@ impl<'a> Lower<'a> {
                     _ => {}
                 }
             }
-            let edge = self.text_edge(ctx, line.page);
-            if let Some(i) = last_tab
-                && !tabbed
-                && matches!(line.end, LineEnd::Forced | LineEnd::Last)
-                && (edge - line.x1).abs() < FLUSH
-            {
-                stops[i] = TabStop {
-                    kind: TabKind::Right,
-                    pos: tw(edge - ctx.left),
-                    leader: stops[i].leader,
-                };
+            if let Some(i) = last_tab.filter(|_| flush && !tabbed) {
+                stops[i].kind = TabKind::Right;
+                stops[i].pos = tw(edge - ctx.left);
             }
             if li + 1 < lines.len() && line.end == LineEnd::Forced {
                 out.push((
@@ -1441,6 +1656,52 @@ impl<'a> Lower<'a> {
         }
     }
 
+    /// How much narrower than its words' natural widths justification set
+    /// `line` of paragraph `n`, a line Word may wrap, shared among its gaps
+    /// wider than a word space: Word never sets a space narrower than its
+    /// face's, so those gaps give it back or Word would wrap the line
+    /// sooner than Typst.
+    fn squeeze(&self, line: &crate::layout::Line, n: NodeId) -> f64 {
+        if matches!(line.end, LineEnd::Forced | LineEnd::Last) {
+            return 0.0;
+        }
+        let mut shrunk = 0.0;
+        let mut gaps = 0usize;
+        let mut end: Option<(f64, f64)> = None;
+        for r in &line.items {
+            let item = self.doc.item(*r);
+            let ItemKind::Text(t) = &item.kind else {
+                end = None;
+                continue;
+            };
+            if self.doc.raised(item.node, n) {
+                continue;
+            }
+            if t.justified {
+                shrunk += t.natural - t.width;
+            }
+            if let Some((x, size)) = end
+                && t.origin[0] - x >= GAP_EMS.1 * size.max(t.size)
+            {
+                gaps += 1;
+            }
+            end = Some((t.origin[0] + t.width, t.size));
+        }
+        if shrunk <= 0.0 || gaps == 0 {
+            return 0.0;
+        }
+        shrunk / gaps as f64
+    }
+
+    /// The advance of a space in `font` at `size`, in points: the face's
+    /// own where it is carried, else [`SPACE_EMS`].
+    fn space_width(&self, font: Option<crate::layout::FontId>, size: f64) -> f64 {
+        let data = font.and_then(|f| self.doc.fonts.get(f)?.data.as_deref());
+        size * data
+            .and_then(crate::font::space_advance)
+            .unwrap_or(SPACE_EMS)
+    }
+
     /// The `repeat` that `node` sits in, up to `top`.
     fn leader_of(&self, node: NodeId, top: NodeId) -> Option<NodeId> {
         let mut at = Some(node);
@@ -1456,15 +1717,9 @@ impl<'a> Lower<'a> {
         None
     }
 
-    /// Where leader `l` ends on `line` and the tab leader Word draws its
-    /// ink as, when the one character it repeats is one Word has.
-    fn leader(
-        &self,
-        l: NodeId,
-        top: NodeId,
-        line: &crate::layout::Line,
-    ) -> Option<(f64, TabLeader)> {
-        let mut end = f64::MIN;
+    /// The tab leader Word draws leader `l`'s ink on `line` as, when the
+    /// one character it repeats is one Word has.
+    fn leader(&self, l: NodeId, top: NodeId, line: &crate::layout::Line) -> Option<TabLeader> {
         let mut glyphs = String::new();
         for r in &line.items {
             let item = self.doc.item(*r);
@@ -1472,7 +1727,6 @@ impl<'a> Lower<'a> {
                 continue;
             };
             if self.leader_of(item.node, top) == Some(l) {
-                end = end.max(t.origin[0] + t.width);
                 glyphs.push_str(&t.text);
             }
         }
@@ -1481,7 +1735,7 @@ impl<'a> Lower<'a> {
         if !chars.all(|c| c == first) {
             return None;
         }
-        let kind = match first {
+        Some(match first {
             '.' | '\u{2024}' | '\u{2026}' => TabLeader::Dot,
             '_' => TabLeader::Underscore,
             '-' | '\u{2010}' | '\u{2012}' | '\u{2013}' | '\u{2014}' | '\u{2212}' => {
@@ -1489,8 +1743,7 @@ impl<'a> Lower<'a> {
             }
             '\u{b7}' | '\u{2219}' | '\u{22c5}' => TabLeader::MiddleDot,
             _ => return None,
-        };
-        Some((end, kind))
+        })
     }
 
     /// The kinds from `item_node` up to and including `top`, and the text
@@ -1509,7 +1762,7 @@ impl<'a> Lower<'a> {
                 kind,
                 NodeKind::Strong
                     | NodeKind::Emph
-                    | NodeKind::Underline
+                    | NodeKind::Underline(_)
                     | NodeKind::Strike
                     | NodeKind::Highlight { .. }
                     | NodeKind::Sub
@@ -1541,7 +1794,14 @@ impl<'a> Lower<'a> {
             italic: face.italic.then_some(true),
             small_caps: face.small_caps && has(|k| matches!(k, NodeKind::SmallCaps)),
             strike: has(|k| matches!(k, NodeKind::Strike)),
-            underline: has(|k| matches!(k, NodeKind::Underline)),
+            underline: chain.iter().find_map(|k| match k {
+                NodeKind::Underline(style) => Some(match style {
+                    UnderlineStyle::Single => Underline::Single,
+                    UnderlineStyle::Dotted => Underline::Dotted,
+                    UnderlineStyle::Dashed => Underline::Dash,
+                }),
+                _ => None,
+            }),
             color: (t.fill != Rgb(0, 0, 0)).then(|| hex(t.fill)),
             size: Some((t.size * 2.0).round().max(2.0) as u32),
             shade: chain.iter().find_map(|k| match k {
@@ -1615,16 +1875,55 @@ pub(super) fn task_box(done: bool, size: f64) -> Run {
     }
 }
 
-/// A tab in `props`, without the underline, strike or shading that would
-/// draw across its gap.
+/// `props` in the colour of `shape`'s stroke, which a leader or an
+/// underline drawn for the shape takes from its run's text colour.
+fn inked(shape: &crate::layout::Shape, props: RunProps) -> RunProps {
+    let ink = shape.stroke.map_or(Rgb(0, 0, 0), |(_, c)| c);
+    RunProps {
+        color: (ink != Rgb(0, 0, 0)).then(|| hex(ink)),
+        ..props
+    }
+}
+
+/// `props` without the underline, strike or shading that would draw across
+/// a gap set in them.
+fn bare(props: RunProps) -> RunProps {
+    RunProps {
+        underline: None,
+        strike: false,
+        shade: None,
+        ..props
+    }
+}
+
+/// A tab in `props`, bare of what would draw across its gap.
 fn tab_run(props: RunProps) -> Run {
     Run {
-        props: RunProps {
-            underline: false,
-            strike: false,
-            shade: None,
-            ..props
-        },
+        props: bare(props),
         content: vec![RunContent::Tab],
     }
+}
+
+/// Widens the whitespace `run` ends with by `by` twips of character
+/// spacing: `None` when it ends with none, else the run split off to carry
+/// it, if the space is not all the run holds.
+fn widen_end(run: &mut Run, by: crate::model::Twips) -> Option<Option<Run>> {
+    let alone = run.content.len() == 1;
+    let Some(RunContent::Text(t)) = run.content.last_mut() else {
+        return None;
+    };
+    let space = t.chars().last().filter(|c| c.is_whitespace())?;
+    let spacing = Some(by + run.props.spacing.unwrap_or(0));
+    if alone && t.len() == space.len_utf8() {
+        run.props.spacing = spacing;
+        return Some(None);
+    }
+    t.truncate(t.len() - space.len_utf8());
+    Some(Some(Run {
+        props: RunProps {
+            spacing,
+            ..run.props.clone()
+        },
+        content: vec![RunContent::Text(space.to_string())],
+    }))
 }

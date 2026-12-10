@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::layout::{
-    BracketHint, Child, HAlign, ItemKind, LayoutDoc, Line, NodeId, NodeKind, VAlign as LayoutVAlign,
+    BracketHint, Child, HAlign, ItemKind, ItemRef, LayoutDoc, Line, NodeId, NodeKind, Rect, Rgb,
+    SideStrokes, VAlign as LayoutVAlign,
 };
 use crate::model::{
     Block, Blocks, Borders, BreakKind, Cell, CellMargins, CellProps, FirstLine, Indent, Inline,
@@ -13,6 +14,15 @@ use super::paragraph::{merge, style_of};
 use super::space::{self, Entry, Rows, line_props};
 use super::{Ctx, Lower, border, border_size, hex, spacer, tw};
 use crate::layout::LineEnd;
+
+/// What a block paints behind the one table it holds.
+#[derive(Clone, Copy)]
+pub(super) struct Shading {
+    block: NodeId,
+    fill: Rgb,
+    rect: Rect,
+    sides: SideStrokes,
+}
 
 /// The height of the paragraph that closes a table cell ending in a table,
 /// which Word requires and draws a line tall unless told otherwise.
@@ -405,13 +415,101 @@ impl<'a> Lower<'a> {
             .unwrap_or((0.0, 0.0))
     }
 
+    /// The fill, and the lines, a block paints behind table `n` and nothing
+    /// else, which Word gives the table's cells, the outer ones grown to the
+    /// block's edges.
+    pub(super) fn shading(&self, n: NodeId) -> Option<Shading> {
+        let NodeKind::Table { columns, rows, .. } = self.kind(n) else {
+            return None;
+        };
+        let (Some(&(page, top)), Some(&x0), Some(&x1)) =
+            (rows.first(), columns.first(), columns.last())
+        else {
+            return None;
+        };
+        if rows.iter().any(|&(p, _)| p != page) {
+            return None;
+        }
+        let bottom = self.doc.nodes[n]
+            .frames
+            .iter()
+            .map(|(_, r)| r.y1)
+            .fold(top, f64::max);
+        let mut at = self.doc.nodes[n].parent;
+        while let Some(m) = at {
+            if !matches!(
+                self.kind(m),
+                NodeKind::Block { .. } | NodeKind::Pad { .. } | NodeKind::Align { .. }
+            ) {
+                return None;
+            }
+            let mut nodes = 0;
+            let mut found = None;
+            for c in &self.doc.nodes[m].children {
+                match c {
+                    Child::Node(_) => nodes += 1,
+                    Child::Item(r) => match &self.doc.item(*r).kind {
+                        ItemKind::Shape(s)
+                            if s.backdrop.is_some()
+                                && (s.stroke.is_none() || s.sides.is_some())
+                                && s.opacity.fill >= 1.0
+                                && r.page == page
+                                && s.rect.x0 <= x0 + 1.0
+                                && s.rect.x1 + 1.0 >= x1
+                                && s.rect.y0 <= top + 1.0
+                                && s.rect.y1 + 1.0 >= bottom =>
+                        {
+                            found = s.fill.map(|fill| Shading {
+                                block: m,
+                                fill,
+                                rect: s.rect,
+                                sides: s.sides.unwrap_or_default(),
+                            });
+                        }
+                        ItemKind::Shape(s) if s.edge => {}
+                        ItemKind::Mark(_) => {}
+                        _ => return None,
+                    },
+                }
+            }
+            if nodes != 1 {
+                return None;
+            }
+            if found.is_some() {
+                return found;
+            }
+            at = self.doc.nodes[m].parent;
+        }
+        None
+    }
+
+    /// Whether shape `r` is what a block paints that [`Self::shading`] gives
+    /// a table's cells.
+    pub(super) fn shades(&self, r: ItemRef) -> bool {
+        let node = self.doc.item(r).node;
+        let mut at = node;
+        loop {
+            if matches!(self.kind(at), NodeKind::Table { .. }) {
+                return self.shading(at).is_some_and(|s| s.block == node);
+            }
+            let mut kids = self.doc.nodes[at].children.iter().filter_map(|c| match c {
+                Child::Node(m) => Some(*m),
+                Child::Item(_) => None,
+            });
+            match (kids.next(), kids.next()) {
+                (Some(m), None) => at = m,
+                _ => return false,
+            }
+        }
+    }
+
     /// Table `n`, then the drawings in its cells when it stands in a text
     /// box or a footnote, where Word anchors none.
     pub(super) fn table(&mut self, n: NodeId, ctx: &Ctx) -> Vec<Entry> {
         let NodeKind::Table {
-            columns,
+            mut columns,
             content_sized,
-            rows: tops,
+            rows: mut tops,
             fixed_rows,
             header_rows,
             ..
@@ -419,6 +517,20 @@ impl<'a> Lower<'a> {
         else {
             unreachable!("a table node")
         };
+        let shading = self.shading(n);
+        let shade = shading.map(|s| s.fill);
+        let (mut grow_left, mut grow_right) = (0.0, 0.0);
+        if let Some(s) = shading {
+            if let (Some(first), Some(row)) = (columns.first_mut(), tops.first_mut()) {
+                grow_left = (*first - s.rect.x0).max(0.0);
+                *first -= grow_left;
+                row.1 = row.1.min(s.rect.y0);
+            }
+            if let Some(last) = columns.last_mut() {
+                grow_right = (s.rect.x1 - *last).max(0.0);
+                *last += grow_right;
+            }
+        }
         let cells = self.doc.cells_of(n);
         let mut at = HashMap::new();
         let mut covered = HashMap::new();
@@ -531,6 +643,7 @@ impl<'a> Lower<'a> {
                 }
                 None => f.y1,
             };
+            let bottom = shading.map_or(bottom, |s| bottom.max(s.rect.y1));
             (p, bottom - closing_stroke / 2.0)
         });
         let rule = |w: f64| border_size(w).map_or(0.0, |s| s as f64 / 8.0);
@@ -637,6 +750,7 @@ impl<'a> Lower<'a> {
                         props: CellProps {
                             width: grid.get(c).copied(),
                             span: 1,
+                            fill: shade.map(hex),
                             ..CellProps::default()
                         },
                         body: Blocks::default(),
@@ -648,8 +762,8 @@ impl<'a> Lower<'a> {
                     colspan,
                     rowspan,
                     fill,
-                    inset,
-                    borders,
+                    mut inset,
+                    mut borders,
                     valign,
                     ..
                 } = self.kind(m).clone()
@@ -657,6 +771,21 @@ impl<'a> Lower<'a> {
                     unreachable!()
                 };
                 let span = colspan.max(1).min((ncols - c) as u32);
+                if let Some(s) = shading {
+                    let last = c + span as usize == ncols;
+                    let outer = [r == 0, last, r + rowspan.max(1) as usize >= nrows, c == 0];
+                    for (side, edge) in outer.into_iter().enumerate() {
+                        if edge && borders[side].is_none() {
+                            borders[side] = s.sides[side];
+                        }
+                    }
+                    if c == 0 {
+                        inset.left += grow_left;
+                    }
+                    if last {
+                        inset.right += grow_right;
+                    }
+                }
                 let (body, merge, lifted) = if here.is_some() {
                     let shift = match (ctx.columns, self.doc.nodes[m].frames.first()) {
                         (Some(set), Some((_, r))) => {
@@ -727,7 +856,7 @@ impl<'a> Lower<'a> {
                             inside_h: None,
                             inside_v: None,
                         }),
-                        fill: fill.map(hex),
+                        fill: fill.or(shade).map(hex),
                         no_wrap: span == 1 && content_sized.get(c).copied().unwrap_or(false),
                         margins: Some(CellMargins {
                             top: tw(margin_top),
@@ -850,14 +979,6 @@ impl<'a> Lower<'a> {
     }
 }
 
-/// The space a frame's bottom edge takes in Word: its padding and line.
-fn bottom_edge(p: &Paragraph) -> f64 {
-    p.props.frame.as_ref().map_or(0.0, |f| {
-        f.border(2)
-            .map_or(0.0, |b| f.bottom as f64 + b.size as f64 / 8.0)
-    })
-}
-
 /// Sets one top and one bottom margin on a row's `cells`, since Word takes
 /// the largest of a row's cell margins for every cell in it. Each cell's
 /// first paragraph rose `lifts` into the `top` margin, the most of them is
@@ -869,7 +990,7 @@ fn share_margins(cells: &mut [Cell], lifts: &[f64], top: f64, bottom: f64) {
     let lift = lifts.iter().copied().fold(0.0, f64::max).min(top);
     let needs: Vec<f64> = cells
         .iter()
-        .map(|c| (bottom - bottom_edge(&c.body.last)).max(0.0))
+        .map(|c| (bottom - c.body.last.props.frame.as_ref().map_or(0.0, |f| f.edge(2))).max(0.0))
         .collect();
     let floor = needs.iter().copied().fold(bottom, f64::min);
     for ((cell, &lifted), &need) in cells.iter_mut().zip(lifts).zip(&needs) {

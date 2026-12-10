@@ -12,8 +12,8 @@ use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
     ArtifactKind, Equation, EquationNumber, Flow, FontFace, Geometry, HAlign, ImageFormat,
-    ItemKind, ItemRef, NodeId, NodeKind, Opacity, PointHint, Rect, Shape, SideStrokes, Sides,
-    TextRun,
+    ItemKind, ItemRef, NodeId, NodeKind, Opacity, PathOp, PointHint, Rect, Rgb, Shape, SideStrokes,
+    Sides, TextRun,
 };
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
@@ -66,6 +66,128 @@ macro_rules! cell_kind {
 }
 
 const LARGE_RASTER_PIXELS: f64 = 1_000_000.0;
+
+/// Whether `curve` is a rectangle whose corners are rounded by no more than
+/// a quarter of its shorter side, which Word draws square.
+fn slightly_rounded(curve: &typst::visualize::Curve) -> bool {
+    use typst::visualize::CurveItem;
+    let mut points = Vec::new();
+    let mut radius = 0.0_f64;
+    let mut last = None;
+    for item in &curve.0 {
+        match item {
+            CurveItem::Move(p) | CurveItem::Line(p) => {
+                points.push(*p);
+                last = Some(*p);
+            }
+            CurveItem::Cubic(_, _, p) => {
+                let Some(from) = last else { return false };
+                let (dx, dy) = ((p.x - from.x).to_pt().abs(), (p.y - from.y).to_pt().abs());
+                if (dx - dy).abs() > 0.01 * dx.max(dy) + 0.01 {
+                    return false;
+                }
+                radius = radius.max(dx);
+                points.push(*p);
+                last = Some(*p);
+            }
+            CurveItem::Close => {}
+        }
+    }
+    let Some(first) = points.first() else {
+        return false;
+    };
+    let (mut x0, mut y0, mut x1, mut y1) = (first.x, first.y, first.x, first.y);
+    for p in &points {
+        (x0, y0, x1, y1) = (x0.min(p.x), y0.min(p.y), x1.max(p.x), y1.max(p.y));
+    }
+    let on_edge = |p: &Point| {
+        let near = |a: Abs, b: Abs| (a - b).to_pt().abs() < 0.01;
+        near(p.x, x0) || near(p.x, x1) || near(p.y, y0) || near(p.y, y1)
+    };
+    let side = (x1 - x0).to_pt().min((y1 - y0).to_pt());
+    points.len() >= 4 && points.iter().all(on_edge) && radius > 0.0 && radius <= side / 4.0
+}
+
+/// Whether `item` gains from an SVG copy: it is drawn from vectors, holds no
+/// image, whose SVG typst-svg nests with its text left live, and is drawn in
+/// solid paints alone, since LibreOffice paints a gradient typst-svg writes as
+/// one flat colour.
+fn svg_worthy(item: &FrameItem) -> bool {
+    let solid = |p: &Paint| matches!(p, Paint::Solid(_));
+    match item {
+        FrameItem::Group(group) => group.frame.items().all(|(_, i)| svg_worthy(i)),
+        FrameItem::Shape(shape, _) => {
+            shape.fill.iter().all(solid) && shape.stroke.iter().all(|s| solid(&s.paint))
+        }
+        FrameItem::Text(text) => solid(&text.fill) && text.stroke.iter().all(|s| solid(&s.paint)),
+        FrameItem::Image(..) => false,
+        _ => true,
+    }
+}
+
+/// Whether an image of `size` set at `pos` under `ts` fills `rect` unturned.
+fn whole(size: Size, pos: Point, ts: Transform, rect: Rect) -> bool {
+    let unturned = ts.kx.is_zero() && ts.ky.is_zero() && ts.sx.get() > 0.0 && ts.sy.get() > 0.0;
+    let r = transformed(pos, Point::zero(), size.to_point(), ts);
+    let near = |a: f64, b: f64| (a - b).abs() < 0.5;
+    unturned
+        && near(r.x0, rect.x0)
+        && near(r.y0, rect.y0)
+        && near(r.x1, rect.x1)
+        && near(r.y1, rect.y1)
+}
+
+/// `svg` with its text drawn as outlines in the faces Typst resolved, and
+/// stretched to the box it is drawn in, as Typst stretches it.
+fn outlined(svg: &typst::visualize::SvgImage) -> Vec<u8> {
+    let tree = svg.tree();
+    let written = tree.to_string(&usvg::WriteOptions::default());
+    let root = written.split('>').next().unwrap_or_default();
+    let view = if root.contains("viewBox") {
+        String::new()
+    } else {
+        let size = tree.size();
+        format!("viewBox=\"0 0 {} {}\" ", size.width(), size.height())
+    };
+    let attrs = format!("<svg {view}preserveAspectRatio=\"none\" ");
+    written.replacen("<svg ", &attrs, 1).into_bytes()
+}
+
+/// `svg` with each `#rrggbbaa` fill and stroke split into its colour and an
+/// opacity, which LibreOffice and Word read where they paint the eight-digit
+/// form black.
+fn opaque_colours(svg: &str) -> String {
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg;
+    while let Some(at) = rest.find("=\"#") {
+        let (head, tail) = rest.split_at(at);
+        out.push_str(head);
+        let name = head.rsplit(' ').next().unwrap_or_default();
+        let hex = tail
+            .get(3..11)
+            .filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()));
+        match hex {
+            Some(hex) if matches!(name, "fill" | "stroke") && tail[11..].starts_with('"') => {
+                let alpha = u8::from_str_radix(&hex[6..], 16).unwrap_or(255);
+                let alpha = f64::from(alpha) / 255.0;
+                out.push_str(&format!(
+                    "=\"#{}\" {name}-opacity=\"{alpha:.3}\"",
+                    &hex[..6]
+                ));
+                rest = &tail[12..];
+            }
+            _ => {
+                out.push_str("=\"#");
+                rest = &tail[3..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// An SVG copy past this size is left out, its picture kept as the PNG alone.
+const MAX_SVG_BYTES: usize = 4 << 20;
 
 /// The letters and digits `frame` paints, each as often as it paints it.
 fn painted_letters(frame: &Frame, out: &mut Vec<char>) {
@@ -155,7 +277,16 @@ impl Reader<'_> {
         let Ok(png) = crate::compile::render_png(&page, scale as f32, compression) else {
             return Some(None);
         };
-        let image = self.image(ImageFormat::Png, &png);
+        let svg = match item {
+            FrameItem::Image(image, size, _) => match image.kind() {
+                ImageKind::Svg(svg) if whole(*size, pos, ts, rect) => Some(outlined(svg)),
+                _ => None,
+            },
+            _ => svg_worthy(item)
+                .then(|| opaque_colours(&crate::compile::render_svg(&page)).into_bytes()),
+        }
+        .filter(|svg| svg.len() <= MAX_SVG_BYTES);
+        let image = self.image(ImageFormat::Png, &png, svg);
         self.tally.count(Code::Rasterized, "", 1);
         Some(Some(ItemKind::Raster {
             image,
@@ -546,14 +677,22 @@ impl Reader<'_> {
                             backdrop: None,
                             sides: None,
                             edge: true,
+                            dashed: false,
                         })
                     };
+                    let own = shape
+                        .stroke
+                        .as_ref()
+                        .map(|s| (s.thickness.to_pt(), rgb(&s.paint)));
                     if let Some((node, width)) = rail
                         && Some(node) == self.top()
                         && paint.is_some_and(flat)
                     {
                         self.rail = rail;
-                        self.ink(edge(rect, width));
+                        if let Some(stroke) = own {
+                            self.true_sides(stroke);
+                        }
+                        self.ink(edge(rect, own.map_or(width, |s| s.0)));
                         continue;
                     }
                     let (backdrop, filled, sides) = match shape.geometry {
@@ -561,6 +700,8 @@ impl Reader<'_> {
                         _ => self.backdrop(),
                     }
                     .map_or((None, false, None), |(i, f, s)| (Some(i), f, s));
+                    let sides = sides
+                        .filter(|_| !matches!(shape.geometry, typst::visualize::Geometry::Rect(_)));
                     if let (Some(_), Some(s)) = (backdrop, sides) {
                         let width = s.iter().flatten().map(|(w, _)| *w).fold(0.0, f64::max);
                         self.rail = self.top().map(|n| (n, width));
@@ -584,8 +725,12 @@ impl Reader<'_> {
                                 backdrop,
                                 sides,
                                 edge: false,
+                                dashed: false,
                             }));
-                            self.ink(edge(rect, width));
+                            self.ink(edge(rect, own.map_or(width, |s| s.0)));
+                            if let Some(stroke) = own {
+                                self.true_sides(stroke);
+                            }
                             continue;
                         }
                     }
@@ -602,12 +747,23 @@ impl Reader<'_> {
                         .any(|k| {
                             matches!(
                                 k,
-                                NodeKind::Underline | NodeKind::Strike | NodeKind::Highlight { .. }
+                                NodeKind::Underline(_)
+                                    | NodeKind::Strike
+                                    | NodeKind::Highlight { .. }
                             )
                         });
-                    if (backdrop.is_none()
-                        && !decoration
-                        && matches!(shape.geometry, typst::visualize::Geometry::Curve(_)))
+                    let path = match &shape.geometry {
+                        typst::visualize::Geometry::Curve(curve)
+                            if backdrop.is_none() && !decoration && !slightly_rounded(curve) =>
+                        {
+                            Some(
+                                path_of(curve, shape, *pos, ts, rect)
+                                    .filter(|_| !self.in_running_box()),
+                            )
+                        }
+                        _ => None,
+                    };
+                    if path.as_ref().is_some_and(Option::is_none)
                         || shape.fill.as_ref().is_some_and(|p| !flat(p))
                         || shape.stroke.as_ref().is_some_and(|s| !flat(&s.paint))
                     {
@@ -615,6 +771,7 @@ impl Reader<'_> {
                         continue;
                     }
                     let geometry = match shape.geometry {
+                        _ if path.is_some() => Geometry::Path(path.flatten().unwrap_or_default()),
                         typst::visualize::Geometry::Line(to) => Geometry::Line {
                             rising: (to.x.to_pt() > 0.0) != (to.y.to_pt() > 0.0)
                                 && to.y.to_pt() != 0.0,
@@ -635,6 +792,7 @@ impl Reader<'_> {
                             stroke: shape.stroke.as_ref().map_or(1.0, |s| opacity(&s.paint)),
                         },
                         backdrop,
+                        dashed: shape.stroke.as_ref().is_some_and(|s| s.dash.is_some()),
                         sides,
                         edge: false,
                     }));
@@ -662,7 +820,7 @@ impl Reader<'_> {
                         self.raster(item, *pos, ts);
                         continue;
                     };
-                    let id = self.image(format, raster.data());
+                    let id = self.image(format, raster.data(), None);
                     let rect = transformed(*pos, Point::zero(), size.to_point(), ts);
                     let flow = self.flow_box(rect, ts);
                     self.ink(ItemKind::Image {
@@ -1045,6 +1203,44 @@ impl Reader<'_> {
             .is_some_and(|&d| self.depth > d)
     }
 
+    /// Gives the sides of the backdrop the walk has just read that `stroke`,
+    /// one of its segments, draws that segment's width and colour, since a
+    /// set rule the probe cannot see may have folded into them: the sides
+    /// the probe gives its colour, else every side when the probe gives
+    /// them all one stroke.
+    fn true_sides(&mut self, stroke: (f64, Rgb)) {
+        let page = self.page as usize;
+        let Some(sides) =
+            self.out.pages[page]
+                .items
+                .iter_mut()
+                .rev()
+                .find_map(|i| match &mut i.kind {
+                    ItemKind::Shape(s) if s.backdrop.is_some() => s.sides.as_mut(),
+                    _ => None,
+                })
+        else {
+            return;
+        };
+        let matched = sides.iter().flatten().any(|(_, c)| *c == stroke.1);
+        let first = sides.iter().flatten().next().copied();
+        let uniform = sides.iter().flatten().all(|s| Some(*s) == first);
+        for side in sides.iter_mut().flatten() {
+            if side.1 == stroke.1 || (!matched && uniform) {
+                *side = stroke;
+            }
+        }
+    }
+
+    /// Whether the walk is inside a box, whose picture Word sets in its
+    /// line.
+    fn in_running_box(&self) -> bool {
+        self.stack
+            .iter()
+            .filter_map(|o| o.node)
+            .any(|n| self.out.nodes[n].kind == NodeKind::NoBreak)
+    }
+
     /// Whether the walk is directly in a list, through any blocks, as a
     /// numbered bibliography's untagged grid leaves its cells.
     fn in_list(&self) -> bool {
@@ -1156,6 +1352,41 @@ fn first_link(items: &[(Point, FrameItem)], loc: Location) -> Option<Destination
 }
 
 /// `pieces` as one group, each where its frame sets it on the page.
+/// `curve`'s path in points from `rect`'s top-left corner, where Word can
+/// draw it as Typst does: no rotation or skew, a fill by the non-zero rule,
+/// and a solid stroke.
+fn path_of(
+    curve: &typst::visualize::Curve,
+    shape: &typst::visualize::Shape,
+    pos: Point,
+    ts: Transform,
+    rect: Rect,
+) -> Option<Vec<PathOp>> {
+    use typst::visualize::{CurveItem, FillRule};
+    if ts.kx.get() != 0.0
+        || ts.ky.get() != 0.0
+        || (shape.fill.is_some() && shape.fill_rule != FillRule::NonZero)
+        || shape.stroke.as_ref().is_some_and(|s| s.dash.is_some())
+    {
+        return None;
+    }
+    let at = |p: Point| {
+        let q = (pos + p).transform(ts);
+        [q.x.to_pt() - rect.x0, q.y.to_pt() - rect.y0]
+    };
+    let ops: Vec<PathOp> = curve
+        .0
+        .iter()
+        .map(|item| match *item {
+            CurveItem::Move(p) => PathOp::Move(at(p)),
+            CurveItem::Line(p) => PathOp::Line(at(p)),
+            CurveItem::Cubic(a, b, c) => PathOp::Cubic(at(a), at(b), at(c)),
+            CurveItem::Close => PathOp::Close,
+        })
+        .collect();
+    (!ops.is_empty()).then_some(ops)
+}
+
 fn placed(pieces: &[Piece]) -> FrameItem {
     let mut frame = Frame::soft(Size::zero());
     for p in pieces {

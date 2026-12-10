@@ -986,12 +986,7 @@ impl<'a> Flow<'a> {
     /// `p`: the bottom of a frame that ends there and the top of one that
     /// begins, none inside the one box Word draws around equal frames.
     fn frame_edges(&mut self, p: &Paragraph) -> f64 {
-        let edge = |f: &Option<Frame>, side: usize, pad: fn(&Frame) -> u32| {
-            f.as_ref().map_or(0.0, |f| {
-                f.border(side)
-                    .map_or(0.0, |b| pad(f) as f64 + b.size as f64 / 8.0)
-            })
-        };
+        let edge = |f: &Option<Frame>, side: usize| f.as_ref().map_or(0.0, |f| f.edge(side));
         let sides = |p: &Paragraph| p.props.indent.map(|i| (i.left, i.right));
         let above = match self.out().last() {
             Some(Block::Paragraph(q)) => Some(q),
@@ -999,8 +994,8 @@ impl<'a> Flow<'a> {
         };
         match above {
             Some(q) if q.props.frame == p.props.frame && sides(q) == sides(p) => 0.0,
-            Some(q) => edge(&q.props.frame, 2, |f| f.bottom) + edge(&p.props.frame, 0, |f| f.top),
-            None => edge(&p.props.frame, 0, |f| f.top),
+            Some(q) => edge(&q.props.frame, 2) + edge(&p.props.frame, 0),
+            None => edge(&p.props.frame, 0),
         }
     }
 
@@ -1025,7 +1020,19 @@ impl<'a> Flow<'a> {
                 Some(Block::Paragraph(p)) => {
                     p.props.spacing.get_or_insert_with(Spacing::default).after = Some(gap);
                 }
-                Some(_) => self.separate(gap),
+                Some(_) => {
+                    self.separate(gap);
+                    if self.cell.is_none()
+                        && !self.pending.is_empty()
+                        && let Some((page, bottom)) = self.bottom
+                    {
+                        let pending = std::mem::take(&mut self.pending);
+                        let here = self.with_flow(pending, page, Some(bottom));
+                        if let Some(Block::Paragraph(p)) = self.out().last_mut() {
+                            p.content.insert(0, drawing_run(here));
+                        }
+                    }
+                }
                 None => {}
             }
         }
@@ -1097,10 +1104,16 @@ impl<'a> Flow<'a> {
                 return;
             }
         }
+        let top = match self.prev {
+            Some(Prev::Baseline(p, y)) if p == page => y + self.descent,
+            Some(Prev::Bottom(p, y)) if p == page => y,
+            _ => -1.0,
+        };
         let mut anchor = spacer(20);
         self.broken |= prev.is_some_and(|p| p < page);
         self.open(&mut anchor, page, None);
-        self.prev = Some(Prev::Bottom(page, 0.0));
+        self.prev = Some(Prev::Bottom(page, top + 1.0));
+        self.descent = 0.0;
         self.broken = prev != Some(page);
         self.bodies[section].push(Block::Paragraph(anchor));
     }

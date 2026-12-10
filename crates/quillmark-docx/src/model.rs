@@ -295,6 +295,14 @@ impl Frame {
             })
         })
     }
+
+    /// The room Word gives `side` outside the text: its padding and its
+    /// line, none where it draws no line.
+    pub fn edge(&self, side: usize) -> f64 {
+        let pad = [self.top, self.right, self.bottom, self.left][side];
+        self.border(side)
+            .map_or(0.0, |b| pad as f64 + b.size as f64 / 8.0)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -424,6 +432,14 @@ pub enum BreakKind {
 }
 
 /// `w:rPr`, field by field in schema order.
+/// Word's underline of a run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Underline {
+    Single,
+    Dotted,
+    Dash,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RunProps {
     pub style: Option<String>,
@@ -446,7 +462,7 @@ pub struct RunProps {
     /// Raise (positive) or lower, in half-points.
     pub position: Option<i32>,
     pub size: Option<HalfPoints>,
-    pub underline: bool,
+    pub underline: Option<Underline>,
     /// A line around the run.
     pub border: Option<Border>,
     /// A background fill, `RRGGBB`, as cell shading on the run.
@@ -590,7 +606,7 @@ pub struct Shape {
     pub stroke: Option<Stroke>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShapeGeometry {
     Rect,
     /// From the top-left to the bottom-right of the drawing's box, flipped
@@ -598,6 +614,16 @@ pub enum ShapeGeometry {
     Line {
         rising: bool,
     },
+    /// A path from the drawing's top-left corner.
+    Path(Vec<PathCmd>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PathCmd {
+    Move([Emu; 2]),
+    Line([Emu; 2]),
+    Cubic([[Emu; 2]; 3]),
+    Close,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -614,6 +640,9 @@ pub struct Stroke {
 pub struct Media {
     pub kind: MediaKind,
     pub bytes: Vec<u8>,
+    /// An SVG copy, which Word 2016 and later shows and prints in place of
+    /// `bytes`.
+    pub svg: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

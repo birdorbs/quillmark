@@ -464,6 +464,89 @@ fn a_page_that_sets_one_of_foreground_and_background_keeps_its_margins() {
 }
 
 #[test]
+fn a_block_filling_exactly_its_grid_shades_the_grids_cells() {
+    let w = render(&format!(
+        "{PAGE}#block(fill: rgb(\"#15233b\"))[#grid(columns: (1fr, 1fr), inset: 9pt, \
+         [Subtotal], [Total])]\n= After\nText.\n"
+    ));
+    let document = w.xml("word/document.xml");
+    assert_eq!(
+        document.matches("w:fill=\"15233B\"").count(),
+        2,
+        "{document}"
+    );
+    assert!(!document.contains("srgbClr val=\"15233B\""), "{document}");
+}
+
+#[test]
+fn a_painted_block_in_a_box_keeps_its_text_in_the_line() {
+    let w = render(&format!(
+        "{PAGE}#box(rect(fill: gray, inset: (x: 5pt, top: 40pt, bottom: 5pt))[Logo]) Name\n\n\
+         #box(block(fill: gray, inset: 2pt)[Tag]) after\n"
+    ));
+    let texts = w.texts();
+    assert!(
+        texts[0].contains("Logo") && texts[0].contains("Name"),
+        "{texts:?}"
+    );
+    assert!(texts[1].contains("Tag"), "{texts:?}");
+    let document = w.xml("word/document.xml");
+    assert_eq!(document.matches("<wp:anchor").count(), 1, "{document}");
+    assert!(document.contains("w:fill=\"AAAAAA\""), "{document}");
+    assert!(!w.has("docx::ink_dropped"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_block_around_its_grid_grows_the_grids_outer_cells_to_its_edges() {
+    let w = render(&format!(
+        "{PAGE}#block(fill: rgb(\"#e9edf2\"), stroke: (left: 3pt + rgb(\"#b8892b\")), \
+         inset: 12pt, width: 100%)[#grid(columns: (1fr, auto), [Name], [Address])]\n= After\n"
+    ));
+    let document = w.xml("word/document.xml");
+    assert_eq!(
+        document.matches("w:fill=\"E9EDF2\"").count(),
+        2,
+        "{document}"
+    );
+    assert!(!document.contains("<wp:anchor"), "{document}");
+    assert!(
+        document
+            .contains("<w:left w:val=\"single\" w:sz=\"24\" w:space=\"0\" w:color=\"B8892B\"/>"),
+        "{document}"
+    );
+    assert!(
+        document.contains("<w:left w:w=\"240\" w:type=\"dxa\"/>"),
+        "{document}"
+    );
+}
+
+#[test]
+fn a_heading_its_show_rule_boxes_keeps_the_box_as_its_frame() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => rect(width: 100%, stroke: 0.7pt)[#h(1fr) #it.body #h(1fr)]\n\
+         = Annexes\nText.\n"
+    ));
+    let document = w.xml("word/document.xml");
+    let heading = &document[..document.find("Text.").expect("body")];
+    assert_eq!(heading.matches("w:val=\"single\"").count(), 4, "{heading}");
+    assert!(heading.contains("<w:jc w:val=\"center\"/>"), "{heading}");
+}
+
+#[test]
+fn a_drawing_between_two_grids_is_anchored_in_the_spacer_between_them() {
+    let w = render(&format!(
+        "{PAGE}#grid(columns: 2, [A], [B])\n#v(6pt)\n\
+         #block(width: 100%, height: 1.5pt, fill: navy)\n#v(6pt)\n\
+         #grid(columns: 2, [C], [D])\n= After\nText.\n"
+    ));
+    let document = w.xml("word/document.xml");
+    let anchor = document.find("<wp:anchor").expect("the rule");
+    let heading = document.find(">After<").expect("the heading");
+    let second = document.rfind("<w:tbl>").expect("the second grid");
+    assert!(anchor < second && second < heading, "{document}");
+}
+
+#[test]
 fn a_page_fill_is_a_full_page_shape_behind_each_page_it_tints() {
     let w = render(
         "#set page(width: 300pt, height: 300pt, fill: rgb(\"#f4ecd8\"))\nTinted.\n\
@@ -486,6 +569,21 @@ fn a_page_fill_is_a_full_page_shape_behind_each_page_it_tints() {
     );
     assert!(first.contains("cx=\"3810000\" cy=\"3810000\""), "{first}");
     assert!(!rest.contains("F4ECD8"), "{rest}");
+}
+
+#[test]
+fn a_dotted_or_dashed_underline_is_a_dotted_or_dashed_word_underline() {
+    let w = render(&format!(
+        "{PAGE}#underline(stroke: (dash: \"dotted\"))[Dots] \
+         #underline(stroke: (dash: \"dashed\"))[Dashes] #underline[Plain]\n"
+    ));
+    let document = w.xml("word/document.xml");
+    for style in ["dotted", "dash", "single"] {
+        assert!(
+            document.contains(&format!("<w:u w:val=\"{style}\"/>")),
+            "{style}: {document}"
+        );
+    }
 }
 
 #[test]
@@ -2886,8 +2984,21 @@ fn a_painted_block_of_text_is_shaded_paragraphs_set_where_typst_set_them() {
         let p = body.iter().find(|p| p.text == text).expect("paragraph");
         p.space_before.expect("space before")
     };
-    let edge = 8 * 20 + 5;
-    for (text, edges) in [("One", edge), ("Two", 0), ("After.", edge)] {
+    let document = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&document).expect("well-formed");
+    let edge = |side: &str| {
+        let b = par(&document, "One")
+            .descendants()
+            .find(|n| n.has_tag_name(side))
+            .expect("a border");
+        let num = |name: &str| {
+            attr(b, name)
+                .and_then(|v| v.parse::<i64>().ok())
+                .expect(name)
+        };
+        num("space") * 20 + (num("sz") * 20 + 4) / 8
+    };
+    for (text, edges) in [("One", edge("top")), ("Two", 0), ("After.", edge("bottom"))] {
         let (painted, plain) = (before(&w, text), before(&plain, text));
         assert!(
             (painted + edges - plain).abs() <= 1,
@@ -2961,6 +3072,19 @@ fn an_equation_a_show_rule_prints_differently_is_a_picture_of_what_it_prints() {
     ));
     assert!(office_math(&w).is_empty(), "{:?}", office_math(&w));
     assert!(w.has("docx::rasterized"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_drawn_curve_is_a_word_shape_of_its_outline() {
+    let w = render(&format!(
+        "{PAGE}#figure(circle(radius: 20pt, stroke: 1pt), caption: [Round])\n\
+         #polygon(fill: luma(220), (0pt, 20pt), (20pt, 0pt), (40pt, 20pt))\n"
+    ));
+    assert!(!w.has("docx::rasterized"), "{:?}", w.codes);
+    let xml = w.xml("word/document.xml");
+    assert_eq!(xml.matches("<a:custGeom>").count(), 2, "{xml}");
+    assert!(xml.contains("<a:cubicBezTo>") && xml.contains("<a:lnTo>"));
+    assert!(!w.body_drawings().iter().any(|(_, d)| d.picture));
 }
 
 #[test]
@@ -3552,18 +3676,31 @@ fn a_negative_spacing_at_a_pages_top_moves_nothing_in_word() {
 }
 
 #[test]
-fn a_repeat_or_a_rule_set_in_a_line_is_a_tab_with_a_leader_to_where_it_ends() {
+fn a_rule_or_repeat_set_in_a_line_keeps_its_width_and_a_closing_leader_is_a_tab() {
     let w = render(&format!(
         "{PAGE}State of #box(width: 3cm, repeat[\\_]) \\\n\
-         County of #box(width: 3cm, line(length: 100%)) \\\n\
+         County of #box(width: 3cm, line(length: 100%)) and #box(width: 1cm, line(length: 100%)) \\\n\
          Dots #box(width: 1fr, repeat[.]) 12\n\n\
+         1 #h(2em) #text(fill: rgb(\"#333333\"))[Introduction] \
+         #box(width: 1fr, line(length: 100%, stroke: (paint: rgb(\"#aa0000\"), dash: \"dotted\"))) 4\n\n\
          A #box(width: 2cm, repeat[ab]) B\n"
     ));
     let doc = w.xml("word/document.xml");
-    assert_eq!(doc.matches(r#"w:leader="underscore""#).count(), 2, "{doc}");
-    assert!(
-        doc.contains(r#"<w:tab w:val="right" w:leader="dot""#),
+    assert!(!doc.contains(r#"w:leader="underscore""#), "{doc}");
+    assert_eq!(
+        doc.matches(r#"<w:tab w:val="right" w:leader="dot""#)
+            .count(),
+        2,
         "{doc}"
+    );
+    assert_eq!(doc.matches("<w:u w:val=\"single\"/>").count(), 2, "{doc}");
+    assert!(
+        doc.contains(r#"<w:color w:val="AA0000"/>"#),
+        "the leader takes the rule's ink: {doc}"
+    );
+    assert!(
+        doc.contains(r#"<w:tab w:val="left" w:pos="#),
+        "the gap before the title: {doc}"
     );
     assert!(
         w.body()
@@ -3574,9 +3711,10 @@ fn a_repeat_or_a_rule_set_in_a_line_is_a_tab_with_a_leader_to_where_it_ends() {
     );
     let texts = w.texts();
     assert!(
-        texts.iter().all(|t| !t.contains("__") && !t.contains("..")),
+        texts.iter().any(|t| t.contains("State of ____")),
         "{texts:?}"
     );
+    assert!(texts.iter().all(|t| !t.contains("..")), "{texts:?}");
     assert!(texts.iter().any(|t| t.contains("abab")), "{texts:?}");
 }
 
@@ -3685,4 +3823,94 @@ fn a_right_aligned_cell_whose_ink_stops_short_of_the_edge_takes_no_right_indent(
     ));
     assert_eq!(w.par("Aurora, WA").ind_right, None);
     assert_eq!(w.par("2019 - Present").ind_right, None);
+}
+
+#[test]
+fn a_vector_picture_carries_an_svg_copy_with_its_text_outlined_and_a_gradient_stays_a_png() {
+    let svg = r#"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 100'><circle cx='50' cy='50' r='30' fill='orange'/><text x='100' y='60' font-size='20'>label</text></svg>"#;
+    let w = render(&format!(
+        "{PAGE}#curve(curve.move((0pt, 0pt)), curve.cubic((20pt, 40pt), (60pt, -40pt), (80pt, 0pt)), stroke: (paint: blue, dash: \"dashed\"))\n\n\
+         #rotate(20deg, text(fill: red)[Turned])\n\n\
+         #image(bytes(\"{svg}\"), width: 4cm, height: 1cm, fit: \"stretch\")\n\n\
+         #rect(width: 2cm, height: 1cm, fill: gradient.linear(red, blue))\n"
+    ));
+    let part = |ext: &str| -> Vec<String> {
+        w.parts
+            .iter()
+            .filter(|(name, _)| name.starts_with("word/media/") && name.ends_with(ext))
+            .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+            .collect()
+    };
+    let (pngs, svgs) = (part(".png"), part(".svg"));
+    assert_eq!((pngs.len(), svgs.len()), (4, 3));
+    assert!(
+        svgs.iter()
+            .all(|s| s.starts_with("<svg") && !s.contains("<text"))
+    );
+    assert!(
+        svgs.iter()
+            .any(|s| s.contains("viewBox=\"0 0 200 100\" preserveAspectRatio=\"none\""))
+    );
+    let xml = w.xml("word/document.xml");
+    assert_eq!(xml.matches("<asvg:svgBlip").count(), 3);
+    assert!(w.xml("[Content_Types].xml").contains("Extension=\"svg\""));
+    assert!(
+        w.xml("word/_rels/document.xml.rels")
+            .contains("Target=\"media/image")
+    );
+}
+
+#[test]
+fn the_gap_below_a_framed_box_with_no_ink_of_its_own_runs_from_the_line_above_it() {
+    let w = render(&format!(
+        "{PAGE}One.\n\n#box(stroke: 0.5pt, inset: 6pt, rect(width: 200pt, height: 100pt, stroke: none))\n\nTwo.\n"
+    ));
+    let before = w.par("Two.").space_before.expect("space before");
+    assert!((2300..2700).contains(&before), "{before}");
+}
+
+#[test]
+fn a_line_raised_by_a_picture_starts_where_the_picture_does() {
+    let w = render(&format!(
+        "{PAGE}One.\n\n#box(width: 3cm, height: 1.5cm, clip: true, circle(radius: 0.75cm, fill: teal))\n\nTwo.\n"
+    ));
+    let pictured = w
+        .body()
+        .into_iter()
+        .find(|p| !p.drawings.is_empty())
+        .expect("a picture");
+    let before = pictured.space_before.expect("space before");
+    assert!(before < 300, "{before}");
+}
+
+#[test]
+fn a_slightly_rounded_badge_is_a_box_behind_its_text_not_a_picture_beside_it() {
+    let w = render(&format!(
+        "{PAGE}#box(fill: luma(230), inset: 6pt, radius: 2pt)[*AT RISK*]\n\n\
+         #box(width: 2cm, height: 1cm, clip: true, circle(radius: 0.5cm, fill: teal))\n"
+    ));
+    let pngs = w
+        .parts
+        .iter()
+        .filter(|(name, _)| name.starts_with("word/media/") && name.ends_with(".png"))
+        .count();
+    assert_eq!(pngs, 1);
+    assert!(w.texts().iter().any(|t| t.contains("AT RISK")));
+}
+
+#[test]
+fn a_translucent_paint_in_an_svg_copy_is_a_colour_and_an_opacity() {
+    let w = render(&format!(
+        "{PAGE}#circle(radius: 20pt, fill: rgb(\"#f4a4a2cc\"), stroke: (dash: \"dashed\"))\n"
+    ));
+    let svg = w
+        .parts
+        .iter()
+        .find(|(name, _)| name.ends_with(".svg"))
+        .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+        .expect("an SVG copy");
+    assert!(
+        svg.contains("fill=\"#f4a4a2\" fill-opacity=\"0.800\""),
+        "{svg}"
+    );
 }
