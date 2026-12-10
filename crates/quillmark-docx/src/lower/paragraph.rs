@@ -879,10 +879,14 @@ impl<'a> Lower<'a> {
     fn backdrop_within(&self, n: NodeId, page: u32) -> Option<(NodeId, &'a crate::layout::Shape)> {
         let mut at = n;
         loop {
-            let mut kids = self.doc.nodes[at].children.iter().filter_map(|c| match c {
-                Child::Node(m) => Some(*m),
-                Child::Item(_) => None,
-            });
+            let mut kids = self.doc.nodes[at]
+                .children
+                .iter()
+                .filter_map(|c| match c {
+                    Child::Node(m) => Some(*m),
+                    Child::Item(_) => None,
+                })
+                .filter(|&m| self.inks(m));
             let (Some(m), None) = (kids.next(), kids.next()) else {
                 return None;
             };
@@ -894,6 +898,50 @@ impl<'a> Lower<'a> {
             }
             at = m;
         }
+    }
+
+    /// Whether a paragraph takes painted block `block`'s backdrop on `page`
+    /// as its frame: one inside it with only brackets between, or the one
+    /// it sets all the content of.
+    pub(super) fn claimed(&self, block: NodeId, page: u32) -> bool {
+        let inside = self.doc.subtree(block).into_iter().any(|m| {
+            if m == block || !matches!(self.kind(m).flow(), Flow::Paragraph) {
+                return false;
+            }
+            let mut at = self.doc.nodes[m].parent;
+            while let Some(p) = at {
+                if p == block {
+                    return true;
+                }
+                if !matches!(self.kind(p).flow(), Flow::Bracket) {
+                    return false;
+                }
+                at = self.doc.nodes[p].parent;
+            }
+            false
+        });
+        inside || {
+            let mut at = self.doc.nodes[block].parent;
+            while let Some(p) = at.filter(|&p| matches!(self.kind(p).flow(), Flow::Bracket)) {
+                at = self.doc.nodes[p].parent;
+            }
+            at.is_some_and(|p| {
+                matches!(self.kind(p).flow(), Flow::Paragraph)
+                    && self
+                        .backdrop_within(p, page)
+                        .is_some_and(|(b, _)| b == block)
+            })
+        }
+    }
+
+    /// Whether anything under `n` draws.
+    fn inks(&self, n: NodeId) -> bool {
+        self.doc.subtree(n).into_iter().any(|m| {
+            self.doc.nodes[m]
+                .children
+                .iter()
+                .any(|c| matches!(c, Child::Item(r) if !matches!(self.doc.item(*r).kind, ItemKind::Mark(_))))
+        })
     }
 
     /// The space between a frame's top and bottom lines and its text that

@@ -718,7 +718,9 @@ impl<'a> Lower<'a> {
                 let decoration = self.decorates(self.doc.item(r).node);
                 if decoration
                     || ((shape.backdrop.is_some() || shape.edge)
-                        && self.framed(self.doc.item(r).node))
+                        && self.framed(self.doc.item(r).node)
+                        && (self.in_line(self.doc.item(r).node)
+                            || self.claimed(self.doc.item(r).node, r.page)))
                     || (shape.fill.is_none() && shape.stroke.is_none())
                     || self.shades(r)
                 {
