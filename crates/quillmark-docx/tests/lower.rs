@@ -206,17 +206,34 @@ fn one_line(runs: &[(&str, f64)]) -> LayoutDoc {
 
 #[test]
 fn a_gap_no_glyph_sets_is_a_space_when_word_sized_and_a_tab_to_the_next_run_when_wider() {
-    let (word, _) = lower(&one_line(&[
+    let runs = [
         ("Bold", 72.0),
         ("italic", 96.0 + 3.0),
         (" plain", 135.0),
         ("x", 171.0 + 0.5),
         ("Dated", 250.0),
-    ]));
+    ];
+    let (word, _) = lower(&one_line(&runs));
     let last = &word.sections[0].body.last;
     assert_eq!(texts(&[], last), ["Bold italic plainx\tDated"]);
     let stops: Vec<Twips> = last.props.tabs.iter().map(|t| t.pos).collect();
     assert_eq!(stops, [(250.0 - 72.0) as Twips * 20], "from the margin");
+
+    let mut doc = one_line(&runs);
+    doc.nodes[1].lines[0].end = LineEnd::Soft;
+    let (word, _) = lower(&doc);
+    let last = &word.sections[0].body.last;
+    assert_eq!(
+        texts(&[], last),
+        ["Bold italic plainx Dated"],
+        "a line Word may wrap"
+    );
+    assert!(last.props.tabs.is_empty());
+    let widened = last.content.iter().find_map(|c| match c {
+        Inline::Run(r) if r.content == [RunContent::Text(" ".into())] => r.props.spacing,
+        _ => None,
+    });
+    assert!(widened.is_some_and(|w| w > 20 * 40), "{widened:?}");
 }
 
 #[test]

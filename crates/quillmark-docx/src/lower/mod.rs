@@ -885,7 +885,6 @@ impl<'a> Lower<'a> {
         }
     }
 
-    /// The x of the right edge of `ctx`'s container on `page`.
     /// The x of the right edge of the container `ctx` measures from on
     /// `page`: its own, else that of the page's column it starts in.
     fn right_edge(&self, ctx: &Ctx, page: u32) -> f64 {
