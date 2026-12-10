@@ -298,6 +298,14 @@ pub(super) fn measure_tables(
         let mut rows: Vec<(u32, u32, f64)> =
             tops.into_iter().map(|(r, (p, y))| (r, p, y)).collect();
         rows.sort_by_key(|r| r.0);
+        // Nothing past the page's edge is drawn, and Word fails on a column
+        // as wide as a large negative inset makes one.
+        let page = rows.first().map_or(0, |r| r.1) as usize;
+        if let Some(width) = doc.pages.get(page).map(|p| p.size[0]) {
+            for x in &mut columns {
+                *x = x.clamp(0.0, width);
+            }
+        }
         if let NodeKind::Table {
             columns: c,
             content_sized: cs,

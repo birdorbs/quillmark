@@ -3396,3 +3396,20 @@ fn a_negative_spacing_at_a_pages_top_moves_nothing_in_word() {
         spacing(format!("{PAGE}{stack}"))
     );
 }
+
+#[test]
+fn a_column_pushed_off_the_page_by_a_negative_inset_ends_at_the_pages_edge() {
+    let w = render(&format!(
+        "{PAGE}#block(inset: (left: -100000pt - 10pt), grid(columns: (100000pt, 1fr), \
+         align(right)[10:15 #h(10pt)], [Opening of the meeting]))\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(!xml.contains("w:w=\"2000000\""), "{xml}");
+    assert!(xml.contains("<w:tblInd w:w=\"-600\""), "{xml}");
+    assert_eq!(w.par("10:15").ind_right, Some(200));
+    assert!(
+        w.texts()
+            .iter()
+            .any(|t| t.contains("Opening of the meeting"))
+    );
+}
