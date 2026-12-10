@@ -1,14 +1,14 @@
 section 0, next page
   T
     cell 0,0
-      P "One" before=0 after=- line=299
+      P "One" before=0 after=- line=264
     cell 0,1
-      P "Left" before=0 after=- line=299
-  P "" before=0 after=0 line=521
+      P "Left" before=0 after=- line=264
+  P "" before=0 after=0 line=556
   T
     cell 0,0
-      P "Two" before=0 after=- line=299
+      P "Two" before=0 after=- line=264
     cell 0,1
-      P "Right" before=0 after=- line=299
-  P "After." before=121 after=- line=299
+      P "Right" before=0 after=- line=264
+  P "After." before=128 after=- line=299
 notices: 

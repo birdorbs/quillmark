@@ -5,13 +5,13 @@ section 0, next page
   P "second" before=0 after=194 line=299
   T
     cell 0,0
-      P "H1" before=0 after=- line=299 keep_next
+      P "H1" before=0 after=- line=264 keep_next
     cell 0,1
-      P "H2" before=0 after=- line=299 keep_next
+      P "H2" before=0 after=- line=264 keep_next
     cell 1,0
-      P "a" before=0 after=- line=299
+      P "a" before=0 after=- line=264
     cell 1,1
-      P "b" before=0 after=- line=299
+      P "b" before=0 after=- line=264
   P "Noted." before=171 after=- line=299
 footnote 0
   P " The note." before=0 after=- line=224

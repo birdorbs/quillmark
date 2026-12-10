@@ -1,4 +1,4 @@
 section 0, next page
-  P "FROM:\tHere" before=0 after=- line=299
-  P "In a list." before=38 after=- line=299
+  P "FROM:\tHere" before=0 after=- line=264
+  P "In a list." before=73 after=- line=299
 notices: 

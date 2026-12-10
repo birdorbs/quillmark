@@ -4433,3 +4433,37 @@ fn a_footnote_number_and_its_gap_take_the_notes_text_size() {
     let mark = &mark[mark.rfind("<w:r>").expect("the mark's run")..];
     assert!(mark.contains("<w:sz w:val=\"14\"/>"), "{notes}");
 }
+
+#[test]
+fn a_content_sized_column_takes_its_room_from_its_cells_margins_and_keeps_typsts_width() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 4, inset: 5pt, [x], [y], [z], [w], [10], [11], [12], [13])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let side = |tag: &str| -> Vec<i32> {
+        xml.split("<w:tcMar>")
+            .skip(1)
+            .filter_map(|s| s.split(&format!("<w:{tag} w:w=\"")).nth(1))
+            .map(|s| s.split('"').next().unwrap().parse().unwrap())
+            .collect()
+    };
+    let rights = side("right");
+    assert!(side("left").iter().all(|&l| l == 100), "{xml}");
+    assert!(rights.iter().all(|&r| r < 100), "{rights:?}");
+}
+
+#[test]
+fn a_cells_only_line_takes_no_spacing_between_paragraphs_in_its_height() {
+    let w = render(&format!(
+        "{PAGE}#set text(size: 10pt)\n#set par(spacing: 2em)\n#table(columns: 2, stroke: none, inset: 2pt, [A], [B], [C], [D])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let table = &xml[xml.find("<w:tbl>").expect("a table")..];
+    let line: i32 = table
+        .split("w:line=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("a line height");
+    assert!(line <= 250, "a 10 pt line in a tight cell: {line}");
+}

@@ -5,8 +5,8 @@ section 1, odd page
 section 2, even page
   T
     cell 0,0
-      P "A" before=0 after=- line=299
+      P "A" before=0 after=- line=264
     cell 0,1
-      P "B" before=0 after=- line=299
+      P "B" before=0 after=- line=264
   P "" before=0 after=0 line=1
 notices: 

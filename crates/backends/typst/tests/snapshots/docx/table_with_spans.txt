@@ -1,20 +1,20 @@
 section 0, next page
   T
     cell 0,0 span=2
-      P "Wide" before=0 after=- line=299
+      P "Wide" before=0 after=- line=264
     cell 0,1
-      P "C" before=0 after=- line=299
+      P "C" before=0 after=- line=264
     cell 1,0 vmerge=restart
-      P "Tall" before=0 after=- line=299
+      P "Tall" before=0 after=- line=264
     cell 1,1
-      P "B" before=0 after=- line=299
+      P "B" before=0 after=- line=264
     cell 1,2
-      P "C2" before=0 after=- line=299
+      P "C2" before=0 after=- line=264
     cell 2,0 vmerge=cont
       P "" before=0 after=0 line=20
     cell 2,1
-      P "B3" before=0 after=- line=299
+      P "B3" before=0 after=- line=264
     cell 2,2
-      P "C3" before=0 after=- line=299
+      P "C3" before=0 after=- line=264
   P "" before=0 after=0 line=1
 notices: 

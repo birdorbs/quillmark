@@ -137,14 +137,33 @@ impl<'a> Strides<'a> {
             .filter(|s| *s >= 0.5 * size)
             .collect();
         if strides.is_empty() {
+            let spacing = if self.alone_in_cell(n) { 0.0 } else { 1.0 };
             return style
                 .filter(|s| s.top_edge + s.bottom_edge > 0.0)
                 .map_or(natural, |s| {
-                    (s.spacing + s.edges(size)).max(1.2 * size).min(natural)
+                    (spacing * s.spacing + s.edges(size))
+                        .max(1.2 * size)
+                        .min(natural)
                 });
         }
         strides.sort_by(f64::total_cmp);
         strides[strides.len() / 2]
+    }
+
+    /// Whether `n` is the only paragraph of a table cell, which Typst sets
+    /// with no spacing between paragraphs above or below it.
+    fn alone_in_cell(&self, n: NodeId) -> bool {
+        let Some(cell) = self.doc.ancestor(n, |k| matches!(k, NodeKind::Cell { .. })) else {
+            return false;
+        };
+        self.doc
+            .subtree(cell)
+            .into_iter()
+            .filter(|&m| {
+                self.doc.nodes[m].kind.forms_paragraph() && !self.doc.nodes[m].lines.is_empty()
+            })
+            .count()
+            == 1
     }
 
     /// The pitch of a wrapped line of paragraph `n`: the stride of paragraphs

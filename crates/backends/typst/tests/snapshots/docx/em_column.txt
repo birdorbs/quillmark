@@ -1,8 +1,8 @@
 section 0, next page
   T
     cell 0,0
-      P "a" before=0 after=- line=272
+      P "a" before=0 after=- line=240
     cell 0,1
-      P "b" before=0 after=- line=272
+      P "b" before=0 after=- line=240
   P "" before=0 after=0 line=1
 notices: 

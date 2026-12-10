@@ -3,8 +3,8 @@ section 0, next page
   P "One line." before=38 after=199 line=299
   T
     cell 0,0
-      P "Key" before=0 after=- line=299
+      P "Key" before=0 after=- line=264
     cell 0,1
-      P "Value" before=0 after=- line=299
+      P "Value" before=0 after=- line=264
   P "" before=0 after=0 line=1
 notices: 
