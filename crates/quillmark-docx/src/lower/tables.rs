@@ -836,9 +836,17 @@ impl<'a> Lower<'a> {
                 matches!(*self.kind(m), NodeKind::Cell { row, rowspan, breakable: false, .. }
                     if (row as usize..(row + rowspan.max(1)) as usize).contains(&r))
             });
+            // A row holding a table whose rows are kept whole is kept whole
+            // too: Word splits the outer row around the inner one and parts
+            // a heading from the rule beside it.
+            let nested_whole = row_cells.iter().any(|c| {
+                c.body.blocks.iter().any(|b| {
+                    matches!(b, Block::Table(t) if !t.rows.is_empty() && t.rows.iter().all(|r| r.props.cant_split))
+                })
+            });
             rows.push(Row {
                 props: RowProps {
-                    cant_split: unbreakable || (r as u32) < header_rows,
+                    cant_split: unbreakable || nested_whole || (r as u32) < header_rows,
                     header: (r as u32) < header_rows,
                     min_height: height,
                 },

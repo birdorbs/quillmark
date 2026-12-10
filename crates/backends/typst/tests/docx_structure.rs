@@ -3971,3 +3971,12 @@ fn a_closing_line_keeps_with_the_signature_picture_below_it() {
         .expect("the body");
     assert!(!first.keep_next);
 }
+
+#[test]
+fn a_row_holding_a_heading_kept_whole_with_its_rule_is_kept_whole() {
+    let w = render(&format!(
+        "{PAGE}#grid(columns: (40pt, 1fr), [14:44], block(breakable: false, grid(columns: (auto, 1fr), align: horizon, [== End], line(length: 100%))))\n\nlast-time: 1444\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(xml.matches("<w:cantSplit/>").count() >= 2, "{xml}");
+}
