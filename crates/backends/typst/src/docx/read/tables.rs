@@ -282,12 +282,21 @@ pub(super) fn measure_tables(
                     colspan: 1,
                     inset,
                     ..
-                } => doc.nodes[c].frames.first().and_then(|(_, ink)| {
-                    let need = ink.width() + inset.left + inset.right;
-                    let out = ink.x0 - inset.left;
-                    (need > next - start + 1.0 || out < start - 1.0)
+                } => {
+                    let lines = doc
+                        .subtree(c)
+                        .into_iter()
+                        .flat_map(|m| doc.nodes[m].lines.iter())
+                        .map(|l| (l.x0, l.x1));
+                    let (x0, x1) = lines
+                        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), (l, r)| {
+                            (a.min(l), b.max(r))
+                        });
+                    let need = x1 - x0 + inset.left + inset.right;
+                    let out = x0 - inset.left;
+                    (x0 < x1 && (need > next - start + 1.0 || out < start - 1.0))
                         .then(|| out.min(next - need - 1.0))
-                }),
+                }
                 _ => None,
             })
             .fold(f64::INFINITY, f64::min);
