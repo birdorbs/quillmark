@@ -21,6 +21,7 @@ use typst::routines::SpanMode;
 use typst::syntax::{Span, SyntaxMode};
 use typst::text::{LinebreakElem, SmallcapsElem};
 use typst::utils::LazyHash;
+use typst::visualize::RectElem;
 
 /// One rule per element key, `newline` for a line break a string spells as
 /// `\n`, and `page`, the foreground and the background every page carries,
@@ -51,6 +52,13 @@ const PRELUDE: &str = r#"{
         width: it.at("width", default: auto), body: it.at("body", default: none))
       it
       h(hint: "block", edge: "close")
+    },
+    rect: it => {
+      if it.at("body", default: none) != none {
+        context h(hint: "paint", fill: it.at("fill", default: rect.fill),
+          stroke: it.at("stroke", default: rect.stroke), inset: it.at("inset", default: rect.inset))
+      }
+      it
     },
     box: it => {
       h(hint: "box", edge: "open", fill: it.at("fill", default: none), stroke: it.at("stroke", default: none))
@@ -91,7 +99,7 @@ const PRELUDE: &str = r#"{
   )
 }"#;
 
-fn rules() -> [(&'static str, Element); 14] {
+fn rules() -> [(&'static str, Element); 15] {
     [
         ("pagebreak", PagebreakElem::ELEM),
         ("linebreak", LinebreakElem::ELEM),
@@ -99,6 +107,7 @@ fn rules() -> [(&'static str, Element); 14] {
         ("columns", ColumnsElem::ELEM),
         ("block", BlockElem::ELEM),
         ("box", BoxElem::ELEM),
+        ("rect", RectElem::ELEM),
         ("pad", PadElem::ELEM),
         ("repeat", RepeatElem::ELEM),
         ("scale", ScaleElem::ELEM),

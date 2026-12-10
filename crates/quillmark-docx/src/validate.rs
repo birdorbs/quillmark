@@ -174,7 +174,9 @@ impl Check<'_> {
         }
         self.border(p.props.bottom_border.as_ref());
         if let Some(f) = &p.props.frame {
-            self.border(f.line.as_ref());
+            for line in &f.lines {
+                self.border(line.as_ref());
+            }
             for space in [f.top, f.right, f.bottom, f.left] {
                 if space > 31 {
                     self.found.push(Violation::FrameSpace(space));

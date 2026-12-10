@@ -464,6 +464,31 @@ fn a_page_that_sets_one_of_foreground_and_background_keeps_its_margins() {
 }
 
 #[test]
+fn a_page_fill_is_a_full_page_shape_behind_each_page_it_tints() {
+    let w = render(
+        "#set page(width: 300pt, height: 300pt, fill: rgb(\"#f4ecd8\"))\nTinted.\n\
+         #pagebreak()\n#set page(fill: none)\nWhite.\n",
+    );
+    let section = &w.sections()[0];
+    let part = |kind: &str| {
+        let name = &section
+            .headers
+            .iter()
+            .find(|(t, _)| t == kind)
+            .expect(kind)
+            .1;
+        w.xml(name)
+    };
+    let (first, rest) = (part("first"), part("default"));
+    assert!(
+        first.contains("F4ECD8") && first.contains("behindDoc=\"1\""),
+        "{first}"
+    );
+    assert!(first.contains("cx=\"3810000\" cy=\"3810000\""), "{first}");
+    assert!(!rest.contains("F4ECD8"), "{rest}");
+}
+
+#[test]
 fn sibling_blocks_are_paragraphs_of_their_own() {
     let w = render(&format!(
         "{PAGE}#block[First paragraph in its own block.]\n\
@@ -2869,6 +2894,53 @@ fn a_painted_block_of_text_is_shaded_paragraphs_set_where_typst_set_them() {
             "{text}: {painted} {plain}"
         );
     }
+}
+
+/// The colour of each side of the paragraph border of the paragraph whose
+/// text is `text`, in Word's order, top, left, bottom, right.
+fn border_colours(w: &word::Word, text: &str) -> Vec<Option<String>> {
+    let document = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&document).expect("well-formed");
+    let p = par(&document, text);
+    let side = |name: &str| {
+        p.descendants()
+            .filter(|n| n.has_tag_name("pBdr"))
+            .flat_map(|b| b.children())
+            .find(|c| c.has_tag_name(name))
+            .and_then(|c| attr(c, "color"))
+    };
+    ["top", "left", "bottom", "right"].map(side).to_vec()
+}
+
+#[test]
+fn a_rounded_rect_or_block_stroked_on_some_sides_borders_its_text_on_those_sides() {
+    let w = render(&format!(
+        "{PAGE}#rect(fill: luma(240), stroke: (left: 2pt + blue), inset: 10pt, radius: 3pt)[Card]\n\
+         #block(stroke: (left: 3pt + red), inset: (left: 8pt))[Quote]\n\
+         #block(stroke: (top: 1pt, bottom: 1pt), inset: 6pt)[Ruled]\n"
+    ));
+    assert!(
+        w.body().iter().all(|p| p.drawings.is_empty()),
+        "{:#?}",
+        w.body()
+    );
+    assert!(!w.has("docx::rasterized"), "{:?}", w.codes);
+    let fill = Some("F0F0F0".to_string());
+    let line = |c: &str| Some(c.to_string());
+    assert_eq!(fills(&w, "Card", "pPr"), ["F0F0F0"]);
+    assert_eq!(
+        border_colours(&w, "Card"),
+        [fill.clone(), line("0074D9"), fill.clone(), fill]
+    );
+    assert!(fills(&w, "Quote", "pPr").is_empty());
+    assert_eq!(
+        border_colours(&w, "Quote"),
+        [None, line("FF4136"), None, None]
+    );
+    assert_eq!(
+        border_colours(&w, "Ruled"),
+        [line("000000"), None, line("000000"), None]
+    );
 }
 
 #[test]
