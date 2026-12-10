@@ -12,7 +12,7 @@ use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
     ArtifactKind, Equation, EquationNumber, Flow, FontFace, Geometry, HAlign, ImageFormat,
-    ItemKind, ItemRef, NodeId, NodeKind, Opacity, PathOp, PointHint, Rect, Shape, SideStrokes,
+    ItemKind, ItemRef, NodeId, NodeKind, Opacity, PathOp, PointHint, Rect, Rgb, Shape, SideStrokes,
     Sides, TextRun,
 };
 use quillmark_docx::notice::Code;
@@ -542,12 +542,19 @@ impl Reader<'_> {
                             edge: true,
                         })
                     };
+                    let own = shape
+                        .stroke
+                        .as_ref()
+                        .map(|s| (s.thickness.to_pt(), rgb(&s.paint)));
                     if let Some((node, width)) = rail
                         && Some(node) == self.top()
                         && paint.is_some_and(flat)
                     {
                         self.rail = rail;
-                        self.ink(edge(rect, width));
+                        if let Some(stroke) = own {
+                            self.true_sides(stroke);
+                        }
+                        self.ink(edge(rect, own.map_or(width, |s| s.0)));
                         continue;
                     }
                     let (backdrop, filled, sides) = match shape.geometry {
@@ -555,6 +562,8 @@ impl Reader<'_> {
                         _ => self.backdrop(),
                     }
                     .map_or((None, false, None), |(i, f, s)| (Some(i), f, s));
+                    let sides = sides
+                        .filter(|_| !matches!(shape.geometry, typst::visualize::Geometry::Rect(_)));
                     if let (Some(_), Some(s)) = (backdrop, sides) {
                         let width = s.iter().flatten().map(|(w, _)| *w).fold(0.0, f64::max);
                         self.rail = self.top().map(|n| (n, width));
@@ -579,7 +588,10 @@ impl Reader<'_> {
                                 sides,
                                 edge: false,
                             }));
-                            self.ink(edge(rect, width));
+                            self.ink(edge(rect, own.map_or(width, |s| s.0)));
+                            if let Some(stroke) = own {
+                                self.true_sides(stroke);
+                            }
                             continue;
                         }
                     }
@@ -1038,6 +1050,35 @@ impl Reader<'_> {
         self.top()
             .and_then(|n| self.boxes.get(&n))
             .is_some_and(|&d| self.depth > d)
+    }
+
+    /// Gives the sides of the backdrop the walk has just read that `stroke`,
+    /// one of its segments, draws that segment's width and colour, since a
+    /// set rule the probe cannot see may have folded into them: the sides
+    /// the probe gives its colour, else every side when the probe gives
+    /// them all one stroke.
+    fn true_sides(&mut self, stroke: (f64, Rgb)) {
+        let page = self.page as usize;
+        let Some(sides) =
+            self.out.pages[page]
+                .items
+                .iter_mut()
+                .rev()
+                .find_map(|i| match &mut i.kind {
+                    ItemKind::Shape(s) if s.backdrop.is_some() => s.sides.as_mut(),
+                    _ => None,
+                })
+        else {
+            return;
+        };
+        let matched = sides.iter().flatten().any(|(_, c)| *c == stroke.1);
+        let first = sides.iter().flatten().next().copied();
+        let uniform = sides.iter().flatten().all(|s| Some(*s) == first);
+        for side in sides.iter_mut().flatten() {
+            if side.1 == stroke.1 || (!matched && uniform) {
+                *side = stroke;
+            }
+        }
     }
 
     /// Whether the walk is inside a box, whose picture Word sets in its
