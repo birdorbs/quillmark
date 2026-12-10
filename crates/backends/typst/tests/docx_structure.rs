@@ -4080,6 +4080,22 @@ fn a_shaded_box_in_running_text_keeps_its_inset_as_space_at_its_edges() {
 }
 
 #[test]
+fn a_blocks_outset_widens_its_shading_past_its_inset() {
+    let pads = |outset: &str| {
+        let w = render(&format!(
+            "{PAGE}#block(fill: luma(220), inset: 6pt, outset: {outset})[Shaded.]\n"
+        ));
+        let doc = w.xml("word/document.xml");
+        let at = doc.find("<w:left w:val=\"single\"").expect("a left border");
+        let tail = &doc[at..];
+        let space = tail.find("w:space=\"").unwrap() + 9;
+        tail[space..space + tail[space..].find('"').unwrap()].to_string()
+    };
+    assert_eq!(pads("0pt"), "6");
+    assert_eq!(pads("4pt"), "10");
+}
+
+#[test]
 fn a_sized_box_rounded_slightly_keeps_its_corners() {
     let w = render(&format!(
         "{PAGE}#box(width: 40pt, height: 40pt, fill: olive, radius: 4pt, align(center + horizon)[A])\n"
