@@ -367,9 +367,23 @@ impl<'a> Lower<'a> {
     /// word between its letters, each on a line of its own. A wrapped line
     /// past an edge is punctuation Typst hangs, and widens nothing. Where
     /// no line wraps, each line has 2pt and what its unkerned text adds
-    /// beyond its width, taken on the side it is not set against.
-    fn inked_edges(&self, n: NodeId, lines: &[crate::layout::Line]) -> Option<(f64, f64)> {
-        let (mut x0, mut x1) = self.content_edges(n)?;
+    /// beyond its width, taken on the side it is not set against. In a cell,
+    /// whose left edge Word clips, what would start left of it moves right.
+    /// A paragraph with no edges of its own in a cell takes the cell's, and
+    /// has edges only where a line inside them needs more room, unless the
+    /// cell's column is sized to its content, which [`Self::slack`] widens.
+    fn inked_edges(
+        &self,
+        n: NodeId,
+        lines: &[crate::layout::Line],
+        ctx: &Ctx,
+    ) -> Option<(f64, f64)> {
+        let own = self.content_edges(n);
+        let cell = (ctx.width > 0.0 && !self.content_sized(n))
+            .then(|| lines.first())
+            .flatten()
+            .map(|l| (ctx.left, self.right_edge(ctx, l.page)));
+        let (mut x0, mut x1) = own.or(cell)?;
         let wraps = lines
             .iter()
             .any(|l| matches!(l.end, LineEnd::Soft | LineEnd::Hyphenated));
@@ -377,6 +391,9 @@ impl<'a> Lower<'a> {
             .iter()
             .filter(|l| !matches!(l.end, LineEnd::Soft | LineEnd::Hyphenated))
         {
+            if own.is_none() && (l.x0 < x0 - 0.5 || l.x1 > x1 + 0.5) {
+                continue;
+            }
             if l.x0 < x0 - 0.5 {
                 x0 = l.x0 - 1.0;
             }
@@ -392,7 +409,33 @@ impl<'a> Lower<'a> {
                 }
             }
         }
-        Some((x0, x1))
+        if ctx.width > 0.0 && x0 < ctx.left {
+            x1 += ctx.left - x0;
+            x0 = ctx.left;
+        }
+        match own {
+            Some(_) => Some((x0, x1)),
+            None => (cell != Some((x0, x1))).then_some((x0, x1)),
+        }
+    }
+
+    /// `n` sits in a column of a table sized to its content.
+    fn content_sized(&self, n: NodeId) -> bool {
+        let Some(cell) = self.doc.ancestor(n, |k| matches!(k, NodeKind::Cell { .. })) else {
+            return false;
+        };
+        let NodeKind::Cell { col, colspan, .. } = *self.kind(cell) else {
+            return false;
+        };
+        let table = self
+            .doc
+            .ancestor(cell, |k| matches!(k, NodeKind::Table { .. }));
+        match table.map(|t| self.kind(t)) {
+            Some(NodeKind::Table { content_sized, .. }) => {
+                colspan == 1 && content_sized.get(col as usize).copied().unwrap_or(false)
+            }
+            _ => false,
+        }
     }
 
     /// How far short of the page's right margin the wrapped lines of a
@@ -544,7 +587,7 @@ impl<'a> Lower<'a> {
                 Some(FirstLine::Hanging(tw(-first_off)))
             };
             let left = (left.abs() >= 0.25).then_some(tw(left));
-            let right = match self.inked_edges(n, &lines) {
+            let right = match self.inked_edges(n, &lines, ctx) {
                 Some((_, x1)) => Some(self.right_edge(ctx, lines[0].page) - x1),
                 None => justify.then(|| self.right_gap(n, &lines, ctx)).flatten(),
             }
@@ -556,14 +599,14 @@ impl<'a> Lower<'a> {
         } else if let Some(right) = (align == HAlign::End && ctx.list.is_none())
             .then(|| self.end_gap(&lines, ctx))
             .flatten()
-            .filter(|_| self.inked_edges(n, &lines).is_none())
+            .filter(|_| self.inked_edges(n, &lines, ctx).is_none())
         {
             props.indent = Some(Indent {
                 left: None,
                 right: Some(tw(right)),
                 first: None,
             });
-        } else if let Some((x0, x1)) = self.inked_edges(n, &lines) {
+        } else if let Some((x0, x1)) = self.inked_edges(n, &lines, ctx) {
             let left =
                 (ctx.list.is_none() && (x0 - ctx.left).abs() >= 0.25).then(|| tw(x0 - ctx.left));
             let right = self.right_edge(ctx, first.page) - x1;
