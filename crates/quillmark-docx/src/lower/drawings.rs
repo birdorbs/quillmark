@@ -277,14 +277,8 @@ impl<'a> Lower<'a> {
         let mut at = Some(n);
         while let Some(m) = at {
             match self.kind(m) {
-                NodeKind::Underline(_) | NodeKind::Strike | NodeKind::Highlight { .. } => {
-                    return true;
-                }
-                k if matches!(k.flow(), Flow::Inline)
-                    || matches!(k, NodeKind::Par { .. } | NodeKind::InlineRun { .. }) =>
-                {
-                    at = self.doc.nodes[m].parent
-                }
+                k if k.decorates() => return true,
+                k if k.passes_decoration() => at = self.doc.nodes[m].parent,
                 _ => return false,
             }
         }

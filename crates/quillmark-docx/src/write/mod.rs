@@ -861,11 +861,8 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
             x.empty("pic:cNvPicPr", &[]);
             x.close("pic:nvPicPr");
             x.open("pic:blipFill", &[]);
-            let blip = [("r:embed", format!("rIdImg{}", m + 1))];
-            let blip = blip
-                .iter()
-                .map(|(k, v)| (*k, v.as_str()))
-                .collect::<Vec<_>>();
+            let embed = format!("rIdImg{}", m + 1);
+            let blip = [("r:embed", embed.as_str())];
             if ctx.media[*m].svg.is_some() {
                 x.open("a:blip", &blip);
                 x.open("a:extLst", &[]);
