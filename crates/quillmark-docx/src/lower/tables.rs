@@ -5,9 +5,9 @@ use crate::layout::{
     SideStrokes, VAlign as LayoutVAlign,
 };
 use crate::model::{
-    Block, Blocks, Borders, BreakKind, Cell, CellMargins, CellProps, FirstLine, Indent, Inline,
-    Paragraph, Row, RowProps, Run, RunContent, RunProps, TabKind, TabLeader, TabStop, Table,
-    TableFloat, TableProps, Twips, VAlign, VMerge,
+    Align, Block, Blocks, Borders, BreakKind, Cell, CellMargins, CellProps, FirstLine, Indent,
+    Inline, Paragraph, Row, RowProps, Run, RunContent, RunProps, TabKind, TabLeader, TabStop,
+    Table, TableFloat, TableProps, Twips, VAlign, VMerge,
 };
 
 use super::paragraph::{merge, style_of};
@@ -648,8 +648,30 @@ impl<'a> Lower<'a> {
             vec![tw(ctx.width.max(72.0))]
         };
         let free = self.free(n);
+        let mut short: Vec<Twips> = vec![0; grid.len()];
+        let mut room: Vec<Option<f64>> = vec![None; grid.len()];
+        for m in self.doc.cells_of(n) {
+            if let NodeKind::Cell {
+                col,
+                colspan: 1,
+                inset,
+                ..
+            } = *self.kind(m)
+            {
+                if let Some(r) = room.get_mut(col as usize) {
+                    let side = inset.left.min(inset.right).max(0.0);
+                    *r = Some(r.map_or(side, |r| r.min(side)));
+                }
+            }
+        }
         for (c, add) in self.slack(n).into_iter().enumerate() {
             if add == 0 || c >= grid.len() {
+                continue;
+            }
+            let margin = add.min(room[c].map_or(0, |r| (r * 20.0).floor() as Twips));
+            short[c] = margin;
+            let add = add - margin;
+            if add == 0 {
                 continue;
             }
             let flexible = (c + 1..grid.len())
@@ -660,6 +682,7 @@ impl<'a> Lower<'a> {
                     let take = add.min(free.get(d).copied().unwrap_or(0)).max(0);
                     grid[c] += take;
                     grid[d] = (grid[d] - take).max(20);
+                    short[c] += add - take;
                 }
                 None => grid[c] += add,
             }
@@ -929,6 +952,24 @@ impl<'a> Lower<'a> {
                 };
                 let [t, rt, b, l] = borders;
                 lifts.push(lifted);
+                let (mut left, mut right) = (tw(inset.left), tw(inset.right));
+                if let Some(&need) = short.get(c).filter(|&&n| n > 0 && span == 1) {
+                    let align = body
+                        .blocks
+                        .iter()
+                        .find_map(|b| match b {
+                            Block::Paragraph(p) => Some(p.props.align),
+                            _ => None,
+                        })
+                        .unwrap_or(body.last.props.align);
+                    let (from_left, from_right) = match align {
+                        Some(Align::End) => (need, 0),
+                        Some(Align::Center) => (need / 2 + need % 2, need / 2 + need % 2),
+                        _ => (0, need),
+                    };
+                    left = (left - from_left).max(0);
+                    right = (right - from_right).max(0);
+                }
                 row_cells.push(Cell {
                     props: CellProps {
                         width: Some(grid.iter().skip(c).take(span as usize).sum()),
@@ -953,9 +994,9 @@ impl<'a> Lower<'a> {
                             }),
                         margins: Some(CellMargins {
                             top: tw(margin_top),
-                            left: tw(inset.left),
+                            left,
                             bottom: tw(inset.bottom),
-                            right: tw(inset.right),
+                            right,
                         }),
                         valign: match valign {
                             Some(LayoutVAlign::Horizon) => Some(VAlign::Center),

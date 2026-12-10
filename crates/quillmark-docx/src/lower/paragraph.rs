@@ -703,7 +703,18 @@ impl<'a> Lower<'a> {
             out.extend(self.inline_images(n));
             for place in self.inline_places(n) {
                 let drawings = self.text_box(place, ctx);
-                out.extend(drawings.into_iter().map(|d| Entry::Drawing(first.page, d)));
+                let in_flow = matches!(
+                    self.kind(place),
+                    NodeKind::Place {
+                        float: false,
+                        valign: None,
+                        ..
+                    }
+                );
+                out.extend(drawings.into_iter().map(|d| match in_flow {
+                    true => Entry::Flowing(first.page, d),
+                    false => Entry::Drawing(first.page, d),
+                }));
             }
         }
         let label = self.label_in(n).filter(|_| opens);
@@ -1174,7 +1185,8 @@ impl<'a> Lower<'a> {
     /// The space between a frame's top and bottom lines and its text that
     /// sets those lines where `shape` draws its edges: Word measures from
     /// the top of a paragraph's first line and the bottom of its last, where
-    /// Typst's inset is from the text's edges.
+    /// Typst's inset is from the text's edges. A block a heading's show rule
+    /// sets holds no paragraph: the heading's lines are those of its text.
     fn frame_pads(
         &self,
         block: NodeId,
@@ -1182,12 +1194,23 @@ impl<'a> Lower<'a> {
         shape: &crate::layout::Shape,
         lines: &[Option<crate::model::Border>; 4],
     ) -> (Option<f64>, Option<f64>) {
-        let pars: Vec<NodeId> = self
+        let has_lines = |m: NodeId| self.doc.nodes[m].lines.iter().any(|l| l.page == page);
+        let mut pars: Vec<NodeId> = self
             .doc
             .subtree(block)
             .into_iter()
-            .filter(|&m| self.doc.nodes[m].lines.iter().any(|l| l.page == page))
+            .filter(|&m| has_lines(m))
             .collect();
+        if pars.is_empty() {
+            let mut at = self.doc.nodes[block].parent;
+            while let Some(m) = at {
+                if has_lines(m) {
+                    pars.push(m);
+                    break;
+                }
+                at = self.doc.nodes[m].parent;
+            }
+        }
         let on_page = |m: NodeId| -> Vec<crate::layout::Line> {
             self.doc.nodes[m]
                 .lines

@@ -159,6 +159,7 @@ impl<'a> Lower<'a> {
             anchored: true,
             joined: false,
             under: None,
+            ink: 0.0,
         };
         vec![Entry::Par(p, at)]
     }
@@ -323,6 +324,7 @@ impl<'a> Lower<'a> {
             anchored: false,
             joined: false,
             under: None,
+            ink: 0.0,
         };
         vec![Entry::Par(
             Paragraph {
@@ -765,8 +767,14 @@ impl<'a> Lower<'a> {
             width: emu(width.max(1.0)),
             height: emu(height.max(1.0)),
             content: DrawingContent::TextBox(TextBox {
+                // Word centres or right-aligns a paragraph in a box that does
+                // not wrap against no width, past the box's side.
+                wrap: wrap
+                    || blocks.iter().any(|b| {
+                        matches!(b, Block::Paragraph(p)
+                            if matches!(p.props.align, Some(crate::model::Align::Center | crate::model::Align::End)))
+                    }),
                 body: Blocks::from_blocks(blocks),
-                wrap,
             }),
             descr: None,
         }];
