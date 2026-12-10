@@ -241,6 +241,8 @@ pub struct PageSetup {
     pub header_ascent: f64,
     /// How far the footer's top sits below the bottom margin.
     pub footer_descent: f64,
+    /// Line numbers count from one again on each page.
+    pub lines_restart: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -537,6 +539,8 @@ pub struct Node {
     pub frames: Vec<(u32, Rect)>,
     /// The name a [`NodeKind::Ref`] leads to it by.
     pub bookmark: Option<String>,
+    /// A line of it has its number in the margin.
+    pub numbered: bool,
 }
 
 impl Node {
@@ -548,6 +552,7 @@ impl Node {
             lines: Vec::new(),
             frames: Vec::new(),
             bookmark: None,
+            numbered: false,
         }
     }
 }
@@ -571,8 +576,25 @@ pub struct ParStyle {
     /// text edges in force and the face; zero when they are not known.
     pub top_edge: f64,
     pub bottom_edge: f64,
+    /// The size of the text whose face the edges were measured in, where
+    /// they follow a face's metrics; zero where they are lengths.
+    pub edge_size: f64,
     /// The paragraph's base direction is right to left.
     pub rtl: bool,
+}
+
+impl ParStyle {
+    /// How far a line's box of text at `size` reaches above and below its
+    /// baseline: a block's edges follow the face of each paragraph in it,
+    /// not only of the first text they were measured from.
+    pub fn edges(&self, size: f64) -> f64 {
+        let edges = self.top_edge + self.bottom_edge;
+        if self.edge_size > 0.0 {
+            edges * size / self.edge_size
+        } else {
+            edges
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -590,6 +612,8 @@ pub enum ArtifactKind {
     PageNumber,
     /// The rule a page's footnotes print under; Word draws its own.
     FootnoteSeparator,
+    /// A line's number in the margin; Word numbers lines itself.
+    LineNumber,
     Other,
 }
 

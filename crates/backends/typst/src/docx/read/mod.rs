@@ -59,6 +59,7 @@ const ASSUMED_SETUP: PageSetup = PageSetup {
     flipped: false,
     header_ascent: 0.3 * 72.0,
     footer_descent: 0.3 * 72.0,
+    lines_restart: false,
 };
 
 /// The opaque paper colour a page fill prints as: the paint over white, or
