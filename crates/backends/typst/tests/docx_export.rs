@@ -1111,3 +1111,65 @@ fn a_header_number_that_is_not_each_pages_count_stays_text_where_probes_are_disa
     assert!(!headers.iter().any(|h| h.contains(" PAGE ")), "{headers:?}");
     assert!(headers.iter().any(|h| h.contains(">3<")), "{headers:?}");
 }
+
+/// The `w:pPr` of the first paragraph whose text is `text`.
+fn par_props(xml: &str, text: &str) -> String {
+    let at = xml
+        .find(&format!(">{text}<"))
+        .unwrap_or_else(|| panic!("{text}"));
+    let start = xml[..at].rfind("<w:pPr>").expect("pPr");
+    let end = start + xml[start..].find("</w:pPr>").expect("pPr end");
+    xml[start..end].to_string()
+}
+
+#[test]
+fn a_heading_a_show_rule_sets_as_text_in_a_box_keeps_the_box_and_its_alignment() {
+    let (parts, _) = render(&format!(
+        "{PAGE}#{{\n\
+         show text: set align(center)\n\
+         show heading: it => text(weight: \"bold\", it.body)\n\
+         rect(width: 100%, stroke: 0.7pt)[\n  #heading[Annexes]\n]\n\
+         }}\nAfter.\n"
+    ));
+    let props = par_props(&part(&parts, "word/document.xml"), "Annexes");
+    assert!(props.contains("<w:pBdr><w:top"), "{props}");
+    assert!(props.contains("<w:jc w:val=\"center\"/>"), "{props}");
+}
+
+#[test]
+fn space_that_opens_a_line_after_a_break_is_a_tab_to_where_typst_sets_the_text() {
+    let (parts, _) = render(&format!("{PAGE}State of Grace \\\n#h(80pt) § \\\nCounty\n"));
+    let xml = part(&parts, "word/document.xml");
+    let props = par_props(&xml, "State of Grace");
+    assert!(
+        props.contains("<w:tab w:val=\"left\" w:pos=\"1600\"/>"),
+        "{props}"
+    );
+    let line = &xml[xml.find("<w:br/>").unwrap()..xml.find(">§<").unwrap()];
+    assert!(line.contains("<w:tab/>"), "{line}");
+}
+
+#[test]
+fn a_rule_along_a_column_typst_sizes_to_nothing_draws_nothing_in_word() {
+    let (parts, _) = render(&format!(
+        "{PAGE}#table(columns: (auto, 1fr), stroke: (bottom: 0.6pt),\n\
+         inset: (x, _) => if x == 0 {{ (left: -25pt, rest: 10pt) }} else {{ 10pt }},\n\
+         [1], [Topic], [2], [Other])\n"
+    ));
+    let xml = part(&parts, "word/document.xml");
+    let cell = |text: &str| {
+        let at = xml.find(&format!(">{text}<")).expect(text);
+        let start = xml[..at].rfind("<w:tcBorders>").expect("borders");
+        xml[start..start + xml[start..].find("</w:tcBorders>").unwrap()].to_string()
+    };
+    assert!(
+        cell("1").contains("<w:bottom w:val=\"nil\"/>"),
+        "{}",
+        cell("1")
+    );
+    assert!(
+        cell("Topic").contains("<w:bottom w:val=\"single\""),
+        "{}",
+        cell("Topic")
+    );
+}
