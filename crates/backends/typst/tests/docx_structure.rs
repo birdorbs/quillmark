@@ -4028,18 +4028,6 @@ fn a_framed_block_keeps_its_right_border_on_its_side_and_its_slack_inside() {
 }
 
 #[test]
-fn a_gradient_another_shape_is_drawn_over_is_a_picture() {
-    let w = render(&format!(
-        "{PAGE}#place(rect(width: 100pt, height: 60pt, fill: gradient.linear(red, blue)))\n\
-         #place(dx: 20pt, dy: 20pt, rect(width: 20pt, height: 20pt, fill: green))\n\
-         #v(80pt)\n#rect(width: 100pt, height: 20pt, fill: gradient.linear(red, blue))\n"
-    ));
-    let document = w.xml("word/document.xml");
-    assert_eq!(document.matches("<a:gradFill").count(), 1, "{document}");
-    assert_eq!(document.matches("<pic:pic>").count(), 1, "{document}");
-}
-
-#[test]
 fn a_letter_centred_in_a_filled_square_box_is_centred_in_the_square() {
     let w = render(&format!(
         "{PAGE}#box(width: 40pt, height: 40pt, fill: orange, radius: 3pt, align(center + horizon, text(20pt)[A]))\n"

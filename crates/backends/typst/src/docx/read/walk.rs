@@ -893,12 +893,6 @@ impl Reader<'_> {
                         },
                         _ => Geometry::Rect,
                     };
-                    let index = self.out.pages[self.page as usize].items.len();
-                    let picture = gradient
-                        .is_some()
-                        .then(|| self.picture(item, *pos, ts, None, None))
-                        .flatten()
-                        .flatten();
                     self.ink(ItemKind::Shape(Shape {
                         rect,
                         geometry,
@@ -920,11 +914,6 @@ impl Reader<'_> {
                         edge: false,
                         gradient,
                     }));
-                    if let Some(picture) = picture
-                        && self.out.pages[self.page as usize].items.len() > index
-                    {
-                        self.gradients.push((index, picture));
-                    }
                 }
                 FrameItem::Image(image, size, _) => {
                     if self.top().is_none() || self.hidden() {
