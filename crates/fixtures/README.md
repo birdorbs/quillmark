@@ -35,6 +35,7 @@ Apache-2.0 ([LICENSE](../../LICENSE)), except the third-party files below, each 
 | `…/tonguetoquill-usaf-memo/fonts/Cinzel/`, `CopperplateCC/`, `LiberationMono/` | SIL Open Font License 1.1, text beside each font |
 | `…/tonguetoquill-usaf-memo/fonts/TeXGyreTermes/` | GUST Font License, text beside the fonts |
 | `taro/0.1.0/assets/fonts/` (Figtree) | SIL Open Font License 1.1 ([OFL.txt](resources/quills/taro/0.1.0/assets/fonts/OFL.txt)) |
+| `invoice/0.1.0/assets/fonts/` (Figtree, Instrument Serif) | SIL Open Font License 1.1 ([OFL-Figtree.txt](resources/quills/invoice/0.1.0/assets/fonts/OFL-Figtree.txt), [OFL-InstrumentSerif.txt](resources/quills/invoice/0.1.0/assets/fonts/OFL-InstrumentSerif.txt)) |
 | `sample_memo/0.2.0/assets/dod_seal.png`, `dow_seal.png` | United States government insignia: not licensed, and their use is restricted by law |
 
 The `sample_memo` quill reproduces the format of AFH 33-337 correspondence. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
