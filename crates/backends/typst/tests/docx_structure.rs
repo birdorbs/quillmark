@@ -4628,3 +4628,13 @@ fn a_content_sized_cell_whose_text_wraps_may_wrap_in_word() {
     let doc = w.xml("word/document.xml");
     assert_eq!(doc.matches("<w:noWrap/>").count(), 1, "{doc}");
 }
+
+#[test]
+fn a_box_typst_wraps_keeps_its_spaces_breakable() {
+    let w = render(&format!(
+        "{PAGE}#box(width: 100%)[#lorem(40)]\n\nKeep #box[New York] whole.\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    assert!(doc.contains("Lorem ipsum dolor"), "{doc}");
+    assert!(doc.contains("New\u{a0}York"), "{doc}");
+}
