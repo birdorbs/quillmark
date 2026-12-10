@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use crate::layout::{ItemKind, LayoutDoc, LineEnd, NodeId, NodeKind, ParStyle};
 use crate::model::{
-    AnchorFrom, Block, Blocks, Columns, Drawing, Frame, Inline, Line, ParProps, Paragraph,
-    Placement, Row, Run, RunContent, RunProps, Spacing, Table, Toc, Twips,
+    AnchorFrom, Block, Blocks, BreakKind, Columns, Drawing, Frame, Inline, Line, ParProps,
+    Paragraph, Placement, Row, Run, RunContent, RunProps, Spacing, Table, Toc, Twips,
 };
 
 use super::drawings::{EMU_PER_PT, emu};
@@ -39,6 +39,12 @@ impl Prev {
     pub(super) fn page(self) -> u32 {
         match self {
             Prev::Baseline(p, _) | Prev::Bottom(p, _) => p,
+        }
+    }
+
+    pub(super) fn y(self) -> f64 {
+        match self {
+            Prev::Baseline(_, y) | Prev::Bottom(_, y) => y,
         }
     }
 }
@@ -378,10 +384,12 @@ pub(super) fn line_props(pitch: f64, object: bool) -> ParProps {
 /// with its columns, the first with `own`; a part that holds no block is
 /// left out. The space above the first block of a part is the space after
 /// the paragraph that ends the part before it, a spacer of that height when
-/// a table ends it: Word sets a paragraph's space before in the first column
-/// alone, and the paragraph that ends a section holds its break. A part that
-/// ends in a table closes with a paragraph one twip tall, which a full page
-/// or column still holds.
+/// a table ends it, then a paragraph one twip tall for the break, since
+/// LibreOffice drops an empty paragraph that holds a section's break: Word
+/// sets a paragraph's space before in the first column alone, and the
+/// paragraph that ends a section holds its break. A part that ends in a
+/// table closes with a paragraph one twip tall, which a full page or column
+/// still holds.
 pub(super) fn split_columns(
     mut body: Vec<Block>,
     own: Option<Columns>,
@@ -421,7 +429,11 @@ pub(super) fn split_columns(
                 let spacing = p.props.spacing.get_or_insert_with(Spacing::default);
                 spacing.after = Some(spacing.after.unwrap_or(0) + gap);
             }
-            _ => before.push(Block::Paragraph(spacer(gap))),
+            _ if gap > 0 => {
+                before.push(Block::Paragraph(spacer(gap)));
+                before.push(Block::Paragraph(spacer(1)));
+            }
+            _ => {}
         }
     }
     parts
@@ -476,6 +488,14 @@ struct Flow<'a> {
     bottom: Option<(u32, f64)>,
     /// A page break waits for the next paragraph or table.
     broken: bool,
+    /// The lowest block ended since columns last changed, which the block
+    /// after columns follows, whichever column ended last.
+    deepest: Option<Prev>,
+    /// The flow is in a columns block, where a paragraph that starts no
+    /// lower than the one before starts the next column.
+    columned: bool,
+    /// The lowest line box bottom ended since columns last changed.
+    deepest_bottom: Option<(u32, f64)>,
     /// A fractional spacing stands above the next paragraph or table.
     fill: bool,
     pending: Vec<(u32, Drawing)>,
@@ -608,6 +628,9 @@ impl<'a> Flow<'a> {
             prev: None,
             bottom: None,
             broken: false,
+            deepest: None,
+            columned: false,
+            deepest_bottom: None,
             fill: false,
             pending: Vec::new(),
             flowing: HashSet::new(),
@@ -642,6 +665,36 @@ impl<'a> Flow<'a> {
     }
 
     fn entry(&mut self, e: Entry) {
+        if matches!(e, Entry::Columns(_))
+            && let (Some(deep), Some(prev)) = (self.deepest.take(), self.prev)
+            && deep.page() == prev.page()
+            && deep.y() > prev.y()
+        {
+            self.prev = Some(deep);
+        }
+        if matches!(e, Entry::Columns(_))
+            && let (Some(deep), Some(bottom)) = (self.deepest_bottom.take(), self.bottom)
+            && deep.0 == bottom.0
+            && deep.1 > bottom.1
+        {
+            self.bottom = Some(deep);
+        }
+        self.entry_at(e);
+        if let Some(bottom) = self.bottom
+            && self.deepest_bottom.is_none_or(|d| bottom > d)
+        {
+            self.deepest_bottom = Some(bottom);
+        }
+        if let Some(prev) = self.prev
+            && self
+                .deepest
+                .is_none_or(|d| (prev.page(), prev.y()) > (d.page(), d.y()))
+        {
+            self.deepest = Some(prev);
+        }
+    }
+
+    fn entry_at(&mut self, e: Entry) {
         match e {
             Entry::Par(p, at) => self.paragraph(p, at),
             Entry::Table(t, rows) => self.table(t, rows),
@@ -698,6 +751,7 @@ impl<'a> Flow<'a> {
             }
             Entry::Section(s) => self.section = s,
             Entry::Columns(columns) => {
+                self.columned = columns.is_some();
                 let at = self.bodies[self.section].len();
                 self.cuts[self.section].push((at, columns));
             }
@@ -857,8 +911,24 @@ impl<'a> Flow<'a> {
             .content
             .iter()
             .any(|c| matches!(c, Inline::Math(m) if m.display.is_some()));
-        let before = if at.joined { 0.0 } else { self.before(&at) };
-        let before = if at.rule {
+        let column = matches!(p.content.first(),
+            Some(Inline::Run(r)) if r.content.first() == Some(&RunContent::Break(BreakKind::Column)))
+            || self.columned
+                && !at.joined
+                && self
+                    .prev
+                    .is_some_and(|q| q.page() == at.page && at.baseline < q.y() + 0.5);
+        if column {
+            self.owed = None;
+        }
+        let before = if at.joined || column {
+            0.0
+        } else {
+            self.before(&at)
+        };
+        let before = if column {
+            0.0
+        } else if at.rule {
             match self.prev {
                 Some(Prev::Baseline(p, _)) if p == at.page => before - self.descent,
                 _ => before,
@@ -885,7 +955,7 @@ impl<'a> Flow<'a> {
         };
         self.reach_under(&mut p, &at);
         let before = before - self.frame_edges(&p);
-        let before = match at.joined {
+        let before = match at.joined || column {
             true => 0,
             false => tw(self.settle_owed(at.page, before)),
         };
