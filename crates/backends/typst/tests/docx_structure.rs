@@ -533,6 +533,20 @@ fn a_heading_its_show_rule_boxes_keeps_the_box_as_its_frame() {
 }
 
 #[test]
+fn a_drawing_between_two_grids_is_anchored_in_the_spacer_between_them() {
+    let w = render(&format!(
+        "{PAGE}#grid(columns: 2, [A], [B])\n#v(6pt)\n\
+         #block(width: 100%, height: 1.5pt, fill: navy)\n#v(6pt)\n\
+         #grid(columns: 2, [C], [D])\n= After\nText.\n"
+    ));
+    let document = w.xml("word/document.xml");
+    let anchor = document.find("<wp:anchor").expect("the rule");
+    let heading = document.find(">After<").expect("the heading");
+    let second = document.rfind("<w:tbl>").expect("the second grid");
+    assert!(anchor < second && second < heading, "{document}");
+}
+
+#[test]
 fn a_page_fill_is_a_full_page_shape_behind_each_page_it_tints() {
     let w = render(
         "#set page(width: 300pt, height: 300pt, fill: rgb(\"#f4ecd8\"))\nTinted.\n\
