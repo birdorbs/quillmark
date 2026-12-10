@@ -521,6 +521,18 @@ fn a_block_around_its_grid_grows_the_grids_outer_cells_to_its_edges() {
 }
 
 #[test]
+fn a_heading_its_show_rule_boxes_keeps_the_box_as_its_frame() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => rect(width: 100%, stroke: 0.7pt)[#h(1fr) #it.body #h(1fr)]\n\
+         = Annexes\nText.\n"
+    ));
+    let document = w.xml("word/document.xml");
+    let heading = &document[..document.find("Text.").expect("body")];
+    assert_eq!(heading.matches("w:val=\"single\"").count(), 4, "{heading}");
+    assert!(heading.contains("<w:jc w:val=\"center\"/>"), "{heading}");
+}
+
+#[test]
 fn a_page_fill_is_a_full_page_shape_behind_each_page_it_tints() {
     let w = render(
         "#set page(width: 300pt, height: 300pt, fill: rgb(\"#f4ecd8\"))\nTinted.\n\

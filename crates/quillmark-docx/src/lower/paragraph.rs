@@ -633,6 +633,23 @@ impl<'a> Lower<'a> {
         }
         if let Some((frame, right)) = self.frame(n, first.page, ctx) {
             props.frame = Some(frame);
+            if let Some((_, s)) = self.backdrop_within(n, first.page) {
+                let inset = s.backdrop.unwrap_or_default();
+                let (start, end) = (s.rect.x0 + inset.left, s.rect.x1 - inset.right);
+                let one = lines.len() == 1;
+                let (before, after) = (first.x0 - start, end - first.x1);
+                if one && matches!(props.align, None | Some(Align::Start)) && before > 1.0 {
+                    if (before - after).abs() <= 2.0 {
+                        props.align = Some(Align::Center);
+                    } else if after <= 1.0 {
+                        props.align = Some(Align::End);
+                    }
+                }
+                let indent = props.indent.get_or_insert_with(Indent::default);
+                let left = tw(start - ctx.left);
+                indent.left = (left != 0).then_some(left);
+                indent.first = None;
+            }
             if let Some(right) = right {
                 let right = (right.abs() >= 0.25).then(|| tw(right));
                 if let Some(indent) = props.indent.as_mut() {
@@ -780,16 +797,21 @@ impl<'a> Lower<'a> {
     /// its unkerned text adds, so text Word sets a little wider still fits
     /// its line.
     fn frame(&self, n: NodeId, page: u32, ctx: &Ctx) -> Option<(Frame, Option<f64>)> {
-        let mut at = self.doc.nodes[n].parent;
-        let (block, shape) = loop {
-            let m = at?;
-            if !matches!(self.kind(m).flow(), Flow::Bracket) {
-                return None;
+        let (block, shape) = match self.backdrop_within(n, page) {
+            Some(found) => found,
+            None => {
+                let mut at = self.doc.nodes[n].parent;
+                loop {
+                    let m = at?;
+                    if !matches!(self.kind(m).flow(), Flow::Bracket) {
+                        return None;
+                    }
+                    if let Some(s) = self.backdrop(m, page) {
+                        break (m, s);
+                    }
+                    at = self.doc.nodes[m].parent;
+                }
             }
-            if let Some(s) = self.backdrop(m, page) {
-                break (m, s);
-            }
-            at = self.doc.nodes[m].parent;
         };
         if !self.framed(block) {
             return None;
@@ -824,6 +846,28 @@ impl<'a> Lower<'a> {
         let right = (shape.fill.is_some() || frame.lines[1].is_some())
             .then(|| (edge - (shape.rect.x1 - inset.right) - slack).max(0.0));
         Some((frame, right))
+    }
+
+    /// The painted block that paragraph `n` sets all its content in, as a
+    /// heading a show rule draws a box around does.
+    fn backdrop_within(&self, n: NodeId, page: u32) -> Option<(NodeId, &'a crate::layout::Shape)> {
+        let mut at = n;
+        loop {
+            let mut kids = self.doc.nodes[at].children.iter().filter_map(|c| match c {
+                Child::Node(m) => Some(*m),
+                Child::Item(_) => None,
+            });
+            let (Some(m), None) = (kids.next(), kids.next()) else {
+                return None;
+            };
+            if !matches!(self.kind(m).flow(), Flow::Bracket) {
+                return None;
+            }
+            if let Some(s) = self.backdrop(m, page) {
+                return Some((m, s));
+            }
+            at = m;
+        }
     }
 
     /// The space between a frame's top and bottom lines and its text that
@@ -877,7 +921,8 @@ impl<'a> Lower<'a> {
     ) -> (Option<String>, Option<Border>) {
         let mut at = Some(item_node);
         while let Some(n) = at.filter(|n| *n != top) {
-            if matches!(self.kind(n), NodeKind::NoBreak | NodeKind::Block { .. })
+            if (*self.kind(n) == NodeKind::NoBreak
+                || matches!(self.kind(n), NodeKind::Block { .. }) && self.in_line(n))
                 && let Some(s) = self.backdrop(n, page).filter(|_| self.framed(n))
             {
                 let paper = self.doc.pages[page as usize].fill;

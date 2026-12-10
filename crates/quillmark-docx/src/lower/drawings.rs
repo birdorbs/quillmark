@@ -312,7 +312,7 @@ impl<'a> Lower<'a> {
     }
 
     /// Whether `n` sits in a line of text, as the content of a box does.
-    fn in_line(&self, n: NodeId) -> bool {
+    pub(super) fn in_line(&self, n: NodeId) -> bool {
         let mut at = Some(n);
         while let Some(m) = at {
             match self.kind(m) {
