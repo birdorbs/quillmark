@@ -23,7 +23,8 @@ use typst::layout::{
 };
 use typst::math::EquationElem;
 use typst::model::{
-    Destination, FootnoteBody, FootnoteElem, FootnoteEntry, LinkMarker, TableCell, TableElem,
+    Destination, FootnoteBody, FootnoteElem, FootnoteEntry, LinkMarker, ParLineMarker, TableCell,
+    TableElem,
 };
 use typst::pdf::{ArtifactElem, PdfMarkerTag, PdfMarkerTagKind, TableCellKind};
 use typst::text::{RawLine, StandardAxes};
@@ -783,6 +784,12 @@ impl Reader<'_> {
             }
             return;
         }
+        if elem.is::<ParLineMarker>() {
+            if let Some(n) = self.top().filter(|_| !self.hidden()) {
+                self.out.nodes[n].numbered = true;
+            }
+            return;
+        }
         let Some(loc) = elem.location() else { return };
         self.flush_cut();
         if elem.is::<PlaceElem>() {
@@ -805,6 +812,7 @@ impl Reader<'_> {
                     ArtifactKind::Background
                 }
                 typst::pdf::ArtifactKind::PageNumber => ArtifactKind::PageNumber,
+                typst::pdf::ArtifactKind::LineNumber => ArtifactKind::LineNumber,
                 _ if self.before_notes => ArtifactKind::FootnoteSeparator,
                 _ => ArtifactKind::Other,
             };

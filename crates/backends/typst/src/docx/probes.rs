@@ -82,7 +82,8 @@ const PRELUDE: &str = r#"{
     page: context {
       h(hint: "page", margin: page.margin, columns: page.columns, w: page.width, h: page.height,
         flipped: page.flipped, n: counter(page).get().first(), size: text.size,
-        ascent: page.header-ascent, descent: page.footer-descent, gutter: columns.gutter)
+        ascent: page.header-ascent, descent: page.footer-descent, gutter: columns.gutter,
+        lines: par.line.numbering-scope)
       {
         show text: it => h(hint: "pnum", s: it.text)
         counter(page).display()

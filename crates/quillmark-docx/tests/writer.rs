@@ -29,6 +29,7 @@ fn every_par_prop() -> ParProps {
         page_break_before: true,
         widow_control: Some(true),
         numbering: Some(NumRef { level: 1, num: 1 }),
+        suppress_line_numbers: true,
         bottom_border: Some(Border {
             size: 4,
             color: "000000".into(),
@@ -255,6 +256,10 @@ fn kitchen() -> Document {
                 even: None,
             },
             title_page: true,
+            line_numbers: Some(LineNumbers {
+                distance: 360,
+                restart: true,
+            }),
             page_numbers: Some(PageNumbers {
                 format: NumFormat::LowerRoman,
                 start: Some(1),
@@ -417,6 +422,7 @@ const PPR: &[&str] = &[
     "pageBreakBefore",
     "widowControl",
     "numPr",
+    "suppressLineNumbers",
     "pBdr",
     "shd",
     "tabs",
@@ -461,6 +467,7 @@ const SECTPR: &[&str] = &[
     "type",
     "pgSz",
     "pgMar",
+    "lnNumType",
     "pgNumType",
     "cols",
     "titlePg",

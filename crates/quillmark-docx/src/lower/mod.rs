@@ -29,9 +29,9 @@ use crate::layout::{
 };
 use crate::model::{
     Align, Block, Blocks, Border, Columns, Document, FirstLine, FontDecl, Footnote, Indent, Info,
-    Inline, Line, Media, NumRef, OfficeMath, PageMargins, PageNumbers, ParProps, Paragraph,
-    Placement, Run, RunContent, RunProps, Section, SectionProps, SectionStart, Settings, Spacing,
-    Style, TabKind, TabLeader, TabStop, Toc, Twips, VertAlign, Wrap,
+    Inline, Line, LineNumbers, Media, NumRef, OfficeMath, PageMargins, PageNumbers, ParProps,
+    Paragraph, Placement, Run, RunContent, RunProps, Section, SectionProps, SectionStart, Settings,
+    Spacing, Style, TabKind, TabLeader, TabStop, Toc, Twips, VertAlign, Wrap,
 };
 use crate::notice::{Code, Tally};
 
@@ -187,6 +187,7 @@ impl<'a> Lower<'a> {
             extra_styles: Vec::new(),
             roles: BTreeMap::new(),
             style_names: StyleNames::default(),
+            numbered: numbered_nodes(doc),
             alt_names: doc
                 .pages
                 .iter()
@@ -322,6 +323,37 @@ struct Lower<'a> {
     marked: HashSet<String>,
     bookmark_id: u32,
     tally: Tally,
+    /// Where the document numbers lines, the nodes a numbered line is in
+    /// and those around them.
+    numbered: Option<HashSet<NodeId>>,
+}
+
+/// The nodes a line with a number in the margin is in, and those around
+/// them, where any line number is drawn.
+fn numbered_nodes(doc: &LayoutDoc) -> Option<HashSet<NodeId>> {
+    doc.nodes
+        .iter()
+        .any(|n| {
+            matches!(
+                n.kind,
+                NodeKind::Artifact {
+                    kind: ArtifactKind::LineNumber
+                }
+            )
+        })
+        .then(|| {
+            let mut out = HashSet::new();
+            for (n, node) in doc.nodes.iter().enumerate() {
+                if !node.numbered {
+                    continue;
+                }
+                let mut at = Some(n);
+                while let Some(m) = at.filter(|&m| out.insert(m)) {
+                    at = doc.nodes[m].parent;
+                }
+            }
+            out
+        })
 }
 
 /// Each paragraph or display equation that opens a node with a bookmark,
@@ -387,7 +419,7 @@ impl<'a> Lower<'a> {
         for c in root {
             let page = match c {
                 Child::Node(n) => {
-                    if self.separator(n) {
+                    if self.separator(n) || self.line_number(n) {
                         self.consume_subtree(n);
                         continue;
                     }
@@ -489,6 +521,7 @@ impl<'a> Lower<'a> {
                     footer: tw((s.margins.bottom - s.footer_descent - 1.0).max(0.0)),
                 },
                 page_numbers,
+                line_numbers: self.line_numbers(pages),
                 columns: page_columns(first),
                 title_page,
             };
@@ -1119,6 +1152,49 @@ impl<'a> Lower<'a> {
                 }
             }
         }
+    }
+
+    fn line_number(&self, n: NodeId) -> bool {
+        matches!(
+            self.kind(n),
+            NodeKind::Artifact {
+                kind: ArtifactKind::LineNumber
+            }
+        )
+    }
+
+    /// How `pages` number their lines: from the text to the numbers' end as
+    /// far as Typst sets the nearest of them to the left margin.
+    fn line_numbers(&self, pages: &[usize]) -> Option<LineNumbers> {
+        let mut distance: Option<f64> = None;
+        for n in 0..self.doc.nodes.len() {
+            if !self.line_number(n) {
+                continue;
+            }
+            for r in self.doc.subtree(n).into_iter().flat_map(|m| {
+                self.doc.nodes[m].children.iter().filter_map(|c| match c {
+                    Child::Item(r) => Some(*r),
+                    Child::Node(_) => None,
+                })
+            }) {
+                if !pages.contains(&(r.page as usize)) {
+                    continue;
+                }
+                let ItemKind::Text(t) = &self.doc.item(r).kind else {
+                    continue;
+                };
+                let page = &self.doc.pages[r.page as usize];
+                let gap = page.setup.margins.left - t.rect().x1;
+                if gap >= 0.0 {
+                    distance = Some(distance.map_or(gap, |d| d.min(gap)));
+                }
+            }
+        }
+        let first = &self.doc.pages[*pages.first()?];
+        distance.map(|d| LineNumbers {
+            distance: tw(d),
+            restart: first.setup.lines_restart,
+        })
     }
 
     fn separator(&self, n: NodeId) -> bool {

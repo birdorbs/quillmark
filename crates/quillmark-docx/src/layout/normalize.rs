@@ -649,6 +649,7 @@ mod tests {
                 flipped: false,
                 header_ascent: 0.0,
                 footer_descent: 0.0,
+                lines_restart: false,
             },
             number: 1,
             number_text: None,

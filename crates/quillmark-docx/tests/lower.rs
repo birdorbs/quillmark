@@ -25,6 +25,7 @@ fn page() -> Page {
             flipped: false,
             header_ascent: 21.6,
             footer_descent: 21.6,
+            lines_restart: false,
         },
         number: 1,
         number_text: Some("1".into()),

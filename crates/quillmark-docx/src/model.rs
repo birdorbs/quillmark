@@ -133,6 +133,7 @@ pub struct SectionProps {
     pub landscape: bool,
     pub margins: PageMargins,
     pub page_numbers: Option<PageNumbers>,
+    pub line_numbers: Option<LineNumbers>,
     pub columns: Option<Columns>,
     pub title_page: bool,
 }
@@ -148,6 +149,7 @@ impl Default for SectionProps {
             landscape: false,
             margins: PageMargins::default(),
             page_numbers: None,
+            line_numbers: None,
             columns: None,
             title_page: false,
         }
@@ -201,6 +203,15 @@ pub struct PageNumbers {
     pub start: Option<u32>,
 }
 
+/// Every line numbered in the margin, `distance` from the text to the
+/// number's end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LineNumbers {
+    pub distance: Twips,
+    /// Counting starts again on each page, else runs on through the document.
+    pub restart: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Columns {
     pub count: u32,
@@ -237,6 +248,8 @@ pub struct ParProps {
     pub page_break_before: bool,
     pub widow_control: Option<bool>,
     pub numbering: Option<NumRef>,
+    /// Word skips its lines when it numbers the section's lines.
+    pub suppress_line_numbers: bool,
     pub tabs: Vec<TabStop>,
     pub spacing: Option<Spacing>,
     pub indent: Option<Indent>,

@@ -172,6 +172,7 @@ mod properties {
                 flipped: false,
                 header_ascent: 0.0,
                 footer_descent: 0.0,
+                lines_restart: false,
             },
             number,
             number_text: Some(text.into()),

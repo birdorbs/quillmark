@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::layout::{ItemKind, LayoutDoc, NodeId, NodeKind, ParStyle};
+use crate::layout::{ItemKind, LayoutDoc, LineEnd, NodeId, NodeKind, ParStyle};
 use crate::model::{
     AnchorFrom, Block, Blocks, Columns, Drawing, Frame, Inline, Line, ParProps, Paragraph,
     Placement, Row, Run, RunContent, RunProps, Spacing, Table, Toc, Twips,
@@ -69,12 +69,13 @@ fn stride_key(doc: &LayoutDoc, n: NodeId) -> Option<StrideKey> {
     ))
 }
 
-/// The baseline strides between consecutive `lines` on one page that can be
-/// a line pitch for text `size` tall: a stride under half the size is one
-/// line read as two.
-fn line_strides(lines: &[crate::layout::Line], size: f64) -> impl Iterator<Item = f64> + '_ {
+/// The baseline strides after each of `lines` that wraps, to the next line
+/// on its page, that can be a line pitch for text `size` tall: a stride under
+/// half the size is one line read as two.
+fn wrap_strides(lines: &[crate::layout::Line], size: f64) -> impl Iterator<Item = f64> + '_ {
     lines
         .windows(2)
+        .filter(|w| matches!(w[0].end, LineEnd::Soft | LineEnd::Hyphenated))
         .filter(|w| w[0].page == w[1].page)
         .map(|w| w[1].baseline - w[0].baseline)
         .filter(move |s| *s >= 0.5 * size)
@@ -88,8 +89,10 @@ pub(super) struct Strides<'a> {
 }
 
 impl<'a> Strides<'a> {
-    /// The median stride per face, size and leading, over the paragraphs
-    /// with two or more lines on one page.
+    /// The median stride per face, size and leading, over the wraps of
+    /// paragraphs with two or more lines on one page. Lines Typst set apart,
+    /// as a stack's children are, stand wherever the quill puts them, so
+    /// their distance is no pitch.
     pub(super) fn new(doc: &'a LayoutDoc) -> Self {
         let mut all: HashMap<StrideKey, Vec<f64>> = HashMap::new();
         for n in 0..doc.nodes.len() {
@@ -102,7 +105,7 @@ impl<'a> Strides<'a> {
             let size = key.1 as f64 / 100.0;
             all.entry(key)
                 .or_default()
-                .extend(line_strides(&doc.nodes[n].lines, size));
+                .extend(wrap_strides(&doc.nodes[n].lines, size));
         }
         let usual = all
             .into_iter()
@@ -132,20 +135,35 @@ impl<'a> Strides<'a> {
                 _ => None,
             })
             .unwrap_or(11.0);
-        let mut strides: Vec<f64> = line_strides(lines, size).collect();
-        if !strides.is_empty() {
-            strides.sort_by(f64::total_cmp);
-            return strides[strides.len() / 2];
-        }
-        stride_key(self.doc, n)
+        let natural = stride_key(self.doc, n)
             .and_then(|k| self.usual.get(&k).copied())
             .or_else(|| {
                 style
                     .filter(|s| s.top_edge + s.bottom_edge > 0.0)
                     .map(|s| s.leading + s.top_edge + s.bottom_edge)
             })
-            .unwrap_or(1.2 * size)
+            .unwrap_or(1.2 * size);
+        let mut strides: Vec<f64> = lines
+            .windows(2)
+            .filter(|w| w[0].page == w[1].page && !apart(&w[0], &w[1], natural))
+            .map(|w| w[1].baseline - w[0].baseline)
+            .filter(|s| *s >= 0.5 * size)
+            .collect();
+        if strides.is_empty() {
+            return natural;
+        }
+        strides.sort_by(f64::total_cmp);
+        strides[strides.len() / 2]
     }
+}
+
+/// Whether `next` stands apart from `prev`, a line Typst did not wrap, more
+/// than half a `pitch` further below it than a pitch, as a stack's children
+/// with space between them do. Their distance is the quill's, not a pitch.
+pub(super) fn apart(prev: &crate::layout::Line, next: &crate::layout::Line, pitch: f64) -> bool {
+    prev.end == LineEnd::Forced
+        && prev.page == next.page
+        && next.baseline - prev.baseline > 1.5 * pitch
 }
 
 /// Where a section's blocks start to be set in other columns, and in which.

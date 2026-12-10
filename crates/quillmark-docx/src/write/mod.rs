@@ -404,6 +404,7 @@ fn write_par_props_body(x: &mut Xml, p: &ParProps, in_style: bool) {
         x.val("w:numId", &n.num.to_string());
         x.close("w:numPr");
     }
+    on_off(x, "w:suppressLineNumbers", p.suppress_line_numbers);
     match (&p.frame, &p.bottom_border) {
         (Some(f), _) => {
             if let Some(b) = f.border() {
@@ -1146,6 +1147,18 @@ fn write_sect_pr(x: &mut Xml, s: &SectionProps) {
             ("w:gutter", "0"),
         ],
     );
+    if let Some(l) = &s.line_numbers {
+        let distance = l.distance.to_string();
+        let restart = if l.restart { "newPage" } else { "continuous" };
+        x.empty(
+            "w:lnNumType",
+            &[
+                ("w:countBy", "1"),
+                ("w:distance", &distance),
+                ("w:restart", restart),
+            ],
+        );
+    }
     if let Some(pn) = &s.page_numbers {
         match pn.start {
             Some(st) => x.empty(

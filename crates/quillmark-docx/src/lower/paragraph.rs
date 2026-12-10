@@ -11,7 +11,7 @@ use crate::notice::Code;
 
 use super::lists::{first_line, num_format};
 use super::sections::{is_roman, word_number};
-use super::space::{Entry, Prev, line_props};
+use super::space::{self, Entry, Prev, line_props};
 use super::{Ctx, Lower, border, hex, shade, tw};
 use std::collections::BTreeMap;
 
@@ -151,9 +151,28 @@ pub(super) fn merge(items: Vec<(Option<LinkTarget>, Inline)>) -> Vec<Inline> {
 }
 
 impl<'a> Lower<'a> {
+    /// A paragraph per run of `n`'s lines set at their pitch. A line
+    /// [`apart`](space::apart) from the one before starts a paragraph of its own
+    /// below the space, since one exact pitch for the gap set the first line
+    /// low and each line Word wrapped as tall as the gap. A heading stays one
+    /// paragraph, its title.
     pub(super) fn paragraph(&mut self, n: NodeId, ctx: &Ctx) -> Vec<Entry> {
         let lines = self.doc.nodes[n].lines.clone();
-        self.paragraph_of(n, lines, ctx)
+        if lines.len() < 2 || self.heading_of(n).is_some() {
+            return self.paragraph_of(n, lines, ctx);
+        }
+        let style = self.par_style(n);
+        let pitch = self.strides.pitch(n, &lines[..1], style);
+        let mut runs: Vec<Vec<crate::layout::Line>> = vec![Vec::new()];
+        for (i, line) in lines.iter().enumerate() {
+            if i > 0 && space::apart(&lines[i - 1], line, pitch) {
+                runs.push(Vec::new());
+            }
+            runs.last_mut().expect("a run").push(line.clone());
+        }
+        runs.into_iter()
+            .flat_map(|run| self.paragraph_of(n, run, ctx))
+            .collect()
     }
 
     /// The paragraph style a paragraph-forming node is set in: its own
@@ -318,6 +337,27 @@ impl<'a> Lower<'a> {
         found
     }
 
+    /// [`Self::content_edges`], widened to hold each of `lines` Typst lets
+    /// run past them unwrapped, as a word too long for its box runs, and a
+    /// point more on that side for Word's wider glyphs. Word breaks such a
+    /// word between its letters, each on a line of its own. A wrapped line
+    /// past an edge is punctuation Typst hangs, and widens nothing.
+    fn inked_edges(&self, n: NodeId, lines: &[crate::layout::Line]) -> Option<(f64, f64)> {
+        let (mut x0, mut x1) = self.content_edges(n)?;
+        for l in lines
+            .iter()
+            .filter(|l| !matches!(l.end, LineEnd::Soft | LineEnd::Hyphenated))
+        {
+            if l.x0 < x0 - 0.5 {
+                x0 = l.x0 - 1.0;
+            }
+            if l.x1 > x1 + 0.5 {
+                x1 = l.x1 + 1.0;
+            }
+        }
+        Some((x0, x1))
+    }
+
     /// How far short of the page's right margin the wrapped lines of a
     /// justified paragraph in the body end, where a narrower container set
     /// them. The shortest line is the edge: one ending in punctuation hangs
@@ -403,6 +443,7 @@ impl<'a> Lower<'a> {
             (HAlign::Start, false) => None,
         };
         props.bidi = first.rtl;
+        props.suppress_line_numbers = self.numbered.as_ref().is_some_and(|s| !s.contains(&n));
         if justify || lines.iter().any(|l| l.end == LineEnd::Hyphenated) {
             props.suppress_auto_hyphens = Some(false);
             self.hyphenates = true;
@@ -463,7 +504,7 @@ impl<'a> Lower<'a> {
                 Some(FirstLine::Hanging(tw(-first_off)))
             };
             let left = (left.abs() >= 0.25).then_some(tw(left));
-            let right = match self.content_edges(n) {
+            let right = match self.inked_edges(n, &lines) {
                 Some((_, x1)) => Some(self.right_edge(ctx, lines[0].page) - x1),
                 None => justify.then(|| self.right_gap(n, &lines, ctx)).flatten(),
             }
@@ -475,14 +516,14 @@ impl<'a> Lower<'a> {
         } else if let Some(right) = (align == HAlign::End && ctx.list.is_none())
             .then(|| self.end_gap(&lines, ctx))
             .flatten()
-            .filter(|_| self.content_edges(n).is_none())
+            .filter(|_| self.inked_edges(n, &lines).is_none())
         {
             props.indent = Some(Indent {
                 left: None,
                 right: Some(tw(right)),
                 first: None,
             });
-        } else if let Some((x0, x1)) = self.content_edges(n) {
+        } else if let Some((x0, x1)) = self.inked_edges(n, &lines) {
             let left =
                 (ctx.list.is_none() && (x0 - ctx.left).abs() >= 0.25).then(|| tw(x0 - ctx.left));
             let right = self.right_edge(ctx, first.page) - x1;

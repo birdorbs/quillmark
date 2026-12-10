@@ -233,6 +233,8 @@ pub struct PageSetup {
     pub header_ascent: f64,
     /// How far the footer's top sits below the bottom margin.
     pub footer_descent: f64,
+    /// Line numbers count from one again on each page.
+    pub lines_restart: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -481,6 +483,8 @@ pub struct Node {
     pub frames: Vec<(u32, Rect)>,
     /// The name a [`NodeKind::Ref`] leads to it by.
     pub bookmark: Option<String>,
+    /// A line of it has its number in the margin.
+    pub numbered: bool,
 }
 
 impl Node {
@@ -492,6 +496,7 @@ impl Node {
             lines: Vec::new(),
             frames: Vec::new(),
             bookmark: None,
+            numbered: false,
         }
     }
 }
@@ -534,6 +539,8 @@ pub enum ArtifactKind {
     PageNumber,
     /// The rule a page's footnotes print under; Word draws its own.
     FootnoteSeparator,
+    /// A line's number in the margin; Word numbers lines itself.
+    LineNumber,
     Other,
 }
 
