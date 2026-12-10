@@ -28,6 +28,10 @@ pub(super) struct Shading {
 /// which Word requires and draws a line tall unless told otherwise.
 pub(super) const CLOSING: Twips = 20;
 
+/// The room past its widest line, in points, a column sized to its content
+/// keeps for Word's wider setting of it, and gives no neighbour.
+pub(super) const SIZED_SPARE: f64 = 1.0;
+
 /// The `layout(form: "tabbed")` hint that holds the grid `n`, through probe
 /// brackets only.
 pub(super) fn tabbed_hint(doc: &LayoutDoc, n: NodeId) -> Option<NodeId> {
@@ -76,7 +80,7 @@ impl<'a> Lower<'a> {
             for p in self.doc.subtree(m) {
                 for line in &self.doc.nodes[p].lines {
                     let spare = (columns[col + 1] - inset.right - line.x1).max(0.0);
-                    let need = self.excess(line) + 1.0 - spare;
+                    let need = self.excess(line) + SIZED_SPARE - spare;
                     out[col] = out[col].max(need);
                 }
             }
@@ -111,7 +115,13 @@ impl<'a> Lower<'a> {
                 for line in &self.doc.nodes[p].lines {
                     let room = match line.end {
                         LineEnd::Soft | LineEnd::Hyphenated => 0.0,
-                        _ => columns[col + 1] - inset.right - line.x1 - self.excess(line) - 1.0,
+                        _ => {
+                            columns[col + 1]
+                                - inset.right
+                                - line.x1
+                                - self.excess(line)
+                                - SIZED_SPARE
+                        }
                     };
                     out[col] = out[col].min(room.max(0.0));
                 }
