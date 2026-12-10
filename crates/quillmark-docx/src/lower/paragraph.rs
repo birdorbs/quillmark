@@ -944,26 +944,23 @@ impl<'a> Lower<'a> {
             let edge = self.text_edge(ctx, line.page);
             let flush = matches!(line.end, LineEnd::Forced | LineEnd::Last)
                 && (edge - line.x1).abs() < FLUSH;
-            // Whether leader `l` is the last thing on the line but its text,
-            // on a line that ends at the edge: a right tab stop there holds
-            // what follows flush however wide Word sets the text before.
-            let closing = |this: &Self, l: NodeId| {
+            // Whether the leader or fill-in line at item `i` (of leader `l`)
+            // is followed by text alone on a line that ends at the edge: a
+            // right tab stop there holds that text flush however wide Word
+            // sets the text before.
+            let closing = |this: &Self, i: usize, l: Option<NodeId>| {
                 flush
-                    && line
-                        .items
-                        .iter()
-                        .skip_while(|r| this.leader_of(this.doc.item(**r).node, n) != Some(l))
-                        .all(|r| {
-                            let item = this.doc.item(*r);
-                            match item.kind {
-                                ItemKind::Text(_) => {
-                                    let o = this.leader_of(item.node, n);
-                                    o.is_none() || o == Some(l)
-                                }
-                                ItemKind::Mark(_) => true,
-                                _ => false,
+                    && line.items[i + 1..].iter().all(|r| {
+                        let item = this.doc.item(*r);
+                        match item.kind {
+                            ItemKind::Text(_) => {
+                                let o = this.leader_of(item.node, n);
+                                o.is_none() || o == l
                             }
-                        })
+                            ItemKind::Mark(_) => true,
+                            _ => false,
+                        }
+                    })
             };
             let texts: Vec<ItemRef> = line.items.clone();
             let main = texts
@@ -1001,7 +998,9 @@ impl<'a> Lower<'a> {
                             .and_then(|l| {
                                 self.leader(l, n, line).map(|(end, kind)| (l, end, kind))
                             });
-                        if let Some((l, _, kind)) = leader.filter(|&(l, ..)| closing(self, l)) {
+                        if let Some((l, _, kind)) =
+                            leader.filter(|&(l, ..)| closing(self, i, Some(l)))
+                        {
                             prev = None;
                             if led.contains(&l) {
                                 continue;
@@ -1191,6 +1190,20 @@ impl<'a> Lower<'a> {
                                 content: vec![RunContent::Drawing(drawing)],
                             }),
                         ));
+                    }
+                    ItemKind::Shape(shape)
+                        if tabs && !line.rtl && !tabbed && closing(self, i, None) =>
+                    {
+                        stops.push(TabStop {
+                            kind: TabKind::Right,
+                            pos: tw(edge - ctx.left),
+                            leader: match shape.dashed {
+                                true => TabLeader::Dot,
+                                false => TabLeader::Underscore,
+                            },
+                        });
+                        let props = written.as_ref().map(|w| w.0.clone()).unwrap_or_default();
+                        out.push((None, Inline::Run(tab_run(props))));
                     }
                     ItemKind::Shape(shape) => {
                         let (props, font, size) = match &written {

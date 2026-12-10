@@ -564,6 +564,7 @@ impl Reader<'_> {
                             stroke: shape.stroke.as_ref().map_or(1.0, |s| opacity(&s.paint)),
                         },
                         backdrop,
+                        dashed: shape.stroke.as_ref().is_some_and(|s| s.dash.is_some()),
                     }));
                 }
                 FrameItem::Image(image, size, _) => {

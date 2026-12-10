@@ -336,6 +336,8 @@ pub struct Shape {
     /// The shape is what the block or box of its node paints behind its
     /// content, which sits this far inside it.
     pub backdrop: Option<Sides>,
+    /// Its stroke is dashed or dotted.
+    pub dashed: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -3445,12 +3445,14 @@ fn a_rule_or_repeat_set_in_a_line_keeps_its_width_and_a_closing_leader_is_a_tab(
         "{PAGE}State of #box(width: 3cm, repeat[\\_]) \\\n\
          County of #box(width: 3cm, line(length: 100%)) and #box(width: 1cm, line(length: 100%)) \\\n\
          Dots #box(width: 1fr, repeat[.]) 12\n\n\
+         Table 1 #box(width: 1fr, line(length: 100%, stroke: (dash: \"dotted\"))) 4\n\n\
          A #box(width: 2cm, repeat[ab]) B\n"
     ));
     let doc = w.xml("word/document.xml");
     assert!(!doc.contains(r#"w:leader="underscore""#), "{doc}");
-    assert!(
-        doc.contains(r#"<w:tab w:val="right" w:leader="dot""#),
+    assert_eq!(
+        doc.matches(r#"<w:tab w:val="right" w:leader="dot""#).count(),
+        2,
         "{doc}"
     );
     assert_eq!(doc.matches("<w:u w:val=\"single\"/>").count(), 2, "{doc}");
