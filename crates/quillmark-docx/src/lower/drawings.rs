@@ -182,6 +182,12 @@ impl<'a> Lower<'a> {
             rect,
             ..shape.clone()
         };
+        // A level line keeps its box flat: Word draws a line from corner to
+        // corner, so any height would tilt it.
+        let floor = match shape.geometry {
+            Geometry::Line { .. } => 0.0,
+            _ => 0.05,
+        };
         Drawing {
             placement: Placement::Anchor(Anchor {
                 x: emu(shape.rect.x0),
@@ -191,8 +197,8 @@ impl<'a> Lower<'a> {
                 z: self.z,
                 wrap: Wrap::None,
             }),
-            width: emu(shape.rect.width().max(0.05)),
-            height: emu(shape.rect.height().max(0.05)),
+            width: emu(shape.rect.width().max(floor)),
+            height: emu(shape.rect.height().max(floor)),
             content: DrawingContent::Shape(crate::model::Shape {
                 geometry: match &shape.geometry {
                     Geometry::Line { rising, .. } => ShapeGeometry::Line { rising: *rising },
