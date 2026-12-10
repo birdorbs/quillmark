@@ -899,3 +899,21 @@ fn the_default_font_is_named_on_the_root_paragraph_styles_and_not_in_the_documen
     assert!(normal.contains("<w:rFonts w:ascii=\"Face\""), "{styles}");
     assert_eq!(styles.matches("w:rFonts").count(), 1, "{styles}");
 }
+
+#[test]
+fn a_soft_hyphen_and_a_tab_in_text_are_their_own_elements() {
+    let doc = Document {
+        sections: vec![Section {
+            body: Blocks::from_paragraphs(vec![par("hy\u{ad}phen\tafter\u{ad}")]),
+            props: SectionProps::default(),
+        }],
+        ..Document::default()
+    };
+    let xml = Package::of(&doc).xml("word/document.xml");
+    assert!(
+        xml.contains(
+            "<w:t>hy</w:t><w:softHyphen/><w:t>phen</w:t><w:tab/><w:t>after</w:t><w:softHyphen/></w:r>"
+        ),
+        "{xml}"
+    );
+}
