@@ -3766,7 +3766,11 @@ fn an_empty_box_stroked_below_alone_is_a_blank_as_wide_as_the_box() {
     let doc = w.xml("word/document.xml");
     assert_eq!(doc.matches("<w:u w:val=\"single\"/>").count(), 2, "{doc}");
     assert!(w.body().iter().all(|p| p.drawings.is_empty()), "{doc}");
-    assert_eq!(doc.matches("<w:tab/>").count(), 1, "the first blank's stop lies inside the second");
+    assert_eq!(
+        doc.matches("<w:tab/>").count(),
+        1,
+        "the first blank's stop lies inside the second"
+    );
     assert_eq!(doc.matches("<w:tab ").count(), 1, "{doc}");
     assert!(doc.contains("\u{a0}\u{a0}\u{a0}"), "{doc}");
 }

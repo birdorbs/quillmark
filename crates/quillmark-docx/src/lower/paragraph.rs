@@ -1633,17 +1633,24 @@ impl<'a> Lower<'a> {
                         let spaces = (shape.rect.width() / self.space_width(font, size))
                             .round()
                             .max(1.0) as usize;
+                        // Where the text before ends, which a shape drawn in
+                        // a box of its own may place its rect apart from.
+                        let start = texts[..i]
+                            .iter()
+                            .rev()
+                            .find_map(|r| match &self.doc.item(*r).kind {
+                                ItemKind::Text(t) => Some(t.origin[0] + t.width),
+                                _ => None,
+                            })
+                            .filter(|end| *end <= shape.rect.x1)
+                            .unwrap_or(shape.rect.x0)
+                            .max(shape.rect.x0);
                         if tabs && kept && !line.rtl && !tabbed {
                             last_tab = None;
-                            blanks.push((
-                                out.len(),
-                                stops.len(),
-                                tw(shape.rect.x0 - ctx.left),
-                                spaces,
-                            ));
+                            blanks.push((out.len(), stops.len(), tw(start - ctx.left), spaces));
                             stops.push(TabStop {
                                 kind: TabKind::Left,
-                                pos: tw(shape.rect.x1 - ctx.left),
+                                pos: tw(start + shape.rect.width() - ctx.left),
                                 leader: TabLeader::None,
                             });
                             out.push((
