@@ -671,6 +671,18 @@ impl Reader<'_> {
                     if let Some(eq) = elem.to_packed::<EquationElem>() {
                         self.equation(eq, *pos, &items[i + 1..], ts);
                     }
+                    let inside = self
+                        .equations
+                        .last()
+                        .is_some_and(|&eq| elem.location() != Some(eq));
+                    let grid = elem.is::<GridElem>()
+                        || elem.is::<GridCell>()
+                        || elem.is::<TableElem>()
+                        || elem.is::<TableCell>();
+                    if inside && grid {
+                        self.place_held();
+                        continue;
+                    }
                     let target = elem
                         .is::<LinkMarker>()
                         .then(|| self.internal_link(elem, &items[i + 1..]))

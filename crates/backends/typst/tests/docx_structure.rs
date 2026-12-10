@@ -4166,6 +4166,24 @@ fn a_framed_block_keeps_its_right_border_on_its_side_and_its_slack_inside() {
 }
 
 #[test]
+fn an_equation_its_show_rule_sets_in_a_grid_is_one_picture_with_no_empty_cells_after_it() {
+    let w = word::render(&format!(
+        "{PAGE}#set math.equation(numbering: \"(1)\")\n\
+         #show math.equation.where(block: true): it => {{\n\
+           if it.has(\"label\") and it.label == <line> {{ return it }}\n\
+           grid(columns: (1fr, auto), row-gutter: 0.6em,\n\
+             [#math.equation(block: true, numbering: none, $x = #box[a]$)<line>], [(1a)],\n\
+             [#math.equation(block: true, numbering: none, $y = #box[b]$)<line>], [(1b)])\n\
+         }}\n\
+         Before.\n\n$ x = a \\ y = b $\n\nAfter.\n"
+    ));
+    assert!(!w.has("docx::ink_dropped"), "{:?}", w.codes);
+    let body = w.body();
+    assert_eq!(body.len(), 3, "{:?}", w.texts());
+    assert_eq!(body[1].drawings.len(), 1, "{:?}", body[1]);
+}
+
+#[test]
 fn a_letter_centred_in_a_filled_square_box_is_centred_in_the_square() {
     let w = render(&format!(
         "{PAGE}#box(width: 40pt, height: 40pt, fill: orange, radius: 3pt, align(center + horizon, text(20pt)[A]))\n"
