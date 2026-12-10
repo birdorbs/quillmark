@@ -224,6 +224,7 @@ fn kitchen() -> Document {
                             geometry: ShapeGeometry::Line { rising: true },
                             fill: None,
                             fill_alpha: None,
+                            texture: None,
                             stroke: Some(Stroke {
                                 width: 6350,
                                 color: "000000".into(),

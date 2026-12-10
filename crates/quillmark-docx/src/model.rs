@@ -590,6 +590,17 @@ pub struct Shape {
     /// The fill's opacity in thousandths of a percent, when it is not opaque.
     pub fill_alpha: Option<u32>,
     pub stroke: Option<Stroke>,
+    /// A picture repeated across the shape in place of its fill.
+    pub texture: Option<Texture>,
+}
+
+/// A picture that fills a shape by repeating from its top-left corner.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Texture {
+    /// An index into [`Document::media`].
+    pub media: usize,
+    /// The width and height one copy covers.
+    pub size: [Emu; 2],
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

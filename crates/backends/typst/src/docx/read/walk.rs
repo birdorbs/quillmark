@@ -224,6 +224,56 @@ impl Reader<'_> {
         Some(made.map(|kind| self.ink(kind)).is_some())
     }
 
+    /// An unturned, unstroked rectangle filled with a tiling as one copy of
+    /// the tiling's cell, which Word repeats across the rectangle.
+    fn tiled(
+        &mut self,
+        shape: &typst::visualize::Shape,
+        rect: Rect,
+        ts: Transform,
+    ) -> Option<ItemKind> {
+        let Some(Paint::Tiling(tiling)) = &shape.fill else {
+            return None;
+        };
+        let unturned = ts.kx.is_zero() && ts.ky.is_zero() && ts.sx.get() > 0.0 && ts.sy.get() > 0.0;
+        if !unturned
+            || shape.stroke.is_some()
+            || !matches!(shape.geometry, typst::visualize::Geometry::Rect(_))
+            || tiling.unwrap_relative(false) != typst::visualize::RelativeTo::Self_
+            || self.top().is_none()
+            || self.hidden()
+        {
+            return None;
+        }
+        let cell = tiling.size() + tiling.spacing();
+        if cell.x.to_pt() <= 0.0 || cell.y.to_pt() <= 0.0 {
+            return None;
+        }
+        let mut frame = Frame::hard(cell);
+        frame.push_frame(Point::zero(), tiling.frame().clone());
+        let page = typst_layout::Page {
+            frame,
+            bleed: TSides::default(),
+            fill: Smart::Custom(None),
+            numbering: None,
+            supplement: Content::empty(),
+            number: 1,
+        };
+        let side = f64::from(quillmark_core::backend::MAX_RASTER_SIDE);
+        let longer = cell.x.to_pt().max(cell.y.to_pt()) * ts.sx.get().max(ts.sy.get());
+        let scale = (300.0_f64 / 72.0 * ts.sx.get().max(ts.sy.get())).min(side / longer);
+        let png =
+            crate::compile::render_png(&page, scale as f32, png::Compression::Balanced).ok()?;
+        let tile = [cell.x.to_pt() * ts.sx.get(), cell.y.to_pt() * ts.sy.get()];
+        let image = self.image_tiled(ImageFormat::Png, &png, None, Some(tile));
+        Some(ItemKind::Raster {
+            image,
+            rect,
+            alt: None,
+            flow: self.flow_box(rect, ts),
+        })
+    }
+
     /// A picture of `item`'s ink on the page, at 300 dpi or at the density
     /// that keeps its longer side within a PNG render's, and across `span`
     /// when one is given: `None` when no ink of it shows on the page, and
@@ -763,6 +813,10 @@ impl Reader<'_> {
                         || shape.fill.as_ref().is_some_and(|p| !flat(p))
                         || shape.stroke.as_ref().is_some_and(|s| !flat(&s.paint))
                     {
+                        if let Some(tiled) = self.tiled(shape, rect, ts) {
+                            self.ink(tiled);
+                            continue;
+                        }
                         self.raster(item, *pos, ts);
                         continue;
                     }

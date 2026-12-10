@@ -7,7 +7,7 @@ use crate::layout::{
 use crate::model::{
     Anchor, AnchorFrom, Block, Blocks, Drawing, DrawingContent, Indent, Inline, Line, Media,
     MediaKind, Paragraph, PathCmd, Placement, Run, RunContent, RunProps, ShapeGeometry, Stroke,
-    TextBox, Wrap,
+    TextBox, Texture, Wrap,
 };
 
 use super::paragraph::read_into;
@@ -59,11 +59,24 @@ impl<'a> Lower<'a> {
                 svg: data.svg.clone(),
             });
         }
+        let content = match self.doc.images[image].tile {
+            Some([w, h]) => DrawingContent::Shape(crate::model::Shape {
+                geometry: ShapeGeometry::Rect,
+                fill: None,
+                fill_alpha: None,
+                stroke: None,
+                texture: Some(Texture {
+                    media: index,
+                    size: [emu(w), emu(h)],
+                }),
+            }),
+            None => DrawingContent::Picture(index),
+        };
         Drawing {
             placement,
             width: emu(rect.width().max(1.0)),
             height: emu(rect.height().max(1.0)),
-            content: DrawingContent::Picture(index),
+            content,
             descr: alt,
         }
     }
@@ -176,6 +189,7 @@ impl<'a> Lower<'a> {
                 },
                 fill: shape.fill.map(hex),
                 fill_alpha: alpha(shape.opacity.fill),
+                texture: None,
                 stroke: shape.stroke.filter(|&(w, _)| w > 0.0).map(|(w, c)| Stroke {
                     width: emu(w),
                     color: hex(c),
@@ -463,10 +477,60 @@ impl<'a> Lower<'a> {
     /// `n`'s content as a page-anchored text box where its ink sits, then
     /// the boxes of the places inside it, since Word nests no text box in
     /// another.
+    /// The textures `n` holds and nothing else, each a shape where Typst
+    /// draws it, since Word sets no shape inside a text box.
+    fn tiles_alone(&mut self, n: NodeId) -> Option<Vec<Drawing>> {
+        let mut tiles = Vec::new();
+        for m in self.doc.subtree(n) {
+            for c in &self.doc.nodes[m].children {
+                let Child::Item(r) = c else { continue };
+                match self.doc.item(*r).kind {
+                    ItemKind::Raster { image, rect, .. }
+                        if self.doc.images[image].tile.is_some() =>
+                    {
+                        tiles.push((*r, image, rect))
+                    }
+                    ItemKind::Mark(_) => {}
+                    _ => return None,
+                }
+            }
+        }
+        if tiles.is_empty() {
+            return None;
+        }
+        let behind = matches!(
+            self.kind(n),
+            NodeKind::Artifact {
+                kind: ArtifactKind::Background
+            }
+        );
+        Some(
+            tiles
+                .into_iter()
+                .map(|(r, image, rect)| {
+                    self.consumed.insert(r);
+                    self.z += 1;
+                    let placement = Placement::Anchor(Anchor {
+                        x: emu(rect.x0),
+                        y: emu(rect.y0),
+                        from: AnchorFrom::Page,
+                        behind_text: behind,
+                        z: self.z,
+                        wrap: Wrap::None,
+                    });
+                    self.picture(image, rect, None, placement)
+                })
+                .collect(),
+        )
+    }
+
     pub(super) fn text_box(&mut self, n: NodeId, ctx: &Ctx) -> Vec<Drawing> {
         let Some(&(page, rect)) = self.doc.nodes[n].frames.first() else {
             return Vec::new();
         };
+        if let Some(tiles) = self.tiles_alone(n) {
+            return tiles;
+        }
         let first = self
             .doc
             .subtree(n)

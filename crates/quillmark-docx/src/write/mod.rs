@@ -960,9 +960,28 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
                     write_path(x, path, &cx, &cy);
                 }
             }
-            match &s.fill {
-                Some(c) => solid(x, c, s.fill_alpha),
-                None => x.empty("a:noFill", &[]),
+            match (&s.texture, &s.fill) {
+                (Some(t), _) => {
+                    ctx.rels.media.insert(t.media);
+                    let [sx, sy] = tile_scale(&ctx.media[t.media].bytes, t.size);
+                    x.open("a:blipFill", &[("rotWithShape", "1")]);
+                    x.empty("a:blip", &[("r:embed", &format!("rIdImg{}", t.media + 1))]);
+                    x.empty("a:srcRect", &[]);
+                    x.empty(
+                        "a:tile",
+                        &[
+                            ("tx", "0"),
+                            ("ty", "0"),
+                            ("sx", &sx.to_string()),
+                            ("sy", &sy.to_string()),
+                            ("flip", "none"),
+                            ("algn", "tl"),
+                        ],
+                    );
+                    x.close("a:blipFill");
+                }
+                (None, Some(c)) => solid(x, c, s.fill_alpha),
+                (None, None) => x.empty("a:noFill", &[]),
             }
             match &s.stroke {
                 Some(st) => {
@@ -992,6 +1011,19 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
         x.close("mc:Choice");
         x.close("mc:AlternateContent");
     }
+}
+
+/// The scale, in thousandths of a percent of the picture's own size at 96
+/// dpi, that makes one copy of PNG `bytes` cover `size`.
+fn tile_scale(bytes: &[u8], size: [Emu; 2]) -> [i64; 2] {
+    let px = |at: usize| {
+        bytes
+            .get(at..at + 4)
+            .map_or(1, |b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]).max(1))
+    };
+    let scale =
+        |emu: Emu, px: u32| (emu as f64 / (f64::from(px) * 9525.0) * 100_000.0).round() as i64;
+    [scale(size[0], px(16)), scale(size[1], px(20))]
 }
 
 fn write_path(x: &mut Xml, path: &[PathCmd], cx: &str, cy: &str) {

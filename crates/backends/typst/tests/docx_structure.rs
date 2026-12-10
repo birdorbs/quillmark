@@ -3953,3 +3953,29 @@ fn a_translucent_paint_in_an_svg_copy_is_a_colour_and_an_opacity() {
         "{svg}"
     );
 }
+
+#[test]
+fn a_page_background_filled_with_a_tiling_is_a_shape_repeating_one_cell() {
+    let w = render(
+        "#let grain = tiling(size: (20pt, 20pt), place(line(start: (2pt, 3pt), end: (5pt, 8pt))))\n\
+         #set page(width: 300pt, height: 300pt, margin: 30pt, background: rect(width: 100%, height: 100%, fill: grain))\n\
+         Text.\n",
+    );
+    let pngs: Vec<(u32, u32)> = w
+        .parts
+        .iter()
+        .filter(|(name, _)| name.starts_with("word/media/") && name.ends_with(".png"))
+        .map(|(_, b)| {
+            let be = |at: usize| u32::from_be_bytes(b[at..at + 4].try_into().unwrap());
+            (be(16), be(20))
+        })
+        .collect();
+    assert_eq!(pngs, [(83, 83)]);
+    let header = w.xml("word/header1.xml");
+    assert!(
+        header.contains("<a:tile tx=\"0\" ty=\"0\" sx=\"32129\" sy=\"32129\""),
+        "{header}"
+    );
+    assert!(!header.contains("<w:txbxContent>"), "{header}");
+    assert!(!header.contains("<pic:pic>"), "{header}");
+}

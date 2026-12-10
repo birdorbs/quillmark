@@ -613,7 +613,17 @@ impl Reader<'_> {
     }
 
     fn image(&mut self, format: ImageFormat, bytes: &[u8], svg: Option<Vec<u8>>) -> ImageId {
-        let hash = typst::utils::hash128(bytes);
+        self.image_tiled(format, bytes, svg, None)
+    }
+
+    fn image_tiled(
+        &mut self,
+        format: ImageFormat,
+        bytes: &[u8],
+        svg: Option<Vec<u8>>,
+        tile: Option<[f64; 2]>,
+    ) -> ImageId {
+        let hash = typst::utils::hash128(&(bytes, tile.map(|t| t.map(f64::to_bits))));
         let next = self.out.images.len();
         let id = *self.images.entry(hash).or_insert(next);
         if id == next {
@@ -621,6 +631,7 @@ impl Reader<'_> {
                 format,
                 bytes: bytes.to_vec(),
                 svg,
+                tile,
             });
         }
         id

@@ -172,6 +172,9 @@ pub struct ImageData {
     pub bytes: Vec<u8>,
     /// The same picture as SVG, for a picture drawn from vectors.
     pub svg: Option<Vec<u8>>,
+    /// The width and height one copy covers, for a picture repeated across
+    /// the box it fills from the box's top-left corner.
+    pub tile: Option<[f64; 2]>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
