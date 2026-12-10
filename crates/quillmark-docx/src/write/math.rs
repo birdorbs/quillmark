@@ -9,8 +9,21 @@ use crate::model::{Align, HalfPoints, OfficeMath};
 /// letter's chancery or roundhand form, which OMML has no style for.
 const VARIATION_SELECTORS: std::ops::RangeInclusive<char> = '\u{FE00}'..='\u{FE0F}';
 
-pub(super) fn write_office_math(x: &mut Xml, m: &OfficeMath) {
-    let mut w = Writer { x, size: m.size };
+/// How much larger than its equation's text a display equation sets a
+/// large operator written as an ordinary run.
+const DISPLAY_OPERATOR: f64 = 1.6;
+
+/// `m` as OMML. A large operator whose glyph `default_face`, the embedded
+/// face of the document's default font, lacks is written as an ordinary
+/// run with scripts, since Word for Mac draws an `m:nary` character from
+/// that face whatever font the math names, and prints a blank.
+pub(super) fn write_office_math(x: &mut Xml, m: &OfficeMath, default_face: Option<&[u8]>) {
+    let mut w = Writer {
+        x,
+        size: m.size,
+        default_face,
+        display: m.display.is_some(),
+    };
     match m.display {
         Some(align) => {
             w.x.open("m:oMathPara", &[]);
@@ -52,6 +65,8 @@ pub(super) fn write_office_math(x: &mut Xml, m: &OfficeMath) {
 struct Writer<'a> {
     x: &'a mut Xml,
     size: Option<HalfPoints>,
+    default_face: Option<&'a [u8]>,
+    display: bool,
 }
 
 impl Writer<'_> {
@@ -138,6 +153,19 @@ impl Writer<'_> {
                 self.arg("m:fName", name);
                 self.arg("m:e", body);
                 self.x.close("m:func");
+            }
+            Math::Nary {
+                chr,
+                sub,
+                sup,
+                beside,
+                body,
+            } if self
+                .default_face
+                .is_some_and(|f| chr.chars().any(|c| !crate::font::has_glyph(f, c))) =>
+            {
+                self.operator_run(chr, sub.as_deref(), sup.as_deref(), *beside);
+                self.row(body);
             }
             Math::Nary {
                 chr,
@@ -280,6 +308,74 @@ impl Writer<'_> {
                 self.x.close("m:limLow");
             }
             None => self.row(base),
+        }
+    }
+
+    /// The large operator `chr` as an ordinary run, at display size in a
+    /// display equation, with its limits beside it or under and over it.
+    fn operator_run(
+        &mut self,
+        chr: &str,
+        sub: Option<&[Math]>,
+        sup: Option<&[Math]>,
+        beside: bool,
+    ) {
+        let operator = |w: &mut Self| {
+            let size = w.size;
+            if w.display {
+                w.size = size.map(|s| (s as f64 * DISPLAY_OPERATOR).round() as HalfPoints);
+            }
+            w.run(chr, Some(unstyle(chr.chars().next().unwrap_or('∫')).1));
+            w.size = size;
+        };
+        match (beside, sub, sup) {
+            (_, None, None) => operator(self),
+            (true, Some(sub), Some(sup)) => {
+                self.x.open("m:sSubSup", &[]);
+                self.x.open("m:e", &[]);
+                operator(self);
+                self.x.close("m:e");
+                self.arg("m:sub", sub);
+                self.arg("m:sup", sup);
+                self.x.close("m:sSubSup");
+            }
+            (true, Some(sub), None) => {
+                self.x.open("m:sSub", &[]);
+                self.x.open("m:e", &[]);
+                operator(self);
+                self.x.close("m:e");
+                self.arg("m:sub", sub);
+                self.x.close("m:sSub");
+            }
+            (true, None, Some(sup)) => {
+                self.x.open("m:sSup", &[]);
+                self.x.open("m:e", &[]);
+                operator(self);
+                self.x.close("m:e");
+                self.arg("m:sup", sup);
+                self.x.close("m:sSup");
+            }
+            (false, sub, sup) => {
+                if sup.is_some() {
+                    self.x.open("m:limUpp", &[]);
+                    self.x.open("m:e", &[]);
+                }
+                if let Some(sub) = sub {
+                    self.x.open("m:limLow", &[]);
+                    self.x.open("m:e", &[]);
+                    operator(self);
+                    self.x.close("m:e");
+                    self.arg("m:lim", sub);
+                    self.x.close("m:limLow");
+                } else {
+                    operator(self);
+                }
+                if let Some(sup) = sup {
+                    self.x.close("m:e");
+                    self.arg("m:lim", sup);
+                    self.x.close("m:limUpp");
+                }
+            }
         }
     }
 

@@ -4181,6 +4181,12 @@ fn an_equation_its_show_rule_sets_in_a_grid_is_one_picture_with_no_empty_cells_a
     let body = w.body();
     assert_eq!(body.len(), 3, "{:?}", w.texts());
     assert_eq!(body[1].drawings.len(), 1, "{:?}", body[1]);
+    let inset = body[1].ind_left.unwrap_or(0);
+    assert!(
+        inset > 20 * 60,
+        "the picture starts where its ink does: {:?}",
+        body[1]
+    );
 }
 
 #[test]

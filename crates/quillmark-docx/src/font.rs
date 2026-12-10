@@ -49,6 +49,14 @@ pub(crate) fn shown<'a>(parts: impl IntoIterator<Item = &'a [u8]>) -> BTreeSet<c
     chars
 }
 
+/// Whether the face `data` maps `c` to a glyph.
+pub(crate) fn has_glyph(data: &[u8], c: char) -> bool {
+    FontRef::new(data)
+        .ok()
+        .and_then(|f| f.cmap().ok()?.map_codepoint(c))
+        .is_some()
+}
+
 /// The advance of the space in the face `data`, in ems.
 pub(crate) fn space_advance(data: &[u8]) -> Option<f64> {
     let font = FontRef::new(data).ok()?;
