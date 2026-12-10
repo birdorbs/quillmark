@@ -280,6 +280,8 @@ pub struct Equation {
     pub size: f64,
     /// The number a display equation prints beside it.
     pub number: Option<EquationNumber>,
+    /// It is a display equation.
+    pub display: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

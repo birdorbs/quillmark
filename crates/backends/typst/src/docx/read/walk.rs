@@ -446,6 +446,7 @@ impl Reader<'_> {
             rect,
             size,
             number: number.map(|text| EquationNumber { text, start }),
+            display: eq.block.get(StyleChain::default()),
         }))
     }
 
