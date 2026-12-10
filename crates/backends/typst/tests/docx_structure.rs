@@ -3407,13 +3407,19 @@ fn a_shape_in_a_table_inside_a_text_box_stays_out_of_the_box() {
 fn a_paragraph_in_a_table_cell_keeps_with_the_next_only_in_a_header_row() {
     let w = render(&format!(
         "{PAGE}= Top\nUnder it.\n\
-         #table(columns: 2, table.header[Name][Value], [= Celled\nIts text.], [Other])\n"
+         #table(columns: 2, table.header[Name][Value], [= Celled\nIts text.], [Other], [= Last\nIts own text.], [More])\n"
     ));
     let top = w.par("Top");
     assert!(!top.keep_next && !top.keep_next_off, "{top:?}");
     let celled = w.par("Celled");
     assert!(celled.keep_next_off, "{celled:?}");
     assert!(w.par("Name").keep_next);
+    let last = w.par("Last");
+    assert!(
+        !last.keep_next_off,
+        "a heading in the last row keeps with its text: {last:?}"
+    );
+    assert!(w.par("Its own text.").keep_next_off);
 }
 
 #[test]
@@ -4253,5 +4259,26 @@ fn a_thick_line_runs_along_its_middle() {
     assert!(
         cy < 12700,
         "a line is level, not drawn corner to corner: {cy}"
+    );
+}
+
+#[test]
+fn a_picture_beside_a_short_cell_sets_its_rows_foot() {
+    let w = render(&format!(
+        "{PAGE}#let dot = image(bytes((137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 0, 0, 3, 1, 1, 0, 201, 254, 146, 239, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130)), width: 80pt, height: 120pt)\n\
+         #grid(columns: (1fr, 40pt), dot, [A])\n\nAfter.\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let picture = xml.split("<wp:inline").next().expect("a picture");
+    let bottom: i64 = picture
+        .rsplit("<w:bottom w:w=\"")
+        .next()
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("the picture cell's bottom margin");
+    assert!(bottom < 100, "the picture fills its row: {bottom}");
+    assert!(
+        picture.ends_with("<w:sz w:val=\"2\"/><w:szCs w:val=\"2\"/></w:rPr><w:drawing>"),
+        "{picture}"
     );
 }

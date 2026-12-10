@@ -319,7 +319,29 @@ impl<'a> Lower<'a> {
                                 None => last.baseline + 0.2 * pitch,
                             })
                         })
-                        .reduce(f64::max)?;
+                        .reduce(f64::max);
+                    // A picture on a line of its own is as tall as it is
+                    // drawn, which no line of text in the cell measures.
+                    let pictures = self
+                        .doc
+                        .subtree(c)
+                        .into_iter()
+                        .flat_map(|m| self.doc.nodes[m].children.iter())
+                        .filter_map(|ch| match ch {
+                            Child::Item(r) if r.page == page => match &self.doc.item(*r).kind {
+                                ItemKind::Image { rect, flow, .. }
+                                | ItemKind::Raster { rect, flow, .. } => {
+                                    Some(flow.unwrap_or(*rect).y1)
+                                }
+                                _ => None,
+                            },
+                            _ => None,
+                        })
+                        .reduce(f64::max);
+                    let text = match (text, pictures) {
+                        (Some(t), Some(p)) => t.max(p),
+                        (t, p) => t.or(p)?,
+                    };
                     let closing = if closed.contains(&c) {
                         CLOSING as f64 / 20.0
                     } else {
@@ -752,9 +774,18 @@ impl<'a> Lower<'a> {
                     if blocks.is_empty() {
                         blocks.push(Block::Paragraph(spacer(CLOSING)));
                     }
+                    // Word holds a row to the next while any of its paragraphs
+                    // keeps with the next. In the last row there is no next
+                    // row, so a heading there keeps with its first line, as
+                    // Typst keeps it; the cell's last paragraph still keeps
+                    // with nothing, so the table does not hold to what follows.
                     let header = (r as u32) < header_rows;
-                    for b in &mut blocks {
-                        if let Block::Paragraph(p) = b {
+                    let free = !header && r + 1 == nrows;
+                    let last = blocks.len().saturating_sub(1);
+                    for (i, b) in blocks.iter_mut().enumerate() {
+                        if let Block::Paragraph(p) = b
+                            && !(free && i < last)
+                        {
                             p.props.keep_next = Some(header);
                         }
                     }
