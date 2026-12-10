@@ -51,7 +51,7 @@ quill:
   name: letter
   version: 0.1.0
   backend: typst
-  description: A one-page letter with a monogram, a subject line, enclosures and numbered P.S. notes
+  description: A letter hung from a margin column, with a monogram, enclosures and numbered P.S. notes
   license: CC0-1.0
 ```
 
@@ -83,12 +83,14 @@ schema:
 
 #let words = qm.str(qm.data.sender).split(" ").filter(w => w != "")
 
-#text(size: 30pt, weight: 200, fill: accent, qm.ink(qm.data, "sender"))
+#text(size: 30pt, weight: 200, qm.ink(qm.data, "sender"))
 
-#if qm.data.recipient != "" [Dear #qm.ink(qm.data, "recipient"),]
+#if qm.data.recipient != "" { main[Dear #qm.ink(qm.data, "recipient"),] }
 
-#qm.data.at("$body", default: "")
+#main(qm.data.at("$body", default: ""))
 ```
+
+These are excerpts: in the file the name sits in the letterhead's `row`. The letter hangs from a margin column, and the plate defines two functions for it near the top. `row(aside, body)` sets a small note in the margin beside what it belongs to, and `main(body)` indents everything else past the margin.
 
 The plate reads the document through the helper package, imported `as qm`:
 
@@ -100,6 +102,8 @@ The plate reads the document through the helper package, imported `as qm`:
 A field nobody filled in arrives as its **blank**: `""` for text. The plate checks for it, so an empty letter prints no stray "Dear ,". Every plate has to render a document with every field blank, because that is the document an author starts from.
 
 The starter bundles no font, so it renders in the built-in face, which comes in every weight: the letterhead sets the name thin at `weight: 200`, and the signature prints it again thin, italic and tilted. See [Fonts](typst-backend.md#fonts).
+
+The body is Markdown, and two `#show` rules above it dress what a writer may put there: a `>` quote stands indented behind a rule in the ink colour, and a `#` heading prints as a subtitle in small tracked capitals.
 
 To pick between `text`, `richtext` and `enum`, see [Picking a text type](#picking-a-text-type) below.
 
@@ -116,10 +120,13 @@ To pick between `text`, `richtext` and `enum`, see [Picking a text type](#pickin
 `type: date` holds a calendar date, written `2026-01-15`. `default` is the value a document gets when it leaves the field out, and `today` is the date of the render. The plate prints it with a pattern:
 
 ```typst
-#label(qm.ink(qm.data, "date", "[month repr:long] [day padding:none], [year]"))
+#row(
+  [#label[Date] \ #qm.ink(qm.data, "date", "[month repr:long] [day padding:none], [year]")],
+  if qm.data.subject != "" { text(size: 17pt, weight: 300, fill: accent, qm.ink(qm.data, "subject")) },
+)
 ```
 
-`label` is the plate's own function for small tracked capitals. `qm.data.date` is a Typst `datetime`, for comparing or taking apart. See [Dates](typst-backend.md#dates).
+The date hangs in the margin beside the subject. `label` is the plate's own function for small tracked capitals. `qm.data.date` is a Typst `datetime`, for comparing or taking apart. See [Dates](typst-backend.md#dates).
 
 ## 5. A choice from a list
 
@@ -136,7 +143,7 @@ An `enum` stores one of its `values`, which are ids rather than the words printe
 
 ```typst
 #let closing-text = (sincerely: "Sincerely", regards: "Kind regards", thanks: "With thanks")
-#if qm.data.closing != "" {
+if qm.data.closing != "" {
   qm.region("closing")[#closing-text.at(qm.data.closing),]
 }
 ```
@@ -165,13 +172,18 @@ An `array` is an ordered list of one `items:` type, and `max` is how many the pa
 
 ```typst
 #let enclosures = qm.data.enclosures
-#if enclosures.len() > 0 {
-  label[#if enclosures.len() == 1 [Enclosure] else [Enclosures (#enclosures.len())]]
-  for i in range(enclosures.len()) {
-    block(text(size: 9.5pt, qm.ink(qm.data, "enclosures." + str(i))))
-  }
-}
+#row(
+  if enclosures.len() > 0 {
+    label[#if enclosures.len() == 1 [Enclosure] else [Enclosures (#enclosures.len())]]
+    for i in range(enclosures.len()) { block(qm.ink(qm.data, "enclosures." + str(i))) }
+  },
+  {
+    // the closing and the signature
+  },
+)
 ```
+
+The list hangs in the margin beside the signature.
 
 Add an enclosure in studio and the count in the heading follows.
 
@@ -207,9 +219,9 @@ The plate keeps the postscripts that have a body, then numbers them by position,
 #let postscripts = qm.data.at("$cards", default: ()).filter(card => (
   card.at("$kind", default: none) == "postscript" and card.at("$body", default: "") != ""
 ))
-#for (i, card) in postscripts.enumerate() [
-  #text(style: "italic", fill: accent, "P." * (i + 1) + "S.") #card.at("$body")
-]
+#for (i, card) in postscripts.enumerate() {
+  row(text(size: 11pt, style: "italic", fill: accent, "P." * (i + 1) + "S."), card.at("$body"))
+}
 ```
 
 A card kind can declare fields of its own. See [Body, arrays, and cards](typst-backend.md#body-arrays-and-cards) and [Card kinds](quill-yaml-reference.md#card-kinds).
@@ -226,10 +238,10 @@ Now change the quill. Add a title to print under the signature. In `Quill.yaml`,
         description: Your title, printed under your name. Leave blank for none.
 ```
 
-At the end of the signature in `plate.typ`, after `#text(weight: "bold", qm.ink(qm.data, "sender"))`:
+At the end of the signature in `plate.typ`, after `text(weight: "bold", qm.ink(qm.data, "sender"))`:
 
 ```typst
-#if qm.data.signer_title != "" [ \ #qm.ink(qm.data, "signer_title")]
+    if qm.data.signer_title != "" [ \ #qm.ink(qm.data, "signer_title")]
 ```
 
 Save both files. Studio's form has a new field, holding the `example:` you gave it, and what you type in it prints under the signature.
