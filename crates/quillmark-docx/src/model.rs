@@ -312,6 +312,7 @@ pub enum TabLeader {
     Dot,
     Hyphen,
     Underscore,
+    MiddleDot,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

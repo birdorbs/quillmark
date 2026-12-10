@@ -1020,6 +1020,7 @@ impl<'a> Lower<'a> {
                 | BracketHint::Chrome,
             )
             | NodeKind::TocFill
+            | NodeKind::Leader
             | NodeKind::TocPage
             | NodeKind::Quote
             | NodeKind::Pad { .. } => self.children(n, ctx),

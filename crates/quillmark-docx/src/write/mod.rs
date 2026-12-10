@@ -465,6 +465,7 @@ fn write_tabs(x: &mut Xml, tabs: &[TabStop]) {
                 let leader = match leader {
                     TabLeader::Dot => "dot",
                     TabLeader::Hyphen => "hyphen",
+                    TabLeader::MiddleDot => "middleDot",
                     _ => "underscore",
                 };
                 x.empty(

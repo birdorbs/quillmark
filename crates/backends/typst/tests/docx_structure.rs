@@ -3396,3 +3396,32 @@ fn a_negative_spacing_at_a_pages_top_moves_nothing_in_word() {
         spacing(format!("{PAGE}{stack}"))
     );
 }
+
+#[test]
+fn a_repeat_or_a_rule_set_in_a_line_is_a_tab_with_a_leader_to_where_it_ends() {
+    let w = render(&format!(
+        "{PAGE}State of #box(width: 3cm, repeat[\\_]) \\\n\
+         County of #box(width: 3cm, line(length: 100%)) \\\n\
+         Dots #box(width: 1fr, repeat[.]) 12\n\n\
+         A #box(width: 2cm, repeat[ab]) B\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    assert_eq!(doc.matches(r#"w:leader="underscore""#).count(), 2, "{doc}");
+    assert!(
+        doc.contains(r#"<w:tab w:val="right" w:leader="dot""#),
+        "{doc}"
+    );
+    assert!(
+        w.body()
+            .iter()
+            .flat_map(|p| &p.drawings)
+            .all(|d| !d.anchored),
+        "{doc}"
+    );
+    let texts = w.texts();
+    assert!(
+        texts.iter().all(|t| !t.contains("__") && !t.contains("..")),
+        "{texts:?}"
+    );
+    assert!(texts.iter().any(|t| t.contains("abab")), "{texts:?}");
+}
