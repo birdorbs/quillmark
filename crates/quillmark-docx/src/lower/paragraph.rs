@@ -820,9 +820,20 @@ impl<'a> Lower<'a> {
             .filter(|_| lines.len() == 1 && matches!(props.align, Some(Align::Center | Align::End)))
         {
             // A box drawn as a shape behind its one line, as a monogram is,
-            // centres or ends the line within its own sides.
+            // centres or ends the line within its own sides, with what room
+            // its inset has for a face Word sets a little wider.
             let inset = s.backdrop.unwrap_or_default();
-            let (start, end) = (s.rect.x0 + inset.left, s.rect.x1 - inset.right);
+            let slack = space::SPARE + self.excess(&lines[0]);
+            let (start, end) = match props.align {
+                Some(Align::End) => (
+                    s.rect.x0 + (inset.left - slack).max(0.0),
+                    s.rect.x1 - inset.right,
+                ),
+                _ => (
+                    s.rect.x0 + (inset.left - slack / 2.0).max(0.0),
+                    s.rect.x1 - (inset.right - slack / 2.0).max(0.0),
+                ),
+            };
             let left = tw(start - ctx.left);
             let right = tw(self.right_edge(ctx, first.page) - end);
             if left > 0 || right > 0 {

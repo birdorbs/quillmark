@@ -884,6 +884,7 @@ impl<'a> Flow<'a> {
     /// its ink still clears the line's top. Typst sets such a line closer
     /// than its pitch where a negative inset or leading pulls it up. Space
     /// after keeps the paragraph's bottom where the table's row counts on.
+    /// A framed paragraph keeps its line, since its frame's padding places it.
     fn shrink_owed(&mut self, p: &mut Paragraph, at: &Placed) {
         let Some((page, short)) = self.owed else {
             return;
@@ -891,7 +892,13 @@ impl<'a> Flow<'a> {
         let Some(Line::Exact(h)) = p.props.spacing.as_ref().and_then(|s| s.line) else {
             return;
         };
-        if self.body.is_some() || page != at.page || at.ink <= 0.0 || at.object || at.rule {
+        if self.body.is_some()
+            || page != at.page
+            || at.ink <= 0.0
+            || at.object
+            || at.rule
+            || p.props.frame.is_some()
+        {
             return;
         }
         let height = f64::from(h) / 20.0;

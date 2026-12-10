@@ -740,13 +740,14 @@ impl<'a> Lower<'a> {
                 // A picture in the box's flow well above its first line, such
                 // as one over a caption, starts the box; ink drawn apart from
                 // the flow leaves the text where it is.
-                let line_top = a - 0.8 * pitch;
+                let (above, below) = frame_edges(&blocks);
+                let line_top = a - 0.8 * pitch - above;
                 let top = if draws_in_flow && rect.y0 < line_top - 0.5 * pitch {
                     rect.y0
                 } else {
                     line_top
                 };
-                (top, (b - top + 0.4 * pitch).max(rect.y1 - top))
+                (top, (b - top + 0.4 * pitch + below).max(rect.y1 - top))
             }
             _ => (rect.y0, rect.height()),
         };
@@ -783,6 +784,16 @@ impl<'a> Lower<'a> {
         out.extend(lifted);
         out
     }
+}
+
+/// The room the frames of the first and last paragraphs of `blocks` take
+/// above and below their text, which Word adds to the paragraphs' height.
+fn frame_edges(blocks: &[Block]) -> (f64, f64) {
+    let edge = |b: Option<&Block>, side: usize| match b {
+        Some(Block::Paragraph(p)) => p.props.frame.as_ref().map_or(0.0, |f| f.edge(side)),
+        _ => 0.0,
+    };
+    (edge(blocks.first(), 0), edge(blocks.last(), 2))
 }
 
 /// Whether a drawing sits in the flow of `block`.

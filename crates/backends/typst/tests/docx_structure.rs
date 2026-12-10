@@ -4734,6 +4734,38 @@ fn a_content_sized_column_takes_its_room_from_its_cells_margins_and_keeps_typsts
 }
 
 #[test]
+fn a_placed_padded_box_keeps_its_inset_and_starts_where_its_fill_does() {
+    let doc = |body: &str| {
+        render(&format!(
+            "#set page(width: 400pt, height: 400pt, margin: 30pt)\n\
+             #place(top + left, dx: 20pt, dy: 40pt, {body})\n"
+        ))
+        .xml("word/document.xml")
+    };
+    let inset = doc("box(width: 80pt, fill: yellow, inset: 6pt)[Plain line]");
+    let left = &inset[inset.find("<w:left w:val=\"single\"").expect("a left border")..];
+    assert!(left.starts_with("<w:left w:val=\"single\" w:sz=\"2\" w:space=\"6\""), "{left}");
+    let tall = doc(
+        "box(width: 60pt, height: 60pt, fill: aqua, align(center + horizon, text(size: 30pt)[A]))",
+    );
+    let at = tall.find("<wp:positionV relativeFrom=\"page\"><wp:posOffset>").unwrap() + 48;
+    let y: f64 = tall[at..at + tall[at..].find('<').unwrap()].parse().unwrap();
+    assert!((y / 12700.0 - 70.0).abs() < 1.0, "{}", y / 12700.0);
+}
+
+#[test]
+fn a_centred_badge_leaves_its_line_room_to_stay_whole() {
+    let w = render(&format!(
+        "{PAGE}#align(center, block(fill: navy, inset: 8pt, radius: 6pt, text(white)[Centred badge]))\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let at = doc.find("<w:ind w:left=\"").expect("an indent") + 15;
+    let left: f64 = doc[at..at + doc[at..].find('"').unwrap()].parse().unwrap();
+    let ink = 240.0 - 2.0 * left / 20.0;
+    assert!(ink > 74.0, "{ink}");
+}
+
+#[test]
 fn a_picture_clipped_to_rounded_corners_keeps_them() {
     let w = render(&format!(
         "{PAGE}#box(clip: true, radius: 10pt, image({DOT}, width: 80pt, height: 40pt))\n#image({DOT}, width: 80pt, height: 40pt)\n"
