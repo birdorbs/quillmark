@@ -7,7 +7,7 @@ use quillmark_docx::layout::{
     BracketHint, Child, FontFace, HintLevel, Item, ItemKind, ItemRef, LayoutDoc, Line, LineEnd,
     Node, NodeKind, NumberFormat, Page, PageSetup, ParStyle, Rect, Rgb, Sides, TextRun, VAlign,
 };
-use quillmark_docx::lower::{StyledFaces, lower, lower_with};
+use quillmark_docx::lower::{Options, StyledFaces, lower, lower_with};
 use quillmark_docx::model::{Block, Inline, Line as WordLine, Paragraph, RunContent, Twips};
 
 fn page() -> Page {
@@ -163,6 +163,15 @@ fn a_size_between_half_points_is_made_up_by_the_character_scale() {
         t.size = 7.875;
     }
     assert_eq!(run(&doc), (Some(16), Some(98)));
+    let options = Options {
+        size_scale: false,
+        ..Options::DEFAULT
+    };
+    let (word, _) = lower_with(&doc, options);
+    match &word.sections[0].body.last.content[0] {
+        Inline::Run(r) => assert_eq!((r.props.size, r.props.scale), (Some(16), None)),
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]
@@ -343,7 +352,13 @@ fn an_embedded_styled_face_is_a_family_of_its_own_whose_runs_keep_their_marks() 
 
 #[test]
 fn under_slots_the_styled_faces_share_their_typefaces_family() {
-    let (word, _) = lower_with(&four_faces(), StyledFaces::Slots);
+    let (word, _) = lower_with(
+        &four_faces(),
+        Options {
+            styled_faces: StyledFaces::Slots,
+            ..Options::DEFAULT
+        },
+    );
     assert!(faces(&word).iter().all(|(f, ..)| f == "Quill Sans"));
     assert_eq!(word.fonts.len(), 1);
     assert!(word.fonts[0].embedded.iter().all(Option::is_some));

@@ -1385,7 +1385,7 @@ impl<'a> Lower<'a> {
                         props.border = border;
                         if let (Some(_), Some(main)) = (props.vert, main) {
                             props.size = Some(half_points(main));
-                            props.scale = scale(main);
+                            props.scale = self.scale(main);
                         }
                         if let Some((content, widened)) = gap {
                             out.push((
@@ -1816,7 +1816,7 @@ impl<'a> Lower<'a> {
             }),
             color: (t.fill != Rgb(0, 0, 0)).then(|| hex(t.fill)),
             size: Some(half_points(t.size)),
-            scale: scale(t.size),
+            scale: self.scale(t.size),
             shade: chain.iter().find_map(|k| match k {
                 NodeKind::Highlight { fill } => Some(hex(*fill)),
                 _ => None,
@@ -1839,6 +1839,13 @@ impl<'a> Lower<'a> {
         }
     }
 
+    /// The character scale that widens or narrows text at Word's nearest
+    /// size to the advances Typst sets at `size`, in whole percent.
+    fn scale(&self, size: f64) -> Option<u32> {
+        let w = (200.0 * size / half_points(size) as f64).round() as u32;
+        (self.options.size_scale && w != 100).then_some(w)
+    }
+
     /// The Word name of `face`, declared in the font table, which carries
     /// its file when Word has no face of that name and the file may be
     /// embedded, a styled face's as a family of its own under
@@ -1855,7 +1862,7 @@ impl<'a> Lower<'a> {
         }
         let own = data.is_some()
             && (face.bold || face.italic)
-            && self.styled_faces == super::StyledFaces::Families;
+            && self.options.styled_faces == super::StyledFaces::Families;
         let name = match (own, face.bold, face.italic) {
             (false, ..) => name,
             (true, true, true) => format!("{name} Bold Italic"),
@@ -1893,13 +1900,6 @@ impl<'a> Lower<'a> {
 /// The half-points of Word's nearest size to `size`.
 fn half_points(size: f64) -> u32 {
     (size * 2.0).round().max(2.0) as u32
-}
-
-/// The character scale that widens or narrows text at Word's nearest size
-/// to the advances Typst sets at `size`, in whole percent.
-fn scale(size: f64) -> Option<u32> {
-    let w = (200.0 * size / half_points(size) as f64).round() as u32;
-    (w != 100).then_some(w)
 }
 
 /// A task item's box as a character, in text of `size`.

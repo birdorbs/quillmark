@@ -140,21 +140,35 @@ pub enum StyledFaces {
     Families,
 }
 
-impl StyledFaces {
-    pub const DEFAULT: Self = Self::Families;
+/// The export's choices that trade how a Word file prints against how it
+/// edits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Options {
+    pub styled_faces: StyledFaces,
+    /// A run whose size falls between half points takes Word's nearest one
+    /// and the character scale that keeps Typst's advances; otherwise the
+    /// rounded size alone.
+    pub size_scale: bool,
+}
+
+impl Options {
+    pub const DEFAULT: Self = Self {
+        styled_faces: StyledFaces::Families,
+        size_scale: true,
+    };
 }
 
 /// The Word document for `doc` and what the export carries less of.
 pub fn lower(doc: &LayoutDoc) -> (Document, Vec<Notice>) {
-    lower_with(doc, StyledFaces::DEFAULT)
+    lower_with(doc, Options::DEFAULT)
 }
 
-/// [`lower`], with embedded styled faces carried as `faces` says.
-pub fn lower_with(doc: &LayoutDoc, faces: StyledFaces) -> (Document, Vec<Notice>) {
+/// [`lower`] under `options`.
+pub fn lower_with(doc: &LayoutDoc, options: Options) -> (Document, Vec<Notice>) {
     let pages = Pages::new(doc);
     let strides = Strides::new(doc);
     let mut l = Lower::new(doc, &pages, &strides);
-    l.styled_faces = faces;
+    l.options = options;
     let document = l.document();
     let mut seen = HashSet::new();
     let notices = doc
@@ -175,7 +189,7 @@ impl<'a> Lower<'a> {
             strides,
             consumed: HashSet::new(),
             fonts: BTreeMap::new(),
-            styled_faces: StyledFaces::DEFAULT,
+            options: Options::DEFAULT,
             numbering: Default::default(),
             footnotes: Vec::new(),
             notes: HashMap::new(),
@@ -289,7 +303,7 @@ struct Lower<'a> {
     strides: &'a Strides<'a>,
     consumed: HashSet<ItemRef>,
     fonts: BTreeMap<String, FontDecl>,
-    styled_faces: StyledFaces,
+    options: Options,
     numbering: crate::model::Numbering,
     footnotes: Vec<Footnote>,
     notes: HashMap<NodeId, usize>,
