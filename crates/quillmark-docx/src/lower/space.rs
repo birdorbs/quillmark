@@ -208,6 +208,9 @@ pub(super) struct Placed {
     /// It holds drawings anchored at offsets from the top of its line box,
     /// which its space before moves down.
     pub(super) anchored: bool,
+    /// It continues the line of the paragraph before, whose mark is hidden,
+    /// so it takes no space above.
+    pub(super) joined: bool,
 }
 
 impl Placed {
@@ -732,7 +735,7 @@ impl<'a> Flow<'a> {
             .content
             .iter()
             .any(|c| matches!(c, Inline::Math(m) if m.display.is_some()));
-        let before = self.before(&at);
+        let before = if at.joined { 0.0 } else { self.before(&at) };
         let before = if at.rule {
             match self.prev {
                 Some(Prev::Baseline(p, _)) if p == at.page => before - self.descent,
@@ -754,7 +757,10 @@ impl<'a> Flow<'a> {
             0.2 * at.pitch
         };
         let before = before - self.frame_edges(&p);
-        let before = tw(self.settle_owed(at.page, before));
+        let before = match at.joined {
+            true => 0,
+            false => tw(self.settle_owed(at.page, before)),
+        };
         let spacing = p.props.spacing.get_or_insert_with(Spacing::default);
         match display {
             true => {
@@ -979,6 +985,7 @@ impl<'a> Lower<'a> {
             end: Prev::Baseline(last.page, last.baseline),
             bottom: Some((last.page, last.baseline + 0.2 * pitch)),
             anchored: false,
+            joined: false,
         }
     }
 

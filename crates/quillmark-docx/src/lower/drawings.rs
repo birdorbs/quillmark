@@ -128,6 +128,7 @@ impl<'a> Lower<'a> {
             end: Prev::Bottom(r.page, flow.y1),
             bottom: Some((r.page, flow.y1)),
             anchored: true,
+            joined: false,
         };
         vec![Entry::Par(p, at)]
     }
@@ -225,6 +226,7 @@ impl<'a> Lower<'a> {
             end: Prev::Bottom(r.page, rect.y1),
             bottom: Some((r.page, rect.y1)),
             anchored: false,
+            joined: false,
         };
         vec![Entry::Par(
             Paragraph {

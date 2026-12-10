@@ -701,6 +701,7 @@ impl<'a> Lower<'a> {
                     end: Prev::Bottom(r.page, *baseline),
                     bottom: None,
                     anchored: false,
+                    joined: false,
                 };
                 vec![Entry::Par(p, at)]
             }
@@ -780,6 +781,7 @@ impl<'a> Lower<'a> {
                     end: Prev::Bottom(r.page, eq.rect.y1),
                     bottom: None,
                     anchored: false,
+                    joined: false,
                 };
                 vec![Entry::Par(p, at)]
             }
@@ -832,6 +834,7 @@ impl<'a> Lower<'a> {
                     end: Prev::Bottom(r.page, rect.y1),
                     bottom: None,
                     anchored: false,
+                    joined: false,
                 };
                 vec![Entry::Par(p, at)]
             }

@@ -843,6 +843,30 @@ fn small_capitals_around_a_heading_with_a_rule_below_stay_small_caps() {
 }
 
 #[test]
+fn a_run_in_heading_is_a_heading_paragraph_whose_hidden_mark_joins_the_text_after_it() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => [#strong(it.body) #h(0.5em)]\n\
+         Before.\n\n= Run In\nThe text after it.\n\nAfter.\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let heading = par(&doc, "Run In ");
+    assert_eq!(val(heading, "pStyle").as_deref(), Some("Heading1"));
+    let mark = heading
+        .descendants()
+        .find(|d| d.has_tag_name("pPr"))
+        .and_then(|p| p.children().find(|d| d.has_tag_name("rPr")))
+        .expect("a paragraph mark's properties");
+    assert!(mark.children().any(|d| d.has_tag_name("vanish")));
+    assert!(mark.children().any(|d| d.has_tag_name("specVanish")));
+    let text = w.par("The text after it.");
+    assert_eq!(text.style, None);
+    assert_eq!(text.ind_first, None);
+    assert_eq!(text.space_before, Some(0));
+    assert_eq!(w.par("Before.").style, None);
+}
+
+#[test]
 fn a_centred_numbered_heading_keeps_its_gap_as_a_space_not_a_tab() {
     let w = render(&format!(
         "{PAGE}#show heading: it => align(center, block[#counter(heading).display(\"I.\") \

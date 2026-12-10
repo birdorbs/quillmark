@@ -440,6 +440,9 @@ pub struct RunProps {
     /// Right-to-left text, formatted with the complex-script bold, italic
     /// and language.
     pub rtl: bool,
+    /// On a paragraph mark: hidden, and the next paragraph set on its line,
+    /// as Word's style separator is.
+    pub joined: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
