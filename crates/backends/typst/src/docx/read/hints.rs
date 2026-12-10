@@ -300,10 +300,17 @@ impl Reader<'_> {
                         } else if boxed {
                             self.boxes.insert(node, self.depth);
                         }
-                        let sides = strokes(&paint("stroke"), size);
+                        let sides = if block {
+                            strokes(&paint("stroke"), size)
+                        } else {
+                            None
+                        };
                         let filled = !matches!(paint("fill"), Value::None);
-                        if boxed && (filled || sides.is_some_and(|s| s.iter().any(Option::is_some)))
-                        {
+                        let stroked = match sides {
+                            Some(s) => s.iter().any(Option::is_some),
+                            None => !matches!(paint("stroke"), Value::None | Value::Dict(_)),
+                        };
+                        if boxed && (filled || stroked) {
                             self.backdrops.insert(
                                 node,
                                 Backdrop {
@@ -449,8 +456,7 @@ pub(super) fn length(v: &Value, size: f64) -> Option<f64> {
     }
 }
 
-/// A block's inset, an `em` resolved against `size` and a ratio left out.
-/// The stroke a block, box or rect probe records on each side, top, right,
+/// The stroke a block or rect probe records on each side, top, right,
 /// bottom and left, where it sets one: unset sides draw none.
 fn strokes(v: &Value, size: f64) -> Option<SideStrokes> {
     if matches!(v, Value::None | Value::Auto) {
@@ -477,6 +483,7 @@ fn strokes(v: &Value, size: f64) -> Option<SideStrokes> {
     ])
 }
 
+/// A block's inset, an `em` resolved against `size` and a ratio left out.
 fn inset(v: &Value, size: f64) -> Sides {
     let side = |k: &str| {
         match v {
