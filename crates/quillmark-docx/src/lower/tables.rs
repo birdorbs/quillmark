@@ -84,15 +84,21 @@ impl<'a> Lower<'a> {
     }
 
     /// How much wider than Typst's kerned ink `line` is in the face's own
-    /// advances, as Word sets it, with a twip for each character after the
-    /// first, which covers a layout that rounds each advance up to a whole
-    /// twip.
+    /// advances at the half point Word sizes it to, as Word sets it, with a
+    /// twip for each character after the first, which covers a layout that
+    /// rounds each advance up to a whole twip.
     pub(super) fn excess(&self, line: &Line) -> f64 {
         let (extra, glyphs) = line
             .items
             .iter()
             .filter_map(|r| match &self.doc.item(*r).kind {
-                ItemKind::Text(t) => Some((t.natural - t.width, t.text.trim_end().chars().count())),
+                ItemKind::Text(t) => {
+                    let scale = ((t.size * 2.0).round().max(2.0) / 2.0 / t.size).max(1.0);
+                    Some((
+                        t.natural * scale - t.width,
+                        t.text.trim_end().chars().count(),
+                    ))
+                }
                 _ => None,
             })
             .fold((0.0, 0), |(e, g), (de, dg)| (e + de, g + dg));
