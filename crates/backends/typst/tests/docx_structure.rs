@@ -4304,3 +4304,19 @@ fn a_thick_line_runs_along_its_middle() {
         "a line is level, not drawn corner to corner: {cy}"
     );
 }
+
+#[test]
+fn a_table_that_opens_the_body_keeps_the_space_above_it() {
+    let w = render(&format!(
+        "{PAGE}#v(20pt)\n#grid(columns: (1fr, 1fr), [University], [Institute])\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let table = doc.find("<w:tbl>").expect("a table");
+    let above = &doc[doc.find("<w:body>").unwrap()..table];
+    let line = above
+        .split("w:line=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse::<i64>().ok());
+    assert!(line.is_some_and(|l| (280..=420).contains(&l)), "{above}");
+}
