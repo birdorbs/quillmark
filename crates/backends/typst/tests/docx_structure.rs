@@ -3944,6 +3944,22 @@ fn a_shape_a_background_draws_on_one_page_alone_is_in_the_body_and_starts_no_sec
 }
 
 #[test]
+fn an_auto_column_of_text_word_rounds_up_to_a_half_point_is_wide_enough_for_it() {
+    let column = |size: &str| -> f64 {
+        let w = render(&format!(
+            "{PAGE}#grid(columns: (1fr, auto), [Name], align(right, text({size})[maya\\@northwind.example]))\n"
+        ));
+        w.xml("word/document.xml")
+            .split("<w:gridCol w:w=\"")
+            .nth(2)
+            .and_then(|s| s.split('"').next()?.parse().ok())
+            .expect("a second column")
+    };
+    let (rounded, whole) = (column("6.75pt"), column("7pt"));
+    assert!(rounded >= whole - 10.0, "{rounded} against {whole}");
+}
+
+#[test]
 fn the_gap_below_a_framed_box_with_no_ink_of_its_own_runs_from_the_line_above_it() {
     let w = render(&format!(
         "{PAGE}One.\n\n#box(stroke: 0.5pt, inset: 6pt, rect(width: 200pt, height: 100pt, stroke: none))\n\nTwo.\n"
