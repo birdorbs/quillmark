@@ -4282,3 +4282,41 @@ fn a_picture_beside_a_short_cell_sets_its_rows_foot() {
         "{picture}"
     );
 }
+
+#[test]
+fn a_table_pulled_into_its_cells_inset_takes_the_inset_off_the_cell() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: (30pt, 140pt), inset: 10pt,\n  [*3* |],\n  pad(left: -10pt, table(columns: (123pt,), inset: (left: 0pt, right: 4pt), stroke: none, [*Woodstock's whereabouts*], [time: 5 mins])))\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(!xml.contains("<w:tblInd w:w=\"-"), "{xml}");
+    let nested = xml.split("<w:tbl>").nth(2).expect("a nested table");
+    let outer_cell = xml.split("<w:tbl>").nth(1).expect("the outer table");
+    let last_tc = outer_cell
+        .rsplit("<w:tcMar>")
+        .next()
+        .expect("a cell margin");
+    assert!(last_tc.contains("<w:left w:w=\"0\""), "{outer_cell}");
+    assert!(nested.contains("<w:tblInd w:w=\"0\""), "{nested}");
+}
+
+#[test]
+fn letter_spaced_text_is_not_spaced_after_its_last_letter() {
+    let w = render(&format!(
+        "{PAGE}#text(tracking: 1.2pt, weight: \"bold\")[TERMS]\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let (tracked, rest) = xml
+        .split_once("<w:t>TERM</w:t>")
+        .expect("the tracked letters");
+    assert!(
+        tracked
+            .rsplit("<w:r>")
+            .next()
+            .unwrap()
+            .contains("<w:spacing w:val=\"24\"/>"),
+        "{xml}"
+    );
+    let last = rest.split("<w:t>S</w:t>").next().expect("the last letter");
+    assert!(!last.contains("<w:spacing"), "{xml}");
+}
