@@ -3951,3 +3951,23 @@ fn a_row_number_set_out_into_the_margin_widens_its_column_to_hold_it() {
     assert!(first >= 400, "{first}");
     assert!(w.texts().iter().any(|t| t == "10|"));
 }
+
+#[test]
+fn a_closing_line_keeps_with_the_signature_picture_below_it() {
+    let w = render(&format!(
+        "{PAGE}#let dot = image(bytes((137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 0, 0, 3, 1, 1, 0, 201, 254, 146, 239, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130)), width: 80pt, height: 40pt)\n\
+         A first paragraph of the letter, long enough to wrap onto a second line of the page.\n\n\
+         With kind regards\n\n#dot\n\nKerstin Humm\n"
+    ));
+    assert!(
+        w.par("With kind regards").keep_next,
+        "{:?}",
+        w.par("With kind regards")
+    );
+    let first = w
+        .body()
+        .into_iter()
+        .find(|p| p.text.starts_with("A first"))
+        .expect("the body");
+    assert!(!first.keep_next);
+}
