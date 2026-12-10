@@ -664,7 +664,7 @@ impl<'a> Lower<'a> {
     /// Columns node `n` in the body as a continuous section of its own set
     /// in its columns, each child measured from the column it starts in and
     /// a column break before a paragraph that starts no lower than the one
-    /// before, in the next column, where the one before leaves a quarter of
+    /// before ends, in the next column, where the one before leaves a quarter of
     /// its column empty, as a `colbreak` does: a column Word fills a little
     /// fuller than Typst runs on into the next, where a break would push
     /// the rest a column further. `None` where Word holds no section: in a cell, a text box, a
@@ -729,8 +729,8 @@ impl<'a> Lower<'a> {
                     }),
                 );
             }
-            let end = at.bottom.map_or(at.baseline, |(_, y)| y);
-            last = Some((at.page, at.baseline, end));
+            let end = at.bottom.map_or(at.end.y(), |(_, y)| y);
+            last = Some((at.end.page(), at.end.y(), end));
         }
         inner.push(Entry::Close(Hold::None));
         out.extend(inner);

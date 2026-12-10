@@ -42,7 +42,7 @@ impl Prev {
         }
     }
 
-    fn y(self) -> f64 {
+    pub(super) fn y(self) -> f64 {
         match self {
             Prev::Baseline(_, y) | Prev::Bottom(_, y) => y,
         }
