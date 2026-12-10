@@ -3966,6 +3966,107 @@ fn a_translucent_paint_in_an_svg_copy_is_a_colour_and_an_opacity() {
 }
 
 #[test]
+fn an_aligned_paragraph_boxed_beside_a_boxed_heading_stays_on_its_line() {
+    let w = render(&format!(
+        "{PAGE}#block[\n  #box[== Thread Pool]\n  #box(width: 1fr)[\n    #align(right)[May 2021 - Present]\n  ]\n]\n\nAfter.\n"
+    ));
+    let texts = w.texts();
+    assert!(
+        texts.iter().any(|t| t.contains("Thread\u{a0}Pool")),
+        "{texts:?}"
+    );
+    let xml = w.xml("word/document.xml");
+    let anchor = xml.find("<wp:anchor").expect("a box beside the title");
+    let title = xml.find("Thread").expect("the title");
+    assert!(anchor < title, "the box anchors in the title's paragraph");
+    assert!(
+        xml.contains("<wp:positionV relativeFrom=\"paragraph\">"),
+        "{xml}"
+    );
+    assert!(xml[anchor..title].contains("May 2021 - Present"));
+}
+
+#[test]
+fn a_row_number_set_out_into_the_margin_widens_its_column_to_hold_it() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: (0pt, 1fr), stroke: none, inset: 4pt,\n  align(right)[10|], [Item one],\n  align(right)[20|], [Item two])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let first: i64 = xml
+        .split("<w:gridCol w:w=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("a grid column");
+    assert!(first >= 400, "{first}");
+    assert!(w.texts().iter().any(|t| t == "10|"));
+}
+
+#[test]
+fn a_closing_line_keeps_with_the_signature_picture_below_it() {
+    let w = render(&format!(
+        "{PAGE}#let dot = image(bytes((137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 0, 0, 3, 1, 1, 0, 201, 254, 146, 239, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130)), width: 80pt, height: 40pt)\n\
+         A first paragraph of the letter, long enough to wrap onto a second line of the page.\n\n\
+         With kind regards\n\n#dot\n\nKerstin Humm\n"
+    ));
+    assert!(
+        w.par("With kind regards").keep_next,
+        "{:?}",
+        w.par("With kind regards")
+    );
+    let first = w
+        .body()
+        .into_iter()
+        .find(|p| p.text.starts_with("A first"))
+        .expect("the body");
+    assert!(!first.keep_next);
+}
+
+#[test]
+fn a_row_holding_a_heading_kept_whole_with_its_rule_is_kept_whole() {
+    let w = render(&format!(
+        "{PAGE}#grid(columns: (40pt, 1fr), [14:44], block(breakable: false, grid(columns: (auto, 1fr), align: horizon, [== End], line(length: 100%))))\n\nlast-time: 1444\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(xml.matches("<w:cantSplit/>").count() >= 2, "{xml}");
+}
+
+#[test]
+fn a_column_rule_takes_its_paint_from_the_cells_it_runs_between() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 2, stroke: (x, y) => if x == 0 {{ (right: 0.5pt + rgb(\"#aaaaaa\")) }},\n  table.vline(x: 1, stroke: 0.5pt),\n  [One], [Two])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(xml.contains("w:color=\"AAAAAA\""), "{xml}");
+    assert!(!xml.contains("w:color=\"000000\""), "{xml}");
+}
+
+#[test]
+fn a_cells_own_stroke_wins_over_its_neighbours_table_stroke() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 2, stroke: 1pt,\n  table.cell(stroke: (right: 0.5pt + rgb(\"#aaaaaa\")))[One], [Two])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(
+        xml.contains("<w:left w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"AAAAAA\"/>"),
+        "{xml}"
+    );
+}
+
+#[test]
+fn a_side_that_sets_only_its_dash_takes_its_width_and_paint_from_its_neighbour() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 2, stroke: (x, y) => (left: (dash: \"solid\"), right: 0.4pt + rgb(\"#aaaaaa\")),\n  [One], [Two])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let second = xml.split("<w:tc>").nth(2).expect("a second cell");
+    assert!(
+        second.contains("<w:left w:val=\"single\" w:sz=\"3\" w:space=\"0\" w:color=\"AAAAAA\"/>"),
+        "{second}"
+    );
+}
+
+#[test]
 fn an_equation_a_show_rule_sets_line_by_line_is_office_math_per_line_and_keeps_its_references() {
     let w = word::render(&format!(
         "{PAGE}#set math.equation(numbering: \"(1)\")\n\

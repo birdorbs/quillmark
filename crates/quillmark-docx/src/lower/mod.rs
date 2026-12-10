@@ -904,6 +904,69 @@ impl<'a> Lower<'a> {
         column + width
     }
 
+    /// The blocks inside paragraph `n`'s inline boxes that its lines do not
+    /// set, as a box holding an aligned paragraph beside a heading leaves:
+    /// each the outermost node none of whose text was set, that holds a
+    /// paragraph of its own.
+    fn stranded(&self, n: NodeId) -> Vec<NodeId> {
+        let doc = self.doc;
+        let texts = |m: NodeId| -> Vec<ItemRef> {
+            doc.subtree(m)
+                .into_iter()
+                .flat_map(|k| doc.nodes[k].children.iter())
+                .filter_map(|c| match c {
+                    Child::Item(r) if matches!(doc.item(*r).kind, ItemKind::Text(_)) => Some(*r),
+                    _ => None,
+                })
+                .collect()
+        };
+        let mut out = Vec::new();
+        let mut stack: Vec<NodeId> = doc.nodes[n]
+            .children
+            .iter()
+            .rev()
+            .filter_map(|c| match c {
+                Child::Node(m) => Some(*m),
+                Child::Item(_) => None,
+            })
+            .collect();
+        while let Some(m) = stack.pop() {
+            let items = texts(m);
+            if items.is_empty() {
+                continue;
+            }
+            let paragraph = doc
+                .subtree(m)
+                .into_iter()
+                .any(|k| doc.nodes[k].kind.forms_paragraph() && !doc.nodes[k].lines.is_empty());
+            if paragraph && items.iter().all(|r| !self.consumed.contains(r)) {
+                out.push(m);
+                continue;
+            }
+            stack.extend(doc.nodes[m].children.iter().rev().filter_map(|c| match c {
+                Child::Node(k) => Some(*k),
+                Child::Item(_) => None,
+            }));
+        }
+        out
+    }
+
+    /// Whether `m`'s first line sits on the baseline of one of `n`'s, as a
+    /// date set right of a title does.
+    fn on_a_line_of(&self, m: NodeId, n: NodeId) -> bool {
+        let first = self
+            .doc
+            .subtree(m)
+            .into_iter()
+            .find_map(|k| self.doc.nodes[k].lines.first());
+        first.is_some_and(|f| {
+            self.doc.nodes[n]
+                .lines
+                .iter()
+                .any(|l| l.page == f.page && (l.baseline - f.baseline).abs() < 1.0)
+        })
+    }
+
     fn node(&mut self, n: NodeId, ctx: &Ctx) -> Vec<Entry> {
         let kind = self.kind(n).clone();
         if kind == NodeKind::Unstructured && !self.doc.nodes[n].lines.is_empty() {
@@ -921,7 +984,25 @@ impl<'a> Lower<'a> {
                 .collect();
         }
         if kind.forms_paragraph() && !self.doc.nodes[n].lines.is_empty() {
-            return self.paragraph(n, ctx);
+            let mut out = self.paragraph(n, ctx);
+            let mut beside = Vec::new();
+            for m in self.stranded(n) {
+                if self.on_a_line_of(m, n) {
+                    let page = self.first_page(m).unwrap_or_default();
+                    let drawings = self.text_box(m, ctx);
+                    beside.extend(drawings.into_iter().map(|d| Entry::Flowing(page, d)));
+                } else {
+                    out.extend(self.node(m, ctx));
+                }
+            }
+            // A line holding nothing but the space before a box set beside
+            // it is no paragraph of its own in Word, where it would push the
+            // box a line down.
+            if !beside.is_empty() && self.line_text(n).trim().is_empty() {
+                out.retain(|e| !matches!(e, Entry::Par(..)));
+            }
+            beside.extend(out);
+            return beside;
         }
         if matches!(kind, NodeKind::Block { .. })
             && self.boxed == 0
