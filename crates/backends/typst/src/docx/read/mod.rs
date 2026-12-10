@@ -332,7 +332,12 @@ pub(crate) fn read(
         }
         let p = &mut r.out.pages[i];
         p.setup = setup.unwrap_or(ASSUMED_SETUP);
-        p.number_text = r.number_text.take();
+        // Without the page probe, as where probes are disabled, the number
+        // a page prints is taken to be its count in arabic numerals.
+        p.number_text = match &r.probe {
+            Some(_) => r.number_text.take(),
+            None => Some(page.number.to_string()),
+        };
     }
     r.flush_cut();
     for (target, (bookmark, uses)) in std::mem::take(&mut r.refs) {

@@ -279,7 +279,7 @@ A Word export. Each warns that the Word file carries less than the PDF shows; no
 - `docx::hint_unclosed`: a hint bracket is still open where its element ends, so it closes there.
 - `docx::hint_unknown`: a hint names a kind the Word export does not know, so it is ignored.
 - `docx::margins_assumed`: a page carries no page probe, so its margins are taken as 1 in.
-- `docx::probes_disabled`: the layout probes the Word export adds moved the document's ink, so the Word file is read without them and carries less structure. A `linebreak(justify: true)` does this, since the line break probe cannot keep its `justify`.
+- `docx::probes_disabled`: the layout probes the Word export adds moved the document's ink, so the Word file is read without them and carries less structure. A `linebreak(justify: true)` does this, since the line break probe cannot keep its `justify`. Page numbers in headers and footers are then read as arabic numerals of each page's count.
 
 ## `acroform::`
 
