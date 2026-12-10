@@ -2557,6 +2557,34 @@ fn a_break_to_an_odd_or_even_page_starts_a_section_of_that_parity() {
     assert_eq!(w.par("Three.").space_before, Some(0));
 }
 
+#[test]
+fn a_place_set_where_the_flow_reaches_it_moves_with_its_paragraph() {
+    let w = render(&format!(
+        "{PAGE}#set heading(numbering: \"1.1\")\n\
+         #show heading: it => block(place(dx: -24pt, counter(heading).display()) + it.body)\n\
+         = Alpha\n#lorem(30)\n== Beta\nAfter.\n\
+         #place(top + right)[Corner]\n"
+    ));
+    let number = |title: &str| {
+        let p = w.par(title);
+        p.drawings
+            .iter()
+            .find(|d| d.text == "1.1" || d.text == "1")
+            .cloned()
+            .unwrap_or_else(|| panic!("no number beside {title}: {:?}", p.drawings))
+    };
+    for title in ["Alpha", "Beta"] {
+        let y = number(title).y.expect("an offset");
+        assert_eq!(y.0, "paragraph", "{title}: {y:?}");
+    }
+    let corner = w
+        .body_drawings()
+        .into_iter()
+        .find(|(_, d)| d.text == "Corner")
+        .expect("the corner");
+    assert_eq!(corner.1.y.expect("an offset").0, "page");
+}
+
 /// The paragraph before the first one whose text is `text`.
 fn before(w: &word::Word, text: &str) -> word::Par {
     let body = w.body();
@@ -4102,6 +4130,32 @@ fn a_blocks_outset_widens_its_shading_past_its_inset() {
 }
 
 #[test]
+fn a_heading_shown_in_a_filled_block_pads_its_bar_from_its_line_not_its_inset() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => block(fill: navy, inset: 6pt, width: 100%, it.body)\n\
+         = Bar\nText.\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let bar = &doc[..doc.find(">Bar<").expect("the heading")];
+    let top = bar.rfind("<w:top ").expect("a top border");
+    assert!(
+        !bar[top..].starts_with("<w:top w:val=\"single\" w:sz=\"2\" w:space=\"6\""),
+        "{bar}"
+    );
+}
+
+#[test]
+fn a_placed_box_holding_a_centred_line_wraps_at_its_width() {
+    let w = render(&format!(
+        "{PAGE}#place(top + left, block(width: 120pt)[\
+         #box(width: 40pt, height: 40pt, fill: olive, align(center + horizon)[A])\n\
+         #v(8pt)\nLeft line])\nBody.\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    assert!(doc.contains("wrap=\"square\""), "{doc}");
+}
+
+#[test]
 fn a_sized_box_rounded_slightly_keeps_its_corners() {
     let w = render(&format!(
         "{PAGE}#box(width: 40pt, height: 40pt, fill: olive, radius: 4pt, align(center + horizon)[A])\n"
@@ -4618,6 +4672,24 @@ fn a_footnote_number_and_its_gap_take_the_notes_text_size() {
     let mark = &note[..note.find("<w:footnoteRef/>").unwrap()];
     let mark = &mark[mark.rfind("<w:r>").expect("the mark's run")..];
     assert!(mark.contains("<w:sz w:val=\"14\"/>"), "{notes}");
+}
+
+#[test]
+fn a_content_sized_column_takes_its_room_from_its_cells_margins_and_keeps_typsts_width() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 4, inset: 5pt, [x], [y], [z], [w], [10], [11], [12], [13])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let side = |tag: &str| -> Vec<i32> {
+        xml.split("<w:tcMar>")
+            .skip(1)
+            .filter_map(|s| s.split(&format!("<w:{tag} w:w=\"")).nth(1))
+            .map(|s| s.split('"').next().unwrap().parse().unwrap())
+            .collect()
+    };
+    let rights = side("right");
+    assert!(side("left").iter().all(|&l| l == 100), "{xml}");
+    assert!(rights.iter().all(|&r| r < 100), "{rights:?}");
 }
 
 #[test]
