@@ -369,17 +369,6 @@ pub(super) fn measure_tables(
         // insets: Word wraps what a cell cannot hold.
         let next = columns.get(1).copied().unwrap_or(f64::NAN);
         let start = columns.first().copied().unwrap_or(f64::NAN);
-        if std::env::var_os("QM_DEBUG_TABLES").is_some() {
-            eprintln!("QMDBG table {id} start={start:.2} next={next:.2} cols={columns:?} sizing={sizing:?}");
-            for &c in &cells {
-                if let NodeKind::Cell { col: 0, colspan, inset, row, .. } = doc.nodes[c].kind {
-                    let sub = doc.subtree(c);
-                    let lines: Vec<(f64, f64)> = sub.iter().flat_map(|&m| doc.nodes[m].lines.iter()).map(|l| (l.x0, l.x1)).collect();
-                    let kinds: Vec<String> = sub.iter().map(|&m| format!("{:?}", std::mem::discriminant(&doc.nodes[m].kind))).collect();
-                    eprintln!("QMDBG  row={row} span={colspan} inset={:.1}/{:.1} lines={lines:?} nodes={} frames={:?}", inset.left, inset.right, kinds.len(), doc.nodes[c].frames.first().map(|f| (f.1.x0, f.1.x1)));
-                }
-            }
-        }
         let reach = cells
             .iter()
             .filter_map(|&c| match doc.nodes[c].kind {
