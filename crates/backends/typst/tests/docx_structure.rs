@@ -464,6 +464,21 @@ fn a_page_that_sets_one_of_foreground_and_background_keeps_its_margins() {
 }
 
 #[test]
+fn a_block_filling_exactly_its_grid_shades_the_grids_cells() {
+    let w = render(&format!(
+        "{PAGE}#block(fill: rgb(\"#15233b\"))[#grid(columns: (1fr, 1fr), inset: 9pt, \
+         [Subtotal], [Total])]\n= After\nText.\n"
+    ));
+    let document = w.xml("word/document.xml");
+    assert_eq!(
+        document.matches("w:fill=\"15233B\"").count(),
+        2,
+        "{document}"
+    );
+    assert!(!document.contains("srgbClr val=\"15233B\""), "{document}");
+}
+
+#[test]
 fn a_page_fill_is_a_full_page_shape_behind_each_page_it_tints() {
     let w = render(
         "#set page(width: 300pt, height: 300pt, fill: rgb(\"#f4ecd8\"))\nTinted.\n\
