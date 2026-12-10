@@ -4833,7 +4833,9 @@ fn a_fill_in_line_after_a_line_break_stays_on_the_line_after_it() {
     let w = render(&format!("{PAGE}Signature:\\ #box(line(length: 5cm)) end"));
     let document = w.xml("word/document.xml");
     let br = document.find("<w:br/>").expect("the line break");
-    let blank = document.find(r#"<w:u w:val="single"/></w:rPr><w:tab/>"#).expect("the blank");
+    let blank = document
+        .find(r#"<w:u w:val="single"/></w:rPr><w:tab/>"#)
+        .expect("the blank");
     assert!(br < blank, "{document}");
 }
 
