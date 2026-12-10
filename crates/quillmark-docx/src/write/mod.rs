@@ -1026,6 +1026,17 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
                 Some(st) => {
                     x.open("a:ln", &[("w", &st.width.max(0).to_string())]);
                     solid(x, &st.color, st.alpha);
+                    if let Some(dash) = &st.dash {
+                        x.open("a:custDash", &[]);
+                        for pair in dash.chunks(2) {
+                            let sp = pair.get(1).copied().unwrap_or(pair[0]);
+                            x.empty(
+                                "a:ds",
+                                &[("d", &pair[0].to_string()), ("sp", &sp.to_string())],
+                            );
+                        }
+                        x.close("a:custDash");
+                    }
                     x.close("a:ln");
                 }
                 None => {
@@ -1132,7 +1143,14 @@ fn write_spaced_border(x: &mut Xml, tag: &str, b: &Border, space: u32) {
     x.empty(
         tag,
         &[
-            ("w:val", "single"),
+            (
+                "w:val",
+                match b.style {
+                    BorderStyle::Single => "single",
+                    BorderStyle::Dotted => "dotted",
+                    BorderStyle::Dashed => "dashed",
+                },
+            ),
             ("w:sz", &b.size.to_string()),
             ("w:space", &space.to_string()),
             ("w:color", &b.color),

@@ -924,7 +924,7 @@ impl Reader<'_> {
                             backdrop: None,
                             sides: None,
                             edge: true,
-                            dashed: false,
+                            dash: None,
                             gradient: None,
                         })
                     };
@@ -976,7 +976,7 @@ impl Reader<'_> {
                                 backdrop,
                                 sides,
                                 edge: false,
-                                dashed: false,
+                                dash: None,
                                 gradient: None,
                             }));
                             self.ink(edge(rect, own.map_or(width, |s| s.0)));
@@ -1068,7 +1068,10 @@ impl Reader<'_> {
                             stroke: shape.stroke.as_ref().map_or(1.0, |s| opacity(&s.paint)),
                         },
                         backdrop,
-                        dashed: shape.stroke.as_ref().is_some_and(|s| s.dash.is_some()),
+                        dash: shape.stroke.as_ref().and_then(|s| {
+                            let d = s.dash.as_ref()?;
+                            Some(d.array.iter().map(|l| l.to_pt()).collect())
+                        }),
                         sides,
                         edge: false,
                         gradient,

@@ -880,6 +880,19 @@ impl<'a> Lower<'a> {
                         .subtree(m)
                         .into_iter()
                         .find_map(|d| self.doc.nodes[d].lines.first().map(|l| l.page))
+                        .or_else(|| {
+                            let pictured = self.doc.subtree(m).into_iter().any(|d| {
+                                self.doc.nodes[d].children.iter().any(|c| {
+                                    matches!(c, Child::Item(r) if matches!(
+                                        self.doc.item(*r).kind,
+                                        ItemKind::Image { .. } | ItemKind::Raster { .. }
+                                    ))
+                                })
+                            });
+                            pictured
+                                .then(|| self.doc.nodes[m].frames.first().map(|f| f.0))
+                                .flatten()
+                        })
                         .and_then(|page| Some((page, row_top(self, starts, page)?)));
                     let cell = self.in_body().then_some(inner.left);
                     let (mut blocks, left, lifted) =
