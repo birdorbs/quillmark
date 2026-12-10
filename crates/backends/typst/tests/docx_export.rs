@@ -1051,3 +1051,20 @@ fn a_first_page_foot_float_keeps_its_clearance_from_words_body() {
     let (tight, clear) = (footer_line("0pt"), footer_line("40pt"));
     assert!(clear >= tight + 20 * 25, "{tight} {clear}");
 }
+
+#[test]
+fn a_small_line_under_a_large_one_in_a_block_keeps_its_own_line_height() {
+    let (parts, _) = render(
+        "#set page(width: 400pt, height: 300pt, margin: 30pt)\n\
+         #block(table(columns: 1fr, inset: 0pt, stroke: none, row-gutter: 4mm,\n\
+           text(32pt)[John Doe],\n\
+           text(10pt, style: \"italic\")[A one-line summary]))\n",
+    );
+    let xml = part(&parts, "word/document.xml");
+    let at = xml.find("A one-line summary").expect("the summary");
+    let spacing = xml[..at].rfind("w:line=\"").expect("a line height") + 8;
+    let line: u32 = xml[spacing..spacing + xml[spacing..].find('"').unwrap()]
+        .parse()
+        .unwrap();
+    assert!(line < 20 * 18, "{line}");
+}

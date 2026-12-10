@@ -576,8 +576,25 @@ pub struct ParStyle {
     /// text edges in force and the face; zero when they are not known.
     pub top_edge: f64,
     pub bottom_edge: f64,
+    /// The size of the text whose face the edges were measured in, where
+    /// they follow a face's metrics; zero where they are lengths.
+    pub edge_size: f64,
     /// The paragraph's base direction is right to left.
     pub rtl: bool,
+}
+
+impl ParStyle {
+    /// How far a line's box of text at `size` reaches above and below its
+    /// baseline: a block's edges follow the face of each paragraph in it,
+    /// not only of the first text they were measured from.
+    pub fn edges(&self, size: f64) -> f64 {
+        let edges = self.top_edge + self.bottom_edge;
+        if self.edge_size > 0.0 {
+            edges * size / self.edge_size
+        } else {
+            edges
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

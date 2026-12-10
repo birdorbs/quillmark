@@ -140,6 +140,7 @@ impl Reader<'_> {
                     leading: length(&get("leading"), size).unwrap_or(0.65 * size),
                     spacing: length(&get("spacing"), size).unwrap_or(1.2 * size),
                     top_edge: 0.0,
+                    edge_size: 0.0,
                     bottom_edge: 0.0,
                     rtl,
                 };
@@ -249,6 +250,7 @@ impl Reader<'_> {
                                 leading: length(&get("leading"), size).unwrap_or(0.65 * size),
                                 spacing,
                                 top_edge: 0.0,
+                                edge_size: 0.0,
                                 bottom_edge: 0.0,
                                 rtl,
                             },

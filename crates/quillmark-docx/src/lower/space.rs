@@ -140,9 +140,7 @@ impl<'a> Strides<'a> {
             return style
                 .filter(|s| s.top_edge + s.bottom_edge > 0.0)
                 .map_or(natural, |s| {
-                    (s.spacing + s.top_edge + s.bottom_edge)
-                        .max(1.2 * size)
-                        .min(natural)
+                    (s.spacing + s.edges(size)).max(1.2 * size).min(natural)
                 });
         }
         strides.sort_by(f64::total_cmp);
@@ -165,7 +163,7 @@ impl<'a> Strides<'a> {
             .or_else(|| {
                 style
                     .filter(|s| s.top_edge + s.bottom_edge > 0.0)
-                    .map(|s| s.leading + s.top_edge + s.bottom_edge)
+                    .map(|s| s.leading + s.edges(text_size(self.doc, lines)))
             })
             .unwrap_or(1.2 * text_size(self.doc, lines))
     }

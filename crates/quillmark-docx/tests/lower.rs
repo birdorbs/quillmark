@@ -579,6 +579,7 @@ fn tall_glyph(pitch: f64, ink_top: Option<f64>) -> (Vec<Paragraph>, f64) {
             spacing: pitch / 2.0,
             top_edge: pitch / 2.0,
             bottom_edge: 0.0,
+            edge_size: 0.0,
             rtl: false,
         });
     }

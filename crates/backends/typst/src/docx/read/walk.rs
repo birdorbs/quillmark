@@ -1515,10 +1515,12 @@ impl Reader<'_> {
                 }
             };
             let (t, b) = (edge(&top, true), edge(&bottom, false));
+            let metric = [&top, &bottom].iter().all(|v| matches!(v, Value::Str(_)));
             match &mut self.out.nodes[n].kind {
                 NodeKind::Par { style: Some(s), .. } | NodeKind::Block { style: s, .. } => {
                     s.top_edge = t;
                     s.bottom_edge = b;
+                    s.edge_size = if metric { size } else { 0.0 };
                 }
                 _ => {}
             }
