@@ -12,6 +12,7 @@ use crate::model::{
 use super::paragraph::{merge, style_of};
 use super::space::{self, Entry, Rows, line_props};
 use super::{Ctx, Lower, border, border_size, hex, spacer, tw};
+use crate::layout::LineEnd;
 
 /// The height of the paragraph that closes a table cell ending in a table,
 /// which Word requires and draws a line tall unless told otherwise.
@@ -72,6 +73,49 @@ impl<'a> Lower<'a> {
         }
         out.into_iter()
             .map(|s| (s * 20.0).ceil() as Twips)
+            .collect()
+    }
+
+    /// How many twips each column of table `n` can give a neighbour and
+    /// still hold its widest line as Word sets it, with its
+    /// [`space::spare`] room. A column with a wrapped line has none.
+    fn free(&self, n: NodeId) -> Vec<Twips> {
+        let NodeKind::Table { columns, .. } = self.kind(n) else {
+            return Vec::new();
+        };
+        let mut out: Vec<f64> = columns.windows(2).map(|w| w[1] - w[0]).collect();
+        for m in self.doc.cells_of(n) {
+            let NodeKind::Cell {
+                col,
+                colspan,
+                inset,
+                ..
+            } = *self.kind(m)
+            else {
+                continue;
+            };
+            let col = col as usize;
+            if colspan != 1 || col >= out.len() {
+                continue;
+            }
+            for p in self.doc.subtree(m) {
+                for line in &self.doc.nodes[p].lines {
+                    let room = match line.end {
+                        LineEnd::Soft | LineEnd::Hyphenated => 0.0,
+                        _ => {
+                            columns[col + 1]
+                                - inset.right
+                                - line.x1
+                                - self.excess(line)
+                                - space::spare(line)
+                        }
+                    };
+                    out[col] = out[col].min(room.max(0.0));
+                }
+            }
+        }
+        out.into_iter()
+            .map(|s| (s * 20.0).floor() as Twips)
             .collect()
     }
 
@@ -425,16 +469,21 @@ impl<'a> Lower<'a> {
         } else {
             vec![tw(ctx.width.max(72.0))]
         };
+        let free = self.free(n);
         for (c, add) in self.slack(n).into_iter().enumerate() {
             if add == 0 || c >= grid.len() {
                 continue;
             }
-            grid[c] += add;
             let flexible = (c + 1..grid.len())
                 .chain((0..c).rev())
                 .find(|&d| !content_sized.get(d).copied().unwrap_or(false));
-            if let Some(d) = flexible {
-                grid[d] = (grid[d] - add).max(20);
+            match flexible {
+                Some(d) => {
+                    let take = add.min(free.get(d).copied().unwrap_or(0)).max(0);
+                    grid[c] += take;
+                    grid[d] = (grid[d] - take).max(20);
+                }
+                None => grid[c] += add,
             }
         }
         let nrows = cells
@@ -650,8 +699,10 @@ impl<'a> Lower<'a> {
                     }
                     let header = (r as u32) < header_rows;
                     for b in &mut blocks {
-                        if let Block::Paragraph(p) = b {
-                            p.props.keep_next = Some(header);
+                        match b {
+                            Block::Paragraph(p) => p.props.keep_next = Some(header),
+                            Block::Table(t) => loosen(t),
+                            _ => {}
                         }
                     }
                     opens |=
@@ -853,6 +904,24 @@ fn share_margins(cells: &mut [Cell], lifts: &[f64], top: f64, bottom: f64) {
                 .spacing
                 .get_or_insert_with(Default::default);
             s.after = Some(s.after.unwrap_or(0) + tw(need - floor));
+        }
+    }
+}
+
+/// Keeps no paragraph of a table set in a cell with the next. Word then
+/// holds the row around the table whole, and moved a page's whole body,
+/// set in one such row, to the next page.
+fn loosen(t: &mut Table) {
+    for row in &mut t.rows {
+        for cell in &mut row.cells {
+            for b in &mut cell.body.blocks {
+                match b {
+                    Block::Paragraph(p) => p.props.keep_next = Some(false),
+                    Block::Table(t) => loosen(t),
+                    _ => {}
+                }
+            }
+            cell.body.last.props.keep_next = Some(false);
         }
     }
 }
