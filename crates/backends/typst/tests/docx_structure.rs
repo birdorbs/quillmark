@@ -3997,5 +3997,8 @@ fn a_cells_own_stroke_wins_over_its_neighbours_table_stroke() {
         "{PAGE}#table(columns: 2, stroke: 1pt,\n  table.cell(stroke: (right: 0.5pt + rgb(\"#aaaaaa\")))[One], [Two])\n"
     ));
     let xml = w.xml("word/document.xml");
-    assert!(xml.contains("<w:left w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"AAAAAA\"/>"), "{xml}");
+    assert!(
+        xml.contains("<w:left w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"AAAAAA\"/>"),
+        "{xml}"
+    );
 }

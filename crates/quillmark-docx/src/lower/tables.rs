@@ -836,10 +836,17 @@ impl<'a> Lower<'a> {
                 matches!(*self.kind(m), NodeKind::Cell { row, rowspan, breakable: false, .. }
                     if (row as usize..(row + rowspan.max(1)) as usize).contains(&r))
             });
-            // A row holding a table whose rows are kept whole is kept whole
-            // too: Word splits the outer row around the inner one and parts
-            // a heading from the rule beside it.
-            let nested_whole = row_cells.iter().any(|c| {
+            // A short row holding a table whose rows are kept whole is kept
+            // whole too: Word splits the outer row around the inner one and
+            // parts a heading from the rule beside it. A tall one, as a page
+            // laid out in a table is, still breaks where Word needs it to.
+            let short = bounds.is_some_and(|(page, y0, y1)| {
+                self.doc
+                    .pages
+                    .get(page as usize)
+                    .is_some_and(|p| y1 - y0 < p.size[1] / 4.0)
+            });
+            let nested_whole = short && row_cells.iter().any(|c| {
                 c.body.blocks.iter().any(|b| {
                     matches!(b, Block::Table(t) if !t.rows.is_empty() && t.rows.iter().all(|r| r.props.cant_split))
                 })
