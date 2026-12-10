@@ -270,7 +270,9 @@ impl<'a> Lower<'a> {
         let mut at = Some(n);
         while let Some(m) = at {
             match self.kind(m) {
-                NodeKind::Underline | NodeKind::Strike | NodeKind::Highlight { .. } => return true,
+                NodeKind::Underline(_) | NodeKind::Strike | NodeKind::Highlight { .. } => {
+                    return true;
+                }
                 k if matches!(k.flow(), Flow::Inline)
                     || matches!(k, NodeKind::Par { .. } | NodeKind::InlineRun { .. }) =>
                 {

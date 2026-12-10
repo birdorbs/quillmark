@@ -82,7 +82,7 @@ fn every_run_prop() -> RunProps {
         kern: Some(1),
         position: Some(-3),
         size: Some(21),
-        underline: true,
+        underline: Some(quillmark_docx::model::Underline::Single),
         border: Some(Border {
             size: 4,
             color: "00FF00".into(),

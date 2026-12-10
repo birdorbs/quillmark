@@ -489,6 +489,21 @@ fn a_page_fill_is_a_full_page_shape_behind_each_page_it_tints() {
 }
 
 #[test]
+fn a_dotted_or_dashed_underline_is_a_dotted_or_dashed_word_underline() {
+    let w = render(&format!(
+        "{PAGE}#underline(stroke: (dash: \"dotted\"))[Dots] \
+         #underline(stroke: (dash: \"dashed\"))[Dashes] #underline[Plain]\n"
+    ));
+    let document = w.xml("word/document.xml");
+    for style in ["dotted", "dash", "single"] {
+        assert!(
+            document.contains(&format!("<w:u w:val=\"{style}\"/>")),
+            "{style}: {document}"
+        );
+    }
+}
+
+#[test]
 fn sibling_blocks_are_paragraphs_of_their_own() {
     let w = render(&format!(
         "{PAGE}#block[First paragraph in its own block.]\n\

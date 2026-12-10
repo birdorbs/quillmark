@@ -1,11 +1,11 @@
 use crate::layout::{
     BracketHint, Child, Flow, HAlign, ItemKind, ItemRef, LayoutDoc, LineEnd, NodeId, NodeKind,
-    ParStyle, PointHint, Rgb,
+    ParStyle, PointHint, Rgb, UnderlineStyle,
 };
 use crate::model::{
     Align, Border, BreakKind, Field, FirstLine, FontDecl, FontFamily, Frame, Hyperlink, Indent,
     Inline, Line, LinkTarget, NumRef, OfficeMath, Paragraph, Placement, Run, RunContent, RunProps,
-    TabKind, TabLeader, TabStop, VertAlign,
+    TabKind, TabLeader, TabStop, Underline, VertAlign,
 };
 use crate::notice::Code;
 
@@ -1137,7 +1137,7 @@ impl<'a> Lower<'a> {
                                 None,
                                 Inline::Run(Run {
                                     props: RunProps {
-                                        underline: false,
+                                        underline: None,
                                         strike: false,
                                         shade: None,
                                         ..props.clone()
@@ -1424,7 +1424,7 @@ impl<'a> Lower<'a> {
                 kind,
                 NodeKind::Strong
                     | NodeKind::Emph
-                    | NodeKind::Underline
+                    | NodeKind::Underline(_)
                     | NodeKind::Strike
                     | NodeKind::Highlight { .. }
                     | NodeKind::Sub
@@ -1456,7 +1456,14 @@ impl<'a> Lower<'a> {
             italic: face.italic.then_some(true),
             small_caps: face.small_caps && has(|k| matches!(k, NodeKind::SmallCaps)),
             strike: has(|k| matches!(k, NodeKind::Strike)),
-            underline: has(|k| matches!(k, NodeKind::Underline)),
+            underline: chain.iter().find_map(|k| match k {
+                NodeKind::Underline(style) => Some(match style {
+                    UnderlineStyle::Single => Underline::Single,
+                    UnderlineStyle::Dotted => Underline::Dotted,
+                    UnderlineStyle::Dashed => Underline::Dash,
+                }),
+                _ => None,
+            }),
             color: (t.fill != Rgb(0, 0, 0)).then(|| hex(t.fill)),
             size: Some((t.size * 2.0).round().max(2.0) as u32),
             shade: chain.iter().find_map(|k| match k {
@@ -1535,7 +1542,7 @@ pub(super) fn task_box(done: bool, size: f64) -> Run {
 fn tab_run(props: RunProps) -> Run {
     Run {
         props: RunProps {
-            underline: false,
+            underline: None,
             strike: false,
             shade: None,
             ..props

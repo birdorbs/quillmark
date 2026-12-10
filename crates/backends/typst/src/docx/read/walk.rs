@@ -613,7 +613,9 @@ impl Reader<'_> {
                         .any(|k| {
                             matches!(
                                 k,
-                                NodeKind::Underline | NodeKind::Strike | NodeKind::Highlight { .. }
+                                NodeKind::Underline(_)
+                                    | NodeKind::Strike
+                                    | NodeKind::Highlight { .. }
                             )
                         });
                     let path = match &shape.geometry {

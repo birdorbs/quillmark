@@ -582,8 +582,13 @@ fn write_run_props(x: &mut Xml, r: &RunProps, in_style: bool) {
         x.val("w:sz", &sz.to_string());
         x.val("w:szCs", &sz.to_string());
     }
-    if r.underline {
-        x.val("w:u", "single");
+    if let Some(u) = r.underline {
+        let val = match u {
+            Underline::Single => "single",
+            Underline::Dotted => "dotted",
+            Underline::Dash => "dash",
+        };
+        x.val("w:u", val);
     }
     if let Some(b) = &r.border {
         write_spaced_border(x, "w:bdr", b, 0);

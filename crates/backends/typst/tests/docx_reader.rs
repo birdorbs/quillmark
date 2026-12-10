@@ -182,12 +182,12 @@ fn a_paragraph_across_a_page_break_lends_nothing_to_the_chrome() {
     let words = "word ".repeat(140);
     let doc = read(&format!("{PAGE}#underline[{words}]\n"));
     assert!(doc.pages.len() >= 2);
-    let underline = find(&doc, |k| matches!(k, NodeKind::Underline))[0];
+    let underline = find(&doc, |k| matches!(k, NodeKind::Underline(_)))[0];
     for n in find(&doc, |k| matches!(k, NodeKind::Artifact { .. })) {
         assert!(
-            doc.subtree(n)
-                .iter()
-                .all(|&m| doc.ancestor(m, |k| matches!(k, NodeKind::Underline)) != Some(underline))
+            doc.subtree(n).iter().all(|&m| doc
+                .ancestor(m, |k| matches!(k, NodeKind::Underline(_)))
+                != Some(underline))
         );
     }
     let par = doc

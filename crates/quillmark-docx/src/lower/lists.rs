@@ -136,7 +136,7 @@ impl<'a> Lower<'a> {
                 indent: indent.clone(),
                 tabs: Vec::new(),
                 run: RunProps {
-                    underline: l.underline,
+                    underline: l.underline.then_some(crate::model::Underline::Single),
                     ..RunProps::default()
                 },
             });

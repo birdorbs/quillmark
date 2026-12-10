@@ -388,6 +388,15 @@ pub enum PathOp {
     Close,
 }
 
+/// How an underline's line is drawn.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum UnderlineStyle {
+    #[default]
+    Single,
+    Dotted,
+    Dashed,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Parity {
     Odd,
@@ -616,7 +625,7 @@ pub enum NodeKind {
     Caption,
     Strong,
     Emph,
-    Underline,
+    Underline(UnderlineStyle),
     Strike,
     Highlight {
         fill: Rgb,
@@ -767,7 +776,7 @@ impl NodeKind {
             | NodeKind::RawLine => Flow::Paragraph,
             NodeKind::Strong
             | NodeKind::Emph
-            | NodeKind::Underline
+            | NodeKind::Underline(_)
             | NodeKind::Strike
             | NodeKind::Highlight { .. }
             | NodeKind::Sub

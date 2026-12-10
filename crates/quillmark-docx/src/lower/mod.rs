@@ -1038,7 +1038,7 @@ impl<'a> Lower<'a> {
             | NodeKind::RawLine
             | NodeKind::Strong
             | NodeKind::Emph
-            | NodeKind::Underline
+            | NodeKind::Underline(_)
             | NodeKind::Strike
             | NodeKind::Highlight { .. }
             | NodeKind::Sub

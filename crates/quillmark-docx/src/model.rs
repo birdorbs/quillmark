@@ -411,6 +411,14 @@ pub enum BreakKind {
 }
 
 /// `w:rPr`, field by field in schema order.
+/// Word's underline of a run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Underline {
+    Single,
+    Dotted,
+    Dash,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RunProps {
     pub style: Option<String>,
@@ -433,7 +441,7 @@ pub struct RunProps {
     /// Raise (positive) or lower, in half-points.
     pub position: Option<i32>,
     pub size: Option<HalfPoints>,
-    pub underline: bool,
+    pub underline: Option<Underline>,
     /// A line around the run.
     pub border: Option<Border>,
     /// A background fill, `RRGGBB`, as cell shading on the run.
