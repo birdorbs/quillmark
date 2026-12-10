@@ -34,8 +34,8 @@ pub(super) fn tabbed_hint(doc: &LayoutDoc, n: NodeId) -> Option<NodeId> {
 
 impl<'a> Lower<'a> {
     /// How many twips wider each content-sized column of table `n` must be
-    /// for its widest line as Word sets it, and the [`space::spare`] room a
-    /// line needs to stay whole where Word sets it in another face. Room the
+    /// for its widest line as Word sets it, and a point more, which Word and
+    /// LibreOffice need to keep a line that only just fits whole. Room the
     /// column already has past a line, such as a gutter it took in, counts
     /// against it.
     pub(super) fn slack(&self, n: NodeId) -> Vec<Twips> {
@@ -66,7 +66,7 @@ impl<'a> Lower<'a> {
             for p in self.doc.subtree(m) {
                 for line in &self.doc.nodes[p].lines {
                     let spare = (columns[col + 1] - inset.right - line.x1).max(0.0);
-                    let need = self.excess(line) + space::spare(line) - spare;
+                    let need = self.excess(line) + 1.0 - spare;
                     out[col] = out[col].max(need);
                 }
             }
@@ -77,8 +77,7 @@ impl<'a> Lower<'a> {
     }
 
     /// How many twips each column of table `n` can give a neighbour and
-    /// still hold its widest line as Word sets it, with its
-    /// [`space::spare`] room. A column with a wrapped line has none.
+    /// still hold its widest line as Word sets it, and a point more. A column with a wrapped line has none.
     fn free(&self, n: NodeId) -> Vec<Twips> {
         let NodeKind::Table { columns, .. } = self.kind(n) else {
             return Vec::new();
@@ -102,13 +101,7 @@ impl<'a> Lower<'a> {
                 for line in &self.doc.nodes[p].lines {
                     let room = match line.end {
                         LineEnd::Soft | LineEnd::Hyphenated => 0.0,
-                        _ => {
-                            columns[col + 1]
-                                - inset.right
-                                - line.x1
-                                - self.excess(line)
-                                - space::spare(line)
-                        }
+                        _ => columns[col + 1] - inset.right - line.x1 - self.excess(line) - 1.0,
                     };
                     out[col] = out[col].min(room.max(0.0));
                 }

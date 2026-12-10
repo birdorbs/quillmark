@@ -477,7 +477,7 @@ impl<'a> Lower<'a> {
             .fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
         let wider = lines
             .iter()
-            .map(|l| self.excess(l) + if sized { space::spare(l) + 1.0 } else { 0.0 })
+            .map(|l| self.excess(l) + if sized { 1.0 } else { 0.0 })
             .fold(0.0, f64::max);
         let gap = edge - hi - wider - 0.5;
         (gap >= 1.0 && hi - lo < 0.5).then_some(gap)
