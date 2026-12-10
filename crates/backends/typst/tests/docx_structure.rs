@@ -4675,6 +4675,25 @@ fn a_footnote_number_and_its_gap_take_the_notes_text_size() {
 }
 
 #[test]
+fn a_content_sized_cell_whose_text_wraps_may_wrap_in_word() {
+    let w = render(&format!(
+        "{PAGE}#grid(columns: (auto, auto), [Name], [#lorem(40)])\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    assert_eq!(doc.matches("<w:noWrap/>").count(), 1, "{doc}");
+}
+
+#[test]
+fn a_box_typst_wraps_keeps_its_spaces_breakable() {
+    let w = render(&format!(
+        "{PAGE}#box(width: 100%)[#lorem(40)]\n\nKeep #box[New York] whole.\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    assert!(doc.contains("Lorem ipsum dolor"), "{doc}");
+    assert!(doc.contains("New\u{a0}York"), "{doc}");
+}
+
+#[test]
 fn a_content_sized_column_takes_its_room_from_its_cells_margins_and_keeps_typsts_width() {
     let w = render(&format!(
         "{PAGE}#table(columns: 4, inset: 5pt, [x], [y], [z], [w], [10], [11], [12], [13])\n"
@@ -4722,4 +4741,57 @@ fn a_centred_badge_leaves_its_line_room_to_stay_whole() {
     let left: f64 = doc[at..at + doc[at..].find('"').unwrap()].parse().unwrap();
     let ink = 240.0 - 2.0 * left / 20.0;
     assert!(ink > 74.0, "{ink}");
+}
+
+#[test]
+fn a_picture_clipped_to_rounded_corners_keeps_them() {
+    let w = render(&format!(
+        "{PAGE}#box(clip: true, radius: 10pt, image({DOT}, width: 80pt, height: 40pt))\n#image({DOT}, width: 80pt, height: 40pt)\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let pictures: Vec<&str> = xml.split("<pic:spPr>").skip(1).collect();
+    assert_eq!(pictures.len(), 2, "{xml}");
+    assert!(
+        pictures[0].contains("prst=\"roundRect\"") && pictures[0].contains("fmla=\"val 25000\""),
+        "a 10 pt radius on a 40 pt side: {}",
+        pictures[0]
+    );
+    assert!(pictures[1].contains("prst=\"rect\""), "{}", pictures[1]);
+}
+
+#[test]
+fn dashed_table_strokes_and_a_dotted_block_edge_keep_their_dashes() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 2, stroke: (thickness: 1pt, dash: \"dashed\"), [A], [B])\n#block(stroke: (top: (dash: \"dotted\", thickness: 1pt)), inset: 6pt)[Dotted top.]\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let cells = xml.split("<w:tcBorders>").nth(1).expect("cell borders");
+    assert!(cells.contains("<w:top w:val=\"dashed\""), "{cells}");
+    let block = xml.split("Dotted top.").next().expect("the block");
+    let block = &block[block.rfind("<w:p>").expect("its paragraph")..];
+    assert!(block.contains("<w:top w:val=\"dotted\""), "{block}");
+    assert!(
+        !block.contains("<w:drawing>"),
+        "the edge is a border, not a picture: {block}"
+    );
+}
+
+#[test]
+fn a_placed_centred_box_keeps_its_left_edge() {
+    let w = render(&format!(
+        "{PAGE}Text.\n#place(bottom + center, rect(width: 80pt, height: 20pt, fill: aqua)[Note])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let note = xml.split(">Note<").next().expect("the note");
+    let para = &note[note.rfind("<w:p>").expect("its paragraph")..];
+    let left: i64 = para
+        .split("<w:ind w:left=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("a left indent");
+    assert!(
+        (1650..=1750).contains(&left),
+        "the box's left side sits 80 pt in, its text 5 pt further: {para}"
+    );
 }

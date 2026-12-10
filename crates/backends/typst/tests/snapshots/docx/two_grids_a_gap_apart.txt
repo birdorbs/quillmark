@@ -1,9 +1,9 @@
 section 0, next page
   T
     cell 0,0
-      P "One" before=0 after=- line=299
+      P "One" before=0 after=18 line=198
     cell 0,1
-      P "Left" before=0 after=- line=299
+      P "Left" before=0 after=7 line=209
   P "" before=0 after=0 line=521
   T
     cell 0,0

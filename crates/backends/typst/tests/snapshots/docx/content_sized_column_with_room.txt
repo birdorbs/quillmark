@@ -1,7 +1,7 @@
 section 0, next page
   T
     cell 0,0
-      P "123 OG/CC" before=0 after=- line=315
+      P "123 OG/CC" before=0 after=19 line=203
     cell 0,1
       P "" before=0 after=0 line=20
   P "" before=0 after=0 line=1

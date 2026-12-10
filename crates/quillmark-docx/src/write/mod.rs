@@ -799,7 +799,7 @@ fn write_run(x: &mut Xml, r: &Run, ctx: &mut PartCtx) {
 }
 
 fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
-    let shape = !matches!(d.content, DrawingContent::Picture(_));
+    let shape = !matches!(d.content, DrawingContent::Picture(..));
     if shape {
         x.open("mc:AlternateContent", &[]);
         x.open("mc:Choice", &[("Requires", "wps")]);
@@ -880,7 +880,7 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
         x.close("a:prstGeom");
     };
     match &d.content {
-        DrawingContent::Picture(m) => {
+        DrawingContent::Picture(m, corner) => {
             ctx.rels.media.insert(*m);
             x.open("a:graphicData", &[("uri", NS_PIC)]);
             x.open("pic:pic", &[]);
@@ -914,7 +914,16 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
             x.close("pic:blipFill");
             x.open("pic:spPr", &[]);
             ext(x, false);
-            geom(x, "rect");
+            match corner {
+                Some(c) => {
+                    x.open("a:prstGeom", &[("prst", "roundRect")]);
+                    x.open("a:avLst", &[]);
+                    x.empty("a:gd", &[("name", "adj"), ("fmla", &format!("val {c}"))]);
+                    x.close("a:avLst");
+                    x.close("a:prstGeom");
+                }
+                None => geom(x, "rect"),
+            }
             x.close("pic:spPr");
             x.close("pic:pic");
             x.close("a:graphicData");

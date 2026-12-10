@@ -9,9 +9,7 @@ use quillmark_docx::layout::{
     PointHint, Rgb, SideStrokes, Sides, VAlign,
 };
 use quillmark_docx::notice::Code;
-use typst::foundations::{
-    Content, Dict, SequenceElem, Smart, StyleChain, StyledElem, Styles, Value,
-};
+use typst::foundations::{Content, Dict, SequenceElem, StyleChain, StyledElem, Styles, Value};
 use typst::introspection::Tag;
 use typst::layout::{AlignElem, Alignment, Dir, Frame, FrameItem, HAlignment, Point, VAlignment};
 use typst::model::ParbreakElem;
@@ -474,13 +472,6 @@ fn strokes(v: &Value, size: f64) -> Option<SideStrokes> {
         .clone()
         .cast::<typst::layout::Sides<Option<Option<Stroke>>>>()
         .ok()?;
-    let all = [&sides.top, &sides.right, &sides.bottom, &sides.left];
-    if all
-        .iter()
-        .any(|s| matches!(s, Some(Some(s)) if matches!(s.dash, Smart::Custom(Some(_)))))
-    {
-        return None;
-    }
     let side = |s: Option<Option<Stroke>>| {
         let s = s.flatten()?;
         let w = s
@@ -488,7 +479,8 @@ fn strokes(v: &Value, size: f64) -> Option<SideStrokes> {
             .custom()
             .map_or(1.0, |l| l.abs.to_pt() + l.em.get() * size);
         let c = s.paint.custom().map_or(Rgb(0, 0, 0), |p| rgb(&p));
-        Some((w, c))
+        let style = super::kinds::line_style(&s.dash);
+        Some((w, c, style))
     };
     Some([
         side(sides.top),

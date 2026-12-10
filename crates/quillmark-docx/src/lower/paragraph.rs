@@ -1,6 +1,6 @@
 use crate::layout::{
-    BracketHint, Child, Flow, HAlign, ItemKind, ItemRef, LayoutDoc, LineEnd, NodeId, NodeKind,
-    ParStyle, PointHint, Rgb, UnderlineStyle,
+    BracketHint, Child, Flow, HAlign, ItemKind, ItemRef, LayoutDoc, LineEnd, LineStyle, NodeId,
+    NodeKind, ParStyle, PointHint, Rgb,
 };
 use crate::model::{
     Align, Border, BreakKind, Field, FirstLine, FontDecl, FontFamily, Frame, Hyperlink, Indent,
@@ -12,7 +12,7 @@ use crate::notice::Code;
 use super::lists::{first_line, num_format};
 use super::sections::{is_roman, word_number};
 use super::space::{self, Entry, Prev, line_props};
-use super::{Ctx, Lower, border, hex, shade, tw, width};
+use super::{Ctx, Lower, border, edge, hex, shade, tw, width};
 use std::collections::BTreeMap;
 
 /// The one line of a paragraph that overflows a box of fixed height: the
@@ -786,7 +786,7 @@ impl<'a> Lower<'a> {
             }
         }
         let mut under = None;
-        if let Some((frame, right, line)) = self.frame(n, first.page, ctx) {
+        if let Some((frame, right, line, start)) = self.frame(n, first.page, ctx) {
             props.frame = Some(frame);
             under = line;
             if let Some((_, s)) = self.backdrop_within(n, first.page) {
@@ -808,14 +808,12 @@ impl<'a> Lower<'a> {
             }
             if let Some(right) = right {
                 let right = (right.abs() >= 0.25).then(|| tw(right));
-                if let Some(indent) = props.indent.as_mut() {
-                    indent.right = right;
-                } else if right.is_some() {
-                    props.indent = Some(Indent {
-                        right,
-                        ..Indent::default()
-                    });
-                }
+                // The box's left side, where the paragraph sets none of its
+                // own, as for a box Typst centres.
+                let left = (start - ctx.left >= 0.25).then(|| tw(start - ctx.left));
+                let indent = props.indent.get_or_insert_with(Indent::default);
+                indent.right = right;
+                indent.left = indent.left.or(left);
             }
         } else if let Some(s) = self
             .backdrop_around(n, first.page)
@@ -988,7 +986,12 @@ impl<'a> Lower<'a> {
     /// [`space::SPARE`] and what its unkerned text adds, so text Word sets a little wider still fits
     /// its line.
     /// It also gives where the top of the block's bottom line stands.
-    fn frame(&self, n: NodeId, page: u32, ctx: &Ctx) -> Option<(Frame, Option<f64>, Option<f64>)> {
+    fn frame(
+        &self,
+        n: NodeId,
+        page: u32,
+        ctx: &Ctx,
+    ) -> Option<(Frame, Option<f64>, Option<f64>, f64)> {
         let (block, shape) = self
             .backdrop_within(n, page)
             .or_else(|| self.backdrop_above(n, page))?;
@@ -999,8 +1002,13 @@ impl<'a> Lower<'a> {
         let pad = |d: f64| (d.round().max(0.0) as u32).min(31);
         let paper = self.doc.pages[page as usize].fill;
         let lines = match shape.sides {
-            Some(sides) => sides.map(border),
-            None => std::array::from_fn(|_| border(shape.stroke)),
+            Some(sides) => sides.map(edge),
+            None => std::array::from_fn(|_| {
+                border(shape.stroke).map(|b| Border {
+                    style: super::dash_style(shape.dash.as_deref(), b.width()),
+                    ..b
+                })
+            }),
         };
         let (top, bottom) = self.frame_pads(block, page, shape, &lines);
         // A side's line stands inside the box, as Typst's centred stroke
@@ -1036,7 +1044,7 @@ impl<'a> Lower<'a> {
         let under = frame.lines[2]
             .as_ref()
             .map(|b| shape.rect.y1 - b.size as f64 / 16.0);
-        Some((frame, right, under))
+        Some((frame, right, under, shape.rect.x0 + inset.left))
     }
 
     /// The shape the nearest box around paragraph `n` paints behind it,
@@ -1586,7 +1594,20 @@ impl<'a> Lower<'a> {
                                     && shown.chars().all(|c| c.is_ascii_alphabetic()));
                             self.toc_prefixed |= !numeral;
                         }
-                        let nobreak = chain.iter().any(|k| matches!(k, NodeKind::NoBreak));
+                        // A box Typst wrapped, as one holding a letter's
+                        // body is, wraps in Word too.
+                        let boxed = |r: &ItemRef| {
+                            self.doc
+                                .ancestor(self.doc.item(*r).node, |k| *k == NodeKind::NoBreak)
+                        };
+                        let nobreak = chain.iter().any(|k| matches!(k, NodeKind::NoBreak))
+                            && boxed(r).is_none_or(|b| {
+                                lines
+                                    .iter()
+                                    .filter(|l| l.items.iter().any(|q| boxed(q) == Some(b)))
+                                    .count()
+                                    <= 1
+                            });
                         let shaped = |s: &str| {
                             if nobreak {
                                 s.replace(' ', "\u{a0}").replace('-', "\u{2011}")
@@ -2135,9 +2156,9 @@ impl<'a> Lower<'a> {
             strike: has(|k| matches!(k, NodeKind::Strike)),
             underline: chain.iter().find_map(|k| match k {
                 NodeKind::Underline(style) => Some(match style {
-                    UnderlineStyle::Single => Underline::Single,
-                    UnderlineStyle::Dotted => Underline::Dotted,
-                    UnderlineStyle::Dashed => Underline::Dash,
+                    LineStyle::Single => Underline::Single,
+                    LineStyle::Dotted => Underline::Dotted,
+                    LineStyle::Dashed => Underline::Dash,
                 }),
                 _ => None,
             }),

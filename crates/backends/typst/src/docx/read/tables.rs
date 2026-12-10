@@ -2,10 +2,10 @@
 //! lines a table declares, resolved again from its element's children.
 
 use super::geom::rgb;
-use quillmark_docx::layout::{HAlign, LayoutDoc, NodeId, NodeKind, Rgb};
+use quillmark_docx::layout::{HAlign, LayoutDoc, LineStyle, NodeId, NodeKind, Rgb};
 use std::collections::HashMap;
 use typst::World;
-use typst::foundations::{Content, StyleChain};
+use typst::foundations::{Content, Smart, StyleChain};
 use typst::introspection::Introspector;
 use typst::layout::grid::resolve::{Line, LinePosition, grid_to_cellgrid, table_to_cellgrid};
 use typst::layout::{GridElem, Length, Point, Sizing};
@@ -25,9 +25,9 @@ pub(super) struct Tracks {
     pub(super) overridden: Overridden,
 }
 
-/// A stroke's width and paint, each `None` where it leaves it to what it
-/// folds over.
-pub(super) type Partial = (Option<f64>, Option<Rgb>);
+/// A stroke's width, paint and dash, each `None` where it leaves it to what
+/// it folds over.
+pub(super) type Partial = (Option<f64>, Option<Rgb>, Option<LineStyle>);
 
 /// Each cell's sides, top, right, bottom and left, at its column and row, as
 /// Typst resolves them before it meets them with its neighbours': the stroke
@@ -129,12 +129,7 @@ pub(super) fn rules(
         edge: (l.index + usize::from(l.position == LinePosition::After)) as u32,
         start: l.start as u32,
         end: l.end.map(|e| e.get() as u32),
-        stroke: l.stroke.as_ref().map(|s| {
-            (
-                s.thickness.custom().map(|t| t.to_pt()),
-                s.paint.as_ref().custom().map(rgb),
-            )
-        }),
+        stroke: l.stroke.as_ref().map(|s| partial(s)),
     };
     let all = |lines: &[Vec<Line>]| lines.iter().flatten().map(rule).collect();
     let mut overridden = Overridden::new();
@@ -145,14 +140,7 @@ pub(super) fn rules(
                     let (st, o) = (&cell.stroke, &cell.stroke_overridden);
                     let side = |s: &Option<
                         std::sync::Arc<typst::visualize::Stroke<typst::layout::Abs>>,
-                    >| {
-                        s.as_ref().map(|s| {
-                            (
-                                s.thickness.custom().map(|t| t.to_pt()),
-                                s.paint.as_ref().custom().map(rgb),
-                            )
-                        })
-                    };
+                    >| { s.as_ref().map(|s| partial(s)) };
                     overridden.insert(
                         (x as u32, y as u32),
                         [
@@ -169,6 +157,18 @@ pub(super) fn rules(
     Some((all(&grid.hlines), all(&grid.vlines), overridden))
 }
 
+/// What `stroke` sets of its width, paint and dash.
+fn partial(stroke: &typst::visualize::Stroke<typst::layout::Abs>) -> Partial {
+    (
+        stroke.thickness.custom().map(|t| t.to_pt()),
+        stroke.paint.as_ref().custom().map(rgb),
+        match stroke.dash {
+            Smart::Auto => None,
+            _ => Some(super::kinds::line_style(&stroke.dash)),
+        },
+    )
+}
+
 /// Gives the two cells meeting at each edge the one stroke Typst draws
 /// there, so Word has no two borders to choose between: the side of the cell
 /// that sets its own stroke where the other does not, else the cell after
@@ -183,7 +183,8 @@ fn rule_cells(
     resolved: &Overridden,
 ) {
     type Side = Option<Partial>;
-    let over = |top: Partial, under: Partial| (top.0.or(under.0), top.1.or(under.1));
+    let over =
+        |top: Partial, under: Partial| (top.0.or(under.0), top.1.or(under.1), top.2.or(under.2));
     let fold_or = |top: Side, under: Side| match (top, under) {
         (Some(t), Some(u)) => Some(over(t, u)),
         (t, u) => t.or(u),
@@ -202,7 +203,7 @@ fn rule_cells(
                 borders,
                 ..
             } => {
-                let own = borders.map(|b| (b.map(|(w, p)| (Some(w), Some(p))), false));
+                let own = borders.map(|b| (b.map(|(w, p, d)| (Some(w), Some(p), Some(d))), false));
                 Some((
                     c,
                     *col,
@@ -261,7 +262,15 @@ fn rule_cells(
             }
         }
         if let NodeKind::Cell { borders, .. } = &mut doc.nodes[c].kind {
-            *borders = sides.map(|s| s.map(|(w, p)| (w.unwrap_or(1.0), p.unwrap_or(Rgb(0, 0, 0)))));
+            *borders = sides.map(|s| {
+                s.map(|(w, p, d)| {
+                    (
+                        w.unwrap_or(1.0),
+                        p.unwrap_or(Rgb(0, 0, 0)),
+                        d.unwrap_or_default(),
+                    )
+                })
+            });
         }
     }
 }

@@ -197,6 +197,8 @@ struct Reader<'a> {
     /// Inside ink already carried as a picture: tags still open and close
     /// nodes, and nothing else is read.
     in_raster: u32,
+    /// The rounded clip of the group whose one item is the next image.
+    corner: Option<f64>,
     /// The outline entry whose leader has closed, and the node holding the
     /// page number after it.
     toc_led: Option<(NodeId, Option<NodeId>)>,
@@ -293,6 +295,7 @@ pub(crate) fn read(
         sizings: HashMap::new(),
         shared_aligns: HashMap::new(),
         in_raster: 0,
+        corner: None,
         toc_led: None,
         before_notes: false,
         page_text: DEFAULT_TEXT_SIZE,
@@ -674,7 +677,12 @@ impl Reader<'_> {
         svg: Option<Vec<u8>>,
         tile: Option<[f64; 2]>,
     ) -> ImageId {
-        let hash = typst::utils::hash128(&(bytes, tile.map(|t| t.map(f64::to_bits))));
+        let corner = self.corner.take();
+        let hash = typst::utils::hash128(&(
+            bytes,
+            tile.map(|t| t.map(f64::to_bits)),
+            corner.map(f64::to_bits),
+        ));
         let next = self.out.images.len();
         let id = *self.images.entry(hash).or_insert(next);
         if id == next {
@@ -683,6 +691,7 @@ impl Reader<'_> {
                 bytes: bytes.to_vec(),
                 svg,
                 tile,
+                corner,
             });
         }
         id

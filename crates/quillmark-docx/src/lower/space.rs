@@ -265,6 +265,9 @@ pub(super) struct Placed {
     /// The page and height where the top of the bottom line of the box
     /// framing it stands.
     pub(super) under: Option<(u32, f64)>,
+    /// How far the ink of its one line reaches above its baseline, zero
+    /// where it has more lines or none is known.
+    pub(super) ink: f64,
 }
 
 impl Placed {
@@ -855,6 +858,46 @@ impl<'a> Flow<'a> {
         gap.max(0.0)
     }
 
+    /// Gives back what the gap above one-line paragraph `p` in a cell or
+    /// text box owes from its exact line, where no gap can: Word sets the baseline four fifths of
+    /// the way down an exact line, so a shorter line raises it, as far as
+    /// its ink still clears the line's top. Typst sets such a line closer
+    /// than its pitch where a negative inset or leading pulls it up. Space
+    /// after keeps the paragraph's bottom where the table's row counts on.
+    /// A framed paragraph keeps its line, since its frame's padding places it.
+    fn shrink_owed(&mut self, p: &mut Paragraph, at: &Placed) {
+        let Some((page, short)) = self.owed else {
+            return;
+        };
+        let Some(Line::Exact(h)) = p.props.spacing.as_ref().and_then(|s| s.line) else {
+            return;
+        };
+        if self.body.is_some()
+            || page != at.page
+            || at.ink <= 0.0
+            || at.object
+            || at.rule
+            || p.props.frame.is_some()
+        {
+            return;
+        }
+        let height = f64::from(h) / 20.0;
+        let floor = (at.ink / 0.8).max(1.0);
+        let cut = (short / 0.8).min(height - floor);
+        if cut < 0.5 {
+            return;
+        }
+        let left = short - 0.8 * cut;
+        let under = 0.2 * cut - left;
+        if let Some(s) = p.props.spacing.as_mut() {
+            s.line = Some(Line::Exact(tw(height - cut)));
+            if under > 0.0 {
+                s.after = Some(s.after.unwrap_or(0) + tw(under));
+            }
+        }
+        self.owed = (under < 0.0).then_some((page, -under));
+    }
+
     /// The space above a paragraph with nothing above it on its page.
     fn across(&self, body: Body, at: &Placed) -> f64 {
         match self.prev {
@@ -959,6 +1002,7 @@ impl<'a> Flow<'a> {
             true => 0,
             false => tw(self.settle_owed(at.page, before)),
         };
+        self.shrink_owed(&mut p, &at);
         let spacing = p.props.spacing.get_or_insert_with(Spacing::default);
         match display {
             true => {
@@ -1261,6 +1305,18 @@ impl<'a> Lower<'a> {
             anchored: false,
             joined: false,
             under: None,
+            ink: if std::ptr::eq(first, last) {
+                first
+                    .items
+                    .iter()
+                    .filter_map(|r| match &self.doc.item(*r).kind {
+                        crate::layout::ItemKind::Text(t) => Some(t.ink_top.unwrap_or(0.8 * t.size)),
+                        _ => None,
+                    })
+                    .fold(0.0, f64::max)
+            } else {
+                0.0
+            },
         }
     }
 
