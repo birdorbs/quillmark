@@ -224,6 +224,18 @@ fn a_gap_no_glyph_sets_is_a_space_when_word_sized_and_a_tab_to_the_next_run_when
     let last = &word.sections[0].body.last;
     assert_eq!(
         texts(&[], last),
+        ["Bold italic plainx\tDated"],
+        "a gap past a widened space's reach on a line Word may wrap"
+    );
+
+    let mut runs = runs;
+    runs[4].1 = 171.5 + 6.0 + 12.0;
+    let mut doc = one_line(&runs);
+    doc.nodes[1].lines[0].end = LineEnd::Soft;
+    let (word, _) = lower(&doc);
+    let last = &word.sections[0].body.last;
+    assert_eq!(
+        texts(&[], last),
         ["Bold italic plainx Dated"],
         "a line Word may wrap"
     );
@@ -232,7 +244,10 @@ fn a_gap_no_glyph_sets_is_a_space_when_word_sized_and_a_tab_to_the_next_run_when
         Inline::Run(r) if r.content == [RunContent::Text(" ".into())] => r.props.spacing,
         _ => None,
     });
-    assert!(widened.is_some_and(|w| w > 20 * 40), "{widened:?}");
+    assert!(
+        widened.is_some_and(|w| w > 20 * 6 && w <= 20 * 12),
+        "{widened:?}"
+    );
 }
 
 #[test]

@@ -3810,6 +3810,13 @@ fn an_empty_box_stroked_below_alone_is_a_blank_as_wide_as_the_box() {
     let doc = w.xml("word/document.xml");
     assert_eq!(doc.matches("<w:u w:val=\"single\"/>").count(), 2, "{doc}");
     assert!(w.body().iter().all(|p| p.drawings.is_empty()), "{doc}");
+    assert_eq!(
+        doc.matches("<w:tab/>").count(),
+        1,
+        "the first blank's stop lies inside the second"
+    );
+    assert_eq!(doc.matches("<w:tab ").count(), 1, "{doc}");
+    assert!(doc.contains("\u{a0}\u{a0}\u{a0}"), "{doc}");
 }
 
 #[test]
@@ -4480,6 +4487,20 @@ fn a_table_that_opens_the_body_keeps_the_space_above_it() {
         .and_then(|s| s.split('"').next())
         .and_then(|s| s.parse::<i64>().ok());
     assert!(line.is_some_and(|l| (280..=420).contains(&l)), "{above}");
+}
+
+#[test]
+fn a_blank_on_a_line_word_may_wrap_is_underlined_spaces_with_no_spacing() {
+    let w = render(&format!(
+        "{PAGE}#lorem(12) #box(width: 2cm, stroke: (bottom: 0.5pt))[] #lorem(30)\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let blank = doc
+        .split("<w:r>")
+        .find(|r| r.contains("<w:u w:val=\"single\"/>"))
+        .expect("an underlined run");
+    assert!(blank.contains("\u{a0}\u{a0}\u{a0}"), "{blank}");
+    assert!(!blank.contains("<w:spacing"), "{blank}");
 }
 
 #[test]

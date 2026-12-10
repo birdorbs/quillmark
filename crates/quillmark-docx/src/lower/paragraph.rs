@@ -65,6 +65,9 @@ const GAP_EMS: (f64, f64) = (0.2, 0.4);
 /// The gap, in points, at a painted box's edge that is kept as space: its
 /// inset.
 const PILL_GAP: f64 = 0.5;
+/// The most, in ems, a space is widened past its own width to a gap on a
+/// line Word may wrap differently; a wider gap is a tab.
+const STRETCH_EMS: f64 = 1.0;
 
 /// The width of a space, in ems, where the face is not carried to measure
 /// it.
@@ -1324,6 +1327,9 @@ impl<'a> Lower<'a> {
     ) -> (Vec<Inline>, Vec<TabStop>) {
         let mut out: Vec<(Option<LinkTarget>, Inline)> = Vec::new();
         let mut stops: Vec<TabStop> = Vec::new();
+        // The blanks set as tabs: where in `out`, their stop, where they
+        // start, and how many spaces span them.
+        let mut blanks: Vec<(usize, usize, crate::model::Twips, usize)> = Vec::new();
         let mut tabbed = false;
         let mut display = false;
         for (li, line) in lines.iter().enumerate() {
@@ -1474,29 +1480,33 @@ impl<'a> Lower<'a> {
                                 };
                                 let ltr = !line.rtl && !rtl;
                                 let kept = matches!(line.end, LineEnd::Forced | LineEnd::Last);
-                                gap = if wide >= GAP_EMS.1 * em && tabs && ltr && kept {
-                                    last_tab = Some(stops.len());
-                                    stops.push(TabStop {
-                                        kind: TabKind::Left,
-                                        pos: tw(t.origin[0] - ctx.left),
-                                        leader: TabLeader::None,
-                                    });
-                                    Some((RunContent::Tab, None))
-                                } else if (wide >= GAP_EMS.1 * em || edge && wide >= PILL_GAP)
-                                    && ltr
-                                    && spaced
-                                {
-                                    widen = Some(tw(wide - squeeze - rims));
-                                    None
-                                } else if wide >= GAP_EMS.1 * em && ltr {
-                                    let room =
-                                        wide - self.space_width(Some(t.font), t.size) - squeeze;
-                                    Some((RunContent::Text(" ".into()), Some(tw(room))))
-                                } else if wide >= GAP_EMS.0 * em && !spaced {
-                                    Some((RunContent::Text(" ".into()), None))
-                                } else {
-                                    None
-                                };
+                                let stretched = wide - self.space_width(Some(t.font), t.size)
+                                    > STRETCH_EMS * em;
+                                gap =
+                                    if wide >= GAP_EMS.1 * em && tabs && ltr && (kept || stretched)
+                                    {
+                                        last_tab = Some(stops.len());
+                                        stops.push(TabStop {
+                                            kind: TabKind::Left,
+                                            pos: tw(t.origin[0] - ctx.left),
+                                            leader: TabLeader::None,
+                                        });
+                                        Some((RunContent::Tab, None))
+                                    } else if (wide >= GAP_EMS.1 * em || edge && wide >= PILL_GAP)
+                                        && ltr
+                                        && spaced
+                                    {
+                                        widen = Some(tw(wide - squeeze - rims));
+                                        None
+                                    } else if wide >= GAP_EMS.1 * em && ltr {
+                                        let room =
+                                            wide - self.space_width(Some(t.font), t.size) - squeeze;
+                                        Some((RunContent::Text(" ".into()), Some(tw(room))))
+                                    } else if wide >= GAP_EMS.0 * em && !spaced {
+                                        Some((RunContent::Text(" ".into()), None))
+                                    } else {
+                                        None
+                                    };
                             } else if let Some(base) = opens.filter(|_| !t.rtl) {
                                 if t.origin[0] - base >= GAP_EMS.1 * t.size {
                                     last_tab = Some(stops.len());
@@ -1691,21 +1701,51 @@ impl<'a> Lower<'a> {
                             Some((p, f, s)) => (p.clone(), Some(*f), *s),
                             None => (RunProps::default(), None, main.unwrap_or(10.0)),
                         };
-                        let room = shape.rect.width() - self.space_width(font, size);
                         let blank = bare(inked(shape, props));
+                        let underlined = RunProps {
+                            underline: Some(Underline::Single),
+                            ..blank.clone()
+                        };
+                        let kept = matches!(line.end, LineEnd::Forced | LineEnd::Last);
+                        let spaces = (shape.rect.width() / self.space_width(font, size))
+                            .round()
+                            .max(1.0) as usize;
+                        // Where the text before ends, which a shape drawn in
+                        // a box of its own may place its rect apart from.
+                        let start = texts[..i]
+                            .iter()
+                            .rev()
+                            .find_map(|r| match &self.doc.item(*r).kind {
+                                ItemKind::Text(t) => Some(t.origin[0] + t.width),
+                                _ => None,
+                            })
+                            .filter(|end| *end <= shape.rect.x1)
+                            .unwrap_or(shape.rect.x0)
+                            .max(shape.rect.x0);
+                        if tabs && kept && !line.rtl && !tabbed {
+                            last_tab = None;
+                            blanks.push((out.len(), stops.len(), tw(start - ctx.left), spaces));
+                            stops.push(TabStop {
+                                kind: TabKind::Left,
+                                pos: tw(start + shape.rect.width() - ctx.left),
+                                leader: TabLeader::None,
+                            });
+                            out.push((
+                                None,
+                                Inline::Run(Run {
+                                    props: underlined,
+                                    content: vec![RunContent::Tab],
+                                }),
+                            ));
+                            continue;
+                        }
                         out.push((
                             None,
                             Inline::Run(Run {
-                                props: RunProps {
-                                    underline: Some(Underline::Single),
-                                    spacing: Some(tw(room.max(0.0))),
-                                    ..blank.clone()
-                                },
-                                content: vec![RunContent::Text("\u{a0}".into())],
+                                props: underlined,
+                                content: vec![RunContent::Text("\u{a0}".repeat(spaces))],
                             }),
                         ));
-                        // Word spaces every character of a run, so the joiner
-                        // that keeps the blank off a line's end has its own.
                         out.push((
                             None,
                             Inline::Run(Run {
@@ -1820,6 +1860,30 @@ impl<'a> Lower<'a> {
                 ));
             }
         }
+        // A tab stops at the paragraph's first stop past where it starts, so
+        // a blank with another stop inside it is underlined spaces instead.
+        let crossed: Vec<usize> = blanks
+            .iter()
+            .filter(|&&(_, own, start, _)| {
+                stops
+                    .iter()
+                    .enumerate()
+                    .any(|(i, t)| i != own && t.pos > start && t.pos < stops[own].pos)
+            })
+            .map(|b| b.1)
+            .collect();
+        for &(at, own, _, spaces) in &blanks {
+            if crossed.contains(&own)
+                && let (_, Inline::Run(r)) = &mut out[at]
+            {
+                r.content = vec![RunContent::Text("\u{a0}".repeat(spaces) + "\u{2060}")];
+            }
+        }
+        let mut i = 0;
+        stops.retain(|_| {
+            i += 1;
+            !crossed.contains(&(i - 1))
+        });
         let mut out = merge(out);
         if let ([Inline::Math(m)], true) = (&mut out[..], display) {
             m.display = Some(match ctx.align.or(self.par_style(n).map(|s| s.align)) {
