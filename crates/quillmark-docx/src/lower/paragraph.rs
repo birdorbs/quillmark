@@ -1432,7 +1432,7 @@ impl<'a> Lower<'a> {
                                     spacing: Some(tw(room.max(0.0))),
                                     ..bare(inked(shape, props))
                                 },
-                                content: vec![RunContent::Text("\u{a0}".into())],
+                                content: vec![RunContent::Text("\u{a0}\u{2060}".into())],
                             }),
                         ));
                     }

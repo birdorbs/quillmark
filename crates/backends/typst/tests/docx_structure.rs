@@ -3719,6 +3719,17 @@ fn a_rule_or_repeat_set_in_a_line_keeps_its_width_and_a_closing_leader_is_a_tab(
 }
 
 #[test]
+fn an_empty_box_stroked_below_alone_is_a_blank_as_wide_as_the_box() {
+    let w = render(&format!(
+        "{PAGE}State of #box(width: 4cm, stroke: (bottom: 0.5pt), outset: (bottom: 2pt))[] \\\n\
+         County of #box(width: 4cm, stroke: (bottom: 0.5pt))[]\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    assert_eq!(doc.matches("<w:u w:val=\"single\"/>").count(), 2, "{doc}");
+    assert!(w.body().iter().all(|p| p.drawings.is_empty()), "{doc}");
+}
+
+#[test]
 fn a_column_pushed_off_the_page_by_a_negative_inset_ends_at_the_pages_edge() {
     let w = render(&format!(
         "{PAGE}#block(inset: (left: -100000pt - 10pt), grid(columns: (100000pt, 1fr), \
