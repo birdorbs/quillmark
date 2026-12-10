@@ -938,7 +938,19 @@ impl<'a> Flow<'a> {
                 Some(Block::Paragraph(p)) => {
                     p.props.spacing.get_or_insert_with(Spacing::default).after = Some(gap);
                 }
-                Some(_) => self.separate(gap),
+                Some(_) => {
+                    self.separate(gap);
+                    if self.cell.is_none()
+                        && !self.pending.is_empty()
+                        && let Some((page, bottom)) = self.bottom
+                    {
+                        let pending = std::mem::take(&mut self.pending);
+                        let here = self.with_flow(pending, page, Some(bottom));
+                        if let Some(Block::Paragraph(p)) = self.out().last_mut() {
+                            p.content.insert(0, drawing_run(here));
+                        }
+                    }
+                }
                 None => {}
             }
         }

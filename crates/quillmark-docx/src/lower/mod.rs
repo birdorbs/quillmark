@@ -106,6 +106,11 @@ fn border(stroke: Option<(f64, Rgb)>) -> Option<Border> {
     })
 }
 
+/// How many points wide `border` draws.
+fn width(border: &Option<Border>) -> f64 {
+    border.as_ref().map_or(0.0, |b| b.size as f64 / 8.0)
+}
+
 /// The eighths of a point a Word border for a stroke `w` points wide is.
 fn border_size(w: f64) -> Option<u32> {
     (w > 0.0).then(|| ((w * 8.0).round() as u32).clamp(2, 96))
@@ -713,8 +718,11 @@ impl<'a> Lower<'a> {
                 let decoration = self.decorates(self.doc.item(r).node);
                 if decoration
                     || ((shape.backdrop.is_some() || shape.edge)
-                        && self.framed(self.doc.item(r).node))
+                        && self.framed(self.doc.item(r).node)
+                        && (self.in_line(self.doc.item(r).node)
+                            || self.claimed(self.doc.item(r).node, r.page)))
                     || (shape.fill.is_none() && shape.stroke.is_none())
+                    || self.shades(r)
                 {
                     return Vec::new();
                 }
@@ -1035,7 +1043,7 @@ impl<'a> Lower<'a> {
             | NodeKind::RawLine
             | NodeKind::Strong
             | NodeKind::Emph
-            | NodeKind::Underline
+            | NodeKind::Underline(_)
             | NodeKind::Strike
             | NodeKind::Highlight { .. }
             | NodeKind::Sub

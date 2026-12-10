@@ -12,8 +12,8 @@ use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
     ArtifactKind, Equation, EquationNumber, Flow, FontFace, Geometry, HAlign, ImageFormat,
-    ItemKind, ItemRef, NodeId, NodeKind, Opacity, PointHint, Rect, Shape, SideStrokes, Sides,
-    TextRun,
+    ItemKind, ItemRef, NodeId, NodeKind, Opacity, PathOp, PointHint, Rect, Rgb, Shape, SideStrokes,
+    Sides, TextRun,
 };
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
@@ -679,12 +679,19 @@ impl Reader<'_> {
                             dashed: false,
                         })
                     };
+                    let own = shape
+                        .stroke
+                        .as_ref()
+                        .map(|s| (s.thickness.to_pt(), rgb(&s.paint)));
                     if let Some((node, width)) = rail
                         && Some(node) == self.top()
                         && paint.is_some_and(flat)
                     {
                         self.rail = rail;
-                        self.ink(edge(rect, width));
+                        if let Some(stroke) = own {
+                            self.true_sides(stroke);
+                        }
+                        self.ink(edge(rect, own.map_or(width, |s| s.0)));
                         continue;
                     }
                     let (backdrop, filled, sides) = match shape.geometry {
@@ -692,6 +699,8 @@ impl Reader<'_> {
                         _ => self.backdrop(),
                     }
                     .map_or((None, false, None), |(i, f, s)| (Some(i), f, s));
+                    let sides = sides
+                        .filter(|_| !matches!(shape.geometry, typst::visualize::Geometry::Rect(_)));
                     if let (Some(_), Some(s)) = (backdrop, sides) {
                         let width = s.iter().flatten().map(|(w, _)| *w).fold(0.0, f64::max);
                         self.rail = self.top().map(|n| (n, width));
@@ -717,7 +726,10 @@ impl Reader<'_> {
                                 edge: false,
                                 dashed: false,
                             }));
-                            self.ink(edge(rect, width));
+                            self.ink(edge(rect, own.map_or(width, |s| s.0)));
+                            if let Some(stroke) = own {
+                                self.true_sides(stroke);
+                            }
                             continue;
                         }
                     }
@@ -734,12 +746,23 @@ impl Reader<'_> {
                         .any(|k| {
                             matches!(
                                 k,
-                                NodeKind::Underline | NodeKind::Strike | NodeKind::Highlight { .. }
+                                NodeKind::Underline(_)
+                                    | NodeKind::Strike
+                                    | NodeKind::Highlight { .. }
                             )
                         });
-                    if (backdrop.is_none()
-                        && !decoration
-                        && matches!(&shape.geometry, typst::visualize::Geometry::Curve(c) if !slightly_rounded(c)))
+                    let path = match &shape.geometry {
+                        typst::visualize::Geometry::Curve(curve)
+                            if backdrop.is_none() && !decoration && !slightly_rounded(curve) =>
+                        {
+                            Some(
+                                path_of(curve, shape, *pos, ts, rect)
+                                    .filter(|_| !self.in_running_box()),
+                            )
+                        }
+                        _ => None,
+                    };
+                    if path.as_ref().is_some_and(Option::is_none)
                         || shape.fill.as_ref().is_some_and(|p| !flat(p))
                         || shape.stroke.as_ref().is_some_and(|s| !flat(&s.paint))
                     {
@@ -747,6 +770,7 @@ impl Reader<'_> {
                         continue;
                     }
                     let geometry = match shape.geometry {
+                        _ if path.is_some() => Geometry::Path(path.flatten().unwrap_or_default()),
                         typst::visualize::Geometry::Line(to) => Geometry::Line {
                             rising: (to.x.to_pt() > 0.0) != (to.y.to_pt() > 0.0)
                                 && to.y.to_pt() != 0.0,
@@ -1171,6 +1195,44 @@ impl Reader<'_> {
             .is_some_and(|&d| self.depth > d)
     }
 
+    /// Gives the sides of the backdrop the walk has just read that `stroke`,
+    /// one of its segments, draws that segment's width and colour, since a
+    /// set rule the probe cannot see may have folded into them: the sides
+    /// the probe gives its colour, else every side when the probe gives
+    /// them all one stroke.
+    fn true_sides(&mut self, stroke: (f64, Rgb)) {
+        let page = self.page as usize;
+        let Some(sides) =
+            self.out.pages[page]
+                .items
+                .iter_mut()
+                .rev()
+                .find_map(|i| match &mut i.kind {
+                    ItemKind::Shape(s) if s.backdrop.is_some() => s.sides.as_mut(),
+                    _ => None,
+                })
+        else {
+            return;
+        };
+        let matched = sides.iter().flatten().any(|(_, c)| *c == stroke.1);
+        let first = sides.iter().flatten().next().copied();
+        let uniform = sides.iter().flatten().all(|s| Some(*s) == first);
+        for side in sides.iter_mut().flatten() {
+            if side.1 == stroke.1 || (!matched && uniform) {
+                *side = stroke;
+            }
+        }
+    }
+
+    /// Whether the walk is inside a box, whose picture Word sets in its
+    /// line.
+    fn in_running_box(&self) -> bool {
+        self.stack
+            .iter()
+            .filter_map(|o| o.node)
+            .any(|n| self.out.nodes[n].kind == NodeKind::NoBreak)
+    }
+
     /// Whether the walk is directly in a list, through any blocks, as a
     /// numbered bibliography's untagged grid leaves its cells.
     fn in_list(&self) -> bool {
@@ -1282,6 +1344,41 @@ fn first_link(items: &[(Point, FrameItem)], loc: Location) -> Option<Destination
 }
 
 /// `pieces` as one group, each where its frame sets it on the page.
+/// `curve`'s path in points from `rect`'s top-left corner, where Word can
+/// draw it as Typst does: no rotation or skew, a fill by the non-zero rule,
+/// and a solid stroke.
+fn path_of(
+    curve: &typst::visualize::Curve,
+    shape: &typst::visualize::Shape,
+    pos: Point,
+    ts: Transform,
+    rect: Rect,
+) -> Option<Vec<PathOp>> {
+    use typst::visualize::{CurveItem, FillRule};
+    if ts.kx.get() != 0.0
+        || ts.ky.get() != 0.0
+        || (shape.fill.is_some() && shape.fill_rule != FillRule::NonZero)
+        || shape.stroke.as_ref().is_some_and(|s| s.dash.is_some())
+    {
+        return None;
+    }
+    let at = |p: Point| {
+        let q = (pos + p).transform(ts);
+        [q.x.to_pt() - rect.x0, q.y.to_pt() - rect.y0]
+    };
+    let ops: Vec<PathOp> = curve
+        .0
+        .iter()
+        .map(|item| match *item {
+            CurveItem::Move(p) => PathOp::Move(at(p)),
+            CurveItem::Line(p) => PathOp::Line(at(p)),
+            CurveItem::Cubic(a, b, c) => PathOp::Cubic(at(a), at(b), at(c)),
+            CurveItem::Close => PathOp::Close,
+        })
+        .collect();
+    (!ops.is_empty()).then_some(ops)
+}
+
 fn placed(pieces: &[Piece]) -> FrameItem {
     let mut frame = Frame::soft(Size::zero());
     for p in pieces {

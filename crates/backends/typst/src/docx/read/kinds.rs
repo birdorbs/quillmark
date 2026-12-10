@@ -186,8 +186,8 @@ pub(super) fn node_kind(elem: &Content) -> Option<NodeKind> {
         NodeKind::Strong
     } else if elem.is::<EmphElem>() {
         NodeKind::Emph
-    } else if elem.is::<UnderlineElem>() {
-        NodeKind::Underline
+    } else if let Some(u) = elem.to_packed::<UnderlineElem>() {
+        NodeKind::Underline(underline_style(&u.stroke.get_cloned(styles)))
     } else if elem.is::<StrikeElem>() {
         NodeKind::Strike
     } else if let Some(h) = elem.to_packed::<HighlightElem>() {
@@ -295,4 +295,25 @@ pub(super) fn cell_style(
         side(&stroke.left),
     ];
     (fill, inset, borders)
+}
+
+fn underline_style(
+    stroke: &Smart<typst::visualize::Stroke>,
+) -> quillmark_docx::layout::UnderlineStyle {
+    use quillmark_docx::layout::UnderlineStyle;
+    use typst::visualize::DashLength;
+    let Smart::Custom(stroke) = stroke else {
+        return UnderlineStyle::Single;
+    };
+    match &stroke.dash {
+        Smart::Custom(Some(pattern)) => match pattern.array.first() {
+            Some(DashLength::LineWidth) => UnderlineStyle::Dotted,
+            Some(DashLength::Length(l)) if l.abs.to_pt() == 0.0 && l.em.get() == 0.0 => {
+                UnderlineStyle::Dotted
+            }
+            Some(_) => UnderlineStyle::Dashed,
+            None => UnderlineStyle::Single,
+        },
+        _ => UnderlineStyle::Single,
+    }
 }

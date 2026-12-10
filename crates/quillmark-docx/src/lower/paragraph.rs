@@ -1,18 +1,18 @@
 use crate::layout::{
     BracketHint, Child, Flow, HAlign, ItemKind, ItemRef, LayoutDoc, LineEnd, NodeId, NodeKind,
-    ParStyle, PointHint, Rgb,
+    ParStyle, PointHint, Rgb, UnderlineStyle,
 };
 use crate::model::{
     Align, Border, BreakKind, Field, FirstLine, FontDecl, FontFamily, Frame, Hyperlink, Indent,
     Inline, Line, LinkTarget, NumRef, OfficeMath, Paragraph, Placement, Run, RunContent, RunProps,
-    TabKind, TabLeader, TabStop, VertAlign,
+    TabKind, TabLeader, TabStop, Underline, VertAlign,
 };
 use crate::notice::Code;
 
 use super::lists::{first_line, num_format};
 use super::sections::{is_roman, word_number};
 use super::space::{Entry, Prev, line_props};
-use super::{Ctx, Lower, border, hex, shade, tw};
+use super::{Ctx, Lower, border, hex, shade, tw, width};
 use std::collections::BTreeMap;
 
 /// The one line of a paragraph that overflows a box of fixed height: the
@@ -661,6 +661,23 @@ impl<'a> Lower<'a> {
         }
         if let Some((frame, right)) = self.frame(n, first.page, ctx) {
             props.frame = Some(frame);
+            if let Some((_, s)) = self.backdrop_within(n, first.page) {
+                let inset = s.backdrop.unwrap_or_default();
+                let (start, end) = (s.rect.x0 + inset.left, s.rect.x1 - inset.right);
+                let one = lines.len() == 1;
+                let (before, after) = (first.x0 - start, end - first.x1);
+                if one && matches!(props.align, None | Some(Align::Start)) && before > 1.0 {
+                    if (before - after).abs() <= 2.0 {
+                        props.align = Some(Align::Center);
+                    } else if after <= 1.0 {
+                        props.align = Some(Align::End);
+                    }
+                }
+                let indent = props.indent.get_or_insert_with(Indent::default);
+                let left = tw(start - ctx.left);
+                indent.left = (left != 0).then_some(left);
+                indent.first = None;
+            }
             if let Some(right) = right {
                 let right = (right.abs() >= 0.25).then(|| tw(right));
                 if let Some(indent) = props.indent.as_mut() {
@@ -815,36 +832,40 @@ impl<'a> Lower<'a> {
     /// its unkerned text adds, so text Word sets a little wider still fits
     /// its line.
     fn frame(&self, n: NodeId, page: u32, ctx: &Ctx) -> Option<(Frame, Option<f64>)> {
-        let mut at = self.doc.nodes[n].parent;
-        let (block, shape) = loop {
-            let m = at?;
-            if !matches!(self.kind(m).flow(), Flow::Bracket) {
-                return None;
+        let (block, shape) = match self.backdrop_within(n, page) {
+            Some(found) => found,
+            None => {
+                let mut at = self.doc.nodes[n].parent;
+                loop {
+                    let m = at?;
+                    if !matches!(self.kind(m).flow(), Flow::Bracket) {
+                        return None;
+                    }
+                    if let Some(s) = self.backdrop(m, page) {
+                        break (m, s);
+                    }
+                    at = self.doc.nodes[m].parent;
+                }
             }
-            if let Some(s) = self.backdrop(m, page) {
-                break (m, s);
-            }
-            at = self.doc.nodes[m].parent;
         };
         if !self.framed(block) {
             return None;
         }
         let inset = shape.backdrop?;
         let pad = |d: f64| (d.round().max(0.0) as u32).min(31);
-        // A side's line stands inside the box, as Typst's centred stroke
-        // nearly does, so a table cell with no margin keeps it.
         let paper = self.doc.pages[page as usize].fill;
         let lines = match shape.sides {
             Some(sides) => sides.map(border),
             None => std::array::from_fn(|_| border(shape.stroke)),
         };
-        let width =
-            |b: &Option<crate::model::Border>| b.as_ref().map_or(0.0, |b| b.size as f64 / 8.0);
+        let (top, bottom) = self.frame_pads(block, page, shape, &lines);
+        // A side's line stands inside the box, as Typst's centred stroke
+        // nearly does, so a table cell with no margin keeps it.
         let frame = Frame {
             fill: shape.fill.map(|c| shade(c, shape.opacity.fill, paper)),
-            top: pad(inset.top),
+            top: pad(top.unwrap_or(inset.top)),
             right: pad(inset.right - width(&lines[1])),
-            bottom: pad(inset.bottom),
+            bottom: pad(bottom.unwrap_or(inset.bottom)),
             left: pad(inset.left - width(&lines[3])),
             lines,
         };
@@ -862,6 +883,117 @@ impl<'a> Lower<'a> {
         Some((frame, right))
     }
 
+    /// The painted block that paragraph `n` sets all its content in, as a
+    /// heading a show rule draws a box around does.
+    fn backdrop_within(&self, n: NodeId, page: u32) -> Option<(NodeId, &'a crate::layout::Shape)> {
+        let mut at = n;
+        loop {
+            let mut kids = self.doc.nodes[at]
+                .children
+                .iter()
+                .filter_map(|c| match c {
+                    Child::Node(m) => Some(*m),
+                    Child::Item(_) => None,
+                })
+                .filter(|&m| self.inks(m));
+            let (Some(m), None) = (kids.next(), kids.next()) else {
+                return None;
+            };
+            if !matches!(self.kind(m).flow(), Flow::Bracket) {
+                return None;
+            }
+            if let Some(s) = self.backdrop(m, page) {
+                return Some((m, s));
+            }
+            at = m;
+        }
+    }
+
+    /// Whether a paragraph takes painted block `block`'s backdrop on `page`
+    /// as its frame: one inside it with only brackets between, or the one
+    /// it sets all the content of.
+    pub(super) fn claimed(&self, block: NodeId, page: u32) -> bool {
+        let inside = self.doc.subtree(block).into_iter().any(|m| {
+            if m == block || !matches!(self.kind(m).flow(), Flow::Paragraph) {
+                return false;
+            }
+            let mut at = self.doc.nodes[m].parent;
+            while let Some(p) = at {
+                if p == block {
+                    return true;
+                }
+                if !matches!(self.kind(p).flow(), Flow::Bracket) {
+                    return false;
+                }
+                at = self.doc.nodes[p].parent;
+            }
+            false
+        });
+        inside || {
+            let mut at = self.doc.nodes[block].parent;
+            while let Some(p) = at.filter(|&p| matches!(self.kind(p).flow(), Flow::Bracket)) {
+                at = self.doc.nodes[p].parent;
+            }
+            at.is_some_and(|p| {
+                matches!(self.kind(p).flow(), Flow::Paragraph)
+                    && self
+                        .backdrop_within(p, page)
+                        .is_some_and(|(b, _)| b == block)
+            })
+        }
+    }
+
+    /// Whether anything under `n` draws.
+    fn inks(&self, n: NodeId) -> bool {
+        self.doc.subtree(n).into_iter().any(|m| {
+            self.doc.nodes[m]
+                .children
+                .iter()
+                .any(|c| matches!(c, Child::Item(r) if !matches!(self.doc.item(*r).kind, ItemKind::Mark(_))))
+        })
+    }
+
+    /// The space between a frame's top and bottom lines and its text that
+    /// sets those lines where `shape` draws its edges: Word measures from
+    /// the top of a paragraph's first line and the bottom of its last, where
+    /// Typst's inset is from the text's edges.
+    fn frame_pads(
+        &self,
+        block: NodeId,
+        page: u32,
+        shape: &crate::layout::Shape,
+        lines: &[Option<crate::model::Border>; 4],
+    ) -> (Option<f64>, Option<f64>) {
+        let pars: Vec<NodeId> = self
+            .doc
+            .subtree(block)
+            .into_iter()
+            .filter(|&m| self.doc.nodes[m].lines.iter().any(|l| l.page == page))
+            .collect();
+        let on_page = |m: NodeId| -> Vec<crate::layout::Line> {
+            self.doc.nodes[m]
+                .lines
+                .iter()
+                .filter(|l| l.page == page)
+                .cloned()
+                .collect()
+        };
+        let pitch =
+            |m: NodeId, ls: &[crate::layout::Line]| self.strides.pitch(m, ls, self.par_style(m));
+        let top = pars.first().and_then(|&m| {
+            let ls = on_page(m);
+            Some(ls.first()?.baseline - 0.8 * pitch(m, &ls))
+        });
+        let bottom = pars.last().and_then(|&m| {
+            let ls = on_page(m);
+            Some(ls.last()?.baseline + 0.2 * pitch(m, &ls))
+        });
+        (
+            top.map(|t| t - shape.rect.y0 - width(&lines[0])),
+            bottom.map(|b| shape.rect.y1 - b - width(&lines[2])),
+        )
+    }
+
     /// The fill and line the painted boxes between `item_node` and `top`
     /// give a run on `page`.
     fn box_paint(
@@ -872,7 +1004,8 @@ impl<'a> Lower<'a> {
     ) -> (Option<String>, Option<Border>) {
         let mut at = Some(item_node);
         while let Some(n) = at.filter(|n| *n != top) {
-            if *self.kind(n) == NodeKind::NoBreak
+            if (*self.kind(n) == NodeKind::NoBreak
+                || matches!(self.kind(n), NodeKind::Block { .. }) && self.in_line(n))
                 && let Some(s) = self.backdrop(n, page).filter(|_| self.framed(n))
             {
                 let paper = self.doc.pages[page as usize].fill;
@@ -1295,7 +1428,7 @@ impl<'a> Lower<'a> {
                             None,
                             Inline::Run(Run {
                                 props: RunProps {
-                                    underline: true,
+                                    underline: Some(Underline::Single),
                                     spacing: Some(tw(room.max(0.0))),
                                     ..bare(inked(shape, props))
                                 },
@@ -1518,7 +1651,7 @@ impl<'a> Lower<'a> {
                 kind,
                 NodeKind::Strong
                     | NodeKind::Emph
-                    | NodeKind::Underline
+                    | NodeKind::Underline(_)
                     | NodeKind::Strike
                     | NodeKind::Highlight { .. }
                     | NodeKind::Sub
@@ -1550,7 +1683,14 @@ impl<'a> Lower<'a> {
             italic: face.italic.then_some(true),
             small_caps: face.small_caps && has(|k| matches!(k, NodeKind::SmallCaps)),
             strike: has(|k| matches!(k, NodeKind::Strike)),
-            underline: has(|k| matches!(k, NodeKind::Underline)),
+            underline: chain.iter().find_map(|k| match k {
+                NodeKind::Underline(style) => Some(match style {
+                    UnderlineStyle::Single => Underline::Single,
+                    UnderlineStyle::Dotted => Underline::Dotted,
+                    UnderlineStyle::Dashed => Underline::Dash,
+                }),
+                _ => None,
+            }),
             color: (t.fill != Rgb(0, 0, 0)).then(|| hex(t.fill)),
             size: Some((t.size * 2.0).round().max(2.0) as u32),
             shade: chain.iter().find_map(|k| match k {
@@ -1638,7 +1778,7 @@ fn inked(shape: &crate::layout::Shape, props: RunProps) -> RunProps {
 /// a gap set in them.
 fn bare(props: RunProps) -> RunProps {
     RunProps {
-        underline: false,
+        underline: None,
         strike: false,
         shade: None,
         ..props
