@@ -4619,3 +4619,21 @@ fn a_footnote_number_and_its_gap_take_the_notes_text_size() {
     let mark = &mark[mark.rfind("<w:r>").expect("the mark's run")..];
     assert!(mark.contains("<w:sz w:val=\"14\"/>"), "{notes}");
 }
+
+#[test]
+fn a_content_sized_column_takes_its_room_from_its_cells_margins_and_keeps_typsts_width() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 4, inset: 5pt, [x], [y], [z], [w], [10], [11], [12], [13])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let side = |tag: &str| -> Vec<i32> {
+        xml.split("<w:tcMar>")
+            .skip(1)
+            .filter_map(|s| s.split(&format!("<w:{tag} w:w=\"")).nth(1))
+            .map(|s| s.split('"').next().unwrap().parse().unwrap())
+            .collect()
+    };
+    let rights = side("right");
+    assert!(side("left").iter().all(|&l| l == 100), "{xml}");
+    assert!(rights.iter().all(|&r| r < 100), "{rights:?}");
+}
