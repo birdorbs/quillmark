@@ -29,6 +29,7 @@ schema:
       issued:
         type: date
         default: today
+        example: 2026-02-16
         description: The day the invoice is issued. The due date counts from it.
 
       terms:
