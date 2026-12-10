@@ -951,6 +951,22 @@ impl<'a> Lower<'a> {
         out
     }
 
+    /// Whether `m`'s first line sits on the baseline of one of `n`'s, as a
+    /// date set right of a title does.
+    fn on_a_line_of(&self, m: NodeId, n: NodeId) -> bool {
+        let first = self
+            .doc
+            .subtree(m)
+            .into_iter()
+            .find_map(|k| self.doc.nodes[k].lines.first());
+        first.is_some_and(|f| {
+            self.doc.nodes[n]
+                .lines
+                .iter()
+                .any(|l| l.page == f.page && (l.baseline - f.baseline).abs() < 1.0)
+        })
+    }
+
     fn node(&mut self, n: NodeId, ctx: &Ctx) -> Vec<Entry> {
         let kind = self.kind(n).clone();
         if kind == NodeKind::Unstructured && !self.doc.nodes[n].lines.is_empty() {
@@ -969,10 +985,18 @@ impl<'a> Lower<'a> {
         }
         if kind.forms_paragraph() && !self.doc.nodes[n].lines.is_empty() {
             let mut out = self.paragraph(n, ctx);
+            let mut beside = Vec::new();
             for m in self.stranded(n) {
-                out.extend(self.node(m, ctx));
+                if self.on_a_line_of(m, n) {
+                    let page = self.first_page(m).unwrap_or_default();
+                    let drawings = self.text_box(m, ctx);
+                    beside.extend(drawings.into_iter().map(|d| Entry::Flowing(page, d)));
+                } else {
+                    out.extend(self.node(m, ctx));
+                }
             }
-            return out;
+            beside.extend(out);
+            return beside;
         }
         if matches!(kind, NodeKind::Block { .. })
             && self.boxed == 0

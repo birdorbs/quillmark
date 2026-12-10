@@ -3916,7 +3916,7 @@ fn a_translucent_paint_in_an_svg_copy_is_a_colour_and_an_opacity() {
 }
 
 #[test]
-fn an_aligned_paragraph_in_a_box_beside_a_boxed_heading_is_kept() {
+fn an_aligned_paragraph_boxed_beside_a_boxed_heading_stays_on_its_line() {
     let w = render(&format!(
         "{PAGE}#block[\n  #box[== Thread Pool]\n  #box(width: 1fr)[\n    #align(right)[May 2021 - Present]\n  ]\n]\n\nAfter.\n"
     ));
@@ -3925,8 +3925,15 @@ fn an_aligned_paragraph_in_a_box_beside_a_boxed_heading_is_kept() {
         texts.iter().any(|t| t.contains("Thread\u{a0}Pool")),
         "{texts:?}"
     );
-    let right = w.par("May 2021 - Present");
-    assert_eq!(right.jc.as_deref(), Some("right"), "{right:?}");
+    let xml = w.xml("word/document.xml");
+    let anchor = xml.find("<wp:anchor").expect("a box beside the title");
+    let title = xml.find("Thread").expect("the title");
+    assert!(anchor < title, "the box anchors in the title's paragraph");
+    assert!(
+        xml.contains("<wp:positionV relativeFrom=\"paragraph\">"),
+        "{xml}"
+    );
+    assert!(xml[anchor..title].contains("May 2021 - Present"));
 }
 
 #[test]
