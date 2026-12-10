@@ -3451,7 +3451,8 @@ fn a_rule_or_repeat_set_in_a_line_keeps_its_width_and_a_closing_leader_is_a_tab(
     let doc = w.xml("word/document.xml");
     assert!(!doc.contains(r#"w:leader="underscore""#), "{doc}");
     assert_eq!(
-        doc.matches(r#"<w:tab w:val="right" w:leader="dot""#).count(),
+        doc.matches(r#"<w:tab w:val="right" w:leader="dot""#)
+            .count(),
         2,
         "{doc}"
     );

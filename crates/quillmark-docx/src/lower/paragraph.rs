@@ -1006,6 +1006,7 @@ impl<'a> Lower<'a> {
                                 continue;
                             }
                             led.push(l);
+                            last_tab = None;
                             stops.push(TabStop {
                                 kind: TabKind::Right,
                                 pos: tw(edge - ctx.left),
