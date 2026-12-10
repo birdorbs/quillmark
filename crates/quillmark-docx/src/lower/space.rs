@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::layout::{ItemKind, LayoutDoc, NodeId, NodeKind, ParStyle};
+use crate::layout::{ItemKind, LayoutDoc, LineEnd, NodeId, NodeKind, ParStyle};
 use crate::model::{
     AnchorFrom, Block, Blocks, Columns, Drawing, Frame, Inline, Line, ParProps, Paragraph,
     Placement, Row, Run, RunContent, RunProps, Spacing, Table, Toc, Twips,
@@ -69,12 +69,13 @@ fn stride_key(doc: &LayoutDoc, n: NodeId) -> Option<StrideKey> {
     ))
 }
 
-/// The baseline strides between consecutive `lines` on one page that can be
-/// a line pitch for text `size` tall: a stride under half the size is one
-/// line read as two.
-fn line_strides(lines: &[crate::layout::Line], size: f64) -> impl Iterator<Item = f64> + '_ {
+/// The baseline strides after each of `lines` that wraps, to the next line
+/// on its page, that can be a line pitch for text `size` tall: a stride under
+/// half the size is one line read as two.
+fn wrap_strides(lines: &[crate::layout::Line], size: f64) -> impl Iterator<Item = f64> + '_ {
     lines
         .windows(2)
+        .filter(|w| matches!(w[0].end, LineEnd::Soft | LineEnd::Hyphenated))
         .filter(|w| w[0].page == w[1].page)
         .map(|w| w[1].baseline - w[0].baseline)
         .filter(move |s| *s >= 0.5 * size)
@@ -88,8 +89,10 @@ pub(super) struct Strides<'a> {
 }
 
 impl<'a> Strides<'a> {
-    /// The median stride per face, size and leading, over the paragraphs
-    /// with two or more lines on one page.
+    /// The median stride per face, size and leading, over the wraps of
+    /// paragraphs with two or more lines on one page. Lines Typst set apart,
+    /// as a stack's children are, stand wherever the quill puts them, so
+    /// their distance is no pitch.
     pub(super) fn new(doc: &'a LayoutDoc) -> Self {
         let mut all: HashMap<StrideKey, Vec<f64>> = HashMap::new();
         for n in 0..doc.nodes.len() {
@@ -102,7 +105,7 @@ impl<'a> Strides<'a> {
             let size = key.1 as f64 / 100.0;
             all.entry(key)
                 .or_default()
-                .extend(line_strides(&doc.nodes[n].lines, size));
+                .extend(wrap_strides(&doc.nodes[n].lines, size));
         }
         let usual = all
             .into_iter()
@@ -115,37 +118,76 @@ impl<'a> Strides<'a> {
         Strides { doc, usual }
     }
 
-    /// A paragraph's exact line height: its own median stride, else the
-    /// stride of paragraphs of its face, size and leading, else its style's
-    /// leading plus its line box.
+    /// A paragraph's exact line height: its own median stride; else, for a
+    /// line with no stride of its own, the room Typst gives it between
+    /// paragraphs, as far as its [`natural`](Self::natural) pitch, and never
+    /// under the 1.2 em Word clips a tall glyph's top at.
     pub(super) fn pitch(
         &self,
         n: NodeId,
         lines: &[crate::layout::Line],
         style: Option<ParStyle>,
     ) -> f64 {
-        let size = lines
-            .iter()
-            .flat_map(|l| &l.items)
-            .find_map(|r| match &self.doc.item(*r).kind {
-                ItemKind::Text(t) => Some(t.size),
-                _ => None,
-            })
-            .unwrap_or(11.0);
-        let mut strides: Vec<f64> = line_strides(lines, size).collect();
-        if !strides.is_empty() {
-            strides.sort_by(f64::total_cmp);
-            return strides[strides.len() / 2];
+        let size = text_size(self.doc, lines);
+        let natural = self.natural(n, lines, style);
+        let mut strides: Vec<f64> = lines
+            .windows(2)
+            .filter(|w| w[0].page == w[1].page && !apart(&w[0], &w[1], natural))
+            .map(|w| w[1].baseline - w[0].baseline)
+            .filter(|s| *s >= 0.5 * size)
+            .collect();
+        if strides.is_empty() {
+            return style
+                .filter(|s| s.top_edge + s.bottom_edge > 0.0)
+                .map_or(natural, |s| {
+                    (s.spacing + s.edges(size)).max(1.2 * size).min(natural)
+                });
         }
+        strides.sort_by(f64::total_cmp);
+        strides[strides.len() / 2]
+    }
+
+    /// The pitch of a wrapped line of paragraph `n`: the stride of paragraphs
+    /// of its face, size and leading, else its style's leading plus its line
+    /// box. A single line takes no leading in Typst, only the spacing between
+    /// paragraphs, so where that is the smaller a pitch of the leading set
+    /// each such line further down than the last.
+    pub(super) fn natural(
+        &self,
+        n: NodeId,
+        lines: &[crate::layout::Line],
+        style: Option<ParStyle>,
+    ) -> f64 {
         stride_key(self.doc, n)
             .and_then(|k| self.usual.get(&k).copied())
             .or_else(|| {
                 style
                     .filter(|s| s.top_edge + s.bottom_edge > 0.0)
-                    .map(|s| s.leading + s.top_edge + s.bottom_edge)
+                    .map(|s| s.leading + s.edges(text_size(self.doc, lines)))
             })
-            .unwrap_or(1.2 * size)
+            .unwrap_or(1.2 * text_size(self.doc, lines))
     }
+}
+
+/// The size of the first text among `lines`.
+fn text_size(doc: &LayoutDoc, lines: &[crate::layout::Line]) -> f64 {
+    lines
+        .iter()
+        .flat_map(|l| &l.items)
+        .find_map(|r| match &doc.item(*r).kind {
+            ItemKind::Text(t) => Some(t.size),
+            _ => None,
+        })
+        .unwrap_or(11.0)
+}
+
+/// Whether `next` stands apart from `prev`, a line Typst did not wrap, more
+/// than half a `pitch` further below it than a pitch, as a stack's children
+/// with space between them do. Their distance is the quill's, not a pitch.
+pub(super) fn apart(prev: &crate::layout::Line, next: &crate::layout::Line, pitch: f64) -> bool {
+    prev.end == LineEnd::Forced
+        && prev.page == next.page
+        && next.baseline - prev.baseline > 1.5 * pitch
 }
 
 /// Where a section's blocks start to be set in other columns, and in which.
@@ -214,6 +256,9 @@ pub(super) struct Placed {
     /// It continues the line of the paragraph before, whose mark is hidden,
     /// so it takes no space above.
     pub(super) joined: bool,
+    /// The page and height where the top of the bottom line of the box
+    /// framing it stands.
+    pub(super) under: Option<(u32, f64)>,
 }
 
 impl Placed {
@@ -826,13 +871,19 @@ impl<'a> Flow<'a> {
         } else if at.object {
             before.max(0.0) - 0.2 * at.pitch
         } else {
-            before
+            match self.prev {
+                Some(Prev::Baseline(p, _)) if p == at.page && !at.joined => {
+                    before + 0.2 * at.pitch - self.descent
+                }
+                _ => before,
+            }
         };
         self.descent = if at.object || at.rule {
             0.0
         } else {
             0.2 * at.pitch
         };
+        self.reach_under(&mut p, &at);
         let before = before - self.frame_edges(&p);
         let before = match at.joined {
             true => 0,
@@ -923,6 +974,40 @@ impl<'a> Flow<'a> {
                 self.descent = 0.0;
                 self.line = Some((at, page, top));
                 self.out().push(Block::Paragraph(anchor));
+            }
+        }
+    }
+
+    /// Pads the bottom of `p`'s frame, and of the frames equal to it just
+    /// above, so Word draws its line where Typst does: Word measures the
+    /// padding from the last line box, which reaches below Typst's text.
+    fn reach_under(&mut self, p: &mut Paragraph, at: &Placed) {
+        let (Some(f), Some((page, y)), Some((last, bottom))) =
+            (p.props.frame.as_mut(), at.under, at.bottom)
+        else {
+            return;
+        };
+        if page != last {
+            return;
+        }
+        let pad = ((y - bottom).round().max(0.0) as u32).min(31);
+        let own = f.clone();
+        f.bottom = pad;
+        for b in self.out().iter_mut().rev() {
+            match b {
+                Block::Paragraph(q)
+                    if q.props.frame.as_ref().is_some_and(|g| {
+                        Frame {
+                            bottom: own.bottom,
+                            ..g.clone()
+                        } == own
+                    }) =>
+                {
+                    if let Some(g) = q.props.frame.as_mut() {
+                        g.bottom = pad;
+                    }
+                }
+                _ => break,
             }
         }
     }
@@ -1105,6 +1190,7 @@ impl<'a> Lower<'a> {
             bottom: Some((last.page, last.baseline + 0.2 * pitch)),
             anchored: false,
             joined: false,
+            under: None,
         }
     }
 
@@ -1140,4 +1226,10 @@ impl<'a> Lower<'a> {
             ],
         )
     }
+}
+
+/// The room past its width a line that does not wrap keeps, so Word sets it
+/// whole where it measures the same face a little wider than Typst.
+pub(super) fn spare(_line: &crate::layout::Line) -> f64 {
+    2.0
 }

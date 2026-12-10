@@ -24,7 +24,8 @@ use typst::layout::{
 };
 use typst::math::EquationElem;
 use typst::model::{
-    Destination, FootnoteBody, FootnoteElem, FootnoteEntry, LinkMarker, TableCell, TableElem,
+    Destination, FootnoteBody, FootnoteElem, FootnoteEntry, LinkMarker, ParLineMarker, TableCell,
+    TableElem,
 };
 use typst::pdf::{ArtifactElem, PdfMarkerTag, PdfMarkerTagKind, TableCellKind};
 use typst::text::{RawLine, StandardAxes};
@@ -1288,6 +1289,12 @@ impl Reader<'_> {
             }
             return;
         }
+        if elem.is::<ParLineMarker>() {
+            if let Some(n) = self.top().filter(|_| !self.hidden()) {
+                self.out.nodes[n].numbered = true;
+            }
+            return;
+        }
         let Some(loc) = elem.location() else { return };
         self.flush_cut();
         if elem.is::<PlaceElem>() {
@@ -1310,6 +1317,7 @@ impl Reader<'_> {
                     ArtifactKind::Background
                 }
                 typst::pdf::ArtifactKind::PageNumber => ArtifactKind::PageNumber,
+                typst::pdf::ArtifactKind::LineNumber => ArtifactKind::LineNumber,
                 _ if self.before_notes => ArtifactKind::FootnoteSeparator,
                 _ => ArtifactKind::Other,
             };
@@ -1612,10 +1620,12 @@ impl Reader<'_> {
                 }
             };
             let (t, b) = (edge(&top, true), edge(&bottom, false));
+            let metric = [&top, &bottom].iter().all(|v| matches!(v, Value::Str(_)));
             match &mut self.out.nodes[n].kind {
                 NodeKind::Par { style: Some(s), .. } | NodeKind::Block { style: s, .. } => {
                     s.top_edge = t;
                     s.bottom_edge = b;
+                    s.edge_size = if metric { size } else { 0.0 };
                 }
                 _ => {}
             }

@@ -198,6 +198,99 @@ fn page_setup_chrome_and_numbers_become_section_properties_and_fields() {
 }
 
 #[test]
+fn margin_line_numbers_are_words_own_line_numbering() {
+    let (parts, codes) = render(
+        "#set page(width: 300pt, height: 200pt, margin: 40pt)\n\
+         #set par.line(numbering-scope: \"page\")\n\
+         #box[Unnumbered title]\n\n\
+         #set par.line(numbering: \"1\")\n\
+         A paragraph long enough that Typst sets it over several lines, each \
+         with its number in the left margin, and on across a page break so \
+         that the numbers there count from one again, as the scope says. More \
+         words run it on to another line and then another one after that.\n",
+    );
+    let xml = part(&parts, "word/document.xml");
+    let texts: Vec<String> = paragraphs(&xml).into_iter().map(|p| p.0).collect();
+    assert!(
+        texts.iter().all(|t| t.parse::<u32>().is_err()),
+        "no number is text: {texts:?}"
+    );
+    for (name, bytes) in &parts {
+        let text = String::from_utf8_lossy(bytes);
+        assert!(
+            !text.contains("txbxContent"),
+            "no number is a text box: {name}"
+        );
+    }
+    assert!(
+        xml.contains("<w:lnNumType w:countBy=\"1\"") && xml.contains("w:restart=\"newPage\""),
+        "{xml}"
+    );
+    let title = xml.find("Unnumbered title").expect("title");
+    let suppressed = xml[..title].rfind("<w:suppressLineNumbers/>");
+    assert!(
+        suppressed > xml[..title].rfind("<w:p>"),
+        "the title is not numbered"
+    );
+    assert_eq!(xml.matches("<w:suppressLineNumbers/>").count(), 1);
+    assert!(
+        !codes.iter().any(|c| c == "docx::unstructured_text"),
+        "{codes:?}"
+    );
+}
+
+#[test]
+fn a_stacks_spaced_lines_keep_a_line_pitch_and_room_for_an_overflowing_word() {
+    let (parts, _) = render(
+        "#set page(width: 300pt, height: 300pt, margin: 30pt)\n\
+         #grid(columns: (40pt, 1fr),\n\
+           pad(right: 30pt, align(right, stack([present], v(60pt), [2010]))),\n\
+           [Body text beside the dates.])\n\
+         #grid(columns: (40pt, 1fr), [present], [A label alone.])\n",
+    );
+    let xml = part(&parts, "word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let pars = paragraphs(&xml);
+    let props = |text: &str| {
+        let (_, id) = pars.iter().find(|(t, _)| t == text).expect(text);
+        doc.get_node(*id).unwrap()
+    };
+    let twips = |p: roxmltree::Node, tag: &str, attr: &str| -> Option<i64> {
+        p.descendants()
+            .find(|n| n.tag_name().name() == tag)?
+            .attributes()
+            .find(|a| a.name() == attr)?
+            .value()
+            .parse()
+            .ok()
+    };
+    assert!(
+        pars.iter().any(|(t, _)| t == "2010"),
+        "a line set apart is its own paragraph"
+    );
+    for p in pars.iter().filter(|(t, _)| t == "present") {
+        let p = doc.get_node(p.1).unwrap();
+        assert!(
+            twips(p, "spacing", "line").unwrap() < 400,
+            "a line pitch, not the gap"
+        );
+    }
+    let first = props("present");
+    let cell = first
+        .ancestors()
+        .find(|n| n.tag_name().name() == "tc")
+        .expect("a cell");
+    let room = twips(cell, "tcW", "w").unwrap()
+        - twips(first, "ind", "left").unwrap_or(0)
+        - twips(first, "ind", "right").unwrap_or(0);
+    assert!(
+        room > 600,
+        "room for the word Typst lets overflow: {room} twips"
+    );
+    assert!(twips(props("Body text beside the dates."), "spacing", "before").unwrap_or(0) < 100);
+}
+
+#[test]
 fn every_fixture_exports_with_all_its_text_placed() {
     for (name, quill, data) in common::typst_fixture_documents() {
         let session = TypstBackend::default()
@@ -851,6 +944,134 @@ fn colour_gutters_and_justified_breaks_keep_their_look_in_word() {
         part(&parts, "word/settings.xml").contains("doNotExpandShiftReturn"),
         "a justified line that ends in a line break is not stretched"
     );
+}
+
+#[test]
+fn a_blocks_bottom_line_is_padded_from_words_line_box() {
+    let (parts, _) = render(
+        "#set page(width: 300pt, height: 300pt, margin: 30pt)\n\
+         #block(width: 100%, stroke: (bottom: 0.75pt), inset: (bottom: 3pt))[Heading]\n\
+         Body text after the heading.\n",
+    );
+    let xml = part(&parts, "word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let bottom = doc
+        .descendants()
+        .find(|n| {
+            n.tag_name().name() == "bottom"
+                && n.parent().is_some_and(|p| {
+                    p.has_tag_name((
+                        "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+                        "pBdr",
+                    ))
+                })
+        })
+        .expect("the block's line is a border");
+    let space: u32 = bottom
+        .attribute((
+            "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+            "space",
+        ))
+        .expect("a padding")
+        .parse()
+        .unwrap();
+    assert!(
+        space < 3,
+        "Word pads from the line box's bottom, below Typst's text: {space}"
+    );
+}
+
+#[test]
+fn word_numbers_the_lines_typst_numbers_in_typsts_face() {
+    let (parts, _) = render(
+        "#set page(width: 300pt, height: 300pt, margin: 40pt)\n\
+         #set par.line(numbering: n => text(7pt)[#n])\n\
+         #line(length: 100%)\n\
+         #align(center, block[Author \\ Affiliation])\n\
+         A paragraph after the rule.\n",
+    );
+    let xml = part(&parts, "word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    let suppressed: Vec<bool> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name((w, "p")))
+        .map(|p| {
+            p.descendants()
+                .any(|n| n.has_tag_name((w, "suppressLineNumbers")))
+        })
+        .collect();
+    let texts: Vec<String> = paragraphs(&xml).into_iter().map(|p| p.0).collect();
+    assert_eq!(texts.len(), suppressed.len());
+    for (t, s) in texts.iter().zip(&suppressed) {
+        assert_eq!(
+            *s,
+            t.trim().is_empty(),
+            "{t:?} is numbered as Typst numbers it"
+        );
+    }
+    assert!(
+        suppressed.contains(&true),
+        "the rule is a paragraph: {texts:?}"
+    );
+    let styles = part(&parts, "word/styles.xml");
+    let at = styles
+        .find("w:styleId=\"LineNumber\"")
+        .expect("a line number style");
+    assert!(
+        styles[at..]
+            .split("</w:style>")
+            .next()
+            .unwrap()
+            .contains("<w:sz w:val=\"14\"/>")
+    );
+}
+
+#[test]
+fn word_shows_every_fifth_line_number_where_typst_does() {
+    let (parts, _) = render(
+        "#set page(width: 300pt, height: 400pt, margin: 40pt)\n\
+         #set par.line(numbering: n => if calc.rem(n, 5) == 0 [#n])\n\
+         #lorem(150)\n",
+    );
+    let xml = part(&parts, "word/document.xml");
+    assert!(xml.contains("<w:lnNumType w:countBy=\"5\""), "{xml}");
+}
+
+#[test]
+fn a_first_page_foot_float_keeps_its_clearance_from_words_body() {
+    let footer_line = |clearance: &str| -> u32 {
+        let (parts, _) = render(&format!(
+            "#set page(width: 300pt, height: 400pt, margin: 40pt)\n\
+             #place(bottom, float: true, clearance: {clearance})[#line(length: 30%) Note]\n\
+             {}\n",
+            "Words that run on over many lines of the page. ".repeat(40)
+        ));
+        let footer = part(&parts, "word/footer1.xml");
+        let at = footer.find("w:line=\"").expect("a spacer line") + 8;
+        footer[at..footer[at..].find('"').unwrap() + at]
+            .parse()
+            .unwrap()
+    };
+    let (tight, clear) = (footer_line("0pt"), footer_line("40pt"));
+    assert!(clear >= tight + 20 * 25, "{tight} {clear}");
+}
+
+#[test]
+fn a_small_line_under_a_large_one_in_a_block_keeps_its_own_line_height() {
+    let (parts, _) = render(
+        "#set page(width: 400pt, height: 300pt, margin: 30pt)\n\
+         #block(table(columns: 1fr, inset: 0pt, stroke: none, row-gutter: 4mm,\n\
+           text(32pt)[John Doe],\n\
+           text(10pt, style: \"italic\")[A one-line summary]))\n",
+    );
+    let xml = part(&parts, "word/document.xml");
+    let at = xml.find("A one-line summary").expect("the summary");
+    let spacing = xml[..at].rfind("w:line=\"").expect("a line height") + 8;
+    let line: u32 = xml[spacing..spacing + xml[spacing..].find('"').unwrap()]
+        .parse()
+        .unwrap();
+    assert!(line < 20 * 18, "{line}");
 }
 
 #[test]
