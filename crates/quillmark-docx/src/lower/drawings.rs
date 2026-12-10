@@ -90,16 +90,28 @@ impl<'a> Lower<'a> {
         rect: Rect,
         alt: Option<String>,
     ) -> Entry {
+        Entry::Drawing(page, self.page_picture(image, rect, alt, false))
+    }
+
+    /// A picture anchored to the page where Typst draws it in `rect`,
+    /// `behind` the text or in front of it.
+    fn page_picture(
+        &mut self,
+        image: usize,
+        rect: Rect,
+        alt: Option<String>,
+        behind: bool,
+    ) -> Drawing {
         self.z += 1;
         let placement = Placement::Anchor(Anchor {
             x: emu(rect.x0),
             y: emu(rect.y0),
             from: AnchorFrom::Page,
-            behind_text: false,
+            behind_text: behind,
             z: self.z,
             wrap: Wrap::None,
         });
-        Entry::Drawing(page, self.picture(image, rect, alt, placement))
+        self.picture(image, rect, alt, placement)
     }
 
     /// A picture Typst draws in `rect` and lays out in `flow`: a paragraph
@@ -547,7 +559,7 @@ impl<'a> Lower<'a> {
     /// where Typst draws it: Word for Mac sets no shape inside a text box
     /// and clips a page-wide picture inside one.
     fn pictures_alone(&mut self, n: NodeId) -> Option<Vec<Drawing>> {
-        let mut tiles = Vec::new();
+        let mut pictures = Vec::new();
         for m in self.doc.subtree(n) {
             for c in &self.doc.nodes[m].children {
                 let Child::Item(r) = c else { continue };
@@ -560,13 +572,13 @@ impl<'a> Lower<'a> {
                     }
                     | ItemKind::Image {
                         image, rect, alt, ..
-                    } => tiles.push((*r, *image, *rect, alt.clone())),
+                    } => pictures.push((*r, *image, *rect, alt.clone())),
                     ItemKind::Mark(_) => {}
                     _ => return None,
                 }
             }
         }
-        if tiles.is_empty() {
+        if pictures.is_empty() {
             return None;
         }
         let behind = matches!(
@@ -576,20 +588,11 @@ impl<'a> Lower<'a> {
             }
         );
         Some(
-            tiles
+            pictures
                 .into_iter()
                 .map(|(r, image, rect, alt)| {
                     self.consumed.insert(r);
-                    self.z += 1;
-                    let placement = Placement::Anchor(Anchor {
-                        x: emu(rect.x0),
-                        y: emu(rect.y0),
-                        from: AnchorFrom::Page,
-                        behind_text: behind,
-                        z: self.z,
-                        wrap: Wrap::None,
-                    });
-                    self.picture(image, rect, alt, placement)
+                    self.page_picture(image, rect, alt, behind)
                 })
                 .collect(),
         )
@@ -602,8 +605,8 @@ impl<'a> Lower<'a> {
         let Some(&(page, rect)) = self.doc.nodes[n].frames.first() else {
             return Vec::new();
         };
-        if let Some(tiles) = self.pictures_alone(n) {
-            return tiles;
+        if let Some(pictures) = self.pictures_alone(n) {
+            return pictures;
         }
         let first = self
             .doc
