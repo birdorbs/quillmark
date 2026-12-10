@@ -101,7 +101,9 @@ impl<'a> Lower<'a> {
     /// A tabbed grid as one paragraph per row: the cells' text joined by a
     /// tab each, a tab stop at each column, and the last column's text
     /// hanging at its x; `None` when a cell before the last wraps or the
-    /// last holds a table.
+    /// last holds a table. A blank cell before the last takes no tab, since a
+    /// tab to it and another past it jump to the stop after the next text's
+    /// wherever Word sets the text before them wider.
     pub(super) fn tabbed(&mut self, n: NodeId, ctx: &Ctx) -> Option<Vec<Entry>> {
         let NodeKind::Table { columns, .. } = self.kind(n).clone() else {
             return None;
@@ -185,10 +187,17 @@ impl<'a> Lower<'a> {
             let mut stop: Twips = 0;
             let mut gap_stops = Vec::new();
             for (i, &(col, c)) in cells.iter().enumerate() {
+                let last_cell = i + 1 == cells.len();
+                let blank = self
+                    .cell_paragraphs(c)
+                    .iter()
+                    .all(|&p| self.line_text(p).trim().is_empty());
+                if blank && !last_cell {
+                    continue;
+                }
                 if i > 0 {
                     let pos = (((x(self, c, col) * 20.0).ceil()) as Twips).max(stop + 1);
                     stop = pos;
-                    let last_cell = i + 1 == cells.len();
                     tabs.push(if last_cell && end {
                         TabStop {
                             kind: TabKind::Right,

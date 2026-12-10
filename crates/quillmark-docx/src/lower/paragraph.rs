@@ -253,7 +253,7 @@ impl<'a> Lower<'a> {
     }
 
     /// The text of the lines paragraph `n` holds, trimmed.
-    fn line_text(&self, n: NodeId) -> String {
+    pub(super) fn line_text(&self, n: NodeId) -> String {
         let text: String = self.doc.nodes[n]
             .lines
             .iter()

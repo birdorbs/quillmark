@@ -1872,15 +1872,15 @@ fn a_tabbed_label_has_room_for_its_unkerned_text() {
         .skip(1)
         .map(|g| g.split('"').next().unwrap().parse().unwrap())
         .collect();
-    assert_eq!(stops.len(), 2, "{xml}");
+    assert_eq!(stops.len(), 1, "the blank column takes no stop: {xml}");
     assert!(stops[0] >= 1085, "{stops:?}");
-    assert!(stops[1] > stops[0], "two stops share a position: {stops:?}");
+    assert_eq!(xml.matches("<w:tab/>").count(), 1, "one tab to the subject");
     let hanging = xml
         .split("w:hanging=\"")
         .nth(1)
         .and_then(|v| v.split('"').next())
         .and_then(|v| v.parse::<i64>().ok());
-    assert_eq!(hanging, Some(stops[1]));
+    assert_eq!(hanging, Some(stops[0]));
 }
 
 fn starting(w: &word::Word, prefix: &str) -> word::Par {
