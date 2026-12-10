@@ -69,6 +69,12 @@ const LARGE_RASTER_PIXELS: f64 = 1_000_000.0;
 /// Whether `curve` is a rectangle whose corners are rounded by no more than
 /// a quarter of its shorter side, which Word draws square.
 fn slightly_rounded(curve: &typst::visualize::Curve) -> bool {
+    rounding(curve).is_some_and(|(radius, side)| radius <= side / 4.0)
+}
+
+/// The corner radius and shorter side of `curve`, where it is a rectangle
+/// with rounded corners.
+fn rounding(curve: &typst::visualize::Curve) -> Option<(f64, f64)> {
     use typst::visualize::CurveItem;
     let mut points = Vec::new();
     let mut radius = 0.0_f64;
@@ -80,10 +86,10 @@ fn slightly_rounded(curve: &typst::visualize::Curve) -> bool {
                 last = Some(*p);
             }
             CurveItem::Cubic(_, _, p) => {
-                let Some(from) = last else { return false };
+                let Some(from) = last else { return None };
                 let (dx, dy) = ((p.x - from.x).to_pt().abs(), (p.y - from.y).to_pt().abs());
                 if (dx - dy).abs() > 0.01 * dx.max(dy) + 0.01 {
-                    return false;
+                    return None;
                 }
                 radius = radius.max(dx);
                 points.push(*p);
@@ -92,9 +98,7 @@ fn slightly_rounded(curve: &typst::visualize::Curve) -> bool {
             CurveItem::Close => {}
         }
     }
-    let Some(first) = points.first() else {
-        return false;
-    };
+    let first = points.first()?;
     let (mut x0, mut y0, mut x1, mut y1) = (first.x, first.y, first.x, first.y);
     for p in &points {
         (x0, y0, x1, y1) = (x0.min(p.x), y0.min(p.y), x1.max(p.x), y1.max(p.y));
@@ -104,7 +108,7 @@ fn slightly_rounded(curve: &typst::visualize::Curve) -> bool {
         near(p.x, x0) || near(p.x, x1) || near(p.y, y0) || near(p.y, y1)
     };
     let side = (x1 - x0).to_pt().min((y1 - y0).to_pt());
-    points.len() >= 4 && points.iter().all(on_edge) && radius > 0.0 && radius <= side / 4.0
+    (points.len() >= 4 && points.iter().all(on_edge) && radius > 0.0).then_some((radius, side))
 }
 
 /// Whether `item` gains from an SVG copy: it is drawn from vectors, holds no
@@ -690,6 +694,9 @@ impl Reader<'_> {
                         self.rail = rail;
                         if let Some(stroke) = own {
                             self.true_sides(stroke);
+                            if self.round_outline(stroke) {
+                                continue;
+                            }
                         }
                         self.ink(edge(rect, own.map_or(width, |s| s.0)));
                         continue;
@@ -759,8 +766,15 @@ impl Reader<'_> {
                         self.raster(item, *pos, ts);
                         continue;
                     }
+                    let rounded = match &shape.geometry {
+                        typst::visualize::Geometry::Curve(c) if backdrop.is_some() => {
+                            rounding(c).map(|(radius, _)| radius * ts.sx.get().abs())
+                        }
+                        _ => None,
+                    };
                     let geometry = match shape.geometry {
                         _ if path.is_some() => Geometry::Path(path.flatten().unwrap_or_default()),
+                        _ if let Some(radius) = rounded => Geometry::RoundRect(radius),
                         typst::visualize::Geometry::Line(to) => Geometry::Line {
                             rising: (to.x.to_pt() > 0.0) != (to.y.to_pt() > 0.0)
                                 && to.y.to_pt() != 0.0,
@@ -1214,6 +1228,32 @@ impl Reader<'_> {
                 *side = stroke;
             }
         }
+    }
+
+    /// Whether `stroke` outlines the rounded backdrop drawn last, the same on
+    /// every side, which then carries it as its own stroke.
+    fn round_outline(&mut self, stroke: (f64, Rgb)) -> bool {
+        let page = self.page as usize;
+        let Some(shape) =
+            self.out.pages[page]
+                .items
+                .iter_mut()
+                .rev()
+                .find_map(|i| match &mut i.kind {
+                    ItemKind::Shape(s) if s.backdrop.is_some() => Some(s),
+                    _ => None,
+                })
+        else {
+            return false;
+        };
+        let all = shape
+            .sides
+            .is_none_or(|sides| sides.iter().all(|s| *s == Some(stroke)));
+        if !matches!(shape.geometry, Geometry::RoundRect(_)) || !all {
+            return false;
+        }
+        shape.stroke = Some(stroke);
+        true
     }
 
     /// Whether the walk is inside a box, whose picture Word sets in its

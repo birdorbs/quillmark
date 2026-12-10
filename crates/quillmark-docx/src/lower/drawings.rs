@@ -154,6 +154,12 @@ impl<'a> Lower<'a> {
                 geometry: match &shape.geometry {
                     Geometry::Line { rising, .. } => ShapeGeometry::Line { rising: *rising },
                     Geometry::Rect => ShapeGeometry::Rect,
+                    Geometry::RoundRect(radius) => {
+                        let side = shape.rect.width().min(shape.rect.height()).max(0.05);
+                        ShapeGeometry::RoundRect {
+                            adjust: (radius / side * 100_000.0).round().clamp(0.0, 50_000.0) as u32,
+                        }
+                    }
                     Geometry::Path(ops) => {
                         let p = |[x, y]: [f64; 2]| [emu(x), emu(y)];
                         ShapeGeometry::Path(
@@ -282,7 +288,7 @@ impl<'a> Lower<'a> {
     /// Whether Word can paint `n`'s backdrop as the shading and borders of
     /// its text: `n` holds running text and nothing else that draws.
     pub(super) fn framed(&self, n: NodeId) -> bool {
-        if self.in_line(n) && self.tall(n) {
+        if self.in_line(n) && self.tall(n) || self.pill(n) {
             return false;
         }
         let mut text = false;
@@ -304,6 +310,56 @@ impl<'a> Lower<'a> {
             }
         }
         text
+    }
+
+    /// Whether `n` is a filled card rounded more than slightly around one
+    /// paragraph on one page whose lines do not wrap, or a box around one
+    /// line of text, as a badge or pill is,
+    /// which Word draws as a rounded rectangle behind its text: a frame would
+    /// square its corners, and text that does not wrap is not retyped to
+    /// outgrow it.
+    pub(super) fn pill(&self, n: NodeId) -> bool {
+        let rounded = self.doc.nodes[n].children.iter().any(|c| match c {
+            Child::Item(r) => matches!(&self.doc.item(*r).kind,
+                ItemKind::Shape(s) if s.backdrop.is_some() && s.fill.is_some()
+                    && matches!(s.geometry, Geometry::RoundRect(radius)
+                        if radius >= 4.0 || radius > s.rect.width().min(s.rect.height()) / 4.0)),
+            _ => false,
+        });
+        if !rounded {
+            return false;
+        }
+        let pars: Vec<NodeId> = self
+            .doc
+            .subtree(n)
+            .into_iter()
+            .filter(|&m| !self.doc.nodes[m].lines.is_empty())
+            .collect();
+        if pars.is_empty() && self.in_line(n) {
+            let baselines: Vec<f64> = self
+                .doc
+                .subtree(n)
+                .into_iter()
+                .flat_map(|m| self.doc.nodes[m].children.iter())
+                .filter_map(|c| match c {
+                    Child::Item(r) => match &self.doc.item(*r).kind {
+                        ItemKind::Text(t) => Some(t.origin[1]),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .collect();
+            return baselines
+                .first()
+                .is_some_and(|b| baselines.iter().all(|x| (x - b).abs() < 0.5));
+        }
+        let [par] = pars.as_slice() else {
+            return false;
+        };
+        let lines = &self.doc.nodes[*par].lines;
+        lines.iter().all(|l| {
+            l.page == lines[0].page && !matches!(l.end, LineEnd::Soft | LineEnd::Hyphenated)
+        })
     }
 
     /// Whether `n` sits in a line of text, as the content of a box does.
