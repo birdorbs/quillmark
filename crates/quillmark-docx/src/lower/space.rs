@@ -258,6 +258,9 @@ pub(super) struct Placed {
     /// It continues the line of the paragraph before, whose mark is hidden,
     /// so it takes no space above.
     pub(super) joined: bool,
+    /// The page and height where the top of the bottom line of the box
+    /// framing it stands.
+    pub(super) under: Option<(u32, f64)>,
 }
 
 impl Placed {
@@ -850,6 +853,7 @@ impl<'a> Flow<'a> {
         } else {
             0.2 * at.pitch
         };
+        self.reach_under(&mut p, &at);
         let before = before - self.frame_edges(&p);
         let before = match at.joined {
             true => 0,
@@ -940,6 +944,40 @@ impl<'a> Flow<'a> {
                 self.descent = 0.0;
                 self.line = Some((at, page, top));
                 self.out().push(Block::Paragraph(anchor));
+            }
+        }
+    }
+
+    /// Pads the bottom of `p`'s frame, and of the frames equal to it just
+    /// above, so Word draws its line where Typst does: Word measures the
+    /// padding from the last line box, which reaches below Typst's text.
+    fn reach_under(&mut self, p: &mut Paragraph, at: &Placed) {
+        let (Some(f), Some((page, y)), Some((last, bottom))) =
+            (p.props.frame.as_mut(), at.under, at.bottom)
+        else {
+            return;
+        };
+        if page != last {
+            return;
+        }
+        let pad = ((y - bottom).round().max(0.0) as u32).min(31);
+        let own = f.clone();
+        f.bottom = pad;
+        for b in self.out().iter_mut().rev() {
+            match b {
+                Block::Paragraph(q)
+                    if q.props.frame.as_ref().is_some_and(|g| {
+                        Frame {
+                            bottom: own.bottom,
+                            ..g.clone()
+                        } == own
+                    }) =>
+                {
+                    if let Some(g) = q.props.frame.as_mut() {
+                        g.bottom = pad;
+                    }
+                }
+                _ => break,
             }
         }
     }
@@ -1092,6 +1130,7 @@ impl<'a> Lower<'a> {
             bottom: Some((last.page, last.baseline + 0.2 * pitch)),
             anchored: false,
             joined: false,
+            under: None,
         }
     }
 

@@ -735,6 +735,7 @@ impl<'a> Lower<'a> {
                     bottom: None,
                     anchored: false,
                     joined: false,
+                    under: None,
                 };
                 vec![Entry::Par(p, at)]
             }
@@ -836,6 +837,7 @@ impl<'a> Lower<'a> {
                     bottom: None,
                     anchored: false,
                     joined: false,
+                    under: None,
                 };
                 vec![Entry::Par(p, at)]
             }
@@ -889,6 +891,7 @@ impl<'a> Lower<'a> {
                     bottom: None,
                     anchored: false,
                     joined: false,
+                    under: None,
                 };
                 vec![Entry::Par(p, at)]
             }

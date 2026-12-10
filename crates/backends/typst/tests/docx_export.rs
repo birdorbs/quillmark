@@ -795,7 +795,11 @@ fn an_outline_is_a_toc_field_over_its_entries_and_its_title_is_unlisted() {
         "{xml}"
     );
     assert!(!xml.contains("w:fldLock"));
-    assert_eq!(xml.matches("<w:hyperlink w:anchor=\"_Ref").count(), 3, "{xml}");
+    assert_eq!(
+        xml.matches("<w:hyperlink w:anchor=\"_Ref").count(),
+        3,
+        "{xml}"
+    );
     assert_eq!(xml.matches("<w:bookmarkStart").count(), 3, "{xml}");
     assert_eq!(
         style_of(&xml, "Contents").as_deref(),
@@ -897,5 +901,40 @@ fn colour_gutters_and_justified_breaks_keep_their_look_in_word() {
     assert!(
         part(&parts, "word/settings.xml").contains("doNotExpandShiftReturn"),
         "a justified line that ends in a line break is not stretched"
+    );
+}
+
+#[test]
+fn a_blocks_bottom_line_is_padded_from_words_line_box() {
+    let (parts, _) = render(
+        "#set page(width: 300pt, height: 300pt, margin: 30pt)\n\
+         #block(width: 100%, stroke: (bottom: 0.75pt), inset: (bottom: 3pt))[Heading]\n\
+         Body text after the heading.\n",
+    );
+    let xml = part(&parts, "word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let bottom = doc
+        .descendants()
+        .find(|n| {
+            n.tag_name().name() == "bottom"
+                && n.parent().is_some_and(|p| {
+                    p.has_tag_name((
+                        "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+                        "pBdr",
+                    ))
+                })
+        })
+        .expect("the block's line is a border");
+    let space: u32 = bottom
+        .attribute((
+            "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+            "space",
+        ))
+        .expect("a padding")
+        .parse()
+        .unwrap();
+    assert!(
+        space < 3,
+        "Word pads from the line box's bottom, below Typst's text: {space}"
     );
 }

@@ -681,8 +681,10 @@ impl<'a> Lower<'a> {
                 prefix = Some(label);
             }
         }
-        if let Some((frame, right)) = self.frame(n, first.page, ctx) {
+        let mut under = None;
+        if let Some((frame, right, line)) = self.frame(n, first.page, ctx) {
             props.frame = Some(frame);
+            under = line;
             if let Some(right) = right {
                 let right = (right.abs() >= 0.25).then(|| tw(right));
                 if let Some(indent) = props.indent.as_mut() {
@@ -732,6 +734,7 @@ impl<'a> Lower<'a> {
         let last = lines.last().expect("a line");
         let mut at = self.placed(n, ctx, style, first, last, pitch);
         at.joined = joined;
+        at.under = under.map(|y| (first.page, y));
         if let Some(o) = overflow {
             lower_runs(&mut content, (2.0 * o.lower).round() as i32);
             at.end = Prev::Baseline(first.page, o.bottom - 0.2 * pitch);
@@ -829,7 +832,8 @@ impl<'a> Lower<'a> {
     /// A block none of whose lines wrap ends further right by 2pt and what
     /// its unkerned text adds, so text Word sets a little wider still fits
     /// its line.
-    fn frame(&self, n: NodeId, page: u32, ctx: &Ctx) -> Option<(Frame, Option<f64>)> {
+    /// It also gives where the top of the block's bottom line stands.
+    fn frame(&self, n: NodeId, page: u32, ctx: &Ctx) -> Option<(Frame, Option<f64>, Option<f64>)> {
         let mut at = self.doc.nodes[n].parent;
         let (block, shape) = loop {
             let m = at?;
@@ -874,7 +878,10 @@ impl<'a> Lower<'a> {
         };
         let right = (shape.fill.is_some() || frame.lines[1].is_some())
             .then(|| (edge - (shape.rect.x1 - inset.right) - slack).max(0.0));
-        Some((frame, right))
+        let under = frame.lines[2]
+            .as_ref()
+            .map(|b| shape.rect.y1 - b.size as f64 / 16.0);
+        Some((frame, right, under))
     }
 
     /// The fill and line the painted boxes between `item_node` and `top`
