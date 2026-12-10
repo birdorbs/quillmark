@@ -830,6 +830,19 @@ fn small_capitals_are_words_small_caps() {
 }
 
 #[test]
+fn small_capitals_around_a_heading_with_a_rule_below_stay_small_caps() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => block[#smallcaps(it.body) #v(-1em) #line(length: 100%)]\n\
+         = Education\nBody.\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let p = par(&doc, "Education");
+    assert_eq!(val(p, "pStyle").as_deref(), Some("Heading1"));
+    assert!(p.descendants().any(|d| d.has_tag_name("smallCaps")));
+}
+
+#[test]
 fn a_centred_numbered_heading_keeps_its_gap_as_a_space_not_a_tab() {
     let w = render(&format!(
         "{PAGE}#show heading: it => align(center, block[#counter(heading).display(\"I.\") \

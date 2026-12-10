@@ -1106,15 +1106,21 @@ impl<'a> Lower<'a> {
         }
     }
 
-    /// The kinds from `item_node` up to and including `top`.
+    /// The kinds from `item_node` up to and including `top`, and the inline
+    /// nodes right above `top`: a `smallcaps` or `strike` whose content
+    /// Typst splits into paragraphs, as a heading's body above a `line`,
+    /// holds each paragraph.
     pub(super) fn chain(&self, item_node: NodeId, top: NodeId) -> Vec<&'a NodeKind> {
         let mut out = Vec::new();
         let mut at = Some(item_node);
+        let mut above = false;
         while let Some(n) = at {
-            out.push(&self.doc.nodes[n].kind);
-            if n == top {
+            let kind = &self.doc.nodes[n].kind;
+            if above && !kind.is_inline() {
                 break;
             }
+            out.push(kind);
+            above |= n == top;
             at = self.doc.nodes[n].parent;
         }
         out
