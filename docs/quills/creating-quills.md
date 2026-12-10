@@ -83,7 +83,7 @@ schema:
 
 #let words = qm.str(qm.data.sender).split(" ").filter(w => w != "")
 
-#text(size: 22pt, weight: 300, qm.ink(qm.data, "sender"))
+#text(size: 30pt, weight: 200, fill: accent, qm.ink(qm.data, "sender"))
 
 #if qm.data.recipient != "" [Dear #qm.ink(qm.data, "recipient"),]
 
@@ -98,6 +98,8 @@ The plate reads the document through the helper package, imported `as qm`:
 - **`$body`** is the Markdown under the document's fields. It is there because `main` declares `body:`; a quill with no prose, such as a certificate or a form, leaves `body:` out.
 
 A field nobody filled in arrives as its **blank**: `""` for text. The plate checks for it, so an empty letter prints no stray "Dear ,". Every plate has to render a document with every field blank, because that is the document an author starts from.
+
+The starter bundles no font, so it renders in the built-in face, which comes in every weight: the letterhead sets the name thin at `weight: 200`, and the signature prints it again thin, italic and tilted. See [Fonts](typst-backend.md#fonts).
 
 To pick between `text`, `richtext` and `enum`, see [Picking a text type](#picking-a-text-type) below.
 
@@ -114,10 +116,10 @@ To pick between `text`, `richtext` and `enum`, see [Picking a text type](#pickin
 `type: date` holds a calendar date, written `2026-01-15`. `default` is the value a document gets when it leaves the field out, and `today` is the date of the render. The plate prints it with a pattern:
 
 ```typst
-#align(right, text(fill: muted, qm.ink(qm.data, "date", "[month repr:long] [day padding:none], [year]")))
+#label(qm.ink(qm.data, "date", "[month repr:long] [day padding:none], [year]"))
 ```
 
-`qm.data.date` is a Typst `datetime`, for comparing or taking apart. See [Dates](typst-backend.md#dates).
+`label` is the plate's own function for small tracked capitals. `qm.data.date` is a Typst `datetime`, for comparing or taking apart. See [Dates](typst-backend.md#dates).
 
 ## 5. A choice from a list
 
