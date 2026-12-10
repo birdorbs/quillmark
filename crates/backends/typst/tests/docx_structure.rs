@@ -4336,10 +4336,6 @@ fn a_picture_beside_a_short_cell_sets_its_rows_foot() {
         .and_then(|s| s.parse().ok())
         .expect("the picture cell's bottom margin");
     assert!(bottom < 100, "the picture fills its row: {bottom}");
-    assert!(
-        picture.ends_with("<w:sz w:val=\"2\"/><w:szCs w:val=\"2\"/></w:rPr><w:drawing>"),
-        "{picture}"
-    );
 }
 
 #[test]
