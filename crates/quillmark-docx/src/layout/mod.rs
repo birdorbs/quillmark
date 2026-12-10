@@ -341,6 +341,8 @@ pub struct Shape {
     /// The shape is what the block or box of its node paints behind its
     /// content, which sits this far inside it.
     pub backdrop: Option<Sides>,
+    /// Its stroke is dashed or dotted.
+    pub dashed: bool,
     /// A backdrop's stroke on each side, top, right, bottom and left, where
     /// the element says it: Typst draws a stroke that differs by side or
     /// rounds a corner as shapes of their own after the backdrop, each

@@ -676,6 +676,7 @@ impl Reader<'_> {
                             backdrop: None,
                             sides: None,
                             edge: true,
+                            dashed: false,
                         })
                     };
                     if let Some((node, width)) = rail
@@ -714,6 +715,7 @@ impl Reader<'_> {
                                 backdrop,
                                 sides,
                                 edge: false,
+                                dashed: false,
                             }));
                             self.ink(edge(rect, width));
                             continue;
@@ -765,6 +767,7 @@ impl Reader<'_> {
                             stroke: shape.stroke.as_ref().map_or(1.0, |s| opacity(&s.paint)),
                         },
                         backdrop,
+                        dashed: shape.stroke.as_ref().is_some_and(|s| s.dash.is_some()),
                         sides,
                         edge: false,
                     }));
