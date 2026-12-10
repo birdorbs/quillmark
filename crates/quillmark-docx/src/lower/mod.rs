@@ -711,7 +711,15 @@ impl<'a> Lower<'a> {
                 if decoration || (shape.backdrop.is_some() && self.framed(self.doc.item(r).node)) {
                     return Vec::new();
                 }
-                vec![Entry::Drawing(r.page, self.shape(shape))]
+                let drawing = self.shape(shape);
+                let node = self.doc.item(r).node;
+                let placed = self.doc.ancestor(node, |k| {
+                    matches!(k, NodeKind::Place { .. } | NodeKind::Artifact { .. })
+                });
+                match self.boxed == 0 && placed.is_none() {
+                    true => vec![Entry::Flowing(r.page, drawing)],
+                    false => vec![Entry::Drawing(r.page, drawing)],
+                }
             }
             ItemKind::Math(eq) => {
                 self.consumed.insert(r);

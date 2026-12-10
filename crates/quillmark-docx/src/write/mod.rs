@@ -772,6 +772,7 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
             let (h, v) = match a.from {
                 AnchorFrom::Page => ("page", "page"),
                 AnchorFrom::Paragraph => ("column", "paragraph"),
+                AnchorFrom::PageParagraph => ("page", "paragraph"),
             };
             x.open("wp:positionH", &[("relativeFrom", h)]);
             x.leaf("wp:posOffset", &[], &a.x.to_string());

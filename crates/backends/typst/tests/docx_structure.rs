@@ -3505,3 +3505,35 @@ fn a_left_aligned_numbered_equation_keeps_its_place_and_an_aligned_one_aligns_in
     assert_eq!(aligned, "fx&=x2&=y#(2)");
     assert!(!kinds.contains(&"m".into()), "{kinds:?}");
 }
+
+#[test]
+fn a_shape_in_the_flow_is_anchored_down_from_its_paragraph_and_a_placed_one_to_the_page() {
+    let w = render(&format!(
+        "{PAGE}First.\n\n#rect(width: 40pt, height: 10pt, fill: blue)\nAfter the rect.\n\n\
+         #place(top + right, dy: 150pt, rect(width: 20pt, height: 20pt, fill: red))\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let drawings: Vec<word::Drawing> = w
+        .body()
+        .into_iter()
+        .flat_map(|p| p.drawings)
+        .filter(|d| d.anchored)
+        .collect();
+    let flow = drawings
+        .iter()
+        .find(|d| d.width == 40 * 12700)
+        .expect("the rect in the flow");
+    let (from, y) = flow.y.clone().expect("a vertical offset");
+    assert_eq!(from, "paragraph", "{doc}");
+    assert!((0..=10 * 12700).contains(&y), "{doc}");
+    assert_eq!(flow.x.as_ref().map(|x| x.0.as_str()), Some("page"));
+    let placed = drawings
+        .iter()
+        .find(|d| d.width != 40 * 12700)
+        .expect("the placed rect");
+    assert_eq!(
+        placed.y.as_ref().map(|y| y.0.as_str()),
+        Some("page"),
+        "{doc}"
+    );
+}
