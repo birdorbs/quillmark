@@ -275,7 +275,8 @@ impl<'a> Lower<'a> {
                 match &self.doc.item(*r).kind {
                     ItemKind::Text(_) => text = true,
                     ItemKind::Mark(_) => {}
-                    ItemKind::Shape(s) if decoration || (m == n && s.backdrop.is_some()) => {}
+                    ItemKind::Shape(s)
+                        if decoration || (m == n && (s.backdrop.is_some() || s.edge)) => {}
                     _ => return false,
                 }
             }

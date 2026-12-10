@@ -707,7 +707,10 @@ impl<'a> Lower<'a> {
             ItemKind::Shape(shape) => {
                 self.consumed.insert(r);
                 let decoration = self.decorates(self.doc.item(r).node);
-                if decoration || (shape.backdrop.is_some() && self.framed(self.doc.item(r).node)) {
+                if decoration
+                    || ((shape.backdrop.is_some() || shape.edge)
+                        && self.framed(self.doc.item(r).node))
+                {
                     return Vec::new();
                 }
                 vec![Entry::Drawing(r.page, self.shape(shape))]

@@ -2794,6 +2794,46 @@ fn a_painted_block_of_text_is_shaded_paragraphs_set_where_typst_set_them() {
     }
 }
 
+/// The colour of each side of the paragraph border of the paragraph whose
+/// text is `text`, in Word's order, top, left, bottom, right.
+fn border_colours(w: &word::Word, text: &str) -> Vec<Option<String>> {
+    let document = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&document).expect("well-formed");
+    let p = par(&document, text);
+    let side = |name: &str| {
+        p.descendants()
+            .filter(|n| n.has_tag_name("pBdr"))
+            .flat_map(|b| b.children())
+            .find(|c| c.has_tag_name(name))
+            .and_then(|c| attr(c, "color"))
+    };
+    ["top", "left", "bottom", "right"].map(side).to_vec()
+}
+
+#[test]
+fn a_rounded_rect_or_block_stroked_on_some_sides_borders_its_text_on_those_sides() {
+    let w = render(&format!(
+        "{PAGE}#rect(fill: luma(240), stroke: (left: 2pt + blue), inset: 10pt, radius: 3pt)[Card]\n\
+         #block(stroke: (left: 3pt + red), inset: (left: 8pt))[Quote]\n\
+         #block(stroke: (top: 1pt, bottom: 1pt), inset: 6pt)[Ruled]\n"
+    ));
+    assert!(w.body().iter().all(|p| p.drawings.is_empty()), "{:#?}", w.body());
+    assert!(!w.has("docx::rasterized"), "{:?}", w.codes);
+    let fill = Some("F0F0F0".to_string());
+    let line = |c: &str| Some(c.to_string());
+    assert_eq!(fills(&w, "Card", "pPr"), ["F0F0F0"]);
+    assert_eq!(
+        border_colours(&w, "Card"),
+        [fill.clone(), line("0074D9"), fill.clone(), fill]
+    );
+    assert!(fills(&w, "Quote", "pPr").is_empty());
+    assert_eq!(border_colours(&w, "Quote"), [None, line("FF4136"), None, None]);
+    assert_eq!(
+        border_colours(&w, "Ruled"),
+        [line("000000"), None, line("000000"), None]
+    );
+}
+
 #[test]
 fn a_painted_block_that_holds_more_than_text_keeps_its_shape() {
     let w = render(&format!(

@@ -12,7 +12,8 @@ use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
     ArtifactKind, Equation, EquationNumber, Flow, FontFace, Geometry, HAlign, ImageFormat,
-    ItemKind, ItemRef, NodeId, NodeKind, Opacity, PointHint, Rect, Shape, Sides, TextRun,
+    ItemKind, ItemRef, NodeId, NodeKind, Opacity, PointHint, Rect, Shape, SideStrokes, Sides,
+    TextRun,
 };
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
@@ -320,6 +321,7 @@ impl Reader<'_> {
         self.depth += 1;
         let items = frame.items().as_slice();
         for (i, (pos, item)) in items.iter().enumerate() {
+            let rail = self.rail.take();
             match item {
                 FrameItem::Group(group) => {
                     self.meet_transform(group, *pos, ts);
@@ -515,10 +517,64 @@ impl Reader<'_> {
                         continue;
                     }
                     let flat = |p: &Paint| matches!(p, Paint::Solid(_));
-                    let backdrop = match shape.geometry {
+                    let paint = shape
+                        .fill
+                        .as_ref()
+                        .or(shape.stroke.as_ref().map(|s| &s.paint));
+                    let bb = shape.geometry.bbox(shape.stroke.as_ref());
+                    let rect = transformed(*pos, bb.min, bb.max, ts);
+                    let edge = |rect| {
+                        ItemKind::Shape(Shape {
+                            rect,
+                            geometry: Geometry::Rect,
+                            fill: paint.map(rgb),
+                            stroke: None,
+                            opacity: Opacity {
+                                fill: paint.map_or(1.0, opacity),
+                                stroke: 1.0,
+                            },
+                            backdrop: None,
+                            sides: None,
+                            edge: true,
+                        })
+                    };
+                    if rail.is_some() && rail == self.top() && paint.is_some_and(flat) {
+                        self.rail = rail;
+                        self.ink(edge(rect));
+                        continue;
+                    }
+                    let (backdrop, filled, sides) = match shape.geometry {
                         typst::visualize::Geometry::Line(_) => None,
                         _ => self.backdrop(),
-                    };
+                    }
+                    .map_or((None, false, None), |(i, f, s)| (Some(i), f, s));
+                    if backdrop.is_some() && sides.is_some() {
+                        self.rail = self.top();
+                        let segment = sides.is_some_and(|sides| {
+                            sides
+                                .iter()
+                                .flatten()
+                                .any(|(_, c)| paint.map(rgb) == Some(*c))
+                        });
+                        if !filled
+                            && segment
+                            && matches!(shape.geometry, typst::visualize::Geometry::Curve(_))
+                            && paint.is_some_and(flat)
+                        {
+                            self.ink(ItemKind::Shape(Shape {
+                                rect,
+                                geometry: Geometry::Rect,
+                                fill: None,
+                                stroke: None,
+                                opacity: Opacity::default(),
+                                backdrop,
+                                sides,
+                                edge: false,
+                            }));
+                            self.ink(edge(rect));
+                            continue;
+                        }
+                    }
                     let decoration = self
                         .stack
                         .iter()
@@ -541,8 +597,6 @@ impl Reader<'_> {
                         self.raster(item, *pos, ts);
                         continue;
                     }
-                    let bb = shape.geometry.bbox(shape.stroke.as_ref());
-                    let rect = transformed(*pos, bb.min, bb.max, ts);
                     let geometry = match shape.geometry {
                         typst::visualize::Geometry::Line(to) => Geometry::Line {
                             rising: (to.x.to_pt() > 0.0) != (to.y.to_pt() > 0.0)
@@ -564,6 +618,8 @@ impl Reader<'_> {
                             stroke: shape.stroke.as_ref().map_or(1.0, |s| opacity(&s.paint)),
                         },
                         backdrop,
+                        sides,
+                        edge: false,
                     }));
                 }
                 FrameItem::Image(image, size, _) => {
@@ -978,16 +1034,17 @@ impl Reader<'_> {
             .is_some_and(|k| matches!(k, NodeKind::List { .. }))
     }
 
-    /// The text size the innermost block or paragraph probe recorded, else
-    /// the page's.
-    /// The inset of the painted block or box the walk is directly in, for
-    /// the first shape of each page it reaches.
-    fn backdrop(&mut self) -> Option<Sides> {
+    /// The painted block or box the walk is directly in, for the first
+    /// shape of each page it reaches: its inset, whether its probe records a
+    /// fill, and the stroke the probe records on each side.
+    fn backdrop(&mut self) -> Option<(Sides, bool, Option<SideStrokes>)> {
         let page = self.page;
-        let (inset, seen) = self.backdrops.get_mut(&self.top()?)?;
-        (seen.replace(page) != Some(page)).then_some(*inset)
+        let b = self.backdrops.get_mut(&self.top()?)?;
+        (b.seen.replace(page) != Some(page)).then_some((b.inset, b.filled, b.sides))
     }
 
+    /// The text size the innermost block or paragraph probe recorded, else
+    /// the page's.
     pub(super) fn text_size(&self) -> f64 {
         self.stack
             .iter()

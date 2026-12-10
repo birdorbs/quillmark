@@ -504,14 +504,16 @@ impl<'a> Lower<'a> {
         }
         if let Some((frame, right)) = self.frame(n, first.page, ctx) {
             props.frame = Some(frame);
-            let right = (right.abs() >= 0.25).then(|| tw(right));
-            if let Some(indent) = props.indent.as_mut() {
-                indent.right = right;
-            } else if right.is_some() {
-                props.indent = Some(Indent {
-                    right,
-                    ..Indent::default()
-                });
+            if let Some(right) = right {
+                let right = (right.abs() >= 0.25).then(|| tw(right));
+                if let Some(indent) = props.indent.as_mut() {
+                    indent.right = right;
+                } else if right.is_some() {
+                    props.indent = Some(Indent {
+                        right,
+                        ..Indent::default()
+                    });
+                }
             }
         }
         let tabs = matches!(props.align, None | Some(Align::Start | Align::Both));
@@ -625,11 +627,12 @@ impl<'a> Lower<'a> {
     }
 
     /// The frame the nearest painted block around paragraph `n` gives it on
-    /// `page`, and the right indent that ends its text inside that block.
+    /// `page`, and the right indent that ends its text inside that block,
+    /// where the block paints its right side.
     /// A block none of whose lines wrap ends further right by 2pt and what
     /// its unkerned text adds, so text Word sets a little wider still fits
     /// its line.
-    fn frame(&self, n: NodeId, page: u32, ctx: &Ctx) -> Option<(Frame, f64)> {
+    fn frame(&self, n: NodeId, page: u32, ctx: &Ctx) -> Option<(Frame, Option<f64>)> {
         let mut at = self.doc.nodes[n].parent;
         let (block, shape) = loop {
             let m = at?;
@@ -646,14 +649,22 @@ impl<'a> Lower<'a> {
         }
         let inset = shape.backdrop?;
         let pad = |d: f64| (d.round().max(0.0) as u32).min(31);
+        // A side's line stands inside the box, as Typst's centred stroke
+        // nearly does, so a table cell with no margin keeps it.
         let paper = self.doc.pages[page as usize].fill;
+        let lines = match shape.sides {
+            Some(sides) => sides.map(border),
+            None => std::array::from_fn(|_| border(shape.stroke)),
+        };
+        let width =
+            |b: &Option<crate::model::Border>| b.as_ref().map_or(0.0, |b| b.size as f64 / 8.0);
         let frame = Frame {
             fill: shape.fill.map(|c| shade(c, shape.opacity.fill, paper)),
-            line: border(shape.stroke),
             top: pad(inset.top),
-            right: pad(inset.right),
+            right: pad(inset.right - width(&lines[1])),
             bottom: pad(inset.bottom),
-            left: pad(inset.left),
+            left: pad(inset.left - width(&lines[3])),
+            lines,
         };
         let nodes = self.doc.subtree(block);
         let lines = || nodes.iter().flat_map(|m| self.doc.nodes[*m].lines.iter());
@@ -664,7 +675,8 @@ impl<'a> Lower<'a> {
         } else {
             2.0 + lines().map(|l| self.excess(l)).fold(0.0, f64::max)
         };
-        let right = (edge - (shape.rect.x1 - inset.right) - slack).max(0.0);
+        let right = (shape.fill.is_some() || frame.lines[1].is_some())
+            .then(|| (edge - (shape.rect.x1 - inset.right) - slack).max(0.0));
         Some((frame, right))
     }
 

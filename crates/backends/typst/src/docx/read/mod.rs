@@ -27,7 +27,7 @@ use std::collections::{HashMap, HashSet};
 use quillmark_docx::layout::normalize::{Engine, normalize};
 use quillmark_docx::layout::{
     Child, DocInfo, Flow, FontId, HAlign, ImageData, ImageFormat, ImageId, Item, ItemKind, ItemRef,
-    LayoutDoc, Line, Node, NodeId, NodeKind, Page, PageSetup, Rect, Rgb, Sides,
+    LayoutDoc, Line, Node, NodeId, NodeKind, Page, PageSetup, Rect, Rgb, SideStrokes, Sides,
 };
 use quillmark_docx::notice::{Code, Tally};
 use typst::World;
@@ -68,6 +68,18 @@ fn page_fill(fill: &Smart<Option<Paint>>) -> Rgb {
         Smart::Custom(Some(p)) => over(p, Rgb(255, 255, 255)),
         _ => Rgb(255, 255, 255),
     }
+}
+
+/// What a painted block or box's probe records of its paint.
+struct Backdrop {
+    inset: Sides,
+    /// Whether the probe records a fill, which Typst draws before the
+    /// strokes.
+    filled: bool,
+    /// The stroke on each side, where the probe records one.
+    sides: Option<SideStrokes>,
+    /// The page the backdrop was last read on.
+    seen: Option<u32>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -161,9 +173,14 @@ struct Reader<'a> {
     /// A par or block node's text edges, resolved against the face of its
     /// first text.
     edges: HashMap<NodeId, (Value, Value)>,
-    /// The inset of each painted block and box, and the page its backdrop
-    /// was last read on.
-    backdrops: HashMap<NodeId, (Sides, Option<u32>)>,
+    /// Each painted block and box.
+    backdrops: HashMap<NodeId, Backdrop>,
+    /// The node whose backdrop the walk has just read, while the shapes
+    /// after it are its strokes.
+    rail: Option<NodeId>,
+    /// The paint of a `rect` with a body, for the block its layout opens
+    /// next: the block paints nothing, the rect paints behind its content.
+    paint: Option<Dict>,
     /// What sets the content of a block, pad or columns node apart from the
     /// edges of what holds it, to measure once the tree is read.
     extents: HashMap<NodeId, tables::Extent>,
@@ -265,6 +282,8 @@ pub(crate) fn read(
         number_text: None,
         edges: HashMap::new(),
         backdrops: HashMap::new(),
+        paint: None,
+        rail: None,
         extents: HashMap::new(),
         cell_pads: HashSet::new(),
         sizings: HashMap::new(),
