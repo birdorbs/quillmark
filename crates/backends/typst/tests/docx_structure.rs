@@ -2585,6 +2585,28 @@ fn a_place_set_where_the_flow_reaches_it_moves_with_its_paragraph() {
     assert_eq!(corner.1.y.expect("an offset").0, "page");
 }
 
+#[test]
+fn a_page_typst_fills_to_its_bottom_margin_fits_word_s_last_line_on_it() {
+    let w = render(&format!("{PAGE}Top.\n#align(bottom)[Last.]\n"));
+    let last = w.word_baseline("Last.");
+    let pitch = w.par("Last.").line.expect("an exact line") as f64 / 20.0;
+    let body = 300.0 - 2.0 * 30.0;
+    assert!(
+        last + 0.2 * pitch <= body,
+        "Word's line box ends at {} past a body {body} pt tall",
+        last + 0.2 * pitch
+    );
+}
+
+#[test]
+fn a_break_with_nothing_after_it_keeps_the_page_typst_prints() {
+    let w = render(&format!("{PAGE}One.\n#pagebreak()\n"));
+    let body = w.body();
+    let last = body.last().expect("a paragraph");
+    assert_eq!(last.text, "");
+    assert!(last.page_break_before);
+}
+
 /// The paragraph before the first one whose text is `text`.
 fn before(w: &word::Word, text: &str) -> word::Par {
     let body = w.body();

@@ -470,6 +470,10 @@ struct Body<'a> {
 /// box or footnote has no body: space above only from what stands above on
 /// its page, and no page break. A cell's drawings are anchored in its own
 /// paragraphs; a text box's or footnote's are left to the scope around it.
+/// How far the twips each gap and line is rounded to can add up to on a
+/// page.
+const ROUNDING: f64 = 1.0;
+
 struct Flow<'a> {
     body: Option<Body<'a>>,
     /// The left edge of the cell whose drawings are anchored in it.
@@ -517,6 +521,12 @@ struct Flow<'a> {
     /// top margin gives, and how far it rose.
     room: f64,
     lifted: f64,
+    /// The page the body last set a paragraph on, the paragraphs there with
+    /// space above them by their place among the section's blocks, and how
+    /// much of that space was given up so Word ends the page within it.
+    /// A fractional spacing the page left out sets what follows higher than
+    /// Typst does, so nothing there is given up.
+    gaps: Option<(usize, u32, Vec<usize>, f64, bool)>,
 }
 
 /// The blocks of each section's body, and how many of its first blocks span
@@ -640,6 +650,7 @@ impl<'a> Flow<'a> {
             owed: None,
             pulled: 0.0,
             room: 0.0,
+            gaps: None,
             lifted: 0.0,
             lone: None,
         }
@@ -651,6 +662,15 @@ impl<'a> Flow<'a> {
         }
         if self.anchors() {
             self.flush(None);
+        }
+        // A break with nothing after it still starts the page Typst prints.
+        let last = self.body.map(|b| b.doc.pages.len() as u32);
+        if let (true, Some(prev), Some(pages)) = (self.broken, self.prev, last)
+            && prev.page() + 1 < pages
+        {
+            let mut p = Paragraph::default();
+            p.props.page_break_before = true;
+            self.out().push(Block::Paragraph(p));
         }
         self
     }
@@ -911,6 +931,7 @@ impl<'a> Flow<'a> {
             .content
             .iter()
             .any(|c| matches!(c, Inline::Math(m) if m.display.is_some()));
+        let filled = self.fill;
         let column = matches!(p.content.first(),
             Some(Inline::Run(r)) if r.content.first() == Some(&RunContent::Break(BreakKind::Column)))
             || self.columned
@@ -982,7 +1003,66 @@ impl<'a> Flow<'a> {
         }
         self.prev = Some(at.end);
         self.line = Some((self.out().len(), at.page, top));
+        let index = self.out().len();
         self.out().push(Block::Paragraph(p));
+        if !display && !at.object {
+            self.fit_page(index, &at, filled);
+        }
+    }
+
+    /// Typst ends a page's last line at its baseline, and Word an exact
+    /// line 0.2 of its height below that, so a page Typst fills to its
+    /// bottom margin overflows by that much in Word and its last line
+    /// moves to the next page. The overflow comes out of the largest
+    /// space above a paragraph on the page.
+    fn fit_page(&mut self, index: usize, at: &Placed, filled: bool) {
+        let Some(body) = self.body.filter(|_| self.cell.is_none()) else {
+            return;
+        };
+        let Prev::Baseline(page, baseline) = at.end else {
+            return;
+        };
+        let section = self.section;
+        let gaps = match &mut self.gaps {
+            Some((s, p, gaps, shaved, loose)) if *s == section && *p == at.page => {
+                (gaps, shaved, loose)
+            }
+            slot => {
+                let (_, _, gaps, shaved, loose) =
+                    slot.insert((section, at.page, Vec::new(), 0.0, false));
+                (gaps, shaved, loose)
+            }
+        };
+        gaps.0.push(index);
+        *gaps.2 |= filled;
+        if page != at.page || *gaps.2 || self.columned {
+            return;
+        }
+        let setup = &body.doc.pages[page as usize];
+        let limit = setup.size[1] - setup.setup.margins.bottom;
+        let over = baseline + 0.2 * at.pitch - limit - *gaps.1;
+        if over <= 0.0 || baseline > limit + 0.5 {
+            return;
+        }
+        let blocks = &mut self.bodies[section];
+        let widest = gaps
+            .0
+            .iter()
+            .filter_map(|&i| match blocks.get(i) {
+                Some(Block::Paragraph(p)) => Some((i, p.props.spacing?.before?)),
+                _ => None,
+            })
+            .max_by_key(|&(_, before)| before);
+        let Some((i, before)) = widest else {
+            return;
+        };
+        let cut = tw(over + ROUNDING).min(before);
+        if let Some(Block::Paragraph(p)) = blocks.get_mut(i)
+            && let Some(spacing) = p.props.spacing.as_mut()
+        {
+            spacing.before = Some(before - cut);
+            *gaps.1 += cut as f64 / 20.0;
+        }
     }
 
     /// Anchors the drawings a cell's node holds after its last paragraph,
