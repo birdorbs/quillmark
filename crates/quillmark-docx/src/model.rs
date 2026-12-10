@@ -44,6 +44,9 @@ pub struct Settings {
     /// Word hyphenates every paragraph whose `suppress_auto_hyphens` is not
     /// on.
     pub auto_hyphenation: bool,
+    /// Justified lines may narrow their spaces as well as widen them, which
+    /// Word does only in a document it lays out as Word 2010 does.
+    pub compress_justified: bool,
 }
 
 impl Default for Settings {
@@ -52,6 +55,7 @@ impl Default for Settings {
             default_tab_stop: 720,
             even_and_odd_headers: false,
             auto_hyphenation: false,
+            compress_justified: false,
         }
     }
 }

@@ -541,6 +541,7 @@ impl<'a> Lower<'a> {
             (HAlign::Start, false) => None,
         };
         props.bidi = first.rtl;
+        self.justifies |= props.align == Some(Align::Both);
         props.suppress_line_numbers = self.numbered.as_ref().is_some_and(|s| !s.contains(&n));
         let (next, joined) = self.run_in(n);
         let par = match (next.is_some() || joined, self.doc.nodes[n].parent) {

@@ -1503,13 +1503,17 @@ fn settings_xml(doc: &Document) -> Vec<u8> {
         x.close("w:footnotePr");
     }
     x.open("w:compat", &[]);
+    let compress = doc.settings.compress_justified;
+    if compress {
+        x.empty("w:wpJustification", &[]);
+    }
     x.empty("w:doNotExpandShiftReturn", &[]);
     x.empty(
         "w:compatSetting",
         &[
             ("w:name", "compatibilityMode"),
             ("w:uri", "http://schemas.microsoft.com/office/word"),
-            ("w:val", "15"),
+            ("w:val", if compress { "14" } else { "15" }),
         ],
     );
     x.close("w:compat");

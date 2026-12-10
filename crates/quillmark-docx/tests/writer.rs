@@ -967,3 +967,23 @@ fn a_drawing_anchored_where_a_field_opens_is_written_before_the_field() {
     assert_eq!(runs.first(), Some(&"drawing"));
     assert_eq!(runs[1], "fldChar");
 }
+
+#[test]
+fn a_document_that_compresses_justified_lines_is_laid_out_as_word_2010_does() {
+    let settings = |compress: bool| {
+        let doc = Document {
+            settings: Settings {
+                compress_justified: compress,
+                ..Settings::default()
+            },
+            ..Document::default()
+        };
+        Package::of(&doc).xml("word/settings.xml")
+    };
+    let on = settings(true);
+    assert!(on.contains("<w:compat><w:wpJustification/>"), "{on}");
+    assert!(on.contains("w:val=\"14\""), "{on}");
+    let off = settings(false);
+    assert!(!off.contains("wpJustification"), "{off}");
+    assert!(off.contains("w:val=\"15\""), "{off}");
+}
