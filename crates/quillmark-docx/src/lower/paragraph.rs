@@ -531,6 +531,10 @@ impl<'a> Lower<'a> {
         let justify = matches!(kind, NodeKind::Par { justify: true, .. }) || self.justified(&lines);
         let align = self
             .read_align(n)
+            .or(self.doc.nodes[n]
+                .parent
+                .and_then(|p| self.shell(p))
+                .map(|s| s.align))
             .or(ctx.align)
             .or(style.map(|s| s.align))
             .unwrap_or_default();
@@ -966,6 +970,7 @@ impl<'a> Lower<'a> {
                     let m = at?;
                     if !matches!(self.kind(m).flow(), Flow::Bracket)
                         && *self.kind(m) != NodeKind::NoBreak
+                        && self.shell(m).is_none()
                     {
                         return None;
                     }
@@ -1130,6 +1135,26 @@ impl<'a> Lower<'a> {
                         .backdrop_within(p, page)
                         .is_some_and(|(b, _)| b == block)
             })
+        }
+    }
+
+    /// The style of `n` where it is a paragraph that sets no line of its
+    /// own, only one paragraph inside it, as a heading a show rule sets as
+    /// inline text is set inside the paragraph around it.
+    fn shell(&self, n: NodeId) -> Option<ParStyle> {
+        let NodeKind::Par { style, .. } = self.kind(n) else {
+            return None;
+        };
+        if !self.doc.nodes[n].lines.is_empty() {
+            return None;
+        }
+        let mut kids = self.doc.nodes[n].children.iter().filter(|c| match c {
+            Child::Node(m) => self.inks(*m),
+            Child::Item(r) => !matches!(self.doc.item(*r).kind, ItemKind::Mark(_)),
+        });
+        match (kids.next(), kids.next()) {
+            (Some(Child::Node(m)), None) if !self.doc.nodes[*m].lines.is_empty() => *style,
+            _ => None,
         }
     }
 
@@ -1303,6 +1328,18 @@ impl<'a> Lower<'a> {
         let mut display = false;
         for (li, line) in lines.iter().enumerate() {
             let start = out.len();
+            // A line after a forced break sets its first text where Typst
+            // set it, past the start its paragraph's other lines share, as
+            // an `h` that opens the line does.
+            let mut opening = (li > 0 && lines[li - 1].end == LineEnd::Forced)
+                .then(|| {
+                    lines[1..]
+                        .iter()
+                        .filter(|l| l.page == line.page)
+                        .map(|l| l.x0)
+                        .fold(f64::INFINITY, f64::min)
+                })
+                .filter(|_| tabs && !line.rtl);
             // Where the last text run that is not raised starts and ends,
             // its size, whether whitespace ends it, and whether it reads
             // right to left.
@@ -1443,8 +1480,19 @@ impl<'a> Lower<'a> {
                                 } else {
                                     None
                                 };
+                            } else if let Some(base) = opening.filter(|_| !t.rtl) {
+                                if t.origin[0] - base >= GAP_EMS.1 * t.size {
+                                    last_tab = Some(stops.len());
+                                    stops.push(TabStop {
+                                        kind: TabKind::Left,
+                                        pos: tw(t.origin[0] - ctx.left),
+                                        leader: TabLeader::None,
+                                    });
+                                    gap = Some((RunContent::Tab, None));
+                                }
                             }
                         }
+                        opening = None;
                         if (fill || page) && !tabbed {
                             tabbed = true;
                             if let Some((_, Inline::Run(r))) = out.last_mut() {
