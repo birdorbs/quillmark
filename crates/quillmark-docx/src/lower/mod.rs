@@ -736,6 +736,12 @@ impl<'a> Lower<'a> {
         }
         let mut last: Option<(u32, f64, f64)> = None;
         for e in &mut inner {
+            if let Entry::Table(_, rows) = e {
+                if let Some((page, y)) = rows.end {
+                    last = Some((page, y, y));
+                }
+                continue;
+            }
             let Entry::Par(p, at) = e else { continue };
             let page = &self.doc.pages[at.page as usize];
             let foot = page.size[1] - page.setup.margins.bottom;
@@ -1113,7 +1119,8 @@ impl<'a> Lower<'a> {
                 .collect();
         }
         if kind.forms_paragraph() && !self.doc.nodes[n].lines.is_empty() {
-            let mut out = self.paragraph(n, ctx);
+            let mut own = self.paragraph(n, ctx);
+            let mut out = Vec::new();
             let mut beside = Vec::new();
             for m in self.stranded(n) {
                 if self.on_a_line_of(m, n) {
@@ -1128,8 +1135,9 @@ impl<'a> Lower<'a> {
             // it is no paragraph of its own in Word, where it would push the
             // box a line down.
             if !beside.is_empty() && self.line_text(n).trim().is_empty() {
-                out.retain(|e| !matches!(e, Entry::Par(..)));
+                own.retain(|e| !matches!(e, Entry::Par(..)));
             }
+            beside.extend(own);
             beside.extend(out);
             return beside;
         }

@@ -4817,3 +4817,37 @@ fn a_placed_centred_box_keeps_its_left_edge() {
         "the box's left side sits 80 pt in, its text 5 pt further: {para}"
     );
 }
+
+#[test]
+fn a_fill_in_line_after_a_line_break_stays_on_the_line_after_it() {
+    let w = render(&format!("{PAGE}Signature:\\ #box(line(length: 5cm)) end"));
+    let document = w.xml("word/document.xml");
+    let br = document.find("<w:br/>").expect("the line break");
+    let blank = document.find(r#"<w:u w:val="single"/></w:rPr><w:tab/>"#).expect("the blank");
+    assert!(br < blank, "{document}");
+}
+
+#[test]
+fn a_heading_that_prints_only_math_keeps_its_style() {
+    let w = render(&format!("{PAGE}= $E = m c^2$\nBody."));
+    let styles: Vec<_> = w.body().into_iter().map(|p| p.style).collect();
+    assert_eq!(styles[0].as_deref(), Some("Heading1"), "{styles:?}");
+}
+
+#[test]
+fn a_list_item_split_at_a_tall_line_keeps_one_number() {
+    let w = render(&format!(
+        "{PAGE}+ First \\ #box(rect(width: 10pt, height: 60pt)) more\n+ Second\n"
+    ));
+    let document = w.xml("word/document.xml");
+    assert_eq!(document.matches("<w:numPr>").count(), 2, "{document}");
+}
+
+#[test]
+fn a_paragraph_after_a_table_that_fills_its_column_takes_no_column_break() {
+    let w = render(&format!(
+        "{PAGE}#columns(2)[A short one.\n\n#table(columns: 1, ..range(12).map(i => [r#i]))\n\nB in the second.]"
+    ));
+    let document = w.xml("word/document.xml");
+    assert!(!document.contains(r#"w:type="column""#), "{document}");
+}

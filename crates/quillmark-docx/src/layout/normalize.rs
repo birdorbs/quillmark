@@ -360,9 +360,32 @@ fn form_lines(doc: &mut LayoutDoc, engine: &impl Engine) {
                     }
                 }
                 ItemKind::Shape(s) if fill_in(doc, r, id) => {
-                    if let Some(l) = lines.last_mut().filter(|l| l.page == r.page) {
-                        l.x1 = l.x1.max(s.rect.x1);
-                        l.items.push(r);
+                    let on = lines.last().zip(mains.last()).map(|(l, &(size, _))| {
+                        l.page == r.page
+                            && s.rect.y0 <= l.baseline + 0.5 * size + 1.0
+                            && s.rect.y1 >= l.baseline - size - 1.0
+                    });
+                    match (on, lines.last_mut()) {
+                        (Some(true), Some(l)) => {
+                            l.x1 = l.x1.max(s.rect.x1);
+                            l.items.push(r);
+                        }
+                        (Some(false), Some(l)) => {
+                            if l.end == LineEnd::Last {
+                                l.end = LineEnd::Soft;
+                            }
+                            lines.push(Line {
+                                page: r.page,
+                                baseline: s.rect.y1,
+                                x0: s.rect.x0,
+                                x1: s.rect.x1,
+                                items: vec![r],
+                                end: LineEnd::Last,
+                                rtl: false,
+                            });
+                            mains.push((0.0, true));
+                        }
+                        _ => {}
                     }
                 }
                 ItemKind::Mark(m) => match lines.last_mut() {
