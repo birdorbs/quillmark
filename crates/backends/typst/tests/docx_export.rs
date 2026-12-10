@@ -975,3 +975,49 @@ fn a_blocks_bottom_line_is_padded_from_words_line_box() {
         "Word pads from the line box's bottom, below Typst's text: {space}"
     );
 }
+
+#[test]
+fn word_numbers_the_lines_typst_numbers_in_typsts_face() {
+    let (parts, _) = render(
+        "#set page(width: 300pt, height: 300pt, margin: 40pt)\n\
+         #set par.line(numbering: n => text(7pt)[#n])\n\
+         #line(length: 100%)\n\
+         #align(center, block[Author \\ Affiliation])\n\
+         A paragraph after the rule.\n",
+    );
+    let xml = part(&parts, "word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    let suppressed: Vec<bool> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name((w, "p")))
+        .map(|p| {
+            p.descendants()
+                .any(|n| n.has_tag_name((w, "suppressLineNumbers")))
+        })
+        .collect();
+    let texts: Vec<String> = paragraphs(&xml).into_iter().map(|p| p.0).collect();
+    assert_eq!(texts.len(), suppressed.len());
+    for (t, s) in texts.iter().zip(&suppressed) {
+        assert_eq!(
+            *s,
+            t.trim().is_empty(),
+            "{t:?} is numbered as Typst numbers it"
+        );
+    }
+    assert!(
+        suppressed.contains(&true),
+        "the rule is a paragraph: {texts:?}"
+    );
+    let styles = part(&parts, "word/styles.xml");
+    let at = styles
+        .find("w:styleId=\"LineNumber\"")
+        .expect("a line number style");
+    assert!(
+        styles[at..]
+            .split("</w:style>")
+            .next()
+            .unwrap()
+            .contains("<w:sz w:val=\"14\"/>")
+    );
+}

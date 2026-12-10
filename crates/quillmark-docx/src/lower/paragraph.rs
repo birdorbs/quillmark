@@ -365,9 +365,14 @@ impl<'a> Lower<'a> {
     /// run past them unwrapped, as a word too long for its box runs, and a
     /// point more on that side for Word's wider glyphs. Word breaks such a
     /// word between its letters, each on a line of its own. A wrapped line
-    /// past an edge is punctuation Typst hangs, and widens nothing.
+    /// past an edge is punctuation Typst hangs, and widens nothing. Where
+    /// no line wraps, each line has 2pt and what its unkerned text adds
+    /// beyond its width, taken on the side it is not set against.
     fn inked_edges(&self, n: NodeId, lines: &[crate::layout::Line]) -> Option<(f64, f64)> {
         let (mut x0, mut x1) = self.content_edges(n)?;
+        let wraps = lines
+            .iter()
+            .any(|l| matches!(l.end, LineEnd::Soft | LineEnd::Hyphenated));
         for l in lines
             .iter()
             .filter(|l| !matches!(l.end, LineEnd::Soft | LineEnd::Hyphenated))
@@ -377,6 +382,14 @@ impl<'a> Lower<'a> {
             }
             if l.x1 > x1 + 0.5 {
                 x1 = l.x1 + 1.0;
+            }
+            let need = l.x1 - l.x0 + 2.0 + self.excess(l);
+            if !wraps && x1 - x0 < need {
+                if x1 - l.x1 < l.x0 - x0 {
+                    x0 = x1 - need;
+                } else {
+                    x1 = x0 + need;
+                }
             }
         }
         Some((x0, x1))

@@ -333,6 +333,26 @@ struct Lower<'a> {
 
 /// The nodes a line with a number in the margin is in, and those around
 /// them, where any line number is drawn.
+/// Keeps Word from counting a paragraph with no text, such as a rule or a
+/// spacer, which Typst does not number.
+fn unnumber_blank(body: &mut [Block]) {
+    for b in body {
+        if let Block::Paragraph(p) = b {
+            let text = p.content.iter().any(|c| match c {
+                Inline::Run(r) => r
+                    .content
+                    .iter()
+                    .any(|c| matches!(c, RunContent::Text(t) if !t.trim().is_empty())),
+                Inline::Hyperlink(_) | Inline::Math(_) => true,
+                _ => false,
+            });
+            if !text {
+                p.props.suppress_line_numbers = true;
+            }
+        }
+    }
+}
+
 fn numbered_nodes(doc: &LayoutDoc) -> Option<HashSet<NodeId>> {
     doc.nodes
         .iter()
@@ -480,6 +500,9 @@ impl<'a> Lower<'a> {
         }
         let roles = self.role_styles(&mut bodies);
         self.extra_styles.extend(roles);
+        if let Some(style) = self.line_number_style() {
+            self.extra_styles.push(style);
+        }
         let mut headers = Vec::new();
         let mut footers = Vec::new();
         let mut had = [[false; 2]; 2];
@@ -508,6 +531,10 @@ impl<'a> Lower<'a> {
                 start: restart.then_some(first.number as u32),
             });
             prev_number = Some(doc.pages[*pages.last().expect("a page")].number);
+            let line_numbers = self.line_numbers(pages);
+            if line_numbers.is_some() {
+                unnumber_blank(&mut body);
+            }
             let props = SectionProps {
                 header,
                 footer,
@@ -524,7 +551,7 @@ impl<'a> Lower<'a> {
                     footer: tw((s.margins.bottom - s.footer_descent - 1.0).max(0.0)),
                 },
                 page_numbers,
-                line_numbers: self.line_numbers(pages),
+                line_numbers,
                 columns: page_columns(first),
                 title_page,
             };
@@ -1184,6 +1211,30 @@ impl<'a> Lower<'a> {
 
     /// How `pages` number their lines: from the text to the numbers' end as
     /// far as Typst sets the nearest of them to the left margin.
+    /// Word's style for its line numbers, in the face, size and colour of
+    /// Typst's first.
+    fn line_number_style(&mut self) -> Option<Style> {
+        let t = (0..self.doc.nodes.len())
+            .filter(|&n| self.line_number(n))
+            .flat_map(|n| self.doc.subtree(n))
+            .flat_map(|m| self.doc.nodes[m].children.clone())
+            .find_map(|c| match c {
+                Child::Item(r) => match &self.doc.item(r).kind {
+                    ItemKind::Text(t) => Some(t.clone()),
+                    _ => None,
+                },
+                Child::Node(_) => None,
+            })?;
+        let run = self.run_props(&t, &[]);
+        Some(Style {
+            kind: crate::model::StyleKind::Character,
+            based_on: None,
+            semi_hidden: true,
+            run,
+            ..Style::paragraph("LineNumber", "line number", true)
+        })
+    }
+
     fn line_numbers(&self, pages: &[usize]) -> Option<LineNumbers> {
         let mut distance: Option<f64> = None;
         for n in 0..self.doc.nodes.len() {

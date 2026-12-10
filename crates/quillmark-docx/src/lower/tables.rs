@@ -33,8 +33,10 @@ pub(super) fn tabbed_hint(doc: &LayoutDoc, n: NodeId) -> Option<NodeId> {
 
 impl<'a> Lower<'a> {
     /// How many twips wider each content-sized column of table `n` must be
-    /// for its widest line as Word sets it. Room the column already has past
-    /// a line, such as a gutter it took in, counts against it.
+    /// for its widest line as Word sets it, and a point more, which Word and
+    /// LibreOffice need to keep a line that only just fits whole. Room the
+    /// column already has past a line, such as a gutter it took in, counts
+    /// against it.
     pub(super) fn slack(&self, n: NodeId) -> Vec<Twips> {
         let NodeKind::Table {
             columns,
@@ -63,7 +65,7 @@ impl<'a> Lower<'a> {
             for p in self.doc.subtree(m) {
                 for line in &self.doc.nodes[p].lines {
                     let spare = (columns[col + 1] - inset.right - line.x1).max(0.0);
-                    let need = self.excess(line) - spare;
+                    let need = self.excess(line) + 1.0 - spare;
                     out[col] = out[col].max(need);
                 }
             }
