@@ -446,6 +446,10 @@ struct Flow<'a> {
     owed: Option<(u32, f64)>,
     /// How far negative spacings the quill writes pull the next block up.
     pulled: f64,
+    /// The room above the first block that it may rise into, as a cell's
+    /// top margin gives, and how far it rose.
+    room: f64,
+    lifted: f64,
 }
 
 /// The blocks of each section's body, and how many of its first blocks span
@@ -491,12 +495,18 @@ pub(super) fn nested(
     entries: Vec<Entry>,
     top: Option<(u32, f64)>,
     cell: Option<f64>,
-) -> (Vec<Block>, Vec<(u32, Drawing)>) {
+    room: f64,
+) -> (Vec<Block>, Vec<(u32, Drawing)>, f64) {
     let mut flow = Flow::new(None, 1);
     flow.cell = cell;
+    flow.room = room;
     flow.prev = top.map(|(page, y)| Prev::Bottom(page, y));
     let mut flow = flow.run(entries);
-    (flow.bodies.pop().unwrap_or_default(), flow.pending)
+    (
+        flow.bodies.pop().unwrap_or_default(),
+        flow.pending,
+        flow.lifted,
+    )
 }
 
 /// `drawings` with their offsets counted from a cell's `left` edge and the
@@ -559,6 +569,8 @@ impl<'a> Flow<'a> {
             cuts: vec![Vec::new(); sections.max(1)],
             owed: None,
             pulled: 0.0,
+            room: 0.0,
+            lifted: 0.0,
         }
     }
 
@@ -726,6 +738,9 @@ impl<'a> Flow<'a> {
         };
         let pulled = std::mem::take(&mut self.pulled);
         let gap = gap - owed;
+        let lift = (-gap - pulled).clamp(0.0, std::mem::take(&mut self.room));
+        self.lifted += lift;
+        let gap = gap + lift;
         let short = -gap - pulled;
         if short > 0.0 {
             self.owed = Some((page, short));
@@ -889,9 +904,10 @@ impl<'a> Flow<'a> {
     /// `p`: the bottom of a frame that ends there and the top of one that
     /// begins, none inside the one box Word draws around equal frames.
     fn frame_edges(&mut self, p: &Paragraph) -> f64 {
-        let edge = |f: &Option<Frame>, pad: fn(&Frame) -> u32| {
+        let edge = |f: &Option<Frame>, side: usize, pad: fn(&Frame) -> u32| {
             f.as_ref().map_or(0.0, |f| {
-                pad(f) as f64 + f.border().map_or(0.0, |b| b.size as f64 / 8.0)
+                f.border(side)
+                    .map_or(0.0, |b| pad(f) as f64 + b.size as f64 / 8.0)
             })
         };
         let sides = |p: &Paragraph| p.props.indent.map(|i| (i.left, i.right));
@@ -901,8 +917,8 @@ impl<'a> Flow<'a> {
         };
         match above {
             Some(q) if q.props.frame == p.props.frame && sides(q) == sides(p) => 0.0,
-            Some(q) => edge(&q.props.frame, |f| f.bottom) + edge(&p.props.frame, |f| f.top),
-            None => edge(&p.props.frame, |f| f.top),
+            Some(q) => edge(&q.props.frame, 2, |f| f.bottom) + edge(&p.props.frame, 0, |f| f.top),
+            None => edge(&p.props.frame, 0, |f| f.top),
         }
     }
 

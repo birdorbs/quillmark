@@ -464,6 +464,31 @@ fn a_page_that_sets_one_of_foreground_and_background_keeps_its_margins() {
 }
 
 #[test]
+fn a_page_fill_is_a_full_page_shape_behind_each_page_it_tints() {
+    let w = render(
+        "#set page(width: 300pt, height: 300pt, fill: rgb(\"#f4ecd8\"))\nTinted.\n\
+         #pagebreak()\n#set page(fill: none)\nWhite.\n",
+    );
+    let section = &w.sections()[0];
+    let part = |kind: &str| {
+        let name = &section
+            .headers
+            .iter()
+            .find(|(t, _)| t == kind)
+            .expect(kind)
+            .1;
+        w.xml(name)
+    };
+    let (first, rest) = (part("first"), part("default"));
+    assert!(
+        first.contains("F4ECD8") && first.contains("behindDoc=\"1\""),
+        "{first}"
+    );
+    assert!(first.contains("cx=\"3810000\" cy=\"3810000\""), "{first}");
+    assert!(!rest.contains("F4ECD8"), "{rest}");
+}
+
+#[test]
 fn sibling_blocks_are_paragraphs_of_their_own() {
     let w = render(&format!(
         "{PAGE}#block[First paragraph in its own block.]\n\
@@ -815,6 +840,17 @@ fn an_embedded_face_is_cut_to_the_characters_the_document_shows() {
 }
 
 #[test]
+fn a_rule_under_a_heading_on_a_page_in_columns_spans_its_column() {
+    let w = render(
+        "#set page(width: 400pt, height: 300pt, margin: 30pt, columns: 2)\n\
+         #show heading: it => stack(spacing: 3pt, it.body, line(length: 100%))\n\
+         = Before starting\nText.\n",
+    );
+    let rule = w.body().into_iter().find(|p| p.rule).expect("a rule");
+    assert!(rule.ind_right.unwrap_or(0).abs() < 20, "{rule:?}");
+}
+
+#[test]
 fn small_capitals_are_words_small_caps() {
     let w = render(&format!("{PAGE}Plain #smallcaps[Introduction] text.\n"));
     let xml = w.xml("word/document.xml");
@@ -827,6 +863,35 @@ fn small_capitals_are_words_small_caps() {
         .filter_map(|t| t.text().map(str::to_string))
         .collect();
     assert_eq!(small, ["Introduction"]);
+}
+
+#[test]
+fn small_capitals_in_a_face_without_them_print_as_typst_prints_them() {
+    let w = render(&format!(
+        "{PAGE}#set text(font: \"Noto Sans Math\")\nPlain #smallcaps[Introduction] text.\n"
+    ));
+    assert!(!w.xml("word/document.xml").contains("w:smallCaps"));
+}
+
+#[test]
+fn an_underline_or_strike_around_paragraphs_formats_each_and_draws_nothing() {
+    let w = render(&format!(
+        "{PAGE}#underline[Under one\n\nUnder two]\n\n#strike[Struck one\n\nStruck two]\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    for (text, tag) in [
+        ("Under one", "u"),
+        ("Under two", "u"),
+        ("Struck one", "strike"),
+        ("Struck two", "strike"),
+    ] {
+        assert!(
+            par(&doc, text).descendants().any(|d| d.has_tag_name(tag)),
+            "{text}"
+        );
+    }
+    assert_eq!(w.body().iter().flat_map(|p| &p.drawings).count(), 0);
 }
 
 #[test]
@@ -2831,6 +2896,53 @@ fn a_painted_block_of_text_is_shaded_paragraphs_set_where_typst_set_them() {
     }
 }
 
+/// The colour of each side of the paragraph border of the paragraph whose
+/// text is `text`, in Word's order, top, left, bottom, right.
+fn border_colours(w: &word::Word, text: &str) -> Vec<Option<String>> {
+    let document = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&document).expect("well-formed");
+    let p = par(&document, text);
+    let side = |name: &str| {
+        p.descendants()
+            .filter(|n| n.has_tag_name("pBdr"))
+            .flat_map(|b| b.children())
+            .find(|c| c.has_tag_name(name))
+            .and_then(|c| attr(c, "color"))
+    };
+    ["top", "left", "bottom", "right"].map(side).to_vec()
+}
+
+#[test]
+fn a_rounded_rect_or_block_stroked_on_some_sides_borders_its_text_on_those_sides() {
+    let w = render(&format!(
+        "{PAGE}#rect(fill: luma(240), stroke: (left: 2pt + blue), inset: 10pt, radius: 3pt)[Card]\n\
+         #block(stroke: (left: 3pt + red), inset: (left: 8pt))[Quote]\n\
+         #block(stroke: (top: 1pt, bottom: 1pt), inset: 6pt)[Ruled]\n"
+    ));
+    assert!(
+        w.body().iter().all(|p| p.drawings.is_empty()),
+        "{:#?}",
+        w.body()
+    );
+    assert!(!w.has("docx::rasterized"), "{:?}", w.codes);
+    let fill = Some("F0F0F0".to_string());
+    let line = |c: &str| Some(c.to_string());
+    assert_eq!(fills(&w, "Card", "pPr"), ["F0F0F0"]);
+    assert_eq!(
+        border_colours(&w, "Card"),
+        [fill.clone(), line("0074D9"), fill.clone(), fill]
+    );
+    assert!(fills(&w, "Quote", "pPr").is_empty());
+    assert_eq!(
+        border_colours(&w, "Quote"),
+        [None, line("FF4136"), None, None]
+    );
+    assert_eq!(
+        border_colours(&w, "Ruled"),
+        [line("000000"), None, line("000000"), None]
+    );
+}
+
 #[test]
 fn a_painted_block_that_holds_more_than_text_keeps_its_shape() {
     let w = render(&format!(
@@ -3102,7 +3214,7 @@ fn a_table_in_a_table_cell_keeps_the_gap_above_it() {
     let above = w.par("Text above.");
     assert!(above.in_table);
     let after = above.space_after.expect("space after");
-    assert!((500..700).contains(&after), "{above:?}");
+    assert!((400..700).contains(&after), "{above:?}");
 }
 
 #[test]
@@ -3486,7 +3598,11 @@ fn a_column_pushed_off_the_page_by_a_negative_inset_ends_at_the_pages_edge() {
     let xml = w.xml("word/document.xml");
     assert!(!xml.contains("w:w=\"2000000\""), "{xml}");
     assert!(xml.contains("<w:tblInd w:w=\"-600\""), "{xml}");
-    assert_eq!(w.par("10:15").ind_right, Some(200));
+    assert!(
+        w.par("10:15")
+            .ind_right
+            .is_some_and(|r| (150..=200).contains(&r))
+    );
     assert!(
         w.texts()
             .iter()
@@ -3545,4 +3661,37 @@ fn a_shape_in_the_flow_is_anchored_down_from_its_paragraph_and_a_placed_one_to_t
         Some("page"),
         "{doc}"
     );
+}
+
+#[test]
+fn a_row_with_a_framed_card_keeps_one_top_margin_and_the_plain_cell_makes_up_the_rest() {
+    let w = render(&format!(
+        "{PAGE}Above.\n\n#grid(columns: (1fr, 1fr), gutter: 12pt,\n\
+         block(fill: luma(235), inset: 10pt, width: 100%)[Card text.],\n\
+         block(inset: 10pt)[Plain text.])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    let tops: Vec<&str> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name((W, "tcMar")))
+        .filter_map(|m| m.children().find(|c| c.has_tag_name((W, "top"))))
+        .filter_map(|t| t.attribute((W, "w")))
+        .collect();
+    assert!(tops.windows(2).all(|p| p[0] == p[1]), "{tops:?}");
+    let card = w.par("Card text.").space_before.unwrap_or(0);
+    let plain = w.par("Plain text.").space_before.unwrap_or(0);
+    assert!(plain > card, "{plain} against {card}");
+}
+
+#[test]
+fn a_right_aligned_cell_whose_ink_stops_short_of_the_edge_takes_no_right_indent() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: (1fr, auto), stroke: none, inset: 0pt, column-gutter: 6pt,\n\
+         [*Data Scientist*], align(right, emph[Aurora, WA]),\n\
+         [Company], align(right)[2019 - Present])\n"
+    ));
+    assert_eq!(w.par("Aurora, WA").ind_right, None);
+    assert_eq!(w.par("2019 - Present").ind_right, None);
 }

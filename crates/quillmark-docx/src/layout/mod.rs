@@ -152,6 +152,9 @@ pub struct FontFace {
     pub bold: bool,
     pub italic: bool,
     pub monospace: bool,
+    /// It has small capital glyphs (`smcp`). Typst sets small caps only
+    /// from these, and prints a face without them in its own lowercase.
+    pub small_caps: bool,
     /// The face's font file, when it is one face alone rather than a member
     /// of a collection.
     pub data: Option<Vec<u8>>,
@@ -338,7 +341,17 @@ pub struct Shape {
     pub backdrop: Option<Sides>,
     /// Its stroke is dashed or dotted.
     pub dashed: bool,
+    /// A backdrop's stroke on each side, top, right, bottom and left, where
+    /// the element says it: Typst draws a stroke that differs by side or
+    /// rounds a corner as shapes of their own after the backdrop, each
+    /// marked `edge`.
+    pub sides: Option<SideStrokes>,
+    /// The shape is a stroke of its node's backdrop that `sides` carries.
+    pub edge: bool,
 }
+
+/// A stroke's width and colour on each side: top, right, bottom, left.
+pub type SideStrokes = [Option<(f64, Rgb)>; 4];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Opacity {

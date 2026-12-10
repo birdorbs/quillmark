@@ -708,6 +708,12 @@ fn an_outline_is_a_toc_field_over_its_entries_and_its_title_is_unlisted() {
     );
     assert!(!xml.contains("w:fldLock"));
     assert_eq!(
+        xml.matches("<w:hyperlink w:anchor=\"_Ref").count(),
+        3,
+        "{xml}"
+    );
+    assert_eq!(xml.matches("<w:bookmarkStart").count(), 3, "{xml}");
+    assert_eq!(
         style_of(&xml, "Contents").as_deref(),
         Some("UnlistedHeading1")
     );

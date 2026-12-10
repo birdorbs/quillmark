@@ -262,7 +262,8 @@ pub struct ParProps {
 pub struct Frame {
     /// `RRGGBB`.
     pub fill: Option<String>,
-    pub line: Option<Border>,
+    /// The line on each side: top, right, bottom, left.
+    pub lines: [Option<Border>; 4],
     pub top: u32,
     pub right: u32,
     pub bottom: u32,
@@ -270,10 +271,11 @@ pub struct Frame {
 }
 
 impl Frame {
-    /// The line Word draws on each side: the frame's own, else a hairline
-    /// in its fill, which carries the padding.
-    pub fn border(&self) -> Option<Border> {
-        self.line.clone().or_else(|| {
+    /// The line Word draws on `side` (0 top, 1 right, 2 bottom, 3 left):
+    /// the frame's own, else a hairline in its fill, which carries the
+    /// padding.
+    pub fn border(&self, side: usize) -> Option<Border> {
+        self.lines[side].clone().or_else(|| {
             Some(Border {
                 size: 2,
                 color: self.fill.clone()?,

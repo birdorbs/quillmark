@@ -12,7 +12,8 @@ use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
     ArtifactKind, Equation, EquationNumber, Flow, FontFace, Geometry, HAlign, ImageFormat,
-    ItemKind, ItemRef, NodeId, NodeKind, Opacity, PointHint, Rect, Shape, Sides, TextRun,
+    ItemKind, ItemRef, NodeId, NodeKind, Opacity, PointHint, Rect, Shape, SideStrokes, Sides,
+    TextRun,
 };
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
@@ -320,6 +321,7 @@ impl Reader<'_> {
         self.depth += 1;
         let items = frame.items().as_slice();
         for (i, (pos, item)) in items.iter().enumerate() {
+            let rail = self.rail.take();
             match item {
                 FrameItem::Group(group) => {
                     self.meet_transform(group, *pos, ts);
@@ -464,6 +466,11 @@ impl Reader<'_> {
                             bold,
                             italic,
                             monospace,
+                            small_caps: text.font.ttf().tables().gsub.is_some_and(|g| {
+                                g.features
+                                    .into_iter()
+                                    .any(|f| f.tag == ttf_parser::Tag::from_bytes(b"smcp"))
+                            }),
                             data: (text.font.index() == 0)
                                 .then(|| text.font.data().as_slice().to_vec()),
                         });
@@ -515,17 +522,84 @@ impl Reader<'_> {
                         continue;
                     }
                     let flat = |p: &Paint| matches!(p, Paint::Solid(_));
-                    let backdrop = match shape.geometry {
+                    let paint = shape
+                        .fill
+                        .as_ref()
+                        .or(shape.stroke.as_ref().map(|s| &s.paint));
+                    let bb = shape.geometry.bbox(shape.stroke.as_ref());
+                    let rect = transformed(*pos, bb.min, bb.max, ts);
+                    // Where Word cannot border the text, a stroke segment is a bar
+                    // of its paint, or the outline of a box its segment runs round.
+                    let edge = |rect: Rect, width: f64| {
+                        let bar = rect.width().min(rect.height()) <= 2.0 * width + 0.5;
+                        let c = paint.map(rgb);
+                        ItemKind::Shape(Shape {
+                            rect,
+                            geometry: Geometry::Rect,
+                            fill: if bar { c } else { None },
+                            stroke: if bar { None } else { c.map(|c| (width, c)) },
+                            opacity: Opacity {
+                                fill: paint.map_or(1.0, opacity),
+                                stroke: paint.map_or(1.0, opacity),
+                            },
+                            backdrop: None,
+                            sides: None,
+                            edge: true,
+                            dashed: false,
+                        })
+                    };
+                    if let Some((node, width)) = rail
+                        && Some(node) == self.top()
+                        && paint.is_some_and(flat)
+                    {
+                        self.rail = rail;
+                        self.ink(edge(rect, width));
+                        continue;
+                    }
+                    let (backdrop, filled, sides) = match shape.geometry {
                         typst::visualize::Geometry::Line(_) => None,
                         _ => self.backdrop(),
-                    };
+                    }
+                    .map_or((None, false, None), |(i, f, s)| (Some(i), f, s));
+                    if let (Some(_), Some(s)) = (backdrop, sides) {
+                        let width = s.iter().flatten().map(|(w, _)| *w).fold(0.0, f64::max);
+                        self.rail = self.top().map(|n| (n, width));
+                        let segment = sides.is_some_and(|sides| {
+                            sides
+                                .iter()
+                                .flatten()
+                                .any(|(_, c)| paint.map(rgb) == Some(*c))
+                        });
+                        if !filled
+                            && segment
+                            && matches!(shape.geometry, typst::visualize::Geometry::Curve(_))
+                            && paint.is_some_and(flat)
+                        {
+                            self.ink(ItemKind::Shape(Shape {
+                                rect,
+                                geometry: Geometry::Rect,
+                                fill: None,
+                                stroke: None,
+                                opacity: Opacity::default(),
+                                backdrop,
+                                sides,
+                                edge: false,
+                                dashed: false,
+                            }));
+                            self.ink(edge(rect, width));
+                            continue;
+                        }
+                    }
                     let decoration = self
                         .stack
                         .iter()
                         .rev()
                         .filter_map(|o| o.node)
                         .map(|n| &self.out.nodes[n].kind)
-                        .take_while(|k| matches!(k.flow(), Flow::Inline))
+                        .take_while(|k| {
+                            matches!(k.flow(), Flow::Inline)
+                                || matches!(k, NodeKind::Par { .. } | NodeKind::InlineRun { .. })
+                        })
                         .any(|k| {
                             matches!(
                                 k,
@@ -541,8 +615,6 @@ impl Reader<'_> {
                         self.raster(item, *pos, ts);
                         continue;
                     }
-                    let bb = shape.geometry.bbox(shape.stroke.as_ref());
-                    let rect = transformed(*pos, bb.min, bb.max, ts);
                     let geometry = match shape.geometry {
                         typst::visualize::Geometry::Line(to) => Geometry::Line {
                             rising: (to.x.to_pt() > 0.0) != (to.y.to_pt() > 0.0)
@@ -565,6 +637,8 @@ impl Reader<'_> {
                         },
                         backdrop,
                         dashed: shape.stroke.as_ref().is_some_and(|s| s.dash.is_some()),
+                        sides,
+                        edge: false,
                     }));
                 }
                 FrameItem::Image(image, size, _) => {
@@ -710,8 +784,7 @@ impl Reader<'_> {
     /// footnote, which Word links itself. A link to a bare position is
     /// counted under `docx::link_internal`.
     fn internal_link(&mut self, elem: &Content, rest: &[(Point, FrameItem)]) -> Option<Location> {
-        if self.top().is_none() || self.in_raster > 0 || self.hidden() || self.toc_entry().is_some()
-        {
+        if self.top().is_none() || self.in_raster > 0 || self.hidden() {
             return None;
         }
         match elem.location().and_then(|loc| first_link(rest, loc)) {
@@ -979,16 +1052,17 @@ impl Reader<'_> {
             .is_some_and(|k| matches!(k, NodeKind::List { .. }))
     }
 
-    /// The text size the innermost block or paragraph probe recorded, else
-    /// the page's.
-    /// The inset of the painted block or box the walk is directly in, for
-    /// the first shape of each page it reaches.
-    fn backdrop(&mut self) -> Option<Sides> {
+    /// The painted block or box the walk is directly in, for the first
+    /// shape of each page it reaches: its inset, whether its probe records a
+    /// fill, and the stroke the probe records on each side.
+    fn backdrop(&mut self) -> Option<(Sides, bool, Option<SideStrokes>)> {
         let page = self.page;
-        let (inset, seen) = self.backdrops.get_mut(&self.top()?)?;
-        (seen.replace(page) != Some(page)).then_some(*inset)
+        let b = self.backdrops.get_mut(&self.top()?)?;
+        (b.seen.replace(page) != Some(page)).then_some((b.inset, b.filled, b.sides))
     }
 
+    /// The text size the innermost block or paragraph probe recorded, else
+    /// the page's.
     pub(super) fn text_size(&self) -> f64 {
         self.stack
             .iter()
