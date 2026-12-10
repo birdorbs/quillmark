@@ -3324,7 +3324,7 @@ fn a_table_in_a_table_cell_keeps_the_gap_above_it() {
     let above = w.par("Text above.");
     assert!(above.in_table);
     let after = above.space_after.expect("space after");
-    assert!((500..700).contains(&after), "{above:?}");
+    assert!((400..700).contains(&after), "{above:?}");
 }
 
 #[test]
@@ -3699,7 +3699,11 @@ fn a_column_pushed_off_the_page_by_a_negative_inset_ends_at_the_pages_edge() {
     let xml = w.xml("word/document.xml");
     assert!(!xml.contains("w:w=\"2000000\""), "{xml}");
     assert!(xml.contains("<w:tblInd w:w=\"-600\""), "{xml}");
-    assert_eq!(w.par("10:15").ind_right, Some(200));
+    assert!(
+        w.par("10:15")
+            .ind_right
+            .is_some_and(|r| (150..=200).contains(&r))
+    );
     assert!(
         w.texts()
             .iter()
@@ -3758,4 +3762,37 @@ fn a_shape_in_the_flow_is_anchored_down_from_its_paragraph_and_a_placed_one_to_t
         Some("page"),
         "{doc}"
     );
+}
+
+#[test]
+fn a_row_with_a_framed_card_keeps_one_top_margin_and_the_plain_cell_makes_up_the_rest() {
+    let w = render(&format!(
+        "{PAGE}Above.\n\n#grid(columns: (1fr, 1fr), gutter: 12pt,\n\
+         block(fill: luma(235), inset: 10pt, width: 100%)[Card text.],\n\
+         block(inset: 10pt)[Plain text.])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    let tops: Vec<&str> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name((W, "tcMar")))
+        .filter_map(|m| m.children().find(|c| c.has_tag_name((W, "top"))))
+        .filter_map(|t| t.attribute((W, "w")))
+        .collect();
+    assert!(tops.windows(2).all(|p| p[0] == p[1]), "{tops:?}");
+    let card = w.par("Card text.").space_before.unwrap_or(0);
+    let plain = w.par("Plain text.").space_before.unwrap_or(0);
+    assert!(plain > card, "{plain} against {card}");
+}
+
+#[test]
+fn a_right_aligned_cell_whose_ink_stops_short_of_the_edge_takes_no_right_indent() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: (1fr, auto), stroke: none, inset: 0pt, column-gutter: 6pt,\n\
+         [*Data Scientist*], align(right, emph[Aurora, WA]),\n\
+         [Company], align(right)[2019 - Present])\n"
+    ));
+    assert_eq!(w.par("Aurora, WA").ind_right, None);
+    assert_eq!(w.par("2019 - Present").ind_right, None);
 }

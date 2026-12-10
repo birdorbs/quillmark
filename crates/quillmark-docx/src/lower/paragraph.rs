@@ -100,8 +100,15 @@ pub(super) fn word_font(family: &str, alt_names: &BTreeMap<String, String>) -> S
 }
 
 /// Identical neighbouring runs as one, and neighbours under one link as one
-/// hyperlink.
-pub(super) fn merge(items: Vec<(Option<LinkTarget>, Inline)>) -> Vec<Inline> {
+/// hyperlink, with a tab between two runs of one link inside it.
+pub(super) fn merge(mut items: Vec<(Option<LinkTarget>, Inline)>) -> Vec<Inline> {
+    for i in 1..items.len().saturating_sub(1) {
+        let tab = matches!(&items[i], (None, Inline::Run(r))
+            if !r.content.is_empty() && r.content.iter().all(|c| matches!(c, RunContent::Tab)));
+        if tab && items[i - 1].0.is_some() && items[i - 1].0 == items[i + 1].0 {
+            items[i].0 = items[i - 1].0.clone();
+        }
+    }
     let mut merged: Vec<(Option<LinkTarget>, Inline)> = Vec::new();
     for (link, inline) in items {
         if let (Some((l, Inline::Run(prev))), Inline::Run(run)) = (merged.last_mut(), &inline) {
@@ -151,6 +158,19 @@ pub(super) fn merge(items: Vec<(Option<LinkTarget>, Inline)>) -> Vec<Inline> {
 }
 
 impl<'a> Lower<'a> {
+    /// Where a link node of kind `k` leads in Word, if Word carries it.
+    pub(super) fn link_target(&self, k: &NodeKind) -> Option<LinkTarget> {
+        match k {
+            NodeKind::Link { url } if crate::link::carried(url) => {
+                Some(LinkTarget::Url(url.clone()))
+            }
+            NodeKind::Ref { bookmark } if self.marked.contains(bookmark) => {
+                Some(LinkTarget::Bookmark(bookmark.clone()))
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn paragraph(&mut self, n: NodeId, ctx: &Ctx) -> Vec<Entry> {
         let lines = self.doc.nodes[n].lines.clone();
         self.paragraph_of(n, lines, ctx)
@@ -347,14 +367,16 @@ impl<'a> Lower<'a> {
     }
 
     /// How far short of its right edge every line of an end-aligned
-    /// paragraph ends, as a trailing `h` sets it.
+    /// paragraph ends, as a trailing `h` sets it, less the room Word's wider
+    /// setting of its longest line takes, so the indent never wraps it.
     fn end_gap(&self, lines: &[crate::layout::Line], ctx: &Ctx) -> Option<f64> {
         let edge = self.right_edge(ctx, lines.first()?.page);
         let (lo, hi) = lines
             .iter()
             .map(|l| l.x1)
             .fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
-        let gap = edge - hi;
+        let wider = lines.iter().map(|l| self.excess(l)).fold(0.0, f64::max);
+        let gap = edge - hi - wider - 0.5;
         (gap >= 1.0 && hi - lo < 0.5).then_some(gap)
     }
 
@@ -1191,15 +1213,7 @@ impl<'a> Lower<'a> {
                                 }),
                             ));
                         }
-                        let link = chain.iter().find_map(|k| match k {
-                            NodeKind::Link { url } if crate::link::carried(url) => {
-                                Some(LinkTarget::Url(url.clone()))
-                            }
-                            NodeKind::Ref { bookmark } if self.marked.contains(bookmark) => {
-                                Some(LinkTarget::Bookmark(bookmark.clone()))
-                            }
-                            _ => None,
-                        });
+                        let link = chain.iter().find_map(|k| self.link_target(k));
                         let number = ctx.page_number.and_then(|p| {
                             let tagged = chain.iter().any(|k| matches!(k, NodeKind::PageNumber));
                             let (a, b) = self.pages.number_in(&t.text, p, tagged)?;

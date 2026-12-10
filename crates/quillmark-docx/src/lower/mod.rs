@@ -180,6 +180,7 @@ impl<'a> Lower<'a> {
             unlisted: BTreeSet::new(),
             builtin: BTreeSet::new(),
             toc_levels: BTreeSet::new(),
+            toc_depth: None,
             toc_prefixed: false,
             label_prefix: None,
             enum_path: Vec::new(),
@@ -293,6 +294,8 @@ struct Lower<'a> {
     /// Word's own paragraph styles in use, by id and name.
     builtin: BTreeSet<(&'static str, &'static str)>,
     toc_levels: BTreeSet<u8>,
+    /// The deepest level a table of contents collects.
+    toc_depth: Option<u8>,
     /// An entry of the table of contents being lowered prints a page number
     /// that is no plain numeral.
     toc_prefixed: bool,
@@ -1118,11 +1121,10 @@ impl<'a> Lower<'a> {
         if entries.iter().any(|e| matches!(e, Entry::Par(..))) {
             self.tally.count(Code::TocFrozen, "", locked as usize);
         }
+        let depth = depth.unwrap_or(9).clamp(1, 9);
+        self.toc_depth = self.toc_depth.max(Some(depth));
         let toc = Toc {
-            instruction: format!(
-                "TOC \\o \"1-{}\" \\h \\z \\u",
-                depth.unwrap_or(9).clamp(1, 9)
-            ),
+            instruction: format!("TOC \\o \"1-{depth}\" \\h \\z \\u"),
             locked,
             entries: Vec::new(),
         };
@@ -1251,7 +1253,7 @@ impl<'a> Lower<'a> {
         self.in_note += 1;
         let entries = self.children(note, &ctx);
         self.in_note -= 1;
-        let (mut blocks, _) = space::nested(entries, None, None);
+        let (mut blocks, _, _) = space::nested(entries, None, None, 0.0);
         if let Some(Block::Paragraph(p)) = blocks.first_mut() {
             if let Some(x) = indent.filter(|x| x.abs() >= 0.25) {
                 p.props.indent = Some(Indent {

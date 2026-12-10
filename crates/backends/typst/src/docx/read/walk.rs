@@ -805,8 +805,7 @@ impl Reader<'_> {
     /// footnote, which Word links itself. A link to a bare position is
     /// counted under `docx::link_internal`.
     fn internal_link(&mut self, elem: &Content, rest: &[(Point, FrameItem)]) -> Option<Location> {
-        if self.top().is_none() || self.in_raster > 0 || self.hidden() || self.toc_entry().is_some()
-        {
+        if self.top().is_none() || self.in_raster > 0 || self.hidden() {
             return None;
         }
         match elem.location().and_then(|loc| first_link(rest, loc)) {
