@@ -4038,3 +4038,20 @@ fn a_gradient_another_shape_is_drawn_over_is_a_picture() {
     assert_eq!(document.matches("<a:gradFill").count(), 1, "{document}");
     assert_eq!(document.matches("<pic:pic>").count(), 1, "{document}");
 }
+
+#[test]
+fn a_letter_centred_in_a_filled_square_box_is_centred_in_the_square() {
+    let w = render(&format!(
+        "{PAGE}#box(width: 40pt, height: 40pt, fill: orange, radius: 3pt, align(center + horizon, text(20pt)[A]))\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&xml).unwrap();
+    let p = par(&document, "A");
+    let ind = p
+        .descendants()
+        .find(|d| d.has_tag_name("ind"))
+        .expect("indents to the square's sides");
+    let right = attr(ind, "right").and_then(|v| v.parse::<i32>().ok());
+    assert_eq!(right, Some(20 * (240 - 40)), "{xml}");
+    assert_eq!(val(p, "jc").as_deref(), Some("center"));
+}
