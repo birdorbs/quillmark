@@ -309,6 +309,7 @@ pub(crate) fn read(
         transforms: Vec::new(),
         tally: Tally::default(),
     };
+    let mut guessed = Vec::new();
     for (i, page) in document.pages().iter().enumerate() {
         r.page = i as u32;
         r.probe = None;
@@ -332,7 +333,20 @@ pub(crate) fn read(
         }
         let p = &mut r.out.pages[i];
         p.setup = setup.unwrap_or(ASSUMED_SETUP);
-        p.number_text = r.number_text.take();
+        // Without the page probe, as where probes are disabled, the number
+        // a page prints is taken to be its count in arabic numerals.
+        p.number_text = match &r.probe {
+            Some(_) => r.number_text.take(),
+            None => {
+                guessed.push(i);
+                Some(page.number.to_string())
+            }
+        };
+    }
+    if !counts_alone(&r.out, &guessed) {
+        for &i in &guessed {
+            r.out.pages[i].number_text = None;
+        }
     }
     r.flush_cut();
     for (target, (bookmark, uses)) in std::mem::take(&mut r.refs) {
@@ -353,6 +367,38 @@ pub(crate) fn read(
     normalize(&mut out, &Typst);
     measure_tables(&mut out, &origins, &sizings, &extents);
     out
+}
+
+/// Whether every number the headers and footers of `pages` print is that
+/// page's own count, so a guessed page number is not a total, a chapter or
+/// a count that starts elsewhere.
+fn counts_alone(doc: &LayoutDoc, pages: &[usize]) -> bool {
+    pages.iter().all(|&i| {
+        let page = &doc.pages[i];
+        let own = page.number.to_string();
+        page.items.iter().all(|item| {
+            let ItemKind::Text(t) = &item.kind else {
+                return true;
+            };
+            let chrome = doc
+                .ancestor(item.node, |k| {
+                    matches!(
+                        k,
+                        NodeKind::Artifact {
+                            kind: quillmark_docx::layout::ArtifactKind::Header
+                                | quillmark_docx::layout::ArtifactKind::Footer
+                                | quillmark_docx::layout::ArtifactKind::PageNumber
+                        }
+                    )
+                })
+                .is_some();
+            !chrome
+                || t.text
+                    .split(|c: char| !c.is_ascii_digit())
+                    .filter(|d| !d.is_empty())
+                    .all(|d| d == own)
+        })
+    })
 }
 
 /// `f` run with an engine outside the compile, over `world` and the

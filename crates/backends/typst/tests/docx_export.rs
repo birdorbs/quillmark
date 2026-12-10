@@ -852,3 +852,41 @@ fn colour_gutters_and_justified_breaks_keep_their_look_in_word() {
         "a justified line that ends in a line break is not stretched"
     );
 }
+
+#[test]
+fn a_page_number_in_the_header_of_a_document_read_without_probes_is_a_page_field() {
+    let w = word::render(
+        "#set page(width: 300pt, height: 300pt, margin: 30pt, header: context if here().page() > 1 [Title #h(1fr) #counter(page).display()])\n\
+         = Heading\n\
+         One two three four five #linebreak(justify: true) six seven.\n\n\
+         #pagebreak()\nSecond.\n#pagebreak()\nThird.\n",
+    );
+    assert!(w.has("docx::probes_disabled"), "{:?}", w.codes);
+    let headers: Vec<String> = w
+        .parts
+        .iter()
+        .filter(|(name, _)| name.starts_with("word/header"))
+        .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+        .collect();
+    assert!(headers.iter().any(|h| h.contains(" PAGE ")), "{headers:?}");
+    assert!(!w.has("docx::page_number_frozen"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_header_number_that_is_not_each_pages_count_stays_text_where_probes_are_disabled() {
+    let w = word::render(
+        "#set page(width: 300pt, height: 300pt, margin: 30pt, header: context if here().page() > 1 [Title #h(1fr) 3])\n\
+         = Heading\n\
+         One two three four five #linebreak(justify: true) six seven.\n\n\
+         #pagebreak()\nSecond.\n#pagebreak()\nThird.\n",
+    );
+    assert!(w.has("docx::probes_disabled"), "{:?}", w.codes);
+    let headers: Vec<String> = w
+        .parts
+        .iter()
+        .filter(|(name, _)| name.starts_with("word/header"))
+        .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+        .collect();
+    assert!(!headers.iter().any(|h| h.contains(" PAGE ")), "{headers:?}");
+    assert!(headers.iter().any(|h| h.contains(">3<")), "{headers:?}");
+}
