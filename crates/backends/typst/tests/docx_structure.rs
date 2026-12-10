@@ -3911,6 +3911,39 @@ fn a_vector_picture_carries_an_svg_copy_with_its_text_outlined_and_a_gradient_st
 }
 
 #[test]
+fn a_vector_logo_cropped_to_cover_its_box_carries_an_svg_copy_of_the_shown_part() {
+    let svg = r#"<svg xmlns='http://www.w3.org/2000/svg' width='200' height='100' viewBox='0 0 200 100'><circle cx='100' cy='50' r='40' fill='red'/></svg>"#;
+    let w = render(&format!(
+        "{PAGE}#image(bytes(\"{svg}\"), width: 100pt, height: 25pt, fit: \"cover\")\n"
+    ));
+    let svg = w
+        .parts
+        .iter()
+        .find(|(name, _)| name.ends_with(".svg"))
+        .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+        .expect("an SVG copy");
+    assert!(
+        svg.starts_with("<svg viewBox=\"0 25 200 50\"") && svg.contains("height=\"50\""),
+        "{svg}"
+    );
+}
+
+#[test]
+fn a_shape_a_background_draws_on_one_page_alone_is_in_the_body_and_starts_no_section() {
+    let w = render(
+        "#set page(width: 300pt, height: 300pt, margin: 30pt,\n\
+         header: [Memo #h(1fr) #context counter(page).display()],\n\
+         background: context if here().page() == 2 {\n\
+           place(dx: 40pt, dy: 120pt, polygon(fill: rgb(101, 89, 76, 36), (0pt, 0pt), (200pt, 2pt), (199pt, 60pt), (1pt, 58pt)))\n\
+         })\n\
+         #for i in range(10) [#lorem(30)\n\n]\n",
+    );
+    let body = w.xml("word/document.xml");
+    assert_eq!(body.matches("<w:sectPr").count(), 1);
+    assert!(body.contains("<a:custGeom>") && body.contains("behindDoc=\"1\""));
+}
+
+#[test]
 fn the_gap_below_a_framed_box_with_no_ink_of_its_own_runs_from_the_line_above_it() {
     let w = render(&format!(
         "{PAGE}One.\n\n#box(stroke: 0.5pt, inset: 6pt, rect(width: 200pt, height: 100pt, stroke: none))\n\nTwo.\n"

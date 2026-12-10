@@ -231,6 +231,73 @@ fn outlined(svg: &typst::visualize::SvgImage) -> Vec<u8> {
     written.replacen("<svg ", &attrs, 1).into_bytes()
 }
 
+/// The SVG copy of `group` where it clips one SVG image to its own box, as
+/// an image that covers its box is: the image's SVG viewing only the part
+/// the box shows.
+fn cropped(group: &GroupItem) -> Option<Vec<u8>> {
+    let clip = group.clip.as_ref()?;
+    let size = group.frame.size();
+    let bounds = clip.bbox(None);
+    let near = |a: Abs, b: Abs| (a - b).to_pt().abs() < 0.5;
+    if !near(bounds.min.x, Abs::zero())
+        || !near(bounds.min.y, Abs::zero())
+        || !near(bounds.max.x, size.x)
+        || !near(bounds.max.y, size.y)
+        || !group.transform.is_identity()
+    {
+        return None;
+    }
+    let mut items = group.frame.items();
+    let (Some((at, FrameItem::Image(image, shown, _))), None) = (items.next(), items.next()) else {
+        return None;
+    };
+    let ImageKind::Svg(svg) = image.kind() else {
+        return None;
+    };
+    let mut written = String::from_utf8(outlined(svg)).ok()?;
+    let root = written.split('>').next()?;
+    let (view, width, height) = (
+        value(root, "viewBox")?,
+        value(root, "width")?,
+        value(root, "height")?,
+    );
+    let numbers: Vec<f64> = written[view.clone()]
+        .split([' ', ','])
+        .filter(|v| !v.is_empty())
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    let [vx, vy, vw, vh] = numbers[..] else {
+        return None;
+    };
+    let (sw, sh) = (shown.x.to_pt(), shown.y.to_pt());
+    if sw <= 0.0 || sh <= 0.0 {
+        return None;
+    }
+    let (cw, ch) = (size.x.to_pt() / sw * vw, size.y.to_pt() / sh * vh);
+    let crop = format!(
+        "{} {} {cw} {ch}",
+        vx - at.x.to_pt() / sw * vw,
+        vy - at.y.to_pt() / sh * vh,
+    );
+    let mut spans = [
+        (view, crop),
+        (width, cw.to_string()),
+        (height, ch.to_string()),
+    ];
+    spans.sort_by_key(|(span, _)| std::cmp::Reverse(span.start));
+    for (span, text) in spans {
+        written.replace_range(span, &text);
+    }
+    Some(written.into_bytes())
+}
+
+/// Where the value of the attribute `name` sits in the tag `root`.
+fn value(root: &str, name: &str) -> Option<std::ops::Range<usize>> {
+    let start = root.find(&format!(" {name}=\""))? + name.len() + 3;
+    Some(start..start + root[start..].find('"')?)
+}
+
 /// `svg` with each `#rrggbbaa` fill and stroke split into its colour and an
 /// opacity, which LibreOffice and Word read where they paint the eight-digit
 /// form black.
@@ -418,6 +485,16 @@ impl Reader<'_> {
                 ImageKind::Svg(svg) if whole(*size, pos, ts, rect) => Some(outlined(svg)),
                 _ => None,
             },
+            FrameItem::Group(group)
+                if whole(
+                    group.frame.size(),
+                    pos,
+                    ts.pre_concat(group.transform),
+                    rect,
+                ) =>
+            {
+                cropped(group)
+            }
             _ => svg_worthy(item)
                 .then(|| opaque_colours(&crate::compile::render_svg(&page)).into_bytes()),
         }
