@@ -136,7 +136,7 @@ fn a_paragraphs_lines_join_into_one_run_and_only_a_forced_end_breaks() {
     let body = &word.sections[0].body;
     assert_eq!(
         texts(&body.blocks, &body.last),
-        ["A wrapped hyphenated line\nafter"]
+        ["A wrapped hyphen\u{ad}ated line\nafter"]
     );
     assert_eq!(word.fonts.len(), 1);
     assert_eq!(word.fonts[0].name, "Times New Roman");
@@ -150,15 +150,11 @@ fn a_paragraphs_lines_join_into_one_run_and_only_a_forced_end_breaks() {
 }
 
 #[test]
-fn word_hyphenates_only_the_paragraphs_typst_does() {
+fn word_hyphenates_only_where_typst_does() {
     let ragged = paragraph(
         "TeX Gyre Termes",
         &[("A wrapped ", LineEnd::Soft), ("line", LineEnd::Last)],
     );
-    let (word, _) = lower(&ragged);
-    assert!(!word.settings.auto_hyphenation);
-    assert_eq!(word.sections[0].body.last.props.suppress_auto_hyphens, None);
-
     let mut justified = ragged.clone();
     if let NodeKind::Par { justify, .. } = &mut justified.nodes[1].kind {
         *justify = true;
@@ -170,15 +166,15 @@ fn word_hyphenates_only_the_paragraphs_typst_does() {
             ("ated", LineEnd::Last),
         ],
     );
-    for doc in [&justified, &hyphenated] {
+    for doc in [&ragged, &justified, &hyphenated] {
         let (word, _) = lower(doc);
-        assert!(word.settings.auto_hyphenation);
-        assert_eq!(word.styles.default_par.suppress_auto_hyphens, Some(true));
-        assert_eq!(
-            word.sections[0].body.last.props.suppress_auto_hyphens,
-            Some(false)
-        );
+        assert!(!word.settings.auto_hyphenation);
+        assert_eq!(word.styles.default_par.suppress_auto_hyphens, None);
+        assert_eq!(word.sections[0].body.last.props.suppress_auto_hyphens, None);
     }
+    let (word, _) = lower(&hyphenated);
+    let body = &word.sections[0].body;
+    assert_eq!(texts(&body.blocks, &body.last), ["hyphen\u{ad}ated"]);
 }
 
 /// `paragraph` with its lines set as one line: each run starts at its x,

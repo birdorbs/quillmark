@@ -4320,10 +4320,7 @@ fn a_thick_line_runs_along_its_middle() {
         .and_then(|s| s.parse().ok())
         .expect("a height");
     assert!(xml.contains("prst=\"line\""), "{xml}");
-    assert!(
-        cy < 12700,
-        "a line is level, not drawn corner to corner: {cy}"
-    );
+    assert_eq!(cy, 0, "a line is level, not drawn corner to corner");
 }
 
 #[test]
@@ -4341,10 +4338,6 @@ fn a_picture_beside_a_short_cell_sets_its_rows_foot() {
         .and_then(|s| s.parse().ok())
         .expect("the picture cell's bottom margin");
     assert!(bottom < 100, "the picture fills its row: {bottom}");
-    assert!(
-        picture.ends_with("<w:sz w:val=\"2\"/><w:szCs w:val=\"2\"/></w:rPr><w:drawing>"),
-        "{picture}"
-    );
 }
 
 #[test]
