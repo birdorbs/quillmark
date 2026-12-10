@@ -3552,18 +3552,31 @@ fn a_negative_spacing_at_a_pages_top_moves_nothing_in_word() {
 }
 
 #[test]
-fn a_repeat_or_a_rule_set_in_a_line_is_a_tab_with_a_leader_to_where_it_ends() {
+fn a_rule_or_repeat_set_in_a_line_keeps_its_width_and_a_closing_leader_is_a_tab() {
     let w = render(&format!(
         "{PAGE}State of #box(width: 3cm, repeat[\\_]) \\\n\
-         County of #box(width: 3cm, line(length: 100%)) \\\n\
+         County of #box(width: 3cm, line(length: 100%)) and #box(width: 1cm, line(length: 100%)) \\\n\
          Dots #box(width: 1fr, repeat[.]) 12\n\n\
+         1 #h(2em) #text(fill: rgb(\"#333333\"))[Introduction] \
+         #box(width: 1fr, line(length: 100%, stroke: (paint: rgb(\"#aa0000\"), dash: \"dotted\"))) 4\n\n\
          A #box(width: 2cm, repeat[ab]) B\n"
     ));
     let doc = w.xml("word/document.xml");
-    assert_eq!(doc.matches(r#"w:leader="underscore""#).count(), 2, "{doc}");
-    assert!(
-        doc.contains(r#"<w:tab w:val="right" w:leader="dot""#),
+    assert!(!doc.contains(r#"w:leader="underscore""#), "{doc}");
+    assert_eq!(
+        doc.matches(r#"<w:tab w:val="right" w:leader="dot""#)
+            .count(),
+        2,
         "{doc}"
+    );
+    assert_eq!(doc.matches("<w:u w:val=\"single\"/>").count(), 2, "{doc}");
+    assert!(
+        doc.contains(r#"<w:color w:val="AA0000"/>"#),
+        "the leader takes the rule's ink: {doc}"
+    );
+    assert!(
+        doc.contains(r#"<w:tab w:val="left" w:pos="#),
+        "the gap before the title: {doc}"
     );
     assert!(
         w.body()
@@ -3574,9 +3587,10 @@ fn a_repeat_or_a_rule_set_in_a_line_is_a_tab_with_a_leader_to_where_it_ends() {
     );
     let texts = w.texts();
     assert!(
-        texts.iter().all(|t| !t.contains("__") && !t.contains("..")),
+        texts.iter().any(|t| t.contains("State of ____")),
         "{texts:?}"
     );
+    assert!(texts.iter().all(|t| !t.contains("..")), "{texts:?}");
     assert!(texts.iter().any(|t| t.contains("abab")), "{texts:?}");
 }
 

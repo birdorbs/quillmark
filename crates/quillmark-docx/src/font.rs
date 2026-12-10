@@ -49,6 +49,14 @@ pub(crate) fn shown<'a>(parts: impl IntoIterator<Item = &'a [u8]>) -> BTreeSet<c
     chars
 }
 
+/// The advance of the space in the face `data`, in ems.
+pub(crate) fn space_advance(data: &[u8]) -> Option<f64> {
+    let font = FontRef::new(data).ok()?;
+    let glyph = font.cmap().ok()?.map_codepoint(' ')?;
+    let advance = font.hmtx().ok()?.advance(glyph)?;
+    Some(advance as f64 / font.head().ok()?.units_per_em() as f64)
+}
+
 /// `data` cut to the glyphs that draw `chars` and what they reach through
 /// composites and the default layout features, keeping every table Word
 /// reads of a face (`cmap`, `name`, `OS/2`, metrics, `GSUB` and `GPOS`). A
