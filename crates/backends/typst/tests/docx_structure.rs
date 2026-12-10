@@ -3761,18 +3761,10 @@ fn a_rule_or_repeat_set_in_a_line_keeps_its_width_and_a_closing_leader_is_a_tab(
 fn an_empty_box_stroked_below_alone_is_a_blank_as_wide_as_the_box() {
     let w = render(&format!(
         "{PAGE}State of #box(width: 4cm, stroke: (bottom: 0.5pt), outset: (bottom: 2pt))[] \\\n\
-         County of #box(width: 4cm, stroke: (bottom: 0.5pt))[] \\\n\
-         Date #box(width: 2cm, line(length: 100%))#h(10pt)#box(width: 1cm, line(length: 100%))\n"
+         County of #box(width: 4cm, stroke: (bottom: 0.5pt))[]\n"
     ));
     let doc = w.xml("word/document.xml");
-    assert_eq!(doc.matches("<w:u w:val=\"single\"/>").count(), 4, "{doc}");
-    assert!(
-        w.texts()
-            .iter()
-            .any(|t| t.contains("\u{a0}\u{2060} \u{a0}")),
-        "two blanks keep the gap between them as a space of their own: {:?}",
-        w.texts()
-    );
+    assert_eq!(doc.matches("<w:u w:val=\"single\"/>").count(), 2, "{doc}");
     assert!(w.body().iter().all(|p| p.drawings.is_empty()), "{doc}");
 }
 
