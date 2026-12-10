@@ -1373,15 +1373,16 @@ fn styles_xml(s: &Styles) -> Vec<u8> {
             write_par_props_body(&mut x, &st.par, true);
             x.close("w:pPr");
         }
-        if font_on_roots && roots(&st) && st.run.font.is_none() {
-            let run = RunProps {
-                font: s.default_run.font.clone(),
-                ..st.run.clone()
-            };
-            write_run_props(&mut x, &run, true);
-        } else {
-            write_run_props(&mut x, &st.run, true);
-        }
+        let inherited = s
+            .default_run
+            .font
+            .clone()
+            .filter(|_| font_on_roots && roots(&st));
+        let run = RunProps {
+            font: st.run.font.clone().or(inherited),
+            ..st.run.clone()
+        };
+        write_run_props(&mut x, &run, true);
         x.close("w:style");
     }
     x.close("w:styles");

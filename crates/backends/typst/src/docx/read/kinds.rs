@@ -4,7 +4,8 @@ use super::Reader;
 use super::geom::rgb;
 use quillmark_docx::layout::{HAlign, Marker, NodeKind, NumberFormat, Rgb, Sides, VAlign};
 use quillmark_docx::notice::Code;
-use typst::foundations::{Content, Smart, StyleChain};
+use typst::comemo::Track;
+use typst::foundations::{Content, Context, Smart, StyleChain};
 use typst::layout::{
     Alignment, GridElem, HAlignment, Length, PlaceElem, PlacementScope, Sides as TSides, VAlignment,
 };
@@ -104,15 +105,12 @@ impl Reader<'_> {
                 if counted && !list.reversed.get(styles) && !list.full.get(styles) =>
             {
                 let printed: Vec<String> = super::with_engine(self.world, self.flow, |engine| {
-                    [start, start + 1, start + 2, start + 9, start + 10]
+                    SAMPLED
                         .into_iter()
                         .map(|k| {
-                            {
-                                use typst::comemo::Track;
-                                f.call(engine, typst::foundations::Context::default().track(), [k])
-                            }
-                            .map(|v| v.display().plain_text().to_string())
-                            .unwrap_or_default()
+                            f.call(engine, Context::default().track(), [start + k])
+                                .map(|v| v.display().plain_text().to_string())
+                                .unwrap_or_default()
                         })
                         .collect()
                 });
@@ -136,9 +134,13 @@ impl Reader<'_> {
     }
 }
 
+/// The numbers past a list's start whose labels a numbering function is
+/// read at: the first three, and the first two of two digits from 1.
+const SAMPLED: [u64; 5] = [0, 1, 2, 9, 10];
+
 /// The prefix, number format and suffix that print `printed`, the labels
-/// of the numbers from `start` on, where one pattern Word can count prints
-/// them all.
+/// of [`SAMPLED`] numbers from `start` on, where one pattern Word can count
+/// prints them all.
 fn counted_pattern(printed: &[String], start: u64) -> Option<(String, NumberFormat, String)> {
     let formats = [
         NumberFormat::Decimal,
@@ -168,8 +170,8 @@ fn counted_pattern(printed: &[String], start: u64) -> Option<(String, NumberForm
         let (prefix, suffix) = (&first[..at], &first[at + n.len()..]);
         printed
             .iter()
-            .zip([start, start + 1, start + 2, start + 9, start + 10])
-            .all(|(p, k)| *p == format!("{prefix}{}{suffix}", show(f, k)))
+            .zip(SAMPLED)
+            .all(|(p, k)| *p == format!("{prefix}{}{suffix}", show(f, start + k)))
             .then(|| (prefix.to_string(), f, suffix.to_string()))
     })
 }
