@@ -1384,7 +1384,8 @@ impl<'a> Lower<'a> {
                         props.shade = props.shade.or(shade);
                         props.border = border;
                         if let (Some(_), Some(main)) = (props.vert, main) {
-                            props.size = Some((main * 2.0).round().max(2.0) as u32);
+                            props.size = Some(half_points(main));
+                            props.scale = scale(main);
                         }
                         if let Some((content, widened)) = gap {
                             out.push((
@@ -1814,7 +1815,8 @@ impl<'a> Lower<'a> {
                 _ => None,
             }),
             color: (t.fill != Rgb(0, 0, 0)).then(|| hex(t.fill)),
-            size: Some((t.size * 2.0).round().max(2.0) as u32),
+            size: Some(half_points(t.size)),
+            scale: scale(t.size),
             shade: chain.iter().find_map(|k| match k {
                 NodeKind::Highlight { fill } => Some(hex(*fill)),
                 _ => None,
@@ -1886,6 +1888,18 @@ impl<'a> Lower<'a> {
         }
         name
     }
+}
+
+/// The half-points of Word's nearest size to `size`.
+fn half_points(size: f64) -> u32 {
+    (size * 2.0).round().max(2.0) as u32
+}
+
+/// The character scale that widens or narrows text at Word's nearest size
+/// to the advances Typst sets at `size`, in whole percent.
+fn scale(size: f64) -> Option<u32> {
+    let w = (200.0 * size / half_points(size) as f64).round() as u32;
+    (w != 100).then_some(w)
 }
 
 /// A task item's box as a character, in text of `size`.

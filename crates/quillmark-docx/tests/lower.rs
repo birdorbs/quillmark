@@ -149,6 +149,23 @@ fn a_paragraphs_lines_join_into_one_run_and_only_a_forced_end_breaks() {
 }
 
 #[test]
+fn a_size_between_half_points_is_made_up_by_the_character_scale() {
+    let mut doc = paragraph("Quill Sans", &[("text", LineEnd::Last)]);
+    let run = |doc: &LayoutDoc| {
+        let (word, _) = lower(doc);
+        match &word.sections[0].body.last.content[0] {
+            Inline::Run(r) => (r.props.size, r.props.scale),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(run(&doc), (Some(24), None));
+    if let ItemKind::Text(t) = &mut doc.pages[0].items[0].kind {
+        t.size = 7.875;
+    }
+    assert_eq!(run(&doc), (Some(16), Some(98)));
+}
+
+#[test]
 fn word_hyphenates_only_the_paragraphs_typst_does() {
     let ragged = paragraph(
         "TeX Gyre Termes",
