@@ -195,6 +195,38 @@ impl<'a> Lower<'a> {
         (h == n || sole()).then_some((level, outlined))
     }
 
+    /// Whether paragraph `n` runs on into the next paragraph Word sets, and
+    /// whether it runs on from the one before: one Typst paragraph whose
+    /// tags hold a heading, as a run-in heading's show rule sets it, is the
+    /// heading's paragraph and the text's either side of it, each but the
+    /// last with its mark hidden, which is how Word sets a run-in heading.
+    fn run_in(&self, n: NodeId) -> (bool, bool) {
+        let Some(p) = self.doc.nodes[n].parent else {
+            return (false, false);
+        };
+        if !matches!(self.kind(p), NodeKind::Par { .. }) {
+            return (false, false);
+        }
+        let parts: Vec<NodeId> = self.doc.nodes[p]
+            .children
+            .iter()
+            .filter_map(|c| match c {
+                Child::Node(m) if !self.doc.nodes[*m].lines.is_empty() => Some(*m),
+                _ => None,
+            })
+            .filter(|&m| self.kind(m).forms_paragraph())
+            .collect();
+        let Some(i) = parts.iter().position(|&m| m == n) else {
+            return (false, false);
+        };
+        let heading = |m: NodeId| matches!(self.kind(m), NodeKind::Heading { .. });
+        let pair = |a: NodeId, b: NodeId| heading(a) || heading(b);
+        (
+            parts.get(i + 1).is_some_and(|&m| pair(n, m)),
+            i.checked_sub(1).is_some_and(|j| pair(parts[j], n)),
+        )
+    }
+
     /// Whether a wrapped line among `lines` holds justified text.
     fn justified(&self, lines: &[crate::layout::Line]) -> bool {
         lines
@@ -323,8 +355,13 @@ impl<'a> Lower<'a> {
             props.suppress_auto_hyphens = Some(false);
             self.hyphenates = true;
         }
+        let (leads, joined) = self.run_in(n);
+        let par = match (leads || joined, self.doc.nodes[n].parent) {
+            (true, Some(p)) => self.kind(p).clone(),
+            _ => kind.clone(),
+        };
         if align == HAlign::Start && ctx.list.is_none() && !first.rtl {
-            let (field_first, hanging, edge) = match kind {
+            let (field_first, hanging, edge) = match par {
                 NodeKind::Par {
                     first_line,
                     hanging,
@@ -337,7 +374,17 @@ impl<'a> Lower<'a> {
                 .windows(2)
                 .take_while(|w| w[1].page == w[0].page && w[1].baseline > w[0].baseline)
                 .count();
-            let (left, first_off) = if column >= 2 {
+            let (left, first_off) = if joined {
+                let rest = if column >= 2 {
+                    lines[1..column]
+                        .iter()
+                        .map(|l| l.x0)
+                        .fold(f64::MAX, f64::min)
+                } else {
+                    edge.map_or(ctx.left, |e| e + hanging)
+                };
+                (rest - ctx.left, 0.0)
+            } else if column >= 2 {
                 let rest = lines[1..column]
                     .iter()
                     .map(|l| l.x0)
@@ -553,8 +600,25 @@ impl<'a> Lower<'a> {
                 }),
             );
         }
+        if leads {
+            props.mark = Some(RunProps {
+                joined: true,
+                ..RunProps::default()
+            });
+            let end = content.iter_mut().rev().find_map(|c| match c {
+                Inline::Run(r) => match r.content.last_mut() {
+                    Some(RunContent::Text(t)) => Some(t),
+                    _ => None,
+                },
+                _ => None,
+            });
+            if let Some(t) = end.filter(|t| !t.ends_with(char::is_whitespace)) {
+                t.push(' ');
+            }
+        }
         let last = lines.last().expect("a line");
         let mut at = self.placed(n, ctx, style, first, last, pitch);
+        at.joined = joined;
         if let Some(o) = overflow {
             lower_runs(&mut content, (2.0 * o.lower).round() as i32);
             at.end = Prev::Baseline(first.page, o.bottom - 0.2 * pitch);
@@ -1128,15 +1192,33 @@ impl<'a> Lower<'a> {
         }
     }
 
-    /// The kinds from `item_node` up to and including `top`.
+    /// The kinds from `item_node` up to and including `top`, and the text
+    /// formatting right above `top`: a `smallcaps` whose content Typst
+    /// splits into paragraphs, as a heading's body above a `line`, formats
+    /// each paragraph. A box above `top` is not its line's: its paragraphs
+    /// wrap inside it.
     pub(super) fn chain(&self, item_node: NodeId, top: NodeId) -> Vec<&'a NodeKind> {
         let mut out = Vec::new();
         let mut at = Some(item_node);
+        let mut above = false;
         while let Some(n) = at {
-            out.push(&self.doc.nodes[n].kind);
-            if n == top {
+            let kind = &self.doc.nodes[n].kind;
+            let formats = matches!(
+                kind,
+                NodeKind::Strong
+                    | NodeKind::Emph
+                    | NodeKind::Underline
+                    | NodeKind::Strike
+                    | NodeKind::Highlight { .. }
+                    | NodeKind::Sub
+                    | NodeKind::Super
+                    | NodeKind::SmallCaps
+            );
+            if above && !formats {
                 break;
             }
+            out.push(kind);
+            above |= n == top;
             at = self.doc.nodes[n].parent;
         }
         out

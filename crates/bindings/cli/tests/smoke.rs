@@ -730,11 +730,7 @@ fn a_missing_quill_path_exits_one_naming_the_path_on_every_command() {
     for cmd in ["render", "check"] {
         let out = run(&[cmd, "/nonexistent/quill/path"]);
         let stderr = String::from_utf8_lossy(&out.stderr);
-        assert_eq!(
-            out.status.code(),
-            Some(1),
-            "`qmcli {cmd}`: {stderr}"
-        );
+        assert_eq!(out.status.code(), Some(1), "`qmcli {cmd}`: {stderr}");
         assert!(
             stderr.contains("/nonexistent/quill/path") && !stderr.contains("Quill.yaml"),
             "`qmcli {cmd}` on a missing path: {stderr}"
