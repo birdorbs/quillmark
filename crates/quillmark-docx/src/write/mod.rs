@@ -944,14 +944,56 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
                     ext(x, *rising);
                     geom(x, "line");
                 }
+                ShapeGeometry::RoundRect { adjust } => {
+                    ext(x, false);
+                    x.open("a:prstGeom", &[("prst", "roundRect")]);
+                    x.open("a:avLst", &[]);
+                    x.empty(
+                        "a:gd",
+                        &[("name", "adj"), ("fmla", &format!("val {adjust}"))],
+                    );
+                    x.close("a:avLst");
+                    x.close("a:prstGeom");
+                }
                 ShapeGeometry::Path(path) => {
                     ext(x, false);
                     write_path(x, path, &cx, &cy);
                 }
             }
-            match &s.fill {
-                Some(c) => solid(x, c, s.fill_alpha),
-                None => x.empty("a:noFill", &[]),
+            match (&s.texture, &s.fill) {
+                _ if let Some(g) = &s.gradient => {
+                    x.open("a:gradFill", &[("rotWithShape", "1")]);
+                    x.open("a:gsLst", &[]);
+                    for (at, color, alpha) in &g.stops {
+                        x.open("a:gs", &[("pos", &at.to_string())]);
+                        solid_color(x, color, *alpha);
+                        x.close("a:gs");
+                    }
+                    x.close("a:gsLst");
+                    x.empty("a:lin", &[("ang", &g.angle.to_string()), ("scaled", "1")]);
+                    x.close("a:gradFill");
+                }
+                (Some(t), _) => {
+                    ctx.rels.media.insert(t.media);
+                    let [sx, sy] = tile_scale(&ctx.media[t.media].bytes, t.size);
+                    x.open("a:blipFill", &[("rotWithShape", "1")]);
+                    x.empty("a:blip", &[("r:embed", &format!("rIdImg{}", t.media + 1))]);
+                    x.empty("a:srcRect", &[]);
+                    x.empty(
+                        "a:tile",
+                        &[
+                            ("tx", "0"),
+                            ("ty", "0"),
+                            ("sx", &sx.to_string()),
+                            ("sy", &sy.to_string()),
+                            ("flip", "none"),
+                            ("algn", "tl"),
+                        ],
+                    );
+                    x.close("a:blipFill");
+                }
+                (None, Some(c)) => solid(x, c, s.fill_alpha),
+                (None, None) => x.empty("a:noFill", &[]),
             }
             match &s.stroke {
                 Some(st) => {
@@ -981,6 +1023,19 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
         x.close("mc:Choice");
         x.close("mc:AlternateContent");
     }
+}
+
+/// The scale, in thousandths of a percent of the picture's own size at 96
+/// dpi, that makes one copy of PNG `bytes` cover `size`.
+fn tile_scale(bytes: &[u8], size: [Emu; 2]) -> [i64; 2] {
+    let px = |at: usize| {
+        bytes
+            .get(at..at + 4)
+            .map_or(1, |b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]).max(1))
+    };
+    let scale =
+        |emu: Emu, px: u32| (emu as f64 / (f64::from(px) * 9525.0) * 100_000.0).round() as i64;
+    [scale(size[0], px(16)), scale(size[1], px(20))]
 }
 
 fn write_path(x: &mut Xml, path: &[PathCmd], cx: &str, cy: &str) {
@@ -1023,6 +1078,11 @@ fn write_path(x: &mut Xml, path: &[PathCmd], cx: &str, cy: &str) {
 
 fn solid(x: &mut Xml, color: &str, alpha: Option<u32>) {
     x.open("a:solidFill", &[]);
+    solid_color(x, color, alpha);
+    x.close("a:solidFill");
+}
+
+fn solid_color(x: &mut Xml, color: &str, alpha: Option<u32>) {
     match alpha {
         Some(a) => {
             x.open("a:srgbClr", &[("val", color)]);
@@ -1031,7 +1091,6 @@ fn solid(x: &mut Xml, color: &str, alpha: Option<u32>) {
         }
         None => x.empty("a:srgbClr", &[("val", color)]),
     }
-    x.close("a:solidFill");
 }
 
 fn write_border(x: &mut Xml, tag: &str, b: &Option<Border>) {
