@@ -4130,6 +4130,32 @@ fn a_blocks_outset_widens_its_shading_past_its_inset() {
 }
 
 #[test]
+fn a_heading_shown_in_a_filled_block_pads_its_bar_from_its_line_not_its_inset() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => block(fill: navy, inset: 6pt, width: 100%, it.body)\n\
+         = Bar\nText.\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let bar = &doc[..doc.find(">Bar<").expect("the heading")];
+    let top = bar.rfind("<w:top ").expect("a top border");
+    assert!(
+        !bar[top..].starts_with("<w:top w:val=\"single\" w:sz=\"2\" w:space=\"6\""),
+        "{bar}"
+    );
+}
+
+#[test]
+fn a_placed_box_holding_a_centred_line_wraps_at_its_width() {
+    let w = render(&format!(
+        "{PAGE}#place(top + left, block(width: 120pt)[\
+         #box(width: 40pt, height: 40pt, fill: olive, align(center + horizon)[A])\n\
+         #v(8pt)\nLeft line])\nBody.\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    assert!(doc.contains("wrap=\"square\""), "{doc}");
+}
+
+#[test]
 fn a_sized_box_rounded_slightly_keeps_its_corners() {
     let w = render(&format!(
         "{PAGE}#box(width: 40pt, height: 40pt, fill: olive, radius: 4pt, align(center + horizon)[A])\n"
