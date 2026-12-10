@@ -4205,3 +4205,18 @@ fn a_letter_centred_in_a_filled_square_box_is_centred_in_the_square() {
     assert_eq!(right, Some(20 * (240 - 40)), "{xml}");
     assert_eq!(val(p, "jc").as_deref(), Some("center"));
 }
+
+#[test]
+fn a_row_number_pulled_into_the_margin_by_a_negative_inset_widens_its_column() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: (auto, 1fr), stroke: none, inset: (x, y) => if x == 0 {{ (left: -25pt, right: 10pt, y: 4pt) }} else {{ 4pt }},\n  align(right)[*10* |], [Item ten],\n  align(right)[*11* |], [Item eleven])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let first: i64 = xml
+        .split("<w:gridCol w:w=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("a grid column");
+    assert!(first >= 400, "{first}");
+}
