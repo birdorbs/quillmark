@@ -4465,6 +4465,7 @@ fn a_floated_figure_of_drawn_shapes_keeps_its_caption_at_the_caption() {
         cy < 40 * 12700,
         "the rectangle is drawn apart, so the box holds the caption alone: {cy}"
     );
+}
 
 #[test]
 fn a_nested_marker_typst_draws_no_glyph_for_hangs_no_further_than_the_outer_one() {
