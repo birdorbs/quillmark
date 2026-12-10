@@ -1454,15 +1454,25 @@ impl<'a> Lower<'a> {
                             None => (RunProps::default(), None, main.unwrap_or(10.0)),
                         };
                         let room = shape.rect.width() - self.space_width(font, size);
+                        let blank = bare(inked(shape, props));
                         out.push((
                             None,
                             Inline::Run(Run {
                                 props: RunProps {
                                     underline: Some(Underline::Single),
                                     spacing: Some(tw(room.max(0.0))),
-                                    ..bare(inked(shape, props))
+                                    ..blank.clone()
                                 },
                                 content: vec![RunContent::Text("\u{a0}".into())],
+                            }),
+                        ));
+                        // Word spaces every character of a run, so the joiner
+                        // that keeps the blank off a line's end has its own.
+                        out.push((
+                            None,
+                            Inline::Run(Run {
+                                props: blank,
+                                content: vec![RunContent::Text("\u{2060}".into())],
                             }),
                         ));
                     }
