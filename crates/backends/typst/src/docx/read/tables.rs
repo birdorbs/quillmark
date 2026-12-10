@@ -22,7 +22,13 @@ pub(super) struct Tracks {
     pub(super) size: f64,
     pub(super) hlines: Vec<Rule>,
     pub(super) vlines: Vec<Rule>,
+    pub(super) overridden: Overridden,
 }
+
+/// The sides, top, right, bottom and left, each cell at its column and row
+/// sets a stroke on itself over the table's, which win where it meets a
+/// cell that does not.
+pub(super) type Overridden = HashMap<(u32, u32), [bool; 4]>;
 
 /// What a probe saw set a node's content apart from the edges of what holds
 /// it, each relative length as its ratio and its points.
@@ -105,7 +111,7 @@ pub(super) fn rules(
     elem: &Content,
     world: &dyn World,
     flow: &dyn Introspector,
-) -> Option<(Vec<Rule>, Vec<Rule>)> {
+) -> Option<(Vec<Rule>, Vec<Rule>, Overridden)> {
     let styles = StyleChain::new(&world.library().styles);
     let grid = super::with_engine(world, flow, |engine| {
         if let Some(t) = elem.to_packed::<TableElem>() {
@@ -126,15 +132,33 @@ pub(super) fn rules(
         }),
     };
     let all = |lines: &[Vec<Line>]| lines.iter().flatten().map(rule).collect();
-    Some((all(&grid.hlines), all(&grid.vlines)))
+    let mut overridden = Overridden::new();
+    if !grid.has_gutter {
+        for y in 0..grid.rows.len() {
+            for x in 0..grid.cols.len() {
+                if let Some(cell) = grid.cell(x, y) {
+                    let o = &cell.stroke_overridden;
+                    overridden.insert((x as u32, y as u32), [o.top, o.right, o.bottom, o.left]);
+                }
+            }
+        }
+    }
+    Some((all(&grid.hlines), all(&grid.vlines), overridden))
 }
 
-/// Gives each cell side a declared line runs along that line's stroke, over
-/// the cells' own: Typst draws an explicit line over the cells' strokes, and
-/// takes the line's width or paint, where it sets none, from the cell after
-/// the line, else the cell before it. Both cells meeting at the line take the
-/// same stroke, so Word has no two borders to choose between.
-fn rule_cells(doc: &mut LayoutDoc, cells: &[NodeId], hlines: &[Rule], vlines: &[Rule]) {
+/// Gives the two cells meeting at each edge the one stroke Typst draws
+/// there, so Word has no two borders to choose between: the side of the cell
+/// that sets its own stroke where the other does not, else the cell after
+/// the edge's, else the cell before's; and over it each declared line along
+/// the edge, which takes its width or paint from the cells where it sets
+/// none.
+fn rule_cells(
+    doc: &mut LayoutDoc,
+    cells: &[NodeId],
+    hlines: &[Rule],
+    vlines: &[Rule],
+    overridden: &Overridden,
+) {
     type Side = Option<(f64, Rgb)>;
     let fold = |line: Option<(Option<f64>, Option<Rgb>)>, base: Side| -> Side {
         line.map(|(width, paint)| {
@@ -163,32 +187,56 @@ fn rule_cells(doc: &mut LayoutDoc, cells: &[NodeId], hlines: &[Rule], vlines: &[
             .iter()
             .find(|&&(_, c, r, cs, rs, _)| c <= col && col < c + cs && r <= row && row < r + rs)
     };
+    let set = |cell: (u32, u32), side: usize| overridden.get(&cell).is_some_and(|o| o[side]);
+    // The stroke where `before`'s side `b` meets `after`'s side `a`.
+    let meet = |before: Option<&(NodeId, u32, u32, u32, u32, [Side; 4])>,
+                b: usize,
+                after: Option<&(NodeId, u32, u32, u32, u32, [Side; 4])>,
+                a: usize| {
+        let side =
+            |n: Option<&(NodeId, u32, u32, u32, u32, [Side; 4])>, i: usize| n.and_then(|n| n.5[i]);
+        let first = |n: Option<&(NodeId, u32, u32, u32, u32, [Side; 4])>, i: usize| {
+            n.is_some_and(|n| set((n.1, n.2), i))
+        };
+        if first(before, b) && !first(after, a) {
+            side(before, b).or(side(after, a))
+        } else {
+            side(after, a).or(side(before, b))
+        }
+    };
     for &(c, col, row, colspan, rowspan, own) in &spans {
+        let me = at(col, row);
         let mut sides = own;
+        let above = row.checked_sub(1).and_then(|y| at(col, y));
+        let below = at(col, row + rowspan);
+        let before = col.checked_sub(1).and_then(|x| at(x, row));
+        let after = at(col + colspan, row);
+        if above.is_some() {
+            sides[0] = meet(above, 2, me, 0);
+        }
+        if below.is_some() {
+            sides[2] = meet(me, 2, below, 0);
+        }
+        if before.is_some() {
+            sides[3] = meet(before, 1, me, 3);
+        }
+        if after.is_some() {
+            sides[1] = meet(me, 1, after, 3);
+        }
         for r in hlines.iter().filter(|r| runs(r, col, colspan)) {
             if r.edge == row {
-                let above = row
-                    .checked_sub(1)
-                    .and_then(|y| at(col, y))
-                    .and_then(|n| n.5[2]);
-                sides[0] = fold(r.stroke, own[0].or(above));
+                sides[0] = fold(r.stroke, sides[0]);
             }
             if r.edge == row + rowspan {
-                let below = at(col, row + rowspan).and_then(|n| n.5[0]);
-                sides[2] = fold(r.stroke, below.or(own[2]));
+                sides[2] = fold(r.stroke, sides[2]);
             }
         }
         for r in vlines.iter().filter(|r| runs(r, row, rowspan)) {
             if r.edge == col {
-                let before = col
-                    .checked_sub(1)
-                    .and_then(|x| at(x, row))
-                    .and_then(|n| n.5[1]);
-                sides[3] = fold(r.stroke, own[3].or(before));
+                sides[3] = fold(r.stroke, sides[3]);
             }
             if r.edge == col + colspan {
-                let after = at(col + colspan, row).and_then(|n| n.5[3]);
-                sides[1] = fold(r.stroke, after.or(own[1]));
+                sides[1] = fold(r.stroke, sides[1]);
             }
         }
         if let NodeKind::Cell { borders, .. } = &mut doc.nodes[c].kind {
@@ -227,8 +275,9 @@ pub(super) fn measure_tables(
             size,
             hlines,
             vlines,
+            overridden,
         } = sizings.get(&id).cloned().unwrap_or_default();
-        rule_cells(doc, &cells, &hlines, &vlines);
+        rule_cells(doc, &cells, &hlines, &vlines, &overridden);
         let mut starts: HashMap<u32, f64> = HashMap::new();
         let mut tops: HashMap<u32, (u32, f64)> = HashMap::new();
         let mut header = 0;

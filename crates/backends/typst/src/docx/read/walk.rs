@@ -1158,7 +1158,8 @@ impl Reader<'_> {
             });
         if let Some((columns, gutters, rows)) = tracks {
             let size = self.text_size();
-            let (hlines, vlines) = rules(elem, self.world, self.flow).unwrap_or_default();
+            let (hlines, vlines, overridden) =
+                rules(elem, self.world, self.flow).unwrap_or_default();
             self.sizings.insert(
                 node,
                 Tracks {
@@ -1168,6 +1169,7 @@ impl Reader<'_> {
                     size,
                     hlines,
                     vlines,
+                    overridden,
                 },
             );
         }
