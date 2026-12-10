@@ -830,6 +830,14 @@ fn small_capitals_are_words_small_caps() {
 }
 
 #[test]
+fn small_capitals_in_a_face_without_them_print_as_typst_prints_them() {
+    let w = render(&format!(
+        "{PAGE}#set text(font: \"Noto Sans Math\")\nPlain #smallcaps[Introduction] text.\n"
+    ));
+    assert!(!w.xml("word/document.xml").contains("w:smallCaps"));
+}
+
+#[test]
 fn small_capitals_around_a_heading_with_a_rule_below_stay_small_caps() {
     let w = render(&format!(
         "{PAGE}#show heading: it => block[#smallcaps(it.body) #v(-1em) #line(length: 100%)]\n\
