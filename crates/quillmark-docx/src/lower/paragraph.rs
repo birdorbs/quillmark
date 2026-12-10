@@ -1254,10 +1254,11 @@ impl<'a> Lower<'a> {
     }
 
     /// The kinds from `item_node` up to and including `top`, and the text
-    /// formatting right above `top`: a `smallcaps` whose content Typst
-    /// splits into paragraphs, as a heading's body above a `line`, formats
-    /// each paragraph. A box above `top` is not its line's: its paragraphs
-    /// wrap inside it.
+    /// formatting above `top` through the paragraphs that hold it: a
+    /// `smallcaps` or `underline` whose content Typst splits into
+    /// paragraphs, as a heading's body above a `line`, formats each
+    /// paragraph. A box above `top` is not its line's: its paragraphs wrap
+    /// inside it.
     pub(super) fn chain(&self, item_node: NodeId, top: NodeId) -> Vec<&'a NodeKind> {
         let mut out = Vec::new();
         let mut at = Some(item_node);
@@ -1275,7 +1276,8 @@ impl<'a> Lower<'a> {
                     | NodeKind::Super
                     | NodeKind::SmallCaps
             );
-            if above && !formats {
+            let through = matches!(kind, NodeKind::Par { .. } | NodeKind::InlineRun { .. });
+            if above && !formats && !through {
                 break;
             }
             out.push(kind);

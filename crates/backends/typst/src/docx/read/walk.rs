@@ -530,7 +530,10 @@ impl Reader<'_> {
                         .rev()
                         .filter_map(|o| o.node)
                         .map(|n| &self.out.nodes[n].kind)
-                        .take_while(|k| matches!(k.flow(), Flow::Inline))
+                        .take_while(|k| {
+                            matches!(k.flow(), Flow::Inline)
+                                || matches!(k, NodeKind::Par { .. } | NodeKind::InlineRun { .. })
+                        })
                         .any(|k| {
                             matches!(
                                 k,

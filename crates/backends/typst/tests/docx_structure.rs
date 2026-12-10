@@ -815,6 +815,17 @@ fn an_embedded_face_is_cut_to_the_characters_the_document_shows() {
 }
 
 #[test]
+fn a_rule_under_a_heading_on_a_page_in_columns_spans_its_column() {
+    let w = render(
+        "#set page(width: 400pt, height: 300pt, margin: 30pt, columns: 2)\n\
+         #show heading: it => stack(spacing: 3pt, it.body, line(length: 100%))\n\
+         = Before starting\nText.\n",
+    );
+    let rule = w.body().into_iter().find(|p| p.rule).expect("a rule");
+    assert!(rule.ind_right.unwrap_or(0).abs() < 20, "{rule:?}");
+}
+
+#[test]
 fn small_capitals_are_words_small_caps() {
     let w = render(&format!("{PAGE}Plain #smallcaps[Introduction] text.\n"));
     let xml = w.xml("word/document.xml");
@@ -835,6 +846,27 @@ fn small_capitals_in_a_face_without_them_print_as_typst_prints_them() {
         "{PAGE}#set text(font: \"Noto Sans Math\")\nPlain #smallcaps[Introduction] text.\n"
     ));
     assert!(!w.xml("word/document.xml").contains("w:smallCaps"));
+}
+
+#[test]
+fn an_underline_or_strike_around_paragraphs_formats_each_and_draws_nothing() {
+    let w = render(&format!(
+        "{PAGE}#underline[Under one\n\nUnder two]\n\n#strike[Struck one\n\nStruck two]\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    for (text, tag) in [
+        ("Under one", "u"),
+        ("Under two", "u"),
+        ("Struck one", "strike"),
+        ("Struck two", "strike"),
+    ] {
+        assert!(
+            par(&doc, text).descendants().any(|d| d.has_tag_name(tag)),
+            "{text}"
+        );
+    }
+    assert_eq!(w.body().iter().flat_map(|p| &p.drawings).count(), 0);
 }
 
 #[test]
