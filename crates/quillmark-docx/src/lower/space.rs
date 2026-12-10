@@ -1022,10 +1022,16 @@ impl<'a> Flow<'a> {
                 return;
             }
         }
+        let top = match self.prev {
+            Some(Prev::Baseline(p, y)) if p == page => y + self.descent,
+            Some(Prev::Bottom(p, y)) if p == page => y,
+            _ => -1.0,
+        };
         let mut anchor = spacer(20);
         self.broken |= prev.is_some_and(|p| p < page);
         self.open(&mut anchor, page, None);
-        self.prev = Some(Prev::Bottom(page, 0.0));
+        self.prev = Some(Prev::Bottom(page, top + 1.0));
+        self.descent = 0.0;
         self.broken = prev != Some(page);
         self.bodies[section].push(Block::Paragraph(anchor));
     }

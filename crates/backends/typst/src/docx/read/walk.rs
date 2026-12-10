@@ -66,6 +66,128 @@ macro_rules! cell_kind {
 
 const LARGE_RASTER_PIXELS: f64 = 1_000_000.0;
 
+/// Whether `curve` is a rectangle whose corners are rounded by no more than
+/// a quarter of its shorter side, which Word draws square.
+fn slightly_rounded(curve: &typst::visualize::Curve) -> bool {
+    use typst::visualize::CurveItem;
+    let mut points = Vec::new();
+    let mut radius = 0.0_f64;
+    let mut last = None;
+    for item in &curve.0 {
+        match item {
+            CurveItem::Move(p) | CurveItem::Line(p) => {
+                points.push(*p);
+                last = Some(*p);
+            }
+            CurveItem::Cubic(_, _, p) => {
+                let Some(from) = last else { return false };
+                let (dx, dy) = ((p.x - from.x).to_pt().abs(), (p.y - from.y).to_pt().abs());
+                if (dx - dy).abs() > 0.01 * dx.max(dy) + 0.01 {
+                    return false;
+                }
+                radius = radius.max(dx);
+                points.push(*p);
+                last = Some(*p);
+            }
+            CurveItem::Close => {}
+        }
+    }
+    let Some(first) = points.first() else {
+        return false;
+    };
+    let (mut x0, mut y0, mut x1, mut y1) = (first.x, first.y, first.x, first.y);
+    for p in &points {
+        (x0, y0, x1, y1) = (x0.min(p.x), y0.min(p.y), x1.max(p.x), y1.max(p.y));
+    }
+    let on_edge = |p: &Point| {
+        let near = |a: Abs, b: Abs| (a - b).to_pt().abs() < 0.01;
+        near(p.x, x0) || near(p.x, x1) || near(p.y, y0) || near(p.y, y1)
+    };
+    let side = (x1 - x0).to_pt().min((y1 - y0).to_pt());
+    points.len() >= 4 && points.iter().all(on_edge) && radius > 0.0 && radius <= side / 4.0
+}
+
+/// Whether `item` gains from an SVG copy: it is drawn from vectors, holds no
+/// image, whose SVG typst-svg nests with its text left live, and is drawn in
+/// solid paints alone, since LibreOffice paints a gradient typst-svg writes as
+/// one flat colour.
+fn svg_worthy(item: &FrameItem) -> bool {
+    let solid = |p: &Paint| matches!(p, Paint::Solid(_));
+    match item {
+        FrameItem::Group(group) => group.frame.items().all(|(_, i)| svg_worthy(i)),
+        FrameItem::Shape(shape, _) => {
+            shape.fill.iter().all(solid) && shape.stroke.iter().all(|s| solid(&s.paint))
+        }
+        FrameItem::Text(text) => solid(&text.fill) && text.stroke.iter().all(|s| solid(&s.paint)),
+        FrameItem::Image(..) => false,
+        _ => true,
+    }
+}
+
+/// Whether an image of `size` set at `pos` under `ts` fills `rect` unturned.
+fn whole(size: Size, pos: Point, ts: Transform, rect: Rect) -> bool {
+    let unturned = ts.kx.is_zero() && ts.ky.is_zero() && ts.sx.get() > 0.0 && ts.sy.get() > 0.0;
+    let r = transformed(pos, Point::zero(), size.to_point(), ts);
+    let near = |a: f64, b: f64| (a - b).abs() < 0.5;
+    unturned
+        && near(r.x0, rect.x0)
+        && near(r.y0, rect.y0)
+        && near(r.x1, rect.x1)
+        && near(r.y1, rect.y1)
+}
+
+/// `svg` with its text drawn as outlines in the faces Typst resolved, and
+/// stretched to the box it is drawn in, as Typst stretches it.
+fn outlined(svg: &typst::visualize::SvgImage) -> Vec<u8> {
+    let tree = svg.tree();
+    let written = tree.to_string(&usvg::WriteOptions::default());
+    let root = written.split('>').next().unwrap_or_default();
+    let view = if root.contains("viewBox") {
+        String::new()
+    } else {
+        let size = tree.size();
+        format!("viewBox=\"0 0 {} {}\" ", size.width(), size.height())
+    };
+    let attrs = format!("<svg {view}preserveAspectRatio=\"none\" ");
+    written.replacen("<svg ", &attrs, 1).into_bytes()
+}
+
+/// `svg` with each `#rrggbbaa` fill and stroke split into its colour and an
+/// opacity, which LibreOffice and Word read where they paint the eight-digit
+/// form black.
+fn opaque_colours(svg: &str) -> String {
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg;
+    while let Some(at) = rest.find("=\"#") {
+        let (head, tail) = rest.split_at(at);
+        out.push_str(head);
+        let name = head.rsplit(' ').next().unwrap_or_default();
+        let hex = tail
+            .get(3..11)
+            .filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()));
+        match hex {
+            Some(hex) if matches!(name, "fill" | "stroke") && tail[11..].starts_with('"') => {
+                let alpha = u8::from_str_radix(&hex[6..], 16).unwrap_or(255);
+                let alpha = f64::from(alpha) / 255.0;
+                out.push_str(&format!(
+                    "=\"#{}\" {name}-opacity=\"{alpha:.3}\"",
+                    &hex[..6]
+                ));
+                rest = &tail[12..];
+            }
+            _ => {
+                out.push_str("=\"#");
+                rest = &tail[3..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// An SVG copy past this size is left out, its picture kept as the PNG alone.
+const MAX_SVG_BYTES: usize = 4 << 20;
+
 /// The letters and digits `frame` paints, each as often as it paints it.
 fn painted_letters(frame: &Frame, out: &mut Vec<char>) {
     for (_, item) in frame.items() {
@@ -154,7 +276,16 @@ impl Reader<'_> {
         let Ok(png) = crate::compile::render_png(&page, scale as f32, compression) else {
             return Some(None);
         };
-        let image = self.image(ImageFormat::Png, &png);
+        let svg = match item {
+            FrameItem::Image(image, size, _) => match image.kind() {
+                ImageKind::Svg(svg) if whole(*size, pos, ts, rect) => Some(outlined(svg)),
+                _ => None,
+            },
+            _ => svg_worthy(item)
+                .then(|| opaque_colours(&crate::compile::render_svg(&page)).into_bytes()),
+        }
+        .filter(|svg| svg.len() <= MAX_SVG_BYTES);
+        let image = self.image(ImageFormat::Png, &png, svg);
         self.tally.count(Code::Rasterized, "", 1);
         Some(Some(ItemKind::Raster {
             image,
@@ -622,7 +753,7 @@ impl Reader<'_> {
                         });
                     let path = match &shape.geometry {
                         typst::visualize::Geometry::Curve(curve)
-                            if backdrop.is_none() && !decoration =>
+                            if backdrop.is_none() && !decoration && !slightly_rounded(curve) =>
                         {
                             Some(
                                 path_of(curve, shape, *pos, ts, rect)
@@ -688,7 +819,7 @@ impl Reader<'_> {
                         self.raster(item, *pos, ts);
                         continue;
                     };
-                    let id = self.image(format, raster.data());
+                    let id = self.image(format, raster.data(), None);
                     let rect = transformed(*pos, Point::zero(), size.to_point(), ts);
                     let flow = self.flow_box(rect, ts);
                     self.ink(ItemKind::Image {

@@ -56,6 +56,7 @@ impl<'a> Lower<'a> {
                     ImageFormat::Jpeg => MediaKind::Jpeg,
                 },
                 bytes: data.bytes.clone(),
+                svg: data.svg.clone(),
             });
         }
         Drawing {

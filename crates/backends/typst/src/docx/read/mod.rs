@@ -612,7 +612,7 @@ impl Reader<'_> {
         self.out.nodes[node].children.push(Child::Item(at));
     }
 
-    fn image(&mut self, format: ImageFormat, bytes: &[u8]) -> ImageId {
+    fn image(&mut self, format: ImageFormat, bytes: &[u8], svg: Option<Vec<u8>>) -> ImageId {
         let hash = typst::utils::hash128(bytes);
         let next = self.out.images.len();
         let id = *self.images.entry(hash).or_insert(next);
@@ -620,6 +620,7 @@ impl Reader<'_> {
             self.out.images.push(ImageData {
                 format,
                 bytes: bytes.to_vec(),
+                svg,
             });
         }
         id

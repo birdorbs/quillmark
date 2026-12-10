@@ -20,6 +20,8 @@ const NS_A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const NS_PIC: &str = "http://schemas.openxmlformats.org/drawingml/2006/picture";
 const NS_WPS: &str = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
 const NS_MC: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+const NS_ASVG: &str = "http://schemas.microsoft.com/office/drawing/2016/SVG/main";
+const SVG_BLIP_EXT: &str = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
 const NS_M: &str = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const CT_MAIN: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml";
@@ -43,7 +45,7 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
     let mut parts: Vec<(String, Vec<u8>)> = Vec::new();
     let mut rels_parts = Vec::new();
 
-    let mut ctx = PartCtx::new(&mut ids);
+    let mut ctx = PartCtx::new(&mut ids, &doc.media);
     ctx.main_story = true;
     let body = document_xml(doc, &mut ctx);
     let doc_rels = ctx.rels;
@@ -52,7 +54,7 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
     let mut hf = Vec::new();
     for (kind, list) in [("header", &doc.headers), ("footer", &doc.footers)] {
         for (i, blocks) in list.iter().enumerate() {
-            let mut ctx = PartCtx::new(&mut ids);
+            let mut ctx = PartCtx::new(&mut ids, &doc.media);
             let root = if kind == "header" { "w:hdr" } else { "w:ftr" };
             let mut x = Xml::new();
             x.open(root, BODY_NS);
@@ -67,7 +69,7 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
     }
 
     let footnotes = (!doc.footnotes.is_empty()).then(|| {
-        let mut ctx = PartCtx::new(&mut ids);
+        let mut ctx = PartCtx::new(&mut ids, &doc.media);
         let xml = footnotes_xml(doc, &mut ctx);
         if !ctx.rels.is_empty() {
             rels_parts.push((
@@ -117,8 +119,15 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
     }
     for (i, m) in doc.media.iter().enumerate() {
         parts.push((media_name(i, m.kind), m.bytes.clone()));
+        if let Some(svg) = &m.svg {
+            parts.push((svg_name(i), svg.clone()));
+        }
     }
     zip::zip(&parts)
+}
+
+fn svg_name(i: usize) -> String {
+    format!("word/media/image{}.svg", i + 1)
 }
 
 fn media_name(i: usize, kind: MediaKind) -> String {
@@ -189,6 +198,14 @@ impl Rels {
                 "image",
                 &target["word/".len()..],
             );
+            if doc.media[i].svg.is_some() {
+                rel(
+                    &mut x,
+                    &format!("rIdSvg{}", i + 1),
+                    "image",
+                    &svg_name(i)["word/".len()..],
+                );
+            }
         }
         for (i, url) in self.links.iter().enumerate() {
             x.empty(
@@ -234,14 +251,16 @@ fn uri(url: &str) -> String {
 /// the only story Word lets hold a footnote reference.
 struct PartCtx<'a> {
     ids: &'a mut u32,
+    media: &'a [Media],
     rels: Rels,
     main_story: bool,
 }
 
 impl<'a> PartCtx<'a> {
-    fn new(ids: &'a mut u32) -> Self {
+    fn new(ids: &'a mut u32, media: &'a [Media]) -> Self {
         Self {
             ids,
+            media,
             rels: Rels::default(),
             main_story: false,
         }
@@ -842,7 +861,28 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
             x.empty("pic:cNvPicPr", &[]);
             x.close("pic:nvPicPr");
             x.open("pic:blipFill", &[]);
-            x.empty("a:blip", &[("r:embed", &format!("rIdImg{}", m + 1))]);
+            let blip = [("r:embed", format!("rIdImg{}", m + 1))];
+            let blip = blip
+                .iter()
+                .map(|(k, v)| (*k, v.as_str()))
+                .collect::<Vec<_>>();
+            if ctx.media[*m].svg.is_some() {
+                x.open("a:blip", &blip);
+                x.open("a:extLst", &[]);
+                x.open("a:ext", &[("uri", SVG_BLIP_EXT)]);
+                x.empty(
+                    "asvg:svgBlip",
+                    &[
+                        ("xmlns:asvg", NS_ASVG),
+                        ("r:embed", &format!("rIdSvg{}", m + 1)),
+                    ],
+                );
+                x.close("a:ext");
+                x.close("a:extLst");
+                x.close("a:blip");
+            } else {
+                x.empty("a:blip", &blip);
+            }
             x.open("a:stretch", &[]);
             x.empty("a:fillRect", &[]);
             x.close("a:stretch");
@@ -1513,6 +1553,9 @@ fn content_types(doc: &Document) -> Vec<u8> {
         if doc.media.iter().any(|m| m.kind == kind) {
             default(&mut x, kind.extension(), ct);
         }
+    }
+    if doc.media.iter().any(|m| m.svg.is_some()) {
+        default(&mut x, "svg", "image/svg+xml");
     }
     if doc
         .fonts

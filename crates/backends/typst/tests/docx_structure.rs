@@ -3824,3 +3824,93 @@ fn a_right_aligned_cell_whose_ink_stops_short_of_the_edge_takes_no_right_indent(
     assert_eq!(w.par("Aurora, WA").ind_right, None);
     assert_eq!(w.par("2019 - Present").ind_right, None);
 }
+
+#[test]
+fn a_vector_picture_carries_an_svg_copy_with_its_text_outlined_and_a_gradient_stays_a_png() {
+    let svg = r#"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 100'><circle cx='50' cy='50' r='30' fill='orange'/><text x='100' y='60' font-size='20'>label</text></svg>"#;
+    let w = render(&format!(
+        "{PAGE}#curve(curve.move((0pt, 0pt)), curve.cubic((20pt, 40pt), (60pt, -40pt), (80pt, 0pt)), stroke: (paint: blue, dash: \"dashed\"))\n\n\
+         #rotate(20deg, text(fill: red)[Turned])\n\n\
+         #image(bytes(\"{svg}\"), width: 4cm, height: 1cm, fit: \"stretch\")\n\n\
+         #rect(width: 2cm, height: 1cm, fill: gradient.linear(red, blue))\n"
+    ));
+    let part = |ext: &str| -> Vec<String> {
+        w.parts
+            .iter()
+            .filter(|(name, _)| name.starts_with("word/media/") && name.ends_with(ext))
+            .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+            .collect()
+    };
+    let (pngs, svgs) = (part(".png"), part(".svg"));
+    assert_eq!((pngs.len(), svgs.len()), (4, 3));
+    assert!(
+        svgs.iter()
+            .all(|s| s.starts_with("<svg") && !s.contains("<text"))
+    );
+    assert!(
+        svgs.iter()
+            .any(|s| s.contains("viewBox=\"0 0 200 100\" preserveAspectRatio=\"none\""))
+    );
+    let xml = w.xml("word/document.xml");
+    assert_eq!(xml.matches("<asvg:svgBlip").count(), 3);
+    assert!(w.xml("[Content_Types].xml").contains("Extension=\"svg\""));
+    assert!(
+        w.xml("word/_rels/document.xml.rels")
+            .contains("Target=\"media/image")
+    );
+}
+
+#[test]
+fn the_gap_below_a_framed_box_with_no_ink_of_its_own_runs_from_the_line_above_it() {
+    let w = render(&format!(
+        "{PAGE}One.\n\n#box(stroke: 0.5pt, inset: 6pt, rect(width: 200pt, height: 100pt, stroke: none))\n\nTwo.\n"
+    ));
+    let before = w.par("Two.").space_before.expect("space before");
+    assert!((2300..2700).contains(&before), "{before}");
+}
+
+#[test]
+fn a_line_raised_by_a_picture_starts_where_the_picture_does() {
+    let w = render(&format!(
+        "{PAGE}One.\n\n#box(width: 3cm, height: 1.5cm, clip: true, circle(radius: 0.75cm, fill: teal))\n\nTwo.\n"
+    ));
+    let pictured = w
+        .body()
+        .into_iter()
+        .find(|p| !p.drawings.is_empty())
+        .expect("a picture");
+    let before = pictured.space_before.expect("space before");
+    assert!(before < 300, "{before}");
+}
+
+#[test]
+fn a_slightly_rounded_badge_is_a_box_behind_its_text_not_a_picture_beside_it() {
+    let w = render(&format!(
+        "{PAGE}#box(fill: luma(230), inset: 6pt, radius: 2pt)[*AT RISK*]\n\n\
+         #box(width: 2cm, height: 1cm, clip: true, circle(radius: 0.5cm, fill: teal))\n"
+    ));
+    let pngs = w
+        .parts
+        .iter()
+        .filter(|(name, _)| name.starts_with("word/media/") && name.ends_with(".png"))
+        .count();
+    assert_eq!(pngs, 1);
+    assert!(w.texts().iter().any(|t| t.contains("AT RISK")));
+}
+
+#[test]
+fn a_translucent_paint_in_an_svg_copy_is_a_colour_and_an_opacity() {
+    let w = render(&format!(
+        "{PAGE}#circle(radius: 20pt, fill: rgb(\"#f4a4a2cc\"), stroke: (dash: \"dashed\"))\n"
+    ));
+    let svg = w
+        .parts
+        .iter()
+        .find(|(name, _)| name.ends_with(".svg"))
+        .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+        .expect("an SVG copy");
+    assert!(
+        svg.contains("fill=\"#f4a4a2\" fill-opacity=\"0.800\""),
+        "{svg}"
+    );
+}
