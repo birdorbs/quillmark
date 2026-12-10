@@ -276,8 +276,13 @@ fn a_stacks_spaced_lines_keep_a_line_pitch_and_room_for_an_overflowing_word() {
         );
     }
     let first = props("present");
-    let room =
-        800 - twips(first, "ind", "left").unwrap_or(0) - twips(first, "ind", "right").unwrap_or(0);
+    let cell = first
+        .ancestors()
+        .find(|n| n.tag_name().name() == "tc")
+        .expect("a cell");
+    let room = twips(cell, "tcW", "w").unwrap()
+        - twips(first, "ind", "left").unwrap_or(0)
+        - twips(first, "ind", "right").unwrap_or(0);
     assert!(
         room > 600,
         "room for the word Typst lets overflow: {room} twips"
@@ -1067,4 +1072,42 @@ fn a_small_line_under_a_large_one_in_a_block_keeps_its_own_line_height() {
         .parse()
         .unwrap();
     assert!(line < 20 * 18, "{line}");
+}
+
+#[test]
+fn a_page_number_in_the_header_of_a_document_read_without_probes_is_a_page_field() {
+    let w = word::render(
+        "#set page(width: 300pt, height: 300pt, margin: 30pt, header: context if here().page() > 1 [Title #h(1fr) #counter(page).display()])\n\
+         = Heading\n\
+         One two three four five #linebreak(justify: true) six seven.\n\n\
+         #pagebreak()\nSecond.\n#pagebreak()\nThird.\n",
+    );
+    assert!(w.has("docx::probes_disabled"), "{:?}", w.codes);
+    let headers: Vec<String> = w
+        .parts
+        .iter()
+        .filter(|(name, _)| name.starts_with("word/header"))
+        .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+        .collect();
+    assert!(headers.iter().any(|h| h.contains(" PAGE ")), "{headers:?}");
+    assert!(!w.has("docx::page_number_frozen"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_header_number_that_is_not_each_pages_count_stays_text_where_probes_are_disabled() {
+    let w = word::render(
+        "#set page(width: 300pt, height: 300pt, margin: 30pt, header: context if here().page() > 1 [Title #h(1fr) 3])\n\
+         = Heading\n\
+         One two three four five #linebreak(justify: true) six seven.\n\n\
+         #pagebreak()\nSecond.\n#pagebreak()\nThird.\n",
+    );
+    assert!(w.has("docx::probes_disabled"), "{:?}", w.codes);
+    let headers: Vec<String> = w
+        .parts
+        .iter()
+        .filter(|(name, _)| name.starts_with("word/header"))
+        .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+        .collect();
+    assert!(!headers.iter().any(|h| h.contains(" PAGE ")), "{headers:?}");
+    assert!(headers.iter().any(|h| h.contains(">3<")), "{headers:?}");
 }

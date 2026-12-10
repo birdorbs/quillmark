@@ -465,6 +465,8 @@ struct Flow<'a> {
     /// The last paragraph set: its place among the blocks, its page and
     /// where it starts, above its space before.
     line: Option<(usize, u32, f64)>,
+    /// The page of the last block set, when it is a paragraph of one line.
+    lone: Option<u32>,
     bodies: Vec<Vec<Block>>,
     section: usize,
     /// Where the blocks of each open node begin in the section's body.
@@ -616,6 +618,7 @@ impl<'a> Flow<'a> {
             pulled: 0.0,
             room: 0.0,
             lifted: 0.0,
+            lone: None,
         }
     }
 
@@ -826,6 +829,25 @@ impl<'a> Flow<'a> {
         if self.cell.is_some() {
             self.flush(Some(at.page));
         }
+        // A one-line paragraph set on a picture's page, as a letter's closing
+        // above its signature is, keeps with the picture.
+        let picture = !p.content.is_empty()
+            && p.content.iter().all(|c| {
+                matches!(c, Inline::Run(r) if r.content.iter().all(|k| matches!(k, RunContent::Drawing(_))))
+            });
+        if picture && std::mem::take(&mut self.lone) == Some(at.page) {
+            if let Some(Block::Paragraph(prev)) = self.out().last_mut() {
+                prev.props.keep_next = Some(true);
+            }
+        }
+        self.lone = match at.end {
+            Prev::Baseline(page, y)
+                if !picture && !at.object && page == at.page && (y - at.baseline).abs() < 0.01 =>
+            {
+                Some(page)
+            }
+            _ => None,
+        };
         let display = p
             .content
             .iter()
@@ -1059,6 +1081,7 @@ impl<'a> Flow<'a> {
         if matches!(self.out().last(), Some(Block::Table(_))) {
             self.separate(0);
         }
+        self.lone = None;
         self.out().push(Block::Table(t));
         if let Some((page, bottom)) = rows.end {
             self.prev = Some(Prev::Bottom(page, bottom));

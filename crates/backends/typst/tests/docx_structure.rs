@@ -191,12 +191,12 @@ fn a_list_items_later_blocks_keep_its_text_indent() {
 #[test]
 fn a_printed_label_with_no_body_keeps_a_paragraph_of_its_own() {
     let w = render(&format!(
-        "{PAGE}#set enum(numbering: n => [Step #(n * 10):])\n+ one\n+\n+ three\n"
+        "{PAGE}#set enum(numbering: n => [Step #(n * n):])\n+ one\n+\n+ three\n"
     ));
-    assert!(w.texts().iter().any(|t| t == "Step 20:"), "{:?}", w.texts());
+    assert!(w.texts().iter().any(|t| t == "Step 4:"), "{:?}", w.texts());
     let document = w.xml("word/document.xml");
     let document = roxmltree::Document::parse(&document).expect("well-formed");
-    let ind = par(&document, "Step 10:one")
+    let ind = par(&document, "Step 1:one")
         .descendants()
         .find(|d| d.has_tag_name("ind"))
         .expect("an indent");
@@ -3911,6 +3911,39 @@ fn a_vector_picture_carries_an_svg_copy_with_its_text_outlined_and_a_gradient_st
 }
 
 #[test]
+fn a_vector_logo_cropped_to_cover_its_box_carries_an_svg_copy_of_the_shown_part() {
+    let svg = r#"<svg xmlns='http://www.w3.org/2000/svg' width='200' height='100' viewBox='0 0 200 100'><circle cx='100' cy='50' r='40' fill='red'/></svg>"#;
+    let w = render(&format!(
+        "{PAGE}#image(bytes(\"{svg}\"), width: 100pt, height: 25pt, fit: \"cover\")\n"
+    ));
+    let svg = w
+        .parts
+        .iter()
+        .find(|(name, _)| name.ends_with(".svg"))
+        .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+        .expect("an SVG copy");
+    assert!(
+        svg.starts_with("<svg viewBox=\"0 25 200 50\"") && svg.contains("height=\"50\""),
+        "{svg}"
+    );
+}
+
+#[test]
+fn a_shape_a_background_draws_on_one_page_alone_is_in_the_body_and_starts_no_section() {
+    let w = render(
+        "#set page(width: 300pt, height: 300pt, margin: 30pt,\n\
+         header: [Memo #h(1fr) #context counter(page).display()],\n\
+         background: context if here().page() == 2 {\n\
+           place(dx: 40pt, dy: 120pt, polygon(fill: rgb(101, 89, 76, 36), (0pt, 0pt), (200pt, 2pt), (199pt, 60pt), (1pt, 58pt)))\n\
+         })\n\
+         #for i in range(10) [#lorem(30)\n\n]\n",
+    );
+    let body = w.xml("word/document.xml");
+    assert_eq!(body.matches("<w:sectPr").count(), 1);
+    assert!(body.contains("<a:custGeom>") && body.contains("behindDoc=\"1\""));
+}
+
+#[test]
 fn the_gap_below_a_framed_box_with_no_ink_of_its_own_runs_from_the_line_above_it() {
     let w = render(&format!(
         "{PAGE}One.\n\n#box(stroke: 0.5pt, inset: 6pt, rect(width: 200pt, height: 100pt, stroke: none))\n\nTwo.\n"
@@ -3962,6 +3995,107 @@ fn a_translucent_paint_in_an_svg_copy_is_a_colour_and_an_opacity() {
     assert!(
         svg.contains("fill=\"#f4a4a2\" fill-opacity=\"0.800\""),
         "{svg}"
+    );
+}
+
+#[test]
+fn an_aligned_paragraph_boxed_beside_a_boxed_heading_stays_on_its_line() {
+    let w = render(&format!(
+        "{PAGE}#block[\n  #box[== Thread Pool]\n  #box(width: 1fr)[\n    #align(right)[May 2021 - Present]\n  ]\n]\n\nAfter.\n"
+    ));
+    let texts = w.texts();
+    assert!(
+        texts.iter().any(|t| t.contains("Thread\u{a0}Pool")),
+        "{texts:?}"
+    );
+    let xml = w.xml("word/document.xml");
+    let anchor = xml.find("<wp:anchor").expect("a box beside the title");
+    let title = xml.find("Thread").expect("the title");
+    assert!(anchor < title, "the box anchors in the title's paragraph");
+    assert!(
+        xml.contains("<wp:positionV relativeFrom=\"paragraph\">"),
+        "{xml}"
+    );
+    assert!(xml[anchor..title].contains("May 2021 - Present"));
+}
+
+#[test]
+fn a_row_number_set_out_into_the_margin_widens_its_column_to_hold_it() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: (0pt, 1fr), stroke: none, inset: 4pt,\n  align(right)[10|], [Item one],\n  align(right)[20|], [Item two])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let first: i64 = xml
+        .split("<w:gridCol w:w=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("a grid column");
+    assert!(first >= 400, "{first}");
+    assert!(w.texts().iter().any(|t| t == "10|"));
+}
+
+#[test]
+fn a_closing_line_keeps_with_the_signature_picture_below_it() {
+    let w = render(&format!(
+        "{PAGE}#let dot = image(bytes((137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 0, 0, 3, 1, 1, 0, 201, 254, 146, 239, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130)), width: 80pt, height: 40pt)\n\
+         A first paragraph of the letter, long enough to wrap onto a second line of the page.\n\n\
+         With kind regards\n\n#dot\n\nKerstin Humm\n"
+    ));
+    assert!(
+        w.par("With kind regards").keep_next,
+        "{:?}",
+        w.par("With kind regards")
+    );
+    let first = w
+        .body()
+        .into_iter()
+        .find(|p| p.text.starts_with("A first"))
+        .expect("the body");
+    assert!(!first.keep_next);
+}
+
+#[test]
+fn a_row_holding_a_heading_kept_whole_with_its_rule_is_kept_whole() {
+    let w = render(&format!(
+        "{PAGE}#grid(columns: (40pt, 1fr), [14:44], block(breakable: false, grid(columns: (auto, 1fr), align: horizon, [== End], line(length: 100%))))\n\nlast-time: 1444\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(xml.matches("<w:cantSplit/>").count() >= 2, "{xml}");
+}
+
+#[test]
+fn a_column_rule_takes_its_paint_from_the_cells_it_runs_between() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 2, stroke: (x, y) => if x == 0 {{ (right: 0.5pt + rgb(\"#aaaaaa\")) }},\n  table.vline(x: 1, stroke: 0.5pt),\n  [One], [Two])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(xml.contains("w:color=\"AAAAAA\""), "{xml}");
+    assert!(!xml.contains("w:color=\"000000\""), "{xml}");
+}
+
+#[test]
+fn a_cells_own_stroke_wins_over_its_neighbours_table_stroke() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 2, stroke: 1pt,\n  table.cell(stroke: (right: 0.5pt + rgb(\"#aaaaaa\")))[One], [Two])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(
+        xml.contains("<w:left w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"AAAAAA\"/>"),
+        "{xml}"
+    );
+}
+
+#[test]
+fn a_side_that_sets_only_its_dash_takes_its_width_and_paint_from_its_neighbour() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 2, stroke: (x, y) => (left: (dash: \"solid\"), right: 0.4pt + rgb(\"#aaaaaa\")),\n  [One], [Two])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let second = xml.split("<w:tc>").nth(2).expect("a second cell");
+    assert!(
+        second.contains("<w:left w:val=\"single\" w:sz=\"3\" w:space=\"0\" w:color=\"AAAAAA\"/>"),
+        "{second}"
     );
 }
 
@@ -4062,4 +4196,95 @@ fn a_framed_block_keeps_its_right_border_on_its_side_and_its_slack_inside() {
         / 20.0;
     assert!(space < 5.0, "the slack comes out of the space: {space}");
     assert!((0.0..=1.5).contains(&(indent - space)), "{indent} {space}");
+}
+
+#[test]
+fn an_equation_its_show_rule_sets_in_a_grid_is_one_picture_with_no_empty_cells_after_it() {
+    let w = word::render(&format!(
+        "{PAGE}#set math.equation(numbering: \"(1)\")\n\
+         #show math.equation.where(block: true): it => {{\n\
+           if it.has(\"label\") and it.label == <line> {{ return it }}\n\
+           grid(columns: (1fr, auto), row-gutter: 0.6em,\n\
+             [#math.equation(block: true, numbering: none, $x = #box[a]$)<line>], [(1a)],\n\
+             [#math.equation(block: true, numbering: none, $y = #box[b]$)<line>], [(1b)])\n\
+         }}\n\
+         Before.\n\n$ x = a \\ y = b $\n\nAfter.\n"
+    ));
+    assert!(!w.has("docx::ink_dropped"), "{:?}", w.codes);
+    let body = w.body();
+    assert_eq!(body.len(), 3, "{:?}", w.texts());
+    assert_eq!(body[1].drawings.len(), 1, "{:?}", body[1]);
+    let inset = body[1].ind_left.unwrap_or(0);
+    assert!(
+        inset > 20 * 60,
+        "the picture starts where its ink does: {:?}",
+        body[1]
+    );
+}
+
+#[test]
+fn a_letter_centred_in_a_filled_square_box_is_centred_in_the_square() {
+    let w = render(&format!(
+        "{PAGE}#box(width: 40pt, height: 40pt, fill: orange, radius: 3pt, align(center + horizon, text(20pt)[A]))\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&xml).unwrap();
+    let p = par(&document, "A");
+    let ind = p
+        .descendants()
+        .find(|d| d.has_tag_name("ind"))
+        .expect("indents to the square's sides");
+    let right = attr(ind, "right").and_then(|v| v.parse::<i32>().ok());
+    assert_eq!(right, Some(20 * (240 - 40)), "{xml}");
+    assert_eq!(val(p, "jc").as_deref(), Some("center"));
+}
+
+#[test]
+fn a_row_number_pulled_into_the_margin_by_a_negative_inset_widens_its_column() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: (auto, 1fr), stroke: none, inset: (x, y) => if x == 0 {{ (left: -25pt, right: 10pt, y: 4pt) }} else {{ 4pt }},\n  align(right)[*10* |], [Item ten],\n  align(right)[*11* |], [Item eleven])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let first: i64 = xml
+        .split("<w:gridCol w:w=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("a grid column");
+    assert!(first >= 400, "{first}");
+}
+
+#[test]
+fn a_numbering_function_that_prints_a_counted_pattern_is_words_own_list() {
+    let w = render(&format!(
+        "{PAGE}#set enum(numbering: n => text(fill: rgb(\"#e94845\"))[#n.])\n+ It also\n+ works with\n+ numbered lists!\n"
+    ));
+    assert!(!w.has("docx::list_marker_replaced"), "{:?}", w.codes);
+    let numbering = w.xml("word/numbering.xml");
+    assert!(
+        numbering.contains("<w:lvlText w:val=\"%1.\"/>"),
+        "{numbering}"
+    );
+    assert!(numbering.contains("E94845"), "{numbering}");
+}
+
+#[test]
+fn a_thick_line_runs_along_its_middle() {
+    let w = render(&format!(
+        "{PAGE}Text.\n#place(top + left, dx: 20pt, dy: 40pt, line(length: 100pt, stroke: 2pt + white))\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let line = xml.split("prst=\"line\"").next().expect("a drawing");
+    let ext = line.rsplit("<a:ext ").next().expect("an extent");
+    let cy: i64 = ext
+        .split("cy=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("a height");
+    assert!(xml.contains("prst=\"line\""), "{xml}");
+    assert!(
+        cy < 12700,
+        "a line is level, not drawn corner to corner: {cy}"
+    );
 }

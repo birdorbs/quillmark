@@ -797,6 +797,22 @@ impl<'a> Lower<'a> {
                     });
                 }
             }
+        } else if let Some(s) = self
+            .backdrop_around(n, first.page)
+            .filter(|_| lines.len() == 1 && matches!(props.align, Some(Align::Center | Align::End)))
+        {
+            // A box drawn as a shape behind its one line, as a monogram is,
+            // centres or ends the line within its own sides.
+            let inset = s.backdrop.unwrap_or_default();
+            let (start, end) = (s.rect.x0 + inset.left, s.rect.x1 - inset.right);
+            let left = tw(start - ctx.left);
+            let right = tw(self.right_edge(ctx, first.page) - end);
+            if left > 0 || right > 0 {
+                let indent = props.indent.get_or_insert_with(Indent::default);
+                indent.left = (left > 0).then_some(left);
+                indent.right = (right > 0).then_some(right);
+                indent.first = None;
+            }
         }
         let tabs = matches!(props.align, None | Some(Align::Start | Align::Both));
         let (mut content, stops) = self.runs(n, &lines, ctx, tabs);
@@ -1005,6 +1021,48 @@ impl<'a> Lower<'a> {
             .as_ref()
             .map(|b| shape.rect.y1 - b.size as f64 / 16.0);
         Some((frame, right, under))
+    }
+
+    /// The shape the nearest box around paragraph `n` paints behind it,
+    /// through the paragraphs, alignments and boxes that hold no other ink.
+    fn backdrop_around(&self, n: NodeId, page: u32) -> Option<&'a crate::layout::Shape> {
+        if let Some((_, s)) = self.backdrop_within(n, page) {
+            return Some(s);
+        }
+        let mut at = n;
+        loop {
+            let m = self.doc.nodes[at].parent?;
+            let through = matches!(
+                self.kind(m),
+                NodeKind::Par { .. }
+                    | NodeKind::InlineRun { .. }
+                    | NodeKind::Align { .. }
+                    | NodeKind::NoBreak
+            ) || matches!(self.kind(m).flow(), Flow::Bracket);
+            if !through {
+                return None;
+            }
+            let others = self.doc.nodes[m].children.iter().any(|c| match c {
+                Child::Node(k) => *k != at && self.inks(*k),
+                Child::Item(r) => matches!(self.doc.item(*r).kind, ItemKind::Text(_)),
+            });
+            let behind = self.backdrop(m, page).or_else(|| {
+                self.doc.nodes[m].children.iter().find_map(|c| match c {
+                    Child::Item(r) if r.page == page => match &self.doc.item(*r).kind {
+                        ItemKind::Shape(s) if s.fill.is_some() && !s.edge => Some(s),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+            });
+            if let Some(s) = behind {
+                return (!others).then_some(s);
+            }
+            if others {
+                return None;
+            }
+            at = m;
+        }
     }
 
     /// The painted block that paragraph `n` sets all its content in, as a
@@ -1798,12 +1856,6 @@ impl<'a> Lower<'a> {
         })
     }
 
-    /// The kinds from `item_node` up to and including `top`, and the text
-    /// formatting above `top` through the paragraphs that hold it: a
-    /// `smallcaps` or `underline` whose content Typst splits into
-    /// paragraphs, as a heading's body above a `line`, formats each
-    /// paragraph. A box above `top` is not its line's: its paragraphs wrap
-    /// inside it.
     /// The box drawn as a pill behind the text of `item_node`, below `top`.
     fn pill_of(&self, item_node: NodeId, top: NodeId) -> Option<NodeId> {
         let mut at = Some(item_node);
@@ -1816,6 +1868,12 @@ impl<'a> Lower<'a> {
         None
     }
 
+    /// The kinds from `item_node` up to and including `top`, and the text
+    /// formatting above `top` through the paragraphs that hold it: a
+    /// `smallcaps` or `underline` whose content Typst splits into
+    /// paragraphs, as a heading's body above a `line`, formats each
+    /// paragraph. A box above `top` is not its line's: its paragraphs wrap
+    /// inside it.
     pub(super) fn chain(&self, item_node: NodeId, top: NodeId) -> Vec<&'a NodeKind> {
         let mut out = Vec::new();
         let mut at = Some(item_node);

@@ -961,40 +961,39 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
                     write_path(x, path, &cx, &cy);
                 }
             }
-            match (&s.texture, &s.fill) {
-                _ if let Some(g) = &s.gradient => {
-                    x.open("a:gradFill", &[("rotWithShape", "1")]);
-                    x.open("a:gsLst", &[]);
-                    for (at, color, alpha) in &g.stops {
-                        x.open("a:gs", &[("pos", &at.to_string())]);
-                        solid_color(x, color, *alpha);
-                        x.close("a:gs");
-                    }
-                    x.close("a:gsLst");
-                    x.empty("a:lin", &[("ang", &g.angle.to_string()), ("scaled", "1")]);
-                    x.close("a:gradFill");
+            if let Some(g) = &s.gradient {
+                x.open("a:gradFill", &[("rotWithShape", "1")]);
+                x.open("a:gsLst", &[]);
+                for (at, color, alpha) in &g.stops {
+                    x.open("a:gs", &[("pos", &at.to_string())]);
+                    solid_color(x, color, *alpha);
+                    x.close("a:gs");
                 }
-                (Some(t), _) => {
-                    ctx.rels.media.insert(t.media);
-                    let [sx, sy] = tile_scale(&ctx.media[t.media].bytes, t.size);
-                    x.open("a:blipFill", &[("rotWithShape", "1")]);
-                    x.empty("a:blip", &[("r:embed", &format!("rIdImg{}", t.media + 1))]);
-                    x.empty("a:srcRect", &[]);
-                    x.empty(
-                        "a:tile",
-                        &[
-                            ("tx", "0"),
-                            ("ty", "0"),
-                            ("sx", &sx.to_string()),
-                            ("sy", &sy.to_string()),
-                            ("flip", "none"),
-                            ("algn", "tl"),
-                        ],
-                    );
-                    x.close("a:blipFill");
-                }
-                (None, Some(c)) => solid(x, c, s.fill_alpha),
-                (None, None) => x.empty("a:noFill", &[]),
+                x.close("a:gsLst");
+                x.empty("a:lin", &[("ang", &g.angle.to_string()), ("scaled", "1")]);
+                x.close("a:gradFill");
+            } else if let Some(t) = &s.texture {
+                ctx.rels.media.insert(t.media);
+                let [sx, sy] = tile_scale(&ctx.media[t.media].bytes, t.size);
+                x.open("a:blipFill", &[("rotWithShape", "1")]);
+                x.empty("a:blip", &[("r:embed", &format!("rIdImg{}", t.media + 1))]);
+                x.empty("a:srcRect", &[]);
+                x.empty(
+                    "a:tile",
+                    &[
+                        ("tx", "0"),
+                        ("ty", "0"),
+                        ("sx", &sx.to_string()),
+                        ("sy", &sy.to_string()),
+                        ("flip", "none"),
+                        ("algn", "tl"),
+                    ],
+                );
+                x.close("a:blipFill");
+            } else if let Some(c) = &s.fill {
+                solid(x, c, s.fill_alpha);
+            } else {
+                x.empty("a:noFill", &[]);
             }
             match &s.stroke {
                 Some(st) => {
@@ -1339,9 +1338,15 @@ fn write_sect_pr(x: &mut Xml, s: &SectionProps) {
 fn styles_xml(s: &Styles) -> Vec<u8> {
     let mut x = Xml::new();
     x.open("w:styles", &[("xmlns:w", NS_W)]);
+    let roots = |st: &&Style| st.kind == StyleKind::Paragraph && st.based_on.is_none();
+    let font_on_roots = s.default_run.font.is_some() && s.styles.iter().any(|st| roots(&st));
+    let default_run = RunProps {
+        font: s.default_run.font.clone().filter(|_| !font_on_roots),
+        ..s.default_run.clone()
+    };
     x.open("w:docDefaults", &[]);
     x.open("w:rPrDefault", &[]);
-    write_run_props(&mut x, &s.default_run, true);
+    write_run_props(&mut x, &default_run, true);
     x.close("w:rPrDefault");
     x.open("w:pPrDefault", &[]);
     if !par_props_empty(&s.default_par) {
@@ -1382,7 +1387,15 @@ fn styles_xml(s: &Styles) -> Vec<u8> {
             write_par_props_body(&mut x, &st.par, true);
             x.close("w:pPr");
         }
-        write_run_props(&mut x, &st.run, true);
+        if font_on_roots && roots(&st) && st.run.font.is_none() {
+            let run = RunProps {
+                font: s.default_run.font.clone(),
+                ..st.run.clone()
+            };
+            write_run_props(&mut x, &run, true);
+        } else {
+            write_run_props(&mut x, &st.run, true);
+        }
         x.close("w:style");
     }
     x.close("w:styles");

@@ -154,6 +154,23 @@ impl<'a> Lower<'a> {
     /// A drawn line or box as a shape anchored to the page where it sits.
     pub(super) fn shape(&mut self, shape: &crate::layout::Shape) -> Drawing {
         self.z += 1;
+        // A line no longer across than its stroke is wide, as a filled bar
+        // read as a rule is, runs along its middle: Word draws a line
+        // corner to corner of its box, and its stroke about that.
+        let mut rect = shape.rect;
+        if let (Geometry::Line { .. }, Some((w, _))) = (&shape.geometry, shape.stroke) {
+            if rect.height() <= w + 0.01 && rect.width() > rect.height() {
+                let y = (rect.y0 + rect.y1) / 2.0;
+                (rect.y0, rect.y1) = (y, y);
+            } else if rect.width() <= w + 0.01 && rect.height() > rect.width() {
+                let x = (rect.x0 + rect.x1) / 2.0;
+                (rect.x0, rect.x1) = (x, x);
+            }
+        }
+        let shape = &crate::layout::Shape {
+            rect,
+            ..shape.clone()
+        };
         Drawing {
             placement: Placement::Anchor(Anchor {
                 x: emu(shape.rect.x0),
@@ -491,22 +508,61 @@ impl<'a> Lower<'a> {
         out
     }
 
-    /// `n`'s content as a page-anchored text box where its ink sits, then
-    /// the boxes of the places inside it, since Word nests no text box in
-    /// another.
-    /// The textures `n` holds and nothing else, each a shape where Typst
-    /// draws it, since Word sets no shape inside a text box.
-    fn tiles_alone(&mut self, n: NodeId) -> Option<Vec<Drawing>> {
+    /// The drawings of `n`'s background that its page alone shows, behind
+    /// the text where Typst draws them.
+    pub(super) fn backdrops(&mut self, n: NodeId) -> Vec<Entry> {
+        let mut out = Vec::new();
+        for m in self.doc.subtree(n) {
+            for c in self.doc.nodes[m].children.clone() {
+                let Child::Item(r) = c else { continue };
+                if !self.pages.is_own(r) {
+                    continue;
+                }
+                self.consumed.insert(r);
+                let mut entry = match self.doc.item(r).kind.clone() {
+                    ItemKind::Shape(shape) => Entry::Drawing(r.page, self.shape(&shape)),
+                    ItemKind::Image {
+                        image, rect, alt, ..
+                    }
+                    | ItemKind::Raster {
+                        image, rect, alt, ..
+                    } => self.anchored_picture(r.page, image, rect, alt),
+                    _ => continue,
+                };
+                if let Entry::Drawing(
+                    _,
+                    Drawing {
+                        placement: Placement::Anchor(a),
+                        ..
+                    },
+                ) = &mut entry
+                {
+                    a.behind_text = true;
+                }
+                out.push(entry);
+            }
+        }
+        out
+    }
+
+    /// The pictures and textures `n` holds and nothing else, each anchored
+    /// where Typst draws it: Word for Mac sets no shape inside a text box
+    /// and clips a page-wide picture inside one.
+    fn pictures_alone(&mut self, n: NodeId) -> Option<Vec<Drawing>> {
         let mut tiles = Vec::new();
         for m in self.doc.subtree(n) {
             for c in &self.doc.nodes[m].children {
                 let Child::Item(r) = c else { continue };
-                match self.doc.item(*r).kind {
-                    ItemKind::Raster { image, rect, .. }
-                        if self.doc.images[image].tile.is_some() =>
-                    {
-                        tiles.push((*r, image, rect))
+                if self.pages.is_own(*r) {
+                    continue;
+                }
+                match &self.doc.item(*r).kind {
+                    ItemKind::Raster {
+                        image, rect, alt, ..
                     }
+                    | ItemKind::Image {
+                        image, rect, alt, ..
+                    } => tiles.push((*r, *image, *rect, alt.clone())),
                     ItemKind::Mark(_) => {}
                     _ => return None,
                 }
@@ -524,7 +580,7 @@ impl<'a> Lower<'a> {
         Some(
             tiles
                 .into_iter()
-                .map(|(r, image, rect)| {
+                .map(|(r, image, rect, alt)| {
                     self.consumed.insert(r);
                     self.z += 1;
                     let placement = Placement::Anchor(Anchor {
@@ -535,17 +591,20 @@ impl<'a> Lower<'a> {
                         z: self.z,
                         wrap: Wrap::None,
                     });
-                    self.picture(image, rect, None, placement)
+                    self.picture(image, rect, alt, placement)
                 })
                 .collect(),
         )
     }
 
+    /// `n`'s content as a page-anchored text box where its ink sits, then
+    /// the boxes of the places inside it, since Word nests no text box in
+    /// another.
     pub(super) fn text_box(&mut self, n: NodeId, ctx: &Ctx) -> Vec<Drawing> {
         let Some(&(page, rect)) = self.doc.nodes[n].frames.first() else {
             return Vec::new();
         };
-        if let Some(tiles) = self.tiles_alone(n) {
+        if let Some(tiles) = self.pictures_alone(n) {
             return tiles;
         }
         let first = self
@@ -659,6 +718,9 @@ impl<'a> Lower<'a> {
             }
             _ => (rect.y0, rect.height()),
         };
+        let mut blocks = blocks;
+        let mut lifted = Vec::new();
+        lift_anchors(&mut blocks, &mut lifted);
         self.z += 1;
         let mut out = vec![Drawing {
             placement: Placement::Anchor(Anchor {
@@ -683,7 +745,47 @@ impl<'a> Lower<'a> {
             descr: None,
         }];
         out.extend(inner_boxes);
+        out.extend(lifted);
         out
+    }
+}
+
+/// Takes the drawings anchored to the page out of `blocks` into `out`: Word
+/// for Mac draws no drawing anchored inside a text box.
+fn lift_anchors(blocks: &mut [Block], out: &mut Vec<Drawing>) {
+    for block in blocks {
+        match block {
+            Block::Paragraph(p) => lift_from(p, out),
+            Block::Table(t) => {
+                for cell in t.rows.iter_mut().flat_map(|r| r.cells.iter_mut()) {
+                    lift_anchors(&mut cell.body.blocks, out);
+                    lift_from(&mut cell.body.last, out);
+                }
+            }
+            Block::Toc(_) => {}
+        }
+    }
+}
+
+fn lift_from(p: &mut Paragraph, out: &mut Vec<Drawing>) {
+    for inline in &mut p.content {
+        if let Inline::Run(run) = inline {
+            run.content.retain(|c| match c {
+                RunContent::Drawing(d)
+                    if matches!(
+                        d.placement,
+                        Placement::Anchor(Anchor {
+                            from: AnchorFrom::Page,
+                            ..
+                        })
+                    ) =>
+                {
+                    out.push(d.clone());
+                    false
+                }
+                _ => true,
+            });
+        }
     }
 }
 

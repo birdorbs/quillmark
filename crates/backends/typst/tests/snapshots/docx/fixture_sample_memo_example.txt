@@ -3,9 +3,7 @@ section 0, next page
     box
       P "DEPARTMENT OF THE AIR FORCE" before=0 after=- line=288
       P "HEADQUARTERS 123D EXAMPLE WING" before=28 after=- line=252
-    box
-      P "" before=0 after=- line=- keep_lines
-        picture
+    picture
   T
     cell 0,0
       P "MEMORANDUM FOR" before=0 after=- line=279

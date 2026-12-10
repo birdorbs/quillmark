@@ -283,6 +283,11 @@ pub(super) struct Pages<'a> {
     places: Vec<NodeId>,
     /// Per page, its header and its footer chrome.
     chrome: Vec<[Vec<NodeId>; 2]>,
+    /// The drawings of a background that it draws on one page alone and
+    /// within the margins, which the body carries: Word gives a page the
+    /// header of the section its first line is in, so a section starting
+    /// where Word's page does not would show them on the wrong page.
+    own: HashSet<ItemRef>,
     signatures: Vec<[Signature; 2]>,
     /// The text around a page number that chrome prints on more than one
     /// number, which makes a chrome run holding the number a page number.
@@ -297,9 +302,10 @@ pub(super) struct Pages<'a> {
 impl<'a> Pages<'a> {
     pub(super) fn new(doc: &'a LayoutDoc) -> Self {
         let places = chrome_places(doc);
-        let chrome = (0..doc.pages.len())
+        let chrome: Vec<[Vec<NodeId>; 2]> = (0..doc.pages.len())
             .map(|p| [false, true].map(|footer| chrome_on(doc, &places, p, footer)))
             .collect();
+        let own = page_own(doc, &chrome);
         let mut pages = Pages {
             doc,
             number: doc
@@ -315,6 +321,7 @@ impl<'a> Pages<'a> {
             printed: doc.pages.iter().map(printed_number).collect(),
             places: places.into_iter().map(|c| c.1).collect(),
             chrome,
+            own,
             signatures: Vec::new(),
             numbered: HashSet::new(),
             frozen: 0,
@@ -360,6 +367,12 @@ impl<'a> Pages<'a> {
         self.printed[page].as_ref()
     }
 
+    /// Whether the body carries `r`, a drawing of a background on its page
+    /// alone.
+    pub(super) fn is_own(&self, r: ItemRef) -> bool {
+        self.own.contains(&r)
+    }
+
     pub(super) fn is_chrome_place(&self, n: NodeId) -> bool {
         self.places.contains(&n)
     }
@@ -380,7 +393,9 @@ impl<'a> Pages<'a> {
         for &n in nodes {
             for m in self.doc.subtree(n) {
                 for c in &self.doc.nodes[m].children {
-                    if let Child::Item(r) = c {
+                    if let Child::Item(r) = c
+                        && !self.is_own(*r)
+                    {
                         match &self.doc.item(*r).kind {
                             ItemKind::Text(t)
                                 if self.number_in(&t.text, page, tagged(*r)).is_some() =>
@@ -706,6 +721,59 @@ fn body_end(doc: &LayoutDoc, page: usize, band: f64) -> Option<f64> {
 }
 
 /// The header or footer artifacts on `page`, then the `places` there.
+/// The drawings of the backgrounds in `chrome` that no other page's
+/// background draws and that sit within their page's margins.
+fn page_own(doc: &LayoutDoc, chrome: &[[Vec<NodeId>; 2]]) -> HashSet<ItemRef> {
+    let mut drawn: Vec<(ItemRef, String)> = Vec::new();
+    for (p, [header, _]) in chrome.iter().enumerate() {
+        let page = &doc.pages[p];
+        let (top, bottom) = (
+            page.setup.margins.top,
+            page.size[1] - page.setup.margins.bottom,
+        );
+        for &n in header {
+            if !matches!(
+                doc.nodes[n].kind,
+                NodeKind::Artifact {
+                    kind: ArtifactKind::Background
+                }
+            ) {
+                continue;
+            }
+            for m in doc.subtree(n) {
+                for c in &doc.nodes[m].children {
+                    let Child::Item(r) = c else { continue };
+                    let (rect, key) = match &doc.item(*r).kind {
+                        ItemKind::Shape(s) => (
+                            s.rect,
+                            format!("{:?}{:?}{:?}", s.geometry, s.fill, s.stroke),
+                        ),
+                        ItemKind::Image { rect, image, .. }
+                        | ItemKind::Raster { rect, image, .. } => (*rect, format!("img{image}")),
+                        _ => continue,
+                    };
+                    if rect.y0 >= top - 0.5 && rect.y1 <= bottom + 0.5 {
+                        let at = [rect.x0, rect.y0, rect.x1, rect.y1].map(|v| (v * 10.0).round());
+                        drawn.push((*r, format!("{key}@{at:?}")));
+                    }
+                }
+            }
+        }
+    }
+    if doc.pages.len() < 2 {
+        return HashSet::new();
+    }
+    let mut seen: HashMap<&str, usize> = HashMap::new();
+    for (_, key) in &drawn {
+        *seen.entry(key).or_default() += 1;
+    }
+    drawn
+        .iter()
+        .filter(|(_, key)| seen[key.as_str()] == 1)
+        .map(|(r, _)| *r)
+        .collect()
+}
+
 fn chrome_on(
     doc: &LayoutDoc,
     places: &[(usize, NodeId, bool)],
