@@ -269,6 +269,33 @@ pub(super) fn measure_tables(
                 columns[i] = columns[i + 1];
             }
         }
+        // A first column too narrow for its ink, as a row's number set out
+        // into the margin is, starts far enough left to hold it with its
+        // insets: Word wraps what a cell cannot hold.
+        let next = columns.get(1).copied().unwrap_or(f64::NAN);
+        let start = columns.first().copied().unwrap_or(f64::NAN);
+        let reach = cells
+            .iter()
+            .filter_map(|&c| match doc.nodes[c].kind {
+                NodeKind::Cell {
+                    col: 0,
+                    colspan: 1,
+                    inset,
+                    ..
+                } => doc.nodes[c].frames.first().and_then(|(_, ink)| {
+                    let need = ink.width() + inset.left + inset.right;
+                    let out = ink.x0 - inset.left;
+                    (need > next - start + 1.0 || out < start - 1.0)
+                        .then(|| out.min(next - need - 1.0))
+                }),
+                _ => None,
+            })
+            .fold(f64::INFINITY, f64::min);
+        if let Some(first) = columns.first_mut()
+            && reach < *first - 0.5
+        {
+            *first = reach;
+        }
         let content_sized: Vec<bool> = (0..count as usize)
             .map(|c| matches!(sizing.get(c).or(sizing.last()), Some(Sizing::Auto) | None))
             .collect();

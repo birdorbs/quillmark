@@ -3914,3 +3914,33 @@ fn a_translucent_paint_in_an_svg_copy_is_a_colour_and_an_opacity() {
         "{svg}"
     );
 }
+
+#[test]
+fn an_aligned_paragraph_in_a_box_beside_a_boxed_heading_is_kept() {
+    let w = render(&format!(
+        "{PAGE}#block[\n  #box[== Thread Pool]\n  #box(width: 1fr)[\n    #align(right)[May 2021 - Present]\n  ]\n]\n\nAfter.\n"
+    ));
+    let texts = w.texts();
+    assert!(
+        texts.iter().any(|t| t.contains("Thread\u{a0}Pool")),
+        "{texts:?}"
+    );
+    let right = w.par("May 2021 - Present");
+    assert_eq!(right.jc.as_deref(), Some("right"), "{right:?}");
+}
+
+#[test]
+fn a_row_number_set_out_into_the_margin_widens_its_column_to_hold_it() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: (0pt, 1fr), stroke: none, inset: 4pt,\n  align(right)[10|], [Item one],\n  align(right)[20|], [Item two])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let first: i64 = xml
+        .split("<w:gridCol w:w=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("a grid column");
+    assert!(first >= 400, "{first}");
+    assert!(w.texts().iter().any(|t| t == "10|"));
+}

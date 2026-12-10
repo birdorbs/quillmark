@@ -904,6 +904,53 @@ impl<'a> Lower<'a> {
         column + width
     }
 
+    /// The blocks inside paragraph `n`'s inline boxes that its lines do not
+    /// set, as a box holding an aligned paragraph beside a heading leaves:
+    /// each the outermost node none of whose text was set, that holds a
+    /// paragraph of its own.
+    fn stranded(&self, n: NodeId) -> Vec<NodeId> {
+        let doc = self.doc;
+        let texts = |m: NodeId| -> Vec<ItemRef> {
+            doc.subtree(m)
+                .into_iter()
+                .flat_map(|k| doc.nodes[k].children.iter())
+                .filter_map(|c| match c {
+                    Child::Item(r) if matches!(doc.item(*r).kind, ItemKind::Text(_)) => Some(*r),
+                    _ => None,
+                })
+                .collect()
+        };
+        let mut out = Vec::new();
+        let mut stack: Vec<NodeId> = doc.nodes[n]
+            .children
+            .iter()
+            .rev()
+            .filter_map(|c| match c {
+                Child::Node(m) => Some(*m),
+                Child::Item(_) => None,
+            })
+            .collect();
+        while let Some(m) = stack.pop() {
+            let items = texts(m);
+            if items.is_empty() {
+                continue;
+            }
+            let paragraph = doc
+                .subtree(m)
+                .into_iter()
+                .any(|k| doc.nodes[k].kind.forms_paragraph() && !doc.nodes[k].lines.is_empty());
+            if paragraph && items.iter().all(|r| !self.consumed.contains(r)) {
+                out.push(m);
+                continue;
+            }
+            stack.extend(doc.nodes[m].children.iter().rev().filter_map(|c| match c {
+                Child::Node(k) => Some(*k),
+                Child::Item(_) => None,
+            }));
+        }
+        out
+    }
+
     fn node(&mut self, n: NodeId, ctx: &Ctx) -> Vec<Entry> {
         let kind = self.kind(n).clone();
         if kind == NodeKind::Unstructured && !self.doc.nodes[n].lines.is_empty() {
@@ -921,7 +968,11 @@ impl<'a> Lower<'a> {
                 .collect();
         }
         if kind.forms_paragraph() && !self.doc.nodes[n].lines.is_empty() {
-            return self.paragraph(n, ctx);
+            let mut out = self.paragraph(n, ctx);
+            for m in self.stranded(n) {
+                out.extend(self.node(m, ctx));
+            }
+            return out;
         }
         if matches!(kind, NodeKind::Block { .. })
             && self.boxed == 0
