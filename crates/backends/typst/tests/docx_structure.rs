@@ -4318,10 +4318,7 @@ fn a_thick_line_runs_along_its_middle() {
         .and_then(|s| s.parse().ok())
         .expect("a height");
     assert!(xml.contains("prst=\"line\""), "{xml}");
-    assert!(
-        cy < 12700,
-        "a line is level, not drawn corner to corner: {cy}"
-    );
+    assert_eq!(cy, 0, "a line is level, not drawn corner to corner");
 }
 
 #[test]
