@@ -1,7 +1,7 @@
 section 0, next page
   T
     cell 0,0
-      P "A tall cell." before=0 after=- line=264
+      P "A tall cell." before=0 after=- line=299
   P "" before=0 after=0 line=20
     box
       P "Placed." before=0 after=- line=264
