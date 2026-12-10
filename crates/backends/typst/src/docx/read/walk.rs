@@ -356,9 +356,17 @@ impl Reader<'_> {
         if let Some(kind) = self.office_math(eq, &ink, &line, ts, span) {
             return self.carry(loc, block, page, kind);
         }
-        if end.is_some_and(|end| shows_equation(&rest[..end])) {
-            self.shown_as.push(loc);
-            return;
+        if let Some(end) = end {
+            let mut inner = Vec::new();
+            shown_equations(&rest[..end], &mut inner);
+            if !inner.is_empty()
+                && inner
+                    .iter()
+                    .all(|e| super::math::office_math(e, self.world, self.flow).is_some())
+            {
+                self.shown_as.push(loc);
+                return;
+            }
         }
         if !whole {
             self.tally.count(Code::EquationText, "", 1);
@@ -1397,13 +1405,19 @@ fn apart(a: Rect, b: Rect) -> bool {
         || (a.y1 - b.y1).abs() > 0.5
 }
 
-/// Whether `items` start another equation, as a show rule that sets an
-/// equation's lines as equations of their own does. Those carry an
-/// equation that has no Office Math form of its own.
-fn shows_equation(items: &[(Point, FrameItem)]) -> bool {
-    items.iter().any(|(_, item)| match item {
-        FrameItem::Tag(Tag::Start(elem, _)) => elem.is::<EquationElem>(),
-        FrameItem::Group(g) => shows_equation(g.frame.items().as_slice()),
-        _ => false,
-    })
+/// The equations `items` start, as a show rule that sets an equation's
+/// lines as equations of their own does. Where each has an Office Math
+/// form, those carry an equation that has none of its own.
+fn shown_equations(items: &[(Point, FrameItem)], out: &mut Vec<Packed<EquationElem>>) {
+    for (_, item) in items {
+        match item {
+            FrameItem::Tag(Tag::Start(elem, _)) => {
+                if let Some(eq) = elem.to_packed::<EquationElem>() {
+                    out.push(eq.clone());
+                }
+            }
+            FrameItem::Group(g) => shown_equations(g.frame.items().as_slice(), out),
+            _ => {}
+        }
+    }
 }
