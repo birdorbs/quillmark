@@ -3960,6 +3960,25 @@ fn an_auto_column_of_text_word_rounds_up_to_a_half_point_is_wide_enough_for_it()
 }
 
 #[test]
+fn a_float_on_the_next_page_waits_for_a_paragraph_that_starts_there() {
+    let w = render(
+        "#set page(width: 400pt, height: 400pt, margin: 40pt)\n\
+         #lorem(120)\n\n\
+         #figure(placement: auto, table(columns: 3, ..range(24).map(i => [#i])), caption: [A table])\n\n\
+         Spanning #lorem(80)\n\n\
+         Following #lorem(60)\n",
+    );
+    let xml = w.xml("word/document.xml");
+    let anchor = xml.find("<w:txbxContent>").expect("a floated table");
+    let start = xml[..anchor].rfind("<w:p>").expect("its paragraph");
+    let end = anchor + xml[anchor..].find("</w:txbxContent>").expect("its end");
+    let rest = &xml[end..];
+    let held = &rest[..rest.find("</w:p>").expect("the paragraph's end")];
+    assert!(!xml[start..anchor].contains("Spanning") && !held.contains("Spanning"));
+    assert!(held.contains("Following"), "{held}");
+}
+
+#[test]
 fn the_gap_below_a_framed_box_with_no_ink_of_its_own_runs_from_the_line_above_it() {
     let w = render(&format!(
         "{PAGE}One.\n\n#box(stroke: 0.5pt, inset: 6pt, rect(width: 200pt, height: 100pt, stroke: none))\n\nTwo.\n"
