@@ -945,6 +945,18 @@ impl<'a> Lower<'a> {
         None
     }
 
+    /// How far the ink of `line`'s text reaches above its baseline, four
+    /// fifths of a run's size where its ink is not known.
+    pub(super) fn line_ink(&self, line: &crate::layout::Line) -> f64 {
+        line.items
+            .iter()
+            .filter_map(|r| match &self.doc.item(*r).kind {
+                ItemKind::Text(t) => Some(t.ink_top.unwrap_or(0.8 * t.size)),
+                _ => None,
+            })
+            .fold(0.0, f64::max)
+    }
+
     /// How the one line of paragraph `n`, set at `pitch`, fits the box of
     /// fixed height it overflows, as Typst lets it. Word grows a row or
     /// pushes what follows to hold a line; in an exact line it sets the
@@ -971,14 +983,7 @@ impl<'a> Lower<'a> {
         }
         let start = (line.baseline - 0.8 * pitch).max(top);
         let room = bottom - start;
-        let ascent = line
-            .items
-            .iter()
-            .filter_map(|r| match &self.doc.item(*r).kind {
-                ItemKind::Text(t) => Some(t.ink_top.unwrap_or(0.8 * t.size)),
-                _ => None,
-            })
-            .fold(0.0, f64::max);
+        let ascent = self.line_ink(line);
         let baseline = line.baseline.max(start + ascent);
         (room > 0.0).then_some(Overflow {
             room,
@@ -988,12 +993,12 @@ impl<'a> Lower<'a> {
     }
 
     /// The frame the nearest painted block around paragraph `n` gives it on
-    /// `page`, and the right indent that ends its text inside that block,
-    /// where the block paints its right side.
-    /// A block none of whose lines wrap ends further right by
-    /// [`space::SPARE`] and what its unkerned text adds, so text Word sets a little wider still fits
-    /// its line.
-    /// It also gives where the top of the block's bottom line stands.
+    /// `page`, the right indent that ends its text inside that block where
+    /// the block paints its right side, where the top of the block's bottom
+    /// line stands, and where the block's content starts on the left. A
+    /// block none of whose lines wrap ends further right by
+    /// [`space::SPARE`] and what its unkerned text adds, so text Word sets a
+    /// little wider still fits its line.
     fn frame(
         &self,
         n: NodeId,
@@ -1413,8 +1418,8 @@ impl<'a> Lower<'a> {
             // fill-in line after it is set in.
             let mut written: Option<(RunProps, crate::layout::FontId, f64)> = None;
             let edge = self.text_edge(ctx, line.page);
-            let flush = matches!(line.end, LineEnd::Forced | LineEnd::Last)
-                && (edge - line.x1).abs() < FLUSH;
+            let kept = matches!(line.end, LineEnd::Forced | LineEnd::Last);
+            let flush = kept && (edge - line.x1).abs() < FLUSH;
             // Whether the leader or fill-in line at item `i` (of leader `l`)
             // is followed by text alone on a line that ends at the edge: a
             // right tab stop there holds that text flush however wide Word
@@ -1499,15 +1504,8 @@ impl<'a> Lower<'a> {
                             .flatten()
                             .filter(|&b| edge && !self.pill(b))
                             .filter_map(|b| {
-                                self.doc.nodes[b].children.iter().find_map(|c| match c {
-                                    Child::Item(r) => match &self.doc.item(*r).kind {
-                                        ItemKind::Shape(s) if s.backdrop.is_some() => {
-                                            s.stroke.map(|(w, _)| w)
-                                        }
-                                        _ => None,
-                                    },
-                                    _ => None,
-                                })
+                                self.backdrops_of(b)
+                                    .find_map(|(_, s)| s.stroke.map(|(w, _)| w))
                             })
                             .sum();
                         if !raised && !fill && !page && !tabbed {
@@ -1529,9 +1527,8 @@ impl<'a> Lower<'a> {
                                     _ => 0.0,
                                 };
                                 let ltr = !line.rtl && !rtl;
-                                let kept = matches!(line.end, LineEnd::Forced | LineEnd::Last);
-                                let stretched = wide - self.space_width(Some(t.font), t.size)
-                                    > STRETCH_EMS * em;
+                                let space = self.space_width(Some(t.font), t.size);
+                                let stretched = wide - space > STRETCH_EMS * em;
                                 gap =
                                     if wide >= GAP_EMS.1 * em && tabs && ltr && (kept || stretched)
                                     {
@@ -1549,8 +1546,7 @@ impl<'a> Lower<'a> {
                                         widen = Some(tw(wide - squeeze - rims));
                                         None
                                     } else if wide >= GAP_EMS.1 * em && ltr {
-                                        let room =
-                                            wide - self.space_width(Some(t.font), t.size) - squeeze;
+                                        let room = wide - space - squeeze;
                                         Some((RunContent::Text(" ".into()), Some(tw(room))))
                                     } else if wide >= GAP_EMS.0 * em && !spaced {
                                         Some((RunContent::Text(" ".into()), None))
@@ -1769,7 +1765,6 @@ impl<'a> Lower<'a> {
                             underline: Some(Underline::Single),
                             ..blank.clone()
                         };
-                        let kept = matches!(line.end, LineEnd::Forced | LineEnd::Last);
                         let spaces = (shape.rect.width() / self.space_width(font, size))
                             .round()
                             .max(1.0) as usize;
@@ -1906,7 +1901,7 @@ impl<'a> Lower<'a> {
                 stops[i].kind = TabKind::Right;
                 stops[i].pos = tw(edge - ctx.left);
             }
-            if matches!(line.end, LineEnd::Forced | LineEnd::Last)
+            if kept
                 && let Some((link, Inline::Run(r))) = out[start..].last_mut()
                 && let Some(tail) = untrack_end(r)
             {
@@ -2102,10 +2097,7 @@ impl<'a> Lower<'a> {
         while let Some(m) = at.filter(|&m| m != top) {
             let boxed = (*self.kind(m) == NodeKind::NoBreak
                 || matches!(self.kind(m), NodeKind::Block { .. }) && self.in_line(m))
-                && self.doc.nodes[m].children.iter().any(|c| {
-                    matches!(c, Child::Item(r)
-                        if matches!(&self.doc.item(*r).kind, ItemKind::Shape(s) if s.backdrop.is_some()))
-                });
+                && self.backdrops_of(m).next().is_some();
             if boxed || self.pill(m) {
                 return Some(m);
             }

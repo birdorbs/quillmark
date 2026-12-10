@@ -289,14 +289,14 @@ impl Reader<'_> {
                             (Some(p), true) => p.get(k).ok().cloned().unwrap_or(Value::None),
                             _ => get(k),
                         };
+                        let inner = inset(&paint("inset"), size);
                         if block {
                             self.edges.insert(node, (get("top"), get("bottom")));
-                            let inset = inset(&paint("inset"), size);
                             self.extents.insert(
                                 node,
                                 Extent::Block {
                                     width: rel(&get("width"), size),
-                                    inset: (inset.left, inset.right),
+                                    inset: (inner.left, inner.right),
                                     align: halign(&get("a"), rtl),
                                 },
                             );
@@ -317,10 +317,7 @@ impl Reader<'_> {
                             self.backdrops.insert(
                                 node,
                                 Backdrop {
-                                    inset: beyond(
-                                        inset(&paint("inset"), size),
-                                        inset(&paint("outset"), size),
-                                    ),
+                                    inset: beyond(inner, inset(&paint("outset"), size)),
                                     filled,
                                     sides,
                                     seen: None,

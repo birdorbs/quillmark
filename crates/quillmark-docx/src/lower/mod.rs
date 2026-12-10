@@ -357,8 +357,6 @@ struct Lower<'a> {
     numbered: Option<HashSet<NodeId>>,
 }
 
-/// The nodes a line with a number in the margin is in, and those around
-/// them, where any line number is drawn.
 /// Keeps Word from counting a paragraph with no text, such as a rule or a
 /// spacer, which Typst does not number.
 fn unnumber_blank(body: &mut [Block]) {
@@ -383,6 +381,8 @@ fn gcd(a: u32, b: u32) -> u32 {
     if b == 0 { a } else { gcd(b, a % b) }
 }
 
+/// The nodes a line with a number in the margin is in, and those around
+/// them, where any line number is drawn.
 fn numbered_nodes(doc: &LayoutDoc) -> Option<HashSet<NodeId>> {
     doc.nodes
         .iter()
@@ -686,13 +686,14 @@ impl<'a> Lower<'a> {
     }
 
     /// Columns node `n` in the body as a continuous section of its own set
-    /// in its columns, each child measured from the column it starts in and
-    /// a column break before a paragraph that starts no lower than the one
-    /// before ends, in the next column, where the one before leaves a quarter of
-    /// its column empty, as a `colbreak` does: a column Word fills a little
-    /// fuller than Typst runs on into the next, where a break would push
-    /// the rest a column further. `None` where Word holds no section: in a cell, a text box, a
-    /// note, a list or a page already set in columns.
+    /// in its columns, each child measured from the column it starts in. A
+    /// paragraph that starts in the next column no lower than the one before
+    /// ends, where that one leaves a quarter of its column empty, opens with
+    /// a column break, as a `colbreak` does; elsewhere a column Word fills a
+    /// little fuller than Typst runs on into the next, where a break would
+    /// push the rest a column further. `None` where Word holds no section:
+    /// in a cell, a text box, a note, a list or a page already set in
+    /// columns.
     fn columns(&mut self, n: NodeId, ctx: &Ctx) -> Option<Vec<Entry>> {
         let NodeKind::Columns { count, gutter } = *self.kind(n) else {
             return None;
@@ -1375,8 +1376,6 @@ impl<'a> Lower<'a> {
         )
     }
 
-    /// How `pages` number their lines: from the text to the numbers' end as
-    /// far as Typst sets the nearest of them to the left margin.
     /// Word's style for its line numbers, in the face, size and colour of
     /// Typst's first.
     fn line_number_style(&mut self) -> Option<Style> {
@@ -1401,9 +1400,10 @@ impl<'a> Lower<'a> {
         })
     }
 
-    /// The section's line numbering: at the distance Typst sets its numbers
-    /// from the text, and counting by the step every number it shows is a
-    /// multiple of, as a numbering that shows every fifth line sets it.
+    /// How `pages` number their lines: from the text to the numbers' end as
+    /// far as Typst sets the nearest of them to the left margin, and
+    /// counting by the step every number it shows is a multiple of, as a
+    /// numbering that shows every fifth line sets it.
     fn line_numbers(&self, pages: &[usize]) -> Option<LineNumbers> {
         let mut distance: Option<f64> = None;
         let mut step = 0u32;

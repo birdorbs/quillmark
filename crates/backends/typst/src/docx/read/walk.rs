@@ -1694,7 +1694,6 @@ fn first_link(items: &[(Point, FrameItem)], loc: Location) -> Option<Destination
     }
 }
 
-/// `pieces` as one group, each where its frame sets it on the page.
 /// `curve`'s path in points from `rect`'s top-left corner, where Word can
 /// draw it as Typst does: no rotation or skew, a fill by the non-zero rule,
 /// and a solid stroke.
@@ -1730,6 +1729,7 @@ fn path_of(
     (!ops.is_empty()).then_some(ops)
 }
 
+/// `pieces` as one group, each where its frame sets it on the page.
 fn placed(pieces: &[Piece]) -> FrameItem {
     let mut frame = Frame::soft(Size::zero());
     for p in pieces {

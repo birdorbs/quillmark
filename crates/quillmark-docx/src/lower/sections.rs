@@ -720,7 +720,6 @@ fn body_end(doc: &LayoutDoc, page: usize, band: f64) -> Option<f64> {
     Some(baseline + 0.6 * pitch)
 }
 
-/// The header or footer artifacts on `page`, then the `places` there.
 /// The drawings of the backgrounds in `chrome` that no other page's
 /// background draws and that sit within their page's margins.
 fn page_own(doc: &LayoutDoc, chrome: &[[Vec<NodeId>; 2]]) -> HashSet<ItemRef> {
@@ -774,6 +773,7 @@ fn page_own(doc: &LayoutDoc, chrome: &[[Vec<NodeId>; 2]]) -> HashSet<ItemRef> {
         .collect()
 }
 
+/// The header or footer artifacts on `page`, then the `places` there.
 fn chrome_on(
     doc: &LayoutDoc,
     places: &[(usize, NodeId, bool)],

@@ -467,16 +467,16 @@ struct Body<'a> {
     usual: &'a HashMap<SpaceKey, f64>,
 }
 
+/// How far the twips each gap and line is rounded to can add up to on a
+/// page.
+const ROUNDING: f64 = 1.0;
+
 /// One pass over a scope's entries that decides what depends on a
 /// neighbour: the space above each paragraph, the gap above a table, keeps,
 /// page breaks, and the paragraph each drawing is anchored in. A cell, text
 /// box or footnote has no body: space above only from what stands above on
 /// its page, and no page break. A cell's drawings are anchored in its own
 /// paragraphs; a text box's or footnote's are left to the scope around it.
-/// How far the twips each gap and line is rounded to can add up to on a
-/// page.
-const ROUNDING: f64 = 1.0;
-
 struct Flow<'a> {
     body: Option<Body<'a>>,
     /// The left edge of the cell whose drawings are anchored in it.
@@ -879,9 +879,9 @@ impl<'a> Flow<'a> {
     }
 
     /// Gives back what the gap above one-line paragraph `p` in a cell or
-    /// text box owes from its exact line, where no gap can: Word sets the baseline four fifths of
-    /// the way down an exact line, so a shorter line raises it, as far as
-    /// its ink still clears the line's top. Typst sets such a line closer
+    /// text box owes from its exact line, where no gap can: Word sets the
+    /// baseline four fifths of the way down an exact line, so a shorter line
+    /// raises it, as far as its ink still clears the line's top. Typst sets such a line closer
     /// than its pitch where a negative inset or leading pulls it up. Space
     /// after keeps the paragraph's bottom where the table's row counts on.
     /// A framed paragraph keeps its line, since its frame's padding places it.
@@ -1391,14 +1391,7 @@ impl<'a> Lower<'a> {
             joined: false,
             under: None,
             ink: if std::ptr::eq(first, last) {
-                first
-                    .items
-                    .iter()
-                    .filter_map(|r| match &self.doc.item(*r).kind {
-                        crate::layout::ItemKind::Text(t) => Some(t.ink_top.unwrap_or(0.8 * t.size)),
-                        _ => None,
-                    })
-                    .fold(0.0, f64::max)
+                self.line_ink(first)
             } else {
                 0.0
             },
