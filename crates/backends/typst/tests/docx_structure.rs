@@ -4412,3 +4412,45 @@ fn a_blank_on_a_line_word_may_wrap_is_underlined_spaces_with_no_spacing() {
     assert!(blank.contains("\u{a0}\u{a0}\u{a0}"), "{blank}");
     assert!(!blank.contains("<w:spacing"), "{blank}");
 }
+
+#[test]
+fn a_nested_marker_typst_draws_no_glyph_for_hangs_no_further_than_the_outer_one() {
+    let w = render(&format!(
+        "{PAGE}#set list(marker: ([•], [\u{E000}]))\n- outer\n  - inner\n"
+    ));
+    let numbering = w.xml("word/numbering.xml");
+    let levels: Vec<(i32, i32)> = numbering
+        .split("<w:ind ")
+        .skip(1)
+        .map(|s| {
+            let num = |k: &str| -> i32 {
+                s.split(&format!("{k}=\""))
+                    .nth(1)
+                    .map_or(0, |v| v.split('"').next().unwrap().parse().unwrap())
+            };
+            (num("w:left"), num("w:hanging"))
+        })
+        .collect();
+    assert!(levels.len() >= 2, "{numbering}");
+    let (left, hanging) = levels[levels.len() - 1];
+    assert!(
+        hanging <= left,
+        "the marker stays inside the margin: {numbering}"
+    );
+    assert_eq!(hanging, levels[levels.len() - 2].1, "{numbering}");
+}
+
+#[test]
+fn a_footnote_number_and_its_gap_take_the_notes_text_size() {
+    let w = render(&format!(
+        "{PAGE}#show footnote.entry: set text(size: 7pt)\nText.#footnote[The note.]\n"
+    ));
+    let notes = w.xml("word/footnotes.xml");
+    let note = &notes[notes
+        .find("<w:footnoteRef/>")
+        .expect("a note")
+        .saturating_sub(300)..];
+    let mark = &note[..note.find("<w:footnoteRef/>").unwrap()];
+    let mark = &mark[mark.rfind("<w:r>").expect("the mark's run")..];
+    assert!(mark.contains("<w:sz w:val=\"14\"/>"), "{notes}");
+}
