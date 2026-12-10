@@ -43,9 +43,16 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
     debug_assert_eq!(doc.validate(), Ok(()));
     let mut ids = 0u32;
     let mut parts: Vec<(String, Vec<u8>)> = Vec::new();
+    let default_face = doc.styles.default_run.font.as_ref().and_then(|name| {
+        doc.fonts
+            .iter()
+            .find(|f| &f.name == name)
+            .and_then(|f| f.embedded[0].as_deref())
+    });
     let mut rels_parts = Vec::new();
 
     let mut ctx = PartCtx::new(&mut ids, &doc.media);
+    ctx.default_face = default_face;
     ctx.main_story = true;
     let body = document_xml(doc, &mut ctx);
     let doc_rels = ctx.rels;
@@ -55,6 +62,8 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
     for (kind, list) in [("header", &doc.headers), ("footer", &doc.footers)] {
         for (i, blocks) in list.iter().enumerate() {
             let mut ctx = PartCtx::new(&mut ids, &doc.media);
+            ctx.default_face = default_face;
+            ctx.default_face = default_face;
             let root = if kind == "header" { "w:hdr" } else { "w:ftr" };
             let mut x = Xml::new();
             x.open(root, BODY_NS);
@@ -254,6 +263,8 @@ struct PartCtx<'a> {
     media: &'a [Media],
     rels: Rels,
     main_story: bool,
+    /// The regular face embedded for the document's default font.
+    default_face: Option<&'a [u8]>,
 }
 
 impl<'a> PartCtx<'a> {
@@ -263,6 +274,7 @@ impl<'a> PartCtx<'a> {
             media,
             rels: Rels::default(),
             main_story: false,
+            default_face: None,
         }
     }
 
@@ -726,7 +738,7 @@ fn write_inline(x: &mut Xml, inline: &Inline, ctx: &mut PartCtx) {
             );
         }
         Inline::BookmarkEnd { id } => x.empty("w:bookmarkEnd", &[("w:id", &id.to_string())]),
-        Inline::Math(m) => math::write_office_math(x, m),
+        Inline::Math(m) => math::write_office_math(x, m, ctx.default_face),
     }
 }
 

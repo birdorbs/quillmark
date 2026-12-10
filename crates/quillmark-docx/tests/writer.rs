@@ -869,3 +869,59 @@ fn validate_names_each_reference_a_document_misplaces() {
         ])
     );
 }
+
+#[test]
+fn a_large_operator_the_embedded_default_face_lacks_is_an_enlarged_run_with_scripts() {
+    use quillmark_docx::math::Math;
+    let write = |face: &[u8]| {
+        let integral = Math::Nary {
+            chr: "∫".into(),
+            sub: Some(vec![Math::Run("0".into())]),
+            sup: Some(vec![Math::Run("x".into())]),
+            beside: true,
+            body: vec![Math::Run("f".into())],
+        };
+        let doc = Document {
+            sections: vec![Section {
+                body: Blocks::from_paragraphs(vec![Paragraph {
+                    props: ParProps::default(),
+                    content: vec![Inline::Math(OfficeMath {
+                        body: vec![integral],
+                        size: Some(20),
+                        display: Some(Align::Center),
+                        number: None,
+                    })],
+                }]),
+                props: SectionProps::default(),
+            }],
+            styles: Styles {
+                default_run: RunProps {
+                    font: Some("Face".into()),
+                    ..RunProps::default()
+                },
+                ..Styles::default()
+            },
+            fonts: vec![FontDecl {
+                name: "Face".into(),
+                alt_name: None,
+                family: FontFamily::Roman,
+                pitch_fixed: false,
+                embedded: [Some(face.to_vec()), None, None, None],
+            }],
+            ..Document::default()
+        };
+        Package::of(&doc).xml("word/document.xml")
+    };
+    let lacking = write(include_bytes!(
+        "../../fixtures/resources/quills/taro/0.1.0/assets/fonts/Figtree-Regular.ttf"
+    ));
+    assert!(!lacking.contains("m:nary"), "{lacking}");
+    assert!(
+        lacking.contains(
+            "<m:sSubSup><m:e><m:r><m:rPr><m:sty m:val=\"p\"/></m:rPr><w:rPr><w:sz w:val=\"32\"/>"
+        ),
+        "{lacking}"
+    );
+    let having = write(include_bytes!("../../backends/typst/src/fonts/Roboto.ttf"));
+    assert!(having.contains("<m:chr m:val=\"∫\"/>"), "{having}");
+}
