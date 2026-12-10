@@ -4081,3 +4081,20 @@ fn an_equation_its_show_rule_sets_in_a_grid_is_one_picture_with_no_empty_cells_a
     assert_eq!(body.len(), 3, "{:?}", w.texts());
     assert_eq!(body[1].drawings.len(), 1, "{:?}", body[1]);
 }
+
+#[test]
+fn a_letter_centred_in_a_filled_square_box_is_centred_in_the_square() {
+    let w = render(&format!(
+        "{PAGE}#box(width: 40pt, height: 40pt, fill: orange, radius: 3pt, align(center + horizon, text(20pt)[A]))\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&xml).unwrap();
+    let p = par(&document, "A");
+    let ind = p
+        .descendants()
+        .find(|d| d.has_tag_name("ind"))
+        .expect("indents to the square's sides");
+    let right = attr(ind, "right").and_then(|v| v.parse::<i32>().ok());
+    assert_eq!(right, Some(20 * (240 - 40)), "{xml}");
+    assert_eq!(val(p, "jc").as_deref(), Some("center"));
+}

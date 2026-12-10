@@ -489,9 +489,6 @@ impl<'a> Lower<'a> {
         out
     }
 
-    /// `n`'s content as a page-anchored text box where its ink sits, then
-    /// the boxes of the places inside it, since Word nests no text box in
-    /// another.
     /// The textures `n` holds and nothing else, each a shape where Typst
     /// draws it, since Word sets no shape inside a text box.
     fn tiles_alone(&mut self, n: NodeId) -> Option<Vec<Drawing>> {
@@ -539,6 +536,9 @@ impl<'a> Lower<'a> {
         )
     }
 
+    /// `n`'s content as a page-anchored text box where its ink sits, then
+    /// the boxes of the places inside it, since Word nests no text box in
+    /// another.
     pub(super) fn text_box(&mut self, n: NodeId, ctx: &Ctx) -> Vec<Drawing> {
         let Some(&(page, rect)) = self.doc.nodes[n].frames.first() else {
             return Vec::new();
@@ -657,6 +657,9 @@ impl<'a> Lower<'a> {
             }
             _ => (rect.y0, rect.height()),
         };
+        let mut blocks = blocks;
+        let mut lifted = Vec::new();
+        lift_anchors(&mut blocks, &mut lifted);
         self.z += 1;
         let mut out = vec![Drawing {
             placement: Placement::Anchor(Anchor {
@@ -681,7 +684,47 @@ impl<'a> Lower<'a> {
             descr: None,
         }];
         out.extend(inner_boxes);
+        out.extend(lifted);
         out
+    }
+}
+
+/// Takes the drawings anchored to the page out of `blocks` into `out`: Word
+/// for Mac draws no drawing anchored inside a text box.
+fn lift_anchors(blocks: &mut [Block], out: &mut Vec<Drawing>) {
+    for block in blocks {
+        match block {
+            Block::Paragraph(p) => lift_from(p, out),
+            Block::Table(t) => {
+                for cell in t.rows.iter_mut().flat_map(|r| r.cells.iter_mut()) {
+                    lift_anchors(&mut cell.body.blocks, out);
+                    lift_from(&mut cell.body.last, out);
+                }
+            }
+            Block::Toc(_) => {}
+        }
+    }
+}
+
+fn lift_from(p: &mut Paragraph, out: &mut Vec<Drawing>) {
+    for inline in &mut p.content {
+        if let Inline::Run(run) = inline {
+            run.content.retain(|c| match c {
+                RunContent::Drawing(d)
+                    if matches!(
+                        d.placement,
+                        Placement::Anchor(Anchor {
+                            from: AnchorFrom::Page,
+                            ..
+                        })
+                    ) =>
+                {
+                    out.push(d.clone());
+                    false
+                }
+                _ => true,
+            });
+        }
     }
 }
 
