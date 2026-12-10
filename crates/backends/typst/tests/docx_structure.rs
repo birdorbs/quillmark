@@ -3838,6 +3838,13 @@ fn an_empty_box_stroked_below_alone_is_a_blank_as_wide_as_the_box() {
     let doc = w.xml("word/document.xml");
     assert_eq!(doc.matches("<w:u w:val=\"single\"/>").count(), 2, "{doc}");
     assert!(w.body().iter().all(|p| p.drawings.is_empty()), "{doc}");
+    assert_eq!(
+        doc.matches("<w:tab/>").count(),
+        1,
+        "the first blank's stop lies inside the second"
+    );
+    assert_eq!(doc.matches("<w:tab ").count(), 1, "{doc}");
+    assert!(doc.contains("\u{a0}\u{a0}\u{a0}"), "{doc}");
 }
 
 #[test]
@@ -4508,6 +4515,95 @@ fn a_table_that_opens_the_body_keeps_the_space_above_it() {
         .and_then(|s| s.split('"').next())
         .and_then(|s| s.parse::<i64>().ok());
     assert!(line.is_some_and(|l| (280..=420).contains(&l)), "{above}");
+}
+
+const DOT: &str = "bytes((137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 0, 0, 3, 1, 1, 0, 201, 254, 146, 239, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130))";
+
+#[test]
+fn a_dashed_shape_and_a_dotted_rule_keep_their_dashes() {
+    let w = render(&format!(
+        "{PAGE}Text.\n#square(size: 30pt, stroke: (thickness: 1pt, dash: \"dash-dotted\"))\n#line(length: 50%, stroke: (thickness: 1pt, dash: \"dotted\"))\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(
+        xml.contains("<a:custDash><a:ds d=\"300000\" sp=\"200000\"/><a:ds d=\"100000\" sp=\"200000\"/></a:custDash>"),
+        "{xml}"
+    );
+    assert!(xml.contains("<w:bottom w:val=\"dotted\""), "{xml}");
+}
+
+#[test]
+fn a_figure_floated_to_the_bottom_starts_its_box_at_its_picture() {
+    let w = render(&format!(
+        "{PAGE}Text.\n#pagebreak()\nMore.\n#figure(placement: bottom, image({DOT}, width: 80pt, height: 60pt), caption: [Placed])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let anchor = xml.split("txBox=\"1\"").next().expect("a text box");
+    let cy: i64 = anchor
+        .rsplit("<wp:extent cx=\"")
+        .next()
+        .and_then(|s| s.split("cy=\"").nth(1))
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("the box's height");
+    assert!(
+        cy > 60 * 12700,
+        "the box holds the picture and its caption: {cy}"
+    );
+}
+
+#[test]
+fn a_picture_alone_in_a_table_cell_keeps_the_cells_top_inset() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 2, inset: 5pt, [Pic], image({DOT}, width: 60pt, height: 40pt))\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let picture = xml.split("<w:drawing>").next().expect("a picture");
+    let para = picture.rsplit("<w:p>").next().expect("its paragraph");
+    let before: i64 = para
+        .split("w:before=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    assert!(
+        before >= 60,
+        "the picture sits the inset below the row's top: {para}"
+    );
+}
+
+#[test]
+fn a_floated_figure_of_drawn_shapes_keeps_its_caption_at_the_caption() {
+    let w = render(&format!(
+        "{PAGE}Text.\n#pagebreak()\nMore.\n#figure(placement: bottom, rect(width: 80pt, height: 60pt), caption: [Placed])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let anchor = xml.split("txBox=\"1\"").next().expect("a text box");
+    let cy: i64 = anchor
+        .rsplit("<wp:extent cx=\"")
+        .next()
+        .and_then(|s| s.split("cy=\"").nth(1))
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("the box's height");
+    assert!(
+        cy < 40 * 12700,
+        "the rectangle is drawn apart, so the box holds the caption alone: {cy}"
+    );
+}
+
+#[test]
+fn a_blank_on_a_line_word_may_wrap_is_underlined_spaces_with_no_spacing() {
+    let w = render(&format!(
+        "{PAGE}#lorem(12) #box(width: 2cm, stroke: (bottom: 0.5pt))[] #lorem(30)\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let blank = doc
+        .split("<w:r>")
+        .find(|r| r.contains("<w:u w:val=\"single\"/>"))
+        .expect("an underlined run");
+    assert!(blank.contains("\u{a0}\u{a0}\u{a0}"), "{blank}");
+    assert!(!blank.contains("<w:spacing"), "{blank}");
 }
 
 #[test]

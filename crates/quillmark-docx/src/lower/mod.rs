@@ -28,10 +28,10 @@ use crate::layout::{
     NodeKind, Notice, PointHint, Rgb, VAlign,
 };
 use crate::model::{
-    Align, Block, Blocks, Border, Columns, Document, FirstLine, FontDecl, Footnote, Indent, Info,
-    Inline, Line, LineNumbers, Media, NumRef, OfficeMath, PageMargins, PageNumbers, ParProps,
-    Paragraph, Placement, Run, RunContent, RunProps, Section, SectionProps, SectionStart, Settings,
-    Spacing, Style, TabKind, TabLeader, TabStop, Toc, Twips, VertAlign, Wrap,
+    Align, Block, Blocks, Border, BorderStyle, Columns, Document, FirstLine, FontDecl, Footnote,
+    Indent, Info, Inline, Line, LineNumbers, Media, NumRef, OfficeMath, PageMargins, PageNumbers,
+    ParProps, Paragraph, Placement, Run, RunContent, RunProps, Section, SectionProps, SectionStart,
+    Settings, Spacing, Style, TabKind, TabLeader, TabStop, Toc, Twips, VertAlign, Wrap,
 };
 use crate::notice::{Code, Tally};
 
@@ -102,6 +102,7 @@ fn border(stroke: Option<(f64, Rgb)>) -> Option<Border> {
     let (w, c) = stroke?;
     Some(Border {
         size: border_size(w)?,
+        style: BorderStyle::Single,
         color: hex(c),
     })
 }
