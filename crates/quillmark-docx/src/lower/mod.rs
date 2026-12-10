@@ -1110,7 +1110,7 @@ impl<'a> Lower<'a> {
         }
         let toc = Toc {
             instruction: format!(
-                "TOC \\o \"1-{}\" \\h \\z \\u",
+                "TOC \\o \"1-{}\" \\h \\z",
                 depth.unwrap_or(9).clamp(1, 9)
             ),
             locked,

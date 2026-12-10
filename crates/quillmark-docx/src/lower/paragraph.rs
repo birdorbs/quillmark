@@ -100,8 +100,15 @@ pub(super) fn word_font(family: &str, alt_names: &BTreeMap<String, String>) -> S
 }
 
 /// Identical neighbouring runs as one, and neighbours under one link as one
-/// hyperlink.
-pub(super) fn merge(items: Vec<(Option<LinkTarget>, Inline)>) -> Vec<Inline> {
+/// hyperlink, with a tab between two runs of one link inside it.
+pub(super) fn merge(mut items: Vec<(Option<LinkTarget>, Inline)>) -> Vec<Inline> {
+    for i in 1..items.len().saturating_sub(1) {
+        let tab = matches!(&items[i], (None, Inline::Run(r))
+            if !r.content.is_empty() && r.content.iter().all(|c| matches!(c, RunContent::Tab)));
+        if tab && items[i - 1].0.is_some() && items[i - 1].0 == items[i + 1].0 {
+            items[i].0 = items[i - 1].0.clone();
+        }
+    }
     let mut merged: Vec<(Option<LinkTarget>, Inline)> = Vec::new();
     for (link, inline) in items {
         if let (Some((l, Inline::Run(prev))), Inline::Run(run)) = (merged.last_mut(), &inline) {
