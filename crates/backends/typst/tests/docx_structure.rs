@@ -3705,7 +3705,10 @@ fn a_vector_picture_carries_an_svg_copy_with_its_text_outlined_and_a_gradient_st
     };
     let (pngs, svgs) = (part(".png"), part(".svg"));
     assert_eq!((pngs.len(), svgs.len()), (4, 3));
-    assert!(svgs.iter().all(|s| s.starts_with("<svg") && !s.contains("<text")));
+    assert!(
+        svgs.iter()
+            .all(|s| s.starts_with("<svg") && !s.contains("<text"))
+    );
     assert!(
         svgs.iter()
             .any(|s| s.contains("viewBox=\"0 0 200 100\" preserveAspectRatio=\"none\""))
@@ -3713,5 +3716,31 @@ fn a_vector_picture_carries_an_svg_copy_with_its_text_outlined_and_a_gradient_st
     let xml = w.xml("word/document.xml");
     assert_eq!(xml.matches("<asvg:svgBlip").count(), 3);
     assert!(w.xml("[Content_Types].xml").contains("Extension=\"svg\""));
-    assert!(w.xml("word/_rels/document.xml.rels").contains("Target=\"media/image"));
+    assert!(
+        w.xml("word/_rels/document.xml.rels")
+            .contains("Target=\"media/image")
+    );
+}
+
+#[test]
+fn the_gap_below_a_framed_box_with_no_ink_of_its_own_runs_from_the_line_above_it() {
+    let w = render(&format!(
+        "{PAGE}One.\n\n#box(stroke: 0.5pt, inset: 6pt, rect(width: 200pt, height: 100pt, stroke: none))\n\nTwo.\n"
+    ));
+    let before = w.par("Two.").space_before.expect("space before");
+    assert!((2300..2700).contains(&before), "{before}");
+}
+
+#[test]
+fn a_line_raised_by_a_picture_starts_where_the_picture_does() {
+    let w = render(&format!(
+        "{PAGE}One.\n\n#box(width: 3cm, height: 1.5cm, clip: true, circle(radius: 0.75cm, fill: teal))\n\nTwo.\n"
+    ));
+    let pictured = w
+        .body()
+        .into_iter()
+        .find(|p| !p.drawings.is_empty())
+        .expect("a picture");
+    let before = pictured.space_before.expect("space before");
+    assert!(before < 300, "{before}");
 }

@@ -387,6 +387,14 @@ impl<'a> Lower<'a> {
         let tall = lines.iter().flat_map(|l| &l.items).any(|r| {
             matches!(&self.doc.item(*r).kind, ItemKind::Raster { rect, .. } if rect.height() > pitch)
         });
+        let rise = first
+            .items
+            .iter()
+            .filter_map(|r| match &self.doc.item(*r).kind {
+                ItemKind::Raster { rect, .. } => Some(rect.height()),
+                _ => None,
+            })
+            .fold(0.0_f64, f64::max);
         let math = lines
             .iter()
             .flat_map(|l| &l.items)
@@ -691,6 +699,13 @@ impl<'a> Lower<'a> {
         let last = lines.last().expect("a line");
         let mut at = self.placed(n, ctx, style, first, last, pitch);
         at.joined = joined;
+        // Word sets a picture taller than the line on the baseline and
+        // raises the line's top to the picture's.
+        if tall && rise > pitch {
+            at.object = true;
+            at.pitch = rise;
+            at.key = None;
+        }
         if let Some(o) = overflow {
             lower_runs(&mut content, (2.0 * o.lower).round() as i32);
             at.end = Prev::Baseline(first.page, o.bottom - 0.2 * pitch);
