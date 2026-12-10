@@ -1839,7 +1839,8 @@ impl<'a> Lower<'a> {
 
     /// The Word name of `face`, declared in the font table, which carries
     /// its file when Word has no face of that name and the file may be
-    /// embedded.
+    /// embedded, a styled face's as a family of its own under
+    /// [`super::StyledFaces::Families`].
     pub(super) fn font(&mut self, face: &crate::layout::FontFace) -> String {
         let (family, monospace) = (face.family.as_str(), face.monospace);
         let name = word_font(family, &self.alt_names);
@@ -1850,9 +1851,18 @@ impl<'a> Lower<'a> {
         if name == family && data.is_none() {
             self.tally.count(Code::FontNotEmbedded, family, 1);
         }
+        let own = data.is_some()
+            && (face.bold || face.italic)
+            && self.styled_faces == super::StyledFaces::Families;
+        let name = match (own, face.bold, face.italic) {
+            (false, ..) => name,
+            (true, true, true) => format!("{name} Bold Italic"),
+            (true, true, false) => format!("{name} Bold"),
+            (true, false, _) => format!("{name} Italic"),
+        };
         let decl = self.fonts.entry(name.clone()).or_insert_with(|| FontDecl {
             name: name.clone(),
-            alt_name: (name != family).then(|| family.to_string()),
+            alt_name: (name != family && !own).then(|| family.to_string()),
             family: if monospace {
                 FontFamily::Modern
             } else if name.contains("Arial") || name.contains("Calibri") {
@@ -1864,7 +1874,12 @@ impl<'a> Lower<'a> {
             embedded: Default::default(),
         });
         if let Some(data) = data {
-            let slot = &mut decl.embedded[face.bold as usize + 2 * face.italic as usize];
+            let slot = if own {
+                0
+            } else {
+                face.bold as usize + 2 * face.italic as usize
+            };
+            let slot = &mut decl.embedded[slot];
             if slot.is_none() {
                 *slot = Some(data.clone());
             }

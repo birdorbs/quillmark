@@ -127,11 +127,34 @@ fn shade(fill: Rgb, opacity: f64, under: Rgb) -> String {
     ))
 }
 
+/// How the font table carries a bold or italic face the export embeds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StyledFaces {
+    /// In its typeface's family, as `w:embedBold`, `w:embedItalic` or
+    /// `w:embedBoldItalic`. Word for Mac reads only `w:embedRegular` and
+    /// fakes the others from it.
+    Slots,
+    /// As the `w:embedRegular` of a family of its own, named for the style
+    /// (`Libertinus Serif Bold`), which its runs name and still mark `w:b`
+    /// or `w:i`.
+    Families,
+}
+
+impl StyledFaces {
+    pub const DEFAULT: Self = Self::Families;
+}
+
 /// The Word document for `doc` and what the export carries less of.
 pub fn lower(doc: &LayoutDoc) -> (Document, Vec<Notice>) {
+    lower_with(doc, StyledFaces::DEFAULT)
+}
+
+/// [`lower`], with embedded styled faces carried as `faces` says.
+pub fn lower_with(doc: &LayoutDoc, faces: StyledFaces) -> (Document, Vec<Notice>) {
     let pages = Pages::new(doc);
     let strides = Strides::new(doc);
     let mut l = Lower::new(doc, &pages, &strides);
+    l.styled_faces = faces;
     let document = l.document();
     let mut seen = HashSet::new();
     let notices = doc
@@ -152,6 +175,7 @@ impl<'a> Lower<'a> {
             strides,
             consumed: HashSet::new(),
             fonts: BTreeMap::new(),
+            styled_faces: StyledFaces::DEFAULT,
             numbering: Default::default(),
             footnotes: Vec::new(),
             notes: HashMap::new(),
@@ -265,6 +289,7 @@ struct Lower<'a> {
     strides: &'a Strides<'a>,
     consumed: HashSet<ItemRef>,
     fonts: BTreeMap<String, FontDecl>,
+    styled_faces: StyledFaces,
     numbering: crate::model::Numbering,
     footnotes: Vec<Footnote>,
     notes: HashMap<NodeId, usize>,

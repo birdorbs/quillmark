@@ -7,7 +7,7 @@ use quillmark_docx::layout::{
     BracketHint, Child, FontFace, HintLevel, Item, ItemKind, ItemRef, LayoutDoc, Line, LineEnd,
     Node, NodeKind, NumberFormat, Page, PageSetup, ParStyle, Rect, Rgb, Sides, TextRun, VAlign,
 };
-use quillmark_docx::lower::lower;
+use quillmark_docx::lower::{StyledFaces, lower, lower_with};
 use quillmark_docx::model::{Block, Inline, Line as WordLine, Paragraph, RunContent, Twips};
 
 fn page() -> Page {
@@ -258,6 +258,88 @@ fn a_face_without_a_word_clone_is_named_and_reported() {
     assert_eq!(word.fonts[0].name, "Quill Sans");
     let codes: Vec<&str> = notices.iter().map(|n| n.code.as_str()).collect();
     assert_eq!(codes, ["docx::font_not_embedded"]);
+}
+
+/// A paragraph whose four lines are set in the regular, bold, italic and
+/// bold italic faces of an embeddable typeface.
+fn four_faces() -> LayoutDoc {
+    let mut doc = paragraph(
+        "Quill Sans",
+        &[
+            ("plain ", LineEnd::Soft),
+            ("bold ", LineEnd::Soft),
+            ("italic ", LineEnd::Soft),
+            ("both", LineEnd::Last),
+        ],
+    );
+    let data = include_bytes!("../../backends/typst/src/fonts/Roboto.ttf").to_vec();
+    doc.fonts[0].data = Some(data);
+    for (bold, italic) in [(true, false), (false, true), (true, true)] {
+        let face = FontFace {
+            bold,
+            italic,
+            ..doc.fonts[0].clone()
+        };
+        doc.fonts.push(face);
+    }
+    for (i, item) in doc.pages[0].items.iter_mut().enumerate() {
+        if let ItemKind::Text(t) = &mut item.kind {
+            t.font = i;
+        }
+    }
+    doc
+}
+
+/// Each run's font and its bold and italic marks.
+fn faces(word: &quillmark_docx::model::Document) -> Vec<(String, Option<bool>, Option<bool>)> {
+    word.sections[0]
+        .body
+        .last
+        .content
+        .iter()
+        .filter_map(|i| match i {
+            Inline::Run(r) => Some((r.props.font.clone()?, r.props.bold, r.props.italic)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn an_embedded_styled_face_is_a_family_of_its_own_whose_runs_keep_their_marks() {
+    let (word, _) = lower(&four_faces());
+    let s = |n: &str| n.to_string();
+    assert_eq!(
+        faces(&word),
+        [
+            (s("Quill Sans"), None, None),
+            (s("Quill Sans Bold"), Some(true), None),
+            (s("Quill Sans Italic"), None, Some(true)),
+            (s("Quill Sans Bold Italic"), Some(true), Some(true)),
+        ]
+    );
+    for f in &word.fonts {
+        let slots: Vec<bool> = f.embedded.iter().map(Option::is_some).collect();
+        assert_eq!(slots, [true, false, false, false], "{}", f.name);
+        assert_eq!(f.alt_name, None, "{}", f.name);
+    }
+}
+
+#[test]
+fn under_slots_the_styled_faces_share_their_typefaces_family() {
+    let (word, _) = lower_with(&four_faces(), StyledFaces::Slots);
+    assert!(faces(&word).iter().all(|(f, ..)| f == "Quill Sans"));
+    assert_eq!(word.fonts.len(), 1);
+    assert!(word.fonts[0].embedded.iter().all(Option::is_some));
+}
+
+#[test]
+fn a_named_only_styled_face_keeps_its_typefaces_name() {
+    let mut doc = four_faces();
+    for f in &mut doc.fonts {
+        f.data = None;
+    }
+    let (word, _) = lower(&doc);
+    assert!(faces(&word).iter().all(|(f, ..)| f == "Quill Sans"));
 }
 
 #[test]

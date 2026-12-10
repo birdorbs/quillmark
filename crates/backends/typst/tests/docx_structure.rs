@@ -903,12 +903,23 @@ fn a_face_word_does_not_have_is_embedded_obfuscated() {
     assert!(!w.has("docx::font_not_embedded"), "{:?}", w.codes);
     let table = w.xml("word/fontTable.xml");
     let table = roxmltree::Document::parse(&table).expect("well-formed");
-    let embeds: Vec<String> = table
+    let embeds: Vec<(String, String)> = table
         .descendants()
         .filter(|n| n.tag_name().name().starts_with("embed"))
-        .map(|n| n.tag_name().name().to_string())
+        .map(|n| {
+            let font = attr(n.parent().unwrap(), "name").unwrap_or_default();
+            (font.to_string(), n.tag_name().name().to_string())
+        })
         .collect();
-    assert_eq!(embeds, ["embedRegular", "embedBold", "embedItalic"]);
+    let embed = |font: &str| (font.to_string(), "embedRegular".to_string());
+    assert_eq!(
+        embeds,
+        [
+            embed("Roboto"),
+            embed("Roboto Bold"),
+            embed("Roboto Italic")
+        ]
+    );
     assert!(
         w.xml("word/settings.xml")
             .contains("<w:embedTrueTypeFonts/>")
