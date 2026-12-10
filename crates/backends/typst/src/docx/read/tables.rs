@@ -25,10 +25,15 @@ pub(super) struct Tracks {
     pub(super) overridden: Overridden,
 }
 
-/// The sides, top, right, bottom and left, each cell at its column and row
-/// sets a stroke on itself over the table's, which win where it meets a
-/// cell that does not.
-pub(super) type Overridden = HashMap<(u32, u32), [bool; 4]>;
+/// A stroke's width and paint, each `None` where it leaves it to what it
+/// folds over.
+pub(super) type Partial = (Option<f64>, Option<Rgb>);
+
+/// Each cell's sides, top, right, bottom and left, at its column and row, as
+/// Typst resolves them before it meets them with its neighbours': the stroke
+/// and whether the cell sets it on itself over the table's, which wins
+/// where it meets a cell that does not.
+pub(super) type Overridden = HashMap<(u32, u32), [(Option<Partial>, bool); 4]>;
 
 /// What a probe saw set a node's content apart from the edges of what holds
 /// it, each relative length as its ratio and its points.
@@ -101,7 +106,7 @@ pub(super) struct Rule {
     pub(super) edge: u32,
     pub(super) start: u32,
     pub(super) end: Option<u32>,
-    pub(super) stroke: Option<(Option<f64>, Option<Rgb>)>,
+    pub(super) stroke: Option<Partial>,
 }
 
 /// The lines `elem`, a table or grid, declares, in the order a later one
@@ -137,8 +142,26 @@ pub(super) fn rules(
         for y in 0..grid.rows.len() {
             for x in 0..grid.cols.len() {
                 if let Some(cell) = grid.cell(x, y) {
-                    let o = &cell.stroke_overridden;
-                    overridden.insert((x as u32, y as u32), [o.top, o.right, o.bottom, o.left]);
+                    let (st, o) = (&cell.stroke, &cell.stroke_overridden);
+                    let side = |s: &Option<
+                        std::sync::Arc<typst::visualize::Stroke<typst::layout::Abs>>,
+                    >| {
+                        s.as_ref().map(|s| {
+                            (
+                                s.thickness.custom().map(|t| t.to_pt()),
+                                s.paint.as_ref().custom().map(rgb),
+                            )
+                        })
+                    };
+                    overridden.insert(
+                        (x as u32, y as u32),
+                        [
+                            (side(&st.top), o.top),
+                            (side(&st.right), o.right),
+                            (side(&st.bottom), o.bottom),
+                            (side(&st.left), o.left),
+                        ],
+                    );
                 }
             }
         }
@@ -157,18 +180,18 @@ fn rule_cells(
     cells: &[NodeId],
     hlines: &[Rule],
     vlines: &[Rule],
-    overridden: &Overridden,
+    resolved: &Overridden,
 ) {
-    type Side = Option<(f64, Rgb)>;
-    let fold = |line: Option<(Option<f64>, Option<Rgb>)>, base: Side| -> Side {
-        line.map(|(width, paint)| {
-            let (w, p) = base.unwrap_or((1.0, Rgb(0, 0, 0)));
-            (width.unwrap_or(w), paint.unwrap_or(p))
-        })
+    type Side = Option<Partial>;
+    let over = |top: Partial, under: Partial| (top.0.or(under.0), top.1.or(under.1));
+    let fold_or = |top: Side, under: Side| match (top, under) {
+        (Some(t), Some(u)) => Some(over(t, u)),
+        (t, u) => t.or(u),
     };
     let runs =
         |r: &Rule, from: u32, span: u32| from < r.end.unwrap_or(u32::MAX) && r.start < from + span;
-    let spans: Vec<(NodeId, u32, u32, u32, u32, [Side; 4])> = cells
+    type Span = (NodeId, u32, u32, u32, u32, [(Side, bool); 4]);
+    let spans: Vec<Span> = cells
         .iter()
         .filter_map(|&c| match &doc.nodes[c].kind {
             NodeKind::Cell {
@@ -178,7 +201,17 @@ fn rule_cells(
                 rowspan,
                 borders,
                 ..
-            } => Some((c, *col, *row, *colspan, *rowspan, *borders)),
+            } => {
+                let own = borders.map(|b| (b.map(|(w, p)| (Some(w), Some(p))), false));
+                Some((
+                    c,
+                    *col,
+                    *row,
+                    *colspan,
+                    *rowspan,
+                    resolved.get(&(*col, *row)).copied().unwrap_or(own),
+                ))
+            }
             _ => None,
         })
         .collect();
@@ -187,60 +220,48 @@ fn rule_cells(
             .iter()
             .find(|&&(_, c, r, cs, rs, _)| c <= col && col < c + cs && r <= row && row < r + rs)
     };
-    let set = |cell: (u32, u32), side: usize| overridden.get(&cell).is_some_and(|o| o[side]);
     // The stroke where `before`'s side `b` meets `after`'s side `a`.
-    let meet = |before: Option<&(NodeId, u32, u32, u32, u32, [Side; 4])>,
-                b: usize,
-                after: Option<&(NodeId, u32, u32, u32, u32, [Side; 4])>,
-                a: usize| {
-        let side =
-            |n: Option<&(NodeId, u32, u32, u32, u32, [Side; 4])>, i: usize| n.and_then(|n| n.5[i]);
-        let first = |n: Option<&(NodeId, u32, u32, u32, u32, [Side; 4])>, i: usize| {
-            n.is_some_and(|n| set((n.1, n.2), i))
-        };
-        if first(before, b) && !first(after, a) {
-            side(before, b).or(side(after, a))
+    let meet = |before: Option<&Span>, b: usize, after: Option<&Span>, a: usize| {
+        let (bs, bo) = before.map_or((None, false), |n| n.5[b]);
+        let (as_, ao) = after.map_or((None, false), |n| n.5[a]);
+        if bo && !ao {
+            fold_or(bs, as_)
         } else {
-            side(after, a).or(side(before, b))
+            fold_or(as_, bs)
         }
     };
-    for &(c, col, row, colspan, rowspan, own) in &spans {
+    for &(c, col, row, colspan, rowspan, _) in &spans {
         let me = at(col, row);
-        let mut sides = own;
         let above = row.checked_sub(1).and_then(|y| at(col, y));
         let below = at(col, row + rowspan);
         let before = col.checked_sub(1).and_then(|x| at(x, row));
         let after = at(col + colspan, row);
-        if above.is_some() {
-            sides[0] = meet(above, 2, me, 0);
-        }
-        if below.is_some() {
-            sides[2] = meet(me, 2, below, 0);
-        }
-        if before.is_some() {
-            sides[3] = meet(before, 1, me, 3);
-        }
-        if after.is_some() {
-            sides[1] = meet(me, 1, after, 3);
-        }
+        let mut sides: [Side; 4] = [
+            meet(above, 2, me, 0),
+            meet(me, 1, after, 3),
+            meet(me, 2, below, 0),
+            meet(before, 1, me, 3),
+        ];
+        let line =
+            |stroke: Option<Partial>, side: Side| stroke.map(|s| side.map_or(s, |b| over(s, b)));
         for r in hlines.iter().filter(|r| runs(r, col, colspan)) {
             if r.edge == row {
-                sides[0] = fold(r.stroke, sides[0]);
+                sides[0] = line(r.stroke, sides[0]);
             }
             if r.edge == row + rowspan {
-                sides[2] = fold(r.stroke, sides[2]);
+                sides[2] = line(r.stroke, sides[2]);
             }
         }
         for r in vlines.iter().filter(|r| runs(r, row, rowspan)) {
             if r.edge == col {
-                sides[3] = fold(r.stroke, sides[3]);
+                sides[3] = line(r.stroke, sides[3]);
             }
             if r.edge == col + colspan {
-                sides[1] = fold(r.stroke, sides[1]);
+                sides[1] = line(r.stroke, sides[1]);
             }
         }
         if let NodeKind::Cell { borders, .. } = &mut doc.nodes[c].kind {
-            *borders = sides;
+            *borders = sides.map(|s| s.map(|(w, p)| (w.unwrap_or(1.0), p.unwrap_or(Rgb(0, 0, 0)))));
         }
     }
 }

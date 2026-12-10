@@ -4002,3 +4002,16 @@ fn a_cells_own_stroke_wins_over_its_neighbours_table_stroke() {
         "{xml}"
     );
 }
+
+#[test]
+fn a_side_that_sets_only_its_dash_takes_its_width_and_paint_from_its_neighbour() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 2, stroke: (x, y) => (left: (dash: \"solid\"), right: 0.4pt + rgb(\"#aaaaaa\")),\n  [One], [Two])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let second = xml.split("<w:tc>").nth(2).expect("a second cell");
+    assert!(
+        second.contains("<w:left w:val=\"single\" w:sz=\"3\" w:space=\"0\" w:color=\"AAAAAA\"/>"),
+        "{second}"
+    );
+}
