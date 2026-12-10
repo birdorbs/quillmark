@@ -1173,3 +1173,19 @@ fn a_rule_along_a_column_typst_sizes_to_nothing_draws_nothing_in_word() {
         cell("Topic")
     );
 }
+
+#[test]
+fn a_title_a_negative_inset_pulls_up_in_a_cell_takes_a_shorter_exact_line() {
+    let (parts, _) = render(&format!(
+        "{PAGE}#grid(columns: (1fr, auto),\n\
+         block(inset: (y: -6pt), text(size: 30pt)[Invoice]), [No. 4])\nAfter.\n"
+    ));
+    let props = par_props(&part(&parts, "word/document.xml"), "Invoice");
+    let line: u32 = props
+        .split("w:line=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("an exact line");
+    assert!(line < 560, "{props}");
+}
