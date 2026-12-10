@@ -791,6 +791,7 @@ impl<'a> Lower<'a> {
                         sides: None,
                         edge: false,
                         dashed: false,
+                        gradient: None,
                     }));
                 }
                 for &n in of(p) {

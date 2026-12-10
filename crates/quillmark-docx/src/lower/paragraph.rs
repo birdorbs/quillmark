@@ -62,6 +62,8 @@ pub(super) const WORD_CLONES: &[(&str, &str)] = &[
 /// words: a word space below the tab width, which Word cannot tell from one,
 /// and a tab to where the next run starts from it.
 const GAP_EMS: (f64, f64) = (0.2, 0.4);
+/// The gap, in points, at a pill's edge that is kept as space: its inset.
+const PILL_GAP: f64 = 0.5;
 
 /// The width of a space, in ems, where the face is not carried to measure
 /// it.
@@ -946,7 +948,9 @@ impl<'a> Lower<'a> {
                 let mut at = self.doc.nodes[n].parent;
                 loop {
                     let m = at?;
-                    if !matches!(self.kind(m).flow(), Flow::Bracket) {
+                    if !matches!(self.kind(m).flow(), Flow::Bracket)
+                        && *self.kind(m) != NodeKind::NoBreak
+                    {
                         return None;
                     }
                     if let Some(s) = self.backdrop(m, page) {
@@ -969,7 +973,7 @@ impl<'a> Lower<'a> {
         let (top, bottom) = self.frame_pads(block, page, shape, &lines);
         // A side's line stands inside the box, as Typst's centred stroke
         // nearly does, so a table cell with no margin keeps it.
-        let frame = Frame {
+        let mut frame = Frame {
             fill: shape.fill.map(|c| shade(c, shape.opacity.fill, paper)),
             top: pad(top.unwrap_or(inset.top)),
             right: pad(inset.right - width(&lines[1])),
@@ -986,8 +990,17 @@ impl<'a> Lower<'a> {
         } else {
             2.0 + lines().map(|l| self.excess(l)).fold(0.0, f64::max)
         };
-        let right = (shape.fill.is_some() || frame.lines[1].is_some())
-            .then(|| (edge - (shape.rect.x1 - inset.right) - slack).max(0.0));
+        let right = if frame.lines[1].is_some() {
+            // The slack comes out of the space inside the right border, so
+            // the border stays where the box's side is.
+            let border = shape.rect.x1 - inset.right + f64::from(frame.right);
+            frame.right = pad(inset.right - width(&frame.lines[1]) - slack);
+            Some((edge - (border - f64::from(frame.right))).max(0.0))
+        } else {
+            shape
+                .fill
+                .map(|_| (edge - (shape.rect.x1 - inset.right) - slack).max(0.0))
+        };
         let under = frame.lines[2]
             .as_ref()
             .map(|b| shape.rect.y1 - b.size as f64 / 16.0);
@@ -1010,7 +1023,13 @@ impl<'a> Lower<'a> {
             let (Some(m), None) = (kids.next(), kids.next()) else {
                 return None;
             };
-            if !matches!(self.kind(m).flow(), Flow::Bracket) {
+            let loose = self.doc.nodes[at].children.iter().any(|c| {
+                matches!(c, Child::Item(r) if !matches!(self.doc.item(*r).kind, ItemKind::Mark(_)))
+            });
+            if loose
+                || !matches!(self.kind(m).flow(), Flow::Bracket)
+                    && *self.kind(m) != NodeKind::NoBreak
+            {
                 return None;
             }
             if let Some(s) = self.backdrop(m, page) {
@@ -1033,7 +1052,9 @@ impl<'a> Lower<'a> {
                 if p == block {
                     return true;
                 }
-                if !matches!(self.kind(p).flow(), Flow::Bracket) {
+                if !matches!(self.kind(p).flow(), Flow::Bracket)
+                    && *self.kind(p) != NodeKind::NoBreak
+                {
                     return false;
                 }
                 at = self.doc.nodes[p].parent;
@@ -1117,6 +1138,7 @@ impl<'a> Lower<'a> {
         while let Some(n) = at.filter(|n| *n != top) {
             if (*self.kind(n) == NodeKind::NoBreak
                 || matches!(self.kind(n), NodeKind::Block { .. }) && self.in_line(n))
+                && self.backdrop_within(top, page).is_none_or(|(b, _)| b != n)
                 && let Some(s) = self.backdrop(n, page).filter(|_| self.framed(n))
             {
                 let paper = self.doc.pages[page as usize].fill;
@@ -1220,11 +1242,15 @@ impl<'a> Lower<'a> {
         let mut out: Vec<(Option<LinkTarget>, Inline)> = Vec::new();
         let mut stops: Vec<TabStop> = Vec::new();
         let mut tabbed = false;
+        let mut display = false;
         for (li, line) in lines.iter().enumerate() {
             // Where the last text run that is not raised starts and ends,
             // its size, whether whitespace ends it, and whether it reads
             // right to left.
             let mut prev: Option<(f64, f64, f64, bool, bool)> = None;
+            // The pill the last text run sits in, whose inset the gap at
+            // its edge keeps however small.
+            let mut prev_pill: Option<NodeId> = None;
             let mut last_tab = None;
             // The leaders already set as a tab on this line.
             let mut led: Vec<NodeId> = Vec::new();
@@ -1313,6 +1339,8 @@ impl<'a> Lower<'a> {
                         // Spacing that widens the space the text before ends
                         // with, or this text starts with, to the gap.
                         let mut widen: Option<crate::model::Twips> = None;
+                        let pill = self.pill_of(item.node, n);
+                        let edge = std::mem::replace(&mut prev_pill, pill) != pill;
                         if !raised && !fill && !page && !tabbed {
                             prev = Some((
                                 t.origin[0],
@@ -1341,7 +1369,10 @@ impl<'a> Lower<'a> {
                                         leader: TabLeader::None,
                                     });
                                     Some((RunContent::Tab, None))
-                                } else if wide >= GAP_EMS.1 * em && ltr && spaced {
+                                } else if (wide >= GAP_EMS.1 * em || edge && wide >= PILL_GAP)
+                                    && ltr
+                                    && spaced
+                                {
                                     widen = Some(tw(wide - squeeze));
                                     None
                                 } else if wide >= GAP_EMS.1 * em && ltr {
@@ -1535,27 +1566,40 @@ impl<'a> Lower<'a> {
                             None => (RunProps::default(), None, main.unwrap_or(10.0)),
                         };
                         let room = shape.rect.width() - self.space_width(font, size);
+                        let blank = bare(inked(shape, props));
                         out.push((
                             None,
                             Inline::Run(Run {
                                 props: RunProps {
                                     underline: Some(Underline::Single),
                                     spacing: Some(tw(room.max(0.0))),
-                                    ..bare(inked(shape, props))
+                                    ..blank.clone()
                                 },
                                 content: vec![RunContent::Text("\u{a0}".into())],
                             }),
                         ));
+                        // Word spaces every character of a run, so the joiner
+                        // that keeps the blank off a line's end has its own.
+                        out.push((
+                            None,
+                            Inline::Run(Run {
+                                props: blank,
+                                content: vec![RunContent::Text("\u{2060}".into())],
+                            }),
+                        ));
                     }
-                    ItemKind::Math(eq) => out.push((
-                        None,
-                        Inline::Math(OfficeMath {
-                            body: eq.body.clone(),
-                            size: Some((main.unwrap_or(eq.size) * 2.0).round().max(2.0) as u32),
-                            display: None,
-                            number: None,
-                        }),
-                    )),
+                    ItemKind::Math(eq) => {
+                        display |= eq.display;
+                        out.push((
+                            None,
+                            Inline::Math(OfficeMath {
+                                body: eq.body.clone(),
+                                size: Some((main.unwrap_or(eq.size) * 2.0).round().max(2.0) as u32),
+                                display: None,
+                                number: None,
+                            }),
+                        ))
+                    }
                     ItemKind::Mark(PointHint::Task { done, size, .. }) => {
                         let mut run = task_box(*done, main.unwrap_or(*size));
                         run.content.push(RunContent::Text(" ".into()));
@@ -1643,7 +1687,15 @@ impl<'a> Lower<'a> {
                 ));
             }
         }
-        (merge(out), stops)
+        let mut out = merge(out);
+        if let ([Inline::Math(m)], true) = (&mut out[..], display) {
+            m.display = Some(match ctx.align.or(self.par_style(n).map(|s| s.align)) {
+                Some(HAlign::Start) => Align::Start,
+                Some(HAlign::End) => Align::End,
+                _ => Align::Center,
+            });
+        }
+        (out, stops)
     }
 
     /// Puts the bookmarks node `n`'s paragraph carries around `content`.
@@ -1752,6 +1804,18 @@ impl<'a> Lower<'a> {
     /// paragraphs, as a heading's body above a `line`, formats each
     /// paragraph. A box above `top` is not its line's: its paragraphs wrap
     /// inside it.
+    /// The box drawn as a pill behind the text of `item_node`, below `top`.
+    fn pill_of(&self, item_node: NodeId, top: NodeId) -> Option<NodeId> {
+        let mut at = Some(item_node);
+        while let Some(m) = at.filter(|&m| m != top) {
+            if self.pill(m) {
+                return Some(m);
+            }
+            at = self.doc.nodes[m].parent;
+        }
+        None
+    }
+
     pub(super) fn chain(&self, item_node: NodeId, top: NodeId) -> Vec<&'a NodeKind> {
         let mut out = Vec::new();
         let mut at = Some(item_node);

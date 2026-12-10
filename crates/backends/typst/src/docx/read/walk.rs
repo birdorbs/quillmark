@@ -11,7 +11,7 @@ use super::tables::{Tracks, rules};
 use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
-    ArtifactKind, Equation, EquationNumber, Flow, FontFace, Geometry, HAlign, ImageFormat,
+    ArtifactKind, Equation, EquationNumber, FontFace, Geometry, Gradient, HAlign, ImageFormat,
     ItemKind, ItemRef, NodeId, NodeKind, Opacity, PathOp, PointHint, Rect, Rgb, Shape, SideStrokes,
     Sides, TextRun,
 };
@@ -67,9 +67,50 @@ macro_rules! cell_kind {
 
 const LARGE_RASTER_PIXELS: f64 = 1_000_000.0;
 
+/// The thickness of `curve` where it is a level bar no thicker than a
+/// rule, as Typst fills the stroke of a box on one side alone.
+fn bar(curve: &typst::visualize::Curve) -> Option<f64> {
+    use typst::visualize::CurveItem;
+    let mut xs = Vec::new();
+    let mut ys = Vec::new();
+    for item in &curve.0 {
+        match item {
+            CurveItem::Move(p) | CurveItem::Line(p) => {
+                xs.push(p.x.to_pt());
+                ys.push(p.y.to_pt());
+            }
+            CurveItem::Close => {}
+            CurveItem::Cubic(..) => return None,
+        }
+    }
+    if xs.len() != 4 {
+        return None;
+    }
+    let span = |v: &[f64]| {
+        let (lo, hi) = v
+            .iter()
+            .fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(*x), b.max(*x)));
+        (
+            lo,
+            hi,
+            v.iter()
+                .all(|x| (x - lo).abs() < 1e-6 || (x - hi).abs() < 1e-6),
+        )
+    };
+    let ((x0, x1, xa), (y0, y1, ya)) = (span(&xs), span(&ys));
+    let (w, h) = (x1 - x0, y1 - y0);
+    (xa && ya && h > 0.0 && h <= 3.0 && w >= 4.0 * h).then_some(h)
+}
+
 /// Whether `curve` is a rectangle whose corners are rounded by no more than
 /// a quarter of its shorter side, which Word draws square.
 fn slightly_rounded(curve: &typst::visualize::Curve) -> bool {
+    rounding(curve).is_some_and(|(radius, side)| radius <= side / 4.0)
+}
+
+/// The corner radius and shorter side of `curve`, where it is a rectangle
+/// with rounded corners.
+fn rounding(curve: &typst::visualize::Curve) -> Option<(f64, f64)> {
     use typst::visualize::CurveItem;
     let mut points = Vec::new();
     let mut radius = 0.0_f64;
@@ -81,10 +122,10 @@ fn slightly_rounded(curve: &typst::visualize::Curve) -> bool {
                 last = Some(*p);
             }
             CurveItem::Cubic(_, _, p) => {
-                let Some(from) = last else { return false };
+                let Some(from) = last else { return None };
                 let (dx, dy) = ((p.x - from.x).to_pt().abs(), (p.y - from.y).to_pt().abs());
                 if (dx - dy).abs() > 0.01 * dx.max(dy) + 0.01 {
-                    return false;
+                    return None;
                 }
                 radius = radius.max(dx);
                 points.push(*p);
@@ -93,9 +134,7 @@ fn slightly_rounded(curve: &typst::visualize::Curve) -> bool {
             CurveItem::Close => {}
         }
     }
-    let Some(first) = points.first() else {
-        return false;
-    };
+    let first = points.first()?;
     let (mut x0, mut y0, mut x1, mut y1) = (first.x, first.y, first.x, first.y);
     for p in &points {
         (x0, y0, x1, y1) = (x0.min(p.x), y0.min(p.y), x1.max(p.x), y1.max(p.y));
@@ -105,7 +144,7 @@ fn slightly_rounded(curve: &typst::visualize::Curve) -> bool {
         near(p.x, x0) || near(p.x, x1) || near(p.y, y0) || near(p.y, y1)
     };
     let side = (x1 - x0).to_pt().min((y1 - y0).to_pt());
-    points.len() >= 4 && points.iter().all(on_edge) && radius > 0.0 && radius <= side / 4.0
+    (points.len() >= 4 && points.iter().all(on_edge) && radius > 0.0).then_some((radius, side))
 }
 
 /// Whether `item` gains from an SVG copy: it is drawn from vectors, holds no
@@ -123,6 +162,43 @@ fn svg_worthy(item: &FrameItem) -> bool {
         FrameItem::Image(..) => false,
         _ => true,
     }
+}
+
+/// The steps a gradient is sampled at, so Word, which blends its stops in
+/// sRGB, follows the colour space Typst blends in.
+const GRADIENT_STEPS: usize = 10;
+
+/// A linear gradient relative to its shape's own box, unturned, as stops
+/// sampled evenly along it.
+fn linear(gradient: &typst::visualize::Gradient, ts: Transform, rect: Rect) -> Option<Gradient> {
+    use typst::visualize::{Gradient as G, RatioOrAngle, RelativeTo};
+    let G::Linear(lin) = gradient else {
+        return None;
+    };
+    let unturned = ts.kx.is_zero() && ts.ky.is_zero() && ts.sx.get() > 0.0 && ts.sy.get() > 0.0;
+    if !unturned
+        || gradient.unwrap_relative(false) != RelativeTo::Self_
+        || rect.width() <= 0.0
+        || rect.height() <= 0.0
+    {
+        return None;
+    }
+    let stops = (0..=GRADIENT_STEPS)
+        .map(|i| {
+            let t = i as f64 / GRADIENT_STEPS as f64;
+            let c = gradient.sample(RatioOrAngle::Ratio(typst::layout::Ratio::new(t)));
+            let paint = Paint::Solid(c);
+            (t, rgb(&paint), opacity(&paint))
+        })
+        .collect();
+    Some(Gradient {
+        stops,
+        angle: G::correct_aspect_ratio(
+            lin.angle,
+            typst::layout::Ratio::new(rect.width() / rect.height()),
+        )
+        .to_deg(),
+    })
 }
 
 /// Whether an image of `size` set at `pos` under `ts` fills `rect` unturned.
@@ -221,6 +297,56 @@ impl Reader<'_> {
         Some(made.map(|kind| self.ink(kind)).is_some())
     }
 
+    /// An unturned, unstroked rectangle filled with a tiling as one copy of
+    /// the tiling's cell, which Word repeats across the rectangle.
+    fn tiled(
+        &mut self,
+        shape: &typst::visualize::Shape,
+        rect: Rect,
+        ts: Transform,
+    ) -> Option<ItemKind> {
+        let Some(Paint::Tiling(tiling)) = &shape.fill else {
+            return None;
+        };
+        let unturned = ts.kx.is_zero() && ts.ky.is_zero() && ts.sx.get() > 0.0 && ts.sy.get() > 0.0;
+        if !unturned
+            || shape.stroke.is_some()
+            || !matches!(shape.geometry, typst::visualize::Geometry::Rect(_))
+            || tiling.unwrap_relative(false) != typst::visualize::RelativeTo::Self_
+            || self.top().is_none()
+            || self.hidden()
+        {
+            return None;
+        }
+        let cell = tiling.size() + tiling.spacing();
+        if cell.x.to_pt() <= 0.0 || cell.y.to_pt() <= 0.0 {
+            return None;
+        }
+        let mut frame = Frame::hard(cell);
+        frame.push_frame(Point::zero(), tiling.frame().clone());
+        let page = typst_layout::Page {
+            frame,
+            bleed: TSides::default(),
+            fill: Smart::Custom(None),
+            numbering: None,
+            supplement: Content::empty(),
+            number: 1,
+        };
+        let side = f64::from(quillmark_core::backend::MAX_RASTER_SIDE);
+        let longer = cell.x.to_pt().max(cell.y.to_pt()) * ts.sx.get().max(ts.sy.get());
+        let scale = (300.0_f64 / 72.0 * ts.sx.get().max(ts.sy.get())).min(side / longer);
+        let png =
+            crate::compile::render_png(&page, scale as f32, png::Compression::Balanced).ok()?;
+        let tile = [cell.x.to_pt() * ts.sx.get(), cell.y.to_pt() * ts.sy.get()];
+        let image = self.image_tiled(ImageFormat::Png, &png, None, Some(tile));
+        Some(ItemKind::Raster {
+            image,
+            rect,
+            alt: None,
+            flow: self.flow_box(rect, ts),
+        })
+    }
+
     /// A picture of `item`'s ink on the page, at 300 dpi or at the density
     /// that keeps its longer side within a PNG render's, and across `span`
     /// when one is given: `None` when no ink of it shows on the page, and
@@ -302,8 +428,9 @@ impl Reader<'_> {
     /// start tag in `rest` up to the end tag, or where Typst sets the end tag
     /// in another frame, the ink [`super::spread`] found for it. A display
     /// equation's item is held for the block that shows it. An equation
-    /// with no Office Math form whose ink spans lines or pages is left to be
-    /// read as text.
+    /// with no Office Math form whose ink holds equations of its own is left
+    /// to those, and one whose ink spans lines or pages is left to be read as
+    /// text.
     pub(super) fn equation(
         &mut self,
         eq: &Packed<EquationElem>,
@@ -355,6 +482,18 @@ impl Reader<'_> {
         };
         if let Some(kind) = self.office_math(eq, &ink, &line, ts, span) {
             return self.carry(loc, block, page, kind);
+        }
+        if let Some(end) = end {
+            let mut inner = Vec::new();
+            shown_equations(&rest[..end], &mut inner);
+            if !inner.is_empty()
+                && inner
+                    .iter()
+                    .all(|e| super::math::office_math(e, self.world, self.flow).is_some())
+            {
+                self.shown_as.push(loc);
+                return;
+            }
         }
         if !whole {
             self.tally.count(Code::EquationText, "", 1);
@@ -434,6 +573,7 @@ impl Reader<'_> {
             rect,
             size,
             number: number.map(|text| EquationNumber { text, start }),
+            display: eq.block.get(StyleChain::default()),
         }))
     }
 
@@ -444,6 +584,9 @@ impl Reader<'_> {
         if let (Some((page, kind)), Some(node)) = (self.held.take(), self.top()) {
             self.add_item(page, node, kind);
             if let Some(&eq) = self.equations.last() {
+                self.within.insert(eq, node);
+            }
+            for eq in std::mem::take(&mut self.shown_as) {
                 self.within.insert(eq, node);
             }
         }
@@ -678,6 +821,7 @@ impl Reader<'_> {
                             sides: None,
                             edge: true,
                             dashed: false,
+                            gradient: None,
                         })
                     };
                     let own = shape
@@ -691,6 +835,9 @@ impl Reader<'_> {
                         self.rail = rail;
                         if let Some(stroke) = own {
                             self.true_sides(stroke);
+                            if self.round_outline(stroke) {
+                                continue;
+                            }
                         }
                         self.ink(edge(rect, own.map_or(width, |s| s.0)));
                         continue;
@@ -726,6 +873,7 @@ impl Reader<'_> {
                                 sides,
                                 edge: false,
                                 dashed: false,
+                                gradient: None,
                             }));
                             self.ink(edge(rect, own.map_or(width, |s| s.0)));
                             if let Some(stroke) = own {
@@ -740,18 +888,8 @@ impl Reader<'_> {
                         .rev()
                         .filter_map(|o| o.node)
                         .map(|n| &self.out.nodes[n].kind)
-                        .take_while(|k| {
-                            matches!(k.flow(), Flow::Inline)
-                                || matches!(k, NodeKind::Par { .. } | NodeKind::InlineRun { .. })
-                        })
-                        .any(|k| {
-                            matches!(
-                                k,
-                                NodeKind::Underline(_)
-                                    | NodeKind::Strike
-                                    | NodeKind::Highlight { .. }
-                            )
-                        });
+                        .take_while(|k| k.passes_decoration())
+                        .any(NodeKind::decorates);
                     let path = match &shape.geometry {
                         typst::visualize::Geometry::Curve(curve)
                             if backdrop.is_none() && !decoration && !slightly_rounded(curve) =>
@@ -763,15 +901,42 @@ impl Reader<'_> {
                         }
                         _ => None,
                     };
-                    if path.as_ref().is_some_and(Option::is_none)
-                        || shape.fill.as_ref().is_some_and(|p| !flat(p))
+                    let ruled = match &shape.geometry {
+                        typst::visualize::Geometry::Curve(c) if shape.stroke.is_none() => {
+                            bar(c).zip(shape.fill.as_ref().filter(|p| flat(p)))
+                        }
+                        _ => None,
+                    }
+                    .filter(|_| backdrop.is_none() && !decoration && ts.ky.get() == 0.0);
+                    let path = path.filter(|_| ruled.is_none());
+                    let gradient = match &shape.fill {
+                        Some(Paint::Gradient(g)) if backdrop.is_none() => linear(g, ts, rect),
+                        _ => None,
+                    };
+                    if (path.as_ref().is_some_and(Option::is_none) && ruled.is_none())
+                        || shape.fill.as_ref().is_some_and(|p| !flat(p)) && gradient.is_none()
                         || shape.stroke.as_ref().is_some_and(|s| !flat(&s.paint))
                     {
+                        if let Some(tiled) = self.tiled(shape, rect, ts) {
+                            self.ink(tiled);
+                            continue;
+                        }
                         self.raster(item, *pos, ts);
                         continue;
                     }
-                    let geometry = match shape.geometry {
+                    let rounded = match &shape.geometry {
+                        typst::visualize::Geometry::Curve(c) if backdrop.is_some() => {
+                            rounding(c).map(|(radius, _)| radius * ts.sx.get().abs())
+                        }
+                        _ => None,
+                    };
+                    let geometry = match &shape.geometry {
                         _ if path.is_some() => Geometry::Path(path.flatten().unwrap_or_default()),
+                        _ if let Some(radius) = rounded => Geometry::RoundRect(radius),
+                        _ if ruled.is_some() => Geometry::Line {
+                            rising: false,
+                            horizontal: true,
+                        },
                         typst::visualize::Geometry::Line(to) => Geometry::Line {
                             rising: (to.x.to_pt() > 0.0) != (to.y.to_pt() > 0.0)
                                 && to.y.to_pt() != 0.0,
@@ -782,11 +947,18 @@ impl Reader<'_> {
                     self.ink(ItemKind::Shape(Shape {
                         rect,
                         geometry,
-                        fill: shape.fill.as_ref().map(rgb),
-                        stroke: shape
-                            .stroke
-                            .as_ref()
-                            .map(|s| (s.thickness.to_pt(), rgb(&s.paint))),
+                        fill: match &gradient {
+                            _ if ruled.is_some() => None,
+                            Some(g) => g.stops.get(g.stops.len() / 2).map(|s| s.1),
+                            None => shape.fill.as_ref().map(rgb),
+                        },
+                        stroke: match ruled {
+                            Some((h, p)) => Some((h, rgb(p))),
+                            None => shape
+                                .stroke
+                                .as_ref()
+                                .map(|s| (s.thickness.to_pt(), rgb(&s.paint))),
+                        },
                         opacity: Opacity {
                             fill: shape.fill.as_ref().map_or(1.0, opacity),
                             stroke: shape.stroke.as_ref().map_or(1.0, |s| opacity(&s.paint)),
@@ -795,6 +967,7 @@ impl Reader<'_> {
                         dashed: shape.stroke.as_ref().is_some_and(|s| s.dash.is_some()),
                         sides,
                         edge: false,
+                        gradient,
                     }));
                 }
                 FrameItem::Image(image, size, _) => {
@@ -1232,6 +1405,32 @@ impl Reader<'_> {
         }
     }
 
+    /// Whether `stroke` outlines the rounded backdrop drawn last, the same on
+    /// every side, which then carries it as its own stroke.
+    fn round_outline(&mut self, stroke: (f64, Rgb)) -> bool {
+        let page = self.page as usize;
+        let Some(shape) =
+            self.out.pages[page]
+                .items
+                .iter_mut()
+                .rev()
+                .find_map(|i| match &mut i.kind {
+                    ItemKind::Shape(s) if s.backdrop.is_some() => Some(s),
+                    _ => None,
+                })
+        else {
+            return false;
+        };
+        let all = shape
+            .sides
+            .is_none_or(|sides| sides.iter().all(|s| *s == Some(stroke)));
+        if !matches!(shape.geometry, Geometry::RoundRect(_)) || !all {
+            return false;
+        }
+        shape.stroke = Some(stroke);
+        true
+    }
+
     /// Whether the walk is inside a box, whose picture Word sets in its
     /// line.
     fn in_running_box(&self) -> bool {
@@ -1405,4 +1604,21 @@ fn apart(a: Rect, b: Rect) -> bool {
         || (a.y0 - b.y0).abs() > 0.5
         || (a.x1 - b.x1).abs() > 0.5
         || (a.y1 - b.y1).abs() > 0.5
+}
+
+/// The equations `items` start, as a show rule that sets an equation's
+/// lines as equations of their own does. Where each has an Office Math
+/// form, those carry an equation that has none of its own.
+fn shown_equations(items: &[(Point, FrameItem)], out: &mut Vec<Packed<EquationElem>>) {
+    for (_, item) in items {
+        match item {
+            FrameItem::Tag(Tag::Start(elem, _)) => {
+                if let Some(eq) = elem.to_packed::<EquationElem>() {
+                    out.push(eq.clone());
+                }
+            }
+            FrameItem::Group(g) => shown_equations(g.frame.items().as_slice(), out),
+            _ => {}
+        }
+    }
 }

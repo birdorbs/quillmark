@@ -172,6 +172,9 @@ pub struct ImageData {
     pub bytes: Vec<u8>,
     /// The same picture as SVG, for a picture drawn from vectors.
     pub svg: Option<Vec<u8>>,
+    /// The width and height one copy covers, for a picture repeated across
+    /// the box it fills from the box's top-left corner.
+    pub tile: Option<[f64; 2]>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -282,6 +285,8 @@ pub struct Equation {
     pub size: f64,
     /// The number a display equation prints beside it.
     pub number: Option<EquationNumber>,
+    /// It is a display equation.
+    pub display: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -352,6 +357,19 @@ pub struct Shape {
     pub sides: Option<SideStrokes>,
     /// The shape is a stroke of its node's backdrop that `sides` carries.
     pub edge: bool,
+    /// A linear gradient the shape is filled with in place of `fill`, which
+    /// holds its middle colour.
+    pub gradient: Option<Gradient>,
+}
+
+/// A linear gradient across a shape's box.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Gradient {
+    /// Each stop's place from 0 to 1, colour and opacity.
+    pub stops: Vec<(f64, Rgb, f64)>,
+    /// The direction, in degrees clockwise from left to right, in the box
+    /// stretched to a square, so the ends of the gradient meet its corners.
+    pub angle: f64,
 }
 
 /// A stroke's width and colour on each side: top, right, bottom, left.
@@ -382,6 +400,8 @@ pub enum Geometry {
         horizontal: bool,
     },
     Rect,
+    /// A rectangle whose corners are rounded by this radius.
+    RoundRect(f64),
     /// A path, in points from the rect's top-left corner.
     Path(Vec<PathOp>),
 }
@@ -825,6 +845,21 @@ impl NodeKind {
             | NodeKind::Quote
             | NodeKind::Raw { .. } => Flow::Container,
         }
+    }
+
+    /// An underline, strike or highlight, whose shape is its text's
+    /// formatting.
+    pub fn decorates(&self) -> bool {
+        matches!(
+            self,
+            NodeKind::Underline(_) | NodeKind::Strike | NodeKind::Highlight { .. }
+        )
+    }
+
+    /// A node a decoration above it formats the text through: an inline
+    /// element, or a paragraph Typst splits that decoration's content into.
+    pub fn passes_decoration(&self) -> bool {
+        self.is_inline() || matches!(self, NodeKind::Par { .. } | NodeKind::InlineRun { .. })
     }
 
     /// A node whose content Word holds as one paragraph.

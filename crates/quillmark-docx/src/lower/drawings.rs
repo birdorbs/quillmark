@@ -7,7 +7,7 @@ use crate::layout::{
 use crate::model::{
     Anchor, AnchorFrom, Block, Blocks, Drawing, DrawingContent, Indent, Inline, Line, Media,
     MediaKind, Paragraph, PathCmd, Placement, Run, RunContent, RunProps, ShapeGeometry, Stroke,
-    TextBox, Wrap,
+    TextBox, Texture, Wrap,
 };
 
 use super::paragraph::read_into;
@@ -59,11 +59,25 @@ impl<'a> Lower<'a> {
                 svg: data.svg.clone(),
             });
         }
+        let content = match self.doc.images[image].tile {
+            Some([w, h]) => DrawingContent::Shape(crate::model::Shape {
+                geometry: ShapeGeometry::Rect,
+                fill: None,
+                fill_alpha: None,
+                stroke: None,
+                texture: Some(Texture {
+                    media: index,
+                    size: [emu(w), emu(h)],
+                }),
+                gradient: None,
+            }),
+            None => DrawingContent::Picture(index),
+        };
         Drawing {
             placement,
             width: emu(rect.width().max(1.0)),
             height: emu(rect.height().max(1.0)),
-            content: DrawingContent::Picture(index),
+            content,
             descr: alt,
         }
     }
@@ -155,6 +169,12 @@ impl<'a> Lower<'a> {
                 geometry: match &shape.geometry {
                     Geometry::Line { rising, .. } => ShapeGeometry::Line { rising: *rising },
                     Geometry::Rect => ShapeGeometry::Rect,
+                    Geometry::RoundRect(radius) => {
+                        let side = shape.rect.width().min(shape.rect.height()).max(0.05);
+                        ShapeGeometry::RoundRect {
+                            adjust: (radius / side * 100_000.0).round().clamp(0.0, 50_000.0) as u32,
+                        }
+                    }
                     Geometry::Path(ops) => {
                         let p = |[x, y]: [f64; 2]| [emu(x), emu(y)];
                         ShapeGeometry::Path(
@@ -171,6 +191,21 @@ impl<'a> Lower<'a> {
                 },
                 fill: shape.fill.map(hex),
                 fill_alpha: alpha(shape.opacity.fill),
+                texture: None,
+                gradient: shape.gradient.as_ref().map(|g| crate::model::Gradient {
+                    stops: g
+                        .stops
+                        .iter()
+                        .map(|&(at, c, o)| {
+                            (
+                                (at.clamp(0.0, 1.0) * 100_000.0).round() as u32,
+                                hex(c),
+                                alpha(o * shape.opacity.fill),
+                            )
+                        })
+                        .collect(),
+                    angle: (g.angle.rem_euclid(360.0) * 60_000.0).round() as u32 % 21_600_000,
+                }),
                 stroke: shape.stroke.filter(|&(w, _)| w > 0.0).map(|(w, c)| Stroke {
                     width: emu(w),
                     color: hex(c),
@@ -273,14 +308,8 @@ impl<'a> Lower<'a> {
         let mut at = Some(n);
         while let Some(m) = at {
             match self.kind(m) {
-                NodeKind::Underline(_) | NodeKind::Strike | NodeKind::Highlight { .. } => {
-                    return true;
-                }
-                k if matches!(k.flow(), Flow::Inline)
-                    || matches!(k, NodeKind::Par { .. } | NodeKind::InlineRun { .. }) =>
-                {
-                    at = self.doc.nodes[m].parent
-                }
+                k if k.decorates() => return true,
+                k if k.passes_decoration() => at = self.doc.nodes[m].parent,
                 _ => return false,
             }
         }
@@ -290,7 +319,7 @@ impl<'a> Lower<'a> {
     /// Whether Word can paint `n`'s backdrop as the shading and borders of
     /// its text: `n` holds running text and nothing else that draws.
     pub(super) fn framed(&self, n: NodeId) -> bool {
-        if self.in_line(n) && self.tall(n) {
+        if self.in_line(n) && self.tall(n) || self.pill(n) {
             return false;
         }
         let mut text = false;
@@ -312,6 +341,56 @@ impl<'a> Lower<'a> {
             }
         }
         text
+    }
+
+    /// Whether `n` is a filled card rounded more than slightly around one
+    /// paragraph on one page whose lines do not wrap, or a box around one
+    /// line of text, as a badge or pill is,
+    /// which Word draws as a rounded rectangle behind its text: a frame would
+    /// square its corners, and text that does not wrap is not retyped to
+    /// outgrow it.
+    pub(super) fn pill(&self, n: NodeId) -> bool {
+        let rounded = self.doc.nodes[n].children.iter().any(|c| match c {
+            Child::Item(r) => matches!(&self.doc.item(*r).kind,
+                ItemKind::Shape(s) if s.backdrop.is_some() && s.fill.is_some()
+                    && matches!(s.geometry, Geometry::RoundRect(radius)
+                        if radius >= 4.0 || radius > s.rect.width().min(s.rect.height()) / 4.0)),
+            _ => false,
+        });
+        if !rounded {
+            return false;
+        }
+        let pars: Vec<NodeId> = self
+            .doc
+            .subtree(n)
+            .into_iter()
+            .filter(|&m| !self.doc.nodes[m].lines.is_empty())
+            .collect();
+        if pars.is_empty() && self.in_line(n) {
+            let baselines: Vec<f64> = self
+                .doc
+                .subtree(n)
+                .into_iter()
+                .flat_map(|m| self.doc.nodes[m].children.iter())
+                .filter_map(|c| match c {
+                    Child::Item(r) => match &self.doc.item(*r).kind {
+                        ItemKind::Text(t) => Some(t.origin[1]),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+                .collect();
+            return baselines
+                .first()
+                .is_some_and(|b| baselines.iter().all(|x| (x - b).abs() < 0.5));
+        }
+        let [par] = pars.as_slice() else {
+            return false;
+        };
+        let lines = &self.doc.nodes[*par].lines;
+        lines.iter().all(|l| {
+            l.page == lines[0].page && !matches!(l.end, LineEnd::Soft | LineEnd::Hyphenated)
+        })
     }
 
     /// Whether `n` sits in a line of text, as the content of a box does.
@@ -415,10 +494,60 @@ impl<'a> Lower<'a> {
     /// `n`'s content as a page-anchored text box where its ink sits, then
     /// the boxes of the places inside it, since Word nests no text box in
     /// another.
+    /// The textures `n` holds and nothing else, each a shape where Typst
+    /// draws it, since Word sets no shape inside a text box.
+    fn tiles_alone(&mut self, n: NodeId) -> Option<Vec<Drawing>> {
+        let mut tiles = Vec::new();
+        for m in self.doc.subtree(n) {
+            for c in &self.doc.nodes[m].children {
+                let Child::Item(r) = c else { continue };
+                match self.doc.item(*r).kind {
+                    ItemKind::Raster { image, rect, .. }
+                        if self.doc.images[image].tile.is_some() =>
+                    {
+                        tiles.push((*r, image, rect))
+                    }
+                    ItemKind::Mark(_) => {}
+                    _ => return None,
+                }
+            }
+        }
+        if tiles.is_empty() {
+            return None;
+        }
+        let behind = matches!(
+            self.kind(n),
+            NodeKind::Artifact {
+                kind: ArtifactKind::Background
+            }
+        );
+        Some(
+            tiles
+                .into_iter()
+                .map(|(r, image, rect)| {
+                    self.consumed.insert(r);
+                    self.z += 1;
+                    let placement = Placement::Anchor(Anchor {
+                        x: emu(rect.x0),
+                        y: emu(rect.y0),
+                        from: AnchorFrom::Page,
+                        behind_text: behind,
+                        z: self.z,
+                        wrap: Wrap::None,
+                    });
+                    self.picture(image, rect, None, placement)
+                })
+                .collect(),
+        )
+    }
+
     pub(super) fn text_box(&mut self, n: NodeId, ctx: &Ctx) -> Vec<Drawing> {
         let Some(&(page, rect)) = self.doc.nodes[n].frames.first() else {
             return Vec::new();
         };
+        if let Some(tiles) = self.tiles_alone(n) {
+            return tiles;
+        }
         let first = self
             .doc
             .subtree(n)

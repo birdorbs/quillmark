@@ -262,7 +262,11 @@ fn inline_items(doc: &LayoutDoc, id: NodeId, out: &mut Vec<ItemRef>) {
 /// The one shape box `n` draws in a paragraph when it holds nothing else,
 /// as `box(line(..))` does.
 fn drawn_alone(doc: &LayoutDoc, n: NodeId) -> Option<ItemRef> {
-    if !matches!(doc.nodes[n].kind, NodeKind::Block { .. }) || !in_paragraph(doc, n) {
+    if !matches!(
+        doc.nodes[n].kind,
+        NodeKind::Block { .. } | NodeKind::NoBreak
+    ) || !in_paragraph(doc, n)
+    {
         return None;
     }
     match doc.nodes[n].children.as_slice() {
@@ -441,10 +445,7 @@ fn fill_in(doc: &LayoutDoc, r: ItemRef, id: NodeId) -> bool {
     }
     let mut at = doc.item(r).node;
     loop {
-        if matches!(
-            doc.nodes[at].kind,
-            NodeKind::Underline(_) | NodeKind::Strike | NodeKind::Highlight { .. }
-        ) {
+        if doc.nodes[at].kind.decorates() {
             return false;
         }
         match doc.nodes[at].parent {
