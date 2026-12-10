@@ -687,9 +687,13 @@ fn paragraphs_in_aligned_inline_boxes_keep_their_text_and_right_edge() {
         row.descendants()
             .any(|n| n.has_tag_name("tab") && n.parent().is_some_and(|p| p.has_tag_name("r")))
     );
+    assert!(
+        !xml.contains("txbxContent"),
+        "a box beside text is no text box"
+    );
     let texts = w.texts();
     assert!(texts.iter().any(|t| t.trim() == "Role"), "{texts:?}");
-    par(&doc, "Harbor");
+    assert_eq!(val(par(&doc, "Harbor"), "jc").as_deref(), Some("right"));
     par(&doc, "Prior");
     par(&doc, "Separate");
     assert_eq!(
@@ -704,7 +708,7 @@ fn paragraphs_in_aligned_inline_boxes_keep_their_text_and_right_edge() {
         .filter(|n| n.has_tag_name("tab"))
         .filter_map(|n| attr(n, "val"))
         .collect();
-    assert_eq!(stops, ["left", "left"]);
+    assert_eq!(stops, ["left", "right"]);
 }
 
 #[test]
@@ -4262,14 +4266,17 @@ fn an_aligned_paragraph_boxed_beside_a_boxed_heading_stays_on_its_line() {
         "{texts:?}"
     );
     let xml = w.xml("word/document.xml");
-    let anchor = xml.find("<wp:anchor").expect("a box beside the title");
-    let title = xml.find("Thread").expect("the title");
-    assert!(anchor < title, "the box anchors in the title's paragraph");
-    assert!(
-        xml.contains("<wp:positionV relativeFrom=\"paragraph\">"),
-        "{xml}"
+    assert!(!xml.contains("<wp:anchor"), "{xml}");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let row = par(
+        &doc,
+        "Thread\u{a0}PoolMay\u{a0}2021\u{a0}\u{2011}\u{a0}Present",
     );
-    assert!(xml[anchor..title].contains("May 2021 - Present"));
+    assert!(
+        row.descendants()
+            .any(|n| n.has_tag_name("tab") && attr(n, "val").as_deref() == Some("right")),
+        "a right tab holds the date at the edge"
+    );
 }
 
 #[test]
