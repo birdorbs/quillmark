@@ -1504,7 +1504,13 @@ impl<'a> Lower<'a> {
                                 false => TabLeader::Underscore,
                             },
                         });
-                        let props = written.as_ref().map(|w| w.0.clone()).unwrap_or_default();
+                        let props = match &written {
+                            Some((p, f, _)) if !shape.dashed => {
+                                self.ruled(shape, p.clone(), *f, line.baseline)
+                            }
+                            Some((p, ..)) => p.clone(),
+                            None => RunProps::default(),
+                        };
                         out.push((None, Inline::Run(tab_run(inked(shape, props)))));
                     }
                     ItemKind::Shape(shape) => {
@@ -1699,6 +1705,42 @@ impl<'a> Lower<'a> {
         size * data
             .and_then(crate::font::space_advance)
             .unwrap_or(SPACE_EMS)
+    }
+
+    /// `props` sized and raised so that the underscores of a tab's leader
+    /// in `font`'s family, set not bold, draw the solid rule `shape` at its
+    /// thickness and height.
+    fn ruled(
+        &self,
+        shape: &crate::layout::Shape,
+        props: RunProps,
+        font: crate::layout::FontId,
+        baseline: f64,
+    ) -> RunProps {
+        let Some(face) = self.doc.fonts.get(font) else {
+            return props;
+        };
+        let upright = self
+            .doc
+            .fonts
+            .iter()
+            .find(|f| f.family == face.family && !f.bold && f.italic == face.italic)
+            .unwrap_or(face);
+        let (Some((thick, middle)), Some((width, _))) = (
+            upright.data.as_deref().and_then(crate::font::underscore),
+            shape.stroke,
+        ) else {
+            return props;
+        };
+        let size = (2.0 * width / thick).round().max(2.0);
+        let rise = baseline - (shape.rect.y0 + shape.rect.y1) / 2.0 - middle * size / 2.0;
+        let position = (2.0 * rise).round() as i32;
+        RunProps {
+            size: Some(size as u32),
+            position: (position != 0).then_some(position),
+            bold: props.bold.map(|_| false),
+            ..props
+        }
     }
 
     /// The `repeat` that `node` sits in, up to `top`.

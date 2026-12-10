@@ -3717,6 +3717,33 @@ fn a_negative_spacing_at_a_pages_top_moves_nothing_in_word() {
 }
 
 #[test]
+fn a_rule_closing_a_heading_line_is_a_leader_as_thick_as_the_rule_and_on_its_height() {
+    let leader = |stroke: &str| {
+        let w = render(&format!(
+            "{PAGE}#text(16pt, weight: \"bold\")[Experience] \
+             #box(width: 1fr, line(length: 100%, stroke: {stroke}))\n"
+        ));
+        let doc = w.xml("word/document.xml");
+        let tab = doc.find("<w:tab/>").expect("the leader's tab");
+        let run = doc[..tab].rfind("<w:r>").expect("its run");
+        doc[run..tab].to_string()
+    };
+    let (thin, thick) = (leader("0.9pt"), leader("3pt"));
+    let size = |run: &str| -> u32 {
+        let at = run.find("<w:sz w:val=\"").expect("a size") + 13;
+        run[at..at + run[at..].find('"').unwrap()].parse().unwrap()
+    };
+    assert!(
+        size(&thin) < 32 && size(&thick) > 2 * size(&thin),
+        "{thin}\n{thick}"
+    );
+    assert!(
+        !thin.contains("<w:b/>") && thin.contains("<w:position"),
+        "{thin}"
+    );
+}
+
+#[test]
 fn a_rule_or_repeat_set_in_a_line_keeps_its_width_and_a_closing_leader_is_a_tab() {
     let w = render(&format!(
         "{PAGE}State of #box(width: 3cm, repeat[\\_]) \\\n\
