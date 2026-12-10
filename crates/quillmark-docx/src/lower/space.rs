@@ -976,14 +976,30 @@ impl<'a> Flow<'a> {
                 None => {}
             }
         }
-        if self.body.is_some() {
+        if let Some(body) = self.body {
             let forced = self.broken
                 && match (self.prev, rows.top) {
                     (Some(p), Some((q, _))) => p.page() < q,
                     _ => false,
                 };
+            // A table that opens the body or a page a break starts keeps the
+            // space Typst sets above it from the top margin.
+            let above = match rows.top {
+                Some((page, first))
+                    if gap.is_none() && (self.prev.is_none() || forced && rows.opens) =>
+                {
+                    let top = body.doc.pages[page as usize].setup.margins.top;
+                    Some(tw(first - top)).filter(|g| *g > 20)
+                }
+                _ => None,
+            };
             self.broken = false;
-            if forced && rows.opens {
+            if let Some(above) = above {
+                self.separate(above);
+                if forced && let Some(Block::Paragraph(p)) = self.out().last_mut() {
+                    p.props.page_break_before = true;
+                }
+            } else if forced && rows.opens {
                 if let Some(cell) = t.rows.first_mut().and_then(|r| r.cells.first_mut()) {
                     let body = &mut cell.body;
                     match body.blocks.first_mut() {
