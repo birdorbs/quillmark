@@ -581,6 +581,9 @@ pub enum NodeKind {
         level: u8,
         outlined: bool,
         numbered: bool,
+        /// The text of its body, which names its title among the paragraphs
+        /// a show rule sets it in.
+        title: String,
     },
     ListBody,
     /// A run of inline children of a non-inline node.

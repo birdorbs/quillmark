@@ -458,6 +458,7 @@ fn styles_take_distinct_ids_and_names_past_words_own_and_each_other() {
         level: 1,
         outlined: true,
         numbered: false,
+        title: "Heading".into(),
     };
     for (i, name) in ["Normal", "heading 1", "Абв", "Где", "Role"]
         .iter()

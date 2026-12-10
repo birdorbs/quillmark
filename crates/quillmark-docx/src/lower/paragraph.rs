@@ -166,10 +166,7 @@ impl<'a> Lower<'a> {
     }
 
     /// The level of the heading paragraph `n` is set as, and whether it is
-    /// outlined: its own, or that of the heading that holds it where `n` is
-    /// the one paragraph in that heading that prints text. A show rule that
-    /// sets a heading inside a block leaves the heading tag around the
-    /// block's paragraph.
+    /// outlined: those of the heading whose title `n` is.
     fn heading_of(&self, n: NodeId) -> Option<(u8, bool)> {
         let h = self
             .doc
@@ -180,19 +177,106 @@ impl<'a> Lower<'a> {
         else {
             return None;
         };
-        let prints = |m: &NodeId| {
-            self.kind(*m).forms_paragraph()
-                && self.doc.nodes[*m]
-                    .lines
-                    .iter()
-                    .flat_map(|l| &l.items)
-                    .any(|r| matches!(&self.doc.item(*r).kind, ItemKind::Text(_)))
+        (self.title_of(h) == Some(n)).then_some((level, outlined))
+    }
+
+    /// The paragraph heading `h` sets its title in: itself, the one under
+    /// its tag that prints text, or where a show rule sets several, as a
+    /// chapter label above a title, the one whose text holds the heading's
+    /// body. A show rule that sets a heading inside a block leaves the
+    /// heading tag around the block's paragraph.
+    fn title_of(&self, h: NodeId) -> Option<NodeId> {
+        let NodeKind::Heading { title, .. } = self.kind(h) else {
+            return None;
         };
-        let sole = || {
-            let mut printing = self.doc.subtree(h).into_iter().filter(prints);
-            printing.next() == Some(n) && printing.next().is_none()
+        let printing: Vec<NodeId> = self
+            .doc
+            .subtree(h)
+            .into_iter()
+            .filter(|&m| self.kind(m).forms_paragraph() && !self.line_text(m).is_empty())
+            .collect();
+        if printing.first() == Some(&h) || printing.len() == 1 {
+            return printing.first().copied();
+        }
+        let words = |s: &str| {
+            s.split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase()
         };
-        (h == n || sole()).then_some((level, outlined))
+        let title = words(title);
+        if title.is_empty() {
+            return None;
+        }
+        let mut holding = printing
+            .into_iter()
+            .filter(|&m| words(&self.line_text(m)).contains(&title));
+        match (holding.next(), holding.next()) {
+            (Some(m), None) => Some(m),
+            _ => None,
+        }
+    }
+
+    /// Whether `n` prints before the title of the heading that holds it,
+    /// with which it then keeps.
+    fn leads_title(&self, n: NodeId) -> bool {
+        let Some(h) = self
+            .doc
+            .ancestor(n, |k| matches!(k, NodeKind::Heading { .. }))
+        else {
+            return false;
+        };
+        let Some(title) = self.title_of(h).filter(|&t| t != n) else {
+            return false;
+        };
+        let order = self.doc.subtree(h);
+        order.iter().position(|&m| m == n) < order.iter().position(|&m| m == title)
+    }
+
+    /// The text of the lines paragraph `n` holds, trimmed.
+    fn line_text(&self, n: NodeId) -> String {
+        let text: String = self.doc.nodes[n]
+            .lines
+            .iter()
+            .flat_map(|l| &l.items)
+            .filter_map(|r| match &self.doc.item(*r).kind {
+                ItemKind::Text(t) => Some(t.text.as_str()),
+                _ => None,
+            })
+            .collect();
+        text.trim().to_string()
+    }
+
+    /// Whether paragraph `n` runs on into the next paragraph Word sets, and
+    /// whether it runs on from the one before: one Typst paragraph whose
+    /// tags hold a heading, as a run-in heading's show rule sets it, is the
+    /// heading's paragraph and the text's either side of it, each but the
+    /// last with its mark hidden, which is how Word sets a run-in heading.
+    fn run_in(&self, n: NodeId) -> (bool, bool) {
+        let Some(p) = self.doc.nodes[n].parent else {
+            return (false, false);
+        };
+        if !matches!(self.kind(p), NodeKind::Par { .. }) {
+            return (false, false);
+        }
+        let parts: Vec<NodeId> = self.doc.nodes[p]
+            .children
+            .iter()
+            .filter_map(|c| match c {
+                Child::Node(m) if !self.doc.nodes[*m].lines.is_empty() => Some(*m),
+                _ => None,
+            })
+            .filter(|&m| self.kind(m).forms_paragraph())
+            .collect();
+        let Some(i) = parts.iter().position(|&m| m == n) else {
+            return (false, false);
+        };
+        let heading = |m: NodeId| matches!(self.kind(m), NodeKind::Heading { .. });
+        let pair = |a: NodeId, b: NodeId| heading(a) || heading(b);
+        (
+            parts.get(i + 1).is_some_and(|&m| pair(n, m)),
+            i.checked_sub(1).is_some_and(|j| pair(parts[j], n)),
+        )
     }
 
     /// Whether a wrapped line among `lines` holds justified text.
@@ -258,6 +342,18 @@ impl<'a> Lower<'a> {
         (gap >= 3.0).then_some(gap)
     }
 
+    /// How far short of its right edge every line of an end-aligned
+    /// paragraph ends, as a trailing `h` sets it.
+    fn end_gap(&self, lines: &[crate::layout::Line], ctx: &Ctx) -> Option<f64> {
+        let edge = self.right_edge(ctx, lines.first()?.page);
+        let (lo, hi) = lines
+            .iter()
+            .map(|l| l.x1)
+            .fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
+        let gap = edge - hi;
+        (gap >= 1.0 && hi - lo < 0.5).then_some(gap)
+    }
+
     /// of text no element tags. The objects and number the node holds go
     /// with its first line, after the drawings it anchors.
     pub(super) fn paragraph_of(
@@ -311,8 +407,13 @@ impl<'a> Lower<'a> {
             props.suppress_auto_hyphens = Some(false);
             self.hyphenates = true;
         }
+        let (leads, joined) = self.run_in(n);
+        let par = match (leads || joined, self.doc.nodes[n].parent) {
+            (true, Some(p)) => self.kind(p).clone(),
+            _ => kind.clone(),
+        };
         if align == HAlign::Start && ctx.list.is_none() && !first.rtl {
-            let (field_first, hanging, edge) = match kind {
+            let (field_first, hanging, edge) = match par {
                 NodeKind::Par {
                     first_line,
                     hanging,
@@ -325,7 +426,17 @@ impl<'a> Lower<'a> {
                 .windows(2)
                 .take_while(|w| w[1].page == w[0].page && w[1].baseline > w[0].baseline)
                 .count();
-            let (left, first_off) = if column >= 2 {
+            let (left, first_off) = if joined {
+                let rest = if column >= 2 {
+                    lines[1..column]
+                        .iter()
+                        .map(|l| l.x0)
+                        .fold(f64::MAX, f64::min)
+                } else {
+                    edge.map_or(ctx.left, |e| e + hanging)
+                };
+                (rest - ctx.left, 0.0)
+            } else if column >= 2 {
                 let rest = lines[1..column]
                     .iter()
                     .map(|l| l.x0)
@@ -361,6 +472,16 @@ impl<'a> Lower<'a> {
             if left.is_some() || right.is_some() || first.is_some() {
                 props.indent = Some(Indent { left, right, first });
             }
+        } else if let Some(right) = (align == HAlign::End && ctx.list.is_none())
+            .then(|| self.end_gap(&lines, ctx))
+            .flatten()
+            .filter(|_| self.content_edges(n).is_none())
+        {
+            props.indent = Some(Indent {
+                left: None,
+                right: Some(tw(right)),
+                first: None,
+            });
         } else if let Some((x0, x1)) = self.content_edges(n) {
             let left =
                 (ctx.list.is_none() && (x0 - ctx.left).abs() >= 0.25).then(|| tw(x0 - ctx.left));
@@ -373,6 +494,9 @@ impl<'a> Lower<'a> {
                     first: None,
                 });
             }
+        }
+        if self.leads_title(n) {
+            props.keep_next = Some(true);
         }
         if let Some((level, outlined)) = self.heading_of(n) {
             let level = level.clamp(1, 9);
@@ -531,8 +655,25 @@ impl<'a> Lower<'a> {
                 }),
             );
         }
+        if leads {
+            props.mark = Some(RunProps {
+                joined: true,
+                ..RunProps::default()
+            });
+            let end = content.iter_mut().rev().find_map(|c| match c {
+                Inline::Run(r) => match r.content.last_mut() {
+                    Some(RunContent::Text(t)) => Some(t),
+                    _ => None,
+                },
+                _ => None,
+            });
+            if let Some(t) = end.filter(|t| !t.ends_with(char::is_whitespace)) {
+                t.push(' ');
+            }
+        }
         let last = lines.last().expect("a line");
         let mut at = self.placed(n, ctx, style, first, last, pitch);
+        at.joined = joined;
         if let Some(o) = overflow {
             lower_runs(&mut content, (2.0 * o.lower).round() as i32);
             at.end = Prev::Baseline(first.page, o.bottom - 0.2 * pitch);
@@ -1157,7 +1298,6 @@ impl<'a> Lower<'a> {
         }
     }
 
-    /// The kinds from `item_node` up to and including `top`.
     /// The `repeat` that `node` sits in, up to `top`.
     fn leader_of(&self, node: NodeId, top: NodeId) -> Option<NodeId> {
         let mut at = Some(node);
@@ -1210,14 +1350,33 @@ impl<'a> Lower<'a> {
         Some((end, kind))
     }
 
+    /// The kinds from `item_node` up to and including `top`, and the text
+    /// formatting right above `top`: a `smallcaps` whose content Typst
+    /// splits into paragraphs, as a heading's body above a `line`, formats
+    /// each paragraph. A box above `top` is not its line's: its paragraphs
+    /// wrap inside it.
     pub(super) fn chain(&self, item_node: NodeId, top: NodeId) -> Vec<&'a NodeKind> {
         let mut out = Vec::new();
         let mut at = Some(item_node);
+        let mut above = false;
         while let Some(n) = at {
-            out.push(&self.doc.nodes[n].kind);
-            if n == top {
+            let kind = &self.doc.nodes[n].kind;
+            let formats = matches!(
+                kind,
+                NodeKind::Strong
+                    | NodeKind::Emph
+                    | NodeKind::Underline
+                    | NodeKind::Strike
+                    | NodeKind::Highlight { .. }
+                    | NodeKind::Sub
+                    | NodeKind::Super
+                    | NodeKind::SmallCaps
+            );
+            if above && !formats {
                 break;
             }
+            out.push(kind);
+            above |= n == top;
             at = self.doc.nodes[n].parent;
         }
         out

@@ -555,6 +555,7 @@ fn write_run_props(x: &mut Xml, r: &RunProps, in_style: bool) {
     on_off(x, "w:smallCaps", r.small_caps);
     on_off(x, "w:strike", r.strike);
     on_off(x, "w:noProof", r.no_proof);
+    on_off(x, "w:vanish", r.joined);
     if let Some(c) = &r.color {
         x.val("w:color", c);
     }
@@ -594,6 +595,7 @@ fn write_run_props(x: &mut Xml, r: &RunProps, in_style: bool) {
         (Some(l), false) => x.val("w:lang", l),
         _ => {}
     }
+    on_off(x, "w:specVanish", r.joined);
     x.close("w:rPr");
 }
 
