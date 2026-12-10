@@ -110,6 +110,7 @@ fn collect_letters(row: &[Math], out: &mut Vec<char>) {
                 rows.iter().flatten().for_each(|c| collect_letters(c, out))
             }
             Math::Lines(lines) => lines.iter().for_each(|l| collect_letters(l, out)),
+            Math::Aligned(lines) => lines.iter().flatten().for_each(|l| collect_letters(l, out)),
         }
     }
 }
@@ -397,6 +398,16 @@ fn component(c: &MathComponent, out: &mut Vec<Math>) -> Option<()> {
                 Math::Lines(
                     rows.into_iter()
                         .map(|r| r.into_iter().flatten().collect())
+                        .collect(),
+                )
+            } else if width == 2 {
+                Math::Aligned(
+                    padded(rows, 2)
+                        .into_iter()
+                        .map(|mut r| {
+                            let after = r.pop().unwrap_or_default();
+                            [r.pop().unwrap_or_default(), after]
+                        })
                         .collect(),
                 )
             } else {
