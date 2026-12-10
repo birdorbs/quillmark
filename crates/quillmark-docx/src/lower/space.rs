@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::layout::{ItemKind, LayoutDoc, NodeId, NodeKind, ParStyle};
 use crate::model::{
@@ -174,6 +174,9 @@ pub(super) enum Entry {
     /// An object placed on a page, waiting for a paragraph there to be
     /// anchored in.
     Drawing(u32, Drawing),
+    /// A shape drawn in the body's flow, anchored in the paragraph it
+    /// waits for when that starts on its page, so it moves with the text.
+    Flowing(u32, Drawing),
     /// A child of the flow begins, on this page when it has one.
     Child(Option<u32>),
     /// A node's children begin.
@@ -208,6 +211,9 @@ pub(super) struct Placed {
     /// It holds drawings anchored at offsets from the top of its line box,
     /// which its space before moves down.
     pub(super) anchored: bool,
+    /// It continues the line of the paragraph before, whose mark is hidden,
+    /// so it takes no space above.
+    pub(super) joined: bool,
 }
 
 impl Placed {
@@ -426,6 +432,8 @@ struct Flow<'a> {
     /// A fractional spacing stands above the next paragraph or table.
     fill: bool,
     pending: Vec<(u32, Drawing)>,
+    /// The z order of each waiting drawing that moves with the flow.
+    flowing: HashSet<u32>,
     /// The space above each paragraph that follows a paragraph on its page.
     measured: HashMap<SpaceKey, Vec<f64>>,
     /// How far the last paragraph's line box reaches below its baseline.
@@ -545,6 +553,7 @@ impl<'a> Flow<'a> {
             broken: false,
             fill: false,
             pending: Vec::new(),
+            flowing: HashSet::new(),
             measured: HashMap::new(),
             descent: 0.0,
             cuts: vec![Vec::new(); sections.max(1)],
@@ -605,6 +614,12 @@ impl<'a> Flow<'a> {
                 self.fill = false;
             }
             Entry::Drawing(page, d) => self.pending.push((page, d)),
+            Entry::Flowing(page, d) => {
+                if let Placement::Anchor(a) = d.placement {
+                    self.flowing.insert(a.z);
+                }
+                self.pending.push((page, d));
+            }
             Entry::Child(page) => {
                 if self.anchors() {
                     self.flush(page);
@@ -641,15 +656,38 @@ impl<'a> Flow<'a> {
 
     /// The page break and the waiting drawings a paragraph on `page` opens
     /// with.
-    fn open(&mut self, p: &mut Paragraph, page: u32) {
+    fn open(&mut self, p: &mut Paragraph, page: u32, top: Option<f64>) {
         if self.broken && self.prev.is_some_and(|q| q.page() < page) {
             p.props.page_break_before = true;
         }
         self.broken = false;
         if !self.pending.is_empty() {
-            p.content
-                .insert(0, drawing_run(std::mem::take(&mut self.pending)));
+            let pending = std::mem::take(&mut self.pending);
+            let here = self.with_flow(pending, page, top);
+            p.content.insert(0, drawing_run(here));
         }
+    }
+
+    /// `drawings`, those drawn in the flow on `page` counted down from
+    /// `top`, the top of the paragraph they are anchored in, when it has
+    /// one; the rest stay where they sit on their page.
+    fn with_flow(
+        &mut self,
+        mut drawings: Vec<(u32, Drawing)>,
+        page: u32,
+        top: Option<f64>,
+    ) -> Vec<(u32, Drawing)> {
+        for (p, d) in &mut drawings {
+            if let Placement::Anchor(a) = &mut d.placement
+                && self.flowing.remove(&a.z)
+                && *p == page
+                && let Some(top) = top
+            {
+                a.y -= emu(top);
+                a.from = AnchorFrom::PageParagraph;
+            }
+        }
+        drawings
     }
 
     fn before(&mut self, at: &Placed) -> f64 {
@@ -732,7 +770,7 @@ impl<'a> Flow<'a> {
             .content
             .iter()
             .any(|c| matches!(c, Inline::Math(m) if m.display.is_some()));
-        let before = self.before(&at);
+        let before = if at.joined { 0.0 } else { self.before(&at) };
         let before = if at.rule {
             match self.prev {
                 Some(Prev::Baseline(p, _)) if p == at.page => before - self.descent,
@@ -754,7 +792,10 @@ impl<'a> Flow<'a> {
             0.2 * at.pitch
         };
         let before = before - self.frame_edges(&p);
-        let before = tw(self.settle_owed(at.page, before));
+        let before = match at.joined {
+            true => 0,
+            false => tw(self.settle_owed(at.page, before)),
+        };
         let spacing = p.props.spacing.get_or_insert_with(Spacing::default);
         match display {
             true => {
@@ -769,7 +810,7 @@ impl<'a> Flow<'a> {
         let top = at.top() - before as f64 / 20.0;
         self.bottom = at.bottom.or(self.bottom);
         if self.body.is_some() {
-            self.open(&mut p, at.page);
+            self.open(&mut p, at.page, Some(top));
         } else if let Some(left) = self.cell {
             let here = self.waiting_on(at.page);
             if !here.is_empty() {
@@ -942,15 +983,26 @@ impl<'a> Flow<'a> {
         let prev = self.prev.map(Prev::page);
         let out = &mut self.bodies[section];
         if prev == Some(page) && out.len() > start {
-            if let Some(Block::Paragraph(p)) = out.last_mut() {
-                p.content
-                    .push(drawing_run(std::mem::take(&mut self.pending)));
+            if let Some(Block::Paragraph(_)) = out.last() {
+                let top = match self.line {
+                    Some((i, p, top))
+                        if p == page && section == self.section && i + 1 == out.len() =>
+                    {
+                        Some(top)
+                    }
+                    _ => None,
+                };
+                let pending = std::mem::take(&mut self.pending);
+                let here = self.with_flow(pending, page, top);
+                if let Some(Block::Paragraph(p)) = self.bodies[section].last_mut() {
+                    p.content.push(drawing_run(here));
+                }
                 return;
             }
         }
         let mut anchor = spacer(20);
         self.broken |= prev.is_some_and(|p| p < page);
-        self.open(&mut anchor, page);
+        self.open(&mut anchor, page, None);
         self.prev = Some(Prev::Bottom(page, 0.0));
         self.broken = prev != Some(page);
         self.bodies[section].push(Block::Paragraph(anchor));
@@ -980,6 +1032,7 @@ impl<'a> Lower<'a> {
             end: Prev::Baseline(last.page, last.baseline),
             bottom: Some((last.page, last.baseline + 0.2 * pitch)),
             anchored: false,
+            joined: false,
         }
     }
 

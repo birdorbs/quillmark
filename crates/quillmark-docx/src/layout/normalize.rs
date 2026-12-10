@@ -8,8 +8,8 @@
 //! tree.
 
 use super::{
-    ArtifactKind, Child, Equation, Flow, ItemKind, ItemRef, LayoutDoc, Line, LineEnd, Node, NodeId,
-    NodeKind, PointHint, Rect, TextRun,
+    ArtifactKind, Child, Equation, Flow, Geometry, ItemKind, ItemRef, LayoutDoc, Line, LineEnd,
+    Node, NodeId, NodeKind, PointHint, Rect, TextRun,
 };
 
 /// What only the layout engine knows of the text it set.
@@ -242,14 +242,27 @@ fn form_paragraphs(doc: &mut LayoutDoc) {
 }
 
 /// The text and marks a paragraph-forming node reads, in reading order,
-/// through its inline children.
+/// through its inline children, and the shape a box among them draws and
+/// nothing else, which may be a fill-in rule.
 fn inline_items(doc: &LayoutDoc, id: NodeId, out: &mut Vec<ItemRef>) {
     for c in &doc.nodes[id].children {
         match c {
             Child::Item(r) => out.push(*r),
             Child::Node(n) if inline_node(doc, *n) => inline_items(doc, *n, out),
-            Child::Node(_) => {}
+            Child::Node(n) => out.extend(drawn_alone(doc, *n)),
         }
+    }
+}
+
+/// The one shape box `n` draws in a paragraph when it holds nothing else,
+/// as `box(line(..))` does.
+fn drawn_alone(doc: &LayoutDoc, n: NodeId) -> Option<ItemRef> {
+    if !matches!(doc.nodes[n].kind, NodeKind::Block { .. }) || !in_paragraph(doc, n) {
+        return None;
+    }
+    match doc.nodes[n].children.as_slice() {
+        [Child::Item(r)] if matches!(doc.item(*r).kind, ItemKind::Shape(_)) => Some(*r),
+        _ => None,
     }
 }
 
@@ -337,6 +350,12 @@ fn form_lines(doc: &mut LayoutDoc, engine: &impl Engine) {
                         }
                     }
                 }
+                ItemKind::Shape(s) if fill_in(doc, r, id) => {
+                    if let Some(l) = lines.last_mut().filter(|l| l.page == r.page) {
+                        l.x1 = l.x1.max(s.rect.x1);
+                        l.items.push(r);
+                    }
+                }
                 ItemKind::Mark(m) => match lines.last_mut() {
                     Some(l) => {
                         if matches!(m, PointHint::Br) {
@@ -391,6 +410,42 @@ fn form_lines(doc: &mut LayoutDoc, engine: &impl Engine) {
             }
         }
         doc.nodes[id].lines = lines;
+    }
+}
+
+/// Whether shape `r` in paragraph `id` is a fill-in rule: a level stroked
+/// line that a box in a line of text draws and nothing else, as
+/// `box(line(..))` after "Signed:" is, and no underline's, strike's or
+/// highlight's.
+fn fill_in(doc: &LayoutDoc, r: ItemRef, id: NodeId) -> bool {
+    let ItemKind::Shape(s) = &doc.item(r).kind else {
+        return false;
+    };
+    if !matches!(
+        s.geometry,
+        Geometry::Line {
+            horizontal: true,
+            ..
+        }
+    ) || s.stroke.is_none()
+        || s.backdrop.is_some()
+        || s.rect.width() < 1.0
+        || drawn_alone(doc, doc.item(r).node) != Some(r)
+    {
+        return false;
+    }
+    let mut at = doc.item(r).node;
+    loop {
+        if matches!(
+            doc.nodes[at].kind,
+            NodeKind::Underline | NodeKind::Strike | NodeKind::Highlight { .. }
+        ) {
+            return false;
+        }
+        match doc.nodes[at].parent {
+            Some(p) if at != id => at = p,
+            _ => return true,
+        }
     }
 }
 
@@ -458,6 +513,7 @@ fn logical_order(doc: &mut LayoutDoc, line: &mut Line) {
                     ItemKind::Raster { rect, .. } | ItemKind::Math(Equation { rect, .. }) => {
                         at = rect.x0
                     }
+                    ItemKind::Shape(s) => at = s.rect.x0,
                     _ => {}
                 }
                 (at, *r)

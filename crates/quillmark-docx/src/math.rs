@@ -77,6 +77,10 @@ pub enum Math {
     },
     /// Lines stacked one under another, as a multiline equation sets them.
     Lines(Vec<Vec<Math>>),
+    /// Lines stacked one under another and aligned at one point: each line's
+    /// part before it set flush against it from the left, the part after it
+    /// from the right.
+    Aligned(Vec<[Vec<Math>; 2]>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

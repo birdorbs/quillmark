@@ -91,6 +91,7 @@ fn every_run_prop() -> RunProps {
         vert: Some(VertAlign::Superscript),
         lang: Some("en-US".into()),
         rtl: true,
+        joined: true,
     }
 }
 
@@ -438,6 +439,7 @@ const RPR: &[&str] = &[
     "smallCaps",
     "strike",
     "noProof",
+    "vanish",
     "color",
     "spacing",
     "w",
@@ -451,6 +453,7 @@ const RPR: &[&str] = &[
     "vertAlign",
     "rtl",
     "lang",
+    "specVanish",
 ];
 const SECTPR: &[&str] = &[
     "headerReference",

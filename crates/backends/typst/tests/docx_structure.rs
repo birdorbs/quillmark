@@ -855,6 +855,43 @@ fn small_capitals_are_words_small_caps() {
 }
 
 #[test]
+fn small_capitals_around_a_heading_with_a_rule_below_stay_small_caps() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => block[#smallcaps(it.body) #v(-1em) #line(length: 100%)]\n\
+         = Education\nBody.\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let p = par(&doc, "Education");
+    assert_eq!(val(p, "pStyle").as_deref(), Some("Heading1"));
+    assert!(p.descendants().any(|d| d.has_tag_name("smallCaps")));
+}
+
+#[test]
+fn a_run_in_heading_is_a_heading_paragraph_whose_hidden_mark_joins_the_text_after_it() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => [#strong(it.body) #h(0.5em)]\n\
+         Before.\n\n= Run In\nThe text after it.\n\nAfter.\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let heading = par(&doc, "Run In ");
+    assert_eq!(val(heading, "pStyle").as_deref(), Some("Heading1"));
+    let mark = heading
+        .descendants()
+        .find(|d| d.has_tag_name("pPr"))
+        .and_then(|p| p.children().find(|d| d.has_tag_name("rPr")))
+        .expect("a paragraph mark's properties");
+    assert!(mark.children().any(|d| d.has_tag_name("vanish")));
+    assert!(mark.children().any(|d| d.has_tag_name("specVanish")));
+    let text = w.par("The text after it.");
+    assert_eq!(text.style, None);
+    assert_eq!(text.ind_first, None);
+    assert_eq!(text.space_before, Some(0));
+    assert_eq!(w.par("Before.").style, None);
+}
+
+#[test]
 fn a_centred_numbered_heading_keeps_its_gap_as_a_space_not_a_tab() {
     let w = render(&format!(
         "{PAGE}#show heading: it => align(center, block[#counter(heading).display(\"I.\") \
@@ -2904,7 +2941,7 @@ fn a_placed_picture_painted_under_later_text_lies_behind_it() {
 }
 
 #[test]
-fn a_heading_a_show_rule_sets_in_a_block_keeps_its_style_on_its_one_printed_paragraph() {
+fn a_heading_a_show_rule_sets_in_a_block_keeps_its_style_on_the_paragraph_printing_its_body() {
     let w = render(&format!(
         "{PAGE}#show heading.where(level: 1): it => block[#v(10pt) #smallcaps(it.body) #v(10pt)]\n\
          #show heading.where(level: 2): it => block(inset: 4pt, strong(it.body))\n\
@@ -2918,13 +2955,18 @@ fn a_heading_a_show_rule_sets_in_a_block_keeps_its_style_on_its_one_printed_para
     assert_eq!(w.par("Introduction").style.as_deref(), Some("Heading1"));
     assert_eq!(w.par("Scope").style.as_deref(), Some("Heading2"));
     assert_eq!(w.par("Body.").style, None);
-    assert!(
-        w.body()
-            .iter()
-            .all(|p| p.style.as_deref() != Some("Heading3")),
-        "{:?}",
-        w.body()
-    );
+    assert_eq!(w.par("Label").style.as_deref(), Some("Heading3"));
+    let part = w.par("Part");
+    assert_eq!(part.style, None);
+    assert!(part.keep_next);
+}
+
+#[test]
+fn a_heading_whose_body_two_paragraphs_print_styles_neither() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => block[#it.body #parbreak() #it.body]\n= Twice\n"
+    ));
+    assert!(w.body().iter().all(|p| p.style.is_none()), "{:?}", w.body());
 }
 
 #[test]
@@ -3466,5 +3508,104 @@ fn a_negative_spacing_at_a_pages_top_moves_nothing_in_word() {
     assert_eq!(
         spacing(format!("{PAGE}#v(-20pt)\n{stack}")),
         spacing(format!("{PAGE}{stack}"))
+    );
+}
+
+#[test]
+fn a_repeat_or_a_rule_set_in_a_line_is_a_tab_with_a_leader_to_where_it_ends() {
+    let w = render(&format!(
+        "{PAGE}State of #box(width: 3cm, repeat[\\_]) \\\n\
+         County of #box(width: 3cm, line(length: 100%)) \\\n\
+         Dots #box(width: 1fr, repeat[.]) 12\n\n\
+         A #box(width: 2cm, repeat[ab]) B\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    assert_eq!(doc.matches(r#"w:leader="underscore""#).count(), 2, "{doc}");
+    assert!(
+        doc.contains(r#"<w:tab w:val="right" w:leader="dot""#),
+        "{doc}"
+    );
+    assert!(
+        w.body()
+            .iter()
+            .flat_map(|p| &p.drawings)
+            .all(|d| !d.anchored),
+        "{doc}"
+    );
+    let texts = w.texts();
+    assert!(
+        texts.iter().all(|t| !t.contains("__") && !t.contains("..")),
+        "{texts:?}"
+    );
+    assert!(texts.iter().any(|t| t.contains("abab")), "{texts:?}");
+}
+
+#[test]
+fn a_column_pushed_off_the_page_by_a_negative_inset_ends_at_the_pages_edge() {
+    let w = render(&format!(
+        "{PAGE}#block(inset: (left: -100000pt - 10pt), grid(columns: (100000pt, 1fr), \
+         align(right)[10:15 #h(10pt)], [Opening of the meeting]))\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(!xml.contains("w:w=\"2000000\""), "{xml}");
+    assert!(xml.contains("<w:tblInd w:w=\"-600\""), "{xml}");
+    assert_eq!(w.par("10:15").ind_right, Some(200));
+    assert!(
+        w.texts()
+            .iter()
+            .any(|t| t.contains("Opening of the meeting"))
+    );
+}
+
+#[test]
+fn a_left_aligned_numbered_equation_keeps_its_place_and_an_aligned_one_aligns_in_word() {
+    let w = render(&format!(
+        "{PAGE}#set math.equation(numbering: \"(1)\")\n\
+         #[#show math.equation: set align(left)\n$ a + b = c $]\n\n\
+         $ f(x) &= x^2 \\ &= y $\n"
+    ));
+    let math = office_math(&w);
+    let [(left, _, jc), (aligned, kinds, _)] = &math[..] else {
+        panic!("{math:?}")
+    };
+    assert_eq!((left.as_str(), jc.as_deref()), ("a+b=c", None));
+    assert!(w.par("\t(1)").drawings.is_empty());
+    assert!(
+        w.xml("word/document.xml")
+            .contains("<w:tab w:val=\"right\"")
+    );
+    assert_eq!(aligned, "fx&=x2&=y#(2)");
+    assert!(!kinds.contains(&"m".into()), "{kinds:?}");
+}
+
+#[test]
+fn a_shape_in_the_flow_is_anchored_down_from_its_paragraph_and_a_placed_one_to_the_page() {
+    let w = render(&format!(
+        "{PAGE}First.\n\n#rect(width: 40pt, height: 10pt, fill: blue)\nAfter the rect.\n\n\
+         #place(top + right, dy: 150pt, rect(width: 20pt, height: 20pt, fill: red))\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let drawings: Vec<word::Drawing> = w
+        .body()
+        .into_iter()
+        .flat_map(|p| p.drawings)
+        .filter(|d| d.anchored)
+        .collect();
+    let flow = drawings
+        .iter()
+        .find(|d| d.width == 40 * 12700)
+        .expect("the rect in the flow");
+    let (from, y) = flow.y.clone().expect("a vertical offset");
+    assert_eq!(from, "paragraph", "{doc}");
+    assert!((0..=10 * 12700).contains(&y), "{doc}");
+    assert_eq!(flow.x.as_ref().map(|x| x.0.as_str()), Some("page"));
+    let placed = drawings
+        .iter()
+        .find(|d| d.width != 40 * 12700)
+        .expect("the placed rect");
+    assert_eq!(
+        placed.y.as_ref().map(|y| y.0.as_str()),
+        Some("page"),
+        "{doc}"
     );
 }

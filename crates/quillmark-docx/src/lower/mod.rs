@@ -701,6 +701,7 @@ impl<'a> Lower<'a> {
                     end: Prev::Bottom(r.page, *baseline),
                     bottom: None,
                     anchored: false,
+                    joined: false,
                 };
                 vec![Entry::Par(p, at)]
             }
@@ -714,7 +715,15 @@ impl<'a> Lower<'a> {
                 {
                     return Vec::new();
                 }
-                vec![Entry::Drawing(r.page, self.shape(shape))]
+                let drawing = self.shape(shape);
+                let node = self.doc.item(r).node;
+                let placed = self.doc.ancestor(node, |k| {
+                    matches!(k, NodeKind::Place { .. } | NodeKind::Artifact { .. })
+                });
+                match self.boxed == 0 && placed.is_none() {
+                    true => vec![Entry::Flowing(r.page, drawing)],
+                    false => vec![Entry::Drawing(r.page, drawing)],
+                }
             }
             ItemKind::Math(eq) => {
                 self.consumed.insert(r);
@@ -738,7 +747,7 @@ impl<'a> Lower<'a> {
                 };
                 match &eq.number {
                     None => p.content.push(math(Some(align), None)),
-                    Some(number) if !number.start => {
+                    Some(number) if !number.start && align != Align::Start => {
                         p.content.push(math(Some(align), Some(number.text.clone())))
                     }
                     Some(number) => {
@@ -768,8 +777,17 @@ impl<'a> Lower<'a> {
                             Align::End => (eq.rect.x1 - ctx.left, TabKind::Right),
                             _ => (width / 2.0, TabKind::Center),
                         };
-                        p.props.tabs.push(stop(kind, at));
-                        p.content.extend([text, tab(), math(None, None)]);
+                        if number.start {
+                            p.props.tabs.push(stop(kind, at));
+                            p.content.extend([text, tab(), math(None, None)]);
+                        } else {
+                            if at >= 2.0 {
+                                p.props.tabs.push(stop(TabKind::Left, at));
+                                p.content.push(tab());
+                            }
+                            p.props.tabs.push(stop(TabKind::Right, width));
+                            p.content.extend([math(None, None), tab(), text]);
+                        }
                     }
                 }
                 self.mark(node, &mut p.content);
@@ -784,6 +802,7 @@ impl<'a> Lower<'a> {
                     end: Prev::Bottom(r.page, eq.rect.y1),
                     bottom: None,
                     anchored: false,
+                    joined: false,
                 };
                 vec![Entry::Par(p, at)]
             }
@@ -836,6 +855,7 @@ impl<'a> Lower<'a> {
                     end: Prev::Bottom(r.page, rect.y1),
                     bottom: None,
                     anchored: false,
+                    joined: false,
                 };
                 vec![Entry::Par(p, at)]
             }
@@ -1024,6 +1044,7 @@ impl<'a> Lower<'a> {
                 | BracketHint::Chrome,
             )
             | NodeKind::TocFill
+            | NodeKind::Leader
             | NodeKind::TocPage
             | NodeKind::Quote
             | NodeKind::Pad { .. } => self.children(n, ctx),

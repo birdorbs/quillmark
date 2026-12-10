@@ -472,6 +472,7 @@ fn write_tabs(x: &mut Xml, tabs: &[TabStop]) {
                 let leader = match leader {
                     TabLeader::Dot => "dot",
                     TabLeader::Hyphen => "hyphen",
+                    TabLeader::MiddleDot => "middleDot",
                     _ => "underscore",
                 };
                 x.empty(
@@ -561,6 +562,7 @@ fn write_run_props(x: &mut Xml, r: &RunProps, in_style: bool) {
     on_off(x, "w:smallCaps", r.small_caps);
     on_off(x, "w:strike", r.strike);
     on_off(x, "w:noProof", r.no_proof);
+    on_off(x, "w:vanish", r.joined);
     if let Some(c) = &r.color {
         x.val("w:color", c);
     }
@@ -600,6 +602,7 @@ fn write_run_props(x: &mut Xml, r: &RunProps, in_style: bool) {
         (Some(l), false) => x.val("w:lang", l),
         _ => {}
     }
+    on_off(x, "w:specVanish", r.joined);
     x.close("w:rPr");
 }
 
@@ -776,6 +779,7 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
             let (h, v) = match a.from {
                 AnchorFrom::Page => ("page", "page"),
                 AnchorFrom::Paragraph => ("column", "paragraph"),
+                AnchorFrom::PageParagraph => ("page", "paragraph"),
             };
             x.open("wp:positionH", &[("relativeFrom", h)]);
             x.leaf("wp:posOffset", &[], &a.x.to_string());
