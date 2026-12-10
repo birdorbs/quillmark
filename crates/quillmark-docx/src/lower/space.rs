@@ -1250,9 +1250,14 @@ impl<'a> Flow<'a> {
                         && !self.pending.is_empty()
                         && let Some((page, bottom)) = self.bottom
                     {
-                        let pending = std::mem::take(&mut self.pending);
-                        let here = self.with_flow(pending, page, Some(bottom));
-                        if let Some(Block::Paragraph(p)) = self.out().last_mut() {
+                        let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending)
+                            .into_iter()
+                            .partition(|d| d.0 <= page);
+                        self.pending = later;
+                        let here = self.with_flow(due, page, Some(bottom));
+                        if !here.is_empty()
+                            && let Some(Block::Paragraph(p)) = self.out().last_mut()
+                        {
                             p.content.insert(0, drawing_run(here));
                         }
                     }

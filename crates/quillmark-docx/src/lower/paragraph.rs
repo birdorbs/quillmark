@@ -200,8 +200,13 @@ impl<'a> Lower<'a> {
             }
             runs.last_mut().expect("a run").push(line.clone());
         }
+        let later = Ctx {
+            list: None,
+            ..ctx.clone()
+        };
         runs.into_iter()
-            .flat_map(|run| self.paragraph_of(n, run, ctx))
+            .enumerate()
+            .flat_map(|(i, run)| self.paragraph_of(n, run, if i == 0 { ctx } else { &later }))
             .collect()
     }
 
@@ -238,6 +243,9 @@ impl<'a> Lower<'a> {
         let NodeKind::Heading { title, .. } = self.kind(h) else {
             return None;
         };
+        if self.kind(h).forms_paragraph() && !self.doc.nodes[h].lines.is_empty() {
+            return Some(h);
+        }
         let printing: Vec<NodeId> = self
             .doc
             .subtree(h)
