@@ -1189,3 +1189,11 @@ fn a_title_a_negative_inset_pulls_up_in_a_cell_takes_a_shorter_exact_line() {
         .expect("an exact line");
     assert!(line < 560, "{props}");
 }
+
+#[test]
+fn a_document_that_ends_in_a_page_break_keeps_its_empty_last_page() {
+    let (parts, _) = render(&format!("{PAGE}Only.\n#pagebreak()\n"));
+    let xml = part(&parts, "word/document.xml");
+    let tail = &xml[xml.find(">Only.<").expect("Only.")..];
+    assert!(tail.contains("<w:pageBreakBefore/>"), "{tail}");
+}

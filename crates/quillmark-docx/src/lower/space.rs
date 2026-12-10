@@ -655,7 +655,28 @@ impl<'a> Flow<'a> {
         if self.anchors() {
             self.flush(None);
         }
+        self.close_broken();
         self
+    }
+
+    /// A page a break opens with nothing in its flow, as the last one is
+    /// when a document ends in a break: a paragraph Word breaks to keeps
+    /// it, with its header and footer.
+    fn close_broken(&mut self) {
+        let Some(body) = self.body.filter(|_| self.broken) else {
+            return;
+        };
+        let Some(last) = body.doc.pages.len().checked_sub(1) else {
+            return;
+        };
+        let page = last as u32;
+        if self.prev.is_none_or(|q| q.page() >= page) {
+            return;
+        }
+        let mut anchor = spacer(20);
+        anchor.props.page_break_before = true;
+        self.broken = false;
+        self.bodies[section_of(body.groups, page)].push(Block::Paragraph(anchor));
     }
 
     fn out(&mut self) -> &mut Vec<Block> {
