@@ -87,6 +87,11 @@ pub(crate) fn compile_document(
     }
 }
 
+/// `page` as SVG, its text drawn as glyph outlines.
+pub(crate) fn render_svg(page: &Page) -> String {
+    escape_link_hrefs(typst_svg::svg(page, &SvgOptions::default()), page)
+}
+
 /// typst-svg writes a link URL into `href` and `xlink:href` with only `"`
 /// escaped, so a URL holding `&` or `<` leaves the SVG ill-formed XML. Each
 /// URL on the page is known, so an attribute value matching one's written form

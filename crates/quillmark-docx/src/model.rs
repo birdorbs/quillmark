@@ -609,6 +609,9 @@ pub struct Stroke {
 pub struct Media {
     pub kind: MediaKind,
     pub bytes: Vec<u8>,
+    /// An SVG copy, which Word 2016 and later shows and prints in place of
+    /// `bytes`.
+    pub svg: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
