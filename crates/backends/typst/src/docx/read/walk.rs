@@ -66,6 +66,47 @@ macro_rules! cell_kind {
 
 const LARGE_RASTER_PIXELS: f64 = 1_000_000.0;
 
+/// Whether `curve` is a rectangle whose corners are rounded by no more than
+/// a quarter of its shorter side, which Word draws square.
+fn slightly_rounded(curve: &typst::visualize::Curve) -> bool {
+    use typst::visualize::CurveItem;
+    let mut points = Vec::new();
+    let mut radius = 0.0_f64;
+    let mut last = None;
+    for item in &curve.0 {
+        match item {
+            CurveItem::Move(p) | CurveItem::Line(p) => {
+                points.push(*p);
+                last = Some(*p);
+            }
+            CurveItem::Cubic(_, _, p) => {
+                let Some(from) = last else { return false };
+                let (dx, dy) = ((p.x - from.x).to_pt().abs(), (p.y - from.y).to_pt().abs());
+                if (dx - dy).abs() > 0.01 * dx.max(dy) + 0.01 {
+                    return false;
+                }
+                radius = radius.max(dx);
+                points.push(*p);
+                last = Some(*p);
+            }
+            CurveItem::Close => {}
+        }
+    }
+    let Some(first) = points.first() else {
+        return false;
+    };
+    let (mut x0, mut y0, mut x1, mut y1) = (first.x, first.y, first.x, first.y);
+    for p in &points {
+        (x0, y0, x1, y1) = (x0.min(p.x), y0.min(p.y), x1.max(p.x), y1.max(p.y));
+    }
+    let on_edge = |p: &Point| {
+        let near = |a: Abs, b: Abs| (a - b).to_pt().abs() < 0.01;
+        near(p.x, x0) || near(p.x, x1) || near(p.y, y0) || near(p.y, y1)
+    };
+    let side = (x1 - x0).to_pt().min((y1 - y0).to_pt());
+    points.len() >= 4 && points.iter().all(on_edge) && radius > 0.0 && radius <= side / 4.0
+}
+
 /// Whether `item` gains from an SVG copy: it is drawn from vectors, holds no
 /// image, whose SVG typst-svg nests with its text left live, and is drawn in
 /// solid paints alone, since LibreOffice paints a gradient typst-svg writes as
@@ -662,7 +703,7 @@ impl Reader<'_> {
                         });
                     if (backdrop.is_none()
                         && !decoration
-                        && matches!(shape.geometry, typst::visualize::Geometry::Curve(_)))
+                        && matches!(&shape.geometry, typst::visualize::Geometry::Curve(c) if !slightly_rounded(c)))
                         || shape.fill.as_ref().is_some_and(|p| !flat(p))
                         || shape.stroke.as_ref().is_some_and(|s| !flat(&s.paint))
                     {

@@ -3744,3 +3744,18 @@ fn a_line_raised_by_a_picture_starts_where_the_picture_does() {
     let before = pictured.space_before.expect("space before");
     assert!(before < 300, "{before}");
 }
+
+#[test]
+fn a_slightly_rounded_badge_is_a_box_behind_its_text_not_a_picture_beside_it() {
+    let w = render(&format!(
+        "{PAGE}#box(fill: luma(230), inset: 6pt, radius: 2pt)[*AT RISK*]\n\n\
+         #box(width: 2cm, height: 1cm, clip: true, circle(radius: 0.5cm, fill: teal))\n"
+    ));
+    let pngs = w
+        .parts
+        .iter()
+        .filter(|(name, _)| name.starts_with("word/media/") && name.ends_with(".png"))
+        .count();
+    assert_eq!(pngs, 1);
+    assert!(w.texts().iter().any(|t| t.contains("AT RISK")));
+}
