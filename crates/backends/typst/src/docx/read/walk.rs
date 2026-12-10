@@ -545,6 +545,7 @@ impl Reader<'_> {
                             backdrop: None,
                             sides: None,
                             edge: true,
+                            dashed: false,
                         })
                     };
                     let own = shape
@@ -592,6 +593,7 @@ impl Reader<'_> {
                                 backdrop,
                                 sides,
                                 edge: false,
+                                dashed: false,
                             }));
                             self.ink(edge(rect, own.map_or(width, |s| s.0)));
                             if let Some(stroke) = own {
@@ -658,6 +660,7 @@ impl Reader<'_> {
                             stroke: shape.stroke.as_ref().map_or(1.0, |s| opacity(&s.paint)),
                         },
                         backdrop,
+                        dashed: shape.stroke.as_ref().is_some_and(|s| s.dash.is_some()),
                         sides,
                         edge: false,
                     }));
