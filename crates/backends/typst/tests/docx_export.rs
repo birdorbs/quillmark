@@ -1021,3 +1021,14 @@ fn word_numbers_the_lines_typst_numbers_in_typsts_face() {
             .contains("<w:sz w:val=\"14\"/>")
     );
 }
+
+#[test]
+fn word_shows_every_fifth_line_number_where_typst_does() {
+    let (parts, _) = render(
+        "#set page(width: 300pt, height: 400pt, margin: 40pt)\n\
+         #set par.line(numbering: n => if calc.rem(n, 5) == 0 [#n])\n\
+         #lorem(150)\n",
+    );
+    let xml = part(&parts, "word/document.xml");
+    assert!(xml.contains("<w:lnNumType w:countBy=\"5\""), "{xml}");
+}

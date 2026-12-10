@@ -358,6 +358,10 @@ fn unnumber_blank(body: &mut [Block]) {
     }
 }
 
+fn gcd(a: u32, b: u32) -> u32 {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
 fn numbered_nodes(doc: &LayoutDoc) -> Option<HashSet<NodeId>> {
     doc.nodes
         .iter()
@@ -1242,11 +1246,33 @@ impl<'a> Lower<'a> {
         })
     }
 
+    /// The section's line numbering: at the distance Typst sets its numbers
+    /// from the text, and counting by the step every number it shows is a
+    /// multiple of, as a numbering that shows every fifth line sets it.
     fn line_numbers(&self, pages: &[usize]) -> Option<LineNumbers> {
         let mut distance: Option<f64> = None;
+        let mut step = 0u32;
         for n in 0..self.doc.nodes.len() {
             if !self.line_number(n) {
                 continue;
+            }
+            let shown: String = self
+                .doc
+                .subtree(n)
+                .into_iter()
+                .flat_map(|m| self.doc.nodes[m].children.clone())
+                .filter_map(|c| match c {
+                    Child::Item(r) if pages.contains(&(r.page as usize)) => {
+                        match &self.doc.item(r).kind {
+                            ItemKind::Text(t) => Some(t.text.clone()),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                })
+                .collect();
+            if let Ok(k) = shown.trim().parse::<u32>() {
+                step = gcd(step, k);
             }
             for r in self.doc.subtree(n).into_iter().flat_map(|m| {
                 self.doc.nodes[m].children.iter().filter_map(|c| match c {
@@ -1271,6 +1297,7 @@ impl<'a> Lower<'a> {
         distance.map(|d| LineNumbers {
             distance: tw(d),
             restart: first.setup.lines_restart,
+            count_by: step.max(1),
         })
     }
 

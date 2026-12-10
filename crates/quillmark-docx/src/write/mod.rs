@@ -1248,10 +1248,11 @@ fn write_sect_pr(x: &mut Xml, s: &SectionProps) {
     if let Some(l) = &s.line_numbers {
         let distance = l.distance.to_string();
         let restart = if l.restart { "newPage" } else { "continuous" };
+        let count_by = l.count_by.max(1).to_string();
         x.empty(
             "w:lnNumType",
             &[
-                ("w:countBy", "1"),
+                ("w:countBy", &count_by),
                 ("w:distance", &distance),
                 ("w:restart", restart),
             ],

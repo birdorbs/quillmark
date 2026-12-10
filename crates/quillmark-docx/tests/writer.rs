@@ -259,6 +259,7 @@ fn kitchen() -> Document {
             line_numbers: Some(LineNumbers {
                 distance: 360,
                 restart: true,
+                count_by: 5,
             }),
             page_numbers: Some(PageNumbers {
                 format: NumFormat::LowerRoman,

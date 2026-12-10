@@ -210,6 +210,8 @@ pub struct LineNumbers {
     pub distance: Twips,
     /// Counting starts again on each page, else runs on through the document.
     pub restart: bool,
+    /// Only every this many lines shows its number.
+    pub count_by: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
