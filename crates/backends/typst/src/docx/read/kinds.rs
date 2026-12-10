@@ -100,6 +100,30 @@ impl Reader<'_> {
                     _ => Marker::Printed,
                 }
             }
+            Numbering::Func(f)
+                if counted && !list.reversed.get(styles) && !list.full.get(styles) =>
+            {
+                let printed: Vec<String> = super::with_engine(self.world, self.flow, |engine| {
+                    [start, start + 1, start + 2, start + 9, start + 10]
+                        .into_iter()
+                        .map(|k| {
+                            {
+                                use typst::comemo::Track;
+                                f.call(engine, typst::foundations::Context::default().track(), [k])
+                            }
+                            .map(|v| v.display().plain_text().to_string())
+                            .unwrap_or_default()
+                        })
+                        .collect()
+                });
+                counted_pattern(&printed, start).map_or(Marker::Printed, |(prefix, f, suffix)| {
+                    Marker::Numbered {
+                        counters: vec![(prefix, f)],
+                        suffix,
+                        start,
+                    }
+                })
+            }
             _ => Marker::Printed,
         };
         if marker == Marker::Printed {
@@ -110,6 +134,44 @@ impl Reader<'_> {
             label_end: end(list.number_align.get(styles)),
         })
     }
+}
+
+/// The prefix, number format and suffix that print `printed`, the labels
+/// of the numbers from `start` on, where one pattern Word can count prints
+/// them all.
+fn counted_pattern(printed: &[String], start: u64) -> Option<(String, NumberFormat, String)> {
+    let formats = [
+        NumberFormat::Decimal,
+        NumberFormat::LowerLetter,
+        NumberFormat::UpperLetter,
+        NumberFormat::LowerRoman,
+        NumberFormat::UpperRoman,
+    ];
+    let show = |f: NumberFormat, n: u64| -> String {
+        let pattern = match f {
+            NumberFormat::Decimal => "1",
+            NumberFormat::LowerLetter => "a",
+            NumberFormat::UpperLetter => "A",
+            NumberFormat::LowerRoman => "i",
+            NumberFormat::UpperRoman => "I",
+        };
+        <typst::model::NumberingPattern as std::str::FromStr>::from_str(pattern)
+            .ok()
+            .and_then(|p| p.apply(None, &[n]).ok())
+            .map(|s| s.to_string())
+            .unwrap_or_default()
+    };
+    let first = printed.first()?;
+    formats.into_iter().find_map(|f| {
+        let n = show(f, start);
+        let at = first.find(&n)?;
+        let (prefix, suffix) = (&first[..at], &first[at + n.len()..]);
+        printed
+            .iter()
+            .zip([start, start + 1, start + 2, start + 9, start + 10])
+            .all(|(p, k)| *p == format!("{prefix}{}{suffix}", show(f, k)))
+            .then(|| (prefix.to_string(), f, suffix.to_string()))
+    })
 }
 
 /// Whether a marker prints nothing: no content, or text of spaces alone.

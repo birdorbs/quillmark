@@ -191,12 +191,12 @@ fn a_list_items_later_blocks_keep_its_text_indent() {
 #[test]
 fn a_printed_label_with_no_body_keeps_a_paragraph_of_its_own() {
     let w = render(&format!(
-        "{PAGE}#set enum(numbering: n => [Step #(n * 10):])\n+ one\n+\n+ three\n"
+        "{PAGE}#set enum(numbering: n => [Step #(n * n):])\n+ one\n+\n+ three\n"
     ));
-    assert!(w.texts().iter().any(|t| t == "Step 20:"), "{:?}", w.texts());
+    assert!(w.texts().iter().any(|t| t == "Step 4:"), "{:?}", w.texts());
     let document = w.xml("word/document.xml");
     let document = roxmltree::Document::parse(&document).expect("well-formed");
-    let ind = par(&document, "Step 10:one")
+    let ind = par(&document, "Step 1:one")
         .descendants()
         .find(|d| d.has_tag_name("ind"))
         .expect("an indent");
@@ -4219,4 +4219,39 @@ fn a_row_number_pulled_into_the_margin_by_a_negative_inset_widens_its_column() {
         .and_then(|s| s.parse().ok())
         .expect("a grid column");
     assert!(first >= 400, "{first}");
+}
+
+#[test]
+fn a_numbering_function_that_prints_a_counted_pattern_is_words_own_list() {
+    let w = render(&format!(
+        "{PAGE}#set enum(numbering: n => text(fill: rgb(\"#e94845\"))[#n.])\n+ It also\n+ works with\n+ numbered lists!\n"
+    ));
+    assert!(!w.has("docx::list_marker_replaced"), "{:?}", w.codes);
+    let numbering = w.xml("word/numbering.xml");
+    assert!(
+        numbering.contains("<w:lvlText w:val=\"%1.\"/>"),
+        "{numbering}"
+    );
+    assert!(numbering.contains("E94845"), "{numbering}");
+}
+
+#[test]
+fn a_thick_line_runs_along_its_middle() {
+    let w = render(&format!(
+        "{PAGE}Text.\n#place(top + left, dx: 20pt, dy: 40pt, line(length: 100pt, stroke: 2pt + white))\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let line = xml.split("prst=\"line\"").next().expect("a drawing");
+    let ext = line.rsplit("<a:ext ").next().expect("an extent");
+    let cy: i64 = ext
+        .split("cy=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("a height");
+    assert!(xml.contains("prst=\"line\""), "{xml}");
+    assert!(
+        cy < 12700,
+        "a line is level, not drawn corner to corner: {cy}"
+    );
 }

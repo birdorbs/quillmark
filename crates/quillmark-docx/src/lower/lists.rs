@@ -206,6 +206,25 @@ impl<'a> Lower<'a> {
             .and_then(|&b| self.doc.nodes[b].frames.first())
             .map(|f| f.1.x0);
         let (format, text, start) = level_of(&marker, level, &self.enum_path);
+        let label_run = labels.first().and_then(|&l| {
+            self.doc.subtree(l).into_iter().find_map(|m| {
+                self.doc.nodes[m].children.iter().find_map(|c| match c {
+                    Child::Item(r) => match &self.doc.item(*r).kind {
+                        ItemKind::Text(t) => Some(t.clone()),
+                        _ => None,
+                    },
+                    Child::Node(_) => None,
+                })
+            })
+        });
+        let label_run = label_run.map_or_else(RunProps::default, |t| {
+            let props = self.run_props(&t, &[]);
+            RunProps {
+                color: props.color,
+                bold: props.bold,
+                ..RunProps::default()
+            }
+        });
         let left = body_x.map_or(18.0 * (level as f64 + 1.0), |x| x - ctx.left);
         let label_at = label_frame.map(|f| if label_end { f.x1 } else { f.x0 } - ctx.left);
         let hanging = label_at.map_or(18.0, |l| left - l);
@@ -226,7 +245,7 @@ impl<'a> Lower<'a> {
                 pos: tw(left),
                 leader: TabLeader::None,
             }],
-            run: RunProps::default(),
+            run: label_run,
         };
         let mut levels: Vec<Level> = match ctx.list {
             Some((outer, _)) => {
