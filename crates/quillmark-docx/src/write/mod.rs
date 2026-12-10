@@ -947,6 +947,17 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
                     ext(x, *rising);
                     geom(x, "line");
                 }
+                ShapeGeometry::RoundRect { adjust } => {
+                    ext(x, false);
+                    x.open("a:prstGeom", &[("prst", "roundRect")]);
+                    x.open("a:avLst", &[]);
+                    x.empty(
+                        "a:gd",
+                        &[("name", "adj"), ("fmla", &format!("val {adjust}"))],
+                    );
+                    x.close("a:avLst");
+                    x.close("a:prstGeom");
+                }
                 ShapeGeometry::Path(path) => {
                     ext(x, false);
                     write_path(x, path, &cx, &cy);

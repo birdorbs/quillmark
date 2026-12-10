@@ -380,6 +380,8 @@ pub enum Geometry {
         horizontal: bool,
     },
     Rect,
+    /// A rectangle whose corners are rounded by this radius.
+    RoundRect(f64),
     /// A path, in points from the rect's top-left corner.
     Path(Vec<PathOp>),
 }

@@ -596,6 +596,11 @@ pub struct Shape {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShapeGeometry {
     Rect,
+    /// A rectangle whose corner radius is `adjust` hundred-thousandths of
+    /// its shorter side, as Word's `roundRect` preset sets it.
+    RoundRect {
+        adjust: u32,
+    },
     /// From the top-left to the bottom-right of the drawing's box, flipped
     /// vertically when `rising`.
     Line {

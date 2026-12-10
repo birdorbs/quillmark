@@ -547,6 +547,28 @@ fn a_drawing_between_two_grids_is_anchored_in_the_spacer_between_them() {
 }
 
 #[test]
+fn a_rounded_pill_is_a_rounded_rectangle_and_a_wrapped_rounded_card_a_frame() {
+    let w = render(&format!(
+        "{PAGE}Status #box(fill: rgb(\"#e6f4ea\"), inset: 4pt, radius: 8pt)[PAID]\n\n\
+         #block(fill: rgb(\"#fef7e0\"), inset: 8pt, radius: 8pt)[{}]\n\n\
+         #block(fill: rgb(\"#e8f0fe\"), stroke: 1pt + blue, inset: 6pt, radius: 6pt)[Urgent]\n",
+        "A rounded card around a paragraph long enough to wrap onto more lines. ".repeat(3)
+    ));
+    let document = w.xml("word/document.xml");
+    assert_eq!(
+        document.matches("prst=\"roundRect\"").count(),
+        2,
+        "{document}"
+    );
+    assert!(!document.contains("w:fill=\"E6F4EA\""), "{document}");
+    assert!(!document.contains("w:fill=\"E8F0FE\""), "{document}");
+    assert!(document.contains("w:fill=\"FEF7E0\""), "{document}");
+    let urgent = &document[document.rfind("roundRect").expect("the tag")..];
+    assert!(urgent.contains("<a:ln w=\"12700\">"), "{urgent}");
+    assert!(!w.has("docx::rasterized"), "{:?}", w.codes);
+}
+
+#[test]
 fn a_page_fill_is_a_full_page_shape_behind_each_page_it_tints() {
     let w = render(
         "#set page(width: 300pt, height: 300pt, fill: rgb(\"#f4ecd8\"))\nTinted.\n\
