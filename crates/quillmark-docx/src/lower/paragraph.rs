@@ -1397,6 +1397,7 @@ impl<'a> Lower<'a> {
                     continue;
                 }
                 self.consumed.insert(*r);
+                let opens = opening.take();
                 let item = self.doc.item(*r);
                 if !matches!(item.kind, ItemKind::Text(_)) {
                     prev = None;
@@ -1480,7 +1481,7 @@ impl<'a> Lower<'a> {
                                 } else {
                                     None
                                 };
-                            } else if let Some(base) = opening.filter(|_| !t.rtl) {
+                            } else if let Some(base) = opens.filter(|_| !t.rtl) {
                                 if t.origin[0] - base >= GAP_EMS.1 * t.size {
                                     last_tab = Some(stops.len());
                                     stops.push(TabStop {
@@ -1492,7 +1493,6 @@ impl<'a> Lower<'a> {
                                 }
                             }
                         }
-                        opening = None;
                         if (fill || page) && !tabbed {
                             tabbed = true;
                             if let Some((_, Inline::Run(r))) = out.last_mut() {
