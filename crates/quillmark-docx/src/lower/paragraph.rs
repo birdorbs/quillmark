@@ -1139,6 +1139,9 @@ impl<'a> Lower<'a> {
             // The props, face and size of the last text run written, which a
             // fill-in line after it is set in.
             let mut written: Option<(RunProps, crate::layout::FontId, f64)> = None;
+            // Where the last fill-in line ended, when it is the item before:
+            // Typst sets the space between two blanks as advance alone.
+            let mut blank_end: Option<f64> = None;
             let edge = self.text_edge(ctx, line.page);
             let flush = matches!(line.end, LineEnd::Forced | LineEnd::Last)
                 && (edge - line.x1).abs() < FLUSH;
@@ -1184,6 +1187,7 @@ impl<'a> Lower<'a> {
                 if !matches!(item.kind, ItemKind::Text(_)) {
                     prev = None;
                 }
+                let after_blank = blank_end.take();
                 match &item.kind {
                     ItemKind::Text(t) => {
                         let chain = self.chain(item.node, n);
@@ -1444,8 +1448,24 @@ impl<'a> Lower<'a> {
                             Some((p, f, s)) => (p.clone(), Some(*f), *s),
                             None => (RunProps::default(), None, main.unwrap_or(10.0)),
                         };
-                        let room = shape.rect.width() - self.space_width(font, size);
-                        let blank = bare(inked(shape, props));
+                        let space = self.space_width(font, size);
+                        let room = shape.rect.width() - space;
+                        let blank = bare(inked(shape, props.clone()));
+                        if let Some(end) = after_blank
+                            && shape.rect.x0 - end >= GAP_EMS.0 * size
+                        {
+                            out.push((
+                                None,
+                                Inline::Run(Run {
+                                    props: RunProps {
+                                        spacing: Some(tw(shape.rect.x0 - end - space)),
+                                        ..bare(props.clone())
+                                    },
+                                    content: vec![RunContent::Text(" ".into())],
+                                }),
+                            ));
+                        }
+                        blank_end = Some(shape.rect.x1);
                         out.push((
                             None,
                             Inline::Run(Run {
