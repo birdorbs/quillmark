@@ -211,7 +211,6 @@ impl<'a> Lower<'a> {
                 quick: true,
                 par: ParProps {
                     keep_next: Some(true),
-                    outline_level: Some(level - 1),
                     ..ParProps::default()
                 },
                 ..Style::paragraph(
