@@ -225,6 +225,7 @@ fn kitchen() -> Document {
                             fill: None,
                             fill_alpha: None,
                             texture: None,
+                            gradient: None,
                             stroke: Some(Stroke {
                                 width: 6350,
                                 color: "000000".into(),

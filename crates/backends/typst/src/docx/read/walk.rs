@@ -11,9 +11,9 @@ use super::tables::{Tracks, rules};
 use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
-    ArtifactKind, Equation, EquationNumber, FontFace, Geometry, HAlign, ImageFormat, ItemKind,
-    ItemRef, NodeId, NodeKind, Opacity, PathOp, PointHint, Rect, Rgb, Shape, SideStrokes, Sides,
-    TextRun,
+    ArtifactKind, Equation, EquationNumber, FontFace, Geometry, Gradient, HAlign, ImageFormat,
+    ItemKind, ItemRef, NodeId, NodeKind, Opacity, PathOp, PointHint, Rect, Rgb, Shape, SideStrokes,
+    Sides, TextRun,
 };
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
@@ -126,6 +126,43 @@ fn svg_worthy(item: &FrameItem) -> bool {
         FrameItem::Image(..) => false,
         _ => true,
     }
+}
+
+/// The steps a gradient is sampled at, so Word, which blends its stops in
+/// sRGB, follows the colour space Typst blends in.
+const GRADIENT_STEPS: usize = 10;
+
+/// A linear gradient relative to its shape's own box, unturned, as stops
+/// sampled evenly along it.
+fn linear(gradient: &typst::visualize::Gradient, ts: Transform, rect: Rect) -> Option<Gradient> {
+    use typst::visualize::{Gradient as G, RatioOrAngle, RelativeTo};
+    let G::Linear(lin) = gradient else {
+        return None;
+    };
+    let unturned = ts.kx.is_zero() && ts.ky.is_zero() && ts.sx.get() > 0.0 && ts.sy.get() > 0.0;
+    if !unturned
+        || gradient.unwrap_relative(false) != RelativeTo::Self_
+        || rect.width() <= 0.0
+        || rect.height() <= 0.0
+    {
+        return None;
+    }
+    let stops = (0..=GRADIENT_STEPS)
+        .map(|i| {
+            let t = i as f64 / GRADIENT_STEPS as f64;
+            let c = gradient.sample(RatioOrAngle::Ratio(typst::layout::Ratio::new(t)));
+            let paint = Paint::Solid(c);
+            (t, rgb(&paint), opacity(&paint))
+        })
+        .collect();
+    Some(Gradient {
+        stops,
+        angle: G::correct_aspect_ratio(
+            lin.angle,
+            typst::layout::Ratio::new(rect.width() / rect.height()),
+        )
+        .to_deg(),
+    })
 }
 
 /// Whether an image of `size` set at `pos` under `ts` fills `rect` unturned.
@@ -731,6 +768,7 @@ impl Reader<'_> {
                             sides: None,
                             edge: true,
                             dashed: false,
+                            gradient: None,
                         })
                     };
                     let own = shape
@@ -782,6 +820,7 @@ impl Reader<'_> {
                                 sides,
                                 edge: false,
                                 dashed: false,
+                                gradient: None,
                             }));
                             self.ink(edge(rect, own.map_or(width, |s| s.0)));
                             if let Some(stroke) = own {
@@ -809,8 +848,12 @@ impl Reader<'_> {
                         }
                         _ => None,
                     };
+                    let gradient = match &shape.fill {
+                        Some(Paint::Gradient(g)) if backdrop.is_none() => linear(g, ts, rect),
+                        _ => None,
+                    };
                     if path.as_ref().is_some_and(Option::is_none)
-                        || shape.fill.as_ref().is_some_and(|p| !flat(p))
+                        || shape.fill.as_ref().is_some_and(|p| !flat(p)) && gradient.is_none()
                         || shape.stroke.as_ref().is_some_and(|s| !flat(&s.paint))
                     {
                         if let Some(tiled) = self.tiled(shape, rect, ts) {
@@ -839,7 +882,10 @@ impl Reader<'_> {
                     self.ink(ItemKind::Shape(Shape {
                         rect,
                         geometry,
-                        fill: shape.fill.as_ref().map(rgb),
+                        fill: match &gradient {
+                            Some(g) => g.stops.get(g.stops.len() / 2).map(|s| s.1),
+                            None => shape.fill.as_ref().map(rgb),
+                        },
                         stroke: shape
                             .stroke
                             .as_ref()
@@ -852,6 +898,7 @@ impl Reader<'_> {
                         dashed: shape.stroke.as_ref().is_some_and(|s| s.dash.is_some()),
                         sides,
                         edge: false,
+                        gradient,
                     }));
                 }
                 FrameItem::Image(image, size, _) => {

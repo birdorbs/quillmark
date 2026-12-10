@@ -3871,7 +3871,7 @@ fn a_vector_picture_carries_an_svg_copy_with_its_text_outlined_and_a_gradient_st
         "{PAGE}#curve(curve.move((0pt, 0pt)), curve.cubic((20pt, 40pt), (60pt, -40pt), (80pt, 0pt)), stroke: (paint: blue, dash: \"dashed\"))\n\n\
          #rotate(20deg, text(fill: red)[Turned])\n\n\
          #image(bytes(\"{svg}\"), width: 4cm, height: 1cm, fit: \"stretch\")\n\n\
-         #rect(width: 2cm, height: 1cm, fill: gradient.linear(red, blue))\n"
+         #rect(width: 2cm, height: 1cm, fill: gradient.radial(red, blue))\n"
     ));
     let part = |ext: &str| -> Vec<String> {
         w.parts
@@ -3978,4 +3978,24 @@ fn a_page_background_filled_with_a_tiling_is_a_shape_repeating_one_cell() {
     );
     assert!(!header.contains("<w:txbxContent>"), "{header}");
     assert!(!header.contains("<pic:pic>"), "{header}");
+}
+
+#[test]
+fn a_rect_filled_with_a_linear_gradient_is_a_shape_with_a_gradient_fill() {
+    let w = render(&format!(
+        "{PAGE}Text.\n#rect(width: 100%, height: 40pt, fill: gradient.linear(red, blue, angle: 90deg))\n"
+    ));
+    let document = w.xml("word/document.xml");
+    let fill = &document[document.find("<a:gradFill").expect("a gradient fill")..];
+    assert!(
+        fill.starts_with(
+            "<a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"FF4136\"/>"
+        ),
+        "{fill}"
+    );
+    assert!(
+        fill.contains("<a:lin ang=\"5400000\" scaled=\"1\"/>"),
+        "{fill}"
+    );
+    assert!(!w.has("docx::rasterized"), "{:?}", w.codes);
 }

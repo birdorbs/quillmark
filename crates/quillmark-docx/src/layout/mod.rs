@@ -353,6 +353,19 @@ pub struct Shape {
     pub sides: Option<SideStrokes>,
     /// The shape is a stroke of its node's backdrop that `sides` carries.
     pub edge: bool,
+    /// A linear gradient the shape is filled with in place of `fill`, which
+    /// holds its middle colour.
+    pub gradient: Option<Gradient>,
+}
+
+/// A linear gradient across a shape's box.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Gradient {
+    /// Each stop's place from 0 to 1, colour and opacity.
+    pub stops: Vec<(f64, Rgb, f64)>,
+    /// The direction, in degrees clockwise from left to right, in the box
+    /// stretched to a square, so the ends of the gradient meet its corners.
+    pub angle: f64,
 }
 
 /// A stroke's width and colour on each side: top, right, bottom, left.

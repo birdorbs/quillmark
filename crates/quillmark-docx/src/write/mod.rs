@@ -961,6 +961,18 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
                 }
             }
             match (&s.texture, &s.fill) {
+                _ if let Some(g) = &s.gradient => {
+                    x.open("a:gradFill", &[("rotWithShape", "1")]);
+                    x.open("a:gsLst", &[]);
+                    for (at, color, alpha) in &g.stops {
+                        x.open("a:gs", &[("pos", &at.to_string())]);
+                        solid_color(x, color, *alpha);
+                        x.close("a:gs");
+                    }
+                    x.close("a:gsLst");
+                    x.empty("a:lin", &[("ang", &g.angle.to_string()), ("scaled", "1")]);
+                    x.close("a:gradFill");
+                }
                 (Some(t), _) => {
                     ctx.rels.media.insert(t.media);
                     let [sx, sy] = tile_scale(&ctx.media[t.media].bytes, t.size);
@@ -1066,6 +1078,11 @@ fn write_path(x: &mut Xml, path: &[PathCmd], cx: &str, cy: &str) {
 
 fn solid(x: &mut Xml, color: &str, alpha: Option<u32>) {
     x.open("a:solidFill", &[]);
+    solid_color(x, color, alpha);
+    x.close("a:solidFill");
+}
+
+fn solid_color(x: &mut Xml, color: &str, alpha: Option<u32>) {
     match alpha {
         Some(a) => {
             x.open("a:srgbClr", &[("val", color)]);
@@ -1074,7 +1091,6 @@ fn solid(x: &mut Xml, color: &str, alpha: Option<u32>) {
         }
         None => x.empty("a:srgbClr", &[("val", color)]),
     }
-    x.close("a:solidFill");
 }
 
 fn write_border(x: &mut Xml, tag: &str, b: &Option<Border>) {

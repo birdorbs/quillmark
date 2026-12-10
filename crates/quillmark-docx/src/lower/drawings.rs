@@ -69,6 +69,7 @@ impl<'a> Lower<'a> {
                     media: index,
                     size: [emu(w), emu(h)],
                 }),
+                gradient: None,
             }),
             None => DrawingContent::Picture(index),
         };
@@ -190,6 +191,20 @@ impl<'a> Lower<'a> {
                 fill: shape.fill.map(hex),
                 fill_alpha: alpha(shape.opacity.fill),
                 texture: None,
+                gradient: shape.gradient.as_ref().map(|g| crate::model::Gradient {
+                    stops: g
+                        .stops
+                        .iter()
+                        .map(|&(at, c, o)| {
+                            (
+                                (at.clamp(0.0, 1.0) * 100_000.0).round() as u32,
+                                hex(c),
+                                alpha(o * shape.opacity.fill),
+                            )
+                        })
+                        .collect(),
+                    angle: (g.angle.rem_euclid(360.0) * 60_000.0).round() as u32 % 21_600_000,
+                }),
                 stroke: shape.stroke.filter(|&(w, _)| w > 0.0).map(|(w, c)| Stroke {
                     width: emu(w),
                     color: hex(c),
