@@ -489,6 +489,43 @@ impl<'a> Lower<'a> {
         out
     }
 
+    /// The drawings of `n`'s background that its page alone shows, behind
+    /// the text where Typst draws them.
+    pub(super) fn backdrops(&mut self, n: NodeId) -> Vec<Entry> {
+        let mut out = Vec::new();
+        for m in self.doc.subtree(n) {
+            for c in self.doc.nodes[m].children.clone() {
+                let Child::Item(r) = c else { continue };
+                if !self.pages.is_own(r) {
+                    continue;
+                }
+                self.consumed.insert(r);
+                let mut entry = match self.doc.item(r).kind.clone() {
+                    ItemKind::Shape(shape) => Entry::Drawing(r.page, self.shape(&shape)),
+                    ItemKind::Image {
+                        image, rect, alt, ..
+                    }
+                    | ItemKind::Raster {
+                        image, rect, alt, ..
+                    } => self.anchored_picture(r.page, image, rect, alt),
+                    _ => continue,
+                };
+                if let Entry::Drawing(
+                    _,
+                    Drawing {
+                        placement: Placement::Anchor(a),
+                        ..
+                    },
+                ) = &mut entry
+                {
+                    a.behind_text = true;
+                }
+                out.push(entry);
+            }
+        }
+        out
+    }
+
     /// The pictures and textures `n` holds and nothing else, each anchored
     /// where Typst draws it: Word for Mac sets no shape inside a text box
     /// and clips a page-wide picture inside one.
@@ -497,6 +534,9 @@ impl<'a> Lower<'a> {
         for m in self.doc.subtree(n) {
             for c in &self.doc.nodes[m].children {
                 let Child::Item(r) = c else { continue };
+                if self.pages.is_own(*r) {
+                    continue;
+                }
                 match &self.doc.item(*r).kind {
                     ItemKind::Raster {
                         image, rect, alt, ..

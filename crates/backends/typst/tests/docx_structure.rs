@@ -3929,6 +3929,21 @@ fn a_vector_logo_cropped_to_cover_its_box_carries_an_svg_copy_of_the_shown_part(
 }
 
 #[test]
+fn a_shape_a_background_draws_on_one_page_alone_is_in_the_body_and_starts_no_section() {
+    let w = render(
+        "#set page(width: 300pt, height: 300pt, margin: 30pt,\n\
+         header: [Memo #h(1fr) #context counter(page).display()],\n\
+         background: context if here().page() == 2 {\n\
+           place(dx: 40pt, dy: 120pt, polygon(fill: rgb(101, 89, 76, 36), (0pt, 0pt), (200pt, 2pt), (199pt, 60pt), (1pt, 58pt)))\n\
+         })\n\
+         #for i in range(10) [#lorem(30)\n\n]\n",
+    );
+    let body = w.xml("word/document.xml");
+    assert_eq!(body.matches("<w:sectPr").count(), 1);
+    assert!(body.contains("<a:custGeom>") && body.contains("behindDoc=\"1\""));
+}
+
+#[test]
 fn the_gap_below_a_framed_box_with_no_ink_of_its_own_runs_from_the_line_above_it() {
     let w = render(&format!(
         "{PAGE}One.\n\n#box(stroke: 0.5pt, inset: 6pt, rect(width: 200pt, height: 100pt, stroke: none))\n\nTwo.\n"
