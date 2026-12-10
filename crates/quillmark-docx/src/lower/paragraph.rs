@@ -12,7 +12,7 @@ use crate::notice::Code;
 use super::lists::{first_line, num_format};
 use super::sections::{is_roman, word_number};
 use super::space::{Entry, Prev, line_props};
-use super::{Ctx, Lower, border, hex, shade, tw};
+use super::{Ctx, Lower, border, hex, shade, tw, width};
 use std::collections::BTreeMap;
 
 /// The one line of a paragraph that overflows a box of fixed height: the
@@ -790,20 +790,19 @@ impl<'a> Lower<'a> {
         }
         let inset = shape.backdrop?;
         let pad = |d: f64| (d.round().max(0.0) as u32).min(31);
-        // A side's line stands inside the box, as Typst's centred stroke
-        // nearly does, so a table cell with no margin keeps it.
         let paper = self.doc.pages[page as usize].fill;
         let lines = match shape.sides {
             Some(sides) => sides.map(border),
             None => std::array::from_fn(|_| border(shape.stroke)),
         };
-        let width =
-            |b: &Option<crate::model::Border>| b.as_ref().map_or(0.0, |b| b.size as f64 / 8.0);
+        let (top, bottom) = self.frame_pads(block, page, shape, &lines);
+        // A side's line stands inside the box, as Typst's centred stroke
+        // nearly does, so a table cell with no margin keeps it.
         let frame = Frame {
             fill: shape.fill.map(|c| shade(c, shape.opacity.fill, paper)),
-            top: pad(inset.top),
+            top: pad(top.unwrap_or(inset.top)),
             right: pad(inset.right - width(&lines[1])),
-            bottom: pad(inset.bottom),
+            bottom: pad(bottom.unwrap_or(inset.bottom)),
             left: pad(inset.left - width(&lines[3])),
             lines,
         };
@@ -819,6 +818,47 @@ impl<'a> Lower<'a> {
         let right = (shape.fill.is_some() || frame.lines[1].is_some())
             .then(|| (edge - (shape.rect.x1 - inset.right) - slack).max(0.0));
         Some((frame, right))
+    }
+
+    /// The space between a frame's top and bottom lines and its text that
+    /// sets those lines where `shape` draws its edges: Word measures from
+    /// the top of a paragraph's first line and the bottom of its last, where
+    /// Typst's inset is from the text's edges.
+    fn frame_pads(
+        &self,
+        block: NodeId,
+        page: u32,
+        shape: &crate::layout::Shape,
+        lines: &[Option<crate::model::Border>; 4],
+    ) -> (Option<f64>, Option<f64>) {
+        let pars: Vec<NodeId> = self
+            .doc
+            .subtree(block)
+            .into_iter()
+            .filter(|&m| self.doc.nodes[m].lines.iter().any(|l| l.page == page))
+            .collect();
+        let on_page = |m: NodeId| -> Vec<crate::layout::Line> {
+            self.doc.nodes[m]
+                .lines
+                .iter()
+                .filter(|l| l.page == page)
+                .cloned()
+                .collect()
+        };
+        let pitch =
+            |m: NodeId, ls: &[crate::layout::Line]| self.strides.pitch(m, ls, self.par_style(m));
+        let top = pars.first().and_then(|&m| {
+            let ls = on_page(m);
+            Some(ls.first()?.baseline - 0.8 * pitch(m, &ls))
+        });
+        let bottom = pars.last().and_then(|&m| {
+            let ls = on_page(m);
+            Some(ls.last()?.baseline + 0.2 * pitch(m, &ls))
+        });
+        (
+            top.map(|t| t - shape.rect.y0 - width(&lines[0])),
+            bottom.map(|b| shape.rect.y1 - b - width(&lines[2])),
+        )
     }
 
     /// The fill and line the painted boxes between `item_node` and `top`

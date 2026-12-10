@@ -2846,8 +2846,21 @@ fn a_painted_block_of_text_is_shaded_paragraphs_set_where_typst_set_them() {
         let p = body.iter().find(|p| p.text == text).expect("paragraph");
         p.space_before.expect("space before")
     };
-    let edge = 8 * 20 + 5;
-    for (text, edges) in [("One", edge), ("Two", 0), ("After.", edge)] {
+    let document = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&document).expect("well-formed");
+    let edge = |side: &str| {
+        let b = par(&document, "One")
+            .descendants()
+            .find(|n| n.has_tag_name(side))
+            .expect("a border");
+        let num = |name: &str| {
+            attr(b, name)
+                .and_then(|v| v.parse::<i64>().ok())
+                .expect(name)
+        };
+        num("space") * 20 + (num("sz") * 20 + 4) / 8
+    };
+    for (text, edges) in [("One", edge("top")), ("Two", 0), ("After.", edge("bottom"))] {
         let (painted, plain) = (before(&w, text), before(&plain, text));
         assert!(
             (painted + edges - plain).abs() <= 1,
