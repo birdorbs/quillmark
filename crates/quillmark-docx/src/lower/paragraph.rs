@@ -1745,12 +1745,6 @@ impl<'a> Lower<'a> {
         })
     }
 
-    /// The kinds from `item_node` up to and including `top`, and the text
-    /// formatting above `top` through the paragraphs that hold it: a
-    /// `smallcaps` or `underline` whose content Typst splits into
-    /// paragraphs, as a heading's body above a `line`, formats each
-    /// paragraph. A box above `top` is not its line's: its paragraphs wrap
-    /// inside it.
     /// The box drawn as a pill behind the text of `item_node`, below `top`.
     fn pill_of(&self, item_node: NodeId, top: NodeId) -> Option<NodeId> {
         let mut at = Some(item_node);
@@ -1763,6 +1757,12 @@ impl<'a> Lower<'a> {
         None
     }
 
+    /// The kinds from `item_node` up to and including `top`, and the text
+    /// formatting above `top` through the paragraphs that hold it: a
+    /// `smallcaps` or `underline` whose content Typst splits into
+    /// paragraphs, as a heading's body above a `line`, formats each
+    /// paragraph. A box above `top` is not its line's: its paragraphs wrap
+    /// inside it.
     pub(super) fn chain(&self, item_node: NodeId, top: NodeId) -> Vec<&'a NodeKind> {
         let mut out = Vec::new();
         let mut at = Some(item_node);

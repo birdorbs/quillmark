@@ -489,9 +489,6 @@ impl<'a> Lower<'a> {
         out
     }
 
-    /// `n`'s content as a page-anchored text box where its ink sits, then
-    /// the boxes of the places inside it, since Word nests no text box in
-    /// another.
     /// The textures `n` holds and nothing else, each a shape where Typst
     /// draws it, since Word sets no shape inside a text box.
     fn tiles_alone(&mut self, n: NodeId) -> Option<Vec<Drawing>> {
@@ -539,6 +536,9 @@ impl<'a> Lower<'a> {
         )
     }
 
+    /// `n`'s content as a page-anchored text box where its ink sits, then
+    /// the boxes of the places inside it, since Word nests no text box in
+    /// another.
     pub(super) fn text_box(&mut self, n: NodeId, ctx: &Ctx) -> Vec<Drawing> {
         let Some(&(page, rect)) = self.doc.nodes[n].frames.first() else {
             return Vec::new();
