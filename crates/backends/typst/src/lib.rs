@@ -296,7 +296,24 @@ pub(crate) fn ink_hashes(document: &typst_layout::PagedDocument) -> Vec<u128> {
                 }
                 FrameItem::Shape(shape, _span) => {
                     ink(state, clips);
-                    shape.hash(state);
+                    match &shape.fill {
+                        Some(typst::visualize::Paint::Tiling(tiling)) => {
+                            shape.geometry.hash(state);
+                            shape.fill_rule.hash(state);
+                            shape.stroke.hash(state);
+                            tiling.size().hash(state);
+                            tiling.spacing().hash(state);
+                            tiling.relative().hash(state);
+                            walk(
+                                tiling.frame(),
+                                Transform::identity(),
+                                &mut Vec::new(),
+                                state,
+                                flow,
+                            );
+                        }
+                        _ => shape.hash(state),
+                    }
                 }
                 FrameItem::Image(image, size, _span) => {
                     ink(state, clips);

@@ -115,3 +115,17 @@ fn a_document_that_sets_its_own_page_foreground_or_background_keeps_its_ink() {
         assert_eq!(check.probed_hints.contains("page"), keeps_probe, "{sets}");
     }
 }
+
+#[test]
+fn a_page_background_filled_with_a_tiling_keeps_the_probes() {
+    let plate = r##"#let grain = tiling(size: (12pt, 12pt))[
+  #place(rect(width: 12pt, height: 12pt, fill: rgb("#f4ebdd")))
+  #place(dx: 3pt, dy: 4pt, circle(radius: 0.6pt, fill: rgb("#d8c9ae")))
+]
+#set page(width: 300pt, height: 300pt, margin: 30pt, background: rect(width: 100%, height: 100%, fill: grain))
+Text on paper.
+"##;
+    let quill = common::quill_with_plate(&common::yaml(""), plate);
+    let check = probe_check(&quill, &serde_json::json!({}), common::test_date()).expect("compiles");
+    assert_eq!(check.plain_hashes, check.probed_hashes);
+}
