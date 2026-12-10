@@ -501,7 +501,11 @@ fn a_tables_columns_close_at_their_own_size_and_cells_carry_their_fields() {
     assert_eq!((inset.top, inset.left), (4.0, 4.0));
     assert_eq!(
         borders[0],
-        Some((0.5, quillmark_docx::layout::Rgb(255, 65, 54)))
+        Some((
+            0.5,
+            quillmark_docx::layout::Rgb(255, 65, 54),
+            quillmark_docx::layout::LineStyle::Single
+        ))
     );
     assert!(matches!(&cells[2], NodeKind::Cell { fill: None, .. }));
     let NodeKind::Table {

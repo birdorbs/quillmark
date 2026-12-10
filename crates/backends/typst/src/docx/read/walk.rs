@@ -12,8 +12,8 @@ use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
     ArtifactKind, Equation, EquationNumber, FontFace, Geometry, Gradient, HAlign, ImageFormat,
-    ItemKind, ItemRef, NodeId, NodeKind, Opacity, PathOp, PointHint, Rect, Rgb, Shape, SideStrokes,
-    Sides, TextRun,
+    ItemKind, ItemRef, LineStyle, NodeId, NodeKind, Opacity, PathOp, PointHint, Rect, Rgb, Shape,
+    SideStrokes, Sides, TextRun,
 };
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
@@ -149,6 +149,32 @@ fn rounding(curve: &typst::visualize::Curve) -> Option<(f64, f64)> {
     };
     let side = (x1 - x0).to_pt().min((y1 - y0).to_pt());
     (points.len() >= 4 && points.iter().all(on_edge) && radius > 0.0).then_some((radius, side))
+}
+
+/// The radius of `group`'s rounded clip as a share of its shorter side,
+/// where all it paints is one image that fills the clip.
+fn rounded_clip(group: &GroupItem) -> Option<f64> {
+    fn images(frame: &Frame) -> Option<usize> {
+        frame.items().try_fold(0, |n, (_, item)| match item {
+            FrameItem::Image(..) => Some(n + 1),
+            FrameItem::Group(g) => Some(n + images(&g.frame)?),
+            FrameItem::Tag(_) | FrameItem::Link(..) => Some(n),
+            _ => None,
+        })
+    }
+    let clip = group.clip.as_ref()?;
+    let (radius, side) = rounding(clip)?;
+    if side <= 0.0 || images(&group.frame)? != 1 {
+        return None;
+    }
+    let ink = super::geom::frame_box(&group.frame, Transform::identity())?;
+    let c = clip.bbox(None);
+    let near = |a: f64, b: Abs| (a - b.to_pt()).abs() < 0.5;
+    (near(ink.x0, c.min.x)
+        && near(ink.y0, c.min.y)
+        && near(ink.x1, c.max.x)
+        && near(ink.y1, c.max.y))
+    .then(|| (radius / side).min(0.5))
 }
 
 /// Whether `item` gains from an SVG copy: it is drawn from vectors, holds no
@@ -704,6 +730,10 @@ impl Reader<'_> {
                     if raster {
                         self.in_raster += 1;
                     }
+                    let outer_corner = self.corner;
+                    if let Some(c) = rounded_clip(group) {
+                        self.corner = Some(c);
+                    }
                     let ts = ts
                         .pre_concat(Transform::translate(pos.x, pos.y))
                         .pre_concat(group.transform);
@@ -742,6 +772,7 @@ impl Reader<'_> {
                         },
                     }
                     self.before_notes = outer_notes;
+                    self.corner = outer_corner;
                     if raster {
                         self.in_raster -= 1;
                     }
@@ -954,13 +985,13 @@ impl Reader<'_> {
                     let sides = sides
                         .filter(|_| !matches!(shape.geometry, typst::visualize::Geometry::Rect(_)));
                     if let (Some(_), Some(s)) = (backdrop, sides) {
-                        let width = s.iter().flatten().map(|(w, _)| *w).fold(0.0, f64::max);
+                        let width = s.iter().flatten().map(|(w, ..)| *w).fold(0.0, f64::max);
                         self.rail = self.top().map(|n| (n, width));
                         let segment = sides.is_some_and(|sides| {
                             sides
                                 .iter()
                                 .flatten()
-                                .any(|(_, c)| paint.map(rgb) == Some(*c))
+                                .any(|(_, c, _)| paint.map(rgb) == Some(*c))
                         });
                         if !filled
                             && segment
@@ -1504,12 +1535,12 @@ impl Reader<'_> {
         else {
             return;
         };
-        let matched = sides.iter().flatten().any(|(_, c)| *c == stroke.1);
+        let matched = sides.iter().flatten().any(|(_, c, _)| *c == stroke.1);
         let first = sides.iter().flatten().next().copied();
         let uniform = sides.iter().flatten().all(|s| Some(*s) == first);
         for side in sides.iter_mut().flatten() {
             if side.1 == stroke.1 || (!matched && uniform) {
-                *side = stroke;
+                *side = (stroke.0, stroke.1, side.2);
             }
         }
     }
@@ -1530,9 +1561,11 @@ impl Reader<'_> {
         else {
             return false;
         };
-        let all = shape
-            .sides
-            .is_none_or(|sides| sides.iter().all(|s| *s == Some(stroke)));
+        let all = shape.sides.is_none_or(|sides| {
+            sides
+                .iter()
+                .all(|s| *s == Some((stroke.0, stroke.1, LineStyle::Single)))
+        });
         if !matches!(shape.geometry, Geometry::RoundRect(_)) || !all {
             return false;
         }

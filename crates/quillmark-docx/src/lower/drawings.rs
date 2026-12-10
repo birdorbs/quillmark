@@ -5,9 +5,9 @@ use crate::layout::{
     NodeKind, PathOp, Rect,
 };
 use crate::model::{
-    Anchor, AnchorFrom, Block, Blocks, Border, BorderStyle, Drawing, DrawingContent, Indent,
-    Inline, Line, Media, MediaKind, Paragraph, PathCmd, Placement, Run, RunContent, RunProps,
-    ShapeGeometry, Stroke, TextBox, Texture, Wrap,
+    Anchor, AnchorFrom, Block, Blocks, Border, Drawing, DrawingContent, Indent, Inline, Line,
+    Media, MediaKind, Paragraph, PathCmd, Placement, Run, RunContent, RunProps, ShapeGeometry,
+    Stroke, TextBox, Texture, Wrap,
 };
 
 use super::paragraph::read_into;
@@ -71,7 +71,12 @@ impl<'a> Lower<'a> {
                 }),
                 gradient: None,
             }),
-            None => DrawingContent::Picture(index),
+            None => DrawingContent::Picture(
+                index,
+                self.doc.images[image]
+                    .corner
+                    .map(|c| (c * 100_000.0).round() as u32),
+            ),
         };
         Drawing {
             placement,
@@ -304,11 +309,7 @@ impl<'a> Lower<'a> {
             });
         }
         props.bottom_border = border(Some((w, color))).map(|b| Border {
-            style: match shape.dash.as_deref() {
-                None => BorderStyle::Single,
-                Some([on, ..]) if *on <= w * 1.01 => BorderStyle::Dotted,
-                Some(_) => BorderStyle::Dashed,
-            },
+            style: super::dash_style(shape.dash.as_deref(), w),
             ..b
         });
         let at = Placed {

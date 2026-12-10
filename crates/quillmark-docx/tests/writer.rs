@@ -217,7 +217,7 @@ fn kitchen() -> Document {
             Inline::Run(Run {
                 props: RunProps::default(),
                 content: vec![
-                    RunContent::Drawing(anchored(DrawingContent::Picture(0))),
+                    RunContent::Drawing(anchored(DrawingContent::Picture(0, None))),
                     RunContent::Drawing(anchored(DrawingContent::TextBox(TextBox {
                         body: Blocks::from_paragraphs(vec![par("CUI")]),
                         wrap: true,
@@ -292,7 +292,9 @@ fn kitchen() -> Document {
         props: ParProps::default(),
         content: vec![Inline::Run(Run {
             props: RunProps::default(),
-            content: vec![RunContent::Drawing(anchored(DrawingContent::Picture(0)))],
+            content: vec![RunContent::Drawing(anchored(DrawingContent::Picture(
+                0, None,
+            )))],
         })],
     }]);
     Document {
@@ -864,7 +866,7 @@ fn validate_names_each_reference_a_document_misplaces() {
     let pictures = doc.media.len();
     doc.headers.push(holding(RunContent::FootnoteRef(0)));
     doc.footers.push(holding(RunContent::Drawing(anchored(
-        DrawingContent::Picture(pictures),
+        DrawingContent::Picture(pictures, None),
     ))));
     doc.footnotes.push(Footnote {
         body: holding(text_box(holding(text_box(holding(RunContent::Tab))))),

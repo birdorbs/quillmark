@@ -217,7 +217,7 @@ impl Check<'_> {
                     });
                 }
                 RunContent::Drawing(d) => match &d.content {
-                    DrawingContent::Picture(index) if *index >= self.doc.media.len() => {
+                    DrawingContent::Picture(index, _) if *index >= self.doc.media.len() => {
                         self.found.push(Violation::Dangling {
                             what: "picture",
                             index: *index,
