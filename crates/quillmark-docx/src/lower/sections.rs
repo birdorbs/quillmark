@@ -683,7 +683,12 @@ fn chrome_on(
         .filter_map(|c| match c {
             Child::Node(n) => match &doc.nodes[*n].kind {
                 NodeKind::Artifact { kind }
-                    if !matches!(kind, ArtifactKind::Other | ArtifactKind::FootnoteSeparator) =>
+                    if !matches!(
+                        kind,
+                        ArtifactKind::Other
+                            | ArtifactKind::FootnoteSeparator
+                            | ArtifactKind::LineNumber
+                    ) =>
                 {
                     let at = doc.nodes[*n].frames.first()?.0 as usize;
                     let low = matches!(kind, ArtifactKind::Footer | ArtifactKind::PageNumber);

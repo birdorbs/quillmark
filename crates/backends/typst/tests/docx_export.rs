@@ -215,7 +215,13 @@ fn margin_line_numbers_are_words_own_line_numbering() {
         texts.iter().all(|t| t.parse::<u32>().is_err()),
         "no number is text: {texts:?}"
     );
-    assert!(!xml.contains("txbxContent"), "no number is a text box");
+    for (name, bytes) in &parts {
+        let text = String::from_utf8_lossy(bytes);
+        assert!(
+            !text.contains("txbxContent"),
+            "no number is a text box: {name}"
+        );
+    }
     assert!(
         xml.contains("<w:lnNumType w:countBy=\"1\"") && xml.contains("w:restart=\"newPage\""),
         "{xml}"
