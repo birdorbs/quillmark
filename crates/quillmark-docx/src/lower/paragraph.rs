@@ -1163,12 +1163,9 @@ impl<'a> Lower<'a> {
                             repeat.is_some() && std::mem::replace(&mut in_repeat, repeat) == repeat;
                         let leader = repeat
                             .filter(|_| tabs && !line.rtl && !fill && !page && !tabbed)
-                            .and_then(|l| {
-                                self.leader(l, n, line).map(|(end, kind)| (l, end, kind))
-                            });
-                        if let Some((l, _, kind)) =
-                            leader.filter(|&(l, ..)| closing(self, i, Some(l)))
-                        {
+                            .filter(|&l| closing(self, i, Some(l)))
+                            .and_then(|l| Some((l, self.leader(l, n, line)?)));
+                        if let Some((l, kind)) = leader {
                             prev = None;
                             if led.contains(&l) {
                                 continue;
@@ -1222,8 +1219,8 @@ impl<'a> Lower<'a> {
                                     widen = Some(tw(wide - squeeze));
                                     None
                                 } else if wide >= GAP_EMS.1 * em && ltr {
-                                    let space = self.space_width(t.font).unwrap_or(SPACE_EMS);
-                                    let room = wide - space * t.size - squeeze;
+                                    let room =
+                                        wide - self.space_width(Some(t.font), t.size) - squeeze;
                                     Some((RunContent::Text(" ".into()), Some(tw(room))))
                                 } else if wide >= GAP_EMS.0 * em && !spaced {
                                     Some((RunContent::Text(" ".into()), None))
@@ -1290,13 +1287,10 @@ impl<'a> Lower<'a> {
                                 None,
                                 Inline::Run(Run {
                                     props: RunProps {
-                                        underline: None,
-                                        strike: false,
-                                        shade: None,
                                         spacing: widened
                                             .map(|w| w + props.spacing.unwrap_or(0))
                                             .or(props.spacing),
-                                        ..props.clone()
+                                        ..bare(props.clone())
                                     },
                                     content: vec![content],
                                 }),
@@ -1414,17 +1408,14 @@ impl<'a> Lower<'a> {
                             Some((p, f, s)) => (p.clone(), Some(*f), *s),
                             None => (RunProps::default(), None, main.unwrap_or(10.0)),
                         };
-                        let space = font.and_then(|f| self.space_width(f)).unwrap_or(SPACE_EMS);
-                        let room = shape.rect.width() - space * size;
+                        let room = shape.rect.width() - self.space_width(font, size);
                         out.push((
                             None,
                             Inline::Run(Run {
                                 props: RunProps {
                                     underline: Some(Underline::Single),
-                                    strike: false,
-                                    shade: None,
                                     spacing: Some(tw(room.max(0.0))),
-                                    ..inked(shape, props)
+                                    ..bare(inked(shape, props))
                                 },
                                 content: vec![RunContent::Text("\u{a0}".into())],
                             }),
@@ -1512,17 +1503,9 @@ impl<'a> Lower<'a> {
                     _ => {}
                 }
             }
-            let edge = self.text_edge(ctx, line.page);
-            if let Some(i) = last_tab
-                && !tabbed
-                && matches!(line.end, LineEnd::Forced | LineEnd::Last)
-                && (edge - line.x1).abs() < FLUSH
-            {
-                stops[i] = TabStop {
-                    kind: TabKind::Right,
-                    pos: tw(edge - ctx.left),
-                    leader: stops[i].leader,
-                };
+            if let Some(i) = last_tab.filter(|_| flush && !tabbed) {
+                stops[i].kind = TabKind::Right;
+                stops[i].pos = tw(edge - ctx.left);
             }
             if li + 1 < lines.len() && line.end == LineEnd::Forced {
                 out.push((
@@ -1584,10 +1567,13 @@ impl<'a> Lower<'a> {
         shrunk / gaps as f64
     }
 
-    /// The advance of a space in `font`, in ems, where its face is carried.
-    fn space_width(&self, font: crate::layout::FontId) -> Option<f64> {
-        let data = self.doc.fonts.get(font)?.data.as_deref()?;
-        crate::font::space_advance(data)
+    /// The advance of a space in `font` at `size`, in points: the face's
+    /// own where it is carried, else [`SPACE_EMS`].
+    fn space_width(&self, font: Option<crate::layout::FontId>, size: f64) -> f64 {
+        let data = font.and_then(|f| self.doc.fonts.get(f)?.data.as_deref());
+        size * data
+            .and_then(crate::font::space_advance)
+            .unwrap_or(SPACE_EMS)
     }
 
     /// The `repeat` that `node` sits in, up to `top`.
@@ -1605,15 +1591,9 @@ impl<'a> Lower<'a> {
         None
     }
 
-    /// Where leader `l` ends on `line` and the tab leader Word draws its
-    /// ink as, when the one character it repeats is one Word has.
-    fn leader(
-        &self,
-        l: NodeId,
-        top: NodeId,
-        line: &crate::layout::Line,
-    ) -> Option<(f64, TabLeader)> {
-        let mut end = f64::MIN;
+    /// The tab leader Word draws leader `l`'s ink on `line` as, when the
+    /// one character it repeats is one Word has.
+    fn leader(&self, l: NodeId, top: NodeId, line: &crate::layout::Line) -> Option<TabLeader> {
         let mut glyphs = String::new();
         for r in &line.items {
             let item = self.doc.item(*r);
@@ -1621,7 +1601,6 @@ impl<'a> Lower<'a> {
                 continue;
             };
             if self.leader_of(item.node, top) == Some(l) {
-                end = end.max(t.origin[0] + t.width);
                 glyphs.push_str(&t.text);
             }
         }
@@ -1630,7 +1609,7 @@ impl<'a> Lower<'a> {
         if !chars.all(|c| c == first) {
             return None;
         }
-        let kind = match first {
+        Some(match first {
             '.' | '\u{2024}' | '\u{2026}' => TabLeader::Dot,
             '_' => TabLeader::Underscore,
             '-' | '\u{2010}' | '\u{2012}' | '\u{2013}' | '\u{2014}' | '\u{2212}' => {
@@ -1638,8 +1617,7 @@ impl<'a> Lower<'a> {
             }
             '\u{b7}' | '\u{2219}' | '\u{22c5}' => TabLeader::MiddleDot,
             _ => return None,
-        };
-        Some((end, kind))
+        })
     }
 
     /// The kinds from `item_node` up to and including `top`, and the text
@@ -1771,8 +1749,6 @@ pub(super) fn task_box(done: bool, size: f64) -> Run {
     }
 }
 
-/// A tab in `props`, without the underline, strike or shading that would
-/// draw across its gap.
 /// `props` in the colour of `shape`'s stroke, which a leader or an
 /// underline drawn for the shape takes from its run's text colour.
 fn inked(shape: &crate::layout::Shape, props: RunProps) -> RunProps {
@@ -1783,14 +1759,21 @@ fn inked(shape: &crate::layout::Shape, props: RunProps) -> RunProps {
     }
 }
 
+/// `props` without the underline, strike or shading that would draw across
+/// a gap set in them.
+fn bare(props: RunProps) -> RunProps {
+    RunProps {
+        underline: None,
+        strike: false,
+        shade: None,
+        ..props
+    }
+}
+
+/// A tab in `props`, bare of what would draw across its gap.
 fn tab_run(props: RunProps) -> Run {
     Run {
-        props: RunProps {
-            underline: None,
-            strike: false,
-            shade: None,
-            ..props
-        },
+        props: bare(props),
         content: vec![RunContent::Tab],
     }
 }
