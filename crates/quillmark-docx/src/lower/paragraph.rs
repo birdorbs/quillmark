@@ -775,7 +775,7 @@ impl<'a> Lower<'a> {
             }
         }
         let mut under = None;
-        if let Some((frame, right, line)) = self.frame(n, first.page, ctx) {
+        if let Some((frame, right, line, start)) = self.frame(n, first.page, ctx) {
             props.frame = Some(frame);
             under = line;
             if let Some((_, s)) = self.backdrop_within(n, first.page) {
@@ -797,14 +797,12 @@ impl<'a> Lower<'a> {
             }
             if let Some(right) = right {
                 let right = (right.abs() >= 0.25).then(|| tw(right));
-                if let Some(indent) = props.indent.as_mut() {
-                    indent.right = right;
-                } else if right.is_some() {
-                    props.indent = Some(Indent {
-                        right,
-                        ..Indent::default()
-                    });
-                }
+                // The box's left side, where the paragraph sets none of its
+                // own, as for a box Typst centres.
+                let left = (start - ctx.left >= 0.25).then(|| tw(start - ctx.left));
+                let indent = props.indent.get_or_insert_with(Indent::default);
+                indent.right = right;
+                indent.left = indent.left.or(left);
             }
         } else if let Some(s) = self
             .backdrop_around(n, first.page)
@@ -966,7 +964,12 @@ impl<'a> Lower<'a> {
     /// [`space::SPARE`] and what its unkerned text adds, so text Word sets a little wider still fits
     /// its line.
     /// It also gives where the top of the block's bottom line stands.
-    fn frame(&self, n: NodeId, page: u32, ctx: &Ctx) -> Option<(Frame, Option<f64>, Option<f64>)> {
+    fn frame(
+        &self,
+        n: NodeId,
+        page: u32,
+        ctx: &Ctx,
+    ) -> Option<(Frame, Option<f64>, Option<f64>, f64)> {
         let (block, shape) = self
             .backdrop_within(n, page)
             .or_else(|| self.backdrop_above(n, page))?;
@@ -1019,7 +1022,7 @@ impl<'a> Lower<'a> {
         let under = frame.lines[2]
             .as_ref()
             .map(|b| shape.rect.y1 - b.size as f64 / 16.0);
-        Some((frame, right, under))
+        Some((frame, right, under, shape.rect.x0 + inset.left))
     }
 
     /// The shape the nearest box around paragraph `n` paints behind it,

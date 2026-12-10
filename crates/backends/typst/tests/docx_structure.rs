@@ -4652,3 +4652,23 @@ fn dashed_table_strokes_and_a_dotted_block_edge_keep_their_dashes() {
         "the edge is a border, not a picture: {block}"
     );
 }
+
+#[test]
+fn a_placed_centred_box_keeps_its_left_edge() {
+    let w = render(&format!(
+        "{PAGE}Text.\n#place(bottom + center, rect(width: 80pt, height: 20pt, fill: aqua)[Note])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let note = xml.split(">Note<").next().expect("the note");
+    let para = &note[note.rfind("<w:p>").expect("its paragraph")..];
+    let left: i64 = para
+        .split("<w:ind w:left=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("a left indent");
+    assert!(
+        (1650..=1750).contains(&left),
+        "the box's left side sits 80 pt in, its text 5 pt further: {para}"
+    );
+}
