@@ -370,7 +370,7 @@ impl<'a> Lower<'a> {
         text
     }
 
-    /// Whether `n` is a filled card rounded more than slightly around one
+    /// Whether `n` is a filled or stroked card rounded more than slightly around one
     /// paragraph on one page whose lines do not wrap, or a box around one
     /// line of text, as a badge or pill is,
     /// which Word draws as a rounded rectangle behind its text: a frame would
@@ -379,7 +379,7 @@ impl<'a> Lower<'a> {
     pub(super) fn pill(&self, n: NodeId) -> bool {
         let rounded = self.doc.nodes[n].children.iter().any(|c| match c {
             Child::Item(r) => matches!(&self.doc.item(*r).kind,
-                ItemKind::Shape(s) if s.backdrop.is_some() && s.fill.is_some()
+                ItemKind::Shape(s) if s.backdrop.is_some() && (s.fill.is_some() || s.stroke.is_some())
                     && matches!(s.geometry, Geometry::RoundRect(radius)
                         if radius >= 4.0 || radius > s.rect.width().min(s.rect.height()) / 4.0)),
             _ => false,
