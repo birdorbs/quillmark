@@ -3944,6 +3944,25 @@ fn a_shape_a_background_draws_on_one_page_alone_is_in_the_body_and_starts_no_sec
 }
 
 #[test]
+fn an_auto_column_of_tracked_text_holds_the_spacing_word_sets_after_its_last_letter() {
+    let column = |tracking: &str| -> f64 {
+        let w = render(&format!(
+            "{PAGE}#grid(columns: (1fr, auto), [Name], text(tracking: {tracking})[TERMS])\n"
+        ));
+        w.xml("word/document.xml")
+            .split("<w:gridCol w:w=\"")
+            .nth(2)
+            .and_then(|s| s.split('"').next()?.parse().ok())
+            .expect("a second column")
+    };
+    let wider = column("2pt") - column("0pt");
+    assert!(
+        wider >= 5.0 * 40.0 - 2.0,
+        "{wider} twips for five letters 2 pt apart"
+    );
+}
+
+#[test]
 fn an_auto_column_of_text_word_rounds_up_to_a_half_point_is_wide_enough_for_it() {
     let column = |size: &str| -> f64 {
         let w = render(&format!(

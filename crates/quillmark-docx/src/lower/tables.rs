@@ -123,7 +123,8 @@ impl<'a> Lower<'a> {
     }
 
     /// How much wider than Typst's kerned ink `line` is in the face's own
-    /// advances at the size Word sets it at, with a
+    /// advances at the size Word sets it at, with the letter spacing Word
+    /// sets after each run's last character and a
     /// twip for each character after the first, which covers a layout that
     /// rounds each advance up to a whole twip.
     pub(super) fn excess(&self, line: &Line) -> f64 {
@@ -134,7 +135,7 @@ impl<'a> Lower<'a> {
                 ItemKind::Text(t) => {
                     let scale = (self.set_size(t.size) / t.size).max(1.0);
                     Some((
-                        t.natural * scale - t.width,
+                        t.natural * scale + t.tracking.unwrap_or(0.0) - t.width,
                         t.text.trim_end().chars().count(),
                     ))
                 }
