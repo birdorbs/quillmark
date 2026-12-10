@@ -695,7 +695,18 @@ impl<'a> Lower<'a> {
             out.extend(self.inline_images(n));
             for place in self.inline_places(n) {
                 let drawings = self.text_box(place, ctx);
-                out.extend(drawings.into_iter().map(|d| Entry::Drawing(first.page, d)));
+                let in_flow = matches!(
+                    self.kind(place),
+                    NodeKind::Place {
+                        float: false,
+                        valign: None,
+                        ..
+                    }
+                );
+                out.extend(drawings.into_iter().map(|d| match in_flow {
+                    true => Entry::Flowing(first.page, d),
+                    false => Entry::Drawing(first.page, d),
+                }));
             }
         }
         let label = self.label_in(n).filter(|_| opens);
