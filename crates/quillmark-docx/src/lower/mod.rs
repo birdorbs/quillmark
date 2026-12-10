@@ -24,8 +24,8 @@ mod tables;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::layout::{
-    ArtifactKind, BracketHint, Child, HAlign, ItemKind, ItemRef, LayoutDoc, LineEnd, NodeId,
-    NodeKind, Notice, PointHint, Rgb, VAlign,
+    ArtifactKind, BracketHint, Child, HAlign, ItemKind, ItemRef, LayoutDoc, LineEnd, LineStyle,
+    NodeId, NodeKind, Notice, PointHint, Rgb, VAlign,
 };
 use crate::model::{
     Align, Block, Blocks, Border, BorderStyle, Columns, Document, FirstLine, FontDecl, Footnote,
@@ -104,6 +104,29 @@ fn border(stroke: Option<(f64, Rgb)>) -> Option<Border> {
         size: border_size(w)?,
         style: BorderStyle::Single,
         color: hex(c),
+    })
+}
+
+/// The Word border style for a stroke `w` points wide dashed by `dash`, in
+/// points: dotted where its first dash is no longer than the width.
+fn dash_style(dash: Option<&[f64]>, w: f64) -> BorderStyle {
+    match dash {
+        None => BorderStyle::Single,
+        Some([on, ..]) if *on <= w * 1.01 => BorderStyle::Dotted,
+        Some(_) => BorderStyle::Dashed,
+    }
+}
+
+/// The Word border for a side's stroke.
+fn edge(side: Option<(f64, Rgb, LineStyle)>) -> Option<Border> {
+    let (w, c, style) = side?;
+    Some(Border {
+        style: match style {
+            LineStyle::Single => BorderStyle::Single,
+            LineStyle::Dotted => BorderStyle::Dotted,
+            LineStyle::Dashed => BorderStyle::Dashed,
+        },
+        ..border(Some((w, c)))?
     })
 }
 
