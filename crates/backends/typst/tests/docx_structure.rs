@@ -4711,3 +4711,15 @@ fn a_placed_padded_box_keeps_its_inset_and_starts_where_its_fill_does() {
     let y: f64 = tall[at..at + tall[at..].find('<').unwrap()].parse().unwrap();
     assert!((y / 12700.0 - 70.0).abs() < 1.0, "{}", y / 12700.0);
 }
+
+#[test]
+fn a_centred_badge_leaves_its_line_room_to_stay_whole() {
+    let w = render(&format!(
+        "{PAGE}#align(center, block(fill: navy, inset: 8pt, radius: 6pt, text(white)[Centred badge]))\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let at = doc.find("<w:ind w:left=\"").expect("an indent") + 15;
+    let left: f64 = doc[at..at + doc[at..].find('"').unwrap()].parse().unwrap();
+    let ink = 240.0 - 2.0 * left / 20.0;
+    assert!(ink > 74.0, "{ink}");
+}
