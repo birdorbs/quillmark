@@ -877,7 +877,7 @@ impl<'a> Lower<'a> {
     ) -> (Option<String>, Option<Border>) {
         let mut at = Some(item_node);
         while let Some(n) = at.filter(|n| *n != top) {
-            if *self.kind(n) == NodeKind::NoBreak
+            if matches!(self.kind(n), NodeKind::NoBreak | NodeKind::Block { .. })
                 && let Some(s) = self.backdrop(n, page).filter(|_| self.framed(n))
             {
                 let paper = self.doc.pages[page as usize].fill;

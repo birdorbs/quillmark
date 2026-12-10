@@ -287,6 +287,9 @@ impl<'a> Lower<'a> {
     /// Whether Word can paint `n`'s backdrop as the shading and borders of
     /// its text: `n` holds running text and nothing else that draws.
     pub(super) fn framed(&self, n: NodeId) -> bool {
+        if self.in_line(n) && self.tall(n) {
+            return false;
+        }
         let mut text = false;
         for m in self.doc.subtree(n) {
             let kind = self.kind(m);
@@ -306,6 +309,44 @@ impl<'a> Lower<'a> {
             }
         }
         text
+    }
+
+    /// Whether `n` sits in a line of text, as the content of a box does.
+    fn in_line(&self, n: NodeId) -> bool {
+        let mut at = Some(n);
+        while let Some(m) = at {
+            match self.kind(m) {
+                NodeKind::NoBreak => return true,
+                k if matches!(k.flow(), Flow::Inline | Flow::Bracket) => {}
+                _ => return false,
+            }
+            at = self.doc.nodes[m].parent;
+        }
+        false
+    }
+
+    /// Whether `n`'s backdrop stands more than twice as tall as its text,
+    /// which a run's shading, a line high, would not cover.
+    fn tall(&self, n: NodeId) -> bool {
+        let size = self
+            .doc
+            .subtree(n)
+            .into_iter()
+            .flat_map(|m| self.doc.nodes[m].children.iter())
+            .filter_map(|c| match c {
+                Child::Item(r) => match &self.doc.item(*r).kind {
+                    ItemKind::Text(t) => Some(t.size),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .fold(0.0, f64::max);
+        self.doc.nodes[n].children.iter().any(|c| match c {
+            Child::Item(r) => matches!(&self.doc.item(*r).kind,
+                ItemKind::Shape(s) if s.backdrop.is_some()
+                    && s.rect.y1 - s.rect.y0 > 2.0 * size),
+            _ => false,
+        })
     }
 
     /// The shapes inside `n`'s inline content that no decoration explains,

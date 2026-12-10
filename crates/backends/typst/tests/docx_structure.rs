@@ -479,6 +479,24 @@ fn a_block_filling_exactly_its_grid_shades_the_grids_cells() {
 }
 
 #[test]
+fn a_painted_block_in_a_box_keeps_its_text_in_the_line() {
+    let w = render(&format!(
+        "{PAGE}#box(rect(fill: gray, inset: (x: 5pt, top: 40pt, bottom: 5pt))[Logo]) Name\n\n\
+         #box(block(fill: gray, inset: 2pt)[Tag]) after\n"
+    ));
+    let texts = w.texts();
+    assert!(
+        texts[0].contains("Logo") && texts[0].contains("Name"),
+        "{texts:?}"
+    );
+    assert!(texts[1].contains("Tag"), "{texts:?}");
+    let document = w.xml("word/document.xml");
+    assert_eq!(document.matches("<wp:anchor").count(), 1, "{document}");
+    assert!(document.contains("w:fill=\"AAAAAA\""), "{document}");
+    assert!(!w.has("docx::ink_dropped"), "{:?}", w.codes);
+}
+
+#[test]
 fn a_page_fill_is_a_full_page_shape_behind_each_page_it_tints() {
     let w = render(
         "#set page(width: 300pt, height: 300pt, fill: rgb(\"#f4ecd8\"))\nTinted.\n\

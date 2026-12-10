@@ -40,9 +40,13 @@ fn transparent(doc: &LayoutDoc, id: NodeId) -> bool {
         }
         _ => false,
     };
+    let paint = |r: ItemRef| {
+        matches!(doc.nodes[id].kind, NodeKind::Block { .. })
+            && matches!(&doc.item(r).kind, ItemKind::Shape(s) if s.backdrop.is_some() || s.edge)
+    };
     reads_through
         && doc.nodes[id].children.iter().all(|c| match c {
-            Child::Item(r) => inline_item(doc, *r),
+            Child::Item(r) => inline_item(doc, *r) || paint(*r),
             Child::Node(n) => inline_node(doc, *n),
         })
 }
