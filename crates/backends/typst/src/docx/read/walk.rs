@@ -11,9 +11,9 @@ use super::tables::{Tracks, rules};
 use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
-    ArtifactKind, Equation, EquationNumber, FontFace, Geometry, Gradient, HAlign, ImageFormat,
-    ItemKind, ItemRef, LineStyle, NodeId, NodeKind, Opacity, PathOp, PointHint, Rect, Rgb, Shape,
-    SideStrokes, Sides, TextRun,
+    ArtifactKind, Child, Equation, EquationNumber, FontFace, Geometry, Gradient, HAlign,
+    ImageFormat, ItemKind, ItemRef, LineStyle, NodeId, NodeKind, Opacity, PathOp, PointHint, Rect,
+    Rgb, Shape, SideStrokes, Sides, TextRun,
 };
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
@@ -1506,14 +1506,48 @@ impl Reader<'_> {
         self.push(Key::Elem(loc), Some(node), false);
     }
 
-    /// Whether the walk is directly in a box and inside the frame it lays
-    /// its content out in, where a paragraph is lines of the paragraph
-    /// around the box. A paragraph the box leads starts at the box's own
-    /// depth.
+    /// Whether the walk is in a box and inside the frame it lays its
+    /// content out in, where a paragraph is lines of the paragraph around
+    /// the box. An alignment between them is part of that paragraph's
+    /// layout when inline content precedes the box; a box that follows a
+    /// block keeps its paragraph and the alignment with it. A paragraph the
+    /// box leads starts at the box's own depth.
     fn in_box(&self) -> bool {
-        self.top()
-            .and_then(|n| self.boxes.get(&n))
-            .is_some_and(|&d| self.depth > d)
+        let mut at = self.top();
+        while let Some(n) = at {
+            if let Some(&d) = self.boxes.get(&n) {
+                return self.depth > d && (at == self.top() || self.follows_inline(n));
+            }
+            if !matches!(self.out.nodes[n].kind, NodeKind::Align { .. }) {
+                return false;
+            }
+            at = self.out.nodes[n].parent;
+        }
+        false
+    }
+
+    /// Whether inline content other than spaces comes right before `n`
+    /// among its siblings.
+    fn follows_inline(&self, n: NodeId) -> bool {
+        let Some(p) = self.out.nodes[n].parent else {
+            return false;
+        };
+        let siblings = &self.out.nodes[p].children;
+        let at = siblings
+            .iter()
+            .position(|c| *c == Child::Node(n))
+            .unwrap_or_default();
+        siblings[..at]
+            .iter()
+            .rev()
+            .find(|c| {
+                !matches!(c, Child::Item(r)
+                    if matches!(&self.out.item(*r).kind, ItemKind::Text(t) if t.text.trim().is_empty()))
+            })
+            .is_some_and(|c| match *c {
+                Child::Item(_) => true,
+                Child::Node(m) => self.out.nodes[m].kind.is_inline(),
+            })
     }
 
     /// Gives the sides of the backdrop the walk has just read that `stroke`,

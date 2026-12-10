@@ -663,6 +663,55 @@ fn an_aligned_box_in_a_grid_cell_is_aligned_not_indented() {
 }
 
 #[test]
+fn paragraphs_in_aligned_inline_boxes_keep_their_text_and_right_edge() {
+    let w = render(&format!(
+        r#"{PAGE}
+#show heading.where(level: 2): it => it.body
+#block[Meeting #box(width: 1fr)[#align(right)[#par[January]]]]
+#block[#heading(level: 2, outlined: false)[Role] #box(width: 1fr)[#align(right)[#par[Harbor]]]]
+#block[#heading(level: 2, outlined: false)[Prior]#linebreak()#box(width: 1fr)[#align(right)[#par[Separate]]]]
+#block[#heading(level: 2)[Listed] #box(width: 1fr)[#align(right)[#par[Details]]]]
+#block[Position #box(width: 1fr)[#align(right)[#par[First#h(36pt)Second]]]]
+"#,
+    ));
+    assert!(!w.has("docx::ink_dropped"), "{:?}", w.codes);
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let row = par(&doc, "Meeting January");
+    let tab = row
+        .descendants()
+        .find(|n| n.has_tag_name("tab") && attr(*n, "val") == Some("right".into()))
+        .expect("right tab stop");
+    assert_eq!(attr(tab, "pos").as_deref(), Some("4800"));
+    assert!(
+        row.descendants()
+            .any(|n| n.has_tag_name("tab") && n.parent().is_some_and(|p| p.has_tag_name("r")))
+    );
+    assert!(
+        !xml.contains("txbxContent"),
+        "a box beside text is no text box"
+    );
+    let texts = w.texts();
+    assert!(texts.iter().any(|t| t.trim() == "Role"), "{texts:?}");
+    assert_eq!(val(par(&doc, "Harbor"), "jc").as_deref(), Some("right"));
+    par(&doc, "Prior");
+    par(&doc, "Separate");
+    assert_eq!(
+        val(par(&doc, "Listed"), "pStyle").as_deref(),
+        Some("Heading2")
+    );
+    par(&doc, "Details");
+
+    let with_internal_gap = par(&doc, "Position FirstSecond");
+    let stops: Vec<_> = with_internal_gap
+        .descendants()
+        .filter(|n| n.has_tag_name("tab"))
+        .filter_map(|n| attr(n, "val"))
+        .collect();
+    assert_eq!(stops, ["left", "right"]);
+}
+
+#[test]
 fn a_raw_block_in_a_centred_figure_keeps_its_lines_aligned_to_its_start() {
     let w = render(&format!(
         "{PAGE}#figure(```\ndef f():\n    return 1\n```, caption: [Code])\n\
@@ -4217,14 +4266,17 @@ fn an_aligned_paragraph_boxed_beside_a_boxed_heading_stays_on_its_line() {
         "{texts:?}"
     );
     let xml = w.xml("word/document.xml");
-    let anchor = xml.find("<wp:anchor").expect("a box beside the title");
-    let title = xml.find("Thread").expect("the title");
-    assert!(anchor < title, "the box anchors in the title's paragraph");
-    assert!(
-        xml.contains("<wp:positionV relativeFrom=\"paragraph\">"),
-        "{xml}"
+    assert!(!xml.contains("<wp:anchor"), "{xml}");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let row = par(
+        &doc,
+        "Thread\u{a0}PoolMay\u{a0}2021\u{a0}\u{2011}\u{a0}Present",
     );
-    assert!(xml[anchor..title].contains("May 2021 - Present"));
+    assert!(
+        row.descendants()
+            .any(|n| n.has_tag_name("tab") && attr(n, "val").as_deref() == Some("right")),
+        "a right tab holds the date at the edge"
+    );
 }
 
 #[test]
