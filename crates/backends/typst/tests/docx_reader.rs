@@ -411,7 +411,7 @@ fn a_newline_a_string_spells_inside_a_grid_cell_is_a_forced_line_end() {
 fn ink_the_tree_cannot_hold_is_a_picture_a_curve_a_path_and_a_highlight_keeps_its_fill() {
     let doc = read(&format!(
         "{PAGE}Before #highlight(fill: blue)[blue] after.\n#circle(radius: 10pt, fill: red)\n\
-         #rotate(30deg)[Turned]\n#rect(width: 40pt, height: 10pt, fill: gradient.linear(red, blue))\n\
+         #rotate(30deg)[Turned]\n#rect(width: 40pt, height: 10pt, fill: gradient.radial(red, blue))\n\
          #line(length: 100%)\n#box(clip: true, width: 20pt, height: 8pt)[clipped text that is long]\n\
          #box(clip: true, width: 200pt)[fits]\n#text(weight: \"bold\")[Heavy]\n"
     ));

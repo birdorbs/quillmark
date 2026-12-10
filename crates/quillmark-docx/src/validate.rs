@@ -223,6 +223,14 @@ impl Check<'_> {
                             index: *index,
                         });
                     }
+                    DrawingContent::Shape(crate::model::Shape {
+                        texture: Some(t), ..
+                    }) if t.media >= self.doc.media.len() => {
+                        self.found.push(Violation::Dangling {
+                            what: "picture",
+                            index: t.media,
+                        });
+                    }
                     DrawingContent::TextBox(_) if scope.text_box => {
                         self.found.push(Violation::TextBoxInTextBox);
                     }
