@@ -708,7 +708,11 @@ impl<'a> Lower<'a> {
             ItemKind::Shape(shape) => {
                 self.consumed.insert(r);
                 let decoration = self.decorates(self.doc.item(r).node);
-                if decoration || (shape.backdrop.is_some() && self.framed(self.doc.item(r).node)) {
+                if decoration
+                    || ((shape.backdrop.is_some() || shape.edge)
+                        && self.framed(self.doc.item(r).node))
+                    || (shape.fill.is_none() && shape.stroke.is_none())
+                {
                     return Vec::new();
                 }
                 let drawing = self.shape(shape);
