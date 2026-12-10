@@ -30,6 +30,9 @@ pub(super) const CLOSING: Twips = 20;
 
 /// The room past its widest line, in points, a column sized to its content
 /// keeps for Word's wider setting of it, and gives no neighbour.
+/// [`super::space::SPARE`], `slack`, `free`, `end_gap` and the badge and
+/// frame slack each apply Word's wider setting on their own, and agree only
+/// by hand.
 pub(super) const SIZED_SPARE: f64 = 1.0;
 
 /// The `layout(form: "tabbed")` hint that holds the grid `n`, through probe
