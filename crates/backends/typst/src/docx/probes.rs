@@ -63,7 +63,8 @@ const PRELUDE: &str = r#"{
       it
     },
     box: it => {
-      h(hint: "box", edge: "open", fill: it.at("fill", default: none), stroke: it.at("stroke", default: none))
+      h(hint: "box", edge: "open", fill: it.at("fill", default: none), stroke: it.at("stroke", default: none),
+        inset: it.at("inset", default: none), outset: it.at("outset", default: none))
       it
       h(hint: "box", edge: "close")
     },
