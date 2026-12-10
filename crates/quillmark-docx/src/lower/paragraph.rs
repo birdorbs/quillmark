@@ -1003,6 +1003,7 @@ impl<'a> Lower<'a> {
                     })
             };
             let texts: Vec<ItemRef> = line.items.clone();
+            let squeeze = self.squeeze(line, n);
             let main = texts
                 .iter()
                 .filter_map(|r| match &self.doc.item(*r).kind {
@@ -1059,6 +1060,9 @@ impl<'a> Lower<'a> {
                         let raised = self.doc.raised(item.node, n);
                         let before = prev.take();
                         let mut gap = None;
+                        // Spacing that widens the space the text before ends
+                        // with, or this text starts with, to the gap.
+                        let mut widen: Option<crate::model::Twips> = None;
                         if !raised && !fill && !page && !tabbed {
                             prev = Some((
                                 t.origin[0],
@@ -1077,16 +1081,25 @@ impl<'a> Lower<'a> {
                                     (true, true) => start - t.origin[0] - t.width,
                                     _ => 0.0,
                                 };
-                                gap = if wide >= GAP_EMS.1 * em && tabs && !line.rtl && !rtl {
+                                let ltr = !line.rtl && !rtl;
+                                let kept = matches!(line.end, LineEnd::Forced | LineEnd::Last);
+                                gap = if wide >= GAP_EMS.1 * em && tabs && ltr && kept {
                                     last_tab = Some(stops.len());
                                     stops.push(TabStop {
                                         kind: TabKind::Left,
                                         pos: tw(t.origin[0] - ctx.left),
                                         leader: TabLeader::None,
                                     });
-                                    Some(RunContent::Tab)
+                                    Some((RunContent::Tab, None))
+                                } else if wide >= GAP_EMS.1 * em && ltr && spaced {
+                                    widen = Some(tw(wide - squeeze));
+                                    None
+                                } else if wide >= GAP_EMS.1 * em && ltr {
+                                    let space = self.space_width(t.font).unwrap_or(SPACE_EMS);
+                                    let room = wide - space * t.size - squeeze;
+                                    Some((RunContent::Text(" ".into()), Some(tw(room))))
                                 } else if wide >= GAP_EMS.0 * em && !spaced {
-                                    Some(RunContent::Text(" ".into()))
+                                    Some((RunContent::Text(" ".into()), None))
                                 } else {
                                     None
                                 };
@@ -1145,7 +1158,7 @@ impl<'a> Lower<'a> {
                         if let (Some(_), Some(main)) = (props.vert, main) {
                             props.size = Some((main * 2.0).round().max(2.0) as u32);
                         }
-                        if let Some(content) = gap {
+                        if let Some((content, widened)) = gap {
                             out.push((
                                 None,
                                 Inline::Run(Run {
@@ -1153,6 +1166,9 @@ impl<'a> Lower<'a> {
                                         underline: false,
                                         strike: false,
                                         shade: None,
+                                        spacing: widened
+                                            .map(|w| w + props.spacing.unwrap_or(0))
+                                            .or(props.spacing),
                                         ..props.clone()
                                     },
                                     content: vec![content],
@@ -1199,6 +1215,33 @@ impl<'a> Lower<'a> {
                                 }
                             }
                             continue;
+                        }
+                        if let Some(w) = widen {
+                            let ended = match out.last_mut() {
+                                Some((_, Inline::Run(r))) => widen_end(r, w),
+                                _ => None,
+                            };
+                            if let Some(tail) = ended {
+                                if let Some(tail) = tail {
+                                    let link = out.last().and_then(|(l, _)| l.clone());
+                                    out.push((link, Inline::Run(tail)));
+                                }
+                            } else if let Some(space) =
+                                text.chars().next().filter(|c| c.is_whitespace())
+                            {
+                                let n = space.len_utf8();
+                                out.push((
+                                    link.clone(),
+                                    Inline::Run(Run {
+                                        props: RunProps {
+                                            spacing: Some(w + props.spacing.unwrap_or(0)),
+                                            ..props.clone()
+                                        },
+                                        content: vec![RunContent::Text(text[..n].to_string())],
+                                    }),
+                                ));
+                                text = text[n..].to_string();
+                            }
                         }
                         out.push((
                             link,
@@ -1375,6 +1418,43 @@ impl<'a> Lower<'a> {
             content.insert(0, Inline::BookmarkStart { name, id });
             content.push(Inline::BookmarkEnd { id });
         }
+    }
+
+    /// How much narrower than its words' natural widths justification set
+    /// `line` of paragraph `n`, a line Word may wrap, shared among its gaps
+    /// wider than a word space: Word never sets a space narrower than its
+    /// face's, so those gaps give it back or Word would wrap the line
+    /// sooner than Typst.
+    fn squeeze(&self, line: &crate::layout::Line, n: NodeId) -> f64 {
+        if matches!(line.end, LineEnd::Forced | LineEnd::Last) {
+            return 0.0;
+        }
+        let mut shrunk = 0.0;
+        let mut gaps = 0usize;
+        let mut end: Option<(f64, f64)> = None;
+        for r in &line.items {
+            let item = self.doc.item(*r);
+            let ItemKind::Text(t) = &item.kind else {
+                end = None;
+                continue;
+            };
+            if self.doc.raised(item.node, n) {
+                continue;
+            }
+            if t.justified {
+                shrunk += t.natural - t.width;
+            }
+            if let Some((x, size)) = end
+                && t.origin[0] - x >= GAP_EMS.1 * size.max(t.size)
+            {
+                gaps += 1;
+            }
+            end = Some((t.origin[0] + t.width, t.size));
+        }
+        if shrunk <= 0.0 || gaps == 0 {
+            return 0.0;
+        }
+        shrunk / gaps as f64
     }
 
     /// The advance of a space in `font`, in ems, where its face is carried.
@@ -1579,4 +1659,28 @@ fn tab_run(props: RunProps) -> Run {
         },
         content: vec![RunContent::Tab],
     }
+}
+
+/// Widens the whitespace `run` ends with by `by` twips of character
+/// spacing: `None` when it ends with none, else the run split off to carry
+/// it, if the space is not all the run holds.
+fn widen_end(run: &mut Run, by: crate::model::Twips) -> Option<Option<Run>> {
+    let alone = run.content.len() == 1;
+    let Some(RunContent::Text(t)) = run.content.last_mut() else {
+        return None;
+    };
+    let space = t.chars().last().filter(|c| c.is_whitespace())?;
+    let spacing = Some(by + run.props.spacing.unwrap_or(0));
+    if alone && t.len() == space.len_utf8() {
+        run.props.spacing = spacing;
+        return Some(None);
+    }
+    t.truncate(t.len() - space.len_utf8());
+    Some(Some(Run {
+        props: RunProps {
+            spacing,
+            ..run.props.clone()
+        },
+        content: vec![RunContent::Text(space.to_string())],
+    }))
 }
