@@ -650,7 +650,7 @@ impl<'a> Lower<'a> {
             .into_iter()
             .flat_map(|m| self.doc.nodes[m].lines.iter())
             .any(|l| matches!(l.end, LineEnd::Soft | LineEnd::Hyphenated));
-        let tight = rect.width() + 2.0 + excess;
+        let tight = rect.width() + super::space::SPARE + excess;
         // The room either side of the ink: the column's where the ink sits
         // in the column, else the page's.
         let (lo, hi) = if rect.x0 >= col_left && rect.x1 <= col_left + col_width {
