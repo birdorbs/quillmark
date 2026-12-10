@@ -4446,3 +4446,23 @@ fn a_picture_alone_in_a_table_cell_keeps_the_cells_top_inset() {
         "the picture sits the inset below the row's top: {para}"
     );
 }
+
+#[test]
+fn a_floated_figure_of_drawn_shapes_keeps_its_caption_at_the_caption() {
+    let w = render(&format!(
+        "{PAGE}Text.\n#pagebreak()\nMore.\n#figure(placement: bottom, rect(width: 80pt, height: 60pt), caption: [Placed])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let anchor = xml.split("txBox=\"1\"").next().expect("a text box");
+    let cy: i64 = anchor
+        .rsplit("<wp:extent cx=\"")
+        .next()
+        .and_then(|s| s.split("cy=\"").nth(1))
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("the box's height");
+    assert!(
+        cy < 40 * 12700,
+        "the rectangle is drawn apart, so the box holds the caption alone: {cy}"
+    );
+}

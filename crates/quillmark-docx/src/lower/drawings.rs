@@ -708,6 +708,10 @@ impl<'a> Lower<'a> {
         if !has_content {
             return inner_boxes;
         }
+        let mut blocks = blocks;
+        let mut lifted = Vec::new();
+        lift_anchors(&mut blocks, &mut lifted);
+        let draws_in_flow = blocks.iter().any(draws_in);
         let mut baselines: Vec<f64> = self
             .doc
             .subtree(n)
@@ -730,10 +734,11 @@ impl<'a> Lower<'a> {
                     (Some(s), Some(p)) => s.max(p),
                     (s, p) => s.or(p).unwrap_or(1.2 * rect.height().min(14.0).max(6.0)),
                 };
-                // Ink well above the first line, such as a picture over a
-                // caption, starts the box.
+                // A picture in the box's flow well above its first line, such
+                // as one over a caption, starts the box; ink drawn apart from
+                // the flow leaves the text where it is.
                 let line_top = a - 0.8 * pitch;
-                let top = if rect.y0 < line_top - 0.5 * pitch {
+                let top = if draws_in_flow && rect.y0 < line_top - 0.5 * pitch {
                     rect.y0
                 } else {
                     line_top
@@ -742,9 +747,6 @@ impl<'a> Lower<'a> {
             }
             _ => (rect.y0, rect.height()),
         };
-        let mut blocks = blocks;
-        let mut lifted = Vec::new();
-        lift_anchors(&mut blocks, &mut lifted);
         self.z += 1;
         let mut out = vec![Drawing {
             placement: Placement::Anchor(Anchor {
@@ -771,6 +773,24 @@ impl<'a> Lower<'a> {
         out.extend(inner_boxes);
         out.extend(lifted);
         out
+    }
+}
+
+/// Whether a drawing sits in the flow of `block`.
+fn draws_in(block: &Block) -> bool {
+    let runs = |p: &Paragraph| {
+        p.content.iter().any(|i| {
+            matches!(i, Inline::Run(r) if r.content.iter().any(|c| matches!(c, RunContent::Drawing(_))))
+        })
+    };
+    match block {
+        Block::Paragraph(p) => runs(p),
+        Block::Table(t) => t
+            .rows
+            .iter()
+            .flat_map(|r| r.cells.iter())
+            .any(|c| c.body.blocks.iter().any(draws_in) || runs(&c.body.last)),
+        Block::Toc(_) => false,
     }
 }
 
