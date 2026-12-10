@@ -670,15 +670,20 @@ impl<'a> Flow<'a> {
     }
 
     /// The page break and the waiting drawings a paragraph on `page` opens
-    /// with.
+    /// with: those of its page or an earlier one, since Word draws a drawing
+    /// on the page its paragraph starts on, so one for a later page waits
+    /// for a paragraph that starts there.
     fn open(&mut self, p: &mut Paragraph, page: u32, top: Option<f64>) {
         if self.broken && self.prev.is_some_and(|q| q.page() < page) {
             p.props.page_break_before = true;
         }
         self.broken = false;
-        if !self.pending.is_empty() {
-            let pending = std::mem::take(&mut self.pending);
-            let here = self.with_flow(pending, page, top);
+        let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending)
+            .into_iter()
+            .partition(|d| d.0 <= page);
+        self.pending = later;
+        if !due.is_empty() {
+            let here = self.with_flow(due, page, top);
             p.content.insert(0, drawing_run(here));
         }
     }
