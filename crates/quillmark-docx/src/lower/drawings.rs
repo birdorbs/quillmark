@@ -429,7 +429,7 @@ impl<'a> Lower<'a> {
             _ => self.node(n, &inner),
         };
         self.boxed -= 1;
-        let (blocks, inner) = space::nested(entries, None, None);
+        let (blocks, inner, _) = space::nested(entries, None, None, 0.0);
         let inner_boxes: Vec<Drawing> = inner.into_iter().map(|(_, d)| d).collect();
         let has_content = blocks.iter().any(|b| match b {
             Block::Paragraph(p) => !p.content.is_empty(),

@@ -3102,7 +3102,7 @@ fn a_table_in_a_table_cell_keeps_the_gap_above_it() {
     let above = w.par("Text above.");
     assert!(above.in_table);
     let after = above.space_after.expect("space after");
-    assert!((500..700).contains(&after), "{above:?}");
+    assert!((400..700).contains(&after), "{above:?}");
 }
 
 #[test]

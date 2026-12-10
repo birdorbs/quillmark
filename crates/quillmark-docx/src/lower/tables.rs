@@ -478,6 +478,19 @@ impl<'a> Lower<'a> {
                     .fold(0.0, f64::max)
             })
             .collect();
+        let flowing = self.in_body()
+            && self.floats(n, ctx).is_none()
+            && self
+                .doc
+                .ancestor(n, |k| {
+                    matches!(k, NodeKind::Artifact { .. } | NodeKind::Place { .. })
+                })
+                .is_none();
+        let row_top = |l: &Self, cells: &[NodeId], page: u32| {
+            let line = l.row_top(cells, page)?;
+            let margin = l.doc.pages[page as usize].setup.margins.top;
+            Some(if flowing { line.max(margin) } else { line })
+        };
         let mut top = None;
         let mut end = None;
         let mut opens = false;
@@ -509,7 +522,7 @@ impl<'a> Lower<'a> {
             let (inset_top, inset_bottom) = self.row_inset(starts);
             let first_line = tops
                 .get(r)
-                .and_then(|&(page, _)| self.row_top(starts, page));
+                .and_then(|&(page, _)| row_top(self, starts, page));
             let margin_top = match (bounds, first_line) {
                 (Some((_, y0, _)), Some(line)) => (line - y0).max(0.0),
                 (Some(_), None) => 0.0,
@@ -551,7 +564,7 @@ impl<'a> Lower<'a> {
                     unreachable!()
                 };
                 let span = colspan.max(1).min((ncols - c) as u32);
-                let (body, merge) = if here.is_some() {
+                let (body, merge, lifted) = if here.is_some() {
                     let shift = match (ctx.columns, self.doc.nodes[m].frames.first()) {
                         (Some(set), Some((_, r))) => {
                             let from = columns.first().map_or(0, |&x| column_of(x));
@@ -572,9 +585,10 @@ impl<'a> Lower<'a> {
                         .subtree(m)
                         .into_iter()
                         .find_map(|d| self.doc.nodes[d].lines.first().map(|l| l.page))
-                        .and_then(|page| Some((page, self.row_top(starts, page)?)));
+                        .and_then(|page| Some((page, row_top(self, starts, page)?)));
                     let cell = self.in_body().then_some(inner.left);
-                    let (mut blocks, left) = space::nested(self.children(m, &inner), top, cell);
+                    let (mut blocks, left, lifted) =
+                        space::nested(self.children(m, &inner), top, cell, margin_top);
                     drawings.extend(left);
                     if matches!(blocks.last(), Some(Block::Table(_))) {
                         blocks.push(Block::Paragraph(spacer(CLOSING)));
@@ -594,11 +608,13 @@ impl<'a> Lower<'a> {
                     (
                         Blocks::from_blocks(blocks),
                         (rowspan > 1).then_some(VMerge::Restart),
+                        lifted,
                     )
                 } else {
                     (
                         Blocks::from_paragraphs(vec![spacer(CLOSING)]),
                         Some(VMerge::Continue),
+                        0.0,
                     )
                 };
                 let [t, rt, b, l] = borders;
@@ -618,7 +634,7 @@ impl<'a> Lower<'a> {
                         fill: fill.map(hex),
                         no_wrap: span == 1 && content_sized.get(c).copied().unwrap_or(false),
                         margins: Some(CellMargins {
-                            top: tw(margin_top),
+                            top: tw(margin_top - lifted),
                             left: tw(inset.left),
                             bottom: tw(inset.bottom),
                             right: tw(inset.right),

@@ -446,6 +446,10 @@ struct Flow<'a> {
     owed: Option<(u32, f64)>,
     /// How far negative spacings the quill writes pull the next block up.
     pulled: f64,
+    /// The room above the first block that it may rise into, as a cell's
+    /// top margin gives, and how far it rose.
+    room: f64,
+    lifted: f64,
 }
 
 /// The blocks of each section's body, and how many of its first blocks span
@@ -491,12 +495,18 @@ pub(super) fn nested(
     entries: Vec<Entry>,
     top: Option<(u32, f64)>,
     cell: Option<f64>,
-) -> (Vec<Block>, Vec<(u32, Drawing)>) {
+    room: f64,
+) -> (Vec<Block>, Vec<(u32, Drawing)>, f64) {
     let mut flow = Flow::new(None, 1);
     flow.cell = cell;
+    flow.room = room;
     flow.prev = top.map(|(page, y)| Prev::Bottom(page, y));
     let mut flow = flow.run(entries);
-    (flow.bodies.pop().unwrap_or_default(), flow.pending)
+    (
+        flow.bodies.pop().unwrap_or_default(),
+        flow.pending,
+        flow.lifted,
+    )
 }
 
 /// `drawings` with their offsets counted from a cell's `left` edge and the
@@ -559,6 +569,8 @@ impl<'a> Flow<'a> {
             cuts: vec![Vec::new(); sections.max(1)],
             owed: None,
             pulled: 0.0,
+            room: 0.0,
+            lifted: 0.0,
         }
     }
 
@@ -726,6 +738,9 @@ impl<'a> Flow<'a> {
         };
         let pulled = std::mem::take(&mut self.pulled);
         let gap = gap - owed;
+        let lift = (-gap - pulled).clamp(0.0, std::mem::take(&mut self.room));
+        self.lifted += lift;
+        let gap = gap + lift;
         let short = -gap - pulled;
         if short > 0.0 {
             self.owed = Some((page, short));
