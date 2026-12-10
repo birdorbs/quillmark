@@ -8,7 +8,9 @@ use quillmark_docx::layout::{
     Node, NodeKind, NumberFormat, Page, PageSetup, ParStyle, Rect, Rgb, Sides, TextRun, VAlign,
 };
 use quillmark_docx::lower::lower;
-use quillmark_docx::model::{Block, Inline, Line as WordLine, Paragraph, RunContent, Twips};
+use quillmark_docx::model::{
+    Block, Inline, Line as WordLine, Paragraph, RunContent, TabKind, TabLeader, TabStop, Twips,
+};
 
 fn page() -> Page {
     Page {
@@ -629,5 +631,79 @@ fn a_glyph_taller_than_its_fixed_row_ends_its_line_at_the_row_and_drops_where_wo
         position(&pars[0]),
         Some(half_points(start + 42.0 - word_baseline)),
         "a glyph taller than its line box drops until its ink clears the line's top"
+    );
+}
+
+#[test]
+fn a_contents_row_set_as_a_grid_takes_its_leader_to_the_page_number_as_a_dot_tab() {
+    let mut doc = paragraph("TeX Gyre Termes", &[]);
+    let toc = push_node(&mut doc, 0, NodeKind::Toc { depth: None });
+    let entry = push_node(&mut doc, toc, NodeKind::TocEntry { level: 2 });
+    let table = push_node(
+        &mut doc,
+        entry,
+        NodeKind::Table {
+            columns: vec![72.0, 106.0, 290.0],
+            content_sized: vec![false, false, true],
+            rows: vec![(0, 120.0)],
+            fixed_rows: vec![None],
+            header_rows: 0,
+            grid: true,
+        },
+    );
+    let cell = |col| NodeKind::Cell {
+        col,
+        row: 0,
+        colspan: 1,
+        rowspan: 1,
+        header: false,
+        breakable: true,
+        fill: None,
+        inset: Sides::default(),
+        borders: [None; 4],
+        align: None,
+        valign: None,
+    };
+    let number = push_node(&mut doc, table, cell(0));
+    line_under(&mut doc, number, "1.1", 130.0);
+    let title = push_node(&mut doc, table, cell(1));
+    let par = line_under(&mut doc, title, "Title", 130.0);
+    let fill = push_node(&mut doc, par, NodeKind::TocFill);
+    let dots = line_under(&mut doc, fill, ". . . .", 130.0);
+    let page = push_node(&mut doc, table, cell(2));
+    let tagged = push_node(&mut doc, page, NodeKind::TocPage);
+    let digits = line_under(&mut doc, tagged, "11", 130.0);
+    for (n, x) in [(par, 106.0), (dots, 160.0), (digits, 290.0)] {
+        let line = &mut doc.nodes[n].lines[0];
+        let r = line.items[0];
+        if let ItemKind::Text(t) = &mut doc.pages[0].items[r.index as usize].kind {
+            t.origin[0] = x;
+            line.x1 = x + t.width;
+        }
+        line.x0 = x;
+    }
+    let dots_line = doc.nodes[dots].lines.remove(0);
+    doc.nodes[par].lines[0].items.extend(dots_line.items);
+    doc.nodes[par].lines[0].x1 = dots_line.x1;
+    let (word, _) = lower(&doc);
+    let body = &word.sections[0].body;
+    let Some(Block::Toc(contents)) = body.blocks.first() else {
+        panic!("contents first: {:?}", body.blocks);
+    };
+    let row = &contents.entries[0];
+    let tabs = row
+        .content
+        .iter()
+        .filter(|i| matches!(i, Inline::Run(r) if r.content.contains(&RunContent::Tab)))
+        .count();
+    assert_eq!(texts(&[], row).concat(), "1.1\tTitle\t11");
+    assert_eq!(tabs, 2, "one to the title and one to the page number");
+    assert_eq!(
+        row.props.tabs.last(),
+        Some(&TabStop {
+            kind: TabKind::Right,
+            pos: ((302.0 - 72.0) * 20.0f64).round() as Twips,
+            leader: TabLeader::Dot,
+        })
     );
 }
