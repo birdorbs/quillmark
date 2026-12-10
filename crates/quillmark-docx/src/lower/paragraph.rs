@@ -290,6 +290,18 @@ impl<'a> Lower<'a> {
         (gap >= 3.0).then_some(gap)
     }
 
+    /// How far short of its right edge every line of an end-aligned
+    /// paragraph ends, as a trailing `h` sets it.
+    fn end_gap(&self, lines: &[crate::layout::Line], ctx: &Ctx) -> Option<f64> {
+        let edge = self.right_edge(ctx, lines.first()?.page);
+        let (lo, hi) = lines
+            .iter()
+            .map(|l| l.x1)
+            .fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
+        let gap = edge - hi;
+        (gap >= 1.0 && hi - lo < 0.5).then_some(gap)
+    }
+
     /// of text no element tags. The objects and number the node holds go
     /// with its first line, after the drawings it anchors.
     pub(super) fn paragraph_of(
@@ -408,6 +420,16 @@ impl<'a> Lower<'a> {
             if left.is_some() || right.is_some() || first.is_some() {
                 props.indent = Some(Indent { left, right, first });
             }
+        } else if let Some(right) = (align == HAlign::End && ctx.list.is_none())
+            .then(|| self.end_gap(&lines, ctx))
+            .flatten()
+            .filter(|_| self.content_edges(n).is_none())
+        {
+            props.indent = Some(Indent {
+                left: None,
+                right: Some(tw(right)),
+                first: None,
+            });
         } else if let Some((x0, x1)) = self.content_edges(n) {
             let left =
                 (ctx.list.is_none() && (x0 - ctx.left).abs() >= 0.25).then(|| tw(x0 - ctx.left));
