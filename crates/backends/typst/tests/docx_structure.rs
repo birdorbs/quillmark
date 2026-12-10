@@ -3537,3 +3537,25 @@ fn a_shape_in_the_flow_is_anchored_down_from_its_paragraph_and_a_placed_one_to_t
         "{doc}"
     );
 }
+
+#[test]
+fn a_row_with_a_framed_card_keeps_one_top_margin_and_the_plain_cell_makes_up_the_rest() {
+    let w = render(&format!(
+        "{PAGE}Above.\n\n#grid(columns: (1fr, 1fr), gutter: 12pt,\n\
+         block(fill: luma(235), inset: 10pt, width: 100%)[Card text.],\n\
+         block(inset: 10pt)[Plain text.])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    let tops: Vec<&str> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name((W, "tcMar")))
+        .filter_map(|m| m.children().find(|c| c.has_tag_name((W, "top"))))
+        .filter_map(|t| t.attribute((W, "w")))
+        .collect();
+    assert!(tops.windows(2).all(|p| p[0] == p[1]), "{tops:?}");
+    let card = w.par("Card text.").space_before.unwrap_or(0);
+    let plain = w.par("Plain text.").space_before.unwrap_or(0);
+    assert!(plain > card, "{plain} against {card}");
+}
