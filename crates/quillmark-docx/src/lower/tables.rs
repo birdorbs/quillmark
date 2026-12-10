@@ -662,7 +662,10 @@ impl<'a> Lower<'a> {
             }
             let page = tops.get(r).map(|&(page, _)| page);
             let text_bottom = page.and_then(|page| self.row_text_bottom(ends, page, &closed));
-            let above = match (bounds, first_line) {
+            let raw_line = tops
+                .get(r)
+                .and_then(|&(page, _)| self.row_top(starts, page));
+            let above = match (bounds, raw_line) {
                 (Some((_, y0, _)), Some(line)) => (y0 - line).max(0.0),
                 _ => 0.0,
             };
