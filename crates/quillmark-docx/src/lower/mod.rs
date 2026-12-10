@@ -1245,7 +1245,7 @@ impl<'a> Lower<'a> {
         self.in_note += 1;
         let entries = self.children(note, &ctx);
         self.in_note -= 1;
-        let (mut blocks, _) = space::nested(entries, None, None);
+        let (mut blocks, _, _) = space::nested(entries, None, None, 0.0);
         if let Some(Block::Paragraph(p)) = blocks.first_mut() {
             if let Some(x) = indent.filter(|x| x.abs() >= 0.25) {
                 p.props.indent = Some(Indent {

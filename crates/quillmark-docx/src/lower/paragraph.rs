@@ -347,14 +347,16 @@ impl<'a> Lower<'a> {
     }
 
     /// How far short of its right edge every line of an end-aligned
-    /// paragraph ends, as a trailing `h` sets it.
+    /// paragraph ends, as a trailing `h` sets it, less the room Word's wider
+    /// setting of its longest line takes, so the indent never wraps it.
     fn end_gap(&self, lines: &[crate::layout::Line], ctx: &Ctx) -> Option<f64> {
         let edge = self.right_edge(ctx, lines.first()?.page);
         let (lo, hi) = lines
             .iter()
             .map(|l| l.x1)
             .fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
-        let gap = edge - hi;
+        let wider = lines.iter().map(|l| self.excess(l)).fold(0.0, f64::max);
+        let gap = edge - hi - wider - 0.5;
         (gap >= 1.0 && hi - lo < 0.5).then_some(gap)
     }
 
