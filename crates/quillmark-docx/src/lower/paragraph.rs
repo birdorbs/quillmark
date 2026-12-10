@@ -543,10 +543,6 @@ impl<'a> Lower<'a> {
         };
         props.bidi = first.rtl;
         props.suppress_line_numbers = self.numbered.as_ref().is_some_and(|s| !s.contains(&n));
-        if justify || lines.iter().any(|l| l.end == LineEnd::Hyphenated) {
-            props.suppress_auto_hyphens = Some(false);
-            self.hyphenates = true;
-        }
         let (next, joined) = self.run_in(n);
         let par = match (next.is_some() || joined, self.doc.nodes[n].parent) {
             (true, Some(p)) => self.kind(p).clone(),
@@ -1352,9 +1348,6 @@ impl<'a> Lower<'a> {
                     _ => None,
                 })
                 .reduce(f64::max);
-            let last_text = texts
-                .iter()
-                .rposition(|r| matches!(self.doc.item(*r).kind, ItemKind::Text(_)));
             for (i, r) in texts.iter().enumerate() {
                 if self.skip.contains(r) {
                     prev = None;
@@ -1507,9 +1500,6 @@ impl<'a> Lower<'a> {
                             }
                         };
                         let mut text = shaped(if page { shown } else { &t.text });
-                        if Some(i) == last_text && line.end == LineEnd::Hyphenated {
-                            text = text.trim_end_matches('\u{ad}').to_string();
-                        }
                         let mut props = self.run_props(t, &chain);
                         written = Some((props.clone(), t.font, t.size));
                         let (shade, border) = self.box_paint(item.node, n, r.page);
