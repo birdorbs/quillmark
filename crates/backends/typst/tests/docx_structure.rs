@@ -3911,6 +3911,24 @@ fn a_vector_picture_carries_an_svg_copy_with_its_text_outlined_and_a_gradient_st
 }
 
 #[test]
+fn a_vector_logo_cropped_to_cover_its_box_carries_an_svg_copy_of_the_shown_part() {
+    let svg = r#"<svg xmlns='http://www.w3.org/2000/svg' width='200' height='100' viewBox='0 0 200 100'><circle cx='100' cy='50' r='40' fill='red'/></svg>"#;
+    let w = render(&format!(
+        "{PAGE}#image(bytes(\"{svg}\"), width: 100pt, height: 25pt, fit: \"cover\")\n"
+    ));
+    let svg = w
+        .parts
+        .iter()
+        .find(|(name, _)| name.ends_with(".svg"))
+        .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+        .expect("an SVG copy");
+    assert!(
+        svg.starts_with("<svg viewBox=\"0 25 200 50\"") && svg.contains("height=\"50\""),
+        "{svg}"
+    );
+}
+
+#[test]
 fn the_gap_below_a_framed_box_with_no_ink_of_its_own_runs_from_the_line_above_it() {
     let w = render(&format!(
         "{PAGE}One.\n\n#box(stroke: 0.5pt, inset: 6pt, rect(width: 200pt, height: 100pt, stroke: none))\n\nTwo.\n"
