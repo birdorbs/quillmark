@@ -175,7 +175,6 @@ impl<'a> Lower<'a> {
             z: 0,
             boxed: 0,
             language: doc.info.language.clone().or_else(|| dominant_language(doc)),
-            hyphenates: false,
             headings: BTreeSet::new(),
             unlisted: BTreeSet::new(),
             builtin: BTreeSet::new(),
@@ -288,8 +287,6 @@ struct Lower<'a> {
     /// The document's language, which a run states only where its own
     /// differs.
     language: Option<String>,
-    /// A paragraph Typst may hyphenate has been lowered.
-    hyphenates: bool,
     headings: BTreeSet<u8>,
     unlisted: BTreeSet<u8>,
     /// Word's own paragraph styles in use, by id and name.
@@ -597,7 +594,7 @@ impl<'a> Lower<'a> {
             settings: Settings {
                 default_tab_stop: 720,
                 even_and_odd_headers: false,
-                auto_hyphenation: self.hyphenates,
+                auto_hyphenation: false,
             },
             info: Info {
                 title: doc.info.title.clone(),
