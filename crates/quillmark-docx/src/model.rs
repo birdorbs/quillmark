@@ -282,6 +282,14 @@ impl Frame {
             })
         })
     }
+
+    /// The room Word gives `side` outside the text: its padding and its
+    /// line, none where it draws no line.
+    pub fn edge(&self, side: usize) -> f64 {
+        let pad = [self.top, self.right, self.bottom, self.left][side];
+        self.border(side)
+            .map_or(0.0, |b| pad as f64 + b.size as f64 / 8.0)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

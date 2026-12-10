@@ -217,7 +217,7 @@ impl<'a> Lower<'a> {
             .doc
             .subtree(h)
             .into_iter()
-            .filter(|&m| self.kind(m).forms_paragraph() && !self.line_text(m).is_empty())
+            .filter(|&m| self.kind(m).forms_paragraph() && !self.line_text(m).trim().is_empty())
             .collect();
         if printing.first() == Some(&h) || printing.len() == 1 {
             return printing.first().copied();
@@ -257,13 +257,8 @@ impl<'a> Lower<'a> {
         order.iter().position(|&m| m == n) < order.iter().position(|&m| m == title)
     }
 
-    /// The text of the lines paragraph `n` holds, trimmed.
-    fn line_text(&self, n: NodeId) -> String {
-        self.line_text_raw(n).trim().to_string()
-    }
-
     /// The text of the lines paragraph `n` holds.
-    fn line_text_raw(&self, n: NodeId) -> String {
+    fn line_text(&self, n: NodeId) -> String {
         self.doc.nodes[n]
             .lines
             .iter()
@@ -276,10 +271,10 @@ impl<'a> Lower<'a> {
     }
 
     /// The paragraph `n` runs on into, and whether `n` runs on from the one
-    /// before: one Typst paragraph whose
-    /// tags hold a heading, as a run-in heading's show rule sets it, is the
-    /// heading's paragraph and the text's either side of it, each but the
-    /// last with its mark hidden, which is how Word sets a run-in heading.
+    /// before: one Typst paragraph whose tags hold a heading, as a run-in
+    /// heading's show rule sets it, is the heading's paragraph and the
+    /// text's either side of it, each but the last with its mark hidden,
+    /// which is how Word sets a run-in heading.
     fn run_in(&self, n: NodeId) -> (Option<NodeId>, bool) {
         let Some(p) = self.doc.nodes[n].parent else {
             return (None, false);
@@ -438,8 +433,7 @@ impl<'a> Lower<'a> {
             self.hyphenates = true;
         }
         let (next, joined) = self.run_in(n);
-        let leads = next.is_some();
-        let par = match (leads || joined, self.doc.nodes[n].parent) {
+        let par = match (next.is_some() || joined, self.doc.nodes[n].parent) {
             (true, Some(p)) => self.kind(p).clone(),
             _ => kind.clone(),
         };
@@ -700,7 +694,7 @@ impl<'a> Lower<'a> {
                 },
                 _ => None,
             });
-            let spaced = self.line_text_raw(next).starts_with(char::is_whitespace);
+            let spaced = self.line_text(next).starts_with(char::is_whitespace);
             if let Some(t) = end.filter(|t| !spaced && !t.ends_with(char::is_whitespace)) {
                 t.push(' ');
             }
