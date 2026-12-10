@@ -480,10 +480,18 @@ impl<'a> Lower<'a> {
             .collect();
         let flowing = self.in_body()
             && self.floats(n, ctx).is_none()
-            && self
-                .doc
-                .ancestor(n, |k| {
-                    matches!(k, NodeKind::Artifact { .. } | NodeKind::Place { .. })
+            && self.doc.nodes[n]
+                .parent
+                .and_then(|p| {
+                    self.doc.ancestor(p, |k| {
+                        matches!(
+                            k,
+                            NodeKind::Artifact { .. }
+                                | NodeKind::Place { .. }
+                                | NodeKind::Table { .. }
+                                | NodeKind::Cell { .. }
+                        )
+                    })
                 })
                 .is_none();
         let row_top = |l: &Self, cells: &[NodeId], page: u32| {
