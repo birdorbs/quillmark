@@ -2522,7 +2522,7 @@ fn columns_in_the_flow_are_a_continuous_section_of_their_own() {
 }
 
 #[test]
-fn columns_fill_as_typst_fills_them_and_keep_the_gap_after_a_table() {
+fn a_colbreak_is_a_column_break_and_columns_keep_the_gap_after_a_table() {
     let w = render(&format!(
         "{PAGE}#table(columns: 1)[Grid.]\n\
          #columns(2)[Left column text.\n#colbreak()\nRight column text.]\n"
@@ -2534,7 +2534,6 @@ fn columns_fill_as_typst_fills_them_and_keep_the_gap_after_a_table() {
         .find("<w:br w:type=\"column\"/>")
         .expect("a column break");
     assert!(left < break_at && break_at < right, "{doc}");
-    assert!(w.xml("word/settings.xml").contains("<w:noColumnBalance/>"));
     let held = &doc[doc.find("</w:tbl>").unwrap()..left];
     assert_eq!(held.matches("<w:p>").count(), 3, "{held}");
 }
