@@ -707,7 +707,11 @@ fn an_outline_is_a_toc_field_over_its_entries_and_its_title_is_unlisted() {
         "{xml}"
     );
     assert!(!xml.contains("w:fldLock"));
-    assert_eq!(xml.matches("<w:hyperlink w:anchor=\"_Ref").count(), 3, "{xml}");
+    assert_eq!(
+        xml.matches("<w:hyperlink w:anchor=\"_Ref").count(),
+        3,
+        "{xml}"
+    );
     assert_eq!(xml.matches("<w:bookmarkStart").count(), 3, "{xml}");
     assert_eq!(
         style_of(&xml, "Contents").as_deref(),
@@ -739,6 +743,43 @@ fn an_outline_is_a_toc_field_over_its_entries_and_its_title_is_unlisted() {
             .iter()
             .any(|c| c == "docx::toc_frozen" || c == "docx::ink_dropped"),
         "{codes:?}"
+    );
+}
+
+#[test]
+fn an_outline_entry_set_as_a_grid_keeps_its_contents_style_and_its_link() {
+    let (parts, _) = render(&format!(
+        "{PAGE}#set heading(numbering: \"1.\")\n\
+         #show outline.entry: it => link(it.element.location(), \
+         grid(columns: (auto, 1fr, auto), column-gutter: 1em, it.prefix(), it.body(), it.page()))\n\
+         #outline()\n= Intro\nText.\n#pagebreak()\n= Second\n"
+    ));
+    let xml = part(&parts, "word/document.xml");
+    assert_eq!(
+        xml.matches("<w:pStyle w:val=\"TOC1\"/>").count(),
+        2,
+        "{xml}"
+    );
+    assert_eq!(
+        xml.matches("<w:hyperlink w:anchor=\"_Ref").count(),
+        2,
+        "{xml}"
+    );
+}
+
+#[test]
+fn an_unlisted_heading_keeps_its_outline_level_where_no_outline_collects_it() {
+    let (parts, _) = render(&format!(
+        "{PAGE}#heading(outlined: false)[Projects]\nText.\n"
+    ));
+    let styles = part(&parts, "word/styles.xml");
+    let unlisted = styles
+        .split("<w:style ")
+        .find(|s| s.contains("w:styleId=\"UnlistedHeading1\""))
+        .expect("the unlisted style");
+    assert!(
+        unlisted.contains("<w:outlineLvl w:val=\"0\"/>"),
+        "{unlisted}"
     );
 }
 
