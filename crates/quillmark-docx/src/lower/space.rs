@@ -1167,3 +1167,11 @@ impl<'a> Lower<'a> {
         )
     }
 }
+
+/// The room past its width a line that does not wrap keeps, so Word sets it
+/// whole: a point and 12% of the line. Word for Mac sets a face it has not
+/// installed in one of its own, ignoring the file's, and set a 27pt label
+/// 8% wider.
+pub(super) fn spare(line: &crate::layout::Line) -> f64 {
+    1.0 + 0.12 * (line.x1 - line.x0)
+}

@@ -366,12 +366,12 @@ impl<'a> Lower<'a> {
     /// point more on that side for Word's wider glyphs. Word breaks such a
     /// word between its letters, each on a line of its own. A wrapped line
     /// past an edge is punctuation Typst hangs, and widens nothing. Where
-    /// no line wraps, each line has 2pt and what its unkerned text adds
-    /// beyond its width, taken on the side it is not set against. In a cell,
+    /// no line wraps, each line has what its unkerned text adds beyond its
+    /// width and [`space::spare`] room, taken on the side it is not set against. In a cell,
     /// whose left edge Word clips, what would start left of it moves right.
     /// A paragraph with no edges of its own in a cell takes the cell's, and
-    /// has edges only where a line inside them needs more room, unless the
-    /// cell's column is sized to its content, which [`Self::slack`] widens.
+    /// has edges only where a line inside them needs more room. A column
+    /// sized to its content takes that room in [`Self::slack`] instead.
     fn inked_edges(
         &self,
         n: NodeId,
@@ -379,7 +379,8 @@ impl<'a> Lower<'a> {
         ctx: &Ctx,
     ) -> Option<(f64, f64)> {
         let own = self.content_edges(n);
-        let cell = (ctx.width > 0.0 && !self.content_sized(n))
+        let sized = self.content_sized(n);
+        let cell = (ctx.width > 0.0 && !sized)
             .then(|| lines.first())
             .flatten()
             .map(|l| (ctx.left, self.right_edge(ctx, l.page)));
@@ -400,8 +401,8 @@ impl<'a> Lower<'a> {
             if l.x1 > x1 + 0.5 {
                 x1 = l.x1 + 1.0;
             }
-            let need = l.x1 - l.x0 + 2.0 + self.excess(l);
-            if !wraps && x1 - x0 < need {
+            let need = l.x1 - l.x0 + self.excess(l) + space::spare(l);
+            if !wraps && !sized && x1 - x0 < need {
                 if x1 - l.x1 < l.x0 - x0 {
                     x0 = x1 - need;
                 } else {
@@ -464,14 +465,20 @@ impl<'a> Lower<'a> {
 
     /// How far short of its right edge every line of an end-aligned
     /// paragraph ends, as a trailing `h` sets it, less the room Word's wider
-    /// setting of its longest line takes, so the indent never wraps it.
-    fn end_gap(&self, lines: &[crate::layout::Line], ctx: &Ctx) -> Option<f64> {
+    /// setting of its longest line takes, so the indent never wraps it. In
+    /// a column sized to its content, the room [`Self::slack`] adds is no
+    /// gap.
+    fn end_gap(&self, n: NodeId, lines: &[crate::layout::Line], ctx: &Ctx) -> Option<f64> {
         let edge = self.right_edge(ctx, lines.first()?.page);
+        let sized = self.content_sized(n);
         let (lo, hi) = lines
             .iter()
             .map(|l| l.x1)
             .fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
-        let wider = lines.iter().map(|l| self.excess(l)).fold(0.0, f64::max);
+        let wider = lines
+            .iter()
+            .map(|l| self.excess(l) + if sized { space::spare(l) + 1.0 } else { 0.0 })
+            .fold(0.0, f64::max);
         let gap = edge - hi - wider - 0.5;
         (gap >= 1.0 && hi - lo < 0.5).then_some(gap)
     }
@@ -597,7 +604,7 @@ impl<'a> Lower<'a> {
                 props.indent = Some(Indent { left, right, first });
             }
         } else if let Some(right) = (align == HAlign::End && ctx.list.is_none())
-            .then(|| self.end_gap(&lines, ctx))
+            .then(|| self.end_gap(n, &lines, ctx))
             .flatten()
             .filter(|_| self.inked_edges(n, &lines, ctx).is_none())
         {

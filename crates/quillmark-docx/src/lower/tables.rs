@@ -33,8 +33,8 @@ pub(super) fn tabbed_hint(doc: &LayoutDoc, n: NodeId) -> Option<NodeId> {
 
 impl<'a> Lower<'a> {
     /// How many twips wider each content-sized column of table `n` must be
-    /// for its widest line as Word sets it, and a point more, which Word and
-    /// LibreOffice need to keep a line that only just fits whole. Room the
+    /// for its widest line as Word sets it, and the [`space::spare`] room a
+    /// line needs to stay whole where Word sets it in another face. Room the
     /// column already has past a line, such as a gutter it took in, counts
     /// against it.
     pub(super) fn slack(&self, n: NodeId) -> Vec<Twips> {
@@ -65,7 +65,7 @@ impl<'a> Lower<'a> {
             for p in self.doc.subtree(m) {
                 for line in &self.doc.nodes[p].lines {
                     let spare = (columns[col + 1] - inset.right - line.x1).max(0.0);
-                    let need = self.excess(line) + 1.0 - spare;
+                    let need = self.excess(line) + space::spare(line) - spare;
                     out[col] = out[col].max(need);
                 }
             }
@@ -505,6 +505,19 @@ impl<'a> Lower<'a> {
                     .fold(0.0, f64::max)
             })
             .collect();
+        let bottom_rules: Vec<f64> = (0..nrows)
+            .map(|r| {
+                ending
+                    .get(&(r as u32))
+                    .unwrap_or(&none)
+                    .iter()
+                    .filter_map(|&m| match self.kind(m) {
+                        NodeKind::Cell { borders, .. } => borders[2].map(|(w, _)| rule(w)),
+                        _ => None,
+                    })
+                    .fold(0.0, f64::max)
+            })
+            .collect();
         let flowing = self.in_body()
             && self.floats(n, ctx).is_none()
             && self.doc.nodes[n]
@@ -544,10 +557,11 @@ impl<'a> Lower<'a> {
                 Some((page, y0, y1))
             });
             let (rule_top, rule_bottom) = (
-                top_rules[r],
+                r.checked_sub(1)
+                    .map_or(top_rules[r], |q| top_rules[r].max(bottom_rules[q])),
                 top_rules
                     .get(r + 1)
-                    .copied()
+                    .map(|&t| t.max(bottom_rules[r]))
                     .unwrap_or_else(|| rule(closing_stroke)),
             );
             let bounds =
