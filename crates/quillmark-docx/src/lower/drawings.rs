@@ -489,19 +489,21 @@ impl<'a> Lower<'a> {
         out
     }
 
-    /// The textures `n` holds and nothing else, each a shape where Typst
-    /// draws it, since Word sets no shape inside a text box.
-    fn tiles_alone(&mut self, n: NodeId) -> Option<Vec<Drawing>> {
+    /// The pictures and textures `n` holds and nothing else, each anchored
+    /// where Typst draws it: Word for Mac sets no shape inside a text box
+    /// and clips a page-wide picture inside one.
+    fn pictures_alone(&mut self, n: NodeId) -> Option<Vec<Drawing>> {
         let mut tiles = Vec::new();
         for m in self.doc.subtree(n) {
             for c in &self.doc.nodes[m].children {
                 let Child::Item(r) = c else { continue };
-                match self.doc.item(*r).kind {
-                    ItemKind::Raster { image, rect, .. }
-                        if self.doc.images[image].tile.is_some() =>
-                    {
-                        tiles.push((*r, image, rect))
+                match &self.doc.item(*r).kind {
+                    ItemKind::Raster {
+                        image, rect, alt, ..
                     }
+                    | ItemKind::Image {
+                        image, rect, alt, ..
+                    } => tiles.push((*r, *image, *rect, alt.clone())),
                     ItemKind::Mark(_) => {}
                     _ => return None,
                 }
@@ -519,7 +521,7 @@ impl<'a> Lower<'a> {
         Some(
             tiles
                 .into_iter()
-                .map(|(r, image, rect)| {
+                .map(|(r, image, rect, alt)| {
                     self.consumed.insert(r);
                     self.z += 1;
                     let placement = Placement::Anchor(Anchor {
@@ -530,7 +532,7 @@ impl<'a> Lower<'a> {
                         z: self.z,
                         wrap: Wrap::None,
                     });
-                    self.picture(image, rect, None, placement)
+                    self.picture(image, rect, alt, placement)
                 })
                 .collect(),
         )
@@ -543,7 +545,7 @@ impl<'a> Lower<'a> {
         let Some(&(page, rect)) = self.doc.nodes[n].frames.first() else {
             return Vec::new();
         };
-        if let Some(tiles) = self.tiles_alone(n) {
+        if let Some(tiles) = self.pictures_alone(n) {
             return tiles;
         }
         let first = self
