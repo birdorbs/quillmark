@@ -541,14 +541,7 @@ impl<'a> Lower<'a> {
             (HAlign::Start, false) => None,
         };
         props.bidi = first.rtl;
-<<<<<<< HEAD
-=======
         props.suppress_line_numbers = self.numbered.as_ref().is_some_and(|s| !s.contains(&n));
-        if justify || lines.iter().any(|l| l.end == LineEnd::Hyphenated) {
-            props.suppress_auto_hyphens = Some(false);
-            self.hyphenates = true;
-        }
->>>>>>> origin/word-fidelity-integration
         let (next, joined) = self.run_in(n);
         let par = match (next.is_some() || joined, self.doc.nodes[n].parent) {
             (true, Some(p)) => self.kind(p).clone(),
