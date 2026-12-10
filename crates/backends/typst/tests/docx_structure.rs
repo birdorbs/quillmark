@@ -3440,19 +3440,20 @@ fn a_negative_spacing_at_a_pages_top_moves_nothing_in_word() {
 }
 
 #[test]
-fn a_repeat_or_a_rule_set_in_a_line_is_a_tab_with_a_leader_to_where_it_ends() {
+fn a_rule_or_repeat_set_in_a_line_keeps_its_width_and_a_closing_leader_is_a_tab() {
     let w = render(&format!(
         "{PAGE}State of #box(width: 3cm, repeat[\\_]) \\\n\
-         County of #box(width: 3cm, line(length: 100%)) \\\n\
+         County of #box(width: 3cm, line(length: 100%)) and #box(width: 1cm, line(length: 100%)) \\\n\
          Dots #box(width: 1fr, repeat[.]) 12\n\n\
          A #box(width: 2cm, repeat[ab]) B\n"
     ));
     let doc = w.xml("word/document.xml");
-    assert_eq!(doc.matches(r#"w:leader="underscore""#).count(), 2, "{doc}");
+    assert!(!doc.contains(r#"w:leader="underscore""#), "{doc}");
     assert!(
         doc.contains(r#"<w:tab w:val="right" w:leader="dot""#),
         "{doc}"
     );
+    assert_eq!(doc.matches("<w:u w:val=\"single\"/>").count(), 2, "{doc}");
     assert!(
         w.body()
             .iter()
@@ -3462,9 +3463,10 @@ fn a_repeat_or_a_rule_set_in_a_line_is_a_tab_with_a_leader_to_where_it_ends() {
     );
     let texts = w.texts();
     assert!(
-        texts.iter().all(|t| !t.contains("__") && !t.contains("..")),
+        texts.iter().any(|t| t.contains("State of ____")),
         "{texts:?}"
     );
+    assert!(texts.iter().all(|t| !t.contains("..")), "{texts:?}");
     assert!(texts.iter().any(|t| t.contains("abab")), "{texts:?}");
 }
 

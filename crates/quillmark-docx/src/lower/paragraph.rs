@@ -63,6 +63,10 @@ pub(super) const WORD_CLONES: &[(&str, &str)] = &[
 /// and a tab to where the next run starts from it.
 const GAP_EMS: (f64, f64) = (0.2, 0.4);
 
+/// The width of a space, in ems, where the face is not carried to measure
+/// it.
+const SPACE_EMS: f64 = 0.25;
+
 /// How near its container's edge, in points, a line Word does not wrap ends
 /// for the run after its last tab to be set flush against that edge: a right
 /// tab stop there holds it flush whatever widths Word's glyphs take.
@@ -934,6 +938,33 @@ impl<'a> Lower<'a> {
             // The repeat the last text run sits in, whose copies Typst
             // spaces to fill its box, so no gap between them is a space.
             let mut in_repeat: Option<NodeId> = None;
+            // The props, face and size of the last text run written, which a
+            // fill-in line after it is set in.
+            let mut written: Option<(RunProps, crate::layout::FontId, f64)> = None;
+            let edge = self.text_edge(ctx, line.page);
+            let flush = matches!(line.end, LineEnd::Forced | LineEnd::Last)
+                && (edge - line.x1).abs() < FLUSH;
+            // Whether leader `l` is the last thing on the line but its text,
+            // on a line that ends at the edge: a right tab stop there holds
+            // what follows flush however wide Word sets the text before.
+            let closing = |this: &Self, l: NodeId| {
+                flush
+                    && line
+                        .items
+                        .iter()
+                        .skip_while(|r| this.leader_of(this.doc.item(**r).node, n) != Some(l))
+                        .all(|r| {
+                            let item = this.doc.item(*r);
+                            match item.kind {
+                                ItemKind::Text(_) => {
+                                    let o = this.leader_of(item.node, n);
+                                    o.is_none() || o == Some(l)
+                                }
+                                ItemKind::Mark(_) => true,
+                                _ => false,
+                            }
+                        })
+            };
             let texts: Vec<ItemRef> = line.items.clone();
             let main = texts
                 .iter()
@@ -970,16 +1001,15 @@ impl<'a> Lower<'a> {
                             .and_then(|l| {
                                 self.leader(l, n, line).map(|(end, kind)| (l, end, kind))
                             });
-                        if let Some((l, end, kind)) = leader {
+                        if let Some((l, _, kind)) = leader.filter(|&(l, ..)| closing(self, l)) {
                             prev = None;
                             if led.contains(&l) {
                                 continue;
                             }
                             led.push(l);
-                            last_tab = Some(stops.len());
                             stops.push(TabStop {
-                                kind: TabKind::Left,
-                                pos: tw(end - ctx.left),
+                                kind: TabKind::Right,
+                                pos: tw(edge - ctx.left),
                                 leader: kind,
                             });
                             let props = self.run_props(t, &chain);
@@ -1068,6 +1098,7 @@ impl<'a> Lower<'a> {
                             text = text.trim_end_matches('\u{ad}').to_string();
                         }
                         let mut props = self.run_props(t, &chain);
+                        written = Some((props.clone(), t.font, t.size));
                         let (shade, border) = self.box_paint(item.node, n, r.page);
                         props.shade = props.shade.or(shade);
                         props.border = border;
@@ -1161,23 +1192,24 @@ impl<'a> Lower<'a> {
                             }),
                         ));
                     }
-                    ItemKind::Shape(shape) if tabs && !line.rtl && !tabbed => {
-                        last_tab = Some(stops.len());
-                        stops.push(TabStop {
-                            kind: TabKind::Left,
-                            pos: tw(shape.rect.x1 - ctx.left),
-                            leader: TabLeader::Underscore,
-                        });
-                        out.push((None, Inline::Run(tab_run(RunProps::default()))));
-                    }
                     ItemKind::Shape(shape) => {
-                        let em = main.unwrap_or(10.0);
-                        let count = (shape.rect.width() / (0.5 * em)).round().max(1.0) as usize;
+                        let (props, font, size) = match &written {
+                            Some((p, f, s)) => (p.clone(), Some(*f), *s),
+                            None => (RunProps::default(), None, main.unwrap_or(10.0)),
+                        };
+                        let space = font.and_then(|f| self.space_width(f)).unwrap_or(SPACE_EMS);
+                        let room = shape.rect.width() - space * size;
                         out.push((
                             None,
                             Inline::Run(Run {
-                                props: RunProps::default(),
-                                content: vec![RunContent::Text("_".repeat(count))],
+                                props: RunProps {
+                                    underline: true,
+                                    strike: false,
+                                    shade: None,
+                                    spacing: Some(tw(room.max(0.0))),
+                                    ..props
+                                },
+                                content: vec![RunContent::Text("\u{a0}".into())],
                             }),
                         ));
                     }
@@ -1296,6 +1328,12 @@ impl<'a> Lower<'a> {
             content.insert(0, Inline::BookmarkStart { name, id });
             content.push(Inline::BookmarkEnd { id });
         }
+    }
+
+    /// The advance of a space in `font`, in ems, where its face is carried.
+    fn space_width(&self, font: crate::layout::FontId) -> Option<f64> {
+        let data = self.doc.fonts.get(font)?.data.as_deref()?;
+        crate::font::space_advance(data)
     }
 
     /// The `repeat` that `node` sits in, up to `top`.
