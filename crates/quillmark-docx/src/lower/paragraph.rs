@@ -64,6 +64,9 @@ pub(super) const WORD_CLONES: &[(&str, &str)] = &[
 const GAP_EMS: (f64, f64) = (0.2, 0.4);
 /// The gap, in points, at a pill's edge that is kept as space: its inset.
 const PILL_GAP: f64 = 0.5;
+/// The most, in ems, a space is widened past its own width to a gap on a
+/// line Word may wrap differently; a wider gap is a tab.
+const STRETCH_EMS: f64 = 1.0;
 
 /// The width of a space, in ems, where the face is not carried to measure
 /// it.
@@ -1420,29 +1423,33 @@ impl<'a> Lower<'a> {
                                 };
                                 let ltr = !line.rtl && !rtl;
                                 let kept = matches!(line.end, LineEnd::Forced | LineEnd::Last);
-                                gap = if wide >= GAP_EMS.1 * em && tabs && ltr && kept {
-                                    last_tab = Some(stops.len());
-                                    stops.push(TabStop {
-                                        kind: TabKind::Left,
-                                        pos: tw(t.origin[0] - ctx.left),
-                                        leader: TabLeader::None,
-                                    });
-                                    Some((RunContent::Tab, None))
-                                } else if (wide >= GAP_EMS.1 * em || edge && wide >= PILL_GAP)
-                                    && ltr
-                                    && spaced
-                                {
-                                    widen = Some(tw(wide - squeeze));
-                                    None
-                                } else if wide >= GAP_EMS.1 * em && ltr {
-                                    let room =
-                                        wide - self.space_width(Some(t.font), t.size) - squeeze;
-                                    Some((RunContent::Text(" ".into()), Some(tw(room))))
-                                } else if wide >= GAP_EMS.0 * em && !spaced {
-                                    Some((RunContent::Text(" ".into()), None))
-                                } else {
-                                    None
-                                };
+                                let stretched = wide - self.space_width(Some(t.font), t.size)
+                                    > STRETCH_EMS * em;
+                                gap =
+                                    if wide >= GAP_EMS.1 * em && tabs && ltr && (kept || stretched)
+                                    {
+                                        last_tab = Some(stops.len());
+                                        stops.push(TabStop {
+                                            kind: TabKind::Left,
+                                            pos: tw(t.origin[0] - ctx.left),
+                                            leader: TabLeader::None,
+                                        });
+                                        Some((RunContent::Tab, None))
+                                    } else if (wide >= GAP_EMS.1 * em || edge && wide >= PILL_GAP)
+                                        && ltr
+                                        && spaced
+                                    {
+                                        widen = Some(tw(wide - squeeze));
+                                        None
+                                    } else if wide >= GAP_EMS.1 * em && ltr {
+                                        let room =
+                                            wide - self.space_width(Some(t.font), t.size) - squeeze;
+                                        Some((RunContent::Text(" ".into()), Some(tw(room))))
+                                    } else if wide >= GAP_EMS.0 * em && !spaced {
+                                        Some((RunContent::Text(" ".into()), None))
+                                    } else {
+                                        None
+                                    };
                             }
                         }
                         if (fill || page) && !tabbed {
@@ -1624,21 +1631,38 @@ impl<'a> Lower<'a> {
                             Some((p, f, s)) => (p.clone(), Some(*f), *s),
                             None => (RunProps::default(), None, main.unwrap_or(10.0)),
                         };
-                        let room = shape.rect.width() - self.space_width(font, size);
                         let blank = bare(inked(shape, props));
+                        let underlined = RunProps {
+                            underline: Some(Underline::Single),
+                            ..blank.clone()
+                        };
+                        let kept = matches!(line.end, LineEnd::Forced | LineEnd::Last);
+                        if tabs && kept && !line.rtl && !tabbed {
+                            last_tab = None;
+                            stops.push(TabStop {
+                                kind: TabKind::Left,
+                                pos: tw(shape.rect.x1 - ctx.left),
+                                leader: TabLeader::None,
+                            });
+                            out.push((
+                                None,
+                                Inline::Run(Run {
+                                    props: underlined,
+                                    content: vec![RunContent::Tab],
+                                }),
+                            ));
+                            continue;
+                        }
+                        let spaces = (shape.rect.width() / self.space_width(font, size))
+                            .round()
+                            .max(1.0) as usize;
                         out.push((
                             None,
                             Inline::Run(Run {
-                                props: RunProps {
-                                    underline: Some(Underline::Single),
-                                    spacing: Some(tw(room.max(0.0))),
-                                    ..blank.clone()
-                                },
-                                content: vec![RunContent::Text("\u{a0}".into())],
+                                props: underlined,
+                                content: vec![RunContent::Text("\u{a0}".repeat(spaces))],
                             }),
                         ));
-                        // Word spaces every character of a run, so the joiner
-                        // that keeps the blank off a line's end has its own.
                         out.push((
                             None,
                             Inline::Run(Run {
