@@ -106,9 +106,10 @@ impl<'a> Lower<'a> {
     }
 
     /// The size whose advances Word sets a run of `size` points at: its
-    /// run size, in whole half points.
+    /// run size, in whole half points, under its character scale.
     pub(super) fn set_size(&self, size: f64) -> f64 {
-        (size * 2.0).round().max(2.0) / 2.0
+        let whole = super::paragraph::half_points(size) as f64 / 2.0;
+        self.scale(size).map_or(whole, |w| whole * w as f64 / 100.0)
     }
 
     /// The paragraph-forming nodes of `cell`, in reading order.

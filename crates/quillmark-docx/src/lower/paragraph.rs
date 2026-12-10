@@ -1841,7 +1841,7 @@ impl<'a> Lower<'a> {
 
     /// The character scale that widens or narrows text at Word's nearest
     /// size to the advances Typst sets at `size`, in whole percent.
-    fn scale(&self, size: f64) -> Option<u32> {
+    pub(super) fn scale(&self, size: f64) -> Option<u32> {
         let w = (200.0 * size / half_points(size) as f64).round() as u32;
         (self.options.size_scale && w != 100).then_some(w)
     }
@@ -1898,7 +1898,7 @@ impl<'a> Lower<'a> {
 }
 
 /// The half-points of Word's nearest size to `size`.
-fn half_points(size: f64) -> u32 {
+pub(super) fn half_points(size: f64) -> u32 {
     (size * 2.0).round().max(2.0) as u32
 }
 

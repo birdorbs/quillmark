@@ -3967,19 +3967,29 @@ fn a_shape_a_background_draws_on_one_page_alone_is_in_the_body_and_starts_no_sec
 }
 
 #[test]
-fn an_auto_column_of_text_word_rounds_up_to_a_half_point_is_wide_enough_for_it() {
-    let column = |size: &str| -> f64 {
+fn an_auto_column_of_scaled_text_is_sized_to_its_advances_not_the_rounded_size() {
+    let column = |size: &str| -> (f64, String) {
         let w = render(&format!(
             "{PAGE}#grid(columns: (1fr, auto), [Name], align(right, text({size})[maya\\@northwind.example]))\n"
         ));
-        w.xml("word/document.xml")
+        let body = w.xml("word/document.xml");
+        let width = body
             .split("<w:gridCol w:w=\"")
             .nth(2)
             .and_then(|s| s.split('"').next()?.parse().ok())
-            .expect("a second column")
+            .expect("a second column");
+        (width, body)
     };
-    let (rounded, whole) = (column("6.75pt"), column("7pt"));
-    assert!(rounded >= whole - 10.0, "{rounded} against {whole}");
+    let ((rounded, body), (whole, _)) = (column("6.75pt"), column("7pt"));
+    assert!(
+        body.contains("<w:w w:val=\"96\"/>"),
+        "6.75 pt is 7 pt at 96 percent"
+    );
+    let scaled = whole * 6.72 / 7.0;
+    assert!(
+        (rounded - scaled).abs() <= 10.0,
+        "{rounded} against {scaled}: no slack for a size Word rounds up"
+    );
 }
 
 #[test]
