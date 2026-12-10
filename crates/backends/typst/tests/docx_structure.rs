@@ -3980,3 +3980,13 @@ fn a_row_holding_a_heading_kept_whole_with_its_rule_is_kept_whole() {
     let xml = w.xml("word/document.xml");
     assert!(xml.matches("<w:cantSplit/>").count() >= 2, "{xml}");
 }
+
+#[test]
+fn a_column_rule_takes_its_paint_from_the_cells_it_runs_between() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 2, stroke: (x, y) => if x == 0 {{ (right: 0.5pt + rgb(\"#aaaaaa\")) }},\n  table.vline(x: 1, stroke: 0.5pt),\n  [One], [Two])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(xml.contains("w:color=\"AAAAAA\""), "{xml}");
+    assert!(!xml.contains("w:color=\"000000\""), "{xml}");
+}

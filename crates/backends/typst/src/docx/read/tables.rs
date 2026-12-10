@@ -130,44 +130,69 @@ pub(super) fn rules(
 }
 
 /// Gives each cell side a declared line runs along that line's stroke, over
-/// the cell's own: Typst draws an explicit line over the cells' strokes, and
-/// takes a side's width or paint from the cell where the line sets none.
+/// the cells' own: Typst draws an explicit line over the cells' strokes, and
+/// takes the line's width or paint, where it sets none, from the cell after
+/// the line, else the cell before it. Both cells meeting at the line take the
+/// same stroke, so Word has no two borders to choose between.
 fn rule_cells(doc: &mut LayoutDoc, cells: &[NodeId], hlines: &[Rule], vlines: &[Rule]) {
-    let apply = |side: &mut Option<(f64, Rgb)>, stroke: Option<(Option<f64>, Option<Rgb>)>| {
-        *side = stroke.map(|(width, paint)| {
-            let (w, p) = side.unwrap_or((1.0, Rgb(0, 0, 0)));
+    type Side = Option<(f64, Rgb)>;
+    let fold = |line: Option<(Option<f64>, Option<Rgb>)>, base: Side| -> Side {
+        line.map(|(width, paint)| {
+            let (w, p) = base.unwrap_or((1.0, Rgb(0, 0, 0)));
             (width.unwrap_or(w), paint.unwrap_or(p))
-        });
+        })
     };
     let runs =
         |r: &Rule, from: u32, span: u32| from < r.end.unwrap_or(u32::MAX) && r.start < from + span;
-    for &c in cells {
-        let NodeKind::Cell {
-            col,
-            row,
-            colspan,
-            rowspan,
-            borders,
-            ..
-        } = &mut doc.nodes[c].kind
-        else {
-            continue;
-        };
-        for r in hlines.iter().filter(|r| runs(r, *col, *colspan)) {
-            if r.edge == *row {
-                apply(&mut borders[0], r.stroke);
+    let spans: Vec<(NodeId, u32, u32, u32, u32, [Side; 4])> = cells
+        .iter()
+        .filter_map(|&c| match &doc.nodes[c].kind {
+            NodeKind::Cell {
+                col,
+                row,
+                colspan,
+                rowspan,
+                borders,
+                ..
+            } => Some((c, *col, *row, *colspan, *rowspan, *borders)),
+            _ => None,
+        })
+        .collect();
+    let at = |col: u32, row: u32| {
+        spans
+            .iter()
+            .find(|&&(_, c, r, cs, rs, _)| c <= col && col < c + cs && r <= row && row < r + rs)
+    };
+    for &(c, col, row, colspan, rowspan, own) in &spans {
+        let mut sides = own;
+        for r in hlines.iter().filter(|r| runs(r, col, colspan)) {
+            if r.edge == row {
+                let above = row
+                    .checked_sub(1)
+                    .and_then(|y| at(col, y))
+                    .and_then(|n| n.5[2]);
+                sides[0] = fold(r.stroke, own[0].or(above));
             }
-            if r.edge == *row + *rowspan {
-                apply(&mut borders[2], r.stroke);
+            if r.edge == row + rowspan {
+                let below = at(col, row + rowspan).and_then(|n| n.5[0]);
+                sides[2] = fold(r.stroke, below.or(own[2]));
             }
         }
-        for r in vlines.iter().filter(|r| runs(r, *row, *rowspan)) {
-            if r.edge == *col {
-                apply(&mut borders[3], r.stroke);
+        for r in vlines.iter().filter(|r| runs(r, row, rowspan)) {
+            if r.edge == col {
+                let before = col
+                    .checked_sub(1)
+                    .and_then(|x| at(x, row))
+                    .and_then(|n| n.5[1]);
+                sides[3] = fold(r.stroke, own[3].or(before));
             }
-            if r.edge == *col + *colspan {
-                apply(&mut borders[1], r.stroke);
+            if r.edge == col + colspan {
+                let after = at(col + colspan, row).and_then(|n| n.5[3]);
+                sides[1] = fold(r.stroke, after.or(own[1]));
             }
+        }
+        if let NodeKind::Cell { borders, .. } = &mut doc.nodes[c].kind {
+            *borders = sides;
         }
     }
 }
@@ -297,7 +322,7 @@ pub(super) fn measure_tables(
                     let slack = 2.0 + 0.15 * (x1 - x0);
                     let out = x0 - inset.left;
                     (x0 < x1 && (need > next - start + 1.0 || out < start - 1.0))
-                        .then(|| out.min(next - need - slack))
+                        .then(|| out.min(next - need) - slack)
                 }
                 _ => None,
             })
