@@ -66,6 +66,54 @@ macro_rules! cell_kind {
 
 const LARGE_RASTER_PIXELS: f64 = 1_000_000.0;
 
+/// Whether `item` gains from an SVG copy: it is drawn from vectors, holds no
+/// image, whose SVG typst-svg nests with its text left live, and is drawn in
+/// solid paints alone, since LibreOffice paints a gradient typst-svg writes as
+/// one flat colour.
+fn svg_worthy(item: &FrameItem) -> bool {
+    let solid = |p: &Paint| matches!(p, Paint::Solid(_));
+    match item {
+        FrameItem::Group(group) => group.frame.items().all(|(_, i)| svg_worthy(i)),
+        FrameItem::Shape(shape, _) => {
+            shape.fill.iter().all(solid) && shape.stroke.iter().all(|s| solid(&s.paint))
+        }
+        FrameItem::Text(text) => solid(&text.fill) && text.stroke.iter().all(|s| solid(&s.paint)),
+        FrameItem::Image(..) => false,
+        _ => true,
+    }
+}
+
+/// Whether an image of `size` set at `pos` under `ts` fills `rect` unturned.
+fn whole(size: Size, pos: Point, ts: Transform, rect: Rect) -> bool {
+    let unturned = ts.kx.is_zero() && ts.ky.is_zero() && ts.sx.get() > 0.0 && ts.sy.get() > 0.0;
+    let r = transformed(pos, Point::zero(), size.to_point(), ts);
+    let near = |a: f64, b: f64| (a - b).abs() < 0.5;
+    unturned
+        && near(r.x0, rect.x0)
+        && near(r.y0, rect.y0)
+        && near(r.x1, rect.x1)
+        && near(r.y1, rect.y1)
+}
+
+/// `svg` with its text drawn as outlines in the faces Typst resolved, and
+/// stretched to the box it is drawn in, as Typst stretches it.
+fn outlined(svg: &typst::visualize::SvgImage) -> Vec<u8> {
+    let tree = svg.tree();
+    let written = tree.to_string(&usvg::WriteOptions::default());
+    let root = written.split('>').next().unwrap_or_default();
+    let view = if root.contains("viewBox") {
+        String::new()
+    } else {
+        let size = tree.size();
+        format!("viewBox=\"0 0 {} {}\" ", size.width(), size.height())
+    };
+    let attrs = format!("<svg {view}preserveAspectRatio=\"none\" ");
+    written.replacen("<svg ", &attrs, 1).into_bytes()
+}
+
+/// An SVG copy past this size is left out, its picture kept as the PNG alone.
+const MAX_SVG_BYTES: usize = 4 << 20;
+
 /// The letters and digits `frame` paints, each as often as it paints it.
 fn painted_letters(frame: &Frame, out: &mut Vec<char>) {
     for (_, item) in frame.items() {
@@ -154,7 +202,15 @@ impl Reader<'_> {
         let Ok(png) = crate::compile::render_png(&page, scale as f32, compression) else {
             return Some(None);
         };
-        let image = self.image(ImageFormat::Png, &png);
+        let svg = match item {
+            FrameItem::Image(image, size, _) => match image.kind() {
+                ImageKind::Svg(svg) if whole(*size, pos, ts, rect) => Some(outlined(svg)),
+                _ => None,
+            },
+            _ => svg_worthy(item).then(|| crate::compile::render_svg(&page).into_bytes()),
+        }
+        .filter(|svg| svg.len() <= MAX_SVG_BYTES);
+        let image = self.image(ImageFormat::Png, &png, svg);
         self.tally.count(Code::Rasterized, "", 1);
         Some(Some(ItemKind::Raster {
             image,
@@ -661,7 +717,7 @@ impl Reader<'_> {
                         self.raster(item, *pos, ts);
                         continue;
                     };
-                    let id = self.image(format, raster.data());
+                    let id = self.image(format, raster.data(), None);
                     let rect = transformed(*pos, Point::zero(), size.to_point(), ts);
                     let flow = self.flow_box(rect, ts);
                     self.ink(ItemKind::Image {

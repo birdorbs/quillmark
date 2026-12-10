@@ -170,6 +170,8 @@ pub enum ImageFormat {
 pub struct ImageData {
     pub format: ImageFormat,
     pub bytes: Vec<u8>,
+    /// The same picture as SVG, for a picture drawn from vectors.
+    pub svg: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]

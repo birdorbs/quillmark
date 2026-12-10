@@ -3686,3 +3686,32 @@ fn a_right_aligned_cell_whose_ink_stops_short_of_the_edge_takes_no_right_indent(
     assert_eq!(w.par("Aurora, WA").ind_right, None);
     assert_eq!(w.par("2019 - Present").ind_right, None);
 }
+
+#[test]
+fn a_vector_picture_carries_an_svg_copy_with_its_text_outlined_and_a_gradient_stays_a_png() {
+    let svg = r#"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 100'><circle cx='50' cy='50' r='30' fill='orange'/><text x='100' y='60' font-size='20'>label</text></svg>"#;
+    let w = render(&format!(
+        "{PAGE}#curve(curve.move((0pt, 0pt)), curve.cubic((20pt, 40pt), (60pt, -40pt), (80pt, 0pt)), stroke: blue)\n\n\
+         #rotate(20deg, text(fill: red)[Turned])\n\n\
+         #image(bytes(\"{svg}\"), width: 4cm, height: 1cm, fit: \"stretch\")\n\n\
+         #rect(width: 2cm, height: 1cm, fill: gradient.linear(red, blue))\n"
+    ));
+    let part = |ext: &str| -> Vec<String> {
+        w.parts
+            .iter()
+            .filter(|(name, _)| name.starts_with("word/media/") && name.ends_with(ext))
+            .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+            .collect()
+    };
+    let (pngs, svgs) = (part(".png"), part(".svg"));
+    assert_eq!((pngs.len(), svgs.len()), (4, 3));
+    assert!(svgs.iter().all(|s| s.starts_with("<svg") && !s.contains("<text")));
+    assert!(
+        svgs.iter()
+            .any(|s| s.contains("viewBox=\"0 0 200 100\" preserveAspectRatio=\"none\""))
+    );
+    let xml = w.xml("word/document.xml");
+    assert_eq!(xml.matches("<asvg:svgBlip").count(), 3);
+    assert!(w.xml("[Content_Types].xml").contains("Extension=\"svg\""));
+    assert!(w.xml("word/_rels/document.xml.rels").contains("Target=\"media/image"));
+}

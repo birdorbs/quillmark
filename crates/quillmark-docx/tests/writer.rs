@@ -353,6 +353,7 @@ fn kitchen() -> Document {
         media: vec![Media {
             kind: MediaKind::Png,
             bytes: vec![0x89, b'P', b'N', b'G'],
+            svg: None,
         }],
         settings: Settings::default(),
         info: Info {
