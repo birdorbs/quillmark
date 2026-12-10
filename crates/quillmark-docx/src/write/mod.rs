@@ -355,10 +355,17 @@ fn write_toc(x: &mut Xml, toc: &Toc, ctx: &mut PartCtx) {
     for (i, p) in toc.entries.iter().enumerate() {
         x.open("w:p", &[]);
         write_par_props(x, &p.props, None);
+        let (anchored, content): (Vec<_>, Vec<_>) = p
+            .content
+            .iter()
+            .partition(|inline| i == 0 && anchored_only(inline));
+        for inline in anchored {
+            write_inline(x, inline, ctx);
+        }
         if i == 0 {
             begin(x);
         }
-        for inline in &p.content {
+        for inline in content {
             write_inline(x, inline, ctx);
         }
         if i + 1 == n {
@@ -366,6 +373,16 @@ fn write_toc(x: &mut Xml, toc: &Toc, ctx: &mut PartCtx) {
         }
         x.close("w:p");
     }
+}
+
+/// A run that holds only anchored drawings, which the paragraph holds
+/// wherever the run sits. Before a field's begin, a drawing stays out of the
+/// result an update replaces, and LibreOffice lays out the field at all: a
+/// text box at the head of a table of contents' result ends its import there.
+fn anchored_only(inline: &Inline) -> bool {
+    matches!(inline, Inline::Run(r) if !r.content.is_empty() && r.content.iter().all(|c| {
+        matches!(c, RunContent::Drawing(d) if matches!(d.placement, Placement::Anchor(_)))
+    }))
 }
 
 fn write_paragraph(x: &mut Xml, p: &Paragraph, sect: Option<&SectionProps>, ctx: &mut PartCtx) {
