@@ -63,6 +63,11 @@ pub(super) const WORD_CLONES: &[(&str, &str)] = &[
 /// and a tab to where the next run starts from it.
 const GAP_EMS: (f64, f64) = (0.2, 0.4);
 
+/// The width of a word space, in ems, that a wide gap on a line Word may
+/// wrap is widened from: the space glyph's own, which character spacing
+/// after it widens to the gap.
+const SPACE_EMS: f64 = 0.25;
+
 /// How near its container's edge, in points, a line Word does not wrap ends
 /// for the run after its last tab to be set flush against that edge: a right
 /// tab stop there holds it flush whatever widths Word's glyphs take.
@@ -1007,16 +1012,21 @@ impl<'a> Lower<'a> {
                                     (true, true) => start - t.origin[0] - t.width,
                                     _ => 0.0,
                                 };
-                                gap = if wide >= GAP_EMS.1 * em && tabs && !line.rtl && !rtl {
+                                let ltr = !line.rtl && !rtl;
+                                let kept = matches!(line.end, LineEnd::Forced | LineEnd::Last);
+                                gap = if wide >= GAP_EMS.1 * em && tabs && ltr && kept {
                                     last_tab = Some(stops.len());
                                     stops.push(TabStop {
                                         kind: TabKind::Left,
                                         pos: tw(t.origin[0] - ctx.left),
                                         leader: TabLeader::None,
                                     });
-                                    Some(RunContent::Tab)
+                                    Some((RunContent::Tab, None))
+                                } else if wide >= GAP_EMS.1 * em && ltr {
+                                    let room = wide - SPACE_EMS * em;
+                                    Some((RunContent::Text(" ".into()), Some(tw(room.max(0.0)))))
                                 } else if wide >= GAP_EMS.0 * em && !spaced {
-                                    Some(RunContent::Text(" ".into()))
+                                    Some((RunContent::Text(" ".into()), None))
                                 } else {
                                     None
                                 };
@@ -1074,7 +1084,7 @@ impl<'a> Lower<'a> {
                         if let (Some(_), Some(main)) = (props.vert, main) {
                             props.size = Some((main * 2.0).round().max(2.0) as u32);
                         }
-                        if let Some(content) = gap {
+                        if let Some((content, widened)) = gap {
                             out.push((
                                 None,
                                 Inline::Run(Run {
@@ -1082,6 +1092,9 @@ impl<'a> Lower<'a> {
                                         underline: false,
                                         strike: false,
                                         shade: None,
+                                        spacing: widened
+                                            .map(|w| w + props.spacing.unwrap_or(0))
+                                            .or(props.spacing),
                                         ..props.clone()
                                     },
                                     content: vec![content],
