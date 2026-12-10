@@ -1,6 +1,6 @@
 section 0, next page
   P "Before the list." before=0 after=- line=299
-  P "Item 1" before=38 after=- line=299
+  P "Item 1" before=0 after=- line=299
   P "Item 2" before=0 after=- line=299
   P "Item 3" before=0 after=- line=299
   P "Item 4" before=0 after=- line=299
