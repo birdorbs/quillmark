@@ -1232,7 +1232,7 @@ impl<'a> Lower<'a> {
                             },
                         });
                         let props = written.as_ref().map(|w| w.0.clone()).unwrap_or_default();
-                        out.push((None, Inline::Run(tab_run(props))));
+                        out.push((None, Inline::Run(tab_run(inked(shape, props)))));
                     }
                     ItemKind::Shape(shape) => {
                         let (props, font, size) = match &written {
@@ -1249,7 +1249,7 @@ impl<'a> Lower<'a> {
                                     strike: false,
                                     shade: None,
                                     spacing: Some(tw(room.max(0.0))),
-                                    ..props
+                                    ..inked(shape, props)
                                 },
                                 content: vec![RunContent::Text("\u{a0}".into())],
                             }),
@@ -1554,6 +1554,16 @@ pub(super) fn task_box(done: bool, size: f64) -> Run {
 
 /// A tab in `props`, without the underline, strike or shading that would
 /// draw across its gap.
+/// `props` in the colour of `shape`'s stroke, which a leader or an
+/// underline drawn for the shape takes from its run's text colour.
+fn inked(shape: &crate::layout::Shape, props: RunProps) -> RunProps {
+    let ink = shape.stroke.map_or(Rgb(0, 0, 0), |(_, c)| c);
+    RunProps {
+        color: (ink != Rgb(0, 0, 0)).then(|| hex(ink)),
+        ..props
+    }
+}
+
 fn tab_run(props: RunProps) -> Run {
     Run {
         props: RunProps {
