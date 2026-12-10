@@ -1230,6 +1230,4 @@ impl<'a> Lower<'a> {
 
 /// The room past its width a line that does not wrap keeps, so Word sets it
 /// whole where it measures the same face a little wider than Typst.
-pub(super) fn spare(_line: &crate::layout::Line) -> f64 {
-    2.0
-}
+pub(super) const SPARE: f64 = 2.0;

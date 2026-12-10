@@ -368,7 +368,7 @@ impl<'a> Lower<'a> {
     /// word between its letters, each on a line of its own. A wrapped line
     /// past an edge is punctuation Typst hangs, and widens nothing. Where
     /// no line wraps, each line has what its unkerned text adds beyond its
-    /// width and [`space::spare`] room, taken on the side it is not set against. In a cell,
+    /// width and [`space::SPARE`] room, taken on the side it is not set against. In a cell,
     /// whose left edge Word clips, what would start left of it moves right.
     /// A paragraph with no edges of its own in a cell takes the cell's, and
     /// has edges only where a line inside them needs more room. A column
@@ -402,7 +402,7 @@ impl<'a> Lower<'a> {
             if l.x1 > x1 + 0.5 {
                 x1 = l.x1 + 1.0;
             }
-            let need = l.x1 - l.x0 + self.excess(l) + space::spare(l);
+            let need = l.x1 - l.x0 + self.excess(l) + space::SPARE;
             if !wraps && !sized && x1 - x0 < need {
                 if x1 - l.x1 < l.x0 - x0 {
                     x0 = x1 - need;
@@ -476,9 +476,14 @@ impl<'a> Lower<'a> {
             .iter()
             .map(|l| l.x1)
             .fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
+        let extra = if sized {
+            super::tables::SIZED_SPARE
+        } else {
+            0.0
+        };
         let wider = lines
             .iter()
-            .map(|l| self.excess(l) + if sized { 1.0 } else { 0.0 })
+            .map(|l| self.excess(l) + extra)
             .fold(0.0, f64::max);
         let gap = edge - hi - wider - 0.5;
         (gap >= 1.0 && hi - lo < 0.5).then_some(gap)
@@ -953,30 +958,14 @@ impl<'a> Lower<'a> {
     /// The frame the nearest painted block around paragraph `n` gives it on
     /// `page`, and the right indent that ends its text inside that block,
     /// where the block paints its right side.
-    /// A block none of whose lines wrap ends further right by 2pt and what
-    /// its unkerned text adds, so text Word sets a little wider still fits
+    /// A block none of whose lines wrap ends further right by
+    /// [`space::SPARE`] and what its unkerned text adds, so text Word sets a little wider still fits
     /// its line.
     /// It also gives where the top of the block's bottom line stands.
     fn frame(&self, n: NodeId, page: u32, ctx: &Ctx) -> Option<(Frame, Option<f64>, Option<f64>)> {
-        let (block, shape) = match self.backdrop_within(n, page) {
-            Some(found) => found,
-            None => {
-                let mut at = self.doc.nodes[n].parent;
-                loop {
-                    let m = at?;
-                    if !matches!(self.kind(m).flow(), Flow::Bracket)
-                        && *self.kind(m) != NodeKind::NoBreak
-                        && self.shell(m).is_none()
-                    {
-                        return None;
-                    }
-                    if let Some(s) = self.backdrop(m, page) {
-                        break (m, s);
-                    }
-                    at = self.doc.nodes[m].parent;
-                }
-            }
-        };
+        let (block, shape) = self
+            .backdrop_within(n, page)
+            .or_else(|| self.backdrop_above(n, page))?;
         if !self.framed(block) {
             return None;
         }
@@ -1005,7 +994,7 @@ impl<'a> Lower<'a> {
         let slack = if wraps {
             0.0
         } else {
-            2.0 + lines().map(|l| self.excess(l)).fold(0.0, f64::max)
+            space::SPARE + lines().map(|l| self.excess(l)).fold(0.0, f64::max)
         };
         let right = if frame.lines[1].is_some() {
             // The slack comes out of the space inside the right border, so
@@ -1066,6 +1055,25 @@ impl<'a> Lower<'a> {
         }
     }
 
+    /// The nearest painted block around paragraph `n` with only brackets
+    /// between.
+    fn backdrop_above(&self, n: NodeId, page: u32) -> Option<(NodeId, &'a crate::layout::Shape)> {
+        let mut at = self.doc.nodes[n].parent;
+        loop {
+            let m = at.filter(|&m| self.bracket(m) || self.shell(m).is_some())?;
+            if let Some(s) = self.backdrop(m, page) {
+                return Some((m, s));
+            }
+            at = self.doc.nodes[m].parent;
+        }
+    }
+
+    /// Whether `m` is a bracket a backdrop reaches the paragraph it frames
+    /// through, a `NoBreak` box among them.
+    fn bracket(&self, m: NodeId) -> bool {
+        matches!(self.kind(m).flow(), Flow::Bracket) || *self.kind(m) == NodeKind::NoBreak
+    }
+
     /// The painted block that paragraph `n` sets all its content in, as a
     /// heading a show rule draws a box around does.
     fn backdrop_within(&self, n: NodeId, page: u32) -> Option<(NodeId, &'a crate::layout::Shape)> {
@@ -1085,10 +1093,7 @@ impl<'a> Lower<'a> {
             let loose = self.doc.nodes[at].children.iter().any(|c| {
                 matches!(c, Child::Item(r) if !matches!(self.doc.item(*r).kind, ItemKind::Mark(_)))
             });
-            if loose
-                || !matches!(self.kind(m).flow(), Flow::Bracket)
-                    && *self.kind(m) != NodeKind::NoBreak
-            {
+            if loose || !self.bracket(m) {
                 return None;
             }
             if let Some(s) = self.backdrop(m, page) {
@@ -1111,9 +1116,7 @@ impl<'a> Lower<'a> {
                 if p == block {
                     return true;
                 }
-                if !matches!(self.kind(p).flow(), Flow::Bracket)
-                    && *self.kind(p) != NodeKind::NoBreak
-                {
+                if !self.bracket(p) {
                     return false;
                 }
                 at = self.doc.nodes[p].parent;
