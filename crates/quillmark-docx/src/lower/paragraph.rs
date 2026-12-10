@@ -912,8 +912,6 @@ impl<'a> Lower<'a> {
         Some((frame, right))
     }
 
-    /// The painted block that paragraph `n` sets all its content in, as a
-    /// heading a show rule draws a box around does.
     /// The shape the nearest box around paragraph `n` paints behind it,
     /// through the paragraphs, alignments and boxes that hold no other ink.
     fn backdrop_around(&self, n: NodeId, page: u32) -> Option<&'a crate::layout::Shape> {
@@ -956,6 +954,8 @@ impl<'a> Lower<'a> {
         }
     }
 
+    /// The painted block that paragraph `n` sets all its content in, as a
+    /// heading a show rule draws a box around does.
     fn backdrop_within(&self, n: NodeId, page: u32) -> Option<(NodeId, &'a crate::layout::Shape)> {
         let mut at = n;
         loop {
