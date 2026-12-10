@@ -646,13 +646,6 @@ impl<'a> Flow<'a> {
             Entry::Par(p, at) => self.paragraph(p, at),
             Entry::Table(t, rows) => self.table(t, rows),
             Entry::Toc(mut toc, entries) => {
-                let pages: Vec<u32> = entries
-                    .iter()
-                    .filter_map(|e| match e {
-                        Entry::Par(_, at) => Some(at.page),
-                        _ => None,
-                    })
-                    .collect();
                 let start = self.out().len();
                 for e in entries {
                     self.entry(e);
@@ -665,13 +658,6 @@ impl<'a> Flow<'a> {
                         _ => None,
                     })
                     .collect();
-                if pages.len() == toc.entries.len() {
-                    for (p, &page) in toc.entries.iter_mut().zip(&pages) {
-                        if page == pages[0] {
-                            super::drawings::lift_from(p, &mut toc.anchors);
-                        }
-                    }
-                }
                 if !toc.entries.is_empty() {
                     self.out().push(Block::Toc(toc));
                 }

@@ -811,7 +811,7 @@ fn lift_anchors(blocks: &mut [Block], out: &mut Vec<Drawing>) {
     }
 }
 
-pub(super) fn lift_from(p: &mut Paragraph, out: &mut Vec<Drawing>) {
+fn lift_from(p: &mut Paragraph, out: &mut Vec<Drawing>) {
     for inline in &mut p.content {
         if let Inline::Run(run) = inline {
             run.content.retain(|c| match c {

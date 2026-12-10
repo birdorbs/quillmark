@@ -356,16 +356,6 @@ fn write_toc(x: &mut Xml, toc: &Toc, ctx: &mut PartCtx) {
         x.open("w:p", &[]);
         write_par_props(x, &p.props, None);
         if i == 0 {
-            for d in &toc.anchors {
-                write_run(
-                    x,
-                    &Run {
-                        props: RunProps::default(),
-                        content: vec![RunContent::Drawing(d.clone())],
-                    },
-                    ctx,
-                );
-            }
             begin(x);
         }
         for inline in &p.content {

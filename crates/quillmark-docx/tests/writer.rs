@@ -209,7 +209,6 @@ fn kitchen() -> Document {
             instruction: "TOC \\o \"1-3\" \\h".into(),
             locked: true,
             entries: vec![par("Intro\t1"), par("End\t2")],
-            anchors: Vec::new(),
         }),
     ];
     body.push(Block::Paragraph(Paragraph {
