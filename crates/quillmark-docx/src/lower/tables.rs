@@ -765,10 +765,11 @@ impl<'a> Lower<'a> {
     }
 }
 
-/// The space a frame's `side` edge takes in Word: its padding and line.
-fn frame_edge(p: &Paragraph, side: fn(&crate::model::Frame) -> u32) -> f64 {
+/// The space a frame's bottom edge takes in Word: its padding and line.
+fn bottom_edge(p: &Paragraph) -> f64 {
     p.props.frame.as_ref().map_or(0.0, |f| {
-        side(f) as f64 + f.border().map_or(0.0, |b| b.size as f64 / 8.0)
+        f.border(2)
+            .map_or(0.0, |b| f.bottom as f64 + b.size as f64 / 8.0)
     })
 }
 
@@ -783,7 +784,7 @@ fn share_margins(cells: &mut [Cell], lifts: &[f64], top: f64, bottom: f64) {
     let lift = lifts.iter().copied().fold(0.0, f64::max).min(top);
     let needs: Vec<f64> = cells
         .iter()
-        .map(|c| (bottom - frame_edge(&c.body.last, |f| f.bottom)).max(0.0))
+        .map(|c| (bottom - bottom_edge(&c.body.last)).max(0.0))
         .collect();
     let floor = needs.iter().copied().fold(bottom, f64::min);
     for ((cell, &lifted), &need) in cells.iter_mut().zip(lifts).zip(&needs) {
