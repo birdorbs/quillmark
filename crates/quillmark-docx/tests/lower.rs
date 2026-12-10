@@ -42,6 +42,7 @@ fn paragraph(family: &str, lines: &[(&str, LineEnd)]) -> LayoutDoc {
         bold: false,
         italic: false,
         monospace: false,
+        small_caps: false,
         data: None,
     });
     doc.pages.push(page());

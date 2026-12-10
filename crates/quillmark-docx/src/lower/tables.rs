@@ -487,6 +487,27 @@ impl<'a> Lower<'a> {
                     .fold(0.0, f64::max)
             })
             .collect();
+        let flowing = self.in_body()
+            && self.floats(n, ctx).is_none()
+            && self.doc.nodes[n]
+                .parent
+                .and_then(|p| {
+                    self.doc.ancestor(p, |k| {
+                        matches!(
+                            k,
+                            NodeKind::Artifact { .. }
+                                | NodeKind::Place { .. }
+                                | NodeKind::Table { .. }
+                                | NodeKind::Cell { .. }
+                        )
+                    })
+                })
+                .is_none();
+        let row_top = |l: &Self, cells: &[NodeId], page: u32| {
+            let line = l.row_top(cells, page)?;
+            let margin = l.doc.pages[page as usize].setup.margins.top;
+            Some(if flowing { line.max(margin) } else { line })
+        };
         let mut top = None;
         let mut end = None;
         let mut opens = false;
@@ -518,7 +539,7 @@ impl<'a> Lower<'a> {
             let (inset_top, inset_bottom) = self.row_inset(starts);
             let first_line = tops
                 .get(r)
-                .and_then(|&(page, _)| self.row_top(starts, page));
+                .and_then(|&(page, _)| row_top(self, starts, page));
             let margin_top = match (bounds, first_line) {
                 (Some((_, y0, _)), Some(line)) => (line - y0).max(0.0),
                 (Some(_), None) => 0.0,
@@ -531,11 +552,13 @@ impl<'a> Lower<'a> {
                 });
             }
             let mut row_cells = Vec::new();
+            let mut lifts = Vec::new();
             let mut c = 0;
             while c < ncols {
                 let here = at.get(&(r as u32, c as u32)).copied();
                 let covering = covered.get(&(r as u32, c as u32)).copied();
                 let Some(m) = here.or(covering) else {
+                    lifts.push(0.0);
                     row_cells.push(Cell {
                         props: CellProps {
                             width: grid.get(c).copied(),
@@ -560,7 +583,7 @@ impl<'a> Lower<'a> {
                     unreachable!()
                 };
                 let span = colspan.max(1).min((ncols - c) as u32);
-                let (body, merge) = if here.is_some() {
+                let (body, merge, lifted) = if here.is_some() {
                     let shift = match (ctx.columns, self.doc.nodes[m].frames.first()) {
                         (Some(set), Some((_, r))) => {
                             let from = columns.first().map_or(0, |&x| column_of(x));
@@ -581,9 +604,10 @@ impl<'a> Lower<'a> {
                         .subtree(m)
                         .into_iter()
                         .find_map(|d| self.doc.nodes[d].lines.first().map(|l| l.page))
-                        .and_then(|page| Some((page, self.row_top(starts, page)?)));
+                        .and_then(|page| Some((page, row_top(self, starts, page)?)));
                     let cell = self.in_body().then_some(inner.left);
-                    let (mut blocks, left) = space::nested(self.children(m, &inner), top, cell);
+                    let (mut blocks, left, lifted) =
+                        space::nested(self.children(m, &inner), top, cell, margin_top);
                     drawings.extend(left);
                     if matches!(blocks.last(), Some(Block::Table(_))) {
                         blocks.push(Block::Paragraph(spacer(CLOSING)));
@@ -603,14 +627,17 @@ impl<'a> Lower<'a> {
                     (
                         Blocks::from_blocks(blocks),
                         (rowspan > 1).then_some(VMerge::Restart),
+                        lifted,
                     )
                 } else {
                     (
                         Blocks::from_paragraphs(vec![spacer(CLOSING)]),
                         Some(VMerge::Continue),
+                        0.0,
                     )
                 };
                 let [t, rt, b, l] = borders;
+                lifts.push(lifted);
                 row_cells.push(Cell {
                     props: CellProps {
                         width: Some(grid.iter().skip(c).take(span as usize).sum()),
@@ -644,7 +671,10 @@ impl<'a> Lower<'a> {
             }
             let page = tops.get(r).map(|&(page, _)| page);
             let text_bottom = page.and_then(|page| self.row_text_bottom(ends, page, &closed));
-            let above = match (bounds, first_line) {
+            let raw_line = tops
+                .get(r)
+                .and_then(|&(page, _)| self.row_top(starts, page));
+            let above = match (bounds, raw_line) {
                 (Some((_, y0, _)), Some(line)) => (y0 - line).max(0.0),
                 _ => 0.0,
             };
@@ -653,11 +683,7 @@ impl<'a> Lower<'a> {
                 (Some(_), None) => 0.0,
                 _ => inset_bottom,
             };
-            for cell in &mut row_cells {
-                if let Some(m) = &mut cell.props.margins {
-                    m.bottom = tw(margin_bottom);
-                }
-            }
+            share_margins(&mut row_cells, &lifts, margin_top, margin_bottom);
             if r + 1 == nrows {
                 end = last_frame.map(|(p, y1)| {
                     let bottom = self
@@ -745,5 +771,56 @@ impl<'a> Lower<'a> {
         });
         (page == 0 && top < margin - 0.5 && nested.is_none() && self.in_body() && ctx.toc.is_none())
             .then_some((page, top))
+    }
+}
+
+/// The space a frame's bottom edge takes in Word: its padding and line.
+fn bottom_edge(p: &Paragraph) -> f64 {
+    p.props.frame.as_ref().map_or(0.0, |f| {
+        f.border(2)
+            .map_or(0.0, |b| f.bottom as f64 + b.size as f64 / 8.0)
+    })
+}
+
+/// Sets one top and one bottom margin on a row's `cells`, since Word takes
+/// the largest of a row's cell margins for every cell in it. Each cell's
+/// first paragraph rose `lifts` into the `top` margin, the most of them is
+/// taken from the row's, and a cell that rose less makes it up as space
+/// before; a frame around a cell's last paragraph takes its bottom edge
+/// from the `bottom` margin the same way, and a cell that needs more makes
+/// it up as space after.
+fn share_margins(cells: &mut [Cell], lifts: &[f64], top: f64, bottom: f64) {
+    let lift = lifts.iter().copied().fold(0.0, f64::max).min(top);
+    let needs: Vec<f64> = cells
+        .iter()
+        .map(|c| (bottom - bottom_edge(&c.body.last)).max(0.0))
+        .collect();
+    let floor = needs.iter().copied().fold(bottom, f64::min);
+    for ((cell, &lifted), &need) in cells.iter_mut().zip(lifts).zip(&needs) {
+        if let Some(m) = &mut cell.props.margins {
+            m.top = tw(top - lift);
+            m.bottom = tw(floor);
+        }
+        if cell.props.merge == Some(VMerge::Continue) {
+            continue;
+        }
+        let first = match cell.body.blocks.first_mut() {
+            Some(Block::Paragraph(p)) => Some(p),
+            Some(_) => None,
+            None => Some(&mut cell.body.last),
+        };
+        if let Some(p) = first.filter(|_| lift - lifted >= 0.05) {
+            let s = p.props.spacing.get_or_insert_with(Default::default);
+            s.before = Some(s.before.unwrap_or(0) + tw(lift - lifted));
+        }
+        if need - floor >= 0.05 {
+            let s = cell
+                .body
+                .last
+                .props
+                .spacing
+                .get_or_insert_with(Default::default);
+            s.after = Some(s.after.unwrap_or(0) + tw(need - floor));
+        }
     }
 }

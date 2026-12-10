@@ -1,8 +1,8 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::layout::{
-    ArtifactKind, BracketHint, Child, ItemKind, ItemRef, LayoutDoc, NodeId, NodeKind, Page, Parity,
-    PointHint, VAlign,
+    ArtifactKind, BracketHint, Child, Geometry, ItemKind, ItemRef, LayoutDoc, NodeId, NodeKind,
+    Opacity, Page, Parity, PointHint, Rect, Rgb, Shape, VAlign,
 };
 use crate::model::{
     Blocks, HeaderRefs, Inline, NumFormat, Paragraph, Run, RunContent, RunProps, SectionStart,
@@ -324,7 +324,13 @@ impl<'a> Pages<'a> {
         pages.numbered = pages.numbered_runs();
         pages.frozen = pages.frozen_pages();
         pages.signatures = (0..doc.pages.len())
-            .map(|p| [0, 1].map(|f| pages.signature(&pages.chrome[p][f], p)))
+            .map(|p| {
+                let mut s = [0, 1].map(|f| pages.signature(&pages.chrome[p][f], p));
+                if let Some(fill) = pages.tint(p) {
+                    s[0].insert(0, (i64::MIN, format!("tint{fill:?}")));
+                }
+                s
+            })
             .collect();
         pages.groups = pages.section_pages();
         pages.starts = (0..pages.groups.len())
@@ -337,6 +343,12 @@ impl<'a> Pages<'a> {
     /// and the places a `chrome` hint sends there.
     pub(super) fn chrome_of(&self, page: usize, footer: bool) -> &[NodeId] {
         &self.chrome[page][footer as usize]
+    }
+
+    /// The paper colour `page` is filled with, unless white.
+    pub(super) fn tint(&self, page: usize) -> Option<Rgb> {
+        let fill = self.doc.pages.get(page)?.fill;
+        (fill != Rgb(255, 255, 255)).then_some(fill)
     }
 
     fn signature_of(&self, page: usize, footer: bool) -> &Signature {
@@ -709,7 +721,8 @@ impl<'a> Lower<'a> {
             } else {
                 Vec::new()
             };
-            if floats.is_empty() && pages.iter().all(|&p| of(p).is_empty()) {
+            let tint = |p: usize| plan.tint(p).filter(|_| !footer);
+            if floats.is_empty() && pages.iter().all(|&p| of(p).is_empty() && tint(p).is_none()) {
                 continue;
             }
             let first = pages[0];
@@ -721,6 +734,24 @@ impl<'a> Lower<'a> {
                     ..Ctx::default()
                 };
                 let mut drawings = Vec::new();
+                if let Some(fill) = tint(p) {
+                    let page = &l.doc.pages[p];
+                    drawings.push(l.shape(&Shape {
+                        rect: Rect {
+                            x0: 0.0,
+                            y0: 0.0,
+                            x1: page.size[0],
+                            y1: page.size[1],
+                        },
+                        geometry: Geometry::Rect,
+                        fill: Some(fill),
+                        stroke: None,
+                        opacity: Opacity::default(),
+                        backdrop: None,
+                        sides: None,
+                        edge: false,
+                    }));
+                }
                 for &n in of(p) {
                     drawings.extend(l.text_box(n, &ctx));
                 }

@@ -36,7 +36,7 @@ fn every_par_prop() -> ParProps {
         }),
         frame: Some(Frame {
             fill: Some("EEEEEE".into()),
-            line: None,
+            lines: Default::default(),
             top: 4,
             right: 8,
             bottom: 4,

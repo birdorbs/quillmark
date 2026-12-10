@@ -254,7 +254,12 @@ impl<'a> Lower<'a> {
 
     /// The text of the lines paragraph `n` holds, trimmed.
     pub(super) fn line_text(&self, n: NodeId) -> String {
-        let text: String = self.doc.nodes[n]
+        self.line_text_raw(n).trim().to_string()
+    }
+
+    /// The text of the lines paragraph `n` holds.
+    fn line_text_raw(&self, n: NodeId) -> String {
+        self.doc.nodes[n]
             .lines
             .iter()
             .flat_map(|l| &l.items)
@@ -262,21 +267,20 @@ impl<'a> Lower<'a> {
                 ItemKind::Text(t) => Some(t.text.as_str()),
                 _ => None,
             })
-            .collect();
-        text.trim().to_string()
+            .collect()
     }
 
-    /// Whether paragraph `n` runs on into the next paragraph Word sets, and
-    /// whether it runs on from the one before: one Typst paragraph whose
+    /// The paragraph `n` runs on into, and whether `n` runs on from the one
+    /// before: one Typst paragraph whose
     /// tags hold a heading, as a run-in heading's show rule sets it, is the
     /// heading's paragraph and the text's either side of it, each but the
     /// last with its mark hidden, which is how Word sets a run-in heading.
-    fn run_in(&self, n: NodeId) -> (bool, bool) {
+    fn run_in(&self, n: NodeId) -> (Option<NodeId>, bool) {
         let Some(p) = self.doc.nodes[n].parent else {
-            return (false, false);
+            return (None, false);
         };
         if !matches!(self.kind(p), NodeKind::Par { .. }) {
-            return (false, false);
+            return (None, false);
         }
         let parts: Vec<NodeId> = self.doc.nodes[p]
             .children
@@ -288,12 +292,12 @@ impl<'a> Lower<'a> {
             .filter(|&m| self.kind(m).forms_paragraph())
             .collect();
         let Some(i) = parts.iter().position(|&m| m == n) else {
-            return (false, false);
+            return (None, false);
         };
         let heading = |m: NodeId| matches!(self.kind(m), NodeKind::Heading { .. });
         let pair = |a: NodeId, b: NodeId| heading(a) || heading(b);
         (
-            parts.get(i + 1).is_some_and(|&m| pair(n, m)),
+            parts.get(i + 1).copied().filter(|&m| pair(n, m)),
             i.checked_sub(1).is_some_and(|j| pair(parts[j], n)),
         )
     }
@@ -383,14 +387,16 @@ impl<'a> Lower<'a> {
     }
 
     /// How far short of its right edge every line of an end-aligned
-    /// paragraph ends, as a trailing `h` sets it.
+    /// paragraph ends, as a trailing `h` sets it, less the room Word's wider
+    /// setting of its longest line takes, so the indent never wraps it.
     fn end_gap(&self, lines: &[crate::layout::Line], ctx: &Ctx) -> Option<f64> {
         let edge = self.right_edge(ctx, lines.first()?.page);
         let (lo, hi) = lines
             .iter()
             .map(|l| l.x1)
             .fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
-        let gap = edge - hi;
+        let wider = lines.iter().map(|l| self.excess(l)).fold(0.0, f64::max);
+        let gap = edge - hi - wider - 0.5;
         (gap >= 1.0 && hi - lo < 0.5).then_some(gap)
     }
 
@@ -448,7 +454,8 @@ impl<'a> Lower<'a> {
             props.suppress_auto_hyphens = Some(false);
             self.hyphenates = true;
         }
-        let (leads, joined) = self.run_in(n);
+        let (next, joined) = self.run_in(n);
+        let leads = next.is_some();
         let par = match (leads || joined, self.doc.nodes[n].parent) {
             (true, Some(p)) => self.kind(p).clone(),
             _ => kind.clone(),
@@ -669,14 +676,16 @@ impl<'a> Lower<'a> {
         }
         if let Some((frame, right)) = self.frame(n, first.page, ctx) {
             props.frame = Some(frame);
-            let right = (right.abs() >= 0.25).then(|| tw(right));
-            if let Some(indent) = props.indent.as_mut() {
-                indent.right = right;
-            } else if right.is_some() {
-                props.indent = Some(Indent {
-                    right,
-                    ..Indent::default()
-                });
+            if let Some(right) = right {
+                let right = (right.abs() >= 0.25).then(|| tw(right));
+                if let Some(indent) = props.indent.as_mut() {
+                    indent.right = right;
+                } else if right.is_some() {
+                    props.indent = Some(Indent {
+                        right,
+                        ..Indent::default()
+                    });
+                }
             }
         }
         let tabs = matches!(props.align, None | Some(Align::Start | Align::Both));
@@ -696,7 +705,7 @@ impl<'a> Lower<'a> {
                 }),
             );
         }
-        if leads {
+        if let Some(next) = next {
             props.mark = Some(RunProps {
                 joined: true,
                 ..RunProps::default()
@@ -708,7 +717,8 @@ impl<'a> Lower<'a> {
                 },
                 _ => None,
             });
-            if let Some(t) = end.filter(|t| !t.ends_with(char::is_whitespace)) {
+            let spaced = self.line_text_raw(next).starts_with(char::is_whitespace);
+            if let Some(t) = end.filter(|t| !spaced && !t.ends_with(char::is_whitespace)) {
                 t.push(' ');
             }
         }
@@ -807,11 +817,12 @@ impl<'a> Lower<'a> {
     }
 
     /// The frame the nearest painted block around paragraph `n` gives it on
-    /// `page`, and the right indent that ends its text inside that block.
+    /// `page`, and the right indent that ends its text inside that block,
+    /// where the block paints its right side.
     /// A block none of whose lines wrap ends further right by 2pt and what
     /// its unkerned text adds, so text Word sets a little wider still fits
     /// its line.
-    fn frame(&self, n: NodeId, page: u32, ctx: &Ctx) -> Option<(Frame, f64)> {
+    fn frame(&self, n: NodeId, page: u32, ctx: &Ctx) -> Option<(Frame, Option<f64>)> {
         let mut at = self.doc.nodes[n].parent;
         let (block, shape) = loop {
             let m = at?;
@@ -828,14 +839,22 @@ impl<'a> Lower<'a> {
         }
         let inset = shape.backdrop?;
         let pad = |d: f64| (d.round().max(0.0) as u32).min(31);
+        // A side's line stands inside the box, as Typst's centred stroke
+        // nearly does, so a table cell with no margin keeps it.
         let paper = self.doc.pages[page as usize].fill;
+        let lines = match shape.sides {
+            Some(sides) => sides.map(border),
+            None => std::array::from_fn(|_| border(shape.stroke)),
+        };
+        let width =
+            |b: &Option<crate::model::Border>| b.as_ref().map_or(0.0, |b| b.size as f64 / 8.0);
         let frame = Frame {
             fill: shape.fill.map(|c| shade(c, shape.opacity.fill, paper)),
-            line: border(shape.stroke),
             top: pad(inset.top),
-            right: pad(inset.right),
+            right: pad(inset.right - width(&lines[1])),
             bottom: pad(inset.bottom),
-            left: pad(inset.left),
+            left: pad(inset.left - width(&lines[3])),
+            lines,
         };
         let nodes = self.doc.subtree(block);
         let lines = || nodes.iter().flat_map(|m| self.doc.nodes[*m].lines.iter());
@@ -846,7 +865,8 @@ impl<'a> Lower<'a> {
         } else {
             2.0 + lines().map(|l| self.excess(l)).fold(0.0, f64::max)
         };
-        let right = (edge - (shape.rect.x1 - inset.right) - slack).max(0.0);
+        let right = (shape.fill.is_some() || frame.lines[1].is_some())
+            .then(|| (edge - (shape.rect.x1 - inset.right) - slack).max(0.0));
         Some((frame, right))
     }
 
@@ -1392,10 +1412,11 @@ impl<'a> Lower<'a> {
     }
 
     /// The kinds from `item_node` up to and including `top`, and the text
-    /// formatting right above `top`: a `smallcaps` whose content Typst
-    /// splits into paragraphs, as a heading's body above a `line`, formats
-    /// each paragraph. A box above `top` is not its line's: its paragraphs
-    /// wrap inside it.
+    /// formatting above `top` through the paragraphs that hold it: a
+    /// `smallcaps` or `underline` whose content Typst splits into
+    /// paragraphs, as a heading's body above a `line`, formats each
+    /// paragraph. A box above `top` is not its line's: its paragraphs wrap
+    /// inside it.
     pub(super) fn chain(&self, item_node: NodeId, top: NodeId) -> Vec<&'a NodeKind> {
         let mut out = Vec::new();
         let mut at = Some(item_node);
@@ -1413,7 +1434,8 @@ impl<'a> Lower<'a> {
                     | NodeKind::Super
                     | NodeKind::SmallCaps
             );
-            if above && !formats {
+            let through = matches!(kind, NodeKind::Par { .. } | NodeKind::InlineRun { .. });
+            if above && !formats && !through {
                 break;
             }
             out.push(kind);
@@ -1435,7 +1457,7 @@ impl<'a> Lower<'a> {
             font: Some(font),
             bold: face.bold.then_some(true),
             italic: face.italic.then_some(true),
-            small_caps: has(|k| matches!(k, NodeKind::SmallCaps)),
+            small_caps: face.small_caps && has(|k| matches!(k, NodeKind::SmallCaps)),
             strike: has(|k| matches!(k, NodeKind::Strike)),
             underline: has(|k| matches!(k, NodeKind::Underline)),
             color: (t.fill != Rgb(0, 0, 0)).then(|| hex(t.fill)),

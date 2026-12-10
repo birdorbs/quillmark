@@ -741,7 +741,11 @@ impl<'a> Lower<'a> {
             ItemKind::Shape(shape) => {
                 self.consumed.insert(r);
                 let decoration = self.decorates(self.doc.item(r).node);
-                if decoration || (shape.backdrop.is_some() && self.framed(self.doc.item(r).node)) {
+                if decoration
+                    || ((shape.backdrop.is_some() || shape.edge)
+                        && self.framed(self.doc.item(r).node))
+                    || (shape.fill.is_none() && shape.stroke.is_none())
+                {
                     return Vec::new();
                 }
                 let drawing = self.shape(shape);
@@ -904,13 +908,23 @@ impl<'a> Lower<'a> {
     }
 
     /// The x of the right edge of `ctx`'s container on `page`.
+    /// The x of the right edge of the container `ctx` measures from on
+    /// `page`: its own, else that of the page's column it starts in.
     fn right_edge(&self, ctx: &Ctx, page: u32) -> f64 {
         if ctx.width > 0.0 {
-            ctx.left + ctx.width
-        } else {
-            let page = &self.doc.pages[page as usize];
-            page.size[0] - page.setup.margins.right
+            return ctx.left + ctx.width;
         }
+        let page = &self.doc.pages[page as usize];
+        let setup = page.setup;
+        if setup.columns < 2 {
+            return page.size[0] - setup.margins.right;
+        }
+        let width = column_width(page);
+        let column = (0..setup.columns)
+            .map(|k| setup.margins.left + k as f64 * (width + setup.gutter))
+            .rfind(|e| ctx.left >= e - 0.5)
+            .unwrap_or(setup.margins.left);
+        column + width
     }
 
     fn node(&mut self, n: NodeId, ctx: &Ctx) -> Vec<Entry> {
@@ -1307,7 +1321,7 @@ impl<'a> Lower<'a> {
         self.in_note += 1;
         let entries = self.children(note, &ctx);
         self.in_note -= 1;
-        let (mut blocks, _) = space::nested(entries, None, None);
+        let (mut blocks, _, _) = space::nested(entries, None, None, 0.0);
         if let Some(Block::Paragraph(p)) = blocks.first_mut() {
             if let Some(x) = indent.filter(|x| x.abs() >= 0.25) {
                 p.props.indent = Some(Indent {

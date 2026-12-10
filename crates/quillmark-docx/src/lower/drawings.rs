@@ -251,13 +251,18 @@ impl<'a> Lower<'a> {
     }
 
     /// Whether a shape under `n` is an underline's, strike's or highlight's,
-    /// which `n` is or holds through inline elements.
+    /// which `n` is or holds through inline elements and paragraphs, as
+    /// Typst splits an underline's content into paragraphs.
     pub(super) fn decorates(&self, n: NodeId) -> bool {
         let mut at = Some(n);
         while let Some(m) = at {
             match self.kind(m) {
                 NodeKind::Underline | NodeKind::Strike | NodeKind::Highlight { .. } => return true,
-                k if matches!(k.flow(), Flow::Inline) => at = self.doc.nodes[m].parent,
+                k if matches!(k.flow(), Flow::Inline)
+                    || matches!(k, NodeKind::Par { .. } | NodeKind::InlineRun { .. }) =>
+                {
+                    at = self.doc.nodes[m].parent
+                }
                 _ => return false,
             }
         }
@@ -279,7 +284,8 @@ impl<'a> Lower<'a> {
                 match &self.doc.item(*r).kind {
                     ItemKind::Text(_) => text = true,
                     ItemKind::Mark(_) => {}
-                    ItemKind::Shape(s) if decoration || (m == n && s.backdrop.is_some()) => {}
+                    ItemKind::Shape(s)
+                        if decoration || (m == n && (s.backdrop.is_some() || s.edge)) => {}
                     _ => return false,
                 }
             }
@@ -429,7 +435,7 @@ impl<'a> Lower<'a> {
             _ => self.node(n, &inner),
         };
         self.boxed -= 1;
-        let (blocks, inner) = space::nested(entries, None, None);
+        let (blocks, inner, _) = space::nested(entries, None, None, 0.0);
         let inner_boxes: Vec<Drawing> = inner.into_iter().map(|(_, d)| d).collect();
         let has_content = blocks.iter().any(|b| match b {
             Block::Paragraph(p) => !p.content.is_empty(),

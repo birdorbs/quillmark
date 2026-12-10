@@ -407,12 +407,19 @@ fn write_par_props_body(x: &mut Xml, p: &ParProps, in_style: bool) {
     on_off(x, "w:suppressLineNumbers", p.suppress_line_numbers);
     match (&p.frame, &p.bottom_border) {
         (Some(f), _) => {
-            if let Some(b) = f.border() {
+            let sides = [
+                ("w:top", 0, f.top),
+                ("w:left", 3, f.left),
+                ("w:bottom", 2, f.bottom),
+                ("w:right", 1, f.right),
+            ];
+            if sides.iter().any(|&(_, i, _)| f.border(i).is_some()) {
                 x.open("w:pBdr", &[]);
-                write_spaced_border(x, "w:top", &b, f.top);
-                write_spaced_border(x, "w:left", &b, f.left);
-                write_spaced_border(x, "w:bottom", &b, f.bottom);
-                write_spaced_border(x, "w:right", &b, f.right);
+                for (name, i, space) in sides {
+                    if let Some(b) = f.border(i) {
+                        write_spaced_border(x, name, &b, space);
+                    }
+                }
                 x.close("w:pBdr");
             }
             if let Some(fill) = &f.fill {
