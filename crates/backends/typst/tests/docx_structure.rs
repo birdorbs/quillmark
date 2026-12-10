@@ -920,6 +920,18 @@ fn a_face_word_does_not_have_is_embedded_obfuscated() {
             embed("Roboto Italic")
         ]
     );
+    for font in table.descendants().filter(|n| n.has_tag_name("font")) {
+        let sig = font.children().find(|c| c.has_tag_name("sig"));
+        let basic_latin = sig
+            .and_then(|s| attr(s, "usb0"))
+            .and_then(|v| u32::from_str_radix(&v, 16).ok())
+            .is_some_and(|v| v & 1 == 1);
+        assert!(
+            basic_latin,
+            "{:?} signs for Basic Latin",
+            attr(font, "name")
+        );
+    }
     assert!(
         w.xml("word/settings.xml")
             .contains("<w:embedTrueTypeFonts/>")

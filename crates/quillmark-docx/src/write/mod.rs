@@ -1546,6 +1546,18 @@ fn font_table_xml(fonts: &[FontDecl], embeds: &[Embed]) -> Vec<u8> {
         };
         x.val("w:family", family);
         x.val("w:pitch", if f.pitch_fixed { "fixed" } else { "variable" });
+        let sig = embeds
+            .iter()
+            .find(|e| e.font == i)
+            .and_then(|e| crate::font::signature(&e.data));
+        if let Some(sig) = sig {
+            let names = ["w:usb0", "w:usb1", "w:usb2", "w:usb3", "w:csb0", "w:csb1"];
+            let attrs: Vec<(&str, &str)> = names
+                .into_iter()
+                .zip(sig.iter().map(String::as_str))
+                .collect();
+            x.empty("w:sig", &attrs);
+        }
         for e in embeds.iter().filter(|e| e.font == i) {
             let tag = [
                 "w:embedRegular",

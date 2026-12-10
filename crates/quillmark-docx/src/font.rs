@@ -94,6 +94,22 @@ pub(crate) fn subset(data: &[u8], chars: &BTreeSet<char>) -> Option<Vec<u8>> {
     (kept && embeddable(&out) && out.len() < data.len()).then_some(out)
 }
 
+/// The `w:sig` of a face: the Unicode ranges and code pages its OS/2 table
+/// says it covers, as eight-digit hex. Word reads which characters a font
+/// it has not installed can set from this, never from the embedded cmap.
+pub(crate) fn signature(data: &[u8]) -> Option<[String; 6]> {
+    let os2 = FontRef::new(data).ok()?.os2().ok()?;
+    let hex = |v: u32| format!("{v:08X}");
+    Some([
+        hex(os2.ul_unicode_range_1()),
+        hex(os2.ul_unicode_range_2()),
+        hex(os2.ul_unicode_range_3()),
+        hex(os2.ul_unicode_range_4()),
+        hex(os2.ul_code_page_range_1().unwrap_or(0)),
+        hex(os2.ul_code_page_range_2().unwrap_or(0)),
+    ])
+}
+
 /// The `w:fontKey` of an embedded face: a GUID drawn from its bytes, so the
 /// file is a function of the model.
 pub(crate) fn key(data: &[u8], salt: u32) -> String {
