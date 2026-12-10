@@ -1682,13 +1682,13 @@ impl<'a> Lower<'a> {
                         stops.push(TabStop {
                             kind: TabKind::Right,
                             pos: tw(edge - ctx.left),
-                            leader: match shape.dashed {
+                            leader: match shape.dash.is_some() {
                                 true => TabLeader::Dot,
                                 false => TabLeader::Underscore,
                             },
                         });
                         let props = match &written {
-                            Some((p, f, _)) if !shape.dashed => {
+                            Some((p, f, _)) if shape.dash.is_none() => {
                                 self.ruled(shape, p.clone(), *f, line.baseline)
                             }
                             Some((p, ..)) => p.clone(),
