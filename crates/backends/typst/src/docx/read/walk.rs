@@ -318,6 +318,10 @@ impl Reader<'_> {
         let end = rest
             .iter()
             .position(|(_, item)| matches!(item, FrameItem::Tag(Tag::End(l, ..)) if *l == loc));
+        if end.is_some_and(|end| shows_equation(&rest[..end])) {
+            self.shown_as.push(loc);
+            return;
+        }
         let (ink, line, whole, page, ts, span) = match end {
             Some(end) => {
                 let mut inner = Frame::soft(Size::zero());
@@ -443,6 +447,9 @@ impl Reader<'_> {
         if let (Some((page, kind)), Some(node)) = (self.held.take(), self.top()) {
             self.add_item(page, node, kind);
             if let Some(&eq) = self.equations.last() {
+                self.within.insert(eq, node);
+            }
+            for eq in std::mem::take(&mut self.shown_as) {
                 self.within.insert(eq, node);
             }
         }
@@ -1387,4 +1394,15 @@ fn apart(a: Rect, b: Rect) -> bool {
         || (a.y0 - b.y0).abs() > 0.5
         || (a.x1 - b.x1).abs() > 0.5
         || (a.y1 - b.y1).abs() > 0.5
+}
+
+/// Whether `items` start another equation, as a show rule that sets an
+/// equation's lines as equations of their own does. Those carry the
+/// equation then.
+fn shows_equation(items: &[(Point, FrameItem)]) -> bool {
+    items.iter().any(|(_, item)| match item {
+        FrameItem::Tag(Tag::Start(elem, _)) => elem.is::<EquationElem>(),
+        FrameItem::Group(g) => shows_equation(g.frame.items().as_slice()),
+        _ => false,
+    })
 }
