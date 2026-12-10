@@ -3999,3 +3999,30 @@ fn a_rect_filled_with_a_linear_gradient_is_a_shape_with_a_gradient_fill() {
     );
     assert!(!w.has("docx::rasterized"), "{:?}", w.codes);
 }
+
+#[test]
+fn a_framed_block_keeps_its_right_border_on_its_side_and_its_slack_inside() {
+    let w = render(&format!(
+        "{PAGE}#block(stroke: 1pt, inset: 6pt, width: 100%)[A framed block]\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&xml).unwrap();
+    let p = par(&document, "A framed block");
+    let right = |n: roxmltree::Node| {
+        n.descendants()
+            .find(|d| d.has_tag_name("right") && d.parent().is_some_and(|p| p.has_tag_name("pBdr")))
+            .and_then(|d| attr(d, "space"))
+            .and_then(|s| s.parse::<f64>().ok())
+            .expect("a right border")
+    };
+    let space = right(p);
+    let indent = p
+        .descendants()
+        .find(|d| d.has_tag_name("ind"))
+        .and_then(|d| attr(d, "right"))
+        .and_then(|s| s.parse::<f64>().ok())
+        .expect("a right indent")
+        / 20.0;
+    assert!(space < 5.0, "the slack comes out of the space: {space}");
+    assert!((0.0..=1.5).contains(&(indent - space)), "{indent} {space}");
+}
