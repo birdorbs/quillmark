@@ -491,6 +491,9 @@ struct Flow<'a> {
     /// The lowest block ended since columns last changed, which the block
     /// after columns follows, whichever column ended last.
     deepest: Option<Prev>,
+    /// The flow is in a columns block, where a paragraph that starts no
+    /// lower than the one before starts the next column.
+    columned: bool,
     /// The lowest line box bottom ended since columns last changed.
     deepest_bottom: Option<(u32, f64)>,
     /// A fractional spacing stands above the next paragraph or table.
@@ -626,6 +629,7 @@ impl<'a> Flow<'a> {
             bottom: None,
             broken: false,
             deepest: None,
+            columned: false,
             deepest_bottom: None,
             fill: false,
             pending: Vec::new(),
@@ -747,6 +751,7 @@ impl<'a> Flow<'a> {
             }
             Entry::Section(s) => self.section = s,
             Entry::Columns(columns) => {
+                self.columned = columns.is_some();
                 let at = self.bodies[self.section].len();
                 self.cuts[self.section].push((at, columns));
             }
@@ -907,7 +912,12 @@ impl<'a> Flow<'a> {
             .iter()
             .any(|c| matches!(c, Inline::Math(m) if m.display.is_some()));
         let column = matches!(p.content.first(),
-            Some(Inline::Run(r)) if r.content.first() == Some(&RunContent::Break(BreakKind::Column)));
+            Some(Inline::Run(r)) if r.content.first() == Some(&RunContent::Break(BreakKind::Column)))
+            || self.columned
+                && !at.joined
+                && self
+                    .prev
+                    .is_some_and(|q| q.page() == at.page && at.baseline < q.y() + 0.5);
         if column {
             self.owed = None;
         }
