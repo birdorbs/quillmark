@@ -1131,6 +1131,7 @@ impl<'a> Lower<'a> {
         let mut out: Vec<(Option<LinkTarget>, Inline)> = Vec::new();
         let mut stops: Vec<TabStop> = Vec::new();
         let mut tabbed = false;
+        let mut display = false;
         for (li, line) in lines.iter().enumerate() {
             // Where the last text run that is not raised starts and ends,
             // its size, whether whitespace ends it, and whether it reads
@@ -1454,27 +1455,40 @@ impl<'a> Lower<'a> {
                             None => (RunProps::default(), None, main.unwrap_or(10.0)),
                         };
                         let room = shape.rect.width() - self.space_width(font, size);
+                        let blank = bare(inked(shape, props));
                         out.push((
                             None,
                             Inline::Run(Run {
                                 props: RunProps {
                                     underline: Some(Underline::Single),
                                     spacing: Some(tw(room.max(0.0))),
-                                    ..bare(inked(shape, props))
+                                    ..blank.clone()
                                 },
                                 content: vec![RunContent::Text("\u{a0}".into())],
                             }),
                         ));
+                        // Word spaces every character of a run, so the joiner
+                        // that keeps the blank off a line's end has its own.
+                        out.push((
+                            None,
+                            Inline::Run(Run {
+                                props: blank,
+                                content: vec![RunContent::Text("\u{2060}".into())],
+                            }),
+                        ));
                     }
-                    ItemKind::Math(eq) => out.push((
-                        None,
-                        Inline::Math(OfficeMath {
-                            body: eq.body.clone(),
-                            size: Some((main.unwrap_or(eq.size) * 2.0).round().max(2.0) as u32),
-                            display: None,
-                            number: None,
-                        }),
-                    )),
+                    ItemKind::Math(eq) => {
+                        display |= eq.display;
+                        out.push((
+                            None,
+                            Inline::Math(OfficeMath {
+                                body: eq.body.clone(),
+                                size: Some((main.unwrap_or(eq.size) * 2.0).round().max(2.0) as u32),
+                                display: None,
+                                number: None,
+                            }),
+                        ))
+                    }
                     ItemKind::Mark(PointHint::Task { done, size, .. }) => {
                         let mut run = task_box(*done, main.unwrap_or(*size));
                         run.content.push(RunContent::Text(" ".into()));
@@ -1562,7 +1576,15 @@ impl<'a> Lower<'a> {
                 ));
             }
         }
-        (merge(out), stops)
+        let mut out = merge(out);
+        if let ([Inline::Math(m)], true) = (&mut out[..], display) {
+            m.display = Some(match ctx.align.or(self.par_style(n).map(|s| s.align)) {
+                Some(HAlign::Start) => Align::Start,
+                Some(HAlign::End) => Align::End,
+                _ => Align::Center,
+            });
+        }
+        (out, stops)
     }
 
     /// Puts the bookmarks node `n`'s paragraph carries around `content`.
@@ -1665,12 +1687,6 @@ impl<'a> Lower<'a> {
         })
     }
 
-    /// The kinds from `item_node` up to and including `top`, and the text
-    /// formatting above `top` through the paragraphs that hold it: a
-    /// `smallcaps` or `underline` whose content Typst splits into
-    /// paragraphs, as a heading's body above a `line`, formats each
-    /// paragraph. A box above `top` is not its line's: its paragraphs wrap
-    /// inside it.
     /// The box drawn as a pill behind the text of `item_node`, below `top`.
     fn pill_of(&self, item_node: NodeId, top: NodeId) -> Option<NodeId> {
         let mut at = Some(item_node);
@@ -1683,6 +1699,12 @@ impl<'a> Lower<'a> {
         None
     }
 
+    /// The kinds from `item_node` up to and including `top`, and the text
+    /// formatting above `top` through the paragraphs that hold it: a
+    /// `smallcaps` or `underline` whose content Typst splits into
+    /// paragraphs, as a heading's body above a `line`, formats each
+    /// paragraph. A box above `top` is not its line's: its paragraphs wrap
+    /// inside it.
     pub(super) fn chain(&self, item_node: NodeId, top: NodeId) -> Vec<&'a NodeKind> {
         let mut out = Vec::new();
         let mut at = Some(item_node);
