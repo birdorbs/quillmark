@@ -48,7 +48,8 @@ const PRELUDE: &str = r#"{
         leading: par.leading, spacing: par.spacing, top: text.top-edge, bottom: text.bottom-edge,
         dir: text.dir, lang: text.lang,
         fill: it.at("fill", default: none), stroke: it.at("stroke", default: none),
-        inset: it.at("inset", default: none), height: it.at("height", default: auto),
+        inset: it.at("inset", default: none), outset: it.at("outset", default: none),
+        height: it.at("height", default: auto),
         width: it.at("width", default: auto), body: it.at("body", default: none))
       it
       h(hint: "block", edge: "close")
@@ -56,7 +57,8 @@ const PRELUDE: &str = r#"{
     rect: it => {
       if it.at("body", default: none) != none {
         context h(hint: "paint", fill: it.at("fill", default: rect.fill),
-          stroke: it.at("stroke", default: rect.stroke), inset: it.at("inset", default: rect.inset))
+          stroke: it.at("stroke", default: rect.stroke), inset: it.at("inset", default: rect.inset),
+          outset: it.at("outset", default: rect.outset))
       }
       it
     },
