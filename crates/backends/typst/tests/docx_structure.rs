@@ -2557,6 +2557,34 @@ fn a_break_to_an_odd_or_even_page_starts_a_section_of_that_parity() {
     assert_eq!(w.par("Three.").space_before, Some(0));
 }
 
+#[test]
+fn a_place_set_where_the_flow_reaches_it_moves_with_its_paragraph() {
+    let w = render(&format!(
+        "{PAGE}#set heading(numbering: \"1.1\")\n\
+         #show heading: it => block(place(dx: -24pt, counter(heading).display()) + it.body)\n\
+         = Alpha\n#lorem(30)\n== Beta\nAfter.\n\
+         #place(top + right)[Corner]\n"
+    ));
+    let number = |title: &str| {
+        let p = w.par(title);
+        p.drawings
+            .iter()
+            .find(|d| d.text == "1.1" || d.text == "1")
+            .cloned()
+            .unwrap_or_else(|| panic!("no number beside {title}: {:?}", p.drawings))
+    };
+    for title in ["Alpha", "Beta"] {
+        let y = number(title).y.expect("an offset");
+        assert_eq!(y.0, "paragraph", "{title}: {y:?}");
+    }
+    let corner = w
+        .body_drawings()
+        .into_iter()
+        .find(|(_, d)| d.text == "Corner")
+        .expect("the corner");
+    assert_eq!(corner.1.y.expect("an offset").0, "page");
+}
+
 /// The paragraph before the first one whose text is `text`.
 fn before(w: &word::Word, text: &str) -> word::Par {
     let body = w.body();
