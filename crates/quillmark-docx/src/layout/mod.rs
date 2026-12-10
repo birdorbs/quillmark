@@ -461,7 +461,8 @@ pub struct Line {
     pub baseline: f64,
     pub x0: f64,
     pub x1: f64,
-    /// Text items and the marks that sit on the line, in logical order.
+    /// Text items, the marks that sit on the line and the fill-in rules
+    /// set in it, in logical order.
     pub items: Vec<ItemRef>,
     pub end: LineEnd,
     /// The line's base direction is right to left.
@@ -701,6 +702,9 @@ pub enum NodeKind {
     },
     /// The ink that leads from an entry's text to its page number.
     TocFill,
+    /// A `repeat` in running text, which fills its box with copies of its
+    /// body, as a leader of dots or a fill-in line of underscores does.
+    Leader,
     /// An entry's page number as printed.
     TocPage,
     /// A block quote: its body and its attribution.
@@ -751,6 +755,7 @@ impl NodeKind {
             | NodeKind::NoBreak
             | NodeKind::Hint(BracketHint::Label { .. })
             | NodeKind::TocFill
+            | NodeKind::Leader
             | NodeKind::TocPage => Flow::Inline,
             NodeKind::Block { .. }
             | NodeKind::Pad { .. }

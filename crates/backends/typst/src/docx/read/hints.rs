@@ -180,6 +180,7 @@ impl Reader<'_> {
                 }
                 let node = match (entry, self.top()) {
                     (Some(_), Some(_)) => Some(self.add_node(NodeKind::TocFill)),
+                    (None, Some(_)) => Some(self.add_node(NodeKind::Leader)),
                     _ => None,
                 };
                 self.push(Key::Bracket(Bracket::Repeat), node, false);
