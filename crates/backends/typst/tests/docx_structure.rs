@@ -4544,3 +4544,12 @@ fn a_footnote_number_and_its_gap_take_the_notes_text_size() {
     let mark = &mark[mark.rfind("<w:r>").expect("the mark's run")..];
     assert!(mark.contains("<w:sz w:val=\"14\"/>"), "{notes}");
 }
+
+#[test]
+fn a_content_sized_cell_whose_text_wraps_may_wrap_in_word() {
+    let w = render(&format!(
+        "{PAGE}#grid(columns: (auto, auto), [Name], [#lorem(40)])\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    assert_eq!(doc.matches("<w:noWrap/>").count(), 1, "{doc}");
+}

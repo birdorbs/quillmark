@@ -930,7 +930,14 @@ impl<'a> Lower<'a> {
                             inside_v: None,
                         }),
                         fill: fill.or(shade).map(hex),
-                        no_wrap: span == 1 && content_sized.get(c).copied().unwrap_or(false),
+                        no_wrap: span == 1
+                            && content_sized.get(c).copied().unwrap_or(false)
+                            && !self.doc.subtree(m).into_iter().any(|p| {
+                                self.doc.nodes[p]
+                                    .lines
+                                    .iter()
+                                    .any(|l| matches!(l.end, LineEnd::Soft | LineEnd::Hyphenated))
+                            }),
                         margins: Some(CellMargins {
                             top: tw(margin_top),
                             left: tw(inset.left),
