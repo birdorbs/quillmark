@@ -4398,23 +4398,3 @@ fn a_table_that_opens_the_body_keeps_the_space_above_it() {
         .and_then(|s| s.parse::<i64>().ok());
     assert!(line.is_some_and(|l| (280..=420).contains(&l)), "{above}");
 }
-
-#[test]
-fn lines_of_mixed_sizes_broken_by_hand_each_drop_to_their_own_baseline() {
-    let w = render(&format!(
-        "{PAGE}Manual \\\n#text(size: 16pt)[Rocket Launch] \\\nJane Doe \\\nJanuary 2026\n\nBody text.\n"
-    ));
-    let doc = w.xml("word/document.xml");
-    let par = doc.split("<w:p>").find(|p| p.contains("Rocket Launch")).unwrap();
-    assert!(par.contains("w:line=\"2") && par.contains("w:lineRule=\"exact\""), "{par}");
-    let position = |text: &str| {
-        let run = par.split("<w:r>").find(|r| r.contains(text)).unwrap();
-        run.split("<w:position w:val=\"")
-            .nth(1)
-            .map_or(0, |v| v.split('"').next().unwrap().parse::<i32>().unwrap())
-    };
-    assert_eq!(position("Manual"), 0, "{par}");
-    assert!((-9..=-5).contains(&position("Rocket Launch")), "{par}");
-    assert_eq!(position("Jane Doe"), position("Rocket Launch"), "{par}");
-    assert_eq!(position("January 2026"), position("Rocket Launch"), "{par}");
-}

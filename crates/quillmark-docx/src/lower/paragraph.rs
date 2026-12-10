@@ -859,18 +859,6 @@ impl<'a> Lower<'a> {
             at.pitch = rise;
             at.key = None;
         }
-        if !tall && !math && overflow.is_none() {
-            if let Some((step, top)) = self.stepped(&lines, &mut content) {
-                if let Some(sp) = props.spacing.as_mut() {
-                    sp.line = Some(Line::Exact(tw(step)));
-                }
-                let end = top + (lines.len() - 1) as f64 * step;
-                at.pitch = step;
-                at.baseline = top;
-                at.end = Prev::Baseline(first.page, end);
-                at.bottom = Some((first.page, end + 0.2 * step));
-            }
-        }
         if let Some(o) = overflow {
             lower_runs(&mut content, (2.0 * o.lower).round() as i32);
             at.end = Prev::Baseline(first.page, o.bottom - 0.2 * pitch);
@@ -878,65 +866,6 @@ impl<'a> Lower<'a> {
         }
         out.push(Entry::Par(Paragraph { props, content }, at));
         out
-    }
-
-    /// The pitch and first baseline Word sets the lines of a paragraph at
-    /// when each but its last ends in a forced break and their strides
-    /// differ, as a title block's lines of mixed sizes do: one exact pitch,
-    /// the smallest stride, with each line's runs dropped to its baseline.
-    /// The first line rises above its baseline by what keeps every line's
-    /// ink below the top Word clips it at.
-    fn stepped(&self, lines: &[crate::layout::Line], content: &mut [Inline]) -> Option<(f64, f64)> {
-        let [first, .., last] = lines else {
-            return None;
-        };
-        if lines.iter().any(|l| l.page != first.page)
-            || lines[..lines.len() - 1]
-                .iter()
-                .any(|l| l.end != LineEnd::Forced)
-        {
-            return None;
-        }
-        let strides: Vec<f64> = lines
-            .windows(2)
-            .map(|w| w[1].baseline - w[0].baseline)
-            .collect();
-        let least = strides.iter().copied().fold(f64::INFINITY, f64::min);
-        let most = strides.iter().copied().fold(0.0, f64::max);
-        if least <= 0.0 || most - least <= 1.0 || last.baseline <= first.baseline {
-            return None;
-        }
-        let breaks = |i: &Inline| matches!(i, Inline::Run(r) if r.content.iter().any(|c| matches!(c, RunContent::Break(BreakKind::Line))));
-        let count = content.iter().filter(|c| breaks(c)).count();
-        if count != lines.len() - 1 {
-            return None;
-        }
-        let step = tw(least) as f64 / 20.0;
-        let ascent = |l: &crate::layout::Line| {
-            l.items
-                .iter()
-                .filter_map(|r| match &self.doc.item(*r).kind {
-                    ItemKind::Text(t) => Some(t.ink_top.unwrap_or(0.8 * t.size)),
-                    _ => None,
-                })
-                .fold(0.0, f64::max)
-        };
-        let rise = lines
-            .iter()
-            .enumerate()
-            .map(|(k, l)| ascent(l) - 0.8 * step - (l.baseline - first.baseline - k as f64 * step))
-            .fold(0.0, f64::max);
-        let top = first.baseline - rise;
-        let mut k = 0;
-        for inline in content {
-            let drop = lines[k].baseline - top - k as f64 * step;
-            let broke = breaks(inline);
-            lower_runs(std::slice::from_mut(inline), (2.0 * drop).round() as i32);
-            if broke {
-                k += 1;
-            }
-        }
-        Some((step, top))
     }
 
     /// The box of fixed height paragraph `n` sits in on `page`: its top and
