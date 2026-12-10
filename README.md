@@ -11,7 +11,7 @@
 [![CI](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-lightgray.svg)](LICENSE)
 
-Quillmark is a document framework that maps content to layout. Define a document's fields once, in a quill, and how they flow into Typst. Your users fill it in with Markdown, JSON, or the [Svelte editor](https://play.quillmark.dev), and every value is checked against the quill's schema before it reaches the page. They get back PDF, SVG, PNG, or Word files.
+Quillmark is a document framework that maps content to layout. Define a document's fields once, in a quill, and how they flow into Typst. Your users fill it in with Markdown, JSON, or the [Svelte editor](https://play.quillmark.dev). They get back a PDF, SVG, PNG, or Word file.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-dark.png">
