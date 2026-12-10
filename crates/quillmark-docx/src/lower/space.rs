@@ -846,7 +846,12 @@ impl<'a> Flow<'a> {
         } else if at.object {
             before.max(0.0) - 0.2 * at.pitch
         } else {
-            before
+            match self.prev {
+                Some(Prev::Baseline(p, _)) if p == at.page && !at.joined => {
+                    before + 0.2 * at.pitch - self.descent
+                }
+                _ => before,
+            }
         };
         self.descent = if at.object || at.rule {
             0.0

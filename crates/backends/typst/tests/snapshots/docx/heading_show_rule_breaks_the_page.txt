@@ -3,6 +3,6 @@ section 0, next page
   P "Some text." before=0 after=- line=299
   P "Second chapter" before=0 after=- line=370 page_break
   P "More text." before=0 after=- line=299
-  P "A section" before=133 after=- line=317
-  P "Even more." before=22 after=- line=299
+  P "A section" before=122 after=- line=317
+  P "Even more." before=19 after=- line=299
 notices: 
