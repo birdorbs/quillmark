@@ -70,7 +70,7 @@
     grid(
       columns: (1fr, 1fr),
       align: (left, right),
-      qm.ink(d, "from.email"),
+      qm.ink(d, "from.name"),
       if d.number != "" [Invoice #qm.ink(d, "number")],
     )
   },
@@ -84,14 +84,13 @@
 #let mark = box(
   width: 30pt,
   height: 30pt,
-  circle(radius: 15pt, fill: accent, inset: 0pt)[
-    #set align(center + horizon)
-    #text(font: serif, size: 15pt, fill: paper, baseline: -0.5pt, monogram)
-  ],
+  radius: 15pt,
+  fill: accent,
+  align(center + horizon, text(font: serif, size: 15pt, fill: paper, baseline: -0.5pt, monogram)),
 )
 
 #grid(
-  columns: (1fr, auto),
+  columns: (1fr, 2.4in),
   align: (left + top, right + top),
   grid(
     columns: (auto, 1fr),
@@ -107,7 +106,7 @@
 )
 
 #v(-4pt)
-#block(text(size: 8.5pt, fill: muted, qm.ink(d, "from.address")))
+#pad(left: if monogram != "" { 41pt } else { 0pt }, text(size: 8.5pt, fill: muted, qm.ink(d, "from.address")))
 
 #v(22pt)
 #grid(
@@ -125,13 +124,16 @@
     #if due != none { due.display(long-date) } \
     #if d.terms != "" { text(fill: muted, qm.region("terms", term-labels.at(d.terms))) }
   ],
-  text(font: serif, size: 26pt, fill: accent, money(balance)),
+  stack(
+    spacing: 7pt,
+    text(font: serif, size: 26pt, fill: accent, money(balance)),
+    ..if paid { (text(size: 8.5pt, fill: muted)[Paid in full],) },
+  ),
 )
 #block(height: 0pt, width: 100%)[] <band-end>
 
 #v(38pt)
 
-#let num(body) = align(right, body)
 #table(
   columns: (1fr, 0.7in, 1in, 1.1in),
   stroke: (x, y) => (bottom: if y == 0 { 0.8pt + ink-color } else { 0.5pt + hairline }),
@@ -144,7 +146,10 @@
     .map(((i, row)) => {
       let at = "items." + str(i)
       (
-        text(weight: "medium", qm.ink(row, "description")),
+        [
+          #text(weight: "medium", qm.ink(row, "description"))
+          #if row.detail != "" { linebreak(); text(size: 8.5pt, fill: muted, qm.ink(row, "detail")) }
+        ],
         qm.region(at + ".quantity", quantity(row.quantity)),
         qm.region(at + ".rate", money(row.rate)),
         money(lines.at(i)),
@@ -155,7 +160,7 @@
 
 #v(14pt)
 #let total-row(name, value, ..args) = (text(fill: muted, ..args, name), text(..args, value))
-#grid(
+#block(breakable: false, grid(
   columns: (1fr, 2.75in),
   column-gutter: 0.45in,
   [
@@ -164,12 +169,6 @@
       #v(2pt)
       #set text(size: 9pt)
       #d.at("$body")
-    ]
-    #if d.pay_to != "" [
-      #v(8pt)
-      #label[Payment details]
-      #v(2pt)
-      #text(size: 9pt, qm.ink(d, "pay_to"))
     ]
   ],
   {
@@ -200,9 +199,9 @@
       let tone = if paid { accent } else { muted }
       place(
         bottom + right,
-        dx: 0.08in,
-        dy: 0.62in,
-        rotate(-9deg, qm.region("status", box(
+        dx: 0.06in,
+        dy: 0.7in,
+        rotate(-7deg, qm.region("status", box(
           stroke: 1.6pt + tone,
           radius: 4pt,
           inset: (x: 10pt, y: 6pt),
@@ -217,4 +216,23 @@
       )
     }
   },
-)
+))
+
+#v(1fr)
+#block(breakable: false, {
+  line(length: 22pt, stroke: 1.6pt + accent)
+  v(4pt)
+  grid(
+    columns: (1.4fr, 1fr, 1fr),
+    column-gutter: 16pt,
+    row-gutter: 6pt,
+    label[Payment details], label[Terms], label[Questions],
+    text(size: 9pt, qm.ink(d, "pay_to")),
+    text(size: 9pt)[
+      #if d.terms != "" { qm.region("terms", term-labels.at(d.terms)) }
+      #if due != none and not paid [ \ Payable by #due.display(long-date)]
+      #if paid [ \ Settled in full]
+    ],
+    text(size: 9pt, qm.ink(d, "from.email")),
+  )
+})

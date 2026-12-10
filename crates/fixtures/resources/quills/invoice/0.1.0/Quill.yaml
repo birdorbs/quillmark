@@ -16,9 +16,7 @@ schema:
     body:
       description: A note to the client, printed beside the totals.
       example: |
-        Thank you for trusting us with the *Harbor Light* rebrand. It was a pleasure to work through it with your team.
-
-        Questions about this invoice go to **accounts@lumenandpine.studio**.
+        Thank you for trusting us with the *Harbor Light* rebrand. It was a pleasure to work through it with your team, and we can't wait to see the new bags on the shelf.
     fields:
       number:
         type: text
@@ -62,7 +60,7 @@ schema:
       items:
         type: array
         title: Line items
-        description: What was sold. Each line's amount is its quantity times its rate.
+        description: What was sold, with an optional detail line under each. Each line's amount is its quantity times its rate.
         max: 12
         ui:
           layout: table
@@ -72,6 +70,10 @@ schema:
             description:
               type: richtext
               example: Brand identity system
+            detail:
+              type: text
+              default: ""
+              example: Strategy, naming and visual language
             quantity:
               type: number
               default: 1
@@ -81,15 +83,19 @@ schema:
               example: 8400
         example:
           - description: Brand identity system
+            detail: Strategy, naming and visual language
             quantity: 1
             rate: 8400
-          - description: Logo suite, *primary and secondary marks*
+          - description: Logo suite
+            detail: Primary and secondary marks, favicon set
             quantity: 1
             rate: 3200
-          - description: Packaging design, per SKU
+          - description: Packaging design
+            detail: Per SKU, six roasts
             quantity: 6
             rate: 450
-          - description: Art direction, hours
+          - description: Art direction
+            detail: Photography days, hours
             quantity: 14.5
             rate: 160
 

@@ -8,13 +8,17 @@ status:
   paid_on: 2026-03-02
 items:
   - description: Brand identity system
+    detail: Strategy, naming and visual language
     rate: 8400
-  - description: Logo suite, *primary and secondary marks*
+  - description: Logo suite
+    detail: Primary and secondary marks, favicon set
     rate: 3200
-  - description: Packaging design, per SKU
+  - description: Packaging design
+    detail: Per SKU, six roasts
     quantity: 6
     rate: 450
-  - description: Art direction, hours
+  - description: Art direction
+    detail: Photography days, hours
     quantity: 14.5
     rate: 160
 tax_rate: 8.875
@@ -36,6 +40,4 @@ bill_to:
     Boston, MA 02109
 ~~~
 
-Thank you for trusting us with the *Harbor Light* rebrand. It was a pleasure to work through it with your team.
-
-Questions about this invoice go to **accounts@lumenandpine.studio**.
+Thank you for trusting us with the *Harbor Light* rebrand. It was a pleasure to work through it with your team, and we can't wait to see the new bags on the shelf.
