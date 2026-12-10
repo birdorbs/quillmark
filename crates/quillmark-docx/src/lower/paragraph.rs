@@ -11,7 +11,7 @@ use crate::notice::Code;
 
 use super::lists::{first_line, num_format};
 use super::sections::{is_roman, word_number};
-use super::space::{Entry, Prev, line_props};
+use super::space::{self, Entry, Prev, line_props};
 use super::{Ctx, Lower, border, hex, shade, tw, width};
 use std::collections::BTreeMap;
 
@@ -177,9 +177,28 @@ impl<'a> Lower<'a> {
         }
     }
 
+    /// A paragraph per run of `n`'s lines set at their pitch. A line
+    /// [`apart`](space::apart) from the one before starts a paragraph of its own
+    /// below the space, since one exact pitch for the gap set the first line
+    /// low and each line Word wrapped as tall as the gap. A heading stays one
+    /// paragraph, its title.
     pub(super) fn paragraph(&mut self, n: NodeId, ctx: &Ctx) -> Vec<Entry> {
         let lines = self.doc.nodes[n].lines.clone();
-        self.paragraph_of(n, lines, ctx)
+        if lines.len() < 2 || self.heading_of(n).is_some() {
+            return self.paragraph_of(n, lines, ctx);
+        }
+        let style = self.par_style(n);
+        let pitch = self.strides.natural(n, &lines, style);
+        let mut runs: Vec<Vec<crate::layout::Line>> = vec![Vec::new()];
+        for (i, line) in lines.iter().enumerate() {
+            if i > 0 && space::apart(&lines[i - 1], line, pitch) {
+                runs.push(Vec::new());
+            }
+            runs.last_mut().expect("a run").push(line.clone());
+        }
+        runs.into_iter()
+            .flat_map(|run| self.paragraph_of(n, run, ctx))
+            .collect()
     }
 
     /// The paragraph style a paragraph-forming node is set in: its own
@@ -343,6 +362,84 @@ impl<'a> Lower<'a> {
         found
     }
 
+    /// [`Self::content_edges`], widened to hold each of `lines` Typst lets
+    /// run past them unwrapped, as a word too long for its box runs, and a
+    /// point more on that side for Word's wider glyphs. Word breaks such a
+    /// word between its letters, each on a line of its own. A wrapped line
+    /// past an edge is punctuation Typst hangs, and widens nothing. Where
+    /// no line wraps, each line has what its unkerned text adds beyond its
+    /// width and [`space::spare`] room, taken on the side it is not set against. In a cell,
+    /// whose left edge Word clips, what would start left of it moves right.
+    /// A paragraph with no edges of its own in a cell takes the cell's, and
+    /// has edges only where a line inside them needs more room. A column
+    /// sized to its content takes that room in [`Self::slack`] instead.
+    fn inked_edges(
+        &self,
+        n: NodeId,
+        lines: &[crate::layout::Line],
+        ctx: &Ctx,
+    ) -> Option<(f64, f64)> {
+        let own = self.content_edges(n);
+        let sized = self.content_sized(n);
+        let cell = (ctx.width > 0.0 && !sized)
+            .then(|| lines.first())
+            .flatten()
+            .map(|l| (ctx.left, self.right_edge(ctx, l.page)));
+        let (mut x0, mut x1) = own.or(cell)?;
+        let wraps = lines
+            .iter()
+            .any(|l| matches!(l.end, LineEnd::Soft | LineEnd::Hyphenated));
+        for l in lines
+            .iter()
+            .filter(|l| !matches!(l.end, LineEnd::Soft | LineEnd::Hyphenated))
+        {
+            if own.is_none() && (l.x0 < x0 - 0.5 || l.x1 > x1 + 0.5) {
+                continue;
+            }
+            if l.x0 < x0 - 0.5 {
+                x0 = l.x0 - 1.0;
+            }
+            if l.x1 > x1 + 0.5 {
+                x1 = l.x1 + 1.0;
+            }
+            let need = l.x1 - l.x0 + self.excess(l) + space::spare(l);
+            if !wraps && !sized && x1 - x0 < need {
+                if x1 - l.x1 < l.x0 - x0 {
+                    x0 = x1 - need;
+                } else {
+                    x1 = x0 + need;
+                }
+            }
+        }
+        if ctx.width > 0.0 && x0 < ctx.left {
+            x1 += ctx.left - x0;
+            x0 = ctx.left;
+        }
+        match own {
+            Some(_) => Some((x0, x1)),
+            None => (cell != Some((x0, x1))).then_some((x0, x1)),
+        }
+    }
+
+    /// `n` sits in a column of a table sized to its content.
+    fn content_sized(&self, n: NodeId) -> bool {
+        let Some(cell) = self.doc.ancestor(n, |k| matches!(k, NodeKind::Cell { .. })) else {
+            return false;
+        };
+        let NodeKind::Cell { col, colspan, .. } = *self.kind(cell) else {
+            return false;
+        };
+        let table = self
+            .doc
+            .ancestor(cell, |k| matches!(k, NodeKind::Table { .. }));
+        match table.map(|t| self.kind(t)) {
+            Some(NodeKind::Table { content_sized, .. }) => {
+                colspan == 1 && content_sized.get(col as usize).copied().unwrap_or(false)
+            }
+            _ => false,
+        }
+    }
+
     /// How far short of the page's right margin the wrapped lines of a
     /// justified paragraph in the body end, where a narrower container set
     /// them. The shortest line is the edge: one ending in punctuation hangs
@@ -369,14 +466,20 @@ impl<'a> Lower<'a> {
 
     /// How far short of its right edge every line of an end-aligned
     /// paragraph ends, as a trailing `h` sets it, less the room Word's wider
-    /// setting of its longest line takes, so the indent never wraps it.
-    fn end_gap(&self, lines: &[crate::layout::Line], ctx: &Ctx) -> Option<f64> {
+    /// setting of its longest line takes, so the indent never wraps it. In
+    /// a column sized to its content, the room [`Self::slack`] adds is no
+    /// gap.
+    fn end_gap(&self, n: NodeId, lines: &[crate::layout::Line], ctx: &Ctx) -> Option<f64> {
         let edge = self.right_edge(ctx, lines.first()?.page);
+        let sized = self.content_sized(n);
         let (lo, hi) = lines
             .iter()
             .map(|l| l.x1)
             .fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
-        let wider = lines.iter().map(|l| self.excess(l)).fold(0.0, f64::max);
+        let wider = lines
+            .iter()
+            .map(|l| self.excess(l) + if sized { 1.0 } else { 0.0 })
+            .fold(0.0, f64::max);
         let gap = edge - hi - wider - 0.5;
         (gap >= 1.0 && hi - lo < 0.5).then_some(gap)
     }
@@ -438,6 +541,7 @@ impl<'a> Lower<'a> {
             (HAlign::Start, false) => None,
         };
         props.bidi = first.rtl;
+        props.suppress_line_numbers = self.numbered.as_ref().is_some_and(|s| !s.contains(&n));
         if justify || lines.iter().any(|l| l.end == LineEnd::Hyphenated) {
             props.suppress_auto_hyphens = Some(false);
             self.hyphenates = true;
@@ -498,7 +602,7 @@ impl<'a> Lower<'a> {
                 Some(FirstLine::Hanging(tw(-first_off)))
             };
             let left = (left.abs() >= 0.25).then_some(tw(left));
-            let right = match self.content_edges(n) {
+            let right = match self.inked_edges(n, &lines, ctx) {
                 Some((_, x1)) => Some(self.right_edge(ctx, lines[0].page) - x1),
                 None => justify.then(|| self.right_gap(n, &lines, ctx)).flatten(),
             }
@@ -508,16 +612,16 @@ impl<'a> Lower<'a> {
                 props.indent = Some(Indent { left, right, first });
             }
         } else if let Some(right) = (align == HAlign::End && ctx.list.is_none())
-            .then(|| self.end_gap(&lines, ctx))
+            .then(|| self.end_gap(n, &lines, ctx))
             .flatten()
-            .filter(|_| self.content_edges(n).is_none())
+            .filter(|_| self.inked_edges(n, &lines, ctx).is_none())
         {
             props.indent = Some(Indent {
                 left: None,
                 right: Some(tw(right)),
                 first: None,
             });
-        } else if let Some((x0, x1)) = self.content_edges(n) {
+        } else if let Some((x0, x1)) = self.inked_edges(n, &lines, ctx) {
             let left =
                 (ctx.list.is_none() && (x0 - ctx.left).abs() >= 0.25).then(|| tw(x0 - ctx.left));
             let right = self.right_edge(ctx, first.page) - x1;
@@ -661,8 +765,10 @@ impl<'a> Lower<'a> {
                 prefix = Some(label);
             }
         }
-        if let Some((frame, right)) = self.frame(n, first.page, ctx) {
+        let mut under = None;
+        if let Some((frame, right, line)) = self.frame(n, first.page, ctx) {
             props.frame = Some(frame);
+            under = line;
             if let Some((_, s)) = self.backdrop_within(n, first.page) {
                 let inset = s.backdrop.unwrap_or_default();
                 let (start, end) = (s.rect.x0 + inset.left, s.rect.x1 - inset.right);
@@ -745,6 +851,7 @@ impl<'a> Lower<'a> {
         let last = lines.last().expect("a line");
         let mut at = self.placed(n, ctx, style, first, last, pitch);
         at.joined = joined;
+        at.under = under.map(|y| (first.page, y));
         // Word sets a picture taller than the line on the baseline and
         // raises the line's top to the picture's.
         if tall && rise > pitch {
@@ -849,7 +956,8 @@ impl<'a> Lower<'a> {
     /// A block none of whose lines wrap ends further right by 2pt and what
     /// its unkerned text adds, so text Word sets a little wider still fits
     /// its line.
-    fn frame(&self, n: NodeId, page: u32, ctx: &Ctx) -> Option<(Frame, Option<f64>)> {
+    /// It also gives where the top of the block's bottom line stands.
+    fn frame(&self, n: NodeId, page: u32, ctx: &Ctx) -> Option<(Frame, Option<f64>, Option<f64>)> {
         let (block, shape) = match self.backdrop_within(n, page) {
             Some(found) => found,
             None => {
@@ -909,7 +1017,10 @@ impl<'a> Lower<'a> {
                 .fill
                 .map(|_| (edge - (shape.rect.x1 - inset.right) - slack).max(0.0))
         };
-        Some((frame, right))
+        let under = frame.lines[2]
+            .as_ref()
+            .map(|b| shape.rect.y1 - b.size as f64 / 16.0);
+        Some((frame, right, under))
     }
 
     /// The shape the nearest box around paragraph `n` paints behind it,
@@ -1191,6 +1302,7 @@ impl<'a> Lower<'a> {
         let mut tabbed = false;
         let mut display = false;
         for (li, line) in lines.iter().enumerate() {
+            let start = out.len();
             // Where the last text run that is not raised starts and ends,
             // its size, whether whitespace ends it, and whether it reads
             // right to left.
@@ -1630,6 +1742,13 @@ impl<'a> Lower<'a> {
                 stops[i].kind = TabKind::Right;
                 stops[i].pos = tw(edge - ctx.left);
             }
+            if matches!(line.end, LineEnd::Forced | LineEnd::Last)
+                && let Some((link, Inline::Run(r))) = out[start..].last_mut()
+                && let Some(tail) = untrack_end(r)
+            {
+                let link = link.clone();
+                out.push((link, Inline::Run(tail)));
+            }
             if li + 1 < lines.len() && line.end == LineEnd::Forced {
                 out.push((
                     None,
@@ -1955,6 +2074,29 @@ fn tab_run(props: RunProps) -> Run {
         props: bare(props),
         content: vec![RunContent::Tab],
     }
+}
+
+/// Takes the letter spacing off the last character of `run`, which Typst
+/// tracks only between characters and Word after each: the run split off
+/// to carry that character untracked, if it is not all the run holds.
+fn untrack_end(run: &mut Run) -> Option<Run> {
+    run.props.spacing.filter(|&s| s > 0)?;
+    let [RunContent::Text(t)] = &mut run.content[..] else {
+        return None;
+    };
+    let last = t.chars().last().filter(|c| !c.is_whitespace())?;
+    if t.len() == last.len_utf8() {
+        run.props.spacing = None;
+        return None;
+    }
+    t.truncate(t.len() - last.len_utf8());
+    Some(Run {
+        props: RunProps {
+            spacing: None,
+            ..run.props.clone()
+        },
+        content: vec![RunContent::Text(last.to_string())],
+    })
 }
 
 /// Widens the whitespace `run` ends with by `by` twips of character

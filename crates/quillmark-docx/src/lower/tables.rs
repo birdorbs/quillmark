@@ -13,6 +13,7 @@ use crate::model::{
 use super::paragraph::{merge, style_of};
 use super::space::{self, Entry, Rows, line_props};
 use super::{Ctx, Lower, border, border_size, hex, spacer, tw};
+use crate::layout::LineEnd;
 
 /// What a block paints behind the one table it holds.
 #[derive(Clone, Copy)]
@@ -43,8 +44,10 @@ pub(super) fn tabbed_hint(doc: &LayoutDoc, n: NodeId) -> Option<NodeId> {
 
 impl<'a> Lower<'a> {
     /// How many twips wider each content-sized column of table `n` must be
-    /// for its widest line as Word sets it. Room the column already has past
-    /// a line, such as a gutter it took in, counts against it.
+    /// for its widest line as Word sets it, and a point more, which Word and
+    /// LibreOffice need to keep a line that only just fits whole. Room the
+    /// column already has past a line, such as a gutter it took in, counts
+    /// against it.
     pub(super) fn slack(&self, n: NodeId) -> Vec<Twips> {
         let NodeKind::Table {
             columns,
@@ -73,13 +76,49 @@ impl<'a> Lower<'a> {
             for p in self.doc.subtree(m) {
                 for line in &self.doc.nodes[p].lines {
                     let spare = (columns[col + 1] - inset.right - line.x1).max(0.0);
-                    let need = self.excess(line) - spare;
+                    let need = self.excess(line) + 1.0 - spare;
                     out[col] = out[col].max(need);
                 }
             }
         }
         out.into_iter()
             .map(|s| (s * 20.0).ceil() as Twips)
+            .collect()
+    }
+
+    /// How many twips each column of table `n` can give a neighbour and
+    /// still hold its widest line as Word sets it, and a point more. A column with a wrapped line has none.
+    fn free(&self, n: NodeId) -> Vec<Twips> {
+        let NodeKind::Table { columns, .. } = self.kind(n) else {
+            return Vec::new();
+        };
+        let mut out: Vec<f64> = columns.windows(2).map(|w| w[1] - w[0]).collect();
+        for m in self.doc.cells_of(n) {
+            let NodeKind::Cell {
+                col,
+                colspan,
+                inset,
+                ..
+            } = *self.kind(m)
+            else {
+                continue;
+            };
+            let col = col as usize;
+            if colspan != 1 || col >= out.len() {
+                continue;
+            }
+            for p in self.doc.subtree(m) {
+                for line in &self.doc.nodes[p].lines {
+                    let room = match line.end {
+                        LineEnd::Soft | LineEnd::Hyphenated => 0.0,
+                        _ => columns[col + 1] - inset.right - line.x1 - self.excess(line) - 1.0,
+                    };
+                    out[col] = out[col].min(room.max(0.0));
+                }
+            }
+        }
+        out.into_iter()
+            .map(|s| (s * 20.0).floor() as Twips)
             .collect()
     }
 
@@ -123,7 +162,9 @@ impl<'a> Lower<'a> {
     /// A tabbed grid as one paragraph per row: the cells' text joined by a
     /// tab each, a tab stop at each column, and the last column's text
     /// hanging at its x; `None` when a cell before the last wraps or the
-    /// last holds a table.
+    /// last holds a table. A blank cell before the last takes no tab, since a
+    /// tab to it and another past it jump to the stop after the next text's
+    /// wherever Word sets the text before them wider.
     pub(super) fn tabbed(&mut self, n: NodeId, ctx: &Ctx) -> Option<Vec<Entry>> {
         let NodeKind::Table { columns, .. } = self.kind(n).clone() else {
             return None;
@@ -211,10 +252,17 @@ impl<'a> Lower<'a> {
             let mut stop: Twips = 0;
             let mut gap_stops = Vec::new();
             for (i, &(col, c)) in cells.iter().enumerate() {
+                let last_cell = i + 1 == cells.len();
+                let blank = self
+                    .cell_paragraphs(c)
+                    .iter()
+                    .all(|&p| self.line_text(p).trim().is_empty());
+                if blank && !last_cell {
+                    continue;
+                }
                 if i > 0 {
                     let pos = (((x(self, c, col) * 20.0).ceil()) as Twips).max(stop + 1);
                     stop = pos;
-                    let last_cell = i + 1 == cells.len();
                     tabs.push(if last_cell && end {
                         TabStop {
                             kind: TabKind::Right,
@@ -331,7 +379,29 @@ impl<'a> Lower<'a> {
                                 None => last.baseline + 0.2 * pitch,
                             })
                         })
-                        .reduce(f64::max)?;
+                        .reduce(f64::max);
+                    // A picture on a line of its own is as tall as it is
+                    // drawn, which no line of text in the cell measures.
+                    let pictures = self
+                        .doc
+                        .subtree(c)
+                        .into_iter()
+                        .flat_map(|m| self.doc.nodes[m].children.iter())
+                        .filter_map(|ch| match ch {
+                            Child::Item(r) if r.page == page => match &self.doc.item(*r).kind {
+                                ItemKind::Image { rect, flow, .. }
+                                | ItemKind::Raster { rect, flow, .. } => {
+                                    Some(flow.unwrap_or(*rect).y1)
+                                }
+                                _ => None,
+                            },
+                            _ => None,
+                        })
+                        .reduce(f64::max);
+                    let text = match (text, pictures) {
+                        (Some(t), Some(p)) => t.max(p),
+                        (t, p) => t.or(p)?,
+                    };
                     let closing = if closed.contains(&c) {
                         CLOSING as f64 / 20.0
                     } else {
@@ -538,16 +608,21 @@ impl<'a> Lower<'a> {
         } else {
             vec![tw(ctx.width.max(72.0))]
         };
+        let free = self.free(n);
         for (c, add) in self.slack(n).into_iter().enumerate() {
             if add == 0 || c >= grid.len() {
                 continue;
             }
-            grid[c] += add;
             let flexible = (c + 1..grid.len())
                 .chain((0..c).rev())
                 .find(|&d| !content_sized.get(d).copied().unwrap_or(false));
-            if let Some(d) = flexible {
-                grid[d] = (grid[d] - add).max(20);
+            match flexible {
+                Some(d) => {
+                    let take = add.min(free.get(d).copied().unwrap_or(0)).max(0);
+                    grid[c] += take;
+                    grid[d] = (grid[d] - take).max(20);
+                }
+                None => grid[c] += add,
             }
         }
         let nrows = cells
@@ -619,6 +694,19 @@ impl<'a> Lower<'a> {
                     .fold(0.0, f64::max)
             })
             .collect();
+        let bottom_rules: Vec<f64> = (0..nrows)
+            .map(|r| {
+                ending
+                    .get(&(r as u32))
+                    .unwrap_or(&none)
+                    .iter()
+                    .filter_map(|&m| match self.kind(m) {
+                        NodeKind::Cell { borders, .. } => borders[2].map(|(w, _)| rule(w)),
+                        _ => None,
+                    })
+                    .fold(0.0, f64::max)
+            })
+            .collect();
         let flowing = self.in_body()
             && self.floats(n, ctx).is_none()
             && self.doc.nodes[n]
@@ -658,10 +746,11 @@ impl<'a> Lower<'a> {
                 Some((page, y0, y1))
             });
             let (rule_top, rule_bottom) = (
-                top_rules[r],
+                r.checked_sub(1)
+                    .map_or(top_rules[r], |q| top_rules[r].max(bottom_rules[q])),
                 top_rules
                     .get(r + 1)
-                    .copied()
+                    .map(|&t| t.max(bottom_rules[r]))
                     .unwrap_or_else(|| rule(closing_stroke)),
             );
             let bounds =
@@ -766,8 +855,10 @@ impl<'a> Lower<'a> {
                     }
                     let header = (r as u32) < header_rows;
                     for b in &mut blocks {
-                        if let Block::Paragraph(p) = b {
-                            p.props.keep_next = Some(header);
+                        match b {
+                            Block::Paragraph(p) => p.props.keep_next = Some(header),
+                            Block::Table(t) => loosen(t),
+                            _ => {}
                         }
                     }
                     opens |=
@@ -832,6 +923,7 @@ impl<'a> Lower<'a> {
                 _ => inset_bottom,
             };
             share_margins(&mut row_cells, &lifts, margin_top, margin_bottom);
+            row_cells.iter_mut().for_each(absorb_pull);
             if r + 1 == nrows {
                 end = last_frame.map(|(p, y1)| {
                     let bottom = self
@@ -937,6 +1029,40 @@ impl<'a> Lower<'a> {
     }
 }
 
+/// Takes into `cell`'s left margin the negative indent of the tables it
+/// holds alone: Word sets a nested table no further left than its cell's
+/// text, so a table Typst pulls into the cell's inset would start an inset
+/// late and lose that much of its width.
+fn absorb_pull(cell: &mut Cell) {
+    let Some(m) = &mut cell.props.margins else {
+        return;
+    };
+    let body = &mut cell.body;
+    let alone = body.last.content.is_empty()
+        && body.blocks.iter().all(|b| match b {
+            Block::Table(_) => true,
+            Block::Paragraph(p) => p.content.is_empty(),
+            _ => false,
+        });
+    let pull = body
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            Block::Table(t) => Some(t.props.indent.unwrap_or(0)),
+            _ => None,
+        })
+        .min();
+    let Some(shift) = pull.filter(|&p| alone && p < 0).map(|p| (-p).min(m.left)) else {
+        return;
+    };
+    m.left -= shift;
+    for b in &mut body.blocks {
+        if let Block::Table(t) = b {
+            t.props.indent = Some(t.props.indent.unwrap_or(0) + shift);
+        }
+    }
+}
+
 /// Sets one top and one bottom margin on a row's `cells`, since Word takes
 /// the largest of a row's cell margins for every cell in it. Each cell's
 /// first paragraph rose `lifts` into the `top` margin, the most of them is
@@ -976,6 +1102,24 @@ fn share_margins(cells: &mut [Cell], lifts: &[f64], top: f64, bottom: f64) {
                 .spacing
                 .get_or_insert_with(Default::default);
             s.after = Some(s.after.unwrap_or(0) + tw(need - floor));
+        }
+    }
+}
+
+/// Keeps no paragraph of a table set in a cell with the next. Word then
+/// holds the row around the table whole, and moved a page's whole body,
+/// set in one such row, to the next page.
+fn loosen(t: &mut Table) {
+    for row in &mut t.rows {
+        for cell in &mut row.cells {
+            for b in &mut cell.body.blocks {
+                match b {
+                    Block::Paragraph(p) => p.props.keep_next = Some(false),
+                    Block::Table(t) => loosen(t),
+                    _ => {}
+                }
+            }
+            cell.body.last.props.keep_next = Some(false);
         }
     }
 }
