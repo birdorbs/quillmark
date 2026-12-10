@@ -9,7 +9,7 @@ head:
   - tag: meta
     attrs:
       property: og:image:alt
-      content: "Page 1 of Typst's charged-ieee paper template open as a .docx in Microsoft Word, with Typst, the Quillmark logo and Word across its author block."
+      content: "Page 1 of Typst's charged-ieee paper template open as a .docx in Microsoft Word, with Typst, the Quillmark logo and Word across its abstract."
 ---
 
 Typst has no Word export. Quillmark compiles a Typst project with Typst itself, then lays the compiled document out as a `.docx` that Word edits as its own: headings in heading styles, numbered lists Word counts, tables, footnotes, editable equations, cross-references as links, and page numbers as fields. The Typst project stays as you wrote it.
