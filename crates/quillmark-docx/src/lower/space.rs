@@ -118,31 +118,18 @@ impl<'a> Strides<'a> {
         Strides { doc, usual }
     }
 
-    /// A paragraph's exact line height: its own median stride, else the
-    /// stride of paragraphs of its face, size and leading, else its style's
-    /// leading plus its line box.
+    /// A paragraph's exact line height: its own median stride; else, for a
+    /// line with no stride of its own, the room Typst gives it between
+    /// paragraphs, as far as its [`natural`](Self::natural) pitch, and never
+    /// under the 1.2 em Word clips a tall glyph's top at.
     pub(super) fn pitch(
         &self,
         n: NodeId,
         lines: &[crate::layout::Line],
         style: Option<ParStyle>,
     ) -> f64 {
-        let size = lines
-            .iter()
-            .flat_map(|l| &l.items)
-            .find_map(|r| match &self.doc.item(*r).kind {
-                ItemKind::Text(t) => Some(t.size),
-                _ => None,
-            })
-            .unwrap_or(11.0);
-        let natural = stride_key(self.doc, n)
-            .and_then(|k| self.usual.get(&k).copied())
-            .or_else(|| {
-                style
-                    .filter(|s| s.top_edge + s.bottom_edge > 0.0)
-                    .map(|s| s.leading + s.top_edge + s.bottom_edge)
-            })
-            .unwrap_or(1.2 * size);
+        let size = text_size(self.doc, lines);
+        let natural = self.natural(n, lines, style);
         let mut strides: Vec<f64> = lines
             .windows(2)
             .filter(|w| w[0].page == w[1].page && !apart(&w[0], &w[1], natural))
@@ -150,11 +137,50 @@ impl<'a> Strides<'a> {
             .filter(|s| *s >= 0.5 * size)
             .collect();
         if strides.is_empty() {
-            return natural;
+            return style
+                .filter(|s| s.top_edge + s.bottom_edge > 0.0)
+                .map_or(natural, |s| {
+                    (s.spacing + s.top_edge + s.bottom_edge)
+                        .max(1.2 * size)
+                        .min(natural)
+                });
         }
         strides.sort_by(f64::total_cmp);
         strides[strides.len() / 2]
     }
+
+    /// The pitch of a wrapped line of paragraph `n`: the stride of paragraphs
+    /// of its face, size and leading, else its style's leading plus its line
+    /// box. A single line takes no leading in Typst, only the spacing between
+    /// paragraphs, so where that is the smaller a pitch of the leading set
+    /// each such line further down than the last.
+    pub(super) fn natural(
+        &self,
+        n: NodeId,
+        lines: &[crate::layout::Line],
+        style: Option<ParStyle>,
+    ) -> f64 {
+        stride_key(self.doc, n)
+            .and_then(|k| self.usual.get(&k).copied())
+            .or_else(|| {
+                style
+                    .filter(|s| s.top_edge + s.bottom_edge > 0.0)
+                    .map(|s| s.leading + s.top_edge + s.bottom_edge)
+            })
+            .unwrap_or(1.2 * text_size(self.doc, lines))
+    }
+}
+
+/// The size of the first text among `lines`.
+fn text_size(doc: &LayoutDoc, lines: &[crate::layout::Line]) -> f64 {
+    lines
+        .iter()
+        .flat_map(|l| &l.items)
+        .find_map(|r| match &doc.item(*r).kind {
+            ItemKind::Text(t) => Some(t.size),
+            _ => None,
+        })
+        .unwrap_or(11.0)
 }
 
 /// Whether `next` stands apart from `prev`, a line Typst did not wrap, more

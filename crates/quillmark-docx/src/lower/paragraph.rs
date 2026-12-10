@@ -162,7 +162,7 @@ impl<'a> Lower<'a> {
             return self.paragraph_of(n, lines, ctx);
         }
         let style = self.par_style(n);
-        let pitch = self.strides.pitch(n, &lines[..1], style);
+        let pitch = self.strides.natural(n, &lines, style);
         let mut runs: Vec<Vec<crate::layout::Line>> = vec![Vec::new()];
         for (i, line) in lines.iter().enumerate() {
             if i > 0 && space::apart(&lines[i - 1], line, pitch) {
