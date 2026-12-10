@@ -686,13 +686,14 @@ impl<'a> Lower<'a> {
     }
 
     /// Columns node `n` in the body as a continuous section of its own set
-    /// in its columns, each child measured from the column it starts in and
-    /// a column break before a paragraph that starts no lower than the one
-    /// before ends, in the next column, where the one before leaves a quarter of
-    /// its column empty, as a `colbreak` does: a column Word fills a little
-    /// fuller than Typst runs on into the next, where a break would push
-    /// the rest a column further. `None` where Word holds no section: in a cell, a text box, a
-    /// note, a list or a page already set in columns.
+    /// in its columns, each child measured from the column it starts in. A
+    /// paragraph that starts in the next column no lower than the one before
+    /// ends, where that one leaves a quarter of its column empty, opens with
+    /// a column break, as a `colbreak` does; elsewhere a column Word fills a
+    /// little fuller than Typst runs on into the next, where a break would
+    /// push the rest a column further. `None` where Word holds no section:
+    /// in a cell, a text box, a note, a list or a page already set in
+    /// columns.
     fn columns(&mut self, n: NodeId, ctx: &Ctx) -> Option<Vec<Entry>> {
         let NodeKind::Columns { count, gutter } = *self.kind(n) else {
             return None;

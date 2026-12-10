@@ -879,6 +879,16 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
         x.empty("a:avLst", &[]);
         x.close("a:prstGeom");
     };
+    let round = |x: &mut Xml, adjust: &dyn std::fmt::Display| {
+        x.open("a:prstGeom", &[("prst", "roundRect")]);
+        x.open("a:avLst", &[]);
+        x.empty(
+            "a:gd",
+            &[("name", "adj"), ("fmla", &format!("val {adjust}"))],
+        );
+        x.close("a:avLst");
+        x.close("a:prstGeom");
+    };
     match &d.content {
         DrawingContent::Picture(m, corner) => {
             ctx.rels.media.insert(*m);
@@ -915,13 +925,7 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
             x.open("pic:spPr", &[]);
             ext(x, false);
             match corner {
-                Some(c) => {
-                    x.open("a:prstGeom", &[("prst", "roundRect")]);
-                    x.open("a:avLst", &[]);
-                    x.empty("a:gd", &[("name", "adj"), ("fmla", &format!("val {c}"))]);
-                    x.close("a:avLst");
-                    x.close("a:prstGeom");
-                }
+                Some(c) => round(x, c),
                 None => geom(x, "rect"),
             }
             x.close("pic:spPr");
@@ -983,14 +987,7 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
                 }
                 ShapeGeometry::RoundRect { adjust } => {
                     ext(x, false);
-                    x.open("a:prstGeom", &[("prst", "roundRect")]);
-                    x.open("a:avLst", &[]);
-                    x.empty(
-                        "a:gd",
-                        &[("name", "adj"), ("fmla", &format!("val {adjust}"))],
-                    );
-                    x.close("a:avLst");
-                    x.close("a:prstGeom");
+                    round(x, adjust);
                 }
                 ShapeGeometry::Path(path) => {
                     ext(x, false);

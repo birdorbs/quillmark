@@ -336,15 +336,24 @@ impl<'a> Lower<'a> {
         )]
     }
 
-    /// The backdrop of painted block or box `n` on `page`.
-    pub(super) fn backdrop(&self, n: NodeId, page: u32) -> Option<&'a crate::layout::Shape> {
-        self.doc.nodes[n].children.iter().find_map(|c| match c {
-            Child::Item(r) if r.page == page => match &self.doc.item(*r).kind {
-                ItemKind::Shape(s) if s.backdrop.is_some() => Some(s),
+    /// The backdrops of painted block or box `n`, on any page.
+    pub(super) fn backdrops_of(
+        &self,
+        n: NodeId,
+    ) -> impl Iterator<Item = (ItemRef, &'a crate::layout::Shape)> + use<'a, '_> {
+        self.doc.nodes[n].children.iter().filter_map(|c| match c {
+            Child::Item(r) => match &self.doc.item(*r).kind {
+                ItemKind::Shape(s) if s.backdrop.is_some() => Some((*r, s)),
                 _ => None,
             },
             _ => None,
         })
+    }
+
+    /// The backdrop of painted block or box `n` on `page`.
+    pub(super) fn backdrop(&self, n: NodeId, page: u32) -> Option<&'a crate::layout::Shape> {
+        self.backdrops_of(n)
+            .find_map(|(r, s)| (r.page == page).then_some(s))
     }
 
     /// Whether a shape under `n` is an underline's, strike's or highlight's,

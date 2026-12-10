@@ -4743,13 +4743,23 @@ fn a_placed_padded_box_keeps_its_inset_and_starts_where_its_fill_does() {
         .xml("word/document.xml")
     };
     let inset = doc("box(width: 80pt, fill: yellow, inset: 6pt)[Plain line]");
-    let left = &inset[inset.find("<w:left w:val=\"single\"").expect("a left border")..];
-    assert!(left.starts_with("<w:left w:val=\"single\" w:sz=\"2\" w:space=\"6\""), "{left}");
+    let left = &inset[inset
+        .find("<w:left w:val=\"single\"")
+        .expect("a left border")..];
+    assert!(
+        left.starts_with("<w:left w:val=\"single\" w:sz=\"2\" w:space=\"6\""),
+        "{left}"
+    );
     let tall = doc(
         "box(width: 60pt, height: 60pt, fill: aqua, align(center + horizon, text(size: 30pt)[A]))",
     );
-    let at = tall.find("<wp:positionV relativeFrom=\"page\"><wp:posOffset>").unwrap() + 48;
-    let y: f64 = tall[at..at + tall[at..].find('<').unwrap()].parse().unwrap();
+    let at = tall
+        .find("<wp:positionV relativeFrom=\"page\"><wp:posOffset>")
+        .unwrap()
+        + 48;
+    let y: f64 = tall[at..at + tall[at..].find('<').unwrap()]
+        .parse()
+        .unwrap();
     assert!((y / 12700.0 - 70.0).abs() < 1.0, "{}", y / 12700.0);
 }
 
