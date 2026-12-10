@@ -151,6 +151,32 @@ fn rounding(curve: &typst::visualize::Curve) -> Option<(f64, f64)> {
     (points.len() >= 4 && points.iter().all(on_edge) && radius > 0.0).then_some((radius, side))
 }
 
+/// The radius of `group`'s rounded clip as a share of its shorter side,
+/// where all it paints is one image that fills the clip.
+fn rounded_clip(group: &GroupItem) -> Option<f64> {
+    fn images(frame: &Frame) -> Option<usize> {
+        frame.items().try_fold(0, |n, (_, item)| match item {
+            FrameItem::Image(..) => Some(n + 1),
+            FrameItem::Group(g) => Some(n + images(&g.frame)?),
+            FrameItem::Tag(_) | FrameItem::Link(..) => Some(n),
+            _ => None,
+        })
+    }
+    let clip = group.clip.as_ref()?;
+    let (radius, side) = rounding(clip)?;
+    if side <= 0.0 || images(&group.frame)? != 1 {
+        return None;
+    }
+    let ink = super::geom::frame_box(&group.frame, Transform::identity())?;
+    let c = clip.bbox(None);
+    let near = |a: f64, b: Abs| (a - b.to_pt()).abs() < 0.5;
+    (near(ink.x0, c.min.x)
+        && near(ink.y0, c.min.y)
+        && near(ink.x1, c.max.x)
+        && near(ink.y1, c.max.y))
+    .then(|| (radius / side).min(0.5))
+}
+
 /// Whether `item` gains from an SVG copy: it is drawn from vectors, holds no
 /// image, whose SVG typst-svg nests with its text left live, and is drawn in
 /// solid paints alone, since LibreOffice paints a gradient typst-svg writes as
@@ -704,6 +730,10 @@ impl Reader<'_> {
                     if raster {
                         self.in_raster += 1;
                     }
+                    let outer_corner = self.corner;
+                    if let Some(c) = rounded_clip(group) {
+                        self.corner = Some(c);
+                    }
                     let ts = ts
                         .pre_concat(Transform::translate(pos.x, pos.y))
                         .pre_concat(group.transform);
@@ -742,6 +772,7 @@ impl Reader<'_> {
                         },
                     }
                     self.before_notes = outer_notes;
+                    self.corner = outer_corner;
                     if raster {
                         self.in_raster -= 1;
                     }

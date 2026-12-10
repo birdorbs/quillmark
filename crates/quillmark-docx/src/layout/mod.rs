@@ -175,6 +175,9 @@ pub struct ImageData {
     /// The width and height one copy covers, for a picture repeated across
     /// the box it fills from the box's top-left corner.
     pub tile: Option<[f64; 2]>,
+    /// The radius of the rounded corners it is clipped to, as a share of its
+    /// shorter side.
+    pub corner: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]

@@ -4619,3 +4619,19 @@ fn a_footnote_number_and_its_gap_take_the_notes_text_size() {
     let mark = &mark[mark.rfind("<w:r>").expect("the mark's run")..];
     assert!(mark.contains("<w:sz w:val=\"14\"/>"), "{notes}");
 }
+
+#[test]
+fn a_picture_clipped_to_rounded_corners_keeps_them() {
+    let w = render(&format!(
+        "{PAGE}#box(clip: true, radius: 10pt, image({DOT}, width: 80pt, height: 40pt))\n#image({DOT}, width: 80pt, height: 40pt)\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let pictures: Vec<&str> = xml.split("<pic:spPr>").skip(1).collect();
+    assert_eq!(pictures.len(), 2, "{xml}");
+    assert!(
+        pictures[0].contains("prst=\"roundRect\"") && pictures[0].contains("fmla=\"val 25000\""),
+        "a 10 pt radius on a 40 pt side: {}",
+        pictures[0]
+    );
+    assert!(pictures[1].contains("prst=\"rect\""), "{}", pictures[1]);
+}

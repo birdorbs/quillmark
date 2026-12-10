@@ -71,7 +71,12 @@ impl<'a> Lower<'a> {
                 }),
                 gradient: None,
             }),
-            None => DrawingContent::Picture(index),
+            None => DrawingContent::Picture(
+                index,
+                self.doc.images[image]
+                    .corner
+                    .map(|c| (c * 100_000.0).round() as u32),
+            ),
         };
         Drawing {
             placement,

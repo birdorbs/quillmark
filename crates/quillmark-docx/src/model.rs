@@ -586,8 +586,10 @@ pub enum Wrap {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum DrawingContent {
-    /// An index into [`Document::media`].
-    Picture(usize),
+    /// An index into [`Document::media`], and the radius of the rounded
+    /// corners it is clipped to, in thousandths of a percent of its shorter
+    /// side.
+    Picture(usize, Option<u32>),
     TextBox(TextBox),
     Shape(Shape),
 }
