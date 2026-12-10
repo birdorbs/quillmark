@@ -152,6 +152,39 @@ fn outlined(svg: &typst::visualize::SvgImage) -> Vec<u8> {
     written.replacen("<svg ", &attrs, 1).into_bytes()
 }
 
+/// `svg` with each `#rrggbbaa` fill and stroke split into its colour and an
+/// opacity, which LibreOffice and Word read where they paint the eight-digit
+/// form black.
+fn opaque_colours(svg: &str) -> String {
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg;
+    while let Some(at) = rest.find("=\"#") {
+        let (head, tail) = rest.split_at(at);
+        out.push_str(head);
+        let name = head.rsplit(' ').next().unwrap_or_default();
+        let hex = tail
+            .get(3..11)
+            .filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()));
+        match hex {
+            Some(hex) if matches!(name, "fill" | "stroke") && tail[11..].starts_with('"') => {
+                let alpha = u8::from_str_radix(&hex[6..], 16).unwrap_or(255);
+                let alpha = f64::from(alpha) / 255.0;
+                out.push_str(&format!(
+                    "=\"#{}\" {name}-opacity=\"{alpha:.3}\"",
+                    &hex[..6]
+                ));
+                rest = &tail[12..];
+            }
+            _ => {
+                out.push_str("=\"#");
+                rest = &tail[3..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// An SVG copy past this size is left out, its picture kept as the PNG alone.
 const MAX_SVG_BYTES: usize = 4 << 20;
 
@@ -248,7 +281,8 @@ impl Reader<'_> {
                 ImageKind::Svg(svg) if whole(*size, pos, ts, rect) => Some(outlined(svg)),
                 _ => None,
             },
-            _ => svg_worthy(item).then(|| crate::compile::render_svg(&page).into_bytes()),
+            _ => svg_worthy(item)
+                .then(|| opaque_colours(&crate::compile::render_svg(&page)).into_bytes()),
         }
         .filter(|svg| svg.len() <= MAX_SVG_BYTES);
         let image = self.image(ImageFormat::Png, &png, svg);

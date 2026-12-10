@@ -3759,3 +3759,20 @@ fn a_slightly_rounded_badge_is_a_box_behind_its_text_not_a_picture_beside_it() {
     assert_eq!(pngs, 1);
     assert!(w.texts().iter().any(|t| t.contains("AT RISK")));
 }
+
+#[test]
+fn a_translucent_paint_in_an_svg_copy_is_a_colour_and_an_opacity() {
+    let w = render(&format!(
+        "{PAGE}#circle(radius: 20pt, fill: rgb(\"#f4a4a2cc\"))\n"
+    ));
+    let svg = w
+        .parts
+        .iter()
+        .find(|(name, _)| name.ends_with(".svg"))
+        .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+        .expect("an SVG copy");
+    assert!(
+        svg.contains("fill=\"#f4a4a2\" fill-opacity=\"0.800\""),
+        "{svg}"
+    );
+}
