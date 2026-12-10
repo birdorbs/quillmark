@@ -1286,6 +1286,7 @@ impl<'a> Lower<'a> {
             instruction: format!("TOC \\o \"1-{depth}\" \\h \\z \\u"),
             locked,
             entries: Vec::new(),
+            anchors: Vec::new(),
         };
         before.push(Entry::Toc(toc, entries));
         before.extend(after);

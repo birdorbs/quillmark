@@ -514,6 +514,10 @@ pub struct Toc {
     pub instruction: String,
     pub locked: bool,
     pub entries: Vec<Paragraph>,
+    /// Drawings anchored to the page of its first entry, set ahead of the
+    /// field: an update rewrites the field's result, and LibreOffice lays out
+    /// nothing after a result that holds one.
+    pub anchors: Vec<Drawing>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

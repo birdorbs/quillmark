@@ -4466,3 +4466,20 @@ fn a_floated_figure_of_drawn_shapes_keeps_its_caption_at_the_caption() {
         "the rectangle is drawn apart, so the box holds the caption alone: {cy}"
     );
 }
+
+#[test]
+fn a_drawing_placed_on_the_page_of_a_contents_list_sits_ahead_of_its_field() {
+    let w = render(&format!(
+        "{PAGE}#outline(title: place(top + left, rect(width: 40pt, height: 40pt, fill: red)))\n= Alpha\nText.\n= Beta\nText.\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let begin = xml
+        .find("fldCharType=\"begin\"")
+        .expect("the contents field");
+    let end = xml[begin..].find("fldCharType=\"end\"").expect("its end") + begin;
+    assert!(
+        !xml[begin..end].contains("relativeFrom=\"page\""),
+        "no page-anchored drawing in the field's result: {}",
+        &xml[begin..end]
+    );
+}
