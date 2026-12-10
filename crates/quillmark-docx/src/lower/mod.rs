@@ -1514,12 +1514,24 @@ impl<'a> Lower<'a> {
                     }),
                 });
             }
+            let text = p
+                .content
+                .iter()
+                .find_map(|i| match i {
+                    Inline::Run(r) if r.props.size.is_some() => Some(RunProps {
+                        font: r.props.font.clone(),
+                        size: r.props.size,
+                        ..RunProps::default()
+                    }),
+                    _ => None,
+                })
+                .unwrap_or_default();
             p.content.insert(
                 0,
                 Inline::Run(Run {
                     props: RunProps {
                         vert: Some(VertAlign::Superscript),
-                        ..RunProps::default()
+                        ..text.clone()
                     },
                     content: vec![mark],
                 }),
@@ -1527,7 +1539,7 @@ impl<'a> Lower<'a> {
             p.content.insert(
                 1,
                 Inline::Run(Run {
-                    props: RunProps::default(),
+                    props: text,
                     content: vec![RunContent::Text(" ".into())],
                 }),
             );
