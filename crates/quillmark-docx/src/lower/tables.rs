@@ -261,6 +261,7 @@ impl<'a> Lower<'a> {
             let mut tabs = Vec::new();
             let mut stop: Twips = 0;
             let mut gap_stops = Vec::new();
+            let mut filled = false;
             for (i, &(col, c)) in cells.iter().enumerate() {
                 let last_cell = i + 1 == cells.len();
                 let blank = self
@@ -268,6 +269,14 @@ impl<'a> Lower<'a> {
                     .iter()
                     .all(|&p| self.line_text(p).trim().is_empty());
                 if blank && !last_cell {
+                    continue;
+                }
+                if filled {
+                    for p in self.cell_paragraphs(c) {
+                        let lines = self.doc.nodes[p].lines.clone();
+                        let (runs, _) = self.runs(p, &lines, ctx, true);
+                        content.extend(runs.into_iter().skip_while(is_tab));
+                    }
                     continue;
                 }
                 if i > 0 {
@@ -302,6 +311,26 @@ impl<'a> Lower<'a> {
                     let (runs, stops) = self.runs(p, &lines, ctx, true);
                     content.extend(runs);
                     gap_stops.extend(stops);
+                }
+                if ctx.toc.is_some()
+                    && !last_cell
+                    && self
+                        .doc
+                        .subtree(c)
+                        .iter()
+                        .any(|&m| matches!(self.kind(m), NodeKind::TocFill))
+                {
+                    filled = true;
+                    let end = self
+                        .cell_paragraphs(last)
+                        .last()
+                        .and_then(|&p| self.doc.nodes[p].lines.last())
+                        .map_or(first.x1, |l| l.x1);
+                    tabs.push(TabStop {
+                        kind: TabKind::Right,
+                        pos: tw(end - ctx.left),
+                        leader: TabLeader::Dot,
+                    });
                 }
             }
             if !end && cells.len() > 1 {
@@ -1132,4 +1161,8 @@ fn loosen(t: &mut Table) {
             cell.body.last.props.keep_next = Some(false);
         }
     }
+}
+
+fn is_tab(inline: &Inline) -> bool {
+    matches!(inline, Inline::Run(r) if r.content == [RunContent::Tab])
 }
