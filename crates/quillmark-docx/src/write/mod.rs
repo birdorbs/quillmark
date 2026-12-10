@@ -46,6 +46,7 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
     let mut rels_parts = Vec::new();
 
     let mut ctx = PartCtx::new(&mut ids, &doc.media);
+    ctx.cell_edge_tables = doc.settings.compress_justified;
     ctx.main_story = true;
     let body = document_xml(doc, &mut ctx);
     let doc_rels = ctx.rels;
@@ -55,6 +56,7 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
     for (kind, list) in [("header", &doc.headers), ("footer", &doc.footers)] {
         for (i, blocks) in list.iter().enumerate() {
             let mut ctx = PartCtx::new(&mut ids, &doc.media);
+            ctx.cell_edge_tables = doc.settings.compress_justified;
             let root = if kind == "header" { "w:hdr" } else { "w:ftr" };
             let mut x = Xml::new();
             x.open(root, BODY_NS);
@@ -70,6 +72,7 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
 
     let footnotes = (!doc.footnotes.is_empty()).then(|| {
         let mut ctx = PartCtx::new(&mut ids, &doc.media);
+        ctx.cell_edge_tables = doc.settings.compress_justified;
         let xml = footnotes_xml(doc, &mut ctx);
         if !ctx.rels.is_empty() {
             rels_parts.push((
@@ -254,6 +257,9 @@ struct PartCtx<'a> {
     media: &'a [Media],
     rels: Rels,
     main_story: bool,
+    /// Word places a table so its first cell's text, not its border, sits
+    /// at the indent, as it does below compatibility mode 15.
+    cell_edge_tables: bool,
 }
 
 impl<'a> PartCtx<'a> {
@@ -263,6 +269,7 @@ impl<'a> PartCtx<'a> {
             media,
             rels: Rels::default(),
             main_story: false,
+            cell_edge_tables: false,
         }
     }
 
@@ -1170,6 +1177,9 @@ fn write_margins(x: &mut Xml, tag: &str, m: &CellMargins) {
     x.close(tag);
 }
 
+/// The left and right cell margin of Word's default table style.
+const WORD_CELL_MARGIN: Twips = 108;
+
 fn write_table(x: &mut Xml, t: &Table, ctx: &mut PartCtx) {
     x.open("w:tbl", &[]);
     x.open("w:tblPr", &[]);
@@ -1197,7 +1207,13 @@ fn write_table(x: &mut Xml, t: &Table, ctx: &mut PartCtx) {
         Some(w) => x.empty("w:tblW", &[("w:w", &w.to_string()), ("w:type", "dxa")]),
         None => x.empty("w:tblW", &[("w:w", "0"), ("w:type", "auto")]),
     }
-    if let Some(i) = p.indent {
+    let indent = match (ctx.cell_edge_tables && p.float.is_none(), p.indent) {
+        (true, i) => {
+            Some(i.unwrap_or(0) + p.cell_margins.as_ref().map_or(WORD_CELL_MARGIN, |m| m.left))
+        }
+        (false, i) => i,
+    };
+    if let Some(i) = indent {
         x.empty("w:tblInd", &[("w:w", &i.to_string()), ("w:type", "dxa")]);
     }
     if let Some(b) = &p.borders {
