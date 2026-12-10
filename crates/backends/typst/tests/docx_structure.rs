@@ -3450,3 +3450,24 @@ fn a_column_pushed_off_the_page_by_a_negative_inset_ends_at_the_pages_edge() {
             .any(|t| t.contains("Opening of the meeting"))
     );
 }
+
+#[test]
+fn a_left_aligned_numbered_equation_keeps_its_place_and_an_aligned_one_aligns_in_word() {
+    let w = render(&format!(
+        "{PAGE}#set math.equation(numbering: \"(1)\")\n\
+         #[#show math.equation: set align(left)\n$ a + b = c $]\n\n\
+         $ f(x) &= x^2 \\ &= y $\n"
+    ));
+    let math = office_math(&w);
+    let [(left, _, jc), (aligned, kinds, _)] = &math[..] else {
+        panic!("{math:?}")
+    };
+    assert_eq!((left.as_str(), jc.as_deref()), ("a+b=c", None));
+    assert!(w.par("\t(1)").drawings.is_empty());
+    assert!(
+        w.xml("word/document.xml")
+            .contains("<w:tab w:val=\"right\"")
+    );
+    assert_eq!(aligned, "fx&=x2&=y#(2)");
+    assert!(!kinds.contains(&"m".into()), "{kinds:?}");
+}
