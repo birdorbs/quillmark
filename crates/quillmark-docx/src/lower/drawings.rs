@@ -324,7 +324,7 @@ impl<'a> Lower<'a> {
     /// which Word draws as a rounded rectangle behind its text: a frame would
     /// square its corners, and text that does not wrap is not retyped to
     /// outgrow it.
-    fn pill(&self, n: NodeId) -> bool {
+    pub(super) fn pill(&self, n: NodeId) -> bool {
         let rounded = self.doc.nodes[n].children.iter().any(|c| match c {
             Child::Item(r) => matches!(&self.doc.item(*r).kind,
                 ItemKind::Shape(s) if s.backdrop.is_some() && s.fill.is_some()

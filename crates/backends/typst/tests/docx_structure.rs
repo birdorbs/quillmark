@@ -561,6 +561,10 @@ fn a_rounded_pill_is_a_rounded_rectangle_and_a_wrapped_rounded_card_a_frame() {
         "{document}"
     );
     assert!(!document.contains("w:fill=\"E6F4EA\""), "{document}");
+    let paid = &document[..document.find(">PAID<").expect("the pill text")];
+    let paid = &paid[..paid.rfind("<w:r>").expect("the pill run")];
+    let space = &paid[paid.rfind("<w:r>").expect("the space before it")..];
+    assert!(space.contains("<w:spacing w:val=\"80\"/>"), "{space}");
     assert!(!document.contains("w:fill=\"E8F0FE\""), "{document}");
     assert!(document.contains("w:fill=\"FEF7E0\""), "{document}");
     let urgent = &document[document.rfind("roundRect").expect("the tag")..];
