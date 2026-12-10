@@ -935,6 +935,11 @@ impl<'a> Lower<'a> {
             // right to left.
             let mut prev: Option<(f64, f64, f64, bool, bool)> = None;
             let mut last_tab = None;
+            // The leaders already set as a tab on this line.
+            let mut led: Vec<NodeId> = Vec::new();
+            // The repeat the last text run sits in, whose copies Typst
+            // spaces to fill its box, so no gap between them is a space.
+            let mut in_repeat: Option<NodeId> = None;
             let texts: Vec<ItemRef> = line.items.clone();
             let main = texts
                 .iter()
@@ -963,6 +968,30 @@ impl<'a> Lower<'a> {
                         let chain = self.chain(item.node, n);
                         let fill = chain.iter().any(|k| matches!(k, NodeKind::TocFill));
                         let page = chain.iter().any(|k| matches!(k, NodeKind::TocPage));
+                        let repeat = self.leader_of(item.node, n);
+                        let copies =
+                            repeat.is_some() && std::mem::replace(&mut in_repeat, repeat) == repeat;
+                        let leader = repeat
+                            .filter(|_| tabs && !line.rtl && !fill && !page && !tabbed)
+                            .and_then(|l| {
+                                self.leader(l, n, line).map(|(end, kind)| (l, end, kind))
+                            });
+                        if let Some((l, end, kind)) = leader {
+                            prev = None;
+                            if led.contains(&l) {
+                                continue;
+                            }
+                            led.push(l);
+                            last_tab = Some(stops.len());
+                            stops.push(TabStop {
+                                kind: TabKind::Left,
+                                pos: tw(end - ctx.left),
+                                leader: kind,
+                            });
+                            let props = self.run_props(t, &chain);
+                            out.push((None, Inline::Run(tab_run(props))));
+                            continue;
+                        }
                         let raised = self.doc.raised(item.node, n);
                         let before = prev.take();
                         let mut gap = None;
@@ -974,7 +1003,9 @@ impl<'a> Lower<'a> {
                                 t.text.ends_with(char::is_whitespace),
                                 t.rtl,
                             ));
-                            if let Some((start, end, size, spaced, rtl)) = before {
+                            if let Some((start, end, size, spaced, rtl)) =
+                                before.filter(|_| !copies)
+                            {
                                 let em = size.max(t.size);
                                 let spaced = spaced || t.text.starts_with(char::is_whitespace);
                                 let wide = match (rtl, t.rtl) {
@@ -1136,6 +1167,26 @@ impl<'a> Lower<'a> {
                             }),
                         ));
                     }
+                    ItemKind::Shape(shape) if tabs && !line.rtl && !tabbed => {
+                        last_tab = Some(stops.len());
+                        stops.push(TabStop {
+                            kind: TabKind::Left,
+                            pos: tw(shape.rect.x1 - ctx.left),
+                            leader: TabLeader::Underscore,
+                        });
+                        out.push((None, Inline::Run(tab_run(RunProps::default()))));
+                    }
+                    ItemKind::Shape(shape) => {
+                        let em = main.unwrap_or(10.0);
+                        let count = (shape.rect.width() / (0.5 * em)).round().max(1.0) as usize;
+                        out.push((
+                            None,
+                            Inline::Run(Run {
+                                props: RunProps::default(),
+                                content: vec![RunContent::Text("_".repeat(count))],
+                            }),
+                        ));
+                    }
                     ItemKind::Math(eq) => out.push((
                         None,
                         Inline::Math(OfficeMath {
@@ -1227,7 +1278,7 @@ impl<'a> Lower<'a> {
                 stops[i] = TabStop {
                     kind: TabKind::Right,
                     pos: tw(edge - ctx.left),
-                    leader: TabLeader::None,
+                    leader: stops[i].leader,
                 };
             }
             if li + 1 < lines.len() && line.end == LineEnd::Forced {
@@ -1251,6 +1302,58 @@ impl<'a> Lower<'a> {
             content.insert(0, Inline::BookmarkStart { name, id });
             content.push(Inline::BookmarkEnd { id });
         }
+    }
+
+    /// The `repeat` that `node` sits in, up to `top`.
+    fn leader_of(&self, node: NodeId, top: NodeId) -> Option<NodeId> {
+        let mut at = Some(node);
+        while let Some(m) = at {
+            if matches!(self.kind(m), NodeKind::Leader) {
+                return Some(m);
+            }
+            if m == top {
+                return None;
+            }
+            at = self.doc.nodes[m].parent;
+        }
+        None
+    }
+
+    /// Where leader `l` ends on `line` and the tab leader Word draws its
+    /// ink as, when the one character it repeats is one Word has.
+    fn leader(
+        &self,
+        l: NodeId,
+        top: NodeId,
+        line: &crate::layout::Line,
+    ) -> Option<(f64, TabLeader)> {
+        let mut end = f64::MIN;
+        let mut glyphs = String::new();
+        for r in &line.items {
+            let item = self.doc.item(*r);
+            let ItemKind::Text(t) = &item.kind else {
+                continue;
+            };
+            if self.leader_of(item.node, top) == Some(l) {
+                end = end.max(t.origin[0] + t.width);
+                glyphs.push_str(&t.text);
+            }
+        }
+        let mut chars = glyphs.chars().filter(|c| !c.is_whitespace());
+        let first = chars.next()?;
+        if !chars.all(|c| c == first) {
+            return None;
+        }
+        let kind = match first {
+            '.' | '\u{2024}' | '\u{2026}' => TabLeader::Dot,
+            '_' => TabLeader::Underscore,
+            '-' | '\u{2010}' | '\u{2012}' | '\u{2013}' | '\u{2014}' | '\u{2212}' => {
+                TabLeader::Hyphen
+            }
+            '\u{b7}' | '\u{2219}' | '\u{22c5}' => TabLeader::MiddleDot,
+            _ => return None,
+        };
+        Some((end, kind))
     }
 
     /// The kinds from `item_node` up to and including `top`, and the text
@@ -1372,5 +1475,19 @@ pub(super) fn task_box(done: bool, size: f64) -> Run {
         content: vec![RunContent::Text(
             if done { '\u{2612}' } else { '\u{2610}' }.into(),
         )],
+    }
+}
+
+/// A tab in `props`, without the underline, strike or shading that would
+/// draw across its gap.
+fn tab_run(props: RunProps) -> Run {
+    Run {
+        props: RunProps {
+            underline: false,
+            strike: false,
+            shade: None,
+            ..props
+        },
+        content: vec![RunContent::Tab],
     }
 }

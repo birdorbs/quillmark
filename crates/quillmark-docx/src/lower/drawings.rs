@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use crate::layout::{
     ArtifactKind, Child, Flow, Geometry, HAlign, ImageFormat, ItemKind, ItemRef, LineEnd, NodeId,
     NodeKind, Rect,
@@ -292,15 +294,31 @@ impl<'a> Lower<'a> {
 
     /// The shapes inside `n`'s inline content that no decoration explains,
     /// which a paragraph holds as anchored drawings.
+    /// A fill-in rule set in one of `n`'s lines is the lines' to carry.
     pub(super) fn inline_shapes(&mut self, n: NodeId) -> Vec<Entry> {
+        let doc = self.doc;
+        let lined: HashSet<ItemRef> = doc.nodes[n]
+            .lines
+            .iter()
+            .flat_map(|l| l.items.iter().copied())
+            .collect();
+        self.shapes_under(n, &lined)
+    }
+
+    fn shapes_under(&mut self, n: NodeId, lined: &HashSet<ItemRef>) -> Vec<Entry> {
         let kids = self.doc.nodes[n].children.clone();
         let mut out = Vec::new();
         for c in kids {
             match c {
-                Child::Item(r) if matches!(self.doc.item(r).kind, ItemKind::Shape(_)) => {
+                Child::Item(r)
+                    if matches!(self.doc.item(r).kind, ItemKind::Shape(_))
+                        && !lined.contains(&r) =>
+                {
                     out.extend(self.loose_item(r, &Ctx::default()));
                 }
-                Child::Node(m) if read_into(self.kind(m)) => out.extend(self.inline_shapes(m)),
+                Child::Node(m) if read_into(self.kind(m)) => {
+                    out.extend(self.shapes_under(m, lined))
+                }
                 _ => {}
             }
         }

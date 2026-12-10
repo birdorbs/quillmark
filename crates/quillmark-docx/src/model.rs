@@ -312,6 +312,7 @@ pub enum TabLeader {
     Dot,
     Hyphen,
     Underscore,
+    MiddleDot,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -537,6 +538,9 @@ pub enum AnchorFrom {
     /// in, a table cell's inside its margin, and the top of that paragraph,
     /// above its space before.
     Paragraph,
+    /// The page's left edge, and the top of the anchor's paragraph, above
+    /// its space before, so the object moves down with the text above it.
+    PageParagraph,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
