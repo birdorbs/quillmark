@@ -4318,10 +4318,7 @@ fn a_thick_line_runs_along_its_middle() {
         .and_then(|s| s.parse().ok())
         .expect("a height");
     assert!(xml.contains("prst=\"line\""), "{xml}");
-    assert!(
-        cy < 12700,
-        "a line is level, not drawn corner to corner: {cy}"
-    );
+    assert_eq!(cy, 0, "a line is level, not drawn corner to corner");
 }
 
 #[test]
@@ -4339,10 +4336,6 @@ fn a_picture_beside_a_short_cell_sets_its_rows_foot() {
         .and_then(|s| s.parse().ok())
         .expect("the picture cell's bottom margin");
     assert!(bottom < 100, "the picture fills its row: {bottom}");
-    assert!(
-        picture.ends_with("<w:sz w:val=\"2\"/><w:szCs w:val=\"2\"/></w:rPr><w:drawing>"),
-        "{picture}"
-    );
 }
 
 #[test]
@@ -4397,4 +4390,46 @@ fn a_table_that_opens_the_body_keeps_the_space_above_it() {
         .and_then(|s| s.split('"').next())
         .and_then(|s| s.parse::<i64>().ok());
     assert!(line.is_some_and(|l| (280..=420).contains(&l)), "{above}");
+}
+
+#[test]
+fn a_nested_marker_typst_draws_no_glyph_for_hangs_no_further_than_the_outer_one() {
+    let w = render(&format!(
+        "{PAGE}#set list(marker: ([•], [\u{E000}]))\n- outer\n  - inner\n"
+    ));
+    let numbering = w.xml("word/numbering.xml");
+    let levels: Vec<(i32, i32)> = numbering
+        .split("<w:ind ")
+        .skip(1)
+        .map(|s| {
+            let num = |k: &str| -> i32 {
+                s.split(&format!("{k}=\""))
+                    .nth(1)
+                    .map_or(0, |v| v.split('"').next().unwrap().parse().unwrap())
+            };
+            (num("w:left"), num("w:hanging"))
+        })
+        .collect();
+    assert!(levels.len() >= 2, "{numbering}");
+    let (left, hanging) = levels[levels.len() - 1];
+    assert!(
+        hanging <= left,
+        "the marker stays inside the margin: {numbering}"
+    );
+    assert_eq!(hanging, levels[levels.len() - 2].1, "{numbering}");
+}
+
+#[test]
+fn a_footnote_number_and_its_gap_take_the_notes_text_size() {
+    let w = render(&format!(
+        "{PAGE}#show footnote.entry: set text(size: 7pt)\nText.#footnote[The note.]\n"
+    ));
+    let notes = w.xml("word/footnotes.xml");
+    let note = &notes[notes
+        .find("<w:footnoteRef/>")
+        .expect("a note")
+        .saturating_sub(300)..];
+    let mark = &note[..note.find("<w:footnoteRef/>").unwrap()];
+    let mark = &mark[mark.rfind("<w:r>").expect("the mark's run")..];
+    assert!(mark.contains("<w:sz w:val=\"14\"/>"), "{notes}");
 }

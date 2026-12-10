@@ -175,7 +175,6 @@ impl<'a> Lower<'a> {
             z: 0,
             boxed: 0,
             language: doc.info.language.clone().or_else(|| dominant_language(doc)),
-            hyphenates: false,
             headings: BTreeSet::new(),
             unlisted: BTreeSet::new(),
             builtin: BTreeSet::new(),
@@ -288,8 +287,6 @@ struct Lower<'a> {
     /// The document's language, which a run states only where its own
     /// differs.
     language: Option<String>,
-    /// A paragraph Typst may hyphenate has been lowered.
-    hyphenates: bool,
     headings: BTreeSet<u8>,
     unlisted: BTreeSet<u8>,
     /// Word's own paragraph styles in use, by id and name.
@@ -597,7 +594,7 @@ impl<'a> Lower<'a> {
             settings: Settings {
                 default_tab_stop: 720,
                 even_and_odd_headers: false,
-                auto_hyphenation: self.hyphenates,
+                auto_hyphenation: false,
             },
             info: Info {
                 title: doc.info.title.clone(),
@@ -912,20 +909,10 @@ impl<'a> Lower<'a> {
                 }
                 let rect = &rect;
                 let drawing = self.picture(image, *rect, alt, Placement::Inline);
-                // Word's line holds an inline picture and the descent of
-                // its run's font below it; a point-sized font keeps that
-                // from adding to the height Typst gives the picture.
-                let tiny = RunProps {
-                    size: Some(2),
-                    ..RunProps::default()
-                };
                 let mut p = Paragraph {
-                    props: ParProps {
-                        mark: Some(tiny.clone()),
-                        ..space::line_props(rect.height(), true)
-                    },
+                    props: space::line_props(rect.height(), true),
                     content: vec![Inline::Run(Run {
-                        props: tiny,
+                        props: RunProps::default(),
                         content: vec![RunContent::Drawing(drawing)],
                     })],
                 };
@@ -1527,12 +1514,24 @@ impl<'a> Lower<'a> {
                     }),
                 });
             }
+            let text = p
+                .content
+                .iter()
+                .find_map(|i| match i {
+                    Inline::Run(r) if r.props.size.is_some() => Some(RunProps {
+                        font: r.props.font.clone(),
+                        size: r.props.size,
+                        ..RunProps::default()
+                    }),
+                    _ => None,
+                })
+                .unwrap_or_default();
             p.content.insert(
                 0,
                 Inline::Run(Run {
                     props: RunProps {
                         vert: Some(VertAlign::Superscript),
-                        ..RunProps::default()
+                        ..text.clone()
                     },
                     content: vec![mark],
                 }),
@@ -1540,7 +1539,7 @@ impl<'a> Lower<'a> {
             p.content.insert(
                 1,
                 Inline::Run(Run {
-                    props: RunProps::default(),
+                    props: text,
                     content: vec![RunContent::Text(" ".into())],
                 }),
             );

@@ -907,3 +907,63 @@ fn the_default_font_is_named_on_the_root_paragraph_styles_and_not_in_the_documen
     assert!(normal.contains("<w:rFonts w:ascii=\"Face\""), "{styles}");
     assert_eq!(styles.matches("w:rFonts").count(), 1, "{styles}");
 }
+
+#[test]
+fn a_soft_hyphen_and_a_tab_in_text_are_their_own_elements() {
+    let doc = Document {
+        sections: vec![Section {
+            body: Blocks::from_paragraphs(vec![par("hy\u{ad}phen\tafter\u{ad}")]),
+            props: SectionProps::default(),
+        }],
+        ..Document::default()
+    };
+    let xml = Package::of(&doc).xml("word/document.xml");
+    assert!(
+        xml.contains(
+            "<w:t>hy</w:t><w:softHyphen/><w:t>phen</w:t><w:tab/><w:t>after</w:t><w:softHyphen/></w:r>"
+        ),
+        "{xml}"
+    );
+}
+
+#[test]
+fn a_drawing_anchored_where_a_field_opens_is_written_before_the_field() {
+    let mut first = par("Intro\t1");
+    first.content.push(Inline::Run(Run {
+        props: RunProps::default(),
+        content: vec![RunContent::Drawing(anchored(DrawingContent::TextBox(
+            TextBox {
+                body: Blocks::from_paragraphs(vec![par("Contents")]),
+                wrap: true,
+            },
+        )))],
+    }));
+    let doc = Document {
+        sections: vec![Section {
+            body: Blocks {
+                blocks: vec![Block::Toc(Toc {
+                    instruction: "TOC \\o \"1-3\" \\h".into(),
+                    locked: false,
+                    entries: vec![first, par("End\t2")],
+                })],
+                ..Blocks::default()
+            },
+            props: SectionProps::default(),
+        }],
+        ..Document::default()
+    };
+    let text = Package::of(&doc).xml("word/document.xml");
+    let xml = roxmltree::Document::parse(&text).unwrap();
+    let p = xml.descendants().find(|n| local(*n) == "p").unwrap();
+    let runs: Vec<&str> = p
+        .children()
+        .filter(|r| local(*r) == "r")
+        .map(|r| {
+            r.descendants()
+                .find(|d| matches!(local(*d), "drawing" | "fldChar" | "instrText" | "t"))
+                .map_or("", |d| local(d))
+        })
+        .collect();
+    assert_eq!(runs.first(), Some(&"drawing"));
+    assert_eq!(runs[1], "fldChar");
+}
