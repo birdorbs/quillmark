@@ -670,6 +670,41 @@ fn chrome_places(doc: &LayoutDoc) -> Vec<(usize, NodeId, bool)> {
     out
 }
 
+/// Where the body on `page` stops short of `band`: past its last line
+/// above `band` by less than the next line would need, so that Word lays
+/// out no line Typst moved past the floats at the foot.
+fn body_end(doc: &LayoutDoc, page: usize, band: f64) -> Option<f64> {
+    let mut last: Option<(f64, f64)> = None;
+    for (n, node) in doc.nodes.iter().enumerate() {
+        if node.lines.is_empty()
+            || doc
+                .ancestor(n, |k| {
+                    matches!(
+                        k,
+                        NodeKind::Place { .. }
+                            | NodeKind::Artifact { .. }
+                            | NodeKind::Footnote
+                            | NodeKind::Hint(BracketHint::Chrome)
+                    )
+                })
+                .is_some()
+        {
+            continue;
+        }
+        let mut prev: Option<f64> = None;
+        for line in node.lines.iter().filter(|l| l.page as usize == page) {
+            if line.baseline < band && last.is_none_or(|(b, _)| line.baseline > b) {
+                let pitch = prev.map_or(0.0, |p| line.baseline - p);
+                last = Some((line.baseline, pitch));
+            }
+            prev = Some(line.baseline);
+        }
+    }
+    let (baseline, pitch) = last?;
+    let pitch = if pitch > 0.0 { pitch } else { 12.0 };
+    Some(baseline + 0.6 * pitch)
+}
+
 /// The header or footer artifacts on `page`, then the `places` there.
 fn chrome_on(
     doc: &LayoutDoc,
@@ -770,7 +805,8 @@ impl<'a> Lower<'a> {
                     let page = &l.doc.pages[p];
                     let distance =
                         (page.setup.margins.bottom - page.setup.footer_descent - 1.0).max(0.0);
-                    line = tw((page.size[1] - distance - band).max(1.0));
+                    let top = body_end(l.doc, p, band).map_or(band, |end| end.min(band));
+                    line = tw((page.size[1] - distance - top).max(1.0));
                     for &f in floats {
                         drawings.extend(l.text_box(f, &Ctx::default()));
                     }

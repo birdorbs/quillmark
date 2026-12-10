@@ -1032,3 +1032,22 @@ fn word_shows_every_fifth_line_number_where_typst_does() {
     let xml = part(&parts, "word/document.xml");
     assert!(xml.contains("<w:lnNumType w:countBy=\"5\""), "{xml}");
 }
+
+#[test]
+fn a_first_page_foot_float_keeps_its_clearance_from_words_body() {
+    let footer_line = |clearance: &str| -> u32 {
+        let (parts, _) = render(&format!(
+            "#set page(width: 300pt, height: 400pt, margin: 40pt)\n\
+             #place(bottom, float: true, clearance: {clearance})[#line(length: 30%) Note]\n\
+             {}\n",
+            "Words that run on over many lines of the page. ".repeat(40)
+        ));
+        let footer = part(&parts, "word/footer1.xml");
+        let at = footer.find("w:line=\"").expect("a spacer line") + 8;
+        footer[at..footer[at..].find('"').unwrap() + at]
+            .parse()
+            .unwrap()
+    };
+    let (tight, clear) = (footer_line("0pt"), footer_line("40pt"));
+    assert!(clear >= tight + 20 * 25, "{tight} {clear}");
+}
