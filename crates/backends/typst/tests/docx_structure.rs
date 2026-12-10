@@ -191,12 +191,12 @@ fn a_list_items_later_blocks_keep_its_text_indent() {
 #[test]
 fn a_printed_label_with_no_body_keeps_a_paragraph_of_its_own() {
     let w = render(&format!(
-        "{PAGE}#set enum(numbering: n => [Step #(n * 10):])\n+ one\n+\n+ three\n"
+        "{PAGE}#set enum(numbering: n => [Step #(n * n):])\n+ one\n+\n+ three\n"
     ));
-    assert!(w.texts().iter().any(|t| t == "Step 20:"), "{:?}", w.texts());
+    assert!(w.texts().iter().any(|t| t == "Step 4:"), "{:?}", w.texts());
     let document = w.xml("word/document.xml");
     let document = roxmltree::Document::parse(&document).expect("well-formed");
-    let ind = par(&document, "Step 10:one")
+    let ind = par(&document, "Step 1:one")
         .descendants()
         .find(|d| d.has_tag_name("ind"))
         .expect("an indent");
@@ -238,10 +238,13 @@ fn the_document_language_is_the_default_and_a_run_in_another_states_its_own() {
     ));
     let styles = w.xml("word/styles.xml");
     let defaults = &styles[..styles.find("</w:docDefaults>").expect("defaults")];
-    assert!(defaults.contains(r#"<w:lang w:val="de"/>"#), "{defaults}");
+    assert!(
+        defaults.contains(r#"<w:lang w:val="de-DE"/>"#),
+        "{defaults}"
+    );
     assert!(
         w.xml("docProps/core.xml")
-            .contains("<dc:language>de</dc:language>")
+            .contains("<dc:language>de-DE</dc:language>")
     );
     let doc = w.xml("word/document.xml");
     let langs: Vec<&str> = doc
@@ -461,6 +464,168 @@ fn a_page_that_sets_one_of_foreground_and_background_keeps_its_margins() {
 }
 
 #[test]
+fn a_block_filling_exactly_its_grid_shades_the_grids_cells() {
+    let w = render(&format!(
+        "{PAGE}#block(fill: rgb(\"#15233b\"))[#grid(columns: (1fr, 1fr), inset: 9pt, \
+         [Subtotal], [Total])]\n= After\nText.\n"
+    ));
+    let document = w.xml("word/document.xml");
+    assert_eq!(
+        document.matches("w:fill=\"15233B\"").count(),
+        2,
+        "{document}"
+    );
+    assert!(!document.contains("srgbClr val=\"15233B\""), "{document}");
+}
+
+#[test]
+fn a_painted_block_in_a_box_keeps_its_text_in_the_line() {
+    let w = render(&format!(
+        "{PAGE}#box(rect(fill: gray, inset: (x: 5pt, top: 40pt, bottom: 5pt))[Logo]) Name\n\n\
+         #box(block(fill: gray, inset: 2pt)[Tag]) after\n"
+    ));
+    let texts = w.texts();
+    assert!(
+        texts[0].contains("Logo") && texts[0].contains("Name"),
+        "{texts:?}"
+    );
+    assert!(texts[1].contains("Tag"), "{texts:?}");
+    let document = w.xml("word/document.xml");
+    assert_eq!(document.matches("<wp:anchor").count(), 1, "{document}");
+    assert!(document.contains("w:fill=\"AAAAAA\""), "{document}");
+    assert!(!w.has("docx::ink_dropped"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_block_around_its_grid_grows_the_grids_outer_cells_to_its_edges() {
+    let w = render(&format!(
+        "{PAGE}#block(fill: rgb(\"#e9edf2\"), stroke: (left: 3pt + rgb(\"#b8892b\")), \
+         inset: 12pt, width: 100%)[#grid(columns: (1fr, auto), [Name], [Address])]\n= After\n"
+    ));
+    let document = w.xml("word/document.xml");
+    assert_eq!(
+        document.matches("w:fill=\"E9EDF2\"").count(),
+        2,
+        "{document}"
+    );
+    assert!(!document.contains("<wp:anchor"), "{document}");
+    assert!(
+        document
+            .contains("<w:left w:val=\"single\" w:sz=\"24\" w:space=\"0\" w:color=\"B8892B\"/>"),
+        "{document}"
+    );
+    assert!(
+        document.contains("<w:left w:w=\"240\" w:type=\"dxa\"/>"),
+        "{document}"
+    );
+}
+
+#[test]
+fn a_heading_its_show_rule_boxes_keeps_the_box_as_its_frame() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => rect(width: 100%, stroke: 0.7pt)[#h(1fr) #it.body #h(1fr)]\n\
+         = Annexes\nText.\n"
+    ));
+    let document = w.xml("word/document.xml");
+    let heading = &document[..document.find("Text.").expect("body")];
+    assert_eq!(heading.matches("w:val=\"single\"").count(), 4, "{heading}");
+    assert!(heading.contains("<w:jc w:val=\"center\"/>"), "{heading}");
+}
+
+#[test]
+fn a_drawing_between_two_grids_is_anchored_in_the_spacer_between_them() {
+    let w = render(&format!(
+        "{PAGE}#grid(columns: 2, [A], [B])\n#v(6pt)\n\
+         #block(width: 100%, height: 1.5pt, fill: navy)\n#v(6pt)\n\
+         #grid(columns: 2, [C], [D])\n= After\nText.\n"
+    ));
+    let document = w.xml("word/document.xml");
+    let anchor = document.find("<wp:anchor").expect("the rule");
+    let heading = document.find(">After<").expect("the heading");
+    let second = document.rfind("<w:tbl>").expect("the second grid");
+    assert!(anchor < second && second < heading, "{document}");
+}
+
+#[test]
+fn a_rounded_pill_is_a_rounded_rectangle_and_a_wrapped_rounded_card_a_frame() {
+    let w = render(&format!(
+        "{PAGE}Status #box(fill: rgb(\"#e6f4ea\"), inset: 4pt, radius: 8pt)[PAID]\n\n\
+         #block(fill: rgb(\"#fef7e0\"), inset: 8pt, radius: 8pt)[{}]\n\n\
+         #block(fill: rgb(\"#e8f0fe\"), stroke: 1pt + blue, inset: 6pt, radius: 6pt)[Urgent]\n",
+        "A rounded card around a paragraph long enough to wrap onto more lines. ".repeat(3)
+    ));
+    let document = w.xml("word/document.xml");
+    assert_eq!(
+        document.matches("prst=\"roundRect\"").count(),
+        2,
+        "{document}"
+    );
+    assert!(!document.contains("w:fill=\"E6F4EA\""), "{document}");
+    let paid = &document[..document.find(">PAID<").expect("the pill text")];
+    let paid = &paid[..paid.rfind("<w:r>").expect("the pill run")];
+    let space = &paid[paid.rfind("<w:r>").expect("the space before it")..];
+    assert!(space.contains("<w:spacing w:val=\"80\"/>"), "{space}");
+    assert!(!document.contains("w:fill=\"E8F0FE\""), "{document}");
+    assert!(document.contains("w:fill=\"FEF7E0\""), "{document}");
+    let urgent = &document[document.rfind("roundRect").expect("the tag")..];
+    assert!(urgent.contains("<a:ln w=\"12700\">"), "{urgent}");
+    assert!(!w.has("docx::rasterized"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_heading_its_show_rule_sets_in_a_full_width_box_is_framed_by_it() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => box(width: 100%, stroke: 0.7pt, inset: 6pt)[#h(1fr) #it.body #h(1fr)]\n\
+         = Annexes\nText.\n"
+    ));
+    let document = w.xml("word/document.xml");
+    let heading = &document[..document.find("Text.").expect("body")];
+    assert_eq!(heading.matches("w:val=\"single\"").count(), 4, "{heading}");
+    assert!(!heading.contains("<w:bdr"), "{heading}");
+    assert!(heading.contains("<w:jc w:val=\"center\"/>"), "{heading}");
+}
+
+#[test]
+fn a_page_fill_is_a_full_page_shape_behind_each_page_it_tints() {
+    let w = render(
+        "#set page(width: 300pt, height: 300pt, fill: rgb(\"#f4ecd8\"))\nTinted.\n\
+         #pagebreak()\n#set page(fill: none)\nWhite.\n",
+    );
+    let section = &w.sections()[0];
+    let part = |kind: &str| {
+        let name = &section
+            .headers
+            .iter()
+            .find(|(t, _)| t == kind)
+            .expect(kind)
+            .1;
+        w.xml(name)
+    };
+    let (first, rest) = (part("first"), part("default"));
+    assert!(
+        first.contains("F4ECD8") && first.contains("behindDoc=\"1\""),
+        "{first}"
+    );
+    assert!(first.contains("cx=\"3810000\" cy=\"3810000\""), "{first}");
+    assert!(!rest.contains("F4ECD8"), "{rest}");
+}
+
+#[test]
+fn a_dotted_or_dashed_underline_is_a_dotted_or_dashed_word_underline() {
+    let w = render(&format!(
+        "{PAGE}#underline(stroke: (dash: \"dotted\"))[Dots] \
+         #underline(stroke: (dash: \"dashed\"))[Dashes] #underline[Plain]\n"
+    ));
+    let document = w.xml("word/document.xml");
+    for style in ["dotted", "dash", "single"] {
+        assert!(
+            document.contains(&format!("<w:u w:val=\"{style}\"/>")),
+            "{style}: {document}"
+        );
+    }
+}
+
+#[test]
 fn sibling_blocks_are_paragraphs_of_their_own() {
     let w = render(&format!(
         "{PAGE}#block[First paragraph in its own block.]\n\
@@ -540,6 +705,45 @@ fn paragraphs_in_aligned_inline_boxes_keep_their_text_and_right_edge() {
         .filter_map(|n| attr(n, "val"))
         .collect();
     assert_eq!(stops, ["left", "left"]);
+}
+
+#[test]
+fn a_raw_block_in_a_centred_figure_keeps_its_lines_aligned_to_its_start() {
+    let w = render(&format!(
+        "{PAGE}#figure(```\ndef f():\n    return 1\n```, caption: [Code])\n\
+         #figure({{ set raw(align: center); ```\nshort\na longer line\n``` }}, caption: [Centred])\n"
+    ));
+    let def = w.par("def f():");
+    let ret = w.par("    return 1");
+    assert_eq!(def.jc, None);
+    assert_eq!(ret.jc, None);
+    assert!(def.ind_left.is_some_and(|l| l > 0), "{def:?}");
+    assert_eq!(def.ind_left, ret.ind_left);
+    assert_eq!(w.par("short").jc.as_deref(), Some("center"));
+    assert_eq!(w.par("Listing\u{a0}1: Code").jc.as_deref(), Some("center"));
+}
+
+#[test]
+fn a_cells_own_alignment_wins_over_the_alignment_around_its_grid() {
+    let w = render(&format!(
+        "{PAGE}#set align(center)\n\
+         #grid(columns: 2, gutter: 8pt, align: (right, left), [*Label:*], [Value])\n\
+         #set align(left)\n\
+         #grid(columns: (3cm, 4cm), align: (right, left), [*Name:*], grid.cell(align: center)[Middle])\n\
+         #table(columns: (2cm, 5cm), stroke: none, [], [\n  #set align(end)\n  Total:\n])\n"
+    ));
+    for (text, jc) in [
+        ("Label:", Some("right")),
+        ("Value", None),
+        ("Name:", Some("right")),
+        ("Middle", Some("center")),
+        ("Total:", Some("right")),
+    ] {
+        let p = w.par(text);
+        assert!(p.in_table, "{text}");
+        assert_eq!(p.jc.as_deref(), jc, "{text}");
+        assert_eq!(p.ind_left, None, "{text}");
+    }
 }
 
 #[test]
@@ -731,7 +935,7 @@ fn a_reference_links_to_a_bookmark_on_what_it_names() {
         cross_references(&w),
         [
             ("Section\u{a0}1".into(), "1. Methods".into()),
-            ("Equation\u{a0}1".into(), "a+b=c(1)".into()),
+            ("Equation\u{a0}1".into(), "a+b=c#(1)".into()),
             ("Figure\u{a0}1".into(), "Figure\u{a0}1: A box".into()),
         ]
     );
@@ -764,6 +968,71 @@ fn a_face_word_does_not_have_is_embedded_obfuscated() {
 }
 
 #[test]
+fn an_embedded_face_is_cut_to_the_characters_the_document_shows() {
+    let shown = "Café über α";
+    let w = render(&format!("{PAGE}{shown}\n"));
+    let table = w.xml("word/fontTable.xml");
+    let table = roxmltree::Document::parse(&table).expect("well-formed");
+    let font = table
+        .descendants()
+        .find(|n| n.has_tag_name("font") && n.children().any(|c| c.has_tag_name("embedRegular")))
+        .expect("an embedded face");
+    let embed = font
+        .children()
+        .find(|c| c.has_tag_name("embedRegular"))
+        .unwrap();
+    let key: Vec<u8> = attr(embed, "fontKey")
+        .unwrap()
+        .chars()
+        .filter_map(|c| c.to_digit(16))
+        .collect::<Vec<_>>()
+        .chunks(2)
+        .map(|p| (p[0] << 4 | p[1]) as u8)
+        .rev()
+        .collect();
+    let mut data = w
+        .parts
+        .iter()
+        .find(|(name, _)| name == "word/fonts/font1.odttf")
+        .expect("font part")
+        .1
+        .clone();
+    for (i, b) in data.iter_mut().take(32).enumerate() {
+        *b ^= key[i % 16];
+    }
+
+    let whole = include_bytes!("../src/fonts/Roboto.ttf");
+    assert!(
+        data.len() * 4 < whole.len(),
+        "{} of {}",
+        data.len(),
+        whole.len()
+    );
+    let face = ttf_parser::Face::parse(&data, 0).expect("a face");
+    for c in shown.chars().chain(['0', '9']) {
+        assert!(face.glyph_index(c).is_some(), "{c:?} is unmapped");
+    }
+    let family = face
+        .names()
+        .into_iter()
+        .filter(|n| n.name_id == ttf_parser::name_id::FAMILY)
+        .find_map(|n| n.to_string());
+    assert_eq!(family, attr(font, "name"));
+    assert!(w.xml("word/settings.xml").contains("<w:saveSubsetFonts/>"));
+}
+
+#[test]
+fn a_rule_under_a_heading_on_a_page_in_columns_spans_its_column() {
+    let w = render(
+        "#set page(width: 400pt, height: 300pt, margin: 30pt, columns: 2)\n\
+         #show heading: it => stack(spacing: 3pt, it.body, line(length: 100%))\n\
+         = Before starting\nText.\n",
+    );
+    let rule = w.body().into_iter().find(|p| p.rule).expect("a rule");
+    assert!(rule.ind_right.unwrap_or(0).abs() < 20, "{rule:?}");
+}
+
+#[test]
 fn small_capitals_are_words_small_caps() {
     let w = render(&format!("{PAGE}Plain #smallcaps[Introduction] text.\n"));
     let xml = w.xml("word/document.xml");
@@ -776,6 +1045,72 @@ fn small_capitals_are_words_small_caps() {
         .filter_map(|t| t.text().map(str::to_string))
         .collect();
     assert_eq!(small, ["Introduction"]);
+}
+
+#[test]
+fn small_capitals_in_a_face_without_them_print_as_typst_prints_them() {
+    let w = render(&format!(
+        "{PAGE}#set text(font: \"Noto Sans Math\")\nPlain #smallcaps[Introduction] text.\n"
+    ));
+    assert!(!w.xml("word/document.xml").contains("w:smallCaps"));
+}
+
+#[test]
+fn an_underline_or_strike_around_paragraphs_formats_each_and_draws_nothing() {
+    let w = render(&format!(
+        "{PAGE}#underline[Under one\n\nUnder two]\n\n#strike[Struck one\n\nStruck two]\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    for (text, tag) in [
+        ("Under one", "u"),
+        ("Under two", "u"),
+        ("Struck one", "strike"),
+        ("Struck two", "strike"),
+    ] {
+        assert!(
+            par(&doc, text).descendants().any(|d| d.has_tag_name(tag)),
+            "{text}"
+        );
+    }
+    assert_eq!(w.body().iter().flat_map(|p| &p.drawings).count(), 0);
+}
+
+#[test]
+fn small_capitals_around_a_heading_with_a_rule_below_stay_small_caps() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => block[#smallcaps(it.body) #v(-1em) #line(length: 100%)]\n\
+         = Education\nBody.\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let p = par(&doc, "Education");
+    assert_eq!(val(p, "pStyle").as_deref(), Some("Heading1"));
+    assert!(p.descendants().any(|d| d.has_tag_name("smallCaps")));
+}
+
+#[test]
+fn a_run_in_heading_is_a_heading_paragraph_whose_hidden_mark_joins_the_text_after_it() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => [#strong(it.body) #h(0.5em)]\n\
+         Before.\n\n= Run In\nThe text after it.\n\nAfter.\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let heading = par(&doc, "Run In ");
+    assert_eq!(val(heading, "pStyle").as_deref(), Some("Heading1"));
+    let mark = heading
+        .descendants()
+        .find(|d| d.has_tag_name("pPr"))
+        .and_then(|p| p.children().find(|d| d.has_tag_name("rPr")))
+        .expect("a paragraph mark's properties");
+    assert!(mark.children().any(|d| d.has_tag_name("vanish")));
+    assert!(mark.children().any(|d| d.has_tag_name("specVanish")));
+    let text = w.par("The text after it.");
+    assert_eq!(text.style, None);
+    assert_eq!(text.ind_first, None);
+    assert_eq!(text.space_before, Some(0));
+    assert_eq!(w.par("Before.").style, None);
 }
 
 #[test]
@@ -868,6 +1203,34 @@ fn page_n_of_m_is_one_section_with_a_page_field_and_a_page_count_field() {
         )]
     );
     assert!(!w.has("docx::page_number_frozen"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_page_number_in_a_footer_grid_cell_is_a_page_field() {
+    let w = render(
+        "#set page(width: 300pt, height: 200pt, margin: 40pt, footer: context grid(\
+         columns: (1fr, 1fr), align: (left, right), [Report], \
+         counter(page).display(\"1 / 1\", both: true)))\n\
+         One.\n#pagebreak()\nTwo.\n#pagebreak()\nThree.\n",
+    );
+    let sections = numbering(&w);
+    assert_eq!(sections.len(), 1, "{sections:?}");
+    assert_eq!(sections[0].3, strings(&["PAGE", "NUMPAGES"]));
+    assert!(!w.has("docx::page_number_frozen"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_header_grid_of_cells_on_one_line_is_a_text_box_a_line_tall() {
+    let w = render(
+        "#set page(width: 300pt, height: 200pt, margin: 40pt, header: grid(\
+         columns: (1fr, 1fr), align: (left, right), [Report], [Annex]))\n\
+         One.\n",
+    );
+    let boxes: Vec<word::Drawing> = header_drawings(&w, "default").concat();
+    let [text_box] = &boxes[..] else {
+        panic!("{boxes:?}")
+    };
+    assert!(text_box.height >= 11 * 12700, "{text_box:?}");
 }
 
 #[test]
@@ -1289,6 +1652,7 @@ fn a_failed_update_leaves_the_word_export_of_the_served_document() {
             &quill,
             &serde_json::json!({ "title": "ok" }),
             common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
         )
         .expect("open");
     let docx = RenderOptions::default().with_output_format(OutputFormat::Docx);
@@ -1350,19 +1714,6 @@ fn a_picture_of_ink_past_the_page_is_clipped_to_the_page() {
     assert!(!w.has("docx::picture_failed"), "{:?}", w.codes);
 }
 
-/// A cell margin side's twips, from the cell's own margins or the table's.
-fn cell_margin_top(xml: &str) -> i64 {
-    let tag = |name: &str| {
-        xml.split(&format!("<w:{name}>"))
-            .nth(1)
-            .and_then(|m| m.split(&format!("</w:{name}>")).next())
-            .and_then(|m| m.split("<w:top w:w=\"").nth(1))
-            .and_then(|v| v.split('"').next())
-            .and_then(|v| v.parse().ok())
-    };
-    tag("tcMar").or_else(|| tag("tblCellMar")).unwrap_or(0)
-}
-
 #[test]
 fn the_space_above_a_table_sets_its_first_line_on_typsts_baseline() {
     let plate = format!("{PAGE}Above.\n#table(columns: 1, inset: 8pt, [Cell])\n");
@@ -1371,34 +1722,7 @@ fn the_space_above_a_table_sets_its_first_line_on_typsts_baseline() {
         &common::yaml(""),
         &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
     );
-    let doc = quillmark_typst::testing::layout(&quill, &serde_json::json!({}), common::test_date())
-        .expect("layout");
-    let baseline = |text: &str| {
-        doc.nodes
-            .iter()
-            .flat_map(|n| &n.lines)
-            .find(|l| {
-                l.items.iter().any(|r| {
-                    matches!(&doc.item(*r).kind,
-                        quillmark_docx::layout::ItemKind::Text(t) if t.text.trim() == text)
-                })
-            })
-            .map(|l| l.baseline)
-            .expect("a line")
-    };
-    let pars = w.body();
-    let above = w.par("Above.");
-    let cell = pars.iter().find(|p| p.text == "Cell").expect("the cell");
-    let pt = |tw: Option<i64>| tw.unwrap_or(0) as f64 / 20.0;
-    let above_baseline = pt(above.space_before) + 0.8 * pt(above.line);
-    let row_top = pt(above.space_before) + pt(above.line) + pt(above.space_after);
-    let margin = cell_margin_top(&w.xml("word/document.xml")) as f64 / 20.0;
-    let word = row_top + margin + 0.8 * pt(cell.line) - above_baseline;
-    let typst = baseline("Cell") - baseline("Above.");
-    assert!(
-        (word - typst).abs() < 0.2,
-        "from the line above: Word {word} pt, Typst {typst} pt"
-    );
+    gaps(&w, &quill, &[("Above.", "Cell")]);
 }
 
 #[test]
@@ -1503,12 +1827,20 @@ fn a_boxs_paragraphs_are_lines_of_the_paragraph_around_it() {
 }
 
 #[test]
-fn a_fractional_spacing_is_reported_and_a_fixed_one_is_not() {
+fn a_fractional_spacing_is_left_out_in_the_body_and_in_a_cell() {
     let w = render(&format!("{PAGE}Top.\n#v(12pt)\nBottom.\n"));
-    assert!(!w.has("docx::spacing_frozen"), "{:?}", w.codes);
-    let w = render(&format!("{PAGE}Top.\n#v(1fr)\nBottom.\n"));
-    assert!(w.has("docx::spacing_frozen"), "{:?}", w.codes);
-    assert!(!w.has("docx::probes_disabled"), "{:?}", w.codes);
+    assert!(!w.has("docx::spacing_dropped"), "{:?}", w.codes);
+    for doc in [
+        "Top.\n\nNext.\n\nMiddle.\n#v(1fr)\nBottom.\n",
+        "#table(rows: 200pt, [Top.\n\nNext.\n\nMiddle.\n#v(1fr)\nBottom.])\n",
+    ] {
+        let w = render(&format!("{PAGE}{doc}"));
+        assert!(w.has("docx::spacing_dropped"), "{doc}: {:?}", w.codes);
+        assert!(!w.has("docx::probes_disabled"), "{doc}: {:?}", w.codes);
+        let middle = w.par("Middle.").space_before.expect("space before");
+        let bottom = w.par("Bottom.").space_before.expect("space before");
+        assert_eq!(bottom, middle, "{doc}");
+    }
 }
 
 #[test]
@@ -1591,6 +1923,53 @@ fn a_raw_block_is_a_paragraph_per_line_with_proofing_off() {
 }
 
 #[test]
+fn a_code_blocks_lines_take_words_preformatted_style_and_keep_their_colours() {
+    let w = render(&format!(
+        "{PAGE}Before.\n\n```rust\nfn main() {{}}\nlet x = 1;\n```\n"
+    ));
+    let body = w.body();
+    let [before, code @ ..] = body.as_slice() else {
+        panic!("empty body");
+    };
+    assert_eq!(before.text, "Before.");
+    assert_eq!(before.style, None);
+    assert_eq!(code.len(), 2);
+    for p in code {
+        assert_eq!(p.style.as_deref(), Some("HTMLPreformatted"), "{}", p.text);
+        assert!(p.runs.iter().any(|r| r.color.is_some()), "{:?}", p.runs);
+    }
+    let styles = w.xml("word/styles.xml");
+    assert!(
+        styles.contains("w:styleId=\"HTMLPreformatted\"><w:name w:val=\"HTML Preformatted\"/>"),
+        "{styles}"
+    );
+}
+
+#[test]
+fn a_highlighted_code_line_keeps_every_space_between_its_tokens() {
+    let w = word::render_hosted(&format!(
+        "{PAGE}#show raw: set text(font: \"Liberation Mono\")\n\
+         ```rust\nfn main() {{}}\nlet x = 1;\n```\n\n\
+         ```python\ndef f(a, b):\n    return a + b\n```\n\n\
+         Set #raw(lang: \"rust\", \"let z = a + b;\") inline.\n"
+    ));
+    let body = w.body();
+    assert_eq!(
+        word::texts(&body),
+        [
+            "fn main() {}",
+            "let x = 1;",
+            "def f(a, b):",
+            "    return a + b",
+            "Set let z = a + b; inline.",
+        ]
+    );
+    for p in &body[..4] {
+        assert!(p.runs.iter().any(|r| r.color.is_some()), "{:?}", p.runs);
+    }
+}
+
+#[test]
 fn inline_raw_text_stays_in_its_paragraph() {
     let w = render(&format!("{PAGE}Run `code` inline.\n"));
     assert_eq!(w.texts(), ["Run code inline."]);
@@ -1616,15 +1995,19 @@ fn a_block_quote_and_a_caption_take_words_own_styles() {
     );
 }
 
-/// Word's distance between two lines, by the export's model, against
-/// Typst's.
+/// Where Word sets the second line of each pair, by the export's model,
+/// against Typst's place for it below the margin. A page's first line can
+/// sit lower in Word than in Typst, and each gap after it gives back what
+/// it can hold, so the second line sits no lower than the first does, and
+/// never higher than Typst sets it.
 fn gaps(w: &word::Word, quill: &quillmark_core::quill::Quill, pairs: &[(&str, &str)]) {
+    let top = word::top_margin(w);
+    let low = |text: &str| w.word_baseline(text) - (word::typst_baseline(quill, text) - top);
     for (a, b) in pairs {
-        let word = w.word_baseline(b) - w.word_baseline(a);
-        let typst = word::typst_baseline(quill, b) - word::typst_baseline(quill, a);
+        let (low_a, low_b) = (low(a), low(b));
         assert!(
-            (word - typst).abs() < 0.25,
-            "{a:?} to {b:?}: Word {word:.2} pt, Typst {typst:.2} pt"
+            low_b > -0.25 && low_b < low_a.max(0.0) + 0.25,
+            "{a:?} to {b:?}: Word sets {a:?} {low_a:+.2} pt and {b:?} {low_b:+.2} pt from Typst's place"
         );
     }
 }
@@ -1736,15 +2119,15 @@ fn a_tabbed_label_has_room_for_its_unkerned_text() {
         .skip(1)
         .map(|g| g.split('"').next().unwrap().parse().unwrap())
         .collect();
-    assert_eq!(stops.len(), 2, "{xml}");
+    assert_eq!(stops.len(), 1, "the blank column takes no stop: {xml}");
     assert!(stops[0] >= 1085, "{stops:?}");
-    assert!(stops[1] > stops[0], "two stops share a position: {stops:?}");
+    assert_eq!(xml.matches("<w:tab/>").count(), 1, "one tab to the subject");
     let hanging = xml
         .split("w:hanging=\"")
         .nth(1)
         .and_then(|v| v.split('"').next())
         .and_then(|v| v.parse::<i64>().ok());
-    assert_eq!(hanging, Some(stops[1]));
+    assert_eq!(hanging, Some(stops[0]));
 }
 
 fn starting(w: &word::Word, prefix: &str) -> word::Par {
@@ -1873,19 +2256,23 @@ fn display_math_is_one_centred_math_paragraph() {
 }
 
 #[test]
-fn a_numbered_equation_prints_its_number_and_one_word_cannot_hold_is_a_picture() {
+fn a_numbered_equation_is_words_numbered_display_and_one_word_cannot_hold_is_a_picture() {
     let w = render(&format!(
         "{PAGE}#set math.equation(numbering: \"(1)\")\n\
-         $ sum_(i=1)^n i $\n\n$ #box[boxed] + 1 $\n"
+         $ sum_(i=1)^n i $ <sum>\n\n$ #box[boxed] + 1 $\n\nSee @sum.\n"
     ));
     let [(text, kinds, jc)] = &office_math(&w)[..] else {
         panic!("{:?}", office_math(&w))
     };
-    assert_eq!(text, "i=1ni");
+    assert_eq!(text, "i=1ni#(1)");
     assert!(kinds.contains(&"nary".into()), "{kinds:?}");
-    assert_eq!(*jc, None, "a number beside it keeps it inline");
-    let numbered = w.body().into_iter().find(|p| p.text.ends_with("(1)"));
-    assert_eq!(numbered.map(|p| p.text).as_deref(), Some("\t\t(1)"));
+    assert_eq!(kinds[1], "eqArr", "{kinds:?}");
+    assert_eq!(jc.as_deref(), Some("center"), "set in display style");
+    let xml = w.xml("word/document.xml");
+    let at = xml.find("<m:oMathPara>").expect("a math paragraph");
+    let bookmark = xml[..at].rfind("w:bookmarkStart").expect("a bookmark");
+    assert!(!xml[bookmark..at].contains("<w:p>"), "on the equation");
+    assert!(xml.contains("<w:hyperlink w:anchor=\"_Ref1\">"), "{xml}");
     let pictured = w
         .body()
         .into_iter()
@@ -1903,19 +2290,56 @@ fn a_numbered_equation_prints_its_number_and_one_word_cannot_hold_is_a_picture()
 }
 
 #[test]
-fn an_equation_that_wraps_keeps_its_text_and_is_reported() {
+fn an_equation_typst_sets_across_lines_is_one_office_math() {
     let w = render(&format!(
         "{PAGE}Before $a^2 + b^2 + c^2 + d^2 + e^2 + f^2 + g^2 + h^2 + i^2 + j^2 + k^2 + l^2$ after.\n\n\
+         A line that breaks \\ $x^2 + y^2$ starts the next.\n\n\
          The next paragraph, long enough that it wraps onto a second line too.\n"
     ));
-    assert!(w.has("docx::equation_text"), "{:?}", w.codes);
-    let math = starting(&w, "Before");
-    assert!(math.drawings.is_empty());
+    assert!(!w.has("docx::equation_text"), "{:?}", w.codes);
+    let texts: Vec<String> = office_math(&w).into_iter().map(|(t, ..)| t).collect();
+    assert_eq!(texts, ["a2+b2+c2+d2+e2+f2+g2+h2+i2+j2+k2+l2", "x2+y2"]);
+    assert_eq!(
+        starting(&w, "Before").text,
+        "Before  after.",
+        "one paragraph"
+    );
+    assert_eq!(
+        starting(&w, "A line").text,
+        "A line that breaks\n starts the next."
+    );
     let (line, next) = (
-        math.line.unwrap(),
+        starting(&w, "Before").line.unwrap(),
         starting(&w, "The next paragraph").line.unwrap(),
     );
     assert!((line - next).abs() <= 2, "{line} against {next}");
+}
+
+#[test]
+fn a_display_equation_that_ends_a_page_is_office_math_a_reference_links_to() {
+    let w = render(
+        "#set page(width: 300pt, height: 300pt, margin: 30pt, header: [Running head])\n\
+         #set math.equation(numbering: \"(1)\")\n#v(198pt)\nText.\n\
+         $ x^2 + y^2 = z^2 $ <eq>\nAfter, see @eq.\n",
+    );
+    assert!(!w.has("docx::equation_text"), "{:?}", w.codes);
+    let [(text, _, jc)] = &office_math(&w)[..] else {
+        panic!("{:?}", office_math(&w))
+    };
+    assert_eq!(
+        (text.as_str(), jc.as_deref()),
+        ("x2+y2=z2#(1)", Some("center"))
+    );
+    assert_eq!(
+        cross_references(&w),
+        [("Equation\u{a0}1".into(), "x2+y2=z2#(1)".into())]
+    );
+    let (_, part) = &w.sections()[0].headers[0];
+    let header = w.xml(part);
+    assert!(
+        header.contains("Running head") && !header.contains("m:oMath"),
+        "{header}"
+    );
 }
 
 #[test]
@@ -2127,13 +2551,36 @@ fn form_and_signature_fields_are_reported_as_left_out_with_their_pages_and_kinds
 }
 
 #[test]
-fn columns_in_the_flow_are_reported_as_one_column() {
+fn columns_in_the_flow_are_a_continuous_section_of_their_own() {
     let w = render(&format!(
         "{PAGE}Before.\n\n#columns(2)[Left column text.\n#colbreak()\nRight column text.]\n"
     ));
-    assert!(w.has("docx::columns_flattened"), "{:?}", w.codes);
-    assert_eq!(w.sections().len(), 1);
-    assert!(!render(&format!("{PAGE}#columns(1)[One.]\n")).has("docx::columns_flattened"));
+    assert!(!w.has("docx::columns_flattened"), "{:?}", w.codes);
+    let sections = w.sections();
+    let columns: Vec<Option<i64>> = sections.iter().map(|s| s.columns).collect();
+    assert_eq!(columns, [None, Some(2)]);
+    assert_eq!(sections[1].start.as_deref(), Some("continuous"));
+    let cell = render(&format!(
+        "{PAGE}#table(columns: 1)[#columns(2)[Left.\n#colbreak()\nRight.]]\n"
+    ));
+    assert!(cell.has("docx::columns_flattened"), "{:?}", cell.codes);
+}
+
+#[test]
+fn a_colbreak_is_a_column_break_and_columns_keep_the_gap_after_a_table() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 1)[Grid.]\n\
+         #columns(2)[Left column text.\n#colbreak()\nRight column text.]\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let right = doc.find(">Right column text.<").expect("the right column");
+    let left = doc.find(">Left column text.<").expect("the left column");
+    let break_at = doc
+        .find("<w:br w:type=\"column\"/>")
+        .expect("a column break");
+    assert!(left < break_at && break_at < right, "{doc}");
+    let held = &doc[doc.find("</w:tbl>").unwrap()..left];
+    assert_eq!(held.matches("<w:p>").count(), 3, "{held}");
 }
 
 #[test]
@@ -2153,6 +2600,56 @@ fn a_break_to_an_odd_or_even_page_starts_a_section_of_that_parity() {
     );
     assert!(!w.xml("word/document.xml").contains("pageBreakBefore"));
     assert_eq!(w.par("Three.").space_before, Some(0));
+}
+
+#[test]
+fn a_place_set_where_the_flow_reaches_it_moves_with_its_paragraph() {
+    let w = render(&format!(
+        "{PAGE}#set heading(numbering: \"1.1\")\n\
+         #show heading: it => block(place(dx: -24pt, counter(heading).display()) + it.body)\n\
+         = Alpha\n#lorem(30)\n== Beta\nAfter.\n\
+         #place(top + right)[Corner]\n"
+    ));
+    let number = |title: &str| {
+        let p = w.par(title);
+        p.drawings
+            .iter()
+            .find(|d| d.text == "1.1" || d.text == "1")
+            .cloned()
+            .unwrap_or_else(|| panic!("no number beside {title}: {:?}", p.drawings))
+    };
+    for title in ["Alpha", "Beta"] {
+        let y = number(title).y.expect("an offset");
+        assert_eq!(y.0, "paragraph", "{title}: {y:?}");
+    }
+    let corner = w
+        .body_drawings()
+        .into_iter()
+        .find(|(_, d)| d.text == "Corner")
+        .expect("the corner");
+    assert_eq!(corner.1.y.expect("an offset").0, "page");
+}
+
+#[test]
+fn a_page_typst_fills_to_its_bottom_margin_fits_word_s_last_line_on_it() {
+    let w = render(&format!("{PAGE}Top.\n#align(bottom)[Last.]\n"));
+    let last = w.word_baseline("Last.");
+    let pitch = w.par("Last.").line.expect("an exact line") as f64 / 20.0;
+    let body = 300.0 - 2.0 * 30.0;
+    assert!(
+        last + 0.2 * pitch <= body,
+        "Word's line box ends at {} past a body {body} pt tall",
+        last + 0.2 * pitch
+    );
+}
+
+#[test]
+fn a_break_with_nothing_after_it_keeps_the_page_typst_prints() {
+    let w = render(&format!("{PAGE}One.\n#pagebreak()\n"));
+    let body = w.body();
+    let last = body.last().expect("a paragraph");
+    assert_eq!(last.text, "");
+    assert!(last.page_break_before);
 }
 
 /// The paragraph before the first one whose text is `text`.
@@ -2219,7 +2716,7 @@ fn a_keep_opening_a_footnote_cell_or_text_box_keeps_nothing_outside_it() {
 }
 
 /// The left tab stops of the paragraph holding `text`, in twips.
-fn left_stops(w: &word::Word, text: &str) -> Vec<i64> {
+fn stops(w: &word::Word, text: &str, kind: &str) -> Vec<i64> {
     let xml = w.xml("word/document.xml");
     let doc = roxmltree::Document::parse(&xml).expect("well-formed");
     let p = doc
@@ -2239,7 +2736,7 @@ fn left_stops(w: &word::Word, text: &str) -> Vec<i64> {
                 && n.attribute((
                     "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
                     "val",
-                )) == Some("left")
+                )) == Some(kind)
         })
         .filter_map(|n| n.attributes().find(|a| a.name() == "pos"))
         .map(|a| a.value().parse().expect("twips"))
@@ -2278,10 +2775,38 @@ fn spacing_typst_sets_between_runs_is_a_space_or_a_tab_to_where_the_next_run_sta
         })
         .expect("Dated");
     assert_eq!(
-        left_stops(&w, "Dated"),
+        stops(&w, "Dated", "left"),
         [((dated - 30.0) * 20.0).round() as i64]
     );
-    assert_eq!(left_stops(&w, "Right").len(), 1);
+    assert_eq!(stops(&w, "Value", "left").len(), 1);
+}
+
+#[test]
+fn a_run_set_flush_against_the_edge_after_a_gap_is_at_a_right_tab_stop() {
+    let w = render(&format!(
+        "{PAGE}Role #h(1fr) Dates \\\n Place #h(1fr) Remote\n\n\
+         Short #h(2cm) mid #h(1fr) End\n\n\
+         Name #h(1fr) Date #h(1cm)\n\n\
+         #stack(dir: ltr, spacing: 1fr, [JOHN DOE], [12 Nov 2026])\n\n\
+         #grid(columns: (1fr, 1fr), [Left #h(1fr) 2019], [Right #h(1fr) 2021])\n"
+    ));
+    assert_eq!(stops(&w, "Remote", "right"), [4800]);
+    assert!(stops(&w, "Remote", "left").is_empty());
+    assert_eq!(stops(&w, "End", "right"), [4800]);
+    assert_eq!(stops(&w, "End", "left").len(), 1);
+    assert_eq!(stops(&w, "12 Nov 2026", "right"), [4800]);
+    assert!(stops(&w, "NameDate", "right").is_empty());
+    assert_eq!(stops(&w, "NameDate", "left").len(), 1);
+    assert_eq!(stops(&w, "2019", "right"), [2400]);
+    assert_eq!(stops(&w, "2021", "right"), [2400]);
+
+    let w = render(&format!(
+        "{PAGE}#set page(columns: 2)\nName #h(1fr) Date\n#colbreak()\nOther #h(1fr) Year\n"
+    ));
+    let column = stops(&w, "NameDate", "right");
+    assert_eq!(column.len(), 1, "{column:?}");
+    assert!(column[0] < 2400, "{column:?}");
+    assert_eq!(stops(&w, "OtherYear", "right"), column);
 }
 
 #[test]
@@ -2325,37 +2850,136 @@ fn a_stacks_lines_break_where_a_wrap_could_not_and_wraps_still_join() {
     );
 }
 
-/// A cell margin side's twips in the cell holding `text`.
-fn cell_margin(xml: &str, text: &str, side: &str) -> i64 {
-    let cell = &xml[..xml.find(text).expect(text)];
-    let cell = &cell[cell.rfind("<w:tc>").expect("a cell")..];
-    cell.split("<w:tcMar>")
-        .nth(1)
-        .and_then(|m| m.split("</w:tcMar>").next())
-        .and_then(|m| m.split(&format!("<w:{side} w:w=\"")).nth(1))
-        .and_then(|v| v.split('"').next())
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0)
-}
-
 #[test]
 fn a_table_row_is_as_tall_as_typst_sets_it_and_an_empty_cell_adds_no_height() {
-    let w = render(&format!(
-        "{PAGE}#table(columns: 2, rows: (40pt, 26pt), inset: 6pt, [Tall], [], [Short], [Other])\n"
-    ));
-    let xml = w.xml("word/document.xml");
-    let pars = w.body();
-    for (text, height) in [("Tall", 800), ("Short", 520)] {
-        let line = pars.iter().find(|p| p.text == text).expect(text).line;
-        let row =
-            cell_margin(&xml, text, "top") + line.unwrap() + cell_margin(&xml, text, "bottom");
-        assert!((row - height).abs() <= 1, "{text}: {row}");
-    }
-    let empty = pars
-        .iter()
+    let plate = format!(
+        "{PAGE}Before.\n#table(columns: 2, rows: (40pt, 26pt), inset: 6pt, [Tall], [], [Short], [Other])\nAfter.\n"
+    );
+    let w = render(&plate);
+    let quill = common::quill_with_plate(
+        &common::yaml(""),
+        &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
+    );
+    gaps(
+        &w,
+        &quill,
+        &[("Before.", "Tall"), ("Tall", "Short"), ("Short", "After.")],
+    );
+    let empty = w
+        .body()
+        .into_iter()
         .find(|p| p.in_table && p.text.is_empty())
         .expect("the empty cell");
     assert_eq!(empty.line, Some(20));
+}
+
+#[test]
+fn a_row_whose_cell_ends_in_a_table_ends_where_that_table_does() {
+    let plate = format!(
+        "{PAGE}Before.\n#table(columns: 2, inset: 4pt, [Outer], \
+         table(rows: (20pt, 60pt), stroke: none, inset: (bottom: 30pt), [Inner], [Deep]))\nAfter.\n"
+    );
+    let w = render(&plate);
+    let quill = common::quill_with_plate(
+        &common::yaml(""),
+        &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
+    );
+    gaps(&w, &quill, &[("Before.", "Outer"), ("Outer", "After.")]);
+}
+
+#[test]
+fn a_rows_cell_margins_and_top_border_are_inside_its_height() {
+    let plate = format!(
+        "{PAGE}Before.\n#table(columns: 3, [Name], [Value], [Unit], [Speed], [299], [m/s], \
+         [Mass], [9.1], [kg])\n\n\
+         #table(columns: 2, stroke: (top: 2pt, rest: none), inset: (y: 8pt), [Ruled], [rows], \
+         [twice], [over])\nAfter.\n"
+    );
+    let w = render(&plate);
+    let quill = common::quill_with_plate(
+        &common::yaml(""),
+        &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
+    );
+    gaps(
+        &w,
+        &quill,
+        &[
+            ("Before.", "Name"),
+            ("Name", "Speed"),
+            ("Speed", "Mass"),
+            ("Mass", "Ruled"),
+            ("Ruled", "twice"),
+            ("twice", "After."),
+        ],
+    );
+}
+
+/// The `w:tcBorders` sides of the cell holding `text` that draw a line.
+fn cell_lines(xml: &str, text: &str) -> Vec<String> {
+    let cell = &xml[..xml.find(&format!(">{text}<")).expect(text)];
+    let cell = &cell[cell.rfind("<w:tc>").expect("a cell")..];
+    let borders = cell
+        .split("<w:tcBorders>")
+        .nth(1)
+        .and_then(|b| b.split("</w:tcBorders>").next())
+        .unwrap_or_default();
+    borders
+        .split("<w:")
+        .filter(|side| side.contains("w:val=\"single\""))
+        .filter_map(|side| side.split(' ').next())
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn a_stroke_of_no_width_draws_no_border() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 2, stroke: 0pt, [a], [b])\n\n\
+         #grid(columns: 2, stroke: (top: none, bottom: 0pt, left: 0pt, right: none), [c], [d])\n\n\
+         #table(columns: 2, stroke: (bottom: 0.5pt, rest: 0pt), [e], [f])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    for text in ["a", "b", "c", "d"] {
+        assert_eq!(cell_lines(&xml, text), Vec::<String>::new(), "{text}");
+    }
+    assert_eq!(cell_lines(&xml, "e"), ["bottom"]);
+}
+
+#[test]
+fn a_tables_own_lines_are_its_cells_borders() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 3, stroke: none, table.hline(), [a], [b], [c], \
+         table.hline(start: 2), [d], [e], [f], table.vline(x: 1, start: 1))\n\n\
+         #grid(columns: 2, stroke: 1pt, [g], [h], grid.hline(y: 1, stroke: none))\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let lines = |text| cell_lines(&xml, text);
+    assert_eq!(lines("a"), ["top"]);
+    assert_eq!(lines("c"), ["top", "bottom"]);
+    assert_eq!(lines("d"), ["right"]);
+    assert_eq!(lines("e"), ["left"]);
+    assert_eq!(lines("f"), ["top"]);
+    assert_eq!(lines("g"), ["top", "left", "right"]);
+}
+
+#[test]
+fn a_row_starts_at_its_highest_line_box_not_its_highest_baseline() {
+    let plate = format!(
+        "{PAGE}Before.\n#table(columns: (auto, 3cm), stroke: none, [*1.*], \
+         [#set par(leading: 1.2em)\nA description that wraps])\nAfter.\n"
+    );
+    let w = render(&plate);
+    let quill = common::quill_with_plate(
+        &common::yaml(""),
+        &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
+    );
+    gaps(&w, &quill, &[("Before.", "1.")]);
+    let word = w.word_baseline("A description that wraps") - w.word_baseline("1.");
+    let typst = word::typst_baseline(&quill, "A description") - word::typst_baseline(&quill, "1.");
+    assert!(
+        (word - typst).abs() < 0.25,
+        "Word {word:.2} pt, Typst {typst:.2} pt"
+    );
 }
 
 #[test]
@@ -2471,6 +3095,15 @@ fn fills(w: &word::Word, text: &str, tag: &str) -> Vec<String> {
 }
 
 #[test]
+fn a_see_through_block_fill_is_shaded_as_the_colour_over_the_page() {
+    let w = render(&format!(
+        "{PAGE}#block(fill: blue.transparentize(50%), inset: 8pt)[Note]\n"
+    ));
+    assert_eq!(fills(&w, "Note", "pPr"), ["80BAEC"]);
+    assert!(w.body().iter().all(|p| p.drawings.is_empty()));
+}
+
+#[test]
 fn a_painted_block_of_text_is_shaded_paragraphs_set_where_typst_set_them() {
     let body = |paint: &str| {
         format!(
@@ -2502,14 +3135,74 @@ fn a_painted_block_of_text_is_shaded_paragraphs_set_where_typst_set_them() {
         let p = body.iter().find(|p| p.text == text).expect("paragraph");
         p.space_before.expect("space before")
     };
-    let edge = 8 * 20 + 5;
-    for (text, edges) in [("One", edge), ("Two", 0), ("After.", edge)] {
+    let document = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&document).expect("well-formed");
+    let edge = |side: &str| {
+        let b = par(&document, "One")
+            .descendants()
+            .find(|n| n.has_tag_name(side))
+            .expect("a border");
+        let num = |name: &str| {
+            attr(b, name)
+                .and_then(|v| v.parse::<i64>().ok())
+                .expect(name)
+        };
+        num("space") * 20 + (num("sz") * 20 + 4) / 8
+    };
+    for (text, edges) in [("One", edge("top")), ("Two", 0), ("After.", edge("bottom"))] {
         let (painted, plain) = (before(&w, text), before(&plain, text));
         assert!(
             (painted + edges - plain).abs() <= 1,
             "{text}: {painted} {plain}"
         );
     }
+}
+
+/// The colour of each side of the paragraph border of the paragraph whose
+/// text is `text`, in Word's order, top, left, bottom, right.
+fn border_colours(w: &word::Word, text: &str) -> Vec<Option<String>> {
+    let document = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&document).expect("well-formed");
+    let p = par(&document, text);
+    let side = |name: &str| {
+        p.descendants()
+            .filter(|n| n.has_tag_name("pBdr"))
+            .flat_map(|b| b.children())
+            .find(|c| c.has_tag_name(name))
+            .and_then(|c| attr(c, "color"))
+    };
+    ["top", "left", "bottom", "right"].map(side).to_vec()
+}
+
+#[test]
+fn a_rounded_rect_or_block_stroked_on_some_sides_borders_its_text_on_those_sides() {
+    let w = render(&format!(
+        "{PAGE}#rect(fill: luma(240), stroke: (left: 2pt + blue), inset: 10pt, radius: 3pt)[Card]\n\
+         #block(stroke: (left: 3pt + red), inset: (left: 8pt))[Quote]\n\
+         #block(stroke: (top: 1pt, bottom: 1pt), inset: 6pt)[Ruled]\n"
+    ));
+    assert!(
+        w.body().iter().all(|p| p.drawings.is_empty()),
+        "{:#?}",
+        w.body()
+    );
+    assert!(!w.has("docx::rasterized"), "{:?}", w.codes);
+    let fill = Some("F0F0F0".to_string());
+    let line = |c: &str| Some(c.to_string());
+    assert_eq!(fills(&w, "Card", "pPr"), ["F0F0F0"]);
+    assert_eq!(
+        border_colours(&w, "Card"),
+        [fill.clone(), line("0074D9"), fill.clone(), fill]
+    );
+    assert!(fills(&w, "Quote", "pPr").is_empty());
+    assert_eq!(
+        border_colours(&w, "Quote"),
+        [None, line("FF4136"), None, None]
+    );
+    assert_eq!(
+        border_colours(&w, "Ruled"),
+        [line("000000"), None, line("000000"), None]
+    );
 }
 
 #[test]
@@ -2533,6 +3226,19 @@ fn an_equation_a_show_rule_prints_differently_is_a_picture_of_what_it_prints() {
 }
 
 #[test]
+fn a_drawn_curve_is_a_word_shape_of_its_outline() {
+    let w = render(&format!(
+        "{PAGE}#figure(circle(radius: 20pt, stroke: 1pt), caption: [Round])\n\
+         #polygon(fill: luma(220), (0pt, 20pt), (20pt, 0pt), (40pt, 20pt))\n"
+    ));
+    assert!(!w.has("docx::rasterized"), "{:?}", w.codes);
+    let xml = w.xml("word/document.xml");
+    assert_eq!(xml.matches("<a:custGeom>").count(), 2, "{xml}");
+    assert!(xml.contains("<a:cubicBezTo>") && xml.contains("<a:lnTo>"));
+    assert!(!w.body_drawings().iter().any(|(_, d)| d.picture));
+}
+
+#[test]
 fn a_placed_picture_painted_under_later_text_lies_behind_it() {
     let w = render(&format!(
         "{PAGE}#place(polygon(fill: red, (0pt, 0pt), (240pt, 0pt), (120pt, 200pt)))\n\
@@ -2550,7 +3256,7 @@ fn a_placed_picture_painted_under_later_text_lies_behind_it() {
 }
 
 #[test]
-fn a_heading_a_show_rule_sets_in_a_block_keeps_its_style_on_its_one_printed_paragraph() {
+fn a_heading_a_show_rule_sets_in_a_block_keeps_its_style_on_the_paragraph_printing_its_body() {
     let w = render(&format!(
         "{PAGE}#show heading.where(level: 1): it => block[#v(10pt) #smallcaps(it.body) #v(10pt)]\n\
          #show heading.where(level: 2): it => block(inset: 4pt, strong(it.body))\n\
@@ -2564,13 +3270,18 @@ fn a_heading_a_show_rule_sets_in_a_block_keeps_its_style_on_its_one_printed_para
     assert_eq!(w.par("Introduction").style.as_deref(), Some("Heading1"));
     assert_eq!(w.par("Scope").style.as_deref(), Some("Heading2"));
     assert_eq!(w.par("Body.").style, None);
-    assert!(
-        w.body()
-            .iter()
-            .all(|p| p.style.as_deref() != Some("Heading3")),
-        "{:?}",
-        w.body()
-    );
+    assert_eq!(w.par("Label").style.as_deref(), Some("Heading3"));
+    let part = w.par("Part");
+    assert_eq!(part.style, None);
+    assert!(part.keep_next);
+}
+
+#[test]
+fn a_heading_whose_body_two_paragraphs_print_styles_neither() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => block[#it.body #parbreak() #it.body]\n= Twice\n"
+    ));
+    assert!(w.body().iter().all(|p| p.style.is_none()), "{:?}", w.body());
 }
 
 #[test]
@@ -2611,4 +3322,1589 @@ fn a_paragraph_that_breaks_into_the_next_column_keeps_its_own_indent() {
             p.ind_left
         );
     }
+}
+
+#[test]
+fn a_footnote_alone_in_its_paragraph_is_a_word_footnote() {
+    let w = render(&format!(
+        "{PAGE}Some text.\n\n#footnote[Alone.]\n\nText#footnote[After text.] then.\n\n\
+         #footnote[Leading.] starts this.\n\n#footnote[First lone.]#footnote[Second lone.]\n\n\
+         - #footnote[Listed.]\n\n#table(columns: 2, [Cell], footnote[Celled.])\n\nMore text.\n"
+    ));
+    assert!(!w.has("docx::ink_dropped"), "{:?}", w.codes);
+    let doc = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&doc).expect("well-formed");
+    let marked = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("p"))
+        .filter(|p| {
+            p.descendants()
+                .any(|r| r.tag_name().name() == "footnoteReference")
+        })
+        .count();
+    let notes = word::texts(&w.part_paragraphs("word/footnotes.xml"));
+    let notes: Vec<&str> = notes
+        .iter()
+        .map(|t| t.trim())
+        .filter(|t| !t.is_empty())
+        .collect();
+    assert_eq!(
+        notes,
+        [
+            "Alone.",
+            "After text.",
+            "Leading.",
+            "First lone.",
+            "Second lone.",
+            "Listed.",
+            "Celled."
+        ]
+    );
+    assert_eq!(marked, 6);
+}
+
+/// The drawings of the header of `kind` in each section.
+fn header_drawings(w: &word::Word, kind: &str) -> Vec<Vec<word::Drawing>> {
+    w.sections()
+        .iter()
+        .map(|s| {
+            s.headers
+                .iter()
+                .filter(|(k, _)| k == kind)
+                .flat_map(|(_, part)| w.part_paragraphs(part))
+                .flat_map(|p| p.drawings)
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn a_page_background_is_a_header_shape_behind_the_text_of_the_pages_that_draw_it() {
+    const BAND: &str = "place(right + top, rect(fill: red, height: 100%, width: 60pt))";
+    let long = "Lorem ipsum dolor sit amet. ".repeat(60);
+    let w = render(&format!(
+        "{PAGE}#set page(background: {BAND})\n#grid(columns: (1fr, 60pt), [{long}], [Side.])\n"
+    ));
+    let bands = header_drawings(&w, "default");
+    assert_eq!(bands.len(), 1, "{bands:?}");
+    assert_eq!(bands[0].len(), 1, "{bands:?}");
+    assert!(bands[0][0].behind);
+    assert!(w.body_drawings().is_empty());
+
+    let w = render(&format!(
+        "{PAGE}#set page(background: context if here().page() == 1 {{ {BAND} }})\n\
+         One.\n#pagebreak()\nTwo.\n#pagebreak()\nThree.\n"
+    ));
+    assert_eq!(header_drawings(&w, "first")[0].len(), 1);
+    assert!(header_drawings(&w, "default")[0].is_empty());
+
+    let w = render(&format!(
+        "{PAGE}#set page(background: {BAND})\nOne.\n#pagebreak()\nTwo.\n\
+         #set page(background: rect(fill: blue, width: 40pt, height: 40pt))\nThree.\n"
+    ));
+    let widths: Vec<Vec<i64>> = header_drawings(&w, "default")
+        .iter()
+        .map(|s| s.iter().map(|d| d.width).collect())
+        .collect();
+    assert_eq!(widths.len(), 2, "{widths:?}");
+    assert_ne!(widths[0], widths[1]);
+}
+
+#[test]
+fn a_shape_in_a_table_cell_is_anchored_in_a_paragraph_of_that_cell() {
+    let long = "Lorem ipsum dolor sit amet. ".repeat(60);
+    let w = render(&format!(
+        "{PAGE}#grid(columns: (1fr, 80pt), column-gutter: 10pt,\n\
+         [{long}\n\n#rect(width: 30pt, height: 10pt, fill: red)\n\nBelow the first.],\n\
+         [Side.\n\n#rect(width: 40pt, height: 10pt, fill: red)])\n\nAfter.\n"
+    ));
+    let held: Vec<(word::Par, word::Drawing)> = w
+        .body()
+        .into_iter()
+        .flat_map(|p| p.drawings.clone().into_iter().map(move |d| (p.clone(), d)))
+        .collect();
+    assert_eq!(held.len(), 2, "{held:?}");
+    for (p, d) in &held {
+        assert!(p.in_table, "{p:?}");
+        assert_eq!(d.x, Some(("column".into(), 0)));
+    }
+    let offset = |text: &str| {
+        let (_, d) = held
+            .iter()
+            .find(|(p, _)| p.text == text)
+            .unwrap_or_else(|| panic!("no drawing in {text:?}: {held:?}"));
+        let (from, y) = d.y.clone().expect("anchored");
+        assert_eq!(from, "paragraph");
+        (y, d.height)
+    };
+    let below = w.par("Below the first.");
+    let (y, height) = offset("Below the first.");
+    let above = below.space_before.expect("space before") * 635;
+    assert!(
+        y >= 0 && y + height <= above,
+        "{y} + {height} against {above}"
+    );
+    let (y, _) = offset("Side.");
+    assert!(y > 0, "{y}");
+}
+
+#[test]
+fn a_picture_wider_than_its_table_cell_is_anchored_where_it_sits() {
+    let w = render(&format!(
+        "{PAGE}#grid(columns: (1fr, 20pt), [Main.],\n\
+         move(dx: 10pt, rotate(90deg, origin: top + left, box(width: 80pt, text(16pt)[Caption]))))\n"
+    ));
+    let held: Vec<(word::Par, word::Drawing)> = w
+        .body()
+        .into_iter()
+        .flat_map(|p| p.drawings.clone().into_iter().map(move |d| (p.clone(), d)))
+        .collect();
+    assert_eq!(held.len(), 1, "{held:?}");
+    let (p, d) = &held[0];
+    assert!(p.in_table && d.picture, "{held:?}");
+    let (from, x) = d.x.clone().expect("anchored");
+    assert_eq!(from, "column");
+    assert!(x < 0, "{x}");
+}
+
+#[test]
+fn a_wrapped_heading_with_drawn_underlines_stays_one_heading() {
+    let w = render(&format!(
+        "{PAGE}#show heading: underline.with(stroke: 2pt, offset: 4pt)\n\
+         #grid(columns: (1fr, 120pt), column-gutter: 10pt, [Main.],\n\
+         [= Guest lecture from Dr. Elizabeth Lee on Tuesday\nIts text.])\n"
+    ));
+    let heading = w.par("Guest lecture from Dr. Elizabeth Lee on Tuesday");
+    assert_eq!(heading.style.as_deref(), Some("Heading1"), "{heading:?}");
+    assert!(heading.drawings.len() >= 2, "{heading:?}");
+    assert!(w.par("Its text.").drawings.is_empty());
+}
+
+#[test]
+fn a_table_in_a_table_cell_keeps_the_gap_above_it() {
+    let w = render(&format!(
+        "{PAGE}#grid(columns: (1fr, 1fr), [Main.],\n\
+         [Text above.\n#block(above: 30pt, table(columns: 1, [In]))])\n"
+    ));
+    let above = w.par("Text above.");
+    assert!(above.in_table);
+    let after = above.space_after.expect("space after");
+    assert!((400..700).contains(&after), "{above:?}");
+}
+
+#[test]
+fn a_shape_in_a_table_inside_a_text_box_stays_out_of_the_box() {
+    let w = render(&format!(
+        "{PAGE}Body.\n#place(top + right, grid(columns: 2, [Boxed], rect(width: 20pt, height: 10pt)))\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&doc).expect("well-formed");
+    let nested = doc
+        .descendants()
+        .filter(|n| n.tag_name().name() == "txbxContent")
+        .flat_map(|t| t.descendants())
+        .filter(|n| n.tag_name().name() == "anchor")
+        .count();
+    assert_eq!(nested, 0);
+    let drawings = w.body_drawings();
+    assert_eq!(drawings.len(), 2, "{drawings:?}");
+    assert!(
+        drawings
+            .iter()
+            .all(|(_, d)| d.x.as_ref().is_some_and(|x| x.0 == "page"))
+    );
+}
+
+#[test]
+fn a_paragraph_in_a_table_cell_keeps_with_the_next_only_in_a_header_row() {
+    let w = render(&format!(
+        "{PAGE}= Top\nUnder it.\n\
+         #table(columns: 2, table.header[Name][Value], [= Celled\nIts text.], [Other])\n"
+    ));
+    let top = w.par("Top");
+    assert!(!top.keep_next && !top.keep_next_off, "{top:?}");
+    let celled = w.par("Celled");
+    assert!(celled.keep_next_off, "{celled:?}");
+    assert!(w.par("Name").keep_next);
+}
+
+#[test]
+fn a_shape_in_a_table_cell_is_not_anchored_past_a_table_after_it() {
+    let w = render(&format!(
+        "{PAGE}#grid(columns: (1fr, 80pt), [Main.],\n\
+         [Score\n\n#rect(width: 40pt, height: 2pt, fill: red)\n\
+         #table(columns: 2, [12], [4])\n\nAfter the score.])\n"
+    ));
+    let held: Vec<String> = w
+        .body()
+        .into_iter()
+        .filter(|p| !p.drawings.is_empty())
+        .map(|p| p.text)
+        .collect();
+    assert_eq!(held, ["Score"]);
+}
+
+/// The `w:line` of the paragraph reading `text` and the `w:position` of its
+/// first run, in twips and half-points.
+fn line_and_position(w: &word::Word, text: &str) -> (Option<i64>, Option<i64>) {
+    let xml = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&xml).expect("well-formed");
+    let p = par(&document, text);
+    let line = p
+        .descendants()
+        .find(|d| d.has_tag_name("spacing"))
+        .and_then(|s| attr(s, "line"))
+        .and_then(|v| v.parse().ok());
+    let position = val(p, "position").and_then(|v| v.parse().ok());
+    (line, position)
+}
+
+#[test]
+fn a_glyph_taller_than_its_fixed_row_keeps_the_row_and_its_baseline() {
+    let grid = "#grid(columns: (1em, auto), rows: (1em, auto), row-gutter: 8pt, inset: (top: 6pt), \
+                text(5em)[Q], none, none, par[Quoted words.], none, par[Someone])";
+    let plate = format!("{PAGE}Before.\n\n{grid}\n\nAfter.\n");
+    let w = render(&plate);
+    let quill = common::quill_with_plate(
+        &common::yaml(""),
+        &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
+    );
+    gaps(
+        &w,
+        &quill,
+        &[("Before.", "Quoted words."), ("Quoted words.", "Someone")],
+    );
+    let (line, position) = line_and_position(&w, "Q");
+    let xml = w.xml("word/document.xml");
+    let height: i64 = xml
+        .split("<w:trHeight w:val=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|v| v.parse().ok())
+        .expect("a row height");
+    assert!(line.is_some_and(|l| l <= height), "{line:?} in {height}");
+    assert!(position.is_some_and(|p| p < 0), "{position:?}");
+
+    let auto = format!("{PAGE}#grid(columns: (1em, auto), text(5em)[Q], [Quoted words.])\n");
+    let (line, position) = line_and_position(&render(&auto), "Q");
+    assert!(line.is_some_and(|l| l > 900), "{line:?}");
+    assert_eq!(position, None);
+}
+
+#[test]
+fn a_glyph_taller_than_its_fixed_height_block_keeps_what_follows_in_place() {
+    let plate = format!("{PAGE}Before.\n\n#block(height: 20pt, text(60pt)[Q])\n\nAfter.\n");
+    let w = render(&plate);
+    let quill = common::quill_with_plate(
+        &common::yaml(""),
+        &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
+    );
+    let (line, position) = line_and_position(&w, "Q");
+    assert!(line.is_some_and(|l| l <= 400), "{line:?}");
+    assert!(position.is_some_and(|p| p < 0), "{position:?}");
+    let word = w.word_baseline("After.");
+    let typst = word::typst_baseline(&quill, "After.") - word::top_margin(&w);
+    assert!(
+        (word - typst).abs() < 1.0,
+        "Word {word:.2} pt, Typst {typst:.2} pt below the margin"
+    );
+}
+
+#[test]
+fn a_glyph_overflowing_a_tables_last_fixed_row_leaves_the_row_its_height() {
+    let grid = "#grid(columns: (1em, auto), rows: (auto, 1em), row-gutter: 8pt, inset: (top: 6pt), \
+                none, par[Top words.], text(5em)[Q], par[Quoted words.])";
+    let plate = format!("{PAGE}Before.\n\n{grid}\n\nAfter.\n");
+    let w = render(&plate);
+    let quill = common::quill_with_plate(
+        &common::yaml(""),
+        &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"),
+    );
+    let xml = w.xml("word/document.xml");
+    let row = xml.rsplit("<w:tr>").next().expect("a row");
+    let twips = |after: &str| -> i64 {
+        row.split(after)
+            .nth(1)
+            .and_then(|s| s.split('"').next())
+            .and_then(|v| v.parse().ok())
+            .expect(after)
+    };
+    let last = twips("<w:trHeight w:val=\"") + twips("<w:top w:w=\"") + twips("<w:bottom w:w=\"");
+    assert!(
+        (last - 220).abs() <= 1,
+        "the row's 1em, not the glyph's ink: {last}"
+    );
+    let (_, position) = line_and_position(&w, "Q");
+    assert!(position.is_some_and(|p| p < 0), "{position:?}");
+    let word = w.word_baseline("After.");
+    let typst = word::typst_baseline(&quill, "After.") - word::top_margin(&w);
+    assert!(
+        (word - typst).abs() < 1.0,
+        "Word {word:.2} pt, Typst {typst:.2} pt below the margin"
+    );
+}
+
+#[test]
+fn a_table_typst_pulls_above_the_first_pages_text_area_floats_where_typst_sets_it() {
+    let float = |plate: &str| {
+        let xml = render(&format!("{PAGE}{plate}Body.\n")).xml("word/document.xml");
+        let doc = roxmltree::Document::parse(&xml).expect("xml");
+        doc.descendants()
+            .find(|n| n.has_tag_name("tblpPr"))
+            .map(|n| {
+                (
+                    attr(n, "vertAnchor"),
+                    attr(n, "tblpY").and_then(|y| y.parse::<i64>().ok()),
+                )
+            })
+    };
+    assert_eq!(
+        float("#pad(top: -30pt, table(columns: 1, [Head]))\n"),
+        Some((Some("margin".into()), Some(-600)))
+    );
+    assert_eq!(float("#table(columns: 1, [Head])\n"), None);
+}
+
+#[test]
+fn a_scaled_picture_keeps_the_line_typst_lays_it_out_in_and_is_drawn_where_typst_draws_it() {
+    let picture = |reflow: bool| {
+        let w = render(&format!(
+            "{PAGE}#let dot = image(bytes((137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 0, 0, 3, 1, 1, 0, 201, 254, 146, 239, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130)), width: 10pt)\n\
+             Above.\n\n#scale(origin: top + left, 400%, reflow: {reflow}, dot)\n\nBelow.\n"
+        ));
+        w.body()
+            .into_iter()
+            .find_map(|p| {
+                let d = p.drawings.into_iter().find(|d| d.picture)?;
+                Some((p.line, d.anchored, d.height))
+            })
+            .expect("the picture")
+    };
+    assert_eq!(picture(false), (Some(200), true, 40 * 12700));
+    let (_, anchored, height) = picture(true);
+    assert_eq!((anchored, height), (false, 40 * 12700));
+}
+
+#[test]
+fn a_block_or_pad_wider_than_the_text_keeps_its_overhang() {
+    let w = render(&format!(
+        "{PAGE}#block(width: 100% + 2in)[#set align(center)\nA centred title.]\n\
+         #pad(left: -30pt, right: -30pt, table(columns: (1fr,), [Wide cell.]))\n"
+    ));
+    let title = w.par("A centred title.");
+    assert_eq!(title.jc.as_deref(), Some("center"));
+    assert_eq!((title.ind_left, title.ind_right), (None, Some(-2880)));
+    let xml = w.xml("word/document.xml");
+    assert!(xml.contains("<w:tblW w:w=\"6000\""), "the page's width");
+    assert!(
+        xml.contains("<w:tblInd w:w=\"-600\""),
+        "from the page's edge"
+    );
+}
+
+#[test]
+fn a_blocks_right_inset_ends_its_lines_short_of_the_edge() {
+    let w = render(&format!(
+        "{PAGE}#block(inset: (right: 40pt))[#align(right)[Right text.]]\n"
+    ));
+    assert_eq!(w.par("Right text.").ind_right, Some(800));
+}
+
+#[test]
+fn a_cell_set_in_small_caps_by_a_show_rule_takes_its_inset_once() {
+    let w = render(&format!(
+        "{PAGE}#set table(inset: 7pt)\n#show table.cell.where(y: 0): smallcaps\n\
+         #table(columns: 2, table.header[Quantity][Unit], [length], [m])\n"
+    ));
+    let head = w.par("Quantity");
+    assert_eq!((head.ind_left, head.ind_right), (None, None));
+    let xml = w.xml("word/document.xml");
+    assert_eq!(xml.matches("<w:smallCaps/>").count(), 2, "{xml}");
+}
+
+#[test]
+fn a_pad_in_a_box_keeps_its_text_in_the_line() {
+    let w = render(&format!(
+        "{PAGE}Before #box(pad(left: 10pt, bottom: 10pt, [Padded])) after.\n"
+    ));
+    let texts = w.texts();
+    assert!(
+        texts.iter().any(|t| t.contains("Padded after.")),
+        "{texts:?}"
+    );
+    assert!(!w.has("docx::ink_dropped"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_list_whose_marker_is_empty_prints_none() {
+    let w = render(&format!("{PAGE}#set list(marker: \"\")\n- one\n- two\n"));
+    assert_eq!(numbered(&w, "one").expect("numbered").text, "");
+    assert!(!w.has("docx::list_marker_replaced"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_cell_keeps_where_typst_sets_its_content_in_the_row() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 3, align: horizon, [A], table.cell(align: bottom)[B], [C \\ D])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let valigns: Vec<&str> = xml
+        .split("<w:vAlign w:val=\"")
+        .skip(1)
+        .filter_map(|s| s.split('"').next())
+        .collect();
+    assert_eq!(valigns, ["center", "bottom", "center"]);
+}
+
+#[test]
+fn a_placed_paragraph_typst_wraps_wraps_at_its_box() {
+    let w = render(&format!(
+        "{PAGE}Body.\n#place(top + left, dy: 120pt, box(width: 100pt)[Words enough that \
+         Typst wraps them onto more than one line.])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(xml.contains("wrap=\"square\""), "{xml}");
+}
+
+#[test]
+fn a_table_that_runs_on_into_the_next_column_is_measured_in_each_column() {
+    let rows: String = (1..=24).map(|i| format!("[Row {i}.], ")).collect();
+    let w = render(&format!("{PAGE}#columns(2)[#table(columns: 1, {rows})]\n"));
+    let cells: Vec<_> = w.body().into_iter().filter(|p| p.in_table).collect();
+    assert!(cells.iter().any(|p| p.text == "Row 24."));
+    for p in &cells {
+        assert!(
+            p.ind_left.is_none_or(|l| l.abs() < 100),
+            "{}: {:?}",
+            p.text,
+            p.ind_left
+        );
+    }
+    let xml = w.xml("word/document.xml");
+    let bottoms = xml
+        .split("<w:bottom w:w=\"")
+        .skip(1)
+        .filter_map(|s| s.split('"').next()?.parse::<i64>().ok());
+    for b in bottoms {
+        assert!(b < 200, "a cell's bottom margin is its inset: {b}");
+    }
+}
+
+#[test]
+fn a_pictures_height_moves_no_gap_around_it() {
+    let spacing = |height: u32| {
+        let w = render(&format!(
+            "{PAGE}#let dot = image(bytes((137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 0, 0, 3, 1, 1, 0, 201, 254, 146, 239, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130)), width: 80pt, height: {height}pt)\n\
+             Above.\n\n#figure(dot, caption: [Cap.])\n\nAfter.\n\nMore.\n"
+        ));
+        w.body()
+            .iter()
+            .map(|p| (p.text.clone(), p.space_before))
+            .collect::<Vec<_>>()
+    };
+    let (short, tall) = (spacing(30), spacing(150));
+    assert_eq!(short, tall);
+    assert!(
+        short.iter().skip(1).all(|(_, b)| b.is_some_and(|b| b > 0)),
+        "{short:?}"
+    );
+}
+
+#[test]
+fn a_negative_spacing_at_a_pages_top_moves_nothing_in_word() {
+    let stack = "#align(center, text(16pt)[Title])\n#v(4pt)\nAuthors\n\nBody one.\n\nBody two.\n";
+    let spacing = |plate: String| {
+        render(&plate)
+            .body()
+            .iter()
+            .map(|p| (p.text.clone(), p.space_before, p.line))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        spacing(format!("{PAGE}#v(-20pt)\n{stack}")),
+        spacing(format!("{PAGE}{stack}"))
+    );
+}
+
+#[test]
+fn a_rule_closing_a_heading_line_is_a_leader_as_thick_as_the_rule_and_on_its_height() {
+    let leader = |stroke: &str| {
+        let w = render(&format!(
+            "{PAGE}#text(16pt, weight: \"bold\")[Experience] \
+             #box(width: 1fr, line(length: 100%, stroke: {stroke}))\n"
+        ));
+        let doc = w.xml("word/document.xml");
+        let tab = doc.find("<w:tab/>").expect("the leader's tab");
+        let run = doc[..tab].rfind("<w:r>").expect("its run");
+        doc[run..tab].to_string()
+    };
+    let (thin, thick) = (leader("0.9pt"), leader("3pt"));
+    let size = |run: &str| -> u32 {
+        let at = run.find("<w:sz w:val=\"").expect("a size") + 13;
+        run[at..at + run[at..].find('"').unwrap()].parse().unwrap()
+    };
+    assert!(
+        size(&thin) < 32 && size(&thick) > 2 * size(&thin),
+        "{thin}\n{thick}"
+    );
+    assert!(
+        !thin.contains("<w:b/>") && thin.contains("<w:position"),
+        "{thin}"
+    );
+}
+
+#[test]
+fn a_rule_or_repeat_set_in_a_line_keeps_its_width_and_a_closing_leader_is_a_tab() {
+    let w = render(&format!(
+        "{PAGE}State of #box(width: 3cm, repeat[\\_]) \\\n\
+         County of #box(width: 3cm, line(length: 100%)) and #box(width: 1cm, line(length: 100%)) \\\n\
+         Dots #box(width: 1fr, repeat[.]) 12\n\n\
+         1 #h(2em) #text(fill: rgb(\"#333333\"))[Introduction] \
+         #box(width: 1fr, line(length: 100%, stroke: (paint: rgb(\"#aa0000\"), dash: \"dotted\"))) 4\n\n\
+         A #box(width: 2cm, repeat[ab]) B\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    assert!(!doc.contains(r#"w:leader="underscore""#), "{doc}");
+    assert_eq!(
+        doc.matches(r#"<w:tab w:val="right" w:leader="dot""#)
+            .count(),
+        2,
+        "{doc}"
+    );
+    assert_eq!(doc.matches("<w:u w:val=\"single\"/>").count(), 2, "{doc}");
+    assert!(
+        doc.contains(r#"<w:color w:val="AA0000"/>"#),
+        "the leader takes the rule's ink: {doc}"
+    );
+    assert!(
+        doc.contains(r#"<w:tab w:val="left" w:pos="#),
+        "the gap before the title: {doc}"
+    );
+    assert!(
+        w.body()
+            .iter()
+            .flat_map(|p| &p.drawings)
+            .all(|d| !d.anchored),
+        "{doc}"
+    );
+    let texts = w.texts();
+    assert!(
+        texts.iter().any(|t| t.contains("State of ____")),
+        "{texts:?}"
+    );
+    assert!(texts.iter().all(|t| !t.contains("..")), "{texts:?}");
+    assert!(texts.iter().any(|t| t.contains("abab")), "{texts:?}");
+}
+
+#[test]
+fn an_empty_box_stroked_below_alone_is_a_blank_as_wide_as_the_box() {
+    let w = render(&format!(
+        "{PAGE}State of #box(width: 4cm, stroke: (bottom: 0.5pt), outset: (bottom: 2pt))[] \\\n\
+         County of #box(width: 4cm, stroke: (bottom: 0.5pt))[]\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    assert_eq!(doc.matches("<w:u w:val=\"single\"/>").count(), 2, "{doc}");
+    assert!(w.body().iter().all(|p| p.drawings.is_empty()), "{doc}");
+    assert_eq!(
+        doc.matches("<w:tab/>").count(),
+        1,
+        "the first blank's stop lies inside the second"
+    );
+    assert_eq!(doc.matches("<w:tab ").count(), 1, "{doc}");
+    assert!(doc.contains("\u{a0}\u{a0}\u{a0}"), "{doc}");
+}
+
+#[test]
+fn a_column_pushed_off_the_page_by_a_negative_inset_ends_at_the_pages_edge() {
+    let w = render(&format!(
+        "{PAGE}#block(inset: (left: -100000pt - 10pt), grid(columns: (100000pt, 1fr), \
+         align(right)[10:15 #h(10pt)], [Opening of the meeting]))\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(!xml.contains("w:w=\"2000000\""), "{xml}");
+    assert!(xml.contains("<w:tblInd w:w=\"-600\""), "{xml}");
+    assert!(
+        w.par("10:15")
+            .ind_right
+            .is_some_and(|r| (150..=200).contains(&r))
+    );
+    assert!(
+        w.texts()
+            .iter()
+            .any(|t| t.contains("Opening of the meeting"))
+    );
+}
+
+#[test]
+fn a_left_aligned_numbered_equation_keeps_its_place_and_an_aligned_one_aligns_in_word() {
+    let w = render(&format!(
+        "{PAGE}#set math.equation(numbering: \"(1)\")\n\
+         #[#show math.equation: set align(left)\n$ a + b = c $]\n\n\
+         $ f(x) &= x^2 \\ &= y $\n"
+    ));
+    let math = office_math(&w);
+    let [(left, _, jc), (aligned, kinds, _)] = &math[..] else {
+        panic!("{math:?}")
+    };
+    assert_eq!((left.as_str(), jc.as_deref()), ("a+b=c", None));
+    assert!(w.par("\t(1)").drawings.is_empty());
+    assert!(
+        w.xml("word/document.xml")
+            .contains("<w:tab w:val=\"right\"")
+    );
+    assert_eq!(aligned, "fx&=x2&=y#(2)");
+    assert!(!kinds.contains(&"m".into()), "{kinds:?}");
+}
+
+#[test]
+fn a_shape_in_the_flow_is_anchored_down_from_its_paragraph_and_a_placed_one_to_the_page() {
+    let w = render(&format!(
+        "{PAGE}First.\n\n#rect(width: 40pt, height: 10pt, fill: blue)\nAfter the rect.\n\n\
+         #place(top + right, dy: 150pt, rect(width: 20pt, height: 20pt, fill: red))\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let drawings: Vec<word::Drawing> = w
+        .body()
+        .into_iter()
+        .flat_map(|p| p.drawings)
+        .filter(|d| d.anchored)
+        .collect();
+    let flow = drawings
+        .iter()
+        .find(|d| d.width == 40 * 12700)
+        .expect("the rect in the flow");
+    let (from, y) = flow.y.clone().expect("a vertical offset");
+    assert_eq!(from, "paragraph", "{doc}");
+    assert!((0..=10 * 12700).contains(&y), "{doc}");
+    assert_eq!(flow.x.as_ref().map(|x| x.0.as_str()), Some("page"));
+    let placed = drawings
+        .iter()
+        .find(|d| d.width != 40 * 12700)
+        .expect("the placed rect");
+    assert_eq!(
+        placed.y.as_ref().map(|y| y.0.as_str()),
+        Some("page"),
+        "{doc}"
+    );
+}
+
+#[test]
+fn a_row_with_a_framed_card_keeps_one_top_margin_and_the_plain_cell_makes_up_the_rest() {
+    let w = render(&format!(
+        "{PAGE}Above.\n\n#grid(columns: (1fr, 1fr), gutter: 12pt,\n\
+         block(fill: luma(235), inset: 10pt, width: 100%)[Card text.],\n\
+         block(inset: 10pt)[Plain text.])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    let tops: Vec<&str> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name((W, "tcMar")))
+        .filter_map(|m| m.children().find(|c| c.has_tag_name((W, "top"))))
+        .filter_map(|t| t.attribute((W, "w")))
+        .collect();
+    assert!(tops.windows(2).all(|p| p[0] == p[1]), "{tops:?}");
+    let card = w.par("Card text.").space_before.unwrap_or(0);
+    let plain = w.par("Plain text.").space_before.unwrap_or(0);
+    assert!(plain > card, "{plain} against {card}");
+}
+
+#[test]
+fn a_right_aligned_cell_whose_ink_stops_short_of_the_edge_takes_no_right_indent() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: (1fr, auto), stroke: none, inset: 0pt, column-gutter: 6pt,\n\
+         [*Data Scientist*], align(right, emph[Aurora, WA]),\n\
+         [Company], align(right)[2019 - Present])\n"
+    ));
+    assert_eq!(w.par("Aurora, WA").ind_right, None);
+    assert_eq!(w.par("2019 - Present").ind_right, None);
+}
+
+#[test]
+fn a_vector_picture_carries_an_svg_copy_with_its_text_outlined_and_a_gradient_stays_a_png() {
+    let svg = r#"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 100'><circle cx='50' cy='50' r='30' fill='orange'/><text x='100' y='60' font-size='20'>label</text></svg>"#;
+    let w = render(&format!(
+        "{PAGE}#curve(curve.move((0pt, 0pt)), curve.cubic((20pt, 40pt), (60pt, -40pt), (80pt, 0pt)), stroke: (paint: blue, dash: \"dashed\"))\n\n\
+         #rotate(20deg, text(fill: red)[Turned])\n\n\
+         #image(bytes(\"{svg}\"), width: 4cm, height: 1cm, fit: \"stretch\")\n\n\
+         #rect(width: 2cm, height: 1cm, fill: gradient.radial(red, blue))\n"
+    ));
+    let part = |ext: &str| -> Vec<String> {
+        w.parts
+            .iter()
+            .filter(|(name, _)| name.starts_with("word/media/") && name.ends_with(ext))
+            .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+            .collect()
+    };
+    let (pngs, svgs) = (part(".png"), part(".svg"));
+    assert_eq!((pngs.len(), svgs.len()), (4, 3));
+    assert!(
+        svgs.iter()
+            .all(|s| s.starts_with("<svg") && !s.contains("<text"))
+    );
+    assert!(
+        svgs.iter()
+            .any(|s| s.contains("viewBox=\"0 0 200 100\" preserveAspectRatio=\"none\""))
+    );
+    let xml = w.xml("word/document.xml");
+    assert_eq!(xml.matches("<asvg:svgBlip").count(), 3);
+    assert!(w.xml("[Content_Types].xml").contains("Extension=\"svg\""));
+    assert!(
+        w.xml("word/_rels/document.xml.rels")
+            .contains("Target=\"media/image")
+    );
+}
+
+#[test]
+fn a_vector_logo_cropped_to_cover_its_box_carries_an_svg_copy_of_the_shown_part() {
+    let svg = r#"<svg xmlns='http://www.w3.org/2000/svg' width='200' height='100' viewBox='0 0 200 100'><circle cx='100' cy='50' r='40' fill='red'/></svg>"#;
+    let w = render(&format!(
+        "{PAGE}#image(bytes(\"{svg}\"), width: 100pt, height: 25pt, fit: \"cover\")\n"
+    ));
+    let svg = w
+        .parts
+        .iter()
+        .find(|(name, _)| name.ends_with(".svg"))
+        .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+        .expect("an SVG copy");
+    assert!(
+        svg.starts_with("<svg viewBox=\"0 25 200 50\"") && svg.contains("height=\"50\""),
+        "{svg}"
+    );
+}
+
+#[test]
+fn a_shape_a_background_draws_on_one_page_alone_is_in_the_body_and_starts_no_section() {
+    let w = render(
+        "#set page(width: 300pt, height: 300pt, margin: 30pt,\n\
+         header: [Memo #h(1fr) #context counter(page).display()],\n\
+         background: context if here().page() == 2 {\n\
+           place(dx: 40pt, dy: 120pt, polygon(fill: rgb(101, 89, 76, 36), (0pt, 0pt), (200pt, 2pt), (199pt, 60pt), (1pt, 58pt)))\n\
+         })\n\
+         #for i in range(10) [#lorem(30)\n\n]\n",
+    );
+    let body = w.xml("word/document.xml");
+    assert_eq!(body.matches("<w:sectPr").count(), 1);
+    assert!(body.contains("<a:custGeom>") && body.contains("behindDoc=\"1\""));
+}
+
+#[test]
+fn an_auto_column_of_text_word_rounds_up_to_a_half_point_is_wide_enough_for_it() {
+    let column = |size: &str| -> f64 {
+        let w = render(&format!(
+            "{PAGE}#grid(columns: (1fr, auto), [Name], align(right, text({size})[maya\\@northwind.example]))\n"
+        ));
+        w.xml("word/document.xml")
+            .split("<w:gridCol w:w=\"")
+            .nth(2)
+            .and_then(|s| s.split('"').next()?.parse().ok())
+            .expect("a second column")
+    };
+    let (rounded, whole) = (column("6.75pt"), column("7pt"));
+    assert!(rounded >= whole - 10.0, "{rounded} against {whole}");
+}
+
+#[test]
+fn a_float_on_the_next_page_waits_for_a_paragraph_that_starts_there() {
+    let w = render(
+        "#set page(width: 400pt, height: 400pt, margin: 40pt)\n\
+         #lorem(120)\n\n\
+         #figure(placement: auto, table(columns: 3, ..range(24).map(i => [#i])), caption: [A table])\n\n\
+         Spanning #lorem(80)\n\n\
+         Following #lorem(60)\n",
+    );
+    let xml = w.xml("word/document.xml");
+    let anchor = xml.find("<w:txbxContent>").expect("a floated table");
+    let start = xml[..anchor].rfind("<w:p>").expect("its paragraph");
+    let end = anchor + xml[anchor..].find("</w:txbxContent>").expect("its end");
+    let rest = &xml[end..];
+    let held = &rest[..rest.find("</w:p>").expect("the paragraph's end")];
+    assert!(!xml[start..anchor].contains("Spanning") && !held.contains("Spanning"));
+    assert!(held.contains("Following"), "{held}");
+}
+
+#[test]
+fn the_gap_below_a_framed_box_with_no_ink_of_its_own_runs_from_the_line_above_it() {
+    let w = render(&format!(
+        "{PAGE}One.\n\n#box(stroke: 0.5pt, inset: 6pt, rect(width: 200pt, height: 100pt, stroke: none))\n\nTwo.\n"
+    ));
+    let before = w.par("Two.").space_before.expect("space before");
+    assert!((2300..2700).contains(&before), "{before}");
+}
+
+#[test]
+fn a_line_raised_by_a_picture_starts_where_the_picture_does() {
+    let w = render(&format!(
+        "{PAGE}One.\n\n#box(width: 3cm, height: 1.5cm, clip: true, circle(radius: 0.75cm, fill: teal))\n\nTwo.\n"
+    ));
+    let pictured = w
+        .body()
+        .into_iter()
+        .find(|p| !p.drawings.is_empty())
+        .expect("a picture");
+    let before = pictured.space_before.expect("space before");
+    assert!(before < 300, "{before}");
+}
+
+#[test]
+fn a_slightly_rounded_badge_is_a_box_behind_its_text_not_a_picture_beside_it() {
+    let w = render(&format!(
+        "{PAGE}#box(fill: luma(230), inset: 6pt, radius: 2pt)[*AT RISK*]\n\n\
+         #box(width: 2cm, height: 1cm, clip: true, circle(radius: 0.5cm, fill: teal))\n"
+    ));
+    let pngs = w
+        .parts
+        .iter()
+        .filter(|(name, _)| name.starts_with("word/media/") && name.ends_with(".png"))
+        .count();
+    assert_eq!(pngs, 1);
+    assert!(w.texts().iter().any(|t| t.contains("AT RISK")));
+}
+
+#[test]
+fn a_shaded_box_in_running_text_keeps_its_inset_as_space_at_its_edges() {
+    let spacings = |paint: &str| {
+        let w = render(&format!(
+            "{PAGE}Call #box({paint}, inset: (x: 4pt))[run] now.\n"
+        ));
+        let doc = w.xml("word/document.xml");
+        doc.match_indices("<w:spacing w:val=\"")
+            .map(|(i, m)| {
+                let v = &doc[i + m.len()..];
+                v[..v.find('"').unwrap()].parse::<i32>().unwrap()
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(spacings("fill: luma(220)"), [80, 80]);
+    assert_eq!(spacings("fill: luma(220), stroke: 1pt"), [60, 60]);
+}
+
+#[test]
+fn a_blocks_outset_widens_its_shading_past_its_inset() {
+    let pads = |outset: &str| {
+        let w = render(&format!(
+            "{PAGE}#block(fill: luma(220), inset: 6pt, outset: {outset})[Shaded.]\n"
+        ));
+        let doc = w.xml("word/document.xml");
+        let at = doc.find("<w:left w:val=\"single\"").expect("a left border");
+        let tail = &doc[at..];
+        let space = tail.find("w:space=\"").unwrap() + 9;
+        tail[space..space + tail[space..].find('"').unwrap()].to_string()
+    };
+    assert_eq!(pads("0pt"), "6");
+    assert_eq!(pads("4pt"), "10");
+}
+
+#[test]
+fn a_heading_shown_in_a_filled_block_pads_its_bar_from_its_line_not_its_inset() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => block(fill: navy, inset: 6pt, width: 100%, it.body)\n\
+         = Bar\nText.\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let bar = &doc[..doc.find(">Bar<").expect("the heading")];
+    let top = bar.rfind("<w:top ").expect("a top border");
+    assert!(
+        !bar[top..].starts_with("<w:top w:val=\"single\" w:sz=\"2\" w:space=\"6\""),
+        "{bar}"
+    );
+}
+
+#[test]
+fn a_placed_box_holding_a_centred_line_wraps_at_its_width() {
+    let w = render(&format!(
+        "{PAGE}#place(top + left, block(width: 120pt)[\
+         #box(width: 40pt, height: 40pt, fill: olive, align(center + horizon)[A])\n\
+         #v(8pt)\nLeft line])\nBody.\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    assert!(doc.contains("wrap=\"square\""), "{doc}");
+}
+
+#[test]
+fn a_sized_box_rounded_slightly_keeps_its_corners() {
+    let w = render(&format!(
+        "{PAGE}#box(width: 40pt, height: 40pt, fill: olive, radius: 4pt, align(center + horizon)[A])\n"
+    ));
+    let document = w.xml("word/document.xml");
+    assert!(
+        document.contains("prst=\"roundRect\"><a:avLst><a:gd name=\"adj\" fmla=\"val 10000\"/>"),
+        "{document}"
+    );
+}
+
+#[test]
+fn a_translucent_paint_in_an_svg_copy_is_a_colour_and_an_opacity() {
+    let w = render(&format!(
+        "{PAGE}#circle(radius: 20pt, fill: rgb(\"#f4a4a2cc\"), stroke: (dash: \"dashed\"))\n"
+    ));
+    let svg = w
+        .parts
+        .iter()
+        .find(|(name, _)| name.ends_with(".svg"))
+        .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
+        .expect("an SVG copy");
+    assert!(
+        svg.contains("fill=\"#f4a4a2\" fill-opacity=\"0.800\""),
+        "{svg}"
+    );
+}
+
+#[test]
+fn an_aligned_paragraph_boxed_beside_a_boxed_heading_stays_on_its_line() {
+    let w = render(&format!(
+        "{PAGE}#block[\n  #box[== Thread Pool]\n  #box(width: 1fr)[\n    #align(right)[May 2021 - Present]\n  ]\n]\n\nAfter.\n"
+    ));
+    let texts = w.texts();
+    assert!(
+        texts.iter().any(|t| t.contains("Thread\u{a0}Pool")),
+        "{texts:?}"
+    );
+    let xml = w.xml("word/document.xml");
+    let anchor = xml.find("<wp:anchor").expect("a box beside the title");
+    let title = xml.find("Thread").expect("the title");
+    assert!(anchor < title, "the box anchors in the title's paragraph");
+    assert!(
+        xml.contains("<wp:positionV relativeFrom=\"paragraph\">"),
+        "{xml}"
+    );
+    assert!(xml[anchor..title].contains("May 2021 - Present"));
+}
+
+#[test]
+fn a_row_number_set_out_into_the_margin_widens_its_column_to_hold_it() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: (0pt, 1fr), stroke: none, inset: 4pt,\n  align(right)[10|], [Item one],\n  align(right)[20|], [Item two])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let first: i64 = xml
+        .split("<w:gridCol w:w=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("a grid column");
+    assert!(first >= 400, "{first}");
+    assert!(w.texts().iter().any(|t| t == "10|"));
+}
+
+#[test]
+fn a_closing_line_keeps_with_the_signature_picture_below_it() {
+    let w = render(&format!(
+        "{PAGE}#let dot = image(bytes((137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 0, 0, 3, 1, 1, 0, 201, 254, 146, 239, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130)), width: 80pt, height: 40pt)\n\
+         A first paragraph of the letter, long enough to wrap onto a second line of the page.\n\n\
+         With kind regards\n\n#dot\n\nKerstin Humm\n"
+    ));
+    assert!(
+        w.par("With kind regards").keep_next,
+        "{:?}",
+        w.par("With kind regards")
+    );
+    let first = w
+        .body()
+        .into_iter()
+        .find(|p| p.text.starts_with("A first"))
+        .expect("the body");
+    assert!(!first.keep_next);
+}
+
+#[test]
+fn a_row_holding_a_heading_kept_whole_with_its_rule_is_kept_whole() {
+    let w = render(&format!(
+        "{PAGE}#grid(columns: (40pt, 1fr), [14:44], block(breakable: false, grid(columns: (auto, 1fr), align: horizon, [== End], line(length: 100%))))\n\nlast-time: 1444\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(xml.matches("<w:cantSplit/>").count() >= 2, "{xml}");
+}
+
+#[test]
+fn a_column_rule_takes_its_paint_from_the_cells_it_runs_between() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 2, stroke: (x, y) => if x == 0 {{ (right: 0.5pt + rgb(\"#aaaaaa\")) }},\n  table.vline(x: 1, stroke: 0.5pt),\n  [One], [Two])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(xml.contains("w:color=\"AAAAAA\""), "{xml}");
+    assert!(!xml.contains("w:color=\"000000\""), "{xml}");
+}
+
+#[test]
+fn a_cells_own_stroke_wins_over_its_neighbours_table_stroke() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 2, stroke: 1pt,\n  table.cell(stroke: (right: 0.5pt + rgb(\"#aaaaaa\")))[One], [Two])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(
+        xml.contains("<w:left w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"AAAAAA\"/>"),
+        "{xml}"
+    );
+}
+
+#[test]
+fn a_side_that_sets_only_its_dash_takes_its_width_and_paint_from_its_neighbour() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 2, stroke: (x, y) => (left: (dash: \"solid\"), right: 0.4pt + rgb(\"#aaaaaa\")),\n  [One], [Two])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let second = xml.split("<w:tc>").nth(2).expect("a second cell");
+    assert!(
+        second.contains("<w:left w:val=\"single\" w:sz=\"3\" w:space=\"0\" w:color=\"AAAAAA\"/>"),
+        "{second}"
+    );
+}
+
+#[test]
+fn an_equation_a_show_rule_sets_line_by_line_is_office_math_per_line_and_keeps_its_references() {
+    let w = word::render(&format!(
+        "{PAGE}#set math.equation(numbering: \"(1)\")\n\
+         #show math.equation.where(block: true): it => {{\n\
+           if it.has(\"label\") and it.label == <line> {{ return it }}\n\
+           grid(columns: (1fr, auto), row-gutter: 0.6em,\n\
+             [#math.equation(block: true, numbering: none, $x = 1$)<line>], [(1a)],\n\
+             [#math.equation(block: true, numbering: none, $y = 2$)<line>], [(1b)])\n\
+         }}\n\
+         $ x = 1 \\ y = 2 $ <both>\n\
+         See @both.\n"
+    ));
+    let math: Vec<String> = office_math(&w).into_iter().map(|m| m.0).collect();
+    assert_eq!(math, ["x=1", "y=2"], "{:?}", w.codes);
+    assert!(
+        !w.has("docx::rasterized") && !w.has("docx::link_internal"),
+        "{:?}",
+        w.codes
+    );
+    assert!(
+        w.xml("word/document.xml")
+            .contains("<w:hyperlink w:anchor=\"_Ref")
+    );
+}
+
+#[test]
+fn a_page_background_filled_with_a_tiling_is_a_shape_repeating_one_cell() {
+    let w = render(
+        "#let grain = tiling(size: (20pt, 20pt), place(line(start: (2pt, 3pt), end: (5pt, 8pt))))\n\
+         #set page(width: 300pt, height: 300pt, margin: 30pt, background: rect(width: 100%, height: 100%, fill: grain))\n\
+         Text.\n",
+    );
+    let pngs: Vec<(u32, u32)> = w
+        .parts
+        .iter()
+        .filter(|(name, _)| name.starts_with("word/media/") && name.ends_with(".png"))
+        .map(|(_, b)| {
+            let be = |at: usize| u32::from_be_bytes(b[at..at + 4].try_into().unwrap());
+            (be(16), be(20))
+        })
+        .collect();
+    assert_eq!(pngs, [(83, 83)]);
+    let header = w.xml("word/header1.xml");
+    assert!(
+        header.contains("<a:tile tx=\"0\" ty=\"0\" sx=\"32129\" sy=\"32129\""),
+        "{header}"
+    );
+    assert!(!header.contains("<w:txbxContent>"), "{header}");
+    assert!(!header.contains("<pic:pic>"), "{header}");
+}
+
+#[test]
+fn a_rect_filled_with_a_linear_gradient_is_a_shape_with_a_gradient_fill() {
+    let w = render(&format!(
+        "{PAGE}Text.\n#rect(width: 100%, height: 40pt, fill: gradient.linear(red, blue, angle: 90deg))\n"
+    ));
+    let document = w.xml("word/document.xml");
+    let fill = &document[document.find("<a:gradFill").expect("a gradient fill")..];
+    assert!(
+        fill.starts_with(
+            "<a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"FF4136\"/>"
+        ),
+        "{fill}"
+    );
+    assert!(
+        fill.contains("<a:lin ang=\"5400000\" scaled=\"1\"/>"),
+        "{fill}"
+    );
+    assert!(!w.has("docx::rasterized"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_framed_block_keeps_its_right_border_on_its_side_and_its_slack_inside() {
+    let w = render(&format!(
+        "{PAGE}#block(stroke: 1pt, inset: 6pt, width: 100%)[A framed block]\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&xml).unwrap();
+    let p = par(&document, "A framed block");
+    let right = |n: roxmltree::Node| {
+        n.descendants()
+            .find(|d| d.has_tag_name("right") && d.parent().is_some_and(|p| p.has_tag_name("pBdr")))
+            .and_then(|d| attr(d, "space"))
+            .and_then(|s| s.parse::<f64>().ok())
+            .expect("a right border")
+    };
+    let space = right(p);
+    let indent = p
+        .descendants()
+        .find(|d| d.has_tag_name("ind"))
+        .and_then(|d| attr(d, "right"))
+        .and_then(|s| s.parse::<f64>().ok())
+        .expect("a right indent")
+        / 20.0;
+    assert!(space < 5.0, "the slack comes out of the space: {space}");
+    assert!((0.0..=1.5).contains(&(indent - space)), "{indent} {space}");
+}
+
+#[test]
+fn an_equation_its_show_rule_sets_in_a_grid_is_one_picture_with_no_empty_cells_after_it() {
+    let w = word::render(&format!(
+        "{PAGE}#set math.equation(numbering: \"(1)\")\n\
+         #show math.equation.where(block: true): it => {{\n\
+           if it.has(\"label\") and it.label == <line> {{ return it }}\n\
+           grid(columns: (1fr, auto), row-gutter: 0.6em,\n\
+             [#math.equation(block: true, numbering: none, $x = #box[a]$)<line>], [(1a)],\n\
+             [#math.equation(block: true, numbering: none, $y = #box[b]$)<line>], [(1b)])\n\
+         }}\n\
+         Before.\n\n$ x = a \\ y = b $\n\nAfter.\n"
+    ));
+    assert!(!w.has("docx::ink_dropped"), "{:?}", w.codes);
+    let body = w.body();
+    assert_eq!(body.len(), 3, "{:?}", w.texts());
+    assert_eq!(body[1].drawings.len(), 1, "{:?}", body[1]);
+    let inset = body[1].ind_left.unwrap_or(0);
+    assert!(
+        inset > 20 * 60,
+        "the picture starts where its ink does: {:?}",
+        body[1]
+    );
+}
+
+#[test]
+fn a_letter_centred_in_a_filled_square_box_is_centred_in_the_square() {
+    let w = render(&format!(
+        "{PAGE}#box(width: 40pt, height: 40pt, fill: orange, radius: 3pt, align(center + horizon, text(20pt)[A]))\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&xml).unwrap();
+    let p = par(&document, "A");
+    let ind = p
+        .descendants()
+        .find(|d| d.has_tag_name("ind"))
+        .expect("indents to the square's sides");
+    let right = attr(ind, "right").and_then(|v| v.parse::<i32>().ok());
+    assert_eq!(right, Some(20 * (240 - 40)), "{xml}");
+    assert_eq!(val(p, "jc").as_deref(), Some("center"));
+}
+
+#[test]
+fn a_row_number_pulled_into_the_margin_by_a_negative_inset_widens_its_column() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: (auto, 1fr), stroke: none, inset: (x, y) => if x == 0 {{ (left: -25pt, right: 10pt, y: 4pt) }} else {{ 4pt }},\n  align(right)[*10* |], [Item ten],\n  align(right)[*11* |], [Item eleven])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let first: i64 = xml
+        .split("<w:gridCol w:w=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("a grid column");
+    assert!(first >= 400, "{first}");
+}
+
+#[test]
+fn a_numbering_function_that_prints_a_counted_pattern_is_words_own_list() {
+    let w = render(&format!(
+        "{PAGE}#set enum(numbering: n => text(fill: rgb(\"#e94845\"))[#n.])\n+ It also\n+ works with\n+ numbered lists!\n"
+    ));
+    assert!(!w.has("docx::list_marker_replaced"), "{:?}", w.codes);
+    let numbering = w.xml("word/numbering.xml");
+    assert!(
+        numbering.contains("<w:lvlText w:val=\"%1.\"/>"),
+        "{numbering}"
+    );
+    assert!(numbering.contains("E94845"), "{numbering}");
+}
+
+#[test]
+fn a_thick_line_runs_along_its_middle() {
+    let w = render(&format!(
+        "{PAGE}Text.\n#place(top + left, dx: 20pt, dy: 40pt, line(length: 100pt, stroke: 2pt + white))\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let line = xml.split("prst=\"line\"").next().expect("a drawing");
+    let ext = line.rsplit("<a:ext ").next().expect("an extent");
+    let cy: i64 = ext
+        .split("cy=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("a height");
+    assert!(xml.contains("prst=\"line\""), "{xml}");
+    assert_eq!(cy, 0, "a line is level, not drawn corner to corner");
+}
+
+#[test]
+fn a_picture_beside_a_short_cell_sets_its_rows_foot() {
+    let w = render(&format!(
+        "{PAGE}#let dot = image(bytes((137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 0, 0, 3, 1, 1, 0, 201, 254, 146, 239, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130)), width: 80pt, height: 120pt)\n\
+         #grid(columns: (1fr, 40pt), dot, [A])\n\nAfter.\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let picture = xml.split("<wp:inline").next().expect("a picture");
+    let bottom: i64 = picture
+        .rsplit("<w:bottom w:w=\"")
+        .next()
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("the picture cell's bottom margin");
+    assert!(bottom < 100, "the picture fills its row: {bottom}");
+}
+
+#[test]
+fn a_table_pulled_into_its_cells_inset_takes_the_inset_off_the_cell() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: (30pt, 140pt), inset: 10pt,\n  [*3* |],\n  pad(left: -10pt, table(columns: (123pt,), inset: (left: 0pt, right: 4pt), stroke: none, [*Woodstock's whereabouts*], [time: 5 mins])))\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(!xml.contains("<w:tblInd w:w=\"-"), "{xml}");
+    let nested = xml.split("<w:tbl>").nth(2).expect("a nested table");
+    let outer_cell = xml.split("<w:tbl>").nth(1).expect("the outer table");
+    let last_tc = outer_cell
+        .rsplit("<w:tcMar>")
+        .next()
+        .expect("a cell margin");
+    assert!(last_tc.contains("<w:left w:w=\"0\""), "{outer_cell}");
+    assert!(nested.contains("<w:tblInd w:w=\"0\""), "{nested}");
+}
+
+#[test]
+fn letter_spaced_text_is_not_spaced_after_its_last_letter() {
+    let w = render(&format!(
+        "{PAGE}#text(tracking: 1.2pt, weight: \"bold\")[TERMS]\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let (tracked, rest) = xml
+        .split_once("<w:t>TERM</w:t>")
+        .expect("the tracked letters");
+    assert!(
+        tracked
+            .rsplit("<w:r>")
+            .next()
+            .unwrap()
+            .contains("<w:spacing w:val=\"24\"/>"),
+        "{xml}"
+    );
+    let last = rest.split("<w:t>S</w:t>").next().expect("the last letter");
+    assert!(!last.contains("<w:spacing"), "{xml}");
+}
+
+#[test]
+fn a_table_that_opens_the_body_keeps_the_space_above_it() {
+    let w = render(&format!(
+        "{PAGE}#v(20pt)\n#grid(columns: (1fr, 1fr), [University], [Institute])\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let table = doc.find("<w:tbl>").expect("a table");
+    let above = &doc[doc.find("<w:body>").unwrap()..table];
+    let line = above
+        .split("w:line=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse::<i64>().ok());
+    assert!(line.is_some_and(|l| (280..=420).contains(&l)), "{above}");
+}
+
+const DOT: &str = "bytes((137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 0, 0, 3, 1, 1, 0, 201, 254, 146, 239, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130))";
+
+#[test]
+fn a_dashed_shape_and_a_dotted_rule_keep_their_dashes() {
+    let w = render(&format!(
+        "{PAGE}Text.\n#square(size: 30pt, stroke: (thickness: 1pt, dash: \"dash-dotted\"))\n#line(length: 50%, stroke: (thickness: 1pt, dash: \"dotted\"))\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(
+        xml.contains("<a:custDash><a:ds d=\"300000\" sp=\"200000\"/><a:ds d=\"100000\" sp=\"200000\"/></a:custDash>"),
+        "{xml}"
+    );
+    assert!(xml.contains("<w:bottom w:val=\"dotted\""), "{xml}");
+}
+
+#[test]
+fn a_figure_floated_to_the_bottom_starts_its_box_at_its_picture() {
+    let w = render(&format!(
+        "{PAGE}Text.\n#pagebreak()\nMore.\n#figure(placement: bottom, image({DOT}, width: 80pt, height: 60pt), caption: [Placed])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let anchor = xml.split("txBox=\"1\"").next().expect("a text box");
+    let cy: i64 = anchor
+        .rsplit("<wp:extent cx=\"")
+        .next()
+        .and_then(|s| s.split("cy=\"").nth(1))
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("the box's height");
+    assert!(
+        cy > 60 * 12700,
+        "the box holds the picture and its caption: {cy}"
+    );
+}
+
+#[test]
+fn a_picture_alone_in_a_table_cell_keeps_the_cells_top_inset() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 2, inset: 5pt, [Pic], image({DOT}, width: 60pt, height: 40pt))\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let picture = xml.split("<w:drawing>").next().expect("a picture");
+    let para = picture.rsplit("<w:p>").next().expect("its paragraph");
+    let before: i64 = para
+        .split("w:before=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    assert!(
+        before >= 60,
+        "the picture sits the inset below the row's top: {para}"
+    );
+}
+
+#[test]
+fn a_floated_figure_of_drawn_shapes_keeps_its_caption_at_the_caption() {
+    let w = render(&format!(
+        "{PAGE}Text.\n#pagebreak()\nMore.\n#figure(placement: bottom, rect(width: 80pt, height: 60pt), caption: [Placed])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let anchor = xml.split("txBox=\"1\"").next().expect("a text box");
+    let cy: i64 = anchor
+        .rsplit("<wp:extent cx=\"")
+        .next()
+        .and_then(|s| s.split("cy=\"").nth(1))
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("the box's height");
+    assert!(
+        cy < 40 * 12700,
+        "the rectangle is drawn apart, so the box holds the caption alone: {cy}"
+    );
+}
+
+#[test]
+fn a_blank_on_a_line_word_may_wrap_is_underlined_spaces_with_no_spacing() {
+    let w = render(&format!(
+        "{PAGE}#lorem(12) #box(width: 2cm, stroke: (bottom: 0.5pt))[] #lorem(30)\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let blank = doc
+        .split("<w:r>")
+        .find(|r| r.contains("<w:u w:val=\"single\"/>"))
+        .expect("an underlined run");
+    assert!(blank.contains("\u{a0}\u{a0}\u{a0}"), "{blank}");
+    assert!(!blank.contains("<w:spacing"), "{blank}");
+}
+
+#[test]
+fn a_nested_marker_typst_draws_no_glyph_for_hangs_no_further_than_the_outer_one() {
+    let w = render(&format!(
+        "{PAGE}#set list(marker: ([•], [\u{E000}]))\n- outer\n  - inner\n"
+    ));
+    let numbering = w.xml("word/numbering.xml");
+    let levels: Vec<(i32, i32)> = numbering
+        .split("<w:ind ")
+        .skip(1)
+        .map(|s| {
+            let num = |k: &str| -> i32 {
+                s.split(&format!("{k}=\""))
+                    .nth(1)
+                    .map_or(0, |v| v.split('"').next().unwrap().parse().unwrap())
+            };
+            (num("w:left"), num("w:hanging"))
+        })
+        .collect();
+    assert!(levels.len() >= 2, "{numbering}");
+    let (left, hanging) = levels[levels.len() - 1];
+    assert!(
+        hanging <= left,
+        "the marker stays inside the margin: {numbering}"
+    );
+    assert_eq!(hanging, levels[levels.len() - 2].1, "{numbering}");
+}
+
+#[test]
+fn a_footnote_number_and_its_gap_take_the_notes_text_size() {
+    let w = render(&format!(
+        "{PAGE}#show footnote.entry: set text(size: 7pt)\nText.#footnote[The note.]\n"
+    ));
+    let notes = w.xml("word/footnotes.xml");
+    let note = &notes[notes
+        .find("<w:footnoteRef/>")
+        .expect("a note")
+        .saturating_sub(300)..];
+    let mark = &note[..note.find("<w:footnoteRef/>").unwrap()];
+    let mark = &mark[mark.rfind("<w:r>").expect("the mark's run")..];
+    assert!(mark.contains("<w:sz w:val=\"14\"/>"), "{notes}");
+}
+
+#[test]
+fn a_content_sized_cell_whose_text_wraps_may_wrap_in_word() {
+    let w = render(&format!(
+        "{PAGE}#grid(columns: (auto, auto), [Name], [#lorem(40)])\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    assert_eq!(doc.matches("<w:noWrap/>").count(), 1, "{doc}");
+}
+
+#[test]
+fn a_box_typst_wraps_keeps_its_spaces_breakable() {
+    let w = render(&format!(
+        "{PAGE}#box(width: 100%)[#lorem(40)]\n\nKeep #box[New York] whole.\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    assert!(doc.contains("Lorem ipsum dolor"), "{doc}");
+    assert!(doc.contains("New\u{a0}York"), "{doc}");
+}
+
+#[test]
+fn a_content_sized_column_takes_its_room_from_its_cells_margins_and_keeps_typsts_width() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 4, inset: 5pt, [x], [y], [z], [w], [10], [11], [12], [13])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let side = |tag: &str| -> Vec<i32> {
+        xml.split("<w:tcMar>")
+            .skip(1)
+            .filter_map(|s| s.split(&format!("<w:{tag} w:w=\"")).nth(1))
+            .map(|s| s.split('"').next().unwrap().parse().unwrap())
+            .collect()
+    };
+    let rights = side("right");
+    assert!(side("left").iter().all(|&l| l == 100), "{xml}");
+    assert!(rights.iter().all(|&r| r < 100), "{rights:?}");
+}
+
+#[test]
+fn a_placed_padded_box_keeps_its_inset_and_starts_where_its_fill_does() {
+    let doc = |body: &str| {
+        render(&format!(
+            "#set page(width: 400pt, height: 400pt, margin: 30pt)\n\
+             #place(top + left, dx: 20pt, dy: 40pt, {body})\n"
+        ))
+        .xml("word/document.xml")
+    };
+    let inset = doc("box(width: 80pt, fill: yellow, inset: 6pt)[Plain line]");
+    let left = &inset[inset
+        .find("<w:left w:val=\"single\"")
+        .expect("a left border")..];
+    assert!(
+        left.starts_with("<w:left w:val=\"single\" w:sz=\"2\" w:space=\"6\""),
+        "{left}"
+    );
+    let tall = doc(
+        "box(width: 60pt, height: 60pt, fill: aqua, align(center + horizon, text(size: 30pt)[A]))",
+    );
+    let at = tall
+        .find("<wp:positionV relativeFrom=\"page\"><wp:posOffset>")
+        .unwrap()
+        + 48;
+    let y: f64 = tall[at..at + tall[at..].find('<').unwrap()]
+        .parse()
+        .unwrap();
+    assert!((y / 12700.0 - 70.0).abs() < 1.0, "{}", y / 12700.0);
+}
+
+#[test]
+fn a_centred_badge_leaves_its_line_room_to_stay_whole() {
+    let w = render(&format!(
+        "{PAGE}#align(center, block(fill: navy, inset: 8pt, radius: 6pt, text(white)[Centred badge]))\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let at = doc.find("<w:ind w:left=\"").expect("an indent") + 15;
+    let left: f64 = doc[at..at + doc[at..].find('"').unwrap()].parse().unwrap();
+    let ink = 240.0 - 2.0 * left / 20.0;
+    assert!(ink > 74.0, "{ink}");
+}
+
+#[test]
+fn a_picture_clipped_to_rounded_corners_keeps_them() {
+    let w = render(&format!(
+        "{PAGE}#box(clip: true, radius: 10pt, image({DOT}, width: 80pt, height: 40pt))\n#image({DOT}, width: 80pt, height: 40pt)\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let pictures: Vec<&str> = xml.split("<pic:spPr>").skip(1).collect();
+    assert_eq!(pictures.len(), 2, "{xml}");
+    assert!(
+        pictures[0].contains("prst=\"roundRect\"") && pictures[0].contains("fmla=\"val 25000\""),
+        "a 10 pt radius on a 40 pt side: {}",
+        pictures[0]
+    );
+    assert!(pictures[1].contains("prst=\"rect\""), "{}", pictures[1]);
+}
+
+#[test]
+fn dashed_table_strokes_and_a_dotted_block_edge_keep_their_dashes() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 2, stroke: (thickness: 1pt, dash: \"dashed\"), [A], [B])\n#block(stroke: (top: (dash: \"dotted\", thickness: 1pt)), inset: 6pt)[Dotted top.]\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let cells = xml.split("<w:tcBorders>").nth(1).expect("cell borders");
+    assert!(cells.contains("<w:top w:val=\"dashed\""), "{cells}");
+    let block = xml.split("Dotted top.").next().expect("the block");
+    let block = &block[block.rfind("<w:p>").expect("its paragraph")..];
+    assert!(block.contains("<w:top w:val=\"dotted\""), "{block}");
+    assert!(
+        !block.contains("<w:drawing>"),
+        "the edge is a border, not a picture: {block}"
+    );
+}
+
+#[test]
+fn a_placed_centred_box_keeps_its_left_edge() {
+    let w = render(&format!(
+        "{PAGE}Text.\n#place(bottom + center, rect(width: 80pt, height: 20pt, fill: aqua)[Note])\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let note = xml.split(">Note<").next().expect("the note");
+    let para = &note[note.rfind("<w:p>").expect("its paragraph")..];
+    let left: i64 = para
+        .split("<w:ind w:left=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("a left indent");
+    assert!(
+        (1650..=1750).contains(&left),
+        "the box's left side sits 80 pt in, its text 5 pt further: {para}"
+    );
+}
+
+#[test]
+fn a_fill_in_line_after_a_line_break_stays_on_the_line_after_it() {
+    let w = render(&format!("{PAGE}Signature:\\ #box(line(length: 5cm)) end"));
+    let document = w.xml("word/document.xml");
+    let br = document.find("<w:br/>").expect("the line break");
+    let blank = document
+        .find(r#"<w:u w:val="single"/></w:rPr><w:tab/>"#)
+        .expect("the blank");
+    assert!(br < blank, "{document}");
+}
+
+#[test]
+fn a_heading_that_prints_only_math_keeps_its_style() {
+    let w = render(&format!("{PAGE}= $E = m c^2$\nBody."));
+    let styles: Vec<_> = w.body().into_iter().map(|p| p.style).collect();
+    assert_eq!(styles[0].as_deref(), Some("Heading1"), "{styles:?}");
+}
+
+#[test]
+fn a_list_item_split_at_a_tall_line_keeps_one_number() {
+    let w = render(&format!(
+        "{PAGE}+ First \\ #box(rect(width: 10pt, height: 60pt)) more\n+ Second\n"
+    ));
+    let document = w.xml("word/document.xml");
+    assert_eq!(document.matches("<w:numPr>").count(), 2, "{document}");
+}
+
+#[test]
+fn a_paragraph_after_a_table_that_fills_its_column_takes_no_column_break() {
+    let w = render(&format!(
+        "{PAGE}#columns(2)[A short one.\n\n#table(columns: 1, ..range(12).map(i => [r#i]))\n\nB in the second.]"
+    ));
+    let document = w.xml("word/document.xml");
+    assert!(!document.contains(r#"w:type="column""#), "{document}");
 }

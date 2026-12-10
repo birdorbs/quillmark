@@ -3,11 +3,15 @@
 //! characters, so `1. 123 OG/CC` in an address is that text and no list.
 //!
 //! [`admitting`] rewrites the markdown ahead of the import, which reads one
-//! grammar: each line that would open a block takes a backslash escape, an
-//! indent drops, and a one-line value's newlines are spaces.
+//! grammar: each line that would open a block takes a backslash escape, a
+//! line inside a code span joins the one before it, an indent drops, and a
+//! one-line value's newlines are spaces.
 
 use std::borrow::Cow;
 
+use pulldown_cmark::{Event, Parser};
+
+use super::import::options;
 use super::{carrier, html};
 
 /// What a value admits beyond marked text.
@@ -26,21 +30,102 @@ pub fn admitting(markdown: &str, admit: Admit) -> Cow<'_, str> {
     if admit == Admit::Blocks {
         return Cow::Borrowed(markdown);
     }
-    let mut out = String::with_capacity(markdown.len() + 8);
-    let mut joins = false;
-    let mut continues = false;
-    for (n, line) in markdown.split('\n').enumerate() {
+    let mut lines: Vec<String> = Vec::new();
+    for line in markdown.split('\n') {
         let line = line.strip_suffix('\r').unwrap_or(line);
         let text = line.trim_start_matches([' ', '\t']);
-        if n > 0 {
-            let folds = admit == Admit::Line && joins && !text.is_empty();
-            out.push(if folds { ' ' } else { '\n' });
+        match lines.last_mut() {
+            Some(last) if admit == Admit::Line && !text.is_empty() && joins(last) => {
+                last.push(' ');
+                last.push_str(text);
+            }
+            _ => lines.push(text.to_owned()),
         }
-        literal(text, continues, &mut out);
-        continues = !text.is_empty();
-        joins = !text.is_empty() && !text.ends_with('\\') && !text.ends_with("  ");
+    }
+    let mut out = String::with_capacity(markdown.len() + 8);
+    let mut n = 0;
+    while n < lines.len() {
+        if n > 0 {
+            out.push('\n');
+        }
+        let end = lines[n..]
+            .iter()
+            .position(String::is_empty)
+            .map_or(lines.len(), |len| n + len);
+        paragraph(&lines[n..end], &mut out);
+        n = end.max(n + 1);
     }
     Cow::Owned(out)
+}
+
+/// Writes the paragraph `lines` with each line's block opener escaped. A line
+/// that opens inside a code span, where a backslash is literal, joins the line
+/// before it with a space, which is what the span reads its newline as.
+fn paragraph(lines: &[String], out: &mut String) {
+    let start = out.len();
+    write(lines, &[], out);
+    let spanned = spanned_lines(&out[start..]);
+    if !spanned.is_empty() {
+        out.truncate(start);
+        write(lines, &spanned, out);
+    }
+    escape_definition(out, start);
+}
+
+fn write(lines: &[String], spanned: &[usize], out: &mut String) {
+    for (n, line) in lines.iter().enumerate() {
+        if spanned.binary_search(&n).is_ok() {
+            out.push(' ');
+            out.push_str(line);
+            continue;
+        }
+        if n > 0 {
+            out.push('\n');
+        }
+        literal(line, n > 0, out);
+    }
+}
+
+/// The lines of `paragraph` past its first that open inside a code span.
+fn spanned_lines(paragraph: &str) -> Vec<usize> {
+    if !paragraph.contains('`') {
+        return Vec::new();
+    }
+    let mut spans = Parser::new_ext(paragraph, options())
+        .into_offset_iter()
+        .filter_map(|(event, range)| matches!(event, Event::Code(_)).then_some(range))
+        .peekable();
+    paragraph
+        .match_indices('\n')
+        .enumerate()
+        .filter(|(_, (at, _))| {
+            while spans.next_if(|span| span.end <= *at).is_some() {}
+            spans.peek().is_some_and(|span| span.start < *at)
+        })
+        .map(|(n, _)| n + 1)
+        .collect()
+}
+
+/// Whether a one-line value's next line folds onto `line` with a space: it
+/// holds text and ends in no hard break.
+fn joins(line: &str) -> bool {
+    !line.is_empty() && !line.ends_with('\\') && !line.ends_with("  ")
+}
+
+/// Escapes the bracket opening the paragraph at `start` when the paragraph
+/// opens with a link reference definition, whose label and destination can
+/// span lines.
+fn escape_definition(out: &mut String, start: usize) {
+    let paragraph = &out[start..];
+    if paragraph.starts_with('[')
+        && Parser::new_ext(paragraph, options())
+            .reference_definitions()
+            .iter()
+            .next()
+            .is_some()
+    {
+        out.insert(start, '\\');
+    }
 }
 
 /// `line`, its indent gone, with the character that would open a block
@@ -152,6 +237,35 @@ mod tests {
                 typed.lines().count(),
                 "{typed:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_definition_spanning_lines_is_its_characters() {
+        for typed in ["[\n[a]:0", "[a\nb]: 0", "[a]:\n0"] {
+            for (admit, newline) in [(Admit::Line, " "), (Admit::Lines, "\n")] {
+                let content = from_markdown_admitting(typed, admit).unwrap().content;
+                assert_eq!(
+                    plaintext(&content),
+                    typed.replace('\n', newline),
+                    "{typed:?} {admit:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_code_span_across_lines_holds_its_lines_as_typed() {
+        for typed in ["`code\n- b`", "``a\n# b\n1. c``", "x `a\n```\nb` y"] {
+            for admit in [Admit::Line, Admit::Lines] {
+                let content = from_markdown_admitting(typed, admit).unwrap().content;
+                assert!(content.is_lines(), "{typed:?} {admit:?}");
+                assert_eq!(
+                    content,
+                    from_markdown(&typed.replace('\n', " ")).unwrap().content,
+                    "{typed:?} {admit:?}"
+                );
+            }
         }
     }
 

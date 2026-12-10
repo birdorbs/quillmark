@@ -87,6 +87,11 @@ pub(crate) fn compile_document(
     }
 }
 
+/// `page` as SVG, its text drawn as glyph outlines.
+pub(crate) fn render_svg(page: &Page) -> String {
+    escape_link_hrefs(typst_svg::svg(page, &SvgOptions::default()), page)
+}
+
 /// typst-svg writes a link URL into `href` and `xlink:href` with only `"`
 /// escaped, so a URL holding `&` or `<` leaves the SVG ill-formed XML. Each
 /// URL on the page is known, so an attribute value matching one's written form
@@ -213,6 +218,11 @@ fn export_pdf(
     let warnings = map_typst_errors(&refused, world)
         .into_iter()
         .map(|mut diag| {
+            let reason = diag
+                .message
+                .strip_prefix("PDF/UA-1 error: ")
+                .unwrap_or(&diag.message);
+            diag.message = format!("not PDF/UA-1: {reason}");
             diag.severity = Severity::Warning;
             diag.code = Some(CODE_NOT_UA.to_string());
             diag

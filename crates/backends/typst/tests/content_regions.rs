@@ -12,7 +12,12 @@ use common::{body_session, content, quill_with_plate as quill, yaml};
 
 fn open(schema: &str, plate: &str, data: serde_json::Value) -> LiveSession {
     TypstBackend::default()
-        .open(&quill(&yaml(schema), plate), &data, common::test_date())
+        .open(
+            &quill(&yaml(schema), plate),
+            &data,
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("open")
 }
 
@@ -203,6 +208,7 @@ fn a_scalar_printed_in_an_imported_module_surfaces_a_region() {
             &q,
             &serde_json::json!({ "count": 1042 }),
             common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
         )
         .expect("open");
     let regions = session.regions();
@@ -501,6 +507,7 @@ fn form_field_path_rejected_when_address_tables_are_empty() {
             &quill(&yaml("schema:\n  main: {}\n"), PLATE),
             &serde_json::json!({}),
             common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
         )
         .err()
         .expect("an address must still fail when the tables are empty, not absent");
@@ -550,6 +557,7 @@ fn adversarial_codegen_inputs_still_compile() {
                 "n": i64::MIN,
             }),
             common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
         )
         .expect("adversarial data must still compile");
 }

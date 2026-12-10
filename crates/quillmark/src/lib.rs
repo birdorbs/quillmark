@@ -1,7 +1,11 @@
 //! # Quillmark
 //!
-//! Quillmark is a schema-driven document framework that turns Markdown
-//! with card-yaml metadata blocks into a fully typeset document (PDF, SVG, PNG).
+//! Quillmark is a document framework that maps content to layout through a
+//! quill: it turns Markdown with card-yaml metadata blocks into a fully
+//! typeset document (PDF, SVG, PNG).
+//!
+//! Guides, the quill reference and the CLI live at
+//! [quillmark.dev](https://quillmark.dev/).
 //!
 //! `Quill::parse` reads Markdown and conforms it to the quill's schema.
 //!
@@ -35,6 +39,10 @@
 // and name `quillmark-core` directly.
 pub use quillmark_core::{
     Content,
+    attachment::{
+        Attachments, ImageFormat, ImageHeader, ImageLimits, InvalidKey, KEY_MAX_LEN, Resolution,
+        is_key, read_header,
+    },
     backend::{Backend, FontFace},
     document::{
         AnchorRead, AnchorSelector, Annotated, AnnotatedMarkdown, Card, CardMut, Document,
@@ -45,7 +53,7 @@ pub use quillmark_core::{
     path::DocPath,
     quill::{
         BUNDLE_EXTENSION, BoundParseError, CalendarDate, CardSchema, FieldSchema, FieldType,
-        FileTreeNode, ParseDateError, Quill, QuillConfig, QuillIgnore, ValidationError,
+        FileTreeNode, OUT_DIR, ParseDateError, Quill, QuillConfig, QuillExclude, ValidationError,
     },
     reader::{CardReader, TypedReader},
     region::{
@@ -59,6 +67,7 @@ pub use quillmark_core::{
 };
 
 pub use quillmark_content::change::{Change, Dropped, MoveReason, Moved};
+pub use quillmark_content::units::{Scalars, Units};
 
 mod check;
 mod engine;

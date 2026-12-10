@@ -2378,10 +2378,7 @@
     "signals": {
       "import": [],
       "render": [
-        "backend::declined_construct"
-      ],
-      "validate": [
-        "backend::declined_construct"
+        "image::invalid_key"
       ]
     }
   },
@@ -3775,7 +3772,55 @@
       "[pic]"
     ],
     "signals": {
-      "import": [],
+      "import": [
+        {
+          "construct": "image",
+          "count": 1
+        }
+      ],
+      "render": []
+    }
+  },
+  {
+    "name": "markdown.image.in_note",
+    "markdown": "Note.[^1]\n\n[^1]: See ![pic](https://example.com/a.png).",
+    "content": {
+      "blocks": [
+        {
+          "id": "b0",
+          "kind": "para"
+        }
+      ],
+      "islands": [
+        {
+          "id": "isl-0",
+          "props": {},
+          "slots": {
+            "note": {
+              "blocks": [
+                {
+                  "id": "b0",
+                  "kind": "para"
+                }
+              ],
+              "text": "See pic."
+            }
+          },
+          "type": "footnote"
+        }
+      ],
+      "text": "Note.￼"
+    },
+    "typst": [
+      "#footnote[See pic.]"
+    ],
+    "signals": {
+      "import": [
+        {
+          "construct": "image",
+          "count": 1
+        }
+      ],
       "render": []
     }
   },

@@ -15,12 +15,12 @@ static VERSION: LazyLock<String> = LazyLock::new(|| {
 });
 
 /// The engine's own command line: `render` and `check`, in the grammar
-/// quillkit shares. Every other verb is quillkit's.
+/// `quillmark` on npm shares. Every other verb is only on npm.
 #[derive(Parser)]
-#[command(name = "quillmark")]
+#[command(name = "qmcli")]
 #[command(about = "Render and check Quillmark quills and documents", long_about = None)]
 #[command(version = VERSION.as_str())]
-#[command(after_help = "quillkit carries every other verb: npx quillkit --help")]
+#[command(after_help = "quillmark on npm carries every other verb: npx quillmark --help")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -37,22 +37,19 @@ enum Commands {
 
 /// The verbs this binary no longer carries, each with where it went.
 const GONE: &[(&str, &str)] = &[
-    ("validate", "quillmark check <quill>"),
+    ("validate", "qmcli check <quill>"),
     (
         "info",
-        "read quill.schema in the quillmark library on npm or PyPI",
+        "read quill.schema in @quillmark/wasm on npm or quillmark on PyPI",
     ),
     (
         "schema",
-        "read quill.schema in the quillmark library on npm or PyPI",
+        "read quill.schema in @quillmark/wasm on npm or quillmark on PyPI",
     ),
-    (
-        "pack",
-        "call quill.toBundle() in the quillmark library on npm",
-    ),
+    ("pack", "call quill.toBundle() in @quillmark/wasm on npm"),
     (
         "workspace",
-        "call typstWorkspace(engine, quill, doc) in the quillmark library on npm",
+        "call typstWorkspace(engine, quill, doc) in @quillmark/wasm on npm",
     ),
 ];
 
@@ -63,7 +60,7 @@ fn main() {
         .get(1)
         .and_then(|verb| GONE.iter().find(|(gone, _)| gone == verb))
     {
-        refuse(json, format!("quillmark {verb} is gone: {instead}"));
+        refuse(json, format!("qmcli {verb} is gone: {instead}"));
     }
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,

@@ -20,8 +20,9 @@ export default defineConfig({
 	redirects: {
 		'/getting-started/glossary': '/getting-started/concepts/#terms',
 		'/quills/seeding': '/quills/quill-yaml-reference/#card-level-seed',
-		'/quills/claude-code': '/quills/quillkit/#build-a-quill-with-claude-code',
-		'/quills/quillkit-reference': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/quillkit/README.md',
+		'/quills/claude-code': '/quills/quillmark/#build-a-quill-with-claude-code',
+		'/quills/quillkit': '/quills/quillmark/',
+		'/quills/quillkit-reference': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/cli/README.md',
 		'/integration/programmatic': '/integration/',
 		'/integration/live-preview': 'https://github.com/birdorbs/quillmark/blob/main/crates/bindings/wasm/README.md',
 		'/integration/javascript': 'https://github.com/birdorbs/quillmark/blob/main/crates/bindings/wasm/README.md',
@@ -40,7 +41,7 @@ export default defineConfig({
 		starlight({
 			title: 'Quillmark',
 			description:
-				'Quillmark is a schema-driven document framework: Markdown in, typeset PDF, SVG, PNG and Word out, through Typst or an existing PDF form.',
+				'Quillmark is an open-source framework for document templates people fill in: typed fields, a Typst layout or PDF form, a form editor with live preview, and validated PDF, SVG, PNG or Word out.',
 			logo: {
 				light: './public/assets/logo-on-light.svg',
 				dark: './public/assets/logo-on-dark.svg'
@@ -70,12 +71,12 @@ export default defineConfig({
 				starlightLlmsTxt({ rawContent: true, exclude: ['reference/diagnostic-codes', 'cli/reference', 'quills/versioning'] })
 			],
 			sidebar: [
-				{ label: 'Start', items: ['getting-started/why', 'getting-started/quickstart', 'getting-started/concepts'] },
+				{ label: 'Start', items: ['getting-started/why', 'getting-started/quickstart', 'getting-started/typst-to-word', 'getting-started/concepts'] },
 				{
 					label: 'Build a quill',
 					items: [
 						'quills/creating-quills',
-						'quills/quillkit',
+						'quills/quillmark',
 						'quills/typst-backend',
 						'quills/wrapping-typst-templates',
 						'quills/editor-regions',
@@ -104,6 +105,6 @@ export default defineConfig({
 		svelte()
 	],
 	vite: {
-		optimizeDeps: { exclude: ['quillmark', '@quillmark/fonts'] }
+		optimizeDeps: { exclude: ['@quillmark/wasm', '@quillmark/fonts'] }
 	}
 });

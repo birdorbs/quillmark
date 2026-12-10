@@ -1,5 +1,6 @@
 """Tests for rendering workflow."""
 
+import base64
 import datetime
 
 import pytest
@@ -186,3 +187,33 @@ def test_render_releases_the_gil(engine, taro_quill_dir, taro_md):
 
     assert end - start > 0.05
     assert sum(start < t < end for t in ticks) >= 3
+
+
+PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAADklEQVR4nGM4AQYMEAoAQa4JYQOnncMAAAAASUVORK5CYII="
+)
+
+
+def test_a_render_draws_the_attachments_a_document_references(engine, tmp_path):
+    (tmp_path / "Quill.yaml").write_text(
+        "quill:\n  name: images\n  version: 1.0.0\n  backend: typst\n  description: images\n"
+        "typst:\n  plate_file: plate.typ\n"
+        "schema:\n  main:\n    body:\n    fields:\n      logo:\n        type: image\n"
+    )
+    (tmp_path / "plate.typ").write_text(
+        '#import "@local/quillmark-helper:0.2.0" as qm\n'
+        '#qm.image(qm.data, "logo", width: 1cm)\n#qm.data.at("$body")\n'
+    )
+    quill = Quill.from_path(str(tmp_path))
+    doc = Document.parse(
+        "~~~\n$quill: images@1.0.0\nlogo:\n  src: logo.png\n  alt: The logo\n~~~\n\n![A dot](dot.png)\n"
+    )
+    assert quill.references(doc) == ["logo.png", "dot.png"]
+
+    missing = engine.render(quill, doc, OutputFormat.SVG, attachments={"logo.png": PNG})
+    assert [(d.code, d.path) for d in missing.warnings] == [("image::missing", "main.body")]
+
+    drawn = engine.render(
+        quill, doc, OutputFormat.SVG, attachments={"logo.png": PNG, "dot.png": PNG}
+    )
+    assert drawn.warnings == []

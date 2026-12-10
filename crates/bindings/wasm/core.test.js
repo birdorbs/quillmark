@@ -1,5 +1,5 @@
 /**
- * The Typst-less `quillmark/core` bundle: a `Quill` loads, validates,
+ * The Typst-less `@quillmark/wasm/core` bundle: a `Quill` loads, validates,
  * seeds, and exposes schema/authoring/metadata with no engine and no render
  * surface. The render suites cover the superset.
  */
@@ -36,7 +36,7 @@ schema:
   return new Map([['Quill.yaml', enc.encode(yaml)]])
 }
 
-describe('quillmark/core surface', () => {
+describe('@quillmark/wasm/core surface', () => {
   it('loads a quill with no engine and carries no render API', () => {
     // The engine and session live only in the render build.
     expect(core.Engine).toBeUndefined()
@@ -59,6 +59,26 @@ describe('quillmark/core surface', () => {
       caught = e
     }
     expect(caught?.diagnostics?.[0]?.code).toBe('quill::bundle_invalid')
+  })
+
+  it('a walk skips what fromTree drops: the reserved set and quill.exclude', () => {
+    const yaml = dec
+      .decode(makeCoreQuill().get('Quill.yaml'))
+      .replace('quill:\n', 'quill:\n  exclude: ["*.pdf", "drafts/"]\n')
+    const exclude = Quill.excludeOf(yaml)
+    expect(exclude.excludes('paper.pdf', false)).toBe(true)
+    expect(exclude.excludes('drafts', true)).toBe(true)
+    expect(exclude.excludes('out', true)).toBe(true)
+    expect(exclude.excludes('plate.typ', false)).toBe(false)
+    exclude.free()
+
+    const tree = new Map([
+      ['Quill.yaml', enc.encode(yaml)],
+      ['paper.pdf', enc.encode('render')],
+      ['drafts/a.typ', enc.encode('draft')],
+      ['out/paper.docx', enc.encode('render')]
+    ])
+    expect([...Quill.fromTree(tree).toTree().keys()]).toEqual(['Quill.yaml'])
   })
 
   it('schema, authoring, seed, and validate work without a backend', () => {
@@ -154,7 +174,7 @@ schema:
 
 // The core bundle's reason to exist is the editor: the full Document mutation +
 // persistence surface must work with Typst absent, not merely be present.
-describe('quillmark/core Document editing (Typst-free)', () => {
+describe('@quillmark/wasm/core Document editing (Typst-free)', () => {
   it('keyed card reads mirror the card write verbs', () => {
     const doc = Document.parse(`~~~
 $quill: core_test

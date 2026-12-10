@@ -8,8 +8,8 @@
 //! tree.
 
 use super::{
-    ArtifactKind, Child, Equation, Flow, ItemKind, ItemRef, LayoutDoc, Line, LineEnd, Node, NodeId,
-    NodeKind, PointHint, Rect, TextRun,
+    ArtifactKind, Child, Equation, Flow, Geometry, ItemKind, ItemRef, LayoutDoc, Line, LineEnd,
+    Node, NodeId, NodeKind, PointHint, Rect, TextRun,
 };
 
 /// What only the layout engine knows of the text it set.
@@ -40,9 +40,13 @@ fn transparent(doc: &LayoutDoc, id: NodeId) -> bool {
         }
         _ => false,
     };
+    let paint = |r: ItemRef| {
+        matches!(doc.nodes[id].kind, NodeKind::Block { .. })
+            && matches!(&doc.item(r).kind, ItemKind::Shape(s) if s.backdrop.is_some() || s.edge)
+    };
     reads_through
         && doc.nodes[id].children.iter().all(|c| match c {
-            Child::Item(r) => inline_item(doc, *r),
+            Child::Item(r) => inline_item(doc, *r) || paint(*r),
             Child::Node(n) => inline_node(doc, *n),
         })
 }
@@ -80,6 +84,24 @@ fn only_bracket(doc: &LayoutDoc, id: NodeId) -> bool {
         })
         .count()
         == 1
+}
+
+/// Which of `children` read inline: the inline ones, and a shape between
+/// two of them with only shapes between, which Typst draws amid the text,
+/// as the underline of a wrapped line.
+fn inline_children(doc: &LayoutDoc, children: &[Child]) -> Vec<bool> {
+    let shape =
+        |c: &Child| matches!(c, Child::Item(r) if matches!(doc.item(*r).kind, ItemKind::Shape(_)));
+    let inline: Vec<bool> = children.iter().map(|c| inline_child(doc, c)).collect();
+    let text = |j: Option<usize>| j.is_some_and(|j| inline[j]);
+    (0..children.len())
+        .map(|i| {
+            inline[i]
+                || shape(&children[i])
+                    && text((0..i).rev().find(|&j| !shape(&children[j])))
+                    && text((i + 1..children.len()).find(|&j| !shape(&children[j])))
+        })
+        .collect()
 }
 
 fn inline_item(doc: &LayoutDoc, r: ItemRef) -> bool {
@@ -146,25 +168,22 @@ fn hoist_breaks(doc: &mut LayoutDoc) {
     }
 }
 
-/// Every run of inline children of a node that does not form a paragraph by
-/// itself, or that holds a non-inline child, becomes an `InlineRun` (an
-/// `Unstructured` run at the root and in an artifact that is not chrome).
+/// Every run of inline children holding text or a footnote's mark, of a node
+/// that does not form a paragraph by itself, or that holds a non-inline
+/// child, becomes an `InlineRun` (an `Unstructured` run at the root and in an
+/// artifact that is not chrome).
 fn form_paragraphs(doc: &mut LayoutDoc) {
     let mut id = 0;
     while id < doc.nodes.len() {
         let kind = doc.nodes[id].kind.clone();
-        let mixed = doc.nodes[id].children.iter().any(|c| !inline_child(doc, c));
+        let inline = inline_children(doc, &doc.nodes[id].children);
+        let mixed = inline.contains(&false);
         let groups = !kind.is_inline()
             && !transparent(doc, id)
             && (!kind.forms_paragraph() || mixed)
             && !matches!(kind, NodeKind::ListLabel);
         if groups {
-            let style = doc
-                .ancestor(id, |k| matches!(k, NodeKind::Block { .. }))
-                .and_then(|b| match doc.nodes[b].kind {
-                    NodeKind::Block { style, .. } => Some(style),
-                    _ => None,
-                });
+            let style = doc.inherited_style(id);
             let run_kind = match kind {
                 NodeKind::Root
                 | NodeKind::Artifact {
@@ -172,24 +191,23 @@ fn form_paragraphs(doc: &mut LayoutDoc) {
                 } => NodeKind::Unstructured,
                 _ => NodeKind::InlineRun { style },
             };
-            let inline: Vec<bool> = doc.nodes[id]
-                .children
-                .iter()
-                .map(|c| inline_child(doc, c))
-                .collect();
             let children = std::mem::take(&mut doc.nodes[id].children);
             let mut out = Vec::new();
             let mut run: Vec<Child> = Vec::new();
             let flush = |doc: &mut LayoutDoc, run: &mut Vec<Child>, out: &mut Vec<Child>| {
+                let reads = |r: ItemRef| {
+                    matches!(
+                        doc.item(r).kind,
+                        ItemKind::Text(_) | ItemKind::Mark(PointHint::FootnoteRef { .. })
+                    )
+                };
                 let has_text = run.iter().any(|c| match c {
-                    Child::Item(r) => matches!(doc.item(*r).kind, ItemKind::Text(_)),
+                    Child::Item(r) => reads(*r),
                     Child::Node(n) => doc
                         .subtree(*n)
                         .iter()
                         .flat_map(|&m| doc.nodes[m].children.clone())
-                        .any(|c| {
-                            matches!(c, Child::Item(r) if matches!(doc.item(r).kind, ItemKind::Text(_)))
-                        }),
+                        .any(|c| matches!(c, Child::Item(r) if reads(r))),
                 });
                 if run.is_empty() {
                     return;
@@ -200,6 +218,7 @@ fn form_paragraphs(doc: &mut LayoutDoc) {
                 }
                 let n = doc.nodes.len();
                 let mut node = Node::new(Some(id), run_kind.clone());
+                node.numbered = doc.nodes[id].numbered;
                 node.children = std::mem::take(run);
                 for c in &node.children {
                     match c {
@@ -228,21 +247,38 @@ fn form_paragraphs(doc: &mut LayoutDoc) {
 }
 
 /// The text and marks a paragraph-forming node reads, in reading order,
-/// through its inline children.
+/// through its inline children, and the shape a box among them draws and
+/// nothing else, which may be a fill-in rule.
 fn inline_items(doc: &LayoutDoc, id: NodeId, out: &mut Vec<ItemRef>) {
     for c in &doc.nodes[id].children {
         match c {
             Child::Item(r) => out.push(*r),
             Child::Node(n) if inline_node(doc, *n) => inline_items(doc, *n, out),
-            Child::Node(_) => {}
+            Child::Node(n) => out.extend(drawn_alone(doc, *n)),
         }
+    }
+}
+
+/// The one shape box `n` draws in a paragraph when it holds nothing else,
+/// as `box(line(..))` does.
+fn drawn_alone(doc: &LayoutDoc, n: NodeId) -> Option<ItemRef> {
+    if !matches!(
+        doc.nodes[n].kind,
+        NodeKind::Block { .. } | NodeKind::NoBreak
+    ) || !in_paragraph(doc, n)
+    {
+        return None;
+    }
+    match doc.nodes[n].children.as_slice() {
+        [Child::Item(r)] if matches!(doc.item(*r).kind, ItemKind::Shape(_)) => Some(*r),
+        _ => None,
     }
 }
 
 fn form_lines(doc: &mut LayoutDoc, engine: &impl Engine) {
     for id in 0..doc.nodes.len() {
         if !doc.nodes[id].kind.forms_paragraph()
-            || doc.nodes[id].children.iter().any(|c| !inline_child(doc, c))
+            || inline_children(doc, &doc.nodes[id].children).contains(&false)
         {
             continue;
         }
@@ -323,6 +359,35 @@ fn form_lines(doc: &mut LayoutDoc, engine: &impl Engine) {
                         }
                     }
                 }
+                ItemKind::Shape(s) if fill_in(doc, r, id) => {
+                    let on = lines.last().zip(mains.last()).map(|(l, &(size, _))| {
+                        l.page == r.page
+                            && s.rect.y0 <= l.baseline + 0.5 * size + 1.0
+                            && s.rect.y1 >= l.baseline - size - 1.0
+                    });
+                    match (on, lines.last_mut()) {
+                        (Some(true), Some(l)) => {
+                            l.x1 = l.x1.max(s.rect.x1);
+                            l.items.push(r);
+                        }
+                        (Some(false), Some(l)) => {
+                            if l.end == LineEnd::Last {
+                                l.end = LineEnd::Soft;
+                            }
+                            lines.push(Line {
+                                page: r.page,
+                                baseline: s.rect.y1,
+                                x0: s.rect.x0,
+                                x1: s.rect.x1,
+                                items: vec![r],
+                                end: LineEnd::Last,
+                                rtl: false,
+                            });
+                            mains.push((0.0, true));
+                        }
+                        _ => {}
+                    }
+                }
                 ItemKind::Mark(m) => match lines.last_mut() {
                     Some(l) => {
                         if matches!(m, PointHint::Br) {
@@ -333,6 +398,23 @@ fn form_lines(doc: &mut LayoutDoc, engine: &impl Engine) {
                     None => lead.push(r),
                 },
                 _ => {}
+            }
+        }
+        if lines.is_empty() {
+            let origin = lead.iter().find_map(|r| match doc.item(*r).kind {
+                ItemKind::Mark(PointHint::FootnoteRef { origin, .. }) => Some((r.page, origin)),
+                _ => None,
+            });
+            if let Some((page, [x, y])) = origin {
+                lines.push(Line {
+                    page,
+                    baseline: y,
+                    x0: x,
+                    x1: x,
+                    items: Vec::new(),
+                    end: LineEnd::Last,
+                    rtl: false,
+                });
             }
         }
         let rtl = base_rtl(doc, id, engine);
@@ -360,6 +442,39 @@ fn form_lines(doc: &mut LayoutDoc, engine: &impl Engine) {
             }
         }
         doc.nodes[id].lines = lines;
+    }
+}
+
+/// Whether shape `r` in paragraph `id` is a fill-in rule: a level stroked
+/// line that a box in a line of text draws and nothing else, as
+/// `box(line(..))` after "Signed:" is, and no underline's, strike's or
+/// highlight's.
+fn fill_in(doc: &LayoutDoc, r: ItemRef, id: NodeId) -> bool {
+    let ItemKind::Shape(s) = &doc.item(r).kind else {
+        return false;
+    };
+    if !matches!(
+        &s.geometry,
+        Geometry::Line {
+            horizontal: true,
+            ..
+        }
+    ) || s.stroke.is_none()
+        || s.backdrop.is_some()
+        || s.rect.width() < 1.0
+        || drawn_alone(doc, doc.item(r).node) != Some(r)
+    {
+        return false;
+    }
+    let mut at = doc.item(r).node;
+    loop {
+        if doc.nodes[at].kind.decorates() {
+            return false;
+        }
+        match doc.nodes[at].parent {
+            Some(p) if at != id => at = p,
+            _ => return true,
+        }
     }
 }
 
@@ -427,6 +542,7 @@ fn logical_order(doc: &mut LayoutDoc, line: &mut Line) {
                     ItemKind::Raster { rect, .. } | ItemKind::Math(Equation { rect, .. }) => {
                         at = rect.x0
                     }
+                    ItemKind::Shape(s) => at = s.rect.x0,
                     _ => {}
                 }
                 (at, *r)
@@ -562,9 +678,11 @@ mod tests {
                 flipped: false,
                 header_ascent: 0.0,
                 footer_descent: 0.0,
+                lines_restart: false,
             },
             number: 1,
             number_text: None,
+            fill: Rgb(255, 255, 255),
             items: Vec::new(),
         });
         let mut line = Line {
@@ -591,6 +709,7 @@ mod tests {
                     justified: false,
                     lang: None,
                     rtl,
+                    ink_top: None,
                 }),
             });
             line.items.push(ItemRef {

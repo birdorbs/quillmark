@@ -1,5 +1,5 @@
 //! The shared grammar, held: every case in `conformance.json` produces its
-//! exit code, its report's `ok` and its files. quillkit runs the same file, so
+//! exit code, its report's `ok`, its files and any codes it lists. `quillmark` on npm runs the same file, so
 //! the two shells cannot drift on what an invocation means.
 
 use std::path::Path;
@@ -56,14 +56,14 @@ fn every_case_produces_its_exit_report_and_files() {
         lay(dir.path(), documents);
         laid.extend(documents.keys().cloned());
 
-        let out = Command::new(env!("CARGO_BIN_EXE_quillmark"))
+        let out = Command::new(env!("CARGO_BIN_EXE_qmcli"))
             .current_dir(dir.path())
             .args(&args)
             .arg("--json")
             .output()
             .expect("the built binary is executable");
         let what = format!(
-            "quillmark {}\nstdout: {}\nstderr: {}",
+            "qmcli {}\nstdout: {}\nstderr: {}",
             args.join(" "),
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
@@ -90,5 +90,15 @@ fn every_case_produces_its_exit_report_and_files() {
             .map(|f| f.as_str().unwrap().replace('\\', "/"))
             .collect();
         assert_eq!(reported, expected, "{what}");
+        if let Some(codes) = case.get("codes") {
+            let said: Vec<&serde_json::Value> = report["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|d| &d["code"])
+                .collect();
+            let codes: Vec<&serde_json::Value> = codes.as_array().unwrap().iter().collect();
+            assert_eq!(said, codes, "{what}");
+        }
     }
 }

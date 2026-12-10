@@ -60,7 +60,7 @@ export interface QuillCardBody {
     example?: string;
 }
 
-export type QuillFieldType = "number" | "integer" | "boolean" | "array" | "object" | "date" | "datetime" | "text" | "richtext" | "enum" | "matrix";
+export type QuillFieldType = "number" | "integer" | "boolean" | "array" | "object" | "date" | "datetime" | "text" | "richtext" | "enum" | "matrix" | "image";
 
 /** Schema entry for a single field declared in a quill's `Quill.yaml`.
  *
@@ -439,6 +439,29 @@ pub struct Quill {
     inner: quillmark::Quill,
 }
 
+/// What a quill's directory holds that is not the quill: the reserved set
+/// (`.git`, `target`, `node_modules` and `out` at the root, `.gitignore`
+/// anywhere) and the gitignore patterns `quill.exclude` lists. From
+/// [`Quill.excludeOf`](Quill::exclude_of).
+#[wasm_bindgen]
+pub struct QuillExclude {
+    inner: quillmark::QuillExclude,
+}
+
+#[wasm_bindgen]
+impl QuillExclude {
+    /// Whether `path`, relative to the quill root and `/`-separated, is left
+    /// out of the quill. A path under a directory left out is left out.
+    #[wasm_bindgen(js_name = excludes)]
+    pub fn excludes(
+        &self,
+        path: &str,
+        #[wasm_bindgen(js_name = isDirectory)] is_directory: bool,
+    ) -> bool {
+        self.inner.excludes(path, is_directory)
+    }
+}
+
 /// Live render session: every read serves the current compile. `update(doc)`
 /// recompiles a whole document in place, transactionally — on throw the reads
 /// keep serving the last-good compile. Geometry is per-compile, so re-read it
@@ -556,18 +579,26 @@ impl Engine {
     }
 
     /// Open a live render session for `doc` against `quill`'s backend, on the
-    /// render date `today` (`YYYY-MM-DD`, default the local date).
+    /// render date `today` (`YYYY-MM-DD`, default the local date), drawing
+    /// its images from `attachments`, the bytes under each key
+    /// `quill.references(doc)` names. A key that is not an attachment key
+    /// throws `image::invalid_key`.
     #[wasm_bindgen(js_name = open)]
     pub fn open(
         &self,
         quill: &Quill,
         doc: &Document,
         today: Option<String>,
+        #[wasm_bindgen(
+            unchecked_optional_param_type = "Map<string, Uint8Array> | Record<string, Uint8Array>"
+        )]
+        attachments: JsValue,
     ) -> Result<LiveSession, JsValue> {
         let today = render_date(today)?;
+        let attachments = attachments_from_js(&attachments)?;
         let session = self
             .inner
-            .open(&quill.inner, &doc.inner, today)
+            .open_with(&quill.inner, &doc.inner, today, attachments)
             .map_err(js_err)?;
         Ok(LiveSession {
             inner: session,
@@ -580,7 +611,7 @@ impl Engine {
     /// with every `quill.validate` warning in `warnings`, a decline among the
     /// compile's and the rest ahead of them; the load's stay on `doc.warnings`.
     /// An unset `output_format` falls back to the backend's first supported
-    /// format. `today` reads as on `open`.
+    /// format. `today` and `attachments` read as on `open`.
     #[wasm_bindgen(js_name = render)]
     pub fn render(
         &self,
@@ -588,15 +619,27 @@ impl Engine {
         doc: &Document,
         opts: Option<Ts<RenderOptions>>,
         today: Option<String>,
+        #[wasm_bindgen(
+            unchecked_optional_param_type = "Map<string, Uint8Array> | Record<string, Uint8Array>"
+        )]
+        attachments: JsValue,
     ) -> Result<Ts<RenderResult>, JsValue> {
         let rust_opts = render_options_or_throw(
             opts,
             "the render date is the trailing argument: engine.render(quill, doc, options, today)",
         )?;
         let today = render_date(today)?;
+        let attachments = attachments_from_js(&attachments)?;
         let result = self
             .inner
-            .render_in(&quill.inner, &doc.inner, today, &rust_opts, Utf16)
+            .render_with(
+                &quill.inner,
+                &doc.inner,
+                today,
+                attachments,
+                &rust_opts,
+                Utf16,
+            )
             .map_err(js_err)?;
         let kinds: Vec<Option<&str>> = doc.inner.cards().iter().map(|c| c.kind()).collect();
         render_result_to_ts(result, &kinds)
@@ -642,12 +685,24 @@ impl Quill {
         Ok(Quill { inner: quill })
     }
 
+    /// What a directory whose `Quill.yaml` reads `quillYaml` holds that is not
+    /// the quill, for a walk to skip before it reads a file. Lenient: a
+    /// manifest that does not parse leaves the reserved set, and
+    /// [`fromTree`](Self::from_tree) reports what is wrong with it.
+    /// `fromTree` drops the same paths from any tree it is handed.
+    #[wasm_bindgen(js_name = excludeOf)]
+    pub fn exclude_of(#[wasm_bindgen(js_name = quillYaml)] quill_yaml: &str) -> QuillExclude {
+        QuillExclude {
+            inner: quillmark::QuillExclude::of_manifest(quill_yaml),
+        }
+    }
+
     /// Flatten this quill back into its canonical file tree, the inverse of
     /// [`fromTree`](Self::from_tree). Keys are `"/"`-joined relative paths.
     ///
     /// This is how a quill crosses a WASM linear-memory boundary as data: a
     /// `Quill` built in one build cannot be passed to an engine in another, so
-    /// the `quillmark` runtime layer re-feeds this tree to the backend
+    /// the `@quillmark/wasm` runtime layer re-feeds this tree to the backend
     /// build's `Quill.fromTree` on demand.
     #[wasm_bindgen(js_name = toTree, unchecked_return_type = "Map<string, Uint8Array>")]
     pub fn to_tree(&self) -> JsValue {
@@ -772,6 +827,15 @@ impl Quill {
     pub fn validate(&self, doc: &Document) -> Result<JsValue, JsValue> {
         let diags = self.inner.validate(&doc.inner);
         serialize_or_throw(&diags, "validate")
+    }
+
+    /// Every attachment key `doc` names, each once, in document order: what a
+    /// host fetches and passes to `engine.open` or `session.attach`. A
+    /// default naming an image counts; a document that does not compile names
+    /// none.
+    #[wasm_bindgen(js_name = references)]
+    pub fn references(&self, doc: &Document) -> Vec<String> {
+        self.inner.references(&doc.inner)
     }
 
     /// Parse `markdown` and conform it against this quill: the primary ingestion
@@ -2288,6 +2352,15 @@ pub fn is_plain(
     Ok(content::content_in(content, "isPlain")?.is_plain())
 }
 
+/// Whether `key` is an attachment key: segments of ASCII letters, digits,
+/// `.`, `-` and `_`, joined by `/`, none empty, `.` or `..`, at most 255
+/// bytes. A reference holding any other string draws nothing and warns
+/// `image::invalid_key`, and `attach` refuses it.
+#[wasm_bindgen(js_name = isAttachmentKey)]
+pub fn is_attachment_key(key: &str) -> bool {
+    quillmark_core::attachment::is_key(key)
+}
+
 #[wasm_bindgen(typescript_custom_section)]
 const DOCPATH_TS: &'static str = r#"
 /**
@@ -2792,7 +2865,7 @@ fn js_to_card(value: &JsValue) -> Result<quillmark_core::document::Card, JsValue
 }
 
 fn file_tree_from_js_tree(tree: &JsValue) -> Result<quillmark_core::quill::FileTreeNode, JsValue> {
-    let entries = js_tree_entries(tree)?;
+    let entries = js_tree_entries(tree, "quill")?;
     let mut root = quillmark_core::quill::FileTreeNode::Directory {
         files: HashMap::new(),
     };
@@ -2811,7 +2884,29 @@ fn file_tree_from_js_tree(tree: &JsValue) -> Result<quillmark_core::quill::FileT
     Ok(root)
 }
 
-fn js_tree_entries(tree: &JsValue) -> Result<Vec<(String, JsValue)>, JsValue> {
+/// The attachments a host passes beside a document: none when absent.
+#[cfg(feature = "render")]
+fn attachments_from_js(
+    value: &JsValue,
+) -> Result<quillmark_core::attachment::Attachments, JsValue> {
+    let mut attachments = quillmark_core::attachment::Attachments::new();
+    if value.is_undefined() || value.is_null() {
+        return Ok(attachments);
+    }
+    for (key, bytes) in js_tree_entries(value, "attachments")? {
+        if !bytes.is_instance_of::<Uint8Array>() {
+            return Err(
+                WasmError::from(format!("attachment '{key}' is not a Uint8Array")).to_js_value(),
+            );
+        }
+        attachments
+            .insert(key, bytes.unchecked_into::<Uint8Array>().to_vec())
+            .map_err(|e| WasmError::from(vec![e.to_diagnostic()]).to_js_value())?;
+    }
+    Ok(attachments)
+}
+
+fn js_tree_entries(tree: &JsValue, what: &str) -> Result<Vec<(String, JsValue)>, JsValue> {
     if tree.is_instance_of::<js_sys::Map>() {
         let map = tree.clone().unchecked_into::<js_sys::Map>();
         let iter = js_sys::try_iter(&map.entries())
@@ -2826,10 +2921,9 @@ fn js_tree_entries(tree: &JsValue) -> Result<Vec<(String, JsValue)>, JsValue> {
                 WasmError::from(format!("Failed to read Map entry: {:?}", e)).to_js_value()
             })?;
             let pair = Array::from(&pair);
-            let path = pair
-                .get(0)
-                .as_string()
-                .ok_or_else(|| WasmError::from("quill Map key must be a string").to_js_value())?;
+            let path = pair.get(0).as_string().ok_or_else(|| {
+                WasmError::from(format!("{what} Map key must be a string")).to_js_value()
+            })?;
             let value = pair.get(1);
             entries.push((path, value));
         }
@@ -2843,17 +2937,17 @@ fn js_tree_entries(tree: &JsValue) -> Result<Vec<(String, JsValue)>, JsValue> {
         for i in 0..pairs.length() {
             let pair = Array::from(&pairs.get(i));
             let path = pair.get(0).as_string().ok_or_else(|| {
-                WasmError::from("quill object key must be a string").to_js_value()
+                WasmError::from(format!("{what} object key must be a string")).to_js_value()
             })?;
             entries.push((path, pair.get(1)));
         }
         return Ok(entries);
     }
 
-    Err(
-        WasmError::from("quill requires a Map<string, Uint8Array> or Record<string, Uint8Array>")
-            .to_js_value(),
-    )
+    Err(WasmError::from(format!(
+        "{what} requires a Map<string, Uint8Array> or Record<string, Uint8Array>"
+    ))
+    .to_js_value())
 }
 
 fn js_bytes_for_tree_entry(path: &str, value: JsValue) -> Result<Vec<u8>, JsValue> {
@@ -2937,6 +3031,18 @@ impl LiveSession {
     pub fn update(&mut self, doc: &Document) -> Result<Ts<ChangeSet>, JsValue> {
         let cs = self.inner.update(&doc.inner).map_err(js_err)?;
         self.card_kinds = card_kinds_of(&doc.inner);
+        to_ts_or_throw(&ChangeSet {
+            page_count: cs.page_count,
+            dirty_pages: cs.dirty_pages,
+        })
+    }
+
+    /// Supply `bytes` under `key` and recompile, as `update` does. Bytes
+    /// already under `key` are replaced; a key that is not an attachment key
+    /// throws `image::invalid_key`.
+    #[wasm_bindgen(js_name = attach)]
+    pub fn attach(&mut self, key: String, bytes: Uint8Array) -> Result<Ts<ChangeSet>, JsValue> {
+        let cs = self.inner.attach(key, bytes.to_vec()).map_err(js_err)?;
         to_ts_or_throw(&ChangeSet {
             page_count: cs.page_count,
             dirty_pages: cs.dirty_pages,
@@ -3232,8 +3338,10 @@ struct PageSize {
 /// The files Typst's own tooling needs to compile `quill`'s plate against
 /// `doc`'s data on `today`, with `engine`'s font library under `fonts/`:
 /// `typst watch --root QUILL --package-path DIR/packages --font-path
-/// DIR/fonts`. Under `standalone` the quill's own files are laid beside
-/// them, so the directory compiles with Typst alone. Throws
+/// DIR/fonts`. Each of `attachments` a render would draw lands in the
+/// helper package, and each image it would not draw warns as a render warns.
+/// Under `standalone` the quill's own files are laid beside them, so the
+/// directory compiles with Typst alone. Throws
 /// `typst::wrong_backend` for a quill of another backend, and each plate
 /// refusal a render raises.
 #[cfg(feature = "render")]
@@ -3244,12 +3352,18 @@ pub fn typst_workspace(
     doc: &Document,
     standalone: Option<bool>,
     today: Option<String>,
+    #[wasm_bindgen(
+        unchecked_optional_param_type = "Map<string, Uint8Array> | Record<string, Uint8Array>"
+    )]
+    attachments: JsValue,
 ) -> Result<Ts<TypstWorkspace>, JsValue> {
+    let attachments = attachments_from_js(&attachments)?;
     let workspace = quillmark::typst::workspace(
         &engine.inner,
         &quill.inner,
         &doc.inner,
         render_date(today)?,
+        &attachments,
         standalone.unwrap_or(false),
     )
     .map_err(js_err)?;

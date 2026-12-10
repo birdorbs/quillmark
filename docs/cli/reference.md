@@ -23,11 +23,11 @@ From source, which needs a Rust toolchain:
 cargo install quillmark-cli --locked
 ```
 
-`quillmark --version` prints the CLI's version and, in parentheses, the Typst release plates compile against.
+Either route installs the `qmcli` command. `qmcli --version` prints the CLI's version and, in parentheses, the Typst release plates compile against.
 
 ## Commands
 
-The native CLI has two commands, `render` and `check`. [quillkit](https://github.com/birdorbs/quillmark-js/tree/main/packages/quillkit) (`npx quillkit`) is the full CLI: it accepts every `quillmark` invocation with the same exit code, report and files, and adds the authoring tools (`init`, `adopt`, `studio`, `pack`, `build`, `preview`, `docs`). `quillmark --help` says so.
+The native CLI has two commands, `render` and `check`. [quillmark](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli) (`npx quillmark`) is the full CLI: it accepts every `qmcli` invocation with the same exit code, report and files, and adds the authoring tools (`init`, `adopt`, `studio`, `pack`, `build`, `preview`, `docs`). `qmcli --help` says so.
 
 Each command takes a quill as its directory, the one holding `Quill.yaml`, or as a `.quill` bundle. Any other file in its place, a `.typ` file included, is refused with exit `2`.
 
@@ -36,7 +36,7 @@ Each command takes a quill as its directory, the one holding `Quill.yaml`, or as
 Render a quill's example, its blank form, or a Markdown document.
 
 ```bash
-quillmark render [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]
+qmcli render [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]
 ```
 
 **Arguments:**
@@ -46,20 +46,23 @@ quillmark render [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]
 
 **Options:**
 
-- `-o <FILE>` / `--output <FILE>`: The file to write; `-` writes to stdout. Default: beside the document with the format's extension (`input.md` → `input.pdf`), else `<quill name>.<format>` in the working directory; a default that falls inside the quill directory lands beside that directory instead, so the quill never carries its own render. `-o` names a file: a directory is refused.
+- `-o <FILE>` / `--output <FILE>`: The file to write; `-` writes to stdout. Default: beside the document with the format's extension (`input.md` → `input.pdf`), else `<quill name>.<format>` in the working directory; a default that falls inside the quill directory lands in the quill's `out/` instead, which is never part of the quill. `-o` names a file: a directory is refused.
 - `-f <FORMAT>` / `--format <FORMAT>`: `pdf`, `svg`, `png` or `docx` (default: the `-o` extension when it names one of these, else `pdf`). A `-f` that disagrees with such an extension is refused (`-f png -o out.pdf`); an `-o` naming no format (`-o out.odt`, `-o out`) needs `-f`, and is then written as given.
 - `--blank`: Render the blank form, one card per kind with every field at its `default:` or blank, rather than the example. Refused beside a document.
 - `--font <FONT_FILE>`: A font file for the engine's font library, repeatable: what an app supplies as its own fonts. Each is a `.ttf`, `.otf`, `.ttc` or `.otc`; any other fails with `engine::font_unsupported`. A render reads the quill's own fonts before these.
 - `--today <YYYY-MM-DD>`: The render date: what a `today` date field and a plate's `datetime.today()` render as (default: the local date)
+- `--attachments <DIR>`: The directory an image's `src` names a file in (default: the named document's directory; the example and the blank form read none). A `src` is an attachment key, a relative path, and is read as the file at that path inside it, a link out of it not followed. A `src` that is no key warns `image::invalid_key`, and one read from no file draws nothing and warns `image::missing`, its hint naming the directory.
 - `--ppi <PPI>`: Pixels per inch for `png` output (default: `144`); `pdf`, `svg` and `docx` ignore it
 - `--title <TITLE>`: The `pdf` and `docx` document title (default: the plate's own, else the quill's `description`); `png` and `svg` ignore it
 - `--json`: Print one [report](#the-json-report) on stdout and nothing else. Refused beside `-o -`, which owns stdout.
 
-**Output:** each file written prints as its path, one per line, on stdout. Warnings and errors go to stderr, so `quillmark render ./my-quill input.md -o - > out.pdf` writes a valid PDF.
+**Output:** each file written prints as its path, one per line, on stdout. Warnings and errors go to stderr, so `qmcli render ./my-quill input.md -o - > out.pdf` writes a valid PDF.
 
-**Warnings:** `render` prints the parse warnings, then each warning for input the page leaves out — an undeclared key (`validation::unknown_field`), a card no kind claims, a body on a card whose kind declares no `body:`, a stranded variant cell, elements or characters past `max:` — then the backend's. A render that fails prints its warnings ahead of its errors, among them the backend's from loading the quill, which a failed compile still carries. Those explain an error naming only a missing file: a package skipped for its manifest warns `typst::package_manifest`, and an import of it fails as `typst::file_not_found`.
+**Warnings:** `render` prints the parse warnings, then each warning for input the page leaves out — an undeclared key (`validation::unknown_field`), a card no kind claims, a body on a card whose kind declares no `body:`, a stranded variant cell, elements or characters past `max:` — then the backend's. A render that fails prints its warnings ahead of its errors, among them the backend's from loading the quill, which a failed compile still carries. Those explain an error naming only a missing package: a package skipped for its manifest warns `typst::package_manifest`, and an import of it fails as `typst::package_not_found`.
 
-**Pages:** `svg` and `png` render one artifact per page. A multi-page document writes one numbered file per page — `out.svg` becomes `out-1.svg`, `out-2.svg`, … — so no unnumbered file claims to be the whole document. `-o -` carries one artifact and refuses a multi-page render.
+An import of a `@preview` package the quill does not vendor fails as `typst::package_not_found`, and its hint names `npx quillmark adopt`, which fetches it into the quill's `packages/`. `render` fetches nothing itself.
+
+**Pages:** `svg` and `png` render one artifact per page. A multi-page document writes one numbered file per page — `out.svg` becomes `out-1.svg`, `out-2.svg`, … — so no unnumbered file claims to be the whole document. A render to the same `-o` removes the files an earlier one wrote that it did not: the unnumbered `out.svg` when it writes pages, and the numbered pages above its own count, up to the first number that is not a file. `-o -` carries one artifact and refuses a multi-page render.
 
 **Long pages:** a `png` page is at most 16384 px a side, so a page whose long side passes it at the asked `--ppi` is refused (`backend::invalid_raster_scale`), and the hint names a ppi that fits: a page 9000 pt long fits at `--ppi 131`. `pdf` and `svg` have no pixel ceiling.
 
@@ -67,24 +70,24 @@ quillmark render [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]
 
 ```bash
 # The quill's example, to my-quill.pdf
-quillmark render ./my-quill
+qmcli render ./my-quill
 
 # A document to Word
-quillmark render ./my-quill input.md -o input.docx
+qmcli render ./my-quill input.md -o input.docx
 
 # The blank form as PNG at 300 ppi
-quillmark render ./my-quill --blank -f png --ppi 300
+qmcli render ./my-quill --blank -f png --ppi 300
 
 # A document to stdout
-quillmark render ./my-quill input.md -o - > output.pdf
+qmcli render ./my-quill input.md -o - > output.pdf
 ```
 
 ### check
 
-Check a quill, or documents against a quill's schema. `check` and quillkit's `check` report one verdict, `Engine::check` in Rust.
+Check a quill, or documents against a quill's schema. `check` and npm `quillmark`'s `check` report one verdict, `Engine::check` in Rust.
 
 ```bash
-quillmark check [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]...
+qmcli check [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]...
 ```
 
 **Arguments:**
@@ -113,13 +116,13 @@ The pass line names the documents covered: `pass  my-quill (empty, blank, exampl
 
 ```bash
 # The quill itself: loads, and its empty, blank and example documents render
-quillmark check ./my-quill
+qmcli check ./my-quill
 
 # CI gate: fail on anything unread (an undeclared key, a card no kind claims)
-quillmark check --strict ./my-quill documents/*.md
+qmcli check --strict ./my-quill documents/*.md
 
 # Which filled fields a click on the preview cannot reach
-quillmark check --regions ./my-quill input.md
+qmcli check --regions ./my-quill input.md
 ```
 
 ## The JSON report
@@ -136,7 +139,7 @@ Under `--json` either command prints one object on stdout and nothing else, a re
 }
 ```
 
-`ok` is whether the command succeeded, the exit code's `0`. `files` lists each file written, relative to the working directory. A diagnostic leaves out each of `code`, `file`, `line`, `col` and `hint` it does not carry. quillkit prints the same object, and adds `next`, the command to run next, where it has one.
+`ok` is whether the command succeeded, the exit code's `0`. `files` lists each file written, relative to the working directory. A diagnostic leaves out each of `code`, `file`, `line`, `col` and `hint` it does not carry. npm `quillmark` prints the same object, and adds `next`, the command to run next, where it has one.
 
 ## Removed commands
 
@@ -144,12 +147,12 @@ A removed command exits `2` and names its replacement:
 
 | Command | Instead |
 | --- | --- |
-| `quillmark validate <quill>` | `quillmark check <quill>` |
-| `quillmark schema <quill>`, `quillmark info <quill>` | `quill.schema` in the `quillmark` library on npm or PyPI |
-| `quillmark pack <quill>` | `quill.toBundle()` in the `quillmark` library on npm |
-| `quillmark workspace <quill>` | `typstWorkspace(engine, quill, doc)` in the `quillmark` library on npm |
+| `qmcli validate <quill>` | `qmcli check <quill>` |
+| `qmcli schema <quill>`, `qmcli info <quill>` | `quill.schema` in `@quillmark/wasm` on npm or `quillmark` on PyPI |
+| `qmcli pack <quill>` | `quill.toBundle()` in `@quillmark/wasm` on npm |
+| `qmcli workspace <quill>` | `typstWorkspace(engine, quill, doc)` in `@quillmark/wasm` on npm |
 
-`render` refuses `--stdout` (give `-o -`), `--quiet` (`--json` prints the report alone) and `--output-data` (`Quill::compile_data` in Rust, `quill.compileData` in the npm package), each naming its replacement.
+`render` refuses `--stdout` (give `-o -`), `--quiet` (`--json` prints the report alone) and `--output-data` (`Quill::compile_data` in Rust, `quill.compileData` in `@quillmark/wasm`), each naming its replacement.
 
 ## Exit Codes
 
@@ -157,4 +160,4 @@ A removed command exits `2` and names its replacement:
 - `1`: the thing is wrong — an invalid quill, a parse error, a failed render, a failed `check` (any warning under `--strict`), a file that cannot be read or written
 - `2`: the invocation is wrong — an unknown flag or command, a missing argument, a value the command refuses (`-f odt`, a `-f` that disagrees with `-o`, `-o` naming a directory, `--blank` beside a document), or a removed command or flag
 
-The same invocation exits with the same code under quillkit.
+The same invocation exits with the same code under npm `quillmark`.

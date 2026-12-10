@@ -1,5 +1,6 @@
 section 0, next page
-  P "Before." before=0 after=- line=299
-  P "Left column text." before=121 after=- line=299
-  P "Right column text." before=0 after=- line=299
-notices: docx::columns_flattened
+  P "Before." before=0 after=38 line=299
+section 1, continuous
+  P "Left column text." before=0 after=- line=299
+  P "\nRight column text." before=0 after=- line=299
+notices: 

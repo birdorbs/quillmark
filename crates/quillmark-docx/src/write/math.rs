@@ -23,7 +23,21 @@ pub(super) fn write_office_math(x: &mut Xml, m: &OfficeMath) {
             w.val("m:jc", jc);
             w.x.close("m:oMathParaPr");
             w.x.open("m:oMath", &[]);
-            w.row(&m.body);
+            match &m.number {
+                Some(number) => {
+                    w.x.open("m:eqArr", &[]);
+                    w.x.open("m:eqArrPr", &[]);
+                    w.val("m:maxDist", "1");
+                    w.x.close("m:eqArrPr");
+                    w.x.open("m:e", &[]);
+                    w.row(&m.body);
+                    w.runs("#");
+                    w.run(number, None);
+                    w.x.close("m:e");
+                    w.x.close("m:eqArr");
+                }
+                None => w.row(&m.body),
+            }
             w.x.close("m:oMath");
             w.x.close("m:oMathPara");
         }
@@ -240,6 +254,17 @@ impl Writer<'_> {
                 self.x.open("m:eqArr", &[]);
                 for line in lines {
                     self.arg("m:e", line);
+                }
+                self.x.close("m:eqArr");
+            }
+            Math::Aligned(lines) => {
+                self.x.open("m:eqArr", &[]);
+                for [before, after] in lines {
+                    self.x.open("m:e", &[]);
+                    self.row(before);
+                    self.runs("&");
+                    self.row(after);
+                    self.x.close("m:e");
                 }
                 self.x.close("m:eqArr");
             }

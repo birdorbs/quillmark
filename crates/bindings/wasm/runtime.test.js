@@ -1,5 +1,5 @@
 /**
- * The canonical `quillmark` API end to end: a CORE quill and
+ * The canonical `@quillmark/wasm` API end to end: a CORE quill and
  * document handed to `Engine` render correctly, the engine cloning them into the
  * Typst backend's memory on demand without the caller ever seeing a backend
  * handle.
@@ -45,7 +45,7 @@ const PKG_DIR = path.resolve(import.meta.dirname, '..', '..', '..', 'pkg')
 const fieldOf = (card, key) =>
   card.payloadItems.find((i) => i.type === 'field' && i.key === key)?.value
 
-describe('quillmark: surface', () => {
+describe('@quillmark/wasm: surface', () => {
   it('builds a canonical Quill with a backendId and a round-tripping tree', () => {
     const quill = makeRuntimeQuill()
     expect(quill.backendId).toBe('typst')
@@ -96,7 +96,7 @@ describe('quillmark: surface', () => {
 // `quill.writer(doc)`. Each verb forwards to the right address, coerces the
 // value through its declared type, and carries a refused write's diagnostic
 // code and DocPath out to the caller unswallowed.
-describe('quillmark: DocumentWriter / CardWriter (bind the quill once)', () => {
+describe('@quillmark/wasm: DocumentWriter / CardWriter (bind the quill once)', () => {
   const EDITOR_QUILL_YAML = `quill:
   name: editor_test
   version: "1.0.0"
@@ -373,7 +373,7 @@ schema:
 // once and read each field by its declared type (a richtext field to markdown,
 // every other type verbatim) with schema authority, so an unknown field name
 // throws rather than reading back `undefined` off the quill-free `Document`.
-describe('quillmark: DocumentReader (the schema-plane read)', () => {
+describe('@quillmark/wasm: DocumentReader (the schema-plane read)', () => {
   const VIEW_QUILL_YAML = `quill:
   name: view_test
   version: "1.0.0"
@@ -576,7 +576,7 @@ schema:
 // ordered array carrying their own `name`; the card body is a `body` sibling,
 // not a row in `fields`. Value and provenance only: diagnostics stay
 // validate(), guidance stays the schema.
-describe('quillmark: reader.resolve (the resolved-value view)', () => {
+describe('@quillmark/wasm: reader.resolve (the resolved-value view)', () => {
   const QUILL_YAML = `quill:
   name: field_states_test
   version: "1.0.0"
@@ -646,7 +646,7 @@ Note body.
   })
 })
 
-describe('quillmark: Engine (hidden core→backend crossing)', () => {
+describe('@quillmark/wasm: Engine (hidden core→backend crossing)', () => {
   // Warm the lazy Typst-backend import + first Typst compile once, outside any
   // timed test. `Engine.render` dynamically `import()`s the backend wasm binary
   // on first render: a one-time cost (large module instantiation) that on a
@@ -1382,7 +1382,7 @@ schema:
 // real handle has (the shape most likely to slip a check), and a second copy of
 // the built core artifact on disk, which is a genuinely different class over a
 // different linear memory.
-describe('quillmark: handles from another copy (duplicate install)', () => {
+describe('@quillmark/wasm: handles from another copy (duplicate install)', () => {
   const foreignDoc = (doc) => ({ toStored: () => doc.toStored() })
   const foreignQuill = (quill) => ({
     toTree: () => quill.toTree(),
@@ -1396,7 +1396,7 @@ describe('quillmark: handles from another copy (duplicate install)', () => {
     expect(isQuillmarkError(caught)).toBe(true)
     expect(caught.diagnostics[0].code).toMatch(/^runtime::not_a_(quill|document)$/)
     expect(caught.message).toContain(method)
-    expect(caught.diagnostics[0].hint).toMatch(/npm ls quillmark/)
+    expect(caught.diagnostics[0].hint).toMatch(/npm ls @quillmark\/wasm/)
     return caught
   }
   const expectForeign = (call, method) => assertForeign(caughtFrom(call), method)
@@ -1582,7 +1582,7 @@ describe('quillmark: handles from another copy (duplicate install)', () => {
 })
 
 
-describe('quillmark: today (the render date a host supplies)', () => {
+describe('@quillmark/wasm: today (the render date a host supplies)', () => {
   const QUILL_YAML = `quill:
   name: dated
   version: "1.0.0"
@@ -1697,5 +1697,81 @@ describe('quillmark: the check and the Typst export', () => {
   it('compiles a document to the plate data', () => {
     const data = makeRuntimeQuill().compileData(Document.parse(TEST_MARKDOWN), '2026-03-14')
     expect(data.$quill).toBeDefined()
+  })
+})
+
+describe('@quillmark/wasm: writer-supplied images', () => {
+  const PNG = Uint8Array.from(
+    atob('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAADklEQVR4nGM4AQYMEAoAQa4JYQOnncMAAAAASUVORK5CYII='),
+    (c) => c.charCodeAt(0)
+  )
+  const quillYaml = `quill:
+  name: images
+  version: "1.0.0"
+  backend: typst
+  description: Writer-supplied images
+
+typst:
+  plate_file: plate.typ
+
+schema:
+  main:
+    body:
+    fields:
+      logo:
+        type: image
+`
+  const plate =
+    '#import "@local/quillmark-helper:0.2.0" as qm\n#qm.image(qm.data, "logo", width: 1cm)\n#qm.data.at("$body")\n'
+  const markdown = '~~~\n$quill: images@1.0.0\nlogo:\n  src: logo.png\n  alt: The logo\n~~~\n\n![A dot](dot.png)\n'
+  const codes = (warnings) => warnings.map((d) => [d.code, d.path])
+
+  it('names the keys a document references, and a session draws what it is handed', async () => {
+    const quill = Quill.fromTree(makeQuill({ quillYaml, plate }))
+    const doc = Document.parse(markdown)
+    expect(quill.references(doc)).toEqual(['logo.png', 'dot.png'])
+
+    const engine = new Engine()
+    const session = await engine.open(quill, doc, '2026-03-14', new Map([['logo.png', PNG]]))
+    try {
+      expect(codes(session.warnings)).toEqual([['image::missing', 'main.body']])
+      expect(session.attach('dot.png', PNG).pageCount).toBe(1)
+      expect(session.warnings).toEqual([])
+    } finally {
+      session.free()
+    }
+
+    const result = await engine.render(quill, doc, { format: 'svg' }, '2026-03-14', {
+      'logo.png': PNG,
+      'dot.png': PNG,
+    })
+    expect(result.warnings).toEqual([])
+    const refused = await engine
+      .render(quill, doc, {}, '2026-03-14', { 'dot.png': 'bytes' })
+      .catch((err) => err)
+    expect(refused.diagnostics[0].message).toContain('Uint8Array')
+  })
+
+  it('refuses a string that is no attachment key, and a reference holding one warns', async () => {
+    const { isAttachmentKey } = await init()
+    expect(isAttachmentKey('images/dot.png')).toBe(true)
+    expect(isAttachmentKey('../dot.png')).toBe(false)
+
+    const quill = Quill.fromTree(makeQuill({ quillYaml, plate }))
+    const doc = Document.parse(markdown.replace('dot.png', 'https://example.com/dot.png'))
+    expect(quill.references(doc)).toEqual(['logo.png'])
+    const engine = new Engine()
+    const session = await engine.open(quill, doc, '2026-03-14', { 'logo.png': PNG })
+    try {
+      expect(codes(session.warnings)).toEqual([['image::invalid_key', 'main.body']])
+      expect(session.warnings[0].args.scheme).toBe('https')
+      expect(() => session.attach('/dot.png', PNG)).toThrow(/not an attachment key/)
+    } finally {
+      session.free()
+    }
+    const refused = await engine
+      .open(quill, doc, '2026-03-14', { 'a\\b.png': PNG })
+      .catch((err) => err)
+    expect(refused.diagnostics[0].code).toBe('image::invalid_key')
   })
 })

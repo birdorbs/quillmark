@@ -326,7 +326,9 @@ pub fn project_kind(field: &FieldSchema, name: &str, path: &str) -> Result<Widge
         // in what a signer types into the blank widget, so it is multiline
         // whatever its items declare.
         SchemaType::Array => match field.items.as_deref() {
-            Some(items) if items.r#type.is_leaf() => WidgetType::Text { multiline: true },
+            Some(items) if items.r#type.is_leaf() && items.r#type != SchemaType::Image => {
+                WidgetType::Text { multiline: true }
+            }
             _ => return Err(unbindable()),
         },
         SchemaType::Enum { values } => WidgetType::Choice {
@@ -335,7 +337,10 @@ pub fn project_kind(field: &FieldSchema, name: &str, path: &str) -> Result<Widge
         // Neither a typed dictionary nor a matrix has a widget shape: the cells
         // inside them do, a member's tick among them, and each binds at its own
         // address.
-        SchemaType::Object | SchemaType::Matrix { .. } => return Err(unbindable()),
+        // A picture has no widget, and an acroform quill cannot declare one.
+        SchemaType::Object | SchemaType::Matrix { .. } | SchemaType::Image => {
+            return Err(unbindable());
+        }
     })
 }
 

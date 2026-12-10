@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn cli() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_quillmark"))
+    Command::new(env!("CARGO_BIN_EXE_qmcli"))
 }
 
 fn taro() -> PathBuf {
@@ -26,7 +26,7 @@ fn ok(args: &[&str]) -> String {
     let out = run(args);
     assert!(
         out.status.success(),
-        "`quillmark {}` exited {:?}\nstderr: {}",
+        "`qmcli {}` exited {:?}\nstderr: {}",
         args.join(" "),
         out.status.code(),
         String::from_utf8_lossy(&out.stderr)
@@ -42,7 +42,7 @@ fn check_passes_a_shipped_quill_and_gone_verbs_name_their_place() {
     let stdout = ok(&["check", quill.to_str().unwrap()]);
     assert!(stdout.starts_with("pass "), "{stdout}");
     for (verb, instead) in [
-        ("validate", "quillmark check"),
+        ("validate", "qmcli check"),
         ("info", "quill.schema"),
         ("schema", "quill.schema"),
         ("pack", "quill.toBundle()"),
@@ -225,7 +225,7 @@ fn check_fails_a_quill_whose_example_warns() {
     assert_eq!(out.status.code(), Some(1), "{:?}", out.status.code());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("check::example_not_clean"), "{stderr}");
-    let declines = stderr.matches("backend::declined_construct").count();
+    let declines = stderr.matches("image::missing").count();
     assert_eq!(
         declines, 1,
         "the image is reported {declines} times: {stderr}"
@@ -394,7 +394,8 @@ fn chatter_does_not_contaminate_the_stdout_artifact() {
 }
 
 /// No unnumbered file sits beside the numbered pages, claiming to be the whole
-/// document, and `-o -` refuses loudly rather than writing page one as the
+/// document, a shorter render to the same `-o` leaves none of the earlier
+/// pages, a PDF render removes nothing, and `-o -` refuses loudly rather than writing page one as the
 /// document.
 #[test]
 fn multi_page_svg_writes_one_file_per_page_and_refuses_stdout() {
@@ -423,6 +424,19 @@ fn multi_page_svg_writes_one_file_per_page_and_refuses_stdout() {
             .unwrap_or_else(|e| panic!("page {page} was not written: {e}"));
         assert!(svg.contains("<svg"), "page {page} is not SVG");
     }
+
+    ok(&["render", quill, "-f", "svg", "-o", out.to_str().unwrap()]);
+    assert!(out.exists(), "a one-page render wrote no out.svg");
+    for page in 1..=2 {
+        let path = dir.path().join(format!("out-{page}.svg"));
+        assert!(!path.exists(), "page {page} of the earlier render remains");
+    }
+
+    let pdf = dir.path().join("out.pdf");
+    let beside = dir.path().join("out-1.pdf");
+    std::fs::write(&beside, "").unwrap();
+    ok(&["render", quill, "-o", pdf.to_str().unwrap()]);
+    assert!(beside.exists(), "a PDF render removed a file beside it");
 
     let out = run(&["render", quill, &doc, "-f", "svg", "-o", "-"]);
     assert_eq!(
@@ -716,10 +730,10 @@ fn a_missing_quill_path_exits_one_naming_the_path_on_every_command() {
     for cmd in ["render", "check"] {
         let out = run(&[cmd, "/nonexistent/quill/path"]);
         let stderr = String::from_utf8_lossy(&out.stderr);
-        assert_eq!(out.status.code(), Some(1), "`quillmark {cmd}`: {stderr}");
+        assert_eq!(out.status.code(), Some(1), "`qmcli {cmd}`: {stderr}");
         assert!(
             stderr.contains("/nonexistent/quill/path") && !stderr.contains("Quill.yaml"),
-            "`quillmark {cmd}` on a missing path: {stderr}"
+            "`qmcli {cmd}` on a missing path: {stderr}"
         );
     }
 }
@@ -907,10 +921,10 @@ fn render_names_its_file_after_the_quill_or_beside_the_document() {
     }
 }
 
-/// A render with no `-o` run inside a quill lands beside the quill directory,
-/// so packing the quill never carries it; an explicit `-o` is written as given.
+/// A render with no `-o` run inside a quill lands in its reserved `out/`, so the
+/// quill never carries it; an explicit `-o` is written as given.
 #[test]
-fn a_default_render_inside_a_quill_lands_beside_it() {
+fn a_default_render_inside_a_quill_lands_in_its_out() {
     let dir = tempfile::tempdir().expect("tempdir");
     let quill = dir.path().join("taro");
     copy_dir(&taro(), &quill);
@@ -927,9 +941,16 @@ fn a_default_render_inside_a_quill_lands_beside_it() {
         );
         String::from_utf8(out.stdout).expect("stdout is UTF-8")
     };
-    assert_eq!(in_quill(&["render", "."]).trim(), "../taro.pdf");
-    assert!(dir.path().join("taro.pdf").is_file());
+    assert_eq!(in_quill(&["render", "."]).trim(), "out/taro.pdf");
+    assert!(quill.join("out/taro.pdf").is_file());
     assert!(!quill.join("taro.pdf").exists());
+    assert!(
+        quillmark::quill_from_path(&quill)
+            .unwrap()
+            .files()
+            .get_node("out")
+            .is_none()
+    );
 
     in_quill(&["render", ".", "-o", "kept.pdf"]);
     assert!(quill.join("kept.pdf").is_file());
@@ -1019,7 +1040,92 @@ fn a_skipped_package_warns_on_a_failed_render() {
             .unwrap_or_else(|| panic!("no {code}: {stderr}"))
     };
     assert!(
-        at("typst::package_manifest") < at("typst::file_not_found"),
+        at("typst::package_manifest") < at("typst::package_not_found"),
         "{stderr}"
     );
+}
+
+/// The engine names the spec a render reaches and the quill does not vendor;
+/// the CLI names the command that fetches it.
+#[test]
+fn an_unvendored_preview_package_names_adopt() {
+    let dir = quill_with_config(
+        "quill:\n  name: pkg\n  version: 0.1.0\n  backend: typst\n  description: d\n\
+         typst:\n  plate_file: plate.typ\n",
+    );
+    std::fs::write(
+        dir.path().join("plate.typ"),
+        "#import \"@preview/cetz:0.4.2\": canvas\n",
+    )
+    .expect("write plate.typ");
+    let quill = dir.path().to_str().unwrap();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let out_path = elsewhere.path().join("out.pdf");
+
+    let out = run(&["render", quill, "-o", out_path.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("@preview/cetz:0.4.2"), "{stderr}");
+    assert!(
+        stderr.contains(&format!("npx quillmark adopt {quill} fetches")),
+        "{stderr}"
+    );
+}
+
+/// An image beside the document draws; one reached through a link out of
+/// the directory is not read, and its warning says where the CLI looked.
+#[cfg(unix)]
+#[test]
+fn render_reads_images_beside_the_document_and_no_further() {
+    const PNG: &[u8] = &[
+        0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, b'I', b'H', b'D', b'R', 0,
+        0, 0, 2, 0, 0, 0, 2, 8, 2, 0, 0, 0, 0xfd, 0xd4, 0x9a, 0x73, 0, 0, 0, 0x0e, b'I', b'D',
+        b'A', b'T', 0x78, 0x9c, 0x63, 0x38, 0x01, 0x06, 0x0c, 0x10, 0x0a, 0x00, 0x41, 0xae, 0x09,
+        0x61, 0x03, 0xa7, 0x9d, 0xc3, 0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82,
+    ];
+    let quill = quill_with_config(
+        "quill:\n  name: pictured\n  version: 0.1.0\n  backend: typst\n  description: p\n\
+         typst:\n  plate_file: plate.typ\nschema:\n  main:\n    body:\n      description: prose\n",
+    );
+    std::fs::write(
+        quill.path().join("plate.typ"),
+        "#import \"@local/quillmark-helper:0.2.0\" as qm\n#qm.data.at(\"$body\")\n",
+    )
+    .expect("write plate.typ");
+    let outside = tempfile::tempdir().expect("tempdir");
+    std::fs::write(outside.path().join("secret.png"), PNG).expect("write secret.png");
+    let docs = tempfile::tempdir().expect("tempdir");
+    std::fs::write(docs.path().join("photo.png"), PNG).expect("write photo.png");
+    std::os::unix::fs::symlink(
+        outside.path().join("secret.png"),
+        docs.path().join("link.png"),
+    )
+    .expect("symlink");
+    let doc = docs.path().join("doc.md");
+    std::fs::write(
+        &doc,
+        "~~~\n$quill: pictured\n~~~\n\n![A photo](photo.png)\n\n![A secret](link.png)\n",
+    )
+    .expect("write doc.md");
+
+    let out = run(&[
+        "render",
+        quill.path().to_str().unwrap(),
+        doc.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(out.status.code(), Some(0));
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).expect("report");
+    let said: Vec<(&str, &str)> = report["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| (d["code"].as_str().unwrap(), d["message"].as_str().unwrap()))
+        .collect();
+    assert!(
+        matches!(said[..], [("image::missing", message)] if message.contains("link.png")),
+        "{said:?}"
+    );
+    let hint = report["diagnostics"][0]["hint"].as_str().unwrap();
+    assert!(hint.contains("relative path inside"), "{hint}");
 }

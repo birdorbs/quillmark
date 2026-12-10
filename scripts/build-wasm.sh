@@ -35,7 +35,7 @@ for arg in "$@"; do
     esac
 done
 
-echo "Building WASM modules for the quillmark npm package... [profile: $MODE_LABEL]"
+echo "Building WASM modules for @quillmark/wasm... [profile: $MODE_LABEL]"
 
 cd "$(dirname "$0")/.."
 
@@ -167,7 +167,7 @@ fi
 if [ -f "CHANGELOG.md" ]; then
     cp CHANGELOG.md pkg/
 fi
-# The CLI grammar's conformance cases, which quillkit's tests run against the
+# The CLI grammar's conformance cases, which the tests of `quillmark` on npm run against the
 # release it pins.
 cp crates/bindings/cli/tests/conformance.json pkg/
 # LICENSE is the grant package.json's `license` field names; NOTICE and

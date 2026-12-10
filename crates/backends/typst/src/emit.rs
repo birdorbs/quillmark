@@ -25,8 +25,17 @@ use quillmark_content::model::IslandType;
 use quillmark_content::model::is_line_separator;
 use quillmark_content::model::{Content, ISLAND_SLOT, Island, Mark, MarkKind, NOTE_SLOT};
 use quillmark_content::view::{Level as Container, LineKind, View};
+use quillmark_core::attachment::Resolution;
 use quillmark_core::error::MAX_NESTING_DEPTH;
 use std::ops::Range;
+
+/// What a content field's images draw from: the session's drawable
+/// attachments, and the field's plate address, which a missing alt names.
+#[derive(Clone, Copy)]
+pub(crate) struct Draw<'a> {
+    pub images: &'a Resolution,
+    pub field: &'a str,
+}
 
 /// Does Typst's lexer read `c` as a newline where the emitter writes document
 /// text? Every character of its `is_newline` set but `\n`, which the emitter
@@ -347,7 +356,11 @@ impl From<EmitError> for quillmark_core::error::RenderError {
 
 /// Lower `c` to Typst markup. `scope` names this emission among every other
 /// one in the document, so the labels it writes are its own.
-pub fn emit_content(c: &Content, scope: &str) -> Result<Emission, EmitError> {
+pub(crate) fn emit_content(
+    c: &Content,
+    scope: &str,
+    draw: Option<Draw<'_>>,
+) -> Result<Emission, EmitError> {
     let rt = &View::of(c);
     let max_depth = rt
         .lines
@@ -361,7 +374,7 @@ pub fn emit_content(c: &Content, scope: &str) -> Result<Emission, EmitError> {
             max: MAX_NESTING_DEPTH,
         });
     }
-    let mut e = Emit::new(rt, scope);
+    let mut e = Emit::new(rt, scope, draw);
     let n = rt.lines.len();
     e.emit_block_level(0..n, 0);
     Ok(Emission::new(e.out, e.segments))
@@ -373,13 +386,17 @@ pub fn emit_content(c: &Content, scope: &str) -> Result<Emission, EmitError> {
 /// Anything not [`is_inline`] falls back to [`emit_content`].
 ///
 /// [`is_inline`]: quillmark_content::model::Content::is_inline
-pub(crate) fn emit_content_inline(c: &Content, scope: &str) -> Result<Emission, EmitError> {
+pub(crate) fn emit_content_inline(
+    c: &Content,
+    scope: &str,
+    draw: Option<Draw<'_>>,
+) -> Result<Emission, EmitError> {
     if !c.is_inline() {
-        return emit_content(c, scope);
+        return emit_content(c, scope, draw);
     }
     let rt = &View::of(c);
     // `is_inline` guarantees depth 0, so `emit_content`'s nesting guard is moot.
-    let mut e = Emit::new(rt, scope);
+    let mut e = Emit::new(rt, scope, draw);
     e.emit_segment(0..rt.lines.len());
     Ok(Emission::new(e.out, e.segments))
 }
@@ -412,10 +429,11 @@ struct Emit<'a> {
     /// Each footnote's note markup emitted so far, and the label its first
     /// footnote carries.
     notes: Vec<(String, String)>,
+    draw: Option<Draw<'a>>,
 }
 
 impl<'a> Emit<'a> {
-    fn new(rt: &'a View<'a>, scope: &'a str) -> Self {
+    fn new(rt: &'a View<'a>, scope: &'a str, draw: Option<Draw<'a>>) -> Self {
         let chars: Vec<char> = rt.text.chars().collect();
         // Per-line scalar `[start, end)` from the shared segmentation (including
         // the malformed-content padding) so the two crates cannot drift.
@@ -441,6 +459,7 @@ impl<'a> Emit<'a> {
             mark_cursor: 0,
             scope,
             notes: Vec::new(),
+            draw,
         }
     }
 
@@ -865,10 +884,8 @@ impl<'a> Emit<'a> {
             return String::new();
         };
         match isl.island_type {
-            // Declined: a content image's url names nothing a document can
-            // bind to (`prose/INVARIANTS.md` § "The Typst backend"), so this backend draws
-            // none and `backend::declines` names it for the warning saying so.
-            IslandType::Image | IslandType::Ext(_) => String::new(),
+            IslandType::Image => self.image_markup(isl, pos),
+            IslandType::Ext(_) => String::new(),
             IslandType::Table => table_markup(isl),
             IslandType::Footnote => {
                 let note = isl
@@ -883,6 +900,55 @@ impl<'a> Emit<'a> {
                 isl.props.get("display") == Some(&serde_json::Value::Bool(true)),
             ),
         }
+    }
+
+    /// An image whose url names a drawable attachment: a block when it is its
+    /// paragraph's whole unmarked line, otherwise a glyph of its line, one em
+    /// tall at its aspect ratio, whatever size a plate's `set image` gives. Any
+    /// other url draws nothing, and the attachment resolution reports why.
+    fn image_markup(&self, isl: &Island, pos: usize) -> String {
+        let Some(draw) = self.draw else {
+            return String::new();
+        };
+        let prop = |key: &str| isl.props.get(key).and_then(|v| v.as_str());
+        let url = prop("url").unwrap_or("");
+        let Some(format) = draw.images.drawable(url) else {
+            return String::new();
+        };
+        let alt = match prop("alt").filter(|a| !a.is_empty()) {
+            Some(alt) => format!("\"{}\"", escape_string(alt)),
+            None => "none".to_string(),
+        };
+        let alone = self.stands_alone(pos);
+        let mark = format!(
+            "_qm-image-mark(false, \"{}\", {alt}, std.image(\"{}\", format: \"{}\", alt: {alt}{}))",
+            escape_string(draw.field),
+            escape_string(&crate::helper::attachment_file(url)),
+            format.as_str(),
+            if alone {
+                ""
+            } else {
+                ", width: auto, height: 1em"
+            },
+        );
+        match alone {
+            true => format!("#{mark}"),
+            false => format!("#box({mark})"),
+        }
+    }
+
+    /// Whether the slot at `pos` is a paragraph's one line, alone on it and
+    /// under no mark.
+    fn stands_alone(&self, pos: usize) -> bool {
+        let li = self.line_usv.partition_point(|&(_, end)| end <= pos);
+        let Some(line) = self.rt.lines.get(li) else {
+            return false;
+        };
+        line.kind == LineKind::Para
+            && !line.continues
+            && self.rt.lines.get(li + 1).is_none_or(|next| !next.continues)
+            && self.line_usv[li] == (pos, pos + 1)
+            && !self.rt.marks.iter().any(|m| m.start <= pos && pos < m.end)
     }
 
     /// A note this content already printed is referenced, not printed again:
@@ -1434,7 +1500,7 @@ mod tests {
             .expect("import")
             .content;
         assert_eq!(c.validate(), Ok(()), "content invariants for {md:?}");
-        emit_content(&c, "t").expect("emit")
+        emit_content(&c, "t", None).expect("emit")
     }
 
     #[test]
@@ -1605,9 +1671,9 @@ mod tests {
     fn inline_emits_no_block_terminator() {
         let rt = from_markdown("A **bold** subject").expect("import").content;
         assert!(rt.is_inline());
-        let inline = emit_content_inline(&rt, "t").expect("emit").markup;
+        let inline = emit_content_inline(&rt, "t", None).expect("emit").markup;
         assert!(!inline.contains("\n\n"), "no parbreak in {inline:?}");
-        let block = emit_content(&rt, "t").expect("emit").markup;
+        let block = emit_content(&rt, "t", None).expect("emit").markup;
         assert!(block.ends_with("\n\n"), "block path keeps its terminator");
     }
 
@@ -1617,8 +1683,8 @@ mod tests {
             let rt = from_markdown(md).expect("import").content;
             assert!(!rt.is_inline(), "{md:?} is not inline");
             assert_eq!(
-                emit_content_inline(&rt, "t").expect("emit").markup,
-                emit_content(&rt, "t").expect("emit").markup,
+                emit_content_inline(&rt, "t", None).expect("emit").markup,
+                emit_content(&rt, "t", None).expect("emit").markup,
                 "non-inline {md:?} must fall back to block lowering"
             );
         }
@@ -1744,7 +1810,7 @@ mod tests {
         );
         assert_eq!(rt.validate(), Ok(()));
         assert_eq!(
-            emit_content(&rt, "t").unwrap().markup,
+            emit_content(&rt, "t", None).unwrap().markup,
             "#raw(\"abc\")#link(\"z\")[#strike[defghij]]\n\n"
         );
     }
@@ -1936,7 +2002,7 @@ mod tests {
                 "{c:?} passes the content invariants"
             );
 
-            let markup = emit_content(&rt, "t").unwrap().markup;
+            let markup = emit_content(&rt, "t", None).unwrap().markup;
             assert_eq!(markup, "~- item  tail = not a heading\n\n", "for {c:?}");
             for k in resolve(&markup).1 {
                 assert!(ALLOWED_LEAVES.contains(&k), "{c:?} lowered to a {k:?} leaf");
@@ -2021,7 +2087,7 @@ mod tests {
                     .with_props(serde_json::json!({ "url": "u.png", "alt": "" }));
                 let rt = paras(&text, Vec::new(), vec![island]);
                 assert_eq!(rt.validate(), Ok(()), "content invariants for {text:?}");
-                let markup = emit_content(&rt, "t").unwrap().markup;
+                let markup = emit_content(&rt, "t", None).unwrap().markup;
                 assert!(
                     !markup.contains(ISLAND_SLOT),
                     "the slot char reached the markup: {markup:?}"
@@ -2141,7 +2207,7 @@ mod tests {
     fn runs_map_content_to_generated_bytes() {
         for md in sample_inputs() {
             let rt = from_markdown(md).unwrap().content;
-            let ec = emit_content(&rt, "t").unwrap();
+            let ec = emit_content(&rt, "t", None).unwrap();
             let chars: Vec<char> = rt.text.chars().collect();
             for seg in &ec.segments {
                 // Segment window is within the markup and non-decreasing.
@@ -2179,7 +2245,7 @@ mod tests {
             Vec::new(),
         );
         assert_eq!(rt.validate(), Ok(()));
-        let out = emit_content(&rt, "t").unwrap().markup;
+        let out = emit_content(&rt, "t", None).unwrap().markup;
         assert_eq!(out, "#strong[ab#emph[cd]]#emph[ef]\n\n");
         // Bracket-balanced regardless.
         assert_eq!(out.matches('[').count(), out.matches(']').count());
@@ -2189,7 +2255,7 @@ mod tests {
     fn emit_marked(text: &str, marks: Vec<Mark>) -> String {
         let rt = paras(text, marks, Vec::new());
         assert_eq!(rt.validate(), Ok(()), "content invariants");
-        emit_content(&rt, "t").unwrap().markup
+        emit_content(&rt, "t", None).unwrap().markup
     }
 
     fn balanced(out: &str) -> bool {
@@ -2505,7 +2571,7 @@ mod tests {
         // Source-map integrity: every run's generated slice equals the escape of
         // its content, and the leading `\` is not inside any run.
         let rt = paras("= x", Vec::new(), Vec::new());
-        let ec = emit_content(&rt, "t").unwrap();
+        let ec = emit_content(&rt, "t", None).unwrap();
         let chars: Vec<char> = rt.text.chars().collect();
         for seg in &ec.segments {
             for (content, generated, ctx) in &seg.runs {

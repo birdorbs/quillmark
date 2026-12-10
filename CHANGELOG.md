@@ -1,5 +1,81 @@
 # Changelog
 
+## v0.149.0 - 2026-12-07
+
+A writer can add images. A markdown image in a body or `richtext` field names an attachment by its `src`, and the render draws the bytes the host supplies under that key: alone in its paragraph and under no mark it is a block, sized by the plate's `set image` rules, and beside text it is a glyph of its line, one em tall at its aspect ratio. `type: image` is a field holding `{src, alt}`, drawn by `qm.image`. A key is a relative path of ASCII letters, digits, `.`, `-` and `_` segments joined by `/`; a `src` that is no key, a web address among them, warns `image::invalid_key`, and a key with no bytes warns `image::missing`, where every image warned `backend::declined_construct`. Only PNG and JPEG draw, within a per-image and a per-session pixel budget. A host supplies attachments through `Engine::open_with` and `render_with` in Rust, a trailing `attachments` on `engine.open` and `engine.render` and `session.attach` in `@quillmark/wasm`, and `attachments=` on Python's `render`; `quill.references(doc)` lists the keys a document names. `quillmark-cli render` reads them from the files beside the document, or the directory `--attachments` names. Upgrading: [0.148 → 0.149](docs/migrations/0.148-to-0.149.md).
+
+- feat!: writer-supplied images, named by a relative path and drawn from attachments the host supplies (#2741)
+- feat(core)!: an attachment key is a relative path in one grammar, and an image field reads no text value as its src (#2740)
+- feat(typst)!: a Typst workspace export carries the attachments a render draws (#2741)
+- fix(content)!: an image in a table cell or a footnote warns `parse::dropped_construct`, an image's title drops at import, and a markdown image draws no figure (#2741)
+- fix(typst): an image beside text is one em tall, a glyph of its line (#2742)
+- feat(cli): render reads a document's images from the files beside it, and the `image::missing` hint names no tool (#2741)
+- build(site): quillmark.dev runs @quillmark/wasm 0.148.0 (#2737)
+
+## v0.148.0 - 2026-12-04
+
+- docs: trim the README and carry the new framing into the docs (#2735)
+- docs: describe Quillmark without schema jargon (#2734)
+- fix(docx): a picture after text starts below that line's descent, and a quill's negative spacing is not taken from later gaps (#2732)
+- fix(docx): a pad inside a line of text or a small-caps cell sets no indent of its own (#2730)
+- fix(docx): wide blocks keep their overhang, columns blocks are sections, cells keep vertical alignment (#2729)
+- fix(docx): a space Word cannot hold because it is negative is taken from the next gap on the page (#2726)
+- fix(docx): a table pulled above the first page's text area floats where Typst sets it, and a scaled picture keeps the space Typst gives it (#2728)
+- docs(typst): Word for Mac draws bold and italic from an embedded font's regular face (#2664) (#2727)
+- fix(docx)!: leave out a fractional spacing rather than freeze its height (#2725)
+- feat(core)!: quill.exclude lists what a quill's directory holds that is not the quill, and out/ at its root is reserved (#2723)
+- feat(typst): an unvendored package fails as typst::package_not_found, and render names adopt (#2722)
+- docs: quote `npx quillmark`, the npm name of the CLI (#2721)
+- perf(content): a lines field's code spans are found in one pass, so a long field imports in linear time (#2720)
+
+## v0.147.2 - 2026-12-04
+
+Word export follows Typst's layout more closely. Word kerns the text and hyphenates the paragraphs Typst does, and a bare `lang` such as `en` is written with a common region so Word finds its dictionary. A numbered display equation is Word's own math with its number at the right margin, and an equation that wraps, starts at a line's end or ends on the next page is Office Math, not loose glyphs. Tables keep their row heights, a `stroke: 0pt` draws no border, `table.hline` and `table.vline` and a cell's own alignment reach Word, and a glyph taller than its fixed row shows whole. The last `h(1fr)` gap on a line is a right tab, so what follows stays flush right. A code block in a centred figure keeps its own alignment, and a rounded highlight is its text's shading. A page number in a header or footer grid is a `PAGE` field, the space above a multi-column body sits above every column, and a second float placed across the columns stays across them. An embedded font keeps only the characters the document shows, so a one-page document in New Computer Modern drops from about 1.2 MB to about 50 KB.
+
+- fix(docx): spanning floats, table lines and set cell alignment in Word (#2716)
+- fix(docx): embed each face cut to the characters the document shows (#2715)
+- fix(docx): a page number in a header or footer grid is a PAGE field, and the grid shows in Word (#2714)
+- fix(docx): table borders of no width, cell alignment and row heights in Word (#2707)
+- fix(docx): numbered display equations and equations across frames are Word's own math (#2706)
+- fix(docx): flush-right runs at a right tab stop, raw block alignment in figures, rounded highlights as shading (#2705)
+- fix(docx): Word kerns the text, as Typst does (#2704)
+- fix(docx): a glyph taller than its fixed row keeps the row's height and shows whole in Word (#2703)
+- fix(docx): Word hyphenates the paragraphs Typst does, in a language with a region (#2702)
+- test(docx): a highlighted code line keeps every space between its tokens (#2700)
+- fix(docx): set the space above columns above all of them (#2701)
+
+## v0.147.1 - 2026-12-03
+
+Word export draws a `page.background` in the page header, behind the text, so a coloured sidebar band shows on every page it is set on. A table cell keeps its shapes and placed boxes in its own cell where they were set on the page after the table, a heading in a cell no longer holds its whole row back to the next page, and a picture wider than its cell is drawn whole where Typst draws it. A heading whose show rule draws an underline under each wrapped line stays one heading, and the space above a table set in a cell is kept.
+
+- fix(docx): keep a page background, a table cell's shapes and its headings where the PDF has them (#2697)
+- build(site): quillmark.dev runs @quillmark/wasm 0.147.0 and @quillmark/svelte 0.49.0 (#2696)
+
+## v0.147.0 - 2026-12-03
+
+Upgrade path: [0.146 → 0.147](docs/migrations/0.146-to-0.147.md). The npm engine publishes as `@quillmark/wasm` again, and `quillmark` on npm becomes the command line tool formerly published as `quillkit`, from its 0.200.0. The native binary is `quillmark-cli`, the name of the crate that installs it, and the release archives hold it under that name. `FileTreeNode::find_files(pattern)` is `FileTreeNode::files_under(dir)`, every file below a directory, and `quillmark-core` no longer depends on `glob`; a vendored package directory whose name holds a glob character loads its own files. A PNG or SVG render removes the pages an earlier render to the same `-o` left that it did not write. Word export sets a code block's lines in Word's HTML Preformatted style, and a code span across lines in a `line` or `lines` field keeps its lines as typed.
+
+- feat(wasm)!: the npm package publishes as `@quillmark/wasm` (#2691)
+- feat(cli)!: the native binary is `quillmark-cli` (#2691)
+- refactor(core)!: `FileTreeNode::files_under` replaces the glob `find_files` (#2690)
+- fix(cli): a PNG or SVG render removes the pages an earlier render to the same `-o` left (#2689)
+- feat(docx): a code block's lines take Word's HTML Preformatted style (#2688)
+- fix(content): a code span across lines in a `line` or `lines` field holds its lines as typed (#2687)
+- docs(quills): link the CLI's README for verbs instead of restating them (#2685)
+- ci: drop the no-op `--all-features` from the test job (#2686)
+- build(site): quillmark.dev runs quillmark 0.146.1 and @quillmark/svelte 0.48.0 (#2684)
+
+## v0.146.1 - 2026-12-03
+
+A PDF render that Typst cannot make PDF/UA-1 compliant warns `not PDF/UA-1: <reason>`, where it printed "PDF/UA-1 error" although the PDF was written. Word export shades a see-through fill behind text as the colour it shows over the page, and keeps a footnote that stands alone in its paragraph. A `$` in a link or image destination exports escaped, and a field that admits no block keeps a definition that spans lines as its own text.
+
+- fix(typst): a PDF/UA refusal warns without calling itself an error (#2681)
+- fix(docx): shade a see-through block fill as the colour over the page, by @Beehtrix (#2680)
+- fix(docx): keep a footnote that stands alone in its paragraph (#2681)
+- fix(content): a `$` in a link or image destination exports escaped (#2682)
+- fix(content): a field that admits no block reads a definition spanning lines as its characters (#2682)
+- docs: the Word export issue form takes attachments, and the launch docs point at the discussion (#2671)
+
 ## v0.146.0 - 2026-12-02
 
 Upgrade path: [0.145 → 0.146](docs/migrations/0.145-to-0.146.md). A card kind, `main` included, takes body prose only where its `Quill.yaml` declares `body:`, and `body.enabled` is a load error: a quill that relied on the default body loads and stops printing its prose until it adds `body:`. `quill.schema` carries a kind's `body` exactly when it takes prose. `render` with no `-o` writes a file that would land inside the quill directory beside that directory instead. The Typst workspace export is a free function, `quillmark::typst::workspace` in Rust and `typstWorkspace(engine, quill, doc)` in the npm package, where it was an `Engine` method. Word export of a two-column paper keeps its title across both columns, its references clickable and its headings numbered, and embeds the fonts it names.

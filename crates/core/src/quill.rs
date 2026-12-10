@@ -6,9 +6,10 @@ pub(crate) mod compose;
 mod config;
 pub(crate) mod conform;
 mod example;
+mod exclude;
 mod fill;
 mod formats;
-mod ignore;
+mod image;
 mod load;
 mod package_meta;
 mod resolved;
@@ -25,15 +26,16 @@ pub use compose::PLATE_PATH_KEY;
 pub use config::{CoercionError, QuillConfig};
 pub(crate) use config::{Leniency, RICHTEXT_SINGLE_LINE_TARGET, TEXT_SINGLE_LINE_TARGET};
 pub use conform::BoundParseError;
+pub use exclude::{OUT_DIR, QuillExclude, RESERVED_ROOTS};
 pub use fill::blank;
 pub use formats::{CalendarDate, ParseDateError, TODAY, parse_date, parse_datetime};
-pub use ignore::QuillIgnore;
+pub use image::{IMAGE_ALT_KEY, IMAGE_SRC_KEY, ImageRef, image_ref};
 pub(crate) use resolved::resolve_document;
 pub use resolved::{FieldSource, Resolved, ResolvedCard, ResolvedField, ResolvedMain};
 pub use schema::{
-    AUTHORING_KIND_KEY, CONTENT_MEDIA_TYPE, MARKDOWN_MEDIA_TYPE, QUILLMARK_MAX_ITEMS_KEY,
-    QUILLMARK_MAX_LENGTH_KEY, QUILLMARK_ROSTER_KEY, QUILLMARK_SHAPE_KEY, SchemaCodec,
-    build_transform_schema,
+    AUTHORING_KIND_KEY, CONTENT_MEDIA_TYPE, MARKDOWN_MEDIA_TYPE, QUILLMARK_IMAGE_KEY,
+    QUILLMARK_MAX_ITEMS_KEY, QUILLMARK_MAX_LENGTH_KEY, QUILLMARK_ROSTER_KEY, QUILLMARK_SHAPE_KEY,
+    SchemaCodec, build_transform_schema,
 };
 pub use tree::FileTreeNode;
 pub use types::{
@@ -54,10 +56,17 @@ pub use validation::ValidationError;
 pub struct Quill {
     pub(crate) config: QuillConfig,
     pub(crate) files: FileTreeNode,
+    pub(crate) exclude: QuillExclude,
     pub(crate) warnings: Vec<crate::error::Diagnostic>,
 }
 
 impl Quill {
+    /// Every attachment key `doc` names, each once, in document order
+    /// ([`QuillConfig::references`]).
+    pub fn references(&self, doc: &crate::document::Document) -> Vec<String> {
+        self.config.references(doc)
+    }
+
     pub fn name(&self) -> &str {
         &self.config.name
     }
@@ -97,6 +106,13 @@ impl Quill {
         doc: &'a crate::document::Document,
     ) -> crate::reader::TypedReader<'a> {
         crate::reader::TypedReader::new(&self.config, doc)
+    }
+
+    /// What this quill's directory holds that is not the quill: the files
+    /// [`from_tree`](Self::from_tree) left out, and a path a backend finds
+    /// missing because it is one of them.
+    pub fn exclude(&self) -> &QuillExclude {
+        &self.exclude
     }
 
     pub fn files(&self) -> &FileTreeNode {

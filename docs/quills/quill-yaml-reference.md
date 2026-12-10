@@ -29,7 +29,7 @@ typst:        # Optional: backend-specific configuration
 
 A field is declared on a card, so root-level `fields:` is refused; the main document's fields go under `schema.main.fields`.
 
-`Quill.yaml` is parsed strictly: an unknown key or section, a malformed `ui:` block and a field that does not parse are each an error. `quillmark check <quill_dir>` reports every error in one pass. A [`requires`](#quill-section) floor above the running release is the exception, reported alone.
+`Quill.yaml` is parsed strictly: an unknown key or section, a malformed `ui:` block and a field that does not parse are each an error. `qmcli check <quill_dir>` reports every error in one pass. A [`requires`](#quill-section) floor above the running release is the exception, reported alone.
 
 ### Editor support
 
@@ -39,7 +39,7 @@ A field is declared on a card, so root-level `fields:` is refused; the main docu
 # yaml-language-server: $schema=https://quillmark.dev/schemas/quill.schema.json
 ```
 
-The schema checks the file's shape: its keys, each field's `type` and the keys that type takes, and the `ui`, `body`, `schema` and backend sections. A value's own rules, such as a `default` matching its `type`, a license expression, or a `seed`, are the loader's, so `quillmark check` stays the final word.
+The schema checks the file's shape: its keys, each field's `type` and the keys that type takes, and the `ui`, `body`, `schema` and backend sections. A value's own rules, such as a `default` matching its `type`, a license expression, or a `seed`, are the loader's, so `qmcli check` stays the final word.
 
 ---
 
@@ -58,6 +58,7 @@ The schema checks the file's shape: its keys, each field's `type` and the keys t
 | `homepage`       | string | no       | Where the quill's source or docs live, as an absolute `http` or `https` URL |
 | `ui`             | object | no       | Document-level UI metadata |
 | `requires`       | string | no       | The oldest Quillmark this quill loads on, as `">=MAJOR.MINOR"` or `">=MAJOR.MINOR.PATCH"` |
+| `exclude`        | list   | no       | Gitignore patterns for what the quill's directory holds that is not the quill |
 
 `requires` is quoted: a bare `>` opens a YAML folded scalar. A Quillmark release older
 than it refuses the quill with one `quill::requires_unmet` error, ahead of every
@@ -85,6 +86,21 @@ Neither key reaches the plate or the authoring schema; both surface on
 `requires`, so an older Quillmark reports them as `quill::unknown_key` whether or
 not the quill sets `requires`.
 
+`exclude` lists what the quill's directory holds that is not part of the quill, such as a render of it or the PDF `typst compile` wrote. Each entry is a quoted gitignore pattern read from the quill root: `"*.pdf"` matches at any depth, `"/notes.md"` at the root alone, `"drafts/"` a directory, and `"!cover.pdf"` keeps a file an earlier pattern left out.
+
+Loading the quill, rendering it and packing it into a `.quill` all leave those files out, and a walk of the directory never reads them, so a large file there costs nothing. A plate that reads an excluded file fails with `typst::file_not_found`, and the hint names the pattern. A pattern that does not parse, and a value that is not a list of strings, fail the load with `quill::invalid_exclude`.
+
+Some paths are never part of a quill, whatever `exclude` says: `.git`, `target`, `node_modules` and `out` at the quill root, and a `.gitignore` anywhere. `out/` is where a tool run inside the quill writes what it makes, such as `qmcli render` with no `-o`. `Quill.yaml` is always part of the quill.
+
+```yaml
+quill:
+  name: paper
+  version: "0.1.0"
+  backend: typst
+  description: A conference paper
+  exclude: ["*.pdf", "*.docx", "drafts/"]
+```
+
 A backend's own settings live under its backend-named section, not in `quill:`.
 The Typst plate's path, for example, is `typst.plate_file`, which defaults to
 `plate.typ` (see the [`typst` Section](#typst-section) below).
@@ -105,7 +121,7 @@ A quill's example document shows it filled in. It is derived from `Quill.yaml`: 
 - A field without an `example` is left out and renders its default. A typed table without one gets one row of its columns' examples, a matrix its first member with its columns' examples, and a `variants:` enum the world its `example` names.
 - An `example` outranks a card kind's `seed` where both name a field.
 - A quill declaring no example has no example document. A file named `example.md` is an ordinary file.
-- `quillmark check` renders it after the empty document and the seeded document, and any diagnostic on it fails the quill, a warning included.
+- `qmcli check` renders it after the empty document and the seeded document, and any diagnostic on it fails the quill, a warning included.
 
 ---
 
@@ -245,6 +261,7 @@ signer:
 | `date`     | A strict calendar date `YYYY-MM-DD`, or `today` (see [Dated by the render](#dated-by-the-render-today)); rejects any time component |
 | `datetime` | A strict offset-less wall-clock datetime `YYYY-MM-DDThh:mm[:ss]`; rejects offsets, the space separator, fractional seconds, and bare dates |
 | `richtext` | Rich, **formatted** prose over a canonical content; backends lower it to the target format. Markdown is its import/export projection. One line; `shape: lines` admits line breaks and `shape: blocks` paragraphs, lists and other blocks. Optional `max:`, a character cap |
+| `image`    | A picture the writer supplies: `{src, alt}`, where `src` is the key of an attachment the host supplies with the session, a relative path such as `images/logo.png` in the [key grammar](typst-backend.md#writer-supplied-images), and `alt` describes the picture. A bare string reads as `src`, and any other shape is no image: `validate` reports it and a typed write refuses it. Another key beside them is kept, read by no image, and warns `validation::unknown_field`; a typed write refuses it. No `default:` or `example:` may name one (`quill::image_literal`), and an acroform quill refuses the type (`quill::image_unsupported`). A plate draws it with [`qm.image`](typst-backend.md#images) |
 | `object`   | Structured map; requires a `properties:` map |
 | `matrix`   | A vocabulary the author ticks; requires a `members:` roster, and `open: true` lets a document add items. Its value is the set of held members, each an object of the field's `properties:` (see [Matrix](#matrix-a-vocabulary-the-author-ticks)) |
 
@@ -258,7 +275,7 @@ issued:
   default: today   # every document leaving the field unset renders on its render date
 ```
 
-The document stores `today`, not a date. The render supplies the date: the CLI and the WASM and Python bindings use the local date unless given one (`quillmark render --today 2026-03-14`, `engine.render(quill, doc, opts, "2026-03-14")`, `engine.render(..., today=date(2026, 3, 14))`). A plate's `datetime.today()` returns the same date. A document that writes a date instead pins it.
+The document stores `today`, not a date. The render supplies the date: the CLI and the WASM and Python bindings use the local date unless given one (`qmcli render --today 2026-03-14`, `engine.render(quill, doc, opts, "2026-03-14")`, `engine.render(..., today=date(2026, 3, 14))`). A plate's `datetime.today()` returns the same date. A document that writes a date instead pins it.
 
 #### Optional fields: `t?`
 
@@ -502,7 +519,7 @@ schema:
               type: number
 ```
 
-A document may write a single value where an array is declared: it is a spelling of a one-element array, and the schema is what disambiguates it. `tags: one` renders as `tags: [one]` does, and `quillmark check` passes it. The element is then judged against `items`, so a mapping written for `tags` is a `validation::type_mismatch` at `tags[0]`, while one written for `cells` is its one row. Likewise, a bare boolean, integer, or number written where `text` is declared adopts its canonical scalar token (`true`, `47`, `1.0`; `1.50` reads `1.5`) instead of failing.
+A document may write a single value where an array is declared: it is a spelling of a one-element array, and the schema is what disambiguates it. `tags: one` renders as `tags: [one]` does, and `qmcli check` passes it. The element is then judged against `items`, so a mapping written for `tags` is a `validation::type_mismatch` at `tags[0]`, while one written for `cells` is its one row. Likewise, a bare boolean, integer, or number written where `text` is declared adopts its canonical scalar token (`true`, `47`, `1.0`; `1.50` reads `1.5`) instead of failing.
 
 Use `type: object` with `properties:` for a single structured mapping:
 
@@ -1000,7 +1017,7 @@ typst:
   plate_file: tpl/main.typ
 ```
 
-A quill holding no `plate.typ` and declaring no `plate_file` fails to render as `typst::plate_missing`, its hint naming both. Core reads no backend file at load: the backend resolves the plate when it opens a session, and `quillmark check` checks it.
+A quill holding no `plate.typ` and declaring no `plate_file` fails to render as `typst::plate_missing`, its hint naming both. Core reads no backend file at load: the backend resolves the plate when it opens a session, and `qmcli check` checks it.
 
 A `.` step or an empty one drops, so `./plate.typ` names `plate.typ` and `tpl//layout.typ` names `tpl/layout.typ`, the path every diagnostic and the Typst export give. A leading `/` or a `..` step is refused as `typst::plate_missing`, its hint naming the spelling from the quill root, and so is a `plate_file` naming no file. A `plate_file` naming a file at a path holding a `\`, which Typst refuses, fails as `typst::plate_path_invalid`: separate the path with `/`, and rename a file whose own name holds a `\`. So does a `plate_file` that is not a string, or that names no path once its `.` and empty steps drop, such as `""` or `./`.
 

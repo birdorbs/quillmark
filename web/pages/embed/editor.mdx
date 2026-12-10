@@ -13,7 +13,7 @@ import { files, markdown } from '../../../demo/invoice';
 ## Install
 
 ```sh
-npm install @quillmark/svelte quillmark @quillmark/fonts
+npm install @quillmark/svelte @quillmark/wasm @quillmark/fonts
 ```
 
 ## Mount it
@@ -22,7 +22,7 @@ npm install @quillmark/svelte quillmark @quillmark/fonts
 
 ```svelte
 <script lang="ts">
-	import { Engine } from 'quillmark';
+	import { Engine } from '@quillmark/wasm';
 	import { loadSuite } from '@quillmark/fonts';
 	import { createWorkspace, init, Preview, VisualEditor } from '@quillmark/svelte';
 

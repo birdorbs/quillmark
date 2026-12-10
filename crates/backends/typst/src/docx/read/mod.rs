@@ -18,27 +18,28 @@ mod geom;
 mod hints;
 mod kinds;
 mod math;
+mod spread;
 mod tables;
 mod walk;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use quillmark_docx::layout::normalize::{Engine, normalize};
 use quillmark_docx::layout::{
-    Child, DocInfo, FontId, ImageData, ImageFormat, ImageId, Item, ItemKind, ItemRef, LayoutDoc,
-    Line, Node, NodeId, NodeKind, Page, PageSetup, Sides,
+    Child, DocInfo, Flow, FontId, HAlign, ImageData, ImageFormat, ImageId, Item, ItemKind, ItemRef,
+    LayoutDoc, Line, Node, NodeId, NodeKind, Page, PageSetup, Rect, Rgb, SideStrokes, Sides,
 };
 use quillmark_docx::notice::{Code, Tally};
 use typst::World;
-use typst::foundations::{Dict, Value};
+use typst::foundations::{Dict, Smart, Value};
 use typst::introspection::Location;
-use typst::layout::Sizing;
 use typst::layout::{Point, Transform};
+use typst::visualize::Paint;
 use typst_layout::{PagedDocument, PagedIntrospector};
 
-use geom::{could_wrap, lang_rtl};
+use geom::{could_wrap, lang_rtl, over};
 use hints::{length, page_probe, page_setup};
-use tables::measure_tables;
+use tables::{Tracks, measure_tables};
 
 const HINT: &str = "__qm_hint__";
 
@@ -58,7 +59,29 @@ const ASSUMED_SETUP: PageSetup = PageSetup {
     flipped: false,
     header_ascent: 0.3 * 72.0,
     footer_descent: 0.3 * 72.0,
+    lines_restart: false,
 };
+
+/// The opaque paper colour a page fill prints as: the paint over white, or
+/// white when the page leaves its fill unset.
+fn page_fill(fill: &Smart<Option<Paint>>) -> Rgb {
+    match fill {
+        Smart::Custom(Some(p)) => over(p, Rgb(255, 255, 255)),
+        _ => Rgb(255, 255, 255),
+    }
+}
+
+/// What a painted block or box's probe records of its paint.
+struct Backdrop {
+    inset: Sides,
+    /// Whether the probe records a fill, which Typst draws before the
+    /// strokes.
+    filled: bool,
+    /// The stroke on each side, where the probe records one.
+    sides: Option<SideStrokes>,
+    /// The page the backdrop was last read on.
+    seen: Option<u32>,
+}
 
 #[derive(Clone, Copy, PartialEq)]
 enum Key {
@@ -79,6 +102,7 @@ enum Bracket {
     Align,
     Columns,
     Box,
+    Pad,
     Task,
     SmallCaps,
 }
@@ -96,6 +120,7 @@ impl Bracket {
             "align" => Bracket::Align,
             "columns" => Bracket::Columns,
             "box" => Bracket::Box,
+            "pad" => Bracket::Pad,
             "task" => Bracket::Task,
             "smallcaps" => Bracket::SmallCaps,
             _ => return None,
@@ -109,6 +134,13 @@ impl Bracket {
             Bracket::List | Bracket::Label | Bracket::Role | Bracket::Layout | Bracket::Chrome
         )
     }
+}
+
+/// What the flow has open that a barrier sets aside until its end: the
+/// equations whose ink is carried already, and a held display equation.
+struct Aside {
+    equations: Vec<Location>,
+    held: Option<(u32, ItemKind)>,
 }
 
 #[derive(Clone, Copy)]
@@ -125,7 +157,7 @@ struct Reader<'a> {
     world: &'a dyn World,
     out: LayoutDoc,
     stack: Vec<Open>,
-    saved: Vec<(Location, Vec<Open>)>,
+    saved: Vec<(Location, Vec<Open>, Aside)>,
     /// What the last fragment of a broken element left open, by element.
     unfinished: HashMap<Location, Vec<Open>>,
     by_loc: HashMap<Location, NodeId>,
@@ -142,25 +174,45 @@ struct Reader<'a> {
     /// A par or block node's text edges, resolved against the face of its
     /// first text.
     edges: HashMap<NodeId, (Value, Value)>,
-    /// The inset of each painted block and box, and the page its backdrop
-    /// was last read on.
-    backdrops: HashMap<NodeId, (Sides, Option<u32>)>,
-    /// A table node's column sizes, its column gutters, and the text size
-    /// an `em` resolves at.
-    sizings: HashMap<NodeId, (Vec<Sizing>, Vec<Sizing>, f64)>,
+    /// Each painted block and box.
+    backdrops: HashMap<NodeId, Backdrop>,
+    /// The node whose backdrop the walk has just read, while the shapes
+    /// after it are its strokes, and its widest side's stroke.
+    rail: Option<(NodeId, f64)>,
+    /// The paint of a `rect` with a body, for the block its layout opens
+    /// next: the block paints nothing, the rect paints behind its content.
+    paint: Option<Dict>,
+    /// What sets the content of a block, pad or columns node apart from the
+    /// edges of what holds it, to measure once the tree is read.
+    extents: HashMap<NodeId, tables::Extent>,
+    /// The cells whose inset Typst has opened as a pad.
+    cell_pads: HashSet<NodeId>,
+    /// A table node's track sizes.
+    sizings: HashMap<NodeId, Tracks>,
+    /// The alignment set rules in a cell's body give all its content, by
+    /// the cell's node. A block that opens directly in the cell, as the one
+    /// its inset pads does, takes it: its probe sees only the styles outside
+    /// the body.
+    shared_aligns: HashMap<NodeId, HAlign>,
     /// Inside ink already carried as a picture: tags still open and close
     /// nodes, and nothing else is read.
     in_raster: u32,
+    /// The rounded clip of the group whose one item is the next image.
+    corner: Option<f64>,
     /// The outline entry whose leader has closed, and the node holding the
     /// page number after it.
     toc_led: Option<(NodeId, Option<NodeId>)>,
     /// The text size the page probe records for the page being read, which
     /// it paints last.
     page_text: f64,
-    /// The equations carried as pictures whose end tag is still to come.
+    /// The equations carried already, as Office Math or a picture, whose
+    /// end tag is still to come.
     equations: Vec<Location>,
-    /// A display equation's picture, until the block that shows it opens.
-    held: Option<ItemKind>,
+    /// A display equation's item and the page it is on, until the block
+    /// that shows it opens.
+    held: Option<(u32, ItemKind)>,
+    /// The ink of each equation Typst sets across frames.
+    spread: HashMap<Location, Vec<spread::Piece>>,
     /// Inside the group Typst places directly before a page's footnote
     /// entries: the footnote separator.
     before_notes: bool,
@@ -176,10 +228,36 @@ struct Reader<'a> {
     refs: HashMap<Location, (String, usize)>,
     /// The node open where each element that opens none of its own starts.
     within: HashMap<Location, NodeId>,
+    /// Display equations a show rule sets as equations of their own, which
+    /// the next display equation placed stands for.
+    shown_as: Vec<Location>,
     /// The node of a float the walk reached ahead of its tags, by the node
     /// of the element around those tags, such as a figure.
     ahead: HashMap<NodeId, NodeId>,
+    /// The footnote whose reference mark takes its origin from the ink Typst
+    /// prints it with. A footnote that starts a cell's, list item's or
+    /// block's text is tagged at the top of its line, and its ink sits on
+    /// the baseline.
+    note_ink: Option<(Location, ItemRef)>,
+    /// The scales, rotations and moves open around the walk, innermost
+    /// last.
+    transforms: Vec<Transformed>,
     tally: Tally,
+}
+
+/// A scale, rotation or move the transform probe brackets.
+struct Transformed {
+    /// It lays its content out at the size it draws it, so the flow gives
+    /// its ink the box it is drawn in.
+    reflow: bool,
+    /// How far a move draws its content from where it lays it out.
+    shift: Option<(f64, f64)>,
+    /// The walk has met the group that draws its content scaled or
+    /// rotated.
+    met: bool,
+    /// The box the flow gives its content, where that group draws it in
+    /// another.
+    flow: Option<Rect>,
 }
 
 /// The Layout IR of `document`, compiled from `world`'s sources.
@@ -210,21 +288,32 @@ pub(crate) fn read(
         number_text: None,
         edges: HashMap::new(),
         backdrops: HashMap::new(),
+        paint: None,
+        rail: None,
+        extents: HashMap::new(),
+        cell_pads: HashSet::new(),
         sizings: HashMap::new(),
+        shared_aligns: HashMap::new(),
         in_raster: 0,
+        corner: None,
         toc_led: None,
         before_notes: false,
         page_text: DEFAULT_TEXT_SIZE,
         equations: Vec::new(),
         held: None,
+        spread: spread::spread_equations(document),
         cut: Vec::new(),
         depth: 0,
         boxes: HashMap::new(),
         refs: HashMap::new(),
         within: HashMap::new(),
+        shown_as: Vec::new(),
         ahead: HashMap::new(),
+        note_ink: None,
+        transforms: Vec::new(),
         tally: Tally::default(),
     };
+    let mut guessed = Vec::new();
     for (i, page) in document.pages().iter().enumerate() {
         r.page = i as u32;
         r.probe = None;
@@ -238,6 +327,7 @@ pub(crate) fn read(
             setup: ASSUMED_SETUP,
             number: page.number as u64,
             number_text: None,
+            fill: page_fill(&page.fill),
             items: Vec::new(),
         });
         r.walk(&page.frame, Transform::identity());
@@ -247,7 +337,20 @@ pub(crate) fn read(
         }
         let p = &mut r.out.pages[i];
         p.setup = setup.unwrap_or(ASSUMED_SETUP);
-        p.number_text = r.number_text.take();
+        // Without the page probe, as where probes are disabled, the number
+        // a page prints is taken to be its count in arabic numerals.
+        p.number_text = match &r.probe {
+            Some(_) => r.number_text.take(),
+            None => {
+                guessed.push(i);
+                Some(page.number.to_string())
+            }
+        };
+    }
+    if !counts_alone(&r.out, &guessed) {
+        for &i in &guessed {
+            r.out.pages[i].number_text = None;
+        }
     }
     r.flush_cut();
     for (target, (bookmark, uses)) in std::mem::take(&mut r.refs) {
@@ -264,12 +367,106 @@ pub(crate) fn read(
     let mut out = r.out;
     let origins = r.origins;
     let sizings = std::mem::take(&mut r.sizings);
+    let extents = std::mem::take(&mut r.extents);
     normalize(&mut out, &Typst);
-    measure_tables(&mut out, &origins, &sizings);
+    measure_tables(&mut out, &origins, &sizings, &extents);
     out
 }
 
+/// Whether every number the headers and footers of `pages` print is that
+/// page's own count, so a guessed page number is not a total, a chapter or
+/// a count that starts elsewhere.
+fn counts_alone(doc: &LayoutDoc, pages: &[usize]) -> bool {
+    pages.iter().all(|&i| {
+        let page = &doc.pages[i];
+        let own = page.number.to_string();
+        page.items.iter().all(|item| {
+            let ItemKind::Text(t) = &item.kind else {
+                return true;
+            };
+            let chrome = doc
+                .ancestor(item.node, |k| {
+                    matches!(
+                        k,
+                        NodeKind::Artifact {
+                            kind: quillmark_docx::layout::ArtifactKind::Header
+                                | quillmark_docx::layout::ArtifactKind::Footer
+                                | quillmark_docx::layout::ArtifactKind::PageNumber
+                        }
+                    )
+                })
+                .is_some();
+            !chrome
+                || t.text
+                    .split(|c: char| !c.is_ascii_digit())
+                    .filter(|d| !d.is_empty())
+                    .all(|d| d == own)
+        })
+    })
+}
+
+/// `f` run with an engine outside the compile, over `world` and the
+/// compiled document's introspector `flow`.
+fn with_engine<T>(
+    world: &dyn World,
+    flow: &dyn typst::introspection::Introspector,
+    f: impl FnOnce(&mut typst::engine::Engine) -> T,
+) -> T {
+    use typst::comemo::Track;
+    let traced = typst::engine::Traced::default();
+    let mut sink = typst::engine::Sink::new();
+    let mut engine = typst::engine::Engine {
+        library: world.library(),
+        world: world.track(),
+        introspector: typst::utils::Protected::new(flow.track()),
+        traced: traced.track(),
+        sink: sink.track_mut(),
+        route: typst::engine::Route::default(),
+    };
+    f(&mut engine)
+}
+
 impl Reader<'_> {
+    /// Whether a pad opening under `top` is the one Typst sets a cell's body
+    /// in for the cell's inset: the first pad directly in a cell with an
+    /// inset, past the cell's alignment and the text styles a show rule
+    /// wraps the cell in, such as small caps or strong.
+    fn cell_pad(&mut self, top: NodeId) -> bool {
+        let mut at = top;
+        while matches!(self.out.nodes[at].kind, NodeKind::Align { .. })
+            || self.out.nodes[at].kind.is_inline()
+        {
+            match self.out.nodes[at].parent {
+                Some(p) => at = p,
+                None => return false,
+            }
+        }
+        let NodeKind::Cell { inset, .. } = self.out.nodes[at].kind else {
+            return false;
+        };
+        let padded = [inset.top, inset.right, inset.bottom, inset.left]
+            .iter()
+            .any(|&s| s != 0.0);
+        padded && self.cell_pads.insert(at)
+    }
+
+    /// Whether `top` is inside a line of text, where a pad's edges set no
+    /// paragraph's.
+    fn in_line(&self, top: NodeId) -> bool {
+        let mut at = Some(top);
+        while let Some(n) = at {
+            let kind = &self.out.nodes[n].kind;
+            if kind.is_inline() || kind.forms_paragraph() {
+                return true;
+            }
+            if matches!(kind, NodeKind::Block { .. }) || kind.flow() == Flow::Container {
+                return false;
+            }
+            at = self.out.nodes[n].parent;
+        }
+        false
+    }
+
     fn top(&self) -> Option<NodeId> {
         match self.stack.last() {
             Some(o) => o.node,
@@ -296,6 +493,23 @@ impl Reader<'_> {
     fn push(&mut self, key: Key, node: Option<NodeId>, hide: bool) {
         let hidden = hide || self.hidden();
         self.stack.push(Open { key, node, hidden });
+    }
+
+    /// Sets aside what the flow has open, at a barrier's start.
+    fn set_aside(&mut self) -> Aside {
+        let equations = std::mem::take(&mut self.equations);
+        self.in_raster -= equations.len() as u32;
+        Aside {
+            equations,
+            held: self.held.take(),
+        }
+    }
+
+    /// Restores what [`Self::set_aside`] set aside, at the barrier's end.
+    fn restore(&mut self, aside: Aside) {
+        self.in_raster += aside.equations.len() as u32;
+        self.equations = aside.equations;
+        self.held = aside.held;
     }
 
     /// Closes the element at `loc`.
@@ -438,28 +652,46 @@ impl Reader<'_> {
 
     fn ink_under(&mut self, node: NodeId, kind: ItemKind) {
         if self.in_raster == 0 {
-            self.add_item(node, kind);
+            self.add_item(self.page, node, kind);
         }
     }
 
-    fn add_item(&mut self, node: NodeId, kind: ItemKind) {
-        let page = &mut self.out.pages[self.page as usize];
+    fn add_item(&mut self, page: u32, node: NodeId, kind: ItemKind) {
         let at = ItemRef {
-            page: self.page,
-            index: page.items.len() as u32,
+            page,
+            index: self.out.pages[page as usize].items.len() as u32,
         };
+        let page = &mut self.out.pages[page as usize];
         page.items.push(Item { node, kind });
         self.out.nodes[node].children.push(Child::Item(at));
     }
 
-    fn image(&mut self, format: ImageFormat, bytes: &[u8]) -> ImageId {
-        let hash = typst::utils::hash128(bytes);
+    fn image(&mut self, format: ImageFormat, bytes: &[u8], svg: Option<Vec<u8>>) -> ImageId {
+        self.image_tiled(format, bytes, svg, None)
+    }
+
+    fn image_tiled(
+        &mut self,
+        format: ImageFormat,
+        bytes: &[u8],
+        svg: Option<Vec<u8>>,
+        tile: Option<[f64; 2]>,
+    ) -> ImageId {
+        let corner = self.corner.take();
+        let hash = typst::utils::hash128(&(
+            bytes,
+            tile.map(|t| t.map(f64::to_bits)),
+            corner.map(f64::to_bits),
+        ));
         let next = self.out.images.len();
         let id = *self.images.entry(hash).or_insert(next);
         if id == next {
             self.out.images.push(ImageData {
                 format,
                 bytes: bytes.to_vec(),
+                svg,
+                tile,
+                corner,
             });
         }
         id

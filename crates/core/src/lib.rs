@@ -21,6 +21,7 @@
 //! assert_eq!(title, "Example");
 //! ```
 
+pub mod attachment;
 pub mod backend;
 pub mod document;
 pub mod error;

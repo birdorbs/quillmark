@@ -39,3 +39,29 @@ pub fn page_output_path(path: &Path, page: usize) -> PathBuf {
     }
     path.with_file_name(name)
 }
+
+/// Removes the pages an earlier render to `path` wrote and a render of `pages`
+/// did not: the unnumbered `path` beside numbered pages, and the numbered run
+/// above `pages`, up to the first number that is not a file.
+pub fn remove_stale_pages(path: &Path, pages: usize) -> Result<()> {
+    if pages > 1 {
+        remove_file(path)?;
+    }
+    let mut page = if pages > 1 { pages + 1 } else { 1 };
+    while remove_file(&page_output_path(path, page))? {
+        page += 1;
+    }
+    Ok(())
+}
+
+fn remove_file(path: &Path) -> Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_file() => {
+            fs::remove_file(path)?;
+            Ok(true)
+        }
+        Ok(_) => Ok(false),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}

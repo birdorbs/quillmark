@@ -8,7 +8,7 @@ Include the Quillmark version, the surface (Rust, Python, WASM, CLI), and the sm
 
 ## Supported versions
 
-Quillmark is pre-1.0. Fixes land on the latest release only; upgrade to receive them.
+Fixes land on the latest release only; upgrade to receive them.
 
 ## What counts
 

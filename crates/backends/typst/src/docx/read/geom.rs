@@ -142,6 +142,17 @@ pub(super) fn opacity(paint: &Paint) -> f64 {
     }
 }
 
+/// `paint` composited over `under`, or `under` when the paint is not solid.
+pub(super) fn over(paint: &Paint, under: Rgb) -> Rgb {
+    let Paint::Solid(_) = paint else {
+        return under;
+    };
+    let a = opacity(paint);
+    let c = rgb(paint);
+    let ch = |f: u8, u: u8| ((f as f64) * a + (u as f64) * (1.0 - a)).round() as u8;
+    Rgb(ch(c.0, under.0), ch(c.1, under.1), ch(c.2, under.2))
+}
+
 pub(super) fn transformed(pos: Point, lo: Point, hi: Point, ts: Transform) -> Rect {
     let corners = [
         Point::new(lo.x, lo.y),

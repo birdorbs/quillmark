@@ -13,13 +13,15 @@ use typst::foundations::{
 };
 use typst::introspection::EmptyIntrospector;
 use typst::layout::{
-    AlignElem, BlockElem, BoxElem, ColumnsElem, PageElem, PagebreakElem, RepeatElem, VElem,
+    AlignElem, BlockElem, BoxElem, ColumnsElem, MoveElem, PadElem, PageElem, PagebreakElem,
+    RepeatElem, RotateElem, ScaleElem, VElem,
 };
 use typst::model::ParElem;
 use typst::routines::SpanMode;
 use typst::syntax::{Span, SyntaxMode};
 use typst::text::{LinebreakElem, SmallcapsElem};
 use typst::utils::LazyHash;
+use typst::visualize::RectElem;
 
 /// One rule per element key, `newline` for a line break a string spells as
 /// `\n`, and `page`, the foreground and the background every page carries,
@@ -46,18 +48,42 @@ const PRELUDE: &str = r#"{
         leading: par.leading, spacing: par.spacing, top: text.top-edge, bottom: text.bottom-edge,
         dir: text.dir, lang: text.lang,
         fill: it.at("fill", default: none), stroke: it.at("stroke", default: none),
-        inset: it.at("inset", default: none))
+        inset: it.at("inset", default: none), outset: it.at("outset", default: none),
+        height: it.at("height", default: auto),
+        width: it.at("width", default: auto), body: it.at("body", default: none))
       it
       h(hint: "block", edge: "close")
     },
+    rect: it => {
+      if it.at("body", default: none) != none {
+        context h(hint: "paint", fill: it.at("fill", default: rect.fill),
+          stroke: it.at("stroke", default: rect.stroke), inset: it.at("inset", default: rect.inset),
+          outset: it.at("outset", default: rect.outset))
+      }
+      it
+    },
     box: it => {
-      h(hint: "box", edge: "open", fill: it.at("fill", default: none), stroke: it.at("stroke", default: none))
+      h(hint: "box", edge: "open", fill: it.at("fill", default: none), stroke: it.at("stroke", default: none),
+        inset: it.at("inset", default: none), outset: it.at("outset", default: none))
       it
       h(hint: "box", edge: "close")
     },
+    pad: it => {
+      h(hint: "pad", edge: "open", left: it.at("left", default: 0pt), right: it.at("right", default: 0pt))
+      it
+      h(hint: "pad", edge: "close")
+    },
     repeat: it => { h(hint: "repeat", edge: "open"); it; h(hint: "repeat", edge: "close") },
+    scale: it => { h(hint: "transform", edge: "open", reflow: it.at("reflow", default: false)); it; h(hint: "transform", edge: "close") },
+    rotate: it => { h(hint: "transform", edge: "open", reflow: it.at("reflow", default: false)); it; h(hint: "transform", edge: "close") },
+    move: it => { h(hint: "transform", edge: "open", dx: it.at("dx", default: 0pt), dy: it.at("dy", default: 0pt)); it; h(hint: "transform", edge: "close") },
     smallcaps: it => { h(hint: "smallcaps", edge: "open"); it; h(hint: "smallcaps", edge: "close") },
-    v: it => { if type(it.amount) == fraction { h(hint: "fr") }; it },
+    v: it => {
+      if type(it.amount) == fraction { h(hint: "fr") } else if type(it.amount) == length {
+        context { let by = it.amount.to-absolute(); if by < 0pt { h(hint: "pull", by: by) } }
+      }
+      it
+    },
     par: it => {
       context h(hint: "par", a: align.alignment, size: text.size,
         leading: par.leading, spacing: par.spacing, top: text.top-edge, bottom: text.bottom-edge,
@@ -67,7 +93,8 @@ const PRELUDE: &str = r#"{
     page: context {
       h(hint: "page", margin: page.margin, columns: page.columns, w: page.width, h: page.height,
         flipped: page.flipped, n: counter(page).get().first(), size: text.size,
-        ascent: page.header-ascent, descent: page.footer-descent, gutter: columns.gutter)
+        ascent: page.header-ascent, descent: page.footer-descent, gutter: columns.gutter,
+        lines: par.line.numbering-scope)
       {
         show text: it => h(hint: "pnum", s: it.text)
         counter(page).display()
@@ -76,7 +103,7 @@ const PRELUDE: &str = r#"{
   )
 }"#;
 
-fn rules() -> [(&'static str, Element); 10] {
+fn rules() -> [(&'static str, Element); 15] {
     [
         ("pagebreak", PagebreakElem::ELEM),
         ("linebreak", LinebreakElem::ELEM),
@@ -84,7 +111,12 @@ fn rules() -> [(&'static str, Element); 10] {
         ("columns", ColumnsElem::ELEM),
         ("block", BlockElem::ELEM),
         ("box", BoxElem::ELEM),
+        ("rect", RectElem::ELEM),
+        ("pad", PadElem::ELEM),
         ("repeat", RepeatElem::ELEM),
+        ("scale", ScaleElem::ELEM),
+        ("rotate", RotateElem::ELEM),
+        ("move", MoveElem::ELEM),
         ("smallcaps", SmallcapsElem::ELEM),
         ("par", ParElem::ELEM),
         ("v", VElem::ELEM),

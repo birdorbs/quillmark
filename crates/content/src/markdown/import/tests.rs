@@ -724,6 +724,18 @@ fn image_is_inline_island() {
     assert_eq!(rt.islands[0].props["alt"], "a cat");
 }
 
+/// An image where no island sits keeps its alt text and reports `image`.
+#[test]
+fn an_image_in_a_cell_or_a_note_stays_as_its_alt() {
+    let cell = imp_fixed("| h |\n|---|\n| ![a cat](cat.png) |");
+    assert_eq!(dropped(&cell), [("image", 1)]);
+    assert_eq!(table_rows(&cell.content), [["a cat"]]);
+    let note = imp_fixed("x[^n]\n\n[^n]: ![a cat](cat.png)");
+    assert_eq!(dropped(&note), [("image", 1)]);
+    let prose = imp_fixed("![a ![b](y)](x)");
+    assert_eq!(dropped(&prose), []);
+}
+
 /// A task marker is its item's own: a list mixes tasks and plain items,
 /// `[X]` reads as done, and every line of an item carries its marker.
 #[test]

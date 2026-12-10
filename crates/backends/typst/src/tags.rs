@@ -19,12 +19,25 @@ pub(crate) fn relocated(flow: &PagedIntrospector, parent: Location) -> bool {
         .is_some_and(|e| e.is::<FootnoteElem>() || e.is::<PlaceElem>())
 }
 
-/// The location of an `ArtifactElem` start tag, or of any end tag: an end tag
-/// names its element only by location, so the caller matches it against the
-/// artifacts it opened.
+/// The label the helper gives a decorative image's artifact: an artifact to
+/// PDF/UA, which needs no alt text, and a picture in the flow to every walk.
+pub(crate) const DECORATIVE: &str = "__qm_decorative__";
+
+/// Whether `elem` is an artifact out of the flow around it: every artifact but
+/// a [`DECORATIVE`] image.
+pub(crate) fn barrier_artifact(elem: &Content) -> bool {
+    elem.is::<ArtifactElem>()
+        && elem
+            .label()
+            .is_none_or(|l| Some(l) != Label::new(PicoStr::intern(DECORATIVE)))
+}
+
+/// The location of a [`barrier_artifact`] start tag, or of any end tag: an
+/// end tag names its element only by location, so the caller matches it
+/// against the artifacts it opened.
 pub(crate) fn artifact_edge(tag: &Tag) -> Option<(Location, bool)> {
     match tag {
-        Tag::Start(elem, _) if elem.is::<ArtifactElem>() => Some((elem.location()?, false)),
+        Tag::Start(elem, _) if barrier_artifact(elem) => Some((elem.location()?, false)),
         Tag::End(loc, ..) => Some((*loc, true)),
         _ => None,
     }

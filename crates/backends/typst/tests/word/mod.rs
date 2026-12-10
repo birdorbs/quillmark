@@ -61,9 +61,12 @@ pub struct Par {
     pub jc: Option<String>,
     pub bidi: bool,
     pub ind_left: Option<i64>,
+    pub ind_right: Option<i64>,
     pub ind_first: Option<i64>,
     pub page_break_before: bool,
     pub keep_next: bool,
+    /// It turns its style's keep with the next off.
+    pub keep_next_off: bool,
     /// It draws a bottom border.
     pub rule: bool,
     /// Inside a table cell.
@@ -87,6 +90,7 @@ pub struct TextRun {
     pub text: String,
     pub bold: bool,
     pub no_proof: bool,
+    pub color: Option<String>,
     /// In half-points.
     pub size: Option<i64>,
     pub vert: Option<String>,
@@ -156,6 +160,18 @@ pub fn hosted(plate: &str) -> quillmark_core::quill::Quill {
 }
 
 /// The baseline Typst sets the first line holding `text` on, in points.
+/// The first section's top margin, in points.
+pub fn top_margin(w: &Word) -> f64 {
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    doc.descendants()
+        .find(|n| n.has_tag_name((W, "pgMar")))
+        .and_then(|n| n.attribute((W, "top")))
+        .and_then(|v| v.parse::<f64>().ok())
+        .expect("a top margin")
+        / 20.0
+}
+
 pub fn typst_baseline(quill: &quillmark_core::quill::Quill, text: &str) -> f64 {
     typst_line(quill, text).1
 }
@@ -180,7 +196,12 @@ pub fn typst_line(quill: &quillmark_core::quill::Quill, text: &str) -> (u32, f64
 
 pub fn render_quill(quill: &quillmark_core::quill::Quill) -> Word {
     let session = TypstBackend::default()
-        .open(quill, &json!({}), common::test_date())
+        .open(
+            quill,
+            &json!({}),
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
         .expect("open");
     let result = session
         .render(&RenderOptions::default().with_output_format(OutputFormat::Docx))
@@ -306,7 +327,10 @@ impl Word {
     /// Each paragraph's text and first baseline in points below the body's
     /// top, stacked as the export models Word on one page: a paragraph is its
     /// space before, its exact line with the baseline 0.8 down, and its space
-    /// after; a row is its tallest cell, margins included, or its height.
+    /// after; a row is its cells' top border, then its tallest cell's content
+    /// or its height, whichever is more, with that cell's top and bottom
+    /// margins, as Word sets an `atLeast` row; a table ends with its last
+    /// row's bottom border.
     pub fn word_baselines(&self) -> Vec<(String, f64)> {
         let xml = self.xml("word/document.xml");
         let doc = roxmltree::Document::parse(&xml).expect("well-formed");
@@ -337,6 +361,17 @@ fn twips(n: Option<roxmltree::Node>, name: &str, attr: &str) -> f64 {
         / 20.0
 }
 
+/// The width in points of the `side` border cell `tc` draws.
+fn rule(tc: roxmltree::Node, side: &str) -> f64 {
+    tc.descendants()
+        .find(|n| n.has_tag_name((W, "tcBorders")))
+        .and_then(|b| b.children().find(|c| c.has_tag_name((W, side))))
+        .filter(|b| b.attribute((W, "val")) == Some("single"))
+        .and_then(|b| b.attribute((W, "sz")))
+        .and_then(|v| v.parse::<f64>().ok())
+        .map_or(0.0, |sz| sz / 8.0)
+}
+
 /// The blocks under `parent` stacked from `top`; returns their bottom.
 fn stack(parent: roxmltree::Node, top: f64, out: &mut Vec<(String, f64)>) -> f64 {
     let mut y = top;
@@ -356,20 +391,33 @@ fn stack(parent: roxmltree::Node, top: f64, out: &mut Vec<(String, f64)>) -> f64
             out.push((text, y + 0.8 * line));
             y += line + twips(ppr, "spacing", "after");
         } else if b.has_tag_name((W, "tbl")) {
+            let mut last = Vec::new();
             for tr in b.children().filter(|c| c.has_tag_name((W, "tr"))) {
                 let trpr = tr.children().find(|c| c.has_tag_name((W, "trPr")));
-                let mut height = twips(trpr, "trHeight", "val");
-                for tc in tr.children().filter(|c| c.has_tag_name((W, "tc"))) {
+                let at_least = twips(trpr, "trHeight", "val");
+                let cells: Vec<_> = tr
+                    .children()
+                    .filter(|c| c.has_tag_name((W, "tc")))
+                    .collect();
+                let rule = cells.iter().map(|&tc| rule(tc, "top")).fold(0.0, f64::max);
+                let mut height: f64 = 0.0;
+                for &tc in &cells {
                     let mar = tc
                         .children()
                         .find(|c| c.has_tag_name((W, "tcPr")))
                         .and_then(|p| p.children().find(|c| c.has_tag_name((W, "tcMar"))));
-                    let inner = y + twips(mar, "top", "w");
-                    let bottom = stack(tc, inner, out) + twips(mar, "bottom", "w");
-                    height = height.max(bottom - y);
+                    let inner = y + rule + twips(mar, "top", "w");
+                    let content = stack(tc, inner, out) - inner;
+                    let margins = twips(mar, "top", "w") + twips(mar, "bottom", "w");
+                    height = height.max(content.max(at_least) + margins);
                 }
-                y += height;
+                y += rule + height;
+                last = cells;
             }
+            y += last
+                .iter()
+                .map(|&tc| rule(tc, "bottom"))
+                .fold(0.0, f64::max);
         }
     }
     y
@@ -448,6 +496,7 @@ pub fn paragraphs(xml: &str) -> Vec<Par> {
                     text,
                     bold: has("b"),
                     no_proof: has("noProof"),
+                    color: val("color").map(str::to_string),
                     size: val("sz").and_then(|v| v.parse().ok()),
                     vert: val("vertAlign").map(str::to_string),
                     rtl: has("rtl"),
@@ -464,9 +513,11 @@ pub fn paragraphs(xml: &str) -> Vec<Par> {
             jc: attr("jc", "val").map(str::to_string),
             bidi: prop("bidi").is_some(),
             ind_left: int("ind", "left"),
+            ind_right: int("ind", "right"),
             ind_first: int("ind", "firstLine"),
             page_break_before,
-            keep_next: prop("keepNext").is_some(),
+            keep_next: prop("keepNext").is_some_and(|k| k.attribute((W, "val")) != Some("0")),
+            keep_next_off: attr("keepNext", "val") == Some("0"),
             rule: prop("pBdr").is_some_and(|b| b.children().any(|c| c.has_tag_name((W, "bottom")))),
             in_table,
             ends_section,

@@ -1,0 +1,156 @@
+quill:
+  name: invoice
+  version: 0.1.0
+  backend: typst
+  description: An invoice that computes its totals, due date and paid stamp from typed line items
+  author: Quillmark
+  license: Apache-2.0
+
+typst:
+  plate_file: plate.typ
+
+schema:
+  main:
+    title: Invoice
+    description: One invoice. The plate computes each line's amount, the subtotal, tax, total and due date, so write only what was sold.
+    body:
+      description: A note to the client, printed beside the totals.
+      example: |
+        Thank you for trusting us with the *Harbor Light* rebrand. It was a pleasure to work through it with your team, and we can't wait to see the new bags on the shelf.
+    fields:
+      number:
+        type: text
+        title: Invoice number
+        example: INV-2026-014
+        description: Printed under the title and in the footer, for example INV-2026-014.
+        ui:
+          compact: true
+
+      issued:
+        type: date
+        default: today
+        example: 2026-02-16
+        description: The day the invoice is issued. The due date counts from it.
+
+      terms:
+        type: enum
+        values: [due_on_receipt, net_15, net_30, net_60]
+        default: net_30
+        description: How many days the client has to pay. The plate prints the due date.
+
+      currency:
+        type: enum
+        values: [USD, EUR, GBP]
+        default: USD
+        description: The currency every amount is in.
+
+      status:
+        type: enum
+        values: [draft, sent, paid]
+        default: draft
+        example: paid
+        description: A draft prints a DRAFT mark. A paid invoice prints a PAID stamp and a zero balance.
+        variants:
+          paid:
+            paid_on:
+              type: date
+              title: Paid on
+              example: 2026-03-02
+              description: The day payment arrived.
+
+      items:
+        type: array
+        title: Line items
+        description: What was sold, with an optional detail line under each. Each line's amount is its quantity times its rate.
+        max: 12
+        ui:
+          layout: table
+        items:
+          type: object
+          properties:
+            description:
+              type: richtext
+              example: Brand identity system
+            detail:
+              type: text
+              default: ""
+              example: Strategy, naming and visual language
+            quantity:
+              type: number
+              default: 1
+              example: 1
+            rate:
+              type: number
+              example: 8400
+        example:
+          - description: Brand identity system
+            detail: Strategy, naming and visual language
+            quantity: 1
+            rate: 8400
+          - description: Logo suite
+            detail: Primary and secondary marks, favicon set
+            quantity: 1
+            rate: 3200
+          - description: Packaging design
+            detail: Per SKU, six roasts
+            quantity: 6
+            rate: 450
+          - description: Art direction
+            detail: Photography days, hours
+            quantity: 14.5
+            rate: 160
+
+      tax_rate:
+        type: number
+        title: Tax rate (%)
+        default: 0
+        example: 8.875
+        description: Applied to the subtotal. 0 prints no tax line.
+
+      pay_to:
+        type: richtext
+        shape: lines
+        title: Payment details
+        description: How to pay, one line each.
+        example: |
+          Lumen & Pine Studio LLC
+          First Harbor Bank · ACH routing 000000000
+          Account 0000 0000 1234
+
+      from:
+        type: object
+        title: From
+        description: Who is billing.
+        properties:
+          name:
+            type: text
+            example: Lumen & Pine Studio
+            description: Also draws the monogram from its initials.
+          address:
+            type: text
+            shape: lines
+            example: |
+              214 Wharf Street, Suite 3
+              Portland, ME 04101
+          email:
+            type: text
+            example: accounts@lumenandpine.studio
+
+      bill_to:
+        type: object
+        title: Bill to
+        description: Who pays.
+        properties:
+          name:
+            type: text
+            example: Harbor Light Coffee Co.
+          attention:
+            type: text
+            title: Attention
+            example: Dana Whitfield, Operations
+          address:
+            type: text
+            shape: lines
+            example: |
+              88 Commercial Street
+              Boston, MA 02109

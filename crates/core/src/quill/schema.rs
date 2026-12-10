@@ -47,6 +47,12 @@ pub const QUILLMARK_BLANK_TITLE_KEY: &str = "quillmark:blank_title";
 /// trail it sorted.
 pub const QUILLMARK_ROSTER_KEY: &str = "quillmark:roster";
 
+/// Transform-schema keyword marking an `image` field: an object of an
+/// attachment key `src` and its description `alt`, which a backend draws and
+/// an editor offers an upload control for, never a dictionary of two text
+/// cells.
+pub const QUILLMARK_IMAGE_KEY: &str = "quillmark:image";
+
 /// The `{type: string, enum: ["", …]}` an enum projects to: a plain enum's own
 /// cell, and the discriminant cell of a variant-bearing one. That container is a
 /// mapping and therefore not a cell, so this is where its choice lands.
@@ -521,6 +527,19 @@ fn declared_schema(field: &FieldSchema, codec: SchemaCodec) -> serde_json::Value
                 }
                 None => close(&mut schema, codec),
             }
+        }
+        FieldType::Image => {
+            schema.insert("type".to_string(), "object".into());
+            schema.insert(QUILLMARK_IMAGE_KEY.to_string(), true.into());
+            schema.insert(
+                "properties".to_string(),
+                serde_json::json!({
+                    "src": { "type": "string", "minLength": 1 },
+                    "alt": { "type": "string" },
+                }),
+            );
+            schema.insert("required".to_string(), serde_json::json!(["src"]));
+            close(&mut schema, codec);
         }
         // Distinct markers for the two date types drive the Typst backend's
         // per-type lowering (3-component vs 6-component `datetime(..)`).

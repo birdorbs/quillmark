@@ -7,6 +7,7 @@ mod math;
 mod xml;
 pub(crate) mod zip;
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use crate::model::*;
@@ -19,6 +20,8 @@ const NS_A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const NS_PIC: &str = "http://schemas.openxmlformats.org/drawingml/2006/picture";
 const NS_WPS: &str = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
 const NS_MC: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+const NS_ASVG: &str = "http://schemas.microsoft.com/office/drawing/2016/SVG/main";
+const SVG_BLIP_EXT: &str = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
 const NS_M: &str = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const CT_MAIN: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml";
@@ -42,7 +45,7 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
     let mut parts: Vec<(String, Vec<u8>)> = Vec::new();
     let mut rels_parts = Vec::new();
 
-    let mut ctx = PartCtx::new(&mut ids);
+    let mut ctx = PartCtx::new(&mut ids, &doc.media);
     ctx.main_story = true;
     let body = document_xml(doc, &mut ctx);
     let doc_rels = ctx.rels;
@@ -51,7 +54,7 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
     let mut hf = Vec::new();
     for (kind, list) in [("header", &doc.headers), ("footer", &doc.footers)] {
         for (i, blocks) in list.iter().enumerate() {
-            let mut ctx = PartCtx::new(&mut ids);
+            let mut ctx = PartCtx::new(&mut ids, &doc.media);
             let root = if kind == "header" { "w:hdr" } else { "w:ftr" };
             let mut x = Xml::new();
             x.open(root, BODY_NS);
@@ -66,7 +69,7 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
     }
 
     let footnotes = (!doc.footnotes.is_empty()).then(|| {
-        let mut ctx = PartCtx::new(&mut ids);
+        let mut ctx = PartCtx::new(&mut ids, &doc.media);
         let xml = footnotes_xml(doc, &mut ctx);
         if !ctx.rels.is_empty() {
             rels_parts.push((
@@ -77,15 +80,22 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
         xml
     });
 
+    let numbering = numbering_xml(&doc.numbering);
+    let shown = crate::font::shown(
+        [body.as_slice(), numbering.as_slice()]
+            .into_iter()
+            .chain(hf.iter().map(|(_, x)| x.as_slice()))
+            .chain(footnotes.as_deref()),
+    );
     parts.push(("[Content_Types].xml".into(), content_types(doc)));
     parts.push(("_rels/.rels".into(), package_rels()));
     parts.push(("docProps/core.xml".into(), core_xml(&doc.info)));
     parts.push(("docProps/app.xml".into(), app_xml()));
     parts.push(("word/document.xml".into(), body));
     parts.push(("word/styles.xml".into(), styles_xml(&doc.styles)));
-    parts.push(("word/numbering.xml".into(), numbering_xml(&doc.numbering)));
+    parts.push(("word/numbering.xml".into(), numbering));
     parts.push(("word/settings.xml".into(), settings_xml(doc)));
-    let embeds = embedded_fonts(&doc.fonts);
+    let embeds = embedded_fonts(&doc.fonts, &shown);
     parts.push((
         "word/fontTable.xml".into(),
         font_table_xml(&doc.fonts, &embeds),
@@ -95,7 +105,7 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
         for e in &embeds {
             parts.push((
                 format!("word/fonts/font{}.odttf", e.number),
-                crate::font::obfuscate(e.data, &e.key),
+                crate::font::obfuscate(&e.data, &e.key),
             ));
         }
     }
@@ -109,8 +119,15 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
     }
     for (i, m) in doc.media.iter().enumerate() {
         parts.push((media_name(i, m.kind), m.bytes.clone()));
+        if let Some(svg) = &m.svg {
+            parts.push((svg_name(i), svg.clone()));
+        }
     }
     zip::zip(&parts)
+}
+
+fn svg_name(i: usize) -> String {
+    format!("word/media/image{}.svg", i + 1)
 }
 
 fn media_name(i: usize, kind: MediaKind) -> String {
@@ -181,6 +198,14 @@ impl Rels {
                 "image",
                 &target["word/".len()..],
             );
+            if doc.media[i].svg.is_some() {
+                rel(
+                    &mut x,
+                    &format!("rIdSvg{}", i + 1),
+                    "image",
+                    &svg_name(i)["word/".len()..],
+                );
+            }
         }
         for (i, url) in self.links.iter().enumerate() {
             x.empty(
@@ -226,14 +251,16 @@ fn uri(url: &str) -> String {
 /// the only story Word lets hold a footnote reference.
 struct PartCtx<'a> {
     ids: &'a mut u32,
+    media: &'a [Media],
     rels: Rels,
     main_story: bool,
 }
 
 impl<'a> PartCtx<'a> {
-    fn new(ids: &'a mut u32) -> Self {
+    fn new(ids: &'a mut u32, media: &'a [Media]) -> Self {
         Self {
             ids,
+            media,
             rels: Rels::default(),
             main_story: false,
         }
@@ -328,10 +355,17 @@ fn write_toc(x: &mut Xml, toc: &Toc, ctx: &mut PartCtx) {
     for (i, p) in toc.entries.iter().enumerate() {
         x.open("w:p", &[]);
         write_par_props(x, &p.props, None);
+        let (anchored, content): (Vec<_>, Vec<_>) = p
+            .content
+            .iter()
+            .partition(|inline| i == 0 && anchored_only(inline));
+        for inline in anchored {
+            write_inline(x, inline, ctx);
+        }
         if i == 0 {
             begin(x);
         }
-        for inline in &p.content {
+        for inline in content {
             write_inline(x, inline, ctx);
         }
         if i + 1 == n {
@@ -339,6 +373,16 @@ fn write_toc(x: &mut Xml, toc: &Toc, ctx: &mut PartCtx) {
         }
         x.close("w:p");
     }
+}
+
+/// A run that holds only anchored drawings, which the paragraph holds
+/// wherever the run sits. Before a field's begin, a drawing stays out of the
+/// result an update replaces, and LibreOffice lays out the field at all: a
+/// text box at the head of a table of contents' result ends its import there.
+fn anchored_only(inline: &Inline) -> bool {
+    matches!(inline, Inline::Run(r) if !r.content.is_empty() && r.content.iter().all(|c| {
+        matches!(c, RunContent::Drawing(d) if matches!(d.placement, Placement::Anchor(_)))
+    }))
 }
 
 fn write_paragraph(x: &mut Xml, p: &Paragraph, sect: Option<&SectionProps>, ctx: &mut PartCtx) {
@@ -353,6 +397,14 @@ fn write_paragraph(x: &mut Xml, p: &Paragraph, sect: Option<&SectionProps>, ctx:
 fn on_off(x: &mut Xml, tag: &str, on: bool) {
     if on {
         x.empty(tag, &[]);
+    }
+}
+
+fn tri_state(x: &mut Xml, tag: &str, on: Option<bool>) {
+    match on {
+        Some(true) => x.empty(tag, &[]),
+        Some(false) => x.val(tag, "0"),
+        None => {}
     }
 }
 
@@ -378,28 +430,32 @@ fn write_par_props_body(x: &mut Xml, p: &ParProps, in_style: bool) {
     if let (Some(s), false) = (&p.style, in_style) {
         x.val("w:pStyle", s);
     }
-    on_off(x, "w:keepNext", p.keep_next);
+    tri_state(x, "w:keepNext", p.keep_next);
     on_off(x, "w:keepLines", p.keep_lines);
     on_off(x, "w:pageBreakBefore", p.page_break_before);
-    match p.widow_control {
-        Some(true) => x.empty("w:widowControl", &[]),
-        Some(false) => x.val("w:widowControl", "0"),
-        None => {}
-    }
+    tri_state(x, "w:widowControl", p.widow_control);
     if let Some(n) = p.numbering {
         x.open("w:numPr", &[]);
         x.val("w:ilvl", &n.level.to_string());
         x.val("w:numId", &n.num.to_string());
         x.close("w:numPr");
     }
+    on_off(x, "w:suppressLineNumbers", p.suppress_line_numbers);
     match (&p.frame, &p.bottom_border) {
         (Some(f), _) => {
-            if let Some(b) = f.border() {
+            let sides = [
+                ("w:top", 0, f.top),
+                ("w:left", 3, f.left),
+                ("w:bottom", 2, f.bottom),
+                ("w:right", 1, f.right),
+            ];
+            if sides.iter().any(|&(_, i, _)| f.border(i).is_some()) {
                 x.open("w:pBdr", &[]);
-                write_spaced_border(x, "w:top", &b, f.top);
-                write_spaced_border(x, "w:left", &b, f.left);
-                write_spaced_border(x, "w:bottom", &b, f.bottom);
-                write_spaced_border(x, "w:right", &b, f.right);
+                for (name, i, space) in sides {
+                    if let Some(b) = f.border(i) {
+                        write_spaced_border(x, name, &b, space);
+                    }
+                }
                 x.close("w:pBdr");
             }
             if let Some(fill) = &f.fill {
@@ -414,6 +470,7 @@ fn write_par_props_body(x: &mut Xml, p: &ParProps, in_style: bool) {
         (None, None) => {}
     }
     write_tabs(x, &p.tabs);
+    tri_state(x, "w:suppressAutoHyphens", p.suppress_auto_hyphens);
     on_off(x, "w:bidi", p.bidi);
     if let Some(s) = &p.spacing {
         write_spacing(x, s);
@@ -452,6 +509,7 @@ fn write_tabs(x: &mut Xml, tabs: &[TabStop]) {
                 let leader = match leader {
                     TabLeader::Dot => "dot",
                     TabLeader::Hyphen => "hyphen",
+                    TabLeader::MiddleDot => "middleDot",
                     _ => "underscore",
                 };
                 x.empty(
@@ -541,6 +599,7 @@ fn write_run_props(x: &mut Xml, r: &RunProps, in_style: bool) {
     on_off(x, "w:smallCaps", r.small_caps);
     on_off(x, "w:strike", r.strike);
     on_off(x, "w:noProof", r.no_proof);
+    on_off(x, "w:vanish", r.joined);
     if let Some(c) = &r.color {
         x.val("w:color", c);
     }
@@ -550,6 +609,9 @@ fn write_run_props(x: &mut Xml, r: &RunProps, in_style: bool) {
     if let Some(w) = r.scale {
         x.val("w:w", &w.to_string());
     }
+    if let Some(k) = r.kern {
+        x.val("w:kern", &k.to_string());
+    }
     if let Some(p) = r.position {
         x.val("w:position", &p.to_string());
     }
@@ -557,8 +619,13 @@ fn write_run_props(x: &mut Xml, r: &RunProps, in_style: bool) {
         x.val("w:sz", &sz.to_string());
         x.val("w:szCs", &sz.to_string());
     }
-    if r.underline {
-        x.val("w:u", "single");
+    if let Some(u) = r.underline {
+        let val = match u {
+            Underline::Single => "single",
+            Underline::Dotted => "dotted",
+            Underline::Dash => "dash",
+        };
+        x.val("w:u", val);
     }
     if let Some(b) = &r.border {
         write_spaced_border(x, "w:bdr", b, 0);
@@ -572,12 +639,33 @@ fn write_run_props(x: &mut Xml, r: &RunProps, in_style: bool) {
         None => {}
     }
     on_off(x, "w:rtl", r.rtl);
-    match (&r.lang, r.rtl) {
+    match (r.lang.as_deref().map(word_lang), r.rtl) {
         (Some(l), true) => x.empty("w:lang", &[("w:bidi", l)]),
         (Some(l), false) => x.val("w:lang", l),
         _ => {}
     }
+    on_off(x, "w:specVanish", r.joined);
     x.close("w:rPr");
+}
+
+/// `lang` with the region Word needs to pick a hyphenation dictionary: a
+/// bare language takes the region most of its text is written for.
+fn word_lang(lang: &str) -> &str {
+    match lang {
+        "en" => "en-US",
+        "de" => "de-DE",
+        "fr" => "fr-FR",
+        "es" => "es-ES",
+        "it" => "it-IT",
+        "pt" => "pt-BR",
+        "nl" => "nl-NL",
+        "sv" => "sv-SE",
+        "da" => "da-DK",
+        "fi" => "fi-FI",
+        "pl" => "pl-PL",
+        "ru" => "ru-RU",
+        _ => lang,
+    }
 }
 
 fn write_inline(x: &mut Xml, inline: &Inline, ctx: &mut PartCtx) {
@@ -666,24 +754,34 @@ fn write_run(x: &mut Xml, r: &Run, ctx: &mut PartCtx) {
     for c in &r.content {
         match c {
             RunContent::Text(t) => {
-                for (i, t) in t.split('\t').enumerate() {
-                    if i > 0 {
-                        x.empty("w:tab", &[]);
-                    }
-                    if t.is_empty() {
-                        continue;
-                    }
-                    let preserve = t.starts_with(' ') || t.ends_with(' ') || t.contains("  ");
-                    if preserve {
-                        x.leaf("w:t", &[("xml:space", "preserve")], t);
+                for piece in t.split_inclusive(['\t', '\u{ad}']) {
+                    let mark = piece.chars().last().and_then(|c| match c {
+                        '\t' => Some("w:tab"),
+                        '\u{ad}' => Some("w:softHyphen"),
+                        _ => None,
+                    });
+                    let t = if mark.is_some() {
+                        &piece[..piece.len() - piece.chars().last().map_or(0, char::len_utf8)]
                     } else {
-                        x.leaf("w:t", &[], t);
+                        piece
+                    };
+                    if !t.is_empty() {
+                        let preserve = t.starts_with(' ') || t.ends_with(' ') || t.contains("  ");
+                        if preserve {
+                            x.leaf("w:t", &[("xml:space", "preserve")], t);
+                        } else {
+                            x.leaf("w:t", &[], t);
+                        }
+                    }
+                    if let Some(mark) = mark {
+                        x.empty(mark, &[]);
                     }
                 }
             }
             RunContent::Tab => x.empty("w:tab", &[]),
             RunContent::Break(BreakKind::Line) => x.empty("w:br", &[]),
             RunContent::Break(BreakKind::Page) => x.empty("w:br", &[("w:type", "page")]),
+            RunContent::Break(BreakKind::Column) => x.empty("w:br", &[("w:type", "column")]),
             RunContent::Drawing(d) => write_drawing(x, d, ctx),
             RunContent::FootnoteRef(i) => {
                 debug_assert!(
@@ -701,7 +799,7 @@ fn write_run(x: &mut Xml, r: &Run, ctx: &mut PartCtx) {
 }
 
 fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
-    let shape = !matches!(d.content, DrawingContent::Picture(_));
+    let shape = !matches!(d.content, DrawingContent::Picture(..));
     if shape {
         x.open("mc:AlternateContent", &[]);
         x.open("mc:Choice", &[("Requires", "wps")]);
@@ -730,10 +828,15 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
             ]);
             x.open("wp:anchor", &attrs);
             x.empty("wp:simplePos", &[("x", "0"), ("y", "0")]);
-            x.open("wp:positionH", &[("relativeFrom", "page")]);
+            let (h, v) = match a.from {
+                AnchorFrom::Page => ("page", "page"),
+                AnchorFrom::Paragraph => ("column", "paragraph"),
+                AnchorFrom::PageParagraph => ("page", "paragraph"),
+            };
+            x.open("wp:positionH", &[("relativeFrom", h)]);
             x.leaf("wp:posOffset", &[], &a.x.to_string());
             x.close("wp:positionH");
-            x.open("wp:positionV", &[("relativeFrom", "page")]);
+            x.open("wp:positionV", &[("relativeFrom", v)]);
             x.leaf("wp:posOffset", &[], &a.y.to_string());
             x.close("wp:positionV");
         }
@@ -776,8 +879,18 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
         x.empty("a:avLst", &[]);
         x.close("a:prstGeom");
     };
+    let round = |x: &mut Xml, adjust: &dyn std::fmt::Display| {
+        x.open("a:prstGeom", &[("prst", "roundRect")]);
+        x.open("a:avLst", &[]);
+        x.empty(
+            "a:gd",
+            &[("name", "adj"), ("fmla", &format!("val {adjust}"))],
+        );
+        x.close("a:avLst");
+        x.close("a:prstGeom");
+    };
     match &d.content {
-        DrawingContent::Picture(m) => {
+        DrawingContent::Picture(m, corner) => {
             ctx.rels.media.insert(*m);
             x.open("a:graphicData", &[("uri", NS_PIC)]);
             x.open("pic:pic", &[]);
@@ -786,14 +899,35 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
             x.empty("pic:cNvPicPr", &[]);
             x.close("pic:nvPicPr");
             x.open("pic:blipFill", &[]);
-            x.empty("a:blip", &[("r:embed", &format!("rIdImg{}", m + 1))]);
+            let embed = format!("rIdImg{}", m + 1);
+            let blip = [("r:embed", embed.as_str())];
+            if ctx.media[*m].svg.is_some() {
+                x.open("a:blip", &blip);
+                x.open("a:extLst", &[]);
+                x.open("a:ext", &[("uri", SVG_BLIP_EXT)]);
+                x.empty(
+                    "asvg:svgBlip",
+                    &[
+                        ("xmlns:asvg", NS_ASVG),
+                        ("r:embed", &format!("rIdSvg{}", m + 1)),
+                    ],
+                );
+                x.close("a:ext");
+                x.close("a:extLst");
+                x.close("a:blip");
+            } else {
+                x.empty("a:blip", &blip);
+            }
             x.open("a:stretch", &[]);
             x.empty("a:fillRect", &[]);
             x.close("a:stretch");
             x.close("pic:blipFill");
             x.open("pic:spPr", &[]);
             ext(x, false);
-            geom(x, "rect");
+            match corner {
+                Some(c) => round(x, c),
+                None => geom(x, "rect"),
+            }
             x.close("pic:spPr");
             x.close("pic:pic");
             x.close("a:graphicData");
@@ -842,20 +976,73 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
             x.open("wps:wsp", &[]);
             x.empty("wps:cNvSpPr", &[]);
             x.open("wps:spPr", &[]);
-            let (prst, flip) = match s.geometry {
-                ShapeGeometry::Rect => ("rect", false),
-                ShapeGeometry::Line { rising } => ("line", rising),
-            };
-            ext(x, flip);
-            geom(x, prst);
-            match &s.fill {
-                Some(c) => solid(x, c, s.fill_alpha),
-                None => x.empty("a:noFill", &[]),
+            match &s.geometry {
+                ShapeGeometry::Rect => {
+                    ext(x, false);
+                    geom(x, "rect");
+                }
+                ShapeGeometry::Line { rising } => {
+                    ext(x, *rising);
+                    geom(x, "line");
+                }
+                ShapeGeometry::RoundRect { adjust } => {
+                    ext(x, false);
+                    round(x, adjust);
+                }
+                ShapeGeometry::Path(path) => {
+                    ext(x, false);
+                    write_path(x, path, &cx, &cy);
+                }
+            }
+            if let Some(g) = &s.gradient {
+                x.open("a:gradFill", &[("rotWithShape", "1")]);
+                x.open("a:gsLst", &[]);
+                for (at, color, alpha) in &g.stops {
+                    x.open("a:gs", &[("pos", &at.to_string())]);
+                    solid_color(x, color, *alpha);
+                    x.close("a:gs");
+                }
+                x.close("a:gsLst");
+                x.empty("a:lin", &[("ang", &g.angle.to_string()), ("scaled", "1")]);
+                x.close("a:gradFill");
+            } else if let Some(t) = &s.texture {
+                ctx.rels.media.insert(t.media);
+                let [sx, sy] = tile_scale(&ctx.media[t.media].bytes, t.size);
+                x.open("a:blipFill", &[("rotWithShape", "1")]);
+                x.empty("a:blip", &[("r:embed", &format!("rIdImg{}", t.media + 1))]);
+                x.empty("a:srcRect", &[]);
+                x.empty(
+                    "a:tile",
+                    &[
+                        ("tx", "0"),
+                        ("ty", "0"),
+                        ("sx", &sx.to_string()),
+                        ("sy", &sy.to_string()),
+                        ("flip", "none"),
+                        ("algn", "tl"),
+                    ],
+                );
+                x.close("a:blipFill");
+            } else if let Some(c) = &s.fill {
+                solid(x, c, s.fill_alpha);
+            } else {
+                x.empty("a:noFill", &[]);
             }
             match &s.stroke {
                 Some(st) => {
                     x.open("a:ln", &[("w", &st.width.max(0).to_string())]);
                     solid(x, &st.color, st.alpha);
+                    if let Some(dash) = &st.dash {
+                        x.open("a:custDash", &[]);
+                        for pair in dash.chunks(2) {
+                            let sp = pair.get(1).copied().unwrap_or(pair[0]);
+                            x.empty(
+                                "a:ds",
+                                &[("d", &pair[0].to_string()), ("sp", &sp.to_string())],
+                            );
+                        }
+                        x.close("a:custDash");
+                    }
                     x.close("a:ln");
                 }
                 None => {
@@ -882,8 +1069,64 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
     }
 }
 
+/// The scale, in thousandths of a percent of the picture's own size at 96
+/// dpi, that makes one copy of PNG `bytes` cover `size`.
+fn tile_scale(bytes: &[u8], size: [Emu; 2]) -> [i64; 2] {
+    let px = |at: usize| {
+        bytes
+            .get(at..at + 4)
+            .map_or(1, |b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]).max(1))
+    };
+    let scale =
+        |emu: Emu, px: u32| (emu as f64 / (f64::from(px) * 9525.0) * 100_000.0).round() as i64;
+    [scale(size[0], px(16)), scale(size[1], px(20))]
+}
+
+fn write_path(x: &mut Xml, path: &[PathCmd], cx: &str, cy: &str) {
+    x.open("a:custGeom", &[]);
+    for list in ["a:avLst", "a:gdLst", "a:ahLst", "a:cxnLst"] {
+        x.empty(list, &[]);
+    }
+    x.empty("a:rect", &[("l", "0"), ("t", "0"), ("r", "r"), ("b", "b")]);
+    x.open("a:pathLst", &[]);
+    x.open("a:path", &[("w", cx), ("h", cy)]);
+    let pt = |x: &mut Xml, [px, py]: [Emu; 2]| {
+        x.empty("a:pt", &[("x", &px.to_string()), ("y", &py.to_string())]);
+    };
+    for cmd in path {
+        match *cmd {
+            PathCmd::Move(p) => {
+                x.open("a:moveTo", &[]);
+                pt(x, p);
+                x.close("a:moveTo");
+            }
+            PathCmd::Line(p) => {
+                x.open("a:lnTo", &[]);
+                pt(x, p);
+                x.close("a:lnTo");
+            }
+            PathCmd::Cubic(ps) => {
+                x.open("a:cubicBezTo", &[]);
+                for p in ps {
+                    pt(x, p);
+                }
+                x.close("a:cubicBezTo");
+            }
+            PathCmd::Close => x.empty("a:close", &[]),
+        }
+    }
+    x.close("a:path");
+    x.close("a:pathLst");
+    x.close("a:custGeom");
+}
+
 fn solid(x: &mut Xml, color: &str, alpha: Option<u32>) {
     x.open("a:solidFill", &[]);
+    solid_color(x, color, alpha);
+    x.close("a:solidFill");
+}
+
+fn solid_color(x: &mut Xml, color: &str, alpha: Option<u32>) {
     match alpha {
         Some(a) => {
             x.open("a:srgbClr", &[("val", color)]);
@@ -892,7 +1135,6 @@ fn solid(x: &mut Xml, color: &str, alpha: Option<u32>) {
         }
         None => x.empty("a:srgbClr", &[("val", color)]),
     }
-    x.close("a:solidFill");
 }
 
 fn write_border(x: &mut Xml, tag: &str, b: &Option<Border>) {
@@ -907,7 +1149,14 @@ fn write_spaced_border(x: &mut Xml, tag: &str, b: &Border, space: u32) {
     x.empty(
         tag,
         &[
-            ("w:val", "single"),
+            (
+                "w:val",
+                match b.style {
+                    BorderStyle::Single => "single",
+                    BorderStyle::Dotted => "dotted",
+                    BorderStyle::Dashed => "dashed",
+                },
+            ),
             ("w:sz", &b.size.to_string()),
             ("w:space", &space.to_string()),
             ("w:color", &b.color),
@@ -952,6 +1201,22 @@ fn write_table(x: &mut Xml, t: &Table, ctx: &mut PartCtx) {
     let p = &t.props;
     if let Some(s) = &p.style {
         x.val("w:tblStyle", s);
+    }
+    if let Some(f) = &p.float {
+        x.empty(
+            "w:tblpPr",
+            &[
+                ("w:leftFromText", &f.left.to_string()),
+                ("w:rightFromText", &f.right.to_string()),
+                ("w:topFromText", "0"),
+                ("w:bottomFromText", &f.bottom.to_string()),
+                ("w:vertAnchor", "margin"),
+                ("w:horzAnchor", "margin"),
+                ("w:tblpX", &f.x.to_string()),
+                ("w:tblpY", &f.y.to_string()),
+            ],
+        );
+        x.val("w:tblOverlap", "never");
     }
     match p.width {
         Some(w) => x.empty("w:tblW", &[("w:w", &w.to_string()), ("w:type", "dxa")]),
@@ -1086,6 +1351,19 @@ fn write_sect_pr(x: &mut Xml, s: &SectionProps) {
             ("w:gutter", "0"),
         ],
     );
+    if let Some(l) = &s.line_numbers {
+        let distance = l.distance.to_string();
+        let restart = if l.restart { "newPage" } else { "continuous" };
+        let count_by = l.count_by.max(1).to_string();
+        x.empty(
+            "w:lnNumType",
+            &[
+                ("w:countBy", &count_by),
+                ("w:distance", &distance),
+                ("w:restart", restart),
+            ],
+        );
+    }
     if let Some(pn) = &s.page_numbers {
         match pn.start {
             Some(st) => x.empty(
@@ -1111,9 +1389,15 @@ fn write_sect_pr(x: &mut Xml, s: &SectionProps) {
 fn styles_xml(s: &Styles) -> Vec<u8> {
     let mut x = Xml::new();
     x.open("w:styles", &[("xmlns:w", NS_W)]);
+    let roots = |st: &&Style| st.kind == StyleKind::Paragraph && st.based_on.is_none();
+    let font_on_roots = s.default_run.font.is_some() && s.styles.iter().any(|st| roots(&st));
+    let default_run = RunProps {
+        font: s.default_run.font.clone().filter(|_| !font_on_roots),
+        ..s.default_run.clone()
+    };
     x.open("w:docDefaults", &[]);
     x.open("w:rPrDefault", &[]);
-    write_run_props(&mut x, &s.default_run, true);
+    write_run_props(&mut x, &default_run, true);
     x.close("w:rPrDefault");
     x.open("w:pPrDefault", &[]);
     if !par_props_empty(&s.default_par) {
@@ -1154,7 +1438,16 @@ fn styles_xml(s: &Styles) -> Vec<u8> {
             write_par_props_body(&mut x, &st.par, true);
             x.close("w:pPr");
         }
-        write_run_props(&mut x, &st.run, true);
+        let inherited = s
+            .default_run
+            .font
+            .clone()
+            .filter(|_| font_on_roots && roots(&st));
+        let run = RunProps {
+            font: st.run.font.clone().or(inherited),
+            ..st.run.clone()
+        };
+        write_run_props(&mut x, &run, true);
         x.close("w:style");
     }
     x.close("w:styles");
@@ -1215,11 +1508,13 @@ fn settings_xml(doc: &Document) -> Vec<u8> {
         .any(|f| f.embedded.iter().any(Option::is_some))
     {
         x.empty("w:embedTrueTypeFonts", &[]);
+        x.empty("w:saveSubsetFonts", &[]);
     }
     x.val(
         "w:defaultTabStop",
         &doc.settings.default_tab_stop.to_string(),
     );
+    on_off(&mut x, "w:autoHyphenation", doc.settings.auto_hyphenation);
     on_off(
         &mut x,
         "w:evenAndOddHeaders",
@@ -1248,26 +1543,28 @@ fn settings_xml(doc: &Document) -> Vec<u8> {
 }
 
 /// A font file the font table embeds: its declaration and style slot, the
-/// number of its part, and its key.
+/// number of its part, its key, and the face cut to the characters `shown`.
 struct Embed<'a> {
     font: usize,
     slot: usize,
     number: usize,
     key: String,
-    data: &'a [u8],
+    data: Cow<'a, [u8]>,
 }
 
-fn embedded_fonts(fonts: &[FontDecl]) -> Vec<Embed<'_>> {
+fn embedded_fonts<'a>(fonts: &'a [FontDecl], shown: &BTreeSet<char>) -> Vec<Embed<'a>> {
     let mut out = Vec::new();
     for (font, f) in fonts.iter().enumerate() {
         for (slot, data) in f.embedded.iter().enumerate() {
             if let Some(data) = data {
                 let number = out.len() + 1;
+                let data = crate::font::subset(data, shown)
+                    .map_or(Cow::Borrowed(data.as_slice()), Cow::Owned);
                 out.push(Embed {
                     font,
                     slot,
                     number,
-                    key: crate::font::key(data, number as u32),
+                    key: crate::font::key(&data, number as u32),
                     data,
                 });
             }
@@ -1391,6 +1688,9 @@ fn content_types(doc: &Document) -> Vec<u8> {
         if doc.media.iter().any(|m| m.kind == kind) {
             default(&mut x, kind.extension(), ct);
         }
+    }
+    if doc.media.iter().any(|m| m.svg.is_some()) {
+        default(&mut x, "svg", "image/svg+xml");
     }
     if doc
         .fonts
@@ -1518,7 +1818,7 @@ fn core_xml(info: &Info) -> Vec<u8> {
         x.leaf("dc:title", &[], t);
     }
     if let Some(l) = &info.language {
-        x.leaf("dc:language", &[], l);
+        x.leaf("dc:language", &[], word_lang(l));
     }
     x.close("cp:coreProperties");
     x.finish()

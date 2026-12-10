@@ -8,8 +8,6 @@
 
 use quillmark_docx::math::{ColumnAlign, FracKind, Math};
 use typst::World;
-use typst::comemo::Track;
-use typst::engine::{Engine, Route, Sink, Traced};
 use typst::foundations::NativeElement;
 use typst::foundations::{Packed, ShowSet, StyleChain};
 use typst::introspection::{Counter, Introspector, Locator};
@@ -18,7 +16,6 @@ use typst::math::ir::{FencedBody, MathComponent, MathItem, MathKind, Position, r
 use typst::math::{EquationElem, LeftRightAlternator};
 use typst::routines::Arenas;
 use typst::syntax::Span;
-use typst::utils::Protected;
 use unicode_math_class::MathClass;
 
 /// `eq`'s body as Office Math, and the number it prints where it is a
@@ -28,35 +25,26 @@ pub(super) fn office_math(
     world: &dyn World,
     flow: &dyn Introspector,
 ) -> Option<(Vec<Math>, Option<String>)> {
-    let library = world.library();
-    let traced = Traced::default();
-    let mut sink = Sink::new();
-    let mut engine = Engine {
-        library,
-        world: world.track(),
-        introspector: Protected::new(flow.track()),
-        traced: traced.track(),
-        sink: sink.track_mut(),
-        route: Route::default(),
-    };
-    let base = StyleChain::new(&library.styles);
+    let base = StyleChain::new(&world.library().styles);
     let shown = eq.show_set(base);
     let styles = base.chain(&shown);
     let loc = eq.location()?;
     let arenas = Arenas::default();
-    let item = resolve_equation(eq, &mut engine, Locator::synthesize(loc), &arenas, styles).ok()?;
-    let body = row(&item)?;
-    let number = match eq.numbering.get_ref(StyleChain::default()) {
-        Some(numbering) if eq.block.get(StyleChain::default()) => Some(
-            Counter::of(EquationElem::ELEM)
-                .display_at(&mut engine, loc, styles, numbering, Span::detached())
-                .ok()?
-                .plain_text()
-                .to_string(),
-        ),
-        _ => None,
-    };
-    Some((body, number))
+    super::with_engine(world, flow, |engine| {
+        let item = resolve_equation(eq, engine, Locator::synthesize(loc), &arenas, styles).ok()?;
+        let body = row(&item)?;
+        let number = match eq.numbering.get_ref(StyleChain::default()) {
+            Some(numbering) if eq.block.get(StyleChain::default()) => Some(
+                Counter::of(EquationElem::ELEM)
+                    .display_at(engine, loc, styles, numbering, Span::detached())
+                    .ok()?
+                    .plain_text()
+                    .to_string(),
+            ),
+            _ => None,
+        };
+        Some((body, number))
+    })
 }
 
 /// The letters and digits `row` sets, each as often as it sets it.
@@ -122,6 +110,7 @@ fn collect_letters(row: &[Math], out: &mut Vec<char>) {
                 rows.iter().flatten().for_each(|c| collect_letters(c, out))
             }
             Math::Lines(lines) => lines.iter().for_each(|l| collect_letters(l, out)),
+            Math::Aligned(lines) => lines.iter().flatten().for_each(|l| collect_letters(l, out)),
         }
     }
 }
@@ -409,6 +398,16 @@ fn component(c: &MathComponent, out: &mut Vec<Math>) -> Option<()> {
                 Math::Lines(
                     rows.into_iter()
                         .map(|r| r.into_iter().flatten().collect())
+                        .collect(),
+                )
+            } else if width == 2 {
+                Math::Aligned(
+                    padded(rows, 2)
+                        .into_iter()
+                        .map(|mut r| {
+                            let after = r.pop().unwrap_or_default();
+                            [r.pop().unwrap_or_default(), after]
+                        })
                         .collect(),
                 )
             } else {

@@ -4,5 +4,5 @@ section 0, next page
       P "a" before=0 after=- line=272
     cell 0,1
       P "b" before=0 after=- line=272
-  P "" before=- after=- line=-
+  P "" before=0 after=0 line=1
 notices: 

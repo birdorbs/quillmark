@@ -87,6 +87,8 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::example_type_mismatch`
 - `quill::field_after_object`
 - `quill::field_parse_error`
+- `quill::image_literal`
+- `quill::image_unsupported`
 - `quill::implicit_group`
 - `quill::invalid_backend_section`
 - `quill::invalid_body`
@@ -95,6 +97,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::invalid_card_schema`
 - `quill::invalid_field_name`
 - `quill::invalid_group_id`
+- `quill::invalid_exclude`
 - `quill::invalid_homepage`
 - `quill::invalid_license`
 - `quill::invalid_matrix_member`
@@ -216,6 +219,7 @@ Opening a Typst quill and compiling its plate.
 - `typst::overlay_internal`
 - `typst::package_entrypoint_missing`
 - `typst::package_manifest`
+- `typst::package_not_found`
 - `typst::path_skipped`
 - `typst::pdf_generation`
 - `typst::pdf_ua`
@@ -230,6 +234,17 @@ Opening a Typst quill and compiling its plate.
 - `typst::world_creation`
 - `typst::wrong_backend`
 
+## `image::`
+
+An image reference the render draws nothing for, or draws without what it owes a reader. Each warns on the referring field's path, and the render succeeds. `image::invalid_key` is also the error a host verb returns when handed bytes under a string that is no attachment key.
+
+- `image::invalid_key`
+- `image::missing`
+- `image::no_alt`
+- `image::over_budget`
+- `image::too_large`
+- `image::unsupported`
+
 ## `docx::`
 
 A Word export. Each warns that the Word file carries less than the PDF shows; none says that Word lays the document out differently, which is expected, so a text box or shape anchored to the page is not reported. A consumer routes on the group a code is listed under.
@@ -240,10 +255,11 @@ A Word export. Each warns that the Word file carries less than the PDF shows; no
 - `docx::ink_dropped`: text or an image that no paragraph, table, text box or picture holds is left out.
 - `docx::picture_failed`: a group that needs to be carried as a picture could not be drawn as one, so its ink is read as it is laid out, unrotated and unclipped.
 - `docx::shape_dropped`: a drawn line or box that no table border, text decoration or footnote rule explains is left out.
+- `docx::spacing_dropped`: a fractional `v` spacing, such as `v(1fr)` pushing content to the bottom of a page or table cell, is left out, so in Word what follows it takes the space between its paragraphs below the text before it. Its height is the room Typst's page break left, and kept fixed it would push what follows onto a page of its own as soon as Word sets the text before it longer.
 
 **Kept, not live.** The content is in the Word file, but frozen as printed, flattened or carried as a picture, so editing it in Word does not behave as it would in a document written there.
 
-- `docx::columns_flattened`: a `columns` block within the flow, rather than a page's `columns`, is written as one column.
+- `docx::columns_flattened`: a `columns` block in a table cell, placed content, a footnote or a list, or on a page already set in columns, is written as one column. Elsewhere in the flow it is a section set in its columns.
 - `docx::direction_dropped`: a paragraph runs right to left in a list or a table, and the Word file measures the list's indents and the table's columns from the left.
 - `docx::equation_text`: an equation that wraps across lines keeps its glyphs as text, set in their face and size, rather than being one picture.
 - `docx::footnote_frozen`: a footnote is marked where Word holds no footnote reference, in a header, footer, placed object or another footnote, so its mark is its number as printed text. A note marked in another footnote follows that note; the text Typst sets for one marked elsewhere ends its section of the body.
@@ -252,8 +268,7 @@ A Word export. Each warns that the Word file carries less than the PDF shows; no
 - `docx::link_script`: a link's target names a scheme other than `http`, `https`, `mailto` and `tel`, so its text is kept without the link.
 - `docx::list_marker_replaced`: a list's marker is not text, so its items carry a bullet, or its numbering is not a pattern Word can count, so its numbers are kept as printed.
 - `docx::page_number_frozen`: a page's header or footer prints the page's own number, and no `PAGE` field is written for it on that page, so it stays as printed text and does not follow the page. The number is not literal text around a number Word can count in one of its formats, or it is printed around text that no other page prints around a different number, as on a one-page document. Text printed the same on pages of different numbers, such as a form or revision number, is not reported.
-- `docx::rasterized`: an equation that holds content other than math, such as a box, a curve, a gradient or pattern paint, an image that is neither PNG nor JPEG, or a rotated, skewed, mirrored, unevenly scaled or clipped group is carried as a picture of its ink where it shows on the page, at 300 dpi or at the density that keeps its longer side within a PNG render's limit.
-- `docx::spacing_frozen`: a fractional `v` spacing, such as `v(1fr)` pushing content to the bottom of a page, is carried as the fixed space Typst set, so in Word what follows it does not move as the text before it grows or shrinks.
+- `docx::rasterized`: an equation that holds content other than math, such as a box, a dashed or rotated curve, a curve in a box in running text, a gradient or pattern paint, an image that is neither PNG nor JPEG, or a rotated, skewed, mirrored, unevenly scaled or clipped group is carried as a picture of its ink where it shows on the page, at 300 dpi or at the density that keeps its longer side within a PNG render's limit.
 - `docx::toc_frozen`: a table of contents prints page numbers with a prefix Word's `PAGE` field cannot print, so its field is locked against an update.
 - `docx::unstructured_text`: text that no element tags, so nothing says where its paragraphs begin, is set as one paragraph per printed line.
 
@@ -264,7 +279,7 @@ A Word export. Each warns that the Word file carries less than the PDF shows; no
 - `docx::hint_unclosed`: a hint bracket is still open where its element ends, so it closes there.
 - `docx::hint_unknown`: a hint names a kind the Word export does not know, so it is ignored.
 - `docx::margins_assumed`: a page carries no page probe, so its margins are taken as 1 in.
-- `docx::probes_disabled`: the layout probes the Word export adds moved the document's ink, so the Word file is read without them and carries less structure. A `linebreak(justify: true)` does this, since the line break probe cannot keep its `justify`.
+- `docx::probes_disabled`: the layout probes the Word export adds moved the document's ink, so the Word file is read without them and carries less structure. A `linebreak(justify: true)` does this, since the line break probe cannot keep its `justify`. A header or footer whose every number is its page's count then keeps that number as a page number field.
 
 ## `acroform::`
 
@@ -324,7 +339,7 @@ Backend dispatch and the host's font library.
 
 ## `check::`
 
-`Engine::check` and a document check, what `quillmark check` and `quillkit check` report.
+`Engine::check` and a document check, what `qmcli check` and `qmcli check` report.
 
 - `check::document_failed`
 - `check::example_file_ignored`
@@ -333,14 +348,14 @@ Backend dispatch and the host's font library.
 
 ## `cli::`
 
-The `quillmark` command line's own failures, as its `--json` report names them.
+The `qmcli` command line's own failures, as its `--json` report names them.
 
 - `cli::io`
 - `cli::usage`
 
 ## `runtime::`
 
-The JavaScript runtime of the npm package `quillmark`.
+The `@quillmark/wasm` JavaScript runtime.
 
 - `runtime::backend_load_failed`
 - `runtime::backend_trapped`
@@ -364,7 +379,7 @@ Each code below falls in one of three outcomes. The wire tells the last two apar
 - **code-determined**: the sentence follows from `code` and the diagnostic's anchor alone.
 - **fallback**: render `message`.
 
-A code missing from the table carries no args, and a consumer falls back on it. `quill::*` reads to a quill author, for whom the English is the deliverable, and `typst::*` classifies a compiler message without taking it apart, so neither carries args.
+A code missing from the table carries no args, and a consumer falls back on it. `quill::*` reads to a quill author, for whom the English is the deliverable, and `typst::*` classifies a compiler message without taking it apart, so neither carries args, but for a `typst::` code the table lists.
 
 | Code | Args | Outcome |
 |---|---|---|
@@ -415,6 +430,7 @@ A code missing from the table carries no args, and a consumer falls back on it. 
 | `conform::field_not_single_line` | `field`, `codec` | structured |
 | `conform::field_coercion_failed` | `field`, `target` | structured, coarser |
 | `conform::field_decode` | `field`, `codec` | structured, coarser |
+| `typst::package_not_found` | `package` | structured |
 | `parse::input_too_large` | `size`, `max` | structured |
 | `parse::too_many_fields` | `count`, `max` | structured |
 | `parse::too_many_cards` | `count`, `max` | structured |
@@ -431,6 +447,11 @@ A code missing from the table carries no args, and a consumer falls back on it. 
 | `parse::missing_quill` | — | fallback |
 | `parse::body_import` | — | fallback |
 | `backend::declined_construct` | `backend`, `construct`, `count` | structured |
+| `image::invalid_key` | `key`, `scheme`? | structured |
+| `image::missing` | `key` | structured |
+| `image::unsupported` | `key` | structured |
+| `image::too_large` | `key`, `pixels`, `limit` | structured |
+| `image::over_budget` | `key`, `pixels`, `limit` | structured |
 | `docx::form_field_declined` | `count`, `pages`, `kinds` | structured |
 | `docx::ink_dropped` | `count`, `pages` | structured |
 | `docx::shape_dropped` | `count`, `pages` | structured |

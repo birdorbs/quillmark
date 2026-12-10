@@ -1,6 +1,6 @@
 section 0, next page
-  P "Normal line." before=0 after=- line=299
-  P "" before=222 after=- line=- keep_lines
+  P "Normal line." before=0 after=- line=299 keep_next
+  P "" before=112 after=- line=- keep_lines
     picture
   P "" before=217 after=- line=- keep_lines
     picture

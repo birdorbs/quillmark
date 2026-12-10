@@ -9,7 +9,7 @@ The plate is `plate.typ` at the quill root, found by name. A quill keeping it el
 
 ## Typst Version
 
-Plates compile against Typst 0.15. `quillmark --version` names the exact release after its own version, and a plate reads the same value as `sys.version`.
+Plates compile against Typst 0.15. `qmcli --version` names the exact release after its own version, and a plate reads the same value as `sys.version`.
 
 typst.app documents the newest Typst release, and its [changelog](https://typst.app/docs/changelog/) lists what each release adds. A plate using a feature added after 0.15 fails to compile.
 
@@ -104,7 +104,7 @@ So an `#if "field" in qm.data` guard on a declared field is always true, and a d
 
 ### Blank values
 
-A plate renders the empty document, the one holding only `$quill`, without error: every field then arrives at its blank. So no plate asserts that a field is non-empty. An `enum`'s blank is `""`, which is never one of its `values:`, so a branch covers the blank beside the values and no `else` takes it for a value nobody picked. `quillmark check <quill>` renders the empty document, the blank form and the example to hold a quill to this.
+A plate renders the empty document, the one holding only `$quill`, without error: every field then arrives at its blank. So no plate asserts that a field is non-empty. An `enum`'s blank is `""`, which is never one of its `values:`, so a branch covers the blank beside the values and no `else` takes it for a value nobody picked. `qmcli check <quill>` renders the empty document, the blank form and the example to hold a quill to this.
 
 What an unanswered field holds when it reaches the plate, and the guard that tests for it:
 
@@ -229,7 +229,8 @@ plate does. Its prints keep their click targets under the rules a plate's do
 
 Quillmark never downloads a package. A plate imports only packages the quill
 vendors under `packages/`, one directory each, and an `#import` of any other
-fails the render with `typst::file_not_found`.
+fails the render with `typst::package_not_found`, whose `args.package` is the
+spec the import names (`@preview/cetz:0.4.2`).
 
 ```
 my-quill/
@@ -272,8 +273,9 @@ to each dependency's lets the plate and the package import them as published.
 A `packages/<dir>/` whose `typst.toml` is absent, does not parse, or lacks a
 required key is skipped at load with a `typst::package_manifest` warning, and
 an entrypoint the package does not ship warns `typst::package_entrypoint_missing`.
-Either way, the plate's `#import` for it then fails as `typst::file_not_found`,
-and the failed render carries the warning after that error.
+The plate's `#import` of a skipped package then fails as
+`typst::package_not_found`, and of one missing its entrypoint as
+`typst::file_not_found`; the failed render carries the warning after that error.
 
 ## Fonts
 
@@ -312,9 +314,26 @@ A vendored package's files are its own: `/packages/..` by path is not found.
 #image("/assets/logo.svg", width: 2cm)
 ```
 
-**A markdown image in a `richtext` field draws nothing.** `![logo](assets/logo.svg)` in document content reaches no page, and the render warns under `backend::declined_construct`, naming the field and how many images it holds; `quill.validate(doc)` warns the same.
+### Writer-supplied images
 
-The backend resolves such a url under no reading: not as a file in this quill, a path beside the document, or a remote address. A document is portable across every version a `$quill` selector admits, so a path into one quill's file tree is not a binding it can take. The construct still stores and round-trips; only the page declines it.
+A picture the writer supplies is an attachment: bytes the host hands the session under a key, never a file of the quill, a path beside the document or a remote address. A document is portable across every version a `$quill` selector admits, so a path into one quill's file tree is not a binding it can take.
+
+A key is a relative path: segments of ASCII letters, digits, `.`, `-` and `_` joined by `/`, none empty, `.` or `..`, at most 255 bytes, such as `images/logo.png`. A `src` holding any other string, a web address among them, is no key: it draws nothing and warns `image::invalid_key`, and the host verbs refuse bytes under it.
+
+`quill.references(doc)` lists the keys a document names; the host supplies their bytes when it opens the session and adds or removes one later. The CLI reads them from the files beside the document.
+
+An attachment draws when its bytes are a PNG or a JPEG within the session's pixel limits: the engine's ceiling of 50 megapixels an image and 200 a session, the same on every host. Anything else draws nothing and warns on the field that names it: `image::invalid_key` for a string that is no key, `image::missing` for a key with no bytes, `image::unsupported` for bytes of another format, and `image::too_large` or `image::over_budget` past the limits.
+
+An [`image` field](quill-yaml-reference.md#field-types) draws where the plate calls `qm.image`, with the field's dictionary and key and any argument Typst's `image` takes:
+
+```typst
+#qm.image(qm.data, "logo", decorative: true, width: 3cm)
+#figure(qm.image(qm.data, "photo", width: 100%), caption: [Site photo])
+```
+
+An unanswered field, or one whose attachment does not draw, draws nothing. The field's `alt` becomes the image's alternative text, and an image with none warns `image::no_alt`, since a PDF/UA reader has nothing to say for it. `decorative: true` marks an image that carries no meaning, a logo or a rule, as an artifact: it needs no alt and warns nothing.
+
+A markdown image in a `richtext` field, `![A grey square](square.png)`, names an attachment the same way. Alone in its paragraph and under no link or other mark it draws as a block, sized as the plate's `set image` rules say. Beside text it is a glyph of its line: one em tall, its width following its aspect ratio, whatever width or height a `set image` rule gives. A `show image` rule applies to both. Its title, if it has one, draws nothing.
 
 ## Typesetting
 
@@ -455,28 +474,41 @@ A PNG renders at 144 ppi, twice screen size, unless the render's `ppi` option na
 
 Every quill on this backend exports to Word with no change to the quill: ask for `docx` (`OutputFormat.DOCX` in Python). The Word file is the PDF's document laid out by Word, for someone who keeps editing it there. Its text is the PDF's, and its structure is what Typst's element tags, the backend's probes and the quill's [hints](#hints) say: paragraphs, headings, lists, tables, links, footnotes, header and footer, page numbers and sections.
 
-- **What a Word file carries as the PDF has it:** where each element sits, the space between elements, each paragraph's indents and alignment, forced line and page breaks, keeps, page size and margins, and the title.
-- **Pages:** a change of page size, margins, header, footer or page numbering starts a Word section. Where only the header, footer or numbering changes on a page Typst reached by filling the one before, the section starts without a page break, before the block that runs onto that page. A `pagebreak(to: "odd")` or `to: "even"` starts a section on the next odd or even page, so Word adds the blank page the PDF has; every other section starts a page. A page with no flowing text, such as a cover, holds its objects on a page of its own.
+- **What a Word file carries as the PDF has it:** where each element sits, the space between elements, each paragraph's indents and alignment, forced line and page breaks, keeps, page size and margins, and the title. A fractional spacing such as `v(1fr)` is the exception: its height is the room Typst's page break left, which Word does not keep, so it is left out with `docx::spacing_dropped`, and what it pushes to the bottom of a page or cell follows the text before it at the space between its paragraphs.
+- **Pages:** a change of page size, margins, header, footer, background or page numbering starts a Word section. A `page.background`, and a `page.fill` other than white, is drawn in the page header, behind the text, so a page tint prints. Where only the header, footer, background or numbering changes on a page Typst reached by filling the one before, the section starts without a page break, before the block that runs onto that page. A `pagebreak(to: "odd")` or `to: "even"` starts a section on the next odd or even page, so Word adds the blank page the PDF has; every other section starts a page. A page with no flowing text, such as a cover, holds its objects on a page of its own.
+- **Page-own backgrounds:** a shape or picture a background draws on one page alone, within its margins, is drawn behind the text from the body, so it starts no section and Word shows it on the page whose text it sits behind.
 - **Page numbers:** a page number the header or footer prints is a `PAGE` field in Word's format for it (arabic, roman or letter), with the text around it ("A-", "2-") kept as text, and it restarts where the PDF's count does. A number is recognised inside a `pdf.artifact(kind: "page-number", ..)`, or when it is the run's only text or the text around it recurs around another page's number, so a "Page 1" on a one-page document stays as text, with a `docx::page_number_frozen` warning. A page count after the number ("Page 2 of 5") is a `NUMPAGES` field when it is the document's page count, `SECTIONPAGES` when it is its section's, and text otherwise.
-- **Rules:** a level `line` in the flow is the bottom border of a paragraph of its own, so it moves with the text around it. A line inside placed content, and any other drawn line or box, is a shape anchored to the page.
-- **Contents:** an `outline` is a table of contents Word can update, holding the PDF's entries until it does. Its page numbers can differ from Word's by a page until then. One whose page numbers carry a prefix ("A-1") is locked, since an update would print the bare number. A heading with `outlined: false` takes an "Unlisted Heading" style, so an update leaves it out.
+- **Rules:** a level `line` in the flow is the bottom border of a paragraph of its own, so it moves with the text around it. A line a `box` sets in running text, as a fill-in line does, is a blank (below), and a `repeat` keeps its copies as text. Either one leading to text at the right edge, as before a page number, is a tab with a leader. Any other drawn line or box is a shape anchored in the paragraph after it, in a table cell one of that cell's, so it moves down with the text, or to the page inside placed content. A picture wider than the column or cell it is set in is anchored where Typst draws it, since Word cuts a cell's content off at its edge.
+- **Leaders:** a solid line's leader is underscores, sized and raised so that they draw the line at its thickness and height.
+- **Boxes:** the fill and stroke of a `block` or `rect` around text alone are that text's shading and borders, a border on each side the element strokes, with square corners; around a grid alone, they are the shading and outer borders of the grid's cells. A `circle`, `ellipse`, `polygon` or `curve` with solid paint and no rotation is a Word shape of its outline; a dashed or rotated one, or one filled by the even-odd rule, is a picture, as is one inside a `box` in running text, which keeps its place in its line.
+- **Boxes in running text:** a shaded or bordered `box` in a line, as an inline code span is, keeps its inset as space widened at its edges, less the border Word draws there, so the text after it stays where Typst sets it.
+- **Blanks:** the bottom stroke of an otherwise empty `box` in running text is a blank as wide as the box, as a fill-in line is. A blank is an underlined tab to where it ends, or underlined spaces as wide as it on a line Word may wrap elsewhere.
+- **Gradients:** a shape filled with a linear `gradient`, unrotated and not a box's backdrop, is a Word shape with a gradient fill, sampled so Word's blend follows Typst's. Any other gradient is a picture, drawn at 96 dpi.
+- **Textures:** a `rect` filled with a `tiling`, unrotated and unstroked, as a textured page background is, is a Word shape filled with one picture of the tiling's cell, which Word repeats across it.
+- **Pills:** a filled `box` or `block` rounded more than slightly around one line of text, as a badge is, is a Word rounded rectangle behind that text. It keeps its size as the text is edited.
+- **Columns and wide blocks:** a `columns` block in the flow is a continuous Word section in its columns, so Word moves text between them as the PDF does. A block Typst starts in the next column with a quarter of the column before still empty, as after a `colbreak`, starts after a column break; otherwise Word balances the columns at the section's end. A block or `pad` that reaches past the text area, as a full-width title does, keeps its overhang as negative indents, and a block's inset keeps its text off its edges, which its outset moves further out.
+- **Contents:** an `outline` is a table of contents Word can update, holding the PDF's entries until it does. Its page numbers can differ from Word's by a page until then. One whose page numbers carry a prefix ("A-1") is locked, since an update would print the bare number. Each entry links to its heading. A heading with `outlined: false` takes an "Unlisted Heading" style. In a document with an `outline` that style has no outline level at the depths the outline collects, so an update leaves it out; elsewhere it keeps its level, so the navigation pane and a PDF Word saves list it.
 - **Lists:** each list, nested ones included, is a Word list of its own that counts from its first item's number. A list whose numbers Word cannot count keeps them as printed text with `docx::list_marker_replaced`. A full number ("1.b.i.") keeps its outer items' numbers as text, so they do not change when an outer item is added in Word. A list item's later paragraphs and blocks keep the item's indent. An item whose body opens with a nested list prints both numbers on that list's first line, as the PDF does.
 - **Links:** a link to a URL is a hyperlink. A reference, citation or link to a heading, figure, equation or bibliography entry is a hyperlink to a bookmark on that element's first paragraph (a table figure's caption, a display equation's line), keeping the text Typst printed. A link to a bare page position, and one whose target names a scheme other than `http`, `https`, `mailto` and `tel`, keep their text without the link.
 - **Footnotes:** a footnote is a Word footnote under Word's own rule, which takes the place of the PDF's `footnote.entry` separator; one marked in a header, footer, placed object or another footnote keeps its number as printed text. A `footnote(<label>)` that repeats a note is a `NOTEREF` field to the note's first mark, so Word numbers both alike.
 - **Equations, superscripts and subscripts:** an equation is a Word equation, editable in Word's equation editor, on its line or on a line of its own, with its number beside it where it is numbered. One holding content math cannot, such as a box, is a picture of it with its source as alt text, and one that wraps across lines keeps its glyphs as text. A superscript or subscript is Word's, set at its line's size.
-- **Quotes, captions, terms and raw text:** a block quote's body and attribution are paragraphs in Word's Quote style, and a figure's caption is a paragraph in its Caption style, kept with the figure's body unless that body is a table above it. A term and its description are one paragraph. A raw block is a paragraph per line, with spell-check off.
-- **Table rows:** a row breaks across a page in Word where Typst's may. A header row, a row with a cell Typst does not break (`breakable: false`, or one spanning only fixed-height rows) and each row of a table in a `block(breakable: false)` are kept whole.
+- **Quotes, captions, terms and raw text:** a block quote's body and attribution are paragraphs in Word's Quote style, and a figure's caption is a paragraph in its Caption style, kept with the figure's body unless that body is a table above it. A term and its description are one paragraph. A raw block is a paragraph per line, with spell-check off, each aligned as the block's `raw(align:)` sets it: a block a figure centres keeps its place as its lines' indent.
+- **Table rows:** a row breaks across a page in Word where Typst's may. A header row, a row with a cell Typst does not break (`breakable: false`, or one spanning only fixed-height rows) and each row of a table in a `block(breakable: false)` are kept whole. A heading in a cell does not keep with the paragraph after it, since Word would hold its whole row with the next. A one-line paragraph taller than a row sized at a length, or than a block given a `height`, overflows it as in the PDF: a large quotation mark in a `1em` row keeps the row's height, and the text after it keeps its place. A glyph Typst draws above its row sits lower, since Word cuts what reaches above a line.
 - **Right-to-left text:** Hebrew, Arabic and other right-to-left text is stored in reading order and marked right to left, with its bold, italic and language set for Word's complex-script text. A paragraph whose direction is right to left, from `text(dir:)` or a language such as `lang: "he"`, is a right-to-left paragraph, and its `left` and `right` alignment stay on the sides the PDF shows.
-- **What Word decides:** which word ends a line and which line ends a page, as in any document typed in Word, with widow and orphan control on as Typst's is. A page that is full in the PDF can spill onto another in Word.
+- **What Word decides:** which word ends a line and which line ends a page, as in any document typed in Word, with widow and orphan control on as Typst's is. Word hyphenates only where Typst did: each word Typst splits at a line's end carries an optional hyphen at that point, and Word's own automatic hyphenation is off, so Word may break the word there or keep it whole but never splits another. A page that is full in the PDF can spill onto another in Word.
 - **Fonts:** a face with a metric-compatible Word face is named as that face (TeX Gyre Termes and Liberation Serif as Times New Roman, Liberation Sans and TeX Gyre Heros as Arial, Liberation Mono and TeX Gyre Cursor as Courier New, Carlito as Calibri, Caladea as Cambria). Any other face is named as the `alt` of the quill's `font` hint for it, keeping its own name as the font's alternate name, or, with no hint, as it is and embedded in the Word file, so Word sets it where it is not installed. A face whose licence forbids embedding, a CFF-outline (`.otf`) face and a face from a `.ttc` collection are named only.
+- **Embedded fonts:** an embedded face keeps only the characters the document shows and printable ASCII, so a character typed later in Word that the face lacks falls back to another face.
+- **Word for Mac and embedded bold and italic:** Word for Mac shows one embedded face per font name, so where the font is not installed it draws bold and italic from the embedded regular face. The Word file carries every face, and LibreOffice sets each one. To set real bold and italic in Word for Mac, install the font, or set the quill in a face Word names a metric-compatible font for, such as TeX Gyre Termes for Times New Roman.
 - **What reaches Word only as frozen text, a picture, or not at all** raises a warning, so a render's warnings say where the Word file carries less than the PDF shows. The [`docx::` codes](../reference/diagnostic-codes.md#docx) list each, grouped by whether it leaves content out, keeps it frozen, or is the quill's to fix; one that leaves content out names its pages in `args.pages`.
 
 What is known to differ, with no warning:
 
-- **Spacing Typst sets between runs is a space or a tab.** Spacing no character prints, such as an `h`, a heading's number before its title, a term before its description or a stack set left to right, is a space when it is about a word space wide. A wider gap is a tab to a left tab stop where the next run starts, so a face Word sets wider than the PDF's can push the run to the next stop. In a right-to-left, centred or right-aligned paragraph a wider gap is a space too.
+- **Spacing Typst sets between runs is a space or a tab.** Spacing no character prints, such as an `h`, a heading's number before its title, a term before its description or a stack set left to right, is a space when it is about a word space wide. A wider gap on a line that ends a paragraph or at a line break is a tab to a left stop where the next run starts, so a face Word sets wider than the PDF's can push the run to the next stop. The last such gap on a line that ends at the edge of its column or cell, as `Name #h(1fr) Date` does, is a tab to a right stop at that edge, so what follows it stays flush right. In a right-to-left, centred or right-aligned paragraph a wider gap is a space too.
+- **A wide gap on a line Word may wrap differently is a widened space.** A gap on a line that does not end its paragraph or a line break is one space, its character spacing widened to the gap's width, so it moves with the words around it when Word wraps the line elsewhere. A gap more than an em wider than a space is a tab instead, so text typed into it is not spread out.
 - **A stack's lines are line breaks in one paragraph.** Lines Typst set apart, where its line breaker could not have wrapped, keep their breaks and the stack's spacing as the paragraph's line pitch.
 - **A space between two runs set in a family the quill does not ship is missing, in the PDF as well.** Typst finds no fallback face for a run that is only a space, so `*Bold* _italic_` prints "Bolditalic" until the plate sets a font the quill holds.
-- **Placed content stays where the PDF puts it.** A `place`, and a drawn line or filled block in the flow, is a text box or shape anchored to the page, so it does not move with the text Word reflows around it. A float placed at the top of a page or column is the exception: it is text in the flow where Typst puts it, and one placed against the page (`scope: "parent"`) at the top of a multi-column page's first page in a section is a one-column section ahead of the columns, so a title spans them.
+- **Placed content stays where the PDF puts it.** A `place` is a text box anchored to the page, so it does not move with the text Word reflows around it. Word draws it on the page where its paragraph starts, so it is anchored in the first paragraph that starts on its page, not in one that runs onto that page. In a table cell it is anchored to a paragraph of that cell, and moves with it. A float placed at the top of a page or column is the exception: it is text in the flow where Typst puts it, and one placed against the page (`scope: "parent"`) at the top of a multi-column page's first page in a section is a one-column section ahead of the columns, so a title spans them.
+- **A filled box placed on the page keeps its padding.** Its fill and border are its paragraph's shading and borders, padded by its inset, and the text box starts where the fill does, so the text sits as far inside it as in the PDF.
 - **A text box does not wrap.** Placed content is a text box exactly as wide as the PDF's ink, so a face Word sets wider than the PDF's runs past its edge or is cut off.
 - **Chinese, Japanese and Korean text is set in a face Word picks.** A run names its face for Latin and complex-script text only.
 - **One line in a block with no paragraph break keeps its place as a left indent.** Typst marks no paragraph there, so nothing says where its lines start: a line a `set align` rule centres does not stay centred as it is edited, and a line Typst starts past the margin wraps under its first word rather than at the margin.
@@ -509,7 +541,7 @@ A quill package that must stay publishable without Quillmark vendors `crates/bac
 
 ## Iterating on a Plate
 
-The plate imports a helper Quillmark generates per render, so Typst's own tools cannot compile it from the quill alone. `typstWorkspace(engine, quill, doc)` in the `quillmark` library on npm returns that helper for one document, beside the quill's packages and fonts, as files to write into a directory DIR; `typst watch --root QUILL --package-path DIR/packages --font-path DIR/fonts` then compiles the plate from them, and edits to the plate recompile on save.
+The plate imports a helper Quillmark generates per render, so Typst's own tools cannot compile it from the quill alone. `typstWorkspace(engine, quill, doc)` in `@quillmark/wasm` on npm returns that helper for one document, beside the quill's packages and fonts, as files to write into a directory DIR; `typst watch --root QUILL --package-path DIR/packages --font-path DIR/fonts` then compiles the plate from them, and edits to the plate recompile on save.
 
 Typst reads more of the quill than a render does: any file under `--root`, a
 vendored package's files by their paths, and a package the quill does not
@@ -517,8 +549,10 @@ vendor, and draws an equation only in a math font the quill ships, the
 embedded one being Quillmark's alone. A plate that compiles here can still fail
 to render. The
 command also runs the installed `typst`, whose release can differ from the one
-`quillmark --version` names.
+`qmcli --version` names.
 
 ## Exporting a Typst Project
 
 `typstWorkspace(engine, quill, doc, { standalone: true })` returns one document as a directory Typst compiles alone: the quill's files, its packages and fonts, and the helper holding the document's data as Typst values and its prose as Typst markup. Nothing in it calls Quillmark, so a document is never held by the engine that rendered it. The prose lives in the generated `packages/local/quillmark-helper/` and the plate reads it from there, which is the plate's structure and not that of a hand-written Typst document. Quillmark adds a `form-field` widget to the PDF after Typst compiles, so the export's PDF keeps each widget's space but holds no fillable field.
+
+`typstWorkspace(engine, quill, doc, { attachments })` draws a document's images as a render handed the same bytes does: each attachment the render would draw is written into the helper package, and each image it would not draw warns in the workspace's `warnings`.

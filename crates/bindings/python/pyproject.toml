@@ -6,7 +6,7 @@ build-backend = "maturin"
 [project]
 name = "quillmark"
 dynamic = ["version"]
-description = "Python bindings for Quillmark - a schema-driven document framework"
+description = "Python bindings for Quillmark, a document framework that maps content to layout"
 authors = [{ name = "Quillmark Contributors" }]
 readme = "README.md"
 license = "Apache-2.0"

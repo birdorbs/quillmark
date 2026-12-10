@@ -67,7 +67,7 @@ fn paragraph(p: &Paragraph, depth: usize, out: &mut String) {
         }
     );
     for (on, name) in [
-        (p.props.keep_next, "keep_next"),
+        (p.props.keep_next == Some(true), "keep_next"),
         (p.props.keep_lines, "keep_lines"),
         (p.props.page_break_before, "page_break"),
     ] {
@@ -83,7 +83,7 @@ fn paragraph(p: &Paragraph, depth: usize, out: &mut String) {
     for c in drawings {
         let RunContent::Drawing(d) = c else { continue };
         match &d.content {
-            DrawingContent::Picture(_) => {
+            DrawingContent::Picture(..) => {
                 let _ = writeln!(out, "{pad}  picture");
             }
             DrawingContent::Shape(_) => {
@@ -243,7 +243,8 @@ fn fixture(name: &str) {
     }
 }
 
-const FIXTURES: [&str; 6] = [
+const FIXTURES: [&str; 7] = [
+    "invoice",
     "numbered_letter",
     "roster_form",
     "status_report",
@@ -262,6 +263,11 @@ fn every_typst_fixture_has_a_case() {
             "{name} has no snapshot case"
         );
     }
+}
+
+#[test]
+fn fixture_invoice() {
+    fixture("invoice");
 }
 
 #[test]

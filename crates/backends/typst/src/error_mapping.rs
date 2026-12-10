@@ -24,10 +24,8 @@ fn map_single_diagnostic(error: &SourceDiagnostic, world: &QuillWorld) -> Diagno
     let span = helper_call_site(error).unwrap_or(error.span);
     let location = resolve_span_to_location(span, world);
 
-    let hint = error
-        .hints
-        .first()
-        .map(|h| h.v.to_string())
+    let hint = excluded_hint(&error.message, error.span, world)
+        .or_else(|| error.hints.first().map(|h| h.v.to_string()))
         .or_else(|| rooted_path_hint(&error.message, error.span, world))
         .or_else(|| path_key_hint(&error.message));
 
@@ -35,6 +33,12 @@ fn map_single_diagnostic(error: &SourceDiagnostic, world: &QuillWorld) -> Diagno
     diag.code = Some(classify(&error.message).to_string());
     diag.location = location;
     diag.hint = hint;
+    if let Some(spec) = missing_package(&error.message) {
+        diag.hint = Some(format!(
+            "a quill reaches only the packages under its `packages/`: vendor `{spec}` there"
+        ));
+        diag = diag.with_arg("package", spec.into());
+    }
     diag
 }
 
@@ -59,6 +63,27 @@ fn is_helper(file: FileId) -> bool {
 }
 
 const FILE_NOT_FOUND: &str = "file not found (searched at ";
+const PACKAGE_NOT_FOUND: &str = "package not found (searched for ";
+
+/// The spec of a package the quill does not vendor, as the import names it:
+/// `@preview/name:1.0.0`.
+fn missing_package(message: &str) -> Option<&str> {
+    message.strip_prefix(PACKAGE_NOT_FOUND)?.strip_suffix(')')
+}
+
+/// A searched path `quill.exclude` leaves out of the quill: the file may sit
+/// in the quill's directory, and the pattern is why the plate cannot read it.
+fn excluded_hint(message: &str, span: DiagSpan, world: &QuillWorld) -> Option<String> {
+    let searched = message.strip_prefix(FILE_NOT_FOUND)?.strip_suffix(')')?;
+    if !matches!(span.id()?.root(), VirtualRoot::Project) {
+        return None;
+    }
+    let pattern = world.exclude().pattern_excluding(searched, false)?;
+    Some(format!(
+        "`{searched}` is left out of the quill by the quill.exclude pattern `{pattern}` in \
+         Quill.yaml: remove the pattern, or add `!{searched}` after it, to include it"
+    ))
+}
 
 /// The searched path past the naming module's directory, rooted, offered only
 /// where the world loads a file at it. A bare `assets/x` in `tpl/` and a rooted
@@ -124,6 +149,8 @@ fn is_type_error(message: &str) -> bool {
 fn classify(message: &str) -> &'static str {
     if message.starts_with(FILE_NOT_FOUND) {
         "typst::file_not_found"
+    } else if message.starts_with(PACKAGE_NOT_FOUND) {
+        "typst::package_not_found"
     } else if message.starts_with("unknown variable: ") {
         "typst::unknown_variable"
     } else if is_type_error(message) {
@@ -212,7 +239,12 @@ mod tests {
         source: &Quill,
         expectation: &str,
     ) -> Vec<quillmark_core::error::Diagnostic> {
-        match TypstBackend::default().open(source, &serde_json::json!({}), test_date()) {
+        match TypstBackend::default().open(
+            source,
+            &serde_json::json!({}),
+            test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        ) {
             Ok(session) => session
                 .render(&RenderOptions::default().with_output_format(OutputFormat::Pdf))
                 .expect_err(expectation)
@@ -230,6 +262,10 @@ mod tests {
         (
             "file not found (searched at https:/example.com/x.png)",
             "typst::file_not_found",
+        ),
+        (
+            "package not found (searched for @preview/cetz:0.4.2)",
+            "typst::package_not_found",
         ),
         ("unknown variable: general", "typst::unknown_variable"),
         ("cannot add integer and string", "typst::type_error"),
@@ -309,6 +345,75 @@ mod tests {
             "the searched path stays in the message: {}",
             diag.message
         );
+    }
+
+    /// Typst reads a package's manifest before any of its files, so without
+    /// the world's answer the compile names only `typst.toml`.
+    #[test]
+    fn an_unvendored_package_names_its_spec() {
+        let source = source_with_plate("#import \"@preview/cetz:0.4.2\": canvas\n");
+
+        let diags = failure_diagnostics(&source, "an unvendored package should fail to compile");
+
+        let diag = diags
+            .iter()
+            .find(|d| d.code.as_deref() == Some("typst::package_not_found"))
+            .unwrap_or_else(|| panic!("no typst::package_not_found: {diags:?}"));
+        assert_eq!(
+            diag.args.get("package"),
+            Some(&serde_json::json!("@preview/cetz:0.4.2"))
+        );
+        let row = include_str!("../../../../docs/reference/diagnostic-codes.md")
+            .lines()
+            .find(|l| l.starts_with("| `typst::package_not_found` |"))
+            .expect("an args row for typst::package_not_found");
+        let keys: Vec<String> = diag.args.keys().map(|k| format!("`{k}`")).collect();
+        assert_eq!(
+            row.split('|').nth(2).map(str::trim),
+            Some(keys.join(", ").as_str())
+        );
+        assert_eq!(
+            diag.location.as_ref().map(|l| (l.file.as_str(), l.line)),
+            Some(("plate.typ", 1))
+        );
+    }
+
+    #[test]
+    fn a_file_quill_exclude_leaves_out_says_so() {
+        let mut tree = walk_fixture();
+        let yaml = String::from_utf8(tree.get_file("Quill.yaml").unwrap().to_vec())
+            .unwrap()
+            .replacen("quill:\n", "quill:\n  exclude: [\"*.png\"]\n", 1);
+        tree.insert(
+            "Quill.yaml",
+            FileTreeNode::File {
+                contents: yaml.into_bytes(),
+            },
+        )
+        .unwrap();
+        tree.insert(
+            "plate.typ",
+            FileTreeNode::File {
+                contents: b"#image(\"assets/seal.png\")\n".to_vec(),
+            },
+        )
+        .unwrap();
+        tree.insert(
+            "assets/seal.png",
+            FileTreeNode::File {
+                contents: b"png".to_vec(),
+            },
+        )
+        .unwrap();
+        let source = Quill::from_tree(tree).expect("load source");
+
+        let diags = failure_diagnostics(&source, "an excluded image should fail to compile");
+        let diag = diags
+            .iter()
+            .find(|d| d.code.as_deref() == Some("typst::file_not_found"))
+            .expect("expected a file-not-found diagnostic");
+        let hint = diag.hint.as_deref().unwrap_or_default();
+        assert!(hint.contains("`*.png`"), "{hint}");
     }
 
     #[test]

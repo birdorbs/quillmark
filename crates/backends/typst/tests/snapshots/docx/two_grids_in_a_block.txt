@@ -1,5 +1,5 @@
 section 0, next page
-  P "Last line." before=0 after=680 line=279
+  P "Last line." before=0 after=616 line=279
   T
     cell 0,0
       P "1st Ind, 123 OG/CC" before=0 after=- line=279 keep_next

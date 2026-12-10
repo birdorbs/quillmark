@@ -993,6 +993,12 @@ fn collect_unknown_in(
         collect_unknown_keys(&declared, &authored, path, out);
         return;
     }
+    if matches!(field.r#type, FieldType::Image) {
+        for key in super::image::unclaimed_keys(json) {
+            out.push(unknown_field_warning(&path.field(key), key, None, None));
+        }
+        return;
+    }
     if let (FieldType::Array, Some(items)) = (&field.r#type, &field.items) {
         // The floor wraps a bare value as the one element it lays out.
         match json.as_array() {
@@ -1254,6 +1260,57 @@ impl QuillConfig {
         diags
     }
 
+    /// Call `each` on every image reference of the plate JSON `data`, in
+    /// document order: an `image` field's `src` at the field's path, and a
+    /// content image's url at its content field's.
+    pub fn each_plate_image(&self, data: &serde_json::Value, each: &mut dyn FnMut(&DocPath, &str)) {
+        let Some(main) = data.as_object() else { return };
+        let card = |schema: &CardSchema,
+                    obj: &serde_json::Map<String, serde_json::Value>,
+                    path: DocPath,
+                    each: &mut dyn FnMut(&DocPath, &str)| {
+            each_card_image(
+                schema,
+                obj.iter().filter(|(k, _)| *k != "$body"),
+                obj.get("$body"),
+                &path,
+                each,
+            )
+        };
+        card(&self.main, main, DocPath::main(), each);
+        let cards = main.get("$cards").and_then(|c| c.as_array());
+        for (index, obj) in cards.into_iter().flatten().enumerate() {
+            let Some(obj) = obj.as_object() else { continue };
+            let Some(kind) = obj.get("$kind").and_then(|k| k.as_str()) else {
+                continue;
+            };
+            if let Some(schema) = self.card_kind(kind) {
+                card(schema, obj, DocPath::card(Some(kind), index), each);
+            }
+        }
+    }
+
+    /// Every attachment key `doc` names, each once, in document order: what a
+    /// host fetches and supplies before it opens or updates a session. A
+    /// default naming an image counts, as the render draws it; a string that
+    /// is no key ([`is_key`](crate::attachment::is_key)) does not, and a
+    /// document that does not compile names none.
+    pub fn references(&self, doc: &Document) -> Vec<String> {
+        let Some(epoch) = CalendarDate::new(1970, 1, 1) else {
+            return Vec::new();
+        };
+        let Ok(data) = self.compile_data(doc, epoch) else {
+            return Vec::new();
+        };
+        let mut keys = Vec::new();
+        self.each_plate_image(&data, &mut |_, key| {
+            if crate::attachment::is_key(key) {
+                keys.push(key.to_string());
+            }
+        });
+        crate::attachment::distinct(keys.iter().map(String::as_str))
+    }
+
     /// Call `each` on every body and content field of the plate JSON `data`,
     /// at its path.
     pub fn each_plate_content(
@@ -1289,6 +1346,49 @@ impl QuillConfig {
             if let Some(schema) = self.card_kind(kind) {
                 card(schema, obj, DocPath::card(Some(kind), index));
             }
+        }
+    }
+}
+
+/// The image references of one card: each declared field's, then the body's
+/// content images.
+fn each_card_image<'v>(
+    schema: &CardSchema,
+    fields: impl Iterator<Item = (&'v String, &'v serde_json::Value)>,
+    body: Option<&serde_json::Value>,
+    path: &DocPath,
+    each: &mut dyn FnMut(&DocPath, &str),
+) {
+    for (key, value) in fields {
+        let Some(field) = schema.fields.get(key.as_str()) else {
+            continue;
+        };
+        let at = path.field(key);
+        super::image::each_field_image(field, value, &at, each);
+        each_content_leaf(field, value, &at, &mut |at, codec, leaf| {
+            if codec == Codec::Richtext {
+                content_images(leaf, at, each);
+            }
+        });
+    }
+    if let Some(body) = body.filter(|_| schema.body_enabled()) {
+        content_images(body, &path.body(), each);
+    }
+}
+
+/// Each content image's url in the content value `value`, at `path`.
+fn content_images(value: &serde_json::Value, path: &DocPath, each: &mut dyn FnMut(&DocPath, &str)) {
+    let Ok(read) = quillmark_content::model::Content::from_value_lenient(value) else {
+        return;
+    };
+    for island in &read.content.islands {
+        if island.island_type != quillmark_content::model::IslandType::Image {
+            continue;
+        }
+        if let Some(url) = island.props.get("url").and_then(|u| u.as_str())
+            && !url.is_empty()
+        {
+            each(path, url);
         }
     }
 }
@@ -1531,7 +1631,7 @@ properties:
     }
 
     #[test]
-    fn validate_declines_what_the_backend_will_not_draw_where_the_render_does() {
+    fn references_name_every_image_the_render_draws_in_document_order() {
         let quill = crate::quill::quill_from_yaml(
             r#"
 quill: { name: dc, version: 1.0.0, backend: typst, description: x }
@@ -1556,38 +1656,16 @@ schema:
                   ~~~\n$kind: note\nitems:\n  - plain\n  - '![z](z.png)'\nmore: '![s](s.png)'\n~~~\n";
         let doc = Document::parse(md).expect("parse").document;
 
-        let mut validated: Vec<(String, serde_json::Value)> = quill
-            .validate(&doc)
-            .into_iter()
-            .filter(|d| d.code.as_deref() == Some(crate::backend::DECLINED_CONSTRUCT))
-            .inspect(|d| assert_eq!(d.severity, Severity::Warning))
-            .map(|d| (d.path.unwrap_or_default(), json!(d.args)))
-            .collect();
-        validated.sort_by(|a, b| a.0.cmp(&b.0));
+        assert!(
+            quill
+                .validate(&doc)
+                .iter()
+                .all(|d| d.code.as_deref() != Some(crate::backend::DECLINED_CONSTRUCT)),
+            "typst draws every content image"
+        );
         assert_eq!(
-            validated,
-            vec![
-                (
-                    "cards.note[0].items[1]".into(),
-                    json!({ "backend": "typst", "construct": "image", "count": 1 })
-                ),
-                (
-                    "cards.note[0].more[0]".into(),
-                    json!({ "backend": "typst", "construct": "image", "count": 1 })
-                ),
-                (
-                    "main.banner".into(),
-                    json!({ "backend": "typst", "construct": "image", "count": 1 })
-                ),
-                (
-                    "main.body".into(),
-                    json!({ "backend": "typst", "construct": "image", "count": 2 })
-                ),
-                (
-                    "main.intro".into(),
-                    json!({ "backend": "typst", "construct": "image", "count": 1 })
-                ),
-            ]
+            quill.references(&doc),
+            ["a.png", "l.png", "x.png", "y.png", "z.png", "s.png"]
         );
     }
 
@@ -1619,7 +1697,7 @@ schema:
                 (Math, 2),
             ]
         );
-        assert_eq!(counts("typst"), vec![(Image, 1)]);
+        assert_eq!(counts("typst"), vec![]);
     }
 
     #[test]

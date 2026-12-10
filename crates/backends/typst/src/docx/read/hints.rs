@@ -1,16 +1,20 @@
 //! The probes' and the quill's hint records, read from their metadata.
 
-use super::geom::lang_rtl;
-use super::{Bracket, HINT, Key, Reader};
+use super::geom::{lang_rtl, rgb};
+use super::tables::Extent;
+use super::{Backdrop, Bracket, HINT, Key, Reader, Transformed};
 use crate::tags::marker;
 use quillmark_docx::layout::{
     BracketHint, HAlign, HintLevel, ItemKind, NodeKind, NumberFormat, PageSetup, ParStyle, Parity,
-    PointHint, Sides,
+    PointHint, Rgb, SideStrokes, Sides, VAlign,
 };
 use quillmark_docx::notice::Code;
-use typst::foundations::{Dict, Value};
+use typst::foundations::{Content, Dict, SequenceElem, StyleChain, StyledElem, Styles, Value};
 use typst::introspection::Tag;
-use typst::layout::{Alignment, Dir, Frame, FrameItem, HAlignment, Point};
+use typst::layout::{AlignElem, Alignment, Dir, Frame, FrameItem, HAlignment, Point, VAlignment};
+use typst::model::ParbreakElem;
+use typst::text::SpaceElem;
+use typst::visualize::Stroke;
 
 impl Reader<'_> {
     /// Reads the probe or hint `d`, whose tag sits at `at`.
@@ -25,7 +29,9 @@ impl Reader<'_> {
             Ok(d) => d == Dir::RTL,
             Err(_) => matches!(get("lang"), Value::Str(l) if lang_rtl(l.as_str())),
         };
+        let paint = self.paint.take();
         match hint.as_str() {
+            "paint" => self.paint = Some(d.clone()),
             "page" => {
                 self.probe = Some(d.clone());
                 self.number_text = None;
@@ -41,7 +47,16 @@ impl Reader<'_> {
             "keep" => self.ink(ItemKind::Mark(PointHint::Keep)),
             "fr" => {
                 if self.top().is_some() && !self.hidden() {
-                    self.tally.count(Code::SpacingFrozen, "", 1);
+                    self.tally.count_on(Code::SpacingDropped, "", self.page);
+                    self.ink(ItemKind::Mark(PointHint::Fill));
+                }
+            }
+            "pull" => {
+                if let Some(by) = length(&get("by"), 0.0)
+                    && self.top().is_some()
+                    && !self.hidden()
+                {
+                    self.ink(ItemKind::Mark(PointHint::Pull(-by)));
                 }
             }
             "font" => {
@@ -123,6 +138,7 @@ impl Reader<'_> {
                     leading: length(&get("leading"), size).unwrap_or(0.65 * size),
                     spacing: length(&get("spacing"), size).unwrap_or(1.2 * size),
                     top_edge: 0.0,
+                    edge_size: 0.0,
                     bottom_edge: 0.0,
                     rtl,
                 };
@@ -143,6 +159,22 @@ impl Reader<'_> {
                     }
                 }
             }
+            "transform" => {
+                if close {
+                    self.transforms.pop();
+                    return;
+                }
+                let shift = match (length(&get("dx"), size), length(&get("dy"), size)) {
+                    (Some(dx), Some(dy)) => Some((dx, dy)),
+                    _ => None,
+                };
+                self.transforms.push(Transformed {
+                    reflow: matches!(get("reflow"), Value::Bool(true)),
+                    shift,
+                    met: false,
+                    flow: None,
+                });
+            }
             "repeat" => {
                 let entry = self.toc_entry();
                 if close {
@@ -152,6 +184,7 @@ impl Reader<'_> {
                 }
                 let node = match (entry, self.top()) {
                     (Some(_), Some(_)) => Some(self.add_node(NodeKind::TocFill)),
+                    (None, Some(_)) => Some(self.add_node(NodeKind::Leader)),
                     _ => None,
                 };
                 self.push(Key::Bracket(Bracket::Repeat), node, false);
@@ -163,6 +196,28 @@ impl Reader<'_> {
                 }
                 let node = self.top().map(|_| self.add_node(NodeKind::SmallCaps));
                 self.push(Key::Bracket(Bracket::SmallCaps), node, false);
+            }
+            "pad" => {
+                let key = Key::Bracket(Bracket::Pad);
+                if close {
+                    self.close_bracket(Bracket::Pad);
+                    return;
+                }
+                let Some(top) = self.top() else {
+                    return self.push(key, None, false);
+                };
+                if self.cell_pad(top) || self.in_line(top) {
+                    return self.push(key, Some(top), false);
+                }
+                let node = self.add_node(NodeKind::Pad { edges: None });
+                self.extents.insert(
+                    node,
+                    Extent::Pad {
+                        left: rel(&get("left"), size).unwrap_or_default(),
+                        right: rel(&get("right"), size).unwrap_or_default(),
+                    },
+                );
+                self.push(key, Some(node), false);
             }
             "block" | "align" | "columns" | "box" => {
                 let bracket = Bracket::named(hint.as_str()).expect("a probe bracket");
@@ -180,14 +235,28 @@ impl Reader<'_> {
                             above: length(&get("above"), size).unwrap_or(spacing),
                             below: length(&get("below"), size).unwrap_or(spacing),
                             style: ParStyle {
-                                align: halign(&get("a"), rtl),
+                                align: get("body")
+                                    .cast::<Content>()
+                                    .ok()
+                                    .and_then(|b| shared_align(&b))
+                                    .and_then(|a| h_align(a, rtl))
+                                    .or_else(|| {
+                                        self.top().and_then(|n| self.shared_aligns.get(&n).copied())
+                                    })
+                                    .unwrap_or_else(|| halign(&get("a"), rtl)),
                                 size,
                                 leading: length(&get("leading"), size).unwrap_or(0.65 * size),
                                 spacing,
                                 top_edge: 0.0,
+                                edge_size: 0.0,
                                 bottom_edge: 0.0,
                                 rtl,
                             },
+                            extent: length(&get("height"), size).map(|h| {
+                                let top = at.y.to_pt();
+                                (self.page, top, top + h)
+                            }),
+                            edges: None,
                         }
                     }
                     "align" => NodeKind::Align {
@@ -206,17 +275,54 @@ impl Reader<'_> {
                     Some(_) => {
                         let block = matches!(kind, NodeKind::Block { .. });
                         let boxed = block || kind == NodeKind::NoBreak;
+                        let columns = matches!(kind, NodeKind::Columns { .. });
                         let node = self.add_node(kind);
+                        if columns {
+                            self.extents.insert(
+                                node,
+                                Extent::Columns {
+                                    gutter: rel(&get("gutter"), size).unwrap_or_default(),
+                                },
+                            );
+                        }
+                        let paint = |k: &str| match (&paint, block) {
+                            (Some(p), true) => p.get(k).ok().cloned().unwrap_or(Value::None),
+                            _ => get(k),
+                        };
+                        let inner = inset(&paint("inset"), size);
                         if block {
                             self.edges.insert(node, (get("top"), get("bottom")));
+                            self.extents.insert(
+                                node,
+                                Extent::Block {
+                                    width: rel(&get("width"), size),
+                                    inset: (inner.left, inner.right),
+                                    align: halign(&get("a"), rtl),
+                                },
+                            );
                         } else if boxed {
                             self.boxes.insert(node, self.depth);
                         }
-                        let painted = !matches!(get("fill"), Value::None)
-                            || !matches!(get("stroke"), Value::None | Value::Dict(_));
-                        if boxed && painted {
-                            self.backdrops
-                                .insert(node, (inset(&get("inset"), size), None));
+                        let sides = if block {
+                            strokes(&paint("stroke"), size)
+                        } else {
+                            None
+                        };
+                        let filled = !matches!(paint("fill"), Value::None);
+                        let stroked = match sides {
+                            Some(s) => s.iter().any(Option::is_some),
+                            None => !matches!(paint("stroke"), Value::None | Value::Dict(_)),
+                        };
+                        if boxed && (filled || stroked) {
+                            self.backdrops.insert(
+                                node,
+                                Backdrop {
+                                    inset: beyond(inner, inset(&paint("outset"), size)),
+                                    filled,
+                                    sides,
+                                    seen: None,
+                                },
+                            );
                         }
                         self.push(key, Some(node), false);
                     }
@@ -266,15 +372,81 @@ pub(super) fn hint_level(v: &Value, size: f64) -> Option<HintLevel> {
     })
 }
 
+/// The alignment whose horizontal part set rules give all of `body`, spaces
+/// left out, or `None` where they give none. Typst aligns content that forms
+/// no paragraph, such as a cell's text, by the styles all of it shares,
+/// which a probe outside `body` cannot see. The rules are folded over two
+/// outer alignments: a horizontal part they set wins over both.
+pub(super) fn shared_align(body: &Content) -> Option<Alignment> {
+    let mut styles = Styles::new();
+    let mut at = body;
+    loop {
+        if let Some(s) = at.to_packed::<StyledElem>() {
+            let mut inner = s.styles.clone();
+            inner.apply(styles);
+            styles = inner;
+            at = &s.child;
+        } else if let Some(seq) = at.to_packed::<SequenceElem>() {
+            let mut rest = seq
+                .children
+                .iter()
+                .filter(|c| !c.is::<SpaceElem>() && !c.is::<ParbreakElem>());
+            match (rest.next(), rest.next()) {
+                (Some(only), None) => at = only,
+                _ => break,
+            }
+        } else {
+            break;
+        }
+    }
+    let under = |x: HAlignment| {
+        let mut outer = Styles::new();
+        outer.set(AlignElem::alignment, x + VAlignment::Top);
+        StyleChain::new(&outer)
+            .chain(&styles)
+            .get(AlignElem::alignment)
+    };
+    let a = under(HAlignment::Left);
+    (a.x() == under(HAlignment::Right).x()).then_some(a)
+}
+
 /// The alignment `v` names, as start or end of text running right to left
 /// when `rtl`.
 pub(super) fn halign(v: &Value, rtl: bool) -> HAlign {
-    match v.clone().cast::<Alignment>().ok().and_then(Alignment::x) {
-        Some(HAlignment::Center) => HAlign::Center,
-        Some(HAlignment::End) => HAlign::End,
-        Some(HAlignment::Right) if !rtl => HAlign::End,
-        Some(HAlignment::Left) if rtl => HAlign::End,
+    v.clone()
+        .cast::<Alignment>()
+        .ok()
+        .and_then(|a| h_align(a, rtl))
+        .unwrap_or_default()
+}
+
+/// The horizontal part of `a`, as start or end of text running right to
+/// left when `rtl`; `None` when `a` is only vertical.
+pub(super) fn h_align(a: Alignment, rtl: bool) -> Option<HAlign> {
+    Some(match a.x()? {
+        HAlignment::Center => HAlign::Center,
+        HAlignment::End => HAlign::End,
+        HAlignment::Right if !rtl => HAlign::End,
+        HAlignment::Left if rtl => HAlign::End,
         _ => HAlign::Start,
+    })
+}
+
+pub(super) fn v_align(a: Alignment) -> Option<VAlign> {
+    Some(match a.y()? {
+        VAlignment::Top => VAlign::Top,
+        VAlignment::Horizon => VAlign::Horizon,
+        VAlignment::Bottom => VAlign::Bottom,
+    })
+}
+
+/// A relative length as its ratio and its length in points, an `em`
+/// resolved against `size`.
+pub(super) fn rel(v: &Value, size: f64) -> Option<(f64, f64)> {
+    match v {
+        Value::Ratio(r) => Some((r.get(), 0.0)),
+        Value::Relative(r) => Some((r.rel.get(), r.abs.abs.to_pt() + r.abs.em.get() * size)),
+        v => length(v, size).map(|l| (0.0, l)),
     }
 }
 
@@ -284,6 +456,45 @@ pub(super) fn length(v: &Value, size: f64) -> Option<f64> {
         Value::Length(l) => Some(l.abs.to_pt() + l.em.get() * size),
         Value::Relative(r) if r.rel.is_zero() => Some(r.abs.abs.to_pt() + r.abs.em.get() * size),
         _ => None,
+    }
+}
+
+/// The stroke a block or rect probe records on each side, top, right,
+/// bottom and left, where it sets one: unset sides draw none.
+fn strokes(v: &Value, size: f64) -> Option<SideStrokes> {
+    if matches!(v, Value::None | Value::Auto) {
+        return None;
+    }
+    let sides = v
+        .clone()
+        .cast::<typst::layout::Sides<Option<Option<Stroke>>>>()
+        .ok()?;
+    let side = |s: Option<Option<Stroke>>| {
+        let s = s.flatten()?;
+        let w = s
+            .thickness
+            .custom()
+            .map_or(1.0, |l| l.abs.to_pt() + l.em.get() * size);
+        let c = s.paint.custom().map_or(Rgb(0, 0, 0), |p| rgb(&p));
+        let style = super::kinds::line_style(&s.dash);
+        Some((w, c, style))
+    };
+    Some([
+        side(sides.top),
+        side(sides.right),
+        side(sides.bottom),
+        side(sides.left),
+    ])
+}
+
+/// How far a painted box's edge stands from its content: its `inset` and
+/// the `outset` that grows its paint past its layout.
+fn beyond(inset: Sides, outset: Sides) -> Sides {
+    Sides {
+        top: inset.top + outset.top,
+        right: inset.right + outset.right,
+        bottom: inset.bottom + outset.bottom,
+        left: inset.left + outset.left,
     }
 }
 
@@ -353,5 +564,6 @@ pub(super) fn page_setup(d: &Dict, size: [f64; 2]) -> Option<PageSetup> {
         flipped: matches!(get("flipped"), Value::Bool(true)),
         header_ascent: margin_side(&get("ascent"), margins.top, short, text)?,
         footer_descent: margin_side(&get("descent"), margins.bottom, short, text)?,
+        lines_restart: matches!(get("lines"), Value::Str(s) if s.as_str() == "page"),
     })
 }

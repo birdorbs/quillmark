@@ -1,10 +1,10 @@
 use crate::commands::{Refused, load_quill, read_fonts, render_date};
 use crate::errors::{CliError, Result};
-use crate::output::{page_output_path, print_report, write_file, write_stdout};
+use crate::output::{page_output_path, print_report, remove_stale_pages, write_file, write_stdout};
 use clap::Parser;
 use quillmark::{
-    CalendarDate, Diagnostic, Document, Engine, OutputFormat, RenderError, RenderOptions, Report,
-    ReportDiagnostic, Severity,
+    Attachments, CalendarDate, Diagnostic, Document, Engine, OutputFormat, RenderError,
+    RenderOptions, Report, ReportDiagnostic, Scalars, Severity,
 };
 use std::path::{Path, PathBuf};
 
@@ -41,6 +41,11 @@ pub struct RenderArgs {
     /// The render date a `today` date renders as (default: the local date)
     #[arg(long, value_name = "YYYY-MM-DD")]
     today: Option<CalendarDate>,
+
+    /// The directory an image's src names a file in (default: the document's
+    /// directory; the example and the blank form read none)
+    #[arg(long, value_name = "DIR")]
+    attachments: Option<PathBuf>,
 
     /// Pixels per inch for png output (default: 144); pdf, svg and docx ignore it
     #[arg(long, value_name = "PPI")]
@@ -102,7 +107,20 @@ pub fn execute(args: RenderArgs) -> Result<()> {
     options.ppi = args.ppi;
     options.title = args.title;
     let engine = Engine::with_fonts(read_fonts(&args.fonts)?)?;
-    let result = match engine.render(&quill, &document, today, &options) {
+    let images = args.attachments.clone().or_else(|| {
+        let path = args.markdown_file.as_deref()?;
+        Some(match path.parent() {
+            Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
+            _ => PathBuf::from("."),
+        })
+    });
+    let attachments = match &images {
+        Some(dir) => read_attachments(dir, &quill.references(&document))?,
+        None => Attachments::new(),
+    };
+    let hinted = |d: Diagnostic| attachment_hint(d, images.as_deref());
+    let result = match engine.render_with(&quill, &document, today, attachments, &options, Scalars)
+    {
         Ok(result) => result,
         Err(e) => {
             // Only a result carries `validate`'s warnings, and a failed render
@@ -120,6 +138,11 @@ pub fn execute(args: RenderArgs) -> Result<()> {
                 .partition(|d| d.severity == Severity::Error);
             said.extend(warnings);
             said.extend(errors);
+            let said: Vec<_> = said
+                .into_iter()
+                .map(|d| crate::errors::with_adopt_hint(d, &args.quill))
+                .map(hinted)
+                .collect();
             if json {
                 print_report(&Report {
                     ok: false,
@@ -132,6 +155,7 @@ pub fn execute(args: RenderArgs) -> Result<()> {
         }
     };
     said.extend(result.warnings);
+    let said: Vec<_> = said.into_iter().map(hinted).collect();
 
     if result.artifacts.is_empty() {
         return Err(CliError::Render(RenderError::coded(
@@ -158,11 +182,11 @@ pub fn execute(args: RenderArgs) -> Result<()> {
             Some(path) => path.with_extension(output_format.as_str()),
             None => PathBuf::from(format!("{}.{}", quill.name(), output_format)),
         };
-        outside_quill(default, &args.quill)
+        into_out(default, &args.quill)
     });
     if let [artifact] = result.artifacts.as_slice() {
         write_file(&output_path, &artifact.bytes)?;
-        files.push(output_path);
+        files.push(output_path.clone());
     } else {
         // Every page numbered, page one included: an unnumbered file beside
         // numbered ones reads as the whole document.
@@ -171,6 +195,11 @@ pub fn execute(args: RenderArgs) -> Result<()> {
             write_file(&path, &artifact.bytes)?;
             files.push(path);
         }
+    }
+    // A format that writes one file never numbered a page, so a numbered
+    // file beside its output is not this command's.
+    if matches!(output_format, OutputFormat::Svg | OutputFormat::Png) {
+        remove_stale_pages(&output_path, result.artifacts.len())?;
     }
 
     let files: Vec<String> = files.iter().map(|f| f.display().to_string()).collect();
@@ -190,9 +219,10 @@ pub fn execute(args: RenderArgs) -> Result<()> {
     Ok(())
 }
 
-/// `default` moved beside the quill directory when it would land inside it, so
-/// a render nobody pointed with `-o` is never packed as part of the quill.
-fn outside_quill(default: PathBuf, quill: &Path) -> PathBuf {
+/// `default` moved into the quill's `out/` when it would land inside the quill,
+/// so a render nobody pointed with `-o` is never part of the quill: `out` at
+/// its root is reserved, and no load or pack reads it.
+fn into_out(default: PathBuf, quill: &Path) -> PathBuf {
     if !quill.is_dir() {
         return default;
     }
@@ -206,23 +236,66 @@ fn outside_quill(default: PathBuf, quill: &Path) -> PathBuf {
     let (Ok(quill), Ok(dir)) = (quill.canonicalize(), dir.canonicalize()) else {
         return default;
     };
-    let Some(beside) = quill.parent().filter(|_| dir.starts_with(&quill)) else {
+    if !dir.starts_with(&quill) {
         return default;
-    };
-    let Ok(cwd) = std::env::current_dir().and_then(|d| d.canonicalize()) else {
-        return beside.join(name);
-    };
-    if let Ok(below) = beside.strip_prefix(&cwd) {
-        return below.join(name);
     }
-    match cwd.strip_prefix(beside) {
-        Ok(above) => above
+    let out = quill.join(quillmark::OUT_DIR).join(name);
+    let Ok(cwd) = std::env::current_dir().and_then(|d| d.canonicalize()) else {
+        return out;
+    };
+    if let Ok(below) = out.strip_prefix(&cwd) {
+        return below.to_path_buf();
+    }
+    match (cwd.strip_prefix(&quill), out.strip_prefix(&quill)) {
+        (Ok(above), Ok(below)) => above
             .components()
             .map(|_| Path::new(".."))
             .collect::<PathBuf>()
-            .join(name),
-        Err(_) => beside.join(name),
+            .join(below),
+        _ => out,
     }
+}
+
+/// The bytes of each key in `keys`, every one a relative path in the key
+/// grammar, that is a file inside `dir`. A key that resolves through a link
+/// to a file outside `dir` is not read, nor is one naming no file, so the
+/// render warns `image::missing` for it.
+fn read_attachments(dir: &Path, keys: &[String]) -> Result<Attachments> {
+    let mut attachments = Attachments::new();
+    let Ok(root) = dir.canonicalize() else {
+        return Err(CliError::InvalidArgument(format!(
+            "--attachments {} is not a directory",
+            dir.display()
+        )));
+    };
+    for key in keys {
+        let Ok(path) = root.join(key).canonicalize() else {
+            continue;
+        };
+        if path.starts_with(&root) && path.is_file() {
+            let _ = attachments.insert(key.clone(), std::fs::read(&path)?);
+        }
+    }
+    Ok(attachments)
+}
+
+/// `d` with the hint saying where the CLI looked, when it reports an image
+/// the render was handed no bytes for.
+fn attachment_hint(d: Diagnostic, dir: Option<&Path>) -> Diagnostic {
+    if d.code.as_deref() != Some("image::missing") {
+        return d;
+    }
+    let hint = match dir {
+        Some(dir) => format!(
+            "an image's src is read as the file at that relative path inside {}. \
+             --attachments names another directory.",
+            dir.display()
+        ),
+        None => "an image is read only beside a named document, or in the \
+                 directory --attachments names."
+            .to_string(),
+    };
+    d.with_hint(hint)
 }
 
 /// `path` parsed against `quill`, beside its parse warnings.

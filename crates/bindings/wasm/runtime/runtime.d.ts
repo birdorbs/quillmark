@@ -1,21 +1,22 @@
-// The canonical consumer API, and the package's sole export: `quillmark`
+// The canonical consumer API, and the package's sole export: `@quillmark/wasm`
 // resolves here.
 //
 // The `Quill`/`Document` `init` resolves to ARE the core build's classes, never
 // wrappers. Two copies of this package are two WASM linear memories and two
 // `Quill`/`Document` classes, so every method taking a handle refuses one
 // belonging to another copy, with a `QuillmarkError` naming
-// `npm ls quillmark`. Errors are the exception: `isQuillmarkError` is
+// `npm ls @quillmark/wasm`. Errors are the exception: `isQuillmarkError` is
 // structural.
 
 // The instance types, so an annotation (`let q: Quill`) needs no await. Their
 // values are `CoreSurface`'s.
-export type { Quill, Document } from '../core/wasm.js';
+export type { Quill, Document, QuillExclude } from '../core/wasm.js';
 
 import type {
 	InitInput,
 	Quill as CoreQuill,
 	Document as CoreDocument,
+	QuillExclude as CoreQuillExclude,
 	importMarkdown,
 	exportMarkdown,
 	normalize,
@@ -28,6 +29,7 @@ import type {
 	isInline,
 	isLines,
 	isPlain,
+	isAttachmentKey,
 	parseDocPath,
 	formatDocPath,
 	formatDiagnostic
@@ -43,6 +45,7 @@ import type {
 export interface CoreSurface {
 	Quill: typeof CoreQuill;
 	Document: typeof CoreDocument;
+	QuillExclude: typeof CoreQuillExclude;
 	importMarkdown: typeof importMarkdown;
 	exportMarkdown: typeof exportMarkdown;
 	normalize: typeof normalize;
@@ -55,6 +58,7 @@ export interface CoreSurface {
 	isInline: typeof isInline;
 	isLines: typeof isLines;
 	isPlain: typeof isPlain;
+	isAttachmentKey: typeof isAttachmentKey;
 	parseDocPath: typeof parseDocPath;
 	formatDocPath: typeof formatDocPath;
 	formatDiagnostic: typeof formatDiagnostic;
@@ -64,7 +68,7 @@ export interface CoreSurface {
  * Instantiate the core WASM build and resolve to its surface.
  *
  * ```ts
- * import { init } from 'quillmark';
+ * import { init } from '@quillmark/wasm';
  * const { Quill, Document } = await init();
  * ```
  *
@@ -386,6 +390,9 @@ export interface PageSize {
  * content differs from the previous compile, including added pages; removed
  * pages are implied by `pageCount`. Repaint `dirty ∩ visible`.
  */
+/** Bytes under attachment keys: what a document's image references name. */
+export type Attachments = Map<string, Uint8Array> | Record<string, Uint8Array>;
+
 export interface ChangeSet {
 	pageCount: number;
 	dirtyPages: number[];
@@ -499,7 +506,13 @@ export declare class Engine {
 	 * later call into it, from any `Engine` or session, rejects with the same trap without running: discard the
 	 * realm.
 	 */
-	render(quill: Quill, doc: Document, options?: RenderOptions, today?: string): Promise<RenderResult>;
+	render(
+		quill: Quill,
+		doc: Document,
+		options?: RenderOptions,
+		today?: string,
+		attachments?: Attachments
+	): Promise<RenderResult>;
 
 	/**
 	 * Open a live render session (canvas preview / per-page paint / `update`).
@@ -510,8 +523,15 @@ export declare class Engine {
 	 * `today` (`YYYY-MM-DD`, default the local date) is the render date: a
 	 * `today` date field renders as it, and so does a plate's
 	 * `datetime.today()`. The session keeps it for every `update`.
+	 *
+	 * `attachments` holds the bytes under each key `quill.references(doc)`
+	 * names, a writer-supplied image's. A PNG or JPEG within the engine's pixel
+	 * ceiling (50 megapixels an image, 200 a session) draws; any other reference draws nothing and warns on its field
+	 * (`image::missing`, `image::unsupported`, `image::too_large`,
+	 * `image::over_budget`). The session copies them and keeps them across
+	 * `update`; {@link LiveSession.attach} adds or replaces one.
 	 */
-	open(quill: Quill, doc: Document, today?: string): Promise<LiveSession>;
+	open(quill: Quill, doc: Document, today?: string, attachments?: Attachments): Promise<LiveSession>;
 
 	/**
 	 * Load and instantiate `quill`'s backend build, reading no document and
@@ -546,7 +566,7 @@ export declare class Engine {
 	 * Check `quill` alone: its load warnings and backend files, then its empty
 	 * document, blank form and example rendered in the backend's first format.
 	 * Every diagnostic on the example is an error, a warning included. The
-	 * judgment the native CLI's `quillmark check <quill>` makes. `today` reads
+	 * judgment the native CLI's `qmcli check <quill>` makes. `today` reads
 	 * as on {@link open}.
 	 */
 	check(quill: Quill, today?: string): Promise<QuillCheck>;
@@ -554,9 +574,11 @@ export declare class Engine {
 
 /**
  * The files Typst's own tooling needs to compile `quill`'s plate against
- * `doc`'s data, with `engine`'s font library under `fonts/`. Under
- * `standalone` the quill's own files are laid beside them, so the directory
- * compiles with Typst alone. Rejects `typst::wrong_backend` for a quill of
+ * `doc`'s data, with `engine`'s font library under `fonts/`. Each of
+ * `attachments` a render would draw lands in the helper package, and each
+ * image it would not draw warns as a render warns. Under `standalone` the
+ * quill's own files are laid beside them, so the directory compiles with
+ * Typst alone. Rejects `typst::wrong_backend` for a quill of
  * another backend. `today` reads as on {@link Engine.open}. A free function
  * rather than an `Engine` method, since `Engine` carries only what every
  * backend does.
@@ -565,7 +587,7 @@ export declare function typstWorkspace(
 	engine: Engine,
 	quill: Quill,
 	doc: Document,
-	options?: { standalone?: boolean },
+	options?: { standalone?: boolean; attachments?: Attachments },
 	today?: string
 ): Promise<TypstWorkspace>;
 
@@ -594,6 +616,11 @@ export declare class LiveSession {
 	 * `dirtyPages ∩ visible`.
 	 */
 	update(doc: Document): ChangeSet;
+	/**
+	 * Supply `bytes` under `key` and recompile, transactionally as
+	 * {@link update}: every reference to `key` draws them.
+	 */
+	attach(key: string, bytes: Uint8Array): ChangeSet;
 	render(options?: RenderOptions): RenderResult;
 	/**
 	 * Schema-field geometry for this compiled session, keyed on the canonical

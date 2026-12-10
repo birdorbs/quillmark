@@ -182,12 +182,12 @@ fn a_paragraph_across_a_page_break_lends_nothing_to_the_chrome() {
     let words = "word ".repeat(140);
     let doc = read(&format!("{PAGE}#underline[{words}]\n"));
     assert!(doc.pages.len() >= 2);
-    let underline = find(&doc, |k| matches!(k, NodeKind::Underline))[0];
+    let underline = find(&doc, |k| matches!(k, NodeKind::Underline(_)))[0];
     for n in find(&doc, |k| matches!(k, NodeKind::Artifact { .. })) {
         assert!(
-            doc.subtree(n)
-                .iter()
-                .all(|&m| doc.ancestor(m, |k| matches!(k, NodeKind::Underline)) != Some(underline))
+            doc.subtree(n).iter().all(|&m| doc
+                .ancestor(m, |k| matches!(k, NodeKind::Underline(_)))
+                != Some(underline))
         );
     }
     let par = doc
@@ -272,7 +272,7 @@ fn marks_in_lines(doc: &LayoutDoc, note: NodeId) -> usize {
         .iter()
         .flat_map(|n| &n.lines)
         .flat_map(|l| &l.items)
-        .filter(|r| matches!(doc.item(**r).kind, ItemKind::Mark(PointHint::FootnoteRef { note: n }) if n == note))
+        .filter(|r| matches!(doc.item(**r).kind, ItemKind::Mark(PointHint::FootnoteRef { note: n, .. }) if n == note))
         .count()
 }
 
@@ -289,6 +289,24 @@ fn a_footnote_is_its_own_node_and_its_reference_a_mark_in_a_line() {
     for note in notes {
         assert_eq!(marks_in_lines(&doc, note), 1);
     }
+}
+
+#[test]
+fn a_footnote_alone_in_a_cell_is_a_line_on_its_rows_baseline() {
+    let doc = read(&format!(
+        "{PAGE}#table(columns: 2, [Cell], footnote[Celled.])\n"
+    ));
+    let baseline = |pred: &dyn Fn(&ItemKind) -> bool| {
+        doc.nodes
+            .iter()
+            .flat_map(|n| &n.lines)
+            .find(|l| l.items.iter().any(|r| pred(&doc.item(*r).kind)))
+            .map(|l| l.baseline)
+            .expect("a line")
+    };
+    let text = baseline(&|k| matches!(k, ItemKind::Text(t) if t.text == "Cell"));
+    let mark = baseline(&|k| matches!(k, ItemKind::Mark(PointHint::FootnoteRef { .. })));
+    assert!((text - mark).abs() < 0.01, "{text} {mark}");
 }
 
 #[test]
@@ -390,10 +408,10 @@ fn a_newline_a_string_spells_inside_a_grid_cell_is_a_forced_line_end() {
 }
 
 #[test]
-fn ink_the_tree_cannot_hold_is_a_picture_and_a_highlight_keeps_its_fill() {
+fn ink_the_tree_cannot_hold_is_a_picture_a_curve_a_path_and_a_highlight_keeps_its_fill() {
     let doc = read(&format!(
         "{PAGE}Before #highlight(fill: blue)[blue] after.\n#circle(radius: 10pt, fill: red)\n\
-         #rotate(30deg)[Turned]\n#rect(width: 40pt, height: 10pt, fill: gradient.linear(red, blue))\n\
+         #rotate(30deg)[Turned]\n#rect(width: 40pt, height: 10pt, fill: gradient.radial(red, blue))\n\
          #line(length: 100%)\n#box(clip: true, width: 20pt, height: 8pt)[clipped text that is long]\n\
          #box(clip: true, width: 200pt)[fits]\n#text(weight: \"bold\")[Heavy]\n"
     ));
@@ -407,9 +425,11 @@ fn ink_the_tree_cannot_hold_is_a_picture_and_a_highlight_keeps_its_fill() {
         .iter()
         .filter(|k| matches!(k, ItemKind::Raster { .. }))
         .count();
-    assert_eq!(
-        rasters, 4,
-        "circle, rotation, gradient and the cutting clip"
+    assert_eq!(rasters, 3, "rotation, gradient and the cutting clip");
+    assert!(
+        items.iter().any(|k| matches!(k, ItemKind::Shape(s)
+            if matches!(s.geometry, quillmark_docx::layout::Geometry::Path(_)))),
+        "the circle is a path"
     );
     assert!(
         items.iter().any(|k| matches!(k, ItemKind::Shape(_))),
@@ -481,7 +501,11 @@ fn a_tables_columns_close_at_their_own_size_and_cells_carry_their_fields() {
     assert_eq!((inset.top, inset.left), (4.0, 4.0));
     assert_eq!(
         borders[0],
-        Some((0.5, quillmark_docx::layout::Rgb(255, 65, 54)))
+        Some((
+            0.5,
+            quillmark_docx::layout::Rgb(255, 65, 54),
+            quillmark_docx::layout::LineStyle::Single
+        ))
     );
     assert!(matches!(&cells[2], NodeKind::Cell { fill: None, .. }));
     let NodeKind::Table {

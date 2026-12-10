@@ -1005,13 +1005,36 @@ schema:
         add(
             "backend::declined_construct",
             crate::backend::declined_construct(
-                "typst",
+                "acroform",
                 crate::quill::BlockConstruct::Image,
                 2,
                 &path.body(),
             )
             .args,
         );
+        let mut files =
+            crate::attachment::Attachments::new().with_limits(crate::attachment::ImageLimits {
+                image_pixels: 4,
+                session_pixels: 4,
+            });
+        let png = |w: u32, h: u32| {
+            let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+            bytes.extend(w.to_be_bytes());
+            bytes.extend(h.to_be_bytes());
+            bytes
+        };
+        files.insert("fits", png(2, 2)).unwrap();
+        files.insert("over", png(1, 1)).unwrap();
+        files.insert("big", png(3, 3)).unwrap();
+        files.insert("gif", b"GIF89a".to_vec()).unwrap();
+        let resolution = files.resolve(
+            ["fits", "over", "big", "gif", "gone", "https://a/b.png"]
+                .into_iter()
+                .map(|key| (path.field(key), key)),
+        );
+        for sample in resolution.warnings {
+            add(sample.code.as_deref().expect("coded"), sample.args.clone());
+        }
 
         out
     }
@@ -1089,12 +1112,12 @@ schema:
         }
     }
 
-    /// `docx::` rows are the Typst backend's, which tests them against what
-    /// its Word export mints.
+    /// `docx::` and `typst::` rows are the Typst backend's, which tests them
+    /// against what it mints.
     #[test]
     fn diagnostic_args_match_reference() {
         let mut declared = declared();
-        declared.retain(|code, _| !code.starts_with("docx::"));
+        declared.retain(|code, _| !code.starts_with("docx::") && !code.starts_with("typst::"));
         assert_eq!(
             declared,
             minted(),

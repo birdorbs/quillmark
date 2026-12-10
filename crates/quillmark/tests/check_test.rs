@@ -58,10 +58,12 @@ fn a_typst_workspace_holds_the_plate_and_a_standalone_one_its_files() {
     let doc = quill.seed_document();
     let engine = Engine::new();
     let date = common::test_date();
-    let ws = quillmark::typst::workspace(&engine, &quill, &doc, date, false).expect("workspace");
+    let ws = quillmark::typst::workspace(&engine, &quill, &doc, date, &Default::default(), false)
+        .expect("workspace");
     assert_eq!(ws.plate_file, "plate.typ");
     let standalone =
-        quillmark::typst::workspace(&engine, &quill, &doc, date, true).expect("standalone");
+        quillmark::typst::workspace(&engine, &quill, &doc, date, &Default::default(), true)
+            .expect("standalone");
     assert!(
         standalone
             .files

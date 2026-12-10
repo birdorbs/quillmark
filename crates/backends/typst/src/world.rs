@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::Path;
-use typst::diag::{FileError, FileResult};
+use typst::diag::{FileError, FileResult, PackageError};
 use typst::foundations::{Bytes, Datetime, Duration};
 use typst::syntax::{
     FileId, RootedPath, Source, VirtualPath, VirtualRoot,
@@ -13,8 +13,9 @@ use typst::{Library, World};
 use crate::families::Families;
 use crate::{FontLibrary, Plate, helper};
 use quillmark_core::{
+    attachment::{Attachments, Resolution},
     error::{Diagnostic, Severity},
-    quill::{CalendarDate, Quill},
+    quill::{CalendarDate, Quill, QuillExclude},
 };
 
 /// One shape for assets and package files alike, so a consumer routing on the
@@ -66,7 +67,7 @@ const MATH_FAMILY: &str = "New Computer Modern Math";
 pub(crate) fn quill_fonts(source: &Quill) -> Vec<(std::path::PathBuf, &[u8])> {
     let mut fonts: Vec<_> = source
         .files()
-        .find_files("**/*")
+        .files_under("")
         .into_iter()
         .filter(|path| {
             path.extension().is_some_and(|ext| {
@@ -195,6 +196,11 @@ pub(crate) struct QuillWorld {
     /// an unresolved `#import` naming the plate. Static for the session.
     load_warnings: Vec<Diagnostic>,
     today: Option<CalendarDate>,
+    /// What the quill's directory held that is not the quill, so a path the
+    /// plate finds missing for that reason says so.
+    exclude: QuillExclude,
+    /// The attachment keys the helper may draw, and the files serving them.
+    images: Resolution,
 }
 
 impl QuillWorld {
@@ -242,6 +248,7 @@ impl QuillWorld {
 
         let main_id = file_id(None, plate.path.clone());
         Self::load_project_sources(source, main_id, &mut sources, &mut load_warnings);
+        let exclude = source.exclude().clone();
         let source = Source::new(main_id, plate.text.clone());
 
         let mut world = Self {
@@ -255,6 +262,8 @@ impl QuillWorld {
             binaries,
             load_warnings,
             today: None,
+            exclude,
+            images: Resolution::default(),
         };
         if let Some(library) =
             crate::families::with_run_rule(&world, &world.library, &world.families)
@@ -277,16 +286,46 @@ impl QuillWorld {
         })
     }
 
-    /// This world with the helper `lib.typ` as `source` holds it: the sources
-    /// a served compile was built from, which a failed update leaves behind.
-    pub(crate) fn with_helper(&self, source: &Source) -> Self {
+    /// This world with the helper `lib.typ` as `source` holds it and the
+    /// attachments `images` drew: the inputs a served compile was built from,
+    /// which a failed update leaves behind.
+    pub(crate) fn with_helper(
+        &self,
+        source: &Source,
+        attachments: &Attachments,
+        images: &Resolution,
+    ) -> Self {
         let mut world = self.clone();
         world.set_source(Self::helper_fid("lib.typ"), source.text());
+        world.set_attachments(attachments, images.clone());
         world
+    }
+
+    /// Serve each key `images` may draw from `attachments` inside the helper
+    /// package, and nothing else: the files the next helper injection's
+    /// `image` calls read.
+    pub(crate) fn set_attachments(&mut self, attachments: &Attachments, images: Resolution) {
+        for key in self.images.keys() {
+            self.binaries
+                .remove(&Self::helper_fid(&helper::attachment_file(key)));
+        }
+        for key in images.keys() {
+            if let Some(bytes) = attachments.get(key) {
+                self.binaries.insert(
+                    Self::helper_fid(&helper::attachment_file(key)),
+                    Bytes::new(bytes.clone()),
+                );
+            }
+        }
+        self.images = images;
     }
 
     pub(crate) fn set_today(&mut self, today: CalendarDate) {
         self.today = Some(today);
+    }
+
+    pub(crate) fn exclude(&self) -> &QuillExclude {
+        &self.exclude
     }
 
     pub(crate) fn load_warnings(&self) -> &[Diagnostic] {
@@ -372,7 +411,7 @@ impl QuillWorld {
         data: &serde_json::Value,
         meta: &crate::SchemaMeta,
     ) -> Result<Vec<crate::overlay::FieldWindow>, crate::emit::EmitError> {
-        let (src, windows) = helper::generate_lib_typ(data, meta, &self.families)?;
+        let (src, windows) = helper::generate_lib_typ(data, meta, &self.families, &self.images)?;
         self.set_source(Self::helper_fid("lib.typ"), &src);
         Ok(windows
             .into_iter()
@@ -392,7 +431,7 @@ impl QuillWorld {
         binaries: &mut HashMap<FileId, Bytes>,
         warnings: &mut Vec<Diagnostic>,
     ) {
-        for path in source.files().find_files("**/*") {
+        for path in source.files().files_under("") {
             if path.starts_with("packages") || path.extension().is_some_and(|ext| ext == "typ") {
                 continue;
             }
@@ -419,8 +458,8 @@ impl QuillWorld {
         sources: &mut HashMap<FileId, Source>,
         warnings: &mut Vec<Diagnostic>,
     ) {
-        for path in source.files().find_files("**/*.typ") {
-            if path.starts_with("packages") {
+        for path in source.files().files_under("") {
+            if path.starts_with("packages") || path.extension().is_none_or(|ext| ext != "typ") {
                 continue;
             }
             let Some(contents) = source.files().get_file(&path) else {
@@ -545,10 +584,7 @@ impl QuillWorld {
         entrypoint: &str,
         warnings: &mut Vec<Diagnostic>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        let package_pattern = format!("{}/*", package_dir.to_string_lossy());
-        let package_files = source.files().find_files(&package_pattern);
-
-        for file_path in package_files {
+        for file_path in source.files().files_under(package_dir) {
             if let Some(contents) = source.files().get_file(&file_path) {
                 let relative_path = file_path.strip_prefix(package_dir).map_err(|_| {
                     format!("Failed to get relative path for {}", file_path.display())
@@ -604,6 +640,26 @@ impl QuillWorld {
     }
 }
 
+impl QuillWorld {
+    /// A file of a package the quill vendors none of is the package missing,
+    /// not the file: Typst reads the manifest first, and would name only
+    /// `typst.toml`.
+    fn not_found(&self, id: FileId) -> FileError {
+        match id.root() {
+            VirtualRoot::Package(spec)
+                if !self
+                    .sources
+                    .keys()
+                    .chain(self.binaries.keys())
+                    .any(|held| held.root() == id.root()) =>
+            {
+                FileError::Package(PackageError::NotFound(spec.clone()))
+            }
+            _ => FileError::NotFound(id.vpath().get_without_slash().into()),
+        }
+    }
+}
+
 impl World for QuillWorld {
     fn library(&self) -> &LazyHash<Library> {
         &self.library
@@ -623,7 +679,7 @@ impl World for QuillWorld {
         } else if let Some(source) = self.sources.get(&id) {
             Ok(source.clone())
         } else {
-            Err(FileError::NotFound(id.vpath().get_without_slash().into()))
+            Err(self.not_found(id))
         }
     }
 
@@ -631,7 +687,7 @@ impl World for QuillWorld {
         if let Some(bytes) = self.binaries.get(&id) {
             Ok(bytes.clone())
         } else {
-            Err(FileError::NotFound(id.vpath().get_without_slash().into()))
+            Err(self.not_found(id))
         }
     }
 
@@ -773,6 +829,60 @@ mod tests {
         let plate = plate_reading("#read(\"/packages/p/lib.typ\")\n");
         let world = QuillWorld::new(&quill, &plate, &crate::FontLibrary::default()).expect("world");
         assert!(crate::compile::compile_document(&world).is_err());
+    }
+
+    /// The world's quill files, each as a diagnostic names it, the helper's
+    /// files left out.
+    fn loaded(world: &QuillWorld) -> Vec<String> {
+        let mut paths: Vec<String> = world
+            .sources
+            .keys()
+            .chain(world.binaries.keys())
+            .filter(|id| !matches!(id.root(), VirtualRoot::Package(spec) if spec.name == helper::HELPER_NAME))
+            .map(|&id| world.display_path(id))
+            .collect();
+        paths.sort();
+        paths
+    }
+
+    #[test]
+    fn a_world_loads_every_quill_file_and_each_package_below_its_directory() {
+        let manifest = |name: &str| {
+            format!(
+                "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nentrypoint = \"src/lib.typ\"\n"
+            )
+        };
+        let (p, q) = (manifest("p"), manifest("q"));
+        let quill = quill_with(&[
+            ("top.typ", ""),
+            ("mod/deep/a.typ", ""),
+            ("refs.bib", ""),
+            ("data/.keep", ""),
+            ("assets/fonts/C.ttf", ""),
+            ("packages/p/typst.toml", &p),
+            ("packages/p/src/lib.typ", ""),
+            ("packages/p/img/logo.png", ""),
+            ("packages/q[1]/typst.toml", &q),
+            ("packages/q[1]/src/lib.typ", ""),
+        ]);
+        let plate = crate::read_plate(&quill).expect("plate");
+        let world = QuillWorld::new(&quill, &plate, &crate::FontLibrary::default()).expect("world");
+        assert_eq!(
+            loaded(&world),
+            [
+                "@local/p:0.1.0/img/logo.png",
+                "@local/p:0.1.0/src/lib.typ",
+                "@local/p:0.1.0/typst.toml",
+                "@local/q:0.1.0/src/lib.typ",
+                "@local/q:0.1.0/typst.toml",
+                "Quill.yaml",
+                "assets/fonts/C.ttf",
+                "data/.keep",
+                "mod/deep/a.typ",
+                "refs.bib",
+                "top.typ",
+            ]
+        );
     }
 
     #[test]

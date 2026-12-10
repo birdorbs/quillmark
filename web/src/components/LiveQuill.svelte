@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy, tick } from 'svelte';
-	import type { Document, Quill } from 'quillmark';
-	import { Engine } from 'quillmark';
+	import type { Document, Quill } from '@quillmark/wasm';
+	import { Engine } from '@quillmark/wasm';
 	import { loadSuite } from '@quillmark/fonts';
 	import { createWorkspace, init, Preview, VisualEditor } from '@quillmark/svelte';
 

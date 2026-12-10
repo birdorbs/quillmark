@@ -13,7 +13,7 @@ Wrap a template whose documents are data and prose: a letter, an invoice, a memo
 
 Stay in Typst when the people writing the documents write Typst in the body. A quill's body is [Markdown](../authoring/markdown-syntax.md), so it has no form for the template's own functions, figures with labels and `@references`, `#cite` or `#bibliography`. A thesis, a paper or a slide deck stays a Typst project.
 
-If you are comfortable in Typst and fill your own documents, a template that reads `yaml("data.yml")` is a fine setup, and you do not need this. A quill is for when the person filling in the data is not you.
+If you are comfortable in Typst and fill your own documents, a template that reads `yaml("data.yml")` is a fine setup, and you do not need this. To get such a project as a Word file, see [Convert Typst to Word](../getting-started/typst-to-word.md). A quill is for when the person filling in the data is not you.
 
 ## The template
 
@@ -79,7 +79,7 @@ schema:
 ```
 
 ```sh
-npx quillkit render --blank -o ../reference.pdf
+npx quillmark render --blank -o ../reference.pdf
 ```
 
 This is the template's own page, drawn by the engine your quill will use. If it fails, the cause is the vendoring: a package, a font or an asset path. Keep the PDF, outside the quill so packing never carries it. It is what the finished quill must print.
@@ -197,8 +197,8 @@ Three things in it are worth knowing:
 Render the quill's example and put it beside the reference from step 2:
 
 ```sh
-npx quillkit render -o ../compare.pdf
-npx quillkit check --strict
+npx quillmark render -o ../compare.pdf
+npx quillmark check --strict
 ```
 
 Both pages come from the same template and the same engine, so they match line for line. A difference is a field wired wrong.
@@ -206,11 +206,11 @@ Both pages come from the same template and the same engine, so they match line f
 Then open the quill in studio, clear the form and look at the blank page:
 
 ```sh
-npx quillkit studio --open
+npx quillmark studio --open
 ```
 
 The template decides what a blank page prints, a label with nothing under it included. Where that matters, guard the label in your vendored copy, and keep a note of the edit beside it.
 
 ## With Claude Code
 
-The `quillmark` plugin for [Claude Code](https://claude.com/claude-code) follows this page ([install it](quillkit.md#build-a-quill-with-claude-code)). Hand it the template's sources and example file, or run `/quillmark:wrap-typst`. It vendors the template, renders the reference, writes the schema and the plate, and compares the two renders. It reports which fields are not click-to-edit, what the blank page prints, and any edit it made to the vendored copy.
+The `quillmark` plugin for [Claude Code](https://claude.com/claude-code) follows this page ([install it](quillmark.md#build-a-quill-with-claude-code)). Hand it the template's sources and example file, or run `/quillmark:wrap-typst`. It vendors the template, renders the reference, writes the schema and the plate, and compares the two renders. It reports which fields are not click-to-edit, what the blank page prints, and any edit it made to the vendored copy.

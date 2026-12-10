@@ -370,7 +370,7 @@ jobs:
           node-version: '24'
 
       - name: Install wasm-bindgen-cli
-        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: wasm-bindgen-cli@0.2.130
 
@@ -393,7 +393,7 @@ jobs:
           fi
 
       - name: Install cargo-cyclonedx
-        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-cyclonedx@0.5.9
 
@@ -402,7 +402,7 @@ jobs:
 
       # npm skips a `files` entry with no file behind it, so the packed file
       # list is checked. The tarball is what publish-wasm uploads, byte for byte.
-      - name: Pack quillmark
+      - name: Pack @quillmark/wasm
         working-directory: pkg
         run: |
           if ! npm pack --json | jq -e '[.[0].files[].path] as $p
@@ -444,7 +444,7 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           mkdir pkg
-          tar xzf "dist/quillmark-${VERSION}.tgz" --strip-components=1 -C pkg
+          tar xzf "dist/quillmark-wasm-${VERSION}.tgz" --strip-components=1 -C pkg
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -486,12 +486,12 @@ jobs:
       - name: Pin npm for Trusted Publishing
         run: npm install -g npm@11.19.0
 
-      - name: Publish quillmark
+      - name: Publish @quillmark/wasm
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           # `./` makes it a path: npm reads a bare `dist/<name>` as a GitHub repo.
-          TARBALL="./dist/quillmark-${VERSION}.tgz"
+          TARBALL="./dist/quillmark-wasm-${VERSION}.tgz"
           if [ ! -f "$TARBALL" ]; then
             echo "$TARBALL not found, refusing to publish:" >&2
             ls dist >&2
@@ -554,7 +554,7 @@ jobs:
 
       - name: Smoke test
         run: |
-          bin=target/${{ matrix.target }}/release/quillmark
+          bin=target/${{ matrix.target }}/release/qmcli
           "$bin" --version
           "$bin" render crates/fixtures/resources/quills/sample_memo/0.2.0 \
             --today 2026-01-01 -o smoke.pdf
@@ -569,9 +569,9 @@ jobs:
           name="quillmark-cli-${TARGET}-v${VERSION}"
           mkdir -p "$name" dist
           if [[ "$TARGET" == *windows* ]]; then
-            cp "target/${TARGET}/release/quillmark.exe" "$name/"
+            cp "target/${TARGET}/release/qmcli.exe" "$name/"
           else
-            cp "target/${TARGET}/release/quillmark" "$name/"
+            cp "target/${TARGET}/release/qmcli" "$name/"
           fi
           cp LICENSE NOTICE THIRD_PARTY_LICENSES.md crates/bindings/cli/README.md "$name/"
           if [[ "$TARGET" == *windows* ]]; then

@@ -161,6 +161,10 @@ pub struct QuillConfig {
     /// source or docs live.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub homepage: Option<String>,
+    /// `quill.exclude`: gitignore patterns for what the quill's directory
+    /// holds that is not the quill, as written.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude: Vec<String>,
     /// The top-level YAML section whose key matches `backend`.
     #[serde(default)]
     pub backend_config: HashMap<String, QuillValue>,
@@ -168,7 +172,7 @@ pub struct QuillConfig {
 
 impl QuillConfig {
     /// The four fields `Quill.yaml` requires. `description`, `author`,
-    /// `card_kinds`, and `backend_config` start empty; `license` and `homepage`
+    /// `card_kinds`, `exclude` and `backend_config` start empty; `license` and `homepage`
     /// start absent.
     ///
     /// This bypasses [`Self::from_yaml_with_warnings`] and its validation, so a
@@ -186,6 +190,7 @@ impl QuillConfig {
             author: String::new(),
             license: None,
             homepage: None,
+            exclude: Vec::new(),
             backend_config: HashMap::new(),
         }
     }
@@ -274,6 +279,7 @@ pub(crate) const QUILL_SECTION_KEYS: &[&str] = &[
     "homepage",
     "ui",
     "requires",
+    "exclude",
 ];
 
 /// The keys of one card schema. A `schema:` entry carrying one of these names
@@ -891,6 +897,44 @@ impl QuillConfig {
                     }
                 }
             }
+            FieldType::Image => match super::image::read(json_value) {
+                super::image::ImageRead::Blank => Ok(value.clone()),
+                super::image::ImageRead::Answered(r)
+                    if mode == Leniency::Write && !crate::attachment::is_key(&r.src) =>
+                {
+                    Err(CoercionError::uncoercible(
+                        path,
+                        json_value,
+                        "image",
+                        format!(
+                            "`{}` is not an attachment key: a relative path of ASCII letters, \
+                             digits, `.`, `-` and `_` segments joined by `/`",
+                            r.src
+                        ),
+                    ))
+                }
+                super::image::ImageRead::Answered(r) => {
+                    match (super::image::unclaimed_keys(json_value).next(), mode) {
+                        (None, _) => Ok(QuillValue::from_json(r.to_value())),
+                        (Some(_), Leniency::Render) => Ok(value.clone()),
+                        (Some(key), Leniency::Write) => Err(CoercionError::uncoercible(
+                            path,
+                            json_value,
+                            "image",
+                            format!("an image is `{{src, alt}}`, and `{key}` is neither"),
+                        )),
+                    }
+                }
+                super::image::ImageRead::Malformed => match mode {
+                    Leniency::Render => Ok(value.clone()),
+                    Leniency::Write => Err(CoercionError::uncoercible(
+                        path,
+                        json_value,
+                        "image",
+                        "an image is `{src, alt}`, with `src` a non-empty attachment key",
+                    )),
+                },
+            },
             FieldType::Matrix { .. } => {
                 let Some(obj) = json_value.as_object() else {
                     return match mode {
@@ -1464,6 +1508,10 @@ impl QuillConfig {
         Self::validate_optional(schema, owner_label, errors);
         for slot in [Slot::Default, Slot::Example] {
             if let Some(v) = slot.literal(schema) {
+                if names_image(schema, v.as_json()) {
+                    errors.push(image_literal_error(&slot.to_string(), owner_label));
+                    continue;
+                }
                 Self::reject_namespace_literal(slot, schema, owner_label, errors);
                 Self::validate_literal(slot, v, schema, owner_label, errors);
             }
@@ -2080,6 +2128,13 @@ impl QuillConfig {
                     .with_hint("Remove it: a kind without `seed:` seeds nothing.".to_string()),
             );
         }
+        for (name, value) in obj.into_iter().flatten() {
+            if let Some(field) = card.fields.get(name)
+                && names_image(field, value)
+            {
+                errors.push(image_literal_error("seed", &at.field(name).to_string()));
+            }
+        }
         let dates = [(2000, 1, 1), (2000, 1, 2)]
             .map(|(y, m, d)| super::CalendarDate::new(y, m, d).expect("a calendar day"));
         for (name, value) in obj.into_iter().flatten() {
@@ -2653,6 +2708,7 @@ impl QuillConfig {
 
         let license = super::package_meta::parse_license(quill_section, &mut errors, &mut warnings);
         let homepage = super::package_meta::parse_homepage(quill_section, &mut errors);
+        let exclude = super::exclude::parse_exclude(quill_section, &mut errors);
 
         let body_hint = format!(
             "Valid keys under 'body' are: {}.",
@@ -2918,6 +2974,30 @@ impl QuillConfig {
             Self::validate_title_literal(card.title.as_deref(), label, &mut errors);
         }
 
+        // An acroform quill fills a fixed form, which has no widget for a
+        // picture.
+        if backend == "acroform" {
+            for (label, card) in &labeled {
+                if let Some(owner) = card
+                    .fields
+                    .iter()
+                    .find_map(|(name, field)| image_path(field, name))
+                {
+                    errors.push(
+                        Diagnostic::new(
+                            Severity::Error,
+                            format!(
+                                "Field '{owner}' on '{label}' declares `type: image`, but the \
+                                 acroform backend fills a fixed form and draws no pictures."
+                            ),
+                        )
+                        .with_code("quill::image_unsupported".to_string())
+                        .with_hint("Render the quill with the typst backend.".to_string()),
+                    );
+                }
+            }
+        }
+
         // An acroform quill binds a widget to each address its schema declares,
         // and an added item's address is the document's.
         if backend == "acroform" {
@@ -3001,6 +3081,7 @@ impl QuillConfig {
                 author,
                 license,
                 homepage,
+                exclude,
                 backend_config,
             },
             warnings,
@@ -3074,6 +3155,30 @@ fn spells(field: &serde_json::Value, here: &dyn Fn(&serde_json::Value) -> bool) 
 
 /// The field-name path (`rows[].quals`) of the first open matrix in `field`'s
 /// type tree, `owner` naming `field` itself.
+/// The field-name path of the first `image` cell `field` declares at any
+/// depth, `owner` naming `field` itself.
+fn image_path(field: &FieldSchema, owner: &str) -> Option<String> {
+    if field.r#type == super::FieldType::Image {
+        return Some(owner.to_string());
+    }
+    let cells = field.properties.iter().flatten().chain(
+        field
+            .variants
+            .iter()
+            .flat_map(|variants| variants.values())
+            .flatten(),
+    );
+    cells
+        .map(|(name, child)| (format!("{owner}.{name}"), child))
+        .chain(
+            [&field.items, &field.member, &field.added_item]
+                .into_iter()
+                .flatten()
+                .map(|child| (format!("{owner}[]"), child)),
+        )
+        .find_map(|(path, child)| image_path(child, &path))
+}
+
 fn open_matrix_path(field: &FieldSchema, owner: &str) -> Option<String> {
     if field.r#type.is_open_matrix() {
         return Some(owner.to_string());
@@ -3390,6 +3495,27 @@ fn literal_content(
 }
 
 /// A load diagnostic for a `richtext` schema literal that failed to import.
+/// Whether the literal `value`, declared by `field`, names any image.
+fn names_image(field: &FieldSchema, value: &serde_json::Value) -> bool {
+    let mut any = false;
+    super::image::each_field_image(field, value, &DocPath::new(), &mut |_, _| any = true);
+    any
+}
+
+/// A quill holds no attachments, so an image in a literal draws nothing and
+/// an example holding one could never pass `check`.
+fn image_literal_error(slot: &str, label: &str) -> Diagnostic {
+    Diagnostic::new(
+        Severity::Error,
+        format!("`{label}` names an image in its `{slot}:`, and a quill supplies no images."),
+    )
+    .with_code("quill::image_literal".to_string())
+    .with_hint(
+        "Remove it. A plate that wants a placeholder draws its own asset when the field is `none`."
+            .to_string(),
+    )
+}
+
 fn richtext_literal_error(label: &str, reason: &str) -> Diagnostic {
     literal_error("richtext", label, reason)
 }

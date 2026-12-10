@@ -19,7 +19,7 @@ pub enum Code {
     PictureFailed,
     EquationText,
     LinkInternal,
-    SpacingFrozen,
+    SpacingDropped,
     TocFrozen,
     LabelMismatch,
     PageNumberFrozen,
@@ -50,7 +50,7 @@ impl Code {
             Code::PictureFailed => "docx::picture_failed",
             Code::EquationText => "docx::equation_text",
             Code::LinkInternal => "docx::link_internal",
-            Code::SpacingFrozen => "docx::spacing_frozen",
+            Code::SpacingDropped => "docx::spacing_dropped",
             Code::TocFrozen => "docx::toc_frozen",
             Code::LabelMismatch => "docx::label_mismatch",
             Code::PageNumberFrozen => "docx::page_number_frozen",
@@ -97,15 +97,15 @@ impl Code {
                  pictures, so their ink is read as it is laid out, unrotated and unclipped"
             ),
             Code::EquationText => format!(
-                "{n} equation(s) that wrap across lines or frames are carried as their glyphs' \
-                 text, not as pictures"
+                "{n} equation(s) with no Office Math form that Typst sets across lines or pages \
+                 are carried as their glyphs' text, not as pictures"
             ),
             Code::LinkInternal => {
                 format!("{n} link(s) to a place in the document are carried as plain text")
             }
-            Code::SpacingFrozen => format!(
-                "{n} fractional spacing(s), such as `v(1fr)`, are carried as the fixed space \
-                 Typst set, so what follows does not move as the text before it grows"
+            Code::SpacingDropped => format!(
+                "{n} fractional spacing(s){on}, such as `v(1fr)`, are left out, so what they \
+                 push to the bottom of a page or cell follows the text before it"
             ),
             Code::TocFrozen => format!(
                 "{n} table(s) of contents print page numbers Word's PAGE field cannot, so they \
@@ -132,7 +132,10 @@ impl Code {
                  so they stay tables"
             ),
             Code::ColumnsFlattened => {
-                format!("{n} block(s) set in columns within the flow are written as one column")
+                format!(
+                    "{n} block(s) set in columns inside a cell, placed content, a note, a list \
+                     or a page in columns are written as one column"
+                )
             }
             Code::DirectionDropped => format!(
                 "{n} paragraph(s) run right to left in a list or a table, whose indents and \

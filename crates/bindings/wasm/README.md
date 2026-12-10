@@ -4,16 +4,16 @@ WebAssembly bindings for Quillmark.
 
 Maintained by [birdorbs](https://github.com/birdorbs).
 
-This is the library. The command line is [quillkit](https://www.npmjs.com/package/quillkit): `npx quillkit adopt main.typ`, then `npx quillkit render -o paper.docx`, turns a Typst project into a Word file. The native binary is `cargo install quillmark-cli`.
+This is the library. The command line is [quillmark](https://www.npmjs.com/package/quillmark): `npx quillmark adopt main.typ`, then `npx quillmark render -o paper.docx`, turns a Typst project into a Word file. The native binary is `qmcli`, from `cargo install quillmark-cli`.
 
-Quillmark is pre-1.0. Its [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps.
+Quillmark's [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps.
 
 ## Overview
 
 Quillmark in browsers and Node, over explicit in-memory trees
 (`Map<string, Uint8Array>` / `Record<string, Uint8Array>`).
 
-The package has one import surface: `quillmark`, whose `init` resolves to
+The package has one import surface: `@quillmark/wasm`, whose `init` resolves to
 `Quill` and `Document`, plus an `Engine` that renders them.
 
 `Quill` and `Document` are the internal Typst-less core build's own classes,
@@ -30,13 +30,13 @@ object or cross a memory boundary yourself.
 ## Installation
 
 ```bash
-npm install quillmark
+npm install @quillmark/wasm
 ```
 
 ## Usage
 
 ```ts
-import { init, Engine } from "quillmark";
+import { init, Engine } from "@quillmark/wasm";
 
 const { Quill } = await init(); // see Initialization
 
@@ -79,7 +79,7 @@ functions. Everything after the await is the synchronous surface the rest of
 this README describes.
 
 ```js
-import { init, Engine } from "quillmark";
+import { init, Engine } from "@quillmark/wasm";
 const { Quill, Document } = await init();
 ```
 
@@ -116,7 +116,7 @@ from its binary. Exclude it:
 
 ```js
 // vite.config.js
-export default { optimizeDeps: { exclude: ["quillmark"] } };
+export default { optimizeDeps: { exclude: ["@quillmark/wasm"] } };
 ```
 
 A load failure surfaces as `runtime::init_failed`, whose hint names that line.
@@ -207,7 +207,7 @@ const doc = Document.storageVersionOf(content)
 
 The tag model, what upgrading reads, and the one-time rewrites a release asks of stored rows are in [Persistence](https://quillmark.dev/integration/persistence/).
 
-An anchor whose id opens with **`TRANSIENT_ANCHOR_PREFIX`** (from `quillmark`) never reaches `toStored`, the annotated `toMarkdown` or a hash, while the live document carries it like any other: [Persistence § Transient anchors](https://quillmark.dev/integration/persistence/#transient-anchors).
+An anchor whose id opens with **`TRANSIENT_ANCHOR_PREFIX`** (from `@quillmark/wasm`) never reaches `toStored`, the annotated `toMarkdown` or a hash, while the live document carries it like any other: [Persistence § Transient anchors](https://quillmark.dev/integration/persistence/#transient-anchors).
 
 `Document.currentStorageVersion()` is the tag every save this build makes writes; a row under an older tag this build reads is not a mismatch. Use `storageVersionOf` after `fromStored` throws, to tell "a version this build does not read" from "corrupt":
 
@@ -284,7 +284,7 @@ through the transport input path. For the `Content` either way read
 field's declared type names. Card-scoped verbs take a
 `CardAddr` (`{ card? }`) first: `doc.getExt({ card: 2 })`. An address parses
 strictly: a stray key throws rather than silently reading as `{}`. The main
-card is `{}`, or **`MAIN_CARD_ADDR`** (from `quillmark`), a frozen alias
+card is `{}`, or **`MAIN_CARD_ADDR`** (from `@quillmark/wasm`), a frozen alias
 that spells the intent: `doc.getExt(MAIN_CARD_ADDR)`.
 
 ### Typed writes: `commit*` is the default, `store*` is the quill-free primitive
@@ -360,7 +360,7 @@ value throws `FieldDecode`; an absent field reads back `undefined` and a
 present-null `null`. A read never coerces a scalar (`qty: "3"` reads `"3"`);
 `resolve()` is the coerced view.
 
-### `engine.render(quill, parsed, opts?, today?)` vs. `engine.open(quill, parsed, today?)`
+### `engine.render(quill, parsed, opts?, today?, attachments?)` vs. `engine.open(quill, parsed, today?, attachments?)`
 
 Use **`engine.render`** for one-shot exports (PDF/SVG/PNG/DOCX): compiles, emits
 artifacts, done. Use **`LiveSession`** (returned by `engine.open`) for
@@ -400,6 +400,19 @@ compile's own, a decline among them;
 `doc.warnings`, and a revise's on its receipt. A DOCX render adds the
 export's `docx::*` warnings: what the Word file leaves out or carries
 differently from the laid-out page.
+
+### Writer-supplied images
+
+An image a writer supplies, an `image` field's `src` or a markdown image's url, names an attachment: bytes the host passes beside the document, never a path or a network address. A key is a relative path of ASCII letters, digits, `.`, `-` and `_` segments joined by `/`, such as `images/photo.jpg`, and `isAttachmentKey(s)` (on `init()`'s surface) tests one; `open`, `render` and `attach` throw `image::invalid_key` for any other string. `quill.references(doc)` lists the keys a document names; fetch their bytes and pass them as the trailing `attachments`, a `Map<string, Uint8Array>` or a plain object. A session copies them and keeps them across `update`, and `session.attach(key, bytes)` adds or replaces one, recompiling as `update` does:
+
+```js
+const keys = quill.references(doc);
+const attachments = new Map(await Promise.all(keys.map(async (k) => [k, await store.get(k)])));
+const session = await engine.open(quill, doc, undefined, attachments);
+session.attach("images/photo.jpg", bytes);
+```
+
+A PNG or JPEG within the engine's pixel ceiling, 50 megapixels an image and 200 a session, draws. Any other reference draws nothing and warns on the field naming it: `image::invalid_key` for a string that is no key, `image::missing`, `image::unsupported`, `image::too_large` or `image::over_budget`.
 
 ### Canvas Preview
 
@@ -455,7 +468,7 @@ Every method that can fail throws a **`QuillmarkError`**: a JS `Error` with
 `.diagnostics` attached. The type and a guard are exported from the root:
 
 ```ts
-import { isQuillmarkError, type QuillmarkError } from "quillmark";
+import { isQuillmarkError, type QuillmarkError } from "@quillmark/wasm";
 
 try {
   const result = await engine.render(quill, doc);
@@ -507,8 +520,8 @@ from any build or WASM instance in the page.
   condition, hinting the registered ids.
 - The `Engine` verbs, `session.update`, and the writer/reader binds against a
   value that is not one of *this* copy's handles — the wrong type, or the right
-  class from a second copy of `quillmark`: `runtime::not_a_quill` /
-  `runtime::not_a_document`, hinting `npm ls quillmark` for the second
+  class from a second copy of `@quillmark/wasm`: `runtime::not_a_quill` /
+  `runtime::not_a_document`, hinting `npm ls @quillmark/wasm` for the second
   case. Two copies are two WASM memories and two `Quill`/`Document` classes;
   dedupe to one. Elsewhere a foreign handle meets wasm-bindgen's own
   `expected instance of …`, which is not a `QuillmarkError`.

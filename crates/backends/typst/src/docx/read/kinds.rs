@@ -2,9 +2,12 @@
 
 use super::Reader;
 use super::geom::rgb;
-use quillmark_docx::layout::{Marker, NodeKind, NumberFormat, Rgb, Sides, VAlign};
+use quillmark_docx::layout::{
+    HAlign, Marker, NodeKind, NumberFormat, Rgb, SideStrokes, Sides, VAlign,
+};
 use quillmark_docx::notice::Code;
-use typst::foundations::{Content, Smart, StyleChain};
+use typst::comemo::Track;
+use typst::foundations::{Content, Context, Smart, StyleChain};
 use typst::layout::{
     Alignment, GridElem, HAlignment, Length, PlaceElem, PlacementScope, Sides as TSides, VAlignment,
 };
@@ -14,7 +17,9 @@ use typst::model::{
     TableElem,
 };
 use typst::pdf::{PdfMarkerTag, PdfMarkerTagKind};
-use typst::text::{HighlightElem, RawElem, StrikeElem, SubElem, SuperElem, UnderlineElem};
+use typst::text::{
+    HighlightElem, RawElem, SpaceElem, StrikeElem, SubElem, SuperElem, TextElem, UnderlineElem,
+};
 use typst::visualize::Paint;
 
 impl Reader<'_> {
@@ -33,11 +38,14 @@ impl Reader<'_> {
         let end = |a: Alignment| matches!(a.x(), Some(HAlignment::Right | HAlignment::End));
         if let Some(list) = elem.to_packed::<ListElem>() {
             let depth = self.depth(|m| matches!(m, Marker::Bullet(_)));
-            let glyph = match list.marker.get_ref(styles) {
-                ListMarker::Content(v) if !v.is_empty() => v[depth % v.len()].plain_text(),
-                _ => Default::default(),
+            let marker = match list.marker.get_ref(styles) {
+                ListMarker::Content(v) if !v.is_empty() => Some(&v[depth % v.len()]),
+                _ => None,
             };
-            let glyph = if glyph.trim().is_empty() {
+            let glyph = marker.map(|m| m.plain_text()).unwrap_or_default();
+            let glyph = if marker.is_some_and(blank) {
+                String::new()
+            } else if glyph.trim().is_empty() {
                 self.tally.raise(Code::BulletReplaced, "");
                 "\u{2022}".to_string()
             } else {
@@ -95,6 +103,27 @@ impl Reader<'_> {
                     _ => Marker::Printed,
                 }
             }
+            Numbering::Func(f)
+                if counted && !list.reversed.get(styles) && !list.full.get(styles) =>
+            {
+                let printed: Vec<String> = super::with_engine(self.world, self.flow, |engine| {
+                    SAMPLED
+                        .into_iter()
+                        .map(|k| {
+                            f.call(engine, Context::default().track(), [start + k])
+                                .map(|v| v.display().plain_text().to_string())
+                                .unwrap_or_default()
+                        })
+                        .collect()
+                });
+                counted_pattern(&printed, start).map_or(Marker::Printed, |(prefix, f, suffix)| {
+                    Marker::Numbered {
+                        counters: vec![(prefix, f)],
+                        suffix,
+                        start,
+                    }
+                })
+            }
             _ => Marker::Printed,
         };
         if marker == Marker::Printed {
@@ -105,6 +134,57 @@ impl Reader<'_> {
             label_end: end(list.number_align.get(styles)),
         })
     }
+}
+
+/// The numbers past a list's start whose labels a numbering function is
+/// read at: the first three, and the first two of two digits from 1.
+const SAMPLED: [u64; 5] = [0, 1, 2, 9, 10];
+
+/// The prefix, number format and suffix that print `printed`, the labels
+/// of [`SAMPLED`] numbers from `start` on, where one pattern Word can count
+/// prints them all.
+fn counted_pattern(printed: &[String], start: u64) -> Option<(String, NumberFormat, String)> {
+    let formats = [
+        NumberFormat::Decimal,
+        NumberFormat::LowerLetter,
+        NumberFormat::UpperLetter,
+        NumberFormat::LowerRoman,
+        NumberFormat::UpperRoman,
+    ];
+    let show = |f: NumberFormat, n: u64| -> String {
+        let pattern = match f {
+            NumberFormat::Decimal => "1",
+            NumberFormat::LowerLetter => "a",
+            NumberFormat::UpperLetter => "A",
+            NumberFormat::LowerRoman => "i",
+            NumberFormat::UpperRoman => "I",
+        };
+        <typst::model::NumberingPattern as std::str::FromStr>::from_str(pattern)
+            .ok()
+            .and_then(|p| p.apply(None, &[n]).ok())
+            .map(|s| s.to_string())
+            .unwrap_or_default()
+    };
+    let first = printed.first()?;
+    formats.into_iter().find_map(|f| {
+        let n = show(f, start);
+        let at = first.find(&n)?;
+        let (prefix, suffix) = (&first[..at], &first[at + n.len()..]);
+        printed
+            .iter()
+            .zip(SAMPLED)
+            .all(|(p, k)| *p == format!("{prefix}{}{suffix}", show(f, start + k)))
+            .then(|| (prefix.to_string(), f, suffix.to_string()))
+    })
+}
+
+/// Whether a marker prints nothing: no content, or text of spaces alone.
+fn blank(marker: &Content) -> bool {
+    marker.is_empty()
+        || marker.is::<SpaceElem>()
+        || marker
+            .to_packed::<TextElem>()
+            .is_some_and(|t| t.text.trim().is_empty())
 }
 
 pub(super) fn node_kind(elem: &Content) -> Option<NodeKind> {
@@ -128,6 +208,7 @@ pub(super) fn node_kind(elem: &Content) -> Option<NodeKind> {
             level: level.min(9) as u8,
             outlined: h.outlined.get(styles),
             numbered: h.numbering.get_ref(styles).is_some(),
+            title: h.body.plain_text().to_string(),
         });
     }
     if let Some(m) = elem.to_packed::<PdfMarkerTag>() {
@@ -171,8 +252,8 @@ pub(super) fn node_kind(elem: &Content) -> Option<NodeKind> {
         NodeKind::Strong
     } else if elem.is::<EmphElem>() {
         NodeKind::Emph
-    } else if elem.is::<UnderlineElem>() {
-        NodeKind::Underline
+    } else if let Some(u) = elem.to_packed::<UnderlineElem>() {
+        NodeKind::Underline(underline_style(&u.stroke.get_cloned(styles)))
     } else if elem.is::<StrikeElem>() {
         NodeKind::Strike
     } else if let Some(h) = elem.to_packed::<HighlightElem>() {
@@ -192,6 +273,7 @@ pub(super) fn node_kind(elem: &Content) -> Option<NodeKind> {
             columns: Vec::new(),
             content_sized: Vec::new(),
             rows: Vec::new(),
+            fixed_rows: Vec::new(),
             header_rows: 0,
             grid: elem.is::<GridElem>(),
         }
@@ -208,11 +290,14 @@ pub(super) fn node_kind(elem: &Content) -> Option<NodeKind> {
         .is_some_and(|q| q.block.get(styles))
     {
         NodeKind::Quote
-    } else if elem
-        .to_packed::<RawElem>()
-        .is_some_and(|r| r.block.get(styles))
-    {
-        NodeKind::Raw
+    } else if let Some(raw) = elem.to_packed::<RawElem>().filter(|r| r.block.get(styles)) {
+        NodeKind::Raw {
+            align: match raw.align.get(styles) {
+                HAlignment::Center => HAlign::Center,
+                HAlignment::End | HAlignment::Right => HAlign::End,
+                HAlignment::Start | HAlignment::Left => HAlign::Start,
+            },
+        }
     } else if elem.is::<FigureElem>() {
         NodeKind::Figure
     } else if elem.is::<FigureCaption>() {
@@ -237,7 +322,7 @@ pub(super) fn cell_style(
     fill: &Smart<Option<Paint>>,
     stroke: &TSides<Option<Option<std::sync::Arc<typst::visualize::Stroke>>>>,
     size: f64,
-) -> (Option<Rgb>, Sides, [Option<(f64, Rgb)>; 4]) {
+) -> (Option<Rgb>, Sides, SideStrokes) {
     let len = |l: Length| l.abs.to_pt() + l.em.get() * size;
     let inset = match inset {
         Smart::Custom(i) => {
@@ -265,7 +350,8 @@ pub(super) fn cell_style(
                 Smart::Custom(p) => rgb(p),
                 Smart::Auto => Rgb(0, 0, 0),
             };
-            Some((width, color))
+            let style = line_style(&s.dash);
+            Some((width, color, style))
         }
         _ => None,
     };
@@ -276,4 +362,29 @@ pub(super) fn cell_style(
         side(&stroke.left),
     ];
     (fill, inset, borders)
+}
+
+fn underline_style(stroke: &Smart<typst::visualize::Stroke>) -> quillmark_docx::layout::LineStyle {
+    use quillmark_docx::layout::LineStyle;
+    let Smart::Custom(stroke) = stroke else {
+        return LineStyle::Single;
+    };
+    line_style(&stroke.dash)
+}
+
+/// How a stroke with `dash` is drawn: dotted where its first dash is a dot.
+pub(super) fn line_style<T: typst::utils::Numeric>(
+    dash: &Smart<Option<typst::visualize::DashPattern<T>>>,
+) -> quillmark_docx::layout::LineStyle {
+    use quillmark_docx::layout::LineStyle;
+    use typst::visualize::DashLength;
+    match dash {
+        Smart::Custom(Some(pattern)) => match pattern.array.first() {
+            Some(DashLength::LineWidth) => LineStyle::Dotted,
+            Some(DashLength::Length(l)) if l.is_zero() => LineStyle::Dotted,
+            Some(_) => LineStyle::Dashed,
+            None => LineStyle::Single,
+        },
+        _ => LineStyle::Single,
+    }
 }

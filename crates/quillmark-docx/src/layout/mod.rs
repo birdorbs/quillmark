@@ -77,6 +77,27 @@ impl LayoutDoc {
         None
     }
 
+    /// The style content at `id`, `id` included, inherits: its nearest
+    /// block's, aligned as a table cell nearer than that block aligns its
+    /// content. The block around a table holds the alignment around the
+    /// table, which a cell's own alignment overrides.
+    pub fn inherited_style(&self, id: NodeId) -> Option<ParStyle> {
+        let mut align = None;
+        let mut at = Some(id);
+        while let Some(n) = at {
+            match self.nodes[n].kind {
+                NodeKind::Block { mut style, .. } => {
+                    style.align = align.unwrap_or(style.align);
+                    return Some(style);
+                }
+                NodeKind::Cell { align: a, .. } if align.is_none() => align = a,
+                _ => {}
+            }
+            at = self.nodes[n].parent;
+        }
+        None
+    }
+
     /// The cells of `table` itself, not of a table nested in it, in reading
     /// order.
     pub fn cells_of(&self, table: NodeId) -> Vec<NodeId> {
@@ -131,6 +152,9 @@ pub struct FontFace {
     pub bold: bool,
     pub italic: bool,
     pub monospace: bool,
+    /// It has small capital glyphs (`smcp`). Typst sets small caps only
+    /// from these, and prints a face without them in its own lowercase.
+    pub small_caps: bool,
     /// The face's font file, when it is one face alone rather than a member
     /// of a collection.
     pub data: Option<Vec<u8>>,
@@ -146,6 +170,14 @@ pub enum ImageFormat {
 pub struct ImageData {
     pub format: ImageFormat,
     pub bytes: Vec<u8>,
+    /// The same picture as SVG, for a picture drawn from vectors.
+    pub svg: Option<Vec<u8>>,
+    /// The width and height one copy covers, for a picture repeated across
+    /// the box it fills from the box's top-left corner.
+    pub tile: Option<[f64; 2]>,
+    /// The radius of the rounded corners it is clipped to, as a share of its
+    /// shorter side.
+    pub corner: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -195,6 +227,9 @@ pub struct Page {
     pub number: u64,
     /// What the page's number displays as, when the reader could see it.
     pub number_text: Option<String>,
+    /// The page's fill as opaque paper, white when the engine leaves it unset.
+    /// A see-through block or box fill blends over this for Word shading.
+    pub fill: Rgb,
     /// Paint order, which is also stacking order.
     pub items: Vec<Item>,
 }
@@ -209,6 +244,8 @@ pub struct PageSetup {
     pub header_ascent: f64,
     /// How far the footer's top sits below the bottom margin.
     pub footer_descent: f64,
+    /// Line numbers count from one again on each page.
+    pub lines_restart: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -224,6 +261,9 @@ pub enum ItemKind {
         image: ImageId,
         rect: Rect,
         alt: Option<String>,
+        /// The box the flow gives it, where that is not the box it is drawn
+        /// in, as a scale, rotation or move that does not reflow draws it.
+        flow: Option<Rect>,
     },
     Shape(Shape),
     /// Ink the IR cannot hold, as a picture of it.
@@ -231,6 +271,8 @@ pub enum ItemKind {
         image: ImageId,
         rect: Rect,
         alt: Option<String>,
+        /// As an image's.
+        flow: Option<Rect>,
     },
     Mark(PointHint),
     /// An equation Word can edit.
@@ -246,6 +288,8 @@ pub struct Equation {
     pub size: f64,
     /// The number a display equation prints beside it.
     pub number: Option<EquationNumber>,
+    /// It is a display equation.
+    pub display: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -279,6 +323,9 @@ pub struct TextRun {
     /// It reads right to left: the engine shaped it so, or it sits in text
     /// that does.
     pub rtl: bool,
+    /// How far its glyphs' ink reaches above the baseline, where the face
+    /// says.
+    pub ink_top: Option<f64>,
 }
 
 impl TextRun {
@@ -304,7 +351,33 @@ pub struct Shape {
     /// The shape is what the block or box of its node paints behind its
     /// content, which sits this far inside it.
     pub backdrop: Option<Sides>,
+    /// Its stroke's dash pattern in points, alternately drawn and gapped,
+    /// when it is dashed or dotted.
+    pub dash: Option<Vec<f64>>,
+    /// A backdrop's stroke on each side, top, right, bottom and left, where
+    /// the element says it: Typst draws a stroke that differs by side or
+    /// rounds a corner as shapes of their own after the backdrop, each
+    /// marked `edge`.
+    pub sides: Option<SideStrokes>,
+    /// The shape is a stroke of its node's backdrop that `sides` carries.
+    pub edge: bool,
+    /// A linear gradient the shape is filled with in place of `fill`, which
+    /// holds its middle colour.
+    pub gradient: Option<Gradient>,
 }
+
+/// A linear gradient across a shape's box.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Gradient {
+    /// Each stop's place from 0 to 1, colour and opacity.
+    pub stops: Vec<(f64, Rgb, f64)>,
+    /// The direction, in degrees clockwise from left to right, in the box
+    /// stretched to a square, so the ends of the gradient meet its corners.
+    pub angle: f64,
+}
+
+/// A stroke's width and colour on each side: top, right, bottom, left.
+pub type SideStrokes = [Option<(f64, Rgb, LineStyle)>; 4];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Opacity {
@@ -321,7 +394,7 @@ impl Default for Opacity {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Geometry {
     /// From the rect's top-left corner to its bottom-right, or from its
     /// bottom-left to its top-right when `rising`.
@@ -331,6 +404,27 @@ pub enum Geometry {
         horizontal: bool,
     },
     Rect,
+    /// A rectangle whose corners are rounded by this radius.
+    RoundRect(f64),
+    /// A path, in points from the rect's top-left corner.
+    Path(Vec<PathOp>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PathOp {
+    Move([f64; 2]),
+    Line([f64; 2]),
+    Cubic([f64; 2], [f64; 2], [f64; 2]),
+    Close,
+}
+
+/// How a line is drawn: an underline, or a border.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LineStyle {
+    #[default]
+    Single,
+    Dotted,
+    Dashed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -345,10 +439,15 @@ pub enum PointHint {
     Br,
     /// A forced page break.
     Break { weak: bool, to: Option<Parity> },
-    /// The reference mark of a footnote.
-    FootnoteRef { note: NodeId },
+    /// The reference mark of a footnote, at `origin` on its line's baseline.
+    FootnoteRef { note: NodeId, origin: [f64; 2] },
     /// No page break between the block before and the block after.
     Keep,
+    /// The block before and the block after are set apart by the room their
+    /// region has left.
+    Fill,
+    /// A negative spacing pulls the block after it up by this much.
+    Pull(f64),
     /// The name a reader without the face should use for `family`.
     Font { family: String, alt: String },
     /// A task item's box, ticked where `done`, on `baseline` in text of
@@ -424,7 +523,8 @@ pub struct Line {
     pub baseline: f64,
     pub x0: f64,
     pub x1: f64,
-    /// Text items and the marks that sit on the line, in logical order.
+    /// Text items, the marks that sit on the line and the fill-in rules
+    /// set in it, in logical order.
     pub items: Vec<ItemRef>,
     pub end: LineEnd,
     /// The line's base direction is right to left.
@@ -443,6 +543,8 @@ pub struct Node {
     pub frames: Vec<(u32, Rect)>,
     /// The name a [`NodeKind::Ref`] leads to it by.
     pub bookmark: Option<String>,
+    /// A line of it has its number in the margin.
+    pub numbered: bool,
 }
 
 impl Node {
@@ -454,6 +556,7 @@ impl Node {
             lines: Vec::new(),
             frames: Vec::new(),
             bookmark: None,
+            numbered: false,
         }
     }
 }
@@ -477,8 +580,25 @@ pub struct ParStyle {
     /// text edges in force and the face; zero when they are not known.
     pub top_edge: f64,
     pub bottom_edge: f64,
+    /// The size of the text whose face the edges were measured in, where
+    /// they follow a face's metrics; zero where they are lengths.
+    pub edge_size: f64,
     /// The paragraph's base direction is right to left.
     pub rtl: bool,
+}
+
+impl ParStyle {
+    /// How far a line's box of text at `size` reaches above and below its
+    /// baseline: a block's edges follow the face of each paragraph in it,
+    /// not only of the first text they were measured from.
+    pub fn edges(&self, size: f64) -> f64 {
+        let edges = self.top_edge + self.bottom_edge;
+        if self.edge_size > 0.0 {
+            edges * size / self.edge_size
+        } else {
+            edges
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -496,6 +616,8 @@ pub enum ArtifactKind {
     PageNumber,
     /// The rule a page's footnotes print under; Word draws its own.
     FootnoteSeparator,
+    /// A line's number in the margin; Word numbers lines itself.
+    LineNumber,
     Other,
 }
 
@@ -511,7 +633,8 @@ pub enum NumberFormat {
 /// What a list prints before each item, from the list's own fields.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Marker {
-    /// The glyph printed at this nesting depth.
+    /// The glyph printed at this nesting depth, empty where the list prints
+    /// no marker.
     Bullet(String),
     /// The counters printed at this level, outermost first, each with the
     /// text before it, then the text after the last; `start` is the first
@@ -542,6 +665,9 @@ pub enum NodeKind {
         level: u8,
         outlined: bool,
         numbered: bool,
+        /// The text of its body, which names its title among the paragraphs
+        /// a show rule sets it in.
+        title: String,
     },
     ListBody,
     /// A run of inline children of a non-inline node.
@@ -551,7 +677,7 @@ pub enum NodeKind {
     Caption,
     Strong,
     Emph,
-    Underline,
+    Underline(LineStyle),
     Strike,
     Highlight {
         fill: Rgb,
@@ -576,6 +702,18 @@ pub enum NodeKind {
         above: f64,
         below: f64,
         style: ParStyle,
+        /// The page, top and bottom of a block Typst gave a fixed height,
+        /// which its content may overflow.
+        extent: Option<(u32, f64, f64)>,
+        /// The x of its content's left and right edges, where its width or
+        /// inset sets them apart from those of what holds it.
+        edges: Option<(f64, f64)>,
+    },
+    /// Padding around block content, which may reach past what holds it.
+    Pad {
+        /// The x of its content's left and right edges, where they differ
+        /// from those of what holds it.
+        edges: Option<(f64, f64)>,
     },
     Align {
         h: HAlign,
@@ -587,11 +725,13 @@ pub enum NodeKind {
     Figure,
     /// `columns` holds the n + 1 column boundaries; `content_sized` says
     /// which columns are as wide as their content; `rows` holds each row's
-    /// page and top.
+    /// page and top; `fixed_rows` holds the height of each row sized at a
+    /// fixed length, which its content may overflow.
     Table {
         columns: Vec<f64>,
         content_sized: Vec<bool>,
         rows: Vec<(u32, f64)>,
+        fixed_rows: Vec<Option<f64>>,
         header_rows: u32,
         grid: bool,
     },
@@ -606,7 +746,13 @@ pub enum NodeKind {
         breakable: bool,
         fill: Option<Rgb>,
         inset: Sides,
-        borders: [Option<(f64, Rgb)>; 4],
+        borders: SideStrokes,
+        /// The horizontal alignment the cell sets its content in, where it
+        /// sets one, which wins over the alignment around the table.
+        align: Option<HAlign>,
+        /// Where the cell sets its content in the row's height, where it sets
+        /// it anywhere.
+        valign: Option<VAlign>,
     },
     List {
         marker: Marker,
@@ -640,12 +786,17 @@ pub enum NodeKind {
     },
     /// The ink that leads from an entry's text to its page number.
     TocFill,
+    /// A `repeat` in running text, which fills its box with copies of its
+    /// body, as a leader of dots or a fill-in line of underscores does.
+    Leader,
     /// An entry's page number as printed.
     TocPage,
     /// A block quote: its body and its attribution.
     Quote,
-    /// A raw block.
-    Raw,
+    /// A raw block, whose lines take `align` whatever the block sits in.
+    Raw {
+        align: HAlign,
+    },
     /// One line of a raw block.
     RawLine,
 }
@@ -677,7 +828,7 @@ impl NodeKind {
             | NodeKind::RawLine => Flow::Paragraph,
             NodeKind::Strong
             | NodeKind::Emph
-            | NodeKind::Underline
+            | NodeKind::Underline(_)
             | NodeKind::Strike
             | NodeKind::Highlight { .. }
             | NodeKind::Sub
@@ -688,8 +839,10 @@ impl NodeKind {
             | NodeKind::NoBreak
             | NodeKind::Hint(BracketHint::Label { .. })
             | NodeKind::TocFill
+            | NodeKind::Leader
             | NodeKind::TocPage => Flow::Inline,
             NodeKind::Block { .. }
+            | NodeKind::Pad { .. }
             | NodeKind::Align { .. }
             | NodeKind::Hint(
                 BracketHint::List { .. }
@@ -711,8 +864,23 @@ impl NodeKind {
             | NodeKind::Toc { .. }
             | NodeKind::TocEntry { .. }
             | NodeKind::Quote
-            | NodeKind::Raw => Flow::Container,
+            | NodeKind::Raw { .. } => Flow::Container,
         }
+    }
+
+    /// An underline, strike or highlight, whose shape is its text's
+    /// formatting.
+    pub fn decorates(&self) -> bool {
+        matches!(
+            self,
+            NodeKind::Underline(_) | NodeKind::Strike | NodeKind::Highlight { .. }
+        )
+    }
+
+    /// A node a decoration above it formats the text through: an inline
+    /// element, or a paragraph Typst splits that decoration's content into.
+    pub fn passes_decoration(&self) -> bool {
+        self.is_inline() || matches!(self, NodeKind::Par { .. } | NodeKind::InlineRun { .. })
     }
 
     /// A node whose content Word holds as one paragraph.

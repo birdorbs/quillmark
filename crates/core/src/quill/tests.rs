@@ -93,35 +93,50 @@ fn codes_of(quill: &Quill, document: &Document) -> Vec<(String, String)> {
 }
 
 #[test]
-fn the_ignore_set_anchors_directories_and_not_names() {
-    let ignore = QuillIgnore;
+fn a_tree_loads_without_what_quill_exclude_leaves_out() {
+    let yaml = with_header("  exclude: [\"*.pdf\", \"drafts/\"]\n");
+    let quill = quill_from(&[
+        ("Quill.yaml", yaml.as_bytes()),
+        ("plate.typ", b"plate"),
+        ("paper.pdf", b"render"),
+        ("drafts/old.typ", b"old"),
+        ("out/paper.docx", b"render"),
+        ("assets/logo.svg", b"svg"),
+    ]);
+    let mut paths: Vec<String> = quill.to_tree().into_iter().map(|(path, _)| path).collect();
+    paths.sort();
+    assert_eq!(paths, ["Quill.yaml", "assets/logo.svg", "plate.typ"]);
 
-    assert!(ignore.is_ignored("target"));
-    assert!(ignore.is_ignored("target/debug/deps"));
-    assert!(ignore.is_ignored(".git/HEAD"));
-    assert!(!ignore.is_ignored("src/target.rs"));
-    assert!(!ignore.is_ignored("packages/vendor/node_modules"));
-    assert!(!ignore.is_ignored("my_node_modules"));
-
-    assert!(ignore.is_ignored(".gitignore"));
-    assert!(ignore.is_ignored("packages/vendor/.gitignore"));
-    assert!(!ignore.is_ignored("plate.typ"));
+    let refused = Quill::from_tree(tree(&[(
+        "Quill.yaml",
+        with_header("  exclude: \"*.pdf\"\n").as_bytes(),
+    )]))
+    .unwrap_err();
+    assert_eq!(codes(&refused), ["quill::invalid_exclude"]);
 }
 
 #[test]
-fn test_find_files_pattern() {
+fn files_under_lists_every_depth_below_a_directory() {
     let quill = quill_from(&[
-        ("Quill.yaml", &manifest("find_files")),
+        ("Quill.yaml", &manifest("files_under")),
         ("plate.typ", b"template"),
         ("assets/image.png", b"png data"),
         ("assets/data.json", b"json data"),
         ("assets/fonts/font.ttf", b"font data"),
     ]);
 
-    assert!(quill.files().find_files("assets/*").len() >= 3);
-
-    let typ_files = quill.files().find_files("*.typ");
-    assert_eq!(typ_files, vec![PathBuf::from("plate.typ")]);
+    assert_eq!(
+        quill.files().files_under("assets"),
+        [
+            "assets/data.json",
+            "assets/fonts/font.ttf",
+            "assets/image.png"
+        ]
+        .map(PathBuf::from)
+    );
+    assert_eq!(quill.files().files_under("").len(), 5);
+    assert!(quill.files().files_under("plate.typ").is_empty());
+    assert!(quill.files().files_under("missing").is_empty());
 }
 
 /// The advisory channel reaches whoever holds the quill. `from_tree` is the
