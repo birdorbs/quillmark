@@ -108,7 +108,7 @@ fn border(stroke: Option<(f64, Rgb)>) -> Option<Border> {
 
 /// How many points wide `border` draws.
 fn width(border: &Option<Border>) -> f64 {
-    border.as_ref().map_or(0.0, |b| b.size as f64 / 8.0)
+    border.as_ref().map_or(0.0, Border::width)
 }
 
 /// The eighths of a point a Word border for a stroke `w` points wide is.

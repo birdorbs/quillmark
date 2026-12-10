@@ -287,8 +287,7 @@ impl Frame {
     /// line, none where it draws no line.
     pub fn edge(&self, side: usize) -> f64 {
         let pad = [self.top, self.right, self.bottom, self.left][side];
-        self.border(side)
-            .map_or(0.0, |b| pad as f64 + b.size as f64 / 8.0)
+        self.border(side).map_or(0.0, |b| pad as f64 + b.width())
     }
 }
 
@@ -702,6 +701,13 @@ pub struct Border {
     pub size: u32,
     /// `RRGGBB`.
     pub color: String,
+}
+
+impl Border {
+    /// Its width in points.
+    pub fn width(&self) -> f64 {
+        self.size as f64 / 8.0
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
