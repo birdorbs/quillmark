@@ -3445,7 +3445,7 @@ fn a_rule_or_repeat_set_in_a_line_keeps_its_width_and_a_closing_leader_is_a_tab(
         "{PAGE}State of #box(width: 3cm, repeat[\\_]) \\\n\
          County of #box(width: 3cm, line(length: 100%)) and #box(width: 1cm, line(length: 100%)) \\\n\
          Dots #box(width: 1fr, repeat[.]) 12\n\n\
-         Table 1 #box(width: 1fr, line(length: 100%, stroke: (dash: \"dotted\"))) 4\n\n\
+         1 #h(2em) Introduction #box(width: 1fr, line(length: 100%, stroke: (dash: \"dotted\"))) 4\n\n\
          A #box(width: 2cm, repeat[ab]) B\n"
     ));
     let doc = w.xml("word/document.xml");
@@ -3457,6 +3457,10 @@ fn a_rule_or_repeat_set_in_a_line_keeps_its_width_and_a_closing_leader_is_a_tab(
         "{doc}"
     );
     assert_eq!(doc.matches("<w:u w:val=\"single\"/>").count(), 2, "{doc}");
+    assert!(
+        doc.contains(r#"<w:tab w:val="left" w:pos="#),
+        "the gap before the title: {doc}"
+    );
     assert!(
         w.body()
             .iter()

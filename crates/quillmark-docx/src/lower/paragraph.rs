@@ -1195,6 +1195,7 @@ impl<'a> Lower<'a> {
                     ItemKind::Shape(shape)
                         if tabs && !line.rtl && !tabbed && closing(self, i, None) =>
                     {
+                        last_tab = None;
                         stops.push(TabStop {
                             kind: TabKind::Right,
                             pos: tw(edge - ctx.left),
