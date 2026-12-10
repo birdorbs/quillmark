@@ -774,18 +774,9 @@ impl<'a> Lower<'a> {
                     if blocks.is_empty() {
                         blocks.push(Block::Paragraph(spacer(CLOSING)));
                     }
-                    // Word holds a row to the next while any of its paragraphs
-                    // keeps with the next. In the last row there is no next
-                    // row, so a heading there keeps with its first line, as
-                    // Typst keeps it; the cell's last paragraph still keeps
-                    // with nothing, so the table does not hold to what follows.
                     let header = (r as u32) < header_rows;
-                    let free = !header && r + 1 == nrows;
-                    let last = blocks.len().saturating_sub(1);
-                    for (i, b) in blocks.iter_mut().enumerate() {
-                        if let Block::Paragraph(p) = b
-                            && !(free && i < last)
-                        {
+                    for b in &mut blocks {
+                        if let Block::Paragraph(p) = b {
                             p.props.keep_next = Some(header);
                         }
                     }

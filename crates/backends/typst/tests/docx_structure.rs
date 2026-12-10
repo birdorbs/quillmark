@@ -3407,19 +3407,13 @@ fn a_shape_in_a_table_inside_a_text_box_stays_out_of_the_box() {
 fn a_paragraph_in_a_table_cell_keeps_with_the_next_only_in_a_header_row() {
     let w = render(&format!(
         "{PAGE}= Top\nUnder it.\n\
-         #table(columns: 2, table.header[Name][Value], [= Celled\nIts text.], [Other], [= Last\nIts own text.], [More])\n"
+         #table(columns: 2, table.header[Name][Value], [= Celled\nIts text.], [Other])\n"
     ));
     let top = w.par("Top");
     assert!(!top.keep_next && !top.keep_next_off, "{top:?}");
     let celled = w.par("Celled");
     assert!(celled.keep_next_off, "{celled:?}");
     assert!(w.par("Name").keep_next);
-    let last = w.par("Last");
-    assert!(
-        !last.keep_next_off,
-        "a heading in the last row keeps with its text: {last:?}"
-    );
-    assert!(w.par("Its own text.").keep_next_off);
 }
 
 #[test]
