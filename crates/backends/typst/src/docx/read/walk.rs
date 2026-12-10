@@ -11,9 +11,9 @@ use super::tables::{Tracks, rules};
 use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
-    ArtifactKind, Equation, EquationNumber, Flow, FontFace, Geometry, HAlign, ImageFormat,
-    ItemKind, ItemRef, NodeId, NodeKind, Opacity, PathOp, PointHint, Rect, Rgb, Shape, SideStrokes,
-    Sides, TextRun,
+    ArtifactKind, Equation, EquationNumber, FontFace, Geometry, HAlign, ImageFormat, ItemKind,
+    ItemRef, NodeId, NodeKind, Opacity, PathOp, PointHint, Rect, Rgb, Shape, SideStrokes, Sides,
+    TextRun,
 };
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
@@ -739,18 +739,8 @@ impl Reader<'_> {
                         .rev()
                         .filter_map(|o| o.node)
                         .map(|n| &self.out.nodes[n].kind)
-                        .take_while(|k| {
-                            matches!(k.flow(), Flow::Inline)
-                                || matches!(k, NodeKind::Par { .. } | NodeKind::InlineRun { .. })
-                        })
-                        .any(|k| {
-                            matches!(
-                                k,
-                                NodeKind::Underline(_)
-                                    | NodeKind::Strike
-                                    | NodeKind::Highlight { .. }
-                            )
-                        });
+                        .take_while(|k| k.passes_decoration())
+                        .any(NodeKind::decorates);
                     let path = match &shape.geometry {
                         typst::visualize::Geometry::Curve(curve)
                             if backdrop.is_none() && !decoration && !slightly_rounded(curve) =>

@@ -820,6 +820,21 @@ impl NodeKind {
         }
     }
 
+    /// An underline, strike or highlight, whose shape is its text's
+    /// formatting.
+    pub fn decorates(&self) -> bool {
+        matches!(
+            self,
+            NodeKind::Underline(_) | NodeKind::Strike | NodeKind::Highlight { .. }
+        )
+    }
+
+    /// A node a decoration above it formats the text through: an inline
+    /// element, or a paragraph Typst splits that decoration's content into.
+    pub fn passes_decoration(&self) -> bool {
+        self.is_inline() || matches!(self, NodeKind::Par { .. } | NodeKind::InlineRun { .. })
+    }
+
     /// A node whose content Word holds as one paragraph.
     pub fn forms_paragraph(&self) -> bool {
         self.flow() == Flow::Paragraph

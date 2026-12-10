@@ -440,10 +440,7 @@ fn fill_in(doc: &LayoutDoc, r: ItemRef, id: NodeId) -> bool {
     }
     let mut at = doc.item(r).node;
     loop {
-        if matches!(
-            doc.nodes[at].kind,
-            NodeKind::Underline(_) | NodeKind::Strike | NodeKind::Highlight { .. }
-        ) {
+        if doc.nodes[at].kind.decorates() {
             return false;
         }
         match doc.nodes[at].parent {
