@@ -9,7 +9,7 @@ use crate::model::{
     TableFloat, TableProps, Twips, VAlign, VMerge,
 };
 
-use super::paragraph::style_of;
+use super::paragraph::{merge, style_of};
 use super::space::{self, Entry, Rows, line_props};
 use super::{Ctx, Lower, border, border_size, hex, spacer, tw};
 
@@ -145,6 +145,10 @@ impl<'a> Lower<'a> {
         }
         let role = self.role_of(n);
         let slack = self.slack(n);
+        let link = self.doc.nodes[n]
+            .parent
+            .and_then(|p| self.doc.ancestor(p, |k| self.link_target(k).is_some()))
+            .and_then(|a| self.link_target(self.kind(a)));
         let mut out = Vec::new();
         for cells in rows.values() {
             let (_, last) = *cells.last().expect("a cell");
@@ -233,6 +237,18 @@ impl<'a> Lower<'a> {
             props.tabs = tabs;
             if let Some((name, next)) = role.clone() {
                 props.style = Some(self.role_style(&name, next.as_deref()));
+            } else if let Some(level) = ctx.toc {
+                let level = level.clamp(1, 9);
+                self.toc_levels.insert(level);
+                props.style = Some(format!("TOC{level}"));
+            }
+            if let Some(target) = &link {
+                content = merge(
+                    content
+                        .into_iter()
+                        .map(|i| (matches!(i, Inline::Run(_)).then(|| target.clone()), i))
+                        .collect(),
+                );
             }
             let last_line = self
                 .cell_paragraphs(last)
