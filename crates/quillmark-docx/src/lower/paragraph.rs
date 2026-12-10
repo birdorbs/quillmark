@@ -1583,7 +1583,20 @@ impl<'a> Lower<'a> {
                                     && shown.chars().all(|c| c.is_ascii_alphabetic()));
                             self.toc_prefixed |= !numeral;
                         }
-                        let nobreak = chain.iter().any(|k| matches!(k, NodeKind::NoBreak));
+                        // A box Typst wrapped, as one holding a letter's
+                        // body is, wraps in Word too.
+                        let boxed = |r: &ItemRef| {
+                            self.doc
+                                .ancestor(self.doc.item(*r).node, |k| *k == NodeKind::NoBreak)
+                        };
+                        let nobreak = chain.iter().any(|k| matches!(k, NodeKind::NoBreak))
+                            && boxed(r).is_none_or(|b| {
+                                lines
+                                    .iter()
+                                    .filter(|l| l.items.iter().any(|q| boxed(q) == Some(b)))
+                                    .count()
+                                    <= 1
+                            });
                         let shaped = |s: &str| {
                             if nobreak {
                                 s.replace(' ', "\u{a0}").replace('-', "\u{2011}")
