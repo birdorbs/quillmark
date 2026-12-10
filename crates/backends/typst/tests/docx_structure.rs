@@ -464,6 +464,31 @@ fn a_page_that_sets_one_of_foreground_and_background_keeps_its_margins() {
 }
 
 #[test]
+fn a_page_fill_is_a_full_page_shape_behind_each_page_it_tints() {
+    let w = render(
+        "#set page(width: 300pt, height: 300pt, fill: rgb(\"#f4ecd8\"))\nTinted.\n\
+         #pagebreak()\n#set page(fill: none)\nWhite.\n",
+    );
+    let section = &w.sections()[0];
+    let part = |kind: &str| {
+        let name = &section
+            .headers
+            .iter()
+            .find(|(t, _)| t == kind)
+            .expect(kind)
+            .1;
+        w.xml(name)
+    };
+    let (first, rest) = (part("first"), part("default"));
+    assert!(
+        first.contains("F4ECD8") && first.contains("behindDoc=\"1\""),
+        "{first}"
+    );
+    assert!(first.contains("cx=\"3810000\" cy=\"3810000\""), "{first}");
+    assert!(!rest.contains("F4ECD8"), "{rest}");
+}
+
+#[test]
 fn sibling_blocks_are_paragraphs_of_their_own() {
     let w = render(&format!(
         "{PAGE}#block[First paragraph in its own block.]\n\
@@ -815,6 +840,17 @@ fn an_embedded_face_is_cut_to_the_characters_the_document_shows() {
 }
 
 #[test]
+fn a_rule_under_a_heading_on_a_page_in_columns_spans_its_column() {
+    let w = render(
+        "#set page(width: 400pt, height: 300pt, margin: 30pt, columns: 2)\n\
+         #show heading: it => stack(spacing: 3pt, it.body, line(length: 100%))\n\
+         = Before starting\nText.\n",
+    );
+    let rule = w.body().into_iter().find(|p| p.rule).expect("a rule");
+    assert!(rule.ind_right.unwrap_or(0).abs() < 20, "{rule:?}");
+}
+
+#[test]
 fn small_capitals_are_words_small_caps() {
     let w = render(&format!("{PAGE}Plain #smallcaps[Introduction] text.\n"));
     let xml = w.xml("word/document.xml");
@@ -827,6 +863,35 @@ fn small_capitals_are_words_small_caps() {
         .filter_map(|t| t.text().map(str::to_string))
         .collect();
     assert_eq!(small, ["Introduction"]);
+}
+
+#[test]
+fn small_capitals_in_a_face_without_them_print_as_typst_prints_them() {
+    let w = render(&format!(
+        "{PAGE}#set text(font: \"Noto Sans Math\")\nPlain #smallcaps[Introduction] text.\n"
+    ));
+    assert!(!w.xml("word/document.xml").contains("w:smallCaps"));
+}
+
+#[test]
+fn an_underline_or_strike_around_paragraphs_formats_each_and_draws_nothing() {
+    let w = render(&format!(
+        "{PAGE}#underline[Under one\n\nUnder two]\n\n#strike[Struck one\n\nStruck two]\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    for (text, tag) in [
+        ("Under one", "u"),
+        ("Under two", "u"),
+        ("Struck one", "strike"),
+        ("Struck two", "strike"),
+    ] {
+        assert!(
+            par(&doc, text).descendants().any(|d| d.has_tag_name(tag)),
+            "{text}"
+        );
+    }
+    assert_eq!(w.body().iter().flat_map(|p| &p.drawings).count(), 0);
 }
 
 #[test]
@@ -2829,6 +2894,53 @@ fn a_painted_block_of_text_is_shaded_paragraphs_set_where_typst_set_them() {
             "{text}: {painted} {plain}"
         );
     }
+}
+
+/// The colour of each side of the paragraph border of the paragraph whose
+/// text is `text`, in Word's order, top, left, bottom, right.
+fn border_colours(w: &word::Word, text: &str) -> Vec<Option<String>> {
+    let document = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&document).expect("well-formed");
+    let p = par(&document, text);
+    let side = |name: &str| {
+        p.descendants()
+            .filter(|n| n.has_tag_name("pBdr"))
+            .flat_map(|b| b.children())
+            .find(|c| c.has_tag_name(name))
+            .and_then(|c| attr(c, "color"))
+    };
+    ["top", "left", "bottom", "right"].map(side).to_vec()
+}
+
+#[test]
+fn a_rounded_rect_or_block_stroked_on_some_sides_borders_its_text_on_those_sides() {
+    let w = render(&format!(
+        "{PAGE}#rect(fill: luma(240), stroke: (left: 2pt + blue), inset: 10pt, radius: 3pt)[Card]\n\
+         #block(stroke: (left: 3pt + red), inset: (left: 8pt))[Quote]\n\
+         #block(stroke: (top: 1pt, bottom: 1pt), inset: 6pt)[Ruled]\n"
+    ));
+    assert!(
+        w.body().iter().all(|p| p.drawings.is_empty()),
+        "{:#?}",
+        w.body()
+    );
+    assert!(!w.has("docx::rasterized"), "{:?}", w.codes);
+    let fill = Some("F0F0F0".to_string());
+    let line = |c: &str| Some(c.to_string());
+    assert_eq!(fills(&w, "Card", "pPr"), ["F0F0F0"]);
+    assert_eq!(
+        border_colours(&w, "Card"),
+        [fill.clone(), line("0074D9"), fill.clone(), fill]
+    );
+    assert!(fills(&w, "Quote", "pPr").is_empty());
+    assert_eq!(
+        border_colours(&w, "Quote"),
+        [None, line("FF4136"), None, None]
+    );
+    assert_eq!(
+        border_colours(&w, "Ruled"),
+        [line("000000"), None, line("000000"), None]
+    );
 }
 
 #[test]
