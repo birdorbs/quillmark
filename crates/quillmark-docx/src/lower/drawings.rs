@@ -251,13 +251,18 @@ impl<'a> Lower<'a> {
     }
 
     /// Whether a shape under `n` is an underline's, strike's or highlight's,
-    /// which `n` is or holds through inline elements.
+    /// which `n` is or holds through inline elements and paragraphs, as
+    /// Typst splits an underline's content into paragraphs.
     pub(super) fn decorates(&self, n: NodeId) -> bool {
         let mut at = Some(n);
         while let Some(m) = at {
             match self.kind(m) {
                 NodeKind::Underline | NodeKind::Strike | NodeKind::Highlight { .. } => return true,
-                k if matches!(k.flow(), Flow::Inline) => at = self.doc.nodes[m].parent,
+                k if matches!(k.flow(), Flow::Inline)
+                    || matches!(k, NodeKind::Par { .. } | NodeKind::InlineRun { .. }) =>
+                {
+                    at = self.doc.nodes[m].parent
+                }
                 _ => return false,
             }
         }

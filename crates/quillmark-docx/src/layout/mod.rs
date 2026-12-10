@@ -152,6 +152,9 @@ pub struct FontFace {
     pub bold: bool,
     pub italic: bool,
     pub monospace: bool,
+    /// It has small capital glyphs (`smcp`). Typst sets small caps only
+    /// from these, and prints a face without them in its own lowercase.
+    pub small_caps: bool,
     /// The face's font file, when it is one face alone rather than a member
     /// of a collection.
     pub data: Option<Vec<u8>>,

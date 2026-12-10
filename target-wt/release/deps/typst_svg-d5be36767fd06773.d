@@ -1,0 +1,13 @@
+/home/claude/quillmark/target-wt/release/deps/typst_svg-d5be36767fd06773.d: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/image.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/paint.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/path.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/shape.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/text.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/write.rs
+
+/home/claude/quillmark/target-wt/release/deps/libtypst_svg-d5be36767fd06773.rlib: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/image.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/paint.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/path.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/shape.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/text.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/write.rs
+
+/home/claude/quillmark/target-wt/release/deps/libtypst_svg-d5be36767fd06773.rmeta: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/image.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/paint.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/path.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/shape.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/text.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/write.rs
+
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/lib.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/image.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/paint.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/path.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/shape.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/text.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typst-svg-0.15.1/src/write.rs:
