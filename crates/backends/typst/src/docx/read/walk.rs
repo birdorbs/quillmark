@@ -427,8 +427,9 @@ impl Reader<'_> {
     /// start tag in `rest` up to the end tag, or where Typst sets the end tag
     /// in another frame, the ink [`super::spread`] found for it. A display
     /// equation's item is held for the block that shows it. An equation
-    /// with no Office Math form whose ink spans lines or pages is left to be
-    /// read as text.
+    /// with no Office Math form whose ink holds equations of its own is left
+    /// to those, and one whose ink spans lines or pages is left to be read as
+    /// text.
     pub(super) fn equation(
         &mut self,
         eq: &Packed<EquationElem>,
@@ -480,6 +481,18 @@ impl Reader<'_> {
         };
         if let Some(kind) = self.office_math(eq, &ink, &line, ts, span) {
             return self.carry(loc, block, page, kind);
+        }
+        if let Some(end) = end {
+            let mut inner = Vec::new();
+            shown_equations(&rest[..end], &mut inner);
+            if !inner.is_empty()
+                && inner
+                    .iter()
+                    .all(|e| super::math::office_math(e, self.world, self.flow).is_some())
+            {
+                self.shown_as.push(loc);
+                return;
+            }
         }
         if !whole {
             self.tally.count(Code::EquationText, "", 1);
@@ -559,6 +572,7 @@ impl Reader<'_> {
             rect,
             size,
             number: number.map(|text| EquationNumber { text, start }),
+            display: eq.block.get(StyleChain::default()),
         }))
     }
 
@@ -569,6 +583,9 @@ impl Reader<'_> {
         if let (Some((page, kind)), Some(node)) = (self.held.take(), self.top()) {
             self.add_item(page, node, kind);
             if let Some(&eq) = self.equations.last() {
+                self.within.insert(eq, node);
+            }
+            for eq in std::mem::take(&mut self.shown_as) {
                 self.within.insert(eq, node);
             }
         }
@@ -1579,4 +1596,21 @@ fn apart(a: Rect, b: Rect) -> bool {
         || (a.y0 - b.y0).abs() > 0.5
         || (a.x1 - b.x1).abs() > 0.5
         || (a.y1 - b.y1).abs() > 0.5
+}
+
+/// The equations `items` start, as a show rule that sets an equation's
+/// lines as equations of their own does. Where each has an Office Math
+/// form, those carry an equation that has none of its own.
+fn shown_equations(items: &[(Point, FrameItem)], out: &mut Vec<Packed<EquationElem>>) {
+    for (_, item) in items {
+        match item {
+            FrameItem::Tag(Tag::Start(elem, _)) => {
+                if let Some(eq) = elem.to_packed::<EquationElem>() {
+                    out.push(eq.clone());
+                }
+            }
+            FrameItem::Group(g) => shown_equations(g.frame.items().as_slice(), out),
+            _ => {}
+        }
+    }
 }

@@ -1131,6 +1131,7 @@ impl<'a> Lower<'a> {
         let mut out: Vec<(Option<LinkTarget>, Inline)> = Vec::new();
         let mut stops: Vec<TabStop> = Vec::new();
         let mut tabbed = false;
+        let mut display = false;
         for (li, line) in lines.iter().enumerate() {
             // Where the last text run that is not raised starts and ends,
             // its size, whether whitespace ends it, and whether it reads
@@ -1476,15 +1477,18 @@ impl<'a> Lower<'a> {
                             }),
                         ));
                     }
-                    ItemKind::Math(eq) => out.push((
-                        None,
-                        Inline::Math(OfficeMath {
-                            body: eq.body.clone(),
-                            size: Some((main.unwrap_or(eq.size) * 2.0).round().max(2.0) as u32),
-                            display: None,
-                            number: None,
-                        }),
-                    )),
+                    ItemKind::Math(eq) => {
+                        display |= eq.display;
+                        out.push((
+                            None,
+                            Inline::Math(OfficeMath {
+                                body: eq.body.clone(),
+                                size: Some((main.unwrap_or(eq.size) * 2.0).round().max(2.0) as u32),
+                                display: None,
+                                number: None,
+                            }),
+                        ))
+                    }
                     ItemKind::Mark(PointHint::Task { done, size, .. }) => {
                         let mut run = task_box(*done, main.unwrap_or(*size));
                         run.content.push(RunContent::Text(" ".into()));
@@ -1572,7 +1576,15 @@ impl<'a> Lower<'a> {
                 ));
             }
         }
-        (merge(out), stops)
+        let mut out = merge(out);
+        if let ([Inline::Math(m)], true) = (&mut out[..], display) {
+            m.display = Some(match ctx.align.or(self.par_style(n).map(|s| s.align)) {
+                Some(HAlign::Start) => Align::Start,
+                Some(HAlign::End) => Align::End,
+                _ => Align::Center,
+            });
+        }
+        (out, stops)
     }
 
     /// Puts the bookmarks node `n`'s paragraph carries around `content`.

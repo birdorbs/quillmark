@@ -3966,6 +3966,32 @@ fn a_translucent_paint_in_an_svg_copy_is_a_colour_and_an_opacity() {
 }
 
 #[test]
+fn an_equation_a_show_rule_sets_line_by_line_is_office_math_per_line_and_keeps_its_references() {
+    let w = word::render(&format!(
+        "{PAGE}#set math.equation(numbering: \"(1)\")\n\
+         #show math.equation.where(block: true): it => {{\n\
+           if it.has(\"label\") and it.label == <line> {{ return it }}\n\
+           grid(columns: (1fr, auto), row-gutter: 0.6em,\n\
+             [#math.equation(block: true, numbering: none, $x = 1$)<line>], [(1a)],\n\
+             [#math.equation(block: true, numbering: none, $y = 2$)<line>], [(1b)])\n\
+         }}\n\
+         $ x = 1 \\ y = 2 $ <both>\n\
+         See @both.\n"
+    ));
+    let math: Vec<String> = office_math(&w).into_iter().map(|m| m.0).collect();
+    assert_eq!(math, ["x=1", "y=2"], "{:?}", w.codes);
+    assert!(
+        !w.has("docx::rasterized") && !w.has("docx::link_internal"),
+        "{:?}",
+        w.codes
+    );
+    assert!(
+        w.xml("word/document.xml")
+            .contains("<w:hyperlink w:anchor=\"_Ref")
+    );
+}
+
+#[test]
 fn a_page_background_filled_with_a_tiling_is_a_shape_repeating_one_cell() {
     let w = render(
         "#let grain = tiling(size: (20pt, 20pt), place(line(start: (2pt, 3pt), end: (5pt, 8pt))))\n\

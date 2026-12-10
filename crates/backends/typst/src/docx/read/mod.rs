@@ -225,6 +225,9 @@ struct Reader<'a> {
     refs: HashMap<Location, (String, usize)>,
     /// The node open where each element that opens none of its own starts.
     within: HashMap<Location, NodeId>,
+    /// Display equations a show rule sets as equations of their own, which
+    /// the next display equation placed stands for.
+    shown_as: Vec<Location>,
     /// The node of a float the walk reached ahead of its tags, by the node
     /// of the element around those tags, such as a figure.
     ahead: HashMap<NodeId, NodeId>,
@@ -300,6 +303,7 @@ pub(crate) fn read(
         boxes: HashMap::new(),
         refs: HashMap::new(),
         within: HashMap::new(),
+        shown_as: Vec::new(),
         ahead: HashMap::new(),
         note_ink: None,
         transforms: Vec::new(),
