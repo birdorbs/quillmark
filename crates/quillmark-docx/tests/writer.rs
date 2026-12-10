@@ -29,13 +29,15 @@ fn every_par_prop() -> ParProps {
         page_break_before: true,
         widow_control: Some(true),
         numbering: Some(NumRef { level: 1, num: 1 }),
+        suppress_line_numbers: true,
         bottom_border: Some(Border {
+            style: BorderStyle::Single,
             size: 4,
             color: "000000".into(),
         }),
         frame: Some(Frame {
             fill: Some("EEEEEE".into()),
-            line: None,
+            lines: Default::default(),
             top: 4,
             right: 8,
             bottom: 4,
@@ -82,8 +84,9 @@ fn every_run_prop() -> RunProps {
         kern: Some(1),
         position: Some(-3),
         size: Some(21),
-        underline: true,
+        underline: Some(quillmark_docx::model::Underline::Single),
         border: Some(Border {
+            style: BorderStyle::Single,
             size: 4,
             color: "00FF00".into(),
         }),
@@ -91,6 +94,7 @@ fn every_run_prop() -> RunProps {
         vert: Some(VertAlign::Superscript),
         lang: Some("en-US".into()),
         rtl: true,
+        joined: true,
     }
 }
 
@@ -155,6 +159,7 @@ fn kitchen() -> Document {
                 indent: Some(0),
                 borders: Some(Borders {
                     top: Some(Border {
+                        style: BorderStyle::Single,
                         size: 4,
                         color: "808080".into(),
                     }),
@@ -212,7 +217,7 @@ fn kitchen() -> Document {
             Inline::Run(Run {
                 props: RunProps::default(),
                 content: vec![
-                    RunContent::Drawing(anchored(DrawingContent::Picture(0))),
+                    RunContent::Drawing(anchored(DrawingContent::Picture(0, None))),
                     RunContent::Drawing(anchored(DrawingContent::TextBox(TextBox {
                         body: Blocks::from_paragraphs(vec![par("CUI")]),
                         wrap: true,
@@ -223,7 +228,10 @@ fn kitchen() -> Document {
                             geometry: ShapeGeometry::Line { rising: true },
                             fill: None,
                             fill_alpha: None,
+                            texture: None,
+                            gradient: None,
                             stroke: Some(Stroke {
+                                dash: None,
                                 width: 6350,
                                 color: "000000".into(),
                                 alpha: None,
@@ -254,6 +262,11 @@ fn kitchen() -> Document {
                 even: None,
             },
             title_page: true,
+            line_numbers: Some(LineNumbers {
+                distance: 360,
+                restart: true,
+                count_by: 5,
+            }),
             page_numbers: Some(PageNumbers {
                 format: NumFormat::LowerRoman,
                 start: Some(1),
@@ -279,7 +292,9 @@ fn kitchen() -> Document {
         props: ParProps::default(),
         content: vec![Inline::Run(Run {
             props: RunProps::default(),
-            content: vec![RunContent::Drawing(anchored(DrawingContent::Picture(0)))],
+            content: vec![RunContent::Drawing(anchored(DrawingContent::Picture(
+                0, None,
+            )))],
         })],
     }]);
     Document {
@@ -352,6 +367,7 @@ fn kitchen() -> Document {
         media: vec![Media {
             kind: MediaKind::Png,
             bytes: vec![0x89, b'P', b'N', b'G'],
+            svg: None,
         }],
         settings: Settings::default(),
         info: Info {
@@ -416,6 +432,7 @@ const PPR: &[&str] = &[
     "pageBreakBefore",
     "widowControl",
     "numPr",
+    "suppressLineNumbers",
     "pBdr",
     "shd",
     "tabs",
@@ -438,6 +455,7 @@ const RPR: &[&str] = &[
     "smallCaps",
     "strike",
     "noProof",
+    "vanish",
     "color",
     "spacing",
     "w",
@@ -451,6 +469,7 @@ const RPR: &[&str] = &[
     "vertAlign",
     "rtl",
     "lang",
+    "specVanish",
 ];
 const SECTPR: &[&str] = &[
     "headerReference",
@@ -458,6 +477,7 @@ const SECTPR: &[&str] = &[
     "type",
     "pgSz",
     "pgMar",
+    "lnNumType",
     "pgNumType",
     "cols",
     "titlePg",
@@ -846,7 +866,7 @@ fn validate_names_each_reference_a_document_misplaces() {
     let pictures = doc.media.len();
     doc.headers.push(holding(RunContent::FootnoteRef(0)));
     doc.footers.push(holding(RunContent::Drawing(anchored(
-        DrawingContent::Picture(pictures),
+        DrawingContent::Picture(pictures, None),
     ))));
     doc.footnotes.push(Footnote {
         body: holding(text_box(holding(text_box(holding(RunContent::Tab))))),
@@ -862,4 +882,94 @@ fn validate_names_each_reference_a_document_misplaces() {
             Violation::TextBoxInTextBox,
         ])
     );
+}
+
+#[test]
+fn the_default_font_is_named_on_the_root_paragraph_styles_and_not_in_the_document_defaults() {
+    let doc = Document {
+        styles: Styles {
+            default_run: RunProps {
+                font: Some("Face".into()),
+                size: Some(22),
+                ..RunProps::default()
+            },
+            styles: vec![
+                Style::paragraph("Normal", "Normal", true),
+                Style {
+                    based_on: Some("Normal".into()),
+                    ..Style::paragraph("Body", "Body", false)
+                },
+            ],
+            ..Styles::default()
+        },
+        ..Document::default()
+    };
+    let styles = Package::of(&doc).xml("word/styles.xml");
+    let defaults = &styles[..styles.find("</w:docDefaults>").unwrap()];
+    assert!(!defaults.contains("w:rFonts"), "{styles}");
+    assert!(defaults.contains("<w:sz w:val=\"22\"/>"), "{styles}");
+    let normal = &styles[styles.find("w:styleId=\"Normal\"").unwrap()..];
+    let normal = &normal[..normal.find("</w:style>").unwrap()];
+    assert!(normal.contains("<w:rFonts w:ascii=\"Face\""), "{styles}");
+    assert_eq!(styles.matches("w:rFonts").count(), 1, "{styles}");
+}
+
+#[test]
+fn a_soft_hyphen_and_a_tab_in_text_are_their_own_elements() {
+    let doc = Document {
+        sections: vec![Section {
+            body: Blocks::from_paragraphs(vec![par("hy\u{ad}phen\tafter\u{ad}")]),
+            props: SectionProps::default(),
+        }],
+        ..Document::default()
+    };
+    let xml = Package::of(&doc).xml("word/document.xml");
+    assert!(
+        xml.contains(
+            "<w:t>hy</w:t><w:softHyphen/><w:t>phen</w:t><w:tab/><w:t>after</w:t><w:softHyphen/></w:r>"
+        ),
+        "{xml}"
+    );
+}
+
+#[test]
+fn a_drawing_anchored_where_a_field_opens_is_written_before_the_field() {
+    let mut first = par("Intro\t1");
+    first.content.push(Inline::Run(Run {
+        props: RunProps::default(),
+        content: vec![RunContent::Drawing(anchored(DrawingContent::TextBox(
+            TextBox {
+                body: Blocks::from_paragraphs(vec![par("Contents")]),
+                wrap: true,
+            },
+        )))],
+    }));
+    let doc = Document {
+        sections: vec![Section {
+            body: Blocks {
+                blocks: vec![Block::Toc(Toc {
+                    instruction: "TOC \\o \"1-3\" \\h".into(),
+                    locked: false,
+                    entries: vec![first, par("End\t2")],
+                })],
+                ..Blocks::default()
+            },
+            props: SectionProps::default(),
+        }],
+        ..Document::default()
+    };
+    let text = Package::of(&doc).xml("word/document.xml");
+    let xml = roxmltree::Document::parse(&text).unwrap();
+    let p = xml.descendants().find(|n| local(*n) == "p").unwrap();
+    let runs: Vec<&str> = p
+        .children()
+        .filter(|r| local(*r) == "r")
+        .map(|r| {
+            r.descendants()
+                .find(|d| matches!(local(*d), "drawing" | "fldChar" | "instrText" | "t"))
+                .map_or("", |d| local(d))
+        })
+        .collect();
+    assert_eq!(runs.first(), Some(&"drawing"));
+    assert_eq!(runs[1], "fldChar");
 }

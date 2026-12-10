@@ -152,6 +152,9 @@ pub struct FontFace {
     pub bold: bool,
     pub italic: bool,
     pub monospace: bool,
+    /// It has small capital glyphs (`smcp`). Typst sets small caps only
+    /// from these, and prints a face without them in its own lowercase.
+    pub small_caps: bool,
     /// The face's font file, when it is one face alone rather than a member
     /// of a collection.
     pub data: Option<Vec<u8>>,
@@ -167,6 +170,14 @@ pub enum ImageFormat {
 pub struct ImageData {
     pub format: ImageFormat,
     pub bytes: Vec<u8>,
+    /// The same picture as SVG, for a picture drawn from vectors.
+    pub svg: Option<Vec<u8>>,
+    /// The width and height one copy covers, for a picture repeated across
+    /// the box it fills from the box's top-left corner.
+    pub tile: Option<[f64; 2]>,
+    /// The radius of the rounded corners it is clipped to, as a share of its
+    /// shorter side.
+    pub corner: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -233,6 +244,8 @@ pub struct PageSetup {
     pub header_ascent: f64,
     /// How far the footer's top sits below the bottom margin.
     pub footer_descent: f64,
+    /// Line numbers count from one again on each page.
+    pub lines_restart: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -275,6 +288,8 @@ pub struct Equation {
     pub size: f64,
     /// The number a display equation prints beside it.
     pub number: Option<EquationNumber>,
+    /// It is a display equation.
+    pub display: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -336,7 +351,33 @@ pub struct Shape {
     /// The shape is what the block or box of its node paints behind its
     /// content, which sits this far inside it.
     pub backdrop: Option<Sides>,
+    /// Its stroke's dash pattern in points, alternately drawn and gapped,
+    /// when it is dashed or dotted.
+    pub dash: Option<Vec<f64>>,
+    /// A backdrop's stroke on each side, top, right, bottom and left, where
+    /// the element says it: Typst draws a stroke that differs by side or
+    /// rounds a corner as shapes of their own after the backdrop, each
+    /// marked `edge`.
+    pub sides: Option<SideStrokes>,
+    /// The shape is a stroke of its node's backdrop that `sides` carries.
+    pub edge: bool,
+    /// A linear gradient the shape is filled with in place of `fill`, which
+    /// holds its middle colour.
+    pub gradient: Option<Gradient>,
 }
+
+/// A linear gradient across a shape's box.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Gradient {
+    /// Each stop's place from 0 to 1, colour and opacity.
+    pub stops: Vec<(f64, Rgb, f64)>,
+    /// The direction, in degrees clockwise from left to right, in the box
+    /// stretched to a square, so the ends of the gradient meet its corners.
+    pub angle: f64,
+}
+
+/// A stroke's width and colour on each side: top, right, bottom, left.
+pub type SideStrokes = [Option<(f64, Rgb, LineStyle)>; 4];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Opacity {
@@ -353,7 +394,7 @@ impl Default for Opacity {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Geometry {
     /// From the rect's top-left corner to its bottom-right, or from its
     /// bottom-left to its top-right when `rising`.
@@ -363,6 +404,27 @@ pub enum Geometry {
         horizontal: bool,
     },
     Rect,
+    /// A rectangle whose corners are rounded by this radius.
+    RoundRect(f64),
+    /// A path, in points from the rect's top-left corner.
+    Path(Vec<PathOp>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PathOp {
+    Move([f64; 2]),
+    Line([f64; 2]),
+    Cubic([f64; 2], [f64; 2], [f64; 2]),
+    Close,
+}
+
+/// How a line is drawn: an underline, or a border.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LineStyle {
+    #[default]
+    Single,
+    Dotted,
+    Dashed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -461,7 +523,8 @@ pub struct Line {
     pub baseline: f64,
     pub x0: f64,
     pub x1: f64,
-    /// Text items and the marks that sit on the line, in logical order.
+    /// Text items, the marks that sit on the line and the fill-in rules
+    /// set in it, in logical order.
     pub items: Vec<ItemRef>,
     pub end: LineEnd,
     /// The line's base direction is right to left.
@@ -480,6 +543,8 @@ pub struct Node {
     pub frames: Vec<(u32, Rect)>,
     /// The name a [`NodeKind::Ref`] leads to it by.
     pub bookmark: Option<String>,
+    /// A line of it has its number in the margin.
+    pub numbered: bool,
 }
 
 impl Node {
@@ -491,6 +556,7 @@ impl Node {
             lines: Vec::new(),
             frames: Vec::new(),
             bookmark: None,
+            numbered: false,
         }
     }
 }
@@ -514,8 +580,25 @@ pub struct ParStyle {
     /// text edges in force and the face; zero when they are not known.
     pub top_edge: f64,
     pub bottom_edge: f64,
+    /// The size of the text whose face the edges were measured in, where
+    /// they follow a face's metrics; zero where they are lengths.
+    pub edge_size: f64,
     /// The paragraph's base direction is right to left.
     pub rtl: bool,
+}
+
+impl ParStyle {
+    /// How far a line's box of text at `size` reaches above and below its
+    /// baseline: a block's edges follow the face of each paragraph in it,
+    /// not only of the first text they were measured from.
+    pub fn edges(&self, size: f64) -> f64 {
+        let edges = self.top_edge + self.bottom_edge;
+        if self.edge_size > 0.0 {
+            edges * size / self.edge_size
+        } else {
+            edges
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -533,6 +616,8 @@ pub enum ArtifactKind {
     PageNumber,
     /// The rule a page's footnotes print under; Word draws its own.
     FootnoteSeparator,
+    /// A line's number in the margin; Word numbers lines itself.
+    LineNumber,
     Other,
 }
 
@@ -580,6 +665,9 @@ pub enum NodeKind {
         level: u8,
         outlined: bool,
         numbered: bool,
+        /// The text of its body, which names its title among the paragraphs
+        /// a show rule sets it in.
+        title: String,
     },
     ListBody,
     /// A run of inline children of a non-inline node.
@@ -589,7 +677,7 @@ pub enum NodeKind {
     Caption,
     Strong,
     Emph,
-    Underline,
+    Underline(LineStyle),
     Strike,
     Highlight {
         fill: Rgb,
@@ -658,7 +746,7 @@ pub enum NodeKind {
         breakable: bool,
         fill: Option<Rgb>,
         inset: Sides,
-        borders: [Option<(f64, Rgb)>; 4],
+        borders: SideStrokes,
         /// The horizontal alignment the cell sets its content in, where it
         /// sets one, which wins over the alignment around the table.
         align: Option<HAlign>,
@@ -698,6 +786,9 @@ pub enum NodeKind {
     },
     /// The ink that leads from an entry's text to its page number.
     TocFill,
+    /// A `repeat` in running text, which fills its box with copies of its
+    /// body, as a leader of dots or a fill-in line of underscores does.
+    Leader,
     /// An entry's page number as printed.
     TocPage,
     /// A block quote: its body and its attribution.
@@ -737,7 +828,7 @@ impl NodeKind {
             | NodeKind::RawLine => Flow::Paragraph,
             NodeKind::Strong
             | NodeKind::Emph
-            | NodeKind::Underline
+            | NodeKind::Underline(_)
             | NodeKind::Strike
             | NodeKind::Highlight { .. }
             | NodeKind::Sub
@@ -748,6 +839,7 @@ impl NodeKind {
             | NodeKind::NoBreak
             | NodeKind::Hint(BracketHint::Label { .. })
             | NodeKind::TocFill
+            | NodeKind::Leader
             | NodeKind::TocPage => Flow::Inline,
             NodeKind::Block { .. }
             | NodeKind::Pad { .. }
@@ -774,6 +866,21 @@ impl NodeKind {
             | NodeKind::Quote
             | NodeKind::Raw { .. } => Flow::Container,
         }
+    }
+
+    /// An underline, strike or highlight, whose shape is its text's
+    /// formatting.
+    pub fn decorates(&self) -> bool {
+        matches!(
+            self,
+            NodeKind::Underline(_) | NodeKind::Strike | NodeKind::Highlight { .. }
+        )
+    }
+
+    /// A node a decoration above it formats the text through: an inline
+    /// element, or a paragraph Typst splits that decoration's content into.
+    pub fn passes_decoration(&self) -> bool {
+        self.is_inline() || matches!(self, NodeKind::Par { .. } | NodeKind::InlineRun { .. })
     }
 
     /// A node whose content Word holds as one paragraph.

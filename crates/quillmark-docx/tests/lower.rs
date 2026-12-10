@@ -8,7 +8,9 @@ use quillmark_docx::layout::{
     Node, NodeKind, NumberFormat, Page, PageSetup, ParStyle, Rect, Rgb, Sides, TextRun, VAlign,
 };
 use quillmark_docx::lower::lower;
-use quillmark_docx::model::{Block, Inline, Line as WordLine, Paragraph, RunContent, Twips};
+use quillmark_docx::model::{
+    Block, Inline, Line as WordLine, Paragraph, RunContent, TabKind, TabLeader, TabStop, Twips,
+};
 
 fn page() -> Page {
     Page {
@@ -25,6 +27,7 @@ fn page() -> Page {
             flipped: false,
             header_ascent: 21.6,
             footer_descent: 21.6,
+            lines_restart: false,
         },
         number: 1,
         number_text: Some("1".into()),
@@ -41,6 +44,7 @@ fn paragraph(family: &str, lines: &[(&str, LineEnd)]) -> LayoutDoc {
         bold: false,
         italic: false,
         monospace: false,
+        small_caps: false,
         data: None,
     });
     doc.pages.push(page());
@@ -134,7 +138,7 @@ fn a_paragraphs_lines_join_into_one_run_and_only_a_forced_end_breaks() {
     let body = &word.sections[0].body;
     assert_eq!(
         texts(&body.blocks, &body.last),
-        ["A wrapped hyphenated line\nafter"]
+        ["A wrapped hyphen\u{ad}ated line\nafter"]
     );
     assert_eq!(word.fonts.len(), 1);
     assert_eq!(word.fonts[0].name, "Times New Roman");
@@ -148,15 +152,11 @@ fn a_paragraphs_lines_join_into_one_run_and_only_a_forced_end_breaks() {
 }
 
 #[test]
-fn word_hyphenates_only_the_paragraphs_typst_does() {
+fn word_hyphenates_only_where_typst_does() {
     let ragged = paragraph(
         "TeX Gyre Termes",
         &[("A wrapped ", LineEnd::Soft), ("line", LineEnd::Last)],
     );
-    let (word, _) = lower(&ragged);
-    assert!(!word.settings.auto_hyphenation);
-    assert_eq!(word.sections[0].body.last.props.suppress_auto_hyphens, None);
-
     let mut justified = ragged.clone();
     if let NodeKind::Par { justify, .. } = &mut justified.nodes[1].kind {
         *justify = true;
@@ -168,15 +168,15 @@ fn word_hyphenates_only_the_paragraphs_typst_does() {
             ("ated", LineEnd::Last),
         ],
     );
-    for doc in [&justified, &hyphenated] {
+    for doc in [&ragged, &justified, &hyphenated] {
         let (word, _) = lower(doc);
-        assert!(word.settings.auto_hyphenation);
-        assert_eq!(word.styles.default_par.suppress_auto_hyphens, Some(true));
-        assert_eq!(
-            word.sections[0].body.last.props.suppress_auto_hyphens,
-            Some(false)
-        );
+        assert!(!word.settings.auto_hyphenation);
+        assert_eq!(word.styles.default_par.suppress_auto_hyphens, None);
+        assert_eq!(word.sections[0].body.last.props.suppress_auto_hyphens, None);
     }
+    let (word, _) = lower(&hyphenated);
+    let body = &word.sections[0].body;
+    assert_eq!(texts(&body.blocks, &body.last), ["hyphen\u{ad}ated"]);
 }
 
 /// `paragraph` with its lines set as one line: each run starts at its x,
@@ -205,17 +205,49 @@ fn one_line(runs: &[(&str, f64)]) -> LayoutDoc {
 
 #[test]
 fn a_gap_no_glyph_sets_is_a_space_when_word_sized_and_a_tab_to_the_next_run_when_wider() {
-    let (word, _) = lower(&one_line(&[
+    let runs = [
         ("Bold", 72.0),
         ("italic", 96.0 + 3.0),
         (" plain", 135.0),
         ("x", 171.0 + 0.5),
         ("Dated", 250.0),
-    ]));
+    ];
+    let (word, _) = lower(&one_line(&runs));
     let last = &word.sections[0].body.last;
     assert_eq!(texts(&[], last), ["Bold italic plainx\tDated"]);
     let stops: Vec<Twips> = last.props.tabs.iter().map(|t| t.pos).collect();
     assert_eq!(stops, [(250.0 - 72.0) as Twips * 20], "from the margin");
+
+    let mut doc = one_line(&runs);
+    doc.nodes[1].lines[0].end = LineEnd::Soft;
+    let (word, _) = lower(&doc);
+    let last = &word.sections[0].body.last;
+    assert_eq!(
+        texts(&[], last),
+        ["Bold italic plainx\tDated"],
+        "a gap past a widened space's reach on a line Word may wrap"
+    );
+
+    let mut runs = runs;
+    runs[4].1 = 171.5 + 6.0 + 12.0;
+    let mut doc = one_line(&runs);
+    doc.nodes[1].lines[0].end = LineEnd::Soft;
+    let (word, _) = lower(&doc);
+    let last = &word.sections[0].body.last;
+    assert_eq!(
+        texts(&[], last),
+        ["Bold italic plainx Dated"],
+        "a line Word may wrap"
+    );
+    assert!(last.props.tabs.is_empty());
+    let widened = last.content.iter().find_map(|c| match c {
+        Inline::Run(r) if r.content == [RunContent::Text(" ".into())] => r.props.spacing,
+        _ => None,
+    });
+    assert!(
+        widened.is_some_and(|w| w > 20 * 6 && w <= 20 * 12),
+        "{widened:?}"
+    );
 }
 
 #[test]
@@ -458,6 +490,7 @@ fn styles_take_distinct_ids_and_names_past_words_own_and_each_other() {
         level: 1,
         outlined: true,
         numbered: false,
+        title: "Heading".into(),
     };
     for (i, name) in ["Normal", "heading 1", "Абв", "Где", "Role"]
         .iter()
@@ -556,9 +589,10 @@ fn tall_glyph(pitch: f64, ink_top: Option<f64>) -> (Vec<Paragraph>, f64) {
             align: Default::default(),
             size: 12.0,
             leading: pitch / 2.0,
-            spacing: 0.0,
+            spacing: pitch / 2.0,
             top_edge: pitch / 2.0,
             bottom_edge: 0.0,
+            edge_size: 0.0,
             rtl: false,
         });
     }
@@ -612,5 +646,79 @@ fn a_glyph_taller_than_its_fixed_row_ends_its_line_at_the_row_and_drops_where_wo
         position(&pars[0]),
         Some(half_points(start + 42.0 - word_baseline)),
         "a glyph taller than its line box drops until its ink clears the line's top"
+    );
+}
+
+#[test]
+fn a_contents_row_set_as_a_grid_takes_its_leader_to_the_page_number_as_a_dot_tab() {
+    let mut doc = paragraph("TeX Gyre Termes", &[]);
+    let toc = push_node(&mut doc, 0, NodeKind::Toc { depth: None });
+    let entry = push_node(&mut doc, toc, NodeKind::TocEntry { level: 2 });
+    let table = push_node(
+        &mut doc,
+        entry,
+        NodeKind::Table {
+            columns: vec![72.0, 106.0, 290.0],
+            content_sized: vec![false, false, true],
+            rows: vec![(0, 120.0)],
+            fixed_rows: vec![None],
+            header_rows: 0,
+            grid: true,
+        },
+    );
+    let cell = |col| NodeKind::Cell {
+        col,
+        row: 0,
+        colspan: 1,
+        rowspan: 1,
+        header: false,
+        breakable: true,
+        fill: None,
+        inset: Sides::default(),
+        borders: [None; 4],
+        align: None,
+        valign: None,
+    };
+    let number = push_node(&mut doc, table, cell(0));
+    line_under(&mut doc, number, "1.1", 130.0);
+    let title = push_node(&mut doc, table, cell(1));
+    let par = line_under(&mut doc, title, "Title", 130.0);
+    let fill = push_node(&mut doc, par, NodeKind::TocFill);
+    let dots = line_under(&mut doc, fill, ". . . .", 130.0);
+    let page = push_node(&mut doc, table, cell(2));
+    let tagged = push_node(&mut doc, page, NodeKind::TocPage);
+    let digits = line_under(&mut doc, tagged, "11", 130.0);
+    for (n, x) in [(par, 106.0), (dots, 160.0), (digits, 290.0)] {
+        let line = &mut doc.nodes[n].lines[0];
+        let r = line.items[0];
+        if let ItemKind::Text(t) = &mut doc.pages[0].items[r.index as usize].kind {
+            t.origin[0] = x;
+            line.x1 = x + t.width;
+        }
+        line.x0 = x;
+    }
+    let dots_line = doc.nodes[dots].lines.remove(0);
+    doc.nodes[par].lines[0].items.extend(dots_line.items);
+    doc.nodes[par].lines[0].x1 = dots_line.x1;
+    let (word, _) = lower(&doc);
+    let body = &word.sections[0].body;
+    let Some(Block::Toc(contents)) = body.blocks.first() else {
+        panic!("contents first: {:?}", body.blocks);
+    };
+    let row = &contents.entries[0];
+    let tabs = row
+        .content
+        .iter()
+        .filter(|i| matches!(i, Inline::Run(r) if r.content.contains(&RunContent::Tab)))
+        .count();
+    assert_eq!(texts(&[], row).concat(), "1.1\tTitle\t11");
+    assert_eq!(tabs, 2, "one to the title and one to the page number");
+    assert_eq!(
+        row.props.tabs.last(),
+        Some(&TabStop {
+            kind: TabKind::Right,
+            pos: ((302.0 - 72.0) * 20.0f64).round() as Twips,
+            leader: TabLeader::Dot,
+        })
     );
 }

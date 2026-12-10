@@ -1,9 +1,9 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use crate::layout::{ItemKind, LayoutDoc, NodeId, NodeKind, ParStyle};
+use crate::layout::{ItemKind, LayoutDoc, LineEnd, NodeId, NodeKind, ParStyle};
 use crate::model::{
-    AnchorFrom, Block, Blocks, Columns, Drawing, Frame, Inline, Line, ParProps, Paragraph,
-    Placement, Row, Run, RunContent, RunProps, Spacing, Table, Toc, Twips,
+    AnchorFrom, Block, Blocks, BreakKind, Columns, Drawing, Frame, Inline, Line, ParProps,
+    Paragraph, Placement, Row, Run, RunContent, RunProps, Spacing, Table, Toc, Twips,
 };
 
 use super::drawings::{EMU_PER_PT, emu};
@@ -41,6 +41,12 @@ impl Prev {
             Prev::Baseline(p, _) | Prev::Bottom(p, _) => p,
         }
     }
+
+    pub(super) fn y(self) -> f64 {
+        match self {
+            Prev::Baseline(_, y) | Prev::Bottom(_, y) => y,
+        }
+    }
 }
 
 type StrideKey = (usize, i64, i64);
@@ -69,12 +75,13 @@ fn stride_key(doc: &LayoutDoc, n: NodeId) -> Option<StrideKey> {
     ))
 }
 
-/// The baseline strides between consecutive `lines` on one page that can be
-/// a line pitch for text `size` tall: a stride under half the size is one
-/// line read as two.
-fn line_strides(lines: &[crate::layout::Line], size: f64) -> impl Iterator<Item = f64> + '_ {
+/// The baseline strides after each of `lines` that wraps, to the next line
+/// on its page, that can be a line pitch for text `size` tall: a stride under
+/// half the size is one line read as two.
+fn wrap_strides(lines: &[crate::layout::Line], size: f64) -> impl Iterator<Item = f64> + '_ {
     lines
         .windows(2)
+        .filter(|w| matches!(w[0].end, LineEnd::Soft | LineEnd::Hyphenated))
         .filter(|w| w[0].page == w[1].page)
         .map(|w| w[1].baseline - w[0].baseline)
         .filter(move |s| *s >= 0.5 * size)
@@ -88,8 +95,10 @@ pub(super) struct Strides<'a> {
 }
 
 impl<'a> Strides<'a> {
-    /// The median stride per face, size and leading, over the paragraphs
-    /// with two or more lines on one page.
+    /// The median stride per face, size and leading, over the wraps of
+    /// paragraphs with two or more lines on one page. Lines Typst set apart,
+    /// as a stack's children are, stand wherever the quill puts them, so
+    /// their distance is no pitch.
     pub(super) fn new(doc: &'a LayoutDoc) -> Self {
         let mut all: HashMap<StrideKey, Vec<f64>> = HashMap::new();
         for n in 0..doc.nodes.len() {
@@ -102,7 +111,7 @@ impl<'a> Strides<'a> {
             let size = key.1 as f64 / 100.0;
             all.entry(key)
                 .or_default()
-                .extend(line_strides(&doc.nodes[n].lines, size));
+                .extend(wrap_strides(&doc.nodes[n].lines, size));
         }
         let usual = all
             .into_iter()
@@ -115,37 +124,76 @@ impl<'a> Strides<'a> {
         Strides { doc, usual }
     }
 
-    /// A paragraph's exact line height: its own median stride, else the
-    /// stride of paragraphs of its face, size and leading, else its style's
-    /// leading plus its line box.
+    /// A paragraph's exact line height: its own median stride; else, for a
+    /// line with no stride of its own, the room Typst gives it between
+    /// paragraphs, as far as its [`natural`](Self::natural) pitch, and never
+    /// under the 1.2 em Word clips a tall glyph's top at.
     pub(super) fn pitch(
         &self,
         n: NodeId,
         lines: &[crate::layout::Line],
         style: Option<ParStyle>,
     ) -> f64 {
-        let size = lines
-            .iter()
-            .flat_map(|l| &l.items)
-            .find_map(|r| match &self.doc.item(*r).kind {
-                ItemKind::Text(t) => Some(t.size),
-                _ => None,
-            })
-            .unwrap_or(11.0);
-        let mut strides: Vec<f64> = line_strides(lines, size).collect();
-        if !strides.is_empty() {
-            strides.sort_by(f64::total_cmp);
-            return strides[strides.len() / 2];
+        let size = text_size(self.doc, lines);
+        let natural = self.natural(n, lines, style);
+        let mut strides: Vec<f64> = lines
+            .windows(2)
+            .filter(|w| w[0].page == w[1].page && !apart(&w[0], &w[1], natural))
+            .map(|w| w[1].baseline - w[0].baseline)
+            .filter(|s| *s >= 0.5 * size)
+            .collect();
+        if strides.is_empty() {
+            return style
+                .filter(|s| s.top_edge + s.bottom_edge > 0.0)
+                .map_or(natural, |s| {
+                    (s.spacing + s.edges(size)).max(1.2 * size).min(natural)
+                });
         }
+        strides.sort_by(f64::total_cmp);
+        strides[strides.len() / 2]
+    }
+
+    /// The pitch of a wrapped line of paragraph `n`: the stride of paragraphs
+    /// of its face, size and leading, else its style's leading plus its line
+    /// box. A single line takes no leading in Typst, only the spacing between
+    /// paragraphs, so where that is the smaller a pitch of the leading set
+    /// each such line further down than the last.
+    pub(super) fn natural(
+        &self,
+        n: NodeId,
+        lines: &[crate::layout::Line],
+        style: Option<ParStyle>,
+    ) -> f64 {
         stride_key(self.doc, n)
             .and_then(|k| self.usual.get(&k).copied())
             .or_else(|| {
                 style
                     .filter(|s| s.top_edge + s.bottom_edge > 0.0)
-                    .map(|s| s.leading + s.top_edge + s.bottom_edge)
+                    .map(|s| s.leading + s.edges(text_size(self.doc, lines)))
             })
-            .unwrap_or(1.2 * size)
+            .unwrap_or(1.2 * text_size(self.doc, lines))
     }
+}
+
+/// The size of the first text among `lines`.
+fn text_size(doc: &LayoutDoc, lines: &[crate::layout::Line]) -> f64 {
+    lines
+        .iter()
+        .flat_map(|l| &l.items)
+        .find_map(|r| match &doc.item(*r).kind {
+            ItemKind::Text(t) => Some(t.size),
+            _ => None,
+        })
+        .unwrap_or(11.0)
+}
+
+/// Whether `next` stands apart from `prev`, a line Typst did not wrap, more
+/// than half a `pitch` further below it than a pitch, as a stack's children
+/// with space between them do. Their distance is the quill's, not a pitch.
+pub(super) fn apart(prev: &crate::layout::Line, next: &crate::layout::Line, pitch: f64) -> bool {
+    prev.end == LineEnd::Forced
+        && prev.page == next.page
+        && next.baseline - prev.baseline > 1.5 * pitch
 }
 
 /// Where a section's blocks start to be set in other columns, and in which.
@@ -174,6 +222,9 @@ pub(super) enum Entry {
     /// An object placed on a page, waiting for a paragraph there to be
     /// anchored in.
     Drawing(u32, Drawing),
+    /// A shape drawn in the body's flow, anchored in the paragraph it
+    /// waits for when that starts on its page, so it moves with the text.
+    Flowing(u32, Drawing),
     /// A child of the flow begins, on this page when it has one.
     Child(Option<u32>),
     /// A node's children begin.
@@ -208,6 +259,12 @@ pub(super) struct Placed {
     /// It holds drawings anchored at offsets from the top of its line box,
     /// which its space before moves down.
     pub(super) anchored: bool,
+    /// It continues the line of the paragraph before, whose mark is hidden,
+    /// so it takes no space above.
+    pub(super) joined: bool,
+    /// The page and height where the top of the bottom line of the box
+    /// framing it stands.
+    pub(super) under: Option<(u32, f64)>,
 }
 
 impl Placed {
@@ -327,10 +384,12 @@ pub(super) fn line_props(pitch: f64, object: bool) -> ParProps {
 /// with its columns, the first with `own`; a part that holds no block is
 /// left out. The space above the first block of a part is the space after
 /// the paragraph that ends the part before it, a spacer of that height when
-/// a table ends it: Word sets a paragraph's space before in the first column
-/// alone, and the paragraph that ends a section holds its break. A part that
-/// ends in a table closes with a paragraph one twip tall, which a full page
-/// or column still holds.
+/// a table ends it, then a paragraph one twip tall for the break, since
+/// LibreOffice drops an empty paragraph that holds a section's break: Word
+/// sets a paragraph's space before in the first column alone, and the
+/// paragraph that ends a section holds its break. A part that ends in a
+/// table closes with a paragraph one twip tall, which a full page or column
+/// still holds.
 pub(super) fn split_columns(
     mut body: Vec<Block>,
     own: Option<Columns>,
@@ -370,7 +429,11 @@ pub(super) fn split_columns(
                 let spacing = p.props.spacing.get_or_insert_with(Spacing::default);
                 spacing.after = Some(spacing.after.unwrap_or(0) + gap);
             }
-            _ => before.push(Block::Paragraph(spacer(gap))),
+            _ if gap > 0 => {
+                before.push(Block::Paragraph(spacer(gap)));
+                before.push(Block::Paragraph(spacer(1)));
+            }
+            _ => {}
         }
     }
     parts
@@ -401,6 +464,10 @@ struct Body<'a> {
     usual: &'a HashMap<SpaceKey, f64>,
 }
 
+/// How far the twips each gap and line is rounded to can add up to on a
+/// page.
+const ROUNDING: f64 = 1.0;
+
 /// One pass over a scope's entries that decides what depends on a
 /// neighbour: the space above each paragraph, the gap above a table, keeps,
 /// page breaks, and the paragraph each drawing is anchored in. A cell, text
@@ -414,6 +481,8 @@ struct Flow<'a> {
     /// The last paragraph set: its place among the blocks, its page and
     /// where it starts, above its space before.
     line: Option<(usize, u32, f64)>,
+    /// The page of the last block set, when it is a paragraph of one line.
+    lone: Option<u32>,
     bodies: Vec<Vec<Block>>,
     section: usize,
     /// Where the blocks of each open node begin in the section's body.
@@ -423,9 +492,19 @@ struct Flow<'a> {
     bottom: Option<(u32, f64)>,
     /// A page break waits for the next paragraph or table.
     broken: bool,
+    /// The lowest block ended since columns last changed, which the block
+    /// after columns follows, whichever column ended last.
+    deepest: Option<Prev>,
+    /// The flow is in a columns block, where a paragraph that starts no
+    /// lower than the one before starts the next column.
+    columned: bool,
+    /// The lowest line box bottom ended since columns last changed.
+    deepest_bottom: Option<(u32, f64)>,
     /// A fractional spacing stands above the next paragraph or table.
     fill: bool,
     pending: Vec<(u32, Drawing)>,
+    /// The z order of each waiting drawing that moves with the flow.
+    flowing: HashSet<u32>,
     /// The space above each paragraph that follows a paragraph on its page.
     measured: HashMap<SpaceKey, Vec<f64>>,
     /// How far the last paragraph's line box reaches below its baseline.
@@ -438,6 +517,16 @@ struct Flow<'a> {
     owed: Option<(u32, f64)>,
     /// How far negative spacings the quill writes pull the next block up.
     pulled: f64,
+    /// The room above the first block that it may rise into, as a cell's
+    /// top margin gives, and how far it rose.
+    room: f64,
+    lifted: f64,
+    /// The page the body last set a paragraph on, the paragraphs there with
+    /// space above them by their place among the section's blocks, and how
+    /// much of that space was given up so Word ends the page within it.
+    /// A fractional spacing the page left out sets what follows higher than
+    /// Typst does, so nothing there is given up.
+    gaps: Option<(usize, u32, Vec<usize>, f64, bool)>,
 }
 
 /// The blocks of each section's body, and how many of its first blocks span
@@ -483,12 +572,18 @@ pub(super) fn nested(
     entries: Vec<Entry>,
     top: Option<(u32, f64)>,
     cell: Option<f64>,
-) -> (Vec<Block>, Vec<(u32, Drawing)>) {
+    room: f64,
+) -> (Vec<Block>, Vec<(u32, Drawing)>, f64) {
     let mut flow = Flow::new(None, 1);
     flow.cell = cell;
+    flow.room = room;
     flow.prev = top.map(|(page, y)| Prev::Bottom(page, y));
     let mut flow = flow.run(entries);
-    (flow.bodies.pop().unwrap_or_default(), flow.pending)
+    (
+        flow.bodies.pop().unwrap_or_default(),
+        flow.pending,
+        flow.lifted,
+    )
 }
 
 /// `drawings` with their offsets counted from a cell's `left` edge and the
@@ -543,13 +638,21 @@ impl<'a> Flow<'a> {
             prev: None,
             bottom: None,
             broken: false,
+            deepest: None,
+            columned: false,
+            deepest_bottom: None,
             fill: false,
             pending: Vec::new(),
+            flowing: HashSet::new(),
             measured: HashMap::new(),
             descent: 0.0,
             cuts: vec![Vec::new(); sections.max(1)],
             owed: None,
             pulled: 0.0,
+            room: 0.0,
+            gaps: None,
+            lifted: 0.0,
+            lone: None,
         }
     }
 
@@ -559,6 +662,15 @@ impl<'a> Flow<'a> {
         }
         if self.anchors() {
             self.flush(None);
+        }
+        // A break with nothing after it still starts the page Typst prints.
+        let last = self.body.map(|b| b.doc.pages.len() as u32);
+        if let (true, Some(prev), Some(pages)) = (self.broken, self.prev, last)
+            && prev.page() + 1 < pages
+        {
+            let mut p = Paragraph::default();
+            p.props.page_break_before = true;
+            self.out().push(Block::Paragraph(p));
         }
         self
     }
@@ -573,6 +685,36 @@ impl<'a> Flow<'a> {
     }
 
     fn entry(&mut self, e: Entry) {
+        if matches!(e, Entry::Columns(_))
+            && let (Some(deep), Some(prev)) = (self.deepest.take(), self.prev)
+            && deep.page() == prev.page()
+            && deep.y() > prev.y()
+        {
+            self.prev = Some(deep);
+        }
+        if matches!(e, Entry::Columns(_))
+            && let (Some(deep), Some(bottom)) = (self.deepest_bottom.take(), self.bottom)
+            && deep.0 == bottom.0
+            && deep.1 > bottom.1
+        {
+            self.bottom = Some(deep);
+        }
+        self.entry_at(e);
+        if let Some(bottom) = self.bottom
+            && self.deepest_bottom.is_none_or(|d| bottom > d)
+        {
+            self.deepest_bottom = Some(bottom);
+        }
+        if let Some(prev) = self.prev
+            && self
+                .deepest
+                .is_none_or(|d| (prev.page(), prev.y()) > (d.page(), d.y()))
+        {
+            self.deepest = Some(prev);
+        }
+    }
+
+    fn entry_at(&mut self, e: Entry) {
         match e {
             Entry::Par(p, at) => self.paragraph(p, at),
             Entry::Table(t, rows) => self.table(t, rows),
@@ -605,6 +747,12 @@ impl<'a> Flow<'a> {
                 self.fill = false;
             }
             Entry::Drawing(page, d) => self.pending.push((page, d)),
+            Entry::Flowing(page, d) => {
+                if let Placement::Anchor(a) = d.placement {
+                    self.flowing.insert(a.z);
+                }
+                self.pending.push((page, d));
+            }
             Entry::Child(page) => {
                 if self.anchors() {
                     self.flush(page);
@@ -623,6 +771,7 @@ impl<'a> Flow<'a> {
             }
             Entry::Section(s) => self.section = s,
             Entry::Columns(columns) => {
+                self.columned = columns.is_some();
                 let at = self.bodies[self.section].len();
                 self.cuts[self.section].push((at, columns));
             }
@@ -640,16 +789,44 @@ impl<'a> Flow<'a> {
     }
 
     /// The page break and the waiting drawings a paragraph on `page` opens
-    /// with.
-    fn open(&mut self, p: &mut Paragraph, page: u32) {
+    /// with: those of its page or an earlier one, since Word draws a drawing
+    /// on the page its paragraph starts on, so one for a later page waits
+    /// for a paragraph that starts there.
+    fn open(&mut self, p: &mut Paragraph, page: u32, top: Option<f64>) {
         if self.broken && self.prev.is_some_and(|q| q.page() < page) {
             p.props.page_break_before = true;
         }
         self.broken = false;
-        if !self.pending.is_empty() {
-            p.content
-                .insert(0, drawing_run(std::mem::take(&mut self.pending)));
+        let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending)
+            .into_iter()
+            .partition(|d| d.0 <= page);
+        self.pending = later;
+        if !due.is_empty() {
+            let here = self.with_flow(due, page, top);
+            p.content.insert(0, drawing_run(here));
         }
+    }
+
+    /// `drawings`, those drawn in the flow on `page` counted down from
+    /// `top`, the top of the paragraph they are anchored in, when it has
+    /// one; the rest stay where they sit on their page.
+    fn with_flow(
+        &mut self,
+        mut drawings: Vec<(u32, Drawing)>,
+        page: u32,
+        top: Option<f64>,
+    ) -> Vec<(u32, Drawing)> {
+        for (p, d) in &mut drawings {
+            if let Placement::Anchor(a) = &mut d.placement
+                && self.flowing.remove(&a.z)
+                && *p == page
+                && let Some(top) = top
+            {
+                a.y -= emu(top);
+                a.from = AnchorFrom::PageParagraph;
+            }
+        }
+        drawings
     }
 
     fn before(&mut self, at: &Placed) -> f64 {
@@ -688,6 +865,9 @@ impl<'a> Flow<'a> {
         };
         let pulled = std::mem::take(&mut self.pulled);
         let gap = gap - owed;
+        let lift = (-gap - pulled).clamp(0.0, std::mem::take(&mut self.room));
+        self.lifted += lift;
+        let gap = gap + lift;
         let short = -gap - pulled;
         if short > 0.0 {
             self.owed = Some((page, short));
@@ -728,12 +908,48 @@ impl<'a> Flow<'a> {
         if self.cell.is_some() {
             self.flush(Some(at.page));
         }
+        // A one-line paragraph set on a picture's page, as a letter's closing
+        // above its signature is, keeps with the picture.
+        let picture = !p.content.is_empty()
+            && p.content.iter().all(|c| {
+                matches!(c, Inline::Run(r) if r.content.iter().all(|k| matches!(k, RunContent::Drawing(_))))
+            });
+        if picture && std::mem::take(&mut self.lone) == Some(at.page) {
+            if let Some(Block::Paragraph(prev)) = self.out().last_mut() {
+                prev.props.keep_next = Some(true);
+            }
+        }
+        self.lone = match at.end {
+            Prev::Baseline(page, y)
+                if !picture && !at.object && page == at.page && (y - at.baseline).abs() < 0.01 =>
+            {
+                Some(page)
+            }
+            _ => None,
+        };
         let display = p
             .content
             .iter()
             .any(|c| matches!(c, Inline::Math(m) if m.display.is_some()));
-        let before = self.before(&at);
-        let before = if at.rule {
+        let filled = self.fill;
+        let column = matches!(p.content.first(),
+            Some(Inline::Run(r)) if r.content.first() == Some(&RunContent::Break(BreakKind::Column)))
+            || self.columned
+                && !at.joined
+                && self
+                    .prev
+                    .is_some_and(|q| q.page() == at.page && at.baseline < q.y() + 0.5);
+        if column {
+            self.owed = None;
+        }
+        let before = if at.joined || column {
+            0.0
+        } else {
+            self.before(&at)
+        };
+        let before = if column {
+            0.0
+        } else if at.rule {
             match self.prev {
                 Some(Prev::Baseline(p, _)) if p == at.page => before - self.descent,
                 _ => before,
@@ -746,15 +962,24 @@ impl<'a> Flow<'a> {
         } else if at.object {
             before.max(0.0) - 0.2 * at.pitch
         } else {
-            before
+            match self.prev {
+                Some(Prev::Baseline(p, _)) if p == at.page && !at.joined => {
+                    before + 0.2 * at.pitch - self.descent
+                }
+                _ => before,
+            }
         };
         self.descent = if at.object || at.rule {
             0.0
         } else {
             0.2 * at.pitch
         };
+        self.reach_under(&mut p, &at);
         let before = before - self.frame_edges(&p);
-        let before = tw(self.settle_owed(at.page, before));
+        let before = match at.joined || column {
+            true => 0,
+            false => tw(self.settle_owed(at.page, before)),
+        };
         let spacing = p.props.spacing.get_or_insert_with(Spacing::default);
         match display {
             true => {
@@ -769,7 +994,7 @@ impl<'a> Flow<'a> {
         let top = at.top() - before as f64 / 20.0;
         self.bottom = at.bottom.or(self.bottom);
         if self.body.is_some() {
-            self.open(&mut p, at.page);
+            self.open(&mut p, at.page, Some(top));
         } else if let Some(left) = self.cell {
             let here = self.waiting_on(at.page);
             if !here.is_empty() {
@@ -778,7 +1003,66 @@ impl<'a> Flow<'a> {
         }
         self.prev = Some(at.end);
         self.line = Some((self.out().len(), at.page, top));
+        let index = self.out().len();
         self.out().push(Block::Paragraph(p));
+        if !display && !at.object {
+            self.fit_page(index, &at, filled);
+        }
+    }
+
+    /// Typst ends a page's last line at its baseline, and Word an exact
+    /// line 0.2 of its height below that, so a page Typst fills to its
+    /// bottom margin overflows by that much in Word and its last line
+    /// moves to the next page. The overflow comes out of the largest
+    /// space above a paragraph on the page.
+    fn fit_page(&mut self, index: usize, at: &Placed, filled: bool) {
+        let Some(body) = self.body.filter(|_| self.cell.is_none()) else {
+            return;
+        };
+        let Prev::Baseline(page, baseline) = at.end else {
+            return;
+        };
+        let section = self.section;
+        let gaps = match &mut self.gaps {
+            Some((s, p, gaps, shaved, loose)) if *s == section && *p == at.page => {
+                (gaps, shaved, loose)
+            }
+            slot => {
+                let (_, _, gaps, shaved, loose) =
+                    slot.insert((section, at.page, Vec::new(), 0.0, false));
+                (gaps, shaved, loose)
+            }
+        };
+        gaps.0.push(index);
+        *gaps.2 |= filled;
+        if page != at.page || *gaps.2 || self.columned {
+            return;
+        }
+        let setup = &body.doc.pages[page as usize];
+        let limit = setup.size[1] - setup.setup.margins.bottom;
+        let over = baseline + 0.2 * at.pitch - limit - *gaps.1;
+        if over <= 0.0 || baseline > limit + 0.5 {
+            return;
+        }
+        let blocks = &mut self.bodies[section];
+        let widest = gaps
+            .0
+            .iter()
+            .filter_map(|&i| match blocks.get(i) {
+                Some(Block::Paragraph(p)) => Some((i, p.props.spacing?.before?)),
+                _ => None,
+            })
+            .max_by_key(|&(_, before)| before);
+        let Some((i, before)) = widest else {
+            return;
+        };
+        let cut = tw(over + ROUNDING).min(before);
+        if let Some(Block::Paragraph(p)) = blocks.get_mut(i)
+            && let Some(spacing) = p.props.spacing.as_mut()
+        {
+            spacing.before = Some(before - cut);
+            *gaps.1 += cut as f64 / 20.0;
+        }
     }
 
     /// Anchors the drawings a cell's node holds after its last paragraph,
@@ -844,15 +1128,45 @@ impl<'a> Flow<'a> {
         }
     }
 
+    /// Pads the bottom of `p`'s frame, and of the frames equal to it just
+    /// above, so Word draws its line where Typst does: Word measures the
+    /// padding from the last line box, which reaches below Typst's text.
+    fn reach_under(&mut self, p: &mut Paragraph, at: &Placed) {
+        let (Some(f), Some((page, y)), Some((last, bottom))) =
+            (p.props.frame.as_mut(), at.under, at.bottom)
+        else {
+            return;
+        };
+        if page != last {
+            return;
+        }
+        let pad = ((y - bottom).round().max(0.0) as u32).min(31);
+        let own = f.clone();
+        f.bottom = pad;
+        for b in self.out().iter_mut().rev() {
+            match b {
+                Block::Paragraph(q)
+                    if q.props.frame.as_ref().is_some_and(|g| {
+                        Frame {
+                            bottom: own.bottom,
+                            ..g.clone()
+                        } == own
+                    }) =>
+                {
+                    if let Some(g) = q.props.frame.as_mut() {
+                        g.bottom = pad;
+                    }
+                }
+                _ => break,
+            }
+        }
+    }
+
     /// The height Word gives the frame edges between the block before and
     /// `p`: the bottom of a frame that ends there and the top of one that
     /// begins, none inside the one box Word draws around equal frames.
     fn frame_edges(&mut self, p: &Paragraph) -> f64 {
-        let edge = |f: &Option<Frame>, pad: fn(&Frame) -> u32| {
-            f.as_ref().map_or(0.0, |f| {
-                pad(f) as f64 + f.border().map_or(0.0, |b| b.size as f64 / 8.0)
-            })
-        };
+        let edge = |f: &Option<Frame>, side: usize| f.as_ref().map_or(0.0, |f| f.edge(side));
         let sides = |p: &Paragraph| p.props.indent.map(|i| (i.left, i.right));
         let above = match self.out().last() {
             Some(Block::Paragraph(q)) => Some(q),
@@ -860,8 +1174,8 @@ impl<'a> Flow<'a> {
         };
         match above {
             Some(q) if q.props.frame == p.props.frame && sides(q) == sides(p) => 0.0,
-            Some(q) => edge(&q.props.frame, |f| f.bottom) + edge(&p.props.frame, |f| f.top),
-            None => edge(&p.props.frame, |f| f.top),
+            Some(q) => edge(&q.props.frame, 2) + edge(&p.props.frame, 0),
+            None => edge(&p.props.frame, 0),
         }
     }
 
@@ -886,18 +1200,51 @@ impl<'a> Flow<'a> {
                 Some(Block::Paragraph(p)) => {
                     p.props.spacing.get_or_insert_with(Spacing::default).after = Some(gap);
                 }
-                Some(_) => self.separate(gap),
+                Some(_) => {
+                    self.separate(gap);
+                    if self.cell.is_none()
+                        && !self.pending.is_empty()
+                        && let Some((page, bottom)) = self.bottom
+                    {
+                        let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending)
+                            .into_iter()
+                            .partition(|d| d.0 <= page);
+                        self.pending = later;
+                        let here = self.with_flow(due, page, Some(bottom));
+                        if !here.is_empty()
+                            && let Some(Block::Paragraph(p)) = self.out().last_mut()
+                        {
+                            p.content.insert(0, drawing_run(here));
+                        }
+                    }
+                }
                 None => {}
             }
         }
-        if self.body.is_some() {
+        if let Some(body) = self.body {
             let forced = self.broken
                 && match (self.prev, rows.top) {
                     (Some(p), Some((q, _))) => p.page() < q,
                     _ => false,
                 };
+            // A table that opens the body or a page a break starts keeps the
+            // space Typst sets above it from the top margin.
+            let above = match rows.top {
+                Some((page, first))
+                    if gap.is_none() && (self.prev.is_none() || forced && rows.opens) =>
+                {
+                    let top = body.doc.pages[page as usize].setup.margins.top;
+                    Some(tw(first - top)).filter(|g| *g > 20)
+                }
+                _ => None,
+            };
             self.broken = false;
-            if forced && rows.opens {
+            if let Some(above) = above {
+                self.separate(above);
+                if forced && let Some(Block::Paragraph(p)) = self.out().last_mut() {
+                    p.props.page_break_before = true;
+                }
+            } else if forced && rows.opens {
                 if let Some(cell) = t.rows.first_mut().and_then(|r| r.cells.first_mut()) {
                     let body = &mut cell.body;
                     match body.blocks.first_mut() {
@@ -910,6 +1257,7 @@ impl<'a> Flow<'a> {
         if matches!(self.out().last(), Some(Block::Table(_))) {
             self.separate(0);
         }
+        self.lone = None;
         self.out().push(Block::Table(t));
         if let Some((page, bottom)) = rows.end {
             self.prev = Some(Prev::Bottom(page, bottom));
@@ -941,16 +1289,33 @@ impl<'a> Flow<'a> {
         let prev = self.prev.map(Prev::page);
         let out = &mut self.bodies[section];
         if prev == Some(page) && out.len() > start {
-            if let Some(Block::Paragraph(p)) = out.last_mut() {
-                p.content
-                    .push(drawing_run(std::mem::take(&mut self.pending)));
+            if let Some(Block::Paragraph(_)) = out.last() {
+                let top = match self.line {
+                    Some((i, p, top))
+                        if p == page && section == self.section && i + 1 == out.len() =>
+                    {
+                        Some(top)
+                    }
+                    _ => None,
+                };
+                let pending = std::mem::take(&mut self.pending);
+                let here = self.with_flow(pending, page, top);
+                if let Some(Block::Paragraph(p)) = self.bodies[section].last_mut() {
+                    p.content.push(drawing_run(here));
+                }
                 return;
             }
         }
+        let top = match self.prev {
+            Some(Prev::Baseline(p, y)) if p == page => y + self.descent,
+            Some(Prev::Bottom(p, y)) if p == page => y,
+            _ => -1.0,
+        };
         let mut anchor = spacer(20);
         self.broken |= prev.is_some_and(|p| p < page);
-        self.open(&mut anchor, page);
-        self.prev = Some(Prev::Bottom(page, 0.0));
+        self.open(&mut anchor, page, None);
+        self.prev = Some(Prev::Bottom(page, top + 1.0));
+        self.descent = 0.0;
         self.broken = prev != Some(page);
         self.bodies[section].push(Block::Paragraph(anchor));
     }
@@ -979,6 +1344,8 @@ impl<'a> Lower<'a> {
             end: Prev::Baseline(last.page, last.baseline),
             bottom: Some((last.page, last.baseline + 0.2 * pitch)),
             anchored: false,
+            joined: false,
+            under: None,
         }
     }
 
@@ -1015,3 +1382,7 @@ impl<'a> Lower<'a> {
         )
     }
 }
+
+/// The room past its width a line that does not wrap keeps, so Word sets it
+/// whole where it measures the same face a little wider than Typst.
+pub(super) const SPARE: f64 = 2.0;

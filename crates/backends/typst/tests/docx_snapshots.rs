@@ -83,7 +83,7 @@ fn paragraph(p: &Paragraph, depth: usize, out: &mut String) {
     for c in drawings {
         let RunContent::Drawing(d) = c else { continue };
         match &d.content {
-            DrawingContent::Picture(_) => {
+            DrawingContent::Picture(..) => {
                 let _ = writeln!(out, "{pad}  picture");
             }
             DrawingContent::Shape(_) => {

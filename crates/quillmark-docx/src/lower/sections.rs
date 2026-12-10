@@ -1,8 +1,8 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::layout::{
-    ArtifactKind, BracketHint, Child, ItemKind, ItemRef, LayoutDoc, NodeId, NodeKind, Page, Parity,
-    PointHint, VAlign,
+    ArtifactKind, BracketHint, Child, Geometry, ItemKind, ItemRef, LayoutDoc, NodeId, NodeKind,
+    Opacity, Page, Parity, PointHint, Rect, Rgb, Shape, VAlign,
 };
 use crate::model::{
     Blocks, HeaderRefs, Inline, NumFormat, Paragraph, Run, RunContent, RunProps, SectionStart,
@@ -172,6 +172,7 @@ mod properties {
                 flipped: false,
                 header_ascent: 0.0,
                 footer_descent: 0.0,
+                lines_restart: false,
             },
             number,
             number_text: Some(text.into()),
@@ -282,6 +283,11 @@ pub(super) struct Pages<'a> {
     places: Vec<NodeId>,
     /// Per page, its header and its footer chrome.
     chrome: Vec<[Vec<NodeId>; 2]>,
+    /// The drawings of a background that it draws on one page alone and
+    /// within the margins, which the body carries: Word gives a page the
+    /// header of the section its first line is in, so a section starting
+    /// where Word's page does not would show them on the wrong page.
+    own: HashSet<ItemRef>,
     signatures: Vec<[Signature; 2]>,
     /// The text around a page number that chrome prints on more than one
     /// number, which makes a chrome run holding the number a page number.
@@ -296,9 +302,10 @@ pub(super) struct Pages<'a> {
 impl<'a> Pages<'a> {
     pub(super) fn new(doc: &'a LayoutDoc) -> Self {
         let places = chrome_places(doc);
-        let chrome = (0..doc.pages.len())
+        let chrome: Vec<[Vec<NodeId>; 2]> = (0..doc.pages.len())
             .map(|p| [false, true].map(|footer| chrome_on(doc, &places, p, footer)))
             .collect();
+        let own = page_own(doc, &chrome);
         let mut pages = Pages {
             doc,
             number: doc
@@ -314,6 +321,7 @@ impl<'a> Pages<'a> {
             printed: doc.pages.iter().map(printed_number).collect(),
             places: places.into_iter().map(|c| c.1).collect(),
             chrome,
+            own,
             signatures: Vec::new(),
             numbered: HashSet::new(),
             frozen: 0,
@@ -323,7 +331,13 @@ impl<'a> Pages<'a> {
         pages.numbered = pages.numbered_runs();
         pages.frozen = pages.frozen_pages();
         pages.signatures = (0..doc.pages.len())
-            .map(|p| [0, 1].map(|f| pages.signature(&pages.chrome[p][f], p)))
+            .map(|p| {
+                let mut s = [0, 1].map(|f| pages.signature(&pages.chrome[p][f], p));
+                if let Some(fill) = pages.tint(p) {
+                    s[0].insert(0, (i64::MIN, format!("tint{fill:?}")));
+                }
+                s
+            })
             .collect();
         pages.groups = pages.section_pages();
         pages.starts = (0..pages.groups.len())
@@ -338,6 +352,12 @@ impl<'a> Pages<'a> {
         &self.chrome[page][footer as usize]
     }
 
+    /// The paper colour `page` is filled with, unless white.
+    pub(super) fn tint(&self, page: usize) -> Option<Rgb> {
+        let fill = self.doc.pages.get(page)?.fill;
+        (fill != Rgb(255, 255, 255)).then_some(fill)
+    }
+
     fn signature_of(&self, page: usize, footer: bool) -> &Signature {
         &self.signatures[page][footer as usize]
     }
@@ -345,6 +365,12 @@ impl<'a> Pages<'a> {
     /// How `page` prints its number, when Word can print it.
     pub(super) fn printed(&self, page: usize) -> Option<&Printed> {
         self.printed[page].as_ref()
+    }
+
+    /// Whether the body carries `r`, a drawing of a background on its page
+    /// alone.
+    pub(super) fn is_own(&self, r: ItemRef) -> bool {
+        self.own.contains(&r)
     }
 
     pub(super) fn is_chrome_place(&self, n: NodeId) -> bool {
@@ -367,7 +393,9 @@ impl<'a> Pages<'a> {
         for &n in nodes {
             for m in self.doc.subtree(n) {
                 for c in &self.doc.nodes[m].children {
-                    if let Child::Item(r) = c {
+                    if let Child::Item(r) = c
+                        && !self.is_own(*r)
+                    {
                         match &self.doc.item(*r).kind {
                             ItemKind::Text(t)
                                 if self.number_in(&t.text, page, tagged(*r)).is_some() =>
@@ -657,6 +685,94 @@ fn chrome_places(doc: &LayoutDoc) -> Vec<(usize, NodeId, bool)> {
     out
 }
 
+/// Where the body on `page` stops short of `band`: past its last line
+/// above `band` by less than the next line would need, so that Word lays
+/// out no line Typst moved past the floats at the foot.
+fn body_end(doc: &LayoutDoc, page: usize, band: f64) -> Option<f64> {
+    let mut last: Option<(f64, f64)> = None;
+    for (n, node) in doc.nodes.iter().enumerate() {
+        if node.lines.is_empty()
+            || doc
+                .ancestor(n, |k| {
+                    matches!(
+                        k,
+                        NodeKind::Place { .. }
+                            | NodeKind::Artifact { .. }
+                            | NodeKind::Footnote
+                            | NodeKind::Hint(BracketHint::Chrome)
+                    )
+                })
+                .is_some()
+        {
+            continue;
+        }
+        let mut prev: Option<f64> = None;
+        for line in node.lines.iter().filter(|l| l.page as usize == page) {
+            if line.baseline < band && last.is_none_or(|(b, _)| line.baseline > b) {
+                let pitch = prev.map_or(0.0, |p| line.baseline - p);
+                last = Some((line.baseline, pitch));
+            }
+            prev = Some(line.baseline);
+        }
+    }
+    let (baseline, pitch) = last?;
+    let pitch = if pitch > 0.0 { pitch } else { 12.0 };
+    Some(baseline + 0.6 * pitch)
+}
+
+/// The drawings of the backgrounds in `chrome` that no other page's
+/// background draws and that sit within their page's margins.
+fn page_own(doc: &LayoutDoc, chrome: &[[Vec<NodeId>; 2]]) -> HashSet<ItemRef> {
+    let mut drawn: Vec<(ItemRef, String)> = Vec::new();
+    for (p, [header, _]) in chrome.iter().enumerate() {
+        let page = &doc.pages[p];
+        let (top, bottom) = (
+            page.setup.margins.top,
+            page.size[1] - page.setup.margins.bottom,
+        );
+        for &n in header {
+            if !matches!(
+                doc.nodes[n].kind,
+                NodeKind::Artifact {
+                    kind: ArtifactKind::Background
+                }
+            ) {
+                continue;
+            }
+            for m in doc.subtree(n) {
+                for c in &doc.nodes[m].children {
+                    let Child::Item(r) = c else { continue };
+                    let (rect, key) = match &doc.item(*r).kind {
+                        ItemKind::Shape(s) => (
+                            s.rect,
+                            format!("{:?}{:?}{:?}", s.geometry, s.fill, s.stroke),
+                        ),
+                        ItemKind::Image { rect, image, .. }
+                        | ItemKind::Raster { rect, image, .. } => (*rect, format!("img{image}")),
+                        _ => continue,
+                    };
+                    if rect.y0 >= top - 0.5 && rect.y1 <= bottom + 0.5 {
+                        let at = [rect.x0, rect.y0, rect.x1, rect.y1].map(|v| (v * 10.0).round());
+                        drawn.push((*r, format!("{key}@{at:?}")));
+                    }
+                }
+            }
+        }
+    }
+    if doc.pages.len() < 2 {
+        return HashSet::new();
+    }
+    let mut seen: HashMap<&str, usize> = HashMap::new();
+    for (_, key) in &drawn {
+        *seen.entry(key).or_default() += 1;
+    }
+    drawn
+        .iter()
+        .filter(|(_, key)| seen[key.as_str()] == 1)
+        .map(|(r, _)| *r)
+        .collect()
+}
+
 /// The header or footer artifacts on `page`, then the `places` there.
 fn chrome_on(
     doc: &LayoutDoc,
@@ -670,7 +786,12 @@ fn chrome_on(
         .filter_map(|c| match c {
             Child::Node(n) => match &doc.nodes[*n].kind {
                 NodeKind::Artifact { kind }
-                    if !matches!(kind, ArtifactKind::Other | ArtifactKind::FootnoteSeparator) =>
+                    if !matches!(
+                        kind,
+                        ArtifactKind::Other
+                            | ArtifactKind::FootnoteSeparator
+                            | ArtifactKind::LineNumber
+                    ) =>
                 {
                     let at = doc.nodes[*n].frames.first()?.0 as usize;
                     let low = matches!(kind, ArtifactKind::Footer | ArtifactKind::PageNumber);
@@ -708,7 +829,8 @@ impl<'a> Lower<'a> {
             } else {
                 Vec::new()
             };
-            if floats.is_empty() && pages.iter().all(|&p| of(p).is_empty()) {
+            let tint = |p: usize| plan.tint(p).filter(|_| !footer);
+            if floats.is_empty() && pages.iter().all(|&p| of(p).is_empty() && tint(p).is_none()) {
                 continue;
             }
             let first = pages[0];
@@ -720,6 +842,26 @@ impl<'a> Lower<'a> {
                     ..Ctx::default()
                 };
                 let mut drawings = Vec::new();
+                if let Some(fill) = tint(p) {
+                    let page = &l.doc.pages[p];
+                    drawings.push(l.shape(&Shape {
+                        rect: Rect {
+                            x0: 0.0,
+                            y0: 0.0,
+                            x1: page.size[0],
+                            y1: page.size[1],
+                        },
+                        geometry: Geometry::Rect,
+                        fill: Some(fill),
+                        stroke: None,
+                        opacity: Opacity::default(),
+                        backdrop: None,
+                        sides: None,
+                        edge: false,
+                        dash: None,
+                        gradient: None,
+                    }));
+                }
                 for &n in of(p) {
                     drawings.extend(l.text_box(n, &ctx));
                 }
@@ -732,7 +874,8 @@ impl<'a> Lower<'a> {
                     let page = &l.doc.pages[p];
                     let distance =
                         (page.setup.margins.bottom - page.setup.footer_descent - 1.0).max(0.0);
-                    line = tw((page.size[1] - distance - band).max(1.0));
+                    let top = body_end(l.doc, p, band).map_or(band, |end| end.min(band));
+                    line = tw((page.size[1] - distance - top).max(1.0));
                     for &f in floats {
                         drawings.extend(l.text_box(f, &Ctx::default()));
                     }

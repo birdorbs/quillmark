@@ -174,7 +174,9 @@ impl Check<'_> {
         }
         self.border(p.props.bottom_border.as_ref());
         if let Some(f) = &p.props.frame {
-            self.border(f.line.as_ref());
+            for line in &f.lines {
+                self.border(line.as_ref());
+            }
             for space in [f.top, f.right, f.bottom, f.left] {
                 if space > 31 {
                     self.found.push(Violation::FrameSpace(space));
@@ -215,10 +217,18 @@ impl Check<'_> {
                     });
                 }
                 RunContent::Drawing(d) => match &d.content {
-                    DrawingContent::Picture(index) if *index >= self.doc.media.len() => {
+                    DrawingContent::Picture(index, _) if *index >= self.doc.media.len() => {
                         self.found.push(Violation::Dangling {
                             what: "picture",
                             index: *index,
+                        });
+                    }
+                    DrawingContent::Shape(crate::model::Shape {
+                        texture: Some(t), ..
+                    }) if t.media >= self.doc.media.len() => {
+                        self.found.push(Violation::Dangling {
+                            what: "picture",
+                            index: t.media,
                         });
                     }
                     DrawingContent::TextBox(_) if scope.text_box => {

@@ -211,6 +211,10 @@ impl<'a> Lower<'a> {
                 quick: true,
                 par: ParProps {
                     keep_next: Some(true),
+                    outline_level: self
+                        .toc_depth
+                        .is_none_or(|d| level > d)
+                        .then_some(level - 1),
                     ..ParProps::default()
                 },
                 ..Style::paragraph(
@@ -267,7 +271,6 @@ impl<'a> Lower<'a> {
                     line: None,
                 }),
                 widow_control: Some(true),
-                suppress_auto_hyphens: self.hyphenates.then_some(true),
                 ..ParProps::default()
             },
             styles,

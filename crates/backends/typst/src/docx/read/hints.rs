@@ -1,12 +1,12 @@
 //! The probes' and the quill's hint records, read from their metadata.
 
-use super::geom::lang_rtl;
+use super::geom::{lang_rtl, rgb};
 use super::tables::Extent;
-use super::{Bracket, HINT, Key, Reader, Transformed};
+use super::{Backdrop, Bracket, HINT, Key, Reader, Transformed};
 use crate::tags::marker;
 use quillmark_docx::layout::{
     BracketHint, HAlign, HintLevel, ItemKind, NodeKind, NumberFormat, PageSetup, ParStyle, Parity,
-    PointHint, Sides, VAlign,
+    PointHint, Rgb, SideStrokes, Sides, VAlign,
 };
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Dict, SequenceElem, StyleChain, StyledElem, Styles, Value};
@@ -14,6 +14,7 @@ use typst::introspection::Tag;
 use typst::layout::{AlignElem, Alignment, Dir, Frame, FrameItem, HAlignment, Point, VAlignment};
 use typst::model::ParbreakElem;
 use typst::text::SpaceElem;
+use typst::visualize::Stroke;
 
 impl Reader<'_> {
     /// Reads the probe or hint `d`, whose tag sits at `at`.
@@ -28,7 +29,9 @@ impl Reader<'_> {
             Ok(d) => d == Dir::RTL,
             Err(_) => matches!(get("lang"), Value::Str(l) if lang_rtl(l.as_str())),
         };
+        let paint = self.paint.take();
         match hint.as_str() {
+            "paint" => self.paint = Some(d.clone()),
             "page" => {
                 self.probe = Some(d.clone());
                 self.number_text = None;
@@ -135,6 +138,7 @@ impl Reader<'_> {
                     leading: length(&get("leading"), size).unwrap_or(0.65 * size),
                     spacing: length(&get("spacing"), size).unwrap_or(1.2 * size),
                     top_edge: 0.0,
+                    edge_size: 0.0,
                     bottom_edge: 0.0,
                     rtl,
                 };
@@ -180,6 +184,7 @@ impl Reader<'_> {
                 }
                 let node = match (entry, self.top()) {
                     (Some(_), Some(_)) => Some(self.add_node(NodeKind::TocFill)),
+                    (None, Some(_)) => Some(self.add_node(NodeKind::Leader)),
                     _ => None,
                 };
                 self.push(Key::Bracket(Bracket::Repeat), node, false);
@@ -243,6 +248,7 @@ impl Reader<'_> {
                                 leading: length(&get("leading"), size).unwrap_or(0.65 * size),
                                 spacing,
                                 top_edge: 0.0,
+                                edge_size: 0.0,
                                 bottom_edge: 0.0,
                                 rtl,
                             },
@@ -279,25 +285,44 @@ impl Reader<'_> {
                                 },
                             );
                         }
+                        let paint = |k: &str| match (&paint, block) {
+                            (Some(p), true) => p.get(k).ok().cloned().unwrap_or(Value::None),
+                            _ => get(k),
+                        };
+                        let inner = inset(&paint("inset"), size);
                         if block {
                             self.edges.insert(node, (get("top"), get("bottom")));
-                            let inset = inset(&get("inset"), size);
                             self.extents.insert(
                                 node,
                                 Extent::Block {
                                     width: rel(&get("width"), size),
-                                    inset: (inset.left, inset.right),
+                                    inset: (inner.left, inner.right),
                                     align: halign(&get("a"), rtl),
                                 },
                             );
                         } else if boxed {
                             self.boxes.insert(node, self.depth);
                         }
-                        let painted = !matches!(get("fill"), Value::None)
-                            || !matches!(get("stroke"), Value::None | Value::Dict(_));
-                        if boxed && painted {
-                            self.backdrops
-                                .insert(node, (inset(&get("inset"), size), None));
+                        let sides = if block {
+                            strokes(&paint("stroke"), size)
+                        } else {
+                            None
+                        };
+                        let filled = !matches!(paint("fill"), Value::None);
+                        let stroked = match sides {
+                            Some(s) => s.iter().any(Option::is_some),
+                            None => !matches!(paint("stroke"), Value::None | Value::Dict(_)),
+                        };
+                        if boxed && (filled || stroked) {
+                            self.backdrops.insert(
+                                node,
+                                Backdrop {
+                                    inset: beyond(inner, inset(&paint("outset"), size)),
+                                    filled,
+                                    sides,
+                                    seen: None,
+                                },
+                            );
                         }
                         self.push(key, Some(node), false);
                     }
@@ -434,6 +459,45 @@ pub(super) fn length(v: &Value, size: f64) -> Option<f64> {
     }
 }
 
+/// The stroke a block or rect probe records on each side, top, right,
+/// bottom and left, where it sets one: unset sides draw none.
+fn strokes(v: &Value, size: f64) -> Option<SideStrokes> {
+    if matches!(v, Value::None | Value::Auto) {
+        return None;
+    }
+    let sides = v
+        .clone()
+        .cast::<typst::layout::Sides<Option<Option<Stroke>>>>()
+        .ok()?;
+    let side = |s: Option<Option<Stroke>>| {
+        let s = s.flatten()?;
+        let w = s
+            .thickness
+            .custom()
+            .map_or(1.0, |l| l.abs.to_pt() + l.em.get() * size);
+        let c = s.paint.custom().map_or(Rgb(0, 0, 0), |p| rgb(&p));
+        let style = super::kinds::line_style(&s.dash);
+        Some((w, c, style))
+    };
+    Some([
+        side(sides.top),
+        side(sides.right),
+        side(sides.bottom),
+        side(sides.left),
+    ])
+}
+
+/// How far a painted box's edge stands from its content: its `inset` and
+/// the `outset` that grows its paint past its layout.
+fn beyond(inset: Sides, outset: Sides) -> Sides {
+    Sides {
+        top: inset.top + outset.top,
+        right: inset.right + outset.right,
+        bottom: inset.bottom + outset.bottom,
+        left: inset.left + outset.left,
+    }
+}
+
 /// A block's inset, an `em` resolved against `size` and a ratio left out.
 fn inset(v: &Value, size: f64) -> Sides {
     let side = |k: &str| {
@@ -500,5 +564,6 @@ pub(super) fn page_setup(d: &Dict, size: [f64; 2]) -> Option<PageSetup> {
         flipped: matches!(get("flipped"), Value::Bool(true)),
         header_ascent: margin_side(&get("ascent"), margins.top, short, text)?,
         footer_descent: margin_side(&get("descent"), margins.bottom, short, text)?,
+        lines_restart: matches!(get("lines"), Value::Str(s) if s.as_str() == "page"),
     })
 }

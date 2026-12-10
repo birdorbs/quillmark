@@ -49,6 +49,30 @@ pub(crate) fn shown<'a>(parts: impl IntoIterator<Item = &'a [u8]>) -> BTreeSet<c
     chars
 }
 
+/// The advance of the space in the face `data`, in ems.
+pub(crate) fn space_advance(data: &[u8]) -> Option<f64> {
+    let font = FontRef::new(data).ok()?;
+    let glyph = font.cmap().ok()?.map_codepoint(' ')?;
+    let advance = font.hmtx().ok()?.advance(glyph)?;
+    Some(advance as f64 / font.head().ok()?.units_per_em() as f64)
+}
+
+/// The underscore of the face `data`, which Word draws a tab's underscore
+/// leader with: its thickness and the height of its middle above the
+/// baseline, in ems.
+pub(crate) fn underscore(data: &[u8]) -> Option<(f64, f64)> {
+    let font = FontRef::new(data).ok()?;
+    let glyph = font.cmap().ok()?.map_codepoint('_')?;
+    let em = font.head().ok()?.units_per_em() as f64;
+    let shape = font
+        .loca(None)
+        .ok()?
+        .get_glyf(glyph, &font.glyf().ok()?)
+        .ok()??;
+    let (lo, hi) = (shape.y_min() as f64, shape.y_max() as f64);
+    (hi > lo).then(|| ((hi - lo) / em, (hi + lo) / 2.0 / em))
+}
+
 /// `data` cut to the glyphs that draw `chars` and what they reach through
 /// composites and the default layout features, keeping every table Word
 /// reads of a face (`cmap`, `name`, `OS/2`, metrics, `GSUB` and `GPOS`). A

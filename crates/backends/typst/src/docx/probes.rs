@@ -21,6 +21,7 @@ use typst::routines::SpanMode;
 use typst::syntax::{Span, SyntaxMode};
 use typst::text::{LinebreakElem, SmallcapsElem};
 use typst::utils::LazyHash;
+use typst::visualize::RectElem;
 
 /// One rule per element key, `newline` for a line break a string spells as
 /// `\n`, and `page`, the foreground and the background every page carries,
@@ -47,13 +48,23 @@ const PRELUDE: &str = r#"{
         leading: par.leading, spacing: par.spacing, top: text.top-edge, bottom: text.bottom-edge,
         dir: text.dir, lang: text.lang,
         fill: it.at("fill", default: none), stroke: it.at("stroke", default: none),
-        inset: it.at("inset", default: none), height: it.at("height", default: auto),
+        inset: it.at("inset", default: none), outset: it.at("outset", default: none),
+        height: it.at("height", default: auto),
         width: it.at("width", default: auto), body: it.at("body", default: none))
       it
       h(hint: "block", edge: "close")
     },
+    rect: it => {
+      if it.at("body", default: none) != none {
+        context h(hint: "paint", fill: it.at("fill", default: rect.fill),
+          stroke: it.at("stroke", default: rect.stroke), inset: it.at("inset", default: rect.inset),
+          outset: it.at("outset", default: rect.outset))
+      }
+      it
+    },
     box: it => {
-      h(hint: "box", edge: "open", fill: it.at("fill", default: none), stroke: it.at("stroke", default: none))
+      h(hint: "box", edge: "open", fill: it.at("fill", default: none), stroke: it.at("stroke", default: none),
+        inset: it.at("inset", default: none), outset: it.at("outset", default: none))
       it
       h(hint: "box", edge: "close")
     },
@@ -82,7 +93,8 @@ const PRELUDE: &str = r#"{
     page: context {
       h(hint: "page", margin: page.margin, columns: page.columns, w: page.width, h: page.height,
         flipped: page.flipped, n: counter(page).get().first(), size: text.size,
-        ascent: page.header-ascent, descent: page.footer-descent, gutter: columns.gutter)
+        ascent: page.header-ascent, descent: page.footer-descent, gutter: columns.gutter,
+        lines: par.line.numbering-scope)
       {
         show text: it => h(hint: "pnum", s: it.text)
         counter(page).display()
@@ -91,7 +103,7 @@ const PRELUDE: &str = r#"{
   )
 }"#;
 
-fn rules() -> [(&'static str, Element); 14] {
+fn rules() -> [(&'static str, Element); 15] {
     [
         ("pagebreak", PagebreakElem::ELEM),
         ("linebreak", LinebreakElem::ELEM),
@@ -99,6 +111,7 @@ fn rules() -> [(&'static str, Element); 14] {
         ("columns", ColumnsElem::ELEM),
         ("block", BlockElem::ELEM),
         ("box", BoxElem::ELEM),
+        ("rect", RectElem::ELEM),
         ("pad", PadElem::ELEM),
         ("repeat", RepeatElem::ELEM),
         ("scale", ScaleElem::ELEM),

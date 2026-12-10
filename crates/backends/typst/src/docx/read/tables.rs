@@ -2,10 +2,10 @@
 //! lines a table declares, resolved again from its element's children.
 
 use super::geom::rgb;
-use quillmark_docx::layout::{HAlign, LayoutDoc, NodeId, NodeKind, Rgb};
+use quillmark_docx::layout::{HAlign, LayoutDoc, LineStyle, NodeId, NodeKind, Rgb};
 use std::collections::HashMap;
 use typst::World;
-use typst::foundations::{Content, StyleChain};
+use typst::foundations::{Content, Smart, StyleChain};
 use typst::introspection::Introspector;
 use typst::layout::grid::resolve::{Line, LinePosition, grid_to_cellgrid, table_to_cellgrid};
 use typst::layout::{GridElem, Length, Point, Sizing};
@@ -22,7 +22,18 @@ pub(super) struct Tracks {
     pub(super) size: f64,
     pub(super) hlines: Vec<Rule>,
     pub(super) vlines: Vec<Rule>,
+    pub(super) overridden: Overridden,
 }
+
+/// A stroke's width, paint and dash, each `None` where it leaves it to what
+/// it folds over.
+pub(super) type Partial = (Option<f64>, Option<Rgb>, Option<LineStyle>);
+
+/// Each cell's sides, top, right, bottom and left, at its column and row, as
+/// Typst resolves them before it meets them with its neighbours': the stroke
+/// and whether the cell sets it on itself over the table's, which wins
+/// where it meets a cell that does not.
+pub(super) type Overridden = HashMap<(u32, u32), [(Option<Partial>, bool); 4]>;
 
 /// What a probe saw set a node's content apart from the edges of what holds
 /// it, each relative length as its ratio and its points.
@@ -95,7 +106,7 @@ pub(super) struct Rule {
     pub(super) edge: u32,
     pub(super) start: u32,
     pub(super) end: Option<u32>,
-    pub(super) stroke: Option<(Option<f64>, Option<Rgb>)>,
+    pub(super) stroke: Option<Partial>,
 }
 
 /// The lines `elem`, a table or grid, declares, in the order a later one
@@ -105,7 +116,7 @@ pub(super) fn rules(
     elem: &Content,
     world: &dyn World,
     flow: &dyn Introspector,
-) -> Option<(Vec<Rule>, Vec<Rule>)> {
+) -> Option<(Vec<Rule>, Vec<Rule>, Overridden)> {
     let styles = StyleChain::new(&world.library().styles);
     let grid = super::with_engine(world, flow, |engine| {
         if let Some(t) = elem.to_packed::<TableElem>() {
@@ -118,56 +129,148 @@ pub(super) fn rules(
         edge: (l.index + usize::from(l.position == LinePosition::After)) as u32,
         start: l.start as u32,
         end: l.end.map(|e| e.get() as u32),
-        stroke: l.stroke.as_ref().map(|s| {
-            (
-                s.thickness.custom().map(|t| t.to_pt()),
-                s.paint.as_ref().custom().map(rgb),
-            )
-        }),
+        stroke: l.stroke.as_ref().map(|s| partial(s)),
     };
     let all = |lines: &[Vec<Line>]| lines.iter().flatten().map(rule).collect();
-    Some((all(&grid.hlines), all(&grid.vlines)))
+    let mut overridden = Overridden::new();
+    if !grid.has_gutter {
+        for y in 0..grid.rows.len() {
+            for x in 0..grid.cols.len() {
+                if let Some(cell) = grid.cell(x, y) {
+                    let (st, o) = (&cell.stroke, &cell.stroke_overridden);
+                    let side = |s: &Option<
+                        std::sync::Arc<typst::visualize::Stroke<typst::layout::Abs>>,
+                    >| { s.as_ref().map(|s| partial(s)) };
+                    overridden.insert(
+                        (x as u32, y as u32),
+                        [
+                            (side(&st.top), o.top),
+                            (side(&st.right), o.right),
+                            (side(&st.bottom), o.bottom),
+                            (side(&st.left), o.left),
+                        ],
+                    );
+                }
+            }
+        }
+    }
+    Some((all(&grid.hlines), all(&grid.vlines), overridden))
 }
 
-/// Gives each cell side a declared line runs along that line's stroke, over
-/// the cell's own: Typst draws an explicit line over the cells' strokes, and
-/// takes a side's width or paint from the cell where the line sets none.
-fn rule_cells(doc: &mut LayoutDoc, cells: &[NodeId], hlines: &[Rule], vlines: &[Rule]) {
-    let apply = |side: &mut Option<(f64, Rgb)>, stroke: Option<(Option<f64>, Option<Rgb>)>| {
-        *side = stroke.map(|(width, paint)| {
-            let (w, p) = side.unwrap_or((1.0, Rgb(0, 0, 0)));
-            (width.unwrap_or(w), paint.unwrap_or(p))
-        });
+/// What `stroke` sets of its width, paint and dash.
+fn partial(stroke: &typst::visualize::Stroke<typst::layout::Abs>) -> Partial {
+    (
+        stroke.thickness.custom().map(|t| t.to_pt()),
+        stroke.paint.as_ref().custom().map(rgb),
+        match stroke.dash {
+            Smart::Auto => None,
+            _ => Some(super::kinds::line_style(&stroke.dash)),
+        },
+    )
+}
+
+/// Gives the two cells meeting at each edge the one stroke Typst draws
+/// there, so Word has no two borders to choose between: the side of the cell
+/// that sets its own stroke where the other does not, else the cell after
+/// the edge's, else the cell before's; and over it each declared line along
+/// the edge, which takes its width or paint from the cells where it sets
+/// none.
+fn rule_cells(
+    doc: &mut LayoutDoc,
+    cells: &[NodeId],
+    hlines: &[Rule],
+    vlines: &[Rule],
+    resolved: &Overridden,
+) {
+    type Side = Option<Partial>;
+    let over =
+        |top: Partial, under: Partial| (top.0.or(under.0), top.1.or(under.1), top.2.or(under.2));
+    let fold_or = |top: Side, under: Side| match (top, under) {
+        (Some(t), Some(u)) => Some(over(t, u)),
+        (t, u) => t.or(u),
     };
     let runs =
         |r: &Rule, from: u32, span: u32| from < r.end.unwrap_or(u32::MAX) && r.start < from + span;
-    for &c in cells {
-        let NodeKind::Cell {
-            col,
-            row,
-            colspan,
-            rowspan,
-            borders,
-            ..
-        } = &mut doc.nodes[c].kind
-        else {
-            continue;
-        };
-        for r in hlines.iter().filter(|r| runs(r, *col, *colspan)) {
-            if r.edge == *row {
-                apply(&mut borders[0], r.stroke);
+    type Span = (NodeId, u32, u32, u32, u32, [(Side, bool); 4]);
+    let spans: Vec<Span> = cells
+        .iter()
+        .filter_map(|&c| match &doc.nodes[c].kind {
+            NodeKind::Cell {
+                col,
+                row,
+                colspan,
+                rowspan,
+                borders,
+                ..
+            } => {
+                let own = borders.map(|b| (b.map(|(w, p, d)| (Some(w), Some(p), Some(d))), false));
+                Some((
+                    c,
+                    *col,
+                    *row,
+                    *colspan,
+                    *rowspan,
+                    resolved.get(&(*col, *row)).copied().unwrap_or(own),
+                ))
             }
-            if r.edge == *row + *rowspan {
-                apply(&mut borders[2], r.stroke);
+            _ => None,
+        })
+        .collect();
+    let at = |col: u32, row: u32| {
+        spans
+            .iter()
+            .find(|&&(_, c, r, cs, rs, _)| c <= col && col < c + cs && r <= row && row < r + rs)
+    };
+    // The stroke where `before`'s side `b` meets `after`'s side `a`.
+    let meet = |before: Option<&Span>, b: usize, after: Option<&Span>, a: usize| {
+        let (bs, bo) = before.map_or((None, false), |n| n.5[b]);
+        let (as_, ao) = after.map_or((None, false), |n| n.5[a]);
+        if bo && !ao {
+            fold_or(bs, as_)
+        } else {
+            fold_or(as_, bs)
+        }
+    };
+    for &(c, col, row, colspan, rowspan, _) in &spans {
+        let me = at(col, row);
+        let above = row.checked_sub(1).and_then(|y| at(col, y));
+        let below = at(col, row + rowspan);
+        let before = col.checked_sub(1).and_then(|x| at(x, row));
+        let after = at(col + colspan, row);
+        let mut sides: [Side; 4] = [
+            meet(above, 2, me, 0),
+            meet(me, 1, after, 3),
+            meet(me, 2, below, 0),
+            meet(before, 1, me, 3),
+        ];
+        let line =
+            |stroke: Option<Partial>, side: Side| stroke.map(|s| side.map_or(s, |b| over(s, b)));
+        for r in hlines.iter().filter(|r| runs(r, col, colspan)) {
+            if r.edge == row {
+                sides[0] = line(r.stroke, sides[0]);
+            }
+            if r.edge == row + rowspan {
+                sides[2] = line(r.stroke, sides[2]);
             }
         }
-        for r in vlines.iter().filter(|r| runs(r, *row, *rowspan)) {
-            if r.edge == *col {
-                apply(&mut borders[3], r.stroke);
+        for r in vlines.iter().filter(|r| runs(r, row, rowspan)) {
+            if r.edge == col {
+                sides[3] = line(r.stroke, sides[3]);
             }
-            if r.edge == *col + *colspan {
-                apply(&mut borders[1], r.stroke);
+            if r.edge == col + colspan {
+                sides[1] = line(r.stroke, sides[1]);
             }
+        }
+        if let NodeKind::Cell { borders, .. } = &mut doc.nodes[c].kind {
+            *borders = sides.map(|s| {
+                s.map(|(w, p, d)| {
+                    (
+                        w.unwrap_or(1.0),
+                        p.unwrap_or(Rgb(0, 0, 0)),
+                        d.unwrap_or_default(),
+                    )
+                })
+            });
         }
     }
 }
@@ -202,8 +305,9 @@ pub(super) fn measure_tables(
             size,
             hlines,
             vlines,
+            overridden,
         } = sizings.get(&id).cloned().unwrap_or_default();
-        rule_cells(doc, &cells, &hlines, &vlines);
+        rule_cells(doc, &cells, &hlines, &vlines, &overridden);
         let mut starts: HashMap<u32, f64> = HashMap::new();
         let mut tops: HashMap<u32, (u32, f64)> = HashMap::new();
         let mut header = 0;
@@ -269,6 +373,63 @@ pub(super) fn measure_tables(
                 columns[i] = columns[i + 1];
             }
         }
+        // A first column too narrow for its ink, as a row's number set out
+        // into the margin is, starts far enough left to hold it with its
+        // insets: Word wraps what a cell cannot hold.
+        let next = columns.get(1).copied().unwrap_or(f64::NAN);
+        let start = columns.first().copied().unwrap_or(f64::NAN);
+        let reach = cells
+            .iter()
+            .filter_map(|&c| match doc.nodes[c].kind {
+                NodeKind::Cell {
+                    col: 0,
+                    colspan: 1,
+                    inset,
+                    ..
+                } => {
+                    let lines = doc
+                        .subtree(c)
+                        .into_iter()
+                        .flat_map(|m| doc.nodes[m].lines.iter())
+                        .map(|l| (l.x0, l.x1));
+                    let (x0, x1) = lines
+                        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), (l, r)| {
+                            (a.min(l), b.max(r))
+                        });
+                    // Word has no negative cell margin, so an inset that pulls
+                    // the content out over the edge holds nothing there.
+                    let (left, right) = (inset.left.max(0.0), inset.right.max(0.0));
+                    let need = x1 - x0 + left + right;
+                    // Word sets digits a little wider than Typst does.
+                    let slack = 2.0 + 0.15 * (x1 - x0);
+                    let out = x0 - left;
+                    (x0 < x1 && (need > next - start + 1.0 || out < start - 1.0))
+                        .then(|| out.min(next - need) - slack)
+                }
+                _ => None,
+            })
+            .fold(f64::INFINITY, f64::min);
+        if let Some(first) = columns.first_mut()
+            && reach < *first - 0.5
+        {
+            *first = reach;
+            // A rule along a column Typst sizes to nothing draws nothing,
+            // where the widened column would draw it under the ink it holds.
+            if next - start < 0.5 {
+                for &c in &cells {
+                    if let NodeKind::Cell {
+                        col: 0,
+                        colspan: 1,
+                        borders,
+                        ..
+                    } = &mut doc.nodes[c].kind
+                    {
+                        borders[0] = None;
+                        borders[2] = None;
+                    }
+                }
+            }
+        }
         let content_sized: Vec<bool> = (0..count as usize)
             .map(|c| matches!(sizing.get(c).or(sizing.last()), Some(Sizing::Auto) | None))
             .collect();
@@ -298,6 +459,14 @@ pub(super) fn measure_tables(
         let mut rows: Vec<(u32, u32, f64)> =
             tops.into_iter().map(|(r, (p, y))| (r, p, y)).collect();
         rows.sort_by_key(|r| r.0);
+        // Nothing past the page's edge is drawn, and Word fails on a column
+        // as wide as a large negative inset makes one.
+        let page = rows.first().map_or(0, |r| r.1) as usize;
+        if let Some(width) = doc.pages.get(page).map(|p| p.size[0]) {
+            for x in &mut columns {
+                *x = x.clamp(0.0, width);
+            }
+        }
         if let NodeKind::Table {
             columns: c,
             content_sized: cs,

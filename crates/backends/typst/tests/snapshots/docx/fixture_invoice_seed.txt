@@ -50,9 +50,9 @@ section 0, next page
         cell 1,0 span=2
           P "" before=0 after=- line=1
         cell 2,0
-          P "Total" before=0 after=- line=247
+          P "Total" before=0 after=- line=324
         cell 2,1
-          P "$0.00" before=0 after=- line=247
+          P "$0.00" before=0 after=- line=324
         cell 3,0 span=2
           P "" before=0 after=- line=1
         cell 4,0
@@ -60,9 +60,7 @@ section 0, next page
         cell 4,1
           P "$0.00" before=0 after=- line=247
       P "" before=0 after=0 line=20
-        box
-          P "" before=0 after=- line=- keep_lines
-            picture
+        picture
   P "" before=0 after=163 line=1 keep_next keep_lines
   T
     cell 0,0

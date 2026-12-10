@@ -268,7 +268,7 @@ A Word export. Each warns that the Word file carries less than the PDF shows; no
 - `docx::link_script`: a link's target names a scheme other than `http`, `https`, `mailto` and `tel`, so its text is kept without the link.
 - `docx::list_marker_replaced`: a list's marker is not text, so its items carry a bullet, or its numbering is not a pattern Word can count, so its numbers are kept as printed.
 - `docx::page_number_frozen`: a page's header or footer prints the page's own number, and no `PAGE` field is written for it on that page, so it stays as printed text and does not follow the page. The number is not literal text around a number Word can count in one of its formats, or it is printed around text that no other page prints around a different number, as on a one-page document. Text printed the same on pages of different numbers, such as a form or revision number, is not reported.
-- `docx::rasterized`: an equation that holds content other than math, such as a box, a curve, a gradient or pattern paint, an image that is neither PNG nor JPEG, or a rotated, skewed, mirrored, unevenly scaled or clipped group is carried as a picture of its ink where it shows on the page, at 300 dpi or at the density that keeps its longer side within a PNG render's limit.
+- `docx::rasterized`: an equation that holds content other than math, such as a box, a dashed or rotated curve, a curve in a box in running text, a gradient or pattern paint, an image that is neither PNG nor JPEG, or a rotated, skewed, mirrored, unevenly scaled or clipped group is carried as a picture of its ink where it shows on the page, at 300 dpi or at the density that keeps its longer side within a PNG render's limit.
 - `docx::toc_frozen`: a table of contents prints page numbers with a prefix Word's `PAGE` field cannot print, so its field is locked against an update.
 - `docx::unstructured_text`: text that no element tags, so nothing says where its paragraphs begin, is set as one paragraph per printed line.
 
@@ -279,7 +279,7 @@ A Word export. Each warns that the Word file carries less than the PDF shows; no
 - `docx::hint_unclosed`: a hint bracket is still open where its element ends, so it closes there.
 - `docx::hint_unknown`: a hint names a kind the Word export does not know, so it is ignored.
 - `docx::margins_assumed`: a page carries no page probe, so its margins are taken as 1 in.
-- `docx::probes_disabled`: the layout probes the Word export adds moved the document's ink, so the Word file is read without them and carries less structure. A `linebreak(justify: true)` does this, since the line break probe cannot keep its `justify`.
+- `docx::probes_disabled`: the layout probes the Word export adds moved the document's ink, so the Word file is read without them and carries less structure. A `linebreak(justify: true)` does this, since the line break probe cannot keep its `justify`. A header or footer whose every number is its page's count then keeps that number as a page number field.
 
 ## `acroform::`
 

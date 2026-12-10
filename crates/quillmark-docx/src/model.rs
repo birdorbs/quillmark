@@ -133,6 +133,7 @@ pub struct SectionProps {
     pub landscape: bool,
     pub margins: PageMargins,
     pub page_numbers: Option<PageNumbers>,
+    pub line_numbers: Option<LineNumbers>,
     pub columns: Option<Columns>,
     pub title_page: bool,
 }
@@ -148,6 +149,7 @@ impl Default for SectionProps {
             landscape: false,
             margins: PageMargins::default(),
             page_numbers: None,
+            line_numbers: None,
             columns: None,
             title_page: false,
         }
@@ -201,6 +203,17 @@ pub struct PageNumbers {
     pub start: Option<u32>,
 }
 
+/// Every line numbered in the margin, `distance` from the text to the
+/// number's end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LineNumbers {
+    pub distance: Twips,
+    /// Counting starts again on each page, else runs on through the document.
+    pub restart: bool,
+    /// Only every this many lines shows its number.
+    pub count_by: u32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Columns {
     pub count: u32,
@@ -237,6 +250,8 @@ pub struct ParProps {
     pub page_break_before: bool,
     pub widow_control: Option<bool>,
     pub numbering: Option<NumRef>,
+    /// Word skips its lines when it numbers the section's lines.
+    pub suppress_line_numbers: bool,
     pub tabs: Vec<TabStop>,
     pub spacing: Option<Spacing>,
     pub indent: Option<Indent>,
@@ -262,7 +277,8 @@ pub struct ParProps {
 pub struct Frame {
     /// `RRGGBB`.
     pub fill: Option<String>,
-    pub line: Option<Border>,
+    /// The line on each side: top, right, bottom, left.
+    pub lines: [Option<Border>; 4],
     pub top: u32,
     pub right: u32,
     pub bottom: u32,
@@ -270,15 +286,24 @@ pub struct Frame {
 }
 
 impl Frame {
-    /// The line Word draws on each side: the frame's own, else a hairline
-    /// in its fill, which carries the padding.
-    pub fn border(&self) -> Option<Border> {
-        self.line.clone().or_else(|| {
+    /// The line Word draws on `side` (0 top, 1 right, 2 bottom, 3 left):
+    /// the frame's own, else a hairline in its fill, which carries the
+    /// padding.
+    pub fn border(&self, side: usize) -> Option<Border> {
+        self.lines[side].clone().or_else(|| {
             Some(Border {
                 size: 2,
+                style: BorderStyle::Single,
                 color: self.fill.clone()?,
             })
         })
+    }
+
+    /// The room Word gives `side` outside the text: its padding and its
+    /// line, none where it draws no line.
+    pub fn edge(&self, side: usize) -> f64 {
+        let pad = [self.top, self.right, self.bottom, self.left][side];
+        self.border(side).map_or(0.0, |b| pad as f64 + b.width())
     }
 }
 
@@ -312,6 +337,7 @@ pub enum TabLeader {
     Dot,
     Hyphen,
     Underscore,
+    MiddleDot,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -405,9 +431,18 @@ pub enum RunContent {
 pub enum BreakKind {
     Line,
     Page,
+    Column,
 }
 
 /// `w:rPr`, field by field in schema order.
+/// Word's underline of a run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Underline {
+    Single,
+    Dotted,
+    Dash,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RunProps {
     pub style: Option<String>,
@@ -430,7 +465,7 @@ pub struct RunProps {
     /// Raise (positive) or lower, in half-points.
     pub position: Option<i32>,
     pub size: Option<HalfPoints>,
-    pub underline: bool,
+    pub underline: Option<Underline>,
     /// A line around the run.
     pub border: Option<Border>,
     /// A background fill, `RRGGBB`, as cell shading on the run.
@@ -440,6 +475,9 @@ pub struct RunProps {
     /// Right-to-left text, formatted with the complex-script bold, italic
     /// and language.
     pub rtl: bool,
+    /// On a paragraph mark: hidden, and the next paragraph set on its line,
+    /// as Word's style separator is.
+    pub joined: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -534,6 +572,9 @@ pub enum AnchorFrom {
     /// in, a table cell's inside its margin, and the top of that paragraph,
     /// above its space before.
     Paragraph,
+    /// The page's left edge, and the top of the anchor's paragraph, above
+    /// its space before, so the object moves down with the text above it.
+    PageParagraph,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -545,8 +586,10 @@ pub enum Wrap {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum DrawingContent {
-    /// An index into [`Document::media`].
-    Picture(usize),
+    /// An index into [`Document::media`], and the radius of the rounded
+    /// corners it is clipped to, in thousandths of a percent of its shorter
+    /// side.
+    Picture(usize, Option<u32>),
     TextBox(TextBox),
     Shape(Shape),
 }
@@ -566,21 +609,63 @@ pub struct Shape {
     /// The fill's opacity in thousandths of a percent, when it is not opaque.
     pub fill_alpha: Option<u32>,
     pub stroke: Option<Stroke>,
+    /// A picture repeated across the shape in place of its fill.
+    pub texture: Option<Texture>,
+    /// A linear gradient in place of its fill.
+    pub gradient: Option<Gradient>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A linear gradient whose ends meet the corners of the shape's box.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Gradient {
+    /// Each stop's place in thousandths of a percent, `RRGGBB` colour, and
+    /// opacity in thousandths of a percent when it is not opaque.
+    pub stops: Vec<(u32, String, Option<u32>)>,
+    /// The direction in 60,000ths of a degree clockwise from left to right,
+    /// in the box stretched to a square.
+    pub angle: u32,
+}
+
+/// A picture that fills a shape by repeating from its top-left corner.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Texture {
+    /// An index into [`Document::media`].
+    pub media: usize,
+    /// The width and height one copy covers.
+    pub size: [Emu; 2],
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShapeGeometry {
     Rect,
+    /// A rectangle whose corner radius is `adjust` hundred-thousandths of
+    /// its shorter side, as Word's `roundRect` preset sets it.
+    RoundRect {
+        adjust: u32,
+    },
     /// From the top-left to the bottom-right of the drawing's box, flipped
     /// vertically when `rising`.
     Line {
         rising: bool,
     },
+    /// A path from the drawing's top-left corner.
+    Path(Vec<PathCmd>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PathCmd {
+    Move([Emu; 2]),
+    Line([Emu; 2]),
+    Cubic([[Emu; 2]; 3]),
+    Close,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stroke {
     pub width: Emu,
+    /// The dash pattern, each length in thousandths of a percent of the
+    /// width, alternately drawn and gapped.
+    pub dash: Option<Vec<u32>>,
     /// `RRGGBB`.
     pub color: String,
     /// The opacity in thousandths of a percent, when it is not opaque.
@@ -592,6 +677,9 @@ pub struct Stroke {
 pub struct Media {
     pub kind: MediaKind,
     pub bytes: Vec<u8>,
+    /// An SVG copy, which Word 2016 and later shows and prints in place of
+    /// `bytes`.
+    pub svg: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -658,12 +746,28 @@ pub struct Borders {
     pub inside_v: Option<Border>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum BorderStyle {
+    #[default]
+    Single,
+    Dotted,
+    Dashed,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Border {
     /// In eighths of a point.
     pub size: u32,
+    pub style: BorderStyle,
     /// `RRGGBB`.
     pub color: String,
+}
+
+impl Border {
+    /// Its width in points.
+    pub fn width(&self) -> f64 {
+        self.size as f64 / 8.0
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

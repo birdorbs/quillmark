@@ -27,7 +27,7 @@ use std::collections::{HashMap, HashSet};
 use quillmark_docx::layout::normalize::{Engine, normalize};
 use quillmark_docx::layout::{
     Child, DocInfo, Flow, FontId, HAlign, ImageData, ImageFormat, ImageId, Item, ItemKind, ItemRef,
-    LayoutDoc, Line, Node, NodeId, NodeKind, Page, PageSetup, Rect, Rgb, Sides,
+    LayoutDoc, Line, Node, NodeId, NodeKind, Page, PageSetup, Rect, Rgb, SideStrokes, Sides,
 };
 use quillmark_docx::notice::{Code, Tally};
 use typst::World;
@@ -59,6 +59,7 @@ const ASSUMED_SETUP: PageSetup = PageSetup {
     flipped: false,
     header_ascent: 0.3 * 72.0,
     footer_descent: 0.3 * 72.0,
+    lines_restart: false,
 };
 
 /// The opaque paper colour a page fill prints as: the paint over white, or
@@ -68,6 +69,18 @@ fn page_fill(fill: &Smart<Option<Paint>>) -> Rgb {
         Smart::Custom(Some(p)) => over(p, Rgb(255, 255, 255)),
         _ => Rgb(255, 255, 255),
     }
+}
+
+/// What a painted block or box's probe records of its paint.
+struct Backdrop {
+    inset: Sides,
+    /// Whether the probe records a fill, which Typst draws before the
+    /// strokes.
+    filled: bool,
+    /// The stroke on each side, where the probe records one.
+    sides: Option<SideStrokes>,
+    /// The page the backdrop was last read on.
+    seen: Option<u32>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -161,9 +174,14 @@ struct Reader<'a> {
     /// A par or block node's text edges, resolved against the face of its
     /// first text.
     edges: HashMap<NodeId, (Value, Value)>,
-    /// The inset of each painted block and box, and the page its backdrop
-    /// was last read on.
-    backdrops: HashMap<NodeId, (Sides, Option<u32>)>,
+    /// Each painted block and box.
+    backdrops: HashMap<NodeId, Backdrop>,
+    /// The node whose backdrop the walk has just read, while the shapes
+    /// after it are its strokes, and its widest side's stroke.
+    rail: Option<(NodeId, f64)>,
+    /// The paint of a `rect` with a body, for the block its layout opens
+    /// next: the block paints nothing, the rect paints behind its content.
+    paint: Option<Dict>,
     /// What sets the content of a block, pad or columns node apart from the
     /// edges of what holds it, to measure once the tree is read.
     extents: HashMap<NodeId, tables::Extent>,
@@ -179,6 +197,8 @@ struct Reader<'a> {
     /// Inside ink already carried as a picture: tags still open and close
     /// nodes, and nothing else is read.
     in_raster: u32,
+    /// The rounded clip of the group whose one item is the next image.
+    corner: Option<f64>,
     /// The outline entry whose leader has closed, and the node holding the
     /// page number after it.
     toc_led: Option<(NodeId, Option<NodeId>)>,
@@ -208,6 +228,9 @@ struct Reader<'a> {
     refs: HashMap<Location, (String, usize)>,
     /// The node open where each element that opens none of its own starts.
     within: HashMap<Location, NodeId>,
+    /// Display equations a show rule sets as equations of their own, which
+    /// the next display equation placed stands for.
+    shown_as: Vec<Location>,
     /// The node of a float the walk reached ahead of its tags, by the node
     /// of the element around those tags, such as a figure.
     ahead: HashMap<NodeId, NodeId>,
@@ -265,11 +288,14 @@ pub(crate) fn read(
         number_text: None,
         edges: HashMap::new(),
         backdrops: HashMap::new(),
+        paint: None,
+        rail: None,
         extents: HashMap::new(),
         cell_pads: HashSet::new(),
         sizings: HashMap::new(),
         shared_aligns: HashMap::new(),
         in_raster: 0,
+        corner: None,
         toc_led: None,
         before_notes: false,
         page_text: DEFAULT_TEXT_SIZE,
@@ -281,11 +307,13 @@ pub(crate) fn read(
         boxes: HashMap::new(),
         refs: HashMap::new(),
         within: HashMap::new(),
+        shown_as: Vec::new(),
         ahead: HashMap::new(),
         note_ink: None,
         transforms: Vec::new(),
         tally: Tally::default(),
     };
+    let mut guessed = Vec::new();
     for (i, page) in document.pages().iter().enumerate() {
         r.page = i as u32;
         r.probe = None;
@@ -309,7 +337,20 @@ pub(crate) fn read(
         }
         let p = &mut r.out.pages[i];
         p.setup = setup.unwrap_or(ASSUMED_SETUP);
-        p.number_text = r.number_text.take();
+        // Without the page probe, as where probes are disabled, the number
+        // a page prints is taken to be its count in arabic numerals.
+        p.number_text = match &r.probe {
+            Some(_) => r.number_text.take(),
+            None => {
+                guessed.push(i);
+                Some(page.number.to_string())
+            }
+        };
+    }
+    if !counts_alone(&r.out, &guessed) {
+        for &i in &guessed {
+            r.out.pages[i].number_text = None;
+        }
     }
     r.flush_cut();
     for (target, (bookmark, uses)) in std::mem::take(&mut r.refs) {
@@ -330,6 +371,38 @@ pub(crate) fn read(
     normalize(&mut out, &Typst);
     measure_tables(&mut out, &origins, &sizings, &extents);
     out
+}
+
+/// Whether every number the headers and footers of `pages` print is that
+/// page's own count, so a guessed page number is not a total, a chapter or
+/// a count that starts elsewhere.
+fn counts_alone(doc: &LayoutDoc, pages: &[usize]) -> bool {
+    pages.iter().all(|&i| {
+        let page = &doc.pages[i];
+        let own = page.number.to_string();
+        page.items.iter().all(|item| {
+            let ItemKind::Text(t) = &item.kind else {
+                return true;
+            };
+            let chrome = doc
+                .ancestor(item.node, |k| {
+                    matches!(
+                        k,
+                        NodeKind::Artifact {
+                            kind: quillmark_docx::layout::ArtifactKind::Header
+                                | quillmark_docx::layout::ArtifactKind::Footer
+                                | quillmark_docx::layout::ArtifactKind::PageNumber
+                        }
+                    )
+                })
+                .is_some();
+            !chrome
+                || t.text
+                    .split(|c: char| !c.is_ascii_digit())
+                    .filter(|d| !d.is_empty())
+                    .all(|d| d == own)
+        })
+    })
 }
 
 /// `f` run with an engine outside the compile, over `world` and the
@@ -593,14 +666,32 @@ impl Reader<'_> {
         self.out.nodes[node].children.push(Child::Item(at));
     }
 
-    fn image(&mut self, format: ImageFormat, bytes: &[u8]) -> ImageId {
-        let hash = typst::utils::hash128(bytes);
+    fn image(&mut self, format: ImageFormat, bytes: &[u8], svg: Option<Vec<u8>>) -> ImageId {
+        self.image_tiled(format, bytes, svg, None)
+    }
+
+    fn image_tiled(
+        &mut self,
+        format: ImageFormat,
+        bytes: &[u8],
+        svg: Option<Vec<u8>>,
+        tile: Option<[f64; 2]>,
+    ) -> ImageId {
+        let corner = self.corner.take();
+        let hash = typst::utils::hash128(&(
+            bytes,
+            tile.map(|t| t.map(f64::to_bits)),
+            corner.map(f64::to_bits),
+        ));
         let next = self.out.images.len();
         let id = *self.images.entry(hash).or_insert(next);
         if id == next {
             self.out.images.push(ImageData {
                 format,
                 bytes: bytes.to_vec(),
+                svg,
+                tile,
+                corner,
             });
         }
         id

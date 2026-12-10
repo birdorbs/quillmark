@@ -257,6 +257,17 @@ impl Writer<'_> {
                 }
                 self.x.close("m:eqArr");
             }
+            Math::Aligned(lines) => {
+                self.x.open("m:eqArr", &[]);
+                for [before, after] in lines {
+                    self.x.open("m:e", &[]);
+                    self.row(before);
+                    self.runs("&");
+                    self.row(after);
+                    self.x.close("m:e");
+                }
+                self.x.close("m:eqArr");
+            }
         }
     }
 
