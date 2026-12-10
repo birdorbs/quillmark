@@ -12,7 +12,7 @@ use crate::model::{
 
 use super::paragraph::{merge, style_of};
 use super::space::{self, Entry, Rows, line_props};
-use super::{Ctx, Lower, border, border_size, hex, spacer, tw};
+use super::{Ctx, Lower, border_size, edge, hex, spacer, tw};
 use crate::layout::LineEnd;
 
 /// What a block paints behind the one table it holds.
@@ -683,7 +683,7 @@ impl<'a> Lower<'a> {
                     rowspan,
                     borders,
                     ..
-                } if (*row + (*rowspan).max(1)) as usize == nrows => borders[2].map(|(w, _)| w),
+                } if (*row + (*rowspan).max(1)) as usize == nrows => borders[2].map(|(w, ..)| w),
                 _ => None,
             })
             .fold(0.0, f64::max);
@@ -727,7 +727,7 @@ impl<'a> Lower<'a> {
                     .unwrap_or(&none)
                     .iter()
                     .filter_map(|&m| match self.kind(m) {
-                        NodeKind::Cell { borders, .. } => borders[0].map(|(w, _)| rule(w)),
+                        NodeKind::Cell { borders, .. } => borders[0].map(|(w, ..)| rule(w)),
                         _ => None,
                     })
                     .fold(0.0, f64::max)
@@ -740,7 +740,7 @@ impl<'a> Lower<'a> {
                     .unwrap_or(&none)
                     .iter()
                     .filter_map(|&m| match self.kind(m) {
-                        NodeKind::Cell { borders, .. } => borders[2].map(|(w, _)| rule(w)),
+                        NodeKind::Cell { borders, .. } => borders[2].map(|(w, ..)| rule(w)),
                         _ => None,
                     })
                     .fold(0.0, f64::max)
@@ -935,10 +935,10 @@ impl<'a> Lower<'a> {
                         span,
                         merge,
                         borders: Some(Borders {
-                            top: border(t),
-                            left: border(l),
-                            bottom: border(b),
-                            right: border(rt),
+                            top: edge(t),
+                            left: edge(l),
+                            bottom: edge(b),
+                            right: edge(rt),
                             inside_h: None,
                             inside_v: None,
                         }),

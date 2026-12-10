@@ -4635,3 +4635,20 @@ fn a_picture_clipped_to_rounded_corners_keeps_them() {
     );
     assert!(pictures[1].contains("prst=\"rect\""), "{}", pictures[1]);
 }
+
+#[test]
+fn dashed_table_strokes_and_a_dotted_block_edge_keep_their_dashes() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 2, stroke: (thickness: 1pt, dash: \"dashed\"), [A], [B])\n#block(stroke: (top: (dash: \"dotted\", thickness: 1pt)), inset: 6pt)[Dotted top.]\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let cells = xml.split("<w:tcBorders>").nth(1).expect("cell borders");
+    assert!(cells.contains("<w:top w:val=\"dashed\""), "{cells}");
+    let block = xml.split("Dotted top.").next().expect("the block");
+    let block = &block[block.rfind("<w:p>").expect("its paragraph")..];
+    assert!(block.contains("<w:top w:val=\"dotted\""), "{block}");
+    assert!(
+        !block.contains("<w:drawing>"),
+        "the edge is a border, not a picture: {block}"
+    );
+}

@@ -12,8 +12,8 @@ use super::{HINT, Key, Open, Reader};
 use crate::tags::{marker, relocated};
 use quillmark_docx::layout::{
     ArtifactKind, Equation, EquationNumber, FontFace, Geometry, Gradient, HAlign, ImageFormat,
-    ItemKind, ItemRef, NodeId, NodeKind, Opacity, PathOp, PointHint, Rect, Rgb, Shape, SideStrokes,
-    Sides, TextRun,
+    ItemKind, ItemRef, LineStyle, NodeId, NodeKind, Opacity, PathOp, PointHint, Rect, Rgb, Shape,
+    SideStrokes, Sides, TextRun,
 };
 use quillmark_docx::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
@@ -985,13 +985,13 @@ impl Reader<'_> {
                     let sides = sides
                         .filter(|_| !matches!(shape.geometry, typst::visualize::Geometry::Rect(_)));
                     if let (Some(_), Some(s)) = (backdrop, sides) {
-                        let width = s.iter().flatten().map(|(w, _)| *w).fold(0.0, f64::max);
+                        let width = s.iter().flatten().map(|(w, ..)| *w).fold(0.0, f64::max);
                         self.rail = self.top().map(|n| (n, width));
                         let segment = sides.is_some_and(|sides| {
                             sides
                                 .iter()
                                 .flatten()
-                                .any(|(_, c)| paint.map(rgb) == Some(*c))
+                                .any(|(_, c, _)| paint.map(rgb) == Some(*c))
                         });
                         if !filled
                             && segment
@@ -1535,12 +1535,12 @@ impl Reader<'_> {
         else {
             return;
         };
-        let matched = sides.iter().flatten().any(|(_, c)| *c == stroke.1);
+        let matched = sides.iter().flatten().any(|(_, c, _)| *c == stroke.1);
         let first = sides.iter().flatten().next().copied();
         let uniform = sides.iter().flatten().all(|s| Some(*s) == first);
         for side in sides.iter_mut().flatten() {
             if side.1 == stroke.1 || (!matched && uniform) {
-                *side = stroke;
+                *side = (stroke.0, stroke.1, side.2);
             }
         }
     }
@@ -1561,9 +1561,11 @@ impl Reader<'_> {
         else {
             return false;
         };
-        let all = shape
-            .sides
-            .is_none_or(|sides| sides.iter().all(|s| *s == Some(stroke)));
+        let all = shape.sides.is_none_or(|sides| {
+            sides
+                .iter()
+                .all(|s| *s == Some((stroke.0, stroke.1, LineStyle::Single)))
+        });
         if !matches!(shape.geometry, Geometry::RoundRect(_)) || !all {
             return false;
         }

@@ -377,7 +377,7 @@ pub struct Gradient {
 }
 
 /// A stroke's width and colour on each side: top, right, bottom, left.
-pub type SideStrokes = [Option<(f64, Rgb)>; 4];
+pub type SideStrokes = [Option<(f64, Rgb, LineStyle)>; 4];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Opacity {
@@ -418,9 +418,9 @@ pub enum PathOp {
     Close,
 }
 
-/// How an underline's line is drawn.
+/// How a line is drawn: an underline, or a border.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum UnderlineStyle {
+pub enum LineStyle {
     #[default]
     Single,
     Dotted,
@@ -677,7 +677,7 @@ pub enum NodeKind {
     Caption,
     Strong,
     Emph,
-    Underline(UnderlineStyle),
+    Underline(LineStyle),
     Strike,
     Highlight {
         fill: Rgb,
@@ -746,7 +746,7 @@ pub enum NodeKind {
         breakable: bool,
         fill: Option<Rgb>,
         inset: Sides,
-        borders: [Option<(f64, Rgb)>; 4],
+        borders: SideStrokes,
         /// The horizontal alignment the cell sets its content in, where it
         /// sets one, which wins over the alignment around the table.
         align: Option<HAlign>,

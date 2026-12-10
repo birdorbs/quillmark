@@ -2,7 +2,9 @@
 
 use super::Reader;
 use super::geom::rgb;
-use quillmark_docx::layout::{HAlign, Marker, NodeKind, NumberFormat, Rgb, Sides, VAlign};
+use quillmark_docx::layout::{
+    HAlign, Marker, NodeKind, NumberFormat, Rgb, SideStrokes, Sides, VAlign,
+};
 use quillmark_docx::notice::Code;
 use typst::comemo::Track;
 use typst::foundations::{Content, Context, Smart, StyleChain};
@@ -320,7 +322,7 @@ pub(super) fn cell_style(
     fill: &Smart<Option<Paint>>,
     stroke: &TSides<Option<Option<std::sync::Arc<typst::visualize::Stroke>>>>,
     size: f64,
-) -> (Option<Rgb>, Sides, [Option<(f64, Rgb)>; 4]) {
+) -> (Option<Rgb>, Sides, SideStrokes) {
     let len = |l: Length| l.abs.to_pt() + l.em.get() * size;
     let inset = match inset {
         Smart::Custom(i) => {
@@ -348,7 +350,8 @@ pub(super) fn cell_style(
                 Smart::Custom(p) => rgb(p),
                 Smart::Auto => Rgb(0, 0, 0),
             };
-            Some((width, color))
+            let style = line_style(&s.dash);
+            Some((width, color, style))
         }
         _ => None,
     };
@@ -361,23 +364,27 @@ pub(super) fn cell_style(
     (fill, inset, borders)
 }
 
-fn underline_style(
-    stroke: &Smart<typst::visualize::Stroke>,
-) -> quillmark_docx::layout::UnderlineStyle {
-    use quillmark_docx::layout::UnderlineStyle;
-    use typst::visualize::DashLength;
+fn underline_style(stroke: &Smart<typst::visualize::Stroke>) -> quillmark_docx::layout::LineStyle {
+    use quillmark_docx::layout::LineStyle;
     let Smart::Custom(stroke) = stroke else {
-        return UnderlineStyle::Single;
+        return LineStyle::Single;
     };
-    match &stroke.dash {
+    line_style(&stroke.dash)
+}
+
+/// How a stroke with `dash` is drawn: dotted where its first dash is a dot.
+pub(super) fn line_style<T: typst::utils::Numeric>(
+    dash: &Smart<Option<typst::visualize::DashPattern<T>>>,
+) -> quillmark_docx::layout::LineStyle {
+    use quillmark_docx::layout::LineStyle;
+    use typst::visualize::DashLength;
+    match dash {
         Smart::Custom(Some(pattern)) => match pattern.array.first() {
-            Some(DashLength::LineWidth) => UnderlineStyle::Dotted,
-            Some(DashLength::Length(l)) if l.abs.to_pt() == 0.0 && l.em.get() == 0.0 => {
-                UnderlineStyle::Dotted
-            }
-            Some(_) => UnderlineStyle::Dashed,
-            None => UnderlineStyle::Single,
+            Some(DashLength::LineWidth) => LineStyle::Dotted,
+            Some(DashLength::Length(l)) if l.is_zero() => LineStyle::Dotted,
+            Some(_) => LineStyle::Dashed,
+            None => LineStyle::Single,
         },
-        _ => UnderlineStyle::Single,
+        _ => LineStyle::Single,
     }
 }

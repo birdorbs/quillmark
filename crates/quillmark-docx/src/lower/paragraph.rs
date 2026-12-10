@@ -1,6 +1,6 @@
 use crate::layout::{
-    BracketHint, Child, Flow, HAlign, ItemKind, ItemRef, LayoutDoc, LineEnd, NodeId, NodeKind,
-    ParStyle, PointHint, Rgb, UnderlineStyle,
+    BracketHint, Child, Flow, HAlign, ItemKind, ItemRef, LayoutDoc, LineEnd, LineStyle, NodeId,
+    NodeKind, ParStyle, PointHint, Rgb,
 };
 use crate::model::{
     Align, Border, BreakKind, Field, FirstLine, FontDecl, FontFamily, Frame, Hyperlink, Indent,
@@ -12,7 +12,7 @@ use crate::notice::Code;
 use super::lists::{first_line, num_format};
 use super::sections::{is_roman, word_number};
 use super::space::{self, Entry, Prev, line_props};
-use super::{Ctx, Lower, border, hex, shade, tw, width};
+use super::{Ctx, Lower, border, edge, hex, shade, tw, width};
 use std::collections::BTreeMap;
 
 /// The one line of a paragraph that overflows a box of fixed height: the
@@ -977,8 +977,13 @@ impl<'a> Lower<'a> {
         let pad = |d: f64| (d.round().max(0.0) as u32).min(31);
         let paper = self.doc.pages[page as usize].fill;
         let lines = match shape.sides {
-            Some(sides) => sides.map(border),
-            None => std::array::from_fn(|_| border(shape.stroke)),
+            Some(sides) => sides.map(edge),
+            None => std::array::from_fn(|_| {
+                border(shape.stroke).map(|b| Border {
+                    style: super::dash_style(shape.dash.as_deref(), b.width()),
+                    ..b
+                })
+            }),
         };
         let (top, bottom) = self.frame_pads(block, page, shape, &lines);
         // A side's line stands inside the box, as Typst's centred stroke
@@ -2101,9 +2106,9 @@ impl<'a> Lower<'a> {
             strike: has(|k| matches!(k, NodeKind::Strike)),
             underline: chain.iter().find_map(|k| match k {
                 NodeKind::Underline(style) => Some(match style {
-                    UnderlineStyle::Single => Underline::Single,
-                    UnderlineStyle::Dotted => Underline::Dotted,
-                    UnderlineStyle::Dashed => Underline::Dash,
+                    LineStyle::Single => Underline::Single,
+                    LineStyle::Dotted => Underline::Dotted,
+                    LineStyle::Dashed => Underline::Dash,
                 }),
                 _ => None,
             }),
