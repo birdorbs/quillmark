@@ -43,16 +43,9 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
     debug_assert_eq!(doc.validate(), Ok(()));
     let mut ids = 0u32;
     let mut parts: Vec<(String, Vec<u8>)> = Vec::new();
-    let default_face = doc.styles.default_run.font.as_ref().and_then(|name| {
-        doc.fonts
-            .iter()
-            .find(|f| &f.name == name)
-            .and_then(|f| f.embedded[0].as_deref())
-    });
     let mut rels_parts = Vec::new();
 
     let mut ctx = PartCtx::new(&mut ids, &doc.media);
-    ctx.default_face = default_face;
     ctx.main_story = true;
     let body = document_xml(doc, &mut ctx);
     let doc_rels = ctx.rels;
@@ -62,8 +55,6 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
     for (kind, list) in [("header", &doc.headers), ("footer", &doc.footers)] {
         for (i, blocks) in list.iter().enumerate() {
             let mut ctx = PartCtx::new(&mut ids, &doc.media);
-            ctx.default_face = default_face;
-            ctx.default_face = default_face;
             let root = if kind == "header" { "w:hdr" } else { "w:ftr" };
             let mut x = Xml::new();
             x.open(root, BODY_NS);
@@ -263,8 +254,6 @@ struct PartCtx<'a> {
     media: &'a [Media],
     rels: Rels,
     main_story: bool,
-    /// The regular face embedded for the document's default font.
-    default_face: Option<&'a [u8]>,
 }
 
 impl<'a> PartCtx<'a> {
@@ -274,7 +263,6 @@ impl<'a> PartCtx<'a> {
             media,
             rels: Rels::default(),
             main_story: false,
-            default_face: None,
         }
     }
 
@@ -738,7 +726,7 @@ fn write_inline(x: &mut Xml, inline: &Inline, ctx: &mut PartCtx) {
             );
         }
         Inline::BookmarkEnd { id } => x.empty("w:bookmarkEnd", &[("w:id", &id.to_string())]),
-        Inline::Math(m) => math::write_office_math(x, m, ctx.default_face),
+        Inline::Math(m) => math::write_office_math(x, m),
     }
 }
 
@@ -1336,9 +1324,15 @@ fn write_sect_pr(x: &mut Xml, s: &SectionProps) {
 fn styles_xml(s: &Styles) -> Vec<u8> {
     let mut x = Xml::new();
     x.open("w:styles", &[("xmlns:w", NS_W)]);
+    let roots = |st: &&Style| st.kind == StyleKind::Paragraph && st.based_on.is_none();
+    let font_on_roots = s.default_run.font.is_some() && s.styles.iter().any(|st| roots(&st));
+    let default_run = RunProps {
+        font: s.default_run.font.clone().filter(|_| !font_on_roots),
+        ..s.default_run.clone()
+    };
     x.open("w:docDefaults", &[]);
     x.open("w:rPrDefault", &[]);
-    write_run_props(&mut x, &s.default_run, true);
+    write_run_props(&mut x, &default_run, true);
     x.close("w:rPrDefault");
     x.open("w:pPrDefault", &[]);
     if !par_props_empty(&s.default_par) {
@@ -1379,7 +1373,16 @@ fn styles_xml(s: &Styles) -> Vec<u8> {
             write_par_props_body(&mut x, &st.par, true);
             x.close("w:pPr");
         }
-        write_run_props(&mut x, &st.run, true);
+        let inherited = s
+            .default_run
+            .font
+            .clone()
+            .filter(|_| font_on_roots && roots(&st));
+        let run = RunProps {
+            font: st.run.font.clone().or(inherited),
+            ..st.run.clone()
+        };
+        write_run_props(&mut x, &run, true);
         x.close("w:style");
     }
     x.close("w:styles");
