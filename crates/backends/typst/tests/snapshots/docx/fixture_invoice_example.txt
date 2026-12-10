@@ -23,9 +23,9 @@ section 0, next page
     cell 1,0
       P "Harbor Light Coffee Co.\nDana Whitfield, " before=0 after=- line=247
     cell 1,1
-      P "March 14, 2026" before=11 after=- line=233
+      P "February 16, 2026" before=11 after=- line=233
     cell 1,2
-      P "April 13, 2026\nNet 30" before=0 after=- line=247
+      P "March 18, 2026\nNet 30" before=0 after=- line=247
     cell 1,3
       P "$0.00\nPaid in full" before=48 after=- line=488
   P "" before=0 after=0 line=1053
