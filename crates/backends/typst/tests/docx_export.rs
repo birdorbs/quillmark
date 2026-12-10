@@ -888,8 +888,5 @@ fn a_header_number_that_is_not_each_pages_count_stays_text_where_probes_are_disa
         .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
         .collect();
     assert!(!headers.iter().any(|h| h.contains(" PAGE ")), "{headers:?}");
-    assert!(
-        headers.iter().any(|h| h.contains(">3<")),
-        "{headers:?}"
-    );
+    assert!(headers.iter().any(|h| h.contains(">3<")), "{headers:?}");
 }
