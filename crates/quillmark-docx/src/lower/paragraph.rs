@@ -1191,6 +1191,7 @@ impl<'a> Lower<'a> {
         let mut tabbed = false;
         let mut display = false;
         for (li, line) in lines.iter().enumerate() {
+            let start = out.len();
             // Where the last text run that is not raised starts and ends,
             // its size, whether whitespace ends it, and whether it reads
             // right to left.
@@ -1624,6 +1625,13 @@ impl<'a> Lower<'a> {
                 stops[i].kind = TabKind::Right;
                 stops[i].pos = tw(edge - ctx.left);
             }
+            if matches!(line.end, LineEnd::Forced | LineEnd::Last)
+                && let Some((link, Inline::Run(r))) = out[start..].last_mut()
+                && let Some(tail) = untrack_end(r)
+            {
+                let link = link.clone();
+                out.push((link, Inline::Run(tail)));
+            }
             if li + 1 < lines.len() && line.end == LineEnd::Forced {
                 out.push((
                     None,
@@ -1913,6 +1921,29 @@ fn tab_run(props: RunProps) -> Run {
         props: bare(props),
         content: vec![RunContent::Tab],
     }
+}
+
+/// Takes the letter spacing off the last character of `run`, which Typst
+/// tracks only between characters and Word after each: the run split off
+/// to carry that character untracked, if it is not all the run holds.
+fn untrack_end(run: &mut Run) -> Option<Run> {
+    run.props.spacing.filter(|&s| s > 0)?;
+    let [RunContent::Text(t)] = &mut run.content[..] else {
+        return None;
+    };
+    let last = t.chars().last().filter(|c| !c.is_whitespace())?;
+    if t.len() == last.len_utf8() {
+        run.props.spacing = None;
+        return None;
+    }
+    t.truncate(t.len() - last.len_utf8());
+    Some(Run {
+        props: RunProps {
+            spacing: None,
+            ..run.props.clone()
+        },
+        content: vec![RunContent::Text(last.to_string())],
+    })
 }
 
 /// Widens the whitespace `run` ends with by `by` twips of character

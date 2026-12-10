@@ -331,7 +331,29 @@ impl<'a> Lower<'a> {
                                 None => last.baseline + 0.2 * pitch,
                             })
                         })
-                        .reduce(f64::max)?;
+                        .reduce(f64::max);
+                    // A picture on a line of its own is as tall as it is
+                    // drawn, which no line of text in the cell measures.
+                    let pictures = self
+                        .doc
+                        .subtree(c)
+                        .into_iter()
+                        .flat_map(|m| self.doc.nodes[m].children.iter())
+                        .filter_map(|ch| match ch {
+                            Child::Item(r) if r.page == page => match &self.doc.item(*r).kind {
+                                ItemKind::Image { rect, flow, .. }
+                                | ItemKind::Raster { rect, flow, .. } => {
+                                    Some(flow.unwrap_or(*rect).y1)
+                                }
+                                _ => None,
+                            },
+                            _ => None,
+                        })
+                        .reduce(f64::max);
+                    let text = match (text, pictures) {
+                        (Some(t), Some(p)) => t.max(p),
+                        (t, p) => t.or(p)?,
+                    };
                     let closing = if closed.contains(&c) {
                         CLOSING as f64 / 20.0
                     } else {
@@ -832,6 +854,7 @@ impl<'a> Lower<'a> {
                 _ => inset_bottom,
             };
             share_margins(&mut row_cells, &lifts, margin_top, margin_bottom);
+            row_cells.iter_mut().for_each(absorb_pull);
             if r + 1 == nrows {
                 end = last_frame.map(|(p, y1)| {
                     let bottom = self
@@ -934,6 +957,40 @@ impl<'a> Lower<'a> {
         });
         (page == 0 && top < margin - 0.5 && nested.is_none() && self.in_body() && ctx.toc.is_none())
             .then_some((page, top))
+    }
+}
+
+/// Takes into `cell`'s left margin the negative indent of the tables it
+/// holds alone: Word sets a nested table no further left than its cell's
+/// text, so a table Typst pulls into the cell's inset would start an inset
+/// late and lose that much of its width.
+fn absorb_pull(cell: &mut Cell) {
+    let Some(m) = &mut cell.props.margins else {
+        return;
+    };
+    let body = &mut cell.body;
+    let alone = body.last.content.is_empty()
+        && body.blocks.iter().all(|b| match b {
+            Block::Table(_) => true,
+            Block::Paragraph(p) => p.content.is_empty(),
+            _ => false,
+        });
+    let pull = body
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            Block::Table(t) => Some(t.props.indent.unwrap_or(0)),
+            _ => None,
+        })
+        .min();
+    let Some(shift) = pull.filter(|&p| alone && p < 0).map(|p| (-p).min(m.left)) else {
+        return;
+    };
+    m.left -= shift;
+    for b in &mut body.blocks {
+        if let Block::Table(t) = b {
+            t.props.indent = Some(t.props.indent.unwrap_or(0) + shift);
+        }
     }
 }
 

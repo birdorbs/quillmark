@@ -4325,6 +4325,65 @@ fn a_thick_line_runs_along_its_middle() {
 }
 
 #[test]
+fn a_picture_beside_a_short_cell_sets_its_rows_foot() {
+    let w = render(&format!(
+        "{PAGE}#let dot = image(bytes((137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 0, 0, 3, 1, 1, 0, 201, 254, 146, 239, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130)), width: 80pt, height: 120pt)\n\
+         #grid(columns: (1fr, 40pt), dot, [A])\n\nAfter.\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let picture = xml.split("<wp:inline").next().expect("a picture");
+    let bottom: i64 = picture
+        .rsplit("<w:bottom w:w=\"")
+        .next()
+        .and_then(|s| s.split('"').next())
+        .and_then(|s| s.parse().ok())
+        .expect("the picture cell's bottom margin");
+    assert!(bottom < 100, "the picture fills its row: {bottom}");
+    assert!(
+        picture.ends_with("<w:sz w:val=\"2\"/><w:szCs w:val=\"2\"/></w:rPr><w:drawing>"),
+        "{picture}"
+    );
+}
+
+#[test]
+fn a_table_pulled_into_its_cells_inset_takes_the_inset_off_the_cell() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: (30pt, 140pt), inset: 10pt,\n  [*3* |],\n  pad(left: -10pt, table(columns: (123pt,), inset: (left: 0pt, right: 4pt), stroke: none, [*Woodstock's whereabouts*], [time: 5 mins])))\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    assert!(!xml.contains("<w:tblInd w:w=\"-"), "{xml}");
+    let nested = xml.split("<w:tbl>").nth(2).expect("a nested table");
+    let outer_cell = xml.split("<w:tbl>").nth(1).expect("the outer table");
+    let last_tc = outer_cell
+        .rsplit("<w:tcMar>")
+        .next()
+        .expect("a cell margin");
+    assert!(last_tc.contains("<w:left w:w=\"0\""), "{outer_cell}");
+    assert!(nested.contains("<w:tblInd w:w=\"0\""), "{nested}");
+}
+
+#[test]
+fn letter_spaced_text_is_not_spaced_after_its_last_letter() {
+    let w = render(&format!(
+        "{PAGE}#text(tracking: 1.2pt, weight: \"bold\")[TERMS]\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let (tracked, rest) = xml
+        .split_once("<w:t>TERM</w:t>")
+        .expect("the tracked letters");
+    assert!(
+        tracked
+            .rsplit("<w:r>")
+            .next()
+            .unwrap()
+            .contains("<w:spacing w:val=\"24\"/>"),
+        "{xml}"
+    );
+    let last = rest.split("<w:t>S</w:t>").next().expect("the last letter");
+    assert!(!last.contains("<w:spacing"), "{xml}");
+}
+
+#[test]
 fn a_table_that_opens_the_body_keeps_the_space_above_it() {
     let w = render(&format!(
         "{PAGE}#v(20pt)\n#grid(columns: (1fr, 1fr), [University], [Institute])\n"

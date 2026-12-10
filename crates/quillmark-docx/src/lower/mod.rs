@@ -846,10 +846,20 @@ impl<'a> Lower<'a> {
                 }
                 let rect = &rect;
                 let drawing = self.picture(image, *rect, alt, Placement::Inline);
+                // Word's line holds an inline picture and the descent of
+                // its run's font below it; a point-sized font keeps that
+                // from adding to the height Typst gives the picture.
+                let tiny = RunProps {
+                    size: Some(2),
+                    ..RunProps::default()
+                };
                 let mut p = Paragraph {
-                    props: space::line_props(rect.height(), true),
+                    props: ParProps {
+                        mark: Some(tiny.clone()),
+                        ..space::line_props(rect.height(), true)
+                    },
                     content: vec![Inline::Run(Run {
-                        props: RunProps::default(),
+                        props: tiny,
                         content: vec![RunContent::Drawing(drawing)],
                     })],
                 };
