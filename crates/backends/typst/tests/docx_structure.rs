@@ -497,6 +497,30 @@ fn a_painted_block_in_a_box_keeps_its_text_in_the_line() {
 }
 
 #[test]
+fn a_block_around_its_grid_grows_the_grids_outer_cells_to_its_edges() {
+    let w = render(&format!(
+        "{PAGE}#block(fill: rgb(\"#e9edf2\"), stroke: (left: 3pt + rgb(\"#b8892b\")), \
+         inset: 12pt, width: 100%)[#grid(columns: (1fr, auto), [Name], [Address])]\n= After\n"
+    ));
+    let document = w.xml("word/document.xml");
+    assert_eq!(
+        document.matches("w:fill=\"E9EDF2\"").count(),
+        2,
+        "{document}"
+    );
+    assert!(!document.contains("<wp:anchor"), "{document}");
+    assert!(
+        document
+            .contains("<w:left w:val=\"single\" w:sz=\"24\" w:space=\"0\" w:color=\"B8892B\"/>"),
+        "{document}"
+    );
+    assert!(
+        document.contains("<w:left w:w=\"240\" w:type=\"dxa\"/>"),
+        "{document}"
+    );
+}
+
+#[test]
 fn a_page_fill_is_a_full_page_shape_behind_each_page_it_tints() {
     let w = render(
         "#set page(width: 300pt, height: 300pt, fill: rgb(\"#f4ecd8\"))\nTinted.\n\
