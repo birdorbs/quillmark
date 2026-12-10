@@ -293,6 +293,7 @@ impl Frame {
         self.lines[side].clone().or_else(|| {
             Some(Border {
                 size: 2,
+                style: BorderStyle::Single,
                 color: self.fill.clone()?,
             })
         })
@@ -659,6 +660,9 @@ pub enum PathCmd {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stroke {
     pub width: Emu,
+    /// The dash pattern, each length in thousandths of a percent of the
+    /// width, alternately drawn and gapped.
+    pub dash: Option<Vec<u32>>,
     /// `RRGGBB`.
     pub color: String,
     /// The opacity in thousandths of a percent, when it is not opaque.
@@ -739,10 +743,19 @@ pub struct Borders {
     pub inside_v: Option<Border>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum BorderStyle {
+    #[default]
+    Single,
+    Dotted,
+    Dashed,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Border {
     /// In eighths of a point.
     pub size: u32,
+    pub style: BorderStyle,
     /// `RRGGBB`.
     pub color: String,
 }

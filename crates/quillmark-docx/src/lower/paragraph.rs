@@ -1601,7 +1601,7 @@ impl<'a> Lower<'a> {
                         stops.push(TabStop {
                             kind: TabKind::Right,
                             pos: tw(edge - ctx.left),
-                            leader: match shape.dashed {
+                            leader: match shape.dash.is_some() {
                                 true => TabLeader::Dot,
                                 false => TabLeader::Underscore,
                             },

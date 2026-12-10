@@ -5,9 +5,9 @@ use crate::layout::{
     NodeKind, PathOp, Rect,
 };
 use crate::model::{
-    Anchor, AnchorFrom, Block, Blocks, Drawing, DrawingContent, Indent, Inline, Line, Media,
-    MediaKind, Paragraph, PathCmd, Placement, Run, RunContent, RunProps, ShapeGeometry, Stroke,
-    TextBox, Texture, Wrap,
+    Anchor, AnchorFrom, Block, Blocks, Border, BorderStyle, Drawing, DrawingContent, Indent,
+    Inline, Line, Media, MediaKind, Paragraph, PathCmd, Placement, Run, RunContent, RunProps,
+    ShapeGeometry, Stroke, TextBox, Texture, Wrap,
 };
 
 use super::paragraph::read_into;
@@ -243,6 +243,7 @@ impl<'a> Lower<'a> {
                 }),
                 stroke: shape.stroke.filter(|&(w, _)| w > 0.0).map(|(w, c)| Stroke {
                     width: emu(w),
+                    dash: shape.dash.as_deref().and_then(|d| dash_of(d, w)),
                     color: hex(c),
                     alpha: alpha(shape.opacity.stroke),
                 }),
@@ -301,7 +302,14 @@ impl<'a> Lower<'a> {
                 first: None,
             });
         }
-        props.bottom_border = border(Some((w, color)));
+        props.bottom_border = border(Some((w, color))).map(|b| Border {
+            style: match shape.dash.as_deref() {
+                None => BorderStyle::Single,
+                Some([on, ..]) if *on <= w * 1.01 => BorderStyle::Dotted,
+                Some(_) => BorderStyle::Dashed,
+            },
+            ..b
+        });
         let at = Placed {
             page: r.page,
             baseline: rect.y1,
@@ -722,7 +730,14 @@ impl<'a> Lower<'a> {
                     (Some(s), Some(p)) => s.max(p),
                     (s, p) => s.or(p).unwrap_or(1.2 * rect.height().min(14.0).max(6.0)),
                 };
-                let top = a - 0.8 * pitch;
+                // Ink well above the first line, such as a picture over a
+                // caption, starts the box.
+                let line_top = a - 0.8 * pitch;
+                let top = if rect.y0 < line_top - 0.5 * pitch {
+                    rect.y0
+                } else {
+                    line_top
+                };
                 (top, (b - top + 0.4 * pitch).max(rect.y1 - top))
             }
             _ => (rect.y0, rect.height()),
@@ -801,4 +816,31 @@ fn lift_from(p: &mut Paragraph, out: &mut Vec<Drawing>) {
 /// DrawingML's opacity, in thousandths of a percent, for one below 1.
 fn alpha(opacity: f64) -> Option<u32> {
     (opacity < 1.0).then(|| (opacity.clamp(0.0, 1.0) * 100_000.0).round() as u32)
+}
+
+/// A dash pattern in points as DrawingML lengths, thousandths of a percent of
+/// the stroke's width `w`. A dash of no length, which Typst caps into a dot,
+/// is drawn a width long out of its gap, as a flat-capped line shows nothing
+/// of it.
+fn dash_of(pattern: &[f64], w: f64) -> Option<Vec<u32>> {
+    if pattern.is_empty() || w <= 0.0 {
+        return None;
+    }
+    let mut lengths: Vec<f64> = pattern.to_vec();
+    if lengths.len() % 2 == 1 {
+        lengths.extend_from_within(..);
+    }
+    for pair in lengths.chunks_mut(2) {
+        if pair[0] < w {
+            let grow = w - pair[0];
+            pair[0] = w;
+            pair[1] = (pair[1] - grow).max(0.0);
+        }
+    }
+    Some(
+        lengths
+            .iter()
+            .map(|l| (l / w * 100_000.0).round().max(0.0) as u32)
+            .collect(),
+    )
 }

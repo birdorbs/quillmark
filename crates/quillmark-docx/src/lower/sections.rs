@@ -858,7 +858,7 @@ impl<'a> Lower<'a> {
                         backdrop: None,
                         sides: None,
                         edge: false,
-                        dashed: false,
+                        dash: None,
                         gradient: None,
                     }));
                 }
