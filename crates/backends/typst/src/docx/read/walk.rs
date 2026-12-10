@@ -301,8 +301,9 @@ impl Reader<'_> {
     /// start tag in `rest` up to the end tag, or where Typst sets the end tag
     /// in another frame, the ink [`super::spread`] found for it. A display
     /// equation's item is held for the block that shows it. An equation
-    /// with no Office Math form whose ink spans lines or pages is left to be
-    /// read as text.
+    /// with no Office Math form whose ink holds equations of its own is left
+    /// to those, and one whose ink spans lines or pages is left to be read as
+    /// text.
     pub(super) fn equation(
         &mut self,
         eq: &Packed<EquationElem>,
@@ -318,10 +319,6 @@ impl Reader<'_> {
         let end = rest
             .iter()
             .position(|(_, item)| matches!(item, FrameItem::Tag(Tag::End(l, ..)) if *l == loc));
-        if end.is_some_and(|end| shows_equation(&rest[..end])) {
-            self.shown_as.push(loc);
-            return;
-        }
         let (ink, line, whole, page, ts, span) = match end {
             Some(end) => {
                 let mut inner = Frame::soft(Size::zero());
@@ -358,6 +355,10 @@ impl Reader<'_> {
         };
         if let Some(kind) = self.office_math(eq, &ink, &line, ts, span) {
             return self.carry(loc, block, page, kind);
+        }
+        if end.is_some_and(|end| shows_equation(&rest[..end])) {
+            self.shown_as.push(loc);
+            return;
         }
         if !whole {
             self.tally.count(Code::EquationText, "", 1);
@@ -1397,8 +1398,8 @@ fn apart(a: Rect, b: Rect) -> bool {
 }
 
 /// Whether `items` start another equation, as a show rule that sets an
-/// equation's lines as equations of their own does. Those carry the
-/// equation then.
+/// equation's lines as equations of their own does. Those carry an
+/// equation that has no Office Math form of its own.
 fn shows_equation(items: &[(Point, FrameItem)]) -> bool {
     items.iter().any(|(_, item)| match item {
         FrameItem::Tag(Tag::Start(elem, _)) => elem.is::<EquationElem>(),
