@@ -861,7 +861,7 @@ fn an_outline_entry_set_as_a_grid_keeps_its_contents_style_and_its_link() {
 }
 
 #[test]
-fn an_unlisted_heading_keeps_its_outline_level_where_no_outline_collects_it() {
+fn an_unlisted_heading_has_no_outline_level_even_where_no_outline_collects_it() {
     let (parts, _) = render(&format!(
         "{PAGE}#heading(outlined: false)[Projects]\nText.\n"
     ));
@@ -871,7 +871,7 @@ fn an_unlisted_heading_keeps_its_outline_level_where_no_outline_collects_it() {
         .find(|s| s.contains("w:styleId=\"UnlistedHeading1\""))
         .expect("the unlisted style");
     assert!(
-        unlisted.contains("<w:outlineLvl w:val=\"0\"/>"),
+        unlisted.contains("<w:keepNext/>") && !unlisted.contains("outlineLvl"),
         "{unlisted}"
     );
 }
