@@ -31,6 +31,7 @@ fn every_par_prop() -> ParProps {
         numbering: Some(NumRef { level: 1, num: 1 }),
         suppress_line_numbers: true,
         bottom_border: Some(Border {
+            style: BorderStyle::Single,
             size: 4,
             color: "000000".into(),
         }),
@@ -85,6 +86,7 @@ fn every_run_prop() -> RunProps {
         size: Some(21),
         underline: Some(quillmark_docx::model::Underline::Single),
         border: Some(Border {
+            style: BorderStyle::Single,
             size: 4,
             color: "00FF00".into(),
         }),
@@ -157,6 +159,7 @@ fn kitchen() -> Document {
                 indent: Some(0),
                 borders: Some(Borders {
                     top: Some(Border {
+                        style: BorderStyle::Single,
                         size: 4,
                         color: "808080".into(),
                     }),
@@ -228,6 +231,7 @@ fn kitchen() -> Document {
                             texture: None,
                             gradient: None,
                             stroke: Some(Stroke {
+                                dash: None,
                                 width: 6350,
                                 color: "000000".into(),
                                 alpha: None,
