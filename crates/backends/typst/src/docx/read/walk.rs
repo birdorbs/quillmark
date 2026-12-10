@@ -466,6 +466,11 @@ impl Reader<'_> {
                             bold,
                             italic,
                             monospace,
+                            small_caps: text.font.ttf().tables().gsub.is_some_and(|g| {
+                                g.features
+                                    .into_iter()
+                                    .any(|f| f.tag == ttf_parser::Tag::from_bytes(b"smcp"))
+                            }),
                             data: (text.font.index() == 0)
                                 .then(|| text.font.data().as_slice().to_vec()),
                         });
@@ -601,7 +606,10 @@ impl Reader<'_> {
                         .rev()
                         .filter_map(|o| o.node)
                         .map(|n| &self.out.nodes[n].kind)
-                        .take_while(|k| matches!(k.flow(), Flow::Inline))
+                        .take_while(|k| {
+                            matches!(k.flow(), Flow::Inline)
+                                || matches!(k, NodeKind::Par { .. } | NodeKind::InlineRun { .. })
+                        })
                         .any(|k| {
                             matches!(
                                 k,

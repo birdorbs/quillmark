@@ -235,7 +235,12 @@ impl<'a> Lower<'a> {
 
     /// The text of the lines paragraph `n` holds, trimmed.
     fn line_text(&self, n: NodeId) -> String {
-        let text: String = self.doc.nodes[n]
+        self.line_text_raw(n).trim().to_string()
+    }
+
+    /// The text of the lines paragraph `n` holds.
+    fn line_text_raw(&self, n: NodeId) -> String {
+        self.doc.nodes[n]
             .lines
             .iter()
             .flat_map(|l| &l.items)
@@ -243,21 +248,20 @@ impl<'a> Lower<'a> {
                 ItemKind::Text(t) => Some(t.text.as_str()),
                 _ => None,
             })
-            .collect();
-        text.trim().to_string()
+            .collect()
     }
 
-    /// Whether paragraph `n` runs on into the next paragraph Word sets, and
-    /// whether it runs on from the one before: one Typst paragraph whose
+    /// The paragraph `n` runs on into, and whether `n` runs on from the one
+    /// before: one Typst paragraph whose
     /// tags hold a heading, as a run-in heading's show rule sets it, is the
     /// heading's paragraph and the text's either side of it, each but the
     /// last with its mark hidden, which is how Word sets a run-in heading.
-    fn run_in(&self, n: NodeId) -> (bool, bool) {
+    fn run_in(&self, n: NodeId) -> (Option<NodeId>, bool) {
         let Some(p) = self.doc.nodes[n].parent else {
-            return (false, false);
+            return (None, false);
         };
         if !matches!(self.kind(p), NodeKind::Par { .. }) {
-            return (false, false);
+            return (None, false);
         }
         let parts: Vec<NodeId> = self.doc.nodes[p]
             .children
@@ -269,12 +273,12 @@ impl<'a> Lower<'a> {
             .filter(|&m| self.kind(m).forms_paragraph())
             .collect();
         let Some(i) = parts.iter().position(|&m| m == n) else {
-            return (false, false);
+            return (None, false);
         };
         let heading = |m: NodeId| matches!(self.kind(m), NodeKind::Heading { .. });
         let pair = |a: NodeId, b: NodeId| heading(a) || heading(b);
         (
-            parts.get(i + 1).is_some_and(|&m| pair(n, m)),
+            parts.get(i + 1).copied().filter(|&m| pair(n, m)),
             i.checked_sub(1).is_some_and(|j| pair(parts[j], n)),
         )
     }
@@ -407,7 +411,8 @@ impl<'a> Lower<'a> {
             props.suppress_auto_hyphens = Some(false);
             self.hyphenates = true;
         }
-        let (leads, joined) = self.run_in(n);
+        let (next, joined) = self.run_in(n);
+        let leads = next.is_some();
         let par = match (leads || joined, self.doc.nodes[n].parent) {
             (true, Some(p)) => self.kind(p).clone(),
             _ => kind.clone(),
@@ -657,7 +662,7 @@ impl<'a> Lower<'a> {
                 }),
             );
         }
-        if leads {
+        if let Some(next) = next {
             props.mark = Some(RunProps {
                 joined: true,
                 ..RunProps::default()
@@ -669,7 +674,8 @@ impl<'a> Lower<'a> {
                 },
                 _ => None,
             });
-            if let Some(t) = end.filter(|t| !t.ends_with(char::is_whitespace)) {
+            let spaced = self.line_text_raw(next).starts_with(char::is_whitespace);
+            if let Some(t) = end.filter(|t| !spaced && !t.ends_with(char::is_whitespace)) {
                 t.push(' ');
             }
         }
@@ -1403,10 +1409,11 @@ impl<'a> Lower<'a> {
     }
 
     /// The kinds from `item_node` up to and including `top`, and the text
-    /// formatting right above `top`: a `smallcaps` whose content Typst
-    /// splits into paragraphs, as a heading's body above a `line`, formats
-    /// each paragraph. A box above `top` is not its line's: its paragraphs
-    /// wrap inside it.
+    /// formatting above `top` through the paragraphs that hold it: a
+    /// `smallcaps` or `underline` whose content Typst splits into
+    /// paragraphs, as a heading's body above a `line`, formats each
+    /// paragraph. A box above `top` is not its line's: its paragraphs wrap
+    /// inside it.
     pub(super) fn chain(&self, item_node: NodeId, top: NodeId) -> Vec<&'a NodeKind> {
         let mut out = Vec::new();
         let mut at = Some(item_node);
@@ -1424,7 +1431,8 @@ impl<'a> Lower<'a> {
                     | NodeKind::Super
                     | NodeKind::SmallCaps
             );
-            if above && !formats {
+            let through = matches!(kind, NodeKind::Par { .. } | NodeKind::InlineRun { .. });
+            if above && !formats && !through {
                 break;
             }
             out.push(kind);
@@ -1446,7 +1454,7 @@ impl<'a> Lower<'a> {
             font: Some(font),
             bold: face.bold.then_some(true),
             italic: face.italic.then_some(true),
-            small_caps: has(|k| matches!(k, NodeKind::SmallCaps)),
+            small_caps: face.small_caps && has(|k| matches!(k, NodeKind::SmallCaps)),
             strike: has(|k| matches!(k, NodeKind::Strike)),
             underline: has(|k| matches!(k, NodeKind::Underline)),
             color: (t.fill != Rgb(0, 0, 0)).then(|| hex(t.fill)),
