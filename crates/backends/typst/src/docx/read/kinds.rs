@@ -142,6 +142,7 @@ pub(super) fn node_kind(elem: &Content) -> Option<NodeKind> {
             level: level.min(9) as u8,
             outlined: h.outlined.get(styles),
             numbered: h.numbering.get_ref(styles).is_some(),
+            title: h.body.plain_text().to_string(),
         });
     }
     if let Some(m) = elem.to_packed::<PdfMarkerTag>() {

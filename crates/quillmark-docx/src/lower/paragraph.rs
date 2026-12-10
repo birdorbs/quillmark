@@ -166,10 +166,7 @@ impl<'a> Lower<'a> {
     }
 
     /// The level of the heading paragraph `n` is set as, and whether it is
-    /// outlined: its own, or that of the heading that holds it where `n` is
-    /// the one paragraph in that heading that prints text. A show rule that
-    /// sets a heading inside a block leaves the heading tag around the
-    /// block's paragraph.
+    /// outlined: those of the heading whose title `n` is.
     fn heading_of(&self, n: NodeId) -> Option<(u8, bool)> {
         let h = self
             .doc
@@ -180,19 +177,74 @@ impl<'a> Lower<'a> {
         else {
             return None;
         };
-        let prints = |m: &NodeId| {
-            self.kind(*m).forms_paragraph()
-                && self.doc.nodes[*m]
-                    .lines
-                    .iter()
-                    .flat_map(|l| &l.items)
-                    .any(|r| matches!(&self.doc.item(*r).kind, ItemKind::Text(_)))
+        (self.title_of(h) == Some(n)).then_some((level, outlined))
+    }
+
+    /// The paragraph heading `h` sets its title in: itself, the one under
+    /// its tag that prints text, or where a show rule sets several, as a
+    /// chapter label above a title, the one whose text holds the heading's
+    /// body. A show rule that sets a heading inside a block leaves the
+    /// heading tag around the block's paragraph.
+    fn title_of(&self, h: NodeId) -> Option<NodeId> {
+        let NodeKind::Heading { title, .. } = self.kind(h) else {
+            return None;
         };
-        let sole = || {
-            let mut printing = self.doc.subtree(h).into_iter().filter(prints);
-            printing.next() == Some(n) && printing.next().is_none()
+        let printing: Vec<NodeId> = self
+            .doc
+            .subtree(h)
+            .into_iter()
+            .filter(|&m| self.kind(m).forms_paragraph() && !self.line_text(m).is_empty())
+            .collect();
+        if printing.first() == Some(&h) || printing.len() == 1 {
+            return printing.first().copied();
+        }
+        let words = |s: &str| {
+            s.split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase()
         };
-        (h == n || sole()).then_some((level, outlined))
+        let title = words(title);
+        if title.is_empty() {
+            return None;
+        }
+        let mut holding = printing
+            .into_iter()
+            .filter(|&m| words(&self.line_text(m)).contains(&title));
+        match (holding.next(), holding.next()) {
+            (Some(m), None) => Some(m),
+            _ => None,
+        }
+    }
+
+    /// Whether `n` prints before the title of the heading that holds it,
+    /// with which it then keeps.
+    fn leads_title(&self, n: NodeId) -> bool {
+        let Some(h) = self
+            .doc
+            .ancestor(n, |k| matches!(k, NodeKind::Heading { .. }))
+        else {
+            return false;
+        };
+        let Some(title) = self.title_of(h).filter(|&t| t != n) else {
+            return false;
+        };
+        let order = self.doc.subtree(h);
+        order.iter().position(|&m| m == n) < order.iter().position(|&m| m == title)
+    }
+
+    /// The text of the lines paragraph `n` holds, trimmed.
+    fn line_text(&self, n: NodeId) -> String {
+        let text: String = self.doc.nodes[n]
+            .lines
+            .iter()
+            .flat_map(|l| &l.items)
+            .filter_map(|r| match &self.doc.item(*r).kind {
+                ItemKind::Text(t) => Some(t.text.as_str()),
+                _ => None,
+            })
+            .collect();
+        text.trim().to_string()
     }
 
     /// Whether paragraph `n` runs on into the next paragraph Word sets, and
@@ -442,6 +494,9 @@ impl<'a> Lower<'a> {
                     first: None,
                 });
             }
+        }
+        if self.leads_title(n) {
+            props.keep_next = Some(true);
         }
         if let Some((level, outlined)) = self.heading_of(n) {
             let level = level.clamp(1, 9);
