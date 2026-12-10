@@ -2,8 +2,8 @@ section 0, next page
   P "Contents" before=0 after=- line=370
   C
     P "Intro\t1-1" before=0 after=- line=264
-    P "Second\t1-2" before=16 after=- line=264
-  P "Intro" before=245 after=- line=370
-  P "Text." before=22 after=- line=299
+    P "Second\t1-2" before=0 after=- line=264
+  P "Intro" before=261 after=- line=370
+  P "Text." before=8 after=- line=299
   P "Second" before=0 after=- line=370 page_break
 notices: docx::toc_frozen

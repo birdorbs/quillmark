@@ -218,6 +218,7 @@ fn form_paragraphs(doc: &mut LayoutDoc) {
                 }
                 let n = doc.nodes.len();
                 let mut node = Node::new(Some(id), run_kind.clone());
+                node.numbered = doc.nodes[id].numbered;
                 node.children = std::mem::take(run);
                 for c in &node.children {
                     match c {
@@ -654,6 +655,7 @@ mod tests {
                 flipped: false,
                 header_ascent: 0.0,
                 footer_descent: 0.0,
+                lines_restart: false,
             },
             number: 1,
             number_text: None,

@@ -140,6 +140,7 @@ impl Reader<'_> {
                     leading: length(&get("leading"), size).unwrap_or(0.65 * size),
                     spacing: length(&get("spacing"), size).unwrap_or(1.2 * size),
                     top_edge: 0.0,
+                    edge_size: 0.0,
                     bottom_edge: 0.0,
                     rtl,
                 };
@@ -249,6 +250,7 @@ impl Reader<'_> {
                                 leading: length(&get("leading"), size).unwrap_or(0.65 * size),
                                 spacing,
                                 top_edge: 0.0,
+                                edge_size: 0.0,
                                 bottom_edge: 0.0,
                                 rtl,
                             },
@@ -559,5 +561,6 @@ pub(super) fn page_setup(d: &Dict, size: [f64; 2]) -> Option<PageSetup> {
         flipped: matches!(get("flipped"), Value::Bool(true)),
         header_ascent: margin_side(&get("ascent"), margins.top, short, text)?,
         footer_descent: margin_side(&get("descent"), margins.bottom, short, text)?,
+        lines_restart: matches!(get("lines"), Value::Str(s) if s.as_str() == "page"),
     })
 }
