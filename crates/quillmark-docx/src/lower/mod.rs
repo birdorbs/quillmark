@@ -447,6 +447,7 @@ impl<'a> Lower<'a> {
                                 | ArtifactKind::PageNumber
                         } | NodeKind::Footnote
                     ) {
+                        entries.extend(self.backdrops(n));
                         continue;
                     }
                     self.first_page(n)
@@ -706,6 +707,9 @@ impl<'a> Lower<'a> {
     }
 
     fn loose_item(&mut self, r: ItemRef, ctx: &Ctx) -> Vec<Entry> {
+        if self.pages.is_own(r) {
+            return Vec::new();
+        }
         match &self.doc.item(r).kind {
             ItemKind::Mark(PointHint::Keep) => {
                 self.consumed.insert(r);
