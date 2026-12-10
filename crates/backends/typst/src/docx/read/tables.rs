@@ -293,9 +293,11 @@ pub(super) fn measure_tables(
                             (a.min(l), b.max(r))
                         });
                     let need = x1 - x0 + inset.left + inset.right;
+                    // Word sets digits a little wider than Typst does.
+                    let slack = 2.0 + 0.15 * (x1 - x0);
                     let out = x0 - inset.left;
                     (x0 < x1 && (need > next - start + 1.0 || out < start - 1.0))
-                        .then(|| out.min(next - need - 1.0))
+                        .then(|| out.min(next - need - slack))
                 }
                 _ => None,
             })

@@ -995,6 +995,12 @@ impl<'a> Lower<'a> {
                     out.extend(self.node(m, ctx));
                 }
             }
+            // A line holding nothing but the space before a box set beside
+            // it is no paragraph of its own in Word, where it would push the
+            // box a line down.
+            if !beside.is_empty() && self.line_text(n).trim().is_empty() {
+                out.retain(|e| !matches!(e, Entry::Par(..)));
+            }
             beside.extend(out);
             return beside;
         }
