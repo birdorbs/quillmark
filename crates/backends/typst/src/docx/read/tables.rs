@@ -404,6 +404,22 @@ pub(super) fn measure_tables(
             && reach < *first - 0.5
         {
             *first = reach;
+            // A rule along a column Typst sizes to nothing draws nothing,
+            // where the widened column would draw it under the ink it holds.
+            if next - start < 0.5 {
+                for &c in &cells {
+                    if let NodeKind::Cell {
+                        col: 0,
+                        colspan: 1,
+                        borders,
+                        ..
+                    } = &mut doc.nodes[c].kind
+                    {
+                        borders[0] = None;
+                        borders[2] = None;
+                    }
+                }
+            }
         }
         let content_sized: Vec<bool> = (0..count as usize)
             .map(|c| matches!(sizing.get(c).or(sizing.last()), Some(Sizing::Auto) | None))
