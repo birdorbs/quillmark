@@ -1298,6 +1298,9 @@ impl<'a> Lower<'a> {
     ) -> (Vec<Inline>, Vec<TabStop>) {
         let mut out: Vec<(Option<LinkTarget>, Inline)> = Vec::new();
         let mut stops: Vec<TabStop> = Vec::new();
+        // The blanks set as tabs: where in `out`, their stop, where they
+        // start, and how many spaces span them.
+        let mut blanks: Vec<(usize, usize, crate::model::Twips, usize)> = Vec::new();
         let mut tabbed = false;
         let mut display = false;
         for (li, line) in lines.iter().enumerate() {
@@ -1627,8 +1630,17 @@ impl<'a> Lower<'a> {
                             ..blank.clone()
                         };
                         let kept = matches!(line.end, LineEnd::Forced | LineEnd::Last);
+                        let spaces = (shape.rect.width() / self.space_width(font, size))
+                            .round()
+                            .max(1.0) as usize;
                         if tabs && kept && !line.rtl && !tabbed {
                             last_tab = None;
+                            blanks.push((
+                                out.len(),
+                                stops.len(),
+                                tw(shape.rect.x0 - ctx.left),
+                                spaces,
+                            ));
                             stops.push(TabStop {
                                 kind: TabKind::Left,
                                 pos: tw(shape.rect.x1 - ctx.left),
@@ -1643,9 +1655,6 @@ impl<'a> Lower<'a> {
                             ));
                             continue;
                         }
-                        let spaces = (shape.rect.width() / self.space_width(font, size))
-                            .round()
-                            .max(1.0) as usize;
                         out.push((
                             None,
                             Inline::Run(Run {
@@ -1767,6 +1776,30 @@ impl<'a> Lower<'a> {
                 ));
             }
         }
+        // A tab stops at the paragraph's first stop past where it starts, so
+        // a blank with another stop inside it is underlined spaces instead.
+        let crossed: Vec<usize> = blanks
+            .iter()
+            .filter(|&&(_, own, start, _)| {
+                stops
+                    .iter()
+                    .enumerate()
+                    .any(|(i, t)| i != own && t.pos > start && t.pos < stops[own].pos)
+            })
+            .map(|b| b.1)
+            .collect();
+        for &(at, own, _, spaces) in &blanks {
+            if crossed.contains(&own)
+                && let (_, Inline::Run(r)) = &mut out[at]
+            {
+                r.content = vec![RunContent::Text("\u{a0}".repeat(spaces) + "\u{2060}")];
+            }
+        }
+        let mut i = 0;
+        stops.retain(|_| {
+            i += 1;
+            !crossed.contains(&(i - 1))
+        });
         let mut out = merge(out);
         if let ([Inline::Math(m)], true) = (&mut out[..], display) {
             m.display = Some(match ctx.align.or(self.par_style(n).map(|s| s.align)) {
