@@ -3890,7 +3890,7 @@ fn a_vector_picture_carries_an_svg_copy_with_its_text_outlined_and_a_gradient_st
         "{PAGE}#curve(curve.move((0pt, 0pt)), curve.cubic((20pt, 40pt), (60pt, -40pt), (80pt, 0pt)), stroke: (paint: blue, dash: \"dashed\"))\n\n\
          #rotate(20deg, text(fill: red)[Turned])\n\n\
          #image(bytes(\"{svg}\"), width: 4cm, height: 1cm, fit: \"stretch\")\n\n\
-         #rect(width: 2cm, height: 1cm, fill: gradient.linear(red, blue))\n"
+         #rect(width: 2cm, height: 1cm, fill: gradient.radial(red, blue))\n"
     ));
     let part = |ext: &str| -> Vec<String> {
         w.parts
@@ -3971,4 +3971,77 @@ fn a_translucent_paint_in_an_svg_copy_is_a_colour_and_an_opacity() {
         svg.contains("fill=\"#f4a4a2\" fill-opacity=\"0.800\""),
         "{svg}"
     );
+}
+
+#[test]
+fn a_page_background_filled_with_a_tiling_is_a_shape_repeating_one_cell() {
+    let w = render(
+        "#let grain = tiling(size: (20pt, 20pt), place(line(start: (2pt, 3pt), end: (5pt, 8pt))))\n\
+         #set page(width: 300pt, height: 300pt, margin: 30pt, background: rect(width: 100%, height: 100%, fill: grain))\n\
+         Text.\n",
+    );
+    let pngs: Vec<(u32, u32)> = w
+        .parts
+        .iter()
+        .filter(|(name, _)| name.starts_with("word/media/") && name.ends_with(".png"))
+        .map(|(_, b)| {
+            let be = |at: usize| u32::from_be_bytes(b[at..at + 4].try_into().unwrap());
+            (be(16), be(20))
+        })
+        .collect();
+    assert_eq!(pngs, [(83, 83)]);
+    let header = w.xml("word/header1.xml");
+    assert!(
+        header.contains("<a:tile tx=\"0\" ty=\"0\" sx=\"32129\" sy=\"32129\""),
+        "{header}"
+    );
+    assert!(!header.contains("<w:txbxContent>"), "{header}");
+    assert!(!header.contains("<pic:pic>"), "{header}");
+}
+
+#[test]
+fn a_rect_filled_with_a_linear_gradient_is_a_shape_with_a_gradient_fill() {
+    let w = render(&format!(
+        "{PAGE}Text.\n#rect(width: 100%, height: 40pt, fill: gradient.linear(red, blue, angle: 90deg))\n"
+    ));
+    let document = w.xml("word/document.xml");
+    let fill = &document[document.find("<a:gradFill").expect("a gradient fill")..];
+    assert!(
+        fill.starts_with(
+            "<a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"FF4136\"/>"
+        ),
+        "{fill}"
+    );
+    assert!(
+        fill.contains("<a:lin ang=\"5400000\" scaled=\"1\"/>"),
+        "{fill}"
+    );
+    assert!(!w.has("docx::rasterized"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_framed_block_keeps_its_right_border_on_its_side_and_its_slack_inside() {
+    let w = render(&format!(
+        "{PAGE}#block(stroke: 1pt, inset: 6pt, width: 100%)[A framed block]\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&xml).unwrap();
+    let p = par(&document, "A framed block");
+    let right = |n: roxmltree::Node| {
+        n.descendants()
+            .find(|d| d.has_tag_name("right") && d.parent().is_some_and(|p| p.has_tag_name("pBdr")))
+            .and_then(|d| attr(d, "space"))
+            .and_then(|s| s.parse::<f64>().ok())
+            .expect("a right border")
+    };
+    let space = right(p);
+    let indent = p
+        .descendants()
+        .find(|d| d.has_tag_name("ind"))
+        .and_then(|d| attr(d, "right"))
+        .and_then(|s| s.parse::<f64>().ok())
+        .expect("a right indent")
+        / 20.0;
+    assert!(space < 5.0, "the slack comes out of the space: {space}");
+    assert!((0.0..=1.5).contains(&(indent - space)), "{indent} {space}");
 }

@@ -590,6 +590,30 @@ pub struct Shape {
     /// The fill's opacity in thousandths of a percent, when it is not opaque.
     pub fill_alpha: Option<u32>,
     pub stroke: Option<Stroke>,
+    /// A picture repeated across the shape in place of its fill.
+    pub texture: Option<Texture>,
+    /// A linear gradient in place of its fill.
+    pub gradient: Option<Gradient>,
+}
+
+/// A linear gradient whose ends meet the corners of the shape's box.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Gradient {
+    /// Each stop's place in thousandths of a percent, `RRGGBB` colour, and
+    /// opacity in thousandths of a percent when it is not opaque.
+    pub stops: Vec<(u32, String, Option<u32>)>,
+    /// The direction in 60,000ths of a degree clockwise from left to right,
+    /// in the box stretched to a square.
+    pub angle: u32,
+}
+
+/// A picture that fills a shape by repeating from its top-left corner.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Texture {
+    /// An index into [`Document::media`].
+    pub media: usize,
+    /// The width and height one copy covers.
+    pub size: [Emu; 2],
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
