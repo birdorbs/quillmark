@@ -1688,7 +1688,7 @@ impl<'a> Lower<'a> {
                             },
                         });
                         let props = match &written {
-                            Some((p, f, _)) if !shape.dashed => {
+                            Some((p, f, _)) if shape.dash.is_none() => {
                                 self.ruled(shape, p.clone(), *f, line.baseline)
                             }
                             Some((p, ..)) => p.clone(),
