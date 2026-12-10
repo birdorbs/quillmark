@@ -11,34 +11,14 @@
 [![CI](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-lightgray.svg)](LICENSE)
 
-Quillmark is a document framework that maps content to layout. Just define the document's fields and how they flow into Typst. Your users fill it in with Markdown, JSON, or the [Svelte editor](https://play.quillmark.dev) and get back validated PDF, SVG, PNG, or Word files.
+Quillmark is a document framework that maps content to layout. Define a document's fields once, in a quill, and how they flow into Typst. Your users fill it in with Markdown, JSON, or the [Svelte editor](https://play.quillmark.dev), and every value is checked against the quill's schema before it reaches the page. They get back PDF, SVG, PNG, or Word files.
 
-<p>
-  <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/memo-1.png" width="49%" alt="Page 1 of a rendered memorandum: letterhead, addressees, subject, references, numbered paragraphs, and a signature block">
-  <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/memo-2.png" width="49%" alt="Page 2 of the memorandum: an indorsement with an approve or disapprove line and its own signature block">
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-dark.png">
+  <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-light.png" alt="Left: the invoice quill's Quill.yaml declaring typed line items and a status enum whose paid variant carries a paid_on date, then the Markdown a writer submits, then the validation error a quantity of 'six' raises. Right: the rendered invoice, its line amounts, total, due date and PAID stamp computed by the plate.">
+</picture>
 
-Both pages come from [one Markdown file](https://github.com/birdorbs/quillmark/blob/main/docs/assets/gallery/memo.md) and the [`sample_memo`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/sample_memo/0.2.0) quill:
-
-```markdown
-~~~
-$quill: sample_memo
-letterhead_title: NORTHWIND REGIONAL AUTHORITY
-letterhead_seal: ""
-memo_for:
-  - ALL DIVISION CHIEFS
-subject: Transition to the Records Portal (Suspense 15 Mar 26)
-signature_block:
-  - JANE Q. DOE
-  - Chief, Records Management
-date: 2026-02-02
-# …
-~~~
-
-The Records Portal replaces the shared drive for official records on 1 April 2026.
-
-…
-```
+The [`invoice`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/invoice/0.1.0) quill renders [this Markdown file](https://github.com/birdorbs/quillmark/blob/main/docs/assets/gallery/invoice.md). Its plate computes every line amount, the tax, the total, the due date from the payment terms, and the stamp from the status. A value of the wrong type stops at validation, naming the field it was written in.
 
 - **One implementation** for Rust, Python, JavaScript (WebAssembly), and a CLI.
 - **Two backends**: Typst typesets new pages; `acroform` fills an existing PDF form.
@@ -75,7 +55,12 @@ Give us a star if this was useful: https://github.com/birdorbs/quillmark
 
 ## Used by
 
-[TongueToQuill](https://tonguetoquill.com) produces Air and Space Force correspondence with Quillmark. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
+[TongueToQuill](https://tonguetoquill.com) produces Air and Space Force correspondence with Quillmark. The memorandum below is the [`sample_memo`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/sample_memo/0.2.0) quill rendering [one Markdown file](https://github.com/birdorbs/quillmark/blob/main/docs/assets/gallery/memo.md). Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
+
+<p>
+  <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/memo-1.png" width="49%" alt="Page 1 of a rendered memorandum: letterhead, addressees, subject, references, numbered paragraphs, and a signature block">
+  <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/memo-2.png" width="49%" alt="Page 2 of the memorandum: an indorsement with an approve or disapprove line and its own signature block">
+</p>
 
 ## Contributing and license
 
