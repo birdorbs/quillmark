@@ -153,6 +153,23 @@ impl<'a> Lower<'a> {
     /// A drawn line or box as a shape anchored to the page where it sits.
     pub(super) fn shape(&mut self, shape: &crate::layout::Shape) -> Drawing {
         self.z += 1;
+        // A line no longer across than its stroke is wide, as a filled bar
+        // read as a rule is, runs along its middle: Word draws a line
+        // corner to corner of its box, and its stroke about that.
+        let mut rect = shape.rect;
+        if let (Geometry::Line { .. }, Some((w, _))) = (&shape.geometry, shape.stroke) {
+            if rect.height() <= w + 0.01 && rect.width() > rect.height() {
+                let y = (rect.y0 + rect.y1) / 2.0;
+                (rect.y0, rect.y1) = (y, y);
+            } else if rect.width() <= w + 0.01 && rect.height() > rect.width() {
+                let x = (rect.x0 + rect.x1) / 2.0;
+                (rect.x0, rect.x1) = (x, x);
+            }
+        }
+        let shape = &crate::layout::Shape {
+            rect,
+            ..shape.clone()
+        };
         Drawing {
             placement: Placement::Anchor(Anchor {
                 x: emu(shape.rect.x0),

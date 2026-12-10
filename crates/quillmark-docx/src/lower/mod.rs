@@ -894,6 +894,14 @@ impl<'a> Lower<'a> {
                     Some(HAlign::End) => Some(Align::End),
                     _ => None,
                 };
+                let inset = rect.x0 - ctx.left;
+                if p.props.align.is_none() && inset > 1.0 {
+                    p.props.indent = Some(Indent {
+                        left: Some(tw(inset)),
+                        right: None,
+                        first: None,
+                    });
+                }
                 let at = Placed {
                     page: r.page,
                     baseline: rect.y1,

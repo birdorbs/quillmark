@@ -1324,9 +1324,15 @@ fn write_sect_pr(x: &mut Xml, s: &SectionProps) {
 fn styles_xml(s: &Styles) -> Vec<u8> {
     let mut x = Xml::new();
     x.open("w:styles", &[("xmlns:w", NS_W)]);
+    let roots = |st: &&Style| st.kind == StyleKind::Paragraph && st.based_on.is_none();
+    let font_on_roots = s.default_run.font.is_some() && s.styles.iter().any(|st| roots(&st));
+    let default_run = RunProps {
+        font: s.default_run.font.clone().filter(|_| !font_on_roots),
+        ..s.default_run.clone()
+    };
     x.open("w:docDefaults", &[]);
     x.open("w:rPrDefault", &[]);
-    write_run_props(&mut x, &s.default_run, true);
+    write_run_props(&mut x, &default_run, true);
     x.close("w:rPrDefault");
     x.open("w:pPrDefault", &[]);
     if !par_props_empty(&s.default_par) {
@@ -1367,7 +1373,15 @@ fn styles_xml(s: &Styles) -> Vec<u8> {
             write_par_props_body(&mut x, &st.par, true);
             x.close("w:pPr");
         }
-        write_run_props(&mut x, &st.run, true);
+        if font_on_roots && roots(&st) && st.run.font.is_none() {
+            let run = RunProps {
+                font: s.default_run.font.clone(),
+                ..st.run.clone()
+            };
+            write_run_props(&mut x, &run, true);
+        } else {
+            write_run_props(&mut x, &st.run, true);
+        }
         x.close("w:style");
     }
     x.close("w:styles");

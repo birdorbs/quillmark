@@ -869,3 +869,33 @@ fn validate_names_each_reference_a_document_misplaces() {
         ])
     );
 }
+
+#[test]
+fn the_default_font_is_named_on_the_root_paragraph_styles_and_not_in_the_document_defaults() {
+    let doc = Document {
+        styles: Styles {
+            default_run: RunProps {
+                font: Some("Face".into()),
+                size: Some(22),
+                ..RunProps::default()
+            },
+            styles: vec![
+                Style::paragraph("Normal", "Normal", true),
+                Style {
+                    based_on: Some("Normal".into()),
+                    ..Style::paragraph("Body", "Body", false)
+                },
+            ],
+            ..Styles::default()
+        },
+        ..Document::default()
+    };
+    let styles = Package::of(&doc).xml("word/styles.xml");
+    let defaults = &styles[..styles.find("</w:docDefaults>").unwrap()];
+    assert!(!defaults.contains("w:rFonts"), "{styles}");
+    assert!(defaults.contains("<w:sz w:val=\"22\"/>"), "{styles}");
+    let normal = &styles[styles.find("w:styleId=\"Normal\"").unwrap()..];
+    let normal = &normal[..normal.find("</w:style>").unwrap()];
+    assert!(normal.contains("<w:rFonts w:ascii=\"Face\""), "{styles}");
+    assert_eq!(styles.matches("w:rFonts").count(), 1, "{styles}");
+}
