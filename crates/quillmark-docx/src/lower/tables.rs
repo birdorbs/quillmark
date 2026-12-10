@@ -84,7 +84,7 @@ impl<'a> Lower<'a> {
     }
 
     /// How much wider than Typst's kerned ink `line` is in the face's own
-    /// advances at the half point Word sizes it to, as Word sets it, with a
+    /// advances at the size Word sets it at, with a
     /// twip for each character after the first, which covers a layout that
     /// rounds each advance up to a whole twip.
     pub(super) fn excess(&self, line: &Line) -> f64 {
@@ -93,7 +93,7 @@ impl<'a> Lower<'a> {
             .iter()
             .filter_map(|r| match &self.doc.item(*r).kind {
                 ItemKind::Text(t) => {
-                    let scale = ((t.size * 2.0).round().max(2.0) / 2.0 / t.size).max(1.0);
+                    let scale = (self.set_size(t.size) / t.size).max(1.0);
                     Some((
                         t.natural * scale - t.width,
                         t.text.trim_end().chars().count(),
@@ -103,6 +103,12 @@ impl<'a> Lower<'a> {
             })
             .fold((0.0, 0), |(e, g), (de, dg)| (e + de, g + dg));
         extra + glyphs.saturating_sub(1) as f64 / 20.0
+    }
+
+    /// The size whose advances Word sets a run of `size` points at: its
+    /// run size, in whole half points.
+    pub(super) fn set_size(&self, size: f64) -> f64 {
+        (size * 2.0).round().max(2.0) / 2.0
     }
 
     /// The paragraph-forming nodes of `cell`, in reading order.
