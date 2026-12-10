@@ -4046,6 +4046,18 @@ fn a_slightly_rounded_badge_is_a_box_behind_its_text_not_a_picture_beside_it() {
 }
 
 #[test]
+fn a_sized_box_rounded_slightly_keeps_its_corners() {
+    let w = render(&format!(
+        "{PAGE}#box(width: 40pt, height: 40pt, fill: olive, radius: 4pt, align(center + horizon)[A])\n"
+    ));
+    let document = w.xml("word/document.xml");
+    assert!(
+        document.contains("prst=\"roundRect\"><a:avLst><a:gd name=\"adj\" fmla=\"val 10000\"/>"),
+        "{document}"
+    );
+}
+
+#[test]
 fn a_translucent_paint_in_an_svg_copy_is_a_colour_and_an_opacity() {
     let w = render(&format!(
         "{PAGE}#circle(radius: 20pt, fill: rgb(\"#f4a4a2cc\"), stroke: (dash: \"dashed\"))\n"

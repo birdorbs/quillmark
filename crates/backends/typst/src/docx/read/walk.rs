@@ -105,7 +105,8 @@ fn bar(curve: &typst::visualize::Curve) -> Option<f64> {
 }
 
 /// Whether `curve` is a rectangle whose corners are rounded by no more than
-/// a quarter of its shorter side, which Word draws square.
+/// a quarter of its shorter side, which is a Word rounded rectangle rather
+/// than a path.
 fn slightly_rounded(curve: &typst::visualize::Curve) -> bool {
     rounding(curve).is_some_and(|(radius, side)| radius <= side / 4.0)
 }
@@ -1027,7 +1028,7 @@ impl Reader<'_> {
                         continue;
                     }
                     let rounded = match &shape.geometry {
-                        typst::visualize::Geometry::Curve(c) if backdrop.is_some() => {
+                        typst::visualize::Geometry::Curve(c) if path.is_none() => {
                             rounding(c).map(|(radius, _)| radius * ts.sx.get().abs())
                         }
                         _ => None,
