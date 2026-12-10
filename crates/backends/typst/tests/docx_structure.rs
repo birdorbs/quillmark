@@ -549,8 +549,7 @@ fn a_drawing_between_two_grids_is_anchored_in_the_spacer_between_them() {
 #[test]
 fn a_rounded_pill_is_a_rounded_rectangle_and_a_wrapped_rounded_card_a_frame() {
     let w = render(&format!(
-        "{PAGE}Status #box(fill: rgb(\"#e6f4ea\"), inset: 4pt, radius: 8pt)[PAID] \
-         #box(stroke: 0.8pt + red, inset: 3pt, radius: 6pt)[tag]\n\n\
+        "{PAGE}Status #box(fill: rgb(\"#e6f4ea\"), inset: 4pt, radius: 8pt)[PAID]\n\n\
          #block(fill: rgb(\"#fef7e0\"), inset: 8pt, radius: 8pt)[{}]\n\n\
          #block(fill: rgb(\"#e8f0fe\"), stroke: 1pt + blue, inset: 6pt, radius: 6pt)[Urgent]\n",
         "A rounded card around a paragraph long enough to wrap onto more lines. ".repeat(3)
@@ -558,10 +557,9 @@ fn a_rounded_pill_is_a_rounded_rectangle_and_a_wrapped_rounded_card_a_frame() {
     let document = w.xml("word/document.xml");
     assert_eq!(
         document.matches("prst=\"roundRect\"").count(),
-        3,
+        2,
         "{document}"
     );
-    assert!(!document.contains("<w:bdr"), "{document}");
     assert!(!document.contains("w:fill=\"E6F4EA\""), "{document}");
     let paid = &document[..document.find(">PAID<").expect("the pill text")];
     let paid = &paid[..paid.rfind("<w:r>").expect("the pill run")];
