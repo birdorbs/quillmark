@@ -781,6 +781,7 @@ fn write_run(x: &mut Xml, r: &Run, ctx: &mut PartCtx) {
             RunContent::Tab => x.empty("w:tab", &[]),
             RunContent::Break(BreakKind::Line) => x.empty("w:br", &[]),
             RunContent::Break(BreakKind::Page) => x.empty("w:br", &[("w:type", "page")]),
+            RunContent::Break(BreakKind::Column) => x.empty("w:br", &[("w:type", "column")]),
             RunContent::Drawing(d) => write_drawing(x, d, ctx),
             RunContent::FootnoteRef(i) => {
                 debug_assert!(

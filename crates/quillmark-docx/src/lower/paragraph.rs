@@ -62,7 +62,8 @@ pub(super) const WORD_CLONES: &[(&str, &str)] = &[
 /// words: a word space below the tab width, which Word cannot tell from one,
 /// and a tab to where the next run starts from it.
 const GAP_EMS: (f64, f64) = (0.2, 0.4);
-/// The gap, in points, at a pill's edge that is kept as space: its inset.
+/// The gap, in points, at a painted box's edge that is kept as space: its
+/// inset.
 const PILL_GAP: f64 = 0.5;
 
 /// The width of a space, in ems, where the face is not carried to measure
@@ -1354,8 +1355,8 @@ impl<'a> Lower<'a> {
             // its size, whether whitespace ends it, and whether it reads
             // right to left.
             let mut prev: Option<(f64, f64, f64, bool, bool)> = None;
-            // The pill the last text run sits in, whose inset the gap at
-            // its edge keeps however small.
+            // The painted box the last text run sits in, whose inset the
+            // gap at its edge keeps however small.
             let mut prev_pill: Option<NodeId> = None;
             let mut last_tab = None;
             // The leaders already set as a tab on this line.
@@ -1444,7 +1445,26 @@ impl<'a> Lower<'a> {
                         // with, or this text starts with, to the gap.
                         let mut widen: Option<crate::model::Twips> = None;
                         let pill = self.pill_of(item.node, n);
-                        let edge = std::mem::replace(&mut prev_pill, pill) != pill;
+                        let left = std::mem::replace(&mut prev_pill, pill);
+                        let edge = left != pill;
+                        // Word sets a run border's width outside its text,
+                        // in the gap at the box's edge.
+                        let rims: f64 = [left, pill]
+                            .into_iter()
+                            .flatten()
+                            .filter(|&b| edge && !self.pill(b))
+                            .filter_map(|b| {
+                                self.doc.nodes[b].children.iter().find_map(|c| match c {
+                                    Child::Item(r) => match &self.doc.item(*r).kind {
+                                        ItemKind::Shape(s) if s.backdrop.is_some() => {
+                                            s.stroke.map(|(w, _)| w)
+                                        }
+                                        _ => None,
+                                    },
+                                    _ => None,
+                                })
+                            })
+                            .sum();
                         if !raised && !fill && !page && !tabbed {
                             prev = Some((
                                 t.origin[0],
@@ -1477,7 +1497,7 @@ impl<'a> Lower<'a> {
                                     && ltr
                                     && spaced
                                 {
-                                    widen = Some(tw(wide - squeeze));
+                                    widen = Some(tw(wide - squeeze - rims));
                                     None
                                 } else if wide >= GAP_EMS.1 * em && ltr {
                                     let room =
@@ -1668,7 +1688,13 @@ impl<'a> Lower<'a> {
                                 false => TabLeader::Underscore,
                             },
                         });
-                        let props = written.as_ref().map(|w| w.0.clone()).unwrap_or_default();
+                        let props = match &written {
+                            Some((p, f, _)) if !shape.dashed => {
+                                self.ruled(shape, p.clone(), *f, line.baseline)
+                            }
+                            Some((p, ..)) => p.clone(),
+                            None => RunProps::default(),
+                        };
                         out.push((None, Inline::Run(tab_run(inked(shape, props)))));
                     }
                     ItemKind::Shape(shape) => {
@@ -1872,6 +1898,42 @@ impl<'a> Lower<'a> {
             .unwrap_or(SPACE_EMS)
     }
 
+    /// `props` sized and raised so that the underscores of a tab's leader
+    /// in `font`'s family, set not bold, draw the solid rule `shape` at its
+    /// thickness and height.
+    fn ruled(
+        &self,
+        shape: &crate::layout::Shape,
+        props: RunProps,
+        font: crate::layout::FontId,
+        baseline: f64,
+    ) -> RunProps {
+        let Some(face) = self.doc.fonts.get(font) else {
+            return props;
+        };
+        let upright = self
+            .doc
+            .fonts
+            .iter()
+            .find(|f| f.family == face.family && !f.bold && f.italic == face.italic)
+            .unwrap_or(face);
+        let (Some((thick, middle)), Some((width, _))) = (
+            upright.data.as_deref().and_then(crate::font::underscore),
+            shape.stroke,
+        ) else {
+            return props;
+        };
+        let size = (2.0 * width / thick).round().max(2.0);
+        let rise = baseline - (shape.rect.y0 + shape.rect.y1) / 2.0 - middle * size / 2.0;
+        let position = (2.0 * rise).round() as i32;
+        RunProps {
+            size: Some(size as u32),
+            position: (position != 0).then_some(position),
+            bold: props.bold.map(|_| false),
+            ..props
+        }
+    }
+
     /// The `repeat` that `node` sits in, up to `top`.
     fn leader_of(&self, node: NodeId, top: NodeId) -> Option<NodeId> {
         let mut at = Some(node);
@@ -1916,11 +1978,19 @@ impl<'a> Lower<'a> {
         })
     }
 
-    /// The box drawn as a pill behind the text of `item_node`, below `top`.
+    /// The painted box in running text that holds the text of `item_node`,
+    /// below `top`: a pill drawn behind it, or a box whose paint is its
+    /// runs' shading and border.
     fn pill_of(&self, item_node: NodeId, top: NodeId) -> Option<NodeId> {
         let mut at = Some(item_node);
         while let Some(m) = at.filter(|&m| m != top) {
-            if self.pill(m) {
+            let boxed = (*self.kind(m) == NodeKind::NoBreak
+                || matches!(self.kind(m), NodeKind::Block { .. }) && self.in_line(m))
+                && self.doc.nodes[m].children.iter().any(|c| {
+                    matches!(c, Child::Item(r)
+                        if matches!(&self.doc.item(*r).kind, ItemKind::Shape(s) if s.backdrop.is_some()))
+                });
+            if boxed || self.pill(m) {
                 return Some(m);
             }
             at = self.doc.nodes[m].parent;

@@ -319,7 +319,10 @@ impl Reader<'_> {
                             self.backdrops.insert(
                                 node,
                                 Backdrop {
-                                    inset: inset(&paint("inset"), size),
+                                    inset: beyond(
+                                        inset(&paint("inset"), size),
+                                        inset(&paint("outset"), size),
+                                    ),
                                     filled,
                                     sides,
                                     seen: None,
@@ -493,6 +496,17 @@ fn strokes(v: &Value, size: f64) -> Option<SideStrokes> {
         side(sides.bottom),
         side(sides.left),
     ])
+}
+
+/// How far a painted box's edge stands from its content: its `inset` and
+/// the `outset` that grows its paint past its layout.
+fn beyond(inset: Sides, outset: Sides) -> Sides {
+    Sides {
+        top: inset.top + outset.top,
+        right: inset.right + outset.right,
+        bottom: inset.bottom + outset.bottom,
+        left: inset.left + outset.left,
+    }
 }
 
 /// A block's inset, an `em` resolved against `size` and a ratio left out.

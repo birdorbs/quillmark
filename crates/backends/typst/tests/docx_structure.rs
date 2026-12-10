@@ -2522,6 +2522,23 @@ fn columns_in_the_flow_are_a_continuous_section_of_their_own() {
 }
 
 #[test]
+fn a_colbreak_is_a_column_break_and_columns_keep_the_gap_after_a_table() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 1)[Grid.]\n\
+         #columns(2)[Left column text.\n#colbreak()\nRight column text.]\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let right = doc.find(">Right column text.<").expect("the right column");
+    let left = doc.find(">Left column text.<").expect("the left column");
+    let break_at = doc
+        .find("<w:br w:type=\"column\"/>")
+        .expect("a column break");
+    assert!(left < break_at && break_at < right, "{doc}");
+    let held = &doc[doc.find("</w:tbl>").unwrap()..left];
+    assert_eq!(held.matches("<w:p>").count(), 3, "{held}");
+}
+
+#[test]
 fn a_break_to_an_odd_or_even_page_starts_a_section_of_that_parity() {
     let w = render(&format!(
         "{PAGE}One.\n#pagebreak(to: \"odd\")\nThree.\n#pagebreak(to: \"even\")\n\
@@ -3743,6 +3760,33 @@ fn a_negative_spacing_at_a_pages_top_moves_nothing_in_word() {
 }
 
 #[test]
+fn a_rule_closing_a_heading_line_is_a_leader_as_thick_as_the_rule_and_on_its_height() {
+    let leader = |stroke: &str| {
+        let w = render(&format!(
+            "{PAGE}#text(16pt, weight: \"bold\")[Experience] \
+             #box(width: 1fr, line(length: 100%, stroke: {stroke}))\n"
+        ));
+        let doc = w.xml("word/document.xml");
+        let tab = doc.find("<w:tab/>").expect("the leader's tab");
+        let run = doc[..tab].rfind("<w:r>").expect("its run");
+        doc[run..tab].to_string()
+    };
+    let (thin, thick) = (leader("0.9pt"), leader("3pt"));
+    let size = |run: &str| -> u32 {
+        let at = run.find("<w:sz w:val=\"").expect("a size") + 13;
+        run[at..at + run[at..].find('"').unwrap()].parse().unwrap()
+    };
+    assert!(
+        size(&thin) < 32 && size(&thick) > 2 * size(&thin),
+        "{thin}\n{thick}"
+    );
+    assert!(
+        !thin.contains("<w:b/>") && thin.contains("<w:position"),
+        "{thin}"
+    );
+}
+
+#[test]
 fn a_rule_or_repeat_set_in_a_line_keeps_its_width_and_a_closing_leader_is_a_tab() {
     let w = render(&format!(
         "{PAGE}State of #box(width: 3cm, repeat[\\_]) \\\n\
@@ -4042,6 +4086,52 @@ fn a_slightly_rounded_badge_is_a_box_behind_its_text_not_a_picture_beside_it() {
         .count();
     assert_eq!(pngs, 1);
     assert!(w.texts().iter().any(|t| t.contains("AT RISK")));
+}
+
+#[test]
+fn a_shaded_box_in_running_text_keeps_its_inset_as_space_at_its_edges() {
+    let spacings = |paint: &str| {
+        let w = render(&format!(
+            "{PAGE}Call #box({paint}, inset: (x: 4pt))[run] now.\n"
+        ));
+        let doc = w.xml("word/document.xml");
+        doc.match_indices("<w:spacing w:val=\"")
+            .map(|(i, m)| {
+                let v = &doc[i + m.len()..];
+                v[..v.find('"').unwrap()].parse::<i32>().unwrap()
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(spacings("fill: luma(220)"), [80, 80]);
+    assert_eq!(spacings("fill: luma(220), stroke: 1pt"), [60, 60]);
+}
+
+#[test]
+fn a_blocks_outset_widens_its_shading_past_its_inset() {
+    let pads = |outset: &str| {
+        let w = render(&format!(
+            "{PAGE}#block(fill: luma(220), inset: 6pt, outset: {outset})[Shaded.]\n"
+        ));
+        let doc = w.xml("word/document.xml");
+        let at = doc.find("<w:left w:val=\"single\"").expect("a left border");
+        let tail = &doc[at..];
+        let space = tail.find("w:space=\"").unwrap() + 9;
+        tail[space..space + tail[space..].find('"').unwrap()].to_string()
+    };
+    assert_eq!(pads("0pt"), "6");
+    assert_eq!(pads("4pt"), "10");
+}
+
+#[test]
+fn a_sized_box_rounded_slightly_keeps_its_corners() {
+    let w = render(&format!(
+        "{PAGE}#box(width: 40pt, height: 40pt, fill: olive, radius: 4pt, align(center + horizon)[A])\n"
+    ));
+    let document = w.xml("word/document.xml");
+    assert!(
+        document.contains("prst=\"roundRect\"><a:avLst><a:gd name=\"adj\" fmla=\"val 10000\"/>"),
+        "{document}"
+    );
 }
 
 #[test]
