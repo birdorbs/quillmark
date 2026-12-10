@@ -387,10 +387,13 @@ pub(super) fn measure_tables(
                         .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), (l, r)| {
                             (a.min(l), b.max(r))
                         });
-                    let need = x1 - x0 + inset.left + inset.right;
+                    // Word has no negative cell margin, so an inset that pulls
+                    // the content out over the edge holds nothing there.
+                    let (left, right) = (inset.left.max(0.0), inset.right.max(0.0));
+                    let need = x1 - x0 + left + right;
                     // Word sets digits a little wider than Typst does.
                     let slack = 2.0 + 0.15 * (x1 - x0);
-                    let out = x0 - inset.left;
+                    let out = x0 - left;
                     (x0 < x1 && (need > next - start + 1.0 || out < start - 1.0))
                         .then(|| out.min(next - need) - slack)
                 }
