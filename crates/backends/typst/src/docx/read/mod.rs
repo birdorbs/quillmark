@@ -176,8 +176,8 @@ struct Reader<'a> {
     /// Each painted block and box.
     backdrops: HashMap<NodeId, Backdrop>,
     /// The node whose backdrop the walk has just read, while the shapes
-    /// after it are its strokes.
-    rail: Option<NodeId>,
+    /// after it are its strokes, and its widest side's stroke.
+    rail: Option<(NodeId, f64)>,
     /// The paint of a `rect` with a body, for the block its layout opens
     /// next: the block paints nothing, the rect paints behind its content.
     paint: Option<Dict>,

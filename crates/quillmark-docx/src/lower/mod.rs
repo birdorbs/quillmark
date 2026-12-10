@@ -710,6 +710,7 @@ impl<'a> Lower<'a> {
                 if decoration
                     || ((shape.backdrop.is_some() || shape.edge)
                         && self.framed(self.doc.item(r).node))
+                    || (shape.fill.is_none() && shape.stroke.is_none())
                 {
                     return Vec::new();
                 }

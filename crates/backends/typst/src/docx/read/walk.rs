@@ -523,24 +523,31 @@ impl Reader<'_> {
                         .or(shape.stroke.as_ref().map(|s| &s.paint));
                     let bb = shape.geometry.bbox(shape.stroke.as_ref());
                     let rect = transformed(*pos, bb.min, bb.max, ts);
-                    let edge = |rect| {
+                    // Where Word cannot border the text, a stroke segment is a bar
+                    // of its paint, or the outline of a box its segment runs round.
+                    let edge = |rect: Rect, width: f64| {
+                        let bar = rect.width().min(rect.height()) <= 2.0 * width + 0.5;
+                        let c = paint.map(rgb);
                         ItemKind::Shape(Shape {
                             rect,
                             geometry: Geometry::Rect,
-                            fill: paint.map(rgb),
-                            stroke: None,
+                            fill: if bar { c } else { None },
+                            stroke: if bar { None } else { c.map(|c| (width, c)) },
                             opacity: Opacity {
                                 fill: paint.map_or(1.0, opacity),
-                                stroke: 1.0,
+                                stroke: paint.map_or(1.0, opacity),
                             },
                             backdrop: None,
                             sides: None,
                             edge: true,
                         })
                     };
-                    if rail.is_some() && rail == self.top() && paint.is_some_and(flat) {
+                    if let Some((node, width)) = rail
+                        && Some(node) == self.top()
+                        && paint.is_some_and(flat)
+                    {
                         self.rail = rail;
-                        self.ink(edge(rect));
+                        self.ink(edge(rect, width));
                         continue;
                     }
                     let (backdrop, filled, sides) = match shape.geometry {
@@ -548,8 +555,9 @@ impl Reader<'_> {
                         _ => self.backdrop(),
                     }
                     .map_or((None, false, None), |(i, f, s)| (Some(i), f, s));
-                    if backdrop.is_some() && sides.is_some() {
-                        self.rail = self.top();
+                    if let (Some(_), Some(s)) = (backdrop, sides) {
+                        let width = s.iter().flatten().map(|(w, _)| *w).fold(0.0, f64::max);
+                        self.rail = self.top().map(|n| (n, width));
                         let segment = sides.is_some_and(|sides| {
                             sides
                                 .iter()
@@ -571,7 +579,7 @@ impl Reader<'_> {
                                 sides,
                                 edge: false,
                             }));
-                            self.ink(edge(rect));
+                            self.ink(edge(rect, width));
                             continue;
                         }
                     }
