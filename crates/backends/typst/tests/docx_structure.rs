@@ -4044,6 +4044,24 @@ fn a_slightly_rounded_badge_is_a_box_behind_its_text_not_a_picture_beside_it() {
 }
 
 #[test]
+fn a_shaded_box_in_running_text_keeps_its_inset_as_space_at_its_edges() {
+    let spacings = |paint: &str| {
+        let w = render(&format!(
+            "{PAGE}Call #box({paint}, inset: (x: 4pt))[run] now.\n"
+        ));
+        let doc = w.xml("word/document.xml");
+        doc.match_indices("<w:spacing w:val=\"")
+            .map(|(i, m)| {
+                let v = &doc[i + m.len()..];
+                v[..v.find('"').unwrap()].parse::<i32>().unwrap()
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(spacings("fill: luma(220)"), [80, 80]);
+    assert_eq!(spacings("fill: luma(220), stroke: 1pt"), [60, 60]);
+}
+
+#[test]
 fn a_sized_box_rounded_slightly_keeps_its_corners() {
     let w = render(&format!(
         "{PAGE}#box(width: 40pt, height: 40pt, fill: olive, radius: 4pt, align(center + horizon)[A])\n"
