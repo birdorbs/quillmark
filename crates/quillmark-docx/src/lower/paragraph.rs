@@ -838,7 +838,9 @@ impl<'a> Lower<'a> {
                 let mut at = self.doc.nodes[n].parent;
                 loop {
                     let m = at?;
-                    if !matches!(self.kind(m).flow(), Flow::Bracket) {
+                    if !matches!(self.kind(m).flow(), Flow::Bracket)
+                        && *self.kind(m) != NodeKind::NoBreak
+                    {
                         return None;
                     }
                     if let Some(s) = self.backdrop(m, page) {
@@ -899,7 +901,13 @@ impl<'a> Lower<'a> {
             let (Some(m), None) = (kids.next(), kids.next()) else {
                 return None;
             };
-            if !matches!(self.kind(m).flow(), Flow::Bracket) {
+            let loose = self.doc.nodes[at].children.iter().any(|c| {
+                matches!(c, Child::Item(r) if !matches!(self.doc.item(*r).kind, ItemKind::Mark(_)))
+            });
+            if loose
+                || !matches!(self.kind(m).flow(), Flow::Bracket)
+                    && *self.kind(m) != NodeKind::NoBreak
+            {
                 return None;
             }
             if let Some(s) = self.backdrop(m, page) {
@@ -922,7 +930,9 @@ impl<'a> Lower<'a> {
                 if p == block {
                     return true;
                 }
-                if !matches!(self.kind(p).flow(), Flow::Bracket) {
+                if !matches!(self.kind(p).flow(), Flow::Bracket)
+                    && *self.kind(p) != NodeKind::NoBreak
+                {
                     return false;
                 }
                 at = self.doc.nodes[p].parent;
@@ -1006,6 +1016,7 @@ impl<'a> Lower<'a> {
         while let Some(n) = at.filter(|n| *n != top) {
             if (*self.kind(n) == NodeKind::NoBreak
                 || matches!(self.kind(n), NodeKind::Block { .. }) && self.in_line(n))
+                && self.backdrop_within(top, page).is_none_or(|(b, _)| b != n)
                 && let Some(s) = self.backdrop(n, page).filter(|_| self.framed(n))
             {
                 let paper = self.doc.pages[page as usize].fill;

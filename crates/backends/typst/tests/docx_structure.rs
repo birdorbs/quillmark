@@ -569,6 +569,19 @@ fn a_rounded_pill_is_a_rounded_rectangle_and_a_wrapped_rounded_card_a_frame() {
 }
 
 #[test]
+fn a_heading_its_show_rule_sets_in_a_full_width_box_is_framed_by_it() {
+    let w = render(&format!(
+        "{PAGE}#show heading: it => box(width: 100%, stroke: 0.7pt, inset: 6pt)[#h(1fr) #it.body #h(1fr)]\n\
+         = Annexes\nText.\n"
+    ));
+    let document = w.xml("word/document.xml");
+    let heading = &document[..document.find("Text.").expect("body")];
+    assert_eq!(heading.matches("w:val=\"single\"").count(), 4, "{heading}");
+    assert!(!heading.contains("<w:bdr"), "{heading}");
+    assert!(heading.contains("<w:jc w:val=\"center\"/>"), "{heading}");
+}
+
+#[test]
 fn a_page_fill_is_a_full_page_shape_behind_each_page_it_tints() {
     let w = render(
         "#set page(width: 300pt, height: 300pt, fill: rgb(\"#f4ecd8\"))\nTinted.\n\
