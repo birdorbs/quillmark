@@ -755,6 +755,7 @@ fn write_run(x: &mut Xml, r: &Run, ctx: &mut PartCtx) {
             RunContent::Tab => x.empty("w:tab", &[]),
             RunContent::Break(BreakKind::Line) => x.empty("w:br", &[]),
             RunContent::Break(BreakKind::Page) => x.empty("w:br", &[("w:type", "page")]),
+            RunContent::Break(BreakKind::Column) => x.empty("w:br", &[("w:type", "column")]),
             RunContent::Drawing(d) => write_drawing(x, d, ctx),
             RunContent::FootnoteRef(i) => {
                 debug_assert!(
@@ -1477,6 +1478,7 @@ fn settings_xml(doc: &Document) -> Vec<u8> {
         x.close("w:footnotePr");
     }
     x.open("w:compat", &[]);
+    x.empty("w:noColumnBalance", &[]);
     x.empty("w:doNotExpandShiftReturn", &[]);
     x.empty(
         "w:compatSetting",

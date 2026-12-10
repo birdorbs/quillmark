@@ -430,6 +430,7 @@ pub enum RunContent {
 pub enum BreakKind {
     Line,
     Page,
+    Column,
 }
 
 /// `w:rPr`, field by field in schema order.

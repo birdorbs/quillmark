@@ -665,9 +665,11 @@ impl<'a> Lower<'a> {
     }
 
     /// Columns node `n` in the body as a continuous section of its own set
-    /// in its columns, each child measured from the column it starts in, or
-    /// `None` where Word holds no section: in a cell, a text box, a note, a
-    /// list or a page already set in columns.
+    /// in its columns, each child measured from the column it starts in and
+    /// a column break before a paragraph that starts no lower than the one
+    /// before, in the next column, as Typst fills each column before the
+    /// next; or `None` where Word holds no section: in a cell, a text box, a
+    /// note, a list or a page already set in columns.
     fn columns(&mut self, n: NodeId, ctx: &Ctx) -> Option<Vec<Entry>> {
         let NodeKind::Columns { count, gutter } = *self.kind(n) else {
             return None;
@@ -708,6 +710,23 @@ impl<'a> Lower<'a> {
             };
             inner.push(Entry::Child(self.child_page(&c)));
             inner.extend(self.child(&c, &column));
+        }
+        let mut last: Option<(u32, f64)> = None;
+        for e in &mut inner {
+            let Entry::Par(p, at) = e else { continue };
+            if !at.joined
+                && last
+                    .is_some_and(|(page, baseline)| page == at.page && at.baseline < baseline + 0.5)
+            {
+                p.content.insert(
+                    0,
+                    Inline::Run(Run {
+                        props: RunProps::default(),
+                        content: vec![RunContent::Break(crate::model::BreakKind::Column)],
+                    }),
+                );
+            }
+            last = Some((at.page, at.baseline));
         }
         inner.push(Entry::Close(Hold::None));
         out.extend(inner);

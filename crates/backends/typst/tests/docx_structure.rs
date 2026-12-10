@@ -2522,6 +2522,24 @@ fn columns_in_the_flow_are_a_continuous_section_of_their_own() {
 }
 
 #[test]
+fn columns_fill_as_typst_fills_them_and_keep_the_gap_after_a_table() {
+    let w = render(&format!(
+        "{PAGE}#table(columns: 1)[Grid.]\n\
+         #columns(2)[Left column text.\n#colbreak()\nRight column text.]\n"
+    ));
+    let doc = w.xml("word/document.xml");
+    let right = doc.find(">Right column text.<").expect("the right column");
+    let left = doc.find(">Left column text.<").expect("the left column");
+    let break_at = doc
+        .find("<w:br w:type=\"column\"/>")
+        .expect("a column break");
+    assert!(left < break_at && break_at < right, "{doc}");
+    assert!(w.xml("word/settings.xml").contains("<w:noColumnBalance/>"));
+    let held = &doc[doc.find("</w:tbl>").unwrap()..left];
+    assert_eq!(held.matches("<w:p>").count(), 3, "{held}");
+}
+
+#[test]
 fn a_break_to_an_odd_or_even_page_starts_a_section_of_that_parity() {
     let w = render(&format!(
         "{PAGE}One.\n#pagebreak(to: \"odd\")\nThree.\n#pagebreak(to: \"even\")\n\
