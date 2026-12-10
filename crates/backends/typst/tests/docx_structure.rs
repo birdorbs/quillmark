@@ -4026,3 +4026,15 @@ fn a_framed_block_keeps_its_right_border_on_its_side_and_its_slack_inside() {
     assert!(space < 5.0, "the slack comes out of the space: {space}");
     assert!((0.0..=1.5).contains(&(indent - space)), "{indent} {space}");
 }
+
+#[test]
+fn a_gradient_another_shape_is_drawn_over_is_a_picture() {
+    let w = render(&format!(
+        "{PAGE}#place(rect(width: 100pt, height: 60pt, fill: gradient.linear(red, blue)))\n\
+         #place(dx: 20pt, dy: 20pt, rect(width: 20pt, height: 20pt, fill: green))\n\
+         #v(80pt)\n#rect(width: 100pt, height: 20pt, fill: gradient.linear(red, blue))\n"
+    ));
+    let document = w.xml("word/document.xml");
+    assert_eq!(document.matches("<a:gradFill").count(), 1, "{document}");
+    assert_eq!(document.matches("<pic:pic>").count(), 1, "{document}");
+}

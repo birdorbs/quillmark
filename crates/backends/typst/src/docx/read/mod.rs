@@ -237,6 +237,9 @@ struct Reader<'a> {
     /// last.
     transforms: Vec<Transformed>,
     tally: Tally,
+    /// The gradient shapes read on this page, by index, each with a picture
+    /// of it for where another shape is drawn over it.
+    gradients: Vec<(usize, ItemKind)>,
 }
 
 /// A scale, rotation or move the transform probe brackets.
@@ -304,6 +307,7 @@ pub(crate) fn read(
         note_ink: None,
         transforms: Vec::new(),
         tally: Tally::default(),
+        gradients: Vec::new(),
     };
     for (i, page) in document.pages().iter().enumerate() {
         r.page = i as u32;
@@ -322,6 +326,7 @@ pub(crate) fn read(
             items: Vec::new(),
         });
         r.walk(&page.frame, Transform::identity());
+        r.cover_gradients();
         let setup = r.probe.as_ref().and_then(|d| page_setup(d, size));
         if setup.is_none() {
             r.tally.count(Code::MarginsAssumed, "", 1);
@@ -589,6 +594,29 @@ impl Reader<'_> {
         let page = self.add_node_under(self.top()?, NodeKind::TocPage);
         self.toc_led = Some((entry, Some(page)));
         Some(page)
+    }
+
+    /// Draws as its picture each gradient shape on this page that another
+    /// shape is drawn over: Word for Mac paints a gradient fill over the
+    /// shapes behind text that stack above it.
+    fn cover_gradients(&mut self) {
+        let items = &mut self.out.pages[self.page as usize].items;
+        for (index, picture) in std::mem::take(&mut self.gradients) {
+            let ItemKind::Shape(g) = &items[index].kind else {
+                continue;
+            };
+            let r = g.rect;
+            let covered = items[index + 1..].iter().any(|i| match &i.kind {
+                ItemKind::Shape(s) => {
+                    s.rect.x0 < r.x1 && r.x0 < s.rect.x1 && s.rect.y0 < r.y1 && r.y0 < s.rect.y1
+                }
+                _ => false,
+            });
+            if covered {
+                items[index].kind = picture;
+                self.tally.count(Code::Rasterized, "", 1);
+            }
+        }
     }
 
     fn ink(&mut self, kind: ItemKind) {

@@ -66,6 +66,9 @@ macro_rules! cell_kind {
 
 const LARGE_RASTER_PIXELS: f64 = 1_000_000.0;
 
+/// The density a picture of a gradient alone is drawn at.
+const SMOOTH_DPI: f64 = 96.0;
+
 /// Whether `curve` is a rectangle whose corners are rounded by no more than
 /// a quarter of its shorter side, which Word draws square.
 fn slightly_rounded(curve: &typst::visualize::Curve) -> bool {
@@ -258,6 +261,9 @@ impl Reader<'_> {
     /// when no ink of it shows on the page.
     pub(super) fn raster(&mut self, item: &FrameItem, pos: Point, ts: Transform) -> Option<bool> {
         let made = self.picture(item, pos, ts, None, None)?;
+        if let Some(ItemKind::Raster { .. }) = &made {
+            self.tally.count(Code::Rasterized, "", 1);
+        }
         Some(made.map(|kind| self.ink(kind)).is_some())
     }
 
@@ -354,7 +360,12 @@ impl Reader<'_> {
             number: 1,
         };
         let side = f64::from(quillmark_core::backend::MAX_RASTER_SIDE);
-        let scale = (300.0_f64 / 72.0).min(side / rect.width().max(rect.height()));
+        // A shape painted with a gradient alone holds no edge a lower
+        // density blurs.
+        let smooth = matches!(item, FrameItem::Shape(shape, _)
+            if shape.stroke.is_none() && matches!(shape.fill, Some(Paint::Gradient(_))));
+        let dpi = if smooth { SMOOTH_DPI } else { 300.0 };
+        let scale = (dpi / 72.0).min(side / rect.width().max(rect.height()));
         // A raster the size of a page spends most of its time in the encoder,
         // so it trades file size for a faster level; a small one, which a
         // document can hold thousands of, keeps the smaller file.
@@ -377,7 +388,6 @@ impl Reader<'_> {
         }
         .filter(|svg| svg.len() <= MAX_SVG_BYTES);
         let image = self.image(ImageFormat::Png, &png, svg);
-        self.tally.count(Code::Rasterized, "", 1);
         Some(Some(ItemKind::Raster {
             image,
             rect,
@@ -461,7 +471,11 @@ impl Reader<'_> {
             .map(|a| a.to_string())
             .or(source)
             .unwrap_or_else(|| eq.body.plain_text().to_string());
-        match self.picture(&line, Point::zero(), ts, Some(alt), span) {
+        let made = self.picture(&line, Point::zero(), ts, Some(alt), span);
+        if let Some(Some(ItemKind::Raster { .. })) = &made {
+            self.tally.count(Code::Rasterized, "", 1);
+        }
+        match made {
             Some(Some(kind)) => self.carry(loc, block, page, kind),
             Some(None) => self.tally.count(Code::PictureFailed, "", 1),
             None => {}
@@ -879,6 +893,12 @@ impl Reader<'_> {
                         },
                         _ => Geometry::Rect,
                     };
+                    let index = self.out.pages[self.page as usize].items.len();
+                    let picture = gradient
+                        .is_some()
+                        .then(|| self.picture(item, *pos, ts, None, None))
+                        .flatten()
+                        .flatten();
                     self.ink(ItemKind::Shape(Shape {
                         rect,
                         geometry,
@@ -900,6 +920,11 @@ impl Reader<'_> {
                         edge: false,
                         gradient,
                     }));
+                    if let Some(picture) = picture
+                        && self.out.pages[self.page as usize].items.len() > index
+                    {
+                        self.gradients.push((index, picture));
+                    }
                 }
                 FrameItem::Image(image, size, _) => {
                     if self.top().is_none() || self.hidden() {
