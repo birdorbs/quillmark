@@ -158,6 +158,19 @@ pub(super) fn merge(mut items: Vec<(Option<LinkTarget>, Inline)>) -> Vec<Inline>
 }
 
 impl<'a> Lower<'a> {
+    /// Where a link node of kind `k` leads in Word, if Word carries it.
+    pub(super) fn link_target(&self, k: &NodeKind) -> Option<LinkTarget> {
+        match k {
+            NodeKind::Link { url } if crate::link::carried(url) => {
+                Some(LinkTarget::Url(url.clone()))
+            }
+            NodeKind::Ref { bookmark } if self.marked.contains(bookmark) => {
+                Some(LinkTarget::Bookmark(bookmark.clone()))
+            }
+            _ => None,
+        }
+    }
+
     /// A paragraph per run of `n`'s lines set at their pitch. A line
     /// [`apart`](space::apart) from the one before starts a paragraph of its own
     /// below the space, since one exact pitch for the gap set the first line
@@ -1163,15 +1176,7 @@ impl<'a> Lower<'a> {
                                 }),
                             ));
                         }
-                        let link = chain.iter().find_map(|k| match k {
-                            NodeKind::Link { url } if crate::link::carried(url) => {
-                                Some(LinkTarget::Url(url.clone()))
-                            }
-                            NodeKind::Ref { bookmark } if self.marked.contains(bookmark) => {
-                                Some(LinkTarget::Bookmark(bookmark.clone()))
-                            }
-                            _ => None,
-                        });
+                        let link = chain.iter().find_map(|k| self.link_target(k));
                         let number = ctx.page_number.and_then(|p| {
                             let tagged = chain.iter().any(|k| matches!(k, NodeKind::PageNumber));
                             let (a, b) = self.pages.number_in(&t.text, p, tagged)?;
