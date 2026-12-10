@@ -865,7 +865,7 @@ impl<'a> Lower<'a> {
         let (top, bottom) = self.frame_pads(block, page, shape, &lines);
         // A side's line stands inside the box, as Typst's centred stroke
         // nearly does, so a table cell with no margin keeps it.
-        let frame = Frame {
+        let mut frame = Frame {
             fill: shape.fill.map(|c| shade(c, shape.opacity.fill, paper)),
             top: pad(top.unwrap_or(inset.top)),
             right: pad(inset.right - width(&lines[1])),
@@ -882,8 +882,17 @@ impl<'a> Lower<'a> {
         } else {
             2.0 + lines().map(|l| self.excess(l)).fold(0.0, f64::max)
         };
-        let right = (shape.fill.is_some() || frame.lines[1].is_some())
-            .then(|| (edge - (shape.rect.x1 - inset.right) - slack).max(0.0));
+        let right = if frame.lines[1].is_some() {
+            // The slack comes out of the space inside the right border, so
+            // the border stays where the box's side is.
+            let border = shape.rect.x1 - inset.right + f64::from(frame.right);
+            frame.right = pad(inset.right - width(&frame.lines[1]) - slack);
+            Some((edge - (border - f64::from(frame.right))).max(0.0))
+        } else {
+            shape
+                .fill
+                .map(|_| (edge - (shape.rect.x1 - inset.right) - slack).max(0.0))
+        };
         Some((frame, right))
     }
 
