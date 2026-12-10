@@ -577,7 +577,7 @@ pub struct Shape {
     pub stroke: Option<Stroke>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShapeGeometry {
     Rect,
     /// From the top-left to the bottom-right of the drawing's box, flipped
@@ -585,6 +585,16 @@ pub enum ShapeGeometry {
     Line {
         rising: bool,
     },
+    /// A path from the drawing's top-left corner.
+    Path(Vec<PathCmd>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PathCmd {
+    Move([Emu; 2]),
+    Line([Emu; 2]),
+    Cubic([[Emu; 2]; 3]),
+    Close,
 }
 
 #[derive(Debug, Clone, PartialEq)]

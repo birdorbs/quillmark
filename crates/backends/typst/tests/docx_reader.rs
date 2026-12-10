@@ -408,7 +408,7 @@ fn a_newline_a_string_spells_inside_a_grid_cell_is_a_forced_line_end() {
 }
 
 #[test]
-fn ink_the_tree_cannot_hold_is_a_picture_and_a_highlight_keeps_its_fill() {
+fn ink_the_tree_cannot_hold_is_a_picture_a_curve_a_path_and_a_highlight_keeps_its_fill() {
     let doc = read(&format!(
         "{PAGE}Before #highlight(fill: blue)[blue] after.\n#circle(radius: 10pt, fill: red)\n\
          #rotate(30deg)[Turned]\n#rect(width: 40pt, height: 10pt, fill: gradient.linear(red, blue))\n\
@@ -425,9 +425,11 @@ fn ink_the_tree_cannot_hold_is_a_picture_and_a_highlight_keeps_its_fill() {
         .iter()
         .filter(|k| matches!(k, ItemKind::Raster { .. }))
         .count();
-    assert_eq!(
-        rasters, 4,
-        "circle, rotation, gradient and the cutting clip"
+    assert_eq!(rasters, 3, "rotation, gradient and the cutting clip");
+    assert!(
+        items.iter().any(|k| matches!(k, ItemKind::Shape(s)
+            if matches!(s.geometry, quillmark_docx::layout::Geometry::Path(_)))),
+        "the circle is a path"
     );
     assert!(
         items.iter().any(|k| matches!(k, ItemKind::Shape(_))),

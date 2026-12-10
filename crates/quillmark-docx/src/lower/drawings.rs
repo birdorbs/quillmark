@@ -2,12 +2,12 @@ use std::collections::HashSet;
 
 use crate::layout::{
     ArtifactKind, Child, Flow, Geometry, HAlign, ImageFormat, ItemKind, ItemRef, LineEnd, NodeId,
-    NodeKind, Rect,
+    NodeKind, PathOp, Rect,
 };
 use crate::model::{
     Anchor, AnchorFrom, Block, Blocks, Drawing, DrawingContent, Indent, Inline, Line, Media,
-    MediaKind, Paragraph, Placement, Run, RunContent, RunProps, ShapeGeometry, Stroke, TextBox,
-    Wrap,
+    MediaKind, Paragraph, PathCmd, Placement, Run, RunContent, RunProps, ShapeGeometry, Stroke,
+    TextBox, Wrap,
 };
 
 use super::paragraph::read_into;
@@ -143,16 +143,29 @@ impl<'a> Lower<'a> {
                 x: emu(shape.rect.x0),
                 y: emu(shape.rect.y0),
                 from: AnchorFrom::Page,
-                behind_text: shape.fill.is_some(),
+                behind_text: shape.fill.is_some() && !matches!(shape.geometry, Geometry::Path(_)),
                 z: self.z,
                 wrap: Wrap::None,
             }),
             width: emu(shape.rect.width().max(0.05)),
             height: emu(shape.rect.height().max(0.05)),
             content: DrawingContent::Shape(crate::model::Shape {
-                geometry: match shape.geometry {
-                    Geometry::Line { rising, .. } => ShapeGeometry::Line { rising },
+                geometry: match &shape.geometry {
+                    Geometry::Line { rising, .. } => ShapeGeometry::Line { rising: *rising },
                     Geometry::Rect => ShapeGeometry::Rect,
+                    Geometry::Path(ops) => {
+                        let p = |[x, y]: [f64; 2]| [emu(x), emu(y)];
+                        ShapeGeometry::Path(
+                            ops.iter()
+                                .map(|op| match *op {
+                                    PathOp::Move(a) => PathCmd::Move(p(a)),
+                                    PathOp::Line(a) => PathCmd::Line(p(a)),
+                                    PathOp::Cubic(a, b, c) => PathCmd::Cubic([p(a), p(b), p(c)]),
+                                    PathOp::Close => PathCmd::Close,
+                                })
+                                .collect(),
+                        )
+                    }
                 },
                 fill: shape.fill.map(hex),
                 fill_alpha: alpha(shape.opacity.fill),
@@ -184,7 +197,7 @@ impl<'a> Lower<'a> {
                         horizontal: true, ..
                     },
                     Some(_),
-                ) = (s.geometry, s.stroke)
+                ) = (&s.geometry, s.stroke)
                 else {
                     return None;
                 };

@@ -893,12 +893,20 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
             x.open("wps:wsp", &[]);
             x.empty("wps:cNvSpPr", &[]);
             x.open("wps:spPr", &[]);
-            let (prst, flip) = match s.geometry {
-                ShapeGeometry::Rect => ("rect", false),
-                ShapeGeometry::Line { rising } => ("line", rising),
-            };
-            ext(x, flip);
-            geom(x, prst);
+            match &s.geometry {
+                ShapeGeometry::Rect => {
+                    ext(x, false);
+                    geom(x, "rect");
+                }
+                ShapeGeometry::Line { rising } => {
+                    ext(x, *rising);
+                    geom(x, "line");
+                }
+                ShapeGeometry::Path(path) => {
+                    ext(x, false);
+                    write_path(x, path, &cx, &cy);
+                }
+            }
             match &s.fill {
                 Some(c) => solid(x, c, s.fill_alpha),
                 None => x.empty("a:noFill", &[]),
@@ -931,6 +939,44 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
         x.close("mc:Choice");
         x.close("mc:AlternateContent");
     }
+}
+
+fn write_path(x: &mut Xml, path: &[PathCmd], cx: &str, cy: &str) {
+    x.open("a:custGeom", &[]);
+    for list in ["a:avLst", "a:gdLst", "a:ahLst", "a:cxnLst"] {
+        x.empty(list, &[]);
+    }
+    x.empty("a:rect", &[("l", "0"), ("t", "0"), ("r", "r"), ("b", "b")]);
+    x.open("a:pathLst", &[]);
+    x.open("a:path", &[("w", cx), ("h", cy)]);
+    let pt = |x: &mut Xml, [px, py]: [Emu; 2]| {
+        x.empty("a:pt", &[("x", &px.to_string()), ("y", &py.to_string())]);
+    };
+    for cmd in path {
+        match *cmd {
+            PathCmd::Move(p) => {
+                x.open("a:moveTo", &[]);
+                pt(x, p);
+                x.close("a:moveTo");
+            }
+            PathCmd::Line(p) => {
+                x.open("a:lnTo", &[]);
+                pt(x, p);
+                x.close("a:lnTo");
+            }
+            PathCmd::Cubic(ps) => {
+                x.open("a:cubicBezTo", &[]);
+                for p in ps {
+                    pt(x, p);
+                }
+                x.close("a:cubicBezTo");
+            }
+            PathCmd::Close => x.empty("a:close", &[]),
+        }
+    }
+    x.close("a:path");
+    x.close("a:pathLst");
+    x.close("a:custGeom");
 }
 
 fn solid(x: &mut Xml, color: &str, alpha: Option<u32>) {

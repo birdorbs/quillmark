@@ -363,7 +363,7 @@ impl Default for Opacity {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Geometry {
     /// From the rect's top-left corner to its bottom-right, or from its
     /// bottom-left to its top-right when `rising`.
@@ -373,6 +373,16 @@ pub enum Geometry {
         horizontal: bool,
     },
     Rect,
+    /// A path, in points from the rect's top-left corner.
+    Path(Vec<PathOp>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PathOp {
+    Move([f64; 2]),
+    Line([f64; 2]),
+    Cubic([f64; 2], [f64; 2], [f64; 2]),
+    Close,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

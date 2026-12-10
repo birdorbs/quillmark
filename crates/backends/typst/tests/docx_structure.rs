@@ -2924,6 +2924,19 @@ fn an_equation_a_show_rule_prints_differently_is_a_picture_of_what_it_prints() {
 }
 
 #[test]
+fn a_drawn_curve_is_a_word_shape_of_its_outline() {
+    let w = render(&format!(
+        "{PAGE}#figure(circle(radius: 20pt, stroke: 1pt), caption: [Round])\n\
+         #polygon(fill: luma(220), (0pt, 20pt), (20pt, 0pt), (40pt, 20pt))\n"
+    ));
+    assert!(!w.has("docx::rasterized"), "{:?}", w.codes);
+    let xml = w.xml("word/document.xml");
+    assert_eq!(xml.matches("<a:custGeom>").count(), 2, "{xml}");
+    assert!(xml.contains("<a:cubicBezTo>") && xml.contains("<a:lnTo>"));
+    assert!(!w.body_drawings().iter().any(|(_, d)| d.picture));
+}
+
+#[test]
 fn a_placed_picture_painted_under_later_text_lies_behind_it() {
     let w = render(&format!(
         "{PAGE}#place(polygon(fill: red, (0pt, 0pt), (240pt, 0pt), (120pt, 200pt)))\n\

@@ -422,7 +422,7 @@ fn fill_in(doc: &LayoutDoc, r: ItemRef, id: NodeId) -> bool {
         return false;
     };
     if !matches!(
-        s.geometry,
+        &s.geometry,
         Geometry::Line {
             horizontal: true,
             ..
