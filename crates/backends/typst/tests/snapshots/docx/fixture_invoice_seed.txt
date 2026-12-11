@@ -12,7 +12,7 @@ section 0, next page
   P "" before=0 after=0 line=634
   T
     cell 0,0
-      P "BILLED TO" before=0 after=- line=212
+      P "" before=0 after=0 line=20
     cell 0,1
       P "ISSUED" before=0 after=- line=212
     cell 0,2
@@ -64,11 +64,11 @@ section 0, next page
   P "" before=0 after=163 line=1 keep_next keep_lines
   T
     cell 0,0
-      P "PAYMENT DETAILS" before=0 after=- line=212 keep_next
+      P "" before=0 after=0 line=20 keep_next
     cell 0,1
       P "TERMS" before=0 after=- line=212 keep_next
     cell 0,2
-      P "QUESTIONS" before=0 after=- line=212 keep_next
+      P "" before=0 after=0 line=20 keep_next
     cell 1,0
       P "" before=0 after=0 line=20
     cell 1,1
