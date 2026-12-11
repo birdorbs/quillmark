@@ -209,15 +209,20 @@ The plate keeps the postscripts that have a body, then numbers them by position,
 #let postscripts = qm.data.at("$cards", default: ()).filter(card => (
   card.at("$kind", default: none) == "postscript" and card.at("$body", default: "") != ""
 ))
-#for (i, card) in postscripts.enumerate() {
+#if postscripts.len() > 0 {
+  v(1.2em)
   grid(
-    columns: (3.8em, 1fr),
-    text(style: "italic", fill: accent, "P." * (i + 1) + "S."), card.at("$body"),
+    columns: (auto, 1fr),
+    column-gutter: 1em,
+    row-gutter: 1.35em,
+    ..postscripts.enumerate().map(((i, card)) => (
+      text(style: "italic", fill: accent, "P." * (i + 1) + "S."), card.at("$body"),
+    )).flatten(),
   )
 }
 ```
 
-The grid's first column is a hanging indent: each label stands beside its note.
+One grid holds every postscript: its first column is as wide as the longest label, so each note hangs beside its own label and all of them start on one edge.
 
 A card kind can declare fields of its own. See [Body, arrays, and cards](typst-backend.md#body-arrays-and-cards) and [Card kinds](quill-yaml-reference.md#card-kinds).
 
@@ -233,10 +238,10 @@ Now change the quill. Add a title to print under the signature. In `Quill.yaml`,
         description: Your title, printed under your name. Leave blank for none.
 ```
 
-At the end of the signature in `plate.typ`, after `caps(size: 8pt, fill: black, qm.ink(qm.data, "sender"))`:
+At the end of the signature in `plate.typ`, after `block(caps(size: 8pt, fill: black, qm.ink(qm.data, "sender")))`:
 
 ```typst
-  if qm.data.signer_title != "" [ \ #qm.ink(qm.data, "signer_title")]
+  if qm.data.signer_title != "" { block(above: 0.6em, qm.ink(qm.data, "signer_title")) }
 ```
 
 Save both files. Studio's form has a new field, holding the `example:` you gave it, and what you type in it prints under the signature.
