@@ -48,6 +48,7 @@
     .filter(w => w.len() > 0 and w.first().match(regex("\p{L}")) != none)
     .map(w => upper(w.first()))
 )
+#let billed = d.bill_to.name != "" or d.bill_to.attention != "" or d.bill_to.address != ""
 #let monogram = initials.slice(0, calc.min(2, initials.len())).join(default: "")
 
 #set document(
@@ -113,7 +114,7 @@
   columns: (1.5fr, 1fr, 1fr, 1.25fr),
   column-gutter: 16pt,
   row-gutter: 6pt,
-  label[Billed to], label[Issued], label[Due], label[Amount due],
+  if billed { label[Billed to] }, label[Issued], label[Due], label[Amount due],
   [
     #text(weight: "semibold", qm.ink(d, "bill_to.name")) \
     #if d.bill_to.attention != "" [#qm.ink(d, "bill_to.attention") \ ]
@@ -226,7 +227,9 @@
     columns: (1.4fr, 1fr, 1fr),
     column-gutter: 16pt,
     row-gutter: 6pt,
-    label[Payment details], label[Terms], label[Questions],
+    if d.pay_to != "" { label[Payment details] },
+    label[Terms],
+    if d.from.email != "" { label[Questions] },
     text(size: 9pt, qm.ink(d, "pay_to")),
     text(size: 9pt)[
       #if d.terms != "" { qm.region("terms", term-labels.at(d.terms)) }
