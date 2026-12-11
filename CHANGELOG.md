@@ -2,36 +2,14 @@
 
 ## v0.150.0 - 2026-12-11
 
-- docs(quills): the starter excerpts follow the reviewed letter
-- docs: Creating Quills follows the starter's letterhead in spaced capitals
-- docs: Creating Quills follows the starter's warm-paper letterhead
-- docs: Creating Quills follows the starter's margin column
-- build(deps-dev): bump the docs group in /web with 2 updates (#2828)
-- build(deps): bump the actions group with 3 updates (#2827)
-- build(deps): bump jsonschema from 0.63.2 to 0.64.1 (#2826)
-- docs: Creating Quills shows the starter's thin letterhead and signature
-- docs: Creating Quills follows the starter's monogram, enclosures and numbered postscripts
-- fix(docx): an aligned box after a heading keeps its own paragraph
-- feat(docx): Word export fidelity (#2833)
-- docs(site): a white wash behind the guide's link preview label (#2825)
-- docs(site): Typst and Word across the abstract on the guide's link preview (#2824)
-- docs(site): the Quillmark logo between Typst and Word on the guide's link preview (#2823)
-- docs: pin the invoice's example issue date and mark the hero's elision (#2822)
-- docs(site): a Word page with a Typst to Word badge as the guide's link preview (#2821)
-- docs(site): a PDF and Word side-by-side as the Typst to Word guide's link preview (#2820)
-- Update README.md
-- docs: lead the README with an invoice quill (#2802)
+Word export follows Typst's layout much more closely, and the file stays editable in Word's own constructs: fill-in lines and dot leaders are tabs with a leader, rules are paragraph borders, shapes are anchored to their paragraphs, run-in headings use Word's style separator, line numbers are Word's own, gradient and texture fills carry over, and an SVG picture keeps a PNG fallback. Word sets math in its own math font, which runs taller than Typst's. Word no longer hyphenates on its own; only the optional hyphens Typst set are carried. The default font sits on the `Normal` style, so Word for Mac draws math operators from it. The native binary is `qmcli`, where it was `quillmark-cli`; the crate and the release archives keep the name `quillmark-cli`. Upgrading: [0.149 → 0.150](docs/migrations/0.149-to-0.150.md).
+
+- feat(cli)!: the native binary is `qmcli` (#2747)
+- feat(docx): Word export fidelity: leaders, borders, anchored shapes, run-in headings, line numbering, fills and SVG pictures in Word's own constructs (#2833)
+- fix(docx): text in a right-aligned inline box is kept, and an aligned box after a heading keeps its own paragraph (#2667)
+- docs: Creating Quills follows the starter letter `quillmark init` lays: monogram, enclosures and numbered postscripts (#2835)
 - docs(site): a Convert Typst to Word guide, linked from the home page and the start pages (#2749)
-- build(deps): bump the cargo group across 1 directory with 4 updates (#2744)
-- build(deps-dev): bump vitest in /crates/bindings/wasm in the npm group (#2692)
-- build(deps): bump taiki-e/install-action (#2693)
-- docs: ask for a GitHub star in the README and the site footer (#2748)
-- docs(site): the first visit warns on typos, links the playground, and trims the quickstart
-- feat(cli)!: the native binary is qmcli
-- docs(quillmark): link quillmark.dev from the crate docs (#2746)
-- docs(site): the home page leads with fill-in document templates for search (#2745)
-- fix(docx): keep heading and sibling box tags separate
-- fix(docx): retain text in right-aligned inline boxes
+- docs: the README leads with an invoice quill (#2802)
 
 ## v0.149.0 - 2026-12-07
 
