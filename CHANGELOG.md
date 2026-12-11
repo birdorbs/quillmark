@@ -1,5 +1,38 @@
 # Changelog
 
+## v0.150.0 - 2026-12-11
+
+- docs(quills): the starter excerpts follow the reviewed letter
+- docs: Creating Quills follows the starter's letterhead in spaced capitals
+- docs: Creating Quills follows the starter's warm-paper letterhead
+- docs: Creating Quills follows the starter's margin column
+- build(deps-dev): bump the docs group in /web with 2 updates (#2828)
+- build(deps): bump the actions group with 3 updates (#2827)
+- build(deps): bump jsonschema from 0.63.2 to 0.64.1 (#2826)
+- docs: Creating Quills shows the starter's thin letterhead and signature
+- docs: Creating Quills follows the starter's monogram, enclosures and numbered postscripts
+- fix(docx): an aligned box after a heading keeps its own paragraph
+- feat(docx): Word export fidelity (#2833)
+- docs(site): a white wash behind the guide's link preview label (#2825)
+- docs(site): Typst and Word across the abstract on the guide's link preview (#2824)
+- docs(site): the Quillmark logo between Typst and Word on the guide's link preview (#2823)
+- docs: pin the invoice's example issue date and mark the hero's elision (#2822)
+- docs(site): a Word page with a Typst to Word badge as the guide's link preview (#2821)
+- docs(site): a PDF and Word side-by-side as the Typst to Word guide's link preview (#2820)
+- Update README.md
+- docs: lead the README with an invoice quill (#2802)
+- docs(site): a Convert Typst to Word guide, linked from the home page and the start pages (#2749)
+- build(deps): bump the cargo group across 1 directory with 4 updates (#2744)
+- build(deps-dev): bump vitest in /crates/bindings/wasm in the npm group (#2692)
+- build(deps): bump taiki-e/install-action (#2693)
+- docs: ask for a GitHub star in the README and the site footer (#2748)
+- docs(site): the first visit warns on typos, links the playground, and trims the quickstart
+- feat(cli)!: the native binary is qmcli
+- docs(quillmark): link quillmark.dev from the crate docs (#2746)
+- docs(site): the home page leads with fill-in document templates for search (#2745)
+- fix(docx): keep heading and sibling box tags separate
+- fix(docx): retain text in right-aligned inline boxes
+
 ## v0.149.0 - 2026-12-07
 
 A writer can add images. A markdown image in a body or `richtext` field names an attachment by its `src`, and the render draws the bytes the host supplies under that key: alone in its paragraph and under no mark it is a block, sized by the plate's `set image` rules, and beside text it is a glyph of its line, one em tall at its aspect ratio. `type: image` is a field holding `{src, alt}`, drawn by `qm.image`. A key is a relative path of ASCII letters, digits, `.`, `-` and `_` segments joined by `/`; a `src` that is no key, a web address among them, warns `image::invalid_key`, and a key with no bytes warns `image::missing`, where every image warned `backend::declined_construct`. Only PNG and JPEG draw, within a per-image and a per-session pixel budget. A host supplies attachments through `Engine::open_with` and `render_with` in Rust, a trailing `attachments` on `engine.open` and `engine.render` and `session.attach` in `@quillmark/wasm`, and `attachments=` on Python's `render`; `quill.references(doc)` lists the keys a document names. `quillmark-cli render` reads them from the files beside the document, or the directory `--attachments` names. Upgrading: [0.148 → 0.149](docs/migrations/0.148-to-0.149.md).
