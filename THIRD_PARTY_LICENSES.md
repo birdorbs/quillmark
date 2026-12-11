@@ -2357,15 +2357,15 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 
 ## Apache License 2.0
 
-- quillmark-acroform 0.149.0 (https://github.com/birdorbs/quillmark)
-- quillmark-typst 0.149.0 (https://github.com/birdorbs/quillmark)
-- quillmark-cli 0.149.0 (https://github.com/birdorbs/quillmark)
-- quillmark-python 0.149.0
-- quillmark-content 0.149.0 (https://github.com/birdorbs/quillmark)
-- quillmark-core 0.149.0 (https://github.com/birdorbs/quillmark)
-- quillmark 0.149.0 (https://github.com/birdorbs/quillmark)
-- quillmark-docx 0.149.0 (https://github.com/birdorbs/quillmark)
-- quillmark-pdf 0.149.0 (https://github.com/birdorbs/quillmark)
+- quillmark-acroform 0.150.0 (https://github.com/birdorbs/quillmark)
+- quillmark-typst 0.150.0 (https://github.com/birdorbs/quillmark)
+- quillmark-cli 0.150.0 (https://github.com/birdorbs/quillmark)
+- quillmark-python 0.150.0
+- quillmark-content 0.150.0 (https://github.com/birdorbs/quillmark)
+- quillmark-core 0.150.0 (https://github.com/birdorbs/quillmark)
+- quillmark 0.150.0 (https://github.com/birdorbs/quillmark)
+- quillmark-docx 0.150.0 (https://github.com/birdorbs/quillmark)
+- quillmark-pdf 0.150.0 (https://github.com/birdorbs/quillmark)
 - ciborium-io 0.2.2 (https://github.com/enarx/ciborium)
 - ciborium-ll 0.2.2 (https://github.com/enarx/ciborium)
 - ciborium 0.2.2 (https://github.com/enarx/ciborium)
@@ -2579,8 +2579,8 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 
 ## Apache License 2.0
 
-- clap 4.6.9 (https://github.com/clap-rs/clap)
-- clap_builder 4.6.7 (https://github.com/clap-rs/clap)
+- clap 4.6.10 (https://github.com/clap-rs/clap)
+- clap_builder 4.6.10 (https://github.com/clap-rs/clap)
 - clap_derive 4.6.9 (https://github.com/clap-rs/clap)
 - serde_spanned 1.1.3 (https://github.com/toml-rs/toml)
 - toml 1.2.3+spec-1.1.0 (https://github.com/toml-rs/toml)
@@ -2805,7 +2805,7 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 - clap_lex 1.1.0 (https://github.com/clap-rs/clap)
 - cobs 0.3.0 (https://github.com/jamesmunns/cobs.rs)
 - colorchoice 1.0.5 (https://github.com/rust-cli/anstyle.git)
-- crc32fast 1.5.5 (https://github.com/srijs/rust-crc32fast)
+- crc32fast 1.5.6 (https://github.com/srijs/rust-crc32fast)
 - is_terminal_polyfill 1.70.2 (https://github.com/polyfill-rs/is_terminal_polyfill)
 - once_cell_polyfill 1.70.2 (https://github.com/polyfill-rs/once_cell_polyfill)
 - quick-error 2.0.1 (http://github.com/tailhook/quick-error)
@@ -5407,7 +5407,7 @@ limitations under the License.
 - bit-set 0.8.0 (https://github.com/contain-rs/bit-set)
 - bit-vec 0.8.0 (https://github.com/contain-rs/bit-vec)
 - linked-hash-map 0.5.6 (https://github.com/contain-rs/linked-hash-map)
-- spdx 0.13.6 (https://github.com/EmbarkStudios/spdx)
+- spdx 0.13.8 (https://github.com/EmbarkStudios/spdx)
 
 ~~~~text
                               Apache License
@@ -5630,7 +5630,7 @@ limitations under the License.
 - hybrid-array 0.4.14 (https://github.com/RustCrypto/hybrid-array)
 - inout 0.2.2 (https://github.com/RustCrypto/utils)
 - md-5 0.11.0 (https://github.com/RustCrypto/hashes)
-- sha2 0.11.1 (https://github.com/RustCrypto/hashes)
+- sha2 0.11.3 (https://github.com/RustCrypto/hashes)
 
 ~~~~text
                               Apache License
@@ -7099,8 +7099,8 @@ limitations under the License.
 
 ## Apache License 2.0
 
-- quillmark-wasm 0.149.0 (https://github.com/birdorbs/quillmark)
-- quillmark-fixtures 0.149.0
+- quillmark-wasm 0.150.0 (https://github.com/birdorbs/quillmark)
+- quillmark-fixtures 0.150.0
 - arraydeque 0.5.1 (https://github.com/andylokandy/arraydeque)
 - codex 0.3.0 (https://github.com/typst/codex)
 - color 0.3.3 (https://github.com/linebender/color)
@@ -7529,7 +7529,7 @@ limitations under the License.
 
 ## Apache License 2.0
 
-- spdx 0.13.6 (https://github.com/EmbarkStudios/spdx)
+- spdx 0.13.8 (https://github.com/EmbarkStudios/spdx)
 
 ~~~~text
 r#"Apache License

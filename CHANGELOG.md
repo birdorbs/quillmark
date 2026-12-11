@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.150.0 - 2026-12-11
+
+Word export follows Typst's layout much more closely, and the file stays editable in Word's own constructs: fill-in lines and dot leaders are tabs with a leader, rules are paragraph borders, shapes are anchored to their paragraphs, run-in headings use Word's style separator, line numbers are Word's own, gradient and texture fills carry over, and an SVG picture keeps a PNG fallback. Word sets math in its own math font, which runs taller than Typst's. Word no longer hyphenates on its own; only the optional hyphens Typst set are carried. The default font sits on the `Normal` style, so Word for Mac draws math operators from it. The native binary is `qmcli`, where it was `quillmark-cli`; the crate and the release archives keep the name `quillmark-cli`. Upgrading: [0.149 → 0.150](docs/migrations/0.149-to-0.150.md).
+
+- feat(cli)!: the native binary is `qmcli` (#2747)
+- feat(docx): Word export fidelity: leaders, borders, anchored shapes, run-in headings, line numbering, fills and SVG pictures in Word's own constructs (#2833)
+- fix(docx): text in a right-aligned inline box is kept, and an aligned box after a heading keeps its own paragraph (#2667)
+- docs: Creating Quills follows the starter letter `quillmark init` lays: monogram, enclosures and numbered postscripts (#2835)
+- docs(site): a Convert Typst to Word guide, linked from the home page and the start pages (#2749)
+- docs: the README leads with an invoice quill (#2802)
+
 ## v0.149.0 - 2026-12-07
 
 A writer can add images. A markdown image in a body or `richtext` field names an attachment by its `src`, and the render draws the bytes the host supplies under that key: alone in its paragraph and under no mark it is a block, sized by the plate's `set image` rules, and beside text it is a glyph of its line, one em tall at its aspect ratio. `type: image` is a field holding `{src, alt}`, drawn by `qm.image`. A key is a relative path of ASCII letters, digits, `.`, `-` and `_` segments joined by `/`; a `src` that is no key, a web address among them, warns `image::invalid_key`, and a key with no bytes warns `image::missing`, where every image warned `backend::declined_construct`. Only PNG and JPEG draw, within a per-image and a per-session pixel budget. A host supplies attachments through `Engine::open_with` and `render_with` in Rust, a trailing `attachments` on `engine.open` and `engine.render` and `session.attach` in `@quillmark/wasm`, and `attachments=` on Python's `render`; `quill.references(doc)` lists the keys a document names. `quillmark-cli render` reads them from the files beside the document, or the directory `--attachments` names. Upgrading: [0.148 → 0.149](docs/migrations/0.148-to-0.149.md).
