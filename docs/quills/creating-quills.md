@@ -40,7 +40,7 @@ The filled-in letter studio opens is the quill's **example document**. It has no
 
 quillmark can pack the directory into one file, `letter-0.1.0.quill`, which carries the quill whole. Several quills, or several versions of one, sit in one directory as `quills/<name>/<version>/`: [Several quills](quillmark.md#several-quills) covers that layout.
 
-The next four steps read these files one idea at a time.
+The next five steps read these files one idea at a time.
 
 ## 3. Fields
 
@@ -51,7 +51,7 @@ quill:
   name: letter
   version: 0.1.0
   backend: typst
-  description: A one-page letter with a date, a subject line and optional P.S. notes
+  description: A letter on cream paper under a letterhead in spaced capitals, with enclosures and numbered P.S. notes
   license: CC0-1.0
 ```
 
@@ -67,7 +67,7 @@ schema:
       sender:
         type: text
         example: Ada Lovelace
-        description: Your name, as it appears in the letterhead and the signature.
+        description: Your name, as it appears in the letterhead, the signature and the foot of each page.
       recipient:
         type: text
         example: Mr. Babbage
@@ -81,7 +81,9 @@ schema:
 ```typst
 #import "@local/quillmark-helper:0.2.0" as qm
 
-#text(size: 16pt, weight: "bold", qm.ink(qm.data, "sender"))
+#set document(author: qm.str(qm.data.sender), title: qm.str(qm.data.subject))
+
+#text(size: 17pt, weight: 300, tracking: 0.24em, fill: accent, upper(qm.ink(qm.data, "sender")))
 
 #if qm.data.recipient != "" [Dear #qm.ink(qm.data, "recipient"),]
 
@@ -91,10 +93,15 @@ schema:
 The plate reads the document through the helper package, imported `as qm`:
 
 - **`qm.data`** holds the document's values. Use it to compute: `qm.data.recipient != ""` tests whether a recipient was given.
+- **`qm.str(qm.data.sender)`** reads a text value as a string, for a place that takes no content: here the PDF's author.
 - **`qm.ink(qm.data, "sender")`** prints a field. Text printed this way stays linked to its field, which is what lets a click on the page in studio find the field.
 - **`$body`** is the Markdown under the document's fields. It is there because `main` declares `body:`; a quill with no prose, such as a certificate or a form, leaves `body:` out.
 
 A field nobody filled in arrives as its **blank**: `""` for text. The plate checks for it, so an empty letter prints no stray "Dear ,". Every plate has to render a document with every field blank, because that is the document an author starts from.
+
+The starter bundles no font, so it renders in the built-in face, which comes in every weight: the letterhead sets the name light at `weight: 300` in capitals spaced with `tracking`, and the signature prints it again thin at `weight: 200` and italic. `#set page(fill: ..)` tints the paper cream. See [Fonts](typst-backend.md#fonts).
+
+The body is Markdown, and two `#show` rules above it dress what a writer may put there: a `>` quote stands indented on both sides in italic, and a `#` heading prints as a subtitle in small spaced capitals.
 
 To pick between `text`, `richtext` and `enum`, see [Picking a text type](#picking-a-text-type) below.
 
@@ -131,16 +138,46 @@ An `enum` stores one of its `values`, which are ids rather than the words printe
 
 ```typst
 #let closing-text = (sincerely: "Sincerely", regards: "Kind regards", thanks: "With thanks")
-#if qm.data.closing != "" {
+if qm.data.closing != "" {
   qm.region("closing")[#closing-text.at(qm.data.closing),]
 }
 ```
 
 An enum can also be blank, `""`, so the plate checks for it. The words here are drawn by the plate rather than printed with `qm.ink`, so `qm.region("closing")` is what links them back to the field. See [Tying Composed Content to a Field](editor-regions.md#tying-composed-content-to-a-field).
 
+`ink` is a second enum, and the plate maps its ids to colours the same way: `inks.at(qm.data.ink, default: inks.graphite)` is the colour of the letterhead, the signature and the rules, and the default covers the blank.
+
 List only real choices in `values`. Quillmark supplies the blank itself, and declaring `""` is a load error. See [the blank](quill-yaml-reference.md#the-blank-values-is-for-choices-not-for-the-absence-of-one).
 
-## 6. A card
+## 6. A list
+
+```yaml
+    enclosures:
+      type: array
+      max: 6
+      items:
+        type: text
+      example:
+        - Sketch of the Analytical Engine, translated
+        - Notes A to G
+      description: What travels with the letter. The plate counts them.
+```
+
+An `array` is an ordered list of one `items:` type, and `max` is how many the page holds. Its blank is the empty list. In the plate it is a Typst array, so the plate counts it for the heading and prints each element by its index. `caps` is the plate's own function for small spaced capitals:
+
+```typst
+#let enclosures = qm.data.enclosures
+#if enclosures.len() > 0 {
+  caps[#if enclosures.len() == 1 [Enclosure] else [Enclosures (#enclosures.len())]]
+  for i in range(enclosures.len()) {
+    block(text(size: 9.5pt, qm.ink(qm.data, "enclosures." + str(i))))
+  }
+}
+```
+
+Add an enclosure in studio and the count in the heading follows.
+
+## 7. A card
 
 A **card** is a repeatable part of a document, such as a P.S. note. `Quill.yaml` declares each kind of card under `schema:`, beside `main`:
 
@@ -150,7 +187,7 @@ schema:
     # ...
   postscript:
     title: P.S.
-    description: A short note after the signature.
+    description: A short note after the signature. The second prints as P.P.S.
     body:
       example: |
         The diagrams follow by the evening post.
@@ -166,18 +203,30 @@ $kind: postscript
 The diagrams follow by the evening post.
 ```
 
-The plate loops over the document's cards:
+The plate keeps the postscripts that have a body, then numbers them by position, so a second card prints as P.P.S. and a third as P.P.P.S.:
 
 ```typst
-#for card in qm.data.at("$cards", default: ()) {
-  let body = card.at("$body", default: "")
-  if card.at("$kind", default: none) == "postscript" and body != "" [P.S. #body]
+#let postscripts = qm.data.at("$cards", default: ()).filter(card => (
+  card.at("$kind", default: none) == "postscript" and card.at("$body", default: "") != ""
+))
+#if postscripts.len() > 0 {
+  v(1.2em)
+  grid(
+    columns: (auto, 1fr),
+    column-gutter: 1em,
+    row-gutter: 1.35em,
+    ..postscripts.enumerate().map(((i, card)) => (
+      text(style: "italic", fill: accent, "P." * (i + 1) + "S."), card.at("$body"),
+    )).flatten(),
+  )
 }
 ```
 
+One grid holds every postscript: its first column is as wide as the longest label, so each note hangs beside its own label and all of them start on one edge.
+
 A card kind can declare fields of its own. See [Body, arrays, and cards](typst-backend.md#body-arrays-and-cards) and [Card kinds](quill-yaml-reference.md#card-kinds).
 
-## 7. Add a field
+## 8. Add a field
 
 Now change the quill. Add a title to print under the signature. In `Quill.yaml`, under `schema.main.fields`:
 
@@ -189,10 +238,10 @@ Now change the quill. Add a title to print under the signature. In `Quill.yaml`,
         description: Your title, printed under your name. Leave blank for none.
 ```
 
-At the end of the signature in `plate.typ`, after `#qm.ink(qm.data, "sender")`:
+At the end of the signature in `plate.typ`, after `block(caps(size: 8pt, fill: black, qm.ink(qm.data, "sender")))`:
 
 ```typst
-#if qm.data.signer_title != "" [ \ #qm.ink(qm.data, "signer_title")]
+  if qm.data.signer_title != "" { block(above: 0.6em, qm.ink(qm.data, "signer_title")) }
 ```
 
 Save both files. Studio's form has a new field, holding the `example:` you gave it, and what you type in it prints under the signature.
@@ -205,7 +254,7 @@ npx quillmark check
 
 `check` renders the quill's empty, blank and example documents. It fails on a document that does not render, and on any error or warning the example draws, such as an `example:` that is not its field's type.
 
-## 8. Render to a file
+## 9. Render to a file
 
 quillmark renders a quill's example, its blank form or a document to a PDF, a Word file or PNGs with no browser, and the native `quillmark` [CLI](../cli/reference.md) renders and checks the same way without Node. The [quillmark README](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#readme) has the commands.
 
