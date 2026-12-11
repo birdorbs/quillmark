@@ -51,7 +51,7 @@ quill:
   name: letter
   version: 0.1.0
   backend: typst
-  description: A letter on warm paper under a bold two-line name, with enclosures and numbered P.S. notes
+  description: A letter on cream paper under a letterhead in spaced capitals, with enclosures and numbered P.S. notes
   license: CC0-1.0
 ```
 
@@ -67,7 +67,7 @@ schema:
       sender:
         type: text
         example: Ada Lovelace
-        description: Your name, as it appears in the letterhead and the signature. Its last word takes a line of its own.
+        description: Your name, as it appears in the letterhead, the signature and the foot of each page.
       recipient:
         type: text
         example: Mr. Babbage
@@ -81,12 +81,9 @@ schema:
 ```typst
 #import "@local/quillmark-helper:0.2.0" as qm
 
-#let words = qm.str(qm.data.sender).split(" ").filter(w => w != "")
+#set document(author: qm.str(qm.data.sender), title: qm.str(qm.data.subject))
 
-#qm.region("sender", {
-  set text(size: 46pt, weight: 900, fill: accent)
-  if words.len() > 1 [#words.slice(0, -1).join(" ") \ #words.last()] else { words.join() }
-})
+#text(size: 17pt, weight: 300, tracking: 0.24em, fill: accent, upper(qm.ink(qm.data, "sender")))
 
 #if qm.data.recipient != "" [Dear #qm.ink(qm.data, "recipient"),]
 
@@ -96,15 +93,15 @@ schema:
 The plate reads the document through the helper package, imported `as qm`:
 
 - **`qm.data`** holds the document's values. Use it to compute: `qm.data.recipient != ""` tests whether a recipient was given.
-- **`qm.str(qm.data.sender)`** reads a text value as a string. The plate splits it into words and sets the last one on a line of its own, so the letterhead reflows as you type a name. Text the plate composes this way carries no link to its field, so `qm.region("sender", ..)` claims it.
-- **`qm.ink(qm.data, "recipient")`** prints a field. Text printed this way stays linked to its field, which is what lets a click on the page in studio find the field.
+- **`qm.str(qm.data.sender)`** reads a text value as a string, for a place that takes no content: here the PDF's author.
+- **`qm.ink(qm.data, "sender")`** prints a field. Text printed this way stays linked to its field, which is what lets a click on the page in studio find the field.
 - **`$body`** is the Markdown under the document's fields. It is there because `main` declares `body:`; a quill with no prose, such as a certificate or a form, leaves `body:` out.
 
 A field nobody filled in arrives as its **blank**: `""` for text. The plate checks for it, so an empty letter prints no stray "Dear ,". Every plate has to render a document with every field blank, because that is the document an author starts from.
 
-The starter bundles no font, so it renders in the built-in face, which comes in every weight: the letterhead sets the name heavy at `weight: 900`, and the signature prints it again thin at `weight: 200`, italic and tilted. `#set page(fill: ..)` tints the paper. See [Fonts](typst-backend.md#fonts).
+The starter bundles no font, so it renders in the built-in face, which comes in every weight: the letterhead sets the name light at `weight: 300` in capitals spaced with `tracking`, and the signature prints it again thin at `weight: 200` and italic. `#set page(fill: ..)` tints the paper cream. See [Fonts](typst-backend.md#fonts).
 
-The body is Markdown, and two `#show` rules above it dress what a writer may put there: a `>` quote stands indented behind a rule in the ink colour, and a `#` heading prints as a subtitle in small tracked capitals.
+The body is Markdown, and two `#show` rules above it dress what a writer may put there: a `>` quote stands indented on both sides in italic, and a `#` heading prints as a subtitle in small spaced capitals.
 
 To pick between `text`, `richtext` and `enum`, see [Picking a text type](#picking-a-text-type) below.
 
@@ -121,10 +118,10 @@ To pick between `text`, `richtext` and `enum`, see [Picking a text type](#pickin
 `type: date` holds a calendar date, written `2026-01-15`. `default` is the value a document gets when it leaves the field out, and `today` is the date of the render. The plate prints it with a pattern:
 
 ```typst
-label(qm.ink(qm.data, "date", "[month repr:long] [day padding:none], [year]"))
+#align(right, qm.ink(qm.data, "date", "[month repr:long] [day padding:none], [year]"))
 ```
 
-`label` is the plate's own function for small tracked capitals. `qm.data.date` is a Typst `datetime`, for comparing or taking apart. See [Dates](typst-backend.md#dates).
+`qm.data.date` is a Typst `datetime`, for comparing or taking apart. See [Dates](typst-backend.md#dates).
 
 ## 5. A choice from a list
 
@@ -141,14 +138,14 @@ An `enum` stores one of its `values`, which are ids rather than the words printe
 
 ```typst
 #let closing-text = (sincerely: "Sincerely", regards: "Kind regards", thanks: "With thanks")
-#if qm.data.closing != "" {
+if qm.data.closing != "" {
   qm.region("closing")[#closing-text.at(qm.data.closing),]
 }
 ```
 
 An enum can also be blank, `""`, so the plate checks for it. The words here are drawn by the plate rather than printed with `qm.ink`, so `qm.region("closing")` is what links them back to the field. See [Tying Composed Content to a Field](editor-regions.md#tying-composed-content-to-a-field).
 
-`ink` is a second enum, and the plate maps its ids to colours the same way: `inks.at(qm.data.ink, default: inks.graphite)` is the colour of the name, the signature and the rules, and the default covers the blank.
+`ink` is a second enum, and the plate maps its ids to colours the same way: `inks.at(qm.data.ink, default: inks.graphite)` is the colour of the letterhead, the signature and the rules, and the default covers the blank.
 
 List only real choices in `values`. Quillmark supplies the blank itself, and declaring `""` is a load error. See [the blank](quill-yaml-reference.md#the-blank-values-is-for-choices-not-for-the-absence-of-one).
 
@@ -166,12 +163,12 @@ List only real choices in `values`. Quillmark supplies the blank itself, and dec
       description: What travels with the letter. The plate counts them.
 ```
 
-An `array` is an ordered list of one `items:` type, and `max` is how many the page holds. Its blank is the empty list. In the plate it is a Typst array, so the plate counts it for the heading and prints each element by its index:
+An `array` is an ordered list of one `items:` type, and `max` is how many the page holds. Its blank is the empty list. In the plate it is a Typst array, so the plate counts it for the heading and prints each element by its index. `caps` is the plate's own function for small spaced capitals:
 
 ```typst
 #let enclosures = qm.data.enclosures
 #if enclosures.len() > 0 {
-  label[#if enclosures.len() == 1 [Enclosure] else [Enclosures (#enclosures.len())]]
+  caps[#if enclosures.len() == 1 [Enclosure] else [Enclosures (#enclosures.len())]]
   for i in range(enclosures.len()) {
     block(text(size: 9.5pt, qm.ink(qm.data, "enclosures." + str(i))))
   }
@@ -214,7 +211,7 @@ The plate keeps the postscripts that have a body, then numbers them by position,
 ))
 #for (i, card) in postscripts.enumerate() {
   grid(
-    columns: (3.6em, 1fr),
+    columns: (3.8em, 1fr),
     text(style: "italic", fill: accent, "P." * (i + 1) + "S."), card.at("$body"),
   )
 }
@@ -236,10 +233,10 @@ Now change the quill. Add a title to print under the signature. In `Quill.yaml`,
         description: Your title, printed under your name. Leave blank for none.
 ```
 
-At the end of the signature in `plate.typ`, after `#text(weight: "bold", qm.ink(qm.data, "sender"))`:
+At the end of the signature in `plate.typ`, after `caps(size: 8pt, fill: black, qm.ink(qm.data, "sender"))`:
 
 ```typst
-#if qm.data.signer_title != "" [ \ #qm.ink(qm.data, "signer_title")]
+  if qm.data.signer_title != "" [ \ #qm.ink(qm.data, "signer_title")]
 ```
 
 Save both files. Studio's form has a new field, holding the `example:` you gave it, and what you type in it prints under the signature.
