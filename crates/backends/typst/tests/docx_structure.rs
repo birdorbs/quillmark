@@ -2206,6 +2206,28 @@ fn inline_math_is_office_math_on_its_line_and_the_next_paragraph_keeps_its_pitch
 }
 
 #[test]
+fn an_empty_script_or_text_in_math_writes_nothing() {
+    let w = render(&format!(
+        "{PAGE}Water is $attach(\"\" upright(H), tl: #[], bl: #[], t: #[], tr: #[], br: 2)$ here.\n"
+    ));
+    let [(text, kinds, _)] = &office_math(&w)[..] else {
+        panic!("{:?}", office_math(&w))
+    };
+    assert_eq!(text, "H2");
+    let structures: Vec<_> = kinds
+        .iter()
+        .filter(|k| {
+            !matches!(
+                k.as_str(),
+                "oMath" | "r" | "rPr" | "t" | "sty" | "nor" | "e"
+            )
+        })
+        .collect();
+    assert_eq!(structures, ["sSub", "sub"], "{kinds:?}");
+    assert!(!w.has("docx::rasterized"), "{:?}", w.codes);
+}
+
+#[test]
 fn a_styled_letter_is_its_plain_letter_in_omml_style() {
     let w = render(&format!("{PAGE}Inline $cal(L) + bb(R) + bold(v)$ here.\n"));
     let [(text, _, _)] = &office_math(&w)[..] else {

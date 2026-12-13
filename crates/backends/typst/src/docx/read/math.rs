@@ -341,25 +341,20 @@ fn component(c: &MathComponent, out: &mut Vec<Math>) -> Option<()> {
         }
         MathKind::Scripts(s) => {
             let mut base = row(&s.base)?;
-            if s.top.is_some() || s.bottom.is_some() {
-                base = vec![Math::Limits {
-                    base,
-                    under: opt(&s.bottom)?,
-                    over: opt(&s.top)?,
-                }];
+            let (under, over) = (opt(&s.bottom)?, opt(&s.top)?);
+            if under.is_some() || over.is_some() {
+                base = vec![Math::Limits { base, under, over }];
             }
-            if s.top_right.is_some() || s.bottom_right.is_some() {
-                base = vec![Math::Scripts {
-                    base,
-                    sub: opt(&s.bottom_right)?,
-                    sup: opt(&s.top_right)?,
-                }];
+            let (sub, sup) = (opt(&s.bottom_right)?, opt(&s.top_right)?);
+            if sub.is_some() || sup.is_some() {
+                base = vec![Math::Scripts { base, sub, sup }];
             }
-            if s.top_left.is_some() || s.bottom_left.is_some() {
+            let (sub, sup) = (opt(&s.bottom_left)?, opt(&s.top_left)?);
+            if sub.is_some() || sup.is_some() {
                 base = vec![Math::PreScripts {
                     base,
-                    sub: opt(&s.bottom_left)?.unwrap_or_default(),
-                    sup: opt(&s.top_left)?.unwrap_or_default(),
+                    sub: sub.unwrap_or_default(),
+                    sup: sup.unwrap_or_default(),
                 }];
             }
             out.extend(base);
@@ -387,6 +382,7 @@ fn component(c: &MathComponent, out: &mut Vec<Math>) -> Option<()> {
             up: x.cross || !x.invert_first_line,
             down: x.cross || x.invert_first_line,
         },
+        MathKind::Multiline(m) if m.rows.is_empty() => return Some(()),
         MathKind::Multiline(m) => {
             let width = m.rows.iter().map(|r| r.len()).max().unwrap_or(0);
             let rows = m
@@ -491,10 +487,12 @@ fn glyph(m: &MathItem) -> Option<String> {
     }
 }
 
-/// `m` as a row where it is present: `None` where it has no Office Math form.
+/// `m` as a row where it sets anything, `Some(None)` where it is absent or
+/// empty, and `None` where it has no Office Math form. Word draws an empty
+/// script or limit as a placeholder box, where Typst draws nothing.
 fn opt(m: &Option<MathItem>) -> Option<Option<Vec<Math>>> {
     match m {
-        Some(m) => row(m).map(Some),
+        Some(m) => row(m).map(|r| (!r.is_empty()).then_some(r)),
         None => Some(None),
     }
 }
