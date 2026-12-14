@@ -14,7 +14,9 @@
 //! reader fills, and [`lower::lower`] turns it into the model, with notices
 //! for what the Word file carries less of, each of a [`notice::Code`].
 //!
-//! This crate depends on neither Typst nor `quillmark-core`.
+//! With the `typst` feature, [`from_typst::export`] turns a compiled Typst
+//! document into `.docx` bytes; without it, this crate depends on no Typst.
+//! It depends on no Quillmark crate either way.
 //!
 //! Its Rust API is Quillmark's internal interface between the Typst backend
 //! and the writer, published only because `quillmark-typst` depends on it:
@@ -23,6 +25,8 @@
 //! [`notice::Code`] names are the contract, as every diagnostic code is.
 
 mod font;
+#[cfg(feature = "typst")]
+pub mod from_typst;
 pub mod layout;
 pub mod link;
 pub mod lower;

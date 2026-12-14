@@ -1,17 +1,10 @@
-//! Word export of a compiled document.
-//!
-//! The export reads a second compile of the session's sources with
-//! [`probes`] in the library, which record what Typst lays out without
-//! tagging it. Their ink must equal the live compile's; when it does not, the
-//! live document is read instead, without probes, under
-//! `docx::probes_disabled`.
-
-pub(crate) mod probes;
-pub(crate) mod read;
+//! Word export of a compiled document: [`quillmark_docx::from_typst`]
+//! wrapped in Quillmark's diagnostics, with the PDF's form fields declined.
 
 use std::collections::BTreeSet;
 
 use quillmark_core::error::{Diagnostic, Severity};
+use quillmark_docx::from_typst;
 use quillmark_docx::layout::Notice;
 use quillmark_docx::notice::Code;
 use quillmark_pdf::{FieldSpec, FieldType};
@@ -20,26 +13,30 @@ use typst_layout::PagedDocument;
 
 use crate::world::QuillWorld;
 
-/// The probed compile of `world` when its ink equals `live`'s, else `None`
-/// and the `docx::probes_disabled` warning.
+const _: () = assert!(
+    from_typst::MAX_RASTER_SIDE == quillmark_core::backend::MAX_RASTER_SIDE,
+    "the reader's pictures share the backend's raster ceiling"
+);
+
+/// The probed compile of `world` when its ink equals `live`'s, else the
+/// `docx::probes_disabled` warning.
 pub(crate) fn probed(
     live: &PagedDocument,
     world: &QuillWorld,
 ) -> Result<PagedDocument, Diagnostic> {
-    world
-        .probed()
-        .and_then(|w| crate::compile::compile_document(&w).ok())
-        .map(|(doc, _)| doc)
-        .filter(|doc| crate::ink_hashes(doc) == crate::ink_hashes(live))
-        .ok_or_else(|| {
-            Diagnostic::new(Severity::Warning, Code::ProbesDisabled.message("", 1, &[]))
-                .with_code(Code::ProbesDisabled.as_str().to_string())
-                .with_hint(
-                    "A `linebreak(justify: true)` does this, since the line break probe cannot \
-                     keep its `justify`."
-                        .to_string(),
-                )
-        })
+    let probed = from_typst::probed(live, world);
+    typst::comemo::evict(crate::compile::COMEMO_EVICT_MAX_AGE);
+    probed.ok_or_else(|| probes_disabled(Code::ProbesDisabled.message("", 1, &[])))
+}
+
+fn probes_disabled(message: String) -> Diagnostic {
+    Diagnostic::new(Severity::Warning, message)
+        .with_code(Code::ProbesDisabled.as_str().to_string())
+        .with_hint(
+            "A `linebreak(justify: true)` does this, since the line break probe cannot \
+             keep its `justify`."
+                .to_string(),
+        )
 }
 
 /// The `.docx` bytes for `live`, whose PDF carries `fields` as widgets, and
@@ -50,19 +47,19 @@ pub(crate) fn export(
     title: Option<String>,
     fields: &[FieldSpec],
 ) -> (Vec<u8>, Vec<Diagnostic>) {
-    let (doc, mut warnings) = match probed(live, world) {
-        Ok(doc) => (read::read(&doc, world, title), Vec::new()),
-        Err(warning) => (read::read(live, world, title), vec![warning]),
-    };
+    let (bytes, notices) = from_typst::export(live, world, title);
+    typst::comemo::evict(crate::compile::COMEMO_EVICT_MAX_AGE);
+    let mut warnings: Vec<Diagnostic> = notices.into_iter().map(diagnostic).collect();
     warnings.extend(declined(fields));
-    let (word, notices) = quillmark_docx::lower::lower(&doc);
-    warnings.extend(notices.into_iter().map(diagnostic));
-    (quillmark_docx::write_docx(&word), warnings)
+    (bytes, warnings)
 }
 
 /// A notice as a warning, which carries its count and pages as args where it
 /// is about ink on a page.
 fn diagnostic(notice: Notice) -> Diagnostic {
+    if notice.code == Code::ProbesDisabled.as_str() {
+        return probes_disabled(notice.message);
+    }
     let d = Diagnostic::new(Severity::Warning, notice.message).with_code(notice.code);
     if notice.pages.is_empty() {
         return d;

@@ -9,13 +9,13 @@ use super::kinds::{cell_style, node_kind, smart_index};
 use super::spread::{Piece, first_line};
 use super::tables::{Tracks, rules};
 use super::{HINT, Key, Open, Reader};
-use crate::tags::{marker, relocated};
-use quillmark_docx::layout::{
+use crate::from_typst::tags::{marker, relocated};
+use crate::layout::{
     ArtifactKind, Child, Equation, EquationNumber, FontFace, Geometry, Gradient, HAlign,
     ImageFormat, ItemKind, ItemRef, LineStyle, NodeId, NodeKind, Opacity, PathOp, PointHint, Rect,
     Rgb, Shape, SideStrokes, Sides, TextRun,
 };
-use quillmark_docx::notice::Code;
+use crate::notice::Code;
 use typst::foundations::{Content, Packed, Smart, StyleChain, Value};
 use typst::introspection::{Introspector, Location, Tag};
 use typst::layout::{
@@ -432,11 +432,11 @@ impl Reader<'_> {
             supplement: Content::empty(),
             number: 1,
         };
-        let side = f64::from(quillmark_core::backend::MAX_RASTER_SIDE);
+        let side = f64::from(crate::from_typst::MAX_RASTER_SIDE);
         let longer = cell.x.to_pt().max(cell.y.to_pt()) * ts.sx.get().max(ts.sy.get());
         let scale = (300.0_f64 / 72.0 * ts.sx.get().max(ts.sy.get())).min(side / longer);
         let png =
-            crate::compile::render_png(&page, scale as f32, png::Compression::Balanced).ok()?;
+            crate::from_typst::render::png(&page, scale as f32, png::Compression::Balanced).ok()?;
         let tile = [cell.x.to_pt() * ts.sx.get(), cell.y.to_pt() * ts.sy.get()];
         let image = self.image_tiled(ImageFormat::Png, &png, None, Some(tile));
         Some(ItemKind::Raster {
@@ -489,7 +489,7 @@ impl Reader<'_> {
             supplement: Content::empty(),
             number: 1,
         };
-        let side = f64::from(quillmark_core::backend::MAX_RASTER_SIDE);
+        let side = f64::from(crate::from_typst::MAX_RASTER_SIDE);
         // A shape painted with a gradient alone holds no edge a lower
         // density blurs.
         let smooth = matches!(item, FrameItem::Shape(shape, _)
@@ -505,7 +505,7 @@ impl Reader<'_> {
         } else {
             png::Compression::Balanced
         };
-        let Ok(png) = crate::compile::render_png(&page, scale as f32, compression) else {
+        let Ok(png) = crate::from_typst::render::png(&page, scale as f32, compression) else {
             return Some(None);
         };
         let svg = match item {
@@ -524,7 +524,7 @@ impl Reader<'_> {
                 cropped(group)
             }
             _ => svg_worthy(item)
-                .then(|| opaque_colours(&crate::compile::render_svg(&page)).into_bytes()),
+                .then(|| opaque_colours(&crate::from_typst::render::svg(&page)).into_bytes()),
         }
         .filter(|svg| svg.len() <= MAX_SVG_BYTES);
         let image = self.image(ImageFormat::Png, &png, svg);
@@ -1343,7 +1343,7 @@ impl Reader<'_> {
         }
         if let Some(artifact) = elem
             .to_packed::<ArtifactElem>()
-            .filter(|_| crate::tags::barrier_artifact(elem))
+            .filter(|_| crate::from_typst::tags::barrier_artifact(elem))
         {
             let kind = match artifact.kind.get(StyleChain::default()) {
                 typst::pdf::ArtifactKind::Header => ArtifactKind::Header,

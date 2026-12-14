@@ -24,12 +24,12 @@ mod walk;
 
 use std::collections::{HashMap, HashSet};
 
-use quillmark_docx::layout::normalize::{Engine, normalize};
-use quillmark_docx::layout::{
+use crate::layout::normalize::{Engine, normalize};
+use crate::layout::{
     Child, DocInfo, Flow, FontId, HAlign, ImageData, ImageFormat, ImageId, Item, ItemKind, ItemRef,
     LayoutDoc, Line, Node, NodeId, NodeKind, Page, PageSetup, Rect, Rgb, SideStrokes, Sides,
 };
-use quillmark_docx::notice::{Code, Tally};
+use crate::notice::{Code, Tally};
 use typst::World;
 use typst::foundations::{Dict, Smart, Value};
 use typst::introspection::Location;
@@ -261,11 +261,7 @@ struct Transformed {
 }
 
 /// The Layout IR of `document`, compiled from `world`'s sources.
-pub(crate) fn read(
-    document: &PagedDocument,
-    world: &dyn World,
-    title: Option<String>,
-) -> LayoutDoc {
+pub fn read(document: &PagedDocument, world: &dyn World, title: Option<String>) -> LayoutDoc {
     let mut r = Reader {
         flow: document.introspector(),
         world,
@@ -389,9 +385,9 @@ fn counts_alone(doc: &LayoutDoc, pages: &[usize]) -> bool {
                     matches!(
                         k,
                         NodeKind::Artifact {
-                            kind: quillmark_docx::layout::ArtifactKind::Header
-                                | quillmark_docx::layout::ArtifactKind::Footer
-                                | quillmark_docx::layout::ArtifactKind::PageNumber
+                            kind: crate::layout::ArtifactKind::Header
+                                | crate::layout::ArtifactKind::Footer
+                                | crate::layout::ArtifactKind::PageNumber
                         }
                     )
                 })

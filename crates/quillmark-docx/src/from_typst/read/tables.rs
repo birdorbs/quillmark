@@ -2,7 +2,7 @@
 //! lines a table declares, resolved again from its element's children.
 
 use super::geom::rgb;
-use quillmark_docx::layout::{HAlign, LayoutDoc, LineStyle, NodeId, NodeKind, Rgb};
+use crate::layout::{HAlign, LayoutDoc, LineStyle, NodeId, NodeKind, Rgb};
 use std::collections::HashMap;
 use typst::World;
 use typst::foundations::{Content, Smart, StyleChain};

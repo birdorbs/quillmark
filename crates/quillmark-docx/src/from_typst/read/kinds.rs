@@ -2,10 +2,8 @@
 
 use super::Reader;
 use super::geom::rgb;
-use quillmark_docx::layout::{
-    HAlign, Marker, NodeKind, NumberFormat, Rgb, SideStrokes, Sides, VAlign,
-};
-use quillmark_docx::notice::Code;
+use crate::layout::{HAlign, Marker, NodeKind, NumberFormat, Rgb, SideStrokes, Sides, VAlign};
+use crate::notice::Code;
 use typst::comemo::Track;
 use typst::foundations::{Content, Context, Smart, StyleChain};
 use typst::layout::{
@@ -364,8 +362,8 @@ pub(super) fn cell_style(
     (fill, inset, borders)
 }
 
-fn underline_style(stroke: &Smart<typst::visualize::Stroke>) -> quillmark_docx::layout::LineStyle {
-    use quillmark_docx::layout::LineStyle;
+fn underline_style(stroke: &Smart<typst::visualize::Stroke>) -> crate::layout::LineStyle {
+    use crate::layout::LineStyle;
     let Smart::Custom(stroke) = stroke else {
         return LineStyle::Single;
     };
@@ -375,8 +373,8 @@ fn underline_style(stroke: &Smart<typst::visualize::Stroke>) -> quillmark_docx::
 /// How a stroke with `dash` is drawn: dotted where its first dash is a dot.
 pub(super) fn line_style<T: typst::utils::Numeric>(
     dash: &Smart<Option<typst::visualize::DashPattern<T>>>,
-) -> quillmark_docx::layout::LineStyle {
-    use quillmark_docx::layout::LineStyle;
+) -> crate::layout::LineStyle {
+    use crate::layout::LineStyle;
     use typst::visualize::DashLength;
     match dash {
         Smart::Custom(Some(pattern)) => match pattern.array.first() {

@@ -3,12 +3,12 @@
 use super::geom::{lang_rtl, rgb};
 use super::tables::Extent;
 use super::{Backdrop, Bracket, HINT, Key, Reader, Transformed};
-use crate::tags::marker;
-use quillmark_docx::layout::{
+use crate::from_typst::tags::marker;
+use crate::layout::{
     BracketHint, HAlign, HintLevel, ItemKind, NodeKind, NumberFormat, PageSetup, ParStyle, Parity,
     PointHint, Rgb, SideStrokes, Sides, VAlign,
 };
-use quillmark_docx::notice::Code;
+use crate::notice::Code;
 use typst::foundations::{Content, Dict, SequenceElem, StyleChain, StyledElem, Styles, Value};
 use typst::introspection::Tag;
 use typst::layout::{AlignElem, Alignment, Dir, Frame, FrameItem, HAlignment, Point, VAlignment};

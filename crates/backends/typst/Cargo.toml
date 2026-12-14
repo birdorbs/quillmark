@@ -20,7 +20,7 @@ quillmark-core = { workspace = true }
 # markdown: the content crosses the seam already imported.
 quillmark-content = { workspace = true }
 quillmark-pdf = { workspace = true }
-quillmark-docx = { workspace = true }
+quillmark-docx = { workspace = true, features = ["typst"] }
 getrandom = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
