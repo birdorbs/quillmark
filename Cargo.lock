@@ -2501,7 +2501,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-docx"
-version = "0.150.0"
+version = "1.0.0"
 dependencies = [
  "crc32fast",
  "miniz_oxide",

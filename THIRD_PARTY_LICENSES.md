@@ -2364,7 +2364,7 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 - quillmark-content 0.150.0 (https://github.com/birdorbs/quillmark)
 - quillmark-core 0.150.0 (https://github.com/birdorbs/quillmark)
 - quillmark 0.150.0 (https://github.com/birdorbs/quillmark)
-- quillmark-docx 0.150.0 (https://github.com/birdorbs/quillmark)
+- quillmark-docx 1.0.0 (https://github.com/birdorbs/quillmark)
 - quillmark-pdf 0.150.0 (https://github.com/birdorbs/quillmark)
 - ciborium-io 0.2.2 (https://github.com/enarx/ciborium)
 - ciborium-ll 0.2.2 (https://github.com/enarx/ciborium)
