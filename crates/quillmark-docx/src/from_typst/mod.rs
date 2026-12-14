@@ -17,8 +17,7 @@
 //! changes in any release.
 
 mod ink;
-#[doc(hidden)]
-pub mod probes;
+mod probes;
 #[doc(hidden)]
 pub mod read;
 #[doc(hidden)]
@@ -28,7 +27,7 @@ pub mod tags;
 
 use typst::Library;
 use typst::World;
-use typst::diag::{FileResult, Warned};
+use typst::diag::{FileResult, SourceResult, Warned};
 use typst::foundations::{Bytes, Datetime, Duration};
 use typst::syntax::{FileId, Source};
 use typst::text::{Font, FontBook};
@@ -97,16 +96,23 @@ impl World for WithLibrary<'_> {
     }
 }
 
-/// The probed compile of `world` when its ink equals `live`'s, else `None`.
+/// The compile of `world` with the probes in its library, or `None` when
+/// they fail to evaluate.
 #[doc(hidden)]
-pub fn probed(live: &PagedDocument, world: &dyn World) -> Option<PagedDocument> {
+pub fn compile_probed(world: &dyn World) -> Option<Warned<SourceResult<PagedDocument>>> {
     let library = probes::with_probes(world, world.library())?;
     let world = WithLibrary {
         inner: world,
         library: LazyHash::new(library),
     };
-    let Warned { output, .. } = typst::compile::<PagedDocument>(&world);
-    output
+    Some(typst::compile::<PagedDocument>(&world))
+}
+
+/// The probed compile of `world` when its ink equals `live`'s, else `None`.
+#[doc(hidden)]
+pub fn probed(live: &PagedDocument, world: &dyn World) -> Option<PagedDocument> {
+    compile_probed(world)?
+        .output
         .ok()
         .filter(|doc| ink_hashes(doc) == ink_hashes(live))
 }
