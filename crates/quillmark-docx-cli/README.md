@@ -25,7 +25,7 @@ cargo install quillmark-docx-cli --locked
 qmdocx [OPTIONS] <INPUT> [OUTPUT]
 ```
 
-`OUTPUT` defaults to `INPUT` with a `.docx` extension, and `-` writes to stdout. The flags follow `typst compile`'s, with the same environment variables:
+`INPUT` is a `.typ` file. `OUTPUT` defaults to `INPUT` with a `.docx` extension, and `-` writes to stdout. The flags follow `typst compile`'s, with the same environment variables:
 
 | Flag | Environment | |
 |---|---|---|
@@ -47,7 +47,7 @@ Where Typst tags nothing, as for a list a template draws itself, the document ma
 
 ## Exit codes
 
-`0` when the Word file is written, notices or not. `1` when the document does not compile or the file cannot be written. `2` when the invocation is wrong.
+`0` when the Word file is written, notices or not. `1` when the document does not compile or the file cannot be written. `2` when the invocation is wrong, an input that is not `.typ` included.
 
 ## Versions
 

@@ -10,7 +10,7 @@
 //! ```
 //! # #[cfg(feature = "typst")]
 //! fn word(world: &dyn typst::World) -> Option<Vec<u8>> {
-//!     use quillmark_docx::from_typst::{Options, export};
+//!     use quillmark_docx::{Options, from_typst::export};
 //!
 //!     let live = typst::compile::<typst_layout::PagedDocument>(world).output.ok()?;
 //!     let exported = export(&live, world, &Options::default());
@@ -74,8 +74,8 @@
 //!
 //! ## Versions
 //!
-//! The contract is [`from_typst::export`], [`from_typst::Options`],
-//! [`from_typst::Export`], [`notice::Notice`], the diagnostic code each
+//! The contract is [`from_typst::export`], [`Options`], [`Export`],
+//! [`notice::Notice`], the diagnostic code each
 //! [`notice::Code`] names, and the hints of [`from_typst::HINTS_TYP`]. A
 //! break to one is a major release.
 //!
@@ -112,3 +112,42 @@ mod write;
 
 #[doc(hidden)]
 pub use write::write_docx;
+
+#[cfg(feature = "typst")]
+use notice::Notice;
+
+/// What an export takes besides the document, as [`from_typst::export`]
+/// does. More fields may follow, so build one from [`Options::default`].
+#[cfg(feature = "typst")]
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct Options {
+    /// The Word file's title, in place of the one the document sets.
+    pub title: Option<String>,
+    /// The longest side, in pixels, of a picture the reader draws of content
+    /// Word has no construct for. 16,384 by default.
+    pub max_raster_side: u32,
+}
+
+#[cfg(feature = "typst")]
+impl Default for Options {
+    fn default() -> Self {
+        Options {
+            title: None,
+            max_raster_side: 16_384,
+        }
+    }
+}
+
+/// What an export returns, as [`from_typst::export`] does. More fields may
+/// follow.
+#[cfg(feature = "typst")]
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct Export {
+    /// The Word file.
+    pub docx: Vec<u8>,
+    /// What the Word file carries less of than the document, in the order
+    /// the export raises it.
+    pub notices: Vec<Notice>,
+}

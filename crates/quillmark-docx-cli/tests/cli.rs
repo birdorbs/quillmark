@@ -58,3 +58,15 @@ fn a_main_file_outside_the_root_is_refused() {
         .unwrap();
     assert_eq!(run.status.code(), Some(1));
 }
+
+#[test]
+fn an_input_that_is_not_typ_is_refused_as_an_invocation_error() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("paper.tex"), "Hi").unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_qmdocx"))
+        .arg(dir.path().join("paper.tex"))
+        .output()
+        .unwrap();
+    assert_eq!(run.status.code(), Some(2));
+    assert!(!dir.path().join("paper.docx").exists());
+}

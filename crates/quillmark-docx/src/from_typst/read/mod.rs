@@ -24,7 +24,7 @@ mod walk;
 
 use std::collections::{HashMap, HashSet};
 
-use crate::from_typst::Options;
+use crate::Options;
 use crate::layout::normalize::{Engine, normalize};
 use crate::layout::{
     Child, DocInfo, Flow, FontId, HAlign, ImageData, ImageFormat, ImageId, Item, ItemKind, ItemRef,

@@ -8,7 +8,8 @@ use std::process::ExitCode;
 use std::sync::{Arc, OnceLock};
 
 use clap::Parser;
-use quillmark_docx::from_typst::{HINTS_TYP, Options, export};
+use quillmark_docx::Options;
+use quillmark_docx::from_typst::{HINTS_TYP, export};
 use typst::diag::{FileError, FileResult, PackageError, PackageResult, SourceDiagnostic};
 use typst::foundations::{Bytes, Datetime, Dict, Duration, IntoValue};
 use typst::syntax::package::PackageSpec;
@@ -33,7 +34,7 @@ use typst_kit::packages::{FsPackages, UniversePackages};
 #[derive(Debug, Parser)]
 #[command(version, about)]
 struct Args {
-    /// The Typst file to convert
+    /// The Typst file to convert; its extension is `.typ`
     input: PathBuf,
 
     /// The .docx to write, `-` for stdout (default: INPUT with a .docx
@@ -387,6 +388,17 @@ fn report(world: &Project, diagnostics: &[SourceDiagnostic]) {
 
 fn main() -> ExitCode {
     let args = Args::parse();
+    let typst = args
+        .input
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("typ"));
+    if !typst {
+        eprintln!(
+            "error: {} is not a .typ file; qmdocx reads Typst",
+            args.input.display()
+        );
+        return ExitCode::from(2);
+    }
     let world = match Project::new(&args) {
         Ok(world) => world,
         Err(message) => {

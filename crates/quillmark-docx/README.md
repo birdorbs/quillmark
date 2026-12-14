@@ -16,7 +16,7 @@ typst-layout = "0.15"
 ```
 
 ```rust
-use quillmark_docx::from_typst::{Options, export};
+use quillmark_docx::{Options, from_typst::export};
 
 fn word(world: &dyn typst::World) -> Option<Vec<u8>> {
     let live = typst::compile::<typst_layout::PagedDocument>(world).output.ok()?;
@@ -63,7 +63,7 @@ A hint emits only labelled metadata, so the PDF does not change. The [crate docu
 
 ## Versions
 
-The contract is `from_typst::export`, `from_typst::Options`, `from_typst::Export`, `notice::Notice`, the `docx::` codes, and the hints of `HINTS_TYP`. A break to one is a major release, and the [changelog](CHANGELOG.md) says how to move across it.
+The contract is `from_typst::export`, `Options`, `Export`, `notice::Notice`, the `docx::` codes, and the hints of `HINTS_TYP`. A break to one is a major release, and the [changelog](CHANGELOG.md) says how to move across it.
 
 The crate builds against one Typst minor, and your project compiles with the same one, as the table above pairs them. A release that moves to the next Typst minor is a major release, and a major whose Typst has been passed gets no further releases.
 
