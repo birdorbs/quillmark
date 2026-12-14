@@ -38,10 +38,10 @@ expect_refusal() {
 }
 
 expect_baseline() {
-    local want="$1" tags="$2"
+    local want="$1" tags="$2" prefix="${3:-}"
     local got code=0
     cases=$((cases + 1))
-    got=$(printf '%s' "$tags" | "$here/last-release-tag.sh") || code=$?
+    got=$(printf '%s' "$tags" | "$here/last-release-tag.sh" "$prefix") || code=$?
     if [ "$code" -ne 0 ]; then
         echo "FAIL: last-release-tag.sh exited $code on [${tags//$'\n'/, }]" >&2
         status=1
@@ -94,6 +94,16 @@ v1.2
 v0.93.1'
 expect_baseline 1.2.3 '1.2.3-rc.1
 1.2.3'
+
+# Each release line reads only its own tags: Quillmark's are bare, the Word
+# writer's carry the crate name.
+expect_baseline v0.150.0 'quillmark-docx-v0.151.0
+v0.150.0'
+expect_baseline quillmark-docx-v0.151.0 'v0.152.0
+quillmark-docx-v0.152.0-rc.1
+quillmark-docx-v0.151.0
+v0.150.0' quillmark-docx-
+expect_baseline "" 'v0.150.0' quillmark-docx-
 
 # No baseline is a state, not an error: the caller seeds from the first commit.
 expect_baseline "" ""

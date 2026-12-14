@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+`quillmark-docx` is versioned on its own release line, with [its own changelog](crates/quillmark-docx/CHANGELOG.md); `quillmark-typst` requires it by a range. A Quillmark release publishes no docx and waits until the docx it builds is released.
+
 ## v0.150.0 - 2026-12-11
 
 Word export follows Typst's layout much more closely, and the file stays editable in Word's own constructs: fill-in lines and dot leaders are tabs with a leader, rules are paragraph borders, shapes are anchored to their paragraphs, run-in headings use Word's style separator, line numbers are Word's own, gradient and texture fills carry over, and an SVG picture keeps a PNG fallback. Word sets math in its own math font, which runs taller than Typst's. Word no longer hyphenates on its own; only the optional hyphens Typst set are carried. The default font sits on the `Normal` style, so Word for Mac draws math operators from it. The native binary is `qmcli`, where it was `quillmark-cli`; the crate and the release archives keep the name `quillmark-cli`. Upgrading: [0.149 → 0.150](docs/migrations/0.149-to-0.150.md).

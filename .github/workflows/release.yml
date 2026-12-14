@@ -30,7 +30,9 @@ env:
 jobs:
   # ──────────────────────────────────────────────
   # Prepare: tag the release commit and cut a GitHub Release
-  # Only runs when a release PR (release/vX.Y.Z) is merged to main.
+  # Only runs when a release PR is merged to main: `release/vX.Y.Z` for
+  # Quillmark, whose jobs follow, or `release/quillmark-docx-vX.Y.Z` for the
+  # Word writer, whose two jobs close the file. `line` says which.
   # ──────────────────────────────────────────────
   prepare:
     # The head repository check keeps a fork's branch named `release/v…` from
@@ -38,7 +40,8 @@ jobs:
     if: >-
       github.event.pull_request.merged == true &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      startsWith(github.event.pull_request.head.ref, 'release/v')
+      (startsWith(github.event.pull_request.head.ref, 'release/v') ||
+       startsWith(github.event.pull_request.head.ref, 'release/quillmark-docx-v'))
     runs-on: ubuntu-latest
     permissions:
       # The tag and the GitHub Release, and the whole of what either needs. A tag
@@ -49,6 +52,8 @@ jobs:
       actions: write
     outputs:
       version: ${{ steps.version.outputs.next }}
+      line: ${{ steps.version.outputs.line }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       # The gate the whole workflow hangs off. Branch protection answers a
       # different question: its checks are the pull request head's, while ci.yml
@@ -116,52 +121,88 @@ jobs:
           # is published, so the tag names the bytes.
           ref: ${{ github.event.pull_request.merge_commit_sha }}
 
-      - name: Read workspace version
+      - name: Read the release line and version
         id: version
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
+          if [[ "$HEAD_REF" == release/quillmark-docx-v* ]]; then
+            LINE=quillmark-docx
+            TAG_PREFIX=quillmark-docx-v
+            CHANGELOG=crates/quillmark-docx/CHANGELOG.md
+          else
+            LINE=quillmark
+            TAG_PREFIX=v
+            CHANGELOG=CHANGELOG.md
+          fi
           NEXT=$(cargo metadata --format-version=1 --no-deps \
-            | jq -r '.packages[] | select(.name == "quillmark") | .version')
-          echo "next=$NEXT" >> "$GITHUB_OUTPUT"
-          echo "Releasing v${NEXT}"
+            | jq -r --arg line "$LINE" '.packages[] | select(.name == $line) | .version')
+          {
+            echo "line=$LINE"
+            echo "next=$NEXT"
+            echo "tag=${TAG_PREFIX}${NEXT}"
+            echo "changelog=$CHANGELOG"
+          } >> "$GITHUB_OUTPUT"
+          echo "Releasing ${LINE} ${NEXT}"
+
+      # Quillmark's crates publish against the docx crates.io holds, so the one
+      # at this commit has to be a released one. Before the tag, so a refusal
+      # leaves nothing behind.
+      - name: The Word writer at this commit is released
+        if: ${{ steps.version.outputs.line == 'quillmark' }}
+        run: ./scripts/docx-released.sh
 
       - name: Tag and push
         env:
-          VERSION: ${{ steps.version.outputs.next }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "v${VERSION}" -m "Release v${VERSION}"
-          git push origin "v${VERSION}"
+          git tag -a "$TAG" -m "Release $TAG"
+          git push origin "$TAG"
 
       - name: Extract release notes
         env:
           VERSION: ${{ steps.version.outputs.next }}
+          TAG: ${{ steps.version.outputs.tag }}
+          CHANGELOG: ${{ steps.version.outputs.changelog }}
         run: |
-          # Pull the section for this version out of CHANGELOG.md: everything
-          # between its "## v<version>" heading and the next "## " heading.
+          # Pull the section for this version out of the line's changelog:
+          # everything between its "## v<version>" heading and the next "## "
+          # heading.
           awk -v v="## v${VERSION}" \
             '$0 ~ "^"v {f=1; next} /^## / && f {exit} f {print}' \
-            CHANGELOG.md > notes.md || true
+            "$CHANGELOG" > notes.md || true
           # Fall back to a generic note if the section is missing or made of
           # only whitespace (e.g. an RC with no curated changelog), `-s` alone
           # is true for a whitespace-only file and would publish blank notes.
-          grep -q '[^[:space:]]' notes.md || echo "Release v${VERSION}" > notes.md
+          grep -q '[^[:space:]]' notes.md || echo "Release ${TAG}" > notes.md
 
+      # "Latest" stays Quillmark's: the CLI install and the site link to it.
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.version.outputs.next }}
+          TAG: ${{ steps.version.outputs.tag }}
+          LINE: ${{ steps.version.outputs.line }}
         run: |
+          if [ "$LINE" = quillmark ]; then
+            TITLE="$TAG"
+            LATEST=--latest
+          else
+            TITLE="${LINE} v${VERSION}"
+            LATEST=--latest=false
+          fi
           if [[ "$VERSION" == *-* ]]; then
-            gh release create "v${VERSION}" \
-              --title "v${VERSION}" \
+            gh release create "$TAG" \
+              --title "$TITLE" \
               --notes-file notes.md \
               --prerelease
           else
-            gh release create "v${VERSION}" \
-              --title "v${VERSION}" \
+            gh release create "$TAG" \
+              --title "$TITLE" \
               --notes-file notes.md \
-              --latest
+              "$LATEST"
           fi
 
       # docs.yml deploys GitHub Pages on `release: published`, and a release cut
@@ -175,7 +216,7 @@ jobs:
       # npm and PyPI down with it. Docs.yml takes the same dispatch from the
       # Actions tab, which is the recovery.
       - name: Deploy the docs for this release
-        if: ${{ !contains(steps.version.outputs.next, '-') }}
+        if: ${{ steps.version.outputs.line == 'quillmark' && !contains(steps.version.outputs.next, '-') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: v${{ steps.version.outputs.next }}
@@ -192,6 +233,7 @@ jobs:
   # `publish` environment.
   verify-crates:
     needs: [prepare]
+    if: ${{ needs.prepare.outputs.line == 'quillmark' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -274,7 +316,9 @@ jobs:
         # --workspace: bare `cargo publish` operates on default-members, which
         # exclude crates/content, the leaf every published crate depends on.
         # publish = false members (fixtures, bindings) are skipped, and cargo
-        # orders the rest by dependency.
+        # orders the rest by dependency. quillmark-docx is on its own release
+        # line: the prepare job's gate holds that crates.io already has the
+        # version the rest require.
         #
         # Cargo refuses a version already on the registry, so every attempt
         # excludes the crates crates.io already holds at this version; that is
@@ -294,11 +338,11 @@ jobs:
         run: |
           set -uo pipefail
           crates=$(cargo metadata --format-version=1 --no-deps --locked \
-            | jq -r '.packages[] | select(.publish != []) | .name')
+            | jq -r '.packages[] | select(.publish != [] and .name != "quillmark-docx") | .name')
           [ -n "$crates" ] || exit 1
 
           for attempt in 1 2 3 4 5 6; do
-            exclude=()
+            exclude=(--exclude quillmark-docx)
             pending=()
             for crate in $crates; do
               if curl -sf -o /dev/null \
@@ -334,6 +378,7 @@ jobs:
   # uploaded, or in a job that saves a cache.
   build-wasm:
     needs: [prepare]
+    if: ${{ needs.prepare.outputs.line == 'quillmark' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -514,6 +559,7 @@ jobs:
   # `upload-cli` alone writes to the Release.
   build-cli:
     needs: [prepare]
+    if: ${{ needs.prepare.outputs.line == 'quillmark' }}
     strategy:
       fail-fast: false
       matrix:
@@ -588,7 +634,7 @@ jobs:
 
   upload-cli:
     needs: [prepare, build-cli]
-    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.line == 'quillmark' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -652,6 +698,7 @@ jobs:
   # ──────────────────────────────────────────────
   build-python-linux:
     needs: [prepare]
+    if: ${{ needs.prepare.outputs.line == 'quillmark' }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -680,6 +727,7 @@ jobs:
 
   build-python-windows:
     needs: [prepare]
+    if: ${{ needs.prepare.outputs.line == 'quillmark' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -703,6 +751,7 @@ jobs:
 
   build-python-macos:
     needs: [prepare]
+    if: ${{ needs.prepare.outputs.line == 'quillmark' }}
     runs-on: macos-latest
     strategy:
       matrix:
@@ -729,6 +778,7 @@ jobs:
 
   build-python-sdist:
     needs: [prepare]
+    if: ${{ needs.prepare.outputs.line == 'quillmark' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -852,3 +902,85 @@ jobs:
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           skip-existing: true
+
+  # ──────────────────────────────────────────────
+  # The Word writer's line: quillmark-docx → crates.io
+  # ──────────────────────────────────────────────
+  # The two crates.io jobs above, for one crate: the verifying package build
+  # holds no token, and the publish builds nothing. Its Trusted Publisher is
+  # the one above, since the workflow and the environment are the same.
+  verify-docx:
+    needs: [prepare]
+    if: ${{ needs.prepare.outputs.line == 'quillmark-docx' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+          persist-credentials: false
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
+        with:
+          toolchain: stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # Feature off, as the default build a dependent gets, then the reader's
+      # feature, which docs.rs builds.
+      - name: Package quillmark-docx
+        run: |
+          cargo package -p quillmark-docx --locked
+          cargo package -p quillmark-docx --locked --features typst
+
+      - name: The crate ships its license text and NOTICE
+        run: |
+          status=0
+          for crate in target/package/quillmark-docx-*.crate; do
+            for legal in LICENSE NOTICE; do
+              if ! tar tzf "$crate" | grep -qE "/$legal\$"; then
+                echo "::error::$(basename "$crate") ships no $legal"
+                status=1
+              fi
+            done
+          done
+          exit $status
+
+  publish-docx:
+    needs: [prepare, verify-docx]
+    runs-on: ubuntu-latest
+    environment: publish
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+          persist-credentials: false
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
+        with:
+          toolchain: stable
+
+      - name: Authenticate with crates.io (Trusted Publishing)
+        id: crates-auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
+      # A re-run after a successful upload finds the version and stops.
+      - name: Publish quillmark-docx
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          if curl -sf -o /dev/null \
+              -A "quillmark-release (https://github.com/${GITHUB_REPOSITORY})" \
+              "https://crates.io/api/v1/crates/quillmark-docx/${VERSION}"; then
+            echo "quillmark-docx ${VERSION} is on crates.io."
+            exit 0
+          fi
+          cargo publish -p quillmark-docx --locked --no-verify
