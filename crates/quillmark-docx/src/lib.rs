@@ -10,7 +10,7 @@
 //! ```
 //! # #[cfg(feature = "typst")]
 //! fn word(world: &dyn typst::World) -> Option<Vec<u8>> {
-//!     use quillmark_docx::from_typst::{Options, export};
+//!     use quillmark_docx::{Options, from_typst::export};
 //!
 //!     let live = typst::compile::<typst_layout::PagedDocument>(world).output.ok()?;
 //!     let exported = export(&live, world, &Options::default());
@@ -21,8 +21,9 @@
 //! }
 //! ```
 //!
-//! The `typst2docx` example is a whole program around that call: a `World`
-//! over a directory, and a `.typ` file written as a `.docx`.
+//! The `qmdocx` command, in the `quillmark-docx-cli` crate, is a whole
+//! program around that call: a `World` over a directory, and a `.typ` file
+//! written as a `.docx`.
 //!
 //! ## Hints
 //!
@@ -73,8 +74,8 @@
 //!
 //! ## Versions
 //!
-//! The contract is [`from_typst::export`], [`from_typst::Options`],
-//! [`from_typst::Export`], [`notice::Notice`], the diagnostic code each
+//! The contract is [`from_typst::export`], [`Options`], [`Export`],
+//! [`notice::Notice`], the diagnostic code each
 //! [`notice::Code`] names, and the hints of [`from_typst::HINTS_TYP`]. A
 //! break to one is a major release.
 //!
@@ -89,7 +90,8 @@
 //! ## Without Typst
 //!
 //! With `default-features = false` the crate depends on no Typst and holds
-//! the Word writer alone, none of which is in the contract.
+//! no reader: the Word writer, outside the contract, and the [`Options`],
+//! [`Export`] and [`notice`] types every reader shares.
 
 mod font;
 #[cfg(feature = "typst")]
@@ -111,3 +113,38 @@ mod write;
 
 #[doc(hidden)]
 pub use write::write_docx;
+
+use notice::Notice;
+
+/// What an export takes besides the document, as `from_typst::export`
+/// does. More fields may follow, so build one from [`Options::default`].
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct Options {
+    /// The Word file's title, in place of the one the document sets.
+    pub title: Option<String>,
+    /// The longest side, in pixels, of a picture the reader draws of content
+    /// Word has no construct for. 16,384 by default.
+    pub max_raster_side: u32,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options {
+            title: None,
+            max_raster_side: 16_384,
+        }
+    }
+}
+
+/// What an export returns, as `from_typst::export` does. More fields may
+/// follow.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct Export {
+    /// The Word file.
+    pub docx: Vec<u8>,
+    /// What the Word file carries less of than the document, in the order
+    /// the export raises it.
+    pub notices: Vec<Notice>,
+}

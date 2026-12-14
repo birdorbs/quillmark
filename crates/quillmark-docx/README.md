@@ -16,7 +16,7 @@ typst-layout = "0.15"
 ```
 
 ```rust
-use quillmark_docx::from_typst::{Options, export};
+use quillmark_docx::{Options, from_typst::export};
 
 fn word(world: &dyn typst::World) -> Option<Vec<u8>> {
     let live = typst::compile::<typst_layout::PagedDocument>(world).output.ok()?;
@@ -32,13 +32,14 @@ fn word(world: &dyn typst::World) -> Option<Vec<u8>> {
 
 ## Try it
 
-[`examples/typst2docx.rs`](examples/typst2docx.rs) is a whole program around that call, with a `World` over a directory. From a clone of the repository:
+`qmdocx` is the command around that call, released with each version of this crate from [`quillmark-docx-cli`](https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx-cli):
 
 ```sh
-cargo run -p quillmark-docx --example typst2docx -- paper.typ
+cargo binstall quillmark-docx-cli   # or: cargo install quillmark-docx-cli --locked
+qmdocx paper.typ
 ```
 
-It writes `paper.docx` beside the source and prints each notice. Fonts are the ones Typst embeds and those under each `--font-path`, and a `@preview` package is read from where `typst compile` left it; nothing is fetched.
+It writes `paper.docx` beside the source and prints each notice. Its flags follow `typst compile`'s, and a `@preview` package is downloaded as `typst compile` does.
 
 Without Rust, [Convert Typst to Word](https://quillmark.dev/getting-started/typst-to-word/) runs the same export through Quillmark's CLI in two `npx` commands.
 
@@ -62,7 +63,7 @@ A hint emits only labelled metadata, so the PDF does not change. The [crate docu
 
 ## Versions
 
-The contract is `from_typst::export`, `from_typst::Options`, `from_typst::Export`, `notice::Notice`, the `docx::` codes, and the hints of `HINTS_TYP`. A break to one is a major release, and the [changelog](CHANGELOG.md) says how to move across it.
+The contract is `from_typst::export`, `Options`, `Export`, `notice::Notice`, the `docx::` codes, and the hints of `HINTS_TYP`. A break to one is a major release, and the [changelog](CHANGELOG.md) says how to move across it.
 
 The crate builds against one Typst minor, and your project compiles with the same one, as the table above pairs them. A release that moves to the next Typst minor is a major release, and a major whose Typst has been passed gets no further releases.
 
@@ -70,7 +71,7 @@ Every other public item is hidden from the documentation. It is the interface be
 
 ## Without Typst
 
-With `default-features = false` the crate depends on no Typst and holds the Word writer alone, none of which is in the contract.
+With `default-features = false` the crate depends on no Typst and holds no reader: the Word writer, outside the contract, and the `Options`, `Export` and `notice` types every reader shares.
 
 ## Contributing
 

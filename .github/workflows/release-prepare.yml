@@ -4,7 +4,8 @@
 #
 # Two release lines. `quillmark` is the workspace: every crate, the bindings and
 # the CLI at the workspace version, tagged `v<version>`, with CHANGELOG.md.
-# `quillmark-docx` is the Word writer alone, on its own version, tagged
+# `quillmark-docx` is the Word writer and its `qmdocx` command
+# (`quillmark-docx-cli`), both at the writer's version, tagged
 # `quillmark-docx-v<version>`, with crates/quillmark-docx/CHANGELOG.md. A
 # Quillmark release needs the docx at HEAD released first (docx-released.sh).
 #
@@ -120,11 +121,13 @@ jobs:
             cargo release version "$VERSION" \
               --workspace \
               --exclude quillmark-docx \
+              --exclude quillmark-docx-cli \
               --no-confirm \
               --execute
           else
             cargo release version "$VERSION" \
-              --package "$CRATE" \
+              --package quillmark-docx \
+              --package quillmark-docx-cli \
               --no-confirm \
               --execute
           fi
@@ -139,6 +142,9 @@ jobs:
         run: |
           sed -i -E "s/^(quillmark-docx = \{ version = \")[^\"]+(\")/\1~${VERSION}\2/" Cargo.toml
           grep -q "^quillmark-docx = { version = \"~${VERSION}\"" Cargo.toml
+          # The command runs the writer released with it, and no other.
+          sed -i -E "s/^(quillmark-docx = \{ version = \")[^\"]+(\")/\1=${VERSION}\2/" crates/quillmark-docx-cli/Cargo.toml
+          grep -q "^quillmark-docx = { version = \"=${VERSION}\"" crates/quillmark-docx-cli/Cargo.toml
           cargo metadata --format-version=1 --locked >/dev/null
 
       - name: Install cargo-semver-checks
@@ -187,9 +193,9 @@ jobs:
             LAST="v${CURRENT}"
           fi
 
-          # The docx line lists only the commits that touch the crate.
+          # The docx line lists only the commits that touch its two crates.
           PATHSPEC=()
-          [ "$CRATE" = quillmark ] || PATHSPEC=(-- "crates/${CRATE}")
+          [ "$CRATE" = quillmark ] || PATHSPEC=(-- "crates/${CRATE}" "crates/${CRATE}-cli")
 
           [ -f "$CHANGELOG" ] || printf '# Changelog\n\n' > "$CHANGELOG"
 

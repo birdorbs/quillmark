@@ -44,9 +44,3 @@ typst = [
 [dev-dependencies]
 proptest = { workspace = true }
 roxmltree = { workspace = true }
-# The fonts a Typst document falls back to, for the example.
-typst-assets = { version = "0.15.1", features = ["fonts"] }
-
-[[example]]
-name = "typst2docx"
-required-features = ["typst"]

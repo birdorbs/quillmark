@@ -24,8 +24,8 @@ pub(crate) fn probed(
 }
 
 /// The reader's options under the backend's raster ceiling.
-pub(crate) fn options(title: Option<String>) -> from_typst::Options {
-    let mut options = from_typst::Options::default();
+pub(crate) fn options(title: Option<String>) -> quillmark_docx::Options {
+    let mut options = quillmark_docx::Options::default();
     options.title = title;
     options.max_raster_side = quillmark_core::backend::MAX_RASTER_SIDE;
     options
@@ -39,7 +39,8 @@ pub(crate) fn export(
     title: Option<String>,
     fields: &[FieldSpec],
 ) -> (Vec<u8>, Vec<Diagnostic>) {
-    let from_typst::Export { docx, notices, .. } = from_typst::export(live, world, &options(title));
+    let quillmark_docx::Export { docx, notices, .. } =
+        from_typst::export(live, world, &options(title));
     typst::comemo::evict(crate::compile::COMEMO_EVICT_MAX_AGE);
     let mut warnings: Vec<Diagnostic> = notices.into_iter().map(diagnostic).collect();
     warnings.extend(declined(fields));

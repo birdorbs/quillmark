@@ -260,12 +260,14 @@ jobs:
       # builds every crate from its own archive, so a file the build needs but
       # `include` omits fails here instead of on docs.rs. The three
       # `publish = false` crates are excluded because `--workspace` would
-      # package them too, and the wasm binding deliberately carries a
+      # package them too, and quillmark-docx-cli because verify-docx packages
+      # it on its own line. The wasm binding deliberately carries a
       # version-less path dep on `quillmark` (so `default-features = false` is
       # honoured), which `cargo package` rejects.
       - name: Package all publishable crates
         run: |
           cargo package --workspace --locked \
+            --exclude quillmark-docx-cli \
             --exclude quillmark-wasm \
             --exclude quillmark-python \
             --exclude quillmark-fixtures
@@ -316,9 +318,9 @@ jobs:
         # --workspace: bare `cargo publish` operates on default-members, which
         # exclude crates/content, the leaf every published crate depends on.
         # publish = false members (fixtures, bindings) are skipped, and cargo
-        # orders the rest by dependency. quillmark-docx is on its own release
-        # line: the prepare job's gate holds that crates.io already has the
-        # version the rest require.
+        # orders the rest by dependency. quillmark-docx and its command are on
+        # their own release line: the prepare job's gate holds that crates.io
+        # already has the docx version the rest require.
         #
         # Cargo refuses a version already on the registry, so every attempt
         # excludes the crates crates.io already holds at this version; that is
@@ -338,11 +340,11 @@ jobs:
         run: |
           set -uo pipefail
           crates=$(cargo metadata --format-version=1 --no-deps --locked \
-            | jq -r '.packages[] | select(.publish != [] and .name != "quillmark-docx") | .name')
+            | jq -r '.packages[] | select(.publish != [] and (.name | startswith("quillmark-docx") | not)) | .name')
           [ -n "$crates" ] || exit 1
 
           for attempt in 1 2 3 4 5 6; do
-            exclude=(--exclude quillmark-docx)
+            exclude=(--exclude quillmark-docx --exclude quillmark-docx-cli)
             pending=()
             for crate in $crates; do
               if curl -sf -o /dev/null \
@@ -551,15 +553,16 @@ jobs:
   # ──────────────────────────────────────────────
   # Publish: CLI binaries → GitHub Release assets
   # ──────────────────────────────────────────────
-  # Every target links its C runtime statically: musl on Linux, +crt-static on
-  # Windows, so a host without the VC++ redistributable still runs it. The
-  # archive layout is the one `[package.metadata.binstall]` in the CLI's
-  # Cargo.toml declares, so `cargo binstall quillmark-cli` resolves these
-  # assets. The builds run dependency build scripts and so hold no write token;
-  # `upload-cli` alone writes to the Release.
+  # Each line's command: `qmcli` (quillmark-cli) on Quillmark's, `qmdocx`
+  # (quillmark-docx-cli) on the docx line's. Every target links its C runtime
+  # statically: musl on Linux, +crt-static on Windows, so a host without the
+  # VC++ redistributable still runs it. The archive layout is the one
+  # `[package.metadata.binstall]` in each crate's Cargo.toml declares, so
+  # `cargo binstall` resolves these assets. The builds run dependency build
+  # scripts and so hold no write token; `upload-cli` alone writes to the
+  # Release.
   build-cli:
     needs: [prepare]
-    if: ${{ needs.prepare.outputs.line == 'quillmark' }}
     strategy:
       fail-fast: false
       matrix:
@@ -577,10 +580,13 @@ jobs:
     env:
       CC_x86_64_unknown_linux_musl: musl-gcc
       CC_aarch64_unknown_linux_musl: musl-gcc
+      PKG: ${{ needs.prepare.outputs.line == 'quillmark' && 'quillmark-cli' || 'quillmark-docx-cli' }}
+      BIN: ${{ needs.prepare.outputs.line == 'quillmark' && 'qmcli' || 'qmdocx' }}
+      README: ${{ needs.prepare.outputs.line == 'quillmark' && 'crates/bindings/cli/README.md' || 'crates/quillmark-docx-cli/README.md' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: v${{ needs.prepare.outputs.version }}
+          ref: ${{ needs.prepare.outputs.tag }}
           persist-credentials: false
 
       - name: Setup Rust toolchain
@@ -596,15 +602,21 @@ jobs:
       - name: Build
         env:
           RUSTFLAGS: ${{ matrix.rustflags }}
-        run: cargo build --release --locked -p quillmark-cli --target ${{ matrix.target }}
+        run: cargo build --release --locked -p "$PKG" --target ${{ matrix.target }}
 
       - name: Smoke test
         run: |
-          bin=target/${{ matrix.target }}/release/qmcli
+          bin="target/${{ matrix.target }}/release/${BIN}"
           "$bin" --version
-          "$bin" render crates/fixtures/resources/quills/sample_memo/0.2.0 \
-            --today 2026-01-01 -o smoke.pdf
-          test -s smoke.pdf
+          if [ "$BIN" = qmcli ]; then
+            "$bin" render crates/fixtures/resources/quills/sample_memo/0.2.0 \
+              --today 2026-01-01 -o smoke.pdf
+            test -s smoke.pdf
+          else
+            printf '#import "hints.typ"\n= Smoke\n\n$ x^2 $\n' > smoke.typ
+            "$bin" smoke.typ smoke.docx --ignore-system-fonts
+            test -s smoke.docx
+          fi
 
       - name: Package
         env:
@@ -612,14 +624,14 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
-          name="quillmark-cli-${TARGET}-v${VERSION}"
+          name="${PKG}-${TARGET}-v${VERSION}"
           mkdir -p "$name" dist
           if [[ "$TARGET" == *windows* ]]; then
-            cp "target/${TARGET}/release/qmcli.exe" "$name/"
+            cp "target/${TARGET}/release/${BIN}.exe" "$name/"
           else
-            cp "target/${TARGET}/release/qmcli" "$name/"
+            cp "target/${TARGET}/release/${BIN}" "$name/"
           fi
-          cp LICENSE NOTICE THIRD_PARTY_LICENSES.md crates/bindings/cli/README.md "$name/"
+          cp LICENSE NOTICE THIRD_PARTY_LICENSES.md "$README" "$name/"
           if [[ "$TARGET" == *windows* ]]; then
             7z a "dist/$name.zip" "$name"
           else
@@ -634,7 +646,7 @@ jobs:
 
   upload-cli:
     needs: [prepare, build-cli]
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.line == 'quillmark' }}
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -671,13 +683,14 @@ jobs:
       - name: Attach to the GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ needs.prepare.outputs.version }}
-        run: gh release upload "v${VERSION}" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
 
       - name: Check each built archive is attached
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.prepare.outputs.version }}
+          PKG: ${{ needs.prepare.outputs.line == 'quillmark' && 'quillmark-cli' || 'quillmark-docx-cli' }}
         run: |
           set -euo pipefail
           built=$(gh api --paginate \
@@ -686,7 +699,7 @@ jobs:
           missing=0
           for target in x86_64-unknown-linux-musl aarch64-unknown-linux-musl aarch64-apple-darwin x86_64-pc-windows-msvc; do
             grep -qF "build-cli (${target}," <<<"$built" || continue
-            if ! compgen -G "dist/quillmark-cli-${target}-v${VERSION}.*" >/dev/null; then
+            if ! compgen -G "dist/${PKG}-${target}-v${VERSION}.*" >/dev/null; then
               echo "::error::cli-${target} built but its archive did not download"
               missing=1
             fi
@@ -906,9 +919,9 @@ jobs:
   # ──────────────────────────────────────────────
   # The Word writer's line: quillmark-docx → crates.io
   # ──────────────────────────────────────────────
-  # The two crates.io jobs above, for one crate: the verifying package build
-  # holds no token, and the publish builds nothing. Its Trusted Publisher is
-  # the one above, since the workflow and the environment are the same.
+  # The two crates.io jobs above, for the writer and its command: the verifying
+  # package build holds no token, and the publish builds nothing. Each crate's
+  # Trusted Publisher names this workflow and the `publish` environment.
   verify-docx:
     needs: [prepare]
     if: ${{ needs.prepare.outputs.line == 'quillmark-docx' }}
@@ -929,17 +942,18 @@ jobs:
       - name: Rust cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      # The default build a dependent and docs.rs get, then the writer alone,
-      # as Quillmark's Typst backend asks for it before adding the feature.
-      - name: Package quillmark-docx
+      # The default build a dependent and docs.rs get, with the command built
+      # against it, then the writer alone, as Quillmark's Typst backend asks
+      # for it before adding the feature.
+      - name: Package quillmark-docx and quillmark-docx-cli
         run: |
-          cargo package -p quillmark-docx --locked
+          cargo package -p quillmark-docx -p quillmark-docx-cli --locked
           cargo package -p quillmark-docx --locked --no-default-features
 
       - name: The crate ships its license text and NOTICE
         run: |
           status=0
-          for crate in target/package/quillmark-docx-*.crate; do
+          for crate in target/package/quillmark-docx-*.crate target/package/quillmark-docx-cli-*.crate; do
             for legal in LICENSE NOTICE; do
               if ! tar tzf "$crate" | grep -qE "/$legal\$"; then
                 echo "::error::$(basename "$crate") ships no $legal"
@@ -956,6 +970,8 @@ jobs:
     permissions:
       id-token: write
       contents: read
+    outputs:
+      first: ${{ steps.publish.outputs.first }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -971,16 +987,85 @@ jobs:
         id: crates-auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
 
-      # A re-run after a successful upload finds the version and stops.
-      - name: Publish quillmark-docx
+      # The writer, then the command that requires it at exactly this version.
+      # A crate crates.io already holds at this version is skipped, so a re-run
+      # resumes a partial upload; a crates.io backlog that outlasts cargo's
+      # wait for the index is retried after a pause. A crate crates.io answers
+      # 404 for has no Trusted Publisher yet: it is named in `first`, for
+      # publish-docx-first. Any other answer from crates.io stops the job.
+      - name: Publish quillmark-docx and quillmark-docx-cli
+        id: publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          if curl -sf -o /dev/null \
+          set -uo pipefail
+          status() {
+            curl -s -o /dev/null -w '%{http_code}' \
               -A "quillmark-release (https://github.com/${GITHUB_REPOSITORY})" \
-              "https://crates.io/api/v1/crates/quillmark-docx/${VERSION}"; then
-            echo "quillmark-docx ${VERSION} is on crates.io."
-            exit 0
-          fi
-          cargo publish -p quillmark-docx --locked --no-verify
+              "https://crates.io/api/v1/crates/$1"
+          }
+          first=()
+          for crate in quillmark-docx quillmark-docx-cli; do
+            case "$(status "$crate")" in
+              200) ;;
+              404) first+=("$crate"); echo "${crate} is not on crates.io yet; publish-docx-first publishes it."; continue ;;
+              *) echo "::error::crates.io did not answer for ${crate}"; exit 1 ;;
+            esac
+            for attempt in 1 2 3 4 5 6; do
+              case "$(status "${crate}/${VERSION}")" in
+                200) echo "${crate} ${VERSION} is on crates.io."; continue 2 ;;
+                404) cargo publish -p "$crate" --locked --no-verify && continue 2 ;;
+              esac
+              sleep 60
+            done
+            echo "::error::${crate} ${VERSION} still unpublished after ${attempt} attempts"
+            exit 1
+          done
+          echo "first=${first[*]}" >> "$GITHUB_OUTPUT"
+
+  # crates.io takes a Trusted Publisher only for a crate it already holds, so a
+  # docx-line crate's first version is published with the crates.io API key of
+  # the `default` environment. This job runs only when publish-docx names such
+  # a crate. Once it is there, its Trusted Publisher (this repo, this workflow,
+  # the `publish` environment) is added on crates.io, and publish-docx
+  # publishes every later version.
+  publish-docx-first:
+    needs: [prepare, publish-docx]
+    if: ${{ needs.publish-docx.outputs.first != '' }}
+    runs-on: ubuntu-latest
+    environment: default
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+          persist-credentials: false
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
+        with:
+          toolchain: stable
+
+      - name: Publish each crate crates.io does not hold yet
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_API_KEY }}
+          FIRST: ${{ needs.publish-docx.outputs.first }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -uo pipefail
+          for crate in $FIRST; do
+            for attempt in 1 2 3 4 5 6; do
+              if [ "$(curl -s -o /dev/null -w '%{http_code}' \
+                  -A "quillmark-release (https://github.com/${GITHUB_REPOSITORY})" \
+                  "https://crates.io/api/v1/crates/${crate}/${VERSION}")" = 200 ]; then
+                echo "${crate} ${VERSION} is on crates.io."
+                continue 2
+              fi
+              cargo publish -p "$crate" --locked --no-verify && continue 2
+              sleep 60
+            done
+            echo "::error::${crate} ${VERSION} still unpublished after ${attempt} attempts"
+            exit 1
+          done

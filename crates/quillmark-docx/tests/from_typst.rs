@@ -1,7 +1,8 @@
 //! A plain Typst document, compiled with no quill, exported to Word.
 #![cfg(feature = "typst")]
 
-use quillmark_docx::from_typst::{Export, HINTS_TYP, Options, export};
+use quillmark_docx::from_typst::{HINTS_TYP, export};
+use quillmark_docx::{Export, Options};
 use typst::diag::{FileError, FileResult};
 use typst::foundations::{Bytes, Datetime, Duration};
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};

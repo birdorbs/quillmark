@@ -1,8 +1,9 @@
 //! Word export of a compiled Typst document, behind the `typst` feature.
 //!
 //! [`export`] takes the [`World`] a document was compiled from and the
-//! compiled [`PagedDocument`], and returns an [`Export`]: the `.docx` bytes
-//! with a [`Notice`] for each thing the Word file carries less of. It compiles the
+//! compiled [`PagedDocument`], and returns an [`Export`]: the
+//! `.docx` bytes with a [`Notice`] for each thing the Word file carries less
+//! of. It compiles the
 //! world's sources a second time with probes in the library, show and set
 //! rules that record what Typst lays out without tagging it. Their ink must
 //! equal the live compile's; when it does not, the live document is read
@@ -11,8 +12,7 @@
 //! [`HINTS_TYP`] is the Typst module a document imports to hint at Word
 //! structure Typst does not tag: lists, labels, roles and chrome.
 //!
-//! [`export`], [`Options`], [`Export`] and [`HINTS_TYP`] are this module's
-//! API. Every
+//! [`export`] and [`HINTS_TYP`] are this module's API. Every
 //! other public item is hidden from these docs and serves `quillmark-typst`,
 //! whose own frame walks and page output share the reader's rules; it
 //! changes in any release.
@@ -37,6 +37,7 @@ use typst_layout::PagedDocument;
 
 use crate::layout::LayoutDoc;
 use crate::notice::{Code, Notice};
+use crate::{Export, Options};
 
 #[doc(hidden)]
 pub use ink::{hash_text_ink, ink_hashes};
@@ -45,38 +46,6 @@ pub use ink::{hash_text_ink, ink_hashes};
 /// the Word export. Each emits only labelled metadata, so the document's
 /// ink does not change.
 pub const HINTS_TYP: &str = include_str!("hints.typ");
-
-/// What [`export`] takes besides the document. More fields may follow, so
-/// build one from [`Options::default`].
-#[derive(Debug, Clone)]
-#[non_exhaustive]
-pub struct Options {
-    /// The Word file's title, in place of the one the document sets.
-    pub title: Option<String>,
-    /// The longest side, in pixels, of a picture the reader draws of content
-    /// Word has no construct for. 16,384 by default.
-    pub max_raster_side: u32,
-}
-
-impl Default for Options {
-    fn default() -> Self {
-        Options {
-            title: None,
-            max_raster_side: 16_384,
-        }
-    }
-}
-
-/// What [`export`] returns. More fields may follow.
-#[derive(Debug, Clone)]
-#[non_exhaustive]
-pub struct Export {
-    /// The Word file.
-    pub docx: Vec<u8>,
-    /// What the Word file carries less of than the document, in the order
-    /// the export raises it.
-    pub notices: Vec<Notice>,
-}
 
 /// `inner` with `library` in place of its own.
 struct WithLibrary<'a> {
