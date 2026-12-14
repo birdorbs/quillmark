@@ -602,7 +602,7 @@ impl<'a> Pages<'a> {
     }
 
     /// Where `page`'s printed number stands in a chrome text run: in a run
-    /// the quill `tagged` as the page number, its first place; otherwise
+    /// a hint `tagged` as the page number, its first place; otherwise
     /// the first place it stands alone or inside text that recurs around
     /// other numbers.
     pub(super) fn number_in(

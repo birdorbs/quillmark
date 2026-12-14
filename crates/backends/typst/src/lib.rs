@@ -16,7 +16,6 @@ mod families;
 mod glyphs;
 mod library;
 mod links;
-use quillmark_docx::from_typst::tags;
 mod tex;
 
 mod helper;

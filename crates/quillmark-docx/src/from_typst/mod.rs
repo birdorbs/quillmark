@@ -126,8 +126,7 @@ pub fn probes_disabled() -> Notice {
 
 /// The Layout IR of `live`, read from its probed compile, and whether the
 /// probes had to be dropped.
-#[doc(hidden)]
-pub fn layout(live: &PagedDocument, world: &dyn World, options: &Options) -> (LayoutDoc, bool) {
+fn layout(live: &PagedDocument, world: &dyn World, options: &Options) -> (LayoutDoc, bool) {
     match probed(live, world) {
         Some(doc) => (read::read(&doc, world, options), false),
         None => (read::read(live, world, options), true),

@@ -29,7 +29,7 @@ pub fn normalize(doc: &mut LayoutDoc, engine: &impl Engine) {
 }
 
 /// A bracket around inline content only, which a paragraph reads through:
-/// a quill hint anywhere, and a Block or Align only as the one bracket of
+/// a hint anywhere, and a Block or Align only as the one bracket of
 /// that kind inside an element that already forms a paragraph, since
 /// elsewhere each block starts a paragraph of its own.
 fn transparent(doc: &LayoutDoc, id: NodeId) -> bool {

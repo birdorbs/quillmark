@@ -128,8 +128,9 @@ impl Bracket {
         })
     }
 
-    /// A quill's own hint, which a notice reports when its element ends it.
-    fn quill(self) -> bool {
+    /// A hint the document emits itself, as against a probe's, which a
+    /// notice reports when its element ends it.
+    fn hinted(self) -> bool {
         matches!(
             self,
             Bracket::List | Bracket::Label | Bracket::Role | Bracket::Layout | Bracket::Chrome
@@ -534,16 +535,16 @@ impl Reader<'_> {
         if end && clean {
             self.flush_cut();
             self.cut = above;
-        } else if above.iter().any(|k| k.quill()) {
+        } else if above.iter().any(|k| k.hinted()) {
             self.tally.raise(Code::HintUnclosed, "");
         }
         self.stack.truncate(i);
     }
 
-    /// Raises the notice for quill brackets an element's end cut that no
+    /// Raises the notice for the document's own brackets an element's end cut that no
     /// close marker right after it claimed.
     fn flush_cut(&mut self) {
-        if self.cut.drain(..).any(|k| k.quill()) {
+        if self.cut.drain(..).any(|k| k.hinted()) {
             self.tally.raise(Code::HintUnclosed, "");
         }
     }
@@ -698,8 +699,8 @@ impl Reader<'_> {
     }
 }
 
-/// The brackets a quill emits, as against the probes'.
-
+/// What normalizing the layout asks of the engine that set it, answered by
+/// Typst.
 struct Typst;
 
 impl Engine for Typst {

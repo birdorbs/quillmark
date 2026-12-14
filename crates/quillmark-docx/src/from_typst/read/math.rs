@@ -2,7 +2,7 @@
 //!
 //! The IR is resolved again here, outside the compile, under the library's
 //! base styles and the equation's own show-set rules: what Typst would lay
-//! out, before a quill's show rules on math elements apply. An item with no
+//! out, before the document's show rules on math elements apply. An item with no
 //! Office Math form, such as a box or other content set inside math, makes
 //! the whole equation `None`, and the reader carries it as a picture.
 

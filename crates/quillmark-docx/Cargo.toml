@@ -28,6 +28,7 @@ typst-layout = { workspace = true, optional = true }
 typst-render = { workspace = true, optional = true }
 typst-svg = { workspace = true, optional = true }
 unicode-math-class = { workspace = true, optional = true }
+# The version typst-library uses, so its SVG images write back as SVG.
 usvg = { version = "0.47", default-features = false, optional = true }
 
 [features]
