@@ -1,6 +1,6 @@
 ---
 title: "Convert Typst to Word"
-description: "Turn a Typst project into a Word file you can keep editing: two commands, with headings, lists, tables, footnotes, equations and page numbers as Word's own."
+description: "Turn a Typst file into a Word file you can keep editing, in one command: headings, lists, tables, footnotes, equations and page numbers as Word's own."
 head:
   - tag: meta
     attrs:
@@ -12,69 +12,51 @@ head:
       content: "Page 1 of Typst's charged-ieee paper template open as a .docx in Microsoft Word, with Typst, the Quillmark logo and Word across its abstract."
 ---
 
-Typst has no Word export. Quillmark compiles a Typst project with Typst itself, then lays the compiled document out as a `.docx` that Word edits as its own: headings in heading styles, numbered lists Word counts, tables, footnotes, editable equations, cross-references as links, and page numbers as fields. The Typst project stays as you wrote it.
+Typst has no Word export. `qmdocx` compiles a Typst file with Typst itself, then lays the compiled document out as a `.docx` that Word edits as its own: headings in heading styles, numbered lists Word counts, tables, footnotes, editable equations, cross-references as links, and page numbers as fields. Your project stays as you wrote it.
 
-## Two commands
+## One command
 
-From the directory holding your project's main file, with Node.js 22 or later:
-
-```sh
-npx quillmark adopt main.typ
-npx quillmark render -f docx
-```
-
-The Word file is `out/<name>.docx`, named after the directory. Leave out `-f docx` for the PDF, drawn by the same compile. After you edit the Typst, run `render` again; `adopt` is needed once.
-
-## One command, without Node.js
-
-`qmdocx` runs the same export as a single program, with no quill and nothing written beside your project. Take the archive for your platform from the newest `quillmark-docx` [GitHub Release](https://github.com/birdorbs/quillmark/releases), or with Rust run `cargo binstall quillmark-docx-cli`. Then:
+Take the archive for your platform from the newest `quillmark-docx` [GitHub Release](https://github.com/birdorbs/quillmark/releases), or, with Rust, run `cargo binstall quillmark-docx-cli`. Then:
 
 ```sh
 qmdocx main.typ
 ```
 
-It writes `main.docx` beside the source. It reads your installed fonts and downloads each `@preview` package as `typst compile` does, and its flags follow `typst compile`'s: `--root`, `--input`, `--font-path`. Its [README](https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx-cli) lists each one.
+It writes `main.docx` beside the source. It reads your installed fonts and downloads each `@preview` package as `typst compile` does, and its flags are `typst compile`'s: `--root`, `--input`, `--font-path` and the rest, which its [README](https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx-cli) lists.
 
-## A template from Typst Universe
+## What you get in Word
 
-Name a template on [Typst Universe](https://typst.app/universe/) and `adopt` lays its example project in a new directory:
+The Word file holds the PDF's text, and its structure as Word's own:
 
-```sh
-npx quillmark adopt @preview/charged-ieee
-npx quillmark render charged_ieee -f docx
-```
+- paragraphs with their indents and spacing, headings in heading styles, and lists Word counts;
+- tables, footnotes, links, and cross-references as links to their targets;
+- headers and footers, page numbers as fields, sections and columns;
+- a table of contents Word can update;
+- equations in Word's equation editor.
 
-## What adopt does
+Word decides where its own lines and pages break, as in any document typed in Word, so a page that is full in the PDF can spill onto the next. Placed content, a `place` or a drawn shape, stays where the PDF puts it, anchored to the page.
 
-`adopt` turns the directory into a quill, Quillmark's unit of a document format, with no fields: it writes a `Quill.yaml` naming your main file, and nothing in the project changes. A render reads no network and no installed font, so `adopt` gathers what the project needs beside it:
+A face with a metric-compatible Word face is named as that face, so TeX Gyre Termes sets as Times New Roman and Carlito as Calibri on any machine. Any other face is embedded in the Word file.
 
-- each `@preview` package the project imports, and each of theirs, into `packages/`, printing each package's licence;
-- the fonts the Typst CLI carries, where the project sets text in them, into `assets/fonts/` with their licence texts.
+## When something comes out wrong
 
-A font of your own, one installed on your system, is not read: `adopt` names the family, and its files go in `assets/fonts/`. Run `npx quillmark adopt` again, with no file, after the project imports another package or sets text in another Typst face; it fetches only what is missing.
-
-## What carries over
-
-The Word file holds the PDF's text, and its structure as Word's own: paragraphs and their indents and spacing, headings, lists, tables, links, footnotes, headers and footers, page numbers, sections, columns, a table of contents Word can update, and equations in Word's equation editor. Word decides where its own lines and pages break, as in any document typed in Word, so a page that is full in the PDF can spill onto the next.
-
-Placed content, a `place` or a drawn shape, stays where the PDF puts it, anchored to the page. [Word](../quills/typst-backend.md#word) on the Typst backend page lists everything that carries over and what is known to differ.
-
-## Read the warnings
-
-What Word can hold only as a picture or as frozen text, or not at all, prints a `docx::` warning naming it:
+What Word can hold only as a picture or as frozen text, or not at all, prints a notice naming it:
 
 ```
-[WARN] 1 equation(s), curve(s), gradient(s), vector image(s), or rotated, mirrored or clipped group(s) are carried as pictures (docx::rasterized)
+notice: 1 equation(s), curve(s), gradient(s), vector image(s), or rotated, mirrored or clipped group(s) are carried as pictures (docx::rasterized)
 ```
 
-So the warnings say where the Word file carries less than the PDF shows. `qmdocx` prints the same ones as `notice:` lines. The [`docx::` codes](../reference/diagnostic-codes.md#docx) say what each one leaves out and what to change. Add `--json` to `render` for every warning with the pages it touches.
+The [`docx::` codes](../reference/diagnostic-codes.md#docx) say what each one leaves out and what to change.
 
-## Fonts in Word
+Word structure comes from the tags Typst leaves in the document. A list a template draws itself, with no `list` or `enum`, has none, and comes out as plain paragraphs. A hint marks it: `#import "hints.typ"` beside your main file, and the [hints](https://docs.rs/quillmark-docx/latest/quillmark_docx/#hints) say which one fits.
 
-A face with a metric-compatible Word face is named as that face, so it sets at the PDF's widths on any machine: TeX Gyre Termes as Times New Roman, TeX Gyre Heros as Arial, Carlito as Calibri, and the others [Word](../quills/typst-backend.md#word) lists. Any other face is embedded in the Word file, so Word sets it where it is not installed. Word for Mac draws bold and italic from an embedded regular face until the font is installed.
+A file that still comes out wrong is worth an issue from the [Word export form](https://github.com/birdorbs/quillmark/issues/new?template=word-export.yml), with the `.typ` that shows it.
+
+## Other converters
+
+Pandoc's Typst reader, Typlite and typ2docx also turn Typst into Word, each with its own aims. [typst-to-word-bench](https://github.com/birdorbs/typst-to-word-bench) runs them all on the same Typst projects and says what each keeps. It is maintained by Quillmark's authors, and its README says how it keeps that fair.
 
 ## Next
 
+- A Rust program that compiles Typst itself gets the same Word file from the [`quillmark-docx`](https://docs.rs/quillmark-docx) crate.
 - If other people fill in your template, [Wrap a Typst Template](../quills/wrapping-typst-templates.md) turns its arguments into a form beside a live page, and each document they fill in renders to PDF or Word.
-- A Rust project that compiles Typst itself gets the same Word file from the [`quillmark-docx`](https://docs.rs/quillmark-docx) crate, without Quillmark.
-- The [quillmark CLI README](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#adopting-a-typst-project) has every option of `adopt` and `render`.
