@@ -2505,10 +2505,18 @@ version = "0.150.0"
 dependencies = [
  "crc32fast",
  "miniz_oxide",
+ "png",
  "proptest",
  "read-fonts 0.47.0",
  "roxmltree 0.21.2",
  "skera",
+ "ttf-parser",
+ "typst",
+ "typst-layout",
+ "typst-render",
+ "typst-svg",
+ "unicode-math-class",
+ "usvg",
 ]
 
 [[package]]

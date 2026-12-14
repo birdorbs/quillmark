@@ -6,7 +6,7 @@
 //! Office Math form, such as a box or other content set inside math, makes
 //! the whole equation `None`, and the reader carries it as a picture.
 
-use quillmark_docx::math::{ColumnAlign, FracKind, Math};
+use crate::math::{ColumnAlign, FracKind, Math};
 use typst::World;
 use typst::foundations::NativeElement;
 use typst::foundations::{Packed, ShowSet, StyleChain};

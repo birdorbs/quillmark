@@ -279,7 +279,7 @@ impl QuillWorld {
     /// This world with the Word export's probes in its library, or `None`
     /// when they fail to evaluate.
     pub(crate) fn probed(&self) -> Option<Self> {
-        let library = crate::docx::probes::with_probes(self, &self.library)?;
+        let library = quillmark_docx::from_typst::probes::with_probes(self, &self.library)?;
         Some(Self {
             library: LazyHash::new(library),
             ..self.clone()

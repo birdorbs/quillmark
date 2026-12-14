@@ -13,7 +13,7 @@ use typst_layout::PagedIntrospector;
 /// A footnote entry or a float: content Typst lays out away from its anchor,
 /// in a group whose logical parent is the anchoring element. A table cell
 /// broken across pages is parented to the cell, and stays in flow.
-pub(crate) fn relocated(flow: &PagedIntrospector, parent: Location) -> bool {
+pub fn relocated(flow: &PagedIntrospector, parent: Location) -> bool {
     flow.elements()
         .get_by_loc(&parent)
         .is_some_and(|e| e.is::<FootnoteElem>() || e.is::<PlaceElem>())
@@ -21,11 +21,11 @@ pub(crate) fn relocated(flow: &PagedIntrospector, parent: Location) -> bool {
 
 /// The label the helper gives a decorative image's artifact: an artifact to
 /// PDF/UA, which needs no alt text, and a picture in the flow to every walk.
-pub(crate) const DECORATIVE: &str = "__qm_decorative__";
+pub const DECORATIVE: &str = "__qm_decorative__";
 
 /// Whether `elem` is an artifact out of the flow around it: every artifact but
 /// a [`DECORATIVE`] image.
-pub(crate) fn barrier_artifact(elem: &Content) -> bool {
+pub fn barrier_artifact(elem: &Content) -> bool {
     elem.is::<ArtifactElem>()
         && elem
             .label()
@@ -35,7 +35,7 @@ pub(crate) fn barrier_artifact(elem: &Content) -> bool {
 /// The location of a [`barrier_artifact`] start tag, or of any end tag: an
 /// end tag names its element only by location, so the caller matches it
 /// against the artifacts it opened.
-pub(crate) fn artifact_edge(tag: &Tag) -> Option<(Location, bool)> {
+pub fn artifact_edge(tag: &Tag) -> Option<(Location, bool)> {
     match tag {
         Tag::Start(elem, _) if barrier_artifact(elem) => Some((elem.location()?, false)),
         Tag::End(loc, ..) => Some((*loc, true)),
@@ -46,7 +46,7 @@ pub(crate) fn artifact_edge(tag: &Tag) -> Option<(Location, bool)> {
 /// The value of `elem` when it is metadata labelled `kind` whose dict names
 /// the same `kind`. A user attaching a reserved label to their own metadata
 /// is ignored.
-pub(crate) fn marker(elem: &Content, kind: &str) -> Option<Dict> {
+pub fn marker(elem: &Content, kind: &str) -> Option<Dict> {
     if elem.label()? != Label::new(PicoStr::intern(kind))? {
         return None;
     }

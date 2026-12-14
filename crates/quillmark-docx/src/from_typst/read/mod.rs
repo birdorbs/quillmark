@@ -4,7 +4,7 @@
 //! names opens a node under the innermost open one, its end tag closes it,
 //! and ink joins the innermost open node. A bracket probe opens and closes a
 //! node the same way; the par probe gives the paragraph it opens its style.
-//! Inside a barrier (an artifact, or a group [`relocated`] from its anchor)
+//! Inside a barrier (an artifact, or a group [`relocated`](super::tags::relocated) from its anchor)
 //! the flow's open nodes do not apply and are restored at its end; a
 //! repeated table cell and a footnote's reference mark drop their ink. A
 //! group whose logical parent stays in the flow, a table cell broken across
@@ -24,12 +24,13 @@ mod walk;
 
 use std::collections::{HashMap, HashSet};
 
-use quillmark_docx::layout::normalize::{Engine, normalize};
-use quillmark_docx::layout::{
+use crate::from_typst::Options;
+use crate::layout::normalize::{Engine, normalize};
+use crate::layout::{
     Child, DocInfo, Flow, FontId, HAlign, ImageData, ImageFormat, ImageId, Item, ItemKind, ItemRef,
     LayoutDoc, Line, Node, NodeId, NodeKind, Page, PageSetup, Rect, Rgb, SideStrokes, Sides,
 };
-use quillmark_docx::notice::{Code, Tally};
+use crate::notice::{Code, Tally};
 use typst::World;
 use typst::foundations::{Dict, Smart, Value};
 use typst::introspection::Location;
@@ -155,6 +156,8 @@ struct Reader<'a> {
     flow: &'a PagedIntrospector,
     /// The sources an equation's alt text is taken from.
     world: &'a dyn World,
+    /// The longest side, in pixels, of a picture the reader draws.
+    max_raster_side: u32,
     out: LayoutDoc,
     stack: Vec<Open>,
     saved: Vec<(Location, Vec<Open>, Aside)>,
@@ -261,17 +264,14 @@ struct Transformed {
 }
 
 /// The Layout IR of `document`, compiled from `world`'s sources.
-pub(crate) fn read(
-    document: &PagedDocument,
-    world: &dyn World,
-    title: Option<String>,
-) -> LayoutDoc {
+pub fn read(document: &PagedDocument, world: &dyn World, options: &Options) -> LayoutDoc {
     let mut r = Reader {
         flow: document.introspector(),
         world,
+        max_raster_side: options.max_raster_side,
         out: LayoutDoc {
             info: DocInfo {
-                title,
+                title: options.title.clone(),
                 language: None,
             },
             ..LayoutDoc::default()
@@ -389,9 +389,9 @@ fn counts_alone(doc: &LayoutDoc, pages: &[usize]) -> bool {
                     matches!(
                         k,
                         NodeKind::Artifact {
-                            kind: quillmark_docx::layout::ArtifactKind::Header
-                                | quillmark_docx::layout::ArtifactKind::Footer
-                                | quillmark_docx::layout::ArtifactKind::PageNumber
+                            kind: crate::layout::ArtifactKind::Header
+                                | crate::layout::ArtifactKind::Footer
+                                | crate::layout::ArtifactKind::PageNumber
                         }
                     )
                 })

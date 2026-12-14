@@ -139,6 +139,8 @@ pub struct DocInfo {
 pub struct Notice {
     pub code: String,
     pub message: String,
+    /// What a reader of the notice can do about it, where there is something.
+    pub hint: Option<String>,
     /// How many of what the notice is about the export found.
     pub count: usize,
     /// The pages, from 1 and ascending, that hold what the notice is about,

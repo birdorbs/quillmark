@@ -11,7 +11,7 @@ use typst::math::EquationElem;
 use typst_layout::{PagedDocument, PagedIntrospector};
 
 use super::geom::ink_box;
-use crate::tags::{artifact_edge, relocated};
+use crate::from_typst::tags::{artifact_edge, relocated};
 
 /// One item of an equation's ink, at `pos` in a frame `ts` places on
 /// `page`.

@@ -68,6 +68,17 @@ impl Code {
         }
     }
 
+    /// What a reader of the notice can do about it, where there is something.
+    pub fn hint(self) -> Option<&'static str> {
+        match self {
+            Code::ProbesDisabled => Some(
+                "A `linebreak(justify: true)` does this, since the line break probe cannot keep \
+                 its `justify`.",
+            ),
+            _ => None,
+        }
+    }
+
     /// The message for `n` occurrences on `pages`, from 1, about `name` for a
     /// kind that names what it is about.
     pub fn message(self, name: &str, n: usize, pages: &[u32]) -> String {
@@ -235,6 +246,7 @@ impl Tally {
             .map(|(code, name, count, pages)| Notice {
                 code: code.as_str().into(),
                 message: code.message(name, count, &pages),
+                hint: code.hint().map(str::to_string),
                 count,
                 pages,
             })

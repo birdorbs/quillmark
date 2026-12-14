@@ -125,10 +125,7 @@ fn rules() -> [(&'static str, Element); 15] {
 
 /// `library` with the probes as its outermost styles, or `None` when the
 /// prelude fails to evaluate.
-pub(crate) fn with_probes(
-    world: &dyn typst::World,
-    library: &LazyHash<Library>,
-) -> Option<Library> {
+pub fn with_probes(world: &dyn typst::World, library: &LazyHash<Library>) -> Option<Library> {
     let mut sink = Sink::new();
     let dict = (library.routines.eval_string)(
         world.track(),
