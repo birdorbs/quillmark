@@ -1,0 +1,136 @@
+name: qmdocx distribution
+
+# What a qmdocx install without cargo reads, for one `quillmark-docx-v*`
+# GitHub Release whose archives are attached: a `.sha256` beside each archive,
+# which install.sh and install.ps1 check, then the Homebrew formula and the
+# Scoop manifest in birdorbs/homebrew-tap. release.yml calls it after
+# upload-cli; dispatching it with a tag redoes it for a release already cut.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag, as quillmark-docx-v1.0.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  checksums:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Attach a .sha256 beside each archive
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" == quillmark-docx-v* ]] || { echo "::error::${TAG} is not a quillmark-docx tag"; exit 1; }
+          mkdir dist && cd dist
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern 'quillmark-docx-cli-*.tar.gz' --pattern 'quillmark-docx-cli-*.zip'
+          ls quillmark-docx-cli-* >/dev/null
+          for archive in quillmark-docx-cli-*; do
+            sha256sum "$archive" > "$archive.sha256"
+          done
+          gh release upload "$TAG" ./*.sha256 --clobber --repo "$GITHUB_REPOSITORY"
+
+  # Skipped, with a notice, until the repository holds HOMEBREW_TAP_TOKEN: a
+  # token that can push to birdorbs/homebrew-tap. A target the release has no
+  # archive for is left out of the formula and the manifest.
+  tap:
+    needs: checksums
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write the formula and the manifest, and push them to the tap
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "::notice::HOMEBREW_TAP_TOKEN is not set, so birdorbs/homebrew-tap is not updated."
+            exit 0
+          fi
+          VERSION="${TAG#quillmark-docx-v}"
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+          mkdir sums
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir sums --pattern '*.sha256'
+          sha() {
+            local f
+            for f in "sums/quillmark-docx-cli-$1-v${VERSION}".{tar.gz,zip}.sha256; do
+              if [ -f "$f" ]; then cut -d' ' -f1 "$f"; return 0; fi
+            done
+            return 1
+          }
+          block() {
+            local target=$1 hash
+            hash=$(sha "$target") || return 0
+            printf '    %s do\n      url "%s/quillmark-docx-cli-%s-v%s.tar.gz"\n      sha256 "%s"\n    end\n' \
+              "$2" "$BASE" "$target" "$VERSION" "$hash"
+          }
+
+          git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/birdorbs/homebrew-tap.git" tap
+          mkdir -p tap/Formula tap/bucket
+
+          {
+            echo 'class Qmdocx < Formula'
+            echo '  desc "Typst to Word: a Typst file as a .docx that Word edits as its own"'
+            echo '  homepage "https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx-cli"'
+            echo "  version \"${VERSION}\""
+            echo '  license "Apache-2.0"'
+            echo
+            echo '  on_macos do'
+            block aarch64-apple-darwin on_arm
+            block x86_64-apple-darwin on_intel
+            echo '  end'
+            echo
+            echo '  on_linux do'
+            block aarch64-unknown-linux-musl on_arm
+            block x86_64-unknown-linux-musl on_intel
+            echo '  end'
+            echo
+            echo '  def install'
+            echo '    bin.install "qmdocx"'
+            echo '  end'
+            echo
+            echo '  test do'
+            printf '%s\n' '    (testpath/"t.typ").write("= Hello\n")'
+            echo '    system bin/"qmdocx", "t.typ", "--ignore-system-fonts"'
+            echo '    assert_path_exists testpath/"t.docx"'
+            echo '  end'
+            echo 'end'
+          } > tap/Formula/qmdocx.rb
+
+          windows=x86_64-pc-windows-msvc
+          if hash=$(sha "$windows"); then
+            name="quillmark-docx-cli-${windows}-v${VERSION}"
+            jq -n --arg v "$VERSION" --arg url "${BASE}/${name}.zip" --arg hash "$hash" --arg dir "$name" '{
+              version: $v,
+              description: "Typst to Word: a Typst file as a .docx that Word edits as its own",
+              homepage: "https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx-cli",
+              license: "Apache-2.0",
+              architecture: {"64bit": {url: $url, hash: $hash, extract_dir: $dir}},
+              bin: "qmdocx.exe"
+            }' > tap/bucket/qmdocx.json
+          fi
+
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The tap already holds qmdocx ${VERSION}."
+            exit 0
+          fi
+          git commit -m "qmdocx ${VERSION}"
+          git push origin HEAD

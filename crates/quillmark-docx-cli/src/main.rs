@@ -32,7 +32,7 @@ use typst_kit::packages::{FsPackages, UniversePackages};
 /// compile` does, and `#import "hints.typ"` beside the main file finds the
 /// export's hints unless the project holds a file of that name there.
 #[derive(Debug, Parser)]
-#[command(version, about)]
+#[command(name = "qmdocx", version, about)]
 struct Args {
     /// The Typst file to convert; its extension is `.typ`
     input: PathBuf,
