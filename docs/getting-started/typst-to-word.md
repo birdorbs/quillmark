@@ -16,7 +16,19 @@ Typst has no Word export. `qmdocx` compiles a Typst file with Typst itself, then
 
 ## One command
 
-Take the archive for your platform from the newest `quillmark-docx` [GitHub Release](https://github.com/birdorbs/quillmark/releases), or, with Rust, run `cargo binstall quillmark-docx-cli`. Then:
+Install `qmdocx` on macOS or Linux with:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/birdorbs/quillmark/main/crates/quillmark-docx-cli/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/birdorbs/quillmark/main/crates/quillmark-docx-cli/install.ps1 | iex"
+```
+
+Homebrew, Scoop and cargo work too, as the [README](https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx-cli#installation) shows. Then, in your project:
 
 ```sh
 qmdocx main.typ
