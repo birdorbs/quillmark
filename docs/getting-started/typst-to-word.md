@@ -66,4 +66,5 @@ A face with a metric-compatible Word face is named as that face, so it sets at t
 ## Next
 
 - If other people fill in your template, [Wrap a Typst Template](../quills/wrapping-typst-templates.md) turns its arguments into a form beside a live page, and each document they fill in renders to PDF or Word.
+- A Rust project that compiles Typst itself gets the same Word file from the [`quillmark-docx`](https://docs.rs/quillmark-docx) crate with its `typst` feature, without Quillmark.
 - The [quillmark CLI README](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#adopting-a-typst-project) has every option of `adopt` and `render`.

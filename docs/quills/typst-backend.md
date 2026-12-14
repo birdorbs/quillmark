@@ -537,7 +537,7 @@ A quill states what its frames cannot show with `qm.hints`. A hint emits only la
 | `keep()` | nothing; it ends a paragraph | no page break between that paragraph and the one after |
 | `font(family, alt: ..)` | nothing; once per face | for a family with no metric-compatible Word face, `alt` as the face its text names, with `family` as the font's alternate name; a family with one keeps it |
 
-A quill package that must stay publishable without Quillmark vendors `crates/backends/typst/src/hints.typ` from the Quillmark repository unchanged.
+A quill package that must stay publishable without Quillmark vendors `crates/quillmark-docx/src/from_typst/hints.typ` from the Quillmark repository unchanged.
 
 ## Iterating on a Plate
 

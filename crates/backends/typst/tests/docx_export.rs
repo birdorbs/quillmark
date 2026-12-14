@@ -737,7 +737,7 @@ fn a_misspelt_or_mistyped_hint_fails_the_compile_with_its_message() {
 /// The strings of the helper's `#let {name} = ( .. )` table: its keys, or its
 /// items where it has none.
 fn helper_table(name: &str) -> Vec<String> {
-    let src = include_str!("../src/hints.typ");
+    let src = include_str!("../../../quillmark-docx/src/from_typst/hints.typ");
     let from = src
         .find(&format!("#let {name} = ("))
         .unwrap_or_else(|| panic!("{name}"));

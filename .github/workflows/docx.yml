@@ -9,7 +9,6 @@ on:
     paths:
       - crates/quillmark-docx/**
       - crates/backends/typst/src/docx/**
-      - crates/backends/typst/src/hints.typ
       - crates/backends/typst/src/lib.typ.template
       - crates/fixtures/resources/quills/**
       - scripts/check-docx.sh

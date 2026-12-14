@@ -1,7 +1,7 @@
 //! What a frame item measures: its box, its text's direction, spacing and
 //! line ends.
 
-use quillmark_docx::layout::{ItemKind, ItemRef, LayoutDoc, Line, NodeKind, Rect, Rgb};
+use crate::layout::{ItemKind, ItemRef, LayoutDoc, Line, NodeKind, Rect, Rgb};
 use std::collections::HashMap;
 use typst::layout::{Abs, Dir, Frame, FrameItem, GroupItem, Point, Transform};
 use typst::text::Lang;

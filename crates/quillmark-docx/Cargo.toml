@@ -3,22 +3,49 @@ name = "quillmark-docx"
 version.workspace = true
 edition.workspace = true
 include.workspace = true
-readme.workspace = true
-description = "Typst-free Word writer for Quillmark: a layout tree lowered to a typed Word document and written as .docx"
+readme = "README.md"
+description = "Word writer: a layout tree lowered to a typed Word document and written as .docx, with an optional Typst reader"
 license.workspace = true
 documentation = "https://docs.rs/quillmark-docx"
 homepage.workspace = true
 repository = "https://github.com/birdorbs/quillmark"
-keywords = ["docx", "word", "ooxml", "document"]
+keywords = ["docx", "word", "ooxml", "typst", "document"]
 categories = ["rendering"]
 publish = true
+
+[package.metadata.docs.rs]
+features = ["typst"]
 
 [dependencies]
 miniz_oxide = { workspace = true }
 crc32fast = { workspace = true }
 read-fonts = { workspace = true }
 skera = { workspace = true }
+png = { workspace = true, optional = true }
+ttf-parser = { version = "0.25", optional = true }
+typst = { workspace = true, optional = true }
+typst-layout = { workspace = true, optional = true }
+typst-render = { workspace = true, optional = true }
+typst-svg = { workspace = true, optional = true }
+unicode-math-class = { workspace = true, optional = true }
+usvg = { version = "0.47", default-features = false, optional = true }
+
+[features]
+default = []
+typst = [
+    "dep:png",
+    "dep:ttf-parser",
+    "dep:typst",
+    "dep:typst-layout",
+    "dep:typst-render",
+    "dep:typst-svg",
+    "dep:unicode-math-class",
+    "dep:usvg",
+]
 
 [dev-dependencies]
 proptest = { workspace = true }
 roxmltree = { workspace = true }
+# A plain `.typ` is compiled with no quill.
+typst = { workspace = true }
+typst-layout = { workspace = true }

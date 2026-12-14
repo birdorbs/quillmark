@@ -137,6 +137,16 @@ jobs:
       - name: Tests (zero-backend configuration)
         run: cargo test -p quillmark --no-default-features --locked
 
+      # The workspace build unifies `quillmark-docx/typst` on through
+      # quillmark-typst, so the writer alone is built and its graph checked here.
+      - name: Word writer builds without Typst
+        run: |
+          cargo test -p quillmark-docx --locked
+          if cargo tree -p quillmark-docx -e normal --prefix none | grep -q '^typst'; then
+            echo "::error::typst is in quillmark-docx's graph without its typst feature"
+            exit 1
+          fi
+
   # A long change applied, inverted, diffed, rebased and crossed to UTF-16,
   # and a long value spliced, revised, replaced, repaired, imported and
   # decoded, in a release build, each failing past its budget
