@@ -677,7 +677,7 @@ describe('@quillmark/wasm: Engine (hidden core→backend crossing)', () => {
     expect(doc.quillRef).toBe('test_quill')
   })
 
-  // A render reports what the render sees (prose/INVARIANTS.md § "Diagnostics"). The
+  // A render reports what the render sees. The
   // load's warnings stay on `doc.warnings`, so a revise never leaves a render
   // reporting a drop the document no longer holds.
   it('render leaves the load warnings on doc.warnings', async () => {
