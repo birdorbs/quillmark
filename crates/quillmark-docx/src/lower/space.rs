@@ -97,7 +97,7 @@ pub(super) struct Strides<'a> {
 impl<'a> Strides<'a> {
     /// The median stride per face, size and leading, over the wraps of
     /// paragraphs with two or more lines on one page. Lines Typst set apart,
-    /// as a stack's children are, stand wherever the quill puts them, so
+    /// as a stack's children are, stand wherever the document puts them, so
     /// their distance is no pitch.
     pub(super) fn new(doc: &'a LayoutDoc) -> Self {
         let mut all: HashMap<StrideKey, Vec<f64>> = HashMap::new();
@@ -189,7 +189,7 @@ fn text_size(doc: &LayoutDoc, lines: &[crate::layout::Line]) -> f64 {
 
 /// Whether `next` stands apart from `prev`, a line Typst did not wrap, more
 /// than half a `pitch` further below it than a pitch, as a stack's children
-/// with space between them do. Their distance is the quill's, not a pitch.
+/// with space between them do. Their distance is the document's, not a pitch.
 pub(super) fn apart(prev: &crate::layout::Line, next: &crate::layout::Line, pitch: f64) -> bool {
     prev.end == LineEnd::Forced
         && prev.page == next.page
@@ -214,7 +214,7 @@ pub(super) enum Entry {
     /// A fractional spacing: the block after takes no measure of the gap
     /// above it, whose height is the room Typst's page break left.
     Fill,
-    /// A negative spacing the quill writes pulls the next paragraph or
+    /// A negative spacing the document writes pulls the next paragraph or
     /// table up by this much.
     Pull(f64),
     /// A page break before the next paragraph or table on a later page.
@@ -515,7 +515,7 @@ struct Flow<'a> {
     /// The space above the last block that Word could not take because it
     /// was negative, on its page, which the next gap there gives back.
     owed: Option<(u32, f64)>,
-    /// How far negative spacings the quill writes pull the next block up.
+    /// How far negative spacings the document writes pull the next block up.
     pulled: f64,
     /// The room above the first block that it may rise into, as a cell's
     /// top margin gives, and how far it rose.
@@ -857,7 +857,7 @@ impl<'a> Flow<'a> {
     /// block above it still owes, never below zero. What it cannot give
     /// back is owed by the next gap on the page, so a block Typst sets
     /// closer than Word's line model allows does not push down the rest.
-    /// A negative spacing the quill writes is never owed: Word drops it.
+    /// A negative spacing the document writes is never owed: Word drops it.
     fn settle_owed(&mut self, page: u32, gap: f64) -> f64 {
         let owed = match self.owed.take() {
             Some((p, owed)) if p == page => owed,

@@ -1,5 +1,5 @@
-//! A page drawn as PNG or SVG, as the reader's pictures and the backend's
-//! raster and vector outputs both draw it.
+//! A page drawn as PNG or SVG, as the reader's pictures and
+//! `quillmark-typst`'s raster and vector outputs both draw it.
 
 use std::collections::HashMap;
 
@@ -11,6 +11,7 @@ use typst_layout::Page;
 use typst_render::RenderOptions;
 use typst_svg::SvgOptions;
 
+/// typst-render's options at `pixel_per_pt`.
 pub fn options(pixel_per_pt: f32) -> RenderOptions {
     RenderOptions {
         pixel_per_pt: Scalar::new(pixel_per_pt as f64),

@@ -1,5 +1,5 @@
 //! What every walk of a laid-out document's frames agrees on: which ink is
-//! out of the flow around it, and which tags are Quillmark's own markers.
+//! out of the flow around it, and which tags are markers: labelled metadata under a reserved `__qm_` name.
 //! The span scan and the Word reader both read frames through these.
 
 use typst::foundations::{Content, Dict, Label, Value};

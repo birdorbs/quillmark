@@ -1,4 +1,4 @@
-//! The probes' and the quill's hint records, read from their metadata.
+//! The probes' and the document's hint records, read from their metadata.
 
 use super::geom::{lang_rtl, rgb};
 use super::tables::Extent;
@@ -68,7 +68,7 @@ impl Reader<'_> {
                 }
             }
             "list" | "label" | "role" | "layout" | "chrome" => {
-                let kind = Bracket::named(hint.as_str()).expect("a quill bracket");
+                let kind = Bracket::named(hint.as_str()).expect("a bracket of the document's");
                 if close {
                     self.close_bracket(kind);
                     return;
