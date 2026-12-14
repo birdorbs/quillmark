@@ -1,0 +1,50 @@
+[package]
+name = "quillmark-docx-cli"
+version = "0.150.0"
+edition.workspace = true
+include.workspace = true
+readme = "README.md"
+description = "Typst to Word on the command line: qmdocx writes a Typst file as a .docx that Word edits as its own"
+license.workspace = true
+homepage = "https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx-cli"
+repository = "https://github.com/birdorbs/quillmark"
+keywords = ["typst", "docx", "word", "cli", "converter"]
+categories = ["command-line-utilities", "text-processing"]
+publish = true
+
+[[bin]]
+name = "qmdocx"
+path = "src/main.rs"
+test = false
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/quillmark-docx-v{ version }/{ name }-{ target }-v{ version }{ archive-suffix }"
+bin-dir = "{ name }-{ target }-v{ version }/{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-fmt = "zip"
+
+[dependencies]
+# The docx this crate is released with: its version, exactly.
+quillmark-docx = { version = "=0.150.0", path = "../quillmark-docx" }
+clap = { version = "~4.6", features = ["derive", "env"] }
+typst = { workspace = true }
+typst-layout = { workspace = true }
+# Without `scan-fonts` and `system-packages`, whose `dirs` links an MPL-2.0
+# crate outside the license policy; this crate finds those directories itself.
+typst-kit = { version = "0.15.1", features = [
+    "datetime",
+    "embedded-fonts",
+    "emit-diagnostics",
+    "universe-packages",
+] }
+fontdb = { version = "0.23", default-features = false, features = ["fs", "memmap", "fontconfig"] }
+# Package downloads over rustls with ring and the system's roots, so the
+# static musl and Windows builds need no OpenSSL.
+ureq = { version = "3.1", default-features = false, features = ["gzip", "rustls-no-provider"] }
+rustls-native-certs = "0.8"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }

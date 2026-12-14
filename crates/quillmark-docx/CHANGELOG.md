@@ -5,7 +5,7 @@
 The first release on the crate's own version line, and the first to hold the Typst reader. From this release the crate follows semver for the contract its README names.
 
 - **Typst to Word.** `from_typst::export` takes a compiled Typst document and the `World` it was compiled from, and returns the `.docx` bytes with a notice for each thing the Word file carries less of. `from_typst::HINTS_TYP` is the Typst module a document imports to mark structure Typst does not tag. The crate builds against Typst 0.15.
-- **`typst2docx` example.** A `.typ` file written as a `.docx`, with a `World` over a directory.
+- **`qmdocx`.** A command that writes a `.typ` file as a `.docx`, with `typst compile`'s flags and package downloads. It is the `quillmark-docx-cli` crate, released with this one at the same version, with prebuilt binaries on the GitHub Release.
 
 ### Moving from 0.150
 

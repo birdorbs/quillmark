@@ -32,13 +32,14 @@ fn word(world: &dyn typst::World) -> Option<Vec<u8>> {
 
 ## Try it
 
-[`examples/typst2docx.rs`](examples/typst2docx.rs) is a whole program around that call, with a `World` over a directory. From a clone of the repository:
+`qmdocx` is the command around that call, released with each version of this crate from [`quillmark-docx-cli`](https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx-cli):
 
 ```sh
-cargo run -p quillmark-docx --example typst2docx -- paper.typ
+cargo binstall quillmark-docx-cli   # or: cargo install quillmark-docx-cli --locked
+qmdocx paper.typ
 ```
 
-It writes `paper.docx` beside the source and prints each notice. Fonts are the ones Typst embeds and those under each `--font-path`, and a `@preview` package is read from where `typst compile` left it; nothing is fetched.
+It writes `paper.docx` beside the source and prints each notice. Its flags follow `typst compile`'s, and a `@preview` package is downloaded as `typst compile` does.
 
 Without Rust, [Convert Typst to Word](https://quillmark.dev/getting-started/typst-to-word/) runs the same export through Quillmark's CLI in two `npx` commands.
 

@@ -25,6 +25,16 @@ npx quillmark render -f docx
 
 The Word file is `out/<name>.docx`, named after the directory. Leave out `-f docx` for the PDF, drawn by the same compile. After you edit the Typst, run `render` again; `adopt` is needed once.
 
+## One command, without Node.js
+
+`qmdocx` runs the same export as a single program, with no quill and nothing written beside your project. Take the archive for your platform from the newest `quillmark-docx` [GitHub Release](https://github.com/birdorbs/quillmark/releases), or with Rust run `cargo binstall quillmark-docx-cli`. Then:
+
+```sh
+qmdocx main.typ
+```
+
+It writes `main.docx` beside the source. It reads your installed fonts and downloads each `@preview` package as `typst compile` does, and its flags follow `typst compile`'s: `--root`, `--input`, `--font-path`. Its [README](https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx-cli) lists each one.
+
 ## A template from Typst Universe
 
 Name a template on [Typst Universe](https://typst.app/universe/) and `adopt` lays its example project in a new directory:
@@ -57,7 +67,7 @@ What Word can hold only as a picture or as frozen text, or not at all, prints a 
 [WARN] 1 equation(s), curve(s), gradient(s), vector image(s), or rotated, mirrored or clipped group(s) are carried as pictures (docx::rasterized)
 ```
 
-So the warnings say where the Word file carries less than the PDF shows. The [`docx::` codes](../reference/diagnostic-codes.md#docx) say what each one leaves out and what to change. Add `--json` to `render` for every warning with the pages it touches.
+So the warnings say where the Word file carries less than the PDF shows. `qmdocx` prints the same ones as `notice:` lines. The [`docx::` codes](../reference/diagnostic-codes.md#docx) say what each one leaves out and what to change. Add `--json` to `render` for every warning with the pages it touches.
 
 ## Fonts in Word
 

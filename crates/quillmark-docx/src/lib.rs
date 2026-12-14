@@ -21,8 +21,9 @@
 //! }
 //! ```
 //!
-//! The `typst2docx` example is a whole program around that call: a `World`
-//! over a directory, and a `.typ` file written as a `.docx`.
+//! The `qmdocx` command, in the `quillmark-docx-cli` crate, is a whole
+//! program around that call: a `World` over a directory, and a `.typ` file
+//! written as a `.docx`.
 //!
 //! ## Hints
 //!
