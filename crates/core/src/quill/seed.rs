@@ -22,8 +22,7 @@ use crate::{
 /// The `$quill` / `$kind` system metadata is attached by the caller.
 ///
 /// Every seeded content field commits through [`seeded_rest`], the same strict
-/// write the typed writer uses, so a seeded card is at rest from birth
-/// (`prose/INVARIANTS.md` § "The schema and the render").
+/// write the typed writer uses, so a seeded card is at rest from birth.
 fn seed_parts(schema: &CardSchema, overlay: Option<&SeedOverlay>) -> (Payload, Content) {
     let seed = overlay.or(schema.seed.as_ref());
     let items: Vec<PayloadItem> = schema
