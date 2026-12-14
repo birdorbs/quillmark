@@ -276,16 +276,6 @@ impl QuillWorld {
         Ok(world)
     }
 
-    /// This world with the Word export's probes in its library, or `None`
-    /// when they fail to evaluate.
-    pub(crate) fn probed(&self) -> Option<Self> {
-        let library = quillmark_docx::from_typst::probes::with_probes(self, &self.library)?;
-        Some(Self {
-            library: LazyHash::new(library),
-            ..self.clone()
-        })
-    }
-
     /// This world with the helper `lib.typ` as `source` holds it and the
     /// attachments `images` drew: the inputs a served compile was built from,
     /// which a failed update leaves behind.

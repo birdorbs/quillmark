@@ -461,7 +461,7 @@ pub enum PointHint {
     },
 }
 
-/// One level of a numbering scheme, as the quill describes it.
+/// One level of a numbering scheme, as the document's hint describes it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HintLevel {
     pub format: NumberFormat,
@@ -476,7 +476,7 @@ pub struct HintLevel {
     pub indent: Option<f64>,
 }
 
-/// What a quill says about the content between a bracket's open and close.
+/// What a hint says about the content between a bracket's open and close.
 #[derive(Debug, Clone, PartialEq)]
 pub enum BracketHint {
     /// One instance of the numbering scheme `name`.
@@ -775,7 +775,7 @@ pub enum NodeKind {
         kind: ArtifactKind,
     },
     Footnote,
-    /// Inline content a quill tags as the page number.
+    /// Inline content a hint tags as the page number.
     PageNumber,
     Hint(BracketHint),
     /// A table of contents over the heading levels to `depth`, or all.

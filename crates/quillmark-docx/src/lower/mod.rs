@@ -343,7 +343,7 @@ struct Lower<'a> {
     roles: BTreeMap<String, Option<String>>,
     style_names: StyleNames,
     /// The Word face a family with no metric clone is named as, from the
-    /// quill's `font` hint, keyed by the family in lower case.
+    /// document's `font` hint, keyed by the family in lower case.
     alt_names: BTreeMap<String, String>,
     /// The bookmarks each paragraph opens with: those of the nodes it is
     /// the first paragraph of.

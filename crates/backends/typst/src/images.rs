@@ -7,7 +7,7 @@ use typst::introspection::Introspector;
 use typst::utils::PicoStr;
 use typst_layout::PagedDocument;
 
-use crate::tags::marker;
+use quillmark_docx::from_typst::tags::marker;
 
 /// The marker the helper sets beside an image it draws with no alt text and
 /// not as decoration.

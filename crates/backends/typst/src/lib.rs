@@ -16,7 +16,6 @@ mod families;
 mod glyphs;
 mod library;
 mod links;
-use quillmark_docx::from_typst::tags;
 mod tex;
 
 mod helper;
@@ -597,14 +596,17 @@ pub mod testing {
         let mut world = quill_world(source, &plate, &FontLibrary::default())?;
         world.set_today(today);
         world.inject_helper_package(json_data, &meta)?;
-        let probed_world = world.probed().ok_or_else(|| {
-            RenderError::coded(
-                quillmark_docx::notice::Code::ProbesDisabled.as_str(),
-                "the probes did not evaluate",
-            )
-        })?;
         let (plain, plain_warnings) = compile::compile_document(&world)?;
-        let (probed, probed_warnings) = compile::compile_document(&probed_world)?;
+        let typst::diag::Warned { output, warnings } =
+            quillmark_docx::from_typst::compile_probed(&world).ok_or_else(|| {
+                RenderError::coded(
+                    quillmark_docx::notice::Code::ProbesDisabled.as_str(),
+                    "the probes did not evaluate",
+                )
+            })?;
+        let probed =
+            output.map_err(|e| RenderError::new(error_mapping::map_typst_errors(&e, &world)))?;
+        let probed_warnings = error_mapping::map_typst_errors(&warnings, &world);
         let svg = |doc: &typst_layout::PagedDocument| {
             doc.pages()
                 .iter()

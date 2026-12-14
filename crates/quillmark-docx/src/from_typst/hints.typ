@@ -2,8 +2,8 @@
 // metadata, so the PDF does not change. A misspelt function or argument, or a
 // value of the wrong type, fails the compile.
 //
-// A quill package that must stay publishable without Quillmark vendors this
-// file unchanged.
+// A Typst package that marks structure for the Word export vendors this file
+// unchanged.
 
 #let _level-fields = (
   format: str,

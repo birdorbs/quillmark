@@ -27,7 +27,7 @@ use typst_layout::{PagedDocument, PagedIntrospector};
 use quillmark_core::region::{ContentHit, HitGranularity, RenderedRegion};
 
 use crate::emit::SegmentMap;
-use crate::tags::{artifact_edge, marker, relocated};
+use quillmark_docx::from_typst::tags::{artifact_edge, marker, relocated};
 
 /// A tracked byte window in the helper `lib.typ`: the schema field whose ink
 /// resolves into `range`. A content field points at its generated markup block,

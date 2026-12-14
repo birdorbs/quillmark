@@ -98,7 +98,7 @@ pub(super) fn style_of(doc: &LayoutDoc, n: NodeId) -> Option<ParStyle> {
 }
 
 /// The Word face for a Typst family: a metric-compatible clone a Word
-/// machine has, else the face the quill's `font` hint names, else the family
+/// machine has, else the face the document's `font` hint names, else the family
 /// itself.
 pub(super) fn word_font(family: &str, alt_names: &BTreeMap<String, String>) -> String {
     WORD_CLONES
