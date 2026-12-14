@@ -1,6 +1,12 @@
-# Cut a release: bump the workspace version, seed the changelog section, push the
+# Cut a release: bump the line's version, seed its changelog section, push the
 # release branch, and open the PR. Merging that PR is what tags and publishes
 # (release.yml).
+#
+# Two release lines. `quillmark` is the workspace: every crate, the bindings and
+# the CLI at the workspace version, tagged `v<version>`, with CHANGELOG.md.
+# `quillmark-docx` is the Word writer alone, on its own version, tagged
+# `quillmark-docx-v<version>`, with crates/quillmark-docx/CHANGELOG.md. A
+# Quillmark release needs the docx at HEAD released first (docx-released.sh).
 #
 # Opening it needs Settings → Actions → "Allow GitHub Actions to create and approve
 # pull requests", which no `permissions:` block grants. A PR opened by `GITHUB_TOKEN`
@@ -11,6 +17,14 @@ name: Prepare Release
 on:
   workflow_dispatch:
     inputs:
+      crate:
+        description: Release line to cut
+        required: true
+        type: choice
+        default: quillmark
+        options:
+          - quillmark
+          - quillmark-docx
       bump:
         description: Version bump type (ignored while iterating an existing RC, or when version_override is set)
         required: true
@@ -57,29 +71,73 @@ jobs:
         with:
           tool: cargo-about@0.9.2
 
+      # Before any bump, so a Quillmark release that would publish against an
+      # unreleased docx stops while it has written nothing.
+      - name: The Word writer at HEAD is released
+        if: ${{ inputs.crate == 'quillmark' }}
+        run: ./scripts/docx-released.sh
+
       - name: Compute next version
         id: version
         env:
+          CRATE: ${{ inputs.crate }}
           BUMP: ${{ inputs.bump }}
           RC: ${{ inputs.release_candidate }}
           OVERRIDE: ${{ inputs.version_override }}
         run: |
           CURRENT=$(cargo metadata --format-version=1 --no-deps \
-            | jq -r '.packages[] | select(.name == "quillmark") | .version')
+            | jq -r --arg crate "$CRATE" '.packages[] | select(.name == $crate) | .version')
 
           NEXT=$(./scripts/next-version.sh "$CURRENT" "$BUMP" "$RC" "$OVERRIDE")
 
-          echo "next=$NEXT" >> "$GITHUB_OUTPUT"
-          echo "Bumping $CURRENT → $NEXT"
+          if [ "$CRATE" = quillmark ]; then
+            PREFIX=""
+            CHANGELOG=CHANGELOG.md
+            TITLE="v${NEXT}"
+          else
+            PREFIX="${CRATE}-"
+            CHANGELOG="crates/${CRATE}/CHANGELOG.md"
+            TITLE="${CRATE} v${NEXT}"
+          fi
 
-      - name: Bump workspace versions
+          {
+            echo "current=$CURRENT"
+            echo "next=$NEXT"
+            echo "prefix=$PREFIX"
+            echo "changelog=$CHANGELOG"
+            echo "title=$TITLE"
+          } >> "$GITHUB_OUTPUT"
+          echo "Bumping $CRATE $CURRENT → $NEXT"
+
+      # cargo-release also raises each dependent's requirement on a bumped
+      # crate, the `[workspace.dependencies]` entry included, so a docx release
+      # moves quillmark-typst's range to the new docx.
+      - name: Bump versions
+        env:
+          CRATE: ${{ inputs.crate }}
+          VERSION: ${{ steps.version.outputs.next }}
+        run: |
+          if [ "$CRATE" = quillmark ]; then
+            cargo release version "$VERSION" \
+              --workspace \
+              --exclude quillmark-docx \
+              --no-confirm \
+              --execute
+          else
+            cargo release version "$VERSION" \
+              --package "$CRATE" \
+              --no-confirm \
+              --execute
+          fi
+
+      # The README's install line names the minor a final release starts.
+      - name: Point the docx README at the release
+        if: ${{ inputs.crate == 'quillmark-docx' && !contains(steps.version.outputs.next, '-') }}
         env:
           VERSION: ${{ steps.version.outputs.next }}
         run: |
-          cargo release version "$VERSION" \
-            --workspace \
-            --no-confirm \
-            --execute
+          sed -i -E "s/^(quillmark-docx = \{ version = \")[0-9]+\.[0-9]+(\")/\1${VERSION%.*}\2/" \
+            crates/quillmark-docx/README.md
 
       # After the bump, so the workspace crates it lists carry the new version.
       - name: Refresh third-party licenses
@@ -87,24 +145,37 @@ jobs:
 
       - name: Seed changelog entry
         env:
+          CRATE: ${{ inputs.crate }}
           VERSION: ${{ steps.version.outputs.next }}
+          CURRENT: ${{ steps.version.outputs.current }}
+          PREFIX: ${{ steps.version.outputs.prefix }}
+          CHANGELOG: ${{ steps.version.outputs.changelog }}
         run: |
           DATE=$(date +%Y-%m-%d)
 
-          # Changelog baseline: the last FINAL release, so the commit range
-          # spans the release candidates cut since it. Empty before the first
-          # release, which the range below reads as "since the first commit".
-          LAST=$(git tag -l --sort=-v:refname | ./scripts/last-release-tag.sh)
+          # Changelog baseline: the line's last FINAL release, so the commit
+          # range spans the release candidates cut since it. Empty before the
+          # first release, which the range below reads as "since the first
+          # commit". A docx line with no tag of its own yet last released in
+          # lockstep, under Quillmark's tag for its current version.
+          LAST=$(git tag -l --sort=-v:refname | ./scripts/last-release-tag.sh "$PREFIX")
+          if [ -z "$LAST" ] && [ -n "$PREFIX" ] && git rev-parse -q --verify "refs/tags/v${CURRENT}" >/dev/null; then
+            LAST="v${CURRENT}"
+          fi
 
-          [ -f CHANGELOG.md ] || printf '# Changelog\n\n' > CHANGELOG.md
+          # The docx line lists only the commits that touch the crate.
+          PATHSPEC=()
+          [ "$CRATE" = quillmark ] || PATHSPEC=(-- "crates/${CRATE}")
+
+          [ -f "$CHANGELOG" ] || printf '# Changelog\n\n' > "$CHANGELOG"
 
           # The curated "## Unreleased" section, then every commit since the
           # last release, so the reviewing maintainer sees what the section
           # leaves out and edits it before merging. Only the first
           # "## Unreleased" is consumed; any later one is stray data and
           # passes through untouched rather than corrupting the seed.
-          awk '!done && /^## Unreleased$/{f=1; done=1; next} /^## /{f=0} f' CHANGELOG.md > unreleased.md
-          awk '!done && /^## Unreleased$/{f=1; done=1; next} /^## /{f=0} !f' CHANGELOG.md > CHANGELOG.stripped
+          awk '!done && /^## Unreleased$/{f=1; done=1; next} /^## /{f=0} f' "$CHANGELOG" > unreleased.md
+          awk '!done && /^## Unreleased$/{f=1; done=1; next} /^## /{f=0} !f' "$CHANGELOG" > CHANGELOG.stripped
 
           {
             echo "## v${VERSION} - ${DATE}"
@@ -116,36 +187,40 @@ jobs:
               echo "### Commits since ${LAST:-the first commit}"
               echo
             fi
-            git log --no-merges --pretty='- %s' ${LAST:+"${LAST}..HEAD"}
+            git log --no-merges --pretty='- %s' ${LAST:+"${LAST}..HEAD"} "${PATHSPEC[@]}"
           } > entry.md
 
           # Splice the new section in directly after the "# Changelog" title.
           { head -n1 CHANGELOG.stripped; echo; cat entry.md; tail -n +2 CHANGELOG.stripped; } \
-            > CHANGELOG.new && mv CHANGELOG.new CHANGELOG.md
+            > CHANGELOG.new && mv CHANGELOG.new "$CHANGELOG"
           rm -f entry.md unreleased.md CHANGELOG.stripped
 
-          echo "Seeded changelog entry for v${VERSION}:"
-          cat CHANGELOG.md
+          echo "Seeded changelog entry for ${CRATE} v${VERSION}:"
+          cat "$CHANGELOG"
 
       - name: Push branch and open PR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.version.outputs.next }}
+          PREFIX: ${{ steps.version.outputs.prefix }}
+          CHANGELOG: ${{ steps.version.outputs.changelog }}
+          TITLE: ${{ steps.version.outputs.title }}
         run: |
-          BRANCH="release/v${VERSION}"
+          # release.yml reads the line back from this name.
+          BRANCH="release/${PREFIX}v${VERSION}"
 
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git checkout -b "$BRANCH"
           git add -A
-          git commit -m "chore(release): v${VERSION}"
+          git commit -m "chore(release): ${TITLE}"
           git push -u origin "$BRANCH"
 
           gh pr create \
-            --title "chore(release): v${VERSION}" \
-            --body "Automated version bump to \`v${VERSION}\`.
+            --title "chore(release): ${TITLE}" \
+            --body "Automated version bump to \`${TITLE}\`.
 
-          **Before merging:** review and edit the \`v${VERSION}\` section at the top of \`CHANGELOG.md\` on this branch: the curated \`## Unreleased\` section, then every commit since the last release, or the commit list alone when no section was curated. Fold each commit the entries leave out into one, then delete the commit list. The final section becomes the GitHub Release notes, verbatim.
+          **Before merging:** review and edit the \`v${VERSION}\` section at the top of \`${CHANGELOG}\` on this branch: the curated \`## Unreleased\` section, then every commit since the last release, or the commit list alone when no section was curated. Fold each commit the entries leave out into one, then delete the commit list. The final section becomes the GitHub Release notes, verbatim.
 
           Read that section **as a whole against HEAD**, not entry by entry: later commits in a cycle supersede earlier entries, and only the whole read catches one.
 

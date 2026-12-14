@@ -2,8 +2,8 @@
 set -e
 set -o pipefail
 
-# Prints the version release-prepare.yml bumps the workspace to. CURRENT is the
-# version cargo metadata reports; BUMP, RELEASE_CANDIDATE ("true" or "false")
+# Prints the version release-prepare.yml bumps a release line to. CURRENT is
+# the version cargo metadata reports for the line's crate; BUMP, RELEASE_CANDIDATE ("true" or "false")
 # and VERSION_OVERRIDE ("" when unset) are that workflow's dispatch inputs,
 # verbatim. The arithmetic lives here rather than inline in the workflow so
 # release-prepare.test.sh can cover every branch.
