@@ -141,8 +141,8 @@ jobs:
       # quillmark-typst, so the writer alone is built and its graph checked here.
       - name: Word writer builds without Typst
         run: |
-          cargo test -p quillmark-docx --locked
-          if cargo tree -p quillmark-docx -e normal --prefix none | grep -q '^typst'; then
+          cargo test -p quillmark-docx --no-default-features --locked
+          if cargo tree -p quillmark-docx --no-default-features -e normal --prefix none | grep -q '^typst'; then
             echo "::error::typst is in quillmark-docx's graph without its typst feature"
             exit 1
           fi

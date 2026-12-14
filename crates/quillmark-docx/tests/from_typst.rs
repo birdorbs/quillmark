@@ -1,7 +1,7 @@
 //! A plain Typst document, compiled with no quill, exported to Word.
 #![cfg(feature = "typst")]
 
-use quillmark_docx::from_typst::{HINTS_TYP, Options, export};
+use quillmark_docx::from_typst::{Export, HINTS_TYP, Options, export};
 use typst::diag::{FileError, FileResult};
 use typst::foundations::{Bytes, Datetime, Duration};
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
@@ -92,7 +92,11 @@ fn a_plain_typst_document_exports_with_its_structure_and_a_hinted_list() {
     let live = typst::compile::<PagedDocument>(&world).output.unwrap();
     let mut options = Options::default();
     options.title = Some("Board minutes".into());
-    let (bytes, notices) = export(&live, &world, &options);
+    let Export {
+        docx: bytes,
+        notices,
+        ..
+    } = export(&live, &world, &options);
     assert!(
         notices.iter().all(|n| n.code != "docx::probes_disabled"),
         "{notices:?}"
@@ -116,7 +120,11 @@ fn probes_that_move_the_ink_are_dropped_with_a_hinted_notice() {
          One two three four.#linebreak(justify: true)Five six seven eight nine ten.\n",
     );
     let live = typst::compile::<PagedDocument>(&world).output.unwrap();
-    let (bytes, notices) = export(&live, &world, &Options::default());
+    let Export {
+        docx: bytes,
+        notices,
+        ..
+    } = export(&live, &world, &Options::default());
     let notice = notices
         .iter()
         .find(|n| n.code == "docx::probes_disabled")

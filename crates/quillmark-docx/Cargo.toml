@@ -4,7 +4,7 @@ version = "0.150.0"
 edition.workspace = true
 include.workspace = true
 readme = "README.md"
-description = "Word writer: a layout tree lowered to a typed Word document and written as .docx, with an optional Typst reader"
+description = "Typst to Word: a compiled Typst document exported as a .docx that Word edits as its own"
 license.workspace = true
 documentation = "https://docs.rs/quillmark-docx"
 homepage.workspace = true
@@ -12,9 +12,6 @@ repository = "https://github.com/birdorbs/quillmark"
 keywords = ["docx", "word", "ooxml", "typst", "document"]
 categories = ["rendering"]
 publish = true
-
-[package.metadata.docs.rs]
-features = ["typst"]
 
 [dependencies]
 miniz_oxide = { workspace = true }
@@ -32,7 +29,7 @@ unicode-math-class = { workspace = true, optional = true }
 usvg = { version = "0.47", default-features = false, optional = true }
 
 [features]
-default = []
+default = ["typst"]
 typst = [
     "dep:png",
     "dep:ttf-parser",
@@ -47,6 +44,9 @@ typst = [
 [dev-dependencies]
 proptest = { workspace = true }
 roxmltree = { workspace = true }
-# A plain `.typ` is compiled with no quill.
-typst = { workspace = true }
-typst-layout = { workspace = true }
+# The fonts a Typst document falls back to, for the example.
+typst-assets = { version = "0.15.1", features = ["fonts"] }
+
+[[example]]
+name = "typst2docx"
+required-features = ["typst"]

@@ -1,14 +1,11 @@
 //! # quillmark-docx: Typst to Word
 //!
-//! A Word writer for a laid-out document, with a reader for Typst behind the
-//! `typst` feature. It depends on no Quillmark crate, and without the feature
-//! on no Typst.
+//! A compiled Typst document goes in, and a `.docx` that Word edits as its
+//! own comes out. The crate depends on no Quillmark crate.
 //!
-//! ## From a compiled Typst document
-//!
-//! With the `typst` feature, `from_typst::export` takes the `World` a
-//! document was compiled from and the compiled document, and returns the
-//! `.docx` bytes with a notice for each thing the Word file carries less of:
+//! [`from_typst::export`] takes the `World` a document was compiled from and
+//! the compiled document, and returns the `.docx` bytes with a
+//! [`notice::Notice`] for each thing the Word file carries less of:
 //!
 //! ```
 //! # #[cfg(feature = "typst")]
@@ -16,55 +13,101 @@
 //!     use quillmark_docx::from_typst::{Options, export};
 //!
 //!     let live = typst::compile::<typst_layout::PagedDocument>(world).output.ok()?;
-//!     let (docx, notices) = export(&live, world, &Options::default());
-//!     for notice in &notices {
+//!     let exported = export(&live, world, &Options::default());
+//!     for notice in &exported.notices {
 //!         eprintln!("{} ({})", notice.message, notice.code);
 //!     }
-//!     Some(docx)
+//!     Some(exported.docx)
 //! }
 //! ```
 //!
+//! The `typst2docx` example is a whole program around that call: a `World`
+//! over a directory, and a `.typ` file written as a `.docx`.
+//!
+//! ## Hints
+//!
 //! Word structure comes from the tags Typst leaves in its frames. Where Typst
-//! tags nothing, a document says it with the functions of
-//! `from_typst::HINTS_TYP`, a Typst module the caller's `World` serves under
-//! a path of its choosing.
+//! tags nothing, as for a list a template draws itself, a document says so
+//! with a hint: a function of [`from_typst::HINTS_TYP`], a Typst module the
+//! caller's `World` serves under a path of its choosing. A hint emits only
+//! labelled metadata, so the document's ink does not change.
 //!
-//! ## The writer
+//! | Hint | Around | Word gets |
+//! | --- | --- | --- |
+//! | `list(levels, body, name: none)` | one list; `levels` holds per level `format`, `prefix`, `suffix`, `underline`, `visible`, `indent` | a multilevel numbering, and one paragraph style per level named from `name` |
+//! | `label(level, body)` | a printed number and the space after it, at `level` from 1 | the paragraph numbered live |
+//! | `role(name, body, next: none)` | paragraphs | a paragraph style of that name, followed by the style `next` |
+//! | `tabbed(body)` | a grid | each row as one paragraph of label, tab and text |
+//! | `chrome(body)` | a `place` | the placed object in the page header or footer |
+//! | `keep()` | nothing; it ends a paragraph | no page break between that paragraph and the one after |
+//! | `font(family, alt: none)` | nothing; once per face | `alt` as the face the family's text names |
 //!
-//! [`layout::LayoutDoc`] is the engine-free laid-out document a reader fills,
-//! and [`lower::lower`] turns it into the typed Word document
-//! [`model::Document`], with notices for what the Word file carries less of,
-//! each of a [`notice::Code`]. [`write_docx`] serializes the model to a
-//! `.docx` package. The model makes the structural rules of WordprocessingML
-//! hold by its types: every section, cell, header, footer and text box ends
-//! in a paragraph, and each property struct is written in schema order.
-//! [`model::Document::validate`] checks the rules the types do not hold, and
-//! [`write_docx`] asserts it in a debug build. The bytes are a function of
-//! the model alone: the zip carries fixed timestamps and a fixed part order,
-//! and every id is counted in writing order.
+//! A misspelt hint or argument fails the compile, and a hint the export
+//! cannot take raises a notice.
 //!
-//! ## What is stable
+//! ## What carries over
 //!
-//! `from_typst::export`, `from_typst::Options`,
-//! `from_typst::HINTS_TYP` and the diagnostic codes a [`notice::Code`]
-//! names are the contract, and a break to one is recorded in Quillmark's
-//! migration guides. The `typst` feature builds against one Typst minor, the
-//! one this crate's manifest names, and a caller compiles with the same.
+//! The Word file holds the document's text, and its structure as Word's
+//! own:
 //!
-//! [`layout`], [`model`], [`lower`] and the rest of [`notice`] are the
-//! interface between a reader and the writer. They change in any release,
-//! with no semver promise and no migration guide.
+//! - paragraphs with their indents, spacing and alignment, headings in
+//!   heading styles, and lists Word counts;
+//! - tables, with header rows and the rows Typst keeps whole;
+//! - links, cross-references as links to bookmarks, and footnotes;
+//! - headers and footers, page numbers as `PAGE` fields, and a Word section
+//!   where the page size, margins or numbering change;
+//! - `columns` as a section set in columns, and an `outline` as a table of
+//!   contents Word can update;
+//! - equations in Word's equation editor;
+//! - fonts, each named as its metric-compatible Word face where it has one
+//!   and embedded otherwise.
+//!
+//! Word decides where its own lines and pages break, so a page that is full
+//! in the PDF can spill onto the next. Placed content, a `place` or a drawn
+//! shape, is a text box or shape anchored to the page and does not move with
+//! the text around it. Chinese, Japanese and Korean text is set in a face
+//! Word picks.
+//!
+//! What Word can hold only as a picture or as frozen text, or not at all,
+//! comes back as a [`notice::Notice`], and [`notice::Code`] lists each kind.
+//!
+//! ## Versions
+//!
+//! The contract is [`from_typst::export`], [`from_typst::Options`],
+//! [`from_typst::Export`], [`notice::Notice`], the diagnostic code each
+//! [`notice::Code`] names, and the hints of [`from_typst::HINTS_TYP`]. A
+//! break to one is a major release.
+//!
+//! The crate builds against one Typst minor, the one its manifest names, and
+//! a caller compiles with the same. A release that moves to the next Typst
+//! minor is a major release.
+//!
+//! Every other public item is hidden from these docs. It is the interface
+//! between the Typst reader and the Word writer, serves Quillmark's Typst
+//! backend, and changes in a minor release.
+//!
+//! ## Without Typst
+//!
+//! With `default-features = false` the crate depends on no Typst and holds
+//! the Word writer alone, none of which is in the contract.
 
 mod font;
 #[cfg(feature = "typst")]
 pub mod from_typst;
+#[doc(hidden)]
 pub mod layout;
+#[doc(hidden)]
 pub mod link;
+#[doc(hidden)]
 pub mod lower;
+#[doc(hidden)]
 pub mod math;
+#[doc(hidden)]
 pub mod model;
 pub mod notice;
+#[doc(hidden)]
 pub mod validate;
 mod write;
 
+#[doc(hidden)]
 pub use write::write_docx;

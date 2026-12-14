@@ -1,8 +1,8 @@
 //! Word export of a compiled Typst document, behind the `typst` feature.
 //!
 //! [`export`] takes the [`World`] a document was compiled from and the
-//! compiled [`PagedDocument`], and returns the `.docx` bytes with a
-//! [`Notice`] for each thing the Word file carries less of. It compiles the
+//! compiled [`PagedDocument`], and returns an [`Export`]: the `.docx` bytes
+//! with a [`Notice`] for each thing the Word file carries less of. It compiles the
 //! world's sources a second time with probes in the library, show and set
 //! rules that record what Typst lays out without tagging it. Their ink must
 //! equal the live compile's; when it does not, the live document is read
@@ -11,7 +11,8 @@
 //! [`HINTS_TYP`] is the Typst module a document imports to hint at Word
 //! structure Typst does not tag: lists, labels, roles and chrome.
 //!
-//! [`export`], [`Options`] and [`HINTS_TYP`] are this module's API. Every
+//! [`export`], [`Options`], [`Export`] and [`HINTS_TYP`] are this module's
+//! API. Every
 //! other public item is hidden from these docs and serves `quillmark-typst`,
 //! whose own frame walks and page output share the reader's rules; it
 //! changes in any release.
@@ -34,8 +35,8 @@ use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
 use typst_layout::PagedDocument;
 
-use crate::layout::{LayoutDoc, Notice};
-use crate::notice::Code;
+use crate::layout::LayoutDoc;
+use crate::notice::{Code, Notice};
 
 #[doc(hidden)]
 pub use ink::{hash_text_ink, ink_hashes};
@@ -64,6 +65,17 @@ impl Default for Options {
             max_raster_side: 16_384,
         }
     }
+}
+
+/// What [`export`] returns. More fields may follow.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct Export {
+    /// The Word file.
+    pub docx: Vec<u8>,
+    /// What the Word file carries less of than the document, in the order
+    /// the export raises it.
+    pub notices: Vec<Notice>,
 }
 
 /// `inner` with `library` in place of its own.
@@ -139,18 +151,14 @@ fn layout(live: &PagedDocument, world: &dyn World, options: &Options) -> (Layout
     }
 }
 
-/// The `.docx` bytes of `live` and the notices the export raises.
+/// `live` as a Word file, with the notices the export raises.
 ///
 /// `world` is the one `live` was compiled from: the export compiles its
 /// sources again, so a world whose sources have changed since yields a Word
 /// file of the live document with less structure, under
 /// `docx::probes_disabled`. The second compile fills Typst's `comemo` cache
 /// as any compile does; evicting it is the caller's.
-pub fn export(
-    live: &PagedDocument,
-    world: &dyn World,
-    options: &Options,
-) -> (Vec<u8>, Vec<Notice>) {
+pub fn export(live: &PagedDocument, world: &dyn World, options: &Options) -> Export {
     let (doc, unprobed) = layout(live, world, options);
     let mut notices = Vec::new();
     if unprobed {
@@ -158,5 +166,8 @@ pub fn export(
     }
     let (word, lowered) = crate::lower::lower(&doc);
     notices.extend(lowered);
-    (crate::write_docx(&word), notices)
+    Export {
+        docx: crate::write_docx(&word),
+        notices,
+    }
 }

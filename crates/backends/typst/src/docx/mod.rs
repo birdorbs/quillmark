@@ -5,8 +5,7 @@ use std::collections::BTreeSet;
 
 use quillmark_core::error::{Diagnostic, Severity};
 use quillmark_docx::from_typst;
-use quillmark_docx::layout::Notice;
-use quillmark_docx::notice::Code;
+use quillmark_docx::notice::{Code, Notice};
 use quillmark_pdf::{FieldSpec, FieldType};
 use serde_json::json;
 use typst_layout::PagedDocument;
@@ -40,11 +39,11 @@ pub(crate) fn export(
     title: Option<String>,
     fields: &[FieldSpec],
 ) -> (Vec<u8>, Vec<Diagnostic>) {
-    let (bytes, notices) = from_typst::export(live, world, &options(title));
+    let from_typst::Export { docx, notices, .. } = from_typst::export(live, world, &options(title));
     typst::comemo::evict(crate::compile::COMEMO_EVICT_MAX_AGE);
     let mut warnings: Vec<Diagnostic> = notices.into_iter().map(diagnostic).collect();
     warnings.extend(declined(fields));
-    (bytes, warnings)
+    (docx, warnings)
 }
 
 /// A notice as a warning, which carries its count and pages as args where it

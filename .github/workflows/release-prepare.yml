@@ -110,8 +110,7 @@ jobs:
           echo "Bumping $CRATE $CURRENT → $NEXT"
 
       # cargo-release also raises each dependent's requirement on a bumped
-      # crate, the `[workspace.dependencies]` entry included, so a docx release
-      # moves quillmark-typst's range to the new docx.
+      # crate, the `[workspace.dependencies]` entry included.
       - name: Bump versions
         env:
           CRATE: ${{ inputs.crate }}
@@ -130,14 +129,39 @@ jobs:
               --execute
           fi
 
-      # The README's install line names the minor a final release starts.
+      # The backend calls docx items outside its semver contract, which change
+      # in a minor, so the workspace takes only the patches of the docx it
+      # builds against, whatever range cargo-release wrote.
+      - name: Hold the workspace to the docx minor
+        if: ${{ inputs.crate == 'quillmark-docx' }}
+        env:
+          VERSION: ${{ steps.version.outputs.next }}
+        run: |
+          sed -i -E "s/^(quillmark-docx = \{ version = \")[^\"]+(\")/\1~${VERSION}\2/" Cargo.toml
+          grep -q "^quillmark-docx = { version = \"~${VERSION}\"" Cargo.toml
+          cargo metadata --format-version=1 --locked >/dev/null
+
+      - name: Install cargo-semver-checks
+        if: ${{ inputs.crate == 'quillmark-docx' && !contains(steps.version.outputs.next, '-') }}
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-semver-checks
+
+      # Against the newest docx on crates.io: a break to an item the crate
+      # documents under a version that is no major stops the release here.
+      - name: The docx version covers its API changes
+        if: ${{ inputs.crate == 'quillmark-docx' && !contains(steps.version.outputs.next, '-') }}
+        run: cargo semver-checks -p quillmark-docx
+
+      # The README's install line names the major a final release belongs to.
       - name: Point the docx README at the release
         if: ${{ inputs.crate == 'quillmark-docx' && !contains(steps.version.outputs.next, '-') }}
         env:
           VERSION: ${{ steps.version.outputs.next }}
         run: |
-          sed -i -E "s/^(quillmark-docx = \{ version = \")[0-9]+\.[0-9]+(\")/\1${VERSION%.*}\2/" \
+          sed -i -E "s/^(quillmark-docx = \")[0-9]+(\")/\1${VERSION%%.*}\2/" \
             crates/quillmark-docx/README.md
+          grep -q "^quillmark-docx = \"${VERSION%%.*}\"" crates/quillmark-docx/README.md
 
       # After the bump, so the workspace crates it lists carry the new version.
       - name: Refresh third-party licenses
