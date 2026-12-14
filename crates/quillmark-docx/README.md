@@ -10,7 +10,7 @@ The crate is the Word export of [Quillmark](https://github.com/birdorbs/quillmar
 
 ```toml
 [dependencies]
-quillmark-docx = "0"
+quillmark-docx = "1"
 typst = "0.15"
 typst-layout = "0.15"
 ```

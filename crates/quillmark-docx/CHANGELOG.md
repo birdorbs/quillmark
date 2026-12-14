@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.0.0 - 2026-12-14
 
 The first release on the crate's own version line, and the first to hold the Typst reader. From this release the crate follows semver for the contract its README names.
 
@@ -12,6 +12,17 @@ The first release on the crate's own version line, and the first to hold the Typ
 - The `typst` feature is on by default. A build of the writer alone sets `default-features = false`.
 - `layout`, `lower`, `model`, `math`, `link`, `validate`, `notice::Tally` and `write_docx` are hidden from the documentation and outside the contract. They change in a minor release, so a caller that builds a `LayoutDoc` or a `model::Document` itself requires the crate by a tilde range, as `~1.0`.
 - `layout::Notice` is `notice::Notice`, and is `#[non_exhaustive]`. The old path still names it.
+
+### Commits since v0.150.0
+
+- fix(docx): qmdocx release safety and review fixes
+- refactor(docx): Options and Export at the crate root; qmdocx reads only .typ
+- feat(docx): qmdocx, the Typst-to-Word command, released with the writer
+- feat(docx)!: the crate's contract is the Typst export, on by default, and the writer is hidden
+- ci(release): quillmark-docx is released on its own version line
+- refactor(docx): the probes module is private, and the probe check compiles through one hidden function
+- refactor(docx): the standalone crate speaks of documents, not quills, and the backend drops two unused dependencies
+- feat(docx): quillmark-docx exports a compiled Typst document to Word without Quillmark, behind its typst feature
 
 ## v0.150.0 and earlier
 
