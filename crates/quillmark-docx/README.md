@@ -4,9 +4,15 @@ Typst to Word. A compiled Typst document goes in, and a `.docx` that Word edits 
 
 The crate is the Word export of [Quillmark](https://github.com/birdorbs/quillmark) and depends on no Quillmark crate, so a Rust project that compiles Typst itself can use it alone.
 
+| quillmark-docx | Typst |
+|---|---|
+| 1 | 0.15 |
+
 ```toml
 [dependencies]
-quillmark-docx = { version = "0.150", features = ["typst"] }
+quillmark-docx = "0"
+typst = "0.15"
+typst-layout = "0.15"
 ```
 
 ```rust
@@ -14,19 +20,31 @@ use quillmark_docx::from_typst::{Options, export};
 
 fn word(world: &dyn typst::World) -> Option<Vec<u8>> {
     let live = typst::compile::<typst_layout::PagedDocument>(world).output.ok()?;
-    let (docx, notices) = export(&live, world, &Options::default());
-    for notice in &notices {
+    let exported = export(&live, world, &Options::default());
+    for notice in &exported.notices {
         eprintln!("{} ({})", notice.message, notice.code);
     }
-    Some(docx)
+    Some(exported.docx)
 }
 ```
 
 `world` is the `World` the document was compiled from. The export compiles its sources a second time with probes that record what Typst lays out without tagging it.
 
+## Try it
+
+[`examples/typst2docx.rs`](examples/typst2docx.rs) is a whole program around that call, with a `World` over a directory. From a clone of the repository:
+
+```sh
+cargo run -p quillmark-docx --example typst2docx -- paper.typ
+```
+
+It writes `paper.docx` beside the source and prints each notice. Fonts are the ones Typst embeds and those under each `--font-path`, and a `@preview` package is read from where `typst compile` left it; nothing is fetched.
+
+Without Rust, [Convert Typst to Word](https://quillmark.dev/getting-started/typst-to-word/) runs the same export through Quillmark's CLI in two `npx` commands.
+
 ## Notices
 
-What Word can hold only as a picture or as frozen text, or not at all, comes back as a notice with a `docx::` code, a count and the pages it touches. The [`docx::` codes](https://quillmark.dev/reference/diagnostic-codes/#docx) say what each one leaves out and what to change.
+What Word can hold only as a picture or as frozen text, or not at all, comes back as a notice with a `docx::` code, a count and the pages it touches. [`notice::Code`](https://docs.rs/quillmark-docx/latest/quillmark_docx/notice/enum.Code.html) says what each one leaves out.
 
 ## Hints
 
@@ -40,19 +58,23 @@ Word structure comes from the tags Typst leaves in its frames. Where Typst tags 
 ]
 ```
 
-A hint emits only labelled metadata, so the PDF does not change. [Word](https://quillmark.dev/quills/typst-backend/#word) on Quillmark's Typst backend page lists each hint, everything that carries over and what is known to differ.
+A hint emits only labelled metadata, so the PDF does not change. The [crate documentation](https://docs.rs/quillmark-docx) lists each hint, what carries over to Word and what is known to differ.
 
-## Typst version
+## Versions
 
-The `typst` feature builds against one Typst minor, and your project compiles with the same one. A release that moves to the next Typst minor is a breaking release.
+The contract is `from_typst::export`, `from_typst::Options`, `from_typst::Export`, `notice::Notice`, the `docx::` codes, and the hints of `HINTS_TYP`. A break to one is a major release, and the [changelog](CHANGELOG.md) says how to move across it.
+
+The crate builds against one Typst minor, and your project compiles with the same one, as the table above pairs them. A release that moves to the next Typst minor is a major release, and a major whose Typst has been passed gets no further releases.
+
+Every other public item is hidden from the documentation. It is the interface between the Typst reader and the Word writer, serves Quillmark's Typst backend, and changes in a minor release.
 
 ## Without Typst
 
-Without the `typst` feature the crate depends on no Typst. It is then the writer alone: a laid-out document (`layout::LayoutDoc`) lowered to a typed Word document and written as `.docx`. Those types are the interface between a reader and the writer and change in any release.
+With `default-features = false` the crate depends on no Typst and holds the Word writer alone, none of which is in the contract.
 
-## Stability
+## Contributing
 
-`from_typst::export`, `from_typst::Options`, `from_typst::HINTS_TYP` and the `docx::` codes are the contract. Before 1.0 a minor release may break them, and Quillmark's [migration guides](https://github.com/birdorbs/quillmark/tree/main/docs/migrations) record each break.
+A Typst file that comes out wrong in Word is worth an issue from the [Word export form](https://github.com/birdorbs/quillmark/issues/new?template=word-export.yml). [CONTRIBUTING.md](https://github.com/birdorbs/quillmark/blob/main/CONTRIBUTING.md#word-export) has the one rule a fix keeps and where its test goes.
 
 ## License
 

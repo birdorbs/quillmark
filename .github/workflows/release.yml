@@ -929,12 +929,12 @@ jobs:
       - name: Rust cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      # Feature off, as the default build a dependent gets, then the reader's
-      # feature, which docs.rs builds.
+      # The default build a dependent and docs.rs get, then the writer alone,
+      # as Quillmark's Typst backend asks for it before adding the feature.
       - name: Package quillmark-docx
         run: |
           cargo package -p quillmark-docx --locked
-          cargo package -p quillmark-docx --locked --features typst
+          cargo package -p quillmark-docx --locked --no-default-features
 
       - name: The crate ships its license text and NOTICE
         run: |

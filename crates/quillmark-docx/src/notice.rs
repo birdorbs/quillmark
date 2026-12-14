@@ -3,38 +3,81 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::layout::Notice;
+/// One thing the Word file carries less of than the document it was exported
+/// from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Notice {
+    /// The diagnostic code, a [`Code`]'s `docx::` string.
+    pub code: String,
+    /// The notice in a sentence.
+    pub message: String,
+    /// What a reader of the notice can do about it, where there is something.
+    pub hint: Option<String>,
+    /// How many of what the notice is about the export found.
+    pub count: usize,
+    /// The pages, from 1 and ascending, that hold what the notice is about,
+    /// or empty where the notice is not about ink on a page.
+    pub pages: Vec<u32>,
+}
 
 /// A kind of notice. Two kinds can share a diagnostic code and differ in
-/// their message.
+/// their message. A notice says the Word file carries less than the document
+/// shows, never that Word lays it out differently, which is expected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum Code {
+    /// `docx::hint_unknown`: a hint names a kind the export does not know, so it is ignored.
     HintUnknown,
+    /// `docx::hint_unclosed`: a hint bracket is still open where its element ends, so it closes there.
     HintUnclosed,
+    /// `docx::list_marker_replaced`: a list's marker is not text, so its items carry a bullet.
     BulletReplaced,
+    /// `docx::list_marker_replaced`: a list's numbering is not a pattern Word can count, so its numbers are kept as printed.
     NumbersPrinted,
+    /// `docx::margins_assumed`: a page carries no page probe, so its margins are taken as 1 in.
     MarginsAssumed,
+    /// `docx::rasterized`: content Word has no construct for is carried as a picture of its ink: an equation that holds content other than math, a dashed or rotated curve, a gradient or pattern paint, an image that is neither PNG nor JPEG, or a rotated, skewed, mirrored or clipped group.
     Rasterized,
+    /// `docx::picture_failed`: a group that needs to be carried as a picture could not be drawn as one, so its ink is read as it is laid out, unrotated and unclipped.
     PictureFailed,
+    /// `docx::equation_text`: an equation that wraps across lines keeps its glyphs as text.
     EquationText,
+    /// `docx::link_internal`: a link goes to a place the Word file has no bookmark for, such as a bare page position, so its text is kept without the link.
     LinkInternal,
+    /// `docx::spacing_dropped`: a fractional `v` spacing, such as `v(1fr)`, is left out, so what follows it takes the space between its paragraphs.
     SpacingDropped,
+    /// `docx::toc_frozen`: a table of contents prints page numbers with a prefix Word's `PAGE` field cannot print, so its field is locked against an update.
     TocFrozen,
+    /// `docx::label_mismatch`: a paragraph number a `label` hint marks is not the number Word would count and print, so it stays as printed text.
     LabelMismatch,
+    /// `docx::page_number_frozen`: a header or footer prints its page's number where no `PAGE` field can be written for it, so it stays as printed text.
     PageNumberFrozen,
+    /// `docx::link_script`: a link's target names a scheme other than `http`, `https`, `mailto` and `tel`, so its text is kept without the link.
     LinkScript,
+    /// `docx::unstructured_text`: text that no element tags is set as one paragraph per printed line.
     UnstructuredText,
+    /// `docx::hint_unchecked`: a `tabbed` hint is around a grid the frames contradict, such as one whose cell before the last wraps, so it is not taken.
     GridUntabbed,
+    /// `docx::columns_flattened`: a `columns` block in a table cell, placed content, a footnote or a list, or on a page already set in columns, is written as one column.
     ColumnsFlattened,
+    /// `docx::direction_dropped`: a paragraph runs right to left in a list or a table, whose indents and columns the Word file measures from the left.
     DirectionDropped,
+    /// `docx::hint_unchecked`: a hint marks what it cannot apply to, as a `label` outside any `list` does, so it is not taken.
     HintMisused,
+    /// `docx::font_not_embedded`: a font with no metric-compatible Word face and no `font` hint is named without being embedded, so Word substitutes another where it is not installed.
     FontNotEmbedded,
+    /// `docx::shape_dropped`: a drawn line or box that no table border, text decoration or footnote rule explains is left out.
     ShapeDropped,
+    /// `docx::ink_dropped`: text or an image that no paragraph, table, text box or picture holds is left out.
     InkDropped,
+    /// `docx::probes_disabled`: the probes the export adds moved the document's ink, so the Word file is read without them and carries less structure. A `linebreak(justify: true)` does this.
     ProbesDisabled,
+    /// `docx::form_field_declined`: a form or signature field of the document's PDF is left out. [`export`](crate::from_typst::export) never raises it; a caller that writes such fields does.
     FormFieldDeclined,
+    /// `docx::footnote_frozen`: a footnote is marked in another footnote, so its mark is its number as printed text.
     FootnoteNested,
+    /// `docx::footnote_frozen`: a footnote is marked in a header, footer or placed object, so its mark is its number as printed text.
     FootnoteBoxed,
 }
 
@@ -205,6 +248,7 @@ fn on_pages(pages: &[u32]) -> String {
 /// order notices are first raised; a counted one is reported with its count
 /// and the pages it was counted on, in the order of [`Code`] and then of what
 /// it names, after every raised one.
+#[doc(hidden)]
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Tally {
     raised: Vec<(Code, String)>,

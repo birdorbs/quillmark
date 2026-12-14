@@ -9,6 +9,8 @@
 
 pub mod normalize;
 
+pub use crate::notice::Notice;
+
 /// An index into [`LayoutDoc::nodes`]. Node 0 is the root.
 pub type NodeId = usize;
 /// An index into [`LayoutDoc::images`].
@@ -133,19 +135,6 @@ pub struct DocInfo {
     /// The document's language, as a BCP 47 tag. Where it is `None`, the
     /// language most of the text is set in.
     pub language: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Notice {
-    pub code: String,
-    pub message: String,
-    /// What a reader of the notice can do about it, where there is something.
-    pub hint: Option<String>,
-    /// How many of what the notice is about the export found.
-    pub count: usize,
-    /// The pages, from 1 and ascending, that hold what the notice is about,
-    /// or empty where the notice is not about ink on a page.
-    pub pages: Vec<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

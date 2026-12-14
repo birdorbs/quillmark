@@ -2512,6 +2512,7 @@ dependencies = [
  "skera",
  "ttf-parser",
  "typst",
+ "typst-assets",
  "typst-layout",
  "typst-render",
  "typst-svg",
