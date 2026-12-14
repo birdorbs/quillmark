@@ -3,8 +3,10 @@
 @import '@fontsource/jetbrains-mono/latin-400.css';
 @import '@fontsource/jetbrains-mono/latin-500.css';
 
-/* Ink and paper, from the mark: zinc-900 for the nib, zinc-500 for the ring. The only
-   colour on a page is what a rendered document brings. */
+/* Ink and paper, from the mark: zinc-900 for the nib, zinc-500 for the ring, and the
+   teal of its one coloured field as the accent. The accent marks where the reader can go
+   and where they are, never a surface, so a rendered document's own colour still leads.
+   Each pole holds 4.5:1 against its paper. */
 :root {
 	--qd-display: 'DejaVu Sans', 'Inter Variable', sans-serif;
 	--qd-mono: 'JetBrains Mono', ui-monospace, monospace;
@@ -19,6 +21,7 @@
 	--qd-panel: #ffffff;
 	--qd-desk: #f4f4f5;
 	--qd-rule: #e4e4e7;
+	--qd-accent: #2a7570;
 	--sl-color-accent-low: #e4e4e7;
 	--sl-color-accent: #18181b;
 	--sl-color-accent-high: #18181b;
@@ -33,6 +36,7 @@
 	--qd-panel: #1f1f23;
 	--qd-desk: #27272a;
 	--qd-rule: #3f3f46;
+	--qd-accent: #5fb8b0;
 	--sl-color-accent-low: #3f3f46;
 	--sl-color-accent: #fafafa;
 	--sl-color-accent-high: #fafafa;
@@ -40,6 +44,20 @@
 	--sl-color-bg: #18181b;
 	--sl-color-bg-nav: #18181b;
 	--sl-color-bg-sidebar: #18181b;
+}
+
+.sl-markdown-content a:not(:where(.not-content *)),
+starlight-toc a[aria-current='true'],
+mobile-starlight-toc a[aria-current='true'] {
+	color: var(--qd-accent);
+}
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:hover,
+.sidebar-content a[aria-current='page']:focus {
+	color: var(--qd-ink);
+	background-color: transparent;
+	font-weight: 600;
+	box-shadow: inset 3px 0 0 var(--qd-accent);
 }
 
 .sl-markdown-content :is(h1, h2, h3),
