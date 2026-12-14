@@ -71,7 +71,7 @@ Every other public item is hidden from the documentation. It is the interface be
 
 ## Without Typst
 
-With `default-features = false` the crate depends on no Typst and holds the Word writer alone, none of which is in the contract.
+With `default-features = false` the crate depends on no Typst and holds no reader: the Word writer, outside the contract, and the `Options`, `Export` and `notice` types every reader shares.
 
 ## Contributing
 

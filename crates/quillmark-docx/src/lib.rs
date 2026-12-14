@@ -90,7 +90,8 @@
 //! ## Without Typst
 //!
 //! With `default-features = false` the crate depends on no Typst and holds
-//! the Word writer alone, none of which is in the contract.
+//! no reader: the Word writer, outside the contract, and the [`Options`],
+//! [`Export`] and [`notice`] types every reader shares.
 
 mod font;
 #[cfg(feature = "typst")]
@@ -113,12 +114,10 @@ mod write;
 #[doc(hidden)]
 pub use write::write_docx;
 
-#[cfg(feature = "typst")]
 use notice::Notice;
 
-/// What an export takes besides the document, as [`from_typst::export`]
+/// What an export takes besides the document, as `from_typst::export`
 /// does. More fields may follow, so build one from [`Options::default`].
-#[cfg(feature = "typst")]
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct Options {
@@ -129,7 +128,6 @@ pub struct Options {
     pub max_raster_side: u32,
 }
 
-#[cfg(feature = "typst")]
 impl Default for Options {
     fn default() -> Self {
         Options {
@@ -139,9 +137,8 @@ impl Default for Options {
     }
 }
 
-/// What an export returns, as [`from_typst::export`] does. More fields may
+/// What an export returns, as `from_typst::export` does. More fields may
 /// follow.
-#[cfg(feature = "typst")]
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct Export {

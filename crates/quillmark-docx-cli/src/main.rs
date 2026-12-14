@@ -29,8 +29,8 @@ use typst_kit::packages::{FsPackages, UniversePackages};
 ///
 /// Notices name what the Word file carries less of than the document. A
 /// `@preview` package the package directories lack is downloaded, as `typst
-/// compile` does, and `#import "hints.typ"` finds the export's hints unless
-/// the project holds a file of that name.
+/// compile` does, and `#import "hints.typ"` beside the main file finds the
+/// export's hints unless the project holds a file of that name there.
 #[derive(Debug, Parser)]
 #[command(version, about)]
 struct Args {
@@ -102,10 +102,18 @@ impl Https {
     fn agent(&self) -> &ureq::Agent {
         self.0.get_or_init(|| {
             // ring over aws-lc-rs: it builds with the C compiler alone on
-            // every release target, the static musl ones included.
+            // every release target, the static musl ones included. rustls
+            // deprecates ring's provider for lacking post-quantum key
+            // exchange, which a package download does not need.
             #[allow(deprecated)]
             let _ = rustls::crypto::ring::default_provider().install_default();
-            let roots = rustls_native_certs::load_native_certs()
+            let native = rustls_native_certs::load_native_certs();
+            if native.certs.is_empty() {
+                for error in &native.errors {
+                    eprintln!("warning: reading the system's certificates: {error}");
+                }
+            }
+            let roots = native
                 .certs
                 .iter()
                 .map(|der| ureq::tls::Certificate::from_der(der).to_owned())
@@ -267,22 +275,17 @@ impl Project {
                 .ok_or("the input has no directory")?
                 .to_path_buf(),
         };
-        let relative = input.strip_prefix(&root).map_err(|_| {
+        let main = VirtualPath::virtualize(&root, &input).map_err(|_| {
             format!(
-                "{} is outside the root {}",
+                "{} is outside the root {}, or its path is not UTF-8",
                 args.input.display(),
                 root.display()
             )
         })?;
-        let relative = relative
-            .to_str()
-            .ok_or("the input's path is not UTF-8")?
-            .replace('\\', "/");
-        let hints = match relative.rsplit_once('/') {
+        let hints = match main.get_without_slash().rsplit_once('/') {
             Some((dir, _)) => format!("{dir}/hints.typ"),
             None => "hints.typ".to_owned(),
         };
-        let main = VirtualPath::new(&relative).map_err(|e| format!("{relative}: {e}"))?;
 
         let inputs: Dict = args
             .inputs
@@ -291,15 +294,17 @@ impl Project {
             .collect();
         let library = Library::builder().with_inputs(inputs).build();
 
+        // A family's first face wins, so the user's fonts come before the
+        // system's, and both before the ones Typst embeds.
         let mut fonts = FontStore::new();
-        if !args.ignore_embedded_fonts {
-            fonts.extend(typst_kit::fonts::embedded());
+        for dir in &args.font_paths {
+            fonts.extend(scanned(Some(dir)));
         }
         if !args.ignore_system_fonts {
             fonts.extend(scanned(None));
         }
-        for dir in &args.font_paths {
-            fonts.extend(scanned(Some(dir)));
+        if !args.ignore_embedded_fonts {
+            fonts.extend(typst_kit::fonts::embedded());
         }
 
         let (data, cache) = package_dirs();
@@ -361,7 +366,9 @@ impl DiagnosticWorld for Project {
         match id.root() {
             VirtualRoot::Project => {
                 let path = self.root.join(vpath);
-                let cwd = std::env::current_dir().unwrap_or_default();
+                let cwd = std::env::current_dir()
+                    .and_then(|cwd| cwd.canonicalize())
+                    .unwrap_or_default();
                 path.strip_prefix(&cwd)
                     .unwrap_or(&path)
                     .display()

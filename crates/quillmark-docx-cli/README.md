@@ -43,7 +43,7 @@ A `@preview` package is read from the same directories `typst compile` uses, and
 
 ## Hints
 
-Where Typst tags nothing, as for a list a template draws itself, the document marks the structure with a hint, and `#import "hints.typ"` finds the hints module unless the project holds a file of that name. The [`quillmark-docx` README](https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx#hints) has an example, and its [documentation](https://docs.rs/quillmark-docx) lists each hint.
+Where Typst tags nothing, as for a list a template draws itself, the document marks the structure with a hint, and `#import "hints.typ"` beside the main file finds the hints module unless the project holds a file of that name there. The [`quillmark-docx` README](https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx#hints) has an example, and its [documentation](https://docs.rs/quillmark-docx) lists each hint.
 
 ## Exit codes
 
@@ -52,6 +52,8 @@ Where Typst tags nothing, as for a list a template draws itself, the document ma
 ## Versions
 
 This crate's version is the `quillmark-docx` version it runs, and the [changelog](https://github.com/birdorbs/quillmark/blob/main/crates/quillmark-docx/CHANGELOG.md) is that crate's. The Typst version is the one the `quillmark-docx` README's table pairs with it.
+
+The command's contract is its flags, their environment variables, what `OUTPUT` defaults to, and the exit codes. A break to one waits for a major release of `quillmark-docx`, since the two share a version. The wording of what it prints on stderr is not part of it.
 
 ## License
 
