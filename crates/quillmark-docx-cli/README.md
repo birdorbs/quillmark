@@ -10,14 +10,32 @@ It compiles the file with Typst, writes `paper.docx` beside it, and prints a not
 
 ## Installation
 
-Prebuilt binaries for Linux, macOS and Windows are on each [`quillmark-docx` GitHub Release](https://github.com/birdorbs/quillmark/releases). With Rust:
+On macOS or Linux:
 
 ```sh
-cargo binstall quillmark-docx-cli
-cargo install quillmark-docx-cli --locked
+curl -fsSL https://raw.githubusercontent.com/birdorbs/quillmark/main/crates/quillmark-docx-cli/install.sh | sh
 ```
 
-`binstall` fetches the prebuilt binary; `install` builds Typst from source, which takes a few minutes.
+On Windows, in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/birdorbs/quillmark/main/crates/quillmark-docx-cli/install.ps1 | iex"
+```
+
+Each script downloads the newest release's binary for the machine, checks it against its checksum, and puts it in `~/.local/bin`, or `%LOCALAPPDATA%\Programs\qmdocx`, which the Windows script adds to your PATH. `QMDOCX_VERSION` picks a release and `QMDOCX_INSTALL_DIR` the directory.
+
+With Homebrew or Scoop:
+
+```sh
+brew install birdorbs/tap/qmdocx
+```
+
+```powershell
+scoop bucket add birdorbs https://github.com/birdorbs/homebrew-tap
+scoop install birdorbs/qmdocx
+```
+
+With Rust, `cargo binstall quillmark-docx-cli` fetches the same binary, and `cargo install quillmark-docx-cli --locked` builds it and Typst from source, which takes a few minutes. Every archive is also on its [`quillmark-docx` GitHub Release](https://github.com/birdorbs/quillmark/releases), for Linux (x86-64 and ARM), macOS (Apple silicon and Intel) and Windows (x86-64).
 
 ## Usage
 

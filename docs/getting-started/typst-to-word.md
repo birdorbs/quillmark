@@ -27,7 +27,13 @@ The Word file is `out/<name>.docx`, named after the directory. Leave out `-f doc
 
 ## One command, without Node.js
 
-`qmdocx` runs the same export as a single program, with no quill and nothing written beside your project. Take the archive for your platform from the newest `quillmark-docx` [GitHub Release](https://github.com/birdorbs/quillmark/releases), or with Rust run `cargo binstall quillmark-docx-cli`. Then:
+`qmdocx` runs the same export as a single program, with no quill and nothing written beside your project. Install it on macOS or Linux with:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/birdorbs/quillmark/main/crates/quillmark-docx-cli/install.sh | sh
+```
+
+On Windows, run `powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/birdorbs/quillmark/main/crates/quillmark-docx-cli/install.ps1 | iex"`. Homebrew, Scoop and cargo work too, as the [README](https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx-cli#installation) shows. Then:
 
 ```sh
 qmdocx main.typ
