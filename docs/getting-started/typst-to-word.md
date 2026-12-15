@@ -28,7 +28,13 @@ Windows, in PowerShell:
 powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/birdorbs/quillmark/main/crates/quillmark-docx-cli/install.ps1 | iex"
 ```
 
-Homebrew, Scoop and cargo: see the [README](https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx-cli#installation).
+With Homebrew:
+
+```sh
+brew install birdorbs/tap/qmdocx
+```
+
+Scoop and cargo: see the [README](https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx-cli#installation).
 
 ## Convert
 
