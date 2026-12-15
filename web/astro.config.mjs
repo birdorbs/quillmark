@@ -18,6 +18,7 @@ export default defineConfig({
 	site: 'https://quillmark.dev',
 	trailingSlash: 'always',
 	redirects: {
+		'/getting-started/typst-to-word': '/typst-to-word/cli/',
 		'/getting-started/glossary': '/getting-started/concepts/#terms',
 		'/quills/seeding': '/quills/quill-yaml-reference/#card-level-seed',
 		'/quills/claude-code': '/quills/quillmark/#build-a-quill-with-claude-code',
@@ -71,7 +72,8 @@ export default defineConfig({
 				starlightLlmsTxt({ rawContent: true, exclude: ['reference/diagnostic-codes', 'cli/reference', 'quills/versioning'] })
 			],
 			sidebar: [
-				{ label: 'Start', items: ['getting-started/why', 'getting-started/quickstart', { label: 'Typst to Word converter', link: '/typst-to-word/' }, 'getting-started/typst-to-word', 'getting-started/concepts'] },
+				{ label: 'Start', items: ['getting-started/why', 'getting-started/quickstart', 'getting-started/concepts'] },
+				{ label: 'Typst to Word', items: [{ label: 'Online converter', link: '/typst-to-word/' }, { label: 'Command line', slug: 'typst-to-word/cli' }] },
 				{
 					label: 'Build a quill',
 					items: [
