@@ -990,8 +990,6 @@ jobs:
     permissions:
       id-token: write
       contents: read
-    outputs:
-      first: ${{ steps.publish.outputs.first }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1010,11 +1008,12 @@ jobs:
       # The writer, then the command that requires it at exactly this version.
       # A crate crates.io already holds at this version is skipped, so a re-run
       # resumes a partial upload; a crates.io backlog that outlasts cargo's
-      # wait for the index is retried after a pause. A crate crates.io answers
-      # 404 for has no Trusted Publisher yet: it is named in `first`, for
-      # publish-docx-first. Any other answer from crates.io stops the job.
+      # wait for the index is retried after a pause. crates.io takes a Trusted
+      # Publisher only for a crate it already holds, so a crate it answers 404
+      # for stops the job: a maintainer publishes its first version by hand and
+      # adds the Trusted Publisher, then re-runs the job. Any other answer from
+      # crates.io stops it too.
       - name: Publish quillmark-docx and quillmark-docx-cli
-        id: publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -1025,11 +1024,10 @@ jobs:
               -A "quillmark-release (https://github.com/${GITHUB_REPOSITORY})" \
               "https://crates.io/api/v1/crates/$1"
           }
-          first=()
           for crate in quillmark-docx quillmark-docx-cli; do
             case "$(status "$crate")" in
               200) ;;
-              404) first+=("$crate"); echo "${crate} is not on crates.io yet; publish-docx-first publishes it."; continue ;;
+              404) echo "::error::${crate} is not on crates.io yet: publish its first version by hand, add its Trusted Publisher, then re-run this job."; exit 1 ;;
               *) echo "::error::crates.io did not answer for ${crate}"; exit 1 ;;
             esac
             for attempt in 1 2 3 4 5 6; do
@@ -1037,53 +1035,6 @@ jobs:
                 200) echo "${crate} ${VERSION} is on crates.io."; continue 2 ;;
                 404) cargo publish -p "$crate" --locked --no-verify && continue 2 ;;
               esac
-              sleep 60
-            done
-            echo "::error::${crate} ${VERSION} still unpublished after ${attempt} attempts"
-            exit 1
-          done
-          echo "first=${first[*]}" >> "$GITHUB_OUTPUT"
-
-  # crates.io takes a Trusted Publisher only for a crate it already holds, so a
-  # docx-line crate's first version is published with the crates.io API key of
-  # the `default` environment. This job runs only when publish-docx names such
-  # a crate. Once it is there, its Trusted Publisher (this repo, this workflow,
-  # the `publish` environment) is added on crates.io, and publish-docx
-  # publishes every later version.
-  publish-docx-first:
-    needs: [prepare, publish-docx]
-    if: ${{ needs.publish-docx.outputs.first != '' }}
-    runs-on: ubuntu-latest
-    environment: default
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.prepare.outputs.tag }}
-          persist-credentials: false
-
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
-        with:
-          toolchain: stable
-
-      - name: Publish each crate crates.io does not hold yet
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_API_KEY }}
-          FIRST: ${{ needs.publish-docx.outputs.first }}
-          VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          set -uo pipefail
-          for crate in $FIRST; do
-            for attempt in 1 2 3 4 5 6; do
-              if [ "$(curl -s -o /dev/null -w '%{http_code}' \
-                  -A "quillmark-release (https://github.com/${GITHUB_REPOSITORY})" \
-                  "https://crates.io/api/v1/crates/${crate}/${VERSION}")" = 200 ]; then
-                echo "${crate} ${VERSION} is on crates.io."
-                continue 2
-              fi
-              cargo publish -p "$crate" --locked --no-verify && continue 2
               sleep 60
             done
             echo "::error::${crate} ${VERSION} still unpublished after ${attempt} attempts"
