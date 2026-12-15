@@ -35,7 +35,7 @@ scoop bucket add birdorbs https://github.com/birdorbs/homebrew-tap
 scoop install birdorbs/qmdocx
 ```
 
-With Rust, `cargo binstall quillmark-docx-cli` fetches the same binary, and `cargo install quillmark-docx-cli --locked` builds it and Typst from source, which takes a few minutes. Every archive is also on its [`quillmark-docx` GitHub Release](https://github.com/birdorbs/quillmark/releases), for Linux (x86-64 and ARM), macOS (Apple silicon and Intel) and Windows (x86-64).
+With Rust, `cargo binstall quillmark-docx-cli` fetches the same binary, and `cargo install quillmark-docx-cli --locked` builds it and Typst from source, which takes a few minutes. Every archive is also on its [`quillmark-docx` GitHub Release](https://github.com/birdorbs/quillmark/releases), for Linux (x86-64 and ARM), macOS (Apple silicon) and Windows (x86-64).
 
 ## Usage
 

@@ -91,7 +91,6 @@ jobs:
             echo
             echo '  on_macos do'
             block aarch64-apple-darwin on_arm
-            block x86_64-apple-darwin on_intel
             echo '  end'
             echo
             echo '  on_linux do'
