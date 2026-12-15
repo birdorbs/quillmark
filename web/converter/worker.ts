@@ -5,7 +5,7 @@
 
 import catalog from './fonts.json';
 import init, { Converter } from './pkg/docx.js';
-import wasm from './pkg/docx_bg.wasm?url';
+import { wasm } from './wasm';
 
 export interface Request {
 	files: Map<string, Uint8Array>;
@@ -45,7 +45,7 @@ interface Conversion {
 const UNIVERSE = 'https://packages.typst.org/preview/';
 const LIBRARY = '/fonts/library/';
 
-const ready = init({ module_or_path: wasm }).then(() => new Converter(catalog, load));
+const ready = init({ module_or_path: wasm() }).then(() => new Converter(catalog, load));
 const fonts = new Set<string>();
 const fetched = new Set<string>();
 

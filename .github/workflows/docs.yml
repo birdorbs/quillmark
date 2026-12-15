@@ -61,11 +61,6 @@ jobs:
         with:
           tool: wasm-bindgen-cli@0.2.130
 
-      # The Typst to Word page imports it, so it is built before the site. A
-      # PR checks that it builds; a deploy ships the size-optimized one.
-      - name: Build the Typst to Word converter
-        run: ./converter/build.sh ${{ github.event_name == 'pull_request' && '--ci' || '' }}
-
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
@@ -73,6 +68,11 @@ jobs:
           cache-dependency-path: web/package-lock.json
 
       - run: npm ci
+
+      # The Typst to Word page imports it, so it is built before the site. A
+      # PR checks that it builds; a deploy ships the size-optimized one.
+      - name: Build the Typst to Word converter
+        run: ./converter/build.sh ${{ github.event_name == 'pull_request' && '--ci' || '' }}
 
       # The sources of the converter's font library, which scripts/fonts.mjs fetches once.
       - name: Font sources cache
