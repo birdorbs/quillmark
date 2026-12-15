@@ -1,8 +1,15 @@
 # Changelog
 
-## Unreleased
+## v1.0.1 - 2026-12-15
 
 - **Installing `qmdocx` without cargo.** One-line install scripts for macOS, Linux and Windows, a Homebrew formula and a Scoop manifest in `birdorbs/homebrew-tap` and a `.sha256` beside each release archive.
+
+### Commits since quillmark-docx-v1.0.0
+
+- docs: show Typst to Word on the README's first screen
+- ci(release): no Intel Mac build for qmdocx or qmcli
+- docs(site): Convert Typst to Word leads with qmdocx
+- feat(docx): install qmdocx without cargo
 
 ## v1.0.0 - 2026-12-14
 
