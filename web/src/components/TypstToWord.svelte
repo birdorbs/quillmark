@@ -39,7 +39,6 @@ The growth rate $g = (R_4 - R_3) / R_3$ is an editable equation in Word.
 	let failure = $state('');
 	let dragging = $state(false);
 	let result = $state.raw<{ url: string; name: string; diagnostics: Diagnostic[]; notices: Notice[]; unembedded: Notice[] } | null>(null);
-	let download = $state<HTMLAnchorElement>();
 	let firstError = $state<HTMLElement>();
 
 	const typs = $derived([...files.keys()].filter((p) => p.endsWith('.typ')).sort());
@@ -134,8 +133,17 @@ The growth rate $g = (R_4 - R_3) / R_3$ is an editable equation in Word.
 		return font ? `${font} isn't embedded, so Word uses a substitute where it isn't installed.` : sentence(message);
 	}
 
+	function save(url: string, name: string) {
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = name;
+		a.click();
+	}
+
+	/** Downloads the Word file, converting first unless the project is unchanged since the last conversion. */
 	function convert() {
 		if (busy) return;
+		if (result?.url) return save(result.url, result.name);
 		clear();
 		failure = '';
 		busy = true;
@@ -166,9 +174,11 @@ The growth rate $g = (R_4 - R_3) / R_3$ is an editable equation in Word.
 			const notices = answer.notices.filter((n) => n.code !== 'docx::font_not_embedded');
 			result = { url, name, diagnostics: answer.diagnostics, notices, unembedded };
 			await tick();
-			const target = url ? download : firstError;
-			target?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-			target?.focus();
+			if (url) save(url, name);
+			else {
+				firstError?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+				firstError?.focus();
+			}
 		};
 		w.onerror = () => {
 			busy = false;
@@ -263,11 +273,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ is an editable equation in Word.
 				>
 				<input type="file" webkitdirectory aria-label="Open a folder" onchange={(e) => e.currentTarget.files?.length && open(e.currentTarget.files)} />
 			</label>
-			{#if result?.url}
-				<a class="primary download" href={result.url} download={result.name} bind:this={download}>Download {result.name}</a>
-			{:else}
-				<button type="button" class="primary" aria-disabled={busy} onclick={convert}>{busy ? progress : 'Convert to Word'}</button>
-			{/if}
+			<button type="button" class="primary" aria-disabled={busy} onclick={convert}>{busy ? progress : 'Download .docx'}</button>
 		</div>
 	</header>
 
@@ -278,7 +284,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ is an editable equation in Word.
 		oninput={(e) => edit(e.currentTarget.value)}
 	></textarea>
 
-	<p class="sr-only" role="status">{busy ? progress : result?.url ? `${result.name} is ready.` : ''}</p>
+	<p class="sr-only" role="status">{busy ? progress : result?.url ? `${result.name} downloaded.` : ''}</p>
 
 	{#if failure || (result && (!result.url || result.diagnostics.length || result.notices.length || result.unembedded.length))}
 		<section class="report">
@@ -430,14 +436,6 @@ The growth rate $g = (R_4 - R_3) / R_3$ is an editable equation in Word.
 	[aria-disabled='true'] {
 		cursor: progress;
 		opacity: 0.7;
-	}
-	.download {
-		border-color: var(--qd-accent);
-		background: var(--qd-accent);
-		color: #fff;
-	}
-	:global([data-theme='dark']) .download {
-		color: var(--qd-paper);
 	}
 	.report {
 		display: grid;
