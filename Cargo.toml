@@ -5,6 +5,7 @@ members = [
     "crates/quillmark-pdf",
     "crates/quillmark-docx",
     "crates/quillmark-docx-cli",
+    "web/converter",
     "crates/backends/typst",
     "crates/backends/acroform",
     "crates/content",

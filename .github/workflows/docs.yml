@@ -18,6 +18,9 @@ on:
       - 'crates/fixtures/resources/quills/status_report/**'
       - 'crates/bindings/wasm/README.md'
       - 'crates/bindings/python/README.md'
+      # The Typst to Word page's converter compiles the export.
+      - 'crates/quillmark-docx/**'
+      - 'Cargo.lock'
   # The release deploy, dispatched by release.yml at the tag, and a manual
   # (re)deploy from the Actions tab.
   workflow_dispatch:
@@ -41,6 +44,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: site-converter
+
+      - name: Install wasm-bindgen-cli
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: wasm-bindgen-cli@0.2.130
+
+      # The Typst to Word page imports it, so it is built before the site. A
+      # PR checks that it builds; a deploy ships the size-optimized one.
+      - name: Build the Typst to Word converter
+        run: ./converter/build.sh ${{ github.event_name == 'pull_request' && '--ci' || '' }}
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

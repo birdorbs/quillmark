@@ -18,6 +18,8 @@ export default defineConfig({
 	site: 'https://quillmark.dev',
 	trailingSlash: 'always',
 	redirects: {
+		'/getting-started/typst-to-word': '/typst-to-word/',
+		'/typst-to-word/cli': '/typst-to-word/',
 		'/getting-started/glossary': '/getting-started/concepts/#terms',
 		'/quills/seeding': '/quills/quill-yaml-reference/#card-level-seed',
 		'/quills/claude-code': '/quills/quillmark/#build-a-quill-with-claude-code',
@@ -71,7 +73,7 @@ export default defineConfig({
 				starlightLlmsTxt({ rawContent: true, exclude: ['reference/diagnostic-codes', 'cli/reference', 'quills/versioning'] })
 			],
 			sidebar: [
-				{ label: 'Start', items: ['getting-started/why', 'getting-started/quickstart', 'getting-started/typst-to-word', 'getting-started/concepts'] },
+				{ label: 'Start', items: ['getting-started/why', 'getting-started/quickstart', 'getting-started/concepts'] },
 				{
 					label: 'Build a quill',
 					items: [
@@ -99,12 +101,14 @@ export default defineConfig({
 				{
 					label: 'Reference',
 					items: ['quills/quill-yaml-reference', 'cli/reference', 'reference/diagnostic-codes']
-				}
+				},
+				{ label: 'Typst to Word', link: '/typst-to-word/' }
 			]
 		}),
 		svelte()
 	],
 	vite: {
-		optimizeDeps: { exclude: ['@quillmark/wasm', '@quillmark/fonts'] }
+		optimizeDeps: { exclude: ['@quillmark/wasm', '@quillmark/fonts'] },
+		worker: { format: 'es' }
 	}
 });
