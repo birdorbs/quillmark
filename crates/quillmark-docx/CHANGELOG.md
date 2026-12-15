@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Installing `qmdocx` without cargo.** One-line install scripts for macOS, Linux and Windows, a Homebrew formula and a Scoop manifest in `birdorbs/homebrew-tap`, a `.sha256` beside each release archive, and a build for Intel Macs.
+
 ## v1.0.0 - 2026-12-14
 
 The first release on the crate's own version line, and the first to hold the Typst reader. From this release the crate follows semver for the contract its README names.
