@@ -1,8 +1,9 @@
 // Runs the converter off the page's thread. A message is a project to convert; the answer
-// is the Conversion, after any @preview package it names is fetched from Typst Universe and
-// any TeX Gyre family it names from this site, which scripts/sync.mjs copies there.
+// is the Conversion, after any @preview package it names is fetched from Typst Universe.
+// A face of the site's font library is fetched the first time a conversion asks for it, from
+// public/fonts/library/, which scripts/fonts.mjs lays out with the catalog fonts.json.
 
-import { texgyre } from '@quillmark/fonts/manifest.json';
+import catalog from './fonts.json';
 import init, { Converter } from './pkg/docx.js';
 import { wasm } from './wasm';
 
@@ -42,15 +43,11 @@ interface Conversion {
 }
 
 const UNIVERSE = 'https://packages.typst.org/preview/';
+const LIBRARY = '/fonts/library/';
 
-/** Each TeX Gyre family's files, under the lower-case name Typst's warning gives it. */
-const TEX_GYRE = new Map(texgyre.families.map((f) => [f.name.toLowerCase(), f.faces.map((face) => face.file)]));
-const UNKNOWN_FAMILY = /^unknown font family: (.+)$/;
-
-const ready = init({ module_or_path: wasm() }).then(() => new Converter());
+const ready = init({ module_or_path: wasm() }).then(() => new Converter(catalog, load));
 const fonts = new Set<string>();
 const fetched = new Set<string>();
-const families = new Set<string>();
 
 function post(answer: Answer) {
 	self.postMessage(answer);
@@ -68,17 +65,21 @@ async function fetchPackage(converter: Converter, spec: string) {
 	converter.addPackage(spec, new Uint8Array(await response.arrayBuffer()));
 }
 
-/** Adds a TeX Gyre family; a face that fails to load leaves Typst's fallback and its warning. */
-async function fetchFamily(converter: Converter, family: string) {
+/** A library file's bytes, which the compiler asks for in the middle of a conversion and so
+ *  waits on: a synchronous request, which a worker may make. */
+function load(file: string): Uint8Array | undefined {
 	post({ kind: 'progress', message: 'Fetching fonts…' });
-	const faces = await Promise.all(
-		TEX_GYRE.get(family)!.map((file) =>
-			fetch(`/fonts/texgyre/${file}`)
-				.then((r) => (r.ok ? r.arrayBuffer() : null))
-				.catch(() => null)
-		)
-	);
-	for (const face of faces) if (face) converter.addFont(new Uint8Array(face));
+	const request = new XMLHttpRequest();
+	request.open('GET', LIBRARY + file, false);
+	request.responseType = 'arraybuffer';
+	try {
+		request.send();
+	} catch {
+		return undefined;
+	}
+	if (request.status !== 200) return undefined;
+	post({ kind: 'progress', message: 'Converting…' });
+	return new Uint8Array(request.response);
 }
 
 async function convert({ files, main, fonts: faces }: Request) {
@@ -93,20 +94,13 @@ async function convert({ files, main, fonts: faces }: Request) {
 		post({ kind: 'progress', message: 'Converting…' });
 		const result = converter.convert(files, main) as Conversion;
 		const fresh = result.missing.filter((spec) => !fetched.has(spec));
-		const unknown = result.diagnostics
-			.map((d) => d.message.match(UNKNOWN_FAMILY)?.[1])
-			.filter((f): f is string => !!f && TEX_GYRE.has(f) && !families.has(f));
-		if (!fresh.length && !unknown.length) {
+		if (!fresh.length) {
 			post({ kind: 'done', docx: result.docx, diagnostics: result.diagnostics, notices: result.notices });
 			return;
 		}
 		for (const spec of fresh) {
 			fetched.add(spec);
 			await fetchPackage(converter, spec);
-		}
-		for (const family of new Set(unknown)) {
-			families.add(family);
-			await fetchFamily(converter, family);
 		}
 	}
 }

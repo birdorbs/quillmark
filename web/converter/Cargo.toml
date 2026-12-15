@@ -14,7 +14,6 @@ crate-type = ["cdylib", "rlib"]
 quillmark-docx = { path = "../../crates/quillmark-docx" }
 typst = { workspace = true }
 typst-layout = { workspace = true }
-typst-assets = { version = "0.15.1", features = ["fonts"] }
 # A package from Typst Universe arrives as the .tar.gz the browser fetched.
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 tar = { version = "0.4", default-features = false }

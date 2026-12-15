@@ -4,7 +4,10 @@
 //!
 //! The browser fetches what the compiler cannot: a `@preview` package a
 //! conversion names comes back in [`Conversion::missing`], and the page hands
-//! its archive to [`Converter::add_package`] before converting again.
+//! its archive to [`Converter::add_package`] before converting again. The
+//! converter holds no font bytes of its own: its book lists every face of the
+//! site's font library from a catalog, and a face's file is loaded the first
+//! time the compiler asks for that face.
 
 use std::collections::{BTreeSet, HashMap};
 use std::io::Read;
@@ -12,12 +15,12 @@ use std::sync::Mutex;
 
 use quillmark_docx::Options;
 use quillmark_docx::from_typst::{HINTS_TYP, export};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use typst::diag::{FileError, FileResult, PackageError, Severity, SourceDiagnostic};
 use typst::foundations::{Bytes, Datetime, Duration};
 use typst::syntax::package::PackageSpec;
 use typst::syntax::{DiagSpanKind, FileId, RootedPath, Source, VirtualPath, VirtualRoot};
-use typst::text::{Font, FontBook};
+use typst::text::{Font, FontBook, FontInfo};
 use typst::utils::LazyHash;
 use typst::{Library, LibraryExt, World, WorldExt};
 use wasm_bindgen::prelude::*;
@@ -32,42 +35,91 @@ fn start() {
 pub struct Converter {
     library: LazyHash<Library>,
     book: LazyHash<FontBook>,
-    fonts: Vec<Font>,
+    /// The faces the page hands over whole, which the book lists first.
+    added: Vec<Font>,
+    /// The library's faces, which the book lists after `added`.
+    catalog: Catalog,
+    /// The library face the book lists at each place past `added`.
+    slots: Vec<usize>,
+    load: Loader,
+    /// Each library file's bytes, once loaded.
+    files: Mutex<HashMap<usize, Bytes>>,
+    /// Each library face, once parsed, by its place in `catalog.faces`.
+    fonts: Mutex<HashMap<usize, Font>>,
     packages: HashMap<PackageSpec, HashMap<String, Bytes>>,
 }
 
-impl Default for Converter {
-    fn default() -> Self {
-        Self::new()
-    }
+/// The site's font library as the converter's book reads it: each file's
+/// name, each face of those files with what Typst reads of it, and the other
+/// family names a face also answers to.
+#[derive(Deserialize)]
+pub struct Catalog {
+    files: Vec<String>,
+    faces: Vec<CatalogFace>,
+    /// A face of family `.1` is listed again under family `.0`, after every
+    /// face under its own name.
+    aliases: Vec<(String, String)>,
+}
+
+#[derive(Deserialize)]
+struct CatalogFace {
+    file: usize,
+    index: u32,
+    info: FontInfo,
+}
+
+/// The page's function from a library file's name to its bytes, or
+/// `undefined` when the file cannot be had.
+struct Loader(js_sys::Function);
+
+// SAFETY: the converter's WASM runs on one thread, so the function never
+// leaves it.
+unsafe impl Send for Loader {}
+unsafe impl Sync for Loader {}
+
+/// What Typst reads of each face of a font file, as a catalog lists it.
+#[wasm_bindgen(js_name = fontInfos)]
+pub fn font_infos(data: &[u8]) -> Result<JsValue, JsError> {
+    let infos: Vec<FontInfo> = FontInfo::iter(data).collect();
+    Ok(serde_wasm_bindgen::to_value(&infos)?)
 }
 
 #[wasm_bindgen]
 impl Converter {
-    /// A converter holding the fonts Typst embeds.
+    /// A converter over the font library `catalog` describes, holding none of
+    /// its bytes: `load` answers a library file's bytes, synchronously, the
+    /// first time a conversion asks for a face of it.
     #[wasm_bindgen(constructor)]
-    pub fn new() -> Converter {
-        let fonts: Vec<Font> = typst_assets::fonts()
-            .flat_map(|data| Font::iter(Bytes::new(data)))
-            .collect();
-        Converter {
+    pub fn new(
+        #[wasm_bindgen(unchecked_param_type = "unknown")] catalog: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "(file: string) => Uint8Array | undefined")]
+        load: js_sys::Function,
+    ) -> Result<Converter, JsError> {
+        let catalog: Catalog = serde_wasm_bindgen::from_value(catalog)?;
+        let mut converter = Converter {
             library: LazyHash::new(Library::builder().build()),
-            book: LazyHash::new(FontBook::from_fonts(&fonts)),
-            fonts,
+            book: LazyHash::new(FontBook::new()),
+            added: Vec::new(),
+            catalog,
+            slots: Vec::new(),
+            load: Loader(load),
+            files: Mutex::new(HashMap::new()),
+            fonts: Mutex::new(HashMap::new()),
             packages: HashMap::new(),
-        }
+        };
+        converter.index();
+        Ok(converter)
     }
 
-    /// Adds each face of a font file, ahead of the embedded fonts of the same
-    /// family; answers how many faces it held.
+    /// Adds each face of a font file, ahead of every library face of the
+    /// same family; answers how many faces it held.
     #[wasm_bindgen(js_name = addFont)]
     pub fn add_font(&mut self, data: Vec<u8>) -> usize {
-        let added: Vec<Font> = Font::iter(Bytes::new(data)).collect();
+        let mut added: Vec<Font> = Font::iter(Bytes::new(data)).collect();
         let count = added.len();
-        let mut fonts = added;
-        fonts.append(&mut self.fonts);
-        self.book = LazyHash::new(FontBook::from_fonts(&fonts));
-        self.fonts = fonts;
+        added.append(&mut self.added);
+        self.added = added;
+        self.index();
         count
     }
 
@@ -130,9 +182,72 @@ impl Converter {
             hints,
             sources: Mutex::new(HashMap::new()),
             missing: Mutex::new(BTreeSet::new()),
+            unloaded: Mutex::new(BTreeSet::new()),
         };
         let conversion = world.convert(title);
         Ok(serde_wasm_bindgen::to_value(&conversion)?)
+    }
+}
+
+impl Converter {
+    /// Lists the added faces, then the library's, then the library's again
+    /// under each alias: a face the book lists first wins a tie in Typst's
+    /// fallback, so a document naming no font of the library still falls
+    /// back to Typst's own default first.
+    fn index(&mut self) {
+        let faces = &self.catalog.faces;
+        let mut infos: Vec<FontInfo> = self.added.iter().map(|f| f.info().clone()).collect();
+        infos.extend(faces.iter().map(|f| f.info.clone()));
+        self.slots = (0..faces.len()).collect();
+        for (alias, family) in &self.catalog.aliases {
+            for (i, face) in faces.iter().enumerate() {
+                if face.info.family.eq_ignore_ascii_case(family) {
+                    infos.push(FontInfo {
+                        family: alias.clone(),
+                        ..face.info.clone()
+                    });
+                    self.slots.push(i);
+                }
+            }
+        }
+        self.book = LazyHash::new(FontBook::from_infos(infos));
+    }
+
+    /// The library face the book lists at `slot` past the added faces, its
+    /// file loaded if it is not yet: `Err` names the family of a face whose
+    /// file could not be had.
+    fn library_font(&self, slot: usize) -> Result<Option<Font>, String> {
+        let Some(&face) = self.slots.get(slot) else {
+            return Ok(None);
+        };
+        if let Some(font) = self.fonts.lock().unwrap().get(&face) {
+            return Ok(Some(font.clone()));
+        }
+        let entry = &self.catalog.faces[face];
+        let bytes = self
+            .file(entry.file)
+            .ok_or_else(|| entry.info.family.clone())?;
+        let font = Font::new(bytes, entry.index);
+        if let Some(font) = &font {
+            self.fonts.lock().unwrap().insert(face, font.clone());
+        }
+        Ok(font)
+    }
+
+    /// A library file's bytes, loaded through the page on first use; a file
+    /// that cannot be had is asked for again by the next conversion.
+    fn file(&self, file: usize) -> Option<Bytes> {
+        if let Some(bytes) = self.files.lock().unwrap().get(&file) {
+            return Some(bytes.clone());
+        }
+        let name = JsValue::from_str(self.catalog.files.get(file)?);
+        let answer = self.load.0.call1(&JsValue::NULL, &name).ok()?;
+        if !answer.is_instance_of::<js_sys::Uint8Array>() {
+            return None;
+        }
+        let bytes = Bytes::new(js_sys::Uint8Array::from(answer).to_vec());
+        self.files.lock().unwrap().insert(file, bytes.clone());
+        Some(bytes)
     }
 }
 
@@ -177,6 +292,8 @@ struct Project<'a> {
     hints: String,
     sources: Mutex<HashMap<FileId, Source>>,
     missing: Mutex<BTreeSet<String>>,
+    /// The families a face of which the converter could not load.
+    unloaded: Mutex<BTreeSet<String>>,
 }
 
 impl Project<'_> {
@@ -188,6 +305,14 @@ impl Project<'_> {
             .iter()
             .map(|d| self.diagnostic(d))
             .collect();
+        diagnostics.extend(self.unloaded.lock().unwrap().iter().map(|family| Diagnostic {
+            error: false,
+            message: format!("The font {family} could not be downloaded, so a fallback font set its text."),
+            hints: vec!["Check the connection and convert again.".to_owned()],
+            file: None,
+            line: None,
+            column: None,
+        }));
         let (docx, notices) = match compiled.output {
             Ok(document) => {
                 let mut options = Options::default();
@@ -301,7 +426,16 @@ impl World for Project<'_> {
     }
 
     fn font(&self, index: usize) -> Option<Font> {
-        self.converter.fonts.get(index).cloned()
+        let added = &self.converter.added;
+        if let Some(font) = added.get(index) {
+            return Some(font.clone());
+        }
+        self.converter
+            .library_font(index - added.len())
+            .unwrap_or_else(|family| {
+                self.unloaded.lock().unwrap().insert(family);
+                None
+            })
     }
 
     fn today(&self, offset: Option<Duration>) -> Option<Datetime> {

@@ -1,9 +1,9 @@
 // Lays the site's pages in src/content/docs, where Starlight reads them: the pages under
 // ../docs, less the migration guides, then the pages under ./pages. A page's relative link
 // to another file under docs/ is written as the path the site serves it at, so one link
-// works on GitHub and on the site; nothing else in a page changes. The logos, the
-// Quill.yaml schema and @quillmark/fonts' TeX Gyre faces, which the Typst to Word converter
-// fetches when a document names them, go to public/. What this lays is never committed.
+// works on GitHub and on the site; nothing else in a page changes. The logos and the
+// Quill.yaml schema go to public/, and scripts/fonts.mjs lays the Typst to Word converter's
+// font library there. What this lays is never committed.
 
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, relative } from 'node:path';
@@ -13,7 +13,6 @@ const WEB = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DOCS = join(WEB, '..', 'docs');
 const OUT = join(WEB, 'src/content/docs');
 const STATIC = ['assets', 'schemas'];
-const TEXGYRE = join(WEB, 'public/fonts/texgyre');
 /** The directory of docs/ the site leaves on GitHub, where links into it go. */
 const OFF_SITE = 'migrations';
 const GITHUB = 'https://github.com/birdorbs/quillmark/blob/main/docs/';
@@ -53,5 +52,4 @@ for (const dir of STATIC) {
 	cpSync(join(DOCS, dir), join(WEB, 'public', dir), { recursive: true, filter: (at) => !at.endsWith('.md') });
 }
 
-rmSync(TEXGYRE, { recursive: true, force: true });
-cpSync(fileURLToPath(new URL('texgyre/', import.meta.resolve('@quillmark/fonts/manifest.json'))), TEXGYRE, { recursive: true });
+await import('./fonts.mjs');

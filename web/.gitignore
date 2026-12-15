@@ -7,3 +7,7 @@ src/content/docs/
 public/assets/
 public/schemas/
 public/fonts/
+converter/fonts.json
+
+# Font sources scripts/fonts.mjs fetched.
+.cache/
