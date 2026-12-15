@@ -3,7 +3,7 @@ title: "Wrap a Typst Template"
 description: "Turn a Typst template you already have into a Quillmark quill without rewriting it: vendor the template, declare its arguments as fields, and call it from the plate."
 ---
 
-A Typst template is already most of a quill. Typst does all the typesetting in Quillmark's Typst backend, so the template runs as its author wrote it. Wrapping it adds the two things a template does not carry: a schema of its arguments, and a plate that passes a document's fields to it.
+A Typst template is already most of a quill: Quillmark's Typst backend runs it as its author wrote it. Wrapping it adds the two things a template does not carry: a schema of its arguments, and a plate that passes a document's fields to it.
 
 The result is for the people who will never write Typst. They get a form beside a live page, checked fields, and a document that is Markdown and a few named values.
 
@@ -185,8 +185,6 @@ The plate is the example file again, with each literal replaced by a field:
 
 #d.at("$body", default: "")
 ```
-
-Three things in it are worth knowing:
 
 - **A value the template only prints goes through `qm.ink`.** It keeps its click target through the call, so a click on the client's name in an [editor preview](editor-regions.md) opens that field. A table row's text keeps its target too.
 - **A value the template computes with goes through `qm.str`.** A `text` field arrives as content, and a template that calls `str(..)` or `.len()` on an argument, or hands it to `set document(author: ..)`, needs a string ([Text as a str](typst-backend.md#text-as-a-str)). That text prints without a click target.

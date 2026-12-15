@@ -72,7 +72,7 @@ version.
 
 A selector is a **pin, not a resolver**: Quillmark renders with the quill it was
 handed and never picks among versions. At render time (and in `dry_run`) it
-checks that quill against the reference and rejects a mismatch —
+checks that quill against the reference and rejects a mismatch:
 `quill::name_mismatch` where the names differ, `quill::version_mismatch` where
 the names agree and the version falls outside the selector.
 
@@ -92,12 +92,6 @@ against the selector.
    reshaping one.
 3. Where a field has to change, prefer a rename or a lossless type change
    (MINOR) to a removal (MAJOR).
-4. Pin documents with `@MAJOR.MINOR`, as the quill's seeded, empty and example
-   documents, and a document built from the authoring form, do: every patch in that series reads them
-   unchanged.
-
-## Related Pages
-
-- [Creating Quills](creating-quills.md)
-- [Quill.yaml Reference](quill-yaml-reference.md)
-- [card-yaml Blocks](../authoring/card-yaml.md)
+4. Pin documents with `@MAJOR.MINOR`: every patch in that series reads them
+   unchanged. The seeded, empty and example documents, and a document built
+   from the authoring form, pin this way.

@@ -11,7 +11,7 @@ Regions come from three producers, each one your plate declares:
 - **A claim**: [`qm.region`](#tying-composed-content-to-a-field) on ink the plate composes.
 - **A widget**: a [form field](typst-backend.md#binding-to-a-schema-field) bound with `field:`.
 
-A value the plate prints itself from a non-text value — `#qm.data.count`, `#qm.data.issued.display()`, `#qm.str(qm.data.subject)` — carries no region. One rule covers the plate: **compute with `qm.data.x`, print with `qm.ink(..)`, claim composed ink with `qm.region(..)`.** `qmcli check --regions` lists the filled fields of a document that no click reaches.
+One rule covers the plate: **compute with `qm.data.x`, print with `qm.ink(..)`, claim composed ink with `qm.region(..)`.** A value the plate prints itself [carries no region](#what-carries-no-region).
 
 ## Print with `ink`
 
@@ -55,15 +55,13 @@ Ink is content, so styling that wraps it keeps the address: `upper`, `text(..)`,
 - **`qm.ink(x, "<date>", ..args)` renders and is clickable.** It returns Typst *content* whose glyphs carry a region keyed on the date's address: the atomic, picker-editable click-to-edit target. It accepts the same patterns `datetime.display` does, and a `date`-only field inherits Typst's native error on a `[hour]` pattern. `none` for a blank date, so a `== none` fallback still fires.
 - **`qm.data.<field>` is the value.** Reach for it whenever you want a `datetime`: math, comparison, components, handing it to a package. What the plate prints from it (`#qm.data.issued.display("…")`) carries no region.
 
-The difference matters most when a *package* does the inking: a `datetime` handed to a package draws its glyphs wherever the package places them, so nothing ties them to your schema field, while `qm.ink`'s ink is born in generated code and keeps its address however deep it travels.
-
 ## What carries no region
 
 A value the plate prints itself carries the plate's own source position, which names no field. That holds however the plate spells the read or wraps it: `#qm.data.count`, `#str(qm.data.count)`, `#qm.data.issued.display(..)`, `#qm.str(qm.data.subject)`, a row cell in a computed table. Each renders correctly and loses only the click target, which is why nothing announces it. Print the field through [`qm.ink`](#print-with-ink), or claim the composed ink with [`qm.region`](#tying-composed-content-to-a-field). `qmcli check --regions ./my-quill doc.md` names every filled field no click reaches, and each one only an enclosing field's region reaches.
 
 ## Tying Composed Content to a Field
 
-A live preview routes a click back to the schema field that produced the ink under it, and it finds that field automatically for content it generated: a `richtext` field's markup, a field printed through `qm.ink`. Content your plate *composes* — a banner keyed off `qm.data.classification`, an address block a vendored package lays out, a computed table — draws ink Quillmark cannot attribute to anything. `qm.region` claims it:
+A live preview routes a click back to the schema field that produced the ink under it, and it finds that field automatically for content it generated: a `richtext` field's markup, a field printed through `qm.ink`. Content your plate *composes*, such as a banner keyed off `qm.data.classification`, an address block a vendored package lays out or a computed table, draws ink Quillmark cannot attribute to anything. `qm.region` claims it:
 
 ```typst
 #import "@local/quillmark-helper:0.2.0" as qm
@@ -73,7 +71,7 @@ A live preview routes a click back to the schema field that produced the ink und
 #qm.region("classification")[#banner(qm.data.classification)]
 ```
 
-The banner now appears in `session.regions()` under `main.classification` and a click on it resolves through `session.fieldAt(...)`, exactly as if the field had drawn it.
+The banner now appears in `session.regions()` under `main.classification` and a click on it resolves through `session.fieldAt(...)`, as if the field had drawn it.
 
 `body` is returned untouched, bracketed by two invisible `metadata` markers, so the wrapper changes nothing about layout or output bytes. Unlike a `qm.form-field` widget it reserves no space and draws no click target of its own: it claims the ink that is already there.
 
@@ -89,7 +87,7 @@ A claim is a **fallback**, not an override. Ink already tracked to a field keeps
 ]
 ```
 
-Nesting therefore reads as ordinary scoping, and wrapping never moves a region off the field that generated it. The flip side: you cannot use `qm.region` to *retarget* ink that is already attributed.
+So nesting reads as ordinary scoping, and `qm.region` cannot retarget ink a field already owns.
 
 What else a claim takes:
 
@@ -122,7 +120,7 @@ A card's own fields need no claim: print them through `qm.ink(card, ..)`.
 
 - A `field` that is not a known schema address, or is not a string, raises a Typst assert pointing at `region`.
 - A claim whose content Typst lays out somewhere else entirely (`#place`, a float) claims whatever ink lands between its markers instead; wrap the placed content rather than the `place` call.
-- Emit the call's return value whole. Splitting it — passing `.children` through separately, say — can land the opening marker in a frame without its closing one. Such a claim is bounded by nothing, so rather than let it take every unattributed piece of ink to the end of the document it is dropped entirely and reported as a `typst::unclosed_region` warning naming the field.
+- Emit the call's return value whole. Splitting it, say by passing `.children` through separately, can land the opening marker in a frame without its closing one. Such a claim is bounded by nothing, so rather than let it take every unattributed piece of ink to the end of the document it is dropped entirely and reported as a `typst::unclosed_region` warning naming the field.
 
 The label `<__qm_region__>` and metadata `kind: "__qm_region__"` are reserved for this hand-off: the same `query(metadata)` caveat applies.
 

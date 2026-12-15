@@ -3,7 +3,7 @@ title: "CLI Reference"
 description: "Install the Quillmark CLI and render and check quills and documents from the command line or CI: both commands, every flag, the JSON report and the exit codes."
 ---
 
-Command-line interface for Quillmark rendering.
+`qmcli` renders and checks quills and documents from the command line or CI.
 
 ## Installation
 
@@ -58,11 +58,11 @@ qmcli render [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]
 
 **Output:** each file written prints as its path, one per line, on stdout. Warnings and errors go to stderr, so `qmcli render ./my-quill input.md -o - > out.pdf` writes a valid PDF.
 
-**Warnings:** `render` prints the parse warnings, then each warning for input the page leaves out — an undeclared key (`validation::unknown_field`), a card no kind claims, a body on a card whose kind declares no `body:`, a stranded variant cell, elements or characters past `max:` — then the backend's. A render that fails prints its warnings ahead of its errors, among them the backend's from loading the quill, which a failed compile still carries. Those explain an error naming only a missing package: a package skipped for its manifest warns `typst::package_manifest`, and an import of it fails as `typst::package_not_found`.
+**Warnings:** `render` prints the parse warnings, then each warning for input the page leaves out: an undeclared key (`validation::unknown_field`), a card no kind claims, a body on a card whose kind declares no `body:`, a stranded variant cell, elements or characters past `max:`. Then come the backend's. A render that fails prints its warnings ahead of its errors, among them the backend's from loading the quill, which a failed compile still carries. Those explain an error naming only a missing package: a package skipped for its manifest warns `typst::package_manifest`, and an import of it fails as `typst::package_not_found`.
 
 An import of a `@preview` package the quill does not vendor fails as `typst::package_not_found`, and its hint names `npx quillmark adopt`, which fetches it into the quill's `packages/`. `render` fetches nothing itself.
 
-**Pages:** `svg` and `png` render one artifact per page. A multi-page document writes one numbered file per page — `out.svg` becomes `out-1.svg`, `out-2.svg`, … — so no unnumbered file claims to be the whole document. A render to the same `-o` removes the files an earlier one wrote that it did not: the unnumbered `out.svg` when it writes pages, and the numbered pages above its own count, up to the first number that is not a file. `-o -` carries one artifact and refuses a multi-page render.
+**Pages:** `svg` and `png` render one artifact per page. A multi-page document writes one numbered file per page (`out.svg` becomes `out-1.svg`, `out-2.svg`, …), so no unnumbered file claims to be the whole document. A render to the same `-o` removes the files an earlier one wrote that it did not: the unnumbered `out.svg` when it writes pages, and the numbered pages above its own count, up to the first number that is not a file. `-o -` carries one artifact and refuses a multi-page render.
 
 **Long pages:** a `png` page is at most 16384 px a side, so a page whose long side passes it at the asked `--ppi` is refused (`backend::invalid_raster_scale`), and the hint names a ppi that fits: a page 9000 pt long fits at `--ppi 131`. `pdf` and `svg` have no pixel ceiling.
 
@@ -157,7 +157,7 @@ A removed command exits `2` and names its replacement:
 ## Exit Codes
 
 - `0`: done, and on `--help` and `--version`
-- `1`: the thing is wrong — an invalid quill, a parse error, a failed render, a failed `check` (any warning under `--strict`), a file that cannot be read or written
-- `2`: the invocation is wrong — an unknown flag or command, a missing argument, a value the command refuses (`-f odt`, a `-f` that disagrees with `-o`, `-o` naming a directory, `--blank` beside a document), or a removed command or flag
+- `1`: the thing is wrong: an invalid quill, a parse error, a failed render, a failed `check` (any warning under `--strict`), a file that cannot be read or written
+- `2`: the invocation is wrong: an unknown flag or command, a missing argument, a value the command refuses (`-f odt`, a `-f` that disagrees with `-o`, `-o` naming a directory, `--blank` beside a document), or a removed command or flag
 
 The same invocation exits with the same code under npm `quillmark`.

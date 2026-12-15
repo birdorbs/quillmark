@@ -1,11 +1,11 @@
 ---
 title: "Creating Quills"
-description: "Build a document format with Quillmark: lay a quill with quillmark, open it in studio beside the live page, and change the quill's fields and layout step by step."
+description: "Build a document format with Quillmark: create a quill with quillmark, open it in studio beside the live page, and change the quill's fields and layout step by step."
 ---
 
-A quill is a document format: the fields a document fills in, the layout that prints them, and the assets the layout uses. A quill is a directory holding a `Quill.yaml`. This tutorial lays one quill, opens it in **studio** (a form beside a live page), and then changes the quill one step at a time.
+This tutorial creates a quill, opens it in **studio** (a form beside a live page), and then changes the quill one step at a time.
 
-You need [Node.js](https://nodejs.org) 22 or later. Nothing else is installed by hand.
+You need [Node.js](https://nodejs.org) 22 or later.
 
 The quill here uses the `typst` backend, which draws each page from a Typst file you write. If you already have a PDF form to fill, the `acroform` backend fills that form instead: start at the [PDF Form Backend (acroform)](acroform-backend.md).
 
@@ -17,11 +17,9 @@ cd letter
 npx quillmark studio --open
 ```
 
-`init` lays one working quill, a letter. `studio` opens it: the letter's form is on one side and its rendered page on the other. Edit a field and the page repaints. Click text on the page and the form jumps to the field that printed it.
+`init` creates a working quill: a letter. `studio` opens it: the letter's form is on one side and its rendered page on the other. Edit a field and the page repaints. Click text on the page and the form jumps to the field that printed it.
 
-Keep it running. When you save a file in the quill, studio reloads it and repaints the document you have open.
-
-[quillmark & studio](quillmark.md) covers the tool itself. This page is about the quill.
+Keep it running: studio repaints whenever you save a file in the quill. [quillmark & studio](quillmark.md) covers the tool itself.
 
 ## 2. What `init` wrote
 
@@ -31,16 +29,12 @@ letter/
 └── plate.typ
 ```
 
-The directory is the quill, and it is two files:
+The quill is two files:
 
 - **`Quill.yaml`**: the quill's name and version, and the fields a document fills in.
 - **`plate.typ`**: the [Typst](https://typst.app/docs/tutorial/) file that lays out the page. Each quill with the `typst` backend has a plate.
 
-The filled-in letter studio opens is the quill's **example document**. It has no file of its own: each field declares an `example:` in `Quill.yaml`, and the example document is the quill with every one of them filled in.
-
-quillmark can pack the directory into one file, `letter-0.1.0.quill`, which carries the quill whole. Several quills, or several versions of one, sit in one directory as `quills/<name>/<version>/`: [Several quills](quillmark.md#several-quills) covers that layout.
-
-The next five steps read these files one idea at a time.
+Studio opens the quill's **example document**: each field's `example:` from `Quill.yaml`, filled in. It has no file of its own.
 
 ## 3. Fields
 
@@ -94,14 +88,12 @@ The plate reads the document through the helper package, imported `as qm`:
 
 - **`qm.data`** holds the document's values. Use it to compute: `qm.data.recipient != ""` tests whether a recipient was given.
 - **`qm.str(qm.data.sender)`** reads a text value as a string, for a place that takes no content: here the PDF's author.
-- **`qm.ink(qm.data, "sender")`** prints a field. Text printed this way stays linked to its field, which is what lets a click on the page in studio find the field.
+- **`qm.ink(qm.data, "sender")`** prints a field. Text printed this way stays linked to its field, so a click on the page in studio finds it.
 - **`$body`** is the Markdown under the document's fields. It is there because `main` declares `body:`; a quill with no prose, such as a certificate or a form, leaves `body:` out.
 
-A field nobody filled in arrives as its **blank**: `""` for text. The plate checks for it, so an empty letter prints no stray "Dear ,". Every plate has to render a document with every field blank, because that is the document an author starts from.
+A field nobody filled in arrives as its **blank**: `""` for text. The plate checks for it, so an empty letter prints no stray "Dear ,". Every plate must render with every field blank: that is the document an author starts from.
 
-The starter bundles no font, so it renders in the built-in face, which comes in every weight: the letterhead sets the name light at `weight: 300` in capitals spaced with `tracking`, and the signature prints it again thin at `weight: 200` and italic. `#set page(fill: ..)` tints the paper cream. See [Fonts](typst-backend.md#fonts).
-
-The body is Markdown, and two `#show` rules above it dress what a writer may put there: a `>` quote stands indented on both sides in italic, and a `#` heading prints as a subtitle in small spaced capitals.
+The starter bundles no font, so it renders in the built-in face. [Fonts](typst-backend.md#fonts) covers shipping your own.
 
 To pick between `text`, `richtext` and `enum`, see [Picking a text type](#picking-a-text-type) below.
 
@@ -143,9 +135,9 @@ if qm.data.closing != "" {
 }
 ```
 
-An enum can also be blank, `""`, so the plate checks for it. The words here are drawn by the plate rather than printed with `qm.ink`, so `qm.region("closing")` is what links them back to the field. See [Tying Composed Content to a Field](editor-regions.md#tying-composed-content-to-a-field).
+An enum can also be blank, `""`, so the plate checks for it. The words here are drawn by the plate rather than printed with `qm.ink`, so `qm.region("closing")` links them back to the field. See [Tying Composed Content to a Field](editor-regions.md#tying-composed-content-to-a-field).
 
-`ink` is a second enum, and the plate maps its ids to colours the same way: `inks.at(qm.data.ink, default: inks.graphite)` is the colour of the letterhead, the signature and the rules, and the default covers the blank.
+`ink` is a second enum, mapped to colours the same way. In `inks.at(qm.data.ink, default: inks.graphite)`, the `default:` covers the blank.
 
 List only real choices in `values`. Quillmark supplies the blank itself, and declaring `""` is a load error. See [the blank](quill-yaml-reference.md#the-blank-values-is-for-choices-not-for-the-absence-of-one).
 
@@ -193,7 +185,7 @@ schema:
         The diagrams follow by the evening post.
 ```
 
-In a document, each card is its own `~~~` block naming its kind, followed by its own Markdown body. Studio's **Edit source** view shows the example document's:
+In a document, each card is a `~~~` block naming its kind, followed by its Markdown body. Studio's **Edit source** view shows the example document's:
 
 ```markdown
 ~~~
@@ -221,8 +213,6 @@ The plate keeps the postscripts that have a body, then numbers them by position,
   )
 }
 ```
-
-One grid holds every postscript: its first column is as wide as the longest label, so each note hangs beside its own label and all of them start on one edge.
 
 A card kind can declare fields of its own. See [Body, arrays, and cards](typst-backend.md#body-arrays-and-cards) and [Card kinds](quill-yaml-reference.md#card-kinds).
 
@@ -256,16 +246,16 @@ npx quillmark check
 
 ## 9. Render to a file
 
-quillmark renders a quill's example, its blank form or a document to a PDF, a Word file or PNGs with no browser, and the native `quillmark` [CLI](../cli/reference.md) renders and checks the same way without Node. The [quillmark README](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#readme) has the commands.
+quillmark renders a quill's example, its blank form or a document to a PDF, a Word file or PNGs with no browser, and the native [`qmcli`](../cli/reference.md) renders and checks the same way without Node. The [quillmark README](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#readme) has the commands.
 
-A packed quill carries every file in its directory, so keep documents and renders beside the quill, not inside it.
+A packed quill carries every file in its directory except `.git/`, `target/`, `node_modules/`, `out/` and what [`quill.exclude`](quill-yaml-reference.md#quill-section) lists. A `.gitignore` excludes nothing, so keep documents and renders beside the quill, not inside it.
 
 ## Picking a text type
 
 Three types hold text, and two questions pick one:
 
 1. **Is the set of allowed values closed?** Then it is an `enum`.
-2. Otherwise: **should `*text*` render as emphasis, or stay literal?** (`richtext` over `text`.)
+2. Otherwise: **should `*text*` render as emphasis?** Then it is a `richtext`; if it stays literal, a `text`.
 
 `text` and `richtext` are one line; `shape: lines` admits line breaks, and `shape: blocks` on a `richtext` admits lists, headings and other blocks. A name, a URL or a reference key is a one-line `text`, and an abstract or a summary is a `richtext`. The letter needs no `richtext` field: its prose is the document body, which is already rich text. A plate that computes with a `text` value (`split`, a comparison, `set document(author: ..)`) reads it through [`qm.str`](typst-backend.md#text-as-a-str).
 
@@ -277,7 +267,7 @@ Use `default` for the value most authors will accept as-is. A field with no `def
 
 `status_report` puts the same ideas in a longer plate: card kinds with fields of their own, a date on each card, and an enum mapped to a banner. Read its [`Quill.yaml`](https://github.com/birdorbs/quillmark/blob/main/crates/fixtures/resources/quills/status_report/0.2.0/Quill.yaml) beside its [`plate.typ`](https://github.com/birdorbs/quillmark/blob/main/crates/fixtures/resources/quills/status_report/0.2.0/plate.typ).
 
-Three things it adds to the letter:
+What it adds to the letter:
 
 - **Printing a card's fields.** Every card in the loop arrives through one variable, so `qm.ink(card, "title")` prints the field of that card, and `qm.ink(card, "due", ..)` formats its date. Compute with `card`, print with `qm.ink(card, ..)`. See [Print with `qm.ink`](editor-regions.md#print-with-ink).
 - **A guard on a blank enum.** An `else` on a branch over the declared values would also catch the blank and print a state nobody picked, so the plate tests `qm.data.state != ""` first.
@@ -290,5 +280,3 @@ Three things it adds to the letter:
 - [Typst Backend](typst-backend.md): reading data, card loops, and the helper package
 - [Quill Versioning](versioning.md): when a change needs a new version directory
 - [Typst's tutorial](https://typst.app/docs/tutorial/): the language a plate is written in
-
-**Tip:** A quill ships everything in its directory except `.git/`, `target/`, `node_modules/` and `out/`, and what [`quill.exclude`](quill-yaml-reference.md#quill-section) lists; a `.gitignore` excludes nothing, so list scratch files under `exclude`.

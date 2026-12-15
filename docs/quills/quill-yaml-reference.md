@@ -82,9 +82,8 @@ port past 65535, and an invisible formatting character such as a zero-width
 space each fail the load with `quill::invalid_homepage`, as anything else does.
 
 Neither key reaches the plate or the authoring schema; both surface on
-`Quill.metadata`. They arrive in the same release as
-`requires`, so an older Quillmark reports them as `quill::unknown_key` whether or
-not the quill sets `requires`.
+`Quill.metadata`. A Quillmark too old to read `requires` reports both as
+`quill::unknown_key`.
 
 `exclude` lists what the quill's directory holds that is not part of the quill, such as a render of it or the PDF `typst compile` wrote. Each entry is a quoted gitignore pattern read from the quill root: `"*.pdf"` matches at any depth, `"/notes.md"` at the root alone, `"drafts/"` a directory, and `"!cover.pdf"` keeps a file an earlier pattern left out.
 
@@ -110,7 +109,7 @@ quill:
   name: sample_memo
   version: "0.1.0"
   backend: typst
-  description: Typesetted USAF Official Memorandum
+  description: Typeset USAF Official Memorandum
   author: TongueToQuill
 ```
 
@@ -118,7 +117,7 @@ quill:
 
 A quill's example document shows it filled in. It is derived from `Quill.yaml`: each field's [`example`](#example) and each body's [`body.example`](#card-level-body), committed over the seeded document (`Quill.example_document()`). Its values are made up and nobody keeps them. Starter content people keep is a template, not an example.
 
-- A field without an `example` is left out and renders its default. A typed table without one gets one row of its columns' examples, a matrix its first member with its columns' examples, and a `variants:` enum the world its `example` names.
+- A field without an `example` is left out and renders its default. A typed table without one gets one row of its columns' examples, a matrix its first member with its columns' examples, and a `variants:` enum the variant its `example` names.
 - An `example` outranks a card kind's `seed` where both name a field.
 - A quill declaring no example has no example document. A file named `example.md` is an ordinary file.
 - `qmcli check` renders it after the empty document and the seeded document, and any diagnostic on it fails the quill, a warning included.
@@ -139,7 +138,7 @@ Field order is display order, at every depth: an editor walks the fields as `Qui
 
 Field keys must be `snake_case` (`^[a-z][a-z0-9_]*$`). Capitalized field keys are reserved, and `body` is refused (`quill::reserved_field_name`): it is the address of the card's own body.
 
-A card declares at most 1000 fields — the width one card-yaml block carries — and past it the quill fails to load (`quill::too_many_fields`). The count is per card, and only its top-level keys are charged: a nested `properties` map, an array's `items`, and a `variants:` cell set all ride inside the one field that declares them.
+A card declares at most 1000 fields, the width one card-yaml block carries, and past it the quill fails to load (`quill::too_many_fields`). The count is per card, and only its top-level keys are charged: a nested `properties` map, an array's `items`, and a `variants:` cell set all ride inside the one field that declares them.
 
 ```yaml
 schema:
@@ -157,9 +156,9 @@ schema:
 | `type`        | string            | yes      | Data type (see [Field Types](#field-types)); a trailing `?` makes the field [optional](#optional-fields-t) |
 | `title`       | string            | no       | The field's label, a literal (see [`title`](#title)) |
 | `description` | string            | no       | Help text for the writer, carried by the authoring schema as the field's `description` |
-| `default`     | matches `type`    | no       | The value the **majority of authors want**. When the value position is omitted, the default is filled in — at any depth, whether or not the container above it was authored — and the authoring schema carries it as the field's `default` (see [`default`](#default)). Declared on a **value position**: a leaf, an `array` or a `matrix`. On an `object` it is a load error (`quill::default_on_namespace`), since its properties hold their own. |
+| `default`     | matches `type`    | no       | The value the **majority of authors want**. When the value position is omitted, the default is filled in at any depth, whether or not the container above it was authored, and the authoring schema carries it as the field's `default` (see [`default`](#default)). Declared on a **value position**: a leaf, an `array` or a `matrix`. On an `object` it is a load error (`quill::default_on_namespace`), since its properties hold their own. |
 | `example`     | matches `type`    | no       | A made-up value, checked at load as `default` is: it answers nothing, `schema()` exposes it, and the [example document](#example-document) commits it (see [`example`](#example)). On an `object` it is a load error (`quill::example_on_namespace`). |
-| `values`      | array of strings  | for `enum` | The closed set of allowed string values: the **choices**. Required on every `enum` field. Declaring `""` is a load error — every enum also accepts its [blank](#the-blank-values-is-for-choices-not-for-the-absence-of-one), which Quillmark supplies. |
+| `values`      | array of strings  | for `enum` | The closed set of allowed string values: the **choices**. Required on every `enum` field. Declaring `""` is a load error: every enum also accepts its [blank](#the-blank-values-is-for-choices-not-for-the-absence-of-one), which Quillmark supplies. |
 | `ui`          | object            | no       | UI rendering hints (see [UI Properties](#ui-properties)) |
 | `items`       | object            | for `array` | Element schema for an `array` field (a nested field schema). Required on every array. |
 | `properties`  | object            | for `object` | Nested field schemas for an `object` typed dictionary (or an array's `object`-typed `items`). Required on every `object` field. |
@@ -362,8 +361,8 @@ schema:
         description: "Format style for the endorsement."
 ```
 
-`values:` on any other type is a load error, as is the retired `enum:`
-modifier on any type.
+`values:` on any other type is a load error, as is an `enum:`
+key on any type.
 
 A value is an id: it is what a document stores and what the plate reads.
 Renaming one stops every document holding it from validating
@@ -375,7 +374,7 @@ as a marking such as `UNCLASSIFIED` is, the id is that text.
 
 #### The blank: `values:` is for choices, not for the absence of one
 
-Every `enum` accepts one value beyond its `values:` list — the **blank**, spelled
+Every `enum` accepts one value beyond its `values:` list: the **blank**, spelled
 `""`. Quillmark supplies it; you never declare it, and declaring `""` in
 `values:` is a load error (`quill::enum_blank_member`).
 
@@ -394,7 +393,7 @@ nobody made.
 ```
 
 Where the empty state is itself a decision someone makes and the document should
-record it, make it a member — `undecided`, `waived`, `n_a` — not the blank. The
+record it, make it a member (`undecided`, `waived`, `n_a`), not the blank. The
 blank means nobody chose; a member means someone chose "none".
 
 Name the blank's label with `ui.blank_title` when a bare empty row would read
@@ -420,7 +419,7 @@ them under `variants:`, keyed by the member that brings them into play:
 ```
 
 The field then holds a **container** instead of a bare string, and a document
-writes the choice under `value` with that world's answers beside it:
+writes the choice under `value` with that variant's answers beside it:
 
 ```yaml
 classification:
@@ -429,7 +428,7 @@ classification:
   poc: Capt J. Smith, DSN 555-1234
 ```
 
-A world with nothing to fill in still writes plainly — `classification:
+A variant with nothing to fill in still writes plainly: `classification:
 UNCLASSIFIED` is accepted and means the same as `{value: UNCLASSIFIED}`. A value position
 written beside the field instead of under it (`poc:` at card level next to
 `classification: CUI`) is an undeclared key that no declared field reads, and
@@ -437,13 +436,13 @@ written beside the field instead of under it (`poc:` at card level next to
 
 The container is a *document* shape. The schema's own `default:` names the
 discriminant alone (`default: ""`, `default: CUI`); a container-shaped one is a
-load error, because each value position in a world carries its literal on its own
+load error, because each value position in a variant carries its literal on its own
 declaration.
 
-An editor then retires a world's fields when another choice is made, and the names need no prefix: `cui_poc` becomes `poc`.
+An editor then retires a variant's fields when another choice is made, and the names need no prefix: `cui_poc` becomes `poc`.
 
-**Writing a plate against variants.** The live world's fields arrive only inside
-the branch that selects it, which is the branch you already owe every enum:
+**Writing a plate against variants.** The chosen variant's fields arrive only inside
+the branch that selects it, the branch every enum needs anyway:
 
 ```typst
 ..if qm.data.classification.value == "CUI" {
@@ -451,14 +450,14 @@ the branch that selects it, which is the branch you already owe every enum:
 },
 ```
 
-Inside that branch every declared field of the world is present and blank-filled,
+Inside that branch every declared field of the variant is present and blank-filled,
 so no guarded access is needed. Outside it there is nothing to read: an
 unanswered `classification` renders `{value: ""}`, and the blank brings no field
 set at all.
 
 **Flipping the choice keeps the answers.** Selecting `UNCLASSIFIED` after filling
 in a CUI block leaves those values in the document and warns
-(`validation::out_of_variant`); they simply stop rendering. Flip back and they
+(`validation::out_of_variant`); they stop rendering. Flip back and they
 are still there. Remove the field to drop the value for good.
 
 A variant value position is an ordinary field: any type a card field may carry, prose,
@@ -466,17 +465,17 @@ dates and containers included, a typed dictionary (`type: object`) among them,
 reaching the plate exactly as a card-level one
 does. What it cannot carry is `variants:` of its own. `variants:` itself
 is valid on a `type: enum` field that is a card's own field or a typed
-dictionary's property — `header.classification` reads, binds and branches as
-`classification` does, one step down — and nowhere else: an array element, a
+dictionary's property (`header.classification` reads, binds and branches as
+`classification` does, one step down), and nowhere else: an array element, a
 matrix column and another variant's value position each refuse one, as does an object
 inside any of them. It
 keys only on declared members (never `""`, which owns no field set), and cannot
 declare a field named `value`. Variant fields sit beside the discriminant,
 inside its [group](#grouping) `object` when it is grouped; a `ui.group` on a
 variant field is `quill::nested_group_not_supported`. A field set shared by
-several members is repeated or shared with a YAML anchor — a variant keys on one
-member — but every variant declaring a given name must declare it *identically*,
-since the name is one value position of the container whichever world brings it into play
+several members is repeated or shared with a YAML anchor, since a variant keys on one
+member, but every variant declaring a given name must declare it *identically*,
+since the name is one value position of the container whichever variant brings it into play
 (`quill::variant_field_collision`).
 
 ### Primitive Arrays, Typed Tables, and Typed Dictionaries
@@ -538,7 +537,7 @@ schema:
 
 Containers nest freely: a property or an element is an ordinary field, so it carries whatever type a card-level field carries, itself included. `object<array<text>>`, `array<array<integer>>` and a typed table whose row holds a typed dictionary are all declarable, and each leaf is addressable by the schema address its path spells (`contact.address.city`, `grid.0.0`).
 
-**A dictionary holds no `default:` of its own** — its properties do:
+**A dictionary holds no `default:` of its own**; its properties do:
 
 ```yaml
 address:
@@ -558,7 +557,7 @@ element type but never the arity, so `default: [{…}]` says something no
 property declaration can. Each element it supplies is completed
 against `items` exactly as an authored element is.
 
-A legacy `ui.group` holds card-level fields only: an object's properties and an array's items cannot join one. `variants:` reaches one step further — a card field or a typed dictionary's property carries one, and an array element, a matrix column and another variant's cell do not (see [Variants](#variants-fields-that-exist-only-for-one-choice)).
+A legacy `ui.group` holds card-level fields only: an object's properties and an array's items cannot join one. `variants:` reaches one step further: a card field or a typed dictionary's property carries one, and an array element, a matrix column and another variant's cell do not (see [Variants](#variants-fields-that-exist-only-for-one-choice)).
 
 ### `max`: what the page holds
 
@@ -579,7 +578,7 @@ experience:
 own unit: elements on an `array`, characters on the text types (below). It is
 never a bound on a number's value. A `default:` longer than it fails to load. A document holding more elements draws
 a **warning**, `validation::cardinality`, at the field's path with `max` and
-`actual` in its args — never an error: the document still renders, and the plate
+`actual` in its args, never an error: the document still renders, and the plate
 decides what happens to the surplus. Each declaration carries its own cap, so a
 capped array nested inside a row is checked against its own.
 
@@ -659,14 +658,14 @@ value is. A mapping has one entry per key, so a member cannot be ticked twice.
 
 The plate receives the held members, each one's columns keyed by id, in roster order. [`qm.roster`](typst-backend.md#matrices) hands it every member, held or not, so it prints the whole vocabulary without a copy of the roster.
 
-Three things to author against. Declare a `default:` on each column to say
+Declare a `default:` on each column to say
 what a ticked member's unanswered column renders; without one it renders the
 column's blank. The matrix is a value position, so a `default:` on it is the set a
 document that leaves it out holds, and `type: matrix?` renders an unanswered one
 `none`; without either it renders `{}`, nothing ticked. A fresh document ticks
 nothing, and the authoring schema shows the vocabulary as the matrix's
-properties, one per member, and its roster as `quillmark:roster`. And each member is an
-address — `qualifications.flight_cc` is its tick, a region on Typst and a
+properties, one per member, and its roster as `quillmark:roster`. Each member is an
+address: `qualifications.flight_cc` is its tick, a region on Typst and a
 checkbox on acroform checked by its presence, and
 `qualifications.flight_cc.detail` its column.
 
@@ -796,7 +795,7 @@ schema:
           blank_title: "(no marking)"
 ```
 
-It labels the blank, never a member: `values:` carries no entry for it. Consumers must keep **unset** selectable and re-selectable — returning to it is how an author clears a value position, so a disabled placeholder that vanishes once a choice is made is the wrong idiom. Unset and a stored `""` differ where `default:` names a member: the stored blank is an answer and outranks the default.
+It labels the blank, never a member: `values:` carries no entry for it. Consumers must keep **unset** selectable and re-selectable: returning to it is how an author clears a value position, so a disabled placeholder that vanishes once a choice is made is the wrong idiom. Unset and a stored `""` differ where `default:` names a member: the stored blank is an answer and outranks the default.
 
 ### `compact`
 
@@ -833,7 +832,7 @@ It is a request: an editor grants it only where a neighbour packs too, so a pack
 
 Names the control a field asks an editor to draw, where the shape admits more
 than one and the default reads wrong. `table` is valid only on a **typed
-table** — an `array` whose `items` is an `object`:
+table**, an `array` whose `items` is an `object`:
 
 ```yaml
 schema:
@@ -851,7 +850,7 @@ schema:
 ```
 
 Without it, an editor draws a typed table as a stack of collapsed rows that open
-one at a time — right for a row of long prose, wrong for four short cells.
+one at a time: right for a row of long prose, wrong for four short cells.
 
 Every column of a `table` is a leaf. A column holding an `array`, an `object` or a `matrix` is a load error naming the column (`quill::table_column_not_leaf`), and the key on a field that is no typed table is `quill::invalid_ui`.
 

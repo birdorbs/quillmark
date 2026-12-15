@@ -49,7 +49,7 @@ The module form is the only import the backend accepts. `: *`, `: data, ink`, a 
 
 The rule of thumb: **compute with `qm.data.x`, print with `qm.ink(..)`, claim composed ink with `qm.region(..)`.**
 
-Every field arrives at its **native** Typst type — a `date` as a `datetime`, a number as an int or float, an `object` as a dict — with one exception: `text` and `richtext` arrive as Typst content, their text already lowered to markup, because the authored text *is* their rendering. This holds at every depth: a `date` declared inside an `object` or an `array` row is the same `datetime` a top-level one is.
+Every field arrives at its **native** Typst type (a `date` as a `datetime`, a number as an int or float, an `object` as a dict), with one exception: `text` and `richtext` arrive as Typst content, their text already lowered to markup, because the authored text *is* their rendering. This holds at every depth: a `date` declared inside an `object` or an `array` row is the same `datetime` a top-level one is.
 
 ### Text as a str
 
@@ -423,7 +423,7 @@ By default a widget's only identity is its `/T` name. Pass `field:` to additiona
 
 `field:` is **region-only**: the `/T` widget name stays `name`; only the sidecar entry keys on `field:`. The address must be a real schema field: a bare field name, an array element like `"refs.2"`, a container property like `"classification.poc"`, or a card path built from the card's `$path` prefix (a bad address raises a Typst assert). Omit `field:` and the widget exposes no region: a click has no schema field to route to.
 
-A one-step suffix is checked against what the field actually offers, so `"refs.2"` needs an `array` and `"classification.poc"` a container — an `object` field, or an `enum` declaring `variants:`, whose cells and `value` discriminant address alike. `"subject.0"` and `"subject.poc"` are both rejected on a scalar `subject`.
+A one-step suffix is checked against what the field actually offers, so `"refs.2"` needs an `array` and `"classification.poc"` a container: an `object` field, or an `enum` declaring `variants:`, whose cells and `value` discriminant address alike. `"subject.0"` and `"subject.poc"` are both rejected on a scalar `subject`.
 
 ### Tooltips
 
@@ -437,7 +437,7 @@ A widget with neither a `tooltip:` nor a described `field:` carries no `/TU`.
 
 ### Styling the value text
 
-A widget carrying a `value:` bakes it into an appearance stream, and a viewer re-synthesizes that appearance when someone fills the field. `font`, `size`, and `align` are what both read — except that the baked stream always draws from the box's left edge, so `align` moves the value only once a viewer re-synthesizes. All three apply to `"text"` only, a signature field having no variable text, and passing a non-default there raises an assert rather than silently doing nothing.
+A widget carrying a `value:` bakes it into an appearance stream, and a viewer re-synthesizes that appearance when someone fills the field. `font`, `size`, and `align` are what both read, except that the baked stream always draws from the box's left edge, so `align` moves the value only once a viewer re-synthesizes. All three apply to `"text"` only, a signature field having no variable text, and passing a non-default there raises an assert rather than silently doing nothing.
 
 ```typst
 #qm.form-field("memo_date", type: "text", field: "date",
@@ -543,16 +543,17 @@ A quill package that must stay publishable without Quillmark vendors `crates/qui
 
 The plate imports a helper Quillmark generates per render, so Typst's own tools cannot compile it from the quill alone. `typstWorkspace(engine, quill, doc)` in `@quillmark/wasm` on npm returns that helper for one document, beside the quill's packages and fonts, as files to write into a directory DIR; `typst watch --root QUILL --package-path DIR/packages --font-path DIR/fonts` then compiles the plate from them, and edits to the plate recompile on save.
 
-Typst reads more of the quill than a render does: any file under `--root`, a
-vendored package's files by their paths, and a package the quill does not
-vendor, and draws an equation only in a math font the quill ships, the
-embedded one being Quillmark's alone. A plate that compiles here can still fail
-to render. The
-command also runs the installed `typst`, whose release can differ from the one
+`typst watch` reads more than a render does: any file under `--root`, a
+vendored package's files by their paths, and packages the quill does not
+vendor. It draws equations only in a math font the quill ships, since the
+embedded one is Quillmark's. So a plate that compiles there can still fail to
+render.
+
+The installed `typst` can also be a different release from the one
 `qmcli --version` names.
 
 ## Exporting a Typst Project
 
-`typstWorkspace(engine, quill, doc, { standalone: true })` returns one document as a directory Typst compiles alone: the quill's files, its packages and fonts, and the helper holding the document's data as Typst values and its prose as Typst markup. Nothing in it calls Quillmark, so a document is never held by the engine that rendered it. The prose lives in the generated `packages/local/quillmark-helper/` and the plate reads it from there, which is the plate's structure and not that of a hand-written Typst document. Quillmark adds a `form-field` widget to the PDF after Typst compiles, so the export's PDF keeps each widget's space but holds no fillable field.
+`typstWorkspace(engine, quill, doc, { standalone: true })` returns one document as a directory Typst compiles alone: the quill's files, its packages and fonts, and the helper holding the document's data as Typst values and its prose as Typst markup. Nothing in it calls Quillmark. The prose lives in the generated `packages/local/quillmark-helper/`, so the project reads as a plate, not as a hand-written Typst document. Quillmark adds a `form-field` widget to the PDF after Typst compiles, so the export's PDF keeps each widget's space but holds no fillable field.
 
 `typstWorkspace(engine, quill, doc, { attachments })` draws a document's images as a render handed the same bytes does: each attachment the render would draw is written into the helper package, and each image it would not draw warns in the workspace's `warnings`.

@@ -1,11 +1,11 @@
 ---
 title: "The quillmark CLI and studio"
-description: "Lay, check and pack quills with the quillmark CLI, see a quill's form beside its page in studio, and build a quill from example PDFs with Claude Code."
+description: "Create, check and pack quills with the quillmark CLI, see a quill's form beside its page in studio, and build a quill from example PDFs with Claude Code."
 sidebar:
   label: "quillmark & studio"
 ---
 
-`quillmark` is the tool for writing quills. It lays a new quill, checks it, packs it into a `.quill` file, builds a site for the people who fill it in, and opens **studio**, a browser page that puts a quill's form beside its rendered page.
+`quillmark` is the tool for writing quills. It creates a new quill, checks it, packs it into a `.quill` file, builds a site for the people who fill it in, and opens **studio**, a browser page that puts a quill's form beside its rendered page.
 
 quillmark is the full CLI. The native [`qmcli`](../cli/reference.md) carries its `render` and `check` for CI scripts that don't run Node, and quillmark accepts every `qmcli` invocation with the same result.
 
@@ -17,7 +17,7 @@ Several quills, or several versions of one, sit in one directory as `quills/<nam
 
 ## Studio
 
-Studio is for looking: how the form reads, how the page looks, and where a click on the page lands. It repaints whenever a file in the quill is saved. It shows errors but fails nothing; `quillmark check` is the check that passes or fails, and CI should run it.
+Studio repaints whenever a file in the quill is saved. It shows errors but fails nothing: `quillmark check` is the gate, and CI should run it.
 
 Studio opens each quill on its example document: the quill filled in with every field's [`example:`](quill-yaml-reference.md#example). It also shows the blank document a new author starts from, downloads the page as a PDF, and shows the document's Markdown.
 
