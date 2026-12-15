@@ -47,3 +47,5 @@ What Word can hold only as a picture or fixed text prints a notice; its [`docx::
 ## Other converters
 
 Pandoc, Typlite and typ2docx also convert Typst to Word. [typst-to-word-bench](https://github.com/birdorbs/typst-to-word-bench), which Quillmark's authors maintain, compares them on the same projects.
+
+If other people fill in your template, [Quillmark](../quills/wrapping-typst-templates.md) turns it into a form that renders to PDF or Word.
