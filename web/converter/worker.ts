@@ -51,13 +51,13 @@ function post(answer: Answer) {
 
 async function fetchPackage(converter: Converter, spec: string) {
 	const [, name, version] = spec.match(/^@preview\/([^:]+):(.+)$/) ?? [];
-	if (!name) throw new Error(`${spec} is not a @preview package`);
+	if (!name) throw new Error(`${spec} is not a @preview package. Use the form @preview/name:version.`);
 	post({ kind: 'progress', message: `Fetching ${spec}…` });
 	const response = await fetch(`${UNIVERSE}${name}-${version}.tar.gz`).catch(() => {
 		throw new Error(`Could not download ${spec} from Typst Universe. Check the connection and try again.`);
 	});
-	if (response.status === 404) throw new Error(`Typst Universe has no ${spec}. Check the name and version.`);
-	if (!response.ok) throw new Error(`Typst Universe answered ${response.status} for ${spec}. Try again later.`);
+	if (response.status === 404) throw new Error(`${spec} was not found on Typst Universe. Check the name and version.`);
+	if (!response.ok) throw new Error(`Typst Universe returned HTTP ${response.status} for ${spec}. Try again later.`);
 	converter.addPackage(spec, new Uint8Array(await response.arrayBuffer()));
 }
 

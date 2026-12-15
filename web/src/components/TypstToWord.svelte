@@ -22,7 +22,7 @@ Revenue grew in every region this quarter.#footnote[Figures are unaudited.]
   [South], [0.9M], [1.1M],
 )
 
-The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
+The growth rate $g = (R_4 - R_3) / R_3$ is an editable equation in Word.
 `;
 
 	const FONT = /\.(ttf|otf|ttc|otc)$/i;
@@ -124,7 +124,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 	/** The font notice as one quiet line, since a sample in Typst's own fonts always raises it. */
 	function swapped(message: string) {
 		const font = message.match(/names the font (.+?) without embedding/)?.[1];
-		return font ? `Uses ${font}, which Word swaps for an installed font where it is missing.` : sentence(message);
+		return font ? `${font} isn't embedded, so Word uses a substitute where it isn't installed.` : sentence(message);
 	}
 
 	function convert() {
@@ -267,7 +267,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 			{/if}
 			{#if result}
 				{#if !result.url}
-					<p class="failure" role="alert" tabindex="-1" bind:this={firstError}>Typst could not compile {main}.</p>
+					<p class="failure" role="alert" tabindex="-1" bind:this={firstError}>Could not compile {main}. See the errors below.</p>
 				{/if}
 				{#if result.diagnostics.length}
 					<ul class="messages">
