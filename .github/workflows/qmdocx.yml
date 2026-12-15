@@ -2,13 +2,14 @@ name: qmdocx
 
 # The command's release targets, built and run before a release tags them:
 # ci.yml builds on Linux glibc alone, and release.yml's build-cli runs only
-# after the tag. Its own workflow so the path filter applies.
+# after the tag. A PR runs it when the docx crates change; release-prepare.yml
+# dispatches it on a docx release branch, which also covers a lockfile bump
+# since the last release.
 on:
   pull_request:
     paths:
       - crates/quillmark-docx/**
       - crates/quillmark-docx-cli/**
-      - Cargo.lock
       - .github/workflows/qmdocx.yml
   workflow_dispatch:
 
