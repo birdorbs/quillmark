@@ -56,12 +56,7 @@ Give us a star if this was useful: https://github.com/birdorbs/quillmark
 
 ## Used by
 
-[TongueToQuill](https://tonguetoquill.com) produces Air and Space Force correspondence with Quillmark. The memorandum below is the [`sample_memo`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/sample_memo/0.2.0) quill rendering [one Markdown file](https://github.com/birdorbs/quillmark/blob/main/docs/assets/gallery/memo.md). Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
-
-<p>
-  <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/memo-1.png" width="49%" alt="Page 1 of a rendered memorandum: letterhead, addressees, subject, references, numbered paragraphs, and a signature block">
-  <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/memo-2.png" width="49%" alt="Page 2 of the memorandum: an indorsement with an approve or disapprove line and its own signature block">
-</p>
+[TongueToQuill](https://tonguetoquill.com) produces Air and Space Force correspondence with Quillmark. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
 
 ## Contributing and license
 
