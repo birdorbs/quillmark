@@ -65,6 +65,13 @@ The growth rate $g = (R_4 - R_3) / R_3$ is an editable equation in Word.
 		failure = '';
 		const found = new Map<string, Uint8Array>();
 		const all = [...list];
+		if (all.length && all.every((f) => FONT.test(f.name))) {
+			const added = new Map(files);
+			for (const file of all) added.set(file.name, new Uint8Array(await file.arrayBuffer()));
+			files = added;
+			clear();
+			return;
+		}
 		let zip = '';
 		for (const file of all) {
 			const bytes = new Uint8Array(await file.arrayBuffer());
@@ -234,14 +241,27 @@ The growth rate $g = (R_4 - R_3) / R_3$ is an editable equation in Word.
 			{/if}
 			{#if opened}
 				<span class="quiet">{opened}</span>
-			{:else}
-				<span class="quiet hint">Drop a .typ file, folder or .zip here</span>
+			{/if}
+			{#if fonts.length}
+				<span class="quiet">{fonts.length === 1 ? '1 font' : `${fonts.length} fonts`}</span>
 			{/if}
 		</div>
 		<div class="actions">
 			<label class="button">
-				Open
-				<input type="file" multiple accept=".typ,.zip" aria-label="Open a .typ or .zip" onchange={(e) => e.currentTarget.files?.length && open(e.currentTarget.files)} />
+				Open files
+				<input
+					type="file"
+					multiple
+					accept=".typ,.zip,.ttf,.otf,.ttc,.otc"
+					aria-label="Open .typ, .zip or font files"
+					onchange={(e) => e.currentTarget.files?.length && open(e.currentTarget.files)}
+				/>
+			</label>
+			<label class="button icon" title="Open a folder">
+				<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"
+					><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z" /></svg
+				>
+				<input type="file" webkitdirectory aria-label="Open a folder" onchange={(e) => e.currentTarget.files?.length && open(e.currentTarget.files)} />
 			</label>
 			{#if result?.url}
 				<a class="primary download" href={result.url} download={result.name} bind:this={download}>Download {result.name}</a>
@@ -298,7 +318,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ is an editable equation in Word.
 		</section>
 	{/if}
 
-	{#if dragging}<div class="drop" aria-hidden="true">Drop a .typ file, a folder, or a .zip</div>{/if}
+	{#if dragging}<div class="drop" aria-hidden="true">Drop a .typ file, a folder, a .zip or fonts</div>{/if}
 </div>
 
 <style>
@@ -345,7 +365,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ is an editable equation in Word.
 		color: var(--qd-quiet);
 	}
 	@media not (hover: hover) {
-		.hint {
+		.button.icon {
 			display: none;
 		}
 	}
@@ -378,9 +398,14 @@ The growth rate $g = (R_4 - R_3) / R_3$ is an editable equation in Word.
 	}
 	.button {
 		position: relative;
+		display: inline-flex;
+		align-items: center;
 		border: 1px solid var(--qd-rule);
 		background: var(--qd-panel);
 		color: var(--qd-ink);
+	}
+	.button.icon {
+		padding-inline: 0.6rem;
 	}
 	.button:focus-within {
 		outline: 2px solid var(--qd-ink);
