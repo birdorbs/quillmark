@@ -13,6 +13,8 @@
 
 Quillmark is a document framework that maps content to layout. Define a document's fields once, in a quill, and how they flow into Typst. Your users fill it in with Markdown, JSON, or the [Svelte editor](https://play.quillmark.dev). They get back a PDF, SVG, PNG, or Word file.
 
+Only need Word from Typst? [`qmdocx paper.typ`](#typst-to-word) converts any Typst project, with no quill.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-dark.png">
   <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-light.png" alt="Left: the invoice quill's Quill.yaml declaring typed line items and a status enum whose paid variant carries a paid_on date, then the Markdown a writer submits, then the validation error a quantity of 'six' raises. Right: the rendered invoice, its line amounts, total, due date and PAID stamp computed by the plate.">
@@ -31,6 +33,19 @@ cd letter && npx quillmark studio --open
 ```
 
 Already have a Typst project? `npx quillmark adopt main.typ` makes it a quill ([Adopting a Typst project](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#adopting-a-typst-project)).
+
+## Typst to Word
+
+<img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/typst-to-word.png" alt="Left: page 1 of Typst's charged-ieee paper template as the PDF Typst compiles. Right: the same page open in Microsoft Word as the .docx qmdocx writes, in the same two columns with its headings, equation and figure.">
+
+`qmdocx` converts any Typst project to a `.docx` that Word edits as its own: heading styles, numbered lists, tables, footnotes, editable equations, and page numbers as fields.
+
+```sh
+brew install birdorbs/tap/qmdocx
+qmdocx paper.typ
+```
+
+[Convert Typst to Word](https://quillmark.dev/getting-started/typst-to-word/) has the install scripts for macOS, Linux and Windows. The export is the [`quillmark-docx`](https://crates.io/crates/quillmark-docx) crate, which a Rust program calls on a document it compiled itself, and [typst-to-word-bench](https://github.com/birdorbs/typst-to-word-bench) compares it with other converters on the same projects.
 
 ## Status
 
