@@ -29,7 +29,7 @@ The [`invoice`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/
 
 ```bash
 npx quillmark@latest init letter
-cd letter && npx quillmark studio --open
+cd letter && npx quillmark serve --watch --open
 ```
 
 `npx quillmark adopt main.typ` [makes a quill from an existing Typst project](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#adopting-a-typst-project).

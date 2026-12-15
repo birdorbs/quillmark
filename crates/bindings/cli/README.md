@@ -39,7 +39,7 @@ Each command and its options are in the [CLI reference](https://quillmark.dev/cl
 - [`render`](https://quillmark.dev/cli/reference/#render): a quill's example, its blank form or a document into PDF, SVG, PNG or Word
 - [`check`](https://quillmark.dev/cli/reference/#check): a quill itself, or documents against its schema, optionally as a CI gate
 
-[quillmark](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli) (`npx quillmark`) is the full CLI: it accepts every `qmcli` invocation with the same result and adds the authoring tools: `init`, `adopt`, `studio`, `pack`, `build`, `preview` and `docs`.
+[quillmark](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli) (`npx quillmark`) is the full CLI: it accepts every `qmcli` invocation with the same result and adds the verbs that make a quill and run Quillmark App over it: `init`, `adopt`, `pack`, `docs`, `serve` and `build`.
 
 ## Exit codes and `--json`
 

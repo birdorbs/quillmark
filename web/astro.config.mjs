@@ -86,9 +86,9 @@ export default defineConfig({
 						'quills/versioning'
 					]
 				},
-				{ label: 'Write a document', items: ['authoring/markdown-syntax', 'authoring/card-yaml'] },
+				{ label: 'Quillmark App', items: ['app', 'app/api', 'app/deploy'] },
 				{
-					label: 'Use it from code',
+					label: 'Build it into your app',
 					items: [
 						'embed/editor',
 						'integration',
@@ -98,9 +98,10 @@ export default defineConfig({
 						'integration/operations'
 					]
 				},
+				{ label: 'Write a document', items: ['authoring/markdown-syntax', 'authoring/card-yaml'] },
 				{
 					label: 'Reference',
-					items: ['quills/quill-yaml-reference', 'cli/reference', 'reference/diagnostic-codes']
+					items: ['quills/quill-yaml-reference', 'app/config', 'cli/reference', 'reference/diagnostic-codes']
 				},
 				{ label: 'Typst to Word', link: '/typst-to-word/' }
 			]

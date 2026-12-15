@@ -17,7 +17,7 @@ head:
     content: '{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://quillmark.dev/#website","name":"Quillmark","url":"https://quillmark.dev/","publisher":{"@type":"Organization","@id":"https://birdorbs.com/#organization","name":"birdorbs","url":"https://birdorbs.com/","sameAs":["https://github.com/birdorbs"]}},{"@type":"SoftwareSourceCode","@id":"https://quillmark.dev/#software","name":"Quillmark","url":"https://quillmark.dev/","codeRepository":"https://github.com/birdorbs/quillmark","programmingLanguage":"Rust","license":"https://www.apache.org/licenses/LICENSE-2.0","maintainer":{"@id":"https://birdorbs.com/#organization"}}]}'
 ---
 
-import { Code } from '@astrojs/starlight/components';
+import { CardGrid, Code, LinkCard } from '@astrojs/starlight/components';
 import { plate, quillYaml } from '../../demo/invoice';
 
 ## A quill is two files
@@ -28,3 +28,12 @@ The invoice above is a **quill**: the fields a document fills in, and how they f
 	<Code code={quillYaml} lang="yaml" title="Quill.yaml" />
 	<Code code={plate} lang="typst" title="plate.typ" />
 </div>
+
+## Where next
+
+<CardGrid>
+	<LinkCard title="Give people a form to fill in" description="Run Quillmark App over your document and send your team a link." href="/app/" />
+	<LinkCard title="Render from your own code" description="Over HTTP from any language, or in Python, JavaScript or Rust." href="/integration/" />
+</CardGrid>
+
+Open source under Apache-2.0, and you run it yourself. [Why Quillmark](/getting-started/why/) says when it fits.

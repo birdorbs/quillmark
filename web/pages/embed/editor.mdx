@@ -6,7 +6,7 @@ description: 'Mount the Quillmark form editor and live page preview in a Svelte 
 import LiveQuill from '../../../components/LiveQuill.svelte';
 import { files, markdown } from '../../../demo/invoice';
 
-`@quillmark/svelte` gives an app the form a quill declares and the page it prints, side by side. This is the invoice quill from the [home page](/), running in this page. Type in the form, or click a word on the page.
+`@quillmark/svelte` gives an app the form a quill declares and the page it prints, side by side. This is the invoice quill from the [home page](/), running in this page. Type in the form, or click a word on the page. [Quillmark App](/app/) is this editor already assembled into a page, for when a form to fill in is all the app needs.
 
 <LiveQuill client:only="svelte" files={files} markdown={markdown} />
 
@@ -61,6 +61,13 @@ npm install @quillmark/svelte @quillmark/wasm @quillmark/fonts
 ```
 
 A real component also frees the workspace, the document and the quill when it unmounts, which the README shows.
+
+## Without Svelte
+
+The editor and the preview are Svelte 5 components. In an app on another framework there are two routes:
+
+- **Send people to Quillmark App.** Run [the app](/app/) over your quills and link to it. [`POST /api/link`](/app/api/#hand-a-document-to-a-person) makes a link that opens a document your code has already filled in.
+- **Build the form yourself.** `@quillmark/wasm` runs in any framework: it gives you the quill's schema to draw a form from, and a `LiveSession` that paints the page as the document changes. Its [README](https://github.com/birdorbs/quillmark/blob/main/crates/bindings/wasm/README.md) covers both.
 
 ## The packages
 

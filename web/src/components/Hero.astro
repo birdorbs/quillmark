@@ -19,8 +19,8 @@ const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
 )}
 {home && (
 <div class="hero">
-	<h1 id="_top"><span class="eyebrow">Quillmark: open-source document framework</span>Data in.<br />Pages out.</h1>
-	<p class="lede"><strong>Every field in the right place.</strong> PDF, SVG, PNG or Word.</p>
+	<h1 id="_top">Data in.<br />Pages out.</h1>
+	<p class="lede"><strong>Turn a document into a form people fill in.</strong> Every field in the right place, as PDF or Word.</p>
 	<div class="actions">
 		<a class="primary" href="/getting-started/quickstart/">Get started</a>
 		<a href="https://play.quillmark.dev/">Open the playground</a>
@@ -32,14 +32,6 @@ const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
 <style>
 	.hero {
 		padding-block: clamp(2rem, 6vw, 4.5rem) 1rem;
-	}
-	.eyebrow {
-		display: block;
-		margin: 0 0 1.25rem;
-		font: 500 0.8125rem/1.4 var(--qd-mono);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--qd-quiet);
 	}
 	h1 {
 		margin: 0;
