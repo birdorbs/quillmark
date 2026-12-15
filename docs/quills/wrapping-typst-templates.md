@@ -186,8 +186,6 @@ The plate is the example file again, with each literal replaced by a field:
 #d.at("$body", default: "")
 ```
 
-Three things in it are worth knowing:
-
 - **A value the template only prints goes through `qm.ink`.** It keeps its click target through the call, so a click on the client's name in an [editor preview](editor-regions.md) opens that field. A table row's text keeps its target too.
 - **A value the template computes with goes through `qm.str`.** A `text` field arrives as content, and a template that calls `str(..)` or `.len()` on an argument, or hands it to `set document(author: ..)`, needs a string ([Text as a str](typst-backend.md#text-as-a-str)). That text prints without a click target.
 - **A blank is not always what the template tests for.** This template leaves the notes out when they are `none`, and a blank `richtext` is `""`, so the plate turns one into the other ([Blank values](typst-backend.md#blank-values)).

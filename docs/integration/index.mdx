@@ -73,7 +73,7 @@ const result = await engine.render(quill, doc, { format: "pdf" });
 </TabItem>
 </Tabs>
 
-`add_card` fuses build + typed-commit + insert in one atomic call: `at` inserts at an index, and absent it appends. Values convert in place at each boundary (Python objects, JS values); no surface asks you to serialize YAML.
+`add_card` creates, fills and inserts a card in one atomic call: `at` inserts at an index, and absent it appends. Python and JavaScript values convert directly; no surface asks you to serialize YAML.
 
 ## Reading fields back
 
@@ -95,7 +95,7 @@ quill.writer(doc).set_all({"qty": new_qty}, card=idx)
 
 `$ext` round-trips through Markdown and the storage DTO and never reaches a backend. Quillmark guarantees nothing about its contents: no uniqueness, no collision check, no repair. A key duplicated across two cards resolves to whichever the scan hits first.
 
-Patching one card at a time is for a document that is no longer a pure projection of its source data: where data → document is a pure function, rebuild instead.
+Patch a card only when the document holds edits its source data does not; otherwise rebuild the document from the data.
 
 ## Other writes
 

@@ -11,11 +11,6 @@ For the authoritative grammar, block-detection rules, normalization, and limits,
 
 Body content (the prose after each [card-yaml block](card-yaml.md), including any [card](card-yaml.md#card-blocks)) is parsed as CommonMark 0.31.2. Headings, emphasis, links, images, lists, code blocks, blockquotes, thematic breaks, and inline code all behave as the [CommonMark spec](https://spec.commonmark.org/0.31.2/) defines them, but for the deviations below. (An image's `src` is the key of an attachment the app supplies, not a file path or a web address; see [Writer-supplied images](../quills/typst-backend.md#writer-supplied-images).)
 
-For the conventional syntax of these elements, refer to:
-
-- [CommonMark spec](https://spec.commonmark.org/0.31.2/): the base grammar.
-- [GFM spec](https://github.github.com/gfm/): pipe tables and strikethrough.
-
 ## Selected GFM extensions
 
 Quillmark enables a small, stable subset of GFM:
@@ -173,7 +168,7 @@ Consequences:
 - An HTML block drops as CommonMark reads it, unless it opens `<table>`. A line starting with a tag such as `<div>`, `<center>` or `<details>` opens a block that runs to the next blank line, so markdown on the lines under it drops with it; a blank line after the tag line keeps what follows. Embedded SVG draws nothing.
 - A `<pre>`, `<script>`, `<style>` or `<textarea>` block drops whole, content included, through the end of its closing tag's line.
 - HTML comments do not appear in output. Text after a comment's `-->` on the same line still does.
-- Each dropped tag is reported as a `parse::dropped_construct` warning naming it in lowercase and counting its opening tags, a `<pre>` block's included. Comments are not reported, and neither are closing tags and `<qm-anchor>` tags, except where the block they open drops markdown. A `<qm-island>` token, which only a revise of an annotated read resolves, is reported where it drops. A tag in a `richtext` field's value in the card-yaml block drops the same way, reported at the field.
+- Each dropped tag is reported as a `parse::dropped_construct` warning naming it in lowercase and counting its opening tags, a `<pre>` block's included. Comments are not reported, and neither are closing tags and `<qm-anchor>` tags, except where the block they open drops markdown. A tag in a `richtext` field's value in the card-yaml block drops the same way, reported at the field.
 
 ### A newline is a line break
 
@@ -222,11 +217,3 @@ Consequences:
 ## Out of scope
 
 A link's title (`[text](url "Title")`) drops at import, with no warning. So does an image's (`![alt](src "Title")`). An image in a table cell or a footnote stays as its alt text and warns under `parse::dropped_construct` (`image`). A construct the active backend has no target for drops at render with a `backend::declined_construct` warning; see each backend's documentation.
-
-## Structured data: card-yaml blocks
-
-Quillmark carries structured data in [card-yaml blocks](card-yaml.md),
-each followed by its Markdown prose body. The full block-detection rules:
-fence syntax, the blank-line rule, and the backtick escape hatch for literal
-code blocks: are in
-[§4 of the spec](https://github.com/birdorbs/quillmark/blob/main/prose/references/markdown-spec.md#4-block-detection).

@@ -44,7 +44,7 @@ as a quill's directory or `quills/`.
 A card-yaml block has three parts, in order:
 
 1. **Opening fence**: a bare `~~~` (three tildes). No leading indentation. Any
-   info string is accepted on input — `~~~card-yaml` and `~~~yaml` among them —
+   info string is accepted on input, `~~~card-yaml` and `~~~yaml` among them,
    and re-emits as a bare `~~~`.
 2. **YAML payload**: a standard YAML mapping. The reserved keys `$quill`,
    `$kind`, `$id`, `$ext` and `$seed` carry system metadata (see below); every
@@ -63,11 +63,10 @@ A blank line is required immediately above every `~~~` opener,
 `~~~` line without a blank line above it is **not** an opener: it is
 treated as an ordinary code block.
 
-Because every column-zero `~~~` block is a card-yaml block, writing a literal
-fenced code block in prose requires the escape hatch: use a **backtick fence**.
-Tildes offer no escape. Adding more does not help — a `~~~~` block is still a
-card (its closer must just be at least as long) — and neither does a language
-info string: `~~~rust` opens a card whose payload is your Rust. Code that reads
+Because every column-zero `~~~` block is a card-yaml block, fence code in
+prose with **backticks**. Neither a longer tilde run nor an info string
+escapes: `~~~~` still opens a card, and `~~~rust` opens a card whose payload is
+your Rust. Code that reads
 as a YAML string or list fails at that fence's line and names the backtick
 fence to write instead.
 

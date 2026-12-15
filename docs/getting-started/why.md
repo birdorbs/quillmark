@@ -26,6 +26,6 @@ Quillmark is for documents with a set format and many writers: memos, letters, i
 ## When it is the wrong tool
 
 - A one-off document with a free layout is quicker in a word processor, or in Typst itself.
-- Quillmark's [stability statement](https://github.com/birdorbs/quillmark#status) says what a release can change, and each breaking release ships a migration guide.
+- A project that cannot absorb breaking changes yet. Quillmark is pre-1.0: its [stability statement](https://github.com/birdorbs/quillmark#status) says what a release can change, and each breaking release ships a migration guide.
 
 [Quickstart](quickstart.mdx) renders a first PDF in a few minutes.

@@ -40,7 +40,7 @@ It is JSON Schema draft 2020-12:
 - Every value position admits `null`.
 - Every object refuses a key the quill does not declare (`additionalProperties: false`), so an invented or misspelled field fails the schema. `fromAuthoring` still imports one, and `validate` warns on it.
 - Card kinds sit under `$defs`, and `cards` items select one by `kind`.
-- An enum with `variants:` is a `oneOf` with one branch per world.
+- An enum with `variants:` is a `oneOf` with one branch per variant.
 
 Caps (`max:`) ride as `quillmark:maxLength` and `quillmark:maxItems` annotations rather than JSON Schema's asserting keywords, since an over-long value warns rather than failing. The schema is not shaped to one provider's structured-output limits; enforce it with a provider only where the quill fits that provider's caps.
 
