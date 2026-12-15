@@ -3,7 +3,7 @@ title: "Running in Production"
 description: "Run Quillmark in a long-lived service: what it bounds on input and not on render, what an engine holds in memory, and what is safe to share across threads."
 ---
 
-Quillmark bounds what it ingests and not what it renders. The host sets the render's limits.
+Quillmark bounds what it ingests and not what it renders, so the host bounds the render.
 
 ## Render is not bounded
 
@@ -11,7 +11,7 @@ Quillmark bounds what it ingests and not what it renders. The host sets the rend
 
 The parse limits ([Markdown Specification §8](https://github.com/birdorbs/quillmark/blob/main/prose/references/markdown-spec.md#8-limits)) bound the input, and the card ceiling bounds a stored document too: a row holding more cards fails to load, and an edit placing one more is refused. Nothing translates them into a bound on the work, so a document inside every ceiling can hold a core indefinitely.
 
-Cost is a property of the quill at least as much as of the document: a plate is a Typst program, and layout has superlinear shapes. Typst refuses an infinite loop and unbounded recursion, but a loop that ends after enough expensive iterations passes both.
+Cost is a property of the quill at least as much as of the document: a plate is a Typst program, and layout has superlinear shapes. Typst refuses an infinite loop and unbounded recursion, but a loop that ends after enough expensive iterations passes both checks.
 
 So the bound comes from the host:
 

@@ -58,7 +58,7 @@ qmcli render [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]
 
 **Output:** each file written prints as its path, one per line, on stdout. Warnings and errors go to stderr, so `qmcli render ./my-quill input.md -o - > out.pdf` writes a valid PDF.
 
-**Warnings:** `render` prints the parse warnings, then each warning for input the page leaves out (an undeclared key (`validation::unknown_field`), a card no kind claims, a body on a card whose kind declares no `body:`, a stranded variant cell, elements or characters past `max:`), then the backend's. A render that fails prints its warnings ahead of its errors, among them the backend's from loading the quill, which a failed compile still carries. Those explain an error naming only a missing package: a package skipped for its manifest warns `typst::package_manifest`, and an import of it fails as `typst::package_not_found`.
+**Warnings:** `render` prints the parse warnings, then each warning for input the page leaves out: an undeclared key (`validation::unknown_field`), a card no kind claims, a body on a card whose kind declares no `body:`, a stranded variant cell, elements or characters past `max:`. Then come the backend's. A render that fails prints its warnings ahead of its errors, among them the backend's from loading the quill, which a failed compile still carries. Those explain an error naming only a missing package: a package skipped for its manifest warns `typst::package_manifest`, and an import of it fails as `typst::package_not_found`.
 
 An import of a `@preview` package the quill does not vendor fails as `typst::package_not_found`, and its hint names `npx quillmark adopt`, which fetches it into the quill's `packages/`. `render` fetches nothing itself.
 

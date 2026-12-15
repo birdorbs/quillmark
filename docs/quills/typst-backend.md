@@ -543,12 +543,14 @@ A quill package that must stay publishable without Quillmark vendors `crates/qui
 
 The plate imports a helper Quillmark generates per render, so Typst's own tools cannot compile it from the quill alone. `typstWorkspace(engine, quill, doc)` in `@quillmark/wasm` on npm returns that helper for one document, beside the quill's packages and fonts, as files to write into a directory DIR; `typst watch --root QUILL --package-path DIR/packages --font-path DIR/fonts` then compiles the plate from them, and edits to the plate recompile on save.
 
-Typst here reads more than a render does: any file under `--root`, a vendored
-package's files by their paths, and packages the quill does not vendor. It
-draws equations only in a math font the quill ships, since the embedded one is
-Quillmark's. So a plate that compiles here can still fail to render, and the
-installed `typst` can be a different release from the one `qmcli --version`
-names.
+`typst watch` reads more than a render does: any file under `--root`, a
+vendored package's files by their paths, and packages the quill does not
+vendor. It draws equations only in a math font the quill ships, since the
+embedded one is Quillmark's. So a plate that compiles there can still fail to
+render.
+
+The installed `typst` can also be a different release from the one
+`qmcli --version` names.
 
 ## Exporting a Typst Project
 

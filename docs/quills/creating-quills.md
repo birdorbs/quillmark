@@ -34,7 +34,7 @@ The quill is two files:
 - **`Quill.yaml`**: the quill's name and version, and the fields a document fills in.
 - **`plate.typ`**: the [Typst](https://typst.app/docs/tutorial/) file that lays out the page. Each quill with the `typst` backend has a plate.
 
-The filled-in letter studio opens is the quill's **example document**. It has no file of its own: each field declares an `example:` in `Quill.yaml`, and the example document is the quill with every one of them filled in.
+Studio opens the quill's **example document**: each field's `example:` from `Quill.yaml`, filled in. It has no file of its own.
 
 ## 3. Fields
 
@@ -88,10 +88,10 @@ The plate reads the document through the helper package, imported `as qm`:
 
 - **`qm.data`** holds the document's values. Use it to compute: `qm.data.recipient != ""` tests whether a recipient was given.
 - **`qm.str(qm.data.sender)`** reads a text value as a string, for a place that takes no content: here the PDF's author.
-- **`qm.ink(qm.data, "sender")`** prints a field. Text printed this way stays linked to its field, which is what lets a click on the page in studio find the field.
+- **`qm.ink(qm.data, "sender")`** prints a field. Text printed this way stays linked to its field, so a click on the page in studio finds it.
 - **`$body`** is the Markdown under the document's fields. It is there because `main` declares `body:`; a quill with no prose, such as a certificate or a form, leaves `body:` out.
 
-A field nobody filled in arrives as its **blank**: `""` for text. The plate checks for it, so an empty letter prints no stray "Dear ,". Every plate has to render a document with every field blank, because that is the document an author starts from.
+A field nobody filled in arrives as its **blank**: `""` for text. The plate checks for it, so an empty letter prints no stray "Dear ,". Every plate must render with every field blank: that is the document an author starts from.
 
 The starter bundles no font, so it renders in the built-in face. [Fonts](typst-backend.md#fonts) covers shipping your own.
 
@@ -135,7 +135,7 @@ if qm.data.closing != "" {
 }
 ```
 
-An enum can also be blank, `""`, so the plate checks for it. The words here are drawn by the plate rather than printed with `qm.ink`, so `qm.region("closing")` is what links them back to the field. See [Tying Composed Content to a Field](editor-regions.md#tying-composed-content-to-a-field).
+An enum can also be blank, `""`, so the plate checks for it. The words here are drawn by the plate rather than printed with `qm.ink`, so `qm.region("closing")` links them back to the field. See [Tying Composed Content to a Field](editor-regions.md#tying-composed-content-to-a-field).
 
 `ink` is a second enum, mapped to colours the same way. In `inks.at(qm.data.ink, default: inks.graphite)`, the `default:` covers the blank.
 
@@ -185,7 +185,7 @@ schema:
         The diagrams follow by the evening post.
 ```
 
-In a document, each card is its own `~~~` block naming its kind, followed by its own Markdown body. Studio's **Edit source** view shows the example document's:
+In a document, each card is a `~~~` block naming its kind, followed by its Markdown body. Studio's **Edit source** view shows the example document's:
 
 ```markdown
 ~~~

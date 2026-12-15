@@ -11,8 +11,8 @@ installing anything, open the [playground](https://play.quillmark.dev/).
 
 ## 1. Write a quill
 
-A quill is a directory holding a schema for a document's fields, a layout for
-its pages, and the assets the layout uses. Create `my_quill/Quill.yaml`:
+A quill is a document format: a directory holding a schema for a document's
+fields, a layout for its pages, and the assets the layout uses. Create `my_quill/Quill.yaml`:
 
 ```yaml
 # yaml-language-server: $schema=https://quillmark.dev/schemas/quill.schema.json
@@ -31,7 +31,7 @@ schema:
         description: The heading at the top of the page
 ```
 
-`schema:` declares what a document holds, and `main` is the document itself. `body:` gives it a body, the Markdown under its fields.
+`schema:` declares the fields, and `main` is the document's own card. `body:` gives it a body, the Markdown under its fields.
 
 Beside it goes `my_quill/plate.typ`, the Typst layout that prints it:
 
