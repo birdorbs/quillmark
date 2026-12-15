@@ -12,7 +12,7 @@ head:
       content: "Page 1 of Typst's charged-ieee paper template open as a .docx in Microsoft Word, with Typst, the Quillmark logo and Word across its abstract."
 ---
 
-To convert one file without installing anything, use the [online Typst to Word converter](https://quillmark.dev/typst-to-word/), which runs the same export in your browser.
+To try it without installing anything, use the [demo](https://quillmark.dev/typst-to-word/), which runs the same export in your browser.
 
 `qmdocx` compiles a Typst document with Typst and writes a `.docx` that Word edits as its own: heading styles, numbered lists, tables, footnotes, editable equations, cross-references as links, and page numbers as fields.
 

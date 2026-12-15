@@ -11,8 +11,9 @@ const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
 {!home && !converter && <Default />}
 {converter && (
 <div class="hero">
-	<h1 id="_top" class="tool"><span class="eyebrow">Free, open source, in your browser</span>Typst to Word converter</h1>
-	<p class="lede"><strong>Paste Typst or open your project, and download a .docx Word can edit.</strong> Headings, lists, tables, footnotes and equations come out as Word's own.</p>
+	<h1 id="_top" class="tool">Typst to Word</h1>
+	<p class="lede"><strong>qmdocx</strong> converts Typst to an editable Word document.</p>
+	<p class="links"><a href="/typst-to-word/cli/">Install qmdocx</a><a href="https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx-cli">GitHub</a></p>
 	<TypstToWord client:only="svelte" />
 </div>
 )}
@@ -53,6 +54,17 @@ const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
 	h1.tool {
 		max-width: 18ch;
 		font-size: clamp(2.4rem, 5vw, 3.25rem);
+	}
+	.links {
+		display: flex;
+		gap: 1.5rem;
+		margin: 1rem 0 0;
+		font-weight: 600;
+	}
+	.links a {
+		color: var(--qd-ink);
+		text-decoration-thickness: 1px;
+		text-underline-offset: 0.3em;
 	}
 	.lede {
 		margin: 1.5rem 0 0;

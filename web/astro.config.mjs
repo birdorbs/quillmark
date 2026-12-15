@@ -73,7 +73,7 @@ export default defineConfig({
 			],
 			sidebar: [
 				{ label: 'Start', items: ['getting-started/why', 'getting-started/quickstart', 'getting-started/concepts'] },
-				{ label: 'Typst to Word', items: [{ label: 'Online converter', link: '/typst-to-word/' }, { label: 'Command line', slug: 'typst-to-word/cli' }] },
+				{ label: 'Typst to Word', items: [{ label: 'Overview and demo', link: '/typst-to-word/' }, { label: 'Command line', slug: 'typst-to-word/cli' }] },
 				{
 					label: 'Build a quill',
 					items: [

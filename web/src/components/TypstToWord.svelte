@@ -141,7 +141,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 		clear();
 		failure = '';
 		busy = true;
-		progress = loaded ? 'Converting…' : 'Loading the converter (15 MB, first time only)…';
+		progress = loaded ? 'Converting…' : 'Loading…';
 		const name = output;
 		const request: Request = {
 			files: new Map([...files].filter(([p]) => !FONT.test(p))),
@@ -174,7 +174,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 		};
 		w.onerror = () => {
 			busy = false;
-			failure = 'The converter stopped. Try again, or reload the page.';
+			failure = 'Conversion failed. Reload the page and try again.';
 			worker?.terminate();
 			worker = undefined;
 			loaded = false;
@@ -218,7 +218,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 	class="converter not-content"
 	class:dragging
 	role="region"
-	aria-label="Typst to Word converter"
+	aria-label="Typst to Word demo"
 	onpointerenter={(e) => e.pointerType === 'mouse' && warm()}
 	ondragover={(e) => {
 		e.preventDefault();
@@ -244,7 +244,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 			{#if opened}
 				<span class="opened">{opened} · {files.size} {files.size === 1 ? 'file' : 'files'} · <button type="button" class="link" onclick={reset}>Back to the example</button></span>
 			{:else}
-				<span class="opened">Example · paste yours or drop files</span>
+				<span class="opened">Paste Typst or drop files</span>
 			{/if}
 		</header>
 		<textarea
@@ -275,10 +275,9 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 		{#if result?.url}
 			<a class="primary download" href={result.url} download={result.name} bind:this={download}>Download {result.name}</a>
 		{/if}
-		<button type="button" class={result ? 'button again' : 'primary'} aria-disabled={busy} onclick={convert}>
-			{busy ? progress : result ? 'Convert again' : 'Convert to Word'}
-		</button>
-		<p class="private">Nothing is uploaded. Only <code>@preview</code> packages your document imports are downloaded, from Typst Universe.</p>
+		{#if !result?.url}
+			<button type="button" class="primary" aria-disabled={busy} onclick={convert}>{busy ? progress : 'Convert to Word'}</button>
+		{/if}
 		<p class="sr-only" role="status">{busy ? progress : result?.url ? `${result.name} is ready.` : ''}</p>
 
 		{#if failure}
@@ -287,7 +286,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 
 		{#if result}
 			{#if !result.url}
-				<p class="failure" role="alert" tabindex="-1" bind:this={firstError}>Typst could not compile {main}. Fix the errors below, then convert again.</p>
+				<p class="failure" role="alert" tabindex="-1" bind:this={firstError}>Typst could not compile {main}. Fix the errors below.</p>
 			{/if}
 			{#if result.diagnostics.length}
 				<ul class="messages">
@@ -452,19 +451,9 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 		flex: 1;
 		text-align: center;
 	}
-	.again {
-		padding: 0.6rem 1rem;
-		background: none;
-		font: 600 0.9375rem/1.2 var(--sl-font);
-	}
-	.again:focus-visible {
-		outline: 2px solid var(--qd-ink);
-		outline-offset: 2px;
-	}
 	p {
 		margin: 0;
 	}
-	.private,
 	.quiet,
 	.label {
 		font-size: 0.875rem;
