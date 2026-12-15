@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { unzip } from '../../converter/unzip';
 	import type { Answer, Diagnostic, Notice, Request } from '../../converter/worker';
 
@@ -215,6 +215,12 @@ The growth rate $g = (R_4 - R_3) / R_3$ is an editable equation in Word.
 	function where(d: Diagnostic) {
 		return d.file ? `${d.file}${d.line ? `:${d.line}:${d.column}` : ''}: ` : '';
 	}
+
+	onMount(() => {
+		if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+		if ('requestIdleCallback' in window) requestIdleCallback(() => warm(), { timeout: 2000 });
+		else setTimeout(warm, 0);
+	});
 
 	onDestroy(() => {
 		worker?.terminate();
