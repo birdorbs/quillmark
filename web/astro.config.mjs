@@ -101,7 +101,7 @@ export default defineConfig({
 				{ label: 'Write a document', items: ['authoring/markdown-syntax', 'authoring/card-yaml'] },
 				{
 					label: 'Reference',
-					items: ['quills/quill-yaml-reference', 'cli/reference', 'reference/diagnostic-codes']
+					items: ['quills/quill-yaml-reference', 'app/config', 'cli/reference', 'reference/diagnostic-codes']
 				},
 				{ label: 'Typst to Word', link: '/typst-to-word/' }
 			]

@@ -77,13 +77,11 @@ A version below `0.1.0` is a draft, which the app leaves out unless `--drafts` a
 
 ## Name it and theme it
 
-`app.yaml` beside `quills/` names the app and adds your own links to its head:
+`app.yaml` beside `quills/` names the app:
 
 ```yaml
 name: Office forms
 description: The forms the office fills in.
-web:
-  links: { Handbook: https://example.org/handbook }
 ```
 
 `app.css` beside it sets the colours and type:
@@ -95,7 +93,7 @@ web:
 }
 ```
 
-Both are optional, and `check` holds them to what the app accepts. The CLI's README lists every [`app.yaml` key](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#appyaml) and every [`app.css` property](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#appcss).
+Both are optional, and `check` holds them to what the app accepts. The [reference](config.md) lists every key and property.
 
 ## For code as well as people
 
