@@ -142,7 +142,7 @@ EXPOSE 4175
 CMD ["npx", "quillmark", "serve", "--host", "0.0.0.0"]
 ```
 
-This expects a `package.json` that pins `quillmark`, as above. `GET /healthz` reports whether the render workers are ready, for the platform's health check.
+Build it from the folder that holds `quills/`, with the `package.json` and `package-lock.json` that pinning `quillmark` wrote. The server loads the quills when it starts, so a new quill or version ships as a new image. `GET /healthz` reports whether the render workers are ready, for the platform's health check.
 
 ### Who can reach it
 

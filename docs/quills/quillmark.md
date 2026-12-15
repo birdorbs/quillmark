@@ -31,7 +31,7 @@ quills/
 
 ## Build a quill with Claude Code
 
-The `quillmark` plugin for [Claude Code](https://claude.com/claude-code) builds a Typst quill from documents you already have. Hand it one to three examples as PDFs and it writes the `Quill.yaml` and the plate, then renders and compares until the page matches.
+[Claude Code](https://claude.com/claude-code) is Anthropic's coding assistant, which runs in a terminal and needs a Claude account. Its `quillmark` plugin builds a Typst quill from documents you already have. Hand it one to three examples as PDFs and it writes the `Quill.yaml` and the plate, then renders and compares until the page matches.
 
 ```
 /plugin marketplace add birdorbs/quillmark-js

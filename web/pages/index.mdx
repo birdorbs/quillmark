@@ -20,19 +20,6 @@ head:
 import { CardGrid, Code, LinkCard } from '@astrojs/starlight/components';
 import { plate, quillYaml } from '../../demo/invoice';
 
-## What do you want to do?
-
-<CardGrid>
-	<LinkCard title="Give people a form to fill in" description="Run Quillmark App over your document and send your team a link." href="/app/" />
-	<LinkCard title="Render documents over HTTP" description="Validate and render from any language with the app's REST API." href="/app/api/" />
-	<LinkCard title="Put the editor in your own app" description="Mount the form and the live page with @quillmark/svelte." href="/embed/editor/" />
-	<LinkCard title="Render inside your own code" description="Call the engine from Python, JavaScript or Rust." href="/integration/" />
-	<LinkCard title="Design a document format" description="Declare the fields, lay out the page, and watch it render as you type." href="/quills/creating-quills/" />
-	<LinkCard title="Convert Typst to Word" description="Get an editable .docx from a Typst project, in your browser." href="/typst-to-word/" />
-</CardGrid>
-
-Quillmark is open source under Apache-2.0, and you run it yourself: there is no account and no hosted service. It is pre-1.0, and [Why Quillmark](/getting-started/why/) says what it is for, how it compares, and when it is the wrong tool.
-
 ## A quill is two files
 
 The invoice above is a **quill**: the fields a document fills in, and how they flow into a layout in [Typst](https://typst.app) or an existing PDF form. Those fields drive validation and the editing form.
@@ -41,3 +28,12 @@ The invoice above is a **quill**: the fields a document fills in, and how they f
 	<Code code={quillYaml} lang="yaml" title="Quill.yaml" />
 	<Code code={plate} lang="typst" title="plate.typ" />
 </div>
+
+## Where next
+
+<CardGrid>
+	<LinkCard title="Give people a form to fill in" description="Run Quillmark App over your document and send your team a link." href="/app/" />
+	<LinkCard title="Render from your own code" description="Over HTTP from any language, or in Python, JavaScript or Rust." href="/integration/" />
+</CardGrid>
+
+Open source under Apache-2.0, and you run it yourself. [Why Quillmark](/getting-started/why/) says when it fits.

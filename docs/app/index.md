@@ -44,7 +44,7 @@ A quill of your own starts from what you have:
 npx quillmark check
 ```
 
-`check` renders the quill blank and filled in, and fails on anything that would break for a visitor.
+Run it in the quill's folder, the one holding `Quill.yaml`. `check` renders the quill blank and filled in, and fails on anything that would break for a visitor.
 
 ### 3. Publish it
 
@@ -52,7 +52,9 @@ npx quillmark check
 npx quillmark build
 ```
 
-`build` writes the app as plain files and prints the folder it wrote. Any static host serves them: GitHub Pages, Netlify, Vercel, or a folder on a web server you already have. [Deploy](deploy.mdx) has a copy-paste setup for each.
+`build` writes the app as plain files and prints the folder it wrote. Upload that folder to any host that serves files: GitHub Pages, Netlify, Vercel, or a web server you already have. [Deploy](deploy.mdx) has a copy-paste setup for each.
+
+The link is as public as the host makes it. The site holds the blank form and nothing anyone typed, so restrict it only if the form itself is not for outsiders.
 
 ### 4. Send the link
 
@@ -93,7 +95,7 @@ web:
 }
 ```
 
-Both are optional, and `check` holds them to what the app accepts. The quillmark README lists every [`app.yaml` key](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#appyaml) and every [`app.css` property](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#appcss).
+Both are optional, and `check` holds them to what the app accepts. The CLI's README lists every [`app.yaml` key](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#appyaml) and every [`app.css` property](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#appcss).
 
 ## For code as well as people
 

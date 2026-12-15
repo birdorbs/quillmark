@@ -55,7 +55,7 @@ A quill reference is a name, or a name and a version: `letter`, `letter@1.0`, `l
 | `blank` | Render the quill's blank form, with no document |
 | `attachments` | The images a document names, as base64 under their keys |
 
-A misspelled field is a warning, so the render succeeds with the field left out, and `X-Quillmark-Warnings` counts the warnings. `strict: true` refuses any warning with a `422`.
+A misspelled field is a warning, so the render succeeds with the field left out, and `X-Quillmark-Warnings` counts the warnings. A service that builds documents from its own data should send `strict: true`, which refuses any warning with a `422`, so a renamed field fails loudly.
 
 ## Hand a document to a person
 
