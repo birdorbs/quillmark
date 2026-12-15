@@ -77,7 +77,7 @@ The command's contract is its flags, their environment variables, what `OUTPUT` 
 
 If a Typst file comes out wrong in Word, open an issue with the [Word export form](https://github.com/birdorbs/quillmark/issues/new?template=word-export.yml).
 
-Give us a star if this was useful: [birdorbs/quillmark](https://github.com/birdorbs/quillmark)
+Give us a star if it's useful: [birdorbs/quillmark](https://github.com/birdorbs/quillmark)
 
 ## License
 

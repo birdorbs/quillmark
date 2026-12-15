@@ -46,7 +46,7 @@ The `quillmark` CLI, the Svelte editor and the other JavaScript packages live in
 
 Docs: [user guide](https://quillmark.dev/), [Rust API](https://docs.rs/quillmark), [changelog](CHANGELOG.md).
 
-Give us a star if this was useful: https://github.com/birdorbs/quillmark
+Give us a star if it's useful: https://github.com/birdorbs/quillmark
 
 ## Used by
 
