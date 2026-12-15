@@ -4,7 +4,7 @@
 
 import { texgyre } from '@quillmark/fonts/manifest.json';
 import init, { Converter } from './pkg/docx.js';
-import wasm from './pkg/docx_bg.wasm?url';
+import { wasm } from './wasm';
 
 export interface Request {
 	files: Map<string, Uint8Array>;
@@ -47,7 +47,7 @@ const UNIVERSE = 'https://packages.typst.org/preview/';
 const TEX_GYRE = new Map(texgyre.families.map((f) => [f.name.toLowerCase(), f.faces.map((face) => face.file)]));
 const UNKNOWN_FAMILY = /^unknown font family: (.+)$/;
 
-const ready = init({ module_or_path: wasm }).then(() => new Converter());
+const ready = init({ module_or_path: wasm() }).then(() => new Converter());
 const fonts = new Set<string>();
 const fetched = new Set<string>();
 const families = new Set<string>();
