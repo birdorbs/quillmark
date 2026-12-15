@@ -9,7 +9,7 @@ Quillmark App deploys two ways. A host that runs Node runs `serve` and gets the 
 
 | | `quillmark serve` | `quillmark build` |
 |---|---|---|
-| Host | Runs Node 24 and gives it a port | Serves files: GitHub Pages, Netlify, Vercel, a bucket |
+| Host | Runs Node 22 or later and gives it a port | Serves files: GitHub Pages, Netlify, Vercel, a bucket |
 | Web page | Yes | Yes |
 | API | Yes | No |
 | Renders | In the visitor's browser for the page, on the server for the API | In the visitor's browser |

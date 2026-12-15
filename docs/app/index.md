@@ -11,7 +11,7 @@ The [gallery](https://quillmark.dev/gallery/) is Quillmark App over three everyd
 
 ## Run it
 
-`quillmark` runs under Node 24 through `npx`, with nothing to install. `init` lays a working letter, and `serve` runs the app over it:
+`quillmark` runs through `npx` under [Node.js](https://nodejs.org) 22 or later, with nothing to install. `init` lays a working letter, and `serve` runs the app over it:
 
 ```sh
 npx quillmark@latest init letter
@@ -19,7 +19,7 @@ cd letter
 npx quillmark serve --open
 ```
 
-The app opens at `http://localhost:4175/` on the letter, filled in with its example values. Every render happens in the visitor's browser, so what they type stays there.
+The app opens at `http://localhost:4175/` on the letter, filled in with its example values. The page renders in the visitor's browser, so what they type there never reaches the server.
 
 `serve` takes what you name, or the quill or `quills/` folder the working directory is in:
 
