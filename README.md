@@ -31,7 +31,7 @@ npx quillmark@latest init letter
 cd letter && npx quillmark studio --open
 ```
 
-Already have a Typst project? `npx quillmark adopt main.typ` makes it a quill ([Adopting a Typst project](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#adopting-a-typst-project)).
+`npx quillmark adopt main.typ` makes a quill from an existing Typst project ([Adopting a Typst project](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#adopting-a-typst-project)).
 
 ## Status
 
