@@ -235,7 +235,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 			{#if opened}
 				<span class="quiet">{opened}</span>
 			{:else}
-				<span class="quiet">or drop a file or folder</span>
+				<span class="quiet hint">drag and drop</span>
 			{/if}
 		</div>
 		<div class="actions">
@@ -343,6 +343,11 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 	}
 	.quiet {
 		color: var(--qd-quiet);
+	}
+	@media not (hover: hover) {
+		.hint {
+			display: none;
+		}
 	}
 	textarea {
 		display: block;
