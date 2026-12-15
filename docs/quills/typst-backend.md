@@ -7,32 +7,6 @@ The Typst backend generates PDF, SVG, PNG, and Word (DOCX) documents using the [
 
 The plate is `plate.typ` at the quill root, found by name. A quill keeping it elsewhere names its path as [`typst.plate_file`](quill-yaml-reference.md#typst-section), and a quill with neither fails to render as `typst::plate_missing`.
 
-## Typst Version
-
-Plates compile against Typst 0.15. `qmcli --version` names the exact release after its own version, and a plate reads the same value as `sys.version`.
-
-typst.app documents the newest Typst release, and its [changelog](https://typst.app/docs/changelog/) lists what each release adds. A plate using a feature added after 0.15 fails to compile.
-
-A plate compiled by an older Typst than it needs fails at the first feature that Typst lacks. An `assert` on `sys.version` fails with the reason instead:
-
-```typst
-#assert(sys.version >= version(0, 15), message: "this plate needs Typst 0.15 or later")
-```
-
-A release that moves Typst to a new minor version is a breaking change, and its [migration guide](../migrations/index.md) names the new version.
-
-## Document Title
-
-A PDF's title is what a viewer shows in its title bar and a screen reader announces on open. It is the render's `title` option when one is given, else the plate's own `set document(title: ..)`, else the quill's `description`. Each is trimmed, and a blank one counts as absent, so `set document(title: none)` takes the description too. A plate that titles each document from its data sets it from a field:
-
-```typst
-#set document(title: qm.str(qm.data.subject))
-```
-
-## Accessibility
-
-Every PDF render tries PDF/UA-1, the standard a Section 508 checker measures against, and nothing in `Quill.yaml` turns it on or off. Where Typst finds the document does not conform, such as an image with no `alt:` or an empty heading, the render still succeeds: it exports a plain tagged PDF and reports each reason as a `typst::pdf_ua` warning pointing at the source. A document with form fields always exports as a plain tagged PDF, with its widgets in the structure tree, and raises no warning.
-
 ## Data Access
 
 Plates are plain Typst code. Document metadata reaches the plate as a Typst dictionary literal exposed by the virtual `@local/quillmark-helper` package, which a plate imports as a module under a name of its choosing:
@@ -207,75 +181,34 @@ A table's header rows, every row in its `<thead>`, lower inside one `table.heade
 } else { it }
 ```
 
-## Modules
+## Typesetting
 
-A plate imports the quill's other `.typ` files by the paths Typst resolves: a
-bare path from the importing file, a `/`-rooted one from the quill root.
-`packages/` is the exception; its files load under their package spec.
-
-```
-my-quill/
-├── plate.typ          #import "parts/header.typ": header
-├── theme.typ
-└── parts/
-    └── header.typ     #import "/theme.typ": accent
-```
-
-A module reads the data by importing the helper itself, as a module like the
-plate does. Its prints keep their click targets under the rules a plate's do
-([Editor Regions](editor-regions.md)).
-
-## Typst Packages
-
-Quillmark never downloads a package. A plate imports only packages the quill
-vendors under `packages/`, one directory each, and an `#import` of any other
-fails the render with `typst::package_not_found`, whose `args.package` is the
-spec the import names (`@preview/cetz:0.4.2`).
-
-```
-my-quill/
-└── packages/
-    └── my-helper/
-        ├── typst.toml
-        └── lib.typ
-```
-
-The package's `typst.toml` names the spec the plate imports. The directory
-name plays no part in it:
-
-```toml
-[package]
-name = "my-helper"
-version = "0.1.0"
-entrypoint = "lib.typ"
-```
+A plate styles its pages with Typst's standard `#set` rules:
 
 ```typst
-#import "@local/my-helper:0.1.0": letterhead
+#set page(paper: "us-letter", margin: 1in, numbering: "1")
+#set text(font: "Figtree", size: 11pt, lang: "en")  // the quill ships assets/fonts/Figtree-Regular.ttf
+#set par(justify: true, leading: 0.65em)
 ```
 
-| Manifest key | Required | Meaning |
-|---|---|---|
-| `name` | yes | The `<name>` in `@<namespace>/<name>:<version>` |
-| `version` | yes | `major.minor.patch` |
-| `entrypoint` | yes | The file the import evaluates, relative to the package directory |
-| `namespace` | no | Defaults to `local` |
-| `compiler` | no | The oldest Typst the package compiles under. An `#import` of a package declaring a newer Typst than the [embedded one](#typst-version) fails as `typst::compile`, naming both versions |
+### Page setup, headers and footers
 
-No other key is read.
+`flipped: true` turns the page landscape. A header or a footer prints a field with `qm.ink`, as the page's body does, and `counter(page)` numbers the pages:
 
-A package's own `#import`s resolve the same way, so every package it depends on
-is vendored beside it. A package copied from Typst Universe ships a manifest
-with no `namespace`, so it loads as `@local/…`, while its sources import their
-dependencies as `@preview/…`. Adding `namespace = "preview"` to its manifest and
-to each dependency's lets the plate and the package import them as published.
+```typst
+#set page(
+  paper: "a4",
+  flipped: true,
+  margin: (x: 1in, y: 1.2in),
+  header: align(center, qm.ink(qm.data, "marking")),
+  footer: context [
+    #align(center, qm.ink(qm.data, "marking"))
+    #align(right)[Page #counter(page).display("1 of 1", both: true)]
+  ],
+)
+```
 
-A `packages/<dir>/` whose `typst.toml` is absent, does not parse, or lacks a
-required key is skipped at load with a `typst::package_manifest` warning, and
-an entrypoint the package does not ship warns `typst::package_entrypoint_missing`.
-The plate's `#import` of a skipped package then fails as
-`typst::package_not_found`, and of one missing its entrypoint as
-`typst::file_not_found`; the failed render carries the warning after that error.
+The [Typst tutorial](https://typst.app/docs/tutorial/) has the full styling vocabulary, and [A larger plate](creating-quills.md#a-larger-plate) is a worked example.
 
 ## Fonts
 
@@ -335,17 +268,75 @@ An unanswered field, or one whose attachment does not draw, draws nothing. The f
 
 A markdown image in a `richtext` field, `![A grey square](square.png)`, names an attachment the same way. Alone in its paragraph and under no link or other mark it draws as a block, sized as the plate's `set image` rules say. Beside text it is a glyph of its line: one em tall, its width following its aspect ratio, whatever width or height a `set image` rule gives. A `show image` rule applies to both. Its title, if it has one, draws nothing.
 
-## Typesetting
+## Typst Packages
 
-Plate authors style output with Typst's standard `#set` directives:
+Quillmark never downloads a package. A plate imports only packages the quill
+vendors under `packages/`, one directory each, and an `#import` of any other
+fails the render with `typst::package_not_found`, whose `args.package` is the
+spec the import names (`@preview/cetz:0.4.2`).
 
-```typst
-#set page(paper: "us-letter", margin: 1in, numbering: "1")
-#set text(font: "Figtree", size: 11pt, lang: "en")  // the quill ships assets/fonts/Figtree-Regular.ttf
-#set par(justify: true, leading: 0.65em)
+```
+my-quill/
+└── packages/
+    └── my-helper/
+        ├── typst.toml
+        └── lib.typ
 ```
 
-The [Typst tutorial](https://typst.app/docs/tutorial/) has the full styling vocabulary, and [A larger plate](creating-quills.md#a-larger-plate) is a worked example.
+The package's `typst.toml` names the spec the plate imports. The directory
+name plays no part in it:
+
+```toml
+[package]
+name = "my-helper"
+version = "0.1.0"
+entrypoint = "lib.typ"
+```
+
+```typst
+#import "@local/my-helper:0.1.0": letterhead
+```
+
+| Manifest key | Required | Meaning |
+|---|---|---|
+| `name` | yes | The `<name>` in `@<namespace>/<name>:<version>` |
+| `version` | yes | `major.minor.patch` |
+| `entrypoint` | yes | The file the import evaluates, relative to the package directory |
+| `namespace` | no | Defaults to `local` |
+| `compiler` | no | The oldest Typst the package compiles under. An `#import` of a package declaring a newer Typst than the [embedded one](#typst-version) fails as `typst::compile`, naming both versions |
+
+No other key is read.
+
+A package's own `#import`s resolve the same way, so every package it depends on
+is vendored beside it. A package copied from Typst Universe ships a manifest
+with no `namespace`, so it loads as `@local/…`, while its sources import their
+dependencies as `@preview/…`. Adding `namespace = "preview"` to its manifest and
+to each dependency's lets the plate and the package import them as published.
+
+A `packages/<dir>/` whose `typst.toml` is absent, does not parse, or lacks a
+required key is skipped at load with a `typst::package_manifest` warning, and
+an entrypoint the package does not ship warns `typst::package_entrypoint_missing`.
+The plate's `#import` of a skipped package then fails as
+`typst::package_not_found`, and of one missing its entrypoint as
+`typst::file_not_found`; the failed render carries the warning after that error.
+
+## Modules
+
+A plate imports the quill's other `.typ` files by the paths Typst resolves: a
+bare path from the importing file, a `/`-rooted one from the quill root.
+`packages/` is the exception; its files load under their package spec.
+
+```
+my-quill/
+├── plate.typ          #import "parts/header.typ": header
+├── theme.typ
+└── parts/
+    └── header.typ     #import "/theme.typ": accent
+```
+
+A module reads the data by importing the helper itself, as a module like the
+plate does. Its prints keep their click targets under the rules a plate's do
+([Editor Regions](editor-regions.md)).
 
 ## Form Fields
 
@@ -478,6 +469,18 @@ Where Typst tags no structure, as for a list a plate draws itself, the plate mar
 
 The [`quillmark-docx` documentation](https://docs.rs/quillmark-docx) lists each hint, what carries over to Word, and what is known to differ.
 
+## Document Title
+
+A PDF's title is what a viewer shows in its title bar and a screen reader announces on open. It is the render's `title` option when one is given, else the plate's own `set document(title: ..)`, else the quill's `description`. Each is trimmed, and a blank one counts as absent, so `set document(title: none)` takes the description too. A plate that titles each document from its data sets it from a field:
+
+```typst
+#set document(title: qm.str(qm.data.subject))
+```
+
+## Accessibility
+
+Every PDF render tries PDF/UA-1, the standard a Section 508 checker measures against, and nothing in `Quill.yaml` turns it on or off. Where Typst finds the document does not conform, such as an image with no `alt:` or an empty heading, the render still succeeds: it exports a plain tagged PDF and reports each reason as a `typst::pdf_ua` warning pointing at the source. A document with form fields always exports as a plain tagged PDF, with its widgets in the structure tree, and raises no warning.
+
 ## Iterating on a Plate
 
 The plate imports a helper Quillmark generates per render, so Typst's own tools cannot compile it from the quill alone. `typstWorkspace(engine, quill, doc)` in `@quillmark/wasm` on npm returns that helper for one document, beside the quill's packages and fonts, as files to write into a directory DIR; `typst watch --root QUILL --package-path DIR/packages --font-path DIR/fonts` then compiles the plate from them, and edits to the plate recompile on save.
@@ -490,6 +493,20 @@ render.
 
 The installed `typst` can also be a different release from the one
 `qmcli --version` names.
+
+## Typst Version
+
+Plates compile against Typst 0.15. `qmcli --version` names the exact release after its own version, and a plate reads the same value as `sys.version`.
+
+typst.app documents the newest Typst release, and its [changelog](https://typst.app/docs/changelog/) lists what each release adds. A plate using a feature added after 0.15 fails to compile.
+
+A plate compiled by an older Typst than it needs fails at the first feature that Typst lacks. An `assert` on `sys.version` fails with the reason instead:
+
+```typst
+#assert(sys.version >= version(0, 15), message: "this plate needs Typst 0.15 or later")
+```
+
+A release that moves Typst to a new minor version is a breaking change, and its [migration guide](../migrations/index.md) names the new version.
 
 ## Exporting a Typst Project
 
