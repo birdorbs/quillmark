@@ -1803,19 +1803,19 @@
 			"files": [
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyrepagella-regular.otf",
-					"sha256": ""
+					"sha256": "44e64260716d8f2bbe412baa1ee99b7c995190ac4573177c24def0b9200438c7"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyrepagella-italic.otf",
-					"sha256": ""
+					"sha256": "069bb27f48eb98a741715227fc6e4b7baf3639c29fc13925f70d1ed8884ac29a"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyrepagella-bold.otf",
-					"sha256": ""
+					"sha256": "dd4f9b69f0b24f1fb9be8634abf1fce2009e5c68a30842a3e9f5d6e535900abd"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyrepagella-bolditalic.otf",
-					"sha256": ""
+					"sha256": "556fd64655a92bd9f5485ae2c03f7b9cdaf745a27a91d7edb3c3abde997206d2"
 				}
 			]
 		},
@@ -1825,19 +1825,19 @@
 			"files": [
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyreheros-regular.otf",
-					"sha256": ""
+					"sha256": "6ae1a09d5a940367b7aaaa91ee8bd8a2c333bfe193e7096e23f931357d62081f"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyreheros-italic.otf",
-					"sha256": ""
+					"sha256": "6473df7fa107b3fb4be38973710afe22b0640c2ac076d5337cf126bed9aa108c"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyreheros-bold.otf",
-					"sha256": ""
+					"sha256": "b170162835f4efc288886dd4231406dc47e19b614cf4416836635599d44a7d60"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyreheros-bolditalic.otf",
-					"sha256": ""
+					"sha256": "166fc6d068d9c9974281555cb3d730365537a9b676ab269bb5163f5a75496505"
 				}
 			]
 		},
@@ -1847,19 +1847,19 @@
 			"files": [
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyreschola-regular.otf",
-					"sha256": ""
+					"sha256": "935b82e25f56b1d1276ca82793205e8ce254fbb37ebd38bedf7388cef21fbf44"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyreschola-italic.otf",
-					"sha256": ""
+					"sha256": "2f45b8c394037951aaec73d947f0b0c3af715950f8f207c9f4290ba37a53a4d2"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyreschola-bold.otf",
-					"sha256": ""
+					"sha256": "988c7b2a0ff0eae77d1df3338751b3c47a5e759117734a375b8e7f9de80e698b"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyreschola-bolditalic.otf",
-					"sha256": ""
+					"sha256": "95f085da44c04817771f2a3a754b6eeb442b9a79e79f51dc3b0612e3cc0d75cc"
 				}
 			]
 		},
@@ -1869,19 +1869,19 @@
 			"files": [
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyrebonum-regular.otf",
-					"sha256": ""
+					"sha256": "8ad5a53ae61d710fe1773f4ecc7fdf6dde7df1df59faa4492a24def95077d6b3"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyrebonum-italic.otf",
-					"sha256": ""
+					"sha256": "518836a0e5bd71f644ae131185be53b04fadb30ef7dbdc483deb5f69bd1fe47d"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyrebonum-bold.otf",
-					"sha256": ""
+					"sha256": "173710158270252ec1ddd5e69a07fc71853680c7188d67a84d794a465a4dff81"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyrebonum-bolditalic.otf",
-					"sha256": ""
+					"sha256": "bd037941d21149ea0d650286537a3266fadfb03f91b4a5a78848ea5781befac9"
 				}
 			]
 		},
@@ -1891,19 +1891,19 @@
 			"files": [
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyreadventor-regular.otf",
-					"sha256": ""
+					"sha256": "ee265c1c9728be9491c7f0d7fcdcb2f97bc35040a6dc1f9815265cee333e155b"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyreadventor-italic.otf",
-					"sha256": ""
+					"sha256": "1f21a5a07c207f70785dd6cbe4fcb2e0a3f60823b219efb01790a72d8a61b3cb"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyreadventor-bold.otf",
-					"sha256": ""
+					"sha256": "e373ae29c808c6d9149e3add46564f9acdb6ebfcd0ee311f6a55560226994720"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyreadventor-bolditalic.otf",
-					"sha256": ""
+					"sha256": "d524c5596812aeee8fed5c81739056ada7a305b84591ea30e30c025b860b311d"
 				}
 			]
 		},
@@ -1913,7 +1913,7 @@
 			"files": [
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre.tar.xz#fonts/opentype/public/tex-gyre/texgyrechorus-mediumitalic.otf",
-					"sha256": ""
+					"sha256": "b26e0f8edc4c56d881be73c871fb3fbeed045873f9a3202ccad967256d192e65"
 				}
 			]
 		},
@@ -1923,7 +1923,7 @@
 			"files": [
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre-math.tar.xz#fonts/opentype/public/tex-gyre-math/texgyrepagella-math.otf",
-					"sha256": ""
+					"sha256": "1f9e010f60e947d0e925910009b2ea85ad54edc7cefb106f8cdefb9ffd1d5f2f"
 				}
 			]
 		},
@@ -1933,7 +1933,7 @@
 			"files": [
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre-math.tar.xz#fonts/opentype/public/tex-gyre-math/texgyretermes-math.otf",
-					"sha256": ""
+					"sha256": "e5ce42b4fe826b7ea4c0874359decf0b294439355c511a4794107a9924e2cd5a"
 				}
 			]
 		},
@@ -1943,7 +1943,7 @@
 			"files": [
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre-math.tar.xz#fonts/opentype/public/tex-gyre-math/texgyreschola-math.otf",
-					"sha256": ""
+					"sha256": "fa33e0bc72f97c32ac1e943ea6a5a5a56c956ba54eb40e8904045800dae32304"
 				}
 			]
 		},
@@ -1953,7 +1953,7 @@
 			"files": [
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/tex-gyre-math.tar.xz#fonts/opentype/public/tex-gyre-math/texgyrebonum-math.otf",
-					"sha256": ""
+					"sha256": "d7b4245e4ec359940da7c9ddb982e49737455eaa29dafb809743cc1a58053147"
 				}
 			]
 		},
@@ -1963,19 +1963,19 @@
 			"files": [
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/lm.tar.xz#fonts/opentype/public/lm/lmroman10-regular.otf",
-					"sha256": ""
+					"sha256": "1aa18cfefa58132c52ce5de70db1fd1154201c19cd2b2cdaffba4906a33e6852"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/lm.tar.xz#fonts/opentype/public/lm/lmroman10-italic.otf",
-					"sha256": ""
+					"sha256": "c1fce25075567bb8dbf2151658c3b442690041db17a2d49fc9e55905ea5b7169"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/lm.tar.xz#fonts/opentype/public/lm/lmroman10-bold.otf",
-					"sha256": ""
+					"sha256": "102fe06c430a8b681b2bf6876b7cd967ae4d47b4b6b41d915eb7913b726d9fb1"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/lm.tar.xz#fonts/opentype/public/lm/lmroman10-bolditalic.otf",
-					"sha256": ""
+					"sha256": "c37a28eed7a6e03f792b98b5e5f637b2fcda378bb4855f99284f1a88fe35f124"
 				}
 			]
 		},
@@ -1985,19 +1985,19 @@
 			"files": [
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/lm.tar.xz#fonts/opentype/public/lm/lmsans10-regular.otf",
-					"sha256": ""
+					"sha256": "d431b786b9b603662718e79cfe9b441f47a8b0b3e854dde89d5acb3ed7cfd682"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/lm.tar.xz#fonts/opentype/public/lm/lmsans10-oblique.otf",
-					"sha256": ""
+					"sha256": "1b38b36efc21f9d3f34edf6a13f9d71f59c41f824e790f5d3ee5ba5b4936f377"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/lm.tar.xz#fonts/opentype/public/lm/lmsans10-bold.otf",
-					"sha256": ""
+					"sha256": "a597b710326c1a8a2c7238d808e5d38711638a72a32383478db4829d63afd687"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/lm.tar.xz#fonts/opentype/public/lm/lmsans10-boldoblique.otf",
-					"sha256": ""
+					"sha256": "e45673d84754a94f2f053bd4c15950b4b320144fbb622c630a26fd7b68cfabc5"
 				}
 			]
 		},
@@ -2007,11 +2007,11 @@
 			"files": [
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/lm.tar.xz#fonts/opentype/public/lm/lmmono10-regular.otf",
-					"sha256": ""
+					"sha256": "22deb6d3be3ffcb40b33f0e010afb256c677d97c2a2bdee1f5740cdc97751558"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/lm.tar.xz#fonts/opentype/public/lm/lmmono10-italic.otf",
-					"sha256": ""
+					"sha256": "14e6328a5383d2b927c47051093ce0aff60deea07e6df71b8b99ee8d9c2ff8f2"
 				}
 			]
 		},
@@ -2021,7 +2021,7 @@
 			"files": [
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/lm-math.tar.xz#fonts/opentype/public/lm-math/latinmodern-math.otf",
-					"sha256": ""
+					"sha256": "6075562b771f8b82f0c179e363389684f2dd09de30038269e2628e504bd7be0f"
 				}
 			]
 		},
@@ -2031,19 +2031,19 @@
 			"files": [
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/newcomputermodern.tar.xz#fonts/opentype/public/newcomputermodern/NewCMSans10-Regular.otf",
-					"sha256": ""
+					"sha256": "50c3c5a075327fc43be30adad40eed8d59d156601e84b2685da6ff5463a4c005"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/newcomputermodern.tar.xz#fonts/opentype/public/newcomputermodern/NewCMSans10-Oblique.otf",
-					"sha256": ""
+					"sha256": "9a2af3aee9715030ea2dee67db4d6626366d7e32031c1877def4904e19d41882"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/newcomputermodern.tar.xz#fonts/opentype/public/newcomputermodern/NewCMSans10-Bold.otf",
-					"sha256": ""
+					"sha256": "c013fc6bfc91865418fc344af8b021e9c51e1175434dacdc329dce1d4c43173a"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/newcomputermodern.tar.xz#fonts/opentype/public/newcomputermodern/NewCMSans10-BoldOblique.otf",
-					"sha256": ""
+					"sha256": "ec5b47b13eb41acf58b9711d096a652919fffd03cbd04cd33be3bd04c75e180c"
 				}
 			]
 		},
@@ -2053,19 +2053,19 @@
 			"files": [
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/newcomputermodern.tar.xz#fonts/opentype/public/newcomputermodern/NewCMMono10-Regular.otf",
-					"sha256": ""
+					"sha256": "4b359e71074209df9e82469939d009ac228859d784e2783fbf87fff9db276b56"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/newcomputermodern.tar.xz#fonts/opentype/public/newcomputermodern/NewCMMono10-Italic.otf",
-					"sha256": ""
+					"sha256": "39757096b6c3bfaaf19a26e6a95f291a83879409679f75e6ddc4bd26ed98e6ae"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/newcomputermodern.tar.xz#fonts/opentype/public/newcomputermodern/NewCMMono10-Bold.otf",
-					"sha256": ""
+					"sha256": "264e19a17bbcb3a6935a3150bb62c1e3ef7110daac1ee269a2bd6d75e24de1d5"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/newcomputermodern.tar.xz#fonts/opentype/public/newcomputermodern/NewCMMono10-BoldOblique.otf",
-					"sha256": ""
+					"sha256": "b5fdebe8ee2ab90fb7ad5f956808583a15d648b11163030ca2039779f30716f6"
 				}
 			]
 		},
@@ -2075,19 +2075,19 @@
 			"files": [
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/xcharter.tar.xz#fonts/opentype/public/xcharter/XCharter-Roman.otf",
-					"sha256": ""
+					"sha256": "e5d22b0f417a0a3e22ee2d7ef10d2e8bba1397066ac3de44e3e3b34e6e56c601"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/xcharter.tar.xz#fonts/opentype/public/xcharter/XCharter-Italic.otf",
-					"sha256": ""
+					"sha256": "46100192810480a54dd287e8b3966d5bccf4603ba008d9c8f6bdbe562c6a134b"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/xcharter.tar.xz#fonts/opentype/public/xcharter/XCharter-Bold.otf",
-					"sha256": ""
+					"sha256": "baf595556bbd65749a83b41034c900a8d7f8f5b2a1aa24314319501fdcacce9b"
 				},
 				{
 					"from": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/xcharter.tar.xz#fonts/opentype/public/xcharter/XCharter-BoldItalic.otf",
-					"sha256": ""
+					"sha256": "255d912eb1d70aac000a27ad3ee6c8082e7dbc004083b1a86526bcff472b50a9"
 				}
 			]
 		}
