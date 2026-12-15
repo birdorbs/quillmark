@@ -235,7 +235,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 			{#if opened}
 				<span class="quiet">{opened}</span>
 			{:else}
-				<span class="quiet hint">drag and drop</span>
+				<span class="quiet hint">Drop a .typ file, folder or .zip here</span>
 			{/if}
 		</div>
 		<div class="actions">
