@@ -11,20 +11,20 @@
 [![CI](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-lightgray.svg)](LICENSE)
 
-Quillmark is a document framework that maps content to layout. Define a document's fields once, in a quill, and how they flow into Typst. Your users fill it in with Markdown, JSON, or the [Svelte editor](https://play.quillmark.dev). They get back a PDF, SVG, PNG, or Word file.
+Quillmark is a document framework that maps content to layout. A quill defines a document's fields and how they flow into Typst. Your users fill them in with Markdown, JSON, or the [Svelte editor](https://play.quillmark.dev), and get back a PDF, SVG, PNG, or Word file.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-dark.png">
   <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-light.png" alt="Left: the invoice quill's Quill.yaml declaring typed line items and a status enum whose paid variant carries a paid_on date, then the Markdown a writer submits, then the validation error a quantity of 'six' raises. Right: the rendered invoice, its line amounts, total, due date and PAID stamp computed by the plate.">
 </picture>
 
-The [`invoice`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/invoice/0.1.0) quill renders [this Markdown file](https://github.com/birdorbs/quillmark/blob/main/docs/assets/gallery/invoice.md). Its plate computes the line amounts, tax, total, due date and stamp. A value of the wrong type stops at validation, naming the field it was written in.
+The [`invoice`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/invoice/0.1.0) quill renders [this Markdown file](https://github.com/birdorbs/quillmark/blob/main/docs/assets/gallery/invoice.md). Its plate computes the line amounts, tax, total, due date and stamp. A value of the wrong type fails validation with an error that names the field.
 
 - **One implementation** for Rust, Python, JavaScript (WebAssembly), and a CLI.
 - **Two backends**: Typst typesets new pages; `acroform` fills an existing PDF form.
 - **Typst to Word**: [`qmdocx`](https://quillmark.dev/getting-started/typst-to-word/) converts any Typst document.
 
-[Try it in the browser](https://play.quillmark.dev/) or read [why Quillmark](https://quillmark.dev/getting-started/why/). To write your own quill ([Creating Quills](https://quillmark.dev/quills/creating-quills/)):
+[Try it in the browser](https://play.quillmark.dev/), read [why Quillmark](https://quillmark.dev/getting-started/why/), or [write your own quill](https://quillmark.dev/quills/creating-quills/):
 
 ```bash
 npx quillmark@latest init letter
@@ -38,8 +38,8 @@ cd letter && npx quillmark studio --open
 Quillmark is pre-1.0: `Quill.yaml`, the document Markdown and every API can change in any release.
 
 - A breaking release ships a [migration guide](https://github.com/birdorbs/quillmark/blob/main/docs/migrations/index.md).
-- A document stored as [versioned JSON](https://quillmark.dev/integration/persistence/) migrates forward on read. A release that drops a version says so in its guide, with how to rewrite stored documents first.
-- A released quill version doesn't change, so a document pinned to `1.2` renders on every `1.2.x` patch ([Quill Versioning](https://quillmark.dev/quills/versioning/)).
+- A document stored as [versioned JSON](https://quillmark.dev/integration/persistence/) migrates forward on read. A release that drops an old version says so in its guide and explains how to rewrite stored documents first.
+- A released quill version never changes, so a document pinned to `1.2` keeps rendering on every `1.2.x` patch ([Quill Versioning](https://quillmark.dev/quills/versioning/)).
 
 ## Install
 
