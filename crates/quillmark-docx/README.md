@@ -41,8 +41,6 @@ qmdocx paper.typ
 
 It writes `paper.docx` beside the source and prints each notice. Its flags follow `typst compile`'s, and a `@preview` package is downloaded as `typst compile` does.
 
-Without Rust, [Convert Typst to Word](https://quillmark.dev/getting-started/typst-to-word/) runs the same export through Quillmark's CLI in two `npx` commands.
-
 ## Notices
 
 What Word can hold only as a picture or as frozen text, or not at all, comes back as a notice with a `docx::` code, a count and the pages it touches. [`notice::Code`](https://docs.rs/quillmark-docx/latest/quillmark_docx/notice/enum.Code.html) says what each one leaves out.
