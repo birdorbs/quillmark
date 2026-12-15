@@ -235,6 +235,7 @@ jobs:
           PREFIX: ${{ steps.version.outputs.prefix }}
           CHANGELOG: ${{ steps.version.outputs.changelog }}
           TITLE: ${{ steps.version.outputs.title }}
+          CRATE: ${{ inputs.crate }}
         run: |
           # release.yml reads the line back from this name.
           BRANCH="release/${PREFIX}v${VERSION}"
@@ -269,3 +270,8 @@ jobs:
           # needs it; a later push to the branch is a human's and fires
           # `synchronize`.
           gh workflow run ci.yml --ref "$BRANCH"
+          # A docx release also builds qmdocx on each of its release targets,
+          # which ci.yml does not, before release.yml tags it.
+          if [ "$CRATE" = quillmark-docx ]; then
+            gh workflow run qmdocx.yml --ref "$BRANCH"
+          fi
