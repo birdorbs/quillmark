@@ -169,6 +169,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ is an editable equation in Word.
 			const target = url ? download : firstError;
 			target?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 			target?.focus();
+			if (url) download?.click();
 		};
 		w.onerror = () => {
 			busy = false;
@@ -266,7 +267,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ is an editable equation in Word.
 			{#if result?.url}
 				<a class="primary download" href={result.url} download={result.name} bind:this={download}>Download {result.name}</a>
 			{:else}
-				<button type="button" class="primary" aria-disabled={busy} onclick={convert}>{busy ? progress : 'Convert to Word'}</button>
+				<button type="button" class="primary" aria-disabled={busy} onclick={convert}>{busy ? progress : 'Download .docx'}</button>
 			{/if}
 		</div>
 	</header>
