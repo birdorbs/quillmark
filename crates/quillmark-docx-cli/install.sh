@@ -37,6 +37,8 @@ case "$(uname -m)" in
     *) fail "no prebuilt qmdocx for $(uname -m); with Rust, run: cargo install quillmark-docx-cli --locked" ;;
 esac
 target="$arch-$os"
+[ "$target" != x86_64-apple-darwin ] ||
+    fail "no prebuilt qmdocx for Intel Macs; with Rust, run: cargo install quillmark-docx-cli --locked"
 
 version="${QMDOCX_VERSION:-}"
 if [ -z "$version" ]; then

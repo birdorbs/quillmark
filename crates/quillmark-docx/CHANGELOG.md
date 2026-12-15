@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Installing `qmdocx` without cargo.** One-line install scripts for macOS, Linux and Windows, a Homebrew formula and a Scoop manifest in `birdorbs/homebrew-tap`, a `.sha256` beside each release archive, and a build for Intel Macs.
+- **Installing `qmdocx` without cargo.** One-line install scripts for macOS, Linux and Windows, a Homebrew formula and a Scoop manifest in `birdorbs/homebrew-tap` and a `.sha256` beside each release archive.
 
 ## v1.0.0 - 2026-12-14
 
