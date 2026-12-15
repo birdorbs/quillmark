@@ -117,15 +117,6 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 		result = null;
 	}
 
-	function reset() {
-		files = new Map([['main.typ', enc.encode(SAMPLE)]]);
-		main = 'main.typ';
-		source = SAMPLE;
-		opened = '';
-		failure = '';
-		clear();
-	}
-
 	function sentence(text: string) {
 		return text.charAt(0).toUpperCase() + text.slice(1).replace(/([^.])$/, '$1.');
 	}
@@ -229,11 +220,11 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 	}}
 	ondrop={dropped}
 >
-	<section class="side">
-		<header>
+	<header>
+		<div class="where">
 			{#if typs.length > 1}
 				<label>
-					Main file
+					<span class="sr-only">Main file</span>
 					<select value={main} onchange={(e) => pick(e.currentTarget.value)}>
 						{#each typs as path (path)}<option value={path}>{path}</option>{/each}
 					</select>
@@ -242,80 +233,70 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 				<span class="file">{main}</span>
 			{/if}
 			{#if opened}
-				<span class="opened">{opened} · {files.size} {files.size === 1 ? 'file' : 'files'} · <button type="button" class="link" onclick={reset}>Back to the example</button></span>
+				<span class="quiet">{opened}</span>
 			{:else}
-				<span class="opened">Paste Typst or drop files</span>
+				<span class="quiet">or drop a file or folder</span>
 			{/if}
-		</header>
-		<textarea
-			aria-label="Typst source of {main}"
-			spellcheck="false"
-			value={source}
-			oninput={(e) => edit(e.currentTarget.value)}
-		></textarea>
-	</section>
-
-	<section class="side out">
-		<div class="open">
-			<label class="button">
-				Open files
-				<input
-					type="file"
-					multiple
-					accept=".typ,.zip,.bib,.yml,.yaml,.toml,.csv,.json,.xml,.txt,.png,.jpg,.jpeg,.gif,.svg,.webp,.pdf,.ttf,.otf,.ttc,.otc"
-					onchange={(e) => e.currentTarget.files?.length && open(e.currentTarget.files)}
-				/>
-			</label>
-			<label class="button">
-				Open folder
-				<input type="file" webkitdirectory onchange={(e) => e.currentTarget.files?.length && open(e.currentTarget.files)} />
-			</label>
 		</div>
-
-		{#if result?.url}
-			<a class="primary download" href={result.url} download={result.name} bind:this={download}>Download {result.name}</a>
-		{/if}
-		{#if !result?.url}
-			<button type="button" class="primary" aria-disabled={busy} onclick={convert}>{busy ? progress : 'Convert to Word'}</button>
-		{/if}
-		<p class="sr-only" role="status">{busy ? progress : result?.url ? `${result.name} is ready.` : ''}</p>
-
-		{#if failure}
-			<p class="failure" role="alert">{failure}</p>
-		{/if}
-
-		{#if result}
-			{#if !result.url}
-				<p class="failure" role="alert" tabindex="-1" bind:this={firstError}>Typst could not compile {main}. Fix the errors below.</p>
+		<div class="actions">
+			<label class="button">
+				Open
+				<input type="file" multiple accept=".typ,.zip" aria-label="Open a .typ or .zip" onchange={(e) => e.currentTarget.files?.length && open(e.currentTarget.files)} />
+			</label>
+			{#if result?.url}
+				<a class="primary download" href={result.url} download={result.name} bind:this={download}>Download {result.name}</a>
+			{:else}
+				<button type="button" class="primary" aria-disabled={busy} onclick={convert}>{busy ? progress : 'Convert to Word'}</button>
 			{/if}
-			{#if result.diagnostics.length}
-				<ul class="messages">
-					{#each result.diagnostics as d, i (i)}
-						<li class:error={d.error}>
-							<strong>{d.error ? 'error' : 'warning'}</strong>
-							{where(d)}{d.message}
-							{#each d.hints as hint, j (j)}<br /><span class="hint">hint: {hint}</span>{/each}
-						</li>
-					{/each}
-				</ul>
+		</div>
+	</header>
+
+	<textarea
+		aria-label="Typst source of {main}"
+		spellcheck="false"
+		value={source}
+		oninput={(e) => edit(e.currentTarget.value)}
+	></textarea>
+
+	<p class="sr-only" role="status">{busy ? progress : result?.url ? `${result.name} is ready.` : ''}</p>
+
+	{#if failure || (result && (!result.url || result.diagnostics.length || result.notices.length || result.unembedded.length))}
+		<section class="report">
+			{#if failure}
+				<p class="failure" role="alert">{failure}</p>
 			{/if}
-			{#if result.notices.length}
-				<p class="label">Check these in Word</p>
-				<ul class="messages">
-					{#each result.notices as n, i (i)}
-						<li>
-							{sentence(n.message)}{n.pages.length ? ` Page ${n.pages.join(', ')}.` : ''}
-							<a href="/reference/diagnostic-codes/#docx"><code>{n.code}</code></a>
-							{#if n.hint}<br /><span class="hint">{n.hint}</span>{/if}
-						</li>
-					{/each}
-				</ul>
+			{#if result}
+				{#if !result.url}
+					<p class="failure" role="alert" tabindex="-1" bind:this={firstError}>Typst could not compile {main}.</p>
+				{/if}
+				{#if result.diagnostics.length}
+					<ul class="messages">
+						{#each result.diagnostics as d, i (i)}
+							<li class:error={d.error}>
+								<strong>{d.error ? 'error' : 'warning'}</strong>
+								{where(d)}{d.message}
+								{#each d.hints as hint, j (j)}<br /><span class="quiet">hint: {hint}</span>{/each}
+							</li>
+						{/each}
+					</ul>
+				{/if}
+				{#if result.notices.length}
+					<ul class="messages">
+						{#each result.notices as n, i (i)}
+							<li>
+								{sentence(n.message)}{n.pages.length ? ` Page ${n.pages.join(', ')}.` : ''}
+								<a href="/reference/diagnostic-codes/#docx"><code>{n.code}</code></a>
+								{#if n.hint}<br /><span class="quiet">{n.hint}</span>{/if}
+							</li>
+						{/each}
+					</ul>
+				{/if}
+				{#each result.unembedded as n, i (i)}
+					<p class="quiet">{swapped(n.message)}</p>
+				{/each}
 			{/if}
-			{#each result.unembedded as n, i (i)}
-				<p class="quiet">{swapped(n.message)}</p>
-			{/each}
-		{/if}
-	</section>
+		</section>
+	{/if}
 
 	{#if dragging}<div class="drop" aria-hidden="true">Drop a .typ file, a folder, or a .zip</div>{/if}
 </div>
@@ -323,8 +304,6 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 <style>
 	.converter {
 		position: relative;
-		display: grid;
-		grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
 		margin-top: 2rem;
 		border: 1px solid var(--qd-rule);
 		border-radius: 10px;
@@ -332,32 +311,23 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 		background: var(--qd-panel);
 		box-shadow: 0 30px 60px -40px rgb(0 0 0 / 0.35);
 	}
-	.side {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-	}
-	.out {
-		gap: 1rem;
-		padding: 1.25rem;
-		border-inline-start: 1px solid var(--qd-rule);
-		background: var(--qd-desk);
-	}
 	header {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.5rem 1rem;
-		padding: 0.6rem 1rem;
-		font: 500 0.75rem/1.2 var(--qd-mono);
-		color: var(--qd-quiet);
 		justify-content: space-between;
+		gap: 0.6rem 1rem;
+		padding: 0.6rem 0.75rem 0.6rem 1rem;
 		border-bottom: 1px solid var(--qd-rule);
+		background: var(--qd-desk);
+		font: 500 0.75rem/1.2 var(--qd-mono);
 	}
-	header label {
+	.where,
+	.actions {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
+		gap: 0.75rem;
+		min-width: 0;
 	}
 	.file,
 	select {
@@ -366,14 +336,18 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 	}
 	select {
 		max-width: 16rem;
-		padding: 0.2rem 0.4rem;
+		padding: 0.25rem 0.4rem;
 		border: 1px solid var(--qd-rule);
 		border-radius: 4px;
 		background: var(--qd-panel);
 	}
+	.quiet {
+		color: var(--qd-quiet);
+	}
 	textarea {
-		flex: 1;
-		min-height: 18rem;
+		display: block;
+		width: 100%;
+		min-height: 20rem;
 		resize: vertical;
 		border: 0;
 		padding: 1rem;
@@ -386,13 +360,22 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 		outline: 2px solid var(--qd-ink);
 		outline-offset: -2px;
 	}
+	.button,
+	.primary {
+		display: inline-block;
+		padding: 0.5rem 0.9rem;
+		border-radius: 6px;
+		font: 600 0.875rem/1.2 var(--sl-font);
+		text-align: center;
+		text-decoration: none;
+		white-space: nowrap;
+		cursor: pointer;
+	}
 	.button {
 		position: relative;
-		padding: 0.4rem 0.75rem;
 		border: 1px solid var(--qd-rule);
-		border-radius: 6px;
+		background: var(--qd-panel);
 		color: var(--qd-ink);
-		cursor: pointer;
 	}
 	.button:focus-within {
 		outline: 2px solid var(--qd-ink);
@@ -401,97 +384,66 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 	.button input {
 		position: absolute;
 		inset: 0;
-		opacity: 0;
-		cursor: pointer;
 		width: 100%;
-	}
-	.link {
-		border: 0;
-		background: none;
-		padding: 0;
-		color: var(--qd-quiet);
-		font: inherit;
-		text-decoration: underline;
+		opacity: 0;
 		cursor: pointer;
 	}
 	.primary {
-		display: block;
-		width: 100%;
-		padding: 0.8rem 1rem;
-		border: 0;
-		border-radius: 8px;
+		border: 1px solid var(--qd-ink);
 		background: var(--qd-ink);
 		color: var(--qd-paper);
-		font: 600 1rem/1.2 var(--sl-font);
-		text-align: center;
-		text-decoration: none;
-		cursor: pointer;
-	}
-	[aria-disabled='true'] {
-		cursor: progress;
-		opacity: 0.7;
 	}
 	.primary:focus-visible {
 		outline: 2px solid var(--qd-accent);
 		outline-offset: 2px;
 	}
+	[aria-disabled='true'] {
+		cursor: progress;
+		opacity: 0.7;
+	}
 	.download {
+		border-color: var(--qd-accent);
 		background: var(--qd-accent);
 		color: #fff;
 	}
 	:global([data-theme='dark']) .download {
 		color: var(--qd-paper);
 	}
-	.open {
-		display: flex;
-		gap: 0.5rem;
-		font: 500 0.75rem/1.2 var(--qd-mono);
+	.report {
+		display: grid;
+		gap: 0.75rem;
+		padding: 0.9rem 1rem;
+		border-top: 1px solid var(--qd-rule);
+		background: var(--qd-desk);
+		font: 400 0.75rem/1.5 var(--qd-mono);
 	}
-	.open .button {
-		flex: 1;
-		text-align: center;
-	}
-	p {
+	.report p {
 		margin: 0;
 	}
-	.quiet,
-	.label {
-		font-size: 0.875rem;
-		line-height: 1.5;
-		color: var(--qd-quiet);
-	}
-	.label {
-		font: 500 0.75rem/1.2 var(--qd-mono);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
 	.failure {
-		font-size: 0.875rem;
+		font: 500 0.875rem/1.4 var(--sl-font);
 		color: #b42318;
 	}
-	:global([data-theme='dark']) .failure {
+	:global([data-theme='dark']) .failure,
+	:global([data-theme='dark']) .messages .error strong {
 		color: #f97066;
 	}
 	.messages {
 		margin: 0;
 		padding: 0;
 		list-style: none;
-		max-height: 18rem;
+		max-height: 14rem;
 		overflow: auto;
-		font: 400 0.75rem/1.5 var(--qd-mono);
 		color: var(--qd-ink);
 	}
 	.messages li + li {
-		margin-top: 0.6rem;
+		margin-top: 0.5rem;
 	}
 	.messages .error strong {
 		color: #b42318;
 	}
 	.messages a {
 		color: var(--qd-accent);
-	}
-	.hint {
-		color: var(--qd-quiet);
 	}
 	.drop {
 		position: absolute;
@@ -512,16 +464,15 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 		overflow: hidden;
 		clip: rect(0 0 0 0);
 	}
-	@media (max-width: 50rem) {
-		.converter {
-			grid-template-columns: minmax(0, 1fr);
+	@media (max-width: 40rem) {
+		.actions {
+			width: 100%;
 		}
-		.out {
-			border-inline-start: 0;
-			border-top: 1px solid var(--qd-rule);
+		.actions .primary {
+			flex: 1;
 		}
 		textarea {
-			min-height: 12rem;
+			min-height: 14rem;
 		}
 	}
 </style>
