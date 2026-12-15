@@ -27,17 +27,40 @@ head:
 
 ## Install
 
+macOS or Linux:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/birdorbs/quillmark/main/crates/quillmark-docx-cli/install.sh | sh
+```
+
+Windows, in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/birdorbs/quillmark/main/crates/quillmark-docx-cli/install.ps1 | iex"
+```
+
+Homebrew:
+
 ```sh
 brew install birdorbs/tap/qmdocx
+```
+
+Scoop and cargo: see the [README](https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx-cli#installation).
+
+## Convert
+
+```sh
 qmdocx main.typ
 ```
 
-[Linux, Windows and cargo](/typst-to-word/cli/)
+It writes `main.docx`, and takes `typst compile`'s flags.
 
-## What carries over
+## What to expect
 
-- Headings, lists, tables, footnotes and links
-- Equations, in Word's equation editor
-- Headers, footers, page numbers and page setup
+Headings, lists, tables, footnotes, links, equations, headers, footers and page numbers come out as Word's own. Word breaks its own lines and pages, so a full page in the PDF can spill onto the next.
 
-Word reflows lines and pages.
+What Word can hold only as a picture prints a notice; its [`docx::` code](/reference/diagnostic-codes/#docx) says what to change. A list drawn by hand needs a [hint](https://docs.rs/quillmark-docx/latest/quillmark_docx/#hints) to become a Word list. Anything else that comes out wrong is worth an [issue](https://github.com/birdorbs/quillmark/issues/new?template=word-export.yml).
+
+## Other converters
+
+Pandoc, Typlite and typ2docx also convert Typst to Word. [typst-to-word-bench](https://github.com/birdorbs/typst-to-word-bench) compares them on the same projects.

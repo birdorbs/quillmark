@@ -18,7 +18,8 @@ export default defineConfig({
 	site: 'https://quillmark.dev',
 	trailingSlash: 'always',
 	redirects: {
-		'/getting-started/typst-to-word': '/typst-to-word/cli/',
+		'/getting-started/typst-to-word': '/typst-to-word/',
+		'/typst-to-word/cli': '/typst-to-word/',
 		'/getting-started/glossary': '/getting-started/concepts/#terms',
 		'/quills/seeding': '/quills/quill-yaml-reference/#card-level-seed',
 		'/quills/claude-code': '/quills/quillmark/#build-a-quill-with-claude-code',
@@ -73,7 +74,7 @@ export default defineConfig({
 			],
 			sidebar: [
 				{ label: 'Start', items: ['getting-started/why', 'getting-started/quickstart', 'getting-started/concepts'] },
-				{ label: 'Typst to Word', items: [{ label: 'Overview and demo', link: '/typst-to-word/' }, { label: 'Command line', slug: 'typst-to-word/cli' }] },
+				{ label: 'Typst to Word', link: '/typst-to-word/' },
 				{
 					label: 'Build a quill',
 					items: [
