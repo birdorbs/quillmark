@@ -41,6 +41,8 @@ pip install quillmark        # Python
 npm install @quillmark/wasm  # JavaScript
 ```
 
+The `quillmark` CLI, the Svelte editor and the other JavaScript packages live in [birdorbs/quillmark-js](https://github.com/birdorbs/quillmark-js).
+
 Docs: [user guide](https://quillmark.dev/), [Rust API](https://docs.rs/quillmark), [changelog](CHANGELOG.md).
 
 Give us a star if this was useful: https://github.com/birdorbs/quillmark
