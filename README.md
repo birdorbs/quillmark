@@ -33,14 +33,6 @@ cd letter && npx quillmark studio --open
 
 `npx quillmark adopt main.typ` [makes a quill from an existing Typst project](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#adopting-a-typst-project).
 
-## Status
-
-Quillmark is pre-1.0: `Quill.yaml`, the document Markdown and every API can change in any release.
-
-- A breaking release ships a [migration guide](https://github.com/birdorbs/quillmark/blob/main/docs/migrations/index.md).
-- A document stored as [versioned JSON](https://quillmark.dev/integration/persistence/) migrates forward on read. A release that drops an old version says so in its guide and explains how to rewrite stored documents before upgrading.
-- A released quill version never changes, and a document pinned to `1.2` keeps rendering on every `1.2.x` patch ([Quill Versioning](https://quillmark.dev/quills/versioning/)).
-
 ## Install
 
 ```bash
@@ -56,6 +48,14 @@ Give us a star if this was useful: https://github.com/birdorbs/quillmark
 ## Used by
 
 [TongueToQuill](https://tonguetoquill.com) produces Air and Space Force correspondence with Quillmark. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
+
+## Status
+
+Quillmark is pre-1.0: `Quill.yaml`, the document Markdown and every API can change in any release.
+
+- A breaking release ships a [migration guide](https://github.com/birdorbs/quillmark/blob/main/docs/migrations/index.md).
+- A document stored as [versioned JSON](https://quillmark.dev/integration/persistence/) migrates forward on read. A release that drops an old version says so in its guide and explains how to rewrite stored documents before upgrading.
+- A released quill version never changes, and a document pinned to `1.2` keeps rendering on every `1.2.x` patch ([Quill Versioning](https://quillmark.dev/quills/versioning/)).
 
 ## Contributing and license
 
