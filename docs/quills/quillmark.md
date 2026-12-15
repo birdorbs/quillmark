@@ -1,11 +1,11 @@
 ---
-title: "The quillmark CLI and studio"
-description: "Create, check and pack quills with the quillmark CLI, see a quill's form beside its page in studio, and build a quill from example PDFs with Claude Code."
+title: "The quillmark CLI"
+description: "Create, check and pack quills with the quillmark CLI, watch a quill's form and page repaint as you edit, and build a quill from example PDFs with Claude Code."
 sidebar:
-  label: "quillmark & studio"
+  label: "The quillmark CLI"
 ---
 
-`quillmark` makes quills and runs [Quillmark App](../app/index.md) over them. It creates a new quill, checks it, packs it into a `.quill` file, and opens **studio**, a browser page that puts a quill's form beside its rendered page. `serve` runs the app for the people who fill the quill in, and `build` writes it as a static site.
+`quillmark` makes quills and runs [Quillmark App](../app/index.md) over them. It creates a new quill, checks it, and packs it into a `.quill` file. `serve` runs the app, for the people who fill the quill in and, under `--watch`, for its author, and `build` writes it as a static site.
 
 quillmark is the full CLI. The native [`qmcli`](../cli/reference.md) carries its `render` and `check` for CI scripts that don't run Node, and quillmark accepts every `qmcli` invocation with the same result.
 
@@ -15,11 +15,15 @@ The [quillmark README](https://github.com/birdorbs/quillmark-js/tree/main/packag
 
 Several quills, or several versions of one, sit in one directory as `quills/<name>/<version>/`, where the name and version match what each `Quill.yaml` declares. quillmark's verbs take the directory holding `quills/` and act on every quill under it, and packed, the folder is a **quiver**: one index and a `.quill` per quill, which an app loads its quills from. [Quill Versioning](versioning.md) says when a change needs a new version directory.
 
-## Studio
+## Watching as you edit
 
-Studio is Quillmark App with the author's controls, and it repaints whenever a file in the quill is saved. It shows errors but fails nothing: `quillmark check` is the gate, and CI should run it.
+```sh
+npx quillmark serve --watch --open
+```
 
-Studio opens each quill on its example document: the quill filled in with every field's [`example:`](quill-yaml-reference.md#example). It also shows the blank document a new author starts from, downloads the page as a PDF, and shows the document's Markdown.
+`serve --watch` is Quillmark App with the author's controls: it repaints whenever a file in the quill is saved, and includes drafts. It shows errors but fails nothing: `quillmark check` is the gate, and CI should run it.
+
+It opens each quill on its example document: the quill filled in with every field's [`example:`](quill-yaml-reference.md#example). It also shows the blank document a new author starts from, downloads the page as a PDF, and shows the document's Markdown.
 
 ## Prettier
 

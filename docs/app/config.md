@@ -54,7 +54,7 @@ limits:
 |---|---|---|
 | `web.enabled` | `true` | Whether the web page is served. `false` leaves the API alone |
 | `web.theme` | `app.css` beside the file | The theme file |
-| `web.author_controls` | `false` | Whether the page shows studio's controls, such as the document's source |
+| `web.author_controls` | `false` | Whether the page shows the author's controls, such as the document's source |
 
 ### The API
 

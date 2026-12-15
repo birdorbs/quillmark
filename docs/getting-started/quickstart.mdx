@@ -1,9 +1,9 @@
 ---
 title: "Quickstart"
-description: "Go from nothing to a running Quillmark App in three commands: create a quill, watch it render as you edit, and serve its form to the people who fill it in."
+description: "Go from nothing to a running Quillmark App in two commands: create a quill, then serve its form and watch the page render as you edit."
 ---
 
-Three commands take you from nothing to a web page people fill in. You need [Node.js](https://nodejs.org) 22 or later, and nothing else installed. To look before you run anything, open the [playground](https://play.quillmark.dev/).
+Two commands take you from nothing to a web page people fill in. You need [Node.js](https://nodejs.org) 22 or later, and nothing else installed. To look before you run anything, open the [playground](https://play.quillmark.dev/).
 
 ## 1. Create a quill
 
@@ -17,25 +17,19 @@ A **quill** is a document format, and `init` wrote a working one as two files:
 - `Quill.yaml` declares the fields a letter has: a sender, a recipient, a date, a subject.
 - `plate.typ` lays those fields out on the page, in [Typst](https://typst.app).
 
-## 2. See it
+## 2. Run it
 
 ```sh
-npx quillmark studio --open
+npx quillmark serve --watch --open
 ```
 
-**Studio** opens the letter's form beside its rendered page. Type in a field and the page repaints. Click a word on the page and its field takes focus.
+This is **Quillmark App**: the letter's form beside its rendered page. Type in a field and the page repaints. Click a word on the page and its field takes focus. **Download PDF** gives you the page, and the menu beside it a Word file.
 
-Leave it running and open `Quill.yaml` in an editor. Change a field's `description:` and save: studio repaints with the new help text. [Creating Quills](../quills/creating-quills.md) changes this letter one step at a time.
+`--watch` is for you, the quill's author. Leave it running, open `Quill.yaml` in an editor, change a field's `description:` and save: the page repaints with the new help text. [Creating Quills](../quills/creating-quills.md) changes this letter one step at a time.
 
 ## 3. Serve it
 
-Stop studio with Ctrl+C, then:
-
-```sh
-npx quillmark serve --open
-```
-
-This is **Quillmark App**: the same form and page, without the author's controls, for the people who fill the letter in. **Download PDF** gives them the page, and the menu beside it a Word file.
+Without `--watch`, `npx quillmark serve` is the app as the people who fill the letter in get it. [Run the app](../app/index.md) takes it from here to a link you can send them.
 
 The app also answers code. From a second terminal, one request returns the same PDF:
 

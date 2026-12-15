@@ -201,10 +201,10 @@ npx quillmark check --strict
 
 Both pages come from the same template and the same engine, so they match line for line. A difference is a field wired wrong.
 
-Then open the quill in studio, clear the form and look at the blank page:
+Then open the quill in the app, clear the form and look at the blank page:
 
 ```sh
-npx quillmark studio --open
+npx quillmark serve --watch --open
 ```
 
 The template decides what a blank page prints, a label with nothing under it included. Where that matters, guard the label in your vendored copy, and keep a note of the edit beside it.

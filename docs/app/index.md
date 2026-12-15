@@ -99,6 +99,6 @@ Both are optional, and `check` holds them to what the app accepts. The [referenc
 
 `serve` also answers a [REST API](api.md) that validates and renders documents, so a script or a service in any language gets the same pages. `build` writes the web page alone.
 
-## Authors use studio
+## While you build a quill
 
-`quillmark studio` is this app with an author's controls: it repaints whenever you save a file in the quill, and shows drafts and the document's source. Build a quill in [studio](../quills/quillmark.md#studio), and give the people who fill it in the app.
+`quillmark serve --watch` is this app for the quill's author: it repaints whenever you save a file in the quill, and shows drafts and the document's source. Build a quill [under `--watch`](../quills/quillmark.md#watching-as-you-edit), and give the people who fill it in the app without it.

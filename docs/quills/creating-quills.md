@@ -1,9 +1,9 @@
 ---
 title: "Creating Quills"
-description: "Build a document format with Quillmark: create a quill with quillmark, open it in studio beside the live page, and change the quill's fields and layout step by step."
+description: "Build a document format with Quillmark: create a quill with quillmark, open its form beside the live page, and change the quill's fields and layout step by step."
 ---
 
-This tutorial creates a quill, opens it in **studio** (a form beside a live page), and then changes the quill one step at a time.
+This tutorial creates a quill, opens its form beside its live page, and then changes the quill one step at a time.
 
 You need [Node.js](https://nodejs.org) 22 or later.
 
@@ -14,12 +14,12 @@ The quill here uses the `typst` backend, which draws each page from a Typst file
 ```sh
 npx quillmark@latest init letter
 cd letter
-npx quillmark studio --open
+npx quillmark serve --watch --open
 ```
 
-`init` creates a working quill: a letter. `studio` opens it: the letter's form is on one side and its rendered page on the other. Edit a field and the page repaints. Click text on the page and the form jumps to the field that printed it.
+`init` creates a working quill: a letter. `serve --watch` opens it: the letter's form is on one side and its rendered page on the other. Edit a field and the page repaints. Click text on the page and the form jumps to the field that printed it.
 
-Keep it running: studio repaints whenever you save a file in the quill. [quillmark & studio](quillmark.md) covers the tool itself.
+Keep it running: under `--watch` the page repaints whenever you save a file in the quill. [The quillmark CLI](quillmark.md) covers the tool itself.
 
 ## 2. What `init` wrote
 
@@ -34,7 +34,7 @@ The quill is two files:
 - **`Quill.yaml`**: the quill's name and version, and the fields a document fills in.
 - **`plate.typ`**: the [Typst](https://typst.app/docs/tutorial/) file that lays out the page. Each quill with the `typst` backend has a plate.
 
-Studio opens the quill's **example document**: each field's `example:` from `Quill.yaml`, filled in. It has no file of its own.
+The app opens the quill's **example document**: each field's `example:` from `Quill.yaml`, filled in. It has no file of its own.
 
 ## 3. Fields
 
@@ -68,7 +68,7 @@ schema:
         description: Who the letter is addressed to.
 ```
 
-`description` is the help an author reads under the field. `example` is a made-up value that shows the field filled in: studio opens on it, and nobody's document keeps it.
+`description` is the help an author reads under the field. `example` is a made-up value that shows the field filled in: the app opens on it, and nobody's document keeps it.
 
 `plate.typ` prints them:
 
@@ -88,7 +88,7 @@ The plate reads the document through the helper package, imported `as qm`:
 
 - **`qm.data`** holds the document's values. Use it to compute: `qm.data.recipient != ""` tests whether a recipient was given.
 - **`qm.str(qm.data.sender)`** reads a text value as a string, for a place that takes no content: here the PDF's author.
-- **`qm.ink(qm.data, "sender")`** prints a field. Text printed this way stays linked to its field, so a click on the page in studio finds it.
+- **`qm.ink(qm.data, "sender")`** prints a field. Text printed this way stays linked to its field, so a click on the page finds it.
 - **`$body`** is the Markdown under the document's fields. It is there because `main` declares `body:`; a quill with no prose, such as a certificate or a form, leaves `body:` out.
 
 A field nobody filled in arrives as its **blank**: `""` for text. The plate checks for it, so an empty letter prints no stray "Dear ,". Every plate must render with every field blank: that is the document an author starts from.
@@ -167,7 +167,7 @@ An `array` is an ordered list of one `items:` type, and `max` is how many the pa
 }
 ```
 
-Add an enclosure in studio and the count in the heading follows.
+Add an enclosure in the form and the count in the heading follows.
 
 ## 7. A card
 
@@ -185,7 +185,7 @@ schema:
         The diagrams follow by the evening post.
 ```
 
-In a document, each card is a `~~~` block naming its kind, followed by its Markdown body. Studio's **Edit source** view shows the example document's:
+In a document, each card is a `~~~` block naming its kind, followed by its Markdown body. The **Edit source** view shows the example document's:
 
 ```markdown
 ~~~
@@ -234,7 +234,7 @@ At the end of the signature in `plate.typ`, after `block(caps(size: 8pt, fill: b
   if qm.data.signer_title != "" { block(above: 0.6em, qm.ink(qm.data, "signer_title")) }
 ```
 
-Save both files. Studio's form has a new field, holding the `example:` you gave it, and what you type in it prints under the signature.
+Save both files. The form has a new field, holding the `example:` you gave it, and what you type in it prints under the signature.
 
 Then run the gate:
 
@@ -260,7 +260,7 @@ The native [`qmcli`](../cli/reference.md) renders and checks the same way withou
 A quill is ready for other people when three things hold:
 
 - **`npx quillmark check --strict` passes**, with no warning left.
-- **It survives real input.** In studio, clear the form and look at the blank page, then paste a long paragraph into every field and add a few of each card. Nothing should overlap or run off the page.
+- **It survives real input.** Under `serve --watch`, clear the form and look at the blank page, then paste a long paragraph into every field and add a few of each card. Nothing should overlap or run off the page.
 - **Its version says what it is.** A version below `0.1.0` is a draft that apps leave out. Set `1.0.0` when it is ready, and bump it as [Quill Versioning](versioning.md) says after that.
 
 Then pack it into the one file an app loads:
@@ -298,7 +298,7 @@ What it adds to the letter:
 
 ## Next steps
 
-- [quillmark & studio](quillmark.md): what quillmark, studio and a folder of quills are, and where quillmark's reference lives
+- [The quillmark CLI](quillmark.md): what quillmark and a folder of quills are, and where quillmark's reference lives
 - [Quill.yaml Reference](quill-yaml-reference.md): every field type, UI hint, card kinds, and the `typst` section
 - [Typst Backend](typst-backend.md): reading data, card loops, and the helper package
 - [Quill Versioning](versioning.md): when a change needs a new version directory
