@@ -74,7 +74,6 @@ export default defineConfig({
 			],
 			sidebar: [
 				{ label: 'Start', items: ['getting-started/why', 'getting-started/quickstart', 'getting-started/concepts'] },
-				{ label: 'Typst to Word', link: '/typst-to-word/' },
 				{
 					label: 'Build a quill',
 					items: [
@@ -102,7 +101,8 @@ export default defineConfig({
 				{
 					label: 'Reference',
 					items: ['quills/quill-yaml-reference', 'cli/reference', 'reference/diagnostic-codes']
-				}
+				},
+				{ label: 'Typst to Word', link: '/typst-to-word/' }
 			]
 		}),
 		svelte()
