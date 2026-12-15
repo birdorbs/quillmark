@@ -14,6 +14,8 @@ head:
 
 `qmdocx` compiles a Typst document with Typst and writes a `.docx` that Word edits as its own: heading styles, numbered lists, tables, footnotes, editable equations, cross-references as links, and page numbers as fields.
 
+![Left: page 1 of Typst's charged-ieee paper template as the PDF Typst compiles. Right: the same page open in Microsoft Word as the .docx qmdocx writes, in the same two columns with its headings, equation and figure.](../assets/gallery/typst-to-word.png)
+
 ## Install
 
 macOS or Linux:
@@ -55,3 +57,5 @@ What Word can hold only as a picture or fixed text prints a notice; its [`docx::
 Pandoc, Typlite and typ2docx also convert Typst to Word. [typst-to-word-bench](https://github.com/birdorbs/typst-to-word-bench), which Quillmark's authors maintain, compares them on the same projects.
 
 If other people fill in your template, [Quillmark](../quills/wrapping-typst-templates.md) turns it into a form that renders to PDF or Word.
+
+Give us a star if this was useful: [birdorbs/quillmark](https://github.com/birdorbs/quillmark)

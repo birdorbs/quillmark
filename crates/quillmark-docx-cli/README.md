@@ -73,6 +73,12 @@ This crate's version is the `quillmark-docx` version it runs, and the [changelog
 
 The command's contract is its flags, their environment variables, what `OUTPUT` defaults to, and the exit codes. A break to one waits for a major release of `quillmark-docx`, since the two share a version. The wording of what it prints on stderr is not part of it.
 
+## Contributing
+
+A Typst file that comes out wrong in Word is worth an issue from the [Word export form](https://github.com/birdorbs/quillmark/issues/new?template=word-export.yml).
+
+Give us a star if this was useful: [birdorbs/quillmark](https://github.com/birdorbs/quillmark)
+
 ## License
 
 Licensed under the Apache License, Version 2.0. See [LICENSE](https://github.com/birdorbs/quillmark/blob/main/LICENSE).

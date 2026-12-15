@@ -75,6 +75,8 @@ With `default-features = false` the crate depends on no Typst and holds no reade
 
 A Typst file that comes out wrong in Word is worth an issue from the [Word export form](https://github.com/birdorbs/quillmark/issues/new?template=word-export.yml). [CONTRIBUTING.md](https://github.com/birdorbs/quillmark/blob/main/CONTRIBUTING.md#word-export) has the one rule a fix keeps and where its test goes.
 
+Give us a star if this was useful: [birdorbs/quillmark](https://github.com/birdorbs/quillmark)
+
 ## License
 
 Apache-2.0.
