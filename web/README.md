@@ -4,6 +4,7 @@ The documentation site, an [Astro Starlight](https://starlight.astro.build) buil
 
 ```sh
 npm ci
+npm run converter   # build converter/pkg/, which the Typst to Word page imports; once, and after a change to the export
 npm run dev      # sync, then serve at :4321
 npm run build    # sync, build into dist/, fail on a broken internal link, then flatten the MDX in llms-*.txt
 ```
@@ -11,3 +12,5 @@ npm run build    # sync, build into dist/, fail on a broken internal link, then 
 After the site, `npm run gallery` builds [`gallery/`](../gallery/) into `dist/gallery/` with the quillmark release the script names, so quillmark.dev/gallery/ deploys with the docs.
 
 `src/components/LiveQuill.svelte` mounts `@quillmark/svelte`'s editor and preview over a quill handed to it as files, from the published packages.
+
+`/typst-to-word/` converts Typst to Word in the browser. [`converter/`](converter/) is the site's own Rust package: a Typst `World` over the files the page holds, around `quillmark-docx`'s export, compiled to WASM by `converter/build.sh`, which needs the `wasm32-unknown-unknown` target and the `wasm-bindgen-cli` that `Cargo.lock` names. `converter/worker.ts` runs it off the page's thread and fetches each `@preview` package a document imports from Typst Universe. It deploys with the site, so the page runs the `quillmark-docx` the release carries.

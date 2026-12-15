@@ -2636,6 +2636,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "quillmark-site-converter"
+version = "0.0.0"
+dependencies = [
+ "console_error_panic_hook",
+ "flate2",
+ "getrandom 0.4.3",
+ "js-sys",
+ "quillmark-docx",
+ "serde",
+ "serde-wasm-bindgen",
+ "serde_bytes",
+ "tar",
+ "typst",
+ "typst-assets",
+ "typst-layout",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "quillmark-typst"
 version = "0.150.0"
 dependencies = [

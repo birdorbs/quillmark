@@ -22,7 +22,7 @@ The [`invoice`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/
 
 - **One implementation** for Rust, Python, JavaScript (WebAssembly), and a CLI.
 - **Two backends**: Typst typesets new pages; `acroform` fills an existing PDF form.
-- **Typst to Word**: [`qmdocx`](https://quillmark.dev/getting-started/typst-to-word/) converts any Typst document.
+- **Typst to Word**: the [online converter](https://quillmark.dev/typst-to-word/) and [`qmdocx`](https://quillmark.dev/getting-started/typst-to-word/) convert any Typst document.
 - **Offline Rendering**: Backends run locally in the browser via WASM. More privacy and less server costs.
 
 [Try it in the browser](https://play.quillmark.dev/) or read [why Quillmark](https://quillmark.dev/getting-started/why/). To [write your own quill](https://quillmark.dev/quills/creating-quills/), run:

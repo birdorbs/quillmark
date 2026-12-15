@@ -1,16 +1,25 @@
 ---
 import Default from '@astrojs/starlight/components/Hero.astro';
 import DataToPage from './DataToPage.svelte';
+import TypstToWord from './TypstToWord.svelte';
 import { files, markdown } from '../demo/invoice';
 
 const home = Astro.locals.starlightRoute.id === '';
+const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
 ---
 
-{!home && <Default />}
+{!home && !converter && <Default />}
+{converter && (
+<div class="hero">
+	<h1 id="_top" class="tool"><span class="eyebrow">Free, open source, in your browser</span>Typst to Word converter</h1>
+	<p class="lede"><strong>Convert a Typst file to an editable .docx.</strong> Headings, lists, tables, footnotes and equations arrive as Word's own, and your files never leave this page.</p>
+	<TypstToWord client:only="svelte" />
+</div>
+)}
 {home && (
 <div class="hero">
 	<h1 id="_top"><span class="eyebrow">Quillmark: open-source document framework</span>Data in.<br />Pages out.</h1>
-	<p class="lede"><strong>Every field in the right place.</strong> PDF, SVG, PNG or Word, and <a href="/getting-started/typst-to-word/">any Typst file to Word</a>.</p>
+	<p class="lede"><strong>Every field in the right place.</strong> PDF, SVG, PNG or Word, and <a href="/typst-to-word/">any Typst file to Word</a>.</p>
 	<div class="actions">
 		<a class="primary" href="/getting-started/quickstart/">Get started</a>
 		<a href="https://play.quillmark.dev/">Open the playground</a>
@@ -37,6 +46,10 @@ const home = Astro.locals.starlightRoute.id === '';
 		font: 700 clamp(2.6rem, 7.2vw, 5.25rem) / 0.98 var(--qd-display);
 		letter-spacing: -0.045em;
 		color: var(--qd-ink);
+	}
+	h1.tool {
+		max-width: 18ch;
+		font-size: clamp(2.4rem, 6vw, 4.25rem);
 	}
 	.lede {
 		margin: 1.5rem 0 0;

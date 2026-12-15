@@ -1,6 +1,6 @@
 ---
-title: "Convert Typst to Word"
-description: "qmdocx turns a Typst document into a .docx that Word edits as its own: headings, lists, tables, footnotes, equations and page numbers as Word's."
+title: "Typst to Word on the command line"
+description: "qmdocx converts Typst to Word from a terminal: a .docx with headings, lists, tables, footnotes, equations and page numbers as Word's own, for macOS, Linux and Windows."
 head:
   - tag: meta
     attrs:
@@ -11,6 +11,8 @@ head:
       property: og:image:alt
       content: "Page 1 of Typst's charged-ieee paper template open as a .docx in Microsoft Word, with Typst, the Quillmark logo and Word across its abstract."
 ---
+
+To convert one file without installing anything, use the [online Typst to Word converter](https://quillmark.dev/typst-to-word/), which runs the same export in your browser.
 
 `qmdocx` compiles a Typst document with Typst and writes a `.docx` that Word edits as its own: heading styles, numbered lists, tables, footnotes, editable equations, cross-references as links, and page numbers as fields.
 

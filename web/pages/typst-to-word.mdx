@@ -1,0 +1,84 @@
+---
+title: Typst to Word converter
+description: 'Convert Typst to Word online, free. Drop a .typ file, folder or .zip and download an editable .docx with real headings, lists, tables, footnotes and equations. Runs in your browser.'
+template: splash
+hero:
+  tagline: Convert a Typst file to an editable Word document.
+head:
+  - tag: title
+    content: 'Typst to Word converter: .typ to .docx online, free | Quillmark'
+  - tag: meta
+    attrs:
+      property: og:type
+      content: website
+  - tag: meta
+    attrs:
+      property: og:image
+      content: https://quillmark.dev/assets/typst-to-word-og.png
+  - tag: meta
+    attrs:
+      property: og:image:alt
+      content: "Page 1 of Typst's charged-ieee paper template open as a .docx in Microsoft Word, with Typst, the Quillmark logo and Word across its abstract."
+  - tag: script
+    attrs:
+      type: application/ld+json
+    content: '{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","@id":"https://quillmark.dev/typst-to-word/#app","name":"Typst to Word converter","url":"https://quillmark.dev/typst-to-word/","description":"Converts a Typst document to an editable Word .docx in the browser: headings, lists, tables, footnotes, equations and page numbers as Word''s own.","applicationCategory":"UtilitiesApplication","operatingSystem":"Any (web browser)","browserRequirements":"Requires WebAssembly","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://www.apache.org/licenses/LICENSE-2.0","publisher":{"@id":"https://birdorbs.com/#organization"},"isPartOf":{"@id":"https://quillmark.dev/#website"}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is the Typst to Word converter free?","acceptedAnswer":{"@type":"Answer","text":"Yes. It is free and open source under the Apache 2.0 license, with no account, watermark or page limit."}},{"@type":"Question","name":"Are my files uploaded?","acceptedAnswer":{"@type":"Answer","text":"No. The conversion runs in your browser with WebAssembly. Only the @preview packages your document imports are downloaded, from Typst Universe."}},{"@type":"Question","name":"Can I convert a project with several files, images and packages?","acceptedAnswer":{"@type":"Answer","text":"Yes. Open a folder or a .zip, such as the one the Typst web app downloads. Pick the main file if there are several, and @preview packages are fetched automatically."}},{"@type":"Question","name":"Does the Word file look exactly like the PDF?","acceptedAnswer":{"@type":"Answer","text":"Word breaks its own lines and pages, so a full page in the PDF can spill onto the next. What Word can hold only as a picture or fixed text is listed after the conversion."}},{"@type":"Question","name":"Can I convert Typst to Word from the command line?","acceptedAnswer":{"@type":"Answer","text":"Yes. qmdocx runs the same converter from a terminal, takes typst compile''s flags, and installs on macOS, Linux and Windows."}}]}]}'
+---
+
+## How to convert Typst to Word
+
+1. **Open your document.** Paste Typst into the editor, or drop a `.typ` file, a project folder or a `.zip` of the project onto the converter. Images, bibliographies, data files and fonts in the folder come with it.
+2. **Convert.** Typst compiles the document in your browser, and any `@preview` package it imports is downloaded from Typst Universe.
+3. **Download the .docx.** Open it in Microsoft Word, Google Docs, Pages or LibreOffice and edit it like any other Word file.
+
+## What comes across as Word's own
+
+The converter writes Word structure, not a picture of each page, so the document stays editable:
+
+- **Headings** in Word's heading styles, so Word's navigation pane lists them.
+- **Numbered and bulleted lists** that Word counts.
+- **Tables**, with their header rows.
+- **Footnotes**, **links** and **cross-references**.
+- **Equations** in Word's equation editor.
+- **Headers, footers and page numbers**, with page numbers as Word fields.
+- **Page size, margins and columns** as Word sections, and an `outline` as a table of contents Word can update.
+
+What Word can hold only as a picture or fixed text is listed after the conversion, with a [`docx::` code](/reference/diagnostic-codes/#docx) that says what to change.
+
+## What to expect
+
+Word breaks its own lines and pages, so a full page in the PDF can spill onto the next. Placed content stays anchored to the page. A list a template draws by hand needs a [hint](https://docs.rs/quillmark-docx/latest/quillmark_docx/#hints) to become a Word list. Anything else that comes out wrong is worth an [issue](https://github.com/birdorbs/quillmark/issues/new?template=word-export.yml).
+
+## Questions
+
+### Is it free?
+
+Yes. The converter is free and open source under the Apache 2.0 license, with no account, watermark or page limit.
+
+### Are my files uploaded?
+
+No. Typst and the converter run in your browser as WebAssembly, and the .docx is written there. Only the `@preview` packages your document imports are downloaded, from Typst Universe.
+
+### Can I convert a whole project?
+
+Yes. Open a folder or a `.zip`, such as the one the Typst web app downloads. If the project has several `.typ` files, pick the main one above the editor. Fonts in the project are used too, ahead of the fonts Typst ships.
+
+### Can I convert from the command line?
+
+Yes. [`qmdocx`](/getting-started/typst-to-word/) runs the same converter in a terminal, takes `typst compile`'s flags, and installs on macOS, Linux and Windows:
+
+```sh
+qmdocx main.typ
+```
+
+### How does it compare with Pandoc?
+
+Pandoc, Typlite and typ2docx also convert Typst to Word. [typst-to-word-bench](https://github.com/birdorbs/typst-to-word-bench), which Quillmark's authors maintain, compares them on the same projects.
+
+### Does it work the other way, Word to Typst?
+
+No. It converts Typst to Word only.
+
+## Templates people fill in
+
+If other people fill in your Typst template, [Quillmark](/quills/wrapping-typst-templates/) turns it into a form that renders to PDF or Word.

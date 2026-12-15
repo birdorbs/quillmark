@@ -1,0 +1,31 @@
+[package]
+name = "quillmark-site-converter"
+version = "0.0.0"
+edition.workspace = true
+description = "Typst to Word in the browser: the converter quillmark.dev/typst-to-word/ runs"
+license.workspace = true
+repository = "https://github.com/birdorbs/quillmark"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+quillmark-docx = { path = "../../crates/quillmark-docx" }
+typst = { workspace = true }
+typst-layout = { workspace = true }
+typst-assets = { version = "0.15.1", features = ["fonts"] }
+# A package from Typst Universe arrives as the .tar.gz the browser fetched.
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+tar = { version = "0.4", default-features = false }
+wasm-bindgen = { workspace = true }
+js-sys = { workspace = true }
+serde = { workspace = true }
+serde-wasm-bindgen = "0.6"
+serde_bytes = "0.11"
+console_error_panic_hook = "0.1"
+# Typst's `getrandom` reads the browser's `crypto.getRandomValues`.
+getrandom = { workspace = true, features = ["wasm_js"] }
+
+[package.metadata.cargo-machete]
+ignored = ["serde_bytes", "getrandom"]
