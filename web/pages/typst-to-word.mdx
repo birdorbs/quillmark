@@ -22,7 +22,7 @@ head:
   - tag: script
     attrs:
       type: application/ld+json
-    content: '{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","@id":"https://quillmark.dev/typst-to-word/#app","name":"Typst to Word","url":"https://quillmark.dev/typst-to-word/","description":"Converts a Typst document to an editable Word .docx in the browser: headings, lists, tables, footnotes, equations and page numbers as Word''s own.","applicationCategory":"UtilitiesApplication","operatingSystem":"Any (web browser)","browserRequirements":"Requires WebAssembly","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://www.apache.org/licenses/LICENSE-2.0","publisher":{"@id":"https://birdorbs.com/#organization"},"isPartOf":{"@id":"https://quillmark.dev/#website"}}]}'
+    content: '{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","@id":"https://quillmark.dev/typst-to-word/#app","name":"Typst to Word","url":"https://quillmark.dev/typst-to-word/","description":"Converts a Typst document to an editable Word .docx in the browser, with headings, lists, tables, footnotes, equations and page numbers as native Word elements.","applicationCategory":"UtilitiesApplication","operatingSystem":"Any (web browser)","browserRequirements":"Requires WebAssembly","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://www.apache.org/licenses/LICENSE-2.0","publisher":{"@id":"https://birdorbs.com/#organization"},"isPartOf":{"@id":"https://quillmark.dev/#website"}}]}'
 ---
 
 ## Install
@@ -45,7 +45,7 @@ Homebrew:
 brew install birdorbs/tap/qmdocx
 ```
 
-Scoop and cargo: see the [README](https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx-cli#installation).
+For Scoop and cargo, see the [README](https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx-cli#installation).
 
 ## Convert
 
@@ -53,16 +53,16 @@ Scoop and cargo: see the [README](https://github.com/birdorbs/quillmark/tree/mai
 qmdocx main.typ
 ```
 
-It writes `main.docx`, and takes `typst compile`'s flags.
+It writes `main.docx` and accepts the same flags as `typst compile`.
 
 ## What to expect
 
-Headings, lists, tables, footnotes, links, equations, headers, footers and page numbers come out as Word's own. Word breaks its own lines and pages, so a full page in the PDF can spill onto the next.
+Headings, lists, tables, footnotes, links, equations, headers, footers and page numbers become native Word elements. Word does its own line and page breaking, so a full PDF page may run onto the next page.
 
-What Word can hold only as a picture prints a notice; its [`docx::` code](/reference/diagnostic-codes/#docx) says what to change. A list drawn by hand needs a [hint](https://docs.rs/quillmark-docx/latest/quillmark_docx/#hints) to become a Word list. Anything else that comes out wrong is worth an [issue](https://github.com/birdorbs/quillmark/issues/new?template=word-export.yml).
+Anything Word can only show as an image prints a notice with a [`docx::` code](/reference/diagnostic-codes/#docx) that explains what to change. A list you build by hand, without Typst's list syntax, needs a [hint](https://docs.rs/quillmark-docx/latest/quillmark_docx/#hints) to become a Word list. If anything else looks wrong, please [open an issue](https://github.com/birdorbs/quillmark/issues/new?template=word-export.yml).
 
 ## Other converters
 
 Pandoc, Typlite and typ2docx also convert Typst to Word. [typst-to-word-bench](https://github.com/birdorbs/typst-to-word-bench) compares them on the same projects.
 
-Made by [Quillmark](/), fill-in document templates for PDF and Word.
+Made by [Quillmark](/), a framework for fill-in document templates.
