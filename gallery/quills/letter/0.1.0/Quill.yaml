@@ -1,0 +1,74 @@
+quill:
+  name: letter
+  version: 0.1.0
+  backend: typst
+  description: A letter on cream paper under a letterhead in spaced capitals, with enclosures and numbered P.S. notes
+  license: CC0-1.0
+
+typst:
+  plate_file: plate.typ
+
+schema:
+  main:
+    title: Letter
+    description: A letter from one person to another.
+    body:
+      example: |
+        I enclose my translation of Menabrea's paper, with the **notes** you suggested. They have grown longer than the paper itself, and I hope you will forgive me that.
+
+        > The Analytical Engine weaves algebraical patterns just as the Jacquard loom weaves flowers and leaves.
+
+        # Note G
+
+        This one sets out how the Engine might compute the numbers of Bernoulli. Please look it over before it goes to Taylor.
+    fields:
+      sender:
+        type: text
+        example: Ada Lovelace
+        description: Your name, as it appears in the letterhead, the signature and the foot of each page.
+      tagline:
+        type: text
+        default: ""
+        example: Countess of Lovelace
+        description: A line under your name in the letterhead. Leave blank for none.
+      recipient:
+        type: text
+        example: Mr. Babbage
+        description: Who the letter is addressed to.
+      date:
+        type: date
+        default: today
+        example: 1843-07-02
+        description: YYYY-MM-DD, or today to date the letter when it is rendered.
+      subject:
+        type: text
+        default: ""
+        example: Notes on the Analytical Engine
+        description: One line naming what the letter is about. Leave blank for none.
+      closing:
+        type: enum
+        values: [sincerely, regards, thanks]
+        default: sincerely
+        example: regards
+        description: The word before your signature.
+      ink:
+        type: enum
+        values: [navy, oxblood, forest, graphite]
+        default: navy
+        description: The colour of the letterhead, the signature and the rules.
+      enclosures:
+        type: array
+        max: 6
+        items:
+          type: text
+        example:
+          - Sketch of the Analytical Engine, translated
+          - Notes A to G
+        description: What travels with the letter. The plate counts them.
+
+  postscript:
+    title: P.S.
+    description: A short note after the signature. The second prints as P.P.S.
+    body:
+      example: |
+        The diagrams follow by the evening post.
