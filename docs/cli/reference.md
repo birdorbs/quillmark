@@ -27,7 +27,7 @@ Either route installs the `qmcli` command. `qmcli --version` prints the CLI's ve
 
 ## Commands
 
-The native CLI has two commands, `render` and `check`. [quillmark](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli) (`npx quillmark`) is the full CLI: it accepts every `qmcli` invocation with the same exit code, report and files, and adds the authoring tools (`init`, `adopt`, `studio`, `pack`, `build`, `preview`, `docs`). `qmcli --help` says so.
+The native CLI has two commands, `render` and `check`. [quillmark](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli) (`npx quillmark`) is the full CLI: it accepts every `qmcli` invocation with the same exit code, report and files, and adds the verbs that make a quill (`init`, `adopt`, `studio`, `pack`, `docs`) and run [Quillmark App](../app/index.md) over it (`serve`, `build`). `qmcli --help` says so.
 
 Each command takes a quill as its directory, the one holding `Quill.yaml`, or as a `.quill` bundle. Any other file in its place, a `.typ` file included, is refused with exit `2`.
 

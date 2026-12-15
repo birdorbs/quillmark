@@ -3,7 +3,7 @@ title: "Running in Production"
 description: "Run Quillmark in a long-lived service: what it bounds on input and not on render, what an engine holds in memory, and what is safe to share across threads."
 ---
 
-Quillmark bounds what it ingests and not what it renders, so the host bounds the render.
+Quillmark bounds what it ingests and not what it renders, so the host bounds the render. [Quillmark App](../app/deploy.md#size-the-machine) is a host that already does: it renders in worker processes under a timeout and a memory ceiling. This page is for a service that renders in its own process.
 
 ## Render is not bounded
 

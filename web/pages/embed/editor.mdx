@@ -6,7 +6,7 @@ description: 'Mount the Quillmark form editor and live page preview in a Svelte 
 import LiveQuill from '../../../components/LiveQuill.svelte';
 import { files, markdown } from '../../../demo/invoice';
 
-`@quillmark/svelte` gives an app the form a quill declares and the page it prints, side by side. This is the invoice quill from the [home page](/), running in this page. Type in the form, or click a word on the page.
+`@quillmark/svelte` gives an app the form a quill declares and the page it prints, side by side. This is the invoice quill from the [home page](/), running in this page. Type in the form, or click a word on the page. [Quillmark App](/app/) is this editor already assembled into a page, for when a form to fill in is all the app needs.
 
 <LiveQuill client:only="svelte" files={files} markdown={markdown} />
 

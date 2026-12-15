@@ -44,6 +44,10 @@ It is JSON Schema draft 2020-12:
 
 Caps (`max:`) ride as `quillmark:maxLength` and `quillmark:maxItems` annotations rather than JSON Schema's asserting keywords, since an over-long value warns rather than failing. The schema is not shaped to one provider's structured-output limits; enforce it with a provider only where the quill fits that provider's caps.
 
+## Over HTTP
+
+An agent with no binding to call uses [Quillmark App's API](../app/api.md). `GET /api/quills/{ref}` returns the authoring schema, `POST /api/validate` and `POST /api/render` take the authoring document, and `POST /api/link` answers a link that opens the model's draft in the web page for a person to review, finish and download.
+
 ## Import and export
 
 ```python

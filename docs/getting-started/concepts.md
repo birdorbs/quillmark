@@ -58,8 +58,9 @@ The quill's schema checks the fields and the layout prints them. A quill name is
 | field | One named value a card holds, declared in `Quill.yaml` with a type. |
 | ink | Text on the page that stays linked to the field it came from, so a click on it in a live preview finds that field. See [Editor Regions](../quills/editor-regions.md). |
 | plate | The Typst file that lays out the pages of a `typst` quill. |
-| `.quill` | A quill's directory packed into one file, as `qmcli pack` writes it. |
-| quillmark | The command-line tool for writing quills. See [quillmark & studio](../quills/quillmark.md). |
+| `.quill` | A quill's directory packed into one file, as `quillmark pack` writes it. |
+| quillmark | The command-line tool that makes quills and runs Quillmark App over them. See [quillmark & studio](../quills/quillmark.md). |
+| Quillmark App | Your quills as a web page people fill in, with a REST API beside it, run by `quillmark serve`. See [Run the app](../app/index.md). |
 | region | An area of the page that maps a click back to a field. |
 | seed | The starter document a quill generates: what a new document opens as. |
-| studio | A browser page, opened by `quillmark studio`, that shows a quill's form beside its rendered page. |
+| studio | Quillmark App with the author's controls, opened by `quillmark studio`: a quill's form beside its rendered page, repainted on every save. |
