@@ -12,7 +12,7 @@ const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
 {converter && (
 <div class="hero">
 	<h1 id="_top" class="tool">Typst to Word</h1>
-	<p class="lede"><strong>qmdocx</strong> converts Typst to an editable Word document.</p>
+	<p class="lede"><strong>qmdocx</strong> converts Typst to an editable Word document. The converter below runs in your browser, so your files are never uploaded.</p>
 	<p class="links"><a href="#install">Install qmdocx</a><a href="https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx-cli">GitHub</a></p>
 	<TypstToWord client:only="svelte" />
 </div>
