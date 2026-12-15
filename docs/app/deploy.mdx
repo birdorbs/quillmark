@@ -1,0 +1,181 @@
+---
+title: "Deploy Quillmark App"
+description: "Put Quillmark App where people can reach it: a static site on GitHub Pages, Netlify or Vercel, or quillmark serve on a Node host for the web page and the REST API."
+sidebar:
+  label: "Deploy"
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+Quillmark App deploys two ways. Most forms need only the first.
+
+| | Static site | Server |
+|---|---|---|
+| Command | `quillmark build` | `quillmark serve` |
+| Host | Anything that serves files | Runs Node.js 22 or later |
+| Web page | Yes | Yes |
+| [REST API](api.md) | No | Yes |
+| What it costs to run | Nothing beyond file hosting | About 1.5 GiB of memory per render worker |
+
+## A static site
+
+```sh
+npx quillmark check && npx quillmark build -o dist
+```
+
+`build` writes the app into `dist/`: the page, the packed quills and the theme. Each visitor's browser renders the pages, so there is no server to size, and a root, a subpath and a preview address all work with no base path to set.
+
+<Tabs>
+<TabItem label="GitHub Pages">
+
+Commit this as `.github/workflows/forms.yml`, and set the repository's Pages source to **GitHub Actions**:
+
+```yaml
+name: Forms
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npx quillmark@latest check
+      - run: npx quillmark@latest build -o dist
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+```
+
+</TabItem>
+<TabItem label="Netlify">
+
+Commit this as `netlify.toml`:
+
+```toml
+[build]
+  command = "npx quillmark check && npx quillmark build -o dist"
+  publish = "dist"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+```
+
+</TabItem>
+<TabItem label="Vercel">
+
+Commit this as `vercel.json`:
+
+```json
+{
+	"$schema": "https://openapi.vercel.sh/vercel.json",
+	"buildCommand": "npx quillmark check && npx quillmark build -o dist",
+	"outputDirectory": "dist",
+	"headers": [
+		{
+			"source": "/assets/(.*)",
+			"headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+		}
+	]
+}
+```
+
+</TabItem>
+<TabItem label="Your own server">
+
+Copy `dist/` to any web server, and hold it to four rules:
+
+- Serve `assets/*` as immutable: its files are named by their content.
+- Never cache `quiver/quiver.json` at a CDN, or visitors stay on old quills.
+- Answer a missing path with a `404`, not with `index.html`.
+- Serve over https.
+
+</TabItem>
+</Tabs>
+
+`@latest` takes the newest release on every deploy. To hold every deploy to one release, pin it with `npm install --save-dev quillmark`, and run `npm ci` before `npx quillmark`.
+
+The [gallery](https://quillmark.dev/gallery/) is a static build deployed with this site.
+
+## A server
+
+Run `serve` when code needs the [REST API](api.md).
+
+```sh
+npx quillmark serve --host 0.0.0.0
+```
+
+`serve` binds `127.0.0.1` by default, this machine alone, so a deploy names the address. The port is `--port`, else the `PORT` variable a platform sets, else `4175`. It answers only the hostnames it is told, so list the names the app is reached by:
+
+```yaml
+# app.yaml
+allow_hosts: [forms.example.org]
+```
+
+In a container, that is a Node image, your quills and one command:
+
+```dockerfile
+FROM node:24-slim
+WORKDIR /app
+COPY . .
+RUN npm ci
+EXPOSE 4175
+CMD ["npx", "quillmark", "serve", "--host", "0.0.0.0"]
+```
+
+This expects a `package.json` that pins `quillmark`, as above. `GET /healthz` reports whether the render workers are ready, for the platform's health check.
+
+### Who can reach it
+
+**There is no authentication and no rate limit.** Anyone who reaches the address can open every quill served and call the API. Put the app behind a reverse proxy or on a private network that decides who gets in and how often one caller may ask.
+
+The proxy also sets the headers that depend on where the app sits: `Content-Security-Policy` and `Strict-Transport-Security`. Behind one, `/api/link` builds its links from `X-Forwarded-Host` and `X-Forwarded-Proto`.
+
+### Size the machine
+
+Only the API needs sizing: the web page renders in each visitor's browser, at a download of about 12 MB on a first visit. The API renders on the server, in worker processes:
+
+- Each worker holds about 170 MB at rest, and one render can grow it to 4 GiB.
+- A worker past 1.5 GiB after a job is replaced, and so is one that passes the render timeout, so a document that exhausts the engine costs that worker and not the server.
+- Requests beyond the workers wait in a queue, and a full queue answers `503`.
+
+Give the container roughly 1.5 GiB per worker plus the main process, and set the count to what it has:
+
+```yaml
+# app.yaml
+limits:
+  workers: 2
+  render_timeout_ms: 30000
+```
+
+[Running in Production](../integration/operations.md) explains why a render needs these bounds.
+
+## For an organization
+
+A suite of forms for a department or a whole organization is one repository and one deploy.
+
+- **One folder holds every form.** Each is a directory under `quills/`, so a team owns its forms as it owns any directory, and a change arrives as a pull request that `quillmark check` gates in CI.
+- **A released form never changes.** A revision is a new version directory beside the old one, and a document someone saved keeps opening in the version it was written for. [Quill Versioning](../quills/versioning.md) has the rules.
+- **Sign-in is the proxy's.** The app has no accounts. Put the static site or the server behind the reverse proxy or gateway that already checks your single sign-on.
+- **What people type stays on their device.** The web page renders in the browser and sends nothing back. Only a call to the API sends a document to the server, and `api.enabled: false` in `app.yaml` turns the API off.
+- **It runs with no internet access.** The page loads nothing from another site, and a render reads no network and no installed font. Build where npm is reachable, and deploy the files inside.
+- **Your name and colours.** `app.yaml` names the site, and `app.css` sets its colours and type.

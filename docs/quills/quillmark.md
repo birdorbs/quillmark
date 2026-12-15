@@ -9,7 +9,7 @@ sidebar:
 
 quillmark is the full CLI. The native [`qmcli`](../cli/reference.md) carries its `render` and `check` for CI scripts that don't run Node, and quillmark accepts every `qmcli` invocation with the same result.
 
-The [quillmark README](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#readme) is the reference for its verbs and their flags, and [Deploy](../app/deploy.md) puts the app where people reach it. [Creating Quills](creating-quills.md) walks through a first quill.
+The [quillmark README](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#readme) is the reference for its verbs and their flags, and [Deploy](../app/deploy.mdx) puts the app where people reach it. [Creating Quills](creating-quills.md) walks through a first quill.
 
 ## Several quills
 

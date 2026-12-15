@@ -1,182 +1,56 @@
 ---
 title: "Quickstart"
-description: "Render your first PDF with Quillmark from Python, JavaScript, Rust or the CLI: a two-file quill, one Markdown document, and the code that renders it."
+description: "Go from nothing to a running Quillmark App in three commands: create a quill, watch it render as you edit, and serve its form to the people who fill it in."
 ---
 
-import { Tabs, TabItem } from '@astrojs/starlight/components';
+Three commands take you from nothing to a web page people fill in. You need [Node.js](https://nodejs.org) 22 or later, and nothing else installed. To look before you run anything, open the [playground](https://play.quillmark.dev/).
 
-Every path below renders the same two-file quill, which declares one field,
-`title`, and prints it above the document body. To try Quillmark without
-installing anything, open the [playground](https://play.quillmark.dev/).
+## 1. Create a quill
 
-## 1. Write a quill
-
-A quill is a document format: a directory holding a schema for a document's
-fields, a layout for its pages, and the assets the layout uses. Create `my_quill/Quill.yaml`:
-
-```yaml
-# yaml-language-server: $schema=https://quillmark.dev/schemas/quill.schema.json
-quill:
-  name: my_quill
-  backend: typst
-  version: "1.0.0"
-  description: A title above the body
-
-schema:
-  main:
-    body:
-    fields:
-      title:
-        type: text
-        description: The heading at the top of the page
+```sh
+npx quillmark@latest init letter
+cd letter
 ```
 
-`schema:` declares the fields, and `main` is the document's own card. `body:` gives it a body, the Markdown under its fields.
+A **quill** is a document format, and `init` wrote a working one as two files:
 
-Beside it goes `my_quill/plate.typ`, the Typst layout that prints it:
+- `Quill.yaml` declares the fields a letter has: a sender, a recipient, a date, a subject.
+- `plate.typ` lays those fields out on the page, in [Typst](https://typst.app).
 
-```typst
-#import "@local/quillmark-helper:0.2.0" as qm
+## 2. See it
 
-#set page(width: 6in, height: 4in, margin: 0.75in)
-
-#if qm.str(qm.data.title) != "" [= #qm.ink(qm.data, "title")]
-
-#qm.data.at("$body", default: "")
+```sh
+npx quillmark studio --open
 ```
 
-`qm` is the helper every plate imports: `qm.data` holds the document's fields,
-and `qm.ink` prints one so that a click on it in a live preview lands in its
-field ([Editor Regions](../quills/editor-regions.md)).
+**Studio** opens the letter's form beside its rendered page. Type in a field and the page repaints. Click a word on the page and its field takes focus.
 
-## 2. Write a document
+Leave it running and open `Quill.yaml` in an editor. Change a field's `description:` and save: studio repaints with the new help text. [Creating Quills](../quills/creating-quills.md) changes this letter one step at a time.
 
-Next to `my_quill/`, create `document.md`. The `~~~` block on top holds the
-fields, and `$quill` names the quill that renders them:
+## 3. Serve it
 
-```markdown
-~~~
-$quill: my_quill
-title: Hello, Quillmark
-~~~
+Stop studio with Ctrl+C, then:
 
-This paragraph is the document body. *Markdown* works here.
+```sh
+npx quillmark serve --open
 ```
 
-## 3. Render it
+This is **Quillmark App**: the same form and page, without the author's controls, for the people who fill the letter in. **Download PDF** gives them the page, and the menu beside it a Word file.
 
-<Tabs syncKey="surface">
-<TabItem label="CLI">
+The app also answers code. From a second terminal, one request returns the same PDF:
 
-Download `qmcli` for your platform from the latest
-[GitHub Release](https://github.com/birdorbs/quillmark/releases/latest), or
-install it with `cargo binstall quillmark-cli`
-([Installation](../cli/reference.md#installation) has the other routes). Then:
-
-```bash
-qmcli render my_quill document.md
+```sh
+curl -X POST localhost:4175/api/render -H 'content-type: application/json' \
+  -d '{"quill": "letter", "document": {"fields": {"subject": "Hello"}}}' -o letter.pdf
 ```
-
-`render` writes `document.pdf`. `qmcli check my_quill document.md`
-reports what the document gets wrong without rendering, and
-`qmcli check my_quill` checks the quill itself.
-
-</TabItem>
-<TabItem label="Python">
-
-```bash
-pip install quillmark
-```
-
-```python
-from pathlib import Path
-from quillmark import Engine, Quill, OutputFormat
-
-quill = Quill.from_path("my_quill")
-doc = quill.parse(Path("document.md").read_text())
-
-result = Engine().render(quill, doc, OutputFormat.PDF)
-result.artifacts[0].save("document.pdf")
-```
-
-</TabItem>
-<TabItem label="JavaScript">
-
-```bash
-npm install @quillmark/wasm
-```
-
-The package runs in Node and the browser, so a quill arrives as its files'
-bytes rather than a path:
-
-```javascript
-import { readFileSync, writeFileSync } from "node:fs";
-import { init, Engine } from "@quillmark/wasm";
-
-const { Quill } = await init();
-const quill = Quill.fromTree(new Map(
-  ["Quill.yaml", "plate.typ"].map((f) => [f, readFileSync(`my_quill/${f}`)]),
-));
-const doc = quill.parse(readFileSync("document.md", "utf8"));
-
-const result = await new Engine().render(quill, doc, { format: "pdf" });
-writeFileSync("document.pdf", result.artifacts[0].bytes);
-```
-
-In the browser, and for bundler settings, follow the
-[package README](https://github.com/birdorbs/quillmark/tree/main/crates/bindings/wasm#readme).
-
-</TabItem>
-<TabItem label="Rust">
-
-```bash
-cargo add quillmark
-```
-
-```rust
-use quillmark::{quill_from_path, Engine, OutputFormat, RenderOptions};
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let quill = quill_from_path("my_quill")?;
-    let doc = quill.parse(&std::fs::read_to_string("document.md")?)?.document;
-
-    // A render reads no clock: the caller passes the render date.
-    let today = "2026-03-14".parse()?;
-    let options = RenderOptions::default().with_output_format(OutputFormat::Pdf);
-    let result = Engine::new().render(&quill, &doc, today, &options)?;
-
-    std::fs::write("document.pdf", &result.artifacts[0].bytes)?;
-    Ok(())
-}
-```
-
-</TabItem>
-</Tabs>
-
-## 4. Get a Word file
-
-Every quill on the Typst backend also renders to Word, with no change to the
-quill, for someone who keeps editing the document there:
-
-- CLI: `qmcli render my_quill document.md -o document.docx`
-- Python: `OutputFormat.DOCX`
-- JavaScript: `{ format: "docx" }`
-- Rust: `OutputFormat::Docx`
-
-Headings, lists, tables, footnotes, links and equations arrive as native Word
-elements, and anything Word can only show as a picture, such as a gradient,
-raises a `docx::` warning. [Word](../quills/typst-backend.md#word) has the
-details. To convert a plain Typst project, use
-[Typst to Word](https://quillmark.dev/typst-to-word/).
 
 ## Next
 
-- Get something wrong on purpose: misspell `title`, or drop the `$` from
-  `$quill`. The diagnostic names the mistake and the fix.
-- [Creating Quills](../quills/creating-quills.md): more fields, dates, and
-  repeating cards.
-- [Markdown Syntax](../authoring/markdown-syntax.md) and
-  [card-yaml Blocks](../authoring/card-yaml.md): what a document can say.
-- [Render from Code](../integration/index.mdx): documents built from data,
-  error handling and storage.
-- [Editor and Preview](/embed/editor/): the form and the live page in an app.
+| To | Read |
+|---|---|
+| Put your own document in front of your team | [Run the app](../app/index.md) |
+| Render from a script or a service over HTTP | [The HTTP API](../app/api.md) |
+| Render inside your own Python, JavaScript or Rust | [Render from Code](../integration/index.mdx) |
+| Put the form and the live page inside your own app | [Editor and Preview](/embed/editor/) |
+| Design a format of your own | [Creating Quills](../quills/creating-quills.md) |
+| Learn the vocabulary | [Concepts](concepts.md) |

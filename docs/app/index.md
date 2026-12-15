@@ -1,17 +1,19 @@
 ---
 title: "Run Quillmark App"
-description: "Run Quillmark App over your quills with one command: a web page where people pick a form, fill it in and download the PDF or Word file, and a REST API for code."
+description: "Turn a document into a web page people fill in: run Quillmark App over your quills with one command, then send your team a link to the form and its PDF."
 sidebar:
   label: "Run the app"
 ---
 
-Quillmark App is your quills as a web page people fill in. A visitor picks a quill, fills in its form, watches the page repaint beside it, and downloads a PDF or a Word file. The same process answers a [REST API](api.md) for code. It needs no build, no config and no code of yours.
+Quillmark App turns a document format into a web page people fill in. A visitor fills in the form, watches the page repaint beside it, and downloads a PDF or a Word file.
 
-The [gallery](https://quillmark.dev/gallery/) is Quillmark App over three everyday quills.
+![Quillmark App: a letter's form on the left and its rendered page on the right, with a Download PDF button](../assets/app/letter.png)
 
-## Run it
+It is open source and you run it yourself: there is no account and no hosted service. What a visitor types stays in their browser.
 
-`quillmark` runs through `npx` under [Node.js](https://nodejs.org) 22 or later, with nothing to install. `init` lays a working letter, and `serve` runs the app over it:
+## Try it
+
+With [Node.js](https://nodejs.org) 22 or later installed, three commands open the app on a starter letter:
 
 ```sh
 npx quillmark@latest init letter
@@ -19,30 +21,44 @@ cd letter
 npx quillmark serve --open
 ```
 
-The app opens at `http://localhost:4175/` on the letter, filled in with its example values. The page renders in the visitor's browser, so what they type there never reaches the server.
+The app opens at `http://localhost:4175/`. `init` wrote the letter as two files, which together are a **quill**: `Quill.yaml` declares the form's fields, and `plate.typ` lays out the page. The [gallery](https://quillmark.dev/gallery/) is the same app over three more quills.
 
-`serve` takes what you name, or the quill or `quills/` folder the working directory is in:
+## From your document to a link
 
-```sh
-npx quillmark serve                    # the quill or quills/ folder you are in
-npx quillmark serve quills/letter/1.0.0
-npx quillmark serve letter.quill       # a packed quill
-```
+Four steps take a document your team has to fill in to a link you can send them.
 
-It loads every quill before it listens, so a quill that does not load stops it. Run the gate first: `npx quillmark check && npx quillmark serve`. A new quill or version is served after a restart.
+### 1. Make it a quill
 
-## Your own format
-
-The letter is a starting point. A quill of your own comes from what you already have:
+A quill of your own starts from what you have:
 
 | You have | Start from |
 |---|---|
-| Example PDFs of the document | The [Claude Code plugin](../quills/quillmark.md#build-a-quill-with-claude-code), which writes the quill and compares its render to your examples |
-| A PDF form with fields | An [acroform quill](../quills/acroform-backend.md), which fills the form you have |
-| A Typst project or template | [`quillmark adopt`](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#adopting-a-typst-project), which makes it a quill with no fields, then [Wrap a Typst Template](../quills/wrapping-typst-templates.md) for the form |
-| Nothing yet | [Creating Quills](../quills/creating-quills.md), or a copy of a [gallery quill](https://github.com/birdorbs/quillmark/tree/main/gallery/quills) |
+| The document as a PDF or a picture | [Build a quill with Claude Code](../quills/quillmark.md#build-a-quill-with-claude-code): Anthropic's coding assistant writes the quill and compares its page with yours until they match |
+| A PDF form with fillable fields | The [PDF form backend](../quills/acroform-backend.md), which prints your fields onto the form's own pages |
+| A Typst project or template | [Wrap a Typst Template](../quills/wrapping-typst-templates.md) |
+| Time to write it yourself | [Creating Quills](../quills/creating-quills.md), a tutorial that starts from this letter |
 
-## Several quills
+### 2. Check it
+
+```sh
+npx quillmark check
+```
+
+`check` renders the quill blank and filled in, and fails on anything that would break for a visitor.
+
+### 3. Publish it
+
+```sh
+npx quillmark build
+```
+
+`build` writes the app as plain files and prints the folder it wrote. Any static host serves them: GitHub Pages, Netlify, Vercel, or a folder on a web server you already have. [Deploy](deploy.mdx) has a copy-paste setup for each.
+
+### 4. Send the link
+
+A visitor opens the link, fills in the form and downloads the PDF. Nothing they type leaves their browser, and the page loads nothing from any other site. **Copy link** gives them a link that carries their document, to hand a draft to someone else.
+
+## More than one form
 
 Several quills, or several versions of one, sit in a `quills/` folder, and the app lists them all:
 
@@ -55,11 +71,11 @@ my-forms/
   app.css              optional
 ```
 
-A version below `0.1.0` is a draft, which the app leaves out unless `--drafts` or `drafts: true` admits it. [Quill Versioning](../quills/versioning.md) says when a change needs a new version directory.
+A version below `0.1.0` is a draft, which the app leaves out unless `--drafts` admits it. [Quill Versioning](../quills/versioning.md) says when a change needs a new version directory.
 
-## Name it
+## Name it and theme it
 
-`app.yaml` beside `quills/` names the app and sets what it serves. Every key is optional, and an unknown key is refused:
+`app.yaml` beside `quills/` names the app and adds your own links to its head:
 
 ```yaml
 name: Office forms
@@ -68,11 +84,7 @@ web:
   links: { Handbook: https://example.org/handbook }
 ```
 
-`name` and `description` title the page, and `web.links` adds your own links to its head. The [quillmark README](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#appyaml) lists every key: where the app listens, the names it answers to, and the limits on what it is asked.
-
-## Theme it
-
-`app.css` beside `app.yaml` sets the page's colours and type through a fixed set of custom properties on `:root`:
+`app.css` beside it sets the colours and type:
 
 ```css
 :root {
@@ -81,22 +93,12 @@ web:
 }
 ```
 
-Any other selector or property is refused with its line, so a theme cannot break the page. The [README](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#appcss) names each property.
+Both are optional, and `check` holds them to what the app accepts. The quillmark README lists every [`app.yaml` key](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#appyaml) and every [`app.css` property](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#appcss).
 
-`quillmark check` holds `app.yaml` and `app.css` to what `serve` refuses, so one gate covers the quills and the app.
+## For code as well as people
 
-## What a visitor can do
+`serve` also answers a [REST API](api.md) that validates and renders documents, so a script or a service in any language gets the same pages. `build` writes the web page alone.
 
-- **Fill in the form** and watch the page repaint, or click a word on the page to land in its field.
-- **Download** the page as a PDF, or as a Word file for a quill on the Typst backend.
-- **Save as file** to keep a document and open it again later. The app stores nothing itself.
-- **Open a link** that carries a document, which the [API](api.md#hand-a-document-to-a-person) makes for a person to review and finish.
+## Authors use studio
 
-## Studio is the same app
-
-`quillmark studio` runs this server and this page with the author's controls: drafts included, a repack whenever you save a file, the document's source, and the blank form beside the example. Authors work in [studio](../quills/quillmark.md#studio); the people who fill forms in get the app.
-
-## Next
-
-- [The HTTP API](api.md): validate and render from any language.
-- [Deploy](deploy.md): put the app where other people can reach it.
+`quillmark studio` is this app with an author's controls: it repaints whenever you save a file in the quill, and shows drafts and the document's source. Build a quill in [studio](../quills/quillmark.md#studio), and give the people who fill it in the app.

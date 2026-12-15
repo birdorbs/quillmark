@@ -46,7 +46,14 @@ Caps (`max:`) ride as `quillmark:maxLength` and `quillmark:maxItems` annotations
 
 ## Over HTTP
 
-An agent with no binding to call uses [Quillmark App's API](../app/api.md). `GET /api/quills/{ref}` returns the authoring schema, `POST /api/validate` and `POST /api/render` take the authoring document, and `POST /api/link` answers a link that opens the model's draft in the web page for a person to review, finish and download.
+An agent with no binding to call uses [Quillmark App's API](../app/api.md), and a person finishes what the model drafts:
+
+1. **Fetch the schema.** `GET /api/quills/{ref}` returns the authoring schema under `schema`. Give it to the model as a tool's input schema.
+2. **Validate the draft.** `POST /api/validate` with the model's document answers the diagnostics, each with a `path` and a `hint`.
+3. **Repair.** Send the diagnostics back to the model and validate again, until none is left or a turn limit is reached.
+4. **Hand it to a person.** `POST /api/link` answers a link that opens the draft in the web page, where a person reviews it, edits it and downloads the PDF. A draft that still has errors makes a link too.
+
+`GET /api/openapi.json` describes the routes for an agent framework that reads OpenAPI.
 
 ## Import and export
 

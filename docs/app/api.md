@@ -84,6 +84,6 @@ A failure is `{ ok: false, error: { code, message, hint }, diagnostics }`, and i
 
 ## From a browser
 
-A page at another origin calls the API only when `api.cors_origins` in `app.yaml` lists that origin. The API has no authentication and no rate limit of its own: [Deploy](deploy.md#who-can-reach-it) covers what goes in front of it.
+A page at another origin calls the API only when `api.cors_origins` in `app.yaml` lists that origin. The API has no authentication and no rate limit of its own: [Deploy](deploy.mdx#who-can-reach-it) covers what goes in front of it.
 
 The [quillmark README](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#the-api) is the reference for every request key and each route's edge cases.

@@ -246,7 +246,30 @@ npx quillmark check
 
 ## 9. Render to a file
 
-quillmark renders a quill's example, its blank form or a document to a PDF, a Word file or PNGs with no browser, and the native [`qmcli`](../cli/reference.md) renders and checks the same way without Node. The [quillmark README](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#readme) has the commands.
+`render` writes the page with no browser: the quill's example, its blank form, or a document of your own.
+
+```sh
+npx quillmark render                 # the example, as a PDF
+npx quillmark render --blank -f docx # the blank form, as a Word file
+```
+
+The native [`qmcli`](../cli/reference.md) renders and checks the same way without Node.
+
+## 10. Hand it over
+
+A quill is ready for other people when three things hold:
+
+- **`npx quillmark check --strict` passes**, with no warning left.
+- **It survives real input.** In studio, clear the form and look at the blank page, then paste a long paragraph into every field and add a few of each card. Nothing should overlap or run off the page.
+- **Its version says what it is.** A version below `0.1.0` is a draft that apps leave out. Set `1.0.0` when it is ready, and bump it as [Quill Versioning](versioning.md) says after that.
+
+Then pack it into the one file an app loads:
+
+```sh
+npx quillmark pack                   # out/<name>-<version>.quill
+```
+
+Send that `.quill` to whoever runs the app, or [run the app](../app/index.md) over it yourself.
 
 A packed quill carries every file in its directory except `.git/`, `target/`, `node_modules/`, `out/` and what [`quill.exclude`](quill-yaml-reference.md#quill-section) lists. A `.gitignore` excludes nothing, so keep documents and renders beside the quill, not inside it.
 
