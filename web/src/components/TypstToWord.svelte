@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import { unzip } from '../../converter/unzip';
 	import type { Answer, Diagnostic, Notice, Request } from '../../converter/worker';
 
@@ -32,18 +32,22 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 	let files = $state.raw(new Map<string, Uint8Array>([['main.typ', enc.encode(SAMPLE)]]));
 	let main = $state('main.typ');
 	let source = $state(SAMPLE);
+	/** The project's own name when it came as a .zip or a folder, else the opened file's. */
 	let opened = $state('');
 	let busy = $state(false);
 	let progress = $state('');
 	let failure = $state('');
 	let dragging = $state(false);
-	let result = $state.raw<{ url: string; name: string; diagnostics: Diagnostic[]; notices: Notice[] } | null>(null);
+	let result = $state.raw<{ url: string; name: string; diagnostics: Diagnostic[]; notices: Notice[]; unembedded: Notice[] } | null>(null);
+	let download = $state<HTMLAnchorElement>();
+	let firstError = $state<HTMLElement>();
 
 	const typs = $derived([...files.keys()].filter((p) => p.endsWith('.typ')).sort());
 	const fonts = $derived([...files.keys()].filter((p) => FONT.test(p)));
-	const output = $derived(`${main.split('/').pop()!.replace(/\.typ$/, '')}.docx`);
+	const output = $derived(`${(opened && !opened.endsWith('.typ') ? opened : main.split('/').pop()!).replace(/\.(typ|zip)$/i, '')}.docx`);
 
 	let worker: Worker | undefined;
+	let loaded = false;
 	function warm() {
 		worker ??= new Worker(new URL('../../converter/worker.ts', import.meta.url), { type: 'module' });
 		return worker;
@@ -54,16 +58,19 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 		const paths = [...found.keys()].filter((p) => !p.startsWith('__MACOSX/') && !p.split('/').some((s) => s === '.DS_Store'));
 		const top = paths[0]?.split('/')[0];
 		const shared = paths.every((p) => p.includes('/') && p.split('/')[0] === top);
-		return new Map(paths.map((p) => [shared ? p.slice(top.length + 1) : p, found.get(p)!]));
+		return { files: new Map(paths.map((p) => [shared ? p.slice(top.length + 1) : p, found.get(p)!])), folder: shared ? top : '' };
 	}
 
-	async function open(list: Iterable<File>, label: string) {
+	async function open(list: Iterable<File>) {
 		failure = '';
 		const found = new Map<string, Uint8Array>();
-		for (const file of list) {
+		const all = [...list];
+		let zip = '';
+		for (const file of all) {
 			const bytes = new Uint8Array(await file.arrayBuffer());
 			const path = (file as File & { relativePath?: string }).relativePath || file.webkitRelativePath || file.name;
 			if (/\.zip$/i.test(file.name)) {
+				zip = file.name;
 				try {
 					for (const [p, b] of await unzip(bytes)) found.set(p, b);
 				} catch (err) {
@@ -73,15 +80,15 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 			} else found.set(path, bytes);
 		}
 		const project = rooted(found);
-		const candidates = [...project.keys()].filter((p) => p.endsWith('.typ'));
+		const candidates = [...project.files.keys()].filter((p) => p.endsWith('.typ'));
 		if (!candidates.length) {
-			failure = 'No .typ file was found. Open a Typst file, a folder, or a .zip of the project.';
+			failure = 'No .typ file found. Open a .typ file, a project folder or a .zip.';
 			return;
 		}
-		files = project;
-		main = guessMain(project, candidates);
-		source = dec.decode(project.get(main));
-		opened = label;
+		files = project.files;
+		main = guessMain(project.files, candidates);
+		source = dec.decode(project.files.get(main));
+		opened = zip || project.folder || (all.length === 1 ? all[0].name : main.split('/').pop()!);
 		clear();
 	}
 
@@ -119,11 +126,22 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 		clear();
 	}
 
+	function sentence(text: string) {
+		return text.charAt(0).toUpperCase() + text.slice(1).replace(/([^.])$/, '$1.');
+	}
+
+	/** The font notice as one quiet line, since a sample in Typst's own fonts always raises it. */
+	function swapped(message: string) {
+		const font = message.match(/names the font (.+?) without embedding/)?.[1];
+		return font ? `Uses ${font}, which Word swaps for an installed font where it is missing.` : sentence(message);
+	}
+
 	function convert() {
+		if (busy) return;
 		clear();
 		failure = '';
 		busy = true;
-		progress = 'Loading the converter';
+		progress = loaded ? 'Converting…' : 'Loading the converter (15 MB, first time only)…';
 		const name = output;
 		const request: Request = {
 			files: new Map([...files].filter(([p]) => !FONT.test(p))),
@@ -131,9 +149,10 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 			fonts: fonts.map((p) => files.get(p)!)
 		};
 		const w = warm();
-		w.onmessage = (event: MessageEvent<Answer>) => {
+		w.onmessage = async (event: MessageEvent<Answer>) => {
 			const answer = event.data;
 			if (answer.kind === 'progress') {
+				loaded = true;
 				progress = answer.message;
 				return;
 			}
@@ -145,13 +164,20 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 			const url = answer.docx
 				? URL.createObjectURL(new Blob([answer.docx as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }))
 				: '';
-			result = { url, name, diagnostics: answer.diagnostics, notices: answer.notices };
+			const unembedded = answer.notices.filter((n) => n.code === 'docx::font_not_embedded');
+			const notices = answer.notices.filter((n) => n.code !== 'docx::font_not_embedded');
+			result = { url, name, diagnostics: answer.diagnostics, notices, unembedded };
+			await tick();
+			const target = url ? download : firstError;
+			target?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+			target?.focus();
 		};
 		w.onerror = () => {
 			busy = false;
-			failure = 'The converter stopped. Reload the page and try again.';
+			failure = 'The converter stopped. Try again, or reload the page.';
 			worker?.terminate();
 			worker = undefined;
+			loaded = false;
 		};
 		w.postMessage(request);
 	}
@@ -175,7 +201,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 			}
 		}
 		for (const entry of items) await walk(entry, '');
-		if (out.length) await open(out, out.length === 1 ? out[0].name : `${out.length} files`);
+		if (out.length) await open(out);
 	}
 
 	function where(d: Diagnostic) {
@@ -193,8 +219,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 	class:dragging
 	role="region"
 	aria-label="Typst to Word converter"
-	onpointerenter={warm}
-	onfocusin={warm}
+	onpointerenter={(e) => e.pointerType === 'mouse' && warm()}
 	ondragover={(e) => {
 		e.preventDefault();
 		dragging = true;
@@ -208,7 +233,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 		<header>
 			{#if typs.length > 1}
 				<label>
-					<span class="sr-only">Main file</span>
+					Main file
 					<select value={main} onchange={(e) => pick(e.currentTarget.value)}>
 						{#each typs as path (path)}<option value={path}>{path}</option>{/each}
 					</select>
@@ -216,7 +241,11 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 			{:else}
 				<span class="file">{main}</span>
 			{/if}
-			<span class="opened">{opened ? `${opened} · ${files.size} files` : 'Example: edit it, paste yours, or drop files'}</span>
+			{#if opened}
+				<span class="opened">{opened} · {files.size} {files.size === 1 ? 'file' : 'files'} · <button type="button" class="link" onclick={reset}>Back to the example</button></span>
+			{:else}
+				<span class="opened">Example · paste yours or drop files</span>
+			{/if}
 		</header>
 		<textarea
 			aria-label="Typst source of {main}"
@@ -224,37 +253,41 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 			value={source}
 			oninput={(e) => edit(e.currentTarget.value)}
 		></textarea>
-		<footer>
+	</section>
+
+	<section class="side out">
+		<div class="open">
 			<label class="button">
 				Open files
 				<input
 					type="file"
 					multiple
 					accept=".typ,.zip,.bib,.yml,.yaml,.toml,.csv,.json,.xml,.txt,.png,.jpg,.jpeg,.gif,.svg,.webp,.pdf,.ttf,.otf,.ttc,.otc"
-					onchange={(e) => e.currentTarget.files?.length && open(e.currentTarget.files, e.currentTarget.files.length === 1 ? e.currentTarget.files[0].name : `${e.currentTarget.files.length} files`)}
+					onchange={(e) => e.currentTarget.files?.length && open(e.currentTarget.files)}
 				/>
 			</label>
 			<label class="button">
 				Open folder
-				<input type="file" webkitdirectory onchange={(e) => e.currentTarget.files?.length && open(e.currentTarget.files, e.currentTarget.files[0].webkitRelativePath.split('/')[0])} />
+				<input type="file" webkitdirectory onchange={(e) => e.currentTarget.files?.length && open(e.currentTarget.files)} />
 			</label>
-			{#if opened}<button type="button" class="link" onclick={reset}>Back to the example</button>{/if}
-		</footer>
-	</section>
+		</div>
 
-	<section class="side out" aria-live="polite">
-		<button type="button" class="primary" disabled={busy} onclick={convert}>{busy ? progress : 'Convert to Word'}</button>
-		<p class="private">Your files stay in this browser. Only <code>@preview</code> packages your document imports are downloaded, from Typst Universe.</p>
+		{#if result?.url}
+			<a class="primary download" href={result.url} download={result.name} bind:this={download}>Download {result.name}</a>
+		{/if}
+		<button type="button" class={result ? 'button again' : 'primary'} aria-disabled={busy} onclick={convert}>
+			{busy ? progress : result ? 'Convert again' : 'Convert to Word'}
+		</button>
+		<p class="private">Nothing is uploaded. Only <code>@preview</code> packages your document imports are downloaded, from Typst Universe.</p>
+		<p class="sr-only" role="status">{busy ? progress : result?.url ? `${result.name} is ready.` : ''}</p>
 
 		{#if failure}
 			<p class="failure" role="alert">{failure}</p>
 		{/if}
 
 		{#if result}
-			{#if result.url}
-				<a class="primary download" href={result.url} download={result.name}>Download {result.name}</a>
-			{:else}
-				<p class="failure" role="alert">Typst could not compile {main}.</p>
+			{#if !result.url}
+				<p class="failure" role="alert" tabindex="-1" bind:this={firstError}>Typst could not compile {main}. Fix the errors below, then convert again.</p>
 			{/if}
 			{#if result.diagnostics.length}
 				<ul class="messages">
@@ -268,19 +301,20 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 				</ul>
 			{/if}
 			{#if result.notices.length}
-				<p class="label">What Word carries differently</p>
+				<p class="label">Check these in Word</p>
 				<ul class="messages">
 					{#each result.notices as n, i (i)}
 						<li>
-							{n.message}{n.pages.length ? ` (page ${n.pages.join(', ')})` : ''}
+							{sentence(n.message)}{n.pages.length ? ` Page ${n.pages.join(', ')}.` : ''}
 							<a href="/reference/diagnostic-codes/#docx"><code>{n.code}</code></a>
 							{#if n.hint}<br /><span class="hint">{n.hint}</span>{/if}
 						</li>
 					{/each}
 				</ul>
 			{/if}
-		{:else if !busy && !failure}
-			<p class="idle">Headings, lists, tables, footnotes, equations and page numbers come out as Word's own, so the .docx stays editable.</p>
+			{#each result.unembedded as n, i (i)}
+				<p class="quiet">{swapped(n.message)}</p>
+			{/each}
 		{/if}
 	</section>
 
@@ -310,8 +344,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 		border-inline-start: 1px solid var(--qd-rule);
 		background: var(--qd-desk);
 	}
-	header,
-	footer {
+	header {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -319,13 +352,13 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 		padding: 0.6rem 1rem;
 		font: 500 0.75rem/1.2 var(--qd-mono);
 		color: var(--qd-quiet);
-	}
-	header {
 		justify-content: space-between;
 		border-bottom: 1px solid var(--qd-rule);
 	}
-	footer {
-		border-top: 1px solid var(--qd-rule);
+	header label {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
 	}
 	.file,
 	select {
@@ -341,7 +374,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 	}
 	textarea {
 		flex: 1;
-		min-height: 24rem;
+		min-height: 18rem;
 		resize: vertical;
 		border: 0;
 		padding: 1rem;
@@ -395,7 +428,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 		text-decoration: none;
 		cursor: pointer;
 	}
-	.primary:disabled {
+	[aria-disabled='true'] {
 		cursor: progress;
 		opacity: 0.7;
 	}
@@ -407,11 +440,32 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 		background: var(--qd-accent);
 		color: #fff;
 	}
+	:global([data-theme='dark']) .download {
+		color: var(--qd-paper);
+	}
+	.open {
+		display: flex;
+		gap: 0.5rem;
+		font: 500 0.75rem/1.2 var(--qd-mono);
+	}
+	.open .button {
+		flex: 1;
+		text-align: center;
+	}
+	.again {
+		padding: 0.6rem 1rem;
+		background: none;
+		font: 600 0.9375rem/1.2 var(--sl-font);
+	}
+	.again:focus-visible {
+		outline: 2px solid var(--qd-ink);
+		outline-offset: 2px;
+	}
 	p {
 		margin: 0;
 	}
 	.private,
-	.idle,
+	.quiet,
 	.label {
 		font-size: 0.875rem;
 		line-height: 1.5;
@@ -478,7 +532,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ stays editable in Word.
 			border-top: 1px solid var(--qd-rule);
 		}
 		textarea {
-			min-height: 16rem;
+			min-height: 12rem;
 		}
 	}
 </style>

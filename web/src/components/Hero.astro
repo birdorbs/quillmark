@@ -12,7 +12,7 @@ const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
 {converter && (
 <div class="hero">
 	<h1 id="_top" class="tool"><span class="eyebrow">Free, open source, in your browser</span>Typst to Word converter</h1>
-	<p class="lede"><strong>Convert a Typst file to an editable .docx.</strong> Headings, lists, tables, footnotes and equations arrive as Word's own, and your files never leave this page.</p>
+	<p class="lede"><strong>Paste Typst or open your project, and download a .docx Word can edit.</strong> Headings, lists, tables, footnotes and equations come out as Word's own.</p>
 	<TypstToWord client:only="svelte" />
 </div>
 )}
@@ -47,9 +47,12 @@ const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
 		letter-spacing: -0.045em;
 		color: var(--qd-ink);
 	}
+	.hero:has(h1.tool) {
+		padding-block-start: clamp(1.5rem, 4vw, 2.5rem);
+	}
 	h1.tool {
 		max-width: 18ch;
-		font-size: clamp(2.4rem, 6vw, 4.25rem);
+		font-size: clamp(2.4rem, 5vw, 3.25rem);
 	}
 	.lede {
 		margin: 1.5rem 0 0;

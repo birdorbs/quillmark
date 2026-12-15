@@ -52,16 +52,16 @@ function post(answer: Answer) {
 async function fetchPackage(converter: Converter, spec: string) {
 	const [, name, version] = spec.match(/^@preview\/([^:]+):(.+)$/) ?? [];
 	if (!name) throw new Error(`${spec} is not a @preview package`);
-	post({ kind: 'progress', message: `Downloading ${spec}` });
+	post({ kind: 'progress', message: `Fetching ${spec}…` });
 	const response = await fetch(`${UNIVERSE}${name}-${version}.tar.gz`).catch(() => {
 		throw new Error(`Could not download ${spec} from Typst Universe. Check the connection and try again.`);
 	});
-	if (!response.ok) throw new Error(`${spec}: Typst Universe answered ${response.status}`);
+	if (response.status === 404) throw new Error(`Typst Universe has no ${spec}. Check the name and version.`);
+	if (!response.ok) throw new Error(`Typst Universe answered ${response.status} for ${spec}. Try again later.`);
 	converter.addPackage(spec, new Uint8Array(await response.arrayBuffer()));
 }
 
 async function convert({ files, main, fonts: faces }: Request) {
-	post({ kind: 'progress', message: 'Loading the converter' });
 	const converter = await ready;
 	for (const face of faces) {
 		const key = `${face.length}:${face.slice(0, 64).join()}`;
@@ -70,7 +70,7 @@ async function convert({ files, main, fonts: faces }: Request) {
 		fonts.add(key);
 	}
 	for (;;) {
-		post({ kind: 'progress', message: 'Converting' });
+		post({ kind: 'progress', message: 'Converting…' });
 		const result = converter.convert(files, main) as Conversion;
 		const fresh = result.missing.filter((spec) => !fetched.has(spec));
 		if (!fresh.length) {
