@@ -1,5 +1,5 @@
 ---
-title: "Convert Typst to Word"
+title: "Convert Typst to Word with qmdocx"
 description: "Turn a Typst document into a .docx that Word edits as its own: headings, lists, tables, footnotes, equations and page numbers as Word's."
 head:
   - tag: meta
