@@ -11,6 +11,7 @@ on:
     paths:
       - 'docs/**'
       - 'web/**'
+      - 'gallery/**'
       - '.github/workflows/docs.yml'
       # Included into pages, or pages themselves, which the build checks.
       - 'prose/references/**'

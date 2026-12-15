@@ -8,4 +8,6 @@ npm run dev      # sync, then serve at :4321
 npm run build    # sync, build into dist/, fail on a broken internal link, then flatten the MDX in llms-*.txt
 ```
 
+After the site, `npm run gallery` builds [`gallery/`](../gallery/) into `dist/gallery/` with the quillmark release the script names, so quillmark.dev/gallery/ deploys with the docs.
+
 `src/components/LiveQuill.svelte` mounts `@quillmark/svelte`'s editor and preview over a quill handed to it as files, from the published packages.
