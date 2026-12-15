@@ -14,6 +14,8 @@ head:
 
 `qmdocx` compiles a Typst document with Typst and writes a `.docx` that Word edits as its own: heading styles, numbered lists, tables, footnotes, editable equations, cross-references as links, and page numbers as fields.
 
+![Left: page 1 of Typst's charged-ieee paper template as the PDF Typst compiles. Right: the same page open in Microsoft Word as the .docx qmdocx writes, in the same two columns with its headings, equation and figure.](../assets/gallery/typst-to-word.png)
+
 ## Install
 
 macOS or Linux:
