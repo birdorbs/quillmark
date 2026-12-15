@@ -74,6 +74,14 @@ jobs:
 
       - run: npm ci
 
+      # The sources of the converter's font library, which scripts/fonts.mjs fetches once.
+      - name: Font sources cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: web/.cache/fonts
+          key: font-sources-${{ hashFiles('web/fonts/library.json') }}
+          restore-keys: font-sources-
+
       # Lays the pages from docs/ and fails on a broken internal link.
       - name: Build site
         run: npm run build

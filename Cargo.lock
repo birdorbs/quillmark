@@ -2649,7 +2649,6 @@ dependencies = [
  "serde_bytes",
  "tar",
  "typst",
- "typst-assets",
  "typst-layout",
  "wasm-bindgen",
 ]
