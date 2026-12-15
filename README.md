@@ -11,36 +11,27 @@
 [![CI](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-lightgray.svg)](LICENSE)
 
-Quillmark is a document framework that maps content to layout. Define a document's fields once, in a quill, and how they flow into Typst. Your users fill it in with Markdown, JSON, or the [Svelte editor](https://play.quillmark.dev). They get back a PDF, SVG, PNG, or Word file.
+Quillmark is a document framework that maps content to layout. A quill defines a document's fields and how they flow into Typst. Your users fill them in with Markdown, JSON, or the [Svelte editor](https://play.quillmark.dev), and get back a PDF, SVG, PNG, or Word file.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-dark.png">
   <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-light.png" alt="Left: the invoice quill's Quill.yaml declaring typed line items and a status enum whose paid variant carries a paid_on date, then the Markdown a writer submits, then the validation error a quantity of 'six' raises. Right: the rendered invoice, its line amounts, total, due date and PAID stamp computed by the plate.">
 </picture>
 
-The [`invoice`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/invoice/0.1.0) quill renders [this Markdown file](https://github.com/birdorbs/quillmark/blob/main/docs/assets/gallery/invoice.md). Its plate computes every line amount, the tax, the total, the due date from the payment terms, and the stamp from the status. A value of the wrong type stops at validation, naming the field it was written in.
+The [`invoice`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/invoice/0.1.0) quill renders [this Markdown file](https://github.com/birdorbs/quillmark/blob/main/docs/assets/gallery/invoice.md). Its Typst plate computes the line amounts, tax, total, due date and stamp. A value of the wrong type fails validation with an error that names the field.
 
 - **One implementation** for Rust, Python, JavaScript (WebAssembly), and a CLI.
 - **Two backends**: Typst typesets new pages; `acroform` fills an existing PDF form.
-- **Typst to Word**: [`qmdocx`](https://quillmark.dev/getting-started/typst-to-word/) converts any Typst document, with no quill.
+- **Typst to Word**: [`qmdocx`](https://quillmark.dev/getting-started/typst-to-word/) converts any Typst document.
 
-[Try it in the browser](https://play.quillmark.dev/) or read [why Quillmark](https://quillmark.dev/getting-started/why/). To write your own quill ([Creating Quills](https://quillmark.dev/quills/creating-quills/)):
+[Try it in the browser](https://play.quillmark.dev/) or read [why Quillmark](https://quillmark.dev/getting-started/why/). To [write your own quill](https://quillmark.dev/quills/creating-quills/), run:
 
 ```bash
 npx quillmark@latest init letter
 cd letter && npx quillmark studio --open
 ```
 
-Already have a Typst project? `npx quillmark adopt main.typ` makes it a quill ([Adopting a Typst project](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#adopting-a-typst-project)).
-
-## Status
-
-Quillmark is pre-1.0:
-
-- **Anything can change.** `Quill.yaml`, the document Markdown and every API can change in any release.
-- **Breaking releases ship a [migration guide](https://github.com/birdorbs/quillmark/blob/main/docs/migrations/index.md)**, one per version step.
-- **Stored documents migrate forward.** A document saved as [versioned JSON](https://quillmark.dev/integration/persistence/) carries a version tag that later releases read and migrate. A release that drops a tag says so in its guide, with how to rewrite stored documents first.
-- **Released quill versions don't change.** A change to a quill ships as a new version, and a document pinned to `1.2` keeps rendering on every `1.2.x` patch ([Quill Versioning](https://quillmark.dev/quills/versioning/)).
+`npx quillmark adopt main.typ` [makes a quill from an existing Typst project](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#adopting-a-typst-project).
 
 ## Install
 
@@ -56,12 +47,15 @@ Give us a star if this was useful: https://github.com/birdorbs/quillmark
 
 ## Used by
 
-[TongueToQuill](https://tonguetoquill.com) produces Air and Space Force correspondence with Quillmark. The memorandum below is the [`sample_memo`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/sample_memo/0.2.0) quill rendering [one Markdown file](https://github.com/birdorbs/quillmark/blob/main/docs/assets/gallery/memo.md). Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
+[TongueToQuill](https://tonguetoquill.com) produces Air and Space Force correspondence with Quillmark. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
 
-<p>
-  <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/memo-1.png" width="49%" alt="Page 1 of a rendered memorandum: letterhead, addressees, subject, references, numbered paragraphs, and a signature block">
-  <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/memo-2.png" width="49%" alt="Page 2 of the memorandum: an indorsement with an approve or disapprove line and its own signature block">
-</p>
+## Status
+
+Quillmark is pre-1.0: `Quill.yaml`, the document Markdown and every API can change in any release.
+
+- A breaking release ships a [migration guide](https://github.com/birdorbs/quillmark/blob/main/docs/migrations/index.md).
+- A document stored as [versioned JSON](https://quillmark.dev/integration/persistence/) migrates forward on read. A release that drops an old version says so in its guide and explains how to rewrite stored documents before upgrading.
+- A released quill version never changes, and a document pinned to `1.2` keeps rendering on every `1.2.x` patch ([Quill Versioning](https://quillmark.dev/quills/versioning/)).
 
 ## Contributing and license
 
