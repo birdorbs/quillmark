@@ -22,6 +22,7 @@ web:
   enabled: true
   theme: app.css
   author_controls: false
+  links: { Handbook: https://example.org/handbook }
 api:
   enabled: true
   cors_origins: [https://intranet.example.org]
@@ -54,6 +55,7 @@ limits:
 |---|---|---|
 | `web.enabled` | `true` | Whether the web page is served. `false` leaves the API alone |
 | `web.theme` | `app.css` beside the file | The theme file |
+| `web.links` | None | Links in the page's head, as labels mapped to `https://` addresses |
 | `web.author_controls` | `false` | Whether the page shows the author's controls, such as the document's source |
 
 ### The API
