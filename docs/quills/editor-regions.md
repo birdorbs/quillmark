@@ -48,7 +48,7 @@ Styling that wraps ink keeps the link: `upper`, `text(..)`, `strong`, `align`, a
 
 ## What carries no region
 
-A value the plate prints itself is not linked to any field, however the read is spelled: `#qm.data.count`, `#str(qm.data.count)`, `#qm.data.issued.display(..)`, `#qm.str(qm.data.subject)`, a cell in a computed table. It renders correctly, so nothing warns. Print it through [`qm.ink`](#print-with-ink), or claim it with [`qm.region`](#tying-composed-content-to-a-field). `qmcli check --regions ./my-quill doc.md` lists every filled field no click reaches.
+A value the plate prints itself is not linked to any field, however the read is spelled: `#qm.data.count`, `#str(qm.data.count)`, `#qm.data.issued.display(..)`, `#qm.str(qm.data.subject)`, a cell in a computed table. It renders correctly, so nothing warns. Print it through [`qm.ink`](#print-with-ink), or claim it with [`qm.region`](#tying-composed-content-to-a-field). `npx quillmark check --regions ./my-quill doc.md` lists every filled field no click reaches.
 
 ## Tying composed content to a field
 
@@ -103,7 +103,7 @@ Only a card kind with a `body:` has a `$body` address. A card's own fields need 
 
 ## The address an app reads
 
-A plate spells an address in plate space; `session.regions()`, `session.fieldAt(..)`, `Diagnostic.path` and `qmcli check --regions` report it as a document path. Plate space counts cards by kind, a document path by position in the document. With cards `note`, `annotation`, `note` in that order:
+A plate spells an address in plate space; `session.regions()`, `session.fieldAt(..)`, `Diagnostic.path` and `quillmark check --regions` report it as a document path. Plate space counts cards by kind, a document path by position in the document. With cards `note`, `annotation`, `note` in that order:
 
 | Plate space (`qm.region`, `qm.ink`) | Document path |
 |---|---|

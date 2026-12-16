@@ -77,7 +77,7 @@ So `"field" in qm.data` on a declared field is always true, and a default restat
 
 ### Blank values
 
-A plate must render the empty document, the one holding only `$quill`: every field then arrives at its blank. So no plate assumes a field is filled. An `enum`'s blank is `""`, which is never one of its `values:`, so a branch on an enum covers the blank too. `qmcli check <quill>` renders the empty document, the blank form and the example to test this.
+A plate must render the empty document, the one holding only `$quill`: every field then arrives at its blank. So no plate assumes a field is filled. An `enum`'s blank is `""`, which is never one of its `values:`, so a branch on an enum covers the blank too. `npx quillmark check <quill>` renders the empty document, the blank form and the example to test this.
 
 | Declared type | Blank in the plate | Guard |
 |---|---|---|
@@ -203,7 +203,7 @@ my-quill/
 
 Name them by family: `#set text(font: "CustomFont")`. Fonts installed on the machine are never read, so `#set text(font: "Arial")` finds nothing unless the quill ships Arial. A quill with no fonts renders in the built-in Roboto. A character no font covers draws as an empty box, with a warning.
 
-An app can add a font library to its engine (`Engine::with_fonts` in Rust, `fonts` in `new Engine(..)`, `Engine(fonts=..)` in Python, `--font` on the CLI). Those fonts reach only text a writer sets in a [font family](../authoring/markdown-syntax.md#font-family), never the plate's own font choices. So ship every face the plate names, and the quill renders the same in every app.
+An app can add a font library to its engine (`Engine::with_fonts` in Rust, `fonts` in `new Engine(..)`, `Engine(fonts=..)` in Python, `--font` on `quillmark render`). Those fonts reach only text a writer sets in a [font family](../authoring/markdown-syntax.md#font-family), never the plate's own font choices. So ship every face the plate names, and the quill renders the same in every app.
 
 ## Images
 
@@ -346,7 +346,7 @@ typst watch --root QUILL --package-path DIR/packages --font-path DIR/fonts QUILL
 
 ## Typst version
 
-Plates compile against Typst 0.15. `qmcli --version` names the exact release, and a plate reads it as `sys.version`. A plate using a feature added after 0.15 fails to compile; see the Typst [changelog](https://typst.app/docs/changelog/). To fail with a clear reason on an older Typst:
+Plates compile against Typst 0.15, and a plate reads the exact release as `sys.version`. A plate using a feature added after 0.15 fails to compile; see the Typst [changelog](https://typst.app/docs/changelog/). To fail with a clear reason on an older Typst:
 
 ```typst
 #assert(sys.version >= version(0, 15), message: "this plate needs Typst 0.15 or later")
