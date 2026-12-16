@@ -47,7 +47,6 @@ The quill's schema checks the fields and the layout prints them. A quill name is
 
 | Term | Means |
 |---|---|
-| authoring document | A document as JSON, the form a model reads and writes. See [LLM Authoring](../integration/llm-authoring.md). |
 | backend | What turns a quill and a document into pages: `typst` or `acroform`. |
 | blank | The value a field holds when nobody answered it: `""` for text, `0` for a number, `false` for a boolean, an empty list, `none` for a date. See [Blank values](../quills/typst-backend.md#blank-values). |
 | body | The Markdown under a card's `~~~` block. |

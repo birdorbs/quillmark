@@ -93,7 +93,7 @@ pub enum SchemaCodec {
     Content,
     /// Each leaf as its codec's text, `richtext` Markdown marked
     /// [`MARKDOWN_MEDIA_TYPE`] and `text` its literal string: the authoring
-    /// document (`docs/integration/llm-authoring.md`). Every cell admits
+    /// document. Every cell admits
     /// `null` (null ≡ absent), every declared object refuses an undeclared
     /// key, a variant-bearing enum is a `oneOf` over its
     /// worlds, and a slot carries its `title`, `description`, `default` and

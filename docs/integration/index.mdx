@@ -157,7 +157,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Build a document from data
 
-`quill.writer(doc)` writes each field by its declared type, so a database row becomes a PDF without assembling YAML or Markdown by hand. Markdown, the [authoring document](llm-authoring.md) a model writes, and the writer all produce the same `Document`.
+`quill.writer(doc)` writes each field by its declared type, so a database row becomes a PDF without assembling YAML or Markdown by hand. Markdown and the writer produce the same `Document`.
 
 ## Where a document starts
 

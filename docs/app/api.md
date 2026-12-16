@@ -27,7 +27,7 @@ curl -X POST localhost:4175/api/render -H 'content-type: application/json' \
 
 A request carries its document in one of two forms:
 
-- **JSON**, the [authoring document](../integration/llm-authoring.md) with `quill` beside it: `{"quill": "letter", "document": {"fields": {…}, "body": "…"}}`. `GET /api/quills/{ref}` returns its schema.
+- **JSON**, with `quill` beside it: `{"quill": "letter", "document": {"fields": {…}, "body": "…"}}`. `fields` holds each field's value, `body` is Markdown, and `cards` lists any cards in order, each `{kind, fields, body}`. `GET /api/quills/{ref}` returns its JSON Schema.
 - **Markdown**, which names its own quill in `$quill`. It goes in `document` as a string, or as the whole body under `content-type: text/markdown` with the rest of the request in the query.
 
 ```sh
@@ -66,7 +66,7 @@ curl -X POST localhost:4175/api/link -H 'content-type: application/json' \
   -d '{"quill": "letter", "name": "Offer for J. Doe", "document": {"fields": {"subject": "Offer"}}}'
 ```
 
-The link carries the whole document in its `#doc=` fragment, which a browser never sends, so the server stores nothing. A document with errors still makes a link, since the person opening it is the one who finishes it. This is the hand-off for an agent or a workflow that drafts and a person who signs off.
+The link carries the whole document in its `#doc=` fragment, which a browser never sends, so the server stores nothing. A document with errors still makes a link, since the person opening it is the one who finishes it. This is the hand-off between a service that drafts and a person who signs off.
 
 ## Errors
 
