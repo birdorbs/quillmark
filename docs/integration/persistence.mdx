@@ -5,7 +5,7 @@ description: "Store Quillmark documents as versioned JSON with to_stored, which 
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Store a document with `to_stored`, not as Markdown. It returns versioned JSON that every later release reads.
+Store a document with `to_stored`, not as Markdown. It returns versioned JSON that later releases migrate forward as they read it.
 
 Markdown is a poor storage format: its syntax evolves, and `to_markdown` drops every comment anchor and block id. The in-memory `Document` is no stable interface either. The values form that `quill.reader(doc)` returns is a view for editing, not a stored row.
 

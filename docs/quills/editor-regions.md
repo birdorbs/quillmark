@@ -44,7 +44,7 @@ Styling that wraps ink keeps the link: `upper`, `text(..)`, `strong`, `align`, a
 
 ## Dates: print through `qm.ink`
 
-`qm.ink(x, "<date>", ..args)` prints the date with the same patterns as `datetime.display`, and a click on it opens the date picker. It gives `none` for a blank date. Use `qm.data.<field>`, the `datetime`, for comparison, arithmetic and packages; a date printed from it with `.display(..)` is not clickable.
+`qm.ink(x, "<date>", ..args)` prints the date with the same patterns as `datetime.display`, and the printed date stays click-to-edit. It gives `none` for a blank date. Use `qm.data.<field>`, the `datetime`, for comparison, arithmetic and packages; a date printed from it with `.display(..)` is not clickable.
 
 ## What carries no region
 

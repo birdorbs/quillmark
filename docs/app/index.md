@@ -28,7 +28,7 @@ A quill of your own starts from what you have:
 | The document as a PDF or a picture | [Build a quill with Claude Code](../quills/claude-code.md): Anthropic's coding assistant writes the quill and compares its page with yours until they match |
 | A PDF form with fillable fields | The [PDF form backend](../quills/acroform-backend.md), which prints your fields onto the form's own pages |
 | A Typst project or template | [Wrap a Typst Template](../quills/wrapping-typst-templates.md) |
-| Time to write it yourself | [Creating Quills](../quills/creating-quills.md), a tutorial that starts from the starter letter |
+| Time to write it yourself | [Creating Quills](../quills/creating-quills.md), a tutorial that builds on the starter letter |
 
 ### 2. Check it
 

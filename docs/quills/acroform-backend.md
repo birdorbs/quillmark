@@ -16,7 +16,7 @@ my-form/
 └── Form.yaml    # where each field goes and which document field fills it
 ```
 
-- **`form.pdf`** is the background: the pages, rules, boxes and labels, with no form fields left in it. Quillmark refuses a background that still has form fields, and the message names the page.
+- **`form.pdf`** is the background: the pages, rules, boxes and labels, with no form fields left in it. Quillmark refuses a background that still has form fields.
 - **`Form.yaml`** places each field (`page`, `rect`) and names the document field that fills it (`schema_field`). The field's kind, options and tooltip come from the quill's schema, so `Form.yaml` does not repeat them.
 
 Quillmark writes the fields fresh from `Form.yaml` over the background. `form.pdf` needs a classic cross-reference table; Quillmark refuses one that uses cross-reference streams, and `qpdf --object-streams=disable in.pdf form.pdf` rewrites it.
