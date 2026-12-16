@@ -3,9 +3,11 @@ title: "Quill Versioning"
 description: "Version Quillmark quills by what a change costs a stored document: when to bump PATCH, MINOR or MAJOR, and how documents pin a quill version."
 ---
 
-## Version Field in `Quill.yaml`
+A quill's version says what a change costs a document already stored against it.
 
-Each quill declares its version as `MAJOR.MINOR.PATCH`:
+## The `version` field
+
+Each quill declares its version in `Quill.yaml` as `MAJOR.MINOR.PATCH`. It is required, and a missing or invalid value fails the load.
 
 ```yaml
 quill:
@@ -15,13 +17,13 @@ quill:
   version: "1.2.0"
 ```
 
-`version` is required, and a missing or invalid value fails at load. A
-two-segment `1.2` fails with `quill::invalid_version`: write `1.2.0`. An
-unquoted `1.10` is YAML's number `1.1`, never a version.
+:::caution[Write three segments, quoted]
+A two-segment `1.2` fails to load: write `1.2.0`. An unquoted `1.10` is YAML's number `1.1`, never a version.
+:::
 
-## Choosing the Bump
+## Choosing the bump
 
-Bump by what the change costs a document already stored against the quill:
+Bump on every change to a published quill, even a fix, by what the change costs a stored document:
 
 | Bump | A stored document | Changes |
 |---|---|---|
@@ -29,23 +31,15 @@ Bump by what the change costs a document already stored against the quill:
 | **MINOR** | migrates mechanically | A field renamed, a type changed with a lossless mapping (`date` → `datetime`), an enum member renamed |
 | **MAJOR** | migrates with loss of data or function | A field or enum member removed with no counterpart, a field's meaning changed |
 
-This is not standard semver. The compatibility boundary is `MAJOR.MINOR`: every
-patch in one series reads the documents an earlier patch stored, unchanged. The
-rule is the same below and above `1.0.0`, so `0.x` promises no less than `1.x`.
+This is not standard semver. The compatibility boundary is `MAJOR.MINOR`: every patch in one series reads the documents an earlier patch stored, unchanged. The rule is the same below and above `1.0.0`, so `0.x` promises no less than `1.x`.
 
-Reordering a field's `values:` is PATCH: a field's blank is `""` rather than
-`values[0]`, so no document's rendered output changes. It still moves picker
-order, the schemas' `enum` lists, and acroform dropdown order.
+Reordering a field's `values:` is PATCH: a field's blank is `""` rather than `values[0]`, so no document's rendered output changes. It still moves picker order, the schemas' `enum` lists, and acroform dropdown order.
 
-Narrowing a field's `shape` is MAJOR unless every stored value already fits
-the narrower one: a `richtext` holding what its shape does not stops validating
-(`validation::not_single_line` for `line`, `validation::not_lines` for
-`lines`), and a `text` holding a second line renders it as a space
-(`validation::line_break_folded`).
+Narrowing a field's `shape` is MAJOR unless every stored value already fits the narrower one: a `richtext` holding what its shape does not stops validating, and a `text` holding a second line renders it as a space.
 
-## How Authors Select Versions
+## How writers select a version
 
-Authors target a version through the root block's `$quill` system metadata:
+A writer's document targets a version in the `$quill` line of its root block:
 
 ```markdown
 ~~~
@@ -55,43 +49,18 @@ title: Quarterly Report
 ~~~
 ```
 
-Supported selectors:
-
 | Selector | Meaning |
 |---|---|
 | `my_quill` | Any version |
 | `my_quill@1.2` | Any 1.2.x |
 | `my_quill@1.2.0` | Exact version |
 
-A selector is digits only. `my_quill@1` fails to parse: a major spans MINOR
-bumps, each of which needs stored documents rewritten, so it selects no
-compatible series. There is no `@latest` either: the bare name matches any
-version.
+Pin documents with `@MAJOR.MINOR`, so every patch in that series reads them; the seeded, empty and example documents, and a document built from the authoring form, pin this way.
 
-## Compatibility Checks
+A selector is digits only. `my_quill@1` fails to parse: a major spans MINOR bumps, each of which needs stored documents rewritten, so it selects no compatible series. There is no `@latest`: the bare name matches any version.
 
-A selector is a **pin, not a resolver**: Quillmark renders with the quill it was
-handed and never picks among versions. At render time (and in `dry_run`) it
-checks that quill against the reference and rejects a mismatch:
-`quill::name_mismatch` where the names differ, `quill::version_mismatch` where
-the names agree and the version falls outside the selector.
+## Compatibility checks
 
-Fix either by rendering with the quill the document targets, or by amending the
-`$quill` line: correct the name, or correct the selector, or drop it to match
-any version. A bare name matches any version, so a document that targets its
-quill correctly never trips these checks.
+A selector is a pin, not a resolver: Quillmark renders with the quill it is handed and never picks among versions. At render time, and in `dry_run`, it rejects a quill whose name differs from the `$quill` line (`quill::name_mismatch`) or whose version falls outside the selector (`quill::version_mismatch`). Fix either by rendering with the quill the document targets, or by correcting the `$quill` line.
 
-The host picks which matching quill to hand Quillmark; in Rust,
-`quillmark_core::version::VersionSelector::matches` tests a candidate's version
-against the selector.
-
-## Practical Guidelines
-
-1. Bump on every change to a published quill, even a fix.
-2. Prefer PATCH changes: add an optional field or an enum member rather than
-   reshaping one.
-3. Where a field has to change, prefer a rename or a lossless type change
-   (MINOR) to a removal (MAJOR).
-4. Pin documents with `@MAJOR.MINOR`: every patch in that series reads them
-   unchanged. The seeded, empty and example documents, and a document built
-   from the authoring form, pin this way.
+The host picks which matching quill to hand Quillmark; in Rust, `quillmark_core::version::VersionSelector::matches` tests a candidate's version against the selector.

@@ -1,9 +1,62 @@
 ---
 title: "Diagnostic Codes"
-description: "The complete list of Quillmark diagnostic codes by namespace: parse, validation, quill and backend codes to route errors on."
+description: "Every Quillmark error and warning is a Diagnostic with a stable code. Its shape, how to catch one, and every code by namespace."
 ---
 
-Every `code` a `Diagnostic` can carry, by namespace. Route on these, not on `message` ([Errors and Warnings](../integration/error-handling.mdx)). The list is complete. A code leaves this page only in a release whose migration guide names it.
+Every error and warning is a `Diagnostic` with a stable `code`. Branch on the code, never on the message. Every code is listed below by namespace, and a code leaves the list only in a release whose migration guide names it.
+
+## The diagnostic shape
+
+| Field | Meaning |
+|---|---|
+| `severity` | Error or warning: `Severity.ERROR` / `Severity.WARNING` on a Python `Diagnostic`, `"error"` / `"warning"` in JavaScript and in the dicts Python's `quill.validate` returns |
+| `code` | The stable identity to branch on, listed below |
+| `message` | Human-readable English |
+| `location` | Optional place in the source text: `file`, `line` (1-based), `column` |
+| `path` | Optional field in the document: `main.recipient`, `cards.indorsement[0].author` ([card numbering](../quills/editor-regions.md#the-address-an-app-reads)) |
+| `hint` | Optional suggestion |
+
+A diagnostic may carry both `location` and `path`. A stored row `fromStored` cannot read and a JavaScript argument of the wrong shape raise a diagnostic with only a `message`: treat a missing code as one you cannot branch on. What a message interpolates travels in `args` ([below](#args)).
+
+## Catching errors
+
+Each binding raises one error type whose `diagnostics` list is never empty. A stage that checks many things (validation, quill loading, compiling) reports every problem in one pass; `diagnostics[0]` is an error, and the error's own `message` is that first message, or `"<N> error(s): <first message>"` when there are several.
+
+**Python**
+
+```python
+from quillmark import Engine, OutputFormat, QuillmarkError
+
+engine = Engine()
+try:
+    result = engine.render(quill, doc, OutputFormat.PDF)
+except QuillmarkError as exc:
+    for d in exc.diagnostics:
+        print(d.severity, d.code, d.message, d.path)
+```
+
+**JavaScript**
+
+```javascript
+import { isQuillmarkError } from "@quillmark/wasm";
+
+try {
+  const result = await engine.render(quill, doc, { format: "pdf" });
+} catch (err) {
+  if (!isQuillmarkError(err)) throw err;
+  for (const d of err.diagnostics) console.error(d.severity, d.code, d.message);
+}
+```
+
+## Warnings and errors
+
+An error stops the stage that raises it; a warning never does, and none can be promoted to an error. Warnings arrive in three places:
+
+- **On the parsed document**, `doc.warnings`: Markdown a field cannot hold, a card fence missing its blank line. A typed write or a revise returns its own.
+- **From `quill.validate(doc)`**: input no declaration claims, such as an undeclared key, which renders without it, and constructs the backend draws nothing for. An unanswered field draws no diagnostic; it renders its `default:`.
+- **On `result.warnings`**: what the backend skipped while loading the quill, font fallback, overfull pages. A one-shot render adds the validation warnings; a live session does not, so an editor calls `quill.validate(doc)` beside it. A failed compile puts its load warnings in the error's `diagnostics`, after its errors.
+
+A successful render can carry warnings, so read them on success too. The rules behind diagnostics: [Quillmark invariants § Diagnostics](https://github.com/birdorbs/quillmark/blob/main/prose/INVARIANTS.md#diagnostics).
 
 ## `parse::`
 

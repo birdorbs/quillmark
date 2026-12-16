@@ -5,7 +5,7 @@ sidebar:
   label: "app.yaml & app.css"
 ---
 
-Two optional files configure [Quillmark App](index.md). `app.yaml` names it and sets what it serves, and `app.css` themes it. Both sit beside `quills/`, and `quillmark check` holds both to what the app accepts.
+Two optional files configure [Quillmark App](index.md). `app.yaml` names it and sets what it serves, and `app.css` themes it. Both sit beside `quills/`, and `quillmark check` validates both.
 
 ## app.yaml
 
@@ -120,4 +120,4 @@ limits:
 | `--qm-tail` | The room left to scroll below the form's last field |
 | `color-scheme` | Whether the page offers light, dark or both |
 
-Fonts are the visitor's own system fonts, since a theme loads no file. The rendered page is not themed: its fonts and colours belong to each quill.
+The page uses the visitor's system fonts, since a theme loads no file. The rendered page is not themed: its fonts and colours belong to each quill.

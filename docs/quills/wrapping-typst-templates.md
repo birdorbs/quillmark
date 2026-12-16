@@ -3,9 +3,9 @@ title: "Wrap a Typst Template"
 description: "Turn a Typst template you already have into a Quillmark quill without rewriting it: vendor the template, declare its arguments as fields, and call it from the plate."
 ---
 
-A Typst template is already most of a quill: Quillmark's Typst backend runs it as its author wrote it. Wrapping it adds the two things a template does not carry: a schema of its arguments, and a plate that passes a document's fields to it.
+Turn a Typst template you already have into a quill, without rewriting it. Quillmark runs the template as its author wrote it; you add a schema of its arguments and a plate that passes a document's fields to it.
 
-The result is for the people who will never write Typst. They get a form beside a live page, checked fields, and a document that is Markdown and a few named values.
+The result is for writers who will never write Typst. They get a form beside a live page, checked fields, and a document that is Markdown and a few named fields.
 
 ## When to wrap, and when not to
 
@@ -13,7 +13,7 @@ Wrap a template whose documents are data and prose: a letter, an invoice, a memo
 
 Stay in Typst when the people writing the documents write Typst in the body. A quill's body is [Markdown](../authoring/markdown-syntax.md), so it has no form for the template's own functions, figures with labels and `@references`, `#cite` or `#bibliography`. A thesis, a paper or a slide deck stays a Typst project.
 
-If you are comfortable in Typst and fill your own documents, a template that reads `yaml("data.yml")` is a fine setup, and you do not need this. To get such a project as a Word file, see [Typst to Word](https://quillmark.dev/typst-to-word/). A quill is for when the person filling in the data is not you.
+If you write Typst and fill in your own documents, a template that reads `yaml("data.yml")` is a fine setup, and you do not need this. To get such a project as a Word file, see [Typst to Word](https://quillmark.dev/typst-to-word/). A quill is for when the writer is not you.
 
 ## The template
 
@@ -211,4 +211,4 @@ The template decides what a blank page prints, a label with nothing under it inc
 
 ## With Claude Code
 
-The `quillmark` plugin for [Claude Code](https://claude.com/claude-code) follows this page ([install it](quillmark.md#build-a-quill-with-claude-code)). Hand it the template's sources and example file, or run `/quillmark:wrap-typst`. It vendors the template, renders the reference, writes the schema and the plate, and compares the two renders. It reports which fields are not click-to-edit, what the blank page prints, and any edit it made to the vendored copy.
+The `quillmark` plugin for Claude Code follows this page when you run `/quillmark:wrap-typst`: see [Build a quill with Claude Code](claude-code.md).

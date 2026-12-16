@@ -3,6 +3,20 @@
 #set page(width: 6in, height: 5in, margin: 0.6in)
 #set text(size: 9.5pt)
 
+#grid(
+  columns: (1fr, auto),
+  text(size: 20pt, weight: "bold", qm.ink(qm.data, "seller")),
+  align(right, text(fill: luma(110))[
+    Invoice #qm.ink(qm.data, "number") \
+    #if qm.data.issued != none { qm.ink(qm.data, "issued", "[day padding:none] [month repr:long] [year]") }
+  ]),
+)
+
+#v(18pt)
+#text(size: 8pt, fill: luma(110))[BILL TO] \
+#qm.ink(qm.data, "bill_to")
+#v(14pt)
+
 #let money(amount) = {
   let cents = int(calc.round(amount * 100))
   let digits = str(calc.quo(cents, 100)).rev().clusters()
@@ -18,20 +32,6 @@
 #let lines = qm.data.at("$cards", default: ()).filter(card => card.at("$kind", default: none) == "line")
 #let subtotal = lines.map(card => card.quantity * card.rate).sum(default: 0)
 #let tax = subtotal * qm.data.tax_rate / 100
-
-#grid(
-  columns: (1fr, auto),
-  text(size: 20pt, weight: "bold", qm.ink(qm.data, "seller")),
-  align(right, text(fill: luma(110))[
-    Invoice #qm.ink(qm.data, "number") \
-    #if qm.data.issued != none { qm.ink(qm.data, "issued", "[day padding:none] [month repr:long] [year]") }
-  ]),
-)
-
-#v(18pt)
-#text(size: 8pt, fill: luma(110))[BILL TO] \
-#qm.ink(qm.data, "bill_to")
-#v(14pt)
 
 #table(
   columns: (1fr, auto, auto, auto),

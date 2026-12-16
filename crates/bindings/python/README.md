@@ -200,7 +200,7 @@ A field declares no `required:` key and an unanswered field draws no diagnostic;
 ## Error contract
 
 A Quillmark refusal raises `QuillmarkError`, carrying a non-empty `.diagnostics`
-list of `Diagnostic` objects, the first an error; [Error Handling](https://quillmark.dev/integration/error-handling/) has the shape, the code namespaces and the warnings that follow. An argument the binding cannot read at all — a
+list of `Diagnostic` objects, the first an error; [Diagnostic Codes](https://quillmark.dev/reference/diagnostic-codes/) has the shape, the code namespaces and the warnings that follow. An argument the binding cannot read at all — a
 non-finite float, a value with no JSON form, a malformed `path` sequence —
 raises `ValueError` before core is called, described by no diagnostic.
 

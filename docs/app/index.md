@@ -13,15 +13,7 @@ It is open source and you run it yourself: there is no account and no hosted ser
 
 ## Try it
 
-With [Node.js](https://nodejs.org) 22 or later installed, three commands open the app on a starter letter:
-
-```sh
-npx quillmark@latest init letter
-cd letter
-npx quillmark serve --open
-```
-
-The app opens at `http://localhost:4175/`. `init` wrote the letter as two files, which together are a **quill**: `Quill.yaml` declares the form's fields, and `plate.typ` lays out the page. The [gallery](https://quillmark.dev/gallery/) is the same app over three more quills.
+The [Quickstart](../getting-started/quickstart.mdx) opens the app on a starter letter in two commands, and the [gallery](https://quillmark.dev/gallery/) is the app over three more quills.
 
 ## From your document to a link
 
@@ -33,10 +25,10 @@ A quill of your own starts from what you have:
 
 | You have | Start from |
 |---|---|
-| The document as a PDF or a picture | [Build a quill with Claude Code](../quills/quillmark.md#build-a-quill-with-claude-code): Anthropic's coding assistant writes the quill and compares its page with yours until they match |
+| The document as a PDF or a picture | [Build a quill with Claude Code](../quills/claude-code.md): Anthropic's coding assistant writes the quill and compares its page with yours until they match |
 | A PDF form with fillable fields | The [PDF form backend](../quills/acroform-backend.md), which prints your fields onto the form's own pages |
 | A Typst project or template | [Wrap a Typst Template](../quills/wrapping-typst-templates.md) |
-| Time to write it yourself | [Creating Quills](../quills/creating-quills.md), a tutorial that starts from this letter |
+| Time to write it yourself | [Creating Quills](../quills/creating-quills.md), a tutorial that starts from the starter letter |
 
 ### 2. Check it
 
@@ -62,7 +54,7 @@ A visitor opens the link, fills in the form and downloads the PDF. Nothing they 
 
 ## More than one form
 
-Several quills, or several versions of one, sit in a `quills/` folder, and the app lists them all:
+Several quills, or several versions of one, sit in a `quills/` folder as `quills/<name>/<version>/`, and the app lists them all:
 
 ```
 my-forms/
@@ -73,7 +65,7 @@ my-forms/
   app.css              optional
 ```
 
-A version below `0.1.0` is a draft, which the app leaves out unless `--drafts` admits it. [Quill Versioning](../quills/versioning.md) says when a change needs a new version directory.
+Each directory's name and version match what its `Quill.yaml` declares. A version below `0.1.0` is a draft, which the app leaves out unless you pass `--drafts`. [Quill Versioning](../quills/versioning.md) says when a change needs a new version directory.
 
 ## Name it and theme it
 
@@ -93,7 +85,7 @@ description: The forms the office fills in.
 }
 ```
 
-Both are optional, and `check` holds them to what the app accepts. The [reference](config.md) lists every key and property.
+Both are optional, and `check` validates both. The [reference](config.md) lists every key and property.
 
 ## For code as well as people
 
@@ -101,4 +93,4 @@ Both are optional, and `check` holds them to what the app accepts. The [referenc
 
 ## While you build a quill
 
-`quillmark serve --watch` is this app for the quill's author: it repaints whenever you save a file in the quill, and shows drafts and the document's source. Build a quill [under `--watch`](../quills/quillmark.md#watching-as-you-edit), and give the people who fill it in the app without it.
+`quillmark serve --watch` is this app for the quill's author: it repaints whenever you save a file in the quill, and shows drafts and the document's source. Build a quill under `--watch`, as [Creating Quills](../quills/creating-quills.md) does, and give the people who fill it in the app without it.

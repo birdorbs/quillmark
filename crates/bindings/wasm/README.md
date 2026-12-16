@@ -494,7 +494,7 @@ throws a real `Error` and attaches the property, so there is no constructor to
 `instanceof` against. Narrow with `isQuillmarkError`, which also works on errors
 from any build or WASM instance in the page.
 
-`diagnostics` is always non-empty and its first entry is an error; [Error Handling](https://quillmark.dev/integration/error-handling/) has the shape, the code namespaces and the warnings that follow. The same shape applies to every throw site:
+`diagnostics` is always non-empty and its first entry is an error; [Diagnostic Codes](https://quillmark.dev/reference/diagnostic-codes/) has the shape, the code namespaces and the warnings that follow. The same shape applies to every throw site:
 
 - `Document.parse`: parse errors (missing root `$quill` metadata, YAML
   errors, `parse::input_too_large` for inputs > 10 MiB).

@@ -80,11 +80,22 @@ mobile-starlight-toc a[aria-current='true'] {
 }
 .two-files > * {
 	margin-top: 0 !important;
-	max-height: 26rem;
-	overflow: auto;
 }
 @media (max-width: 50rem) {
 	.two-files {
 		grid-template-columns: minmax(0, 1fr);
+	}
+	.sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+		padding-block: 0.375rem;
+		padding-inline: 0.625rem;
+	}
+	.sl-markdown-content :is(th, td):first-child:not(:where(.not-content *)) {
+		padding-inline-start: 0;
+	}
+	.sl-markdown-content :is(th, td):last-child:not(:where(.not-content *)) {
+		padding-inline-end: 0;
+	}
+	.sl-markdown-content td:not(:first-child):not(:where(.not-content *)) {
+		overflow-wrap: anywhere;
 	}
 }

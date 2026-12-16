@@ -1,15 +1,13 @@
 ---
 title: "Storing Documents"
-description: "Store Quillmark documents as a versioned JSON envelope that later releases migrate forward on read, instead of persisting Markdown."
+description: "Store Quillmark documents as versioned JSON with to_stored, which later releases migrate forward on read, instead of as Markdown."
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-A `Document`'s in-memory layout is not a stable interface. To store a document (a database row, a cache, a message payload) without persisting Markdown (whose syntax also evolves), serialize to a **versioned JSON envelope** with `to_stored`. Only this form is frozen per schema version; `to_markdown` drops every comment anchor and block id, and its syntax moves.
+Store a document with `to_stored`, not as Markdown. It returns versioned JSON that every later release reads.
 
-What `quill.reader(doc)` hands a consumer to edit is the values form: content
-as its codec's text, sparse, carrying neither anchors nor `$quill`. It is a
-view for editing, never a stored row: persist with `to_stored`.
+Markdown is a poor storage format: its syntax evolves, and `to_markdown` drops every comment anchor and block id. The in-memory `Document` is no stable interface either. The values form that `quill.reader(doc)` returns is a view for editing, not a stored row.
 
 ## Round-trip
 
@@ -37,18 +35,18 @@ const doc2 = Document.fromStored(blob);   // Document.storageVersionOf(blob) fir
 </TabItem>
 </Tabs>
 
-Every blob carries a `schema` tag (`quillmark/document@<version>`). Readers dispatch on it, accept every still-supported past version by migrating forward on read, and **reject an unknown version** rather than guessing. A save writes `quillmark/document@0.135.0`, which stores each body and richtext field as the content model: blocks, containers, anchors and island slots carrying ids. A row under an older tag loads with its content migrated, and gets the same ids on every load.
+Every blob carries a `schema` tag, such as `quillmark/document@0.135.0`. A release reads every version it still supports by migrating it forward, and rejects a version it does not know rather than guessing. A release that stops reading an old version says so in its migration guide, with how to rewrite stored rows before upgrading. A migrated row gets the same block ids on every load.
 
 ## Transient anchors
 
-An anchor whose id opens with `~` lives only in memory. The prefix is `TRANSIENT_ANCHOR_PREFIX`, exported from `@quillmark/wasm` and from `quillmark_content::model`. Such an anchor moves with its text through every write, rides `getStored`, `clone` and every other read of the live document, and is named in a receipt's `droppedAnchors` when an edit deletes its text. `to_stored`, the annotated markdown read and every hash leave it out, so placing or removing one never moves a hash or stales a writer's `base`, and a reload drops it. Equality still sees it.
+An anchor whose id starts with `~` lives only in memory. The prefix is `TRANSIENT_ANCHOR_PREFIX`, exported from `@quillmark/wasm` and from `quillmark_content::model`. In the live document it behaves like any other anchor: it moves with its text through every edit, appears in `getStored`, `clone` and every other read, and is named in a receipt's `droppedAnchors` when an edit deletes its text. `to_stored`, the annotated Markdown and every hash leave it out, so adding or removing one never changes a hash or makes a writer's `base` stale, and a reload drops it. Equality still sees it.
 
-A transient anchor suits what a host keeps for one session, such as a suggestion or a highlight, beside its own record under the anchor's id. A rewrite of the anchored text keeps the anchor on whatever text the diff kept, rather than dropping it. A host whose record depends on the exact text stores the quote it read and compares it with `anchorContext(id).quote` before acting.
+Use one for what a host keeps for a single session, such as a suggestion or a highlight, with the host's own record stored under the anchor's id. When the anchored text is rewritten, the anchor stays on whatever text the diff kept. If your record depends on the exact text, store the quote you read and compare it with `anchorContext(id).quote` before acting.
 
 ## Byte-stability
 
-Equal documents serialize to byte-equal JSON, and re-serializing under any later release carrying the same `schema` tag reproduces those bytes, so a stored document can be content-hashed for cache keys or template-divergence detection. Only a `schema`-version bump may change the layout.
+Equal documents serialize to byte-equal JSON, and any later release writing the same `schema` tag reproduces those bytes, so you can content-hash a stored document for cache keys or to detect divergence from a template. Only a new `schema` version may change the layout.
 
-A row still carrying an older schema tag migrates forward on read; that migrated form's bytes become stable once you **rewrite the row under its current tag** (read-repair).
+A row under an older tag is migrated on read, and its bytes become stable once you write it back under the current tag.
 
 The rules behind this: [Quillmark invariants § Storage](https://github.com/birdorbs/quillmark/blob/main/prose/INVARIANTS.md#storage).
