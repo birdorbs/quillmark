@@ -16,7 +16,7 @@
 		"build": "astro build",
 		"postbuild": "node scripts/llms.mjs && npm run gallery",
 		"preview": "astro preview",
-		"gallery": "npx --yes quillmark@0.203.0 check ../gallery && npx --yes quillmark@0.203.0 build --config ../gallery/app.yaml -o dist/gallery",
+		"gallery": "npx --yes quillmark@0.204.0 check ../gallery && npx --yes quillmark@0.204.0 build --config ../gallery/app.yaml -o dist/gallery",
 		"converter": "converter/build.sh"
 	},
 	"devDependencies": {
