@@ -322,6 +322,8 @@ Every quill on this backend exports to Word unchanged: ask for `docx` (`OutputFo
 
 Where a plate draws structure itself, such as its own list, it marks it with a hint from `qm.hints`, which leaves the PDF unchanged. The [`quillmark-docx` documentation](https://docs.rs/quillmark-docx) lists each hint and what differs in Word. A package that must also work without Quillmark vendors `crates/quillmark-docx/src/from_typst/hints.typ` from the Quillmark repository unchanged.
 
+A page number takes Typst's own tag rather than a hint: `Page #pdf.artifact(kind: "page-number", context counter(page).display())` is a `PAGE` field in Word on every page. Untagged, a number is a field where it stands alone or where other pages print the same text around their own numbers, so a number only one page prints, as on a one-page document, stays printed text.
+
 ## Document title
 
 A PDF's title shows in the viewer's title bar and is announced by screen readers. It is the render's `title` option, else the plate's `set document(title: ..)`, else the quill's `description`. To title each document from a field:
