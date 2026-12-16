@@ -252,7 +252,7 @@ A quill is ready for other people when three things hold:
 
 - **`npx quillmark check --strict` passes**, with no warning left.
 - **It survives real input.** Under `serve --watch`, clear the form and look at the blank page. Then paste a long paragraph into every field and add a few of each card: nothing should overlap or run off the page.
-- **Its version says what it is.** A version below `0.1.0` is a draft that apps leave out. Set `1.0.0` when it is ready, and bump it as [Quill Versioning](versioning.md) says after that.
+- **Its version says what it is.** `init` started it at `0.1.0`, and it can change in place until you hand it over. After that, bump it as [Quill Versioning](versioning.md) says.
 
 Then pack it into the one file an app loads:
 

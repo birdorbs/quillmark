@@ -60,7 +60,7 @@ Keep the template's licence file where it is, and carry its licence, author and 
 ```yaml
 quill:
   name: invoice
-  version: 0.0.1
+  version: 0.1.0
   backend: typst
   description: A clean one-page invoice
   author: Mira Okafor

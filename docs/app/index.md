@@ -65,7 +65,7 @@ my-forms/
   app.css              optional
 ```
 
-Each directory's name and version match what its `Quill.yaml` declares. A version below `0.1.0` is a draft, which the app leaves out unless you pass `--drafts`. [Quill Versioning](../quills/versioning.md) says when a change needs a new version directory.
+Each directory's name and version match what its `Quill.yaml` declares. [Quill Versioning](../quills/versioning.md) says when a change needs a new version directory.
 
 ## Name it and theme it
 
@@ -93,4 +93,4 @@ Both are optional, and `check` validates both. The [reference](config.md) lists 
 
 ## While you build a quill
 
-`quillmark serve --watch` is this app for the quill's author: it repaints whenever you save a file in the quill, and shows drafts and the document's source. Build a quill under `--watch`, as [Creating Quills](../quills/creating-quills.md) does, and give the people who fill it in the app without it.
+`quillmark serve --watch` is this app for the quill's author: it repaints whenever you save a file in the quill, and shows the document's source. Build a quill under `--watch`, as [Creating Quills](../quills/creating-quills.md) does, and give the people who fill it in the app without it.

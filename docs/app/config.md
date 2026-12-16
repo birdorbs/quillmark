@@ -37,7 +37,7 @@ limits:
 | `name` | The directory's name | The site's name, in the page's head and the browser tab |
 | `description` | None | The site's description |
 | `quills` | The working directory | What is served: a directory holding `quills/`, a quill, or a `.quill` file. A relative path starts from the file's directory |
-| `drafts` | `false` | Whether versions below `0.1.0` are served |
+| `drafts` | `false` | Whether [drafts](../quills/versioning.md#drafts), versions below `0.1.0`, are served |
 
 ### Where it listens
 

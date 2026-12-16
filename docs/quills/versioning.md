@@ -64,3 +64,7 @@ A selector is digits only. `my_quill@1` fails to parse: a major spans MINOR bump
 A selector is a pin, not a resolver: Quillmark renders with the quill it is handed and never picks among versions. At render time, and in `dry_run`, it rejects a quill whose name differs from the `$quill` line (`quill::name_mismatch`) or whose version falls outside the selector (`quill::version_mismatch`). Fix either by rendering with the quill the document targets, or by correcting the `$quill` line.
 
 The host picks which matching quill to hand Quillmark; in Rust, `quillmark_core::version::VersionSelector::matches` tests a candidate's version against the selector.
+
+## Drafts
+
+A version below `0.1.0` is a draft. Nothing starts a quill as one: `quillmark init` and `quillmark adopt` write `0.1.0`. Give a quill a draft version to keep it out of a deployed app while it is written beside released quills. `quillmark check` and `serve --watch` include drafts; `serve`, `build` and `pack` leave a `quills/` folder's drafts out unless given `--drafts` or `drafts: true` in [`app.yaml`](../app/config.md), name each one they left out, and refuse a folder of drafts alone. A quill named on its own is built whatever its version.
