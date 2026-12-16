@@ -94,27 +94,52 @@ fn lines_height(size: f32, lines: usize) -> f32 {
 /// than the box, or wrapped lines taller than it, at the size it draws them,
 /// which an auto-sized value reaches only at its smallest, 4 pt.
 pub fn overflows(spec: &FieldSpec) -> bool {
-    let [x0, y0, x1, y1] = spec.rect;
-    let (w, h) = (x1 - x0, y1 - y0);
-    let Some(value) = spec.value.as_deref() else {
+    let Some((value, room, h)) = text_box(spec) else {
         return false;
     };
-    if !(w > 0.0 && h > 0.0) {
-        return false;
-    }
-    let room = w - 2.0 * TEXT_INSET;
     match &spec.field_type {
         FieldType::Text { multiline: true } => {
             let (size, lines) = wrapped(spec, value, room, h);
             lines_height(size, lines.len()) > h
         }
-        FieldType::Text { multiline: false } | FieldType::Choice { .. } => {
+        _ => {
             let lines: Vec<Vec<u8>> = value.lines().map(winansi_encode).collect();
             let size = one_line_size(spec, &lines, room, h);
             lines.iter().any(|line| spec.font.width(line, size) > room)
         }
-        FieldType::Checkbox | FieldType::Radio { .. } | FieldType::Signature => false,
     }
+}
+
+/// The size the baked appearance draws an auto-sized value at, once it has
+/// shrunk to fit its box. `None` where the widget carries its own size or
+/// draws no text.
+pub fn auto_size(spec: &FieldSpec) -> Option<f32> {
+    if explicit_size(spec).is_some() {
+        return None;
+    }
+    let (value, room, h) = text_box(spec)?;
+    Some(match &spec.field_type {
+        FieldType::Text { multiline: true } => wrapped(spec, value, room, h).0,
+        _ => {
+            let lines: Vec<Vec<u8>> = value.lines().map(winansi_encode).collect();
+            one_line_size(spec, &lines, room, h)
+        }
+    })
+}
+
+/// A text or choice widget's value, the width its text may take and the box's
+/// height, where it draws text in a box with area.
+fn text_box(spec: &FieldSpec) -> Option<(&str, f32, f32)> {
+    if !matches!(
+        spec.field_type,
+        FieldType::Text { .. } | FieldType::Choice { .. }
+    ) {
+        return None;
+    }
+    let [x0, y0, x1, y1] = spec.rect;
+    let (w, h) = (x1 - x0, y1 - y0);
+    let value = spec.value.as_deref()?;
+    (w > 0.0 && h > 0.0).then_some((value, w - 2.0 * TEXT_INSET, h))
 }
 
 /// `value` broken at spaces where a line would pass `room` at `size`, and
@@ -565,6 +590,43 @@ mod tests {
             [0.0, 0.0, 200.0, 60.0],
         );
         assert!(overflows(&box_), "past 4pt its last lines are cut off");
+    }
+
+    #[test]
+    fn an_auto_sized_value_reports_the_size_it_shrinks_to() {
+        let mut line = text(Some("Ada"));
+        line.rect = [0.0, 0.0, 150.0, 20.0];
+        let short = auto_size(&line).expect("an auto-sized line");
+        line.value = Some("Sample ".repeat(10));
+        let long = auto_size(&line).expect("an auto-sized line");
+        assert!(
+            long < short,
+            "a long line shrinks from {short}pt to {long}pt"
+        );
+        line.value = Some("Sample ".repeat(30));
+        assert_eq!(
+            auto_size(&line),
+            Some(MIN_SIZE),
+            "a cut-off line is at its smallest"
+        );
+        line.font_size = Some(12.0);
+        assert_eq!(
+            auto_size(&line),
+            None,
+            "a widget's own size is not an auto-size"
+        );
+
+        let mut box_ = text(None);
+        paragraph(
+            &mut box_,
+            &"Sample text. ".repeat(40),
+            [0.0, 0.0, 200.0, 60.0],
+        );
+        let size = auto_size(&box_).expect("an auto-sized paragraph");
+        assert!(
+            size > MIN_SIZE && size < MAX_SIZE,
+            "a paragraph shrinks to {size}pt to fit"
+        );
     }
 
     #[test]

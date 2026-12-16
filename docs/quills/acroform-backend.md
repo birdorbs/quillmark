@@ -207,7 +207,7 @@ A `type: signature` widget is an empty signature field, which a viewer that supp
 
 The backend renders PDF only, always as a fillable form. SVG, PNG and page selections are refused. A live preview still draws the filled form.
 
-Each field holds its value, and the PDF also carries a drawn image of it for viewers that do not draw fields themselves. A long value shrinks to fit its box, down to 4 pt; one that still does not fit is cut off, with a warning.
+Each field holds its value, and the PDF also carries a drawn image of it for viewers that do not draw fields themselves. A long value shrinks to fit its box, down to 4 pt; one that still does not fit is cut off. Either way, a value that fits only below 6 pt, too small to read in print, warns that it does not fit.
 
 In a viewer that draws fields itself (Acrobat, Chrome, Preview, pdf.js) the value shows exactly. A viewer that does not, such as a raster pipeline, Ghostscript or the live preview, shows the drawn image, where:
 
