@@ -571,8 +571,8 @@ impl<'a> Pages<'a> {
     }
 
     /// The pages whose chrome holds the page's number in a run that is not
-    /// printed the same on a page of another number, and whose number no
-    /// field carries.
+    /// printed the same on a page of another number and where it reads as
+    /// the page's number, and whose number no field carries.
     fn frozen_pages(&self) -> usize {
         let mut numbers: HashMap<&str, BTreeSet<&str>> = HashMap::new();
         for page in 0..self.doc.pages.len() {
@@ -595,7 +595,7 @@ impl<'a> Pages<'a> {
                 !fielded
                     && texts.iter().any(|t| {
                         numbers[t].len() < 2
-                            && tokens(t, number, char::is_alphanumeric).next().is_some()
+                            && reads_as_number(t, number, &self.numbered, self.doc.pages.len())
                     })
             })
             .count()
@@ -657,6 +657,28 @@ fn number_at(
             (before.trim().is_empty() && after.trim().is_empty())
                 || numbered.contains(&(before.to_string(), after.to_string()))
         })
+}
+
+/// Whether `number` stands in `text` where it can be a page number: inside
+/// text that `numbered` holds as recurring around other numbers, or beside
+/// no whole number but the page count `count`, so a date or a period that
+/// holds the number among other numbers is not one.
+fn reads_as_number(
+    text: &str,
+    number: &str,
+    numbered: &HashSet<(String, String)>,
+    count: usize,
+) -> bool {
+    let only_count = |s: &str| {
+        s.split(|c: char| !c.is_ascii_digit())
+            .filter(|d| !d.is_empty())
+            .all(|d| d.parse() == Ok(count))
+    };
+    tokens(text, number, char::is_alphanumeric).any(|i| {
+        let (before, after) = (&text[..i], &text[i + number.len()..]);
+        numbered.contains(&(before.to_string(), after.to_string()))
+            || (only_count(before) && only_count(after))
+    })
 }
 
 /// The places a `chrome` hint holds, each with its page and whether it sits

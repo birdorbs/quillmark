@@ -1261,6 +1261,23 @@ fn a_lone_page_whose_footer_holds_its_number_is_reported() {
 }
 
 #[test]
+fn a_date_holding_a_lone_pages_number_is_not_reported() {
+    for place in ["header", "background"] {
+        let w = render(&format!(
+            "#set page(width: 300pt, height: 200pt, margin: 40pt, \
+             {place}: [1 Jul 2026 - 30 Sep 2026])\nOne.\n"
+        ));
+        assert!(!w.has("docx::page_number_frozen"), "{place}: {:?}", w.codes);
+    }
+    let w = render(
+        "#set page(width: 300pt, height: 200pt, margin: 40pt, \
+         header: context if here().page() == 1 [1 Jul 2026 - 30 Sep 2026])\n\
+         One.\n#pagebreak()\nTwo.\n#pagebreak()\nThree.\n",
+    );
+    assert!(!w.has("docx::page_number_frozen"), "{:?}", w.codes);
+}
+
+#[test]
 fn a_page_number_the_quill_tags_in_its_header_is_a_page_field() {
     let w = render(
         "#set page(width: 300pt, height: 200pt, margin: 40pt, header: [Annex 2 #h(1fr) \
