@@ -392,7 +392,7 @@ Backend dispatch and the host's font library.
 
 ## `check::`
 
-`Engine::check` and a document check, what `qmcli check` and `qmcli check` report.
+`Engine::check` and a document check, what `quillmark check` reports.
 
 - `check::document_failed`
 - `check::example_file_ignored`
@@ -401,7 +401,7 @@ Backend dispatch and the host's font library.
 
 ## `cli::`
 
-The `qmcli` command line's own failures, as its `--json` report names them.
+The native command line's own failures, as its `--json` report names them.
 
 - `cli::io`
 - `cli::usage`

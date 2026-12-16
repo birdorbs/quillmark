@@ -246,8 +246,6 @@ npx quillmark render                 # the example, as a PDF
 npx quillmark render --blank -f docx # the blank form, as a Word file
 ```
 
-The native [`qmcli`](../cli/reference.md) renders and checks the same way without Node.
-
 ## 10. Hand it over
 
 A quill is ready for other people when three things hold:

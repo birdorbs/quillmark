@@ -77,13 +77,13 @@ This paragraph is the document body. *Markdown* works here.
 <Tabs syncKey="surface">
 <TabItem label="CLI">
 
-Download `qmcli` from the latest [GitHub Release](https://github.com/birdorbs/quillmark/releases/latest), or run `cargo binstall quillmark-cli` ([other ways to install](../cli/reference.md#installation)). Then:
+With Node installed:
 
 ```bash
-qmcli render my_quill document.md
+npx quillmark render ./my_quill document.md
 ```
 
-`render` writes `document.pdf`. `qmcli check my_quill document.md` reports the document's errors without rendering, and `qmcli check my_quill` checks the quill.
+`render` writes `document.pdf`. `npx quillmark check ./my_quill document.md` reports the document's errors without rendering, and `npx quillmark check ./my_quill` checks the quill.
 
 </TabItem>
 <TabItem label="Python">

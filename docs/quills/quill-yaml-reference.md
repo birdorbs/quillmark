@@ -31,7 +31,7 @@ typst:
 
 A file has three sections: `quill` (required), `schema` and the backend's own section, such as `typst`. Fields are declared on a card, so the document's own fields go under `schema.main.fields`, never at the root.
 
-The file is read strictly: an unknown key, a malformed `ui:` block or a field that does not parse is an error. `qmcli check <quill_dir>` reports every error in one pass.
+The file is read strictly: an unknown key, a malformed `ui:` block or a field that does not parse is an error. `npx quillmark check <quill_dir>` reports every error in one pass.
 
 ## Editor support
 
@@ -41,7 +41,7 @@ The file is read strictly: an unknown key, a malformed `ui:` block or a field th
 # yaml-language-server: $schema=https://quillmark.dev/schemas/quill.schema.json
 ```
 
-It checks the file's shape. Rules on values, such as a `default` matching its `type` or a valid license, are checked when the quill loads, so `qmcli check` has the final word.
+It checks the file's shape. Rules on values, such as a `default` matching its `type` or a valid license, are checked when the quill loads, so `quillmark check` has the final word.
 
 ## `quill` section
 
@@ -79,7 +79,7 @@ quill:
   exclude: ["*.pdf", "*.docx", "drafts/"]
 ```
 
-Some paths are never part of a quill: `.git`, `target`, `node_modules` and `out` at the quill root, and any `.gitignore`. `out/` is where a tool run inside the quill writes its output, such as `qmcli render` with no `-o`. `Quill.yaml` is always part of the quill.
+Some paths are never part of a quill: `.git`, `target`, `node_modules` and `out` at the quill root, and any `.gitignore`. `out/` is where a tool run inside the quill writes its output, such as `quillmark render` with no `-o`. `Quill.yaml` is always part of the quill.
 
 ### Example document
 
@@ -88,7 +88,7 @@ A quill's example document shows it filled in. It is built from `Quill.yaml`: ea
 - A field with no `example` is left out and renders its default. A typed table with none gets one row of its columns' examples, a matrix its first member with its columns' examples, and a `variants:` enum the variant its `example` names.
 - An `example` wins over a card kind's `seed` where both name a field.
 - A quill that declares no example has no example document. A file named `example.md` is an ordinary file.
-- `qmcli check` renders it after the empty and seeded documents, and any diagnostic on it, a warning included, fails the check.
+- `quillmark check` renders it after the empty and seeded documents, and any diagnostic on it, a warning included, fails the check.
 
 ## `schema` section
 
@@ -226,7 +226,7 @@ issued:
   default: today
 ```
 
-The CLI and the bindings use the local date unless given one: `qmcli render --today 2026-03-14`, `engine.render(quill, doc, opts, "2026-03-14")` in WASM, `engine.render(..., today=date(2026, 3, 14))` in Python. A plate's `datetime.today()` returns the same date. A document that writes a date pins it.
+The CLI and the bindings use the local date unless given one: `quillmark render --today 2026-03-14`, `engine.render(quill, doc, opts, "2026-03-14")` in WASM, `engine.render(..., today=date(2026, 3, 14))` in Python. A plate's `datetime.today()` returns the same date. A document that writes a date pins it.
 
 ### Optional fields: `t?`
 
@@ -552,7 +552,7 @@ typst:
   plate_file: tpl/main.typ
 ```
 
-The path is relative: no leading `/`, no `..` step and no `\`. `./` and doubled slashes drop. `qmcli check` checks that the plate exists. An empty `typst:` section is the same as none. A quill using a key a later release adds declares that release in [`requires`](#quill-section). Packages are vendored under `packages/`, not declared here ([Typst Backend](typst-backend.md#typst-packages)).
+The path is relative: no leading `/`, no `..` step and no `\`. `./` and doubled slashes drop. `quillmark check` checks that the plate exists. An empty `typst:` section is the same as none. A quill using a key a later release adds declares that release in [`requires`](#quill-section). Packages are vendored under `packages/`, not declared here ([Typst Backend](typst-backend.md#typst-packages)).
 
 An `acroform` quill's section takes no keys.
 
