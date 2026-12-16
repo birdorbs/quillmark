@@ -92,7 +92,6 @@ export default defineConfig({
 					items: [
 						'embed/editor',
 						'integration',
-						'integration/llm-authoring',
 						'integration/error-handling',
 						'integration/persistence',
 						'integration/operations'
