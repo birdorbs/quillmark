@@ -1,5 +1,7 @@
 # Contributing
 
+Everyone taking part in Quillmark's issues, discussions and pull requests follows the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Questions, bugs, and ideas
 
 - A question, or an idea not yet a proposal: a blank issue.
