@@ -50,7 +50,7 @@ Give us a star if it's useful: https://github.com/birdorbs/quillmark
 
 ## Used by
 
-[TongueToQuill](https://tonguetoquill.com) produces Air and Space Force correspondence with Quillmark: 150K real-world documents exported for over 65K government users. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
+Quillmark powers [TongueToQuill](https://tonguetoquill.com): 150K+ documents exported for 65K+ government users. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
 
 ## Status
 
