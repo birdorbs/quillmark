@@ -279,7 +279,9 @@ The growth rate $g = (R_4 - R_3) / R_3$ is an editable equation in Word.
 				>
 				<input type="file" webkitdirectory aria-label="Open a folder" onchange={(e) => e.currentTarget.files?.length && open(e.currentTarget.files)} />
 			</label>
-			<button type="button" class="primary" aria-disabled={busy} onclick={convert}>{busy ? progress : 'Download .docx'}</button>
+			<button type="button" class="primary" aria-disabled={busy} onclick={convert}
+				><span class:hidden={busy}>Download .docx</span><span class:hidden={!busy}>{progress}</span></button
+			>
 		</div>
 	</header>
 
@@ -431,9 +433,16 @@ The growth rate $g = (R_4 - R_3) / R_3$ is an editable equation in Word.
 		cursor: pointer;
 	}
 	.primary {
+		display: inline-grid;
 		border: 1px solid var(--qd-ink);
 		background: var(--qd-ink);
 		color: var(--qd-paper);
+	}
+	.primary > span {
+		grid-area: 1 / 1;
+	}
+	.primary > .hidden {
+		visibility: hidden;
 	}
 	.primary:focus-visible {
 		outline: 2px solid var(--qd-accent);

@@ -68,7 +68,6 @@ async function fetchPackage(converter: Converter, spec: string) {
 /** A library file's bytes, which the compiler asks for in the middle of a conversion and so
  *  waits on: a synchronous request, which a worker may make. */
 function load(file: string): Uint8Array | undefined {
-	post({ kind: 'progress', message: 'Fetching fonts…' });
 	const request = new XMLHttpRequest();
 	request.open('GET', LIBRARY + file, false);
 	request.responseType = 'arraybuffer';
@@ -78,7 +77,6 @@ function load(file: string): Uint8Array | undefined {
 		return undefined;
 	}
 	if (request.status !== 200) return undefined;
-	post({ kind: 'progress', message: 'Converting…' });
 	return new Uint8Array(request.response);
 }
 
