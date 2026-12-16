@@ -1,11 +1,15 @@
 ---
 title: "Storing Documents"
-description: "Store Quillmark documents as versioned JSON with to_stored, which later releases migrate forward on read, instead of as Markdown."
+description: "Store Quillmark documents as versioned JSON with to_stored instead of as Markdown, and what the stored format promises before and after 1.0."
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Store a document with `to_stored`, not as Markdown. It returns versioned JSON that later releases migrate forward as they read it.
+Store a document with `to_stored`, not as Markdown. It returns versioned JSON that a later release can migrate forward as it reads it.
+
+:::caution[Guaranteed from 1.0]
+Quillmark is pre-1.0, and the stored format is guaranteed only from 1.0. Until then a release may change the format or stop reading an old version. Its migration guide says so, with how to rewrite stored rows before upgrading.
+:::
 
 Markdown is a poor storage format: its syntax evolves, and `to_markdown` drops every comment anchor and block id. The in-memory `Document` is no stable interface either. The values form that `quill.reader(doc)` returns is a view for editing, not a stored row.
 
@@ -35,7 +39,7 @@ const doc2 = Document.fromStored(blob);   // Document.storageVersionOf(blob) fir
 </TabItem>
 </Tabs>
 
-Every blob carries a `schema` tag, such as `quillmark/document@0.135.0`. A release reads every version it still supports by migrating it forward, and rejects a version it does not know rather than guessing. A release that stops reading an old version says so in its migration guide, with how to rewrite stored rows before upgrading. A migrated row gets the same block ids on every load.
+Every blob carries a `schema` tag, such as `quillmark/document@0.135.0`. A release reads every version it still supports by migrating it forward, and rejects a version it does not know rather than guessing. A migrated row gets the same block ids on every load.
 
 ## Transient anchors
 
