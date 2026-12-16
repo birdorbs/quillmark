@@ -1,56 +1,48 @@
 ---
 title: "Running in Production"
-description: "Run Quillmark in a long-lived service: what it bounds on input and not on render, what an engine holds in memory, and what is safe to share across threads."
+description: "Run Quillmark in a long-lived service: bound each render yourself, size for it, and know what is safe to share across threads."
 ---
 
-Quillmark bounds what it ingests and not what it renders, so the host bounds the render. [Quillmark App](../app/deploy.mdx#size-the-machine) is a host that already does: it renders in worker processes under a timeout and a memory ceiling. This page is for a service that renders in its own process.
+A render has no time or memory bound, so your service must bound it. [Quillmark App](../app/deploy.mdx#size-the-machine) already does: it renders in worker processes under a timeout and a memory ceiling. This page is for a service that renders in its own process.
 
-## Render is not bounded
+## Bound every render
 
-**There is no render budget.** No deadline, no cancellation, no fuel, no progress callback. `Engine::render` returns when the backend is done.
+Quillmark limits the size of its input ([Markdown Specification §8](https://github.com/birdorbs/quillmark/blob/main/prose/references/markdown-spec.md#8-limits)) but not the work a render does: there is no deadline, cancellation or progress callback. Cost depends on the quill as much as the document. A plate is a Typst program, and Typst stops an infinite loop but not a long, expensive one.
 
-The parse limits ([Markdown Specification §8](https://github.com/birdorbs/quillmark/blob/main/prose/references/markdown-spec.md#8-limits)) bound the input, and the card ceiling bounds a stored document too: a row holding more cards fails to load, and an edit placing one more is refused. Nothing translates them into a bound on the work, so a document inside every ceiling can hold a core indefinitely.
+- **Server.** For untrusted documents, render in a subprocess or worker pool under a wall-clock timeout and a memory cap (`RLIMIT_AS`, a cgroup, the container limit), and kill a worker that passes either. A thread is no bound: one abandoned past its timeout keeps its core and memory until the render ends. Threads suit trusted input.
+- **Input size.** The parse limits are a safety ceiling, not a sizing recommendation. On one x86_64 core, a 10 MiB document takes roughly 15–25 s and 2.5–3 GB natively through a plain quill, and about a minute and 3 GB under WASM. A plate that measures or queries per paragraph grows faster than its input. Cap untrusted documents at the size your slowest quill renders within your timeout, then measure it.
+- **Browser.** A render blocks its thread for its full length, even behind a promise, so on the main thread it freezes the tab. Run the module in a Web Worker and call `worker.terminate()` to abort; that discards the module, so plan to load it again. Call `engine.load(quill)` early: the render build is about 10 MB gzipped, and the core build behind validation and editing is about 1 MB.
 
-Cost is a property of the quill at least as much as of the document: a plate is a Typst program, and layout has superlinear shapes. Typst refuses an infinite loop and unbounded recursion, but a loop that ends after enough expensive iterations passes both checks.
+Time the `render` call yourself to find which quills are expensive.
 
-So the bound comes from the host:
+## Sharing across threads
 
-- **Server.** For untrusted documents, render in a subprocess or worker pool under a wall-clock timeout and a memory cap (`RLIMIT_AS`, a cgroup, the container limit), and kill the worker that passes either. A thread is no bound: one abandoned past its timeout keeps its core and its memory until the compile finishes. Threads suit trusted input; `Engine` is `Sync`, so one engine backs the whole pool.
-- **Input size.** The parse ceilings are a safety limit, not a sizing recommendation. On one x86_64 core, a 10 MiB document takes on the order of 15–25 s and 2.5–3 GB natively through a plain quill, and about a minute and 3 GB under WASM; a quill whose plate measures or queries per paragraph grows faster than its input. Cap untrusted documents at the size your slowest quill renders within your timeout, then clock it.
-- **Browser.** `Engine.render` and `Engine.open` return promises, but the compile inside them is synchronous: awaiting does not yield while it runs, and `LiveSession.render` does not even return a promise. Either way the thread is blocked for the render's full duration, so a render on the main thread freezes the tab. Run the module in a Web Worker and `worker.terminate()` to abort. There is no in-band cancel, and terminate discards the module, so plan on re-instantiating it. Call `engine.load(quill)` early: the render build is about 10 MB gzipped, and the core build behind validation and editing is about 1 MB.
+`Engine`, `Quill` and `Document` are safe to share across threads. One engine serves the whole pool, and one loaded `Quill` serves every request without copying. Open one `LiveSession` per editing session.
 
-No surface times a render for you. Clock the `render` call (`performance.now()` in JavaScript, `time.perf_counter()` in Python, `Instant::now()` in Rust) to find which quills are expensive.
+Python's `Engine.render` releases the GIL while it renders, so renders on separate threads run in parallel, and an asyncio loop that calls it through `asyncio.to_thread` keeps serving.
 
-## Concurrency
+## Memory over time
 
-`Engine`, `Quill`, and `Document` are `Send + Sync`. One engine serves many threads, and a loaded `Quill` is portable declarative data, shared rather than cloned per request. `LiveSession` is a per-document handle: open one per editing session.
+Memory tracks concurrency and document size, not uptime. Under heavy concurrency, renders reuse less cached work, which costs time but never changes output.
 
-Python's `Engine.render` releases the GIL while it compiles, so renders on separate threads run in parallel and an asyncio loop calling it through `asyncio.to_thread` keeps serving.
-
-## What a long-lived process accumulates
-
-**The Typst memo cache is process-global and self-evicting.** The backend calls `comemo::evict` with a max age of 10 after each compile, which keeps an editing loop (one compile per keystroke) from growing without bound. The cache is shared across every session in the process, so under concurrent renders one session's compiles age out another's and reuse degrades as concurrency rises. That costs time, never correctness, since comemo entries are pure functions of their input. Steady-state memory tracks concurrency and document size, not uptime.
-
-**WASM memory only grows.** Linear memory never shrinks, so a module stays at the high-water mark of the largest render it has run. A long-lived tab or Node worker that renders one large document holds that memory until the realm is discarded.
-
-`Engine::render` caches no quills: it takes a `&Quill` the caller owns. The WASM `Engine` caches a backend-memory clone of each `Quill` it renders in a `WeakMap` keyed on that `Quill`, so a clone's lifetime follows its `Quill`.
+WASM memory never shrinks: a module stays at the size of the largest render it has run until you discard it.
 
 ## Isolation
 
-**No network**, so a deployment needs no egress: Quillmark never downloads a Typst package, and `QuillWorld` loads them only from `{quill}/packages/` in the quill's in-memory tree, so a plate's `#import` resolves against what the quill ships or fails. **No ambient filesystem**: a plate reads through that same tree.
+Quillmark makes no network requests, so a deployment needs no egress: a plate's `#import` resolves against the packages the quill ships in `packages/`, or fails. It has no ambient filesystem access either: a plate reads only files inside its quill.
 
 ## Untrusted input
 
-A document is data. Its text reaches a plate escaped, never as Typst code, and it names no file outside the quill. Quillmark does not bound what it costs to render; the host does, as above.
+A document is data. Its text reaches a plate escaped, never as Typst code, and it cannot name a file outside the quill.
 
-A quill is code. A plate is a Typst program, and an acroform quill's `form.pdf` is parsed in full; `quill_from_path` skips symlinks in a directory and what `quill.exclude` leaves out, and refuses a directory over the `.quill` bundle budget, 2048 files, 32 MiB a file and 64 MiB in all, naming the file that crosses it. A `.quill` bundle spends the same budget off the sizes it declares before anything inflates. Load a quill from someone you do not trust inside the same bounded worker as its renders.
+A quill is code. A plate is a Typst program, and an acroform quill's `form.pdf` is parsed in full. Loading a quill from a directory skips symlinks and what `quill.exclude` leaves out, and refuses a quill over 2048 files, 32 MiB a file or 64 MiB in all. A `.quill` bundle is held to the same limits before it unpacks. Load a quill from someone you do not trust inside the same bounded worker as its renders.
 
-SVG output keeps links as live `href`s. A Markdown link in a body or rich-text field renders as its text alone unless its target is an `http`, `https`, `mailto` or `tel` URL or names no scheme, as a fragment or relative reference does. A plate that links a field value itself (`#link(..)`) passes it through as written to the PDF and SVG, so that plate vets the value; the Word file holds the same rule for every link. An SVG placed inline in a page is the page's markup: show SVG from untrusted documents through `<img>`, or sanitize it first.
+SVG output keeps links live. A Markdown link in a document renders as plain text unless its target is an `http`, `https`, `mailto` or `tel` URL or has no scheme. A plate that links a field value itself (`#link(..)`) passes it through as written, so that plate must check it; Word output applies the scheme rule to every link. An inline SVG is part of your page's markup: show SVG from untrusted documents through `<img>`, or sanitize it first.
 
-## Failure modes
+## Failures
 
-Nothing in the workspace catches unwind, so a panic is terminal on every surface: it aborts the CLI and the Python extension, and leaves the WASM module poisoned. A panic is a bug: report it.
+A panic is a bug: report it. Nothing catches it, so it ends the CLI and the Python process and leaves the WASM module unusable.
 
-Under WASM, running out of linear memory (at most 4 GiB, less in some browsers) traps the same way. A trap rejects as `runtime::backend_trapped`, carrying the `WebAssembly.RuntimeError` as `cause`; so does exhausting the native stack, which V8 and JavaScriptCore report as a `RangeError` and Firefox as an `InternalError`, carried the same way. It leaves the instance's state undefined, and the instance is module-scoped, so a new `Engine` inherits it: discard the realm before rendering again.
+Under WASM, running out of memory (at most 4 GiB, less in some browsers) or out of stack traps the module. The call rejects with `runtime::backend_trapped`, and the module's state is undefined, including for any new `Engine` made from it: discard the module, or the worker that holds it, before rendering again.
 
-Ordinary failures are not panics. Every documented error path returns a `RenderError` or a parse diagnostic carrying a stable `code`, except the few that carry only a message; route on the code, not the message ([Errors and Warnings](error-handling.mdx#the-diagnostic-shape)).
+Every other failure returns an error or diagnostic, nearly always with a stable `code`. Route on the code, not its message ([the diagnostic shape](../reference/diagnostic-codes.md#the-diagnostic-shape)).

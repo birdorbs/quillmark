@@ -1,35 +1,29 @@
 ---
 title: "Markdown Syntax"
-description: "Quillmark Markdown is CommonMark with GitHub Flavored Markdown extensions and three declared deviations. Learn what to write in a Quillmark document."
+description: "Quillmark Markdown is CommonMark with a few GitHub Flavored Markdown extensions and three deviations. Learn what to write in a Quillmark document."
 ---
 
-Quillmark Markdown is a **superset of [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/)** with a small set of [GitHub Flavored Markdown](https://github.github.com/gfm/) extensions and **three declared deviations**: [raw HTML](#raw-html-is-not-rendered-except-u-and-br), [a newline](#a-newline-is-a-line-break) and [`~~~` fences](#a-column-zero--always-opens-a-card-yaml-block). If you already know CommonMark, you only need to learn what is on this page.
+Write a document's body in [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/) Markdown. This page covers only what Quillmark adds, a few [GitHub Flavored Markdown](https://github.github.com/gfm/) extensions, and its three deviations: [raw HTML](#raw-html-is-not-rendered-except-u-and-br), [a newline](#a-newline-is-a-line-break) and [`~~~` fences](#a-column-zero--always-opens-a-card-yaml-block).
 
-For the authoritative grammar, block-detection rules, normalization, and limits, see the formal [Markdown specification](https://github.com/birdorbs/quillmark/blob/main/prose/references/markdown-spec.md).
+The body is the text after each [card-yaml block](card-yaml.md), including each [card's](card-yaml.md#card-blocks). An image's `src` is the key of an attachment the app supplies, not a file path or a web address ([Writer-supplied images](../quills/typst-backend.md#writer-supplied-images)). The formal grammar and limits are in the [Markdown specification](https://github.com/birdorbs/quillmark/blob/main/prose/references/markdown-spec.md).
 
-## Foundation
-
-Body content (the prose after each [card-yaml block](card-yaml.md), including any [card](card-yaml.md#card-blocks)) is parsed as CommonMark 0.31.2. Headings, emphasis, links, images, lists, code blocks, blockquotes, thematic breaks, and inline code all behave as the [CommonMark spec](https://spec.commonmark.org/0.31.2/) defines them, but for the deviations below. (An image's `src` is the key of an attachment the app supplies, not a file path or a web address; see [Writer-supplied images](../quills/typst-backend.md#writer-supplied-images).)
-
-## Selected GFM extensions
-
-Quillmark enables a small, stable subset of GFM:
+## GFM extensions
 
 | Feature | Syntax | Notes |
 |---|---|---|
-| Strikethrough | `~~text~~` | Standard GFM rules; word-bounded delimiter runs. |
-| Pipe tables | `\| col \| col \|` with alignment row | Supports `:---`, `:---:`, `---:` alignment. |
-| HTML tables | `<table>`, `<tr>`, `<th>`, `<td>` | Column widths, placement, cell alignment and merged cells. See [Tables](#tables). |
-| Underline | `<u>text</u>` | An allow-listed raw-HTML tag (see [the deviation below](#raw-html-is-not-rendered-except-u-and-br)). |
-| Task lists | `- [ ] open`, `- [x] done` | A checkbox before the item's text, ticked for `[x]`. |
-| Footnotes | `text[^1]` and a `[^1]: note` definition | The note at the foot of the page, numbered. See [Footnotes](#footnotes). |
-| Math | `$x^2$` inline, `$$\frac{a}{b}$$` on its own line | TeX math. See [Math](#math). |
+| Strikethrough | `~~text~~` | As in GFM. |
+| Pipe tables | `\| col \| col \|` with an alignment row | `:---`, `:---:`, `---:` align a column. |
+| HTML tables | `<table>`, `<tr>`, `<th>`, `<td>` | Widths, placement, alignment and merged cells. See [Tables](#tables). |
+| Underline | `<u>text</u>` | See [Raw HTML](#raw-html-is-not-rendered-except-u-and-br). |
+| Task lists | `- [ ] open`, `- [x] done` | A checkbox, ticked for `[x]`. |
+| Footnotes | `text[^1]` and `[^1]: note` | See [Footnotes](#footnotes). |
+| Math | `$x^2$`, `$$\frac{a}{b}$$` | TeX. See [Math](#math). |
 
-Autolinks beyond CommonMark's and other GFM features are **not** enabled.
+No other GFM feature is enabled, including extended autolinks.
 
 ## Footnotes
 
-A reference `[^label]` in prose and one definition `[^label]: note` anywhere in the body make a footnote, the note drawn at the foot of the page. Labels match case-insensitively, and the number drawn is the footnote's place in the document, not its label.
+Put a reference `[^label]` in the text and a definition `[^label]: note` anywhere in the body. The note prints at the foot of the page, numbered by its place in the document, not by its label. Labels ignore case.
 
 ```markdown
 The figure comes from the 2024 survey.[^src]
@@ -37,11 +31,11 @@ The figure comes from the 2024 survey.[^src]
 [^src]: Office of Budget, *Annual Survey*, 2024.
 ```
 
-A note is inline text. A paragraph, list item or other block inside a definition becomes a line of the note and warns under `parse::dropped_construct` (`footnote[list]`, `footnote[quote]`, …). A definition nothing references, a second definition of one label, and a reference inside a table cell, an image's alt text or another note drop, warning `footnote`. A reference with no definition stays as the text written. Each reference holds its own copy of the note; past the first copy of each note, the copies of a document share 1 000 000 characters, and a reference past them stays as its text, warning `footnote:size`.
+A note is inline text: a paragraph, list or quote inside a definition becomes a line of the note. A reference in a table cell, an image's alt text or another note drops, as do an unreferenced definition and a second definition of a label. A reference with no definition stays as written.
 
 ## Math
 
-`$…$` sets an equation inside a line and `$$…$$` one on its own line, both written in TeX:
+`$…$` sets an equation inside a line, and `$$…$$` one on its own line, both in TeX:
 
 ```markdown
 The area is $\pi r^2$, and
@@ -49,7 +43,7 @@ The area is $\pi r^2$, and
 $$\sum_{i=1}^{n} i = \frac{n(n+1)}{2}$$
 ```
 
-The opening `$` takes no space after it and the closing `$` none before it, and braces inside balance, so `$5 and $10` stays text. Write `\$` for a dollar sign that should never open an equation. A `%` comments out the rest of its line, as in TeX. An equation in a table cell, an image's alt text or a footnote stays as its source text and warns under `parse::dropped_construct` (`math`).
+No space may follow the opening `$` or precede the closing one, and braces inside must balance, so `$5 and $10` stays text. Write `\$` for a literal dollar sign. `%` comments out the rest of a line, as in TeX. An equation in a table cell, an image's alt text or a footnote stays as its source text.
 
 The Typst backend draws:
 
@@ -69,11 +63,11 @@ The Typst backend draws:
 | Environments | `matrix`, `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`, `Vmatrix`, `cases`, `aligned`, `gathered`, `array` |
 | Other | `\dots`, `\cdots`, `\infty`, `\partial`, `\nabla`, `\forall`, `\exists`, `\emptyset`, `\pmod`, `\bmod`, `\displaystyle` |
 
-A command outside these draws as its own name and warns `typst::unsupported_tex`, naming it.
+Any other command prints as its own name, with a warning.
 
 ## Tables
 
-A table is a GFM pipe table or an HTML table, and Quillmark reads both. A pipe table holds one header row, its cells and each column's text alignment, set in the delimiter row (`:---:`). Anything else a table holds is spelled in HTML:
+Quillmark reads GFM pipe tables and HTML tables. A pipe table holds one header row, its cells and each column's alignment. Write anything more in HTML:
 
 ```markdown
 <table widths="1 2 2" aligns="left left right" align="center">
@@ -105,22 +99,20 @@ On `<td>` and `<th>`:
 | `align` | `left`, `center` or `right`. | The column's alignment. |
 | `valign` | `top`, `middle` or `bottom`. | The quill's vertical alignment. |
 
-- The rows in `<thead>` are the header rows, as many as the table needs, and a header cell can span rows within them. A table with no `<thead>` takes its opening rows of `<th>` cells as its header, in a `<tbody>` or not, and with none of those has no header row: its first row draws as an ordinary row, without the quill's header styling.
-- A cell that a span covers is left out of its row, as HTML leaves it out. In the example, the second body row holds two cells, since `12 Nov` covers its first slot.
-- A cell holds inline markdown, on one line: `<td>**Total**</td>` is bold, and `<br>` is its line break. A reference link resolves against the document's definitions. A cell also reads HTML's formatting tags as the marks markdown spells: `<b>` and `<strong>` are bold, `<i>` and `<em>` italic, `<s>` and `<del>` strikethrough, `<code>` code, and `<a href="…">` a link. One carrying another attribute, or left unclosed, drops with a warning. Export writes these marks as markdown. GitHub draws the grid and the spans, but shows the markdown in a cell as written.
-- A table is one HTML block, so a blank line inside it ends the table there; keep a table's lines together. Text right after `</table>` reads as ordinary markdown.
-- A table holds at most 100 000 cells, rows times columns; the rows past that drop, warning `table:size`.
-- `widths` or `aligns` with fewer entries than the table has columns leaves the rest `auto` or `none`, and one with more ignores the extra entries.
-- Quillmark reads what HTML leaves out: unquoted values, a missing `<tbody>`, and missing `</td>`, `</th>` and `</tr>` tags. `<tfoot>` rows read as body rows at the end.
-- A row too short for the table, which is as wide as its widest row, fills with empty cells. Any other tag, an attribute not on this page and text outside every cell, such as a `<caption>`'s, drop, and each warns `parse::dropped_construct`, naming what dropped (`td[nowrap]`, `table:row`). `border`, `class`, `scope` and `style` drop without a warning.
+- The rows in `<thead>` are header rows, and a header cell can span rows within them. Without `<thead>`, the table's opening rows of `<th>` cells are its header; with none, it has no header row.
+- Leave out a cell that a span covers, as in HTML. In the example, the second body row holds two cells because `12 Nov` covers its first slot.
+- A cell holds one line of inline Markdown: `<td>**Total**</td>` is bold, `<br>` breaks the line, and `<br><br>` or a `<p>` reads as one line break. Reference links work. A cell also reads `<b>`, `<strong>`, `<i>`, `<em>`, `<s>`, `<del>`, `<code>` and `<a href="…">`; one with another attribute, or left unclosed, drops. GitHub draws the grid and spans but shows a cell's Markdown as written.
+- A blank line inside a table ends it, so keep its lines together. Text after `</table>` is ordinary Markdown.
+- A document's tables hold at most 100 000 cells together; rows past that drop.
+- `widths` or `aligns` with too few entries leaves the rest `auto` or `none`; extra entries are ignored.
+- Unquoted values and missing `<tbody>`, `</td>`, `</th>` and `</tr>` tags are fine. `<tfoot>` rows read as the last body rows.
+- A short row fills with empty cells. Any other tag or attribute, and text outside every cell (such as a `<caption>`), drops with a warning; `border`, `class`, `scope` and `style` drop silently.
 
-Export writes a table as pipes when pipes hold all of it, and as HTML otherwise, whichever spelling the document used: a table that gains a merged cell writes as HTML, and one that loses its last merge, width or header row change writes as pipes again. A cell is one paragraph: `<br>` breaks a line inside it, and `<br><br>` or a `<p>` boundary in a cell reads as one line break.
+Export writes a table as pipes when pipes can hold it, and as HTML otherwise, whichever the document used.
 
 ## `qm-*` tags
 
-Markdown has no syntax for a run of text's font. Quillmark spells it with a `qm-span` tag pair: an HTML custom element, which a browser or GitHub draws as just what it wraps.
-
-A `qm-*` tag inside a line of text is read only as `qm-span`. A line holding only `qm-*` tags reads as a tag line wherever it stands, tight against a paragraph or a table included. No tag line wraps anything: its tags drop and the blocks around them stay. Any other `qm-<name>` tag, such as `<qm-keep>`, carries nothing: the open tag drops with a `parse::dropped_construct` warning naming it, the close tag drops silently, and what lies between imports as written. A tag line still ends the paragraph above it, as any tag line does.
+Markdown has no syntax for a font. Quillmark uses a `qm-span` tag pair, a custom HTML element that a browser or GitHub draws as just its contents. Any other `qm-` tag, such as `<qm-keep>`, drops with a warning and keeps what it wraps.
 
 ### Font family
 
@@ -134,17 +126,17 @@ The <qm-span family="Carlito">phrase sits in **bold <qm-span family="Arimo">sans
 |---|---|---|
 | `family` | A font family the app's font library supplies, such as `Carlito`. Case does not matter. | The surrounding family. |
 
-- It pairs as `<u>` does: inside a paragraph, heading, list item, table cell or footnote, across `**` or `~~` freely. Pairs nest: an inner pair's family sets its own text, and the outer family resumes past it. Saved and exported again, nested pairs come back side by side, one per run.
-- A family the app's library lacks keeps the surrounding font, and the render warns `typst::unknown_font_family` once per family and field. A quill's own fonts set its design and are not a choice here. An app lists the faces a writer can pick with `engine.fontFaces(quill)`.
-- Code spans and equations keep their own font, and a footnote's note keeps its own: a pair inside the note sets it.
-- A family is a run's, never a block's: `qm-span` tag lines around blocks drop with a `qm-span` warning, and the blocks stay.
-- An attribute other than `family` drops alone with a `parse::dropped_construct` warning, keeping the family. A tag setting no family or left open drops, keeping what it wraps.
+- It pairs as `<u>` does: inside a paragraph, heading, list item, table cell or footnote, across `**` or `~~`. Pairs nest, and the outer family resumes after an inner pair. On export, nested pairs come back side by side, one per run.
+- A family the app lacks keeps the surrounding font, with a warning. An app lists the families a writer can pick with `engine.fontFaces(quill)`.
+- Code spans, equations and footnote notes keep their own font; put a pair inside the note to set its font.
+- A family applies to text, never to whole blocks: `qm-span` tags alone on lines around blocks drop with a warning, and the blocks stay.
+- An attribute other than `family` drops, keeping the family. A tag with no family, or left open, drops and keeps what it wraps.
 
 ## Deviations from CommonMark
 
 ### Raw HTML is not rendered, except `<u>` and `<br>`
 
-CommonMark passes raw HTML through to the output. Quillmark recognises raw HTML as CommonMark does (so it does not break paragraph structure) but **discards every tag**, except the ones it supports: `<u>…</u>` renders as underline, an inline `<br>` is a line break, a `<table>` is a [table](#tables), whose cells also read `<b>`, `<i>`, `<code>`, `<a href>` and their kin as marks, and a `qm-span` pair sets [a font run](#font-family).
+Quillmark recognizes raw HTML as CommonMark does, so it does not break the paragraph structure, but drops every tag except these: `<u>…</u>` underlines, `<br>` breaks a line, `<table>` makes a [table](#tables), and a `qm-span` pair sets [a font](#font-family).
 
 ```markdown
 <u>This is underlined</u>, even <u>across word boundaries</u>.
@@ -159,16 +151,14 @@ CommonMark passes raw HTML through to the output. Quillmark recognises raw HTML 
 </div>
 ```
 
-Why: Typst (the rendering backend) has no HTML renderer, and arbitrary HTML passthrough would create injection risks for downstream tooling. `<u>` is allowed because no CommonMark-native syntax covers arbitrary-range underline, and `<br>` because a table row is one line, with no room for a CommonMark hard break.
+Typst has no HTML renderer, and passing HTML through would invite injection into downstream tools.
 
-Consequences:
-
-- `<br>`, `<br/>`, `<br />` (any case) are a line break, in a paragraph or a table cell: `| line one<br>line two |`. Outside a table, a newline does the same. In a paragraph, a `<br>` at the paragraph's start or right after another line break produces nothing, and a newline beside a line break adds no second one: `line one<br>` on one line and `line two` on the next are two lines, the second unindented. A `<br>` alone on a line opens an HTML block, below.
-- HTML entities decode as CommonMark specifies: `Fish &amp; chips, &#65;BC` reads `Fish & chips, ABC`.
-- An HTML block drops as CommonMark reads it, unless it opens `<table>`. A line starting with a tag such as `<div>`, `<center>` or `<details>` opens a block that runs to the next blank line, so markdown on the lines under it drops with it; a blank line after the tag line keeps what follows. Embedded SVG draws nothing.
-- A `<pre>`, `<script>`, `<style>` or `<textarea>` block drops whole, content included, through the end of its closing tag's line.
-- HTML comments do not appear in output. Text after a comment's `-->` on the same line still does.
-- Each dropped tag is reported as a `parse::dropped_construct` warning naming it in lowercase and counting its opening tags, a `<pre>` block's included. Comments are not reported, and neither are closing tags and `<qm-anchor>` tags, except where the block they open drops markdown. A tag in a `richtext` field's value in the card-yaml block drops the same way, reported at the field.
+- `<br>`, `<br/>` and `<br />`, in any case, break a line in a paragraph or a table cell: `| line one<br>line two |`. A `<br>` at a paragraph's start or right after another break adds nothing, and so does a newline right after a `<br>`. A `<br>` alone on a line opens an HTML block.
+- Entities decode: `Fish &amp; chips, &#65;BC` reads `Fish & chips, ABC`.
+- A line starting with a block tag such as `<div>`, `<center>` or `<details>` opens an HTML block that runs to the next blank line, and the Markdown inside it drops too. Put a blank line after the tag line to keep what follows. Embedded SVG draws nothing.
+- A `<pre>`, `<script>`, `<style>` or `<textarea>` block drops whole, through the end of its closing tag's line.
+- Comments drop. Text after `-->` on the same line stays.
+- Each dropped tag warns, and so does a tag in a `richtext` field's value.
 
 ### A newline is a line break
 
@@ -181,18 +171,13 @@ Flight Commander
 A second paragraph.
 ```
 
-prints two lines and then a paragraph. CommonMark's two spellings of a line break, two trailing spaces or a trailing `\`, read the same, so a document that uses them is unchanged. A heading is one line, so a newline inside one is a space, and so is one in a table cell or a footnote's text.
+prints two lines and then a paragraph, so an address or a signature block prints as written. Two trailing spaces or a trailing `\` still mean a line break. In a heading, a table cell or a footnote, a newline is a space.
 
-Why: a writer who presses Enter means a new line, and text that folded its lines printed an address or a signature block as one line.
-
-A [`richtext` field](../quills/quill-yaml-reference.md#the-shape-of-a-text-field) reads its value by the same rule, within the shape its quill declares: a one-line field reads a newline as a space, and a field of lines reads `1.` or `-` opening a line as text, not a list.
+A [`richtext` field](../quills/quill-yaml-reference.md#the-shape-of-a-text-field) follows the same rule within the shape its quill declares: a one-line field reads a newline as a space, and a field of lines reads `1.` or `-` at a line's start as text, not a list.
 
 ### A column-zero `~~~` always opens a card-yaml block
 
-CommonMark reads a `~~~` fence as a code block, like a backtick fence. Quillmark
-reads a `~~~` at column zero with a blank line above it as a
-[card-yaml block](card-yaml.md), whatever its info string: `~~~python` opens a
-card, not Python.
+A `~~~` at column zero with a blank line above it opens a [card-yaml block](card-yaml.md), whatever follows it: `~~~python` opens a card, not Python code. Fence code with backticks:
 
 ````markdown
 ```python
@@ -200,20 +185,8 @@ print("hi")
 ```
 ````
 
-Why: card-yaml blocks claim the tilde fence outright, so whether a block is
-data never depends on its info string.
-
-Consequences:
-
-- Fence code with backticks. A longer tilde run or a language tag does not
-  escape.
-- Tilde-fenced code in a body is parsed as a card, so the parse fails at the
-  fence's line, with the backtick fence to write instead in its hint. Code that
-  reads as a YAML string or list fails as `parse::payload_not_mapping`; code
-  that reads as a mapping names no `$kind`, and fails as `parse::missing_kind`.
-- A `~~~` indented by one to three spaces, or with no blank line above it, stays
-  a CommonMark code block.
+A longer tilde run or a language tag does not escape. A tilde-fenced code block in a body fails to parse, and the error suggests the backtick fence. A `~~~` indented one to three spaces, or with no blank line above it, stays a code block.
 
 ## Out of scope
 
-A link's title (`[text](url "Title")`) drops at import, with no warning. So does an image's (`![alt](src "Title")`). An image in a table cell or a footnote stays as its alt text and warns under `parse::dropped_construct` (`image`). A construct the active backend has no target for drops at render with a `backend::declined_construct` warning; see each backend's documentation.
+A link's or image's title (`[text](url "Title")`) drops silently. An image in a table cell or a footnote stays as its alt text. A construct the quill's backend cannot draw drops at render with a warning; see each backend's page.

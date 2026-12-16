@@ -39,7 +39,7 @@ A quill reference is a name, or a name and a version: `letter`, `letter@1.0`, `l
 
 ## Validate
 
-`POST /api/validate` takes `{ document, quill?, strict? }` and answers `ok`, the diagnostics and the document back in canonical form. A document that fails is still a `200`: the answer is the verdict. Each diagnostic carries its code, its `path` in the document and a hint, as [Error Handling](../integration/error-handling.mdx) describes.
+`POST /api/validate` takes `{ document, quill?, strict? }` and answers `ok`, the diagnostics and the document back in canonical form. A document that fails is still a `200`: the answer is the verdict. Each diagnostic carries its code, its `path` in the document and a hint, as [Diagnostic codes](../reference/diagnostic-codes.md) lists.
 
 ## Render
 

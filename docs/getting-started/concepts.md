@@ -3,7 +3,7 @@ title: "Concepts"
 description: "How Quillmark fits together: quills, documents, cards, the Typst and PDF form backends, and every term the docs use."
 ---
 
-Quillmark maps content to layout and keeps three things apart. A **quill** declares the fields a document has and how they flow into its pages. A **document** fills those fields in, from Markdown, JSON or the editor. The **engine** renders one through the other into validated PDF, SVG, PNG or Word.
+Quillmark keeps three things apart. A **quill** declares the fields a document has and how they flow into its pages. A **document** fills those fields in, from Markdown, JSON or the editor. The **engine** renders one through the other into validated PDF, SVG, PNG or Word.
 
 ## A quill
 
@@ -36,7 +36,7 @@ The quill's schema checks the fields and the layout prints them. A quill name is
 ## A render
 
 1. **Parse.** Quillmark reads the cards and checks each value against the quill's schema. A field the document leaves out takes its default, else its blank, so a half-written document still renders.
-2. **Compile.** The backend lays the pages out from the quill's layout and the document's data.
+2. **Compile.** The backend lays the pages out from the quill's layout and the document's fields.
 
 | Backend | Reads | Produces |
 |---|---|---|
@@ -58,7 +58,7 @@ The quill's schema checks the fields and the layout prints them. A quill name is
 | ink | Text on the page that stays linked to the field it came from, so a click on it in a live preview finds that field. See [Editor Regions](../quills/editor-regions.md). |
 | plate | The Typst file that lays out the pages of a `typst` quill. |
 | `.quill` | A quill's directory packed into one file, as `quillmark pack` writes it. |
-| quillmark | The command-line tool that makes quills and runs Quillmark App over them. See [The quillmark CLI](../quills/quillmark.md). |
+| quillmark | The command-line tool that makes quills and runs Quillmark App over them. Its [README](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#readme) lists every verb. |
 | Quillmark App | Your quills as a web page people fill in, with a REST API beside it, run by `quillmark serve`. See [Run the app](../app/index.md). |
 | region | An area of the page that maps a click back to a field. |
 | seed | The starter document a quill generates: what a new document opens as. |

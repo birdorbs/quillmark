@@ -11,7 +11,7 @@ Quillmark is for documents with a set format and many writers: memos, letters, i
 - **One set of fields does three jobs.** The fields a quill declares check a document, draw the form an editor shows, and feed the page.
 - **The same page everywhere.** One engine sits behind the command line, Python, and JavaScript in the browser or on a server. A quill carries its own fonts, and a render reads no network and no installed font.
 - **A live editor.** `@quillmark/svelte` puts the form beside the page, and a click on a word in the page lands in its field.
-- **Documents that last.** A stored document carries a version and later releases read it. A quill is versioned too, so a document keeps rendering as the version it names.
+- **Versioned documents.** A stored document carries a version, so a later release can migrate it forward, and a quill is versioned too, so a document keeps rendering as the version it names. The stored format is guaranteed from 1.0.
 - **Existing PDF forms.** The same documents fill the fields of a form you already have.
 
 ## Compared with

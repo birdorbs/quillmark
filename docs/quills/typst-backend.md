@@ -1,15 +1,15 @@
 ---
 title: "Typst Backend"
-description: "Typeset PDF, SVG, PNG and Word documents from Markdown with Typst: how Quillmark injects document fields into a Typst plate and compiles it."
+description: "Write a quill's Typst plate: read fields through the qm helper and render PDF, SVG, PNG or Word."
 ---
 
-The Typst backend generates PDF, SVG, PNG, and Word (DOCX) documents using the [Typst](https://typst.app/) typesetting system. It converts card-yaml payload fields to Typst markup, injects them into the plate via a generated helper package, and compiles to the requested format.
+A plate is a Typst file. It reads the document's fields through a helper, `qm`, and Quillmark compiles it to PDF, SVG, PNG or Word.
 
-The plate is `plate.typ` at the quill root, found by name. A quill keeping it elsewhere names its path as [`typst.plate_file`](quill-yaml-reference.md#typst-section), and a quill with neither fails to render as `typst::plate_missing`.
+The plate is `plate.typ` at the quill root. A quill keeping it elsewhere names its path as [`typst.plate_file`](quill-yaml-reference.md#typst-section).
 
-## Data Access
+## Data access
 
-Plates are plain Typst code. Document metadata reaches the plate as a Typst dictionary literal exposed by the virtual `@local/quillmark-helper` package, which a plate imports as a module under a name of its choosing:
+A plate imports the helper as a module, under a name of its choosing:
 
 ```typst
 #import "@local/quillmark-helper:0.2.0" as qm
@@ -19,15 +19,15 @@ Plates are plain Typst code. Document metadata reaches the plate as a Typst dict
 #qm.ink(qm.data, "title")               // the field printed, click-to-edit
 ```
 
-The module form is the only import the backend accepts. `: *`, `: data, ink`, a bare `#import` or another version fails the render with `typst::helper_import` at the import line. Every helper name reaches the plate through the module, so none collides with the plate's own; a plate wanting a bare name binds it, `#let data = qm.data`.
+The module form is the only import accepted: `: *`, `: data, ink`, a bare `#import` or another version fails the render. A plate wanting a bare name binds it: `#let data = qm.data`.
 
-The rule of thumb: **compute with `qm.data.x`, print with `qm.ink(..)`, claim composed ink with `qm.region(..)`.**
+The rule of thumb: **compute with `qm.data.x`, print with `qm.ink(..)`, claim composed ink with `qm.region(..)`.** [Editor Regions](editor-regions.md) has the detail.
 
-Every field arrives at its **native** Typst type (a `date` as a `datetime`, a number as an int or float, an `object` as a dict), with one exception: `text` and `richtext` arrive as Typst content, their text already lowered to markup, because the authored text *is* their rendering. This holds at every depth: a `date` declared inside an `object` or an `array` row is the same `datetime` a top-level one is.
+Every field arrives at its native Typst type: a `date` as a `datetime`, a number as an int or float, an `object` as a dictionary. The exception is `text` and `richtext`, which arrive as Typst content, already lowered to markup. This holds at every depth, inside an `object` or an `array` row too.
 
 ### Text as a str
 
-A `text` value is content, so it prints with its click target, but a plate that computes with it needs a `str`: `set document(author: ..)` takes no content, and neither do `split`, `len`, `str.replace` or a comparison. `qm.str(value)` returns the value's string, markup escapes, smart quotes and line breaks undone:
+A `text` value is content, but computing needs a `str`: `set document(author: ..)`, `split`, `len`, `str.replace` and comparisons take no content. `qm.str(value)` returns the value's string, with markup escapes, smart quotes and line breaks undone:
 
 ```typst
 #set document(author: qm.str(qm.data.author))
@@ -36,39 +36,38 @@ A `text` value is content, so it prints with its click target, but a plate that 
 #if qm.str(qm.data.status) == "final" [ … ]
 ```
 
-Whitespace comes back normalized: a tab reads as a space, a no-break space as a space, whitespace at the end drops, and a run of blank lines reads as one. A blank value (`""`, whitespace only included) and an unanswered optional one (`none`) pass through unchanged. The string is computed, so it carries no region: print the value itself, or `qm.ink(..)`, where the click target matters. On a `richtext` value `qm.str` drops the formatting.
+Whitespace comes back normalized: tabs and no-break spaces read as spaces, trailing whitespace drops, and a run of blank lines reads as one. A blank value (`""`) and an unanswered optional one (`none`) pass through unchanged. On a `richtext` value `qm.str` drops the formatting. The string carries no click target, so print the value itself, or `qm.ink(..)`, where that matters.
 
-`qm.ink(dict, key)` prints a field by its address: `dict` is `qm.data`, a card, a typed dictionary or table row, or a [`roster`](#matrices) row's `value`, and `key` one or more steps from it: `#qm.ink(qm.data, "title")`, `#qm.ink(row, "org")`, `#qm.ink(qm.data, "address.city")`. It prints what the field prints and keeps the field's click target in an [editor preview](editor-regions.md#print-with-ink) however the plate passes it around. An address the schema does not have fails the render; blank content, a blank date, a typed dictionary and a matrix give `none`.
+`qm.ink(dict, key)` prints a field by its address: `dict` is `qm.data`, a card, a typed dictionary or table row, or a [`roster`](#matrices) row's `value`, and `key` is one or more steps from it, such as `"title"` or `"address.city"`. [Print with `ink`](editor-regions.md#print-with-ink) lists what it returns for each type.
 
 ### Dates
 
-A present `type: date` / `type: datetime` field is a native `datetime`; a blank date is `none` (so `#if qm.data.field != none` guards are unchanged):
+A present `date` or `datetime` field is a native `datetime`; a blank one is `none`:
 
 ```typst
-#qm.data.issued.display("[day padding:none] [month repr:long] [year]")  // native string
-#qm.data.issued.year()                                                   // components: int
-#(qm.data.issued < qm.data.due)                                             // comparison, arithmetic
-#some-package(date: qm.data.issued)                                      // any datetime-consuming package
-#qm.ink(qm.data, "issued", "[day padding:none] [month repr:long] [year]")  // rendered, click-to-edit
-#qm.ink(row, "due", "[year]")                                            // the same, for a row or card in hand
-#if qm.data.issued != none { .. }                                        // presence
+#qm.data.issued.display("[day padding:none] [month repr:long] [year]")
+#qm.data.issued.year()                    // components
+#(qm.data.issued < qm.data.due)           // comparison, arithmetic
+#some-package(date: qm.data.issued)       // any package taking a datetime
+#qm.ink(qm.data, "issued", "[day padding:none] [month repr:long] [year]")  // printed, click-to-edit
+#if qm.data.issued != none { .. }         // presence
 ```
 
-`datetime.today()` returns the render date the host supplied, the same date a `today` field renders as. A render reads no clock, and the host owns the time zone, so an `offset:` is ignored: `datetime.today(offset: 0)` is the host's date, not UTC's.
+`qm.ink(dict, key, ..args)` on a date takes the same patterns as `datetime.display` and prints the same text. A blank date gives `none`.
 
-On a date address, `qm.ink(dict, key, ..args)` prints the date as `datetime.display` would with the same patterns. A blank date gives `none`, and a pattern on any other address fails the render. It prints the same text as `.display(..)` and keeps the date clickable in an [editor preview](editor-regions.md#dates-print-through-qmink).
+`datetime.today()` returns the render date the host supplies, the same date a `today` field renders as. The host owns the time zone, so an `offset:` is ignored.
 
-### Which accessor to reach for
+### Which accessor to use
 
-A key's declaration decides whether it can be absent, and that decides the accessor:
+Whether a key can be absent decides the accessor:
 
 | Key | Accessor | Why |
 |---|---|---|
-| A field declared in `Quill.yaml` | `qm.data.subtitle` | Always present: compilation blank-fills every declared field with its authored value, else the schema `default:`, else the field's [blank](#blank-values). |
-| A `$`-sigiled key (`$kind`, `$body`, `$cards`, `$path`) | `qm.data.at("$body", default: "")` | Typst identifiers exclude `$`, *and* `$`-metadata is present only where it is defined: `$kind` on every card, `$body` only where the kind enables a body. |
-| An undeclared key, or any field of a card whose `$kind` is unknown | `qm.data.at("logo", default: none)` | No schema fills it, so absence is real. `quill.validate(doc)` warns on it (`validation::unknown_field`, `validation::unknown_card`), so a key the plate reads belongs in `Quill.yaml`. |
+| A field declared in `Quill.yaml` | `qm.data.subtitle` | Always present: it holds the writer's value, else the schema `default:`, else its [blank](#blank-values). |
+| `$kind`, `$body`, `$cards`, `$path` | `qm.data.at("$body", default: "")` | Typst identifiers exclude `$`, and `$body` exists only where the card kind has a body. |
+| An undeclared key, or any field of a card of unknown `$kind` | `qm.data.at("logo", default: none)` | Nothing fills it. `quill.validate(doc)` warns on it, so declare any key the plate reads. |
 
-So an `#if "field" in qm.data` guard on a declared field is always true, and a default restated in the plate is never read: a default belongs in `Quill.yaml`. Guard a field's value, not its presence:
+So `"field" in qm.data` on a declared field is always true, and a default restated in the plate is never read: put defaults in `Quill.yaml`. Guard a field's value, not its presence:
 
 ```typst
 #if qm.data.subtitle != "" {
@@ -78,26 +77,24 @@ So an `#if "field" in qm.data` guard on a declared field is always true, and a d
 
 ### Blank values
 
-A plate renders the empty document, the one holding only `$quill`, without error: every field then arrives at its blank. So no plate asserts that a field is non-empty. An `enum`'s blank is `""`, which is never one of its `values:`, so a branch covers the blank beside the values and no `else` takes it for a value nobody picked. `qmcli check <quill>` renders the empty document, the blank form and the example to hold a quill to this.
-
-What an unanswered field holds when it reaches the plate, and the guard that tests for it:
+A plate must render the empty document, the one holding only `$quill`: every field then arrives at its blank. So no plate assumes a field is filled. An `enum`'s blank is `""`, which is never one of its `values:`, so a branch on an enum covers the blank too. `qmcli check <quill>` renders the empty document, the blank form and the example to test this.
 
 | Declared type | Blank in the plate | Guard |
 |---|---|---|
 | `enum` | `""` | `qm.data.f != ""` |
 | `enum` with `variants:` | `(value: "")` | `qm.data.f.value != ""` |
-| `text`, `richtext` | `""` (an authored value arrives as content) | `qm.data.f != ""` |
+| `text`, `richtext` | `""` (a filled value is content) | `qm.data.f != ""` |
 | `date`, `datetime` | `none` | `qm.data.f != none` |
 | `integer`, `number` | `0` | `qm.data.f != 0` |
 | `boolean` | `false` | `qm.data.f` |
 | `array` | `()` | `qm.data.f.len() > 0` |
-| `object` | a dictionary of its properties, each at its own blank | guard the properties |
-| `matrix` | `(:)`, nothing held | `"flight_cc" in qm.data.f`, or `row.held` per [`roster`](#matrices) row |
+| `object` | a dictionary of its properties, each at its blank | guard the properties |
+| `matrix` | `(:)` | `"flight_cc" in qm.data.f`, or `row.held` per [`roster`](#matrices) row |
 | any optional type (`integer?`, `boolean?`, …) | `none` | `qm.data.f != none` |
 
-`$body` follows the content rule: `qm.data.at("$body", default: "") != ""` is true only when the body has text.
+`qm.data.at("$body", default: "") != ""` is true only when the body has text.
 
-The `0` and `false` guards cannot tell an unanswered field from an authored `0` or `false`. Where the plate must, declare the field [optional](quill-yaml-reference.md#optional-fields-t): it arrives as `none` when nobody answered it:
+The `0` and `false` guards cannot tell an unanswered field from a written `0` or `false`. Where that matters, declare the field [optional](quill-yaml-reference.md#optional-fields-t), so it arrives as `none` when nobody answered it:
 
 ```typst
 #if qm.data.quorum == none [
@@ -107,11 +104,11 @@ The `0` and `false` guards cannot tell an unanswered field from an authored `0` 
 ]
 ```
 
-Printing `none` places nothing, and `+` treats it as absent (`"Dear " + none` is `"Dear "`), so neither needs a guard. Arithmetic, comparison, `if`, and `for` reject `none`: branch on `!= none` before them.
+Printing `none` places nothing, and `+` treats it as absent (`"Dear " + none` is `"Dear "`). Arithmetic, comparison, `if` and `for` reject `none`: test `!= none` first.
 
 ### Body, arrays, and cards
 
-The document body, on a card whose kind declares `body:`, is exposed under the `$body` key, accessed via `qm.data.at("$body")` because Typst identifiers exclude `$`. Arrays come through as Typst arrays. Cards live under the `$cards` key, each carrying its own `$kind` discriminator, fields, and `$body`:
+The body is under `$body`, on a card whose kind declares `body:`. Arrays arrive as Typst arrays. Cards are under `$cards`, each with its own `$kind`, fields and `$body`:
 
 ```typst
 #qm.data.at("$body", default: "")
@@ -125,40 +122,34 @@ The document body, on a card whose kind declares `body:`, is exposed under the `
 }
 ```
 
-A card whose `$kind` the quill does not declare reaches the plate carrying the `$kind` it names and its authored fields verbatim, with no `$body`. The render does not fail on it: `quill.validate(doc)` warns instead. Branch on the kinds the plate knows and let the rest fall through.
+A card whose `$kind` the quill does not declare arrives with its fields as written and no `$body`; the render does not fail. Branch on the kinds the plate knows and let the rest fall through.
 
 ### Matrices
 
-A [`matrix`](quill-yaml-reference.md#matrix-a-vocabulary-the-author-ticks) reaches the plate as the members the document ticks, each keyed by id to its columns; a member nobody ticked is absent. `qm.roster(dict, key)` hands the plate the whole vocabulary instead, held or not, so it prints every box without a copy of the roster:
+A [`matrix`](quill-yaml-reference.md#matrix-a-vocabulary-the-author-ticks) arrives as the members the document ticks, each keyed by id. `qm.roster(dict, key)` returns every member, held or not, so the plate can print every box:
 
 ```typst
-#import "@local/quillmark-helper:0.2.0" as qm
-
 #for row in qm.roster(qm.data, "qualifications") {
   qm.region(row.path)[#(if row.held [☒] else [☐]) #row.title]
   if row.held [ — #qm.ink(row.value, "detail")]
 }
 ```
 
-Each row is `(id, title, held, value, path)`, roster members in roster order and then any items an open matrix's document adds. `value` is the member's columns, `none` where unheld, and `path` its address: claiming it with `qm.region` makes an unticked box clickable in an editor preview. `title` is a `str` on every row. An added item's `title` is a cell of its own, so `qm.ink(row.value, "title")` prints it click-to-edit; a roster member's `title` is the roster's and no address, so guard with `row.held and "title" in row.value`. `dict` is the dictionary that declares the matrix: `qm.data`, a card, or a table row.
+Each row is `(id, title, held, value, path)`, in roster order, then any items an open matrix's document adds. `value` is the member's columns, `none` where unheld. Claiming `path` with `qm.region` makes an unticked box clickable. `title` is a `str`; to print an added item's title click-to-edit, guard with `row.held and "title" in row.value` and use `qm.ink(row.value, "title")`.
 
 ### Task lists
 
-A task item draws a box before its content, ticked when done. A plate replaces the box by setting the helper's `tasks` state to a renderer taking whether the task is done and the item's content. This one strikes through a done task and draws no box:
+A task item draws a box before its content, ticked when done. To draw it differently, set the helper's `tasks` state to a function of whether the task is done and its content. The update may stand anywhere in the plate:
 
 ```typst
-#import "@local/quillmark-helper:0.2.0" as qm
-
 #qm.tasks.update(_ => (done, body) => if done { strike(body) } else { body })
 ```
 
-The renderer is read from the state's final value, so the update may stand anywhere in the plate.
-
 ### Footnotes and equations
 
-A footnote lowers to Typst's `footnote`, so `#set footnote(..)` and `#set footnote.entry(..)` style it. An equation lowers to Typst math, inline or on its own line, so `#set math.equation(..)` and `#show math.equation: ..` reach it. Its TeX source is its alt text, which a PDF/UA export requires of every equation.
+`#set footnote(..)` and `#set footnote.entry(..)` style footnotes. `#set math.equation(..)` and `#show math.equation: ..` reach equations, whose TeX source becomes their alt text.
 
-Typst sets an equation in `New Computer Modern Math` and lays one out only in a font with a math table. A quill shipping no font of that family has the backend's embedded Noto Sans Math answer to the name, as well as to its own, so equations draw whatever text fonts the quill ships; a plate naming `New Computer Modern Math` gets that sans face. To set them in a math font of its own, a quill bundles it and names it:
+Equations draw in the built-in Noto Sans Math. To use a math font of your own, bundle it and name it:
 
 ```typst
 #show math.equation: set text(font: "Libertinus Math")
@@ -166,13 +157,7 @@ Typst sets an equation in `New Computer Modern Math` and lays one out only in a 
 
 ### Tables
 
-A table in content lowers to a call of Typst's `table`, so `#set table(..)` and `#show table: ..` reach it. The call always passes `columns`, and passes `align` where the document aligns a column, so a set rule's `columns` never applies and its `align` applies only to a table aligning no column.
-
-- A table's `widths` lower to `fr` tracks, `auto` for an auto-fit column, and its `align` places the table with `align(..)` without moving the text in its cells.
-- A cell's `align` and `valign` lower to `table.cell(align: ..)`, `middle` as `horizon`, which Typst combines with the column's alignment, so `valign="bottom"` in a right-aligned column draws at the bottom right.
-- A merged cell lowers to `table.cell(colspan: .., rowspan: ..)`, and the cells it covers are left out, so `table.cell.where(x: .., y: ..)` addresses a merged cell by its first slot.
-
-A table's header rows, every row in its `<thead>`, lower inside one `table.header`, which Typst repeats on each page the table runs onto. A table with no header row lowers its first row as a body row, with no `table.header`. A show rule on `table.header` does not reach its cells, so a plate styling the header row reads whether the table has one:
+A table in content is Typst's `table`, so `#set table(..)` and `#show table: ..` reach it; its own `columns` and column alignment win over a set rule's. Header rows repeat on each page. A table with no header row has no `table.header`, so a rule styling the header row checks for one:
 
 ```typst
 #show table: it => if it.children.any(c => c.func() == table.header) {
@@ -183,7 +168,7 @@ A table's header rows, every row in its `<thead>`, lower inside one `table.heade
 
 ## Typesetting
 
-A plate styles its pages with Typst's standard `#set` rules:
+A plate styles its pages with Typst's `#set` rules:
 
 ```typst
 #set page(paper: "us-letter", margin: 1in, numbering: "1")
@@ -191,36 +176,22 @@ A plate styles its pages with Typst's standard `#set` rules:
 #set par(justify: true, leading: 0.65em)
 ```
 
-### Page setup, headers and footers
-
-`flipped: true` turns the page landscape. A header or a footer prints a field with `qm.ink`, as the page's body does, and `counter(page)` numbers the pages:
+Headers and footers print fields with `qm.ink`, as the body does; `flipped: true` turns the page landscape:
 
 ```typst
 #set page(
   paper: "a4",
   flipped: true,
-  margin: (x: 1in, y: 1.2in),
   header: align(center, qm.ink(qm.data, "marking")),
-  footer: context [
-    #align(center, qm.ink(qm.data, "marking"))
-    #align(right)[Page #counter(page).display("1 of 1", both: true)]
-  ],
+  footer: context align(right)[Page #counter(page).display("1 of 1", both: true)],
 )
 ```
 
-The [Typst tutorial](https://typst.app/docs/tutorial/) has the full styling vocabulary, and [A larger plate](creating-quills.md#a-larger-plate) is a worked example.
+The [Typst tutorial](https://typst.app/docs/tutorial/) covers styling, and [A larger plate](creating-quills.md#a-larger-plate) is a worked example.
 
 ## Fonts
 
-A quill carries its own fonts. The backend loads every `.ttf`, `.otf`, `.ttc` and `.otc` anywhere in the quill, vendored `packages/` included. A `.ttc` or `.otc` collection loads every face it holds, up to 256; one declaring more loads none and warns `typst::font_collection_skipped`. A font outside `packages/` wins a family a package also ships. A quill bundling none renders in the embedded Roboto, upright and italic, at any weight from 100 to 900. A character no loaded font covers draws as an empty box, and the render warns `typst::missing_glyph` naming it.
-
-An app can add a font library when it builds its engine: `Engine::with_fonts` in Rust, the `fonts` option of `new Engine(..)` in JavaScript, `Engine(fonts=..)` in Python, `--font` on the CLI. Each file is a `.ttf`, `.otf`, `.ttc` or `.otc`; any other format, WOFF and WOFF2 included, fails the engine with `engine::font_unsupported`. The machine's installed fonts are never read, so `#set text(font: "Arial")` names a family the compile cannot find unless the quill ships it.
-
-A library's fonts set only text a writer marks with a family. A plate naming a library family, a bold or italic the quill lacks, and a character no quill font covers never reach a library face, so text without a mark renders the same in every app.
-
-Equations draw in the embedded Noto Sans Math unless the quill ships a math font of its own (see [Footnotes and equations](#footnotes-and-equations)).
-
-To bundle fonts with the quill, drop them in a folder of it; `assets/fonts/` is the convention:
+A quill carries its own fonts: every `.ttf`, `.otf`, `.ttc` and `.otc` anywhere in it loads. `assets/fonts/` is the convention:
 
 ```
 my-quill/
@@ -230,18 +201,13 @@ my-quill/
         └── CustomFont-Bold.ttf
 ```
 
-Then reference them by family name (`#set text(font: "CustomFont")`).
+Name them by family: `#set text(font: "CustomFont")`. Fonts installed on the machine are never read, so `#set text(font: "Arial")` finds nothing unless the quill ships Arial. A quill with no fonts renders in the built-in Roboto. A character no font covers draws as an empty box, with a warning.
 
-### Font runs in content
-
-Text a writer sets in a family, a [`qm-span`](../authoring/markdown-syntax.md#font-family) pair, lowers through the helper. The family goes ahead of the font list in force, so a character it lacks falls through to the plate's font, and a family the app's library lacks keeps the plate's font and warns `typst::unknown_font_family`. A writer picks only from the app's library: the quill's own fonts set the plate alone. Code spans and equations keep their own font. Ship every face the plate names, so the quill renders as designed with no font from the app; a family a writer picks deviates from that default.
+An app can add a font library to its engine (`Engine::with_fonts` in Rust, `fonts` in `new Engine(..)`, `Engine(fonts=..)` in Python, `--font` on the CLI). Those fonts reach only text a writer sets in a [font family](../authoring/markdown-syntax.md#font-family), never the plate's own font choices. So ship every face the plate names, and the quill renders the same in every app.
 
 ## Images
 
-A plate draws any file of its quill by its path, which resolves like an
-import's: `"assets/logo.svg"` from a plate at the quill root, `"/assets/logo.svg"`
-from any file. `read`, `json`, `csv` and `bibliography` reach files the same way.
-A vendored package's files are its own: `/packages/..` by path is not found.
+A plate draws any file of its quill by path: `"assets/logo.svg"` relative to the plate, `"/assets/logo.svg"` from the quill root. `read`, `json`, `csv` and `bibliography` work the same way. Files under `packages/` belong to their package and are not reachable by path.
 
 ```typst
 #image("/assets/logo.svg", width: 2cm)
@@ -249,31 +215,24 @@ A vendored package's files are its own: `/packages/..` by path is not found.
 
 ### Writer-supplied images
 
-A picture the writer supplies is an attachment: bytes the host hands the session under a key, never a file of the quill, a path beside the document or a remote address. A document is portable across every version a `$quill` selector admits, so a path into one quill's file tree is not a binding it can take.
+A picture the writer supplies is an attachment: bytes the app hands the session under a key, never a file of the quill or a web address. A key is a relative path of ASCII letters, digits, `.`, `-` and `_` segments joined by `/`, none empty, `.` or `..`, at most 255 bytes, such as `images/logo.png`. `quill.references(doc)` lists the keys a document names. The CLI reads them from the files beside the document.
 
-A key is a relative path: segments of ASCII letters, digits, `.`, `-` and `_` joined by `/`, none empty, `.` or `..`, at most 255 bytes, such as `images/logo.png`. A `src` holding any other string, a web address among them, is no key: it draws nothing and warns `image::invalid_key`, and the host verbs refuse bytes under it.
+An attachment draws when it is a PNG or JPEG within 50 megapixels an image and 200 a session. Otherwise it draws nothing and warns.
 
-`quill.references(doc)` lists the keys a document names; the host supplies their bytes when it opens the session and adds or removes one later. The CLI reads them from the files beside the document.
-
-An attachment draws when its bytes are a PNG or a JPEG within the session's pixel limits: the engine's ceiling of 50 megapixels an image and 200 a session, the same on every host. Anything else draws nothing and warns on the field that names it: `image::invalid_key` for a string that is no key, `image::missing` for a key with no bytes, `image::unsupported` for bytes of another format, and `image::too_large` or `image::over_budget` past the limits.
-
-An [`image` field](quill-yaml-reference.md#field-types) draws where the plate calls `qm.image`, with the field's dictionary and key and any argument Typst's `image` takes:
+An [`image` field](quill-yaml-reference.md#field-types) draws where the plate calls `qm.image`, with any argument Typst's `image` takes:
 
 ```typst
 #qm.image(qm.data, "logo", decorative: true, width: 3cm)
 #figure(qm.image(qm.data, "photo", width: 100%), caption: [Site photo])
 ```
 
-An unanswered field, or one whose attachment does not draw, draws nothing. The field's `alt` becomes the image's alternative text, and an image with none warns `image::no_alt`, since a PDF/UA reader has nothing to say for it. `decorative: true` marks an image that carries no meaning, a logo or a rule, as an artifact: it needs no alt and warns nothing.
+The field's `alt` becomes the alternative text, and an image without one warns. `decorative: true` marks a logo or rule that needs none.
 
-A markdown image in a `richtext` field, `![A grey square](square.png)`, names an attachment the same way. Alone in its paragraph and under no link or other mark it draws as a block, sized as the plate's `set image` rules say. Beside text it is a glyph of its line: one em tall, its width following its aspect ratio, whatever width or height a `set image` rule gives. A `show image` rule applies to both. Its title, if it has one, draws nothing.
+A markdown image in a `richtext` field, `![A grey square](square.png)`, names an attachment too. Alone in its paragraph it draws as a block, sized by the plate's `set image` rules. Beside text it is one em tall.
 
-## Typst Packages
+## Typst packages
 
-Quillmark never downloads a package. A plate imports only packages the quill
-vendors under `packages/`, one directory each, and an `#import` of any other
-fails the render with `typst::package_not_found`, whose `args.package` is the
-spec the import names (`@preview/cetz:0.4.2`).
+Quillmark never downloads a package. A plate imports only packages the quill vendors under `packages/`, one directory each:
 
 ```
 my-quill/
@@ -283,8 +242,7 @@ my-quill/
         └── lib.typ
 ```
 
-The package's `typst.toml` names the spec the plate imports. The directory
-name plays no part in it:
+The package's `typst.toml` names what the plate imports; the directory name does not matter:
 
 ```toml
 [package]
@@ -297,34 +255,19 @@ entrypoint = "lib.typ"
 #import "@local/my-helper:0.1.0": letterhead
 ```
 
-| Manifest key | Required | Meaning |
-|---|---|---|
-| `name` | yes | The `<name>` in `@<namespace>/<name>:<version>` |
-| `version` | yes | `major.minor.patch` |
-| `entrypoint` | yes | The file the import evaluates, relative to the package directory |
-| `namespace` | no | Defaults to `local` |
-| `compiler` | no | The oldest Typst the package compiles under. An `#import` of a package declaring a newer Typst than the [embedded one](#typst-version) fails as `typst::compile`, naming both versions |
+| Manifest key | Meaning |
+|---|---|
+| `name` | Required. The `<name>` in `@<namespace>/<name>:<version>` |
+| `version` | Required. `major.minor.patch` |
+| `entrypoint` | Required. The file the import evaluates, relative to the package directory |
+| `namespace` | Optional. Defaults to `local` |
+| `compiler` | Optional. The oldest Typst the package needs; a package needing a newer one than the [built-in Typst](#typst-version) fails to import |
 
-No other key is read.
-
-A package's own `#import`s resolve the same way, so every package it depends on
-is vendored beside it. A package copied from Typst Universe ships a manifest
-with no `namespace`, so it loads as `@local/…`, while its sources import their
-dependencies as `@preview/…`. Adding `namespace = "preview"` to its manifest and
-to each dependency's lets the plate and the package import them as published.
-
-A `packages/<dir>/` whose `typst.toml` is absent, does not parse, or lacks a
-required key is skipped at load with a `typst::package_manifest` warning, and
-an entrypoint the package does not ship warns `typst::package_entrypoint_missing`.
-The plate's `#import` of a skipped package then fails as
-`typst::package_not_found`, and of one missing its entrypoint as
-`typst::file_not_found`; the failed render carries the warning after that error.
+A package's own imports must be vendored beside it. A package copied from Typst Universe loads as `@local/…` but imports its dependencies as `@preview/…`: add `namespace = "preview"` to its manifest and to each dependency's, and they import as published.
 
 ## Modules
 
-A plate imports the quill's other `.typ` files by the paths Typst resolves: a
-bare path from the importing file, a `/`-rooted one from the quill root.
-`packages/` is the exception; its files load under their package spec.
+A plate imports the quill's other `.typ` files by path: relative to the importing file, or `/`-rooted from the quill root.
 
 ```
 my-quill/
@@ -334,144 +277,54 @@ my-quill/
     └── header.typ     #import "/theme.typ": accent
 ```
 
-A module reads the data by importing the helper itself, as a module like the
-plate does. Its prints keep their click targets under the rules a plate's do
-([Editor Regions](editor-regions.md)).
+A module reads fields by importing the helper itself, as the plate does.
 
-## Form Fields
+## Form fields
 
-`form-field` drops an AcroForm widget at its call site: a clickable field in PDF, reserved invisible layout space in SVG and PNG. A Word export leaves the field out and raises `docx::form_field_declined`. It backs two widget kinds, text inputs and signature boxes. A plate wanting an interactive checkbox or dropdown is an `acroform` quill.
+`qm.form-field` places a fillable text box in the PDF, and `qm.signature-field` an unsigned signature box. SVG and PNG reserve the space invisibly, and Word leaves the field out. For checkboxes or dropdowns, write an [acroform quill](acroform-backend.md). Quillmark signs nothing: sign the PDF with Acrobat, pyHanko or another tool.
 
 ```typst
-#import "@local/quillmark-helper:0.2.0" as qm
+#qm.form-field("full_name", value: qm.str(qm.data.name), field: "name")
+#qm.form-field("bio", value: qm.str(qm.data.bio), multiline: true, height: 80pt)
+#qm.signature-field("approver", width: 220pt, height: 60pt)
 ```
 
-The plate passes `value:` from its data itself. `signature-field` is `form-field` with `type: "signature"` and a `height` of `50pt`:
+A widget is inline content of its size, like a `#box`. Wrap it in `#place(..)` to position it without taking space.
 
-```typst
-Approving authority:
-#qm.signature-field("approver")
+| Parameter | Meaning |
+|---|---|
+| `name` | Required, positional. The widget name: unique in the document, letters, digits, `_` and `.` |
+| `type` | `"text"` (default) or `"signature"` |
+| `value` | The text: a string, number, boolean or `none`. Pass a `text` field through `qm.str`. |
+| `multiline` | `true` for a multi-line text box |
+| `width`, `height` | Absolute lengths; default `200pt` × `20pt` (`50pt` high for `signature-field`) |
+| `field` | The schema field the widget belongs to (see below) |
+| `tooltip` | What a screen reader announces; defaults to the bound field's `description` |
+| `font`, `size`, `align` | Text only. `"helvetica"`, `"times"` or `"courier"`; a length or `auto` to fit the box; `"left"`, `"center"` or `"right"` |
 
-Witness:
-#qm.signature-field("witness", width: 220pt, height: 60pt)
-```
-
-### Positioning
-
-A widget is inline content sized `width × height`, laid out as `#box(width: 200pt, height: 50pt)` would be: it sits on the line it is called on, and the line grows to its height. A paragraph break on each side gives it a line of its own.
-
-Wrap the call in `#place(..)` to anchor the widget without taking space, where the template already leaves room for it:
-
-```typst
-#place(dx: 0pt, dy: -3.5in,
-       qm.signature-field("approver", width: 3in, height: 0.5in))
-```
-
-Inside `#box`, `#table`, `#figure`, `#footnote`, `#move` and `#pad` a widget follows the layout, and each field's `page` is the page it lays out on.
-
-### Parameters
-
-| Name | Type | Default | Notes |
-|---|---|---|---|
-| `name` | `str` | required (positional) | Widget `/T` name: unique within the document, matching `[A-Za-z0-9_.]+` (`.` allowed for fully-qualified names). One uniqueness domain, `signature-field` calls included. |
-| `type` | `str` | `"text"` | `"text"` or `"signature"`. |
-| `value` | per type | `none` | The delivered field value; interpretation depends on `type` (see below). |
-| `multiline` | `bool` | `false` | Toggles the multi-line flag for `type: "text"`; ignored otherwise. |
-| `width` | `length` | `200pt` | Absolute length (`pt`/`mm`/`cm`/`in`); relative lengths (`2em`, `50%`) are rejected. |
-| `height` | `length` | `20pt` | Same constraint as `width`. |
-| `field` | `str` or `none` | `none` | Schema-field address this widget's region is keyed on (see "Binding to a schema field"). |
-| `font` | `str` | `"helvetica"` | `"helvetica"`, `"times"`, or `"courier"`; `"text"` only (see "Styling the value text"). |
-| `size` | `length` or `auto` | `auto` | Absolute length, or `auto` for the viewer's fit-to-box. `"text"` only. |
-| `align` | `str` | `"left"` | `"left"`, `"center"`, or `"right"`. `"text"` only. |
-| `tooltip` | `str` or `none` | `none` | The widget's `/TU`, the name a screen reader announces and a viewer shows on hover. `none` inherits the `description` of the schema field at `field` (see "Tooltips"). |
-
-`signature-field` takes `name`, `width`, `height`, `field` and `tooltip`, and forwards them; the rest are `form-field`'s alone.
-
-### The two field types
-
-**Text**: `value` is a string, a number, a boolean, or `none`, so it takes a data field: `enum`, `integer`, `number`, or `boolean`, or a `text` field through `qm.str(..)`. A number or boolean stringifies, and a blank value emits no `/V`. A `text` or `richtext` value reaches the plate as content and a `date` or `datetime` value as a `datetime`, and passing either as it is fails the render. Set `multiline: true` for a multi-line box.
-
-```typst
-#qm.form-field("full_name", type: "text", value: qm.str(qm.data.name))
-#qm.form-field("bio", type: "text", value: qm.str(qm.data.bio), multiline: true, height: 80pt)  // bio: { type: text, shape: lines }
-```
-
-**Signature**: `value` is ignored. The PDF gains a signature widget at the call site, which a reader that supports form signing presents as a place to sign.
-
-```typst
-#qm.form-field("approver", type: "signature", height: 50pt)
-```
-
-The widget is unsigned. Quillmark performs no cryptography: sign the output with Acrobat, pyHanko or another signing tool.
+`signature-field` takes `name`, `width`, `height`, `field` and `tooltip`.
 
 ### Binding to a schema field
 
-By default a widget's only identity is its `/T` name. Pass `field:` to additionally key the widget's region on a schema-field address, so it surfaces in the geometry sidecar (`session.regions()`) and resolves under `session.fieldAt(...)`:
+Pass `field:` to tie the widget to a schema field, so a click on it in a live preview opens that field. The widget name stays `name`. The address must be a real field: `"signature_block"`, `"refs.2"`, `"classification.poc"`, or a card path built from the card's `$path`.
 
 ```typst
-#qm.form-field("Signature", type: "signature", field: "signature_block")
+#qm.signature-field("Signature", field: "signature_block")
 ```
 
-`field:` is **region-only**: the `/T` widget name stays `name`; only the sidecar entry keys on `field:`. The address must be a real schema field: a bare field name, an array element like `"refs.2"`, a container property like `"classification.poc"`, or a card path built from the card's `$path` prefix (a bad address raises a Typst assert). Omit `field:` and the widget exposes no region: a click has no schema field to route to.
+## Output formats
 
-A one-step suffix is checked against what the field actually offers, so `"refs.2"` needs an `array` and `"classification.poc"` a container: an `object` field, or an `enum` declaring `variants:`, whose cells and `value` discriminant address alike. `"subject.0"` and `"subject.poc"` are both rejected on a scalar `subject`.
-
-### Tooltips
-
-A widget's `/TU` is what a screen reader announces for it and what a viewer shows on hover, so a field without one is silent to assistive technology. A widget bound with `field:` inherits the `description` that schema field declares, the same tooltip an acroform widget bound to it gets; a variant cell's address takes the cell's description, and the `value` discriminant the container's. Pass `tooltip:` to say something else, or to name a widget no schema field describes:
-
-```typst
-#qm.signature-field("approver", field: "signature_block", tooltip: "Approving official's signature")
-```
-
-A widget with neither a `tooltip:` nor a described `field:` carries no `/TU`.
-
-### Styling the value text
-
-A widget carrying a `value:` bakes it into an appearance stream, and a viewer re-synthesizes that appearance when someone fills the field. `font`, `size`, and `align` are what both read, except that the baked stream always draws from the box's left edge, so `align` moves the value only once a viewer re-synthesizes. All three apply to `"text"` only, a signature field having no variable text, and passing a non-default there raises an assert rather than silently doing nothing.
-
-```typst
-#qm.form-field("memo_date", type: "text", field: "date",
-            font: "times", size: 12pt, align: "right", width: 1.2in, height: 16pt)
-```
-
-- **`size`**: the default `auto` fits the text to the box and refits as someone types, so a long value renders smaller than a short one. Set a size where the value has to match the text around it.
-- **`align`**: a fillable box is sized for the longest value, so its width says nothing about where the text lands. `align: "right"` pins the value to the right edge; right-aligning the box in Typst moves the box, not the text in it.
-- **`font`**: one of the three families every PDF viewer has. A widget cannot carry a font program, so the quill's own fonts are out of reach.
-
-These affect the PDF only. SVG and PNG reserve the same invisible layout space regardless.
-
-### Errors
-
-- Duplicate `name` across any `form-field`/`signature-field` calls → `typst::duplicate_form_field`.
-- A non-absolute `width`/`height`/`size`, a `type` outside the two values, a `font`/`align` outside its set, a name violating `[A-Za-z0-9_.]+`, or a `field:` that is not a known schema address → a Typst assert pointing at `form-field`.
-- A `tooltip` that is neither a string nor `none` → a Typst assert.
-- `font`/`size`/`align` set to a non-default on a `"signature"` field → a Typst assert.
-
-The label `<__qm_field__>` and metadata `kind: "__qm_field__"` are reserved for this hand-off: don't use them for unrelated metadata in your plate.
-
-> A widget emits a document-global `metadata` element (standard Typst
-> introspection). If your plate or its packages read config via
-> `query(metadata)`, filter to your own elements rather than assuming a single
-> or last metadata element.
-
-## Output Formats
-
-PDF and DOCX render as a single artifact. SVG and PNG render one artifact per page. A page selection is refused for PDF and DOCX as `backend::page_selection_not_supported`.
-
-A PNG renders at 144 ppi, twice screen size, unless the render's `ppi` option names another: 300 suits print.
+PDF and Word render as one file; SVG and PNG render one file per page. Only SVG and PNG take a page selection. A PNG renders at 144 ppi unless the render's `ppi` option says otherwise; 300 suits print.
 
 ### Word
 
-Every quill on this backend exports to Word with no change to the quill: ask for `docx` (`OutputFormat.DOCX` in Python). Headings, lists, tables, footnotes, links, headers and footers, page numbers and equations arrive as Word's own, and Word does its own line and page breaking. What Word can hold only as a picture or frozen text, or not at all, raises a [`docx::` warning](../reference/diagnostic-codes.md#docx).
+Every quill on this backend exports to Word unchanged: ask for `docx` (`OutputFormat.DOCX` in Python). Headings, lists, tables, footnotes, links, headers and footers, page numbers and equations become Word's own. What Word cannot hold raises a [`docx::` warning](../reference/diagnostic-codes.md#docx).
 
-Where Typst tags no structure, as for a list a plate draws itself, the plate marks it with a hint from `qm.hints`, which emits only metadata and leaves the PDF unchanged. A quill package that must stay publishable without Quillmark vendors `crates/quillmark-docx/src/from_typst/hints.typ` from the Quillmark repository unchanged.
+Where a plate draws structure itself, such as its own list, it marks it with a hint from `qm.hints`, which leaves the PDF unchanged. The [`quillmark-docx` documentation](https://docs.rs/quillmark-docx) lists each hint and what differs in Word. A package that must also work without Quillmark vendors `crates/quillmark-docx/src/from_typst/hints.typ` from the Quillmark repository unchanged.
 
-The [`quillmark-docx` documentation](https://docs.rs/quillmark-docx) lists each hint, what carries over to Word, and what is known to differ.
+## Document title
 
-## Document Title
-
-A PDF's title is what a viewer shows in its title bar and a screen reader announces on open. It is the render's `title` option when one is given, else the plate's own `set document(title: ..)`, else the quill's `description`. Each is trimmed, and a blank one counts as absent, so `set document(title: none)` takes the description too. A plate that titles each document from its data sets it from a field:
+A PDF's title shows in the viewer's title bar and is announced by screen readers. It is the render's `title` option, else the plate's `set document(title: ..)`, else the quill's `description`. To title each document from a field:
 
 ```typst
 #set document(title: qm.str(qm.data.subject))
@@ -479,28 +332,21 @@ A PDF's title is what a viewer shows in its title bar and a screen reader announ
 
 ## Accessibility
 
-Every PDF render tries PDF/UA-1, the standard a Section 508 checker measures against, and nothing in `Quill.yaml` turns it on or off. Where Typst finds the document does not conform, such as an image with no `alt:` or an empty heading, the render still succeeds: it exports a plain tagged PDF and reports each reason as a `typst::pdf_ua` warning pointing at the source. A document with form fields always exports as a plain tagged PDF, with its widgets in the structure tree, and raises no warning.
+Every PDF render aims for PDF/UA-1, the standard Section 508 checkers use; nothing turns it on or off. Where the document falls short, such as an image with no alt text or an empty heading, the render still succeeds as a plain tagged PDF and warns with the reason. A document with form fields always exports as a plain tagged PDF.
 
-## Iterating on a Plate
+## Iterating on a plate
 
-The plate imports a helper Quillmark generates per render, so Typst's own tools cannot compile it from the quill alone. `typstWorkspace(engine, quill, doc)` in `@quillmark/wasm` on npm returns that helper for one document, beside the quill's packages and fonts, as files to write into a directory DIR; `typst watch --root QUILL --package-path DIR/packages --font-path DIR/fonts` then compiles the plate from them, and edits to the plate recompile on save.
+To edit a plate with Typst's own tools, write out the helper for one document with `typstWorkspace(engine, quill, doc)` from `@quillmark/wasm`, then watch it:
 
-`typst watch` reads more than a render does: any file under `--root`, a
-vendored package's files by their paths, and packages the quill does not
-vendor. It draws equations only in a math font the quill ships, since the
-embedded one is Quillmark's. So a plate that compiles there can still fail to
-render.
+```sh
+typst watch --root QUILL --package-path DIR/packages --font-path DIR/fonts QUILL/plate.typ
+```
 
-The installed `typst` can also be a different release from the one
-`qmcli --version` names.
+`typst watch` is looser than a render: it reads any file under the root and packages the quill does not vendor, and its Typst release may differ. Check the result with a real render.
 
-## Typst Version
+## Typst version
 
-Plates compile against Typst 0.15. `qmcli --version` names the exact release after its own version, and a plate reads the same value as `sys.version`.
-
-typst.app documents the newest Typst release, and its [changelog](https://typst.app/docs/changelog/) lists what each release adds. A plate using a feature added after 0.15 fails to compile.
-
-A plate compiled by an older Typst than it needs fails at the first feature that Typst lacks. An `assert` on `sys.version` fails with the reason instead:
+Plates compile against Typst 0.15. `qmcli --version` names the exact release, and a plate reads it as `sys.version`. A plate using a feature added after 0.15 fails to compile; see the Typst [changelog](https://typst.app/docs/changelog/). To fail with a clear reason on an older Typst:
 
 ```typst
 #assert(sys.version >= version(0, 15), message: "this plate needs Typst 0.15 or later")
@@ -508,8 +354,6 @@ A plate compiled by an older Typst than it needs fails at the first feature that
 
 A release that moves Typst to a new minor version is a breaking change, and its [migration guide](../migrations/index.md) names the new version.
 
-## Exporting a Typst Project
+## Exporting a Typst project
 
-`typstWorkspace(engine, quill, doc, { standalone: true })` returns one document as a directory Typst compiles alone: the quill's files, its packages and fonts, and the helper holding the document's data as Typst values and its prose as Typst markup. Nothing in it calls Quillmark. The prose lives in the generated `packages/local/quillmark-helper/`, so the project reads as a plate, not as a hand-written Typst document. Quillmark adds a `form-field` widget to the PDF after Typst compiles, so the export's PDF keeps each widget's space but holds no fillable field.
-
-`typstWorkspace(engine, quill, doc, { attachments })` draws a document's images as a render handed the same bytes does: each attachment the render would draw is written into the helper package, and each image it would not draw warns in the workspace's `warnings`.
+`typstWorkspace(engine, quill, doc, { standalone: true })` returns one document as a directory Typst compiles on its own, with no Quillmark. Pass `{ attachments }` to include its images. Form fields keep their space but are not fillable in the export.
