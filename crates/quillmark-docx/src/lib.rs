@@ -46,6 +46,11 @@
 //! A misspelt hint or argument fails the compile, and a hint the export
 //! cannot take raises a notice.
 //!
+//! A page number takes Typst's own `pdf.artifact(kind: "page-number")` rather
+//! than a hint, and its text is then a `PAGE` field. Untagged, a number is a
+//! field where it stands alone or where other pages print the same text
+//! around their own numbers.
+//!
 //! ## What carries over
 //!
 //! The Word file holds the document's text, and its structure as Word's

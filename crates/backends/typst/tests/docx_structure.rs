@@ -1253,11 +1253,48 @@ fn a_count_of_the_body_alone_is_its_section_pages() {
 }
 
 #[test]
-fn a_lone_page_whose_footer_holds_its_number_is_reported() {
+fn a_lone_page_whose_untagged_footer_holds_its_number_is_not_reported() {
     let w = render(&format!("{SHORT}Page #counter(page).display()])\nOne.\n"));
     let sections = numbering(&w);
     assert!(sections[0].3.is_empty(), "{sections:?}");
+    assert!(!w.has("docx::page_number_frozen"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_lone_page_whose_footer_tags_its_number_has_a_page_field() {
+    let w = render(&format!(
+        "{SHORT}Page #pdf.artifact(kind: \"page-number\", counter(page).display())])\nOne.\n"
+    ));
+    let sections = numbering(&w);
+    assert_eq!(sections[0].3, strings(&["PAGE"]), "{sections:?}");
+    assert!(!w.has("docx::page_number_frozen"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_lone_page_whose_footer_tags_a_number_word_cannot_count_is_reported() {
+    let w = render(
+        "#set page(width: 300pt, height: 200pt, margin: 40pt, numbering: \"α\", \
+         footer: context [Page #pdf.artifact(kind: \"page-number\", counter(page).display())])\n\
+         One.\n",
+    );
     assert!(w.has("docx::page_number_frozen"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_date_holding_a_lone_pages_number_is_not_reported() {
+    for place in ["header", "background"] {
+        let w = render(&format!(
+            "#set page(width: 300pt, height: 200pt, margin: 40pt, \
+             {place}: [1 Jul 2026 - 30 Sep 2026])\nOne.\n"
+        ));
+        assert!(!w.has("docx::page_number_frozen"), "{place}: {:?}", w.codes);
+    }
+    let w = render(
+        "#set page(width: 300pt, height: 200pt, margin: 40pt, \
+         header: context if here().page() == 1 [1 Jul 2026 - 30 Sep 2026])\n\
+         One.\n#pagebreak()\nTwo.\n#pagebreak()\nThree.\n",
+    );
+    assert!(!w.has("docx::page_number_frozen"), "{:?}", w.codes);
 }
 
 #[test]

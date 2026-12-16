@@ -373,6 +373,14 @@ impl<'a> Pages<'a> {
         self.own.contains(&r)
     }
 
+    /// Whether `r` stands in a run the quill tags as the page number.
+    fn tagged(&self, r: ItemRef) -> bool {
+        let node = self.doc.item(r).node;
+        self.doc
+            .ancestor(node, |k| matches!(k, NodeKind::PageNumber))
+            .is_some()
+    }
+
     pub(super) fn is_chrome_place(&self, n: NodeId) -> bool {
         self.places.contains(&n)
     }
@@ -383,12 +391,6 @@ impl<'a> Pages<'a> {
             || "#".into(),
             |p| format!("{}#{:?}{}", p.before, p.format, p.after),
         );
-        let tagged = |r: ItemRef| {
-            let node = self.doc.item(r).node;
-            self.doc
-                .ancestor(node, |k| matches!(k, NodeKind::PageNumber))
-                .is_some()
-        };
         let mut out = Vec::new();
         for &n in nodes {
             for m in self.doc.subtree(n) {
@@ -398,10 +400,11 @@ impl<'a> Pages<'a> {
                     {
                         match &self.doc.item(*r).kind {
                             ItemKind::Text(t)
-                                if self.number_in(&t.text, page, tagged(*r)).is_some() =>
+                                if self.number_in(&t.text, page, self.tagged(*r)).is_some() =>
                             {
-                                let (a, b) =
-                                    self.number_in(&t.text, page, tagged(*r)).expect("a number");
+                                let (a, b) = self
+                                    .number_in(&t.text, page, self.tagged(*r))
+                                    .expect("a number");
                                 out.push((
                                     (t.origin[1] * 10.0).round() as i64,
                                     format!("{}{shown}{}", &t.text[..a], &t.text[b..]),
@@ -529,8 +532,8 @@ impl<'a> Pages<'a> {
         out
     }
 
-    /// The text of every run of chrome on `page`, header then footer.
-    fn chrome_texts(&self, page: usize) -> Vec<&'a str> {
+    /// Every text run of chrome on `page`, header then footer.
+    fn chrome_texts(&self, page: usize) -> Vec<(ItemRef, &'a str)> {
         let doc = self.doc;
         let mut out = Vec::new();
         for footer in [false, true] {
@@ -540,7 +543,7 @@ impl<'a> Pages<'a> {
                         if let Child::Item(r) = c
                             && let ItemKind::Text(t) = &doc.item(*r).kind
                         {
-                            out.push(t.text.as_str());
+                            out.push((*r, t.text.as_str()));
                         }
                     }
                 }
@@ -557,7 +560,7 @@ impl<'a> Pages<'a> {
             let Some(number) = self.number[page] else {
                 continue;
             };
-            for text in self.chrome_texts(page) {
+            for (_, text) in self.chrome_texts(page) {
                 for i in tokens(text, number, char::is_alphanumeric) {
                     let around = (text[..i].to_string(), text[i + number.len()..].to_string());
                     seen.entry(around).or_default().insert(number);
@@ -570,33 +573,17 @@ impl<'a> Pages<'a> {
             .collect()
     }
 
-    /// The pages whose chrome holds the page's number in a run that is not
-    /// printed the same on a page of another number, and whose number no
-    /// field carries.
+    /// The pages whose chrome holds the page's number where
+    /// [`number_in`](Self::number_in) finds it, but whose number Word cannot
+    /// count in any format, so no field is written for it.
     fn frozen_pages(&self) -> usize {
-        let mut numbers: HashMap<&str, BTreeSet<&str>> = HashMap::new();
-        for page in 0..self.doc.pages.len() {
-            if let Some(number) = self.number[page] {
-                for text in self.chrome_texts(page) {
-                    numbers.entry(text).or_default().insert(number);
-                }
-            }
-        }
         (0..self.doc.pages.len())
             .filter(|&page| {
-                let Some(number) = self.number[page] else {
-                    return false;
-                };
-                let texts = self.chrome_texts(page);
-                let fielded = self.printed(page).is_some()
-                    && texts
-                        .iter()
-                        .any(|t| self.number_in(t, page, false).is_some());
-                !fielded
-                    && texts.iter().any(|t| {
-                        numbers[t].len() < 2
-                            && tokens(t, number, char::is_alphanumeric).next().is_some()
-                    })
+                self.printed(page).is_none()
+                    && self
+                        .chrome_texts(page)
+                        .into_iter()
+                        .any(|(r, t)| self.number_in(t, page, self.tagged(r)).is_some())
             })
             .count()
     }
