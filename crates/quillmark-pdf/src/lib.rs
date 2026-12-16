@@ -18,7 +18,7 @@ mod tag;
 mod update;
 mod writer;
 
-pub use appearance::overflows;
+pub use appearance::{auto_size, overflows};
 pub use error::PdfError;
 pub use stamp::{
     AppearanceStates, CHECK_FONT, CHECK_FONT_RESOURCE, CHECKBOX_ON_STATE, StampOptions, Stamped,

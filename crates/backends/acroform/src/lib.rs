@@ -34,6 +34,10 @@ use std::sync::Arc;
 
 const FORM_PDF: &str = "form.pdf";
 
+/// The smallest size, in points, a printed form's text stays readable at. An
+/// auto-sized value that shrinks below it to fit warns as one that does not.
+const READABLE_SIZE: f32 = 6.0;
+
 const SUPPORTED_FORMATS: &[OutputFormat] = &[OutputFormat::Pdf];
 
 /// The acroform backend, which fills an existing PDF form.
@@ -146,7 +150,7 @@ pub fn resolves_schema_address(config: &QuillConfig, path: &str) -> bool {
 /// The warnings on what the baked appearance draws of each field's value, one
 /// of each code per field, anchored at the field: `acroform::unencodable_text`
 /// where it draws characters as `?`, and `acroform::text_overflow` where it
-/// cuts the value off.
+/// cuts the value off or shrinks it below [`READABLE_SIZE`].
 fn value_warnings(field_specs: &[FieldSpec], json_data: &serde_json::Value) -> Vec<Diagnostic> {
     let card_kinds: Vec<Option<&str>> = json_data
         .get("$cards")
@@ -194,21 +198,34 @@ fn value_warnings(field_specs: &[FieldSpec], json_data: &serde_json::Value) -> V
                 ),
             );
         }
-        if quillmark_pdf::overflows(spec) && warned.insert((field, "acroform::text_overflow")) {
-            warnings.push(
-                Diagnostic::new(
-                    Severity::Warning,
-                    "this field's text does not fit its box even at the smallest size, so the \
-                     preview cuts it off"
-                        .to_string(),
+        let small = quillmark_pdf::auto_size(spec).filter(|size| *size < READABLE_SIZE);
+        let overflow = if quillmark_pdf::overflows(spec) {
+            Some((
+                "this field's text does not fit its box even at the smallest size, so the \
+                 preview cuts it off"
+                    .to_string(),
+                "The filled field keeps the full text; shorten it to show all of it on the \
+                 printed form.",
+            ))
+        } else {
+            small.map(|size| {
+                (
+                    format!(
+                        "this field's text fits its box only at {size:.1} pt, too small to read \
+                         on the printed form"
+                    ),
+                    "A viewer shrinks it the same way; shorten it to print at a readable size.",
                 )
-                .with_code("acroform::text_overflow".to_string())
-                .with_path(path())
-                .with_hint(
-                    "The filled field keeps the full text; shorten it to show all of it on the \
-                     printed form."
-                        .to_string(),
-                ),
+            })
+        };
+        if let Some((message, hint)) = overflow
+            && warned.insert((field, "acroform::text_overflow"))
+        {
+            warnings.push(
+                Diagnostic::new(Severity::Warning, message)
+                    .with_code("acroform::text_overflow".to_string())
+                    .with_path(path())
+                    .with_hint(hint.to_string()),
             );
         }
     }
