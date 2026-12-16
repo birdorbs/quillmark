@@ -25,6 +25,7 @@ export default defineConfig({
 		'/quills/seeding': '/quills/quill-yaml-reference/#card-level-seed',
 		'/quills/quillmark': '/quills/claude-code/',
 		'/quills/quillkit': '/quills/claude-code/',
+		'/cli/reference': 'https://github.com/birdorbs/quillmark/blob/main/crates/bindings/cli/README.md',
 		'/quills/quillkit-reference': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/cli/README.md',
 		'/integration/programmatic': '/integration/',
 		'/integration/error-handling': '/reference/diagnostic-codes/',
@@ -74,7 +75,7 @@ export default defineConfig({
 			plugins: [
 				starlightLinksValidator(),
 				// The small set leaves out the lookup pages: rawContent skips the plugin's minifier.
-				starlightLlmsTxt({ rawContent: true, exclude: ['reference/diagnostic-codes', 'cli/reference', 'quills/versioning'] })
+				starlightLlmsTxt({ rawContent: true, exclude: ['reference/diagnostic-codes', 'quills/versioning'] })
 			],
 			sidebar: [
 				{ label: 'Start', items: ['getting-started/quickstart', 'getting-started/why', 'getting-started/concepts'] },
@@ -107,7 +108,6 @@ export default defineConfig({
 						'authoring/markdown-syntax',
 						'authoring/card-yaml',
 						'quills/editor-regions',
-						'cli/reference',
 						'reference/diagnostic-codes'
 					]
 				},
