@@ -1,3 +1,5 @@
 name: Quillmark gallery
 description: Everyday forms, rendered offline to PDF and Word in your browser.
 quills: .
+web:
+  links: { GitHub: https://github.com/birdorbs/quillmark }
