@@ -39,7 +39,7 @@ typst-kit = { version = "0.15.1", features = [
     "emit-diagnostics",
     "universe-packages",
 ] }
-fontdb = { version = "0.23", default-features = false, features = ["fs", "memmap", "fontconfig"] }
+fontdb = { version = "0.24", default-features = false, features = ["fs", "memmap", "fontconfig"] }
 # Package downloads over rustls with ring and the system's roots, so the
 # static musl and Windows builds need no OpenSSL.
 ureq = { version = "3.1", default-features = false, features = ["gzip", "rustls-no-provider"] }
