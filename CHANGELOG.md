@@ -2,83 +2,13 @@
 
 ## v0.150.1 - 2026-12-17
 
-`quillmark-docx` is versioned on its own release line, with [its own changelog](crates/quillmark-docx/CHANGELOG.md); `quillmark-typst` requires it by a range. A Quillmark release publishes no docx and waits until the docx it builds is released.
+Two fixes to what a render reports. `quillmark-docx` is versioned on its own release line, with [its own changelog](crates/quillmark-docx/CHANGELOG.md), and `quillmark-typst` requires it by a range: 1.0.0, 1.0.1 and 1.0.2 were released on that line since 0.150.0, and their notes, 1.0.0's break included, are there. A Quillmark release publishes no docx and waits until the docx it builds is released.
 
-### Commits since v0.150.0
-
-- docs(changelog): quillmark-docx v1.0.2 entry for the frozen page number fix
-- chore(release): quillmark-docx v1.0.2
+- fix(acroform): `acroform::text_overflow` warns where an auto-sized value fits only below 6 pt, the smallest size printed text stays readable at, where it warned only once a value was cut off at the 4 pt floor; a widget's own fixed size is never second-guessed (#2895)
+- fix(docx): `docx::page_number_frozen` fires only where the export finds the page's number in a header or footer and Word cannot count it, so a date that holds the page's number, such as `1 Jul 2026 - 30 Sep 2026` on a one-page document, is no longer reported; with quillmark-docx 1.0.2 (#2896)
+- fix(docx): an empty script or empty text in an equation writes nothing in the Word file (#2840)
+- docs(site): quillmark.dev has a Typst to Word page with an in-browser converter, and a gallery of everyday quills (#2862)
 - docs: drafts leave the first-time pages and live in Quill Versioning (#2897)
-- fix(docx): report a frozen page number only where the export finds one (#2896)
-- fix(acroform): text_overflow warns where a value fits only below 6 pt (#2895)
-- docs: adopt Contributor Covenant 3.0 as the code of conduct (#2894)
-- docs(site): the gallery's head links to the GitHub repository (#2885)
-- docs(site): drop the qmcli reference from quillmark.dev (#2884)
-- docs(site): name Quillmark's author in the homepage structured data (#2881)
-- docs(site): TongueToQuill moves from the home page to Why Quillmark (#2883)
-- Update README.md
-- docs(site): the home page says Quillmark powers TongueToQuill (#2882)
-- docs(site): list the gallery in the sitemap and name Quillmark's registry pages in its structured data (#2880)
-- fix(site): the Typst to Word button holds its width and label while fonts load (#2879)
-- docs(site): cut the long pages by half and regroup the sidebar (#2878)
-- docs(site): remove the LLM Authoring page (#2877)
-- docs(site): Typst Backend runs in the order a plate is written (#2876)
-- docs(site): quillmark.dev leads with Quillmark App (#2875)
-- feat(site): the Typst to Word converter loads each font face on demand from a library of 108 families (#2874)
-- perf(site): the Typst to Word converter downloads its WASM brotli-compressed
-- feat(site): the Typst to Word converter loads as the page loads
-- feat(site): the Typst to Word converter has one Download .docx button
-- feat(site): the Typst to Word button reads Download .docx and downloads on one click
-- docs(site): leave Word export detail to the quillmark-docx docs
-- docs(site): the Typst to Word page's link preview is the page with its converter
-- docs(site): apply second-pass prose fixes from review
-- docs(site): cut repeated, narrated and awkward prose across quillmark.dev
-- feat(site): the Typst to Word converter opens folders and fonts (#2867)
-- fix(site): the Typst to Word converter sets TeX Gyre, and says files stay in the browser (#2866)
-- docs(site): the converter's drop hint and the star line read plainly (#2865)
-- docs(site): plainer wording on the Typst to Word page
-- ci: run qmdocx's four-target build on docx changes and docx release branches only (#2863)
-- feat(site): Typst to Word page with an in-browser qmdocx demo (#2862)
-- Add offline rendering feature to README
-- Update description for Quillmark gallery
-- docs: the README and the gallery say the editor renders in the browser
-- docs(site): the Typst to Word guide's description names qmdocx (#2860)
-- docs: the README names quillmark-js as the home of the CLI and the JavaScript packages
-- docs(site): a gallery of everyday quills at quillmark.dev/gallery/
-- chore(release): quillmark-docx v1.0.1
-- docs: move the README's Status below Used by
-- docs: apply a second read of the README
-- docs: plainer wording in the README
-- docs: state the README's adopt line without a question
-- docs: keep the README's adopt line as it was
-- docs: tighten the README's Status section and two lines above it
-- docs: shorten the README's Typst to Word item
-- docs: remove the memorandum gallery files
-- docs: trim the README's Used by section
-- docs: list Typst to Word in the README and show it on the guide
-- docs: show Typst to Word on the README's first screen
-- docs(site): Convert Typst to Word lists the Homebrew install
-- ci(release): no Intel Mac build for qmdocx or qmcli
-- ci(release): drop publish-docx-first; a docx-line crate's first version is published by hand
-- docs(site): Convert Typst to Word points to Quillmark for templates others fill in
-- docs(site): Convert Typst to Word, rewritten lean for Typst users
-- docs(site): Convert Typst to Word installs qmdocx by script
-- docs(site): Convert Typst to Word leads with qmdocx
-- feat(docx): install qmdocx without cargo
-- chore(release): quillmark-docx v1.0.0
-- fix(docx): qmdocx release safety and review fixes
-- refactor(docx): Options and Export at the crate root; qmdocx reads only .typ
-- feat(docx): qmdocx, the Typst-to-Word command, released with the writer
-- feat(docx)!: the crate's contract is the Typst export, on by default, and the writer is hidden
-- ci(release): quillmark-docx is released on its own version line
-- docs(site): the link preview carries the new mark
-- docs(site): the mark's top-left field and the site's accent are teal, and the nib carries its slit
-- refactor(docx): the probes module is private, and the probe check compiles through one hidden function
-- refactor(docx): the standalone crate speaks of documents, not quills, and the backend drops two unused dependencies
-- feat(docx): quillmark-docx exports a compiled Typst document to Word without Quillmark, behind its typst feature
-- docs(prose): prune INVARIANTS to the rules the code leans on
-- fix(docx): an empty script or empty text in an equation writes nothing (#2840)
-- fix(fixtures): a blank invoice draws no label over an empty block (#2836)
 
 ## v0.150.0 - 2026-12-11
 
