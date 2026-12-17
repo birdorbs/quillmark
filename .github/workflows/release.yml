@@ -418,7 +418,7 @@ jobs:
           node-version: '24'
 
       - name: Install wasm-bindgen-cli
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           tool: wasm-bindgen-cli@0.2.130
 
@@ -441,7 +441,7 @@ jobs:
           fi
 
       - name: Install cargo-cyclonedx
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           tool: cargo-cyclonedx@0.5.9
 
