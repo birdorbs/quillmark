@@ -96,6 +96,8 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **The `init` gate is the only way into WASM.** The core surface is reachable only from what `init` resolves to, so a call before instantiation is unwritable rather than a convention. The package builds with `--target web`. Rejected: `--target bundler`, whose fix rewrites the wasm import to a top-level await that lands on every consumer's static module graph.
 
+**The render build's allocator is its memory bound.** It counts live bytes and refuses an allocation past 2 GiB, which traps the module as running out of linear memory does. Typst cannot fail a render cleanly on memory, so the bound is a trap, not a diagnostic. Another allocator in that build must keep the count, or the bound is gone.
+
 **Exactly one copy of the WASM package per process.** Two copies are two linear memories and two `Document` classes, and every seam taking a handle refuses one from the other copy.
 
 ## Preview
