@@ -70,3 +70,55 @@ fn an_input_that_is_not_typ_is_refused_as_an_invocation_error() {
     assert_eq!(run.status.code(), Some(2));
     assert!(!dir.path().join("paper.docx").exists());
 }
+
+/// `-` reads the main file from stdin, at the top of the current directory,
+/// so `hints.typ` and a relative image resolve from there.
+#[test]
+fn a_main_file_piped_in_resolves_from_the_current_directory() {
+    use std::io::Write;
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("dot.svg"),
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'><rect width='1' height='1'/></svg>",
+    )
+    .unwrap();
+    let out = dir.path().join("out.docx");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_qmdocx"))
+        .args(["-", out.to_str().unwrap(), "--ignore-system-fonts"])
+        .current_dir(dir.path())
+        .stdin(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(
+            b"#import \"hints.typ\"\n\
+              #hints.list(((format: \"decimal\", suffix: \". \"),))[\n\
+                #hints.label(1)[1.#h(4pt)]Piped in.\n\
+              ]\n\
+              #image(\"dot.svg\", width: 10pt)\n",
+        )
+        .unwrap();
+    let run = child.wait_with_output().unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert!(fs::read(&out).unwrap().starts_with(b"PK\x03\x04"));
+}
+
+#[test]
+fn stdin_with_no_output_is_an_invocation_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_qmdocx"))
+        .arg("-")
+        .current_dir(dir.path())
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(run.status.code(), Some(2));
+}

@@ -43,11 +43,11 @@ With Rust, `cargo binstall quillmark-docx-cli` fetches the same binary, and `car
 qmdocx [OPTIONS] <INPUT> [OUTPUT]
 ```
 
-`INPUT` is a `.typ` file. `OUTPUT` defaults to `INPUT` with a `.docx` extension, and `-` writes to stdout. The flags follow `typst compile`'s, with the same environment variables:
+`INPUT` is a `.typ` file, or `-` to read the Typst source from stdin. `OUTPUT` defaults to `INPUT` with a `.docx` extension, and `-` writes to stdout. Reading from stdin, `OUTPUT` is required, and the main file sits at the top of the project root, so `#import "hints.typ"` and relative paths resolve from the current directory or `--root`. The flags follow `typst compile`'s, with the same environment variables:
 
 | Flag | Environment | |
 |---|---|---|
-| `--root DIR` | `TYPST_ROOT` | The project root, above which no file is read; the input's directory by default |
+| `--root DIR` | `TYPST_ROOT` | The project root, above which no file is read; the input's directory by default, or the current directory for stdin |
 | `--input KEY=VALUE` | | A `sys.inputs` entry; repeat for more |
 | `--font-path DIR` | `TYPST_FONT_PATHS` | A directory searched for fonts; repeat for more |
 | `--ignore-system-fonts` | `TYPST_IGNORE_SYSTEM_FONTS` | Use no installed font |
