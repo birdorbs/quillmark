@@ -25,7 +25,9 @@ pub(super) struct StyleNames {
 
 impl Default for StyleNames {
     fn default() -> Self {
-        let mut ids: HashSet<String> = ["normal", "caption", "quote"].map(String::from).into();
+        let mut ids: HashSet<String> = ["normal", "caption", "quote", "title"]
+            .map(String::from)
+            .into();
         let mut names = ids.clone();
         for l in 1..=9 {
             ids.extend([
