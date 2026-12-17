@@ -49,7 +49,7 @@ qmdocx [OPTIONS] <INPUT> [OUTPUT]
 |---|---|---|
 | `--root DIR` | `TYPST_ROOT` | The project root, above which no file is read; the input's directory by default, or the current directory for stdin |
 | `--input KEY=VALUE` | | A `sys.inputs` entry; repeat for more |
-| `--font-path DIR` | `TYPST_FONT_PATHS` | A directory searched for fonts; repeat for more |
+| `--font-path DIR` | `TYPST_FONT_PATHS` | A directory searched for fonts, whose faces come before the system's; repeat for more |
 | `--ignore-system-fonts` | `TYPST_IGNORE_SYSTEM_FONTS` | Use no installed font |
 | `--ignore-embedded-fonts` | `TYPST_IGNORE_EMBEDDED_FONTS` | Use none of the fonts Typst embeds |
 | `--package-path DIR` | `TYPST_PACKAGE_PATH` | Where local packages are read from |

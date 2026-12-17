@@ -51,7 +51,8 @@ struct Args {
     #[arg(long = "input", value_name = "KEY=VALUE", value_parser = key_value)]
     inputs: Vec<(String, String)>,
 
-    /// A directory searched for fonts, at any depth; repeat for more
+    /// A directory searched for fonts, at any depth, whose faces come before
+    /// the system's; repeat for more
     #[arg(long = "font-path", env = "TYPST_FONT_PATHS", value_name = "DIR", value_delimiter = ENV_PATH_SEP)]
     font_paths: Vec<PathBuf>,
 

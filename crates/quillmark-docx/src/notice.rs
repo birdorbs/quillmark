@@ -118,6 +118,11 @@ impl Code {
                 "A `linebreak(justify: true)` does this, since the line break probe cannot keep \
                  its `justify`.",
             ),
+            Code::FontNotEmbedded => Some(
+                "The Word file carries a face set from a TrueType `.ttf` file whose licence \
+                 allows embedding, so put such a file of the family before any other copy of it, \
+                 or name a Word font for it with a `font` hint.",
+            ),
             _ => None,
         }
     }
