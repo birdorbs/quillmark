@@ -158,6 +158,7 @@ fn opens_block(line: &str) -> bool {
         || (line.starts_with(['-', '+', '*']) && ends_marker(&line[1..]))
         || line.starts_with("```")
         || line.starts_with("~~~")
+        || line.starts_with("$$")
         // A thematic break or a setext underline.
         || only(&['*', ' ', '\t'])
         || only(&['_', ' ', '\t'])
@@ -211,6 +212,8 @@ mod tests {
             "___",
             "```",
             "~~~",
+            "$$",
+            "$$ x",
             "    indented",
             "[OPR]: 123 CS/SCX",
             "<!-- c --> # one",
@@ -220,6 +223,14 @@ mod tests {
             assert!(content.is_lines(), "{typed:?}");
             assert_eq!(plaintext(&content), typed.trim_start(), "{typed:?}");
         }
+    }
+
+    #[test]
+    fn a_display_math_fence_is_its_characters() {
+        let typed = "$$\nx\n$$";
+        let content = lines(typed);
+        assert!(content.is_lines(), "{content:?}");
+        assert_eq!(plaintext(&content), typed);
     }
 
     #[test]
