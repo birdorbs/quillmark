@@ -54,10 +54,10 @@ fn titled(document: &PagedDocument, title: Option<&str>, fallback: &str) -> Page
 
 pub(crate) const CODE_NOT_UA: &str = "typst::pdf_ua";
 
-/// PDF/UA-1 where the document conforms, else a plain tagged PDF with each
-/// reason it does not as a `typst::pdf_ua` warning. Typst checks conformance
-/// at export, so a document that conforms costs one export and one that does
-/// not costs two.
+/// PDF/UA-1 where the document conforms, else a plain tagged PDF and one
+/// `typst::pdf_ua` warning naming every reason it does not ([`not_ua`]).
+/// Typst checks conformance at export, so a document that conforms costs one
+/// export and one that does not costs two.
 ///
 /// A document with form fields exports plain and silently: a stamped widget
 /// carries no accessible name and its appearance fonts are not embedded, so
@@ -89,20 +89,77 @@ fn export_pdf(
         Err(refused) => refused,
     };
     let pdf = plain()?;
-    let warnings = map_typst_errors(&refused, world)
-        .into_iter()
-        .map(|mut diag| {
-            let reason = diag
-                .message
-                .strip_prefix("PDF/UA-1 error: ")
-                .unwrap_or(&diag.message);
-            diag.message = format!("not PDF/UA-1: {reason}");
-            diag.severity = Severity::Warning;
-            diag.code = Some(CODE_NOT_UA.to_string());
-            diag
+    let warning = not_ua(map_typst_errors(&refused, world));
+    Ok((pdf, warning.into_iter().collect()))
+}
+
+/// Places [`not_ua`] names in its hint before counting the rest.
+const NOT_UA_PLACES_NAMED: usize = 5;
+
+/// Typst's PDF/UA-1 refusals as one warning: a document never written for
+/// PDF/UA, such as an adopted Typst project, refuses once per equation and
+/// image, and a warning apiece buries the render's other warnings. The first
+/// refusal anchors it; the hint names the other places.
+fn not_ua(refusals: Vec<Diagnostic>) -> Option<Diagnostic> {
+    let first = refusals.first()?;
+    let reason_of = |d: &Diagnostic| {
+        d.message
+            .strip_prefix("PDF/UA-1 error: ")
+            .unwrap_or(&d.message)
+            .to_string()
+    };
+    let mut reasons: Vec<(String, usize)> = Vec::new();
+    let mut hints: Vec<String> = Vec::new();
+    for refusal in &refusals {
+        let reason = reason_of(refusal);
+        match reasons.iter_mut().find(|(r, _)| *r == reason) {
+            Some((_, n)) => *n += 1,
+            None => reasons.push((reason, 1)),
+        }
+        if let Some(hint) = &refusal.hint
+            && !hints.contains(hint)
+        {
+            hints.push(hint.clone());
+        }
+    }
+    let message = match reasons.as_slice() {
+        [(reason, 1)] => format!("not PDF/UA-1: {reason}"),
+        [(reason, _)] => format!("not PDF/UA-1 in {} places: {reason}", refusals.len()),
+        _ => format!(
+            "not PDF/UA-1 in {} places: {}",
+            refusals.len(),
+            reasons
+                .iter()
+                .map(|(reason, n)| format!("{reason} ({n})"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    };
+    let anchor = first.location.as_ref();
+    let others: Vec<String> = refusals[1..]
+        .iter()
+        .filter_map(|d| d.location.as_ref())
+        .map(|loc| match anchor {
+            Some(a) if a.file == loc.file => format!("{}:{}", loc.line, loc.column),
+            _ => format!("{}:{}:{}", loc.file, loc.line, loc.column),
         })
         .collect();
-    Ok((pdf, warnings))
+    if !others.is_empty() {
+        let mut also = format!(
+            "also at {}",
+            others[..others.len().min(NOT_UA_PLACES_NAMED)].join(", ")
+        );
+        if others.len() > NOT_UA_PLACES_NAMED {
+            also.push_str(&format!(" and {} more", others.len() - NOT_UA_PLACES_NAMED));
+        }
+        hints.push(also);
+    }
+
+    let mut warning = Diagnostic::new(Severity::Warning, message);
+    warning.code = Some(CODE_NOT_UA.to_string());
+    warning.location = first.location.clone();
+    warning.hint = Some(hints.join("; ")).filter(|h| !h.is_empty());
+    Some(warning)
 }
 
 /// `field_specs` are stamped as AcroForm widgets by the PDF path only, and

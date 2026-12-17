@@ -1,7 +1,7 @@
 //! Every PDF render tries PDF/UA-1. A document that conforms carries the
-//! PDF/UA identification; one Typst refuses exports plain, with each refusal a
-//! located `typst::pdf_ua` warning; one with form fields exports plain and
-//! silently.
+//! PDF/UA identification; one Typst refuses exports plain, with one located
+//! `typst::pdf_ua` warning however many refusals it names; one with form
+//! fields exports plain and silently.
 
 use quillmark_core::backend::Backend;
 use quillmark_core::error::{Diagnostic, Severity};
@@ -55,6 +55,37 @@ fn a_refused_document_exports_plain_with_a_located_warning() {
     let location = ua[0].location.as_ref().expect("located");
     assert!(location.file.ends_with("plate.typ"), "{location:?}");
     assert_eq!(location.line, 3);
+}
+
+#[test]
+fn many_refusals_make_one_warning_naming_every_place() {
+    let (pdf, warnings) = render(
+        "Body text.\n\n#image(\"/assets/dod_seal.png\", width: 1in)\n\n$x^2$\n\n#image(\"/assets/dod_seal.png\", width: 1in)\n",
+    );
+    assert!(!claims_ua(&pdf));
+    let ua = ua_warnings(&warnings);
+    assert_eq!(ua.len(), 1, "{warnings:?}");
+    assert!(
+        ua[0].message.starts_with("not PDF/UA-1 in 3 places: "),
+        "{:?}",
+        ua[0].message
+    );
+    assert_eq!(ua[0].location.as_ref().expect("located").line, 3);
+    let hint = ua[0].hint.as_deref().expect("hint");
+    assert!(hint.contains("also at 5:1, 7:2"), "{hint:?}");
+}
+
+#[test]
+fn the_hint_names_five_other_places_and_counts_the_rest() {
+    let (_, warnings) = render(&"$x$\n\n".repeat(8));
+    let ua = ua_warnings(&warnings);
+    assert_eq!(ua.len(), 1, "{warnings:?}");
+    assert_eq!(ua[0].message, "not PDF/UA-1 in 8 places: missing alt text");
+    let hint = ua[0].hint.as_deref().expect("hint");
+    assert!(
+        hint.ends_with("also at 3:1, 5:1, 7:1, 9:1, 11:1 and 2 more"),
+        "{hint:?}"
+    );
 }
 
 #[test]
