@@ -20,21 +20,21 @@
 		"converter": "converter/build.sh"
 	},
 	"devDependencies": {
-		"@astrojs/sitemap": "^3.7.6",
+		"@astrojs/sitemap": "^3.7.7",
 		"@astrojs/starlight": "^0.43.2",
-		"@astrojs/svelte": "^9.1.6",
-		"@fontsource-variable/inter": "^5.3.0",
-		"@fontsource/dejavu-sans": "^5.3.0",
-		"@fontsource/jetbrains-mono": "^5.3.0",
-		"astro": "^7.4.14",
-		"starlight-links-validator": "^0.27.1",
-		"svelte": "^5.60.0",
+		"@astrojs/svelte": "^9.1.7",
+		"@fontsource-variable/inter": "^5.3.1",
+		"@fontsource/dejavu-sans": "^5.3.1",
+		"@fontsource/jetbrains-mono": "^5.3.1",
+		"astro": "^7.5.0",
+		"starlight-links-validator": "^0.27.2",
+		"svelte": "^5.60.2",
 		"typescript": "^6.0.3"
 	},
 	"dependencies": {
 		"@quillmark/fonts": "^0.6.1",
-		"@quillmark/svelte": "^0.49.0",
-		"@quillmark/wasm": "^0.148.0",
+		"@quillmark/svelte": "^0.50.0",
+		"@quillmark/wasm": "^0.149.0",
 		"brotli-dec-wasm": "^2.3.2"
 	}
 }
