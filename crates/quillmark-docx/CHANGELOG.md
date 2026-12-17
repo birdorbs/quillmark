@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.3 - 2026-12-17
+
+- **The Word file's properties come from the document.** Its title, author, description and keywords are the ones Typst's `document` sets (#2901).
+- **`title()` takes Word's built-in `Title` style**, so Word's navigation and style gallery see it as the title; its direct formatting stays as it is (#2902).
+- **A GIF keeps its own bytes, and an image the export redraws keeps its alt text** (#2903).
+- **`qmdocx -` reads the Typst source from stdin.** An output path is required then, and `-` writes the `.docx` to stdout; the main file sits at the top of the project root, which is the current directory unless `--root` names another (#2904).
+- **`docx::font_not_embedded` says how to embed the face**: a TrueType `.ttf` file of the family whose licence allows embedding, put before any other copy of it, or a Word font named for it with a `font` hint (#2910).
+
 ## v1.0.2 - 2026-12-17
 
 - **A frozen page number is reported only where the export finds a page number.** `docx::page_number_frozen` fires where the export finds the page's number in a header or footer, as it does to write a `PAGE` field, and Word cannot count it. A date that holds the page's number, such as `1 Jul 2026 - 30 Sep 2026` on a one-page document, is no longer reported, and a number `pdf.artifact(kind: "page-number")` tags on a lone page is a field rather than a notice.
