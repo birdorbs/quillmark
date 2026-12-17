@@ -10,7 +10,7 @@ A render has no time or memory bound, so your service must bound it. [Quillmark 
 Quillmark limits the size of its input ([Markdown Specification §8](https://github.com/birdorbs/quillmark/blob/main/prose/references/markdown-spec.md#8-limits)) but not the work a render does: there is no deadline, cancellation or progress callback. Cost depends on the quill as much as the document. A plate is a Typst program, and Typst stops an infinite loop but not a long, expensive one.
 
 - **Server.** For untrusted documents, render in a subprocess or worker pool under a wall-clock timeout and a memory cap (`RLIMIT_AS`, a cgroup, the container limit), and kill a worker that passes either. A thread is no bound: one abandoned past its timeout keeps its core and memory until the render ends. Threads suit trusted input.
-- **Input size.** The parse limits are a safety ceiling, not a sizing recommendation. On one x86_64 core, a 10 MiB document takes roughly 15–25 s and 2.5–3 GB natively through a plain quill, and about a minute and 3 GB under WASM. A plate that measures or queries per paragraph grows faster than its input. Cap untrusted documents at the size your slowest quill renders within your timeout, then measure it.
+- **Input size.** The parse limits are a safety ceiling, not a sizing recommendation. On one x86_64 core, a 10 MiB document takes roughly 15–25 s and 2.5–3 GB natively through a plain quill, past what WASM allows a render. A plate that measures or queries per paragraph grows faster than its input. Cap untrusted documents at the size your slowest quill renders within your timeout, then measure it.
 - **Browser.** A render blocks its thread for its full length, even behind a promise, so on the main thread it freezes the tab. Run the module in a Web Worker and call `worker.terminate()` to abort; that discards the module, so plan to load it again. Call `engine.load(quill)` early: the render build is about 10 MB gzipped, and the core build behind validation and editing is about 1 MB.
 
 Time the `render` call yourself to find which quills are expensive.
@@ -43,6 +43,6 @@ SVG output keeps links live. A Markdown link in a document renders as plain text
 
 A panic is a bug: report it. Nothing catches it, so it ends the CLI and the Python process and leaves the WASM module unusable.
 
-Under WASM, running out of memory (at most 4 GiB, less in some browsers) or out of stack traps the module. The call rejects with `runtime::backend_trapped`, and the module's state is undefined, including for any new `Engine` made from it: discard the module, or the worker that holds it, before rendering again.
+Under WASM, a render may hold at most 2 GiB, or less where the browser gives the module less. Passing that, or running out of stack, traps the module. The call rejects with `runtime::backend_trapped`, and the module's state is undefined, including for any new `Engine` made from it: discard the module, or the worker that holds it, before rendering again.
 
 Every other failure returns an error or diagnostic, nearly always with a stable `code`. Route on the code, not its message ([the diagnostic shape](../reference/diagnostic-codes.md#the-diagnostic-shape)).

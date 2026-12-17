@@ -156,8 +156,8 @@ const session = await engine.open(quill, doc); // one compile, current document
 `load` reads only `quill.backendId` and clones nothing. A failed load rejects
 with `runtime::backend_load_failed`, and the next call retries.
 
-A render that traps (out of memory, a panic) rejects with
-`runtime::backend_trapped`, the `WebAssembly.RuntimeError` on `cause`. The
+A render that traps (out of memory, past its 2 GiB budget, a panic) rejects
+with `runtime::backend_trapped`, the `WebAssembly.RuntimeError` on `cause`. The
 build's state is then undefined, so every later call into that build, from any
 `Engine` or session, rejects with the same trap without running: terminate the
 Worker or restart the process.

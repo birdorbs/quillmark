@@ -154,7 +154,7 @@ The proxy also sets the headers that depend on where the app sits: `Content-Secu
 
 Only the API needs sizing: the web page renders in each visitor's browser, at a download of about 12 MB on a first visit. The API renders on the server, in worker processes:
 
-- Each worker holds about 170 MB at rest, and one render can grow it to 4 GiB.
+- Each worker holds about 170 MB at rest, and one render can grow it to about 2 GiB.
 - A worker past 1.5 GiB after a job is replaced, and so is one that passes the render timeout, so a document that exhausts the engine costs that worker and not the server.
 - Requests beyond the workers wait in a queue, and a full queue answers `503`.
 
