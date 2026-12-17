@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.0.2 - 2026-12-17
+
+- **A frozen page number is reported only where the export finds a page number.** `docx::page_number_frozen` fires where the export finds the page's number in a header or footer, as it does to write a `PAGE` field, and Word cannot count it. A date that holds the page's number, such as `1 Jul 2026 - 30 Sep 2026` on a one-page document, is no longer reported, and a number `pdf.artifact(kind: "page-number")` tags on a lone page is a field rather than a notice.
+
+### Commits since quillmark-docx-v1.0.1
+
+- fix(docx): report a frozen page number only where the export finds one (#2896)
+- docs(site): the converter's drop hint and the star line read plainly (#2865)
+
 ## v1.0.1 - 2026-12-15
 
 - **Installing `qmdocx` without cargo.** One-line install scripts for macOS, Linux and Windows, a Homebrew formula and a Scoop manifest in `birdorbs/homebrew-tap` and a `.sha256` beside each release archive.
