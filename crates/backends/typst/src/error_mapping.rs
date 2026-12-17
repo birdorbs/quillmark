@@ -27,7 +27,8 @@ fn map_single_diagnostic(error: &SourceDiagnostic, world: &QuillWorld) -> Diagno
     let hint = excluded_hint(&error.message, error.span, world)
         .or_else(|| error.hints.first().map(|h| h.v.to_string()))
         .or_else(|| rooted_path_hint(&error.message, error.span, world))
-        .or_else(|| path_key_hint(&error.message));
+        .or_else(|| path_key_hint(&error.message))
+        .or_else(|| font_family_hint(&error.message, world));
 
     let mut diag = Diagnostic::new(severity, error.message.to_string());
     diag.code = Some(classify(&error.message).to_string());
@@ -121,6 +122,20 @@ fn path_key_hint(message: &str) -> Option<String> {
             "a typed dictionary of plate data carries `{PLATE_PATH_KEY}`, its address: give \
              the function a sink parameter such as `..rest` to take it, or spread a copy \
              after `.remove(\"{PLATE_PATH_KEY}\")`"
+        )
+    })
+}
+
+/// The families the plate can name, beside Typst's warning naming one it
+/// cannot.
+fn font_family_hint(message: &str, world: &QuillWorld) -> Option<String> {
+    let held = &world.families().held;
+    (message.starts_with("unknown font family: ") && !held.is_empty()).then(|| {
+        let named: Vec<String> = held.iter().map(|f| format!("`{f}`")).collect();
+        format!(
+            "the families this quill's plate can name are {}: name one of those, or add a \
+             font file of the family to the quill",
+            named.join(", ")
         )
     })
 }
@@ -424,6 +439,28 @@ mod tests {
         let diags = failure_diagnostics(&source, "an unknown ink address should fail to compile");
         let location = diags[0].location.as_ref().expect("a located diagnostic");
         assert_eq!((location.file.as_str(), location.line), ("plate.typ", 3));
+    }
+
+    #[test]
+    fn an_unknown_font_family_names_the_families_the_plate_can() {
+        let source = source_with_plate("#text(font: \"No Such Family\")[x]\n");
+        let session = TypstBackend::default()
+            .open(
+                &source,
+                &serde_json::json!({}),
+                test_date(),
+                quillmark_core::attachment::Attachments::new(),
+            )
+            .expect("the plate compiles");
+        let diag = session
+            .warnings()
+            .iter()
+            .find(|d| d.message == "unknown font family: no such family")
+            .expect("Typst warns of the family");
+        let hint = diag.hint.as_deref().unwrap_or_default();
+        for family in &fixture_world().families().held {
+            assert!(hint.contains(&format!("`{family}`")), "{hint}");
+        }
     }
 
     const EVAL_ERROR_PLATE: &str =
