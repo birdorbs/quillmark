@@ -334,7 +334,7 @@ A PDF's title shows in the viewer's title bar and is announced by screen readers
 
 ## Accessibility
 
-Every PDF render aims for PDF/UA-1, the standard Section 508 checkers use; nothing turns it on or off. Where the document falls short, such as an image with no alt text or an empty heading, the render still succeeds as a plain tagged PDF and warns with the reason. A document with form fields always exports as a plain tagged PDF.
+Every PDF render aims for PDF/UA-1, the standard Section 508 checkers use; nothing turns it on or off. Where the document falls short, such as an image with no alt text or an empty heading, the render still succeeds as a plain tagged PDF and warns once, with each reason, how many places fall short, and where. An adopted Typst project with ten equations gets one warning, not ten. A document with form fields always exports as a plain tagged PDF.
 
 ## Iterating on a plate
 
