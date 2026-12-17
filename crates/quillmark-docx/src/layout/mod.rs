@@ -671,6 +671,8 @@ pub enum NodeKind {
         style: Option<ParStyle>,
     },
     Caption,
+    /// The document's title, as `title()` prints it.
+    Title,
     Strong,
     Emph,
     Underline(LineStyle),
@@ -860,6 +862,7 @@ impl NodeKind {
             | NodeKind::Toc { .. }
             | NodeKind::TocEntry { .. }
             | NodeKind::Quote
+            | NodeKind::Title
             | NodeKind::Raw { .. } => Flow::Container,
         }
     }

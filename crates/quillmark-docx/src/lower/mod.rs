@@ -1290,6 +1290,7 @@ impl<'a> Lower<'a> {
             | NodeKind::Leader
             | NodeKind::TocPage
             | NodeKind::Quote
+            | NodeKind::Title
             | NodeKind::Pad { .. } => self.children(n, ctx),
         }
     }

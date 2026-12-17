@@ -678,6 +678,12 @@ impl<'a> Lower<'a> {
             .is_some()
         {
             Some(("Quote", "Quote"))
+        } else if self
+            .doc
+            .ancestor(n, |k| matches!(k, NodeKind::Title))
+            .is_some()
+        {
+            Some(("Title", "Title"))
         } else {
             None
         };
