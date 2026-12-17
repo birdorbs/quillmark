@@ -161,9 +161,27 @@ fn type_mismatch_hint(expected: &str, actual: &str, default: Option<&str>) -> St
             "Either omit the line (the default will fill in) or provide a value of type `{expected}`."
         )
     } else {
-        format!(
-            "Either provide a value of type `{expected}` or change the schema's `type:` to `{actual}`."
-        )
+        match schema_type_accepting(actual) {
+            Some(fits) if fits != expected => format!(
+                "Either provide a value of type `{expected}` or change the schema's `type:` to `{fits}`."
+            ),
+            _ => format!("Provide a value of type `{expected}`."),
+        }
+    }
+}
+
+/// The schema `type:` that accepts a value of YAML type `actual`, as
+/// [`yaml_scalar_type`] names it. YAML's `string` is the schema's `text`, and
+/// no schema type holds `null`.
+fn schema_type_accepting(actual: &str) -> Option<&'static str> {
+    match actual {
+        "string" => Some("text"),
+        "integer" => Some("integer"),
+        "number" => Some("number"),
+        "boolean" => Some("boolean"),
+        "array" => Some("array"),
+        "object" => Some("object"),
+        _ => None,
     }
 }
 
@@ -360,7 +378,7 @@ fn yaml_scalar_type(value: &serde_json::Value) -> &'static str {
         serde_json::Value::Bool(_) => "boolean",
         // An `integer` is Quillmark's `i64`. A numeric literal past that range
         // is a `number`, the type that does carry it, which keeps the mismatch
-        // hint ("change the schema's `type:` to `{actual}`") true.
+        // hint ("change the schema's `type:` to `number`") true.
         serde_json::Value::Number(n) => {
             if n.is_i64() {
                 "integer"
@@ -1163,6 +1181,15 @@ schema:
             .as_deref()
             .expect("type_mismatch diagnostic should carry a hint");
         assert!(hint.contains("text"), "hint missing expected type: {hint}");
+    }
+
+    #[test]
+    fn a_type_mismatch_hint_names_a_schema_type() {
+        let config = config_with("    count:\n      type: integer", "");
+        let doc = doc_from_fm(&[("count", json!("twelve"))]);
+        let errors = config.validate_document(&doc).unwrap_err();
+        let hint = errors[0].hint().expect("type_mismatch carries a hint");
+        assert!(hint.contains("`type:` to `text`"), "{hint}");
     }
 
     #[test]
