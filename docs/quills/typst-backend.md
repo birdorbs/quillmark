@@ -124,6 +124,8 @@ The body is under `$body`, on a card whose kind declares `body:`. Arrays arrive 
 
 A card whose `$kind` the quill does not declare arrives with its fields as written and no `$body`; the render does not fail. Branch on the kinds the plate knows and let the rest fall through.
 
+`$body` is content: a sequence whose `.children` are text, spaces, `parbreak`, and `enum.item` or `list.item` with a `.body`, nested for nested lists. A plate that numbers or indents paragraphs itself walks them, printing each piece as it comes so it stays click-to-edit.
+
 ### Matrices
 
 A [`matrix`](quill-yaml-reference.md#matrix-a-vocabulary-the-author-ticks) arrives as the members the document ticks, each keyed by id. `qm.roster(dict, key)` returns every member, held or not, so the plate can print every box:
@@ -187,6 +189,8 @@ Headers and footers print fields with `qm.ink`, as the body does; `flipped: true
 )
 ```
 
+Typst sets a run of typed spaces as one; where a layout keeps two, swap the first of two adjacent space children (`[ ].func()`) for `sym.space.nobreak`.
+
 The [Typst tutorial](https://typst.app/docs/tutorial/) covers styling, and [A larger plate](creating-quills.md#a-larger-plate) is a worked example.
 
 ## Fonts
@@ -201,7 +205,7 @@ my-quill/
         └── CustomFont-Bold.ttf
 ```
 
-Name them by family: `#set text(font: "CustomFont")`. Fonts installed on the machine are never read, so `#set text(font: "Arial")` finds nothing unless the quill ships Arial. A quill with no fonts renders in the built-in Roboto. A character no font covers draws as an empty box, with a warning.
+Name them by family: `#set text(font: "CustomFont")`. Fonts installed on the machine are never read, so `#set text(font: "Arial")` finds nothing unless the quill ships Arial. A quill with no fonts renders in the built-in Roboto. A family name nothing supplies falls back to it, and the render warns `unknown font family`. A character no font covers draws as an empty box, with a warning. Carry only fonts you may redistribute.
 
 An app can add a font library to its engine (`Engine::with_fonts` in Rust, `fonts` in `new Engine(..)`, `Engine(fonts=..)` in Python, `--font` on `quillmark render`). Those fonts reach only text a writer sets in a [font family](../authoring/markdown-syntax.md#font-family), never the plate's own font choices. So ship every face the plate names, and the quill renders the same in every app.
 

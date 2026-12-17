@@ -22,7 +22,7 @@ It measures each example and sorts its content into fixed text, fields and repea
 
 ## From a Typst template
 
-Run `/quillmark:wrap-typst`, and hand it the template's sources and example file. The plugin vendors the template into the quill unchanged, and the template's arguments become the form's fields. It follows [Wrap a Typst template](wrapping-typst-templates.md): it renders the template as it is, writes the schema and the plate, and compares the two renders. It reports which fields are not click-to-edit, what the blank page prints, and any edit it made to the vendored copy.
+Run `/quillmark:wrap-typst`, and hand it the template's sources and example file. The plugin adopts the template into the quill unchanged, and the template's arguments become the form's fields. It follows [Wrap a Typst template](wrapping-typst-templates.md): it renders the template as it is, writes the schema and the plate, and compares the two renders. It reports which fields are not click-to-edit, what the blank page prints, and any edit it made to the adopted copy.
 
 ## Then
 
