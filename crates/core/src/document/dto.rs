@@ -1274,6 +1274,18 @@ This body and the metadata above are an indorsement card.
         assert_eq!(peek_storage_version(r#"{"foo":"bar"}"#), None);
     }
 
+    /// A stored number reads back as the `f64` it was written from, so storing
+    /// it again writes the same bytes.
+    #[test]
+    fn a_float_round_trips_through_storage_exactly() {
+        let src = "~~~card-yaml\n$quill: q@1.0\n$kind: main\nrate: 18.990000000000002\n~~~\n";
+        let doc = Document::parse(src).unwrap().document;
+        let json = serde_json::to_string(&doc).unwrap();
+        assert!(json.contains("18.990000000000002"), "{json}");
+        let restored = Document::from_stored(&json).unwrap().document;
+        assert_eq!(serde_json::to_string(&restored).unwrap(), json);
+    }
+
     #[test]
     fn comment_on_dollar_line_round_trips() {
         let src = "\
