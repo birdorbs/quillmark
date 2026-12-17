@@ -34,15 +34,16 @@ use typst_kit::packages::{FsPackages, UniversePackages};
 #[derive(Debug, Parser)]
 #[command(name = "qmdocx", version, about)]
 struct Args {
-    /// The Typst file to convert; its extension is `.typ`
+    /// The Typst file to convert; its extension is `.typ`, and `-` reads it
+    /// from stdin
     input: PathBuf,
 
     /// The .docx to write, `-` for stdout (default: INPUT with a .docx
-    /// extension)
+    /// extension; required when INPUT is `-`)
     output: Option<PathBuf>,
 
     /// The project root, above which no file is read (default: INPUT's
-    /// directory)
+    /// directory, or the current directory when INPUT is `-`)
     #[arg(long, env = "TYPST_ROOT", value_name = "DIR")]
     root: Option<PathBuf>,
 
@@ -205,6 +206,8 @@ fn scanned(dir: Option<&Path>) -> Vec<(FontPath, FontInfo)> {
 struct Files {
     project: FsRoot,
     hints: String,
+    /// The main file's source when it is read from stdin, at [`STDIN`].
+    stdin: Option<Bytes>,
     data: Option<FsPackages>,
     cache: Option<FsPackages>,
     universe: UniversePackages,
@@ -242,6 +245,10 @@ impl FileLoader for Files {
         let vpath = id.vpath();
         match id.root() {
             VirtualRoot::Package(spec) => self.package(spec)?.load(vpath),
+            VirtualRoot::Project if vpath.get_without_slash() == STDIN => match &self.stdin {
+                Some(source) => Ok(source.clone()),
+                None => self.project.load(vpath),
+            },
             VirtualRoot::Project => match self.project.load(vpath) {
                 Err(FileError::NotFound(_)) if vpath.get_without_slash() == self.hints => {
                     Ok(Bytes::from_string(HINTS_TYP))
@@ -252,8 +259,13 @@ impl FileLoader for Files {
     }
 }
 
+/// The path in the project the main file read from stdin sits at, which no
+/// file on disk backs.
+const STDIN: &str = "stdin.typ";
+
 struct Project {
     root: PathBuf,
+    stdin: bool,
     main: FileId,
     library: LazyHash<Library>,
     fonts: FontStore,
@@ -264,24 +276,46 @@ struct Project {
 impl Project {
     fn new(args: &Args) -> Result<Self, String> {
         let shown = |path: &Path, e: io::Error| format!("{}: {e}", path.display());
-        let input = args
-            .input
-            .canonicalize()
-            .map_err(|e| shown(&args.input, e))?;
-        let root = match &args.root {
-            Some(root) => root.canonicalize().map_err(|e| shown(root, e))?,
-            None => input
-                .parent()
-                .ok_or("the input has no directory")?
-                .to_path_buf(),
+        let stdin = if is_stdin(&args.input) {
+            let mut source = Vec::new();
+            io::stdin()
+                .read_to_end(&mut source)
+                .map_err(|e| format!("stdin: {e}"))?;
+            Some(Bytes::new(source))
+        } else {
+            None
         };
-        let main = VirtualPath::virtualize(&root, &input).map_err(|_| {
-            format!(
-                "{} is outside the root {}, or its path is not UTF-8",
-                args.input.display(),
-                root.display()
-            )
-        })?;
+        let (root, main) = match &stdin {
+            Some(_) => {
+                let root = match &args.root {
+                    Some(root) => root,
+                    None => Path::new("."),
+                };
+                let root = root.canonicalize().map_err(|e| shown(root, e))?;
+                (root, VirtualPath::new(STDIN).map_err(|e| e.to_string())?)
+            }
+            None => {
+                let input = args
+                    .input
+                    .canonicalize()
+                    .map_err(|e| shown(&args.input, e))?;
+                let root = match &args.root {
+                    Some(root) => root.canonicalize().map_err(|e| shown(root, e))?,
+                    None => input
+                        .parent()
+                        .ok_or("the input has no directory")?
+                        .to_path_buf(),
+                };
+                let main = VirtualPath::virtualize(&root, &input).map_err(|_| {
+                    format!(
+                        "{} is outside the root {}, or its path is not UTF-8",
+                        args.input.display(),
+                        root.display()
+                    )
+                })?;
+                (root, main)
+            }
+        };
         let hints = match main.get_without_slash().rsplit_once('/') {
             Some((dir, _)) => format!("{dir}/hints.typ"),
             None => "hints.typ".to_owned(),
@@ -311,6 +345,7 @@ impl Project {
         let files = Files {
             project: FsRoot::new(root.clone()),
             hints,
+            stdin: stdin.clone(),
             data: args.package_path.clone().or(data).map(FsPackages::new),
             cache: args
                 .package_cache_path
@@ -330,6 +365,7 @@ impl Project {
             library: LazyHash::new(library),
             files: FileStore::new(files),
             root,
+            stdin: stdin.is_some(),
             fonts,
             time,
         })
@@ -364,6 +400,7 @@ impl DiagnosticWorld for Project {
     fn name(&self, id: FileId) -> String {
         let vpath = id.vpath().get_without_slash();
         match id.root() {
+            VirtualRoot::Project if self.stdin && id == self.main => "<stdin>".to_owned(),
             VirtualRoot::Project => {
                 let path = self.root.join(vpath);
                 let cwd = std::env::current_dir()
@@ -393,12 +430,21 @@ fn report(world: &Project, diagnostics: &[SourceDiagnostic]) {
     }
 }
 
+fn is_stdin(path: &Path) -> bool {
+    path.as_os_str() == "-"
+}
+
 fn main() -> ExitCode {
     let args = Args::parse();
-    let typst = args
-        .input
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("typ"));
+    if is_stdin(&args.input) && args.output.is_none() {
+        eprintln!("error: reading from stdin, qmdocx needs an OUTPUT, a path or `-` for stdout");
+        return ExitCode::from(2);
+    }
+    let typst = is_stdin(&args.input)
+        || args
+            .input
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("typ"));
     if !typst {
         eprintln!(
             "error: {} is not a .typ file; qmdocx reads Typst",
