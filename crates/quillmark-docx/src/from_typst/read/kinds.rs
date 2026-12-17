@@ -12,7 +12,7 @@ use typst::layout::{
 use typst::model::{
     Destination, EmphElem, EnumElem, FigureCaption, FigureElem, HeadingElem, LinkElem, LinkTarget,
     ListElem, ListMarker, Numbering, OutlineElem, OutlineEntry, ParElem, QuoteElem, StrongElem,
-    TableElem,
+    TableElem, TitleElem,
 };
 use typst::pdf::{PdfMarkerTag, PdfMarkerTagKind};
 use typst::text::{
@@ -300,6 +300,8 @@ pub(super) fn node_kind(elem: &Content) -> Option<NodeKind> {
         NodeKind::Figure
     } else if elem.is::<FigureCaption>() {
         NodeKind::Caption
+    } else if elem.is::<TitleElem>() {
+        NodeKind::Title
     } else {
         return None;
     };

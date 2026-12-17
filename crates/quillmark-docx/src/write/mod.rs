@@ -1818,6 +1818,15 @@ fn core_xml(info: &Info) -> Vec<u8> {
     if let Some(t) = &info.title {
         x.leaf("dc:title", &[], t);
     }
+    if let Some(a) = &info.author {
+        x.leaf("dc:creator", &[], a);
+    }
+    if let Some(k) = &info.keywords {
+        x.leaf("cp:keywords", &[], k);
+    }
+    if let Some(d) = &info.description {
+        x.leaf("dc:description", &[], d);
+    }
     if let Some(l) = &info.language {
         x.leaf("dc:language", &[], word_lang(l));
     }

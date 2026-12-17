@@ -4976,6 +4976,22 @@ fn a_paragraph_after_a_table_that_fills_its_column_takes_no_column_break() {
 }
 
 #[test]
+fn the_documents_title_takes_words_title_style_and_no_outline_level() {
+    let w = render(&format!(
+        "{PAGE}#set document(title: [Report])\n#title()\n\nBody.\n"
+    ));
+    assert_eq!(w.par("Report").style.as_deref(), Some("Title"));
+    let styles = w.xml("word/styles.xml");
+    let styles = roxmltree::Document::parse(&styles).unwrap();
+    let title = styles
+        .descendants()
+        .find(|s| s.has_tag_name("style") && attr(*s, "styleId").as_deref() == Some("Title"))
+        .expect("a Title style");
+    assert!(val(title, "outlineLvl").is_none());
+    assert_eq!(w.par("Body.").style, None);
+}
+
+#[test]
 fn a_gif_keeps_its_own_bytes_and_a_redrawn_image_keeps_its_alt_text() {
     let gif = "(71, 73, 70, 56, 57, 97, 1, 0, 1, 0, 128, 0, 0, 0, 0, 0, 255, 255, 255, 33, 249, 4, 1, 0, 0, 0, 0, 44, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 68, 1, 0, 59)";
     let descrs = |w: &word::Word| -> Vec<Option<String>> {
