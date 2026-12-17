@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.151.0 - 2026-12-17
+
+A WASM render may hold at most 2 GiB, or less where the browser gives the module less, so a host can size a worker for it; a render past it rejects as `runtime::backend_trapped`, as one past the 4 GiB ceiling did, and a host discards the module before rendering again. A document of about 10 MiB through a plain quill, which needs 2.5–3 GB, no longer renders under WASM. Word export takes the document's title, author, description and keywords, and Word's `Title` style for `title()`, with quillmark-docx 1.0.3, released on [its own line](crates/quillmark-docx/CHANGELOG.md). 0.150.1 reached npm and PyPI but not crates.io; this release reaches all three, so a Rust user gets 0.150.1's fixes with it.
+
+- feat(wasm): a render holds at most 2 GiB, and passing it rejects as `runtime::backend_trapped` (#2906)
+- fix(typst): a PDF that is not PDF/UA-1 warns once, however many places fall short: the message counts the places and each reason, the first place anchors it, and the hint names up to five more and counts the rest (#2907)
+- fix(typst): an unknown font family's hint names the families the plate can name (#2918)
+- fix(core): a type mismatch's hint names a schema type, `text` for a string (#2908)
+- fix(core): a stored float reads back as the number it was stored as (#2909)
+- fix(content): a `$$` line in a `line` or `lines` field prints as typed (#2905)
+- fix(docx): the Word file's properties take the document's title, author, description and keywords, `title()` takes Word's `Title` style, a GIF keeps its own bytes, a redrawn image keeps its alt text, and the `docx::font_not_embedded` hint says how to embed the face; with quillmark-docx 1.0.3 (#2901, #2902, #2903, #2910)
+- feat(qmdocx): read the Typst source from stdin with `-`; in quillmark-docx-cli 1.0.3 (#2904)
+- ci(release): the site's Typst to Word converter stays out of the crates check, which kept 0.150.1 off crates.io (#2931)
+- docs(integration): Fill Documents from an LLM; read the whole quill, supply images, write the body and render a batch; bound a Node render with a cgroup and a worker thread (#2911, #2915, #2916)
+- docs: the HTTP API's 415 and 500, what validate leaves to render, and loading a bundle (#2917)
+- docs(quills): wrap a Typst template with `adopt`, and carry the plate rules only the CLI's docs held
+- docs(app): carry the request details and host rules the CLI README held (#2930)
+- docs: plainer package descriptions for crates.io, docs.rs, PyPI and npm (#2926); why the `quillmark` CLI's version runs ahead of the engine's (#2927)
+- docs: a paper or thesis stays a Typst project and a newline breaks the line (#2912); the npx route to Typst to Word, a free static host is public, and `quillmark docs` (#2913); the editor's enum picker humanizes ids, and Vite's `optimizeDeps` for Editor and Preview (#2914)
+- build(web): llms.txt is a page index with one file per topic (#2929)
+- docs(site): the Typst to Word page says what you get first
+
 ## v0.150.1 - 2026-12-17
 
 Two fixes to what a render reports. `quillmark-docx` is versioned on its own release line, with [its own changelog](crates/quillmark-docx/CHANGELOG.md), and `quillmark-typst` requires it by a range: 1.0.0, 1.0.1 and 1.0.2 were released on that line since 0.150.0, and their notes, 1.0.0's break included, are there. A Quillmark release publishes no docx and waits until the docx it builds is released.
