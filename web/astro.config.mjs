@@ -96,6 +96,7 @@ export default defineConfig({
 					items: [
 						'embed/editor',
 						'integration',
+						'integration/llm',
 						'integration/persistence',
 						'integration/operations'
 					]
