@@ -4974,3 +4974,38 @@ fn a_paragraph_after_a_table_that_fills_its_column_takes_no_column_break() {
     let document = w.xml("word/document.xml");
     assert!(!document.contains(r#"w:type="column""#), "{document}");
 }
+
+#[test]
+fn a_gif_keeps_its_own_bytes_and_a_redrawn_image_keeps_its_alt_text() {
+    let gif = "(71, 73, 70, 56, 57, 97, 1, 0, 1, 0, 128, 0, 0, 0, 0, 0, 255, 255, 255, 33, 249, 4, 1, 0, 0, 0, 0, 44, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 68, 1, 0, 59)";
+    let descrs = |w: &word::Word| -> Vec<Option<String>> {
+        w.body_drawings()
+            .into_iter()
+            .map(|(_, d)| d.descr)
+            .collect()
+    };
+    let w = render(&format!(
+        "{PAGE}#image(bytes({gif}), width: 20pt, alt: \"A dot\")\n"
+    ));
+    let gifs: Vec<&Vec<u8>> = w
+        .parts
+        .iter()
+        .filter(|(name, _)| name.starts_with("word/media/") && name.ends_with(".gif"))
+        .map(|(_, b)| b)
+        .collect();
+    assert_eq!(gifs.len(), 1);
+    assert!(gifs[0].starts_with(b"GIF89a"));
+    assert!(
+        w.xml("[Content_Types].xml")
+            .contains(r#"Extension="gif" ContentType="image/gif""#)
+    );
+    assert!(!w.has("docx::rasterized"), "{:?}", w.codes);
+    assert_eq!(descrs(&w), [Some("A dot".into())]);
+
+    let svg = r#"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 10'><rect width='20' height='10' fill='teal'/></svg>"#;
+    let w = render(&format!(
+        "{PAGE}#image(bytes(\"{svg}\"), width: 40pt, alt: \"Sales by quarter\")\n"
+    ));
+    assert!(w.has("docx::rasterized"), "{:?}", w.codes);
+    assert_eq!(descrs(&w), [Some("Sales by quarter".into())]);
+}

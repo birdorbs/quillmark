@@ -54,6 +54,7 @@ impl<'a> Lower<'a> {
                 kind: match data.format {
                     ImageFormat::Png => MediaKind::Png,
                     ImageFormat::Jpeg => MediaKind::Jpeg,
+                    ImageFormat::Gif => MediaKind::Gif,
                 },
                 bytes: data.bytes.clone(),
                 svg: data.svg.clone(),

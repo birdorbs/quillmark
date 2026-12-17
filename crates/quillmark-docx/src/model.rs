@@ -686,6 +686,7 @@ pub struct Media {
 pub enum MediaKind {
     Png,
     Jpeg,
+    Gif,
 }
 
 impl MediaKind {
@@ -693,6 +694,7 @@ impl MediaKind {
         match self {
             MediaKind::Png => "png",
             MediaKind::Jpeg => "jpeg",
+            MediaKind::Gif => "gif",
         }
     }
 }

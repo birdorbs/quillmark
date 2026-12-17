@@ -1684,6 +1684,7 @@ fn content_types(doc: &Document) -> Vec<u8> {
     for (kind, ct) in [
         (MediaKind::Png, "image/png"),
         (MediaKind::Jpeg, "image/jpeg"),
+        (MediaKind::Gif, "image/gif"),
     ] {
         if doc.media.iter().any(|m| m.kind == kind) {
             default(&mut x, kind.extension(), ct);
