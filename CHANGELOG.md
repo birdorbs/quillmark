@@ -1,8 +1,14 @@
 # Changelog
 
-## Unreleased
+## v0.150.1 - 2026-12-17
 
-`quillmark-docx` is versioned on its own release line, with [its own changelog](crates/quillmark-docx/CHANGELOG.md); `quillmark-typst` requires it by a range. A Quillmark release publishes no docx and waits until the docx it builds is released.
+Two fixes to what a render reports. `quillmark-docx` is versioned on its own release line, with [its own changelog](crates/quillmark-docx/CHANGELOG.md), and `quillmark-typst` requires it by a range: 1.0.0, 1.0.1 and 1.0.2 were released on that line since 0.150.0, and their notes, 1.0.0's break included, are there. A Quillmark release publishes no docx and waits until the docx it builds is released.
+
+- fix(acroform): `acroform::text_overflow` warns where an auto-sized value fits only below 6 pt, the smallest size printed text stays readable at, where it warned only once a value was cut off at the 4 pt floor; a widget's own fixed size is never second-guessed (#2895)
+- fix(docx): `docx::page_number_frozen` fires only where the export finds the page's number in a header or footer and Word cannot count it, so a date that holds the page's number, such as `1 Jul 2026 - 30 Sep 2026` on a one-page document, is no longer reported; with quillmark-docx 1.0.2 (#2896)
+- fix(docx): an empty script or empty text in an equation writes nothing in the Word file (#2840)
+- docs(site): quillmark.dev has a Typst to Word page with an in-browser converter, and a gallery of everyday quills (#2862)
+- docs: drafts leave the first-time pages and live in Quill Versioning (#2897)
 
 ## v0.150.0 - 2026-12-11
 
