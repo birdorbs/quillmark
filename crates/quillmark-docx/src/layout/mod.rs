@@ -160,6 +160,7 @@ pub struct FontFace {
 pub enum ImageFormat {
     Png,
     Jpeg,
+    Gif,
 }
 
 #[derive(Debug, Clone, PartialEq)]

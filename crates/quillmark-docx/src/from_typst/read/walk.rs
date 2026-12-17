@@ -390,7 +390,11 @@ impl Reader<'_> {
     /// A picture of `item`'s ink in place: whether one was made, or `None`
     /// when no ink of it shows on the page.
     pub(super) fn raster(&mut self, item: &FrameItem, pos: Point, ts: Transform) -> Option<bool> {
-        let made = self.picture(item, pos, ts, None, None)?;
+        let alt = match item {
+            FrameItem::Image(image, ..) => image.alt().map(str::to_string),
+            _ => None,
+        };
+        let made = self.picture(item, pos, ts, alt, None)?;
         if let Some(ItemKind::Raster { .. }) = &made {
             self.tally.count(Code::Rasterized, "", 1);
         }
@@ -1122,6 +1126,9 @@ impl Reader<'_> {
                             }
                             RasterFormat::Exchange(ExchangeFormat::Jpg) => {
                                 Some((ImageFormat::Jpeg, raster))
+                            }
+                            RasterFormat::Exchange(ExchangeFormat::Gif) => {
+                                Some((ImageFormat::Gif, raster))
                             }
                             _ => None,
                         },
