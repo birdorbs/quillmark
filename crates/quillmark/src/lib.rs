@@ -1,8 +1,7 @@
 //! # Quillmark
 //!
-//! Quillmark is a document framework that maps content to layout through a
-//! quill: it turns Markdown with card-yaml metadata blocks into a fully
-//! typeset document (PDF, SVG, PNG).
+//! Quillmark fills a document template, a quill, with your data and renders
+//! it to PDF, Word, PNG or SVG.
 //!
 //! Guides, the quill reference and the CLI live at
 //! [quillmark.dev](https://quillmark.dev/).
