@@ -622,6 +622,9 @@ impl<'a> Lower<'a> {
             },
             info: Info {
                 title: doc.info.title.clone(),
+                author: doc.info.author.clone(),
+                description: doc.info.description.clone(),
+                keywords: doc.info.keywords.clone(),
                 language: self.language.clone(),
             },
         }
@@ -1287,6 +1290,7 @@ impl<'a> Lower<'a> {
             | NodeKind::Leader
             | NodeKind::TocPage
             | NodeKind::Quote
+            | NodeKind::Title
             | NodeKind::Pad { .. } => self.children(n, ctx),
         }
     }

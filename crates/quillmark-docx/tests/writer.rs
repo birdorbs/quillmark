@@ -373,6 +373,7 @@ fn kitchen() -> Document {
         info: Info {
             title: Some("Kitchen & sink".into()),
             language: Some("en-US".into()),
+            ..Info::default()
         },
     }
 }
