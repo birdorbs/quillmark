@@ -264,6 +264,22 @@ struct Transformed {
     flow: Option<Rect>,
 }
 
+fn doc_info(document: &PagedDocument, options: &Options) -> DocInfo {
+    use typst::model::Document;
+    let info = document.info();
+    let joined = |items: &[_], sep: &str| (!items.is_empty()).then(|| items.join(sep));
+    DocInfo {
+        title: options
+            .title
+            .clone()
+            .or_else(|| info.title.as_ref().map(ToString::to_string)),
+        author: joined(&info.author, "; "),
+        description: info.description.as_ref().map(ToString::to_string),
+        keywords: joined(&info.keywords, ", "),
+        language: None,
+    }
+}
+
 /// The Layout IR of `document`, compiled from `world`'s sources.
 pub fn read(document: &PagedDocument, world: &dyn World, options: &Options) -> LayoutDoc {
     let mut r = Reader {
@@ -271,10 +287,7 @@ pub fn read(document: &PagedDocument, world: &dyn World, options: &Options) -> L
         world,
         max_raster_side: options.max_raster_side,
         out: LayoutDoc {
-            info: DocInfo {
-                title: options.title.clone(),
-                language: None,
-            },
+            info: doc_info(document, options),
             ..LayoutDoc::default()
         },
         stack: Vec::new(),

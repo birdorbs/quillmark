@@ -50,6 +50,9 @@ fn doc_with(text: &str, attr: &str) -> Document {
         }],
         info: Info {
             title: Some(text.into()),
+            author: Some(text.into()),
+            description: Some(text.into()),
+            keywords: Some(text.into()),
             language: None,
         },
         fonts: vec![FontDecl {
