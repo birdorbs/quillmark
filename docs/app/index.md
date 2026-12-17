@@ -50,7 +50,7 @@ The link is as public as the host makes it. The site holds the blank form and no
 
 ### 4. Send the link
 
-A visitor opens the link, fills in the form and downloads the PDF. Nothing they type leaves their browser, and the page loads nothing from any other site. **Copy link** gives them a link that carries their document, to hand a draft to someone else.
+A visitor opens the link, fills in the form and downloads the PDF. Nothing they type leaves their browser, and the page loads nothing from any other site. **Copy link** gives them a link that carries their document, to hand a draft to someone else. A document they edit stays in the browser's **Documents** drawer, and since a browser may clear what it stores, **Save as file** writes it to a `.quillmark.json` that **Open file…** or a drop on the page opens again.
 
 ## More than one form
 
