@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.151.0 - 2026-12-17
+
+- chore(release): quillmark-docx v1.0.3 (#2932)
+- ci(release): leave the site converter out of the crates check (#2931)
+- docs(app): carry the request details and host rules the CLI README held (#2930)
+- build(web): write llms.txt as a page index with one file per topic (#2929)
+- docs(quills): wrap a Typst template with adopt, and carry the CLI-only plate rules
+- docs(concepts): say why the quillmark CLI's version runs ahead of the engine's (#2927)
+- docs: plainer package descriptions for crates.io, docs.rs, PyPI and npm (#2926)
+- fix(typst): an unknown font family's hint names the families the plate can (#2918)
+- docs: the HTTP API's 415 and 500, what validate leaves to render, and loading a bundle (#2917)
+- docs(integration): bound a Node render with a cgroup and a worker thread (#2916)
+- docs(integration): read the whole quill, supply images, write the body, render a batch (#2915)
+- docs: say the editor's enum picker humanizes ids, and add Vite's optimizeDeps to Editor and Preview (#2914)
+- docs: add the npx route to Typst to Word, say a free static host is public, and point at quillmark docs (#2913)
+- docs: say a paper or thesis stays a Typst project, and a newline breaks the line (#2912)
+- docs(integration): add Fill Documents from an LLM (#2911)
+- fix(docx): the font_not_embedded notice says how to embed the face (#2910)
+- fix(core): a stored float reads back as the number it was stored as (#2909)
+- fix(core): a type mismatch's hint names a schema type, `text` for a string (#2908)
+- fix(typst): a PDF that is not PDF/UA-1 warns once, however many places fall short (#2907)
+- feat(wasm): a render holds at most 2 GiB (#2906)
+- fix(content): a `$$` line in a `line` or `lines` field prints as typed (#2905)
+- feat(qmdocx): read the Typst source from stdin with `-` (#2904)
+- fix(docx): a GIF keeps its own bytes and a redrawn image keeps its alt text (#2903)
+- fix(docx): title() takes Word's Title style (#2902)
+- fix(docx): the Word file's properties take the document's title, author, description and keywords (#2901)
+- docs(site): the Typst to Word page says what you get first, and only that
+
 ## v0.150.1 - 2026-12-17
 
 Two fixes to what a render reports. `quillmark-docx` is versioned on its own release line, with [its own changelog](crates/quillmark-docx/CHANGELOG.md), and `quillmark-typst` requires it by a range: 1.0.0, 1.0.1 and 1.0.2 were released on that line since 0.150.0, and their notes, 1.0.0's break included, are there. A Quillmark release publishes no docx and waits until the docx it builds is released.
