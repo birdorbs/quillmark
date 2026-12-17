@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.3 - 2026-12-17
+
+- fix(docx): the font_not_embedded notice says how to embed the face (#2910)
+- feat(qmdocx): read the Typst source from stdin with `-` (#2904)
+- fix(docx): a GIF keeps its own bytes and a redrawn image keeps its alt text (#2903)
+- fix(docx): title() takes Word's Title style (#2902)
+- fix(docx): the Word file's properties take the document's title, author, description and keywords (#2901)
+
 ## v1.0.2 - 2026-12-17
 
 - **A frozen page number is reported only where the export finds a page number.** `docx::page_number_frozen` fires where the export finds the page's number in a header or footer, as it does to write a `PAGE` field, and Word cannot count it. A date that holds the page's number, such as `1 Jul 2026 - 30 Sep 2026` on a one-page document, is no longer reported, and a number `pdf.artifact(kind: "page-number")` tags on a lone page is a field rather than a notice.
