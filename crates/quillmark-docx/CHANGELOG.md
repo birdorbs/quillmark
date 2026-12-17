@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.2 - 2026-12-17
+
+- fix(docx): report a frozen page number only where the export finds one (#2896)
+- docs(site): the converter's drop hint and the star line read plainly (#2865)
+
 ## v1.0.1 - 2026-12-15
 
 - **Installing `qmdocx` without cargo.** One-line install scripts for macOS, Linux and Windows, a Homebrew formula and a Scoop manifest in `birdorbs/homebrew-tap` and a `.sha256` beside each release archive.
