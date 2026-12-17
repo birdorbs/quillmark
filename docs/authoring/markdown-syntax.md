@@ -3,7 +3,7 @@ title: "Markdown Syntax"
 description: "Quillmark Markdown is CommonMark with a few GitHub Flavored Markdown extensions and three deviations. Learn what to write in a Quillmark document."
 ---
 
-Write a document's body in [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/) Markdown. This page covers only what Quillmark adds, a few [GitHub Flavored Markdown](https://github.github.com/gfm/) extensions, and its three deviations: [raw HTML](#raw-html-is-not-rendered-except-u-and-br), [a newline](#a-newline-is-a-line-break) and [`~~~` fences](#a-column-zero--always-opens-a-card-yaml-block).
+Write a document's body in [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/) Markdown. This page covers only what Quillmark adds, a few [GitHub Flavored Markdown](https://github.github.com/gfm/) extensions, and its three deviations: [raw HTML](#raw-html-is-not-rendered-except-u-and-br), [a newline](#a-newline-is-a-line-break) and [`~~~` fences](#a-column-zero--always-opens-a-card-yaml-block). The newline matters first: inside a paragraph it is a line break, not a space, so Markdown hard-wrapped at a fixed width prints ragged. Write each paragraph on one line.
 
 The body is the text after each [card-yaml block](card-yaml.md), including each [card's](card-yaml.md#card-blocks). An image's `src` is the key of an attachment the app supplies, not a file path or a web address ([Writer-supplied images](../quills/typst-backend.md#writer-supplied-images)). The formal grammar and limits are in the [Markdown specification](https://github.com/birdorbs/quillmark/blob/main/prose/references/markdown-spec.md).
 
@@ -188,5 +188,7 @@ print("hi")
 A longer tilde run or a language tag does not escape. A tilde-fenced code block in a body fails to parse, and the error suggests the backtick fence. A `~~~` indented one to three spaces, or with no blank line above it, stays a code block.
 
 ## Out of scope
+
+A body has no citations, bibliography, or labels for figures and equations to cross-reference. A paper, a thesis, or another document that needs them stays a Typst project ([Wrap a Typst Template](../quills/wrapping-typst-templates.md#when-to-wrap-and-when-not-to)); `npx quillmark adopt main.typ` then `npx quillmark render -f docx` turns that project into a Word file, as does [Typst to Word](https://quillmark.dev/typst-to-word/).
 
 A link's or image's title (`[text](url "Title")`) drops silently. An image in a table cell or a footnote stays as its alt text. A construct the quill's backend cannot draw drops at render with a warning; see each backend's page.
