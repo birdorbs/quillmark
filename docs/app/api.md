@@ -41,6 +41,8 @@ A quill reference is a name, or a name and a version: `letter`, `letter@1.0`, `l
 
 `POST /api/validate` takes `{ document, quill?, strict? }` and answers `ok`, the diagnostics and the document back in canonical form. A document that fails is still a `200`: the answer is the verdict. Each diagnostic carries its code, its `path` in the document and a hint, as [Diagnostic codes](../reference/diagnostic-codes.md) lists.
 
+Validate holds the document to its schema and does not render it. A warning only typesetting finds, such as a missing image (`image::missing`) or a page that falls short of PDF/UA (`typst::pdf_ua`), comes from `/api/render` alone, so a document can pass a strict validate and still draw a `422` from a strict render.
+
 ## Render
 
 `POST /api/render` answers the file's bytes. `format` is `pdf`, `docx`, `png` or `svg`, and `pdf` by default. Under `Accept: application/json` it answers every page as base64 beside the diagnostics.
@@ -78,7 +80,9 @@ A failure is `{ ok: false, error: { code, message, hint }, diagnostics }`, and i
 | `403` | A browser page at an origin `api.cors_origins` does not list |
 | `404` | No such quill is served |
 | `413` | Past a size limit |
+| `415` | The body is neither JSON, Markdown nor multipart |
 | `422` | The document does not parse or render, or drew a warning under `strict` |
+| `500` | The engine failed on this document (`serve::engine_trapped`); the app replaces the worker that ran it |
 | `503` | The queue is full; `Retry-After` says when to ask again |
 | `504` | Past the render timeout |
 

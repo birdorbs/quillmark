@@ -72,6 +72,11 @@ const engine = new Engine();          // loads a backend lazily on first render
 const result = await engine.render(quill, doc, { format: "pdf" });
 ```
 
+The tree holds every file the plate reads, assets and fonts included, so in
+Node read the whole quill directory into it: a plate that draws a file the tree
+lacks fails to render. `Quill.fromBundle(bytes)` reads a `.quill` bundle, the
+zip of a quill's file tree, and `quill.toBundle()` writes one.
+
 ## Initialization
 
 `init` resolves to the core surface: `Quill`, `Document`, and the free

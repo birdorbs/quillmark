@@ -58,13 +58,16 @@ engine.supported_formats(quill)           # [OutputFormat.PDF, ...] (raises if b
 ### `Quill`
 
 ```python
-quill = Quill.from_path("path/to/quill")  # pure config load: no backend resolved here
+quill = Quill.from_path("path/to/quill")  # a quill directory or a .quill file; pure config load: no backend resolved here
+quill = Quill.from_bundle(data)           # a .quill bundle's bytes, the zip of a quill's file tree
+data  = quill.to_bundle()                 # this quill's file tree as .quill bundle bytes
 
 quill.backend_id            # "typst" (declared backend)
 quill.schema                # structured dict of the quill's document schema
 quill.authoring_schema      # JSON Schema of the authoring document an LLM writes
 quill.metadata              # `name`, `version`, `backend`, `author`, `description`, then `license`, `homepage` when declared
 quill.quill_ref             # "name@version"
+quill.warnings              # the load's advisory diagnostics ([] = loaded clean)
 
 doc     = quill.parse(markdown)           # parse + conform to the quill's schema, the primary ingestion path
 diags   = quill.conform(doc)              # the same walk in place on a transported document ([] = in its stored form)
