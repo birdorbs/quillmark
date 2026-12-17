@@ -110,15 +110,18 @@ result.artifacts[0].save("document.pdf")
 npm install @quillmark/wasm
 ```
 
-The package runs in Node and the browser, so it takes a quill's file bytes rather than a path:
+The package runs in Node and the browser, so it takes a quill's file bytes rather than a path. Read every file of the quill, since a plate that draws `assets/logo.svg` or sets a shipped font fails without it:
 
 ```javascript
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join, sep } from "node:path";
 import { init, Engine } from "@quillmark/wasm";
 
 const { Quill } = await init();
 const quill = Quill.fromTree(new Map(
-  ["Quill.yaml", "plate.typ"].map((f) => [f, readFileSync(`my_quill/${f}`)]),
+  readdirSync("my_quill", { recursive: true })
+    .filter((f) => statSync(join("my_quill", f)).isFile())
+    .map((f) => [f.split(sep).join("/"), readFileSync(join("my_quill", f))]),
 ));
 const doc = quill.parse(readFileSync("document.md", "utf8"));
 
@@ -167,7 +170,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## The typed writer
 
-The writer coerces each value to its field's declared type (`"3"` → `3`, a Markdown string → rich text) and fails at the write on a mismatch. A field name the schema does not declare is an error. `set_all` and `add_card` are atomic: if any field is bad, nothing is applied, and the error lists every bad field at once.
+The writer coerces each value to its field's declared type (`"3"` → `3`, a Markdown string → rich text) and fails at the write on a value it cannot read as that type, such as an object for a `text` field. A field name the schema does not declare is an error. `set_all` and `add_card` are atomic: if any field is bad, nothing is applied, and the error lists every bad field at once.
+
+A value of the right type can still break a rule the schema sets: an `enum` value outside its `values`, or more items than an array's `max`. The write takes it, and `quill.validate(doc)` reports it: an out-of-set `enum` value is an error that also fails the render, and too many items a warning. When the data comes from outside your code, call `quill.validate(doc)` before rendering.
+
+The body is no field, so `set("body", …)` fails as an undeclared name. Write it with `revise`, which takes Markdown.
 
 <Tabs syncKey="surface">
 <TabItem label="Python">
@@ -181,6 +188,7 @@ quill = Quill.from_path("invoice-quill")
 doc = Document("invoice")                       # blank canvas
 w = quill.writer(doc)
 w.set_all({"customer": row.name, "total": row.total})
+w.revise(row.notes)                             # the body, as Markdown
 for item in row.items:
     w.add_card("line_item", {"desc": item.desc, "qty": item.qty})
 
@@ -198,6 +206,7 @@ const { Document } = await init();
 const doc = new Document("invoice");            // blank canvas
 const w = quill.writer(doc);
 w.setAll({ customer: row.name, total: row.total });
+w.revise({}, row.notes);                        // the body, as Markdown
 for (const item of row.items) {
   w.addCard("line_item", { desc: item.desc, qty: item.qty });
 }
@@ -208,6 +217,80 @@ const result = await engine.render(quill, doc, { format: "pdf" });
 </Tabs>
 
 `add_card` appends a card, or inserts it at index `at`. Pass plain Python or JavaScript values; you never write YAML.
+
+## Images from your code
+
+A picture your data supplies is an attachment: bytes you pass to the render under a key, never a path the engine opens. Declare an `image` field in `Quill.yaml`:
+
+```yaml
+schema:
+  main:
+    body:
+    fields:
+      title:
+        type: text
+      photo:
+        type: image
+        description: The picture under the title
+```
+
+Draw it in the plate with `qm.image`, which takes any argument Typst's `image` does:
+
+```typst
+#qm.image(qm.data, "photo", width: 2cm)
+```
+
+Write the field as `{src, alt}`, where `src` is the key, and pass the bytes under that key. `quill.references(doc)` lists the keys a document names. A key is a relative path such as `photos/ada.png`; [Writer-supplied images](../quills/typst-backend.md#writer-supplied-images) has its grammar and the formats that draw. A missing attachment renders nothing in its place and warns `image::missing`.
+
+<Tabs syncKey="surface">
+<TabItem label="Python">
+
+```python
+w.set("photo", {"src": "photo.png", "alt": "Ada at her desk"})
+result = engine.render(quill, doc, OutputFormat.PDF,
+                       attachments={"photo.png": Path("photo.png").read_bytes()})
+```
+
+</TabItem>
+<TabItem label="JavaScript">
+
+```javascript
+w.set("photo", { src: "photo.png", alt: "Ada at her desk" });
+const result = await engine.render(quill, doc, { format: "pdf" }, undefined,
+  { "photo.png": readFileSync("photo.png") });
+```
+
+The attachments come after the render date, which `undefined` leaves as today.
+
+</TabItem>
+</Tabs>
+
+## Many documents from a spreadsheet
+
+One `Engine` and one loaded `Quill` serve every row. Build a `Document` per row, render it, and name each file from the row. This renders the [first quill](#1-write-a-quill) once per row of a CSV with `id`, `title` and `message` columns:
+
+```python
+import csv
+from quillmark import Document, Engine, OutputFormat, Quill, QuillmarkError
+
+engine = Engine()
+quill = Quill.from_path("my_quill")
+
+with open("people.csv", newline="") as f:
+    for row in csv.DictReader(f):
+        doc = Document("my_quill")
+        try:
+            w = quill.writer(doc)
+            w.set("title", row["title"])
+            w.revise(row["message"])
+            result = engine.render(quill, doc, OutputFormat.PDF)
+        except QuillmarkError as err:
+            print(row["id"], err.diagnostics[0])
+            continue
+        result.artifacts[0].save(f"{row['id']}.pdf")
+```
+
+A bad row prints its first diagnostic and the rest go on. For one combined PDF, join the files with any PDF library.
 
 ## Reading fields back
 
