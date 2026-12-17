@@ -112,6 +112,8 @@ Copy `dist/` to any web server, and hold it to four rules:
 </TabItem>
 </Tabs>
 
+On a free GitHub Pages, Netlify or Vercel plan the site is public: anyone with its address can open the forms, though what a person types stays in their browser. For a form meant to stay inside your organization, serve `dist/` from a private host or behind your organization's access proxy.
+
 `@latest` takes the newest release on every deploy. To hold every deploy to one release, pin it with `npm install --save-dev quillmark`, and run `npm ci` before `npx quillmark`.
 
 The [gallery](https://quillmark.dev/gallery/) is a static build deployed with this site.

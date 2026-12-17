@@ -60,6 +60,15 @@ qmdocx main.typ
 
 It writes `main.docx` and accepts the same flags as `typst compile`.
 
+## With Node, and no install
+
+```sh
+npx quillmark adopt main.typ
+npx quillmark render -f docx
+```
+
+`adopt` makes the project a [quill](/getting-started/concepts/) where it stands: it adds a `Quill.yaml`, the packages the project imports and the fonts it needs, and changes none of your files. `render -f docx` then writes the Word file to `out/`, through the same converter as `qmdocx`, with each font that has no matching Word face embedded. A render reads no installed font and no network, so every machine sets the file in the same fonts.
+
 ## Other converters
 
 Pandoc, Typlite and typ2docx also convert Typst to Word. [typst-to-word-bench](https://github.com/birdorbs/typst-to-word-bench) compares them on the same projects.
