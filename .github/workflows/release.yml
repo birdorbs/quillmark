@@ -258,7 +258,7 @@ jobs:
       #
       # `cargo package` (verifying, unlike the `--no-verify` publish below)
       # builds every crate from its own archive, so a file the build needs but
-      # `include` omits fails here instead of on docs.rs. The three
+      # `include` omits fails here instead of on docs.rs. The four
       # `publish = false` crates are excluded because `--workspace` would
       # package them too, and quillmark-docx-cli because verify-docx packages
       # it on its own line. The wasm binding deliberately carries a
@@ -270,7 +270,8 @@ jobs:
             --exclude quillmark-docx-cli \
             --exclude quillmark-wasm \
             --exclude quillmark-python \
-            --exclude quillmark-fixtures
+            --exclude quillmark-fixtures \
+            --exclude quillmark-site-converter
 
       # `include` lists `LICENSE*` and `NOTICE`, which resolve against the
       # package directory, not the workspace root; each published crate carries
