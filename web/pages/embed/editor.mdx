@@ -16,6 +16,18 @@ import { files, markdown } from '../../../demo/invoice';
 npm install @quillmark/svelte @quillmark/wasm @quillmark/fonts
 ```
 
+Vite's dev server pre-bundles dependencies away from the files beside them, which `@quillmark/wasm` and `@quillmark/fonts` load at run time. Exclude both, or the engine fails to load under `vite dev` with `runtime::init_failed`:
+
+```js
+// vite.config.js
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+	// plugins: your Svelte plugin, as before
+	optimizeDeps: { exclude: ['@quillmark/wasm', '@quillmark/fonts'] }
+});
+```
+
 ## Mount it
 
 `createWorkspace` opens the session, recompiles as the writer types and links the form to the page. The component above is this, plus loading states:

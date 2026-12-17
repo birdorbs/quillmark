@@ -117,7 +117,7 @@ Field keys are `snake_case` (`^[a-z][a-z0-9_]*$`), and `body` is reserved for th
 | `max` | `array`, `text` and `richtext`: how many elements or characters the page holds ([`max`](#max-what-the-page-holds)) |
 | `ui` | Editor hints ([UI hints](#ui-hints)) |
 
-**`title`** is the label an editor shows and the name a person uses for the field. Without one, consumers humanize the key (`memo_for` becomes "Memo For"), so declare it only where that reads wrong. It is literal text with no `{field}` placeholders. An array's `items` takes none; the array's own title names the list.
+**`title`** is the label an editor shows and the name a person uses for the field. Without one, consumers humanize the key (`@quillmark/svelte` shows `memo_for` as "Memo for"), so declare it only where that reads wrong. It is literal text with no `{field}` placeholders. An array's `items` takes none; the array's own title names the list.
 
 ```yaml
 memo_for:
@@ -253,7 +253,7 @@ An `image` field holds `{src, alt}`. `src` is a relative path such as `images/lo
 
 ## Enums
 
-`values:` lists the choices, and only `enum` takes it. A value is an id: what a document stores and what the plate reads. Spell it as a stable token (`separate_page`, not `Separate page`), since renaming one invalidates every document holding it. Where the text is itself the standard, as a marking such as `UNCLASSIFIED` is, the id is that text. A Typst plate maps each id to display words; a PDF form dropdown and an editor's picker show the ids.
+`values:` lists the choices, and only `enum` takes it. A value is an id: what a document stores and what the plate reads. Spell it as a stable token (`separate_page`, not `Separate page`), since renaming one invalidates every document holding it. Where the text is itself the standard, as a marking such as `UNCLASSIFIED` is, the id is that text. A Typst plate maps each id to display words, and a PDF form dropdown shows the ids. The `@quillmark/svelte` picker shows each id humanized, as it does a key (`net_30` reads "Net 30", `separate_page` "Separate page"), and writes the id itself.
 
 ```yaml
 format:
