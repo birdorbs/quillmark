@@ -132,6 +132,11 @@ impl LayoutDoc {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DocInfo {
     pub title: Option<String>,
+    /// The authors, joined with `; `.
+    pub author: Option<String>,
+    pub description: Option<String>,
+    /// The keywords, joined with `, `.
+    pub keywords: Option<String>,
     /// The document's language, as a BCP 47 tag. Where it is `None`, the
     /// language most of the text is set in.
     pub language: Option<String>,
@@ -666,6 +671,8 @@ pub enum NodeKind {
         style: Option<ParStyle>,
     },
     Caption,
+    /// The document's title, as `title()` prints it.
+    Title,
     Strong,
     Emph,
     Underline(LineStyle),
@@ -855,6 +862,7 @@ impl NodeKind {
             | NodeKind::Toc { .. }
             | NodeKind::TocEntry { .. }
             | NodeKind::Quote
+            | NodeKind::Title
             | NodeKind::Raw { .. } => Flow::Container,
         }
     }

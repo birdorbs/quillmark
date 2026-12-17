@@ -28,10 +28,13 @@ pub struct Document {
     pub info: Info,
 }
 
-/// Title and language for `docProps/core.xml`. No dates: Word stamps them on save.
+/// The properties for `docProps/core.xml`. No dates: Word stamps them on save.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Info {
     pub title: Option<String>,
+    pub author: Option<String>,
+    pub description: Option<String>,
+    pub keywords: Option<String>,
     pub language: Option<String>,
 }
 

@@ -115,6 +115,38 @@ fn a_plain_typst_document_exports_with_its_structure_and_a_hinted_list() {
 }
 
 #[test]
+fn the_word_files_properties_take_the_documents_and_the_options_title_wins() {
+    let world = Plain::new(
+        "#set document(title: [Paper], author: (\"Ada\", \"Grace\"), \
+         description: \"On engines\", keywords: (\"engines\", \"looms\"))\nBody.\n",
+    );
+    let live = typst::compile::<PagedDocument>(&world).output.unwrap();
+    let core = |options: &Options| {
+        let parts = unzip(&export(&live, &world, options).docx).unwrap();
+        let xml = part(&parts, "docProps/core.xml");
+        let doc = roxmltree::Document::parse(&xml).unwrap();
+        let get = |tag: &str| {
+            doc.descendants()
+                .find(|n| n.tag_name().name() == tag)
+                .and_then(|n| n.text().map(String::from))
+        };
+        ["title", "creator", "description", "keywords"].map(get)
+    };
+    assert_eq!(
+        core(&Options::default()),
+        [
+            Some("Paper".into()),
+            Some("Ada; Grace".into()),
+            Some("On engines".into()),
+            Some("engines, looms".into())
+        ]
+    );
+    let mut options = Options::default();
+    options.title = Some("Override".into());
+    assert_eq!(core(&options)[0].as_deref(), Some("Override"));
+}
+
+#[test]
 fn probes_that_move_the_ink_are_dropped_with_a_hinted_notice() {
     let world = Plain::new(
         "#set text(font: \"Figtree\")\n#set par(justify: true)\n\
