@@ -2,11 +2,11 @@
 
 ## v1.0.3 - 2026-12-17
 
-- fix(docx): the font_not_embedded notice says how to embed the face (#2910)
-- feat(qmdocx): read the Typst source from stdin with `-` (#2904)
-- fix(docx): a GIF keeps its own bytes and a redrawn image keeps its alt text (#2903)
-- fix(docx): title() takes Word's Title style (#2902)
-- fix(docx): the Word file's properties take the document's title, author, description and keywords (#2901)
+- **The Word file's properties come from the document.** Its title, author, description and keywords are the ones Typst's `document` sets (#2901).
+- **`title()` takes Word's built-in `Title` style**, so Word's navigation and style gallery see it as the title; its direct formatting stays as it is (#2902).
+- **A GIF keeps its own bytes, and an image the export redraws keeps its alt text** (#2903).
+- **`qmdocx -` reads the Typst source from stdin.** An output path is required then, and `-` writes the `.docx` to stdout; the main file sits at the top of the project root, which is the current directory unless `--root` names another (#2904).
+- **`docx::font_not_embedded` says how to embed the face**: a TrueType `.ttf` file of the family whose licence allows embedding, put before any other copy of it, or a Word font named for it with a `font` hint (#2910).
 
 ## v1.0.2 - 2026-12-17
 
