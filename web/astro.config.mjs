@@ -4,7 +4,6 @@ import svelte from '@astrojs/svelte';
 import { readdirSync } from 'node:fs';
 import { defineConfig } from 'astro/config';
 import starlightLinksValidator from 'starlight-links-validator';
-import starlightLlmsTxt from 'starlight-llms-txt';
 
 const guides = Object.fromEntries(
 	readdirSync(new URL('../docs/migrations/', import.meta.url))
@@ -73,9 +72,7 @@ export default defineConfig({
 			customCss: ['./src/styles/site.css'],
 			components: { Hero: './src/components/Hero.astro', Footer: './src/components/Footer.astro' },
 			plugins: [
-				starlightLinksValidator(),
-				// The small set leaves out the lookup pages: rawContent skips the plugin's minifier.
-				starlightLlmsTxt({ rawContent: true, exclude: ['reference/diagnostic-codes', 'quills/versioning'] })
+				starlightLinksValidator()
 			],
 			sidebar: [
 				{ label: 'Start', items: ['getting-started/quickstart', 'getting-started/why', 'getting-started/concepts'] },
