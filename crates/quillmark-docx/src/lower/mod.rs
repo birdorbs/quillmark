@@ -622,6 +622,9 @@ impl<'a> Lower<'a> {
             },
             info: Info {
                 title: doc.info.title.clone(),
+                author: doc.info.author.clone(),
+                description: doc.info.description.clone(),
+                keywords: doc.info.keywords.clone(),
                 language: self.language.clone(),
             },
         }

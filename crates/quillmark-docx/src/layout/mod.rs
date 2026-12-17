@@ -132,6 +132,11 @@ impl LayoutDoc {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DocInfo {
     pub title: Option<String>,
+    /// The authors, joined with `; `.
+    pub author: Option<String>,
+    pub description: Option<String>,
+    /// The keywords, joined with `, `.
+    pub keywords: Option<String>,
     /// The document's language, as a BCP 47 tag. Where it is `None`, the
     /// language most of the text is set in.
     pub language: Option<String>,
