@@ -68,7 +68,9 @@ fn reads(root: &SyntaxNode, expr: Expr, depth: u8) -> Option<Count> {
         Expr::Parenthesized(p) => on(p.expr()),
         Expr::CodeBlock(b) => on(b.body().exprs().last()?),
         Expr::Ident(name) => on(bound(root, name.as_str(), false)?),
-        Expr::FieldAccess(f) if f.field().as_str() == "page" => Some(Count::Page),
+        Expr::FieldAccess(f) if f.field().as_str() == "page" && position(f.target()) => {
+            Some(Count::Page)
+        }
         Expr::FuncCall(call) => match call.callee() {
             Expr::FieldAccess(f) => {
                 let target = f.target();
@@ -93,6 +95,13 @@ fn reads(root: &SyntaxNode, expr: Expr, depth: u8) -> Option<Count> {
         },
         _ => None,
     }
+}
+
+/// Whether `expr` is a location's `position()`, whose `page` is the page's
+/// number.
+fn position(expr: Expr) -> bool {
+    matches!(expr, Expr::FuncCall(call)
+        if matches!(call.callee(), Expr::FieldAccess(f) if f.field().as_str() == "position"))
 }
 
 /// Whether `expr` is `counter(page)`, or a name bound to it.

@@ -1269,12 +1269,29 @@ fn a_page_number_read_through_a_name_or_a_location_is_a_page_field() {
         ("#let pg() = counter(page).display()\n", "pg()"),
         ("#let pages = counter(page)\n", "pages.get().first()"),
         ("", "here().page()"),
+        ("", "here().position().page"),
         ("", "numbering(\"1\", ..counter(page).get())"),
     ] {
         let w = render(&format!("{lets}{SHORT}Page #{shown}])\nOne.\n"));
         let sections = numbering(&w);
         assert_eq!(sections[0].3, strings(&["PAGE"]), "{shown}: {sections:?}");
     }
+}
+
+#[test]
+fn a_lone_page_whose_counter_displays_both_numbers_has_a_page_and_a_count_field() {
+    let w = render(&format!(
+        "{SHORT}Page #counter(page).display(\"1 of 1\", both: true)])\nOne.\n"
+    ));
+    assert_eq!(numbering(&w)[0].3, strings(&["PAGE", "NUMPAGES"]));
+}
+
+#[test]
+fn a_page_field_of_a_dictionary_is_not_a_page_number() {
+    let w = render(&format!(
+        "#let issue = (page: 1)\n{SHORT}Issue #issue.page])\nOne.\n"
+    ));
+    assert!(numbering(&w)[0].3.is_empty());
 }
 
 #[test]

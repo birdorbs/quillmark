@@ -614,9 +614,10 @@ impl<'a> Pages<'a> {
 
     /// Where the page count stands in a chrome text run whose `page` number
     /// ends at `end`, and the field that counts it: the first whole number
-    /// after the page's, or where the source prints the page counter's
-    /// final value in a run whose number the source prints, when it is the
-    /// document's page count or else its section's.
+    /// after the page's, or in a run whose number the source prints, the
+    /// first one where the source prints the page counter's final value or
+    /// later in the same display, as `display(.., both: true)` prints it,
+    /// when it is the document's page count or else its section's.
     pub(super) fn total_in(
         &self,
         run: &TextRun,
@@ -629,6 +630,10 @@ impl<'a> Pages<'a> {
                 total: Some((c, d)),
                 ..
             } if c >= end => (c, d),
+            Counted {
+                page: Some((_, d)),
+                total: None,
+            } if d > end => (end, d),
             Counted { page: None, .. } => (end, text.len()),
             _ => return None,
         };
