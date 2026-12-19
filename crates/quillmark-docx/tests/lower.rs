@@ -81,6 +81,7 @@ fn paragraph(family: &str, lines: &[(&str, LineEnd)]) -> LayoutDoc {
                 lang: None,
                 rtl: false,
                 ink_top: None,
+                counted: Default::default(),
             }),
         });
         doc.nodes[par].children.push(Child::Item(r));
@@ -296,6 +297,7 @@ fn ink_no_node_places_is_counted_as_dropped_on_its_page() {
             lang: None,
             rtl: false,
             ink_top: None,
+            counted: Default::default(),
         }),
     });
     doc.nodes[id]
@@ -364,6 +366,7 @@ fn line_under(doc: &mut LayoutDoc, parent: usize, text: &str, baseline: f64) -> 
             lang: None,
             rtl: false,
             ink_top: None,
+            counted: Default::default(),
         }),
     });
     doc.nodes[par].children.push(Child::Item(r));

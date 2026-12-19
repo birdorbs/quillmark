@@ -710,6 +710,7 @@ mod tests {
                     lang: None,
                     rtl,
                     ink_top: None,
+                    counted: Default::default(),
                 }),
             });
             line.items.push(ItemRef {

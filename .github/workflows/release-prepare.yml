@@ -63,12 +63,12 @@ jobs:
           toolchain: stable
 
       - name: Install cargo-release
-        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: cargo-release
 
       - name: Install cargo-about
-        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: cargo-about@0.9.2
 
@@ -149,7 +149,7 @@ jobs:
 
       - name: Install cargo-semver-checks
         if: ${{ inputs.crate == 'quillmark-docx' && !contains(steps.version.outputs.next, '-') }}
-        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: cargo-semver-checks
 

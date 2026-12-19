@@ -323,6 +323,16 @@ pub struct TextRun {
     /// How far its glyphs' ink reaches above the baseline, where the face
     /// says.
     pub ink_top: Option<f64>,
+    /// Where it prints the page counter, by the source that made the text.
+    pub counted: Counted,
+}
+
+/// Where a run prints the page's number and the page count, as byte ranges
+/// of its text.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Counted {
+    pub page: Option<(usize, usize)>,
+    pub total: Option<(usize, usize)>,
 }
 
 impl TextRun {
