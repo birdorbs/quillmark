@@ -20,21 +20,21 @@
 		"converter": "converter/build.sh"
 	},
 	"devDependencies": {
-		"@astrojs/sitemap": "^3.7.7",
-		"@astrojs/starlight": "^0.43.2",
+		"@astrojs/sitemap": "^3.7.8",
+		"@astrojs/starlight": "^0.43.3",
 		"@astrojs/svelte": "^9.1.7",
 		"@fontsource-variable/inter": "^5.3.1",
 		"@fontsource/dejavu-sans": "^5.3.1",
 		"@fontsource/jetbrains-mono": "^5.3.1",
-		"astro": "^7.5.0",
+		"astro": "^7.5.1",
 		"starlight-links-validator": "^0.27.2",
 		"svelte": "^5.60.2",
 		"typescript": "^6.0.3"
 	},
 	"dependencies": {
 		"@quillmark/fonts": "^0.6.1",
-		"@quillmark/svelte": "^0.50.0",
-		"@quillmark/wasm": "^0.149.0",
+		"@quillmark/svelte": "^0.51.0",
+		"@quillmark/wasm": "^0.150.0",
 		"brotli-dec-wasm": "^2.3.2"
 	}
 }
