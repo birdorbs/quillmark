@@ -2,19 +2,12 @@
 
 ## v0.151.1 - 2026-12-19
 
-- chore(release): quillmark-docx v1.0.4 (#2948)
-- build(deps): bump the docs group in /web with 5 updates (#2946)
-- feat(docx): a page number the source prints from the page counter is a PAGE field (#2942)
-- build(deps): bump taiki-e/install-action (#2947)
-- build(deps): bump lopdf from 0.47.0 to 0.48.0 (#2945)
-- build(deps): bump the cargo group with 2 updates (#2944)
-- ci(dependabot): leave usvg to move with Typst (#2943)
-- chore(deps): read YAML with serde-saphyr 3.0 (#2941)
-- build(deps): bump the docs group in /web with 10 updates (#2940)
-- build(deps): bump fontdb from 0.23.0 to 0.24.0 (#2937)
-- build(deps): bump jsonschema from 0.64.1 to 0.65.0 (#2938)
-- build(deps): bump taiki-e/install-action (#2939)
-- build(deps): bump the cargo group with 5 updates (#2934)
+Word export writes a page number the source prints from the page counter as a `PAGE` field with no tag, with quillmark-docx 1.0.4, released on [its own line](crates/quillmark-docx/CHANGELOG.md). The rest is dependency updates.
+
+- feat(docx): a page number the plate prints with `counter(page).display()`, `here().page()` or a function of its own file that returns one is a `PAGE` field in Word, and `counter(page).final()` beside it is the page count; a date's digits beside it stay text; with quillmark-docx 1.0.4 (#2942)
+- chore(deps): YAML is read with serde-saphyr 3.0; an integer too large for its type reports `invalid integer` (#2941)
+- build(deps): lopdf 0.48, fontdb 0.24, jsonschema 0.65 and the cargo, docs site and CI action updates (#2934, #2937, #2938, #2939, #2940, #2944, #2945, #2946, #2947)
+- ci(dependabot): usvg moves with Typst, by hand (#2943)
 
 ## v0.151.0 - 2026-12-17
 
