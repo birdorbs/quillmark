@@ -1,6 +1,6 @@
 [package]
 name = "quillmark-docx-cli"
-version = "1.0.3"
+version = "1.0.4"
 edition.workspace = true
 include.workspace = true
 readme = "README.md"
@@ -27,7 +27,7 @@ pkg-fmt = "zip"
 
 [dependencies]
 # The docx this crate is released with: its version, exactly.
-quillmark-docx = { version = "=1.0.3", path = "../quillmark-docx" }
+quillmark-docx = { version = "=1.0.4", path = "../quillmark-docx" }
 clap = { version = "~4.6", features = ["derive", "env"] }
 typst = { workspace = true }
 typst-layout = { workspace = true }

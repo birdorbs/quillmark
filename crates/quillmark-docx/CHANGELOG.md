@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.4 - 2026-12-19
+
+- feat(docx): a page number the source prints from the page counter is a PAGE field (#2942)
+- build(deps): bump fontdb from 0.23.0 to 0.24.0 (#2937)
+
 ## v1.0.3 - 2026-12-17
 
 - **The Word file's properties come from the document.** Its title, author, description and keywords are the ones Typst's `document` sets (#2901).
