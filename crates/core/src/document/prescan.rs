@@ -112,8 +112,8 @@ pub(crate) fn prescan_fence_content(yaml: &str) -> Result<PreScan, Refusal> {
     for next in Parser::new_from_str_with_options(yaml, options()) {
         let (event, span) = next.map_err(|refusal| Refusal::past_root(*refusal.marker()))?;
         match event {
-            Event::DocumentEnd => ended = true,
-            Event::DocumentStart(..) if ended => return Err(Refusal::past_root(span.start)),
+            Event::DocumentEnd { .. } => ended = true,
+            Event::DocumentStart { .. } if ended => return Err(Refusal::past_root(span.start)),
             _ => {}
         }
         walk.step(&event, span)?;
@@ -145,12 +145,21 @@ impl Shape {
     /// `reads_null` answers for a tagged scalar with no source text.
     fn of(event: &Event<'_>, span: &Span, reads_null: impl FnOnce(&Tag) -> bool) -> Self {
         match event {
-            Event::MappingStart(StructureStyle::Block, ..) => Shape::BlockMapping,
-            Event::SequenceStart(StructureStyle::Block, ..) => Shape::BlockSequence,
-            Event::MappingStart(..) | Event::SequenceStart(..) => Shape::Flow,
-            Event::Scalar(_, ScalarStyle::Plain, _, tag)
-                if span.start.index() == span.end.index()
-                    && tag.as_deref().is_none_or(reads_null) =>
+            Event::MappingStart {
+                style: StructureStyle::Block,
+                ..
+            } => Shape::BlockMapping,
+            Event::SequenceStart {
+                style: StructureStyle::Block,
+                ..
+            } => Shape::BlockSequence,
+            Event::MappingStart { .. } | Event::SequenceStart { .. } => Shape::Flow,
+            Event::Scalar {
+                style: ScalarStyle::Plain { .. },
+                tag,
+                ..
+            } if span.start.index() == span.end.index()
+                && tag.as_deref().is_none_or(reads_null) =>
             {
                 Shape::Absent
             }
@@ -361,12 +370,16 @@ impl<'a> Walk<'a> {
 
     fn step(&mut self, event: &Event<'_>, span: Span) -> Result<(), Refusal> {
         match event {
-            Event::Comment(text, placement) => self.comment(text, *placement, span),
-            Event::Scalar(..)
-            | Event::Alias(..)
-            | Event::SequenceStart(..)
-            | Event::MappingStart(..) => self.node(event, span),
-            Event::SequenceEnd | Event::MappingEnd => self.end(span),
+            Event::Comment {
+                value: text,
+                placement,
+                ..
+            } => self.comment(text, *placement, span),
+            Event::Scalar { .. }
+            | Event::Alias { .. }
+            | Event::SequenceStart { .. }
+            | Event::MappingStart { .. } => self.node(event, span),
+            Event::SequenceEnd { .. } | Event::MappingEnd { .. } => self.end(span),
             _ => Ok(()),
         }
     }
@@ -526,7 +539,12 @@ impl<'a> Walk<'a> {
             None => Role::Root,
             Some(t) => self.place(t, event, &span, shape)?,
         };
-        if let Event::Scalar(text, _, anchor @ 1.., _) = event {
+        if let Event::Scalar {
+            value: text,
+            anchor_id: anchor @ 1..,
+            ..
+        } = event
+        {
             self.anchors.insert(*anchor, text.to_string());
         }
         let depth = top.map_or(0, |t| t + 1);
@@ -540,14 +558,14 @@ impl<'a> Walk<'a> {
         }
         let led = self.bind(bound, top, shape, role)?;
 
-        if let Event::MappingStart(..) | Event::SequenceStart(..) = event {
+        if let Event::MappingStart { .. } | Event::SequenceStart { .. } = event {
             let held_at = match (role, top) {
                 (Role::Value, Some(t)) => self.frames[t].entry.as_ref().map(|e| e.column),
                 _ => None,
             };
             let anchor = event.anchor_id().unwrap_or(0);
             self.frames.push(Frame {
-                sequence: matches!(event, Event::SequenceStart(..)),
+                sequence: matches!(event, Event::SequenceStart { .. }),
                 flow: shape == Shape::Flow && top.is_some(),
                 count: 0,
                 awaiting_value: false,
@@ -574,7 +592,10 @@ impl<'a> Walk<'a> {
         }
         let block_scalar = matches!(
             event,
-            Event::Scalar(_, ScalarStyle::Literal | ScalarStyle::Folded, ..)
+            Event::Scalar {
+                style: ScalarStyle::Literal { .. } | ScalarStyle::Folded { .. },
+                ..
+            }
         );
         self.content(span, block_scalar);
         Ok(())
@@ -611,8 +632,8 @@ impl<'a> Walk<'a> {
             return Ok(Role::Value);
         }
         let key = match event {
-            Event::Scalar(text, ..) => Some(text.to_string()),
-            Event::Alias(id) => self.anchors.get(id).cloned(),
+            Event::Scalar { value: text, .. } => Some(text.to_string()),
+            Event::Alias { anchor_id: id, .. } => self.anchors.get(id).cloned(),
             _ => None,
         };
         if let Some(key) = key.as_ref()
@@ -841,7 +862,13 @@ impl<'a> Walk<'a> {
         depth: usize,
     ) -> Result<(), Refusal> {
         let brought = match event {
-            Event::Scalar(text, ScalarStyle::Plain, anchor, None) => {
+            Event::Scalar {
+                value: text,
+                style: ScalarStyle::Plain { .. },
+                anchor_id: anchor,
+                tag: None,
+                ..
+            } => {
                 if crate::value::is_unheld_integer(text) {
                     return Err(Refusal::UnheldInteger {
                         text: text.to_string(),
@@ -861,7 +888,9 @@ impl<'a> Walk<'a> {
                 }
                 brought
             }
-            Event::Alias(id) => self.numeric_anchors.get(id).cloned().unwrap_or_default(),
+            Event::Alias { anchor_id: id, .. } => {
+                self.numeric_anchors.get(id).cloned().unwrap_or_default()
+            }
             _ => return Ok(()),
         };
         if brought.is_empty() {
