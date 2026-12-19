@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.0.5 - 2026-12-19
+
+- fix(docx): a header or footer paragraph takes the edges of the block around it (#2954)
+- feat(docx): a page number printed in roman numerals or letters is a field in that format (#2953)
+- fix(docx): a content-sized column takes room from a neighbour set to its far side
+- fix(docx): a sticky block stays whole with what follows it
+- feat(docx): header and footer lines are paragraphs
+- fix(docx): a drawing in the top margin is anchored to the page
+- fix(docx): a label a twip off its level's indent takes its own
+- fix(docx): a list level names the face its number is printed in
+
 ## v1.0.4 - 2026-12-19
 
 - **A page number the source prints from the page counter is a `PAGE` field, with no tag.** A header or footer number made by `counter(page).display()`, `here().page()`, `numbering(.., ..counter(page).get())` or a function of the same file that returns one counts in Word on every page, and `counter(page).final()` beside it is the page count. Other digits in that run, such as a date's, stay text, so `Page 1 · 1 Jul 2026` on a one-page document now has a field. A number reached another way, such as through a package's function that returns the bare value, still takes `pdf.artifact(kind: "page-number", ..)` or the text matching it had before (#2942).
