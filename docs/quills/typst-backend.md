@@ -328,6 +328,8 @@ Where a plate draws structure itself, such as its own list, it marks it with a h
 
 A page number needs no hint: a number the plate prints from the page counter, as `Page #context counter(page).display()`, `#context here().page()` or a function of the plate's own file that returns one, is a `PAGE` field in Word on every page, and `counter(page).final()` beside it is the page count. A number reached some other way, such as through a package's function that returns the bare value, takes Typst's own tag, `pdf.artifact(kind: "page-number", ..)`, or is a field where it stands alone or where other pages print the same text around their own numbers.
 
+A number the plate prints from the page counter or tags in roman numerals or letters, as `counter(page).display("i")` prints it, is a field in that format, whatever the page's own numbering is.
+
 ## Document title
 
 A PDF's title shows in the viewer's title bar and is announced by screen readers. It is the render's `title` option, else the plate's `set document(title: ..)`, else the quill's `description`. To title each document from a field:

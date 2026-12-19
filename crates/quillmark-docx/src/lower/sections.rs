@@ -34,35 +34,38 @@ pub(super) struct Printed {
     pub(super) after: String,
 }
 
+/// The formats Word counts a page in as Typst does.
+const FORMATS: [NumFormat; 5] = [
+    NumFormat::Decimal,
+    NumFormat::LowerRoman,
+    NumFormat::UpperRoman,
+    NumFormat::LowerLetter,
+    NumFormat::UpperLetter,
+];
+
 /// How `page` prints its number, when that is literal text around one of
 /// Word's formats of its count; the count's last occurrence is the number.
 pub(super) fn printed_number(page: &Page) -> Option<Printed> {
     let text = page.number_text.as_deref()?.trim();
     let n = page.number;
-    [
-        NumFormat::Decimal,
-        NumFormat::LowerRoman,
-        NumFormat::UpperRoman,
-        NumFormat::LowerLetter,
-        NumFormat::UpperLetter,
-    ]
-    .into_iter()
-    .filter_map(|format| {
-        let digits = word_number(n, format)?;
-        let joins: fn(char) -> bool = if format == NumFormat::Decimal {
-            |c| c.is_ascii_digit()
-        } else {
-            char::is_alphabetic
-        };
-        let i = token_at(text, &digits, joins)?;
-        Some(Printed {
-            before: text[..i].to_string(),
-            after: text[i + digits.len()..].to_string(),
-            format,
-            digits,
+    FORMATS
+        .into_iter()
+        .filter_map(|format| {
+            let digits = word_number(n, format)?;
+            let joins: fn(char) -> bool = if format == NumFormat::Decimal {
+                |c| c.is_ascii_digit()
+            } else {
+                char::is_alphabetic
+            };
+            let i = token_at(text, &digits, joins)?;
+            Some(Printed {
+                before: text[..i].to_string(),
+                after: text[i + digits.len()..].to_string(),
+                format,
+                digits,
+            })
         })
-    })
-    .max_by_key(|p| text.len() - p.after.len())
+        .max_by_key(|p| text.len() - p.after.len())
 }
 
 /// `n` in one of Word's page number formats, where Word counts it the way
@@ -373,12 +376,12 @@ impl<'a> Pages<'a> {
         self.own.contains(&r)
     }
 
-    /// Whether `r` stands in a run the quill tags as the page number.
-    fn tagged(&self, r: ItemRef) -> bool {
+    /// The node that tags `r`'s run as the page number, when the quill tags
+    /// it.
+    fn tag_of(&self, r: ItemRef) -> Option<NodeId> {
         let node = self.doc.item(r).node;
         self.doc
             .ancestor(node, |k| matches!(k, NodeKind::PageNumber))
-            .is_some()
     }
 
     pub(super) fn is_chrome_place(&self, n: NodeId) -> bool {
@@ -400,10 +403,14 @@ impl<'a> Pages<'a> {
                     {
                         match &self.doc.item(*r).kind {
                             ItemKind::Text(t)
-                                if self.number_in(t, page, self.tagged(*r)).is_some() =>
+                                if self.number_in(t, page, self.tag_of(*r)).is_some() =>
                             {
-                                let (a, b) =
-                                    self.number_in(t, page, self.tagged(*r)).expect("a number");
+                                let (a, b, own) =
+                                    self.number_in(t, page, self.tag_of(*r)).expect("a number");
+                                let shown = match own {
+                                    Some(format) => format!("#{format:?}"),
+                                    None => shown.clone(),
+                                };
                                 out.push((
                                     (t.origin[1] * 10.0).round() as i64,
                                     format!("{}{shown}{}", &t.text[..a], &t.text[b..]),
@@ -579,51 +586,114 @@ impl<'a> Pages<'a> {
         (0..self.doc.pages.len())
             .filter(|&page| {
                 self.printed(page).is_none()
-                    && self
-                        .chrome_texts(page)
-                        .into_iter()
-                        .any(|(r, t)| self.number_in(t, page, self.tagged(r)).is_some())
+                    && self.chrome_texts(page).into_iter().any(|(r, t)| {
+                        matches!(self.number_in(t, page, self.tag_of(r)), Some((_, _, None)))
+                    })
             })
             .count()
     }
 
-    /// Where `page`'s printed number stands in a chrome text run: where
-    /// the source prints the page counter, its first place there; in a run
-    /// a hint `tagged` as the page number, its first place; otherwise the
-    /// first place it stands alone or inside text that recurs around other
-    /// numbers.
+    /// Where `page`'s printed number stands in a chrome text run, and the
+    /// format it is in when that is not the one the page's own number takes:
+    /// where the source prints the page counter, or in a run under `tag`,
+    /// the node a hint tags as the page number, its first place there, or
+    /// else where the page's count [recurs](Self::recast) there in another
+    /// of Word's formats; otherwise the first place it stands alone or
+    /// inside text that recurs around other numbers.
     pub(super) fn number_in(
         &self,
         run: &TextRun,
         page: usize,
-        tagged: bool,
-    ) -> Option<(usize, usize)> {
-        let number = self.number[page]?;
+        tag: Option<NodeId>,
+    ) -> Option<(usize, usize, Option<NumFormat>)> {
         let text = run.text.as_str();
+        let number = self.number[page]?;
+        let own = |text: &str, a: usize, b: usize| {
+            let i = tokens(&text[a..b], number, char::is_alphanumeric).next()?;
+            Some((a + i, a + i + number.len(), None))
+        };
         if let Some((a, b)) = run.counted.page
-            && let Some(i) = tokens(&text[a..b], number, char::is_alphanumeric).next()
+            && let Some(found) = own(text, a, b).or_else(|| self.recast(text, a, b, page))
         {
-            return Some((a + i, a + i + number.len()));
+            return Some(found);
         }
-        if tagged {
-            let i = tokens(text, number, char::is_alphanumeric).next()?;
-            return Some((i, i + number.len()));
+        if tag.is_some() {
+            let beside = || {
+                self.chrome_texts(page)
+                    .into_iter()
+                    .any(|(r, t)| self.tag_of(r) == tag && own(&t.text, 0, t.text.len()).is_some())
+            };
+            return own(text, 0, text.len())
+                .or_else(|| self.recast(text, 0, text.len(), page).filter(|_| !beside()));
         }
-        number_at(text, number, &self.numbered)
+        number_at(text, number, &self.numbered).map(|(a, b)| (a, b, None))
+    }
+
+    /// Where `page`'s count stands in `text[a..b]` in one of Word's formats:
+    /// the first place a neighbouring page prints its own count in the same
+    /// text, as `p` in `p. xvi` and `A` in `Appendix A, page i` are words
+    /// that count a page too. A page with no such neighbour takes the one
+    /// place its count is the range's only word, unless a neighbour prints
+    /// the same text around a different count.
+    fn recast(
+        &self,
+        text: &str,
+        a: usize,
+        b: usize,
+        page: usize,
+    ) -> Option<(usize, usize, Option<NumFormat>)> {
+        let count = self.doc.pages[page].number;
+        let mut found: Vec<(usize, usize, NumFormat)> = FORMATS
+            .into_iter()
+            .filter_map(|format| {
+                let shown = word_number(count, format)?;
+                let i = tokens(&text[a..b], &shown, char::is_alphanumeric).next()?;
+                Some((a + i, a + i + shown.len(), format))
+            })
+            .collect();
+        found.sort_by_key(|f| f.0);
+        let beside: Vec<usize> = [page.checked_sub(1), Some(page + 1)]
+            .into_iter()
+            .flatten()
+            .filter(|&q| q < self.doc.pages.len() && self.doc.pages[q].number != count)
+            .collect();
+        let prints = |q: usize, want: &str| {
+            self.chrome_texts(q)
+                .into_iter()
+                .any(|(_, t)| t.text == want)
+        };
+        let recurs = |&(i, j, format): &(usize, usize, NumFormat)| {
+            beside.iter().any(|&q| {
+                word_number(self.doc.pages[q].number, format)
+                    .is_some_and(|n| prints(q, &format!("{}{n}{}", &text[..i], &text[j..])))
+            })
+        };
+        if let Some(&(i, j, format)) = found.iter().find(|f| recurs(f)) {
+            return Some((i, j, Some(format)));
+        }
+        let &[(i, j, format)] = &found[..] else {
+            return None;
+        };
+        let lone = !(text[a..i].chars().chain(text[j..b].chars())).any(char::is_alphanumeric);
+        (lone && !beside.iter().any(|&q| prints(q, text))).then_some((i, j, Some(format)))
     }
 
     /// Where the page count stands in a chrome text run whose `page` number
-    /// ends at `end`, and the field that counts it: the first whole number
-    /// after the page's, or in a run whose number the source prints, the
-    /// first one where the source prints the page counter's final value or
-    /// later in the same display, as `display(.., both: true)` prints it,
-    /// when it is the document's page count or else its section's.
+    /// ends at `end` and is in `format`, and the field that counts it: the
+    /// first whole number after the page's, or in a run whose number the
+    /// source prints, the first one where the source prints the page
+    /// counter's final value or later in the same display, as
+    /// `display(.., both: true)` prints it, when it is the document's page
+    /// count or else its section's. It is read in `format`, or else in
+    /// digits, and in roman numerals or letters only where the source prints
+    /// it.
     pub(super) fn total_in(
         &self,
         run: &TextRun,
         page: usize,
         end: usize,
-    ) -> Option<(usize, usize, &'static str)> {
+        format: NumFormat,
+    ) -> Option<(usize, usize, &'static str, NumFormat)> {
         let text = run.text.as_str();
         let (from, to) = match run.counted {
             Counted {
@@ -637,18 +707,37 @@ impl<'a> Pages<'a> {
             Counted { page: None, .. } => (end, text.len()),
             _ => return None,
         };
-        let (a, b) = first_decimal(&text[from..to])?;
-        let (a, b) = (from + a, from + b);
-        let total: usize = text[a..b].parse().ok()?;
-        let section = self.groups.iter().find(|g| g.contains(&page))?.len();
-        let field = if total == self.doc.pages.len() {
-            "NUMPAGES"
-        } else if total == section {
-            "SECTIONPAGES"
-        } else {
-            return None;
+        let range = &text[from..to];
+        let stands = |n: usize, format: NumFormat| match format {
+            NumFormat::Decimal => {
+                first_decimal(range).filter(|&(a, b)| range[a..b].parse() == Ok(n))
+            }
+            _ if run.counted == Counted::default() => None,
+            _ => {
+                let shown = word_number(n as u64, format)?;
+                let i = tokens(range, &shown, char::is_alphanumeric).next()?;
+                Some((i, i + shown.len()))
+            }
         };
-        Some((a, b, field))
+        let section = self.groups.iter().find(|g| g.contains(&page))?.len();
+        [format, NumFormat::Decimal].into_iter().find_map(|format| {
+            let ((a, b), field) = stands(self.doc.pages.len(), format)
+                .map(|at| (at, "NUMPAGES"))
+                .or_else(|| stands(section, format).map(|at| (at, "SECTIONPAGES")))?;
+            Some((from + a, from + b, field, format))
+        })
+    }
+}
+
+/// The switch that sets a field's number in `format`, whatever its section
+/// counts pages in.
+pub(super) fn format_switch(format: NumFormat) -> &'static str {
+    match format {
+        NumFormat::LowerRoman => " \\* roman",
+        NumFormat::UpperRoman => " \\* ROMAN",
+        NumFormat::LowerLetter => " \\* alphabetic",
+        NumFormat::UpperLetter => " \\* ALPHABETIC",
+        _ => " \\* Arabic",
     }
 }
 
