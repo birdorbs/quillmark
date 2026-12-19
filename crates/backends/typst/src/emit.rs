@@ -695,9 +695,13 @@ impl<'a> Emit<'a> {
         }
         // `g0` opens the recorded window after any prefix.
         let (g0, runs) = match kind {
-            LineKind::Heading { level } => {
+            LineKind::Heading { level, label } => {
                 let g0 = self.out.len();
-                (g0, self.emit_heading(level, lo, hi))
+                let runs = self.emit_heading(level, lo, hi);
+                if let Some(l) = label {
+                    self.out.push_str(&format!(" <{l}>"));
+                }
+                (g0, runs)
             }
             LineKind::Rule => {
                 let g0 = self.out.len();
@@ -884,9 +888,26 @@ impl<'a> Emit<'a> {
             return String::new();
         };
         match isl.island_type {
-            IslandType::Image => self.image_markup(isl, pos),
+            IslandType::Image => {
+                let mark = self.image_markup(isl, pos);
+                match self.stands_alone(pos) && !mark.is_empty() {
+                    true => self.figure(isl, mark),
+                    false => mark,
+                }
+            }
             IslandType::Ext(_) => String::new(),
-            IslandType::Table => table_markup(isl),
+            IslandType::Table => {
+                let t = table_markup(isl);
+                self.figure(isl, t)
+            }
+            IslandType::Ref => {
+                let to = isl.props.get("to").and_then(|v| v.as_str()).unwrap_or("");
+                let supplement = match isl.props.get("supplement").and_then(|v| v.as_str()) {
+                    Some(s) => format!("\"{}\"", escape_string(s)),
+                    None => "none".to_string(),
+                };
+                format!("#_qm-ref(\"{}\", {supplement})", escape_string(to))
+            }
             IslandType::Footnote => {
                 let note = isl
                     .slots
@@ -895,11 +916,39 @@ impl<'a> Emit<'a> {
                     .unwrap_or_else(|| quillmark_content::view::cell(&Content::empty()));
                 self.footnote(cell_markup(&note.text, &note.marks, false))
             }
-            IslandType::Math => crate::tex::equation(
-                isl.props.get("tex").and_then(|v| v.as_str()).unwrap_or(""),
-                isl.props.get("display") == Some(&serde_json::Value::Bool(true)),
-            ),
+            IslandType::Math => {
+                let display = isl.props.get("display") == Some(&serde_json::Value::Bool(true));
+                crate::tex::equation_labelled(
+                    isl.props.get("tex").and_then(|v| v.as_str()).unwrap_or(""),
+                    display,
+                    isl.props.get("alt").and_then(|v| v.as_str()),
+                    isl.label().filter(|_| display),
+                )
+            }
         }
+    }
+
+    /// `body` as a numbered figure with the island's caption and label, or
+    /// `body` itself where the island has neither.
+    fn figure(&self, isl: &Island, body: String) -> String {
+        let caption = quillmark_content::model::caption_slot(&isl.props)
+            .and_then(|k| isl.slots.get(k));
+        let label = isl.label();
+        if caption.is_none() && label.is_none() || body.is_empty() {
+            return body;
+        }
+        let cap = match caption {
+            Some(c) => {
+                let scope = format!("{}-{}-cap", self.scope, isl.id);
+                match emit_content_inline(c, &scope, self.draw) {
+                    Ok(e) => format!(", caption: [{}]", e.markup),
+                    Err(_) => String::new(),
+                }
+            }
+            None => String::new(),
+        };
+        let label = label.map(|l| format!("<{l}>")).unwrap_or_default();
+        format!("#figure([{body}]{cap}){label}")
     }
 
     /// An image whose url names a drawable attachment: a block when it is its

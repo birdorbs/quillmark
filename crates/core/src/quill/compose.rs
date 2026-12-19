@@ -236,6 +236,7 @@ impl Quill {
         diags.extend(validate_variants(self.config(), doc));
         diags.extend(validate_cardinality(self.config(), doc));
         diags.extend(self.validate_seed(doc));
+        diags.extend(validate_names(self.config(), doc));
         diags.extend(drops);
         diags
     }
@@ -1198,6 +1199,84 @@ pub(crate) fn body_disabled_warning(path: &DocPath, card: &str) -> Diagnostic {
     .with_path(path)
     .with_arg("card", card.into())
     .with_hint("Remove the body content, or declare `body:` on the card kind.".to_string())
+}
+
+/// Every name the document holds and every reference to one: a repeated
+/// label, a label spelled as a bibliography key, and a reference naming
+/// neither, each a warning at the field holding it. The bibliography is the
+/// main card's `references` array, read by each entry's `key`.
+fn validate_names(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
+    use quillmark_content::model::{BlockKind, Content, IslandType};
+    let any_day = CalendarDate::new(2000, 1, 1).expect("a calendar date");
+    let Ok(plate) = config.compile_data(doc, any_day) else {
+        return Vec::new();
+    };
+    let keys: Vec<String> = plate
+        .get("references")
+        .and_then(|r| r.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|e| {
+            let k = e.get("key")?;
+            k.as_str()
+                .map(str::to_string)
+                .or_else(|| Some(Content::from_value_lenient(k).ok()?.content.text))
+        })
+        .collect();
+    let mut labels: Vec<(String, String, String)> = Vec::new();
+    let mut refs: Vec<(String, String, String)> = Vec::new();
+    fn walk(
+        c: &Content,
+        at: &str,
+        within: &str,
+        labels: &mut Vec<(String, String, String)>,
+        refs: &mut Vec<(String, String, String)>,
+    ) {
+        for b in &c.blocks {
+            if let BlockKind::Heading { label: Some(l), .. } = &b.kind {
+                labels.push((l.clone(), at.to_string(), format!("{within}{}", b.id)));
+            }
+        }
+        for i in &c.islands {
+            let here = format!("{within}{}", i.id);
+            if let Some(l) = i.label() {
+                labels.push((l.to_string(), at.to_string(), here.clone()));
+            }
+            if i.island_type == IslandType::Ref
+                && let Some(to) = i.props.get("to").and_then(|t| t.as_str())
+            {
+                refs.push((to.to_string(), at.to_string(), here.clone()));
+            }
+            for (slot, inner) in &i.slots {
+                walk(inner, at, &format!("{here}/{slot}/"), labels, refs);
+            }
+        }
+    }
+    config.each_plate_content(&plate, &mut |at, content| {
+        walk(content, &at.to_string(), "", &mut labels, &mut refs);
+    });
+    let mut diags = Vec::new();
+    let warn = |code: &str, msg: String, path: &str, name: &str, at: &str| {
+        Diagnostic::new(Severity::Warning, msg)
+            .with_code(code.to_string())
+            .with_path(path.to_string())
+            .with_arg("name", serde_json::json!(name))
+            .with_arg("at", serde_json::json!(at))
+    };
+    for (n, (label, path, at)) in labels.iter().enumerate() {
+        if labels[..n].iter().any(|(l, ..)| l == label) {
+            diags.push(warn("names::duplicate", format!("the label `{label}` is already held"), path, label, at));
+        }
+        if keys.contains(label) {
+            diags.push(warn("names::key_collision", format!("the label `{label}` is also a bibliography key"), path, label, at));
+        }
+    }
+    for (to, path, at) in &refs {
+        if !labels.iter().any(|(l, ..)| l == to) && !keys.contains(to) {
+            diags.push(warn("names::dangling", format!("nothing is named `{to}`"), path, to, at));
+        }
+    }
+    diags
 }
 
 /// The `backend::declined_construct` warnings a render of `doc` raises: the

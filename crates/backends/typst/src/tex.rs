@@ -22,6 +22,27 @@ const MAX_DEPTH: usize = 32;
 
 /// The Typst equation for `tex`, with `tex` as its alt text, which a PDF/UA
 /// export requires of every equation.
+/// [`equation`] with an alt text that is not its TeX and a label on the
+/// equation itself.
+pub(crate) fn equation_labelled(
+    tex: &str,
+    display: bool,
+    alt: Option<&str>,
+    label: Option<&str>,
+) -> String {
+    let mut math = math(tex, display);
+    if let Some(l) = label {
+        math.push_str(&format!(" <{l}>"));
+    }
+    match alt.unwrap_or(tex.trim()) {
+        "" => math,
+        alt => format!(
+            "#[#set math.equation(alt: \"{}\");{math}]",
+            crate::emit::escape_string(alt)
+        ),
+    }
+}
+
 pub(crate) fn equation(tex: &str, display: bool) -> String {
     let math = math(tex, display);
     match tex.trim() {
