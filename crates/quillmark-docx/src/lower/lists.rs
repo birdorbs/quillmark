@@ -14,6 +14,8 @@ pub(super) struct Scheme {
     pub(super) style: String,
     pub(super) abstract_id: u32,
     pub(super) levels: Vec<HintLevel>,
+    /// The levels whose label's face is one printed at them.
+    pub(super) faced: [bool; 9],
 }
 
 /// The first paragraph of a nested list that opens its parent item: it
@@ -135,8 +137,10 @@ impl<'a> Lower<'a> {
                 align: Align::Start,
                 indent: indent.clone(),
                 tabs: Vec::new(),
+                // Word underlines a level's whole text, the spaces its
+                // suffix ends with among it, or its words alone.
                 run: RunProps {
-                    underline: l.underline.then_some(crate::model::Underline::Single),
+                    underline: l.underline.then_some(crate::model::Underline::Words),
                     ..RunProps::default()
                 },
             });
@@ -169,6 +173,7 @@ impl<'a> Lower<'a> {
             style: id,
             abstract_id,
             levels,
+            faced: [false; 9],
         });
         (self.schemes.len() - 1, num, true)
     }
@@ -206,25 +211,10 @@ impl<'a> Lower<'a> {
             .and_then(|&b| self.doc.nodes[b].frames.first())
             .map(|f| f.1.x0);
         let (format, text, start) = level_of(&marker, level, &self.enum_path);
-        let label_run = labels.first().and_then(|&l| {
-            self.doc.subtree(l).into_iter().find_map(|m| {
-                self.doc.nodes[m].children.iter().find_map(|c| match c {
-                    Child::Item(r) => match &self.doc.item(*r).kind {
-                        ItemKind::Text(t) => Some(t.clone()),
-                        _ => None,
-                    },
-                    Child::Node(_) => None,
-                })
-            })
-        });
-        let label_run = label_run.map_or_else(RunProps::default, |t| {
-            let props = self.run_props(&t, &[]);
-            RunProps {
-                color: props.color,
-                bold: props.bold,
-                ..RunProps::default()
-            }
-        });
+        let label_run = labels
+            .first()
+            .and_then(|&l| self.label_face(l))
+            .unwrap_or_default();
         let left = body_x.map_or(18.0 * (level as f64 + 1.0), |x| x - ctx.left);
         let label_at = label_frame.map(|f| if label_end { f.x1 } else { f.x0 } - ctx.left);
         let outer_hanging = ctx.list.and_then(|(outer, _)| {
@@ -512,6 +502,53 @@ impl<'a> Lower<'a> {
         labels.sort();
         bodies.sort();
         (labels, bodies)
+    }
+
+    /// The face a list's number is printed in, from the first text of its
+    /// label `n`. A number in Word takes its paragraph's face, and in a
+    /// reader that gives it another the label would be set in a face and
+    /// size the document never used, so each level names its own.
+    pub(super) fn label_face(&mut self, n: NodeId) -> Option<RunProps> {
+        let text = self.doc.subtree(n).into_iter().find_map(|m| {
+            self.doc.nodes[m].children.iter().find_map(|c| match c {
+                Child::Item(r) => match &self.doc.item(*r).kind {
+                    ItemKind::Text(t) => Some(t.clone()),
+                    _ => None,
+                },
+                Child::Node(_) => None,
+            })
+        })?;
+        let props = self.run_props(&text, &[]);
+        Some(RunProps {
+            font: props.font,
+            bold: props.bold,
+            italic: props.italic,
+            color: props.color,
+            size: props.size,
+            ..RunProps::default()
+        })
+    }
+
+    /// Gives level `l` of `scheme` the face of `label`, a number printed at
+    /// it, and so each level no label has given one yet.
+    pub(super) fn face_level(&mut self, scheme: usize, l: usize, label: NodeId) {
+        if self.schemes[scheme].faced[l] {
+            return;
+        }
+        let Some(face) = self.label_face(label) else {
+            return;
+        };
+        let s = &mut self.schemes[scheme];
+        s.faced[l] = true;
+        let levels = &mut self.numbering.abstracts[s.abstract_id as usize].levels;
+        for (i, level) in levels.iter_mut().enumerate() {
+            if i == l || level.run.font.is_none() {
+                level.run = RunProps {
+                    underline: level.run.underline,
+                    ..face.clone()
+                };
+            }
+        }
     }
 
     /// Level `l`'s indent in `scheme`; a level with none takes `at`, the

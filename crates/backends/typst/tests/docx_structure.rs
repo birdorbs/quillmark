@@ -5059,3 +5059,36 @@ fn a_gif_keeps_its_own_bytes_and_a_redrawn_image_keeps_its_alt_text() {
     assert!(w.has("docx::rasterized"), "{:?}", w.codes);
     assert_eq!(descrs(&w), [Some("Sales by quarter".into())]);
 }
+
+const HINTED: &str =
+    "#let hints = qm.hints\n#set page(width: 300pt, height: 300pt, margin: 30pt)\n";
+
+#[test]
+fn a_list_level_names_the_face_its_number_is_printed_in() {
+    let w = render(&format!(
+        "{HINTED}#set text(size: 9pt)\n\
+         #hints.list(((format: \"decimal\", suffix: \" \", underline: true),))[\n\
+         #hints.label(1)[#underline[1]#h(4pt)]Hinted.\n]\n\n+ Counted.\n"
+    ));
+    assert_eq!(w.texts(), ["Hinted.", "Counted."]);
+    let numbering = w.xml("word/numbering.xml");
+    let doc = roxmltree::Document::parse(&numbering).expect("well-formed");
+    let levels: Vec<_> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("lvl"))
+        .collect();
+    assert!(levels.len() >= 2, "{numbering}");
+    for l in &levels {
+        let run = l.children().find(|c| c.has_tag_name("rPr"));
+        assert_eq!(
+            run.and_then(|r| val(r, "sz")).as_deref(),
+            Some("18"),
+            "{numbering}"
+        );
+        assert!(run.is_some_and(|r| r.children().any(|c| c.has_tag_name("rFonts"))));
+    }
+    assert!(
+        numbering.contains("<w:u w:val=\"words\"/>"),
+        "the space a level's text ends with is not underlined: {numbering}"
+    );
+}

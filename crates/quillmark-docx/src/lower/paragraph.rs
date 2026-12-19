@@ -768,6 +768,7 @@ impl<'a> Lower<'a> {
                 }
             }
             let indent = self.level_indent(scheme, l, at);
+            self.face_level(scheme, l, lab);
             props.style = Some(format!("{}{}", self.schemes[scheme].style, l + 1));
             props.numbering = (!first).then_some(NumRef {
                 level: l as u8,
