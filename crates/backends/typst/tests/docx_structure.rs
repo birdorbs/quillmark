@@ -5208,3 +5208,24 @@ fn a_placed_box_that_starts_in_the_top_margin_is_anchored_to_the_page() {
     assert_eq!(from("Letterhead"), "page");
     assert_eq!(from("Aside"), "paragraph");
 }
+
+#[test]
+fn a_sticky_block_stays_whole_and_with_what_follows() {
+    let w = render(&format!(
+        "{PAGE}#block(sticky: true)[First of two.\n\nSecond of two.]\nAfter.\n"
+    ));
+    let xml = w.xml("word/document.xml");
+    let document = roxmltree::Document::parse(&xml).expect("well-formed");
+    let has = |text: &str, tag: &str| {
+        par(&document, text)
+            .descendants()
+            .any(|d| d.has_tag_name(tag))
+    };
+    for text in ["First of two.", "Second of two."] {
+        assert!(
+            has(text, "keepLines") && has(text, "keepNext"),
+            "{text}: {xml}"
+        );
+    }
+    assert!(!has("After.", "keepLines") && !has("After.", "keepNext"));
+}

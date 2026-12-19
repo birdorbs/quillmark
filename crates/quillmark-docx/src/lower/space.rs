@@ -290,8 +290,9 @@ pub(super) struct Rows {
 pub(super) enum Hold {
     None,
     /// A block that does not break keeps each paragraph's lines together
-    /// and with the next, and each table row whole and with the next; a
-    /// sticky one keeps its last with what follows.
+    /// and with the next, and each table row whole and with the next. A
+    /// sticky one does too, since Typst moves it whole to the page of what
+    /// follows it, and keeps its last with that.
     Block {
         sticky: bool,
         breakable: bool,
@@ -309,11 +310,9 @@ impl Hold {
                 Block::Paragraph(p) => p,
                 Block::Table(t) => {
                     match self {
-                        Hold::Block {
-                            breakable: false,
-                            sticky,
-                        } => keep_whole(t, !last || sticky),
-                        Hold::Block { sticky: true, .. } if last => keep_last(t),
+                        Hold::Block { sticky, breakable } if sticky || !breakable => {
+                            keep_whole(t, !last || sticky)
+                        }
                         Hold::Figure if !last => keep_last(t),
                         _ => {}
                     }
@@ -324,8 +323,9 @@ impl Hold {
             match self {
                 Hold::None => {}
                 Hold::Block { sticky, breakable } => {
-                    p.props.keep_lines |= !breakable;
-                    if (last && sticky) || (!last && !breakable) {
+                    let whole = sticky || !breakable;
+                    p.props.keep_lines |= whole;
+                    if (last && sticky) || (!last && whole) {
                         p.props.keep_next = Some(true);
                     }
                 }
