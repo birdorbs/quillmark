@@ -14,7 +14,9 @@ import type {
 	FieldRegion as CanonicalFieldRegion,
 	ChangeSet as CanonicalChangeSet,
 	ContentHit as CanonicalContentHit,
-	FieldCoverage as CanonicalFieldCoverage
+	FieldCoverage as CanonicalFieldCoverage,
+	Widget as CanonicalWidget,
+	TextFit as CanonicalTextFit
   // The BUILT copy (synced from `runtime/runtime.d.ts` by build-wasm.sh / the
   // cp step), because only there does the d.ts's own `../core/wasm.js` import
   // resolve to the generated `pkg/core` build. The two copies are byte-identical.
@@ -29,7 +31,9 @@ import type {
 	FieldRegion as TypstFieldRegion,
 	ChangeSet as TypstChangeSet,
 	ContentHit as TypstContentHit,
-	FieldCoverage as TypstFieldCoverage
+	FieldCoverage as TypstFieldCoverage,
+	Widget as TypstWidget,
+	TextFit as TypstTextFit
 } from '../../../pkg/render/wasm';
 
 // One mutual-assignability pair per hoisted type: typst → canonical and
@@ -94,6 +98,16 @@ const fieldCoverageB: TypstFieldCoverage = {} as CanonicalFieldCoverage;
 void fieldCoverageA;
 void fieldCoverageB;
 
+const widgetA: CanonicalWidget = {} as TypstWidget;
+const widgetB: TypstWidget = {} as CanonicalWidget;
+void widgetA;
+void widgetB;
+
+const textFitA: CanonicalTextFit = {} as TypstTextFit;
+const textFitB: TypstTextFit = {} as CanonicalTextFit;
+void textFitA;
+void textFitB;
+
 const renderResultKeys: KeysEqual<CanonicalRenderResult, TypstRenderResult> = true;
 const renderOptionsKeys: KeysEqual<CanonicalRenderOptions, TypstRenderOptions> = true;
 const artifactKeys: KeysEqual<CanonicalArtifact, TypstArtifact> = true;
@@ -102,6 +116,10 @@ const fieldRegionKeys: KeysEqual<CanonicalFieldRegion, TypstFieldRegion> = true;
 const changeSetKeys: KeysEqual<CanonicalChangeSet, TypstChangeSet> = true;
 const contentHitKeys: KeysEqual<CanonicalContentHit, TypstContentHit> = true;
 const fieldCoverageKeys: KeysEqual<CanonicalFieldCoverage, TypstFieldCoverage> = true;
+const widgetKeys: KeysEqual<CanonicalWidget, TypstWidget> = true;
+const textFitKeys: KeysEqual<CanonicalTextFit, TypstTextFit> = true;
+void widgetKeys;
+void textFitKeys;
 void renderResultKeys;
 void renderOptionsKeys;
 void artifactKeys;

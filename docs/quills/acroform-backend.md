@@ -218,3 +218,9 @@ In a viewer that draws fields itself (Acrobat, Chrome, Preview, pdf.js) the valu
 ### Field regions
 
 An app that overlays the form can get each bound field's position from a session's `regions()`, or from a render that asks for them (`regions: true` in JavaScript, `regions=True` in Python). Each region names its `field` path, its 0-based `page` and its `rect` as `[x0, y0, x1, y1]` in PDF points from the bottom-left corner. An unbound widget has no region.
+
+### Widgets
+
+An app that fills the form on the page reads the live session's `widgets()`, in JavaScript. It lists every box the reader can fill, bound fields then unbound widgets, each in the order `Form.yaml` declares them: its `field` as a document path, its `page` and `rect` as a region gives them, the form's `tooltip`, and its `kind`, one of `text`, `checkbox`, `radio`, `choice` or `signature`. A text or choice widget names its `face`, a checkbox or radio whether it is `checked`, and a radio its `option`. A widget bound into a card slot the document has not filled has no `field` and names the slot as `vacant`: the card kind, the slot's ordinal and the field inside the card.
+
+`fit(index, text)` sets any text in the text or choice widget at that index as the page would draw it: the font `size`, the first line's `x` and `baseline` in points from the box's bottom-left corner, the `leading`, the wrapped `lines` and whether the text `overflows` the box. An app that types over the box places its text by it, so the letters do not move when the page redraws.

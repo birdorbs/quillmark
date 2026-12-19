@@ -844,6 +844,22 @@ export class LiveSession {
 	}
 
 	/**
+	 * @returns {import('./runtime.d.ts').Widget[]}
+	 */
+	widgets() {
+		return this.#guarded(() => this.#inner.widgets());
+	}
+
+	/**
+	 * @param {number} index
+	 * @param {string} text
+	 * @returns {import('./runtime.d.ts').TextFit | undefined}
+	 */
+	fit(index, text) {
+		return this.#guarded(() => this.#inner.fit(index, text));
+	}
+
+	/**
 	 * @param {string} field
 	 * @returns {import('./runtime.d.ts').FieldRegion[]}
 	 */

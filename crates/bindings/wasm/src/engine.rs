@@ -2974,6 +2974,41 @@ export interface PageSize {
     widthPt: number;
     heightPt: number;
 }
+
+/** A card slot a widget binds that no card of the document fills. */
+export interface VacantSlot {
+    card: string;
+    ordinal: number;
+    field: string;
+}
+
+/** The standard face a widget sets its value in. */
+export type WidgetFace = "helvetica" | "times" | "courier";
+
+/** One form widget of the current compile. */
+export type Widget = {
+    field?: string;
+    vacant?: VacantSlot;
+    page: number;
+    rect: [number, number, number, number];
+    tooltip?: string;
+} & (
+    | { kind: "text"; multiline: boolean; maxLen?: number; face: WidgetFace }
+    | { kind: "checkbox"; checked: boolean }
+    | { kind: "radio"; option: string; checked: boolean }
+    | { kind: "choice"; options: string[]; face: WidgetFace }
+    | { kind: "signature" }
+);
+
+/** How a widget's drawn appearance sets a string, in points in its own box. */
+export interface TextFit {
+    size: number;
+    x: number;
+    baseline: number;
+    leading: number;
+    lines: string[];
+    overflows: boolean;
+}
 "#;
 
 /// A backend plate-space geometry address → its `DocPath` string, keeping the
@@ -3076,6 +3111,29 @@ impl LiveSession {
         .map(Into::into)
         .collect();
         serialize_or_throw(&regions, "regions")
+    }
+
+    /// Every form widget of the current compile, bound or not, in the order
+    /// `fit` indexes. `field` is the canonical `DocPath` address; a widget
+    /// bound to a card slot the document does not fill carries `vacant` in its
+    /// place. Empty for a backend whose preview does not draw its widgets'
+    /// values.
+    #[wasm_bindgen(js_name = widgets, unchecked_return_type = "Widget[]")]
+    pub fn widgets(&self) -> Result<JsValue, JsValue> {
+        let widgets =
+            quillmark_core::widget::widgets_to_doc_path(self.inner.widgets(), &self.kinds());
+        serialize_or_throw(&widgets, "widgets")
+    }
+
+    /// How widget `index` of `widgets()` would set `text`, by the layout that
+    /// draws its appearance. `undefined` for an index out of range and for a
+    /// widget that draws no text.
+    #[wasm_bindgen(js_name = fit, unchecked_return_type = "TextFit | undefined")]
+    pub fn fit(&self, index: usize, text: &str) -> Result<JsValue, JsValue> {
+        match self.inner.fit(index, text) {
+            Some(fit) => serialize_or_throw(&fit, "fit"),
+            None => Ok(JsValue::UNDEFINED),
+        }
     }
 
     /// The whole-field highlight boxes for `field`: one union rect per page over
