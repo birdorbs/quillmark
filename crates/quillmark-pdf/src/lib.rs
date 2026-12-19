@@ -18,7 +18,7 @@ mod tag;
 mod update;
 mod writer;
 
-pub use appearance::{auto_size, overflows};
+pub use appearance::{auto_size, fit, overflows};
 pub use error::PdfError;
 pub use stamp::{
     AppearanceStates, CHECK_FONT, CHECK_FONT_RESOURCE, CHECKBOX_ON_STATE, StampOptions, Stamped,
@@ -184,6 +184,15 @@ impl FormFont {
             Self::Helvetica => "Helv",
             Self::Times => "TiRo",
             Self::Courier => "Cour",
+        }
+    }
+
+    /// The family's name: `Helvetica`, `Times` or `Courier`.
+    pub const fn family(self) -> &'static str {
+        match self {
+            Self::Helvetica => "Helvetica",
+            Self::Times => "Times",
+            Self::Courier => "Courier",
         }
     }
 

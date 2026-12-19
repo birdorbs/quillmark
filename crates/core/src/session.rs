@@ -158,6 +158,18 @@ pub trait SessionHandle: Send + Sync + 'static {
         None
     }
 
+    /// Every form widget of the current compile, in a stable order that
+    /// [`fit`](Self::fit) indexes. Default empty.
+    fn widgets(&self) -> Vec<crate::region::Widget> {
+        Vec::new()
+    }
+
+    /// How widget `index` of [`widgets`](Self::widgets) would set `text`.
+    /// `None` for an index out of range or a widget that draws no text.
+    fn fit(&self, _index: usize, _text: &str) -> Option<crate::region::TextFit> {
+        None
+    }
+
     /// Non-fatal diagnostics of the **current compile**. They swap with the
     /// compile on each committed [`update`](Self::update), so a failed update
     /// keeps the last-good compile's warnings alongside its document.
@@ -420,6 +432,16 @@ impl LiveSession {
     /// [`RenderResult::warnings`], for consumers that never call `render`.
     pub fn warnings(&self) -> &[Diagnostic] {
         &self.warnings
+    }
+
+    /// See [`SessionHandle::widgets`].
+    pub fn widgets(&self) -> Vec<crate::region::Widget> {
+        self.inner.widgets()
+    }
+
+    /// See [`SessionHandle::fit`].
+    pub fn fit(&self, index: usize, text: &str) -> Option<crate::region::TextFit> {
+        self.inner.fit(index, text)
     }
 
     pub fn render(&self, opts: &RenderOptions) -> Result<RenderResult, RenderError> {

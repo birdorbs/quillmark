@@ -325,6 +325,35 @@ export interface ContentHit {
  * const leftPct = (x0 / pageWidthPt) * 100, topPct = (1 - y1 / pageHeightPt) * 100;
  * ```
  */
+/** How a widget's appearance sets a string, in points with the box's lower-left corner at the origin. */
+export interface TextFit {
+	size: number;
+	x: number;
+	baseline: number;
+	leading: number;
+	lines: string[];
+	overflows: boolean;
+}
+
+/** One form widget the current compile placed. */
+export interface FormWidget {
+	/** The canonical `DocPath` the widget binds; absent on an unbound widget or a vacant slot. */
+	field?: string;
+	/** The plate address of a card slot the document does not fill. */
+	vacant?: string;
+	page: number;
+	rect: [number, number, number, number];
+	kind: 'text' | 'checkbox' | 'radio' | 'choice' | 'signature';
+	option?: string;
+	options?: string[];
+	multiline: boolean;
+	maxLen?: number;
+	tooltip?: string;
+	font: 'Helvetica' | 'Times' | 'Courier';
+	checked: boolean;
+	fit?: TextFit;
+}
+
 export interface FieldRegion {
 	/**
 	 * The field's canonical `DocPath` address (`parseDocPath`-routable), not a
@@ -636,6 +665,10 @@ export declare class LiveSession {
 	 * are not enumerated; {@link fieldAt} still resolves clicks on them.
 	 */
 	regions(): FieldRegion[];
+	/** Every form widget of the current compile, in the order {@link fit} indexes. */
+	widgets(): FormWidget[];
+	/** How widget `index` of {@link widgets} would set `text`. */
+	fit(index: number, text: string): TextFit | undefined;
 	/**
 	 * The whole-field highlight boxes for `field` (a canonical `DocPath` address,
 	 * as {@link regions} keys): one union rect per page over the field's

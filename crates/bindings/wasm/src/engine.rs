@@ -3078,6 +3078,47 @@ impl LiveSession {
         serialize_or_throw(&regions, "regions")
     }
 
+    /// Every form widget of the current compile, `field` keyed on the canonical
+    /// `DocPath`. A widget bound to a card slot the document does not fill
+    /// carries its plate address as `vacant` and no `field`.
+    #[wasm_bindgen(js_name = widgets, unchecked_return_type = "FormWidget[]")]
+    pub fn widgets(&self) -> Result<JsValue, JsValue> {
+        let kinds = self.kinds();
+        let widgets: Vec<serde_json::Value> = self
+            .inner
+            .widgets()
+            .into_iter()
+            .map(|w| {
+                let plate = w.field.clone();
+                let mut value = serde_json::to_value(&w).unwrap_or_default();
+                if let (Some(plate), Some(obj)) = (plate, value.as_object_mut()) {
+                    match quillmark_core::region::plate_addr_to_doc_path(&plate, &kinds) {
+                        Some(path) => {
+                            obj.insert("field".into(), path.to_string().into());
+                        }
+                        None => {
+                            obj.remove("field");
+                            obj.insert("vacant".into(), plate.into());
+                        }
+                    }
+                }
+                value
+            })
+            .collect();
+        serialize_or_throw(&widgets, "widgets")
+    }
+
+    /// How widget `index` of `widgets()` would set `text`: the size, the first
+    /// baseline and the lines its appearance draws. `undefined` for an index
+    /// out of range or a widget that draws no text.
+    #[wasm_bindgen(js_name = fit, unchecked_return_type = "TextFit | undefined")]
+    pub fn fit(&self, index: usize, text: &str) -> Result<JsValue, JsValue> {
+        match self.inner.fit(index, text) {
+            Some(fit) => serialize_or_throw(&fit, "fit"),
+            None => Ok(JsValue::UNDEFINED),
+        }
+    }
+
     /// The whole-field highlight boxes for `field`: one union rect per page over
     /// the field's `span`-bearing content segments, the union `regions()` leaves
     /// derived. **Content only**: a field placed solely as a scalar's ink, a

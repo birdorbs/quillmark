@@ -19,7 +19,7 @@ use quillmark_core::{
     backend::Backend,
     error::{Diagnostic, RenderError, RenderResult, Severity},
     quill::{CalendarDate, Quill},
-    region::{RenderedRegion, plate_addr_to_doc_path},
+    region::{RenderedRegion, TextFit, Widget, WidgetKind, plate_addr_to_doc_path},
     session::{ChangeSet, LiveSession},
     types::{Artifact, OutputFormat, RenderOptions},
 };
@@ -378,9 +378,59 @@ impl SessionHandle for AcroformSession {
     fn warnings(&self) -> &[Diagnostic] {
         &self.warnings
     }
+
+    fn widgets(&self) -> Vec<Widget> {
+        self.field_specs
+            .iter()
+            .map(|spec| {
+                let (kind, option, options, multiline) = match &spec.field_type {
+                    FieldType::Text { multiline } => {
+                        (WidgetKind::Text, None, Vec::new(), *multiline)
+                    }
+                    FieldType::Checkbox => (WidgetKind::Checkbox, None, Vec::new(), false),
+                    FieldType::Radio { on } => {
+                        (WidgetKind::Radio, Some(on.clone()), Vec::new(), false)
+                    }
+                    FieldType::Choice { options } => {
+                        (WidgetKind::Choice, None, options.clone(), false)
+                    }
+                    FieldType::Signature => (WidgetKind::Signature, None, Vec::new(), false),
+                };
+                Widget {
+                    field: spec.schema_field.clone(),
+                    page: spec.page,
+                    rect: self.canvas_rect(spec.page, spec.rect),
+                    kind,
+                    option,
+                    options,
+                    multiline,
+                    max_len: spec.max_len,
+                    tooltip: spec.tooltip.clone(),
+                    font: spec.font.family(),
+                    checked: spec.is_checked(),
+                    fit: spec
+                        .value
+                        .as_deref()
+                        .and_then(|value| quillmark_pdf::fit(spec, value)),
+                }
+            })
+            .collect()
+    }
+
+    fn fit(&self, index: usize, text: &str) -> Option<TextFit> {
+        quillmark_pdf::fit(self.field_specs.get(index)?, text)
+    }
 }
 
 impl AcroformSession {
+    fn canvas_rect(&self, page: usize, rect: [f32; 4]) -> [f32; 4] {
+        let Some([x0, y0, ..]) = self.canvas_boxes.get(page) else {
+            return rect;
+        };
+        let [rx0, ry0, rx1, ry1] = rect;
+        [rx0 - x0, ry0 - y0, rx1 - x0, ry1 - y0]
+    }
+
     fn raster(&self, page: usize, scale: f32) -> Result<Option<Pixmap>, RenderError> {
         let Some(p) = self.raster.pages().get(page) else {
             return Ok(None);

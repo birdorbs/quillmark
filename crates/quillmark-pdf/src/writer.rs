@@ -219,6 +219,21 @@ pub fn unencodable_chars(s: &str) -> usize {
     s.chars().filter(|&c| winansi_byte(c).is_none()).count()
 }
 
+/// The text WinAnsi `bytes` stand for: the inverse of [`winansi_encode`] on
+/// every code it emits.
+pub(crate) fn winansi_decode(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .map(|&b| match b {
+            0x80..=0x9F => (0x80u32..0x2200)
+                .filter_map(char::from_u32)
+                .find(|&c| winansi_byte(c) == Some(b))
+                .unwrap_or('?'),
+            _ => char::from(b),
+        })
+        .collect()
+}
+
 /// Transcode `s` to WinAnsi (CP1252) bytes, substituting `?` for any code point
 /// WinAnsi cannot represent.
 pub(crate) fn winansi_encode(s: &str) -> Vec<u8> {

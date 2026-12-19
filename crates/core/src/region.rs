@@ -55,6 +55,66 @@ pub struct RenderedRegion {
     pub span: Option<[usize; 2]>,
 }
 
+/// One form widget the current compile placed: a box a reader can fill,
+/// bound to a schema address or left for whoever signs the output.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Widget {
+    /// The plate-space address the widget binds, as [`RenderedRegion::field`]
+    /// keys it. `None` on a widget no schema field fills.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    pub page: usize,
+    /// `[x0, y0, x1, y1]`, PDF points, bottom-left origin.
+    pub rect: [f32; 4],
+    pub kind: WidgetKind,
+    /// A radio box's value: what the field holds when this box is the one set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub option: Option<String>,
+    /// A dropdown's choices, in order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<String>,
+    pub multiline: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_len: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tooltip: Option<String>,
+    /// The base-14 family the value is set in: `Helvetica`, `Times` or `Courier`.
+    pub font: &'static str,
+    /// A checkbox or radio box drawn checked.
+    pub checked: bool,
+    /// How the current value is set in the box, for a widget that draws text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fit: Option<TextFit>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WidgetKind {
+    Text,
+    Checkbox,
+    Radio,
+    Choice,
+    Signature,
+}
+
+/// How a widget's appearance sets a string, in points in the box's own space
+/// (lower-left corner at the origin).
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextFit {
+    pub size: f32,
+    /// The first line's origin: its left edge and baseline.
+    pub x: f32,
+    pub baseline: f32,
+    /// The step from one baseline to the next.
+    pub leading: f32,
+    /// The lines as drawn, a character outside the face's encoding as `?`.
+    pub lines: Vec<String>,
+    /// Whether the box cuts some of the text off.
+    pub overflows: bool,
+}
+
 impl RenderedRegion {
     /// A geometry entry with no content address. Content ink adds its slice
     /// with [`with_span`](Self::with_span).
