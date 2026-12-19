@@ -122,7 +122,7 @@ proptest = "~1.12"
 quillmark-fixtures = { path = "crates/fixtures" }
 # PDF *reader*, test-only: reparses stamped output to assert on it. The
 # production writer is `pdf-writer`; the two are not interchangeable.
-lopdf = "0.47"
+lopdf = "0.48"
 
 roxmltree = "0.21"
 
