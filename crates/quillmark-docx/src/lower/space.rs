@@ -564,10 +564,11 @@ pub(super) fn body(
     flow.bodies.into_iter().zip(flow.cuts).collect()
 }
 
-/// The blocks of a cell, text box or footnote, and its drawings with their
-/// pages when `cell` does not give the left edge of a cell to anchor them
-/// in. A paragraph takes the space above it from the one before it on its
-/// page, the first from where its scope's text starts when `top` gives that.
+/// The blocks of a cell, text box, footnote, header or footer, and its
+/// drawings with their pages when `cell` does not give the left edge of a
+/// cell to anchor them in. A paragraph takes the space above it from the one
+/// before it on its page, the first from where its scope's text starts when
+/// `top` gives that.
 pub(super) fn nested(
     entries: Vec<Entry>,
     top: Option<(u32, f64)>,

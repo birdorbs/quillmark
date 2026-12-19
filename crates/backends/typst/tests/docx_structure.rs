@@ -805,7 +805,7 @@ fn a_heading_whose_show_rule_breaks_the_page_keeps_its_style() {
 }
 
 /// Each section's number format and restart, and what its default footer
-/// prints: each text box's lines and fields.
+/// prints: the lines and fields of its paragraphs and text boxes.
 fn numbering(w: &word::Word) -> Vec<(Option<String>, Option<i64>, Vec<String>, Vec<String>)> {
     w.sections()
         .into_iter()
@@ -816,13 +816,32 @@ fn numbering(w: &word::Word) -> Vec<(Option<String>, Option<i64>, Vec<String>, V
                 .find(|(kind, _)| kind == "default")
                 .map(|(_, part)| w.part_paragraphs(part))
                 .unwrap_or_default();
-            let boxes: Vec<_> = footer.iter().flat_map(|p| p.drawings.clone()).collect();
             (
                 s.number_format,
                 s.number_start,
-                boxes.iter().flat_map(|d| d.lines.clone()).collect(),
-                boxes.iter().flat_map(|d| d.fields.clone()).collect(),
+                printed(&footer),
+                footer
+                    .iter()
+                    .flat_map(|p| {
+                        let boxed = p.drawings.iter().flat_map(|d| d.fields.clone());
+                        p.fields.iter().cloned().chain(boxed)
+                    })
+                    .collect(),
             )
+        })
+        .collect()
+}
+
+/// The lines a header or footer part prints, in its paragraphs and its
+/// text boxes.
+fn printed(part: &[word::Par]) -> Vec<String> {
+    part.iter()
+        .flat_map(|p| {
+            let boxed = p.drawings.iter().flat_map(|d| d.lines.clone());
+            Some(p.text.clone())
+                .filter(|t| !t.is_empty())
+                .into_iter()
+                .chain(boxed)
         })
         .collect()
 }
@@ -1626,13 +1645,7 @@ fn a_footnote_marked_in_a_header_keeps_its_number_as_printed_text() {
     assert_eq!(stray_references(&w), 0);
     assert!(w.has("docx::footnote_frozen"), "{:?}", w.codes);
     let header = &w.sections()[0].headers[0].1;
-    let lines: Vec<String> = w
-        .part_paragraphs(header)
-        .into_iter()
-        .flat_map(|p| p.drawings)
-        .flat_map(|d| d.lines)
-        .collect();
-    assert_eq!(lines, ["Head1"]);
+    assert_eq!(printed(&w.part_paragraphs(header)), ["Head1"]);
     let notes = word::texts(&w.part_paragraphs("word/footnotes.xml"));
     assert!(notes.iter().any(|t| t.trim() == "Body note."), "{notes:?}");
 }
@@ -1647,11 +1660,7 @@ fn two_page_headers(w: &word::Word) -> [Vec<String>; 2] {
             "default"
         };
         let part = &s.headers.iter().find(|h| h.0 == kind).expect("a header").1;
-        w.part_paragraphs(part)
-            .into_iter()
-            .flat_map(|p| p.drawings)
-            .flat_map(|d| d.lines)
-            .collect::<Vec<String>>()
+        printed(&w.part_paragraphs(part))
     };
     match &sections[..] {
         [one] => [shown(one, true), shown(one, false)],
@@ -5105,6 +5114,82 @@ fn a_label_a_twip_off_its_levels_indent_takes_its_own() {
     assert_eq!(w.texts(), ["Top.", "First.", "Second."]);
     assert_eq!(w.par("First.").ind_first, None);
     assert_eq!(w.par("Second.").ind_first, Some(410));
+}
+
+/// The `w:header` and `w:footer` distances of the first section, in twips.
+fn chrome_distances(w: &word::Word) -> (i64, i64) {
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let margins = doc
+        .descendants()
+        .find(|n| n.has_tag_name("pgMar"))
+        .expect("page margins");
+    let at = |name: &str| attr(margins, name).and_then(|v| v.parse().ok()).unwrap();
+    (at("header"), at("footer"))
+}
+
+#[test]
+fn header_and_footer_lines_are_paragraphs_where_typst_sets_them() {
+    let page = |ascent: &str| {
+        render(&format!(
+            "#set page(width: 300pt, height: 200pt, margin: (x: 40pt, y: 60pt), \
+             header-ascent: {ascent}, footer-descent: {ascent}, footer: align(center)[Foot], \
+             header: context if counter(page).get().first() > 1 {{ \
+             align(right, counter(page).display()) }})\nOne.\n#pagebreak()\nTwo.\n"
+        ))
+    };
+    let w = page("4pt");
+    let section = &w.sections()[0];
+    assert!(section.title_page);
+    let part = |refs: &[(String, String)], kind: &str| {
+        let name = &refs.iter().find(|(k, _)| k == kind).expect("a part").1;
+        w.part_paragraphs(name)
+    };
+    let header = part(&section.headers, "default");
+    assert_eq!(header.len(), 1, "{header:?}");
+    assert_eq!(header[0].fields, strings(&["PAGE"]));
+    assert_eq!(header[0].jc.as_deref(), Some("right"));
+    assert!(header[0].drawings.is_empty(), "{header:?}");
+    let first = part(&section.headers, "first");
+    assert!(
+        first
+            .iter()
+            .all(|p| p.text.is_empty() && p.drawings.is_empty())
+    );
+    let footer = part(&section.footers, "default");
+    assert_eq!(word::texts(&footer), ["Foot"]);
+    assert!(footer[0].drawings.is_empty(), "{footer:?}");
+
+    let (near, far) = (chrome_distances(&w), chrome_distances(&page("14pt")));
+    assert_eq!(near.0 - far.0, 200, "the header's line is 10pt higher");
+    assert_eq!(near.1 - far.1, 200, "the footer's line is 10pt lower");
+
+    let w = render(
+        "#set page(width: 300pt, height: 200pt, margin: 60pt, \
+         header: [#place(top + left)[Left]#place(top + right, dy: 4pt)[Right]])\nOne.\n",
+    );
+    let header = w.part_paragraphs(&w.sections()[0].headers[0].1);
+    let boxes: Vec<&str> = header
+        .iter()
+        .flat_map(|p| p.drawings.iter().map(|d| d.text.as_str()))
+        .collect();
+    assert_eq!(
+        boxes,
+        ["Left", "Right"],
+        "lines that overlap stay text boxes"
+    );
+
+    let w = render(
+        "#set page(width: 300pt, height: 200pt, margin: 60pt, \
+         header: block(width: 50%, align(center)[Half]))\nOne.\n",
+    );
+    let header = w.part_paragraphs(&w.sections()[0].headers[0].1);
+    assert!(
+        header
+            .iter()
+            .any(|p| p.drawings.iter().any(|d| d.text == "Half")),
+        "a line centred off the middle of the text area stays a text box: {header:?}"
+    );
 }
 
 #[test]

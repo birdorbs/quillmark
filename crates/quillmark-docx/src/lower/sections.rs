@@ -1,15 +1,15 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::layout::{
-    ArtifactKind, BracketHint, Child, Counted, Geometry, ItemKind, ItemRef, LayoutDoc, NodeId,
-    NodeKind, Opacity, Page, Parity, PointHint, Rect, Rgb, Shape, TextRun, VAlign,
+    ArtifactKind, BracketHint, Child, Counted, Geometry, HAlign, ItemKind, ItemRef, LayoutDoc,
+    NodeId, NodeKind, Opacity, Page, Parity, PointHint, Rect, Rgb, Shape, TextRun, VAlign,
 };
 use crate::model::{
-    Blocks, HeaderRefs, Inline, NumFormat, Paragraph, Run, RunContent, RunProps, SectionStart,
-    Twips,
+    Block, Blocks, HeaderRefs, Inline, NumFormat, Paragraph, Run, RunContent, RunProps,
+    SectionStart, Twips,
 };
 
-use super::{Ctx, Lower, spacer, tw};
+use super::{Ctx, Lower, space, spacer, tw};
 
 /// Gives each reference of `refs` that an earlier section made (`had`, for
 /// the default and the first page) an empty part of `parts` when it has
@@ -819,17 +819,32 @@ fn chrome_on(
         .collect()
 }
 
+/// The header and the footer of a section that are set as paragraphs: how
+/// far from the page's top edge the header starts, and from its bottom edge
+/// the footer ends.
+pub(super) type Reach = [Option<f64>; 2];
+
+/// Chrome a header or footer part sets as paragraphs: its blocks down the
+/// page, and where its first line box starts and its last one ends.
+struct Lines {
+    blocks: Vec<NodeId>,
+    top: f64,
+    bottom: f64,
+}
+
 impl<'a> Lower<'a> {
-    /// The header and footer parts of the section of `pages`.
+    /// The header and footer parts of the section of `pages`, and how far
+    /// from the page's edges those set as paragraphs start.
     pub(super) fn chrome(
         &mut self,
         pages: &[usize],
         headers: &mut Vec<Blocks>,
         footers: &mut Vec<Blocks>,
-    ) -> (HeaderRefs, HeaderRefs, bool) {
+    ) -> (HeaderRefs, HeaderRefs, bool, Reach) {
         let plan = self.pages;
         let mut title_page = false;
         let mut refs = [HeaderRefs::default(), HeaderRefs::default()];
+        let mut reach = [None, None];
         for (part, footer) in [(0, false), (1, true)] {
             let of = |p: usize| plan.chrome_of(p, footer);
             let sig = |p: usize| plan.signature_of(p, footer);
@@ -845,50 +860,88 @@ impl<'a> Lower<'a> {
             let first = pages[0];
             let second = pages.get(1).copied();
             let differs = !floats.is_empty() || second.is_some_and(|s| sig(first) != sig(s));
-            let mut make = |l: &mut Self, p: usize, floats: &[NodeId]| -> usize {
+            let lines = |l: &Self, p: usize, floats: &[NodeId]| {
+                (floats.is_empty() && tint(p).is_none())
+                    .then(|| l.chrome_lines(of(p), p, footer))
+                    .flatten()
+            };
+            let made = [
+                lines(self, first, &floats),
+                second.filter(|_| differs).and_then(|s| lines(self, s, &[])),
+            ];
+            let height = self.doc.pages[first].size[1];
+            let edge = made
+                .iter()
+                .flatten()
+                .map(|l| if footer { height - l.bottom } else { l.top })
+                .reduce(f64::min);
+            reach[part] = edge;
+            let mut make = |l: &mut Self, p: usize, floats: &[NodeId], lines: Option<&Lines>| {
+                let parts = if footer { &mut *footers } else { &mut *headers };
+                let page = &l.doc.pages[p];
                 let ctx = Ctx {
                     page_number: Some(p),
                     ..Ctx::default()
                 };
-                let mut drawings = Vec::new();
-                if let Some(fill) = tint(p) {
-                    let page = &l.doc.pages[p];
-                    drawings.push(l.shape(&Shape {
-                        rect: Rect {
-                            x0: 0.0,
-                            y0: 0.0,
-                            x1: page.size[0],
-                            y1: page.size[1],
-                        },
-                        geometry: Geometry::Rect,
-                        fill: Some(fill),
-                        stroke: None,
-                        opacity: Opacity::default(),
-                        backdrop: None,
-                        sides: None,
-                        edge: false,
-                        dash: None,
-                        gradient: None,
-                    }));
-                }
-                for &n in of(p) {
-                    drawings.extend(l.text_box(n, &ctx));
-                }
-                let mut line = 20;
-                if let Some(band) = floats
-                    .iter()
-                    .filter_map(|&f| l.doc.nodes[f].frames.first().map(|r| r.1.y0))
-                    .reduce(f64::min)
-                {
-                    let page = &l.doc.pages[p];
-                    let distance =
-                        (page.setup.margins.bottom - page.setup.footer_descent - 1.0).max(0.0);
-                    let top = body_end(l.doc, p, band).map_or(band, |end| end.min(band));
-                    line = tw((page.size[1] - distance - top).max(1.0));
-                    for &f in floats {
-                        drawings.extend(l.text_box(f, &Ctx::default()));
+                let blocks = match (lines, edge) {
+                    (Some(lines), Some(edge)) => {
+                        let start = if footer { lines.top } else { edge };
+                        let after = if footer {
+                            height - edge - lines.bottom
+                        } else {
+                            0.0
+                        };
+                        l.chrome_flow(lines, p, start, after)
                     }
-                }
+                    _ => {
+                        let mut drawings = Vec::new();
+                        if let Some(fill) = tint(p) {
+                            drawings.push(l.shape(&Shape {
+                                rect: Rect {
+                                    x0: 0.0,
+                                    y0: 0.0,
+                                    x1: page.size[0],
+                                    y1: page.size[1],
+                                },
+                                geometry: Geometry::Rect,
+                                fill: Some(fill),
+                                stroke: None,
+                                opacity: Opacity::default(),
+                                backdrop: None,
+                                sides: None,
+                                edge: false,
+                                dash: None,
+                                gradient: None,
+                            }));
+                        }
+                        for &n in of(p) {
+                            drawings.extend(l.text_box(n, &ctx));
+                        }
+                        let mut line = 20;
+                        if let Some(band) = floats
+                            .iter()
+                            .filter_map(|&f| l.doc.nodes[f].frames.first().map(|r| r.1.y0))
+                            .reduce(f64::min)
+                        {
+                            let distance = edge.unwrap_or(
+                                (page.setup.margins.bottom - page.setup.footer_descent - 1.0)
+                                    .max(0.0),
+                            );
+                            let top = body_end(l.doc, p, band).map_or(band, |end| end.min(band));
+                            line = tw((page.size[1] - distance - top).max(1.0));
+                            for &f in floats {
+                                drawings.extend(l.text_box(f, &Ctx::default()));
+                            }
+                        }
+                        vec![Block::Paragraph(Paragraph {
+                            content: vec![Inline::Run(Run {
+                                props: RunProps::default(),
+                                content: drawings.into_iter().map(RunContent::Drawing).collect(),
+                            })],
+                            ..spacer(line)
+                        })]
+                    }
+                };
                 for &q in pages {
                     if q != p && sig(q) == sig(p) {
                         for &n in of(q) {
@@ -896,26 +949,19 @@ impl<'a> Lower<'a> {
                         }
                     }
                 }
-                let para = Paragraph {
-                    content: vec![Inline::Run(Run {
-                        props: RunProps::default(),
-                        content: drawings.into_iter().map(RunContent::Drawing).collect(),
-                    })],
-                    ..spacer(line)
-                };
-                let parts = if footer { &mut *footers } else { &mut *headers };
-                parts.push(Blocks::from_paragraphs(vec![para]));
+                parts.push(Blocks::from_blocks(blocks));
                 parts.len() - 1
             };
+            let [first_lines, second_lines] = &made;
             if differs {
                 title_page = true;
-                refs[part].first = Some(make(self, first, &floats));
+                refs[part].first = Some(make(self, first, &floats, first_lines.as_ref()));
                 refs[part].default = match second {
-                    Some(second) => Some(make(self, second, &[])),
+                    Some(second) => Some(make(self, second, &[], second_lines.as_ref())),
                     None => None,
                 };
             } else {
-                refs[part].default = Some(make(self, first, &[]));
+                refs[part].default = Some(make(self, first, &[], first_lines.as_ref()));
             }
         }
         if title_page {
@@ -926,6 +972,193 @@ impl<'a> Lower<'a> {
             }
         }
         let [h, f] = refs;
-        (h, f, title_page)
+        (h, f, title_page, reach)
+    }
+
+    /// The chrome `nodes` hold on `page` as paragraphs, when a header or a
+    /// footer of Word's can hold it so: nothing but lines of text within the
+    /// side margins, each where its paragraph's alignment sets it between
+    /// them, each paragraph under the one before, all of it inside the top
+    /// margin, or the bottom one for a `footer`, where Word starts the body
+    /// no lower for it. A header or footer of paragraphs is the
+    /// one a reader of the file types in, and what a page number is in a
+    /// file Word made.
+    fn chrome_lines(&self, nodes: &[NodeId], page: usize, footer: bool) -> Option<Lines> {
+        let doc = self.doc;
+        let mut blocks = Vec::new();
+        let mut open: Vec<NodeId> = nodes.iter().rev().copied().collect();
+        while let Some(n) = open.pop() {
+            match doc.nodes[n].kind {
+                NodeKind::Artifact { .. }
+                | NodeKind::Place { .. }
+                | NodeKind::Hint(BracketHint::Chrome) => {
+                    for c in doc.nodes[n].children.iter().rev() {
+                        match c {
+                            Child::Node(m) => open.push(*m),
+                            Child::Item(r) if matches!(doc.item(*r).kind, ItemKind::Mark(_)) => {}
+                            Child::Item(_) => return None,
+                        }
+                    }
+                }
+                _ => blocks.push(n),
+            }
+        }
+        let mut pars: Vec<(usize, NodeId)> = Vec::new();
+        for (i, &b) in blocks.iter().enumerate() {
+            let mut lined = HashSet::new();
+            let mut text = Vec::new();
+            for m in doc.subtree(b) {
+                let node = &doc.nodes[m];
+                let plain = matches!(
+                    node.kind,
+                    NodeKind::Par { .. }
+                        | NodeKind::InlineRun { .. }
+                        | NodeKind::Align { .. }
+                        | NodeKind::PageNumber
+                ) || matches!(node.kind, NodeKind::Block { .. })
+                    || node.kind.is_inline();
+                if !plain {
+                    return None;
+                }
+                if !node.lines.is_empty() {
+                    if node.lines.iter().any(|l| l.page as usize != page) {
+                        return None;
+                    }
+                    lined.extend(node.lines.iter().flat_map(|l| l.items.iter().copied()));
+                    pars.push((i, m));
+                }
+                for c in &node.children {
+                    if let Child::Item(r) = c {
+                        match doc.item(*r).kind {
+                            ItemKind::Text(_) => text.push(*r),
+                            ItemKind::Mark(_) => {}
+                            _ => return None,
+                        }
+                    }
+                }
+            }
+            if text.iter().any(|r| !lined.contains(r)) {
+                return None;
+            }
+        }
+        let first_line = |m: NodeId| doc.nodes[m].lines[0].baseline;
+        let start = |i: usize| {
+            pars.iter()
+                .filter(|p| p.0 == i)
+                .map(|p| first_line(p.1))
+                .reduce(f64::min)
+        };
+        let mut order: Vec<usize> = (0..blocks.len()).collect();
+        if order.iter().any(|&i| start(i).is_none()) {
+            return None;
+        }
+        order.sort_by(|&a, &b| start(a).unwrap_or(0.0).total_cmp(&start(b).unwrap_or(0.0)));
+        let p = &doc.pages[page];
+        let m = p.setup.margins;
+        let (left, right) = (m.left, p.size[0] - m.right);
+        let mut ends: Option<(f64, f64)> = None;
+        let mut top = 0.0;
+        for &i in &order {
+            for &(_, par) in pars.iter().filter(|p| p.0 == i) {
+                let lines = &doc.nodes[par].lines;
+                let pitch = self.strides.pitch(par, lines, self.par_style(par));
+                if lines
+                    .iter()
+                    .any(|l| l.x0 < left - 0.5 || l.x1 > right + 0.5)
+                {
+                    return None;
+                }
+                let around = doc
+                    .ancestor(par, |k| {
+                        matches!(k, NodeKind::Align { .. } | NodeKind::Raw { .. })
+                    })
+                    .map(|a| match doc.nodes[a].kind {
+                        NodeKind::Align { h } | NodeKind::Raw { align: h } => h,
+                        _ => HAlign::Start,
+                    });
+                let ctx = Ctx {
+                    align: around,
+                    ..Ctx::default()
+                };
+                let set = match self.aligned(par, &ctx) {
+                    HAlign::Start => true,
+                    HAlign::Center => lines
+                        .iter()
+                        .all(|l| (l.x0 + l.x1 - left - right).abs() < 1.0),
+                    HAlign::End => lines.iter().all(|l| (right - l.x1).abs() < 0.5),
+                };
+                if !set {
+                    return None;
+                }
+                match ends {
+                    Some((last, _)) if lines[0].baseline - last < pitch - 0.01 => return None,
+                    Some(_) => {}
+                    None => top = lines[0].baseline - 0.8 * pitch,
+                }
+                ends = Some((lines[lines.len() - 1].baseline, pitch));
+            }
+        }
+        let (last, pitch) = ends?;
+        let bottom = last + 0.2 * pitch;
+        let fits = if footer {
+            top >= p.size[1] - m.bottom && bottom <= p.size[1]
+        } else {
+            top >= 0.0 && bottom <= m.top
+        };
+        fits.then(|| Lines {
+            blocks: order.into_iter().map(|i| blocks[i]).collect(),
+            top,
+            bottom,
+        })
+    }
+
+    /// The paragraphs of `lines`, the first set down from `start` and the
+    /// last with `after` under it.
+    fn chrome_flow(&mut self, lines: &Lines, page: usize, start: f64, after: f64) -> Vec<Block> {
+        let p = &self.doc.pages[page];
+        let m = p.setup.margins;
+        let ctx = Ctx {
+            left: m.left,
+            width: p.size[0] - m.left - m.right,
+            page_number: Some(page),
+            ..Ctx::default()
+        };
+        self.boxed += 1;
+        let mut entries = Vec::new();
+        for &b in &lines.blocks {
+            entries.extend(self.node(b, &ctx));
+        }
+        self.boxed -= 1;
+        let (mut blocks, drawings, _) =
+            space::nested(entries, Some((page as u32, start)), None, 0.0);
+        if !drawings.is_empty() {
+            let held = Inline::Run(Run {
+                props: RunProps::default(),
+                content: drawings
+                    .into_iter()
+                    .map(|(_, d)| RunContent::Drawing(d))
+                    .collect(),
+            });
+            match blocks.first_mut() {
+                Some(Block::Paragraph(first)) => first.content.insert(0, held),
+                _ => blocks.insert(
+                    0,
+                    Block::Paragraph(Paragraph {
+                        content: vec![held],
+                        ..spacer(20)
+                    }),
+                ),
+            }
+        }
+        let after = tw(after);
+        if after > 0
+            && let Some(Block::Paragraph(last)) = blocks.last_mut()
+        {
+            last.props
+                .spacing
+                .get_or_insert_with(Default::default)
+                .after = Some(after);
+        }
+        blocks
     }
 }

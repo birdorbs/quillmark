@@ -501,6 +501,18 @@ impl<'a> Lower<'a> {
         (gap >= 1.0 && hi - lo < 0.5).then_some(gap)
     }
 
+    /// The side the lines of paragraph `n` are set against.
+    pub(super) fn aligned(&self, n: NodeId, ctx: &Ctx) -> HAlign {
+        self.read_align(n)
+            .or(self.doc.nodes[n]
+                .parent
+                .and_then(|p| self.shell(p))
+                .map(|s| s.align))
+            .or(ctx.align)
+            .or(self.par_style(n).map(|s| s.align))
+            .unwrap_or_default()
+    }
+
     /// of text no element tags. The objects and number the node holds go
     /// with its first line, after the drawings it anchors.
     pub(super) fn paragraph_of(
@@ -546,15 +558,7 @@ impl<'a> Lower<'a> {
             }
         }
         let justify = matches!(kind, NodeKind::Par { justify: true, .. }) || self.justified(&lines);
-        let align = self
-            .read_align(n)
-            .or(self.doc.nodes[n]
-                .parent
-                .and_then(|p| self.shell(p))
-                .map(|s| s.align))
-            .or(ctx.align)
-            .or(style.map(|s| s.align))
-            .unwrap_or_default();
+        let align = self.aligned(n, ctx);
         props.align = match (align, justify) {
             (HAlign::Center, _) => Some(Align::Center),
             (HAlign::End, _) => Some(Align::End),
