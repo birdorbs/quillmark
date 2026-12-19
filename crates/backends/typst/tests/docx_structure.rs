@@ -1306,6 +1306,60 @@ fn a_lone_page_whose_counter_displays_both_numbers_has_a_page_and_a_count_field(
 }
 
 #[test]
+fn a_page_number_in_a_format_of_its_own_is_a_field_with_that_format() {
+    let pages = "One.\n#pagebreak()\nTwo.\n#pagebreak()\nThree.\n";
+    for (shown, fields) in [
+        ("#counter(page).display(\"i\")", vec!["PAGE \\* roman"]),
+        (
+            "#counter(page).display(\"I of I\", both: true)",
+            vec!["PAGE \\* ROMAN", "NUMPAGES \\* ROMAN"],
+        ),
+        (
+            "#pdf.artifact(kind: \"page-number\", counter(page).display(\"a\"))",
+            vec!["PAGE \\* alphabetic"],
+        ),
+        (
+            "#counter(page).display(\"A\") of #counter(page).final().first()",
+            vec!["PAGE \\* ALPHABETIC", "NUMPAGES"],
+        ),
+    ] {
+        let w = render(&format!("{SHORT}Page {shown}])\n{pages}"));
+        let sections = numbering(&w);
+        assert_eq!(sections.len(), 1, "{shown}: {sections:?}");
+        assert_eq!(sections[0].3, strings(&fields), "{shown}: {sections:?}");
+        assert!(!w.has("docx::page_number_frozen"), "{shown}: {:?}", w.codes);
+    }
+    let w = render(&format!(
+        "{SHORT}Part i, page #counter(page).display()])\n{pages}"
+    ));
+    assert_eq!(
+        numbering(&w)[0].3,
+        strings(&["PAGE"]),
+        "text beside the number is no number"
+    );
+}
+
+#[test]
+fn a_word_that_counts_a_page_too_is_not_its_number() {
+    let pages = "One.\n".to_string() + &"#pagebreak()\nMore.\n".repeat(16);
+    let w = render(&format!(
+        "{SHORT}#counter(page).display(\"p. i\")])\n{pages}"
+    ));
+    let sections = numbering(&w);
+    assert_eq!(sections.len(), 1, "page 16 prints `p. xvi`: {sections:?}");
+    assert_eq!(sections[0].3, strings(&["PAGE \\* roman"]));
+
+    let w = render(
+        "#set page(width: 300pt, height: 200pt, margin: 40pt, footer: context align(right, \
+         pdf.artifact(kind: \"page-number\", strong(\"A\") + \"-\" + \
+         str(counter(page).get().first()))))\nOne.\n#pagebreak()\nTwo.\n",
+    );
+    let sections = numbering(&w);
+    assert_eq!(sections.len(), 1, "{sections:?}");
+    assert_eq!(sections[0].3, strings(&["PAGE"]), "the letter is text");
+}
+
+#[test]
 fn a_page_field_of_a_dictionary_is_not_a_page_number() {
     let w = render(&format!(
         "#let issue = (page: 1)\n{SHORT}Issue #issue.page])\nOne.\n"

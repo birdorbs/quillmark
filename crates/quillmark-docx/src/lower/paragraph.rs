@@ -4,13 +4,13 @@ use crate::layout::{
 };
 use crate::model::{
     Align, Border, BreakKind, Field, FirstLine, FontDecl, FontFamily, Frame, Hyperlink, Indent,
-    Inline, Line, LinkTarget, NumRef, OfficeMath, Paragraph, Placement, Run, RunContent, RunProps,
-    TabKind, TabLeader, TabStop, Underline, VertAlign,
+    Inline, Line, LinkTarget, NumFormat, NumRef, OfficeMath, Paragraph, Placement, Run, RunContent,
+    RunProps, TabKind, TabLeader, TabStop, Underline, VertAlign,
 };
 use crate::notice::Code;
 
 use super::lists::{first_line, num_format};
-use super::sections::{is_roman, word_number};
+use super::sections::{format_switch, is_roman, word_number};
 use super::space::{self, Entry, Prev, line_props};
 use super::{Ctx, Lower, border, edge, hex, shade, tw, width};
 use std::collections::BTreeMap;
@@ -1655,12 +1655,26 @@ impl<'a> Lower<'a> {
                         }
                         let link = chain.iter().find_map(|k| self.link_target(k));
                         let number = ctx.page_number.and_then(|p| {
-                            let tagged = chain.iter().any(|k| matches!(k, NodeKind::PageNumber));
-                            let (a, b) = self.pages.number_in(t, p, tagged)?;
-                            let total = self.pages.total_in(t, p, b);
-                            Some((a, b, self.pages.printed(p)?, total))
+                            let tag = self
+                                .doc
+                                .ancestor(item.node, |k| matches!(k, NodeKind::PageNumber));
+                            let (a, b, own) = self.pages.number_in(t, p, tag)?;
+                            let (format, lead, digits, trail) = match own {
+                                Some(format) => (format, "", &t.text[a..b], ""),
+                                None => {
+                                    let printed = self.pages.printed(p)?;
+                                    (
+                                        printed.format,
+                                        &*printed.before,
+                                        &*printed.digits,
+                                        &*printed.after,
+                                    )
+                                }
+                            };
+                            let total = self.pages.total_in(t, p, b, format);
+                            Some((a, b, own, lead, digits, trail, total))
                         });
-                        if let Some((a, b, found, total)) = number {
+                        if let Some((a, b, own, lead, digits, trail, total)) = number {
                             let run = |text: String| Run {
                                 props: props.clone(),
                                 content: vec![RunContent::Text(text)],
@@ -1672,20 +1686,28 @@ impl<'a> Lower<'a> {
                                 locked: false,
                             };
                             let end = t.text.len();
-                            let (c, d) = total.map_or((end, end), |(c, d, _)| (c, d));
-                            let before = shaped(&format!("{}{}", &t.text[..a], found.before));
-                            let after = shaped(&format!("{}{}", found.after, &t.text[b..c]));
+                            let (c, d) = total.map_or((end, end), |(c, d, ..)| (c, d));
+                            let before = shaped(&format!("{}{lead}", &t.text[..a]));
+                            let after = shaped(&format!("{trail}{}", &t.text[b..c]));
                             if !before.is_empty() {
                                 out.push((link.clone(), Inline::Run(run(before))));
                             }
-                            out.push((link.clone(), Inline::Field(field("PAGE", &found.digits))));
+                            let page = match own {
+                                Some(format) => format!("PAGE{}", format_switch(format)),
+                                None => "PAGE".into(),
+                            };
+                            out.push((link.clone(), Inline::Field(field(&page, digits))));
                             if !after.is_empty() {
                                 out.push((link.clone(), Inline::Run(run(after))));
                             }
-                            if let Some((_, _, instruction)) = total {
+                            if let Some((_, _, counts, format)) = total {
+                                let counts = match format {
+                                    NumFormat::Decimal => counts.to_string(),
+                                    _ => format!("{counts}{}", format_switch(format)),
+                                };
                                 out.push((
                                     link.clone(),
-                                    Inline::Field(field(instruction, &t.text[c..d])),
+                                    Inline::Field(field(&counts, &t.text[c..d])),
                                 ));
                                 let tail = shaped(&t.text[d..]);
                                 if !tail.is_empty() {
