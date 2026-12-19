@@ -2974,6 +2974,33 @@ export interface PageSize {
     widthPt: number;
     heightPt: number;
 }
+
+/** How a widget's appearance sets a string, in points with the box's lower-left corner at the origin. */
+export interface TextFit {
+    size: number;
+    x: number;
+    baseline: number;
+    leading: number;
+    lines: string[];
+    overflows: boolean;
+}
+
+/** One form widget the current compile placed. */
+export interface FormWidget {
+    field?: string;
+    vacant?: string;
+    page: number;
+    rect: [number, number, number, number];
+    kind: "text" | "checkbox" | "radio" | "choice" | "signature";
+    option?: string;
+    options?: string[];
+    multiline: boolean;
+    maxLen?: number;
+    tooltip?: string;
+    font: "Helvetica" | "Times" | "Courier";
+    checked: boolean;
+    fit?: TextFit;
+}
 "#;
 
 /// A backend plate-space geometry address → its `DocPath` string, keeping the
