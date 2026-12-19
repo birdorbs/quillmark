@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.151.1 - 2026-12-19
+
+- chore(release): quillmark-docx v1.0.4 (#2948)
+- build(deps): bump the docs group in /web with 5 updates (#2946)
+- feat(docx): a page number the source prints from the page counter is a PAGE field (#2942)
+- build(deps): bump taiki-e/install-action (#2947)
+- build(deps): bump lopdf from 0.47.0 to 0.48.0 (#2945)
+- build(deps): bump the cargo group with 2 updates (#2944)
+- ci(dependabot): leave usvg to move with Typst (#2943)
+- chore(deps): read YAML with serde-saphyr 3.0 (#2941)
+- build(deps): bump the docs group in /web with 10 updates (#2940)
+- build(deps): bump fontdb from 0.23.0 to 0.24.0 (#2937)
+- build(deps): bump jsonschema from 0.64.1 to 0.65.0 (#2938)
+- build(deps): bump taiki-e/install-action (#2939)
+- build(deps): bump the cargo group with 5 updates (#2934)
+
 ## v0.151.0 - 2026-12-17
 
 A WASM render may hold at most 2 GiB, or less where the browser gives the module less, so a host can size a worker for it; a render past it rejects as `runtime::backend_trapped`, as one past the 4 GiB ceiling did, and a host discards the module before rendering again. A document of about 10 MiB through a plain quill, which needs 2.5–3 GB, no longer renders under WASM. Word export takes the document's title, author, description and keywords, and Word's `Title` style for `title()`, with quillmark-docx 1.0.3, released on [its own line](crates/quillmark-docx/CHANGELOG.md). 0.150.1 reached npm and PyPI but not crates.io; this release reaches all three, so a Rust user gets 0.150.1's fixes with it.
