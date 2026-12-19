@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.0.4 - 2026-12-19
+
+- **A page number the source prints from the page counter is a `PAGE` field, with no tag.** A header or footer number made by `counter(page).display()`, `here().page()`, `numbering(.., ..counter(page).get())` or a function of the same file that returns one counts in Word on every page, and `counter(page).final()` beside it is the page count. Other digits in that run, such as a date's, stay text, so `Page 1 · 1 Jul 2026` on a one-page document now has a field. A number reached another way, such as through a package's function that returns the bare value, still takes `pdf.artifact(kind: "page-number", ..)` or the text matching it had before (#2942).
+
 ## v1.0.3 - 2026-12-17
 
 - **The Word file's properties come from the document.** Its title, author, description and keywords are the ones Typst's `document` sets (#2901).

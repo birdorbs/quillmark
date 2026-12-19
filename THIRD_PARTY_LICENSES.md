@@ -2875,8 +2875,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 - quillmark-content 0.151.0 (https://github.com/birdorbs/quillmark)
 - quillmark-core 0.151.0 (https://github.com/birdorbs/quillmark)
 - quillmark 0.151.0 (https://github.com/birdorbs/quillmark)
-- quillmark-docx 1.0.3 (https://github.com/birdorbs/quillmark)
-- quillmark-docx-cli 1.0.3 (https://github.com/birdorbs/quillmark)
+- quillmark-docx 1.0.4 (https://github.com/birdorbs/quillmark)
+- quillmark-docx-cli 1.0.4 (https://github.com/birdorbs/quillmark)
 - quillmark-pdf 0.151.0 (https://github.com/birdorbs/quillmark)
 - ciborium-io 0.2.2 (https://github.com/enarx/ciborium)
 - ciborium-ll 0.2.2 (https://github.com/enarx/ciborium)
@@ -6071,7 +6071,7 @@ limitations under the License.
 - euclid 0.22.14 (https://github.com/servo/euclid)
 - fastrand 2.4.1 (https://github.com/smol-rs/fastrand)
 - filetime 0.2.30 (https://github.com/alexcrichton/filetime)
-- flate2 1.1.9 (https://github.com/rust-lang/flate2-rs)
+- flate2 1.1.11 (https://github.com/rust-lang/flate2-rs)
 - fnv 1.0.7 (https://github.com/servo/rust-fnv)
 - form_urlencoded 1.2.2 (https://github.com/servo/rust-url)
 - getopts 0.2.24 (https://github.com/rust-lang/getopts)
@@ -6080,7 +6080,7 @@ limitations under the License.
 - httparse 1.10.1 (https://github.com/seanmonstar/httparse)
 - idna 1.1.0 (https://github.com/servo/rust-url/)
 - idna_adapter 1.2.1 (https://github.com/hsivonen/idna_adapter)
-- indexmap 2.14.2 (https://github.com/indexmap-rs/indexmap)
+- indexmap 2.15.0 (https://github.com/indexmap-rs/indexmap)
 - js-sys 0.3.107 (https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/js-sys)
 - linux-raw-sys 0.12.1 (https://github.com/sunfishcode/linux-raw-sys)
 - lock_api 0.4.14 (https://github.com/Amanieu/parking_lot)
@@ -6105,7 +6105,7 @@ limitations under the License.
 - regex 1.13.2 (https://github.com/rust-lang/regex)
 - ring 0.17.14 (https://github.com/briansmith/ring)
 - roxmltree 0.20.0 (https://github.com/RazrFalcon/roxmltree)
-- roxmltree 0.21.2 (https://github.com/RazrFalcon/roxmltree)
+- roxmltree 0.21.3 (https://github.com/RazrFalcon/roxmltree)
 - rustix 1.1.4 (https://github.com/bytecodealliance/rustix)
 - rustls-native-certs 0.8.5 (https://github.com/rustls/rustls-native-certs)
 - rustls 0.23.49 (https://github.com/rustls/rustls)
@@ -6131,7 +6131,7 @@ limitations under the License.
 - unicode-ccc 0.4.0 (https://github.com/RazrFalcon/unicode-ccc)
 - unicode-normalization 0.1.26 (https://github.com/unicode-rs/unicode-normalization)
 - unicode-properties 0.1.4 (https://github.com/unicode-rs/unicode-properties)
-- unicode-segmentation 1.13.3 (https://github.com/unicode-rs/unicode-segmentation)
+- unicode-segmentation 1.14.0 (https://github.com/unicode-rs/unicode-segmentation)
 - unicode-vo 0.1.0 (https://github.com/RazrFalcon/unicode-vo)
 - unicode-width 0.1.14 (https://github.com/unicode-rs/unicode-width)
 - unicode-width 0.2.2 (https://github.com/unicode-rs/unicode-width)
@@ -6567,7 +6567,6 @@ limitations under the License.
 - block-buffer 0.12.1 (https://github.com/RustCrypto/utils)
 - block-padding 0.4.2 (https://github.com/RustCrypto/utils)
 - cbc 0.2.1 (https://github.com/RustCrypto/block-modes)
-- chacha20 0.10.1 (https://github.com/RustCrypto/stream-ciphers)
 - cipher 0.5.2 (https://github.com/RustCrypto/traits)
 - const-oid 0.10.2 (https://github.com/RustCrypto/formats)
 - cpubits 0.1.1 (https://github.com/RustCrypto/utils)
@@ -6995,7 +6994,6 @@ limitations under the License.
 
 ## Apache License 2.0
 
-- rand_core 0.10.1 (https://github.com/rust-random/rand_core)
 - rand_core 0.6.4 (https://github.com/rust-random/rand)
 
 ~~~~text
@@ -7192,7 +7190,7 @@ APPENDIX: How to apply the Apache License to your work.
 ## Apache License 2.0
 
 - getrandom 0.2.17 (https://github.com/rust-random/getrandom)
-- getrandom 0.4.3 (https://github.com/rust-random/getrandom)
+- getrandom 0.4.4 (https://github.com/rust-random/getrandom)
 - rand_chacha 0.3.1 (https://github.com/rust-random/rand)
 
 ~~~~text
@@ -8062,7 +8060,7 @@ limitations under the License.
 - fearless_simd 1.1.0 (https://github.com/linebender/fearless_simd)
 - glidesort 0.1.2 (https://github.com/orlp/glidesort)
 - gloo-utils 0.2.0 (https://github.com/rustwasm/gloo/tree/master/crates/utils)
-- granit-parser 2.2.0 (https://github.com/bourumir-wyngs/granit-parser)
+- granit-parser 3.1.0 (https://github.com/bourumir-wyngs/granit-parser)
 - guillotiere 0.7.0 (https://github.com/nical/guillotiere)
 - half 2.7.1 (https://github.com/VoidStarKat/half-rs)
 - hayro-ccitt 0.3.0 (https://github.com/LaurenzV/hayro)
@@ -8082,9 +8080,10 @@ limitations under the License.
 - itoa 1.0.18 (https://github.com/dtolnay/itoa)
 - krilla-svg 0.8.1 (https://github.com/LaurenzV/krilla)
 - krilla 0.8.2 (https://github.com/LaurenzV/krilla)
-- libc 0.2.185 (https://github.com/rust-lang/libc)
+- libc 0.2.191 (https://github.com/rust-lang/libc)
 - linebender_resource_handle 0.1.1 (https://github.com/linebender/raw_resource_handle)
 - miniz_oxide 0.8.9 (https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide)
+- miniz_oxide 0.9.1 (https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide)
 - num-conv 0.2.2 (https://github.com/jhpratt/num-conv)
 - paste 1.0.15 (https://github.com/dtolnay/paste)
 - pdf-writer 0.15.0 (https://github.com/typst/pdf-writer)
@@ -8097,19 +8096,18 @@ limitations under the License.
 - pyo3-macros 0.30.1 (https://github.com/pyo3/pyo3)
 - pyo3 0.30.1 (https://github.com/pyo3/pyo3)
 - quote 1.0.47 (https://github.com/dtolnay/quote)
-- rand 0.10.2 (https://github.com/rust-random/rand)
 - rand 0.8.6 (https://github.com/rust-random/rand)
 - resvg 0.47.0 (https://github.com/linebender/resvg)
 - rustc-hash 2.1.2 (https://github.com/rust-lang/rustc-hash)
 - ryu 1.0.23 (https://github.com/dtolnay/ryu)
 - semver 1.0.28 (https://github.com/dtolnay/semver)
-- serde-saphyr 2.2.0 (https://github.com/bourumir-wyngs/serde-saphyr)
-- serde 1.0.229 (https://github.com/serde-rs/serde)
+- serde-saphyr 3.0.0 (https://github.com/bourumir-wyngs/serde-saphyr)
+- serde 1.0.230 (https://github.com/serde-rs/serde)
 - serde_bytes 0.11.19 (https://github.com/serde-rs/bytes)
-- serde_core 1.0.229 (https://github.com/serde-rs/serde)
-- serde_derive 1.0.229 (https://github.com/serde-rs/serde)
+- serde_core 1.0.230 (https://github.com/serde-rs/serde)
+- serde_derive 1.0.230 (https://github.com/serde-rs/serde)
 - serde_derive_internals 0.29.1 (https://github.com/serde-rs/serde)
-- serde_json 1.0.154 (https://github.com/serde-rs/json)
+- serde_json 1.0.157 (https://github.com/serde-rs/json)
 - serde_path_to_error 0.1.20 (https://github.com/dtolnay/path-to-error)
 - serde_yaml 0.9.34+deprecated (https://github.com/dtolnay/serde-yaml)
 - siphasher 1.0.2 (https://github.com/jedisct1/rust-siphash)
@@ -9916,7 +9914,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## MIT License
 
-- lopdf 0.47.0 (https://github.com/J-F-Liu/lopdf.git)
+- lopdf 0.48.0 (https://github.com/J-F-Liu/lopdf.git)
 
 ~~~~text
 MIT License
@@ -10741,6 +10739,7 @@ SOFTWARE.
 ## MIT License
 
 - fontdb 0.23.0 (https://github.com/RazrFalcon/fontdb)
+- fontdb 0.24.0 (https://github.com/RazrFalcon/fontdb)
 
 ~~~~text
 The MIT License (MIT)
@@ -10985,7 +10984,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 
 ## zlib License
 
-- zlib-rs 0.6.3 (https://github.com/trifectatechfoundation/zlib-rs)
+- zlib-rs 0.6.10 (https://github.com/trifectatechfoundation/zlib-rs)
 
 ~~~~text
 (C) 2024 Trifecta Tech Foundation 
