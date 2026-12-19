@@ -5235,14 +5235,38 @@ fn header_and_footer_lines_are_paragraphs_where_typst_sets_them() {
 
     let w = render(
         "#set page(width: 300pt, height: 200pt, margin: 60pt, \
-         header: block(width: 50%, align(center)[Half]))\nOne.\n",
+         header: block(width: 50%, align(center)[Half]), \
+         footer: pad(left: 20pt, block(width: 100pt)[A line that wraps in its block]))\nOne.\n",
+    );
+    let section = &w.sections()[0];
+    let header = w.part_paragraphs(&section.headers[0].1);
+    let half = header
+        .iter()
+        .find(|p| p.text == "Half")
+        .expect("a paragraph");
+    assert_eq!(half.jc.as_deref(), Some("center"));
+    assert_eq!(half.ind_right, Some(1800), "centred in the block's half");
+    let footer = w.part_paragraphs(&section.footers[0].1);
+    let wrapped = footer
+        .iter()
+        .find(|p| !p.text.is_empty())
+        .expect("a paragraph");
+    assert_eq!(
+        (wrapped.ind_left, wrapped.ind_right),
+        (Some(400), Some(1200)),
+        "it wraps where its block ends: {wrapped:?}"
+    );
+
+    let w = render(
+        "#set page(width: 300pt, height: 200pt, margin: 60pt, \
+         header: align(center)[Off#h(40pt)])\nOne.\n",
     );
     let header = w.part_paragraphs(&w.sections()[0].headers[0].1);
     assert!(
         header
             .iter()
-            .any(|p| p.drawings.iter().any(|d| d.text == "Half")),
-        "a line centred off the middle of the text area stays a text box: {header:?}"
+            .any(|p| p.drawings.iter().any(|d| d.text == "Off")),
+        "a line centred off the middle of its block stays a text box: {header:?}"
     );
 }
 

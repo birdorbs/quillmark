@@ -198,6 +198,7 @@ impl<'a> Lower<'a> {
             media_of: HashMap::new(),
             z: 0,
             boxed: 0,
+            lined: false,
             language: doc.info.language.clone().or_else(|| dominant_language(doc)),
             headings: BTreeSet::new(),
             unlisted: BTreeSet::new(),
@@ -308,6 +309,8 @@ struct Lower<'a> {
     /// The text boxes being lowered around the current node. A shape inside
     /// one moves with its box, which answers for it.
     boxed: u32,
+    /// A header or footer is being set as paragraphs of its own.
+    lined: bool,
     /// The document's language, which a run states only where its own
     /// differs.
     language: Option<String>,
