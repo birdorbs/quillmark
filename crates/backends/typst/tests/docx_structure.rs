@@ -5229,3 +5229,19 @@ fn a_sticky_block_stays_whole_and_with_what_follows() {
     }
     assert!(!has("After.", "keepLines") && !has("After.", "keepNext"));
 }
+
+#[test]
+fn a_content_sized_column_takes_room_from_a_neighbour_set_to_its_far_side() {
+    let columns = |right: &str| {
+        grid_columns(&render(&format!(
+            "{PAGE}#grid(columns: (auto, 1fr), [1st Ind, 123 OG], {right})\n"
+        )))
+    };
+    let (start, end, full) = (
+        columns("[21 Dec]"),
+        columns("align(right)[21 Dec]"),
+        columns("lorem(20)"),
+    );
+    assert_eq!(start, end);
+    assert!(end[0] > full[0], "{end:?} {full:?}");
+}

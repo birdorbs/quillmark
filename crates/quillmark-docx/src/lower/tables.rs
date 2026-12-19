@@ -94,7 +94,9 @@ impl<'a> Lower<'a> {
     }
 
     /// How many twips each column of table `n` can give a neighbour and
-    /// still hold its widest line as Word sets it, and a point more. A column with a wrapped line has none.
+    /// still hold its widest line as Word sets it, and a point more: the
+    /// room each line leaves on the side it is not set against. A column
+    /// with a wrapped line has none.
     fn free(&self, n: NodeId) -> Vec<Twips> {
         let NodeKind::Table { columns, .. } = self.kind(n) else {
             return Vec::new();
@@ -114,16 +116,20 @@ impl<'a> Lower<'a> {
             if colspan != 1 || col >= out.len() {
                 continue;
             }
+            let (left, right) = (columns[col] + inset.left, columns[col + 1] - inset.right);
             for p in self.doc.subtree(m) {
+                let align = self.set_against(p, m);
                 for line in &self.doc.nodes[p].lines {
                     let room = match line.end {
                         LineEnd::Soft | LineEnd::Hyphenated => 0.0,
                         _ => {
-                            columns[col + 1]
-                                - inset.right
-                                - line.x1
-                                - self.excess(line)
-                                - SIZED_SPARE
+                            let (before, after) = (line.x0 - left, right - line.x1);
+                            let open = match align {
+                                HAlign::Start => after,
+                                HAlign::Center => before + after,
+                                HAlign::End => before,
+                            };
+                            open - self.excess(line) - SIZED_SPARE
                         }
                     };
                     out[col] = out[col].min(room.max(0.0));
@@ -133,6 +139,23 @@ impl<'a> Lower<'a> {
         out.into_iter()
             .map(|s| (s * 20.0).floor() as Twips)
             .collect()
+    }
+
+    /// The side the lines of `p` are set against in `cell`: that of the
+    /// alignment innermost around them, else the cell's, else their
+    /// paragraph's.
+    fn set_against(&self, p: NodeId, cell: NodeId) -> HAlign {
+        let mut at = Some(p);
+        while let Some(m) = at.filter(|&m| m != cell) {
+            if let NodeKind::Align { h } = self.kind(m) {
+                return *h;
+            }
+            at = self.doc.nodes[m].parent;
+        }
+        match self.kind(cell) {
+            NodeKind::Cell { align: Some(h), .. } => *h,
+            _ => self.par_style(p).map_or(HAlign::Start, |s| s.align),
+        }
     }
 
     /// How much wider than Typst's kerned ink `line` is in the face's own
