@@ -348,6 +348,83 @@ export interface FieldRegion {
 	span?: [number, number];
 }
 
+/** A card slot a widget binds that no card of the document fills. */
+export interface VacantSlot {
+	/** The card kind the slot takes. */
+	card: string;
+	/** Which card of that kind, 0-based among its kind. */
+	ordinal: number;
+	/** The address inside the card, as a `DocPath` tail: `from`, `lines[0]`. */
+	field: string;
+}
+
+/** The standard face a widget sets its value in. */
+export type WidgetFace = 'helvetica' | 'times' | 'courier';
+
+/**
+ * One form widget of the current compile: a box a reader fills on the page.
+ * Where a {@link FieldRegion} says where a schema field lands, a widget says
+ * what kind of box stands there, and a box no schema field fills (a signature,
+ * a signer's own field) is listed here and has no region.
+ */
+export type Widget = {
+	/**
+	 * The canonical `DocPath` address the widget binds, as
+	 * {@link FieldRegion.field}. Absent on a widget no schema field fills, and
+	 * on a {@link vacant} one.
+	 */
+	field?: string;
+	/**
+	 * The card slot the widget binds, where the document holds no card to fill
+	 * it: an address that does not exist until that card does.
+	 */
+	vacant?: VacantSlot;
+	/** 0-based page index. */
+	page: number;
+	/** `[x0, y0, x1, y1]` in PDF points, bottom-left origin, as {@link FieldRegion.rect}. */
+	rect: [number, number, number, number];
+	tooltip?: string;
+} & (
+	| {
+			kind: 'text';
+			multiline: boolean;
+			/** The character cap a filler is held to, in UTF-16 units. */
+			maxLen?: number;
+			face: WidgetFace;
+	  }
+	| { kind: 'checkbox'; checked: boolean }
+	| {
+			kind: 'radio';
+			/** The value the field holds when this box is the one set. */
+			option: string;
+			checked: boolean;
+	  }
+	| { kind: 'choice'; options: string[]; face: WidgetFace }
+	| { kind: 'signature' }
+);
+
+/**
+ * How a widget's drawn appearance sets a string. Lengths are PDF points in the
+ * widget's own box, its lower-left corner at the origin.
+ */
+export interface TextFit {
+	/** The size the text is drawn at, once any shrink to fit has run. */
+	size: number;
+	/** The left edge of every line. */
+	x: number;
+	/** The first line's baseline. */
+	baseline: number;
+	/** The step from one baseline down to the next. */
+	leading: number;
+	/**
+	 * The lines as drawn: where the appearance breaks the string, a character
+	 * outside the face's encoding as `?`, and a space a break falls on left out.
+	 */
+	lines: string[];
+	/** Whether the box cuts some of the text off. */
+	overflows: boolean;
+}
+
 /**
  * One address a compiled document fills, and the region address a click
  * reaches it through. A report, not a gate: a field a quill never prints is
@@ -636,6 +713,21 @@ export declare class LiveSession {
 	 * are not enumerated; {@link fieldAt} still resolves clicks on them.
 	 */
 	regions(): FieldRegion[];
+	/**
+	 * Every form widget of the current compile, bound or not, in an order that
+	 * holds across this session's compiles and that {@link fit} indexes. Empty
+	 * for a backend whose preview does not draw its widgets' values, which the
+	 * Typst backend's does not.
+	 */
+	widgets(): Widget[];
+	/**
+	 * How widget `index` of {@link widgets} would set `text`, by the layout
+	 * that draws its appearance, whatever value the document holds. A surface
+	 * typing over the box draws `text` by it, so what is typed stands where it
+	 * will rest. `undefined` for an index out of range and for a widget that
+	 * draws no text.
+	 */
+	fit(index: number, text: string): TextFit | undefined;
 	/**
 	 * The whole-field highlight boxes for `field` (a canonical `DocPath` address,
 	 * as {@link regions} keys): one union rect per page over the field's

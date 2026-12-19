@@ -18,7 +18,7 @@ mod tag;
 mod update;
 mod writer;
 
-pub use appearance::{auto_size, overflows};
+pub use appearance::{auto_size, fit, overflows};
 pub use error::PdfError;
 pub use stamp::{
     AppearanceStates, CHECK_FONT, CHECK_FONT_RESOURCE, CHECKBOX_ON_STATE, StampOptions, Stamped,
@@ -43,6 +43,41 @@ const CODE_BAD_RECT: &str = "pdf::bad_rect";
 /// side: nothing renders on it.
 pub fn page_canvas_boxes(base: &[u8]) -> Result<Vec<[f32; 4]>, PdfError> {
     reader::page_canvas_boxes(base)
+}
+
+/// `fields` as the widgets a session reads, in spec order, each `field` the
+/// spec's `schema_field` and each `rect` the spec's own.
+pub fn widgets_of(fields: &[FieldSpec]) -> Vec<quillmark_core::widget::Widget> {
+    use quillmark_core::widget::{Widget, WidgetKind};
+    fields
+        .iter()
+        .map(|spec| Widget {
+            field: spec.schema_field.clone(),
+            vacant: None,
+            page: spec.page,
+            rect: spec.rect,
+            tooltip: spec.tooltip.clone(),
+            kind: match &spec.field_type {
+                FieldType::Text { multiline } => WidgetKind::Text {
+                    multiline: *multiline,
+                    max_len: spec.max_len,
+                    face: spec.font.face(),
+                },
+                FieldType::Checkbox => WidgetKind::Checkbox {
+                    checked: spec.is_checked(),
+                },
+                FieldType::Radio { on } => WidgetKind::Radio {
+                    option: on.clone(),
+                    checked: spec.is_checked(),
+                },
+                FieldType::Choice { options } => WidgetKind::Choice {
+                    options: options.clone(),
+                    face: spec.font.face(),
+                },
+                FieldType::Signature => WidgetKind::Signature,
+            },
+        })
+        .collect()
 }
 
 /// One fully-resolved widget: the backend-agnostic currency of the spine.
@@ -184,6 +219,16 @@ impl FormFont {
             Self::Helvetica => "Helv",
             Self::Times => "TiRo",
             Self::Courier => "Cour",
+        }
+    }
+
+    /// The face as a widget read names it.
+    pub const fn face(self) -> quillmark_core::widget::Face {
+        use quillmark_core::widget::Face;
+        match self {
+            Self::Helvetica => Face::Helvetica,
+            Self::Times => Face::Times,
+            Self::Courier => Face::Courier,
         }
     }
 

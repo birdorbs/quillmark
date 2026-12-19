@@ -22,8 +22,11 @@ use quillmark_core::{
     region::{RenderedRegion, plate_addr_to_doc_path},
     session::{ChangeSet, LiveSession},
     types::{Artifact, OutputFormat, RenderOptions},
+    widget::{TextFit, Widget},
 };
-use quillmark_pdf::{AppearanceStates, FieldSpec, FieldType, StampOptions, regions_of, stamp};
+use quillmark_pdf::{
+    AppearanceStates, FieldSpec, FieldType, StampOptions, regions_of, stamp, widgets_of,
+};
 
 use hayro::hayro_interpret::{InterpreterSettings, font::FontQuery};
 use hayro::hayro_syntax::Pdf as HayroPdf;
@@ -328,19 +331,24 @@ impl SessionHandle for AcroformSession {
         Ok(Some((w, h, pixmap.data_as_u8_slice().to_vec())))
     }
 
-    /// A widget's `/Rect` is user space, which starts at the canvas box's
-    /// lower-left corner rather than at `(0, 0)`; the raster puts that corner at
-    /// the origin, so a region measures from it.
     fn regions(&self) -> Vec<RenderedRegion> {
         let mut regions = regions_of(&self.field_specs);
         for region in &mut regions {
-            let Some([x0, y0, ..]) = self.canvas_boxes.get(region.page) else {
-                continue;
-            };
-            let [rx0, ry0, rx1, ry1] = region.rect;
-            region.rect = [rx0 - x0, ry0 - y0, rx1 - x0, ry1 - y0];
+            region.rect = self.on_canvas(region.page, region.rect);
         }
         regions
+    }
+
+    fn widgets(&self) -> Vec<Widget> {
+        let mut widgets = widgets_of(&self.field_specs);
+        for widget in &mut widgets {
+            widget.rect = self.on_canvas(widget.page, widget.rect);
+        }
+        widgets
+    }
+
+    fn fit(&self, index: usize, text: &str) -> Option<TextFit> {
+        quillmark_pdf::fit(self.field_specs.get(index)?, text)
     }
 
     /// Specs and raster swap together only after both succeed. The background
@@ -381,6 +389,17 @@ impl SessionHandle for AcroformSession {
 }
 
 impl AcroformSession {
+    /// A widget's `/Rect` is user space, which starts at the canvas box's
+    /// lower-left corner rather than at `(0, 0)`; the raster puts that corner at
+    /// the origin, so page geometry measures from it.
+    fn on_canvas(&self, page: usize, rect: [f32; 4]) -> [f32; 4] {
+        let Some([x0, y0, ..]) = self.canvas_boxes.get(page) else {
+            return rect;
+        };
+        let [rx0, ry0, rx1, ry1] = rect;
+        [rx0 - x0, ry0 - y0, rx1 - x0, ry1 - y0]
+    }
+
     fn raster(&self, page: usize, scale: f32) -> Result<Option<Pixmap>, RenderError> {
         let Some(p) = self.raster.pages().get(page) else {
             return Ok(None);
