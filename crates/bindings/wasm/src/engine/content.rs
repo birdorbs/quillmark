@@ -76,7 +76,7 @@ export type ContentBlock = { id: string; path?: string[] } & ContentBlockKind;
 
 export type ContentBlockKind =
     | { kind: "para" }
-    | { kind: "heading"; attrs: { level: number } }
+    | { kind: "heading"; attrs: { level: number; label?: string } }
     | { kind: "code"; attrs?: { lang?: string } }
     | { kind: "rule" }
     | { kind: `x-${string}`; attrs?: Record<string, unknown> };
@@ -117,6 +117,8 @@ export interface TableProps {
     aligns?: Record<string, "left" | "center" | "right">;
     widths?: Record<string, number>;
     align?: "left" | "center" | "right";
+    caption?: string;
+    label?: string;
     cell_attrs?: Record<string, {
         align?: "left" | "center" | "right";
         valign?: "top" | "middle" | "bottom";
@@ -129,9 +131,10 @@ export interface TableProps {
  *  and a `footnote`'s `note` are its `slots`. */
 export type ContentIsland = { id: string; slots?: Record<string, Content> } & (
     | { type: "table"; props: TableProps }
-    | { type: "image"; props: { url: string; alt: string } }
+    | { type: "image"; props: { url: string; alt: string; caption?: string; label?: string } }
     | { type: "footnote"; props: Record<string, never> }
-    | { type: "math"; props: { tex: string; display?: true } }
+    | { type: "math"; props: { tex: string; display?: true; label?: string; alt?: string } }
+    | { type: "ref"; props: { to: string; supplement?: string } }
     | { type: `x-${string}`; props: Record<string, unknown> }
 );
 
