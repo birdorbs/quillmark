@@ -774,7 +774,7 @@ impl<'a> Lower<'a> {
                 level: l as u8,
                 num,
             });
-            props.indent = ((at - indent).abs() > 0.72).then(|| first_line(at));
+            props.indent = (tw(at) != tw(indent)).then(|| first_line(at));
         } else if props.style.is_none() {
             if let Some((name, next)) = self.role_of(n) {
                 props.style = Some(self.role_style(&name, next.as_deref()));

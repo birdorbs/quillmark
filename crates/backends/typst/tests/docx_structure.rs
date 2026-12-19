@@ -5092,3 +5092,17 @@ fn a_list_level_names_the_face_its_number_is_printed_in() {
         "the space a level's text ends with is not underlined: {numbering}"
     );
 }
+
+#[test]
+fn a_label_a_twip_off_its_levels_indent_takes_its_own() {
+    let w = render(&format!(
+        "{HINTED}#hints.list(((format: \"decimal\", suffix: \". \"), \
+         (format: \"lower-letter\", suffix: \". \")))[\n\
+         #hints.label(1)[1.#h(4pt)]Top.\n\n\
+         #h(20pt)#hints.label(2)[a.#h(4pt)]First.\n\n\
+         #h(20.5pt)#hints.label(2)[b.#h(4pt)]Second.\n]\n"
+    ));
+    assert_eq!(w.texts(), ["Top.", "First.", "Second."]);
+    assert_eq!(w.par("First.").ind_first, None);
+    assert_eq!(w.par("Second.").ind_first, Some(410));
+}
