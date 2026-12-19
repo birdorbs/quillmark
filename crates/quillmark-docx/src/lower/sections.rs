@@ -1,8 +1,8 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::layout::{
-    ArtifactKind, BracketHint, Child, Geometry, ItemKind, ItemRef, LayoutDoc, NodeId, NodeKind,
-    Opacity, Page, Parity, PointHint, Rect, Rgb, Shape, VAlign,
+    ArtifactKind, BracketHint, Child, Counted, Geometry, ItemKind, ItemRef, LayoutDoc, NodeId,
+    NodeKind, Opacity, Page, Parity, PointHint, Rect, Rgb, Shape, TextRun, VAlign,
 };
 use crate::model::{
     Blocks, HeaderRefs, Inline, NumFormat, Paragraph, Run, RunContent, RunProps, SectionStart,
@@ -400,11 +400,10 @@ impl<'a> Pages<'a> {
                     {
                         match &self.doc.item(*r).kind {
                             ItemKind::Text(t)
-                                if self.number_in(&t.text, page, self.tagged(*r)).is_some() =>
+                                if self.number_in(t, page, self.tagged(*r)).is_some() =>
                             {
-                                let (a, b) = self
-                                    .number_in(&t.text, page, self.tagged(*r))
-                                    .expect("a number");
+                                let (a, b) =
+                                    self.number_in(t, page, self.tagged(*r)).expect("a number");
                                 out.push((
                                     (t.origin[1] * 10.0).round() as i64,
                                     format!("{}{shown}{}", &t.text[..a], &t.text[b..]),
@@ -533,7 +532,7 @@ impl<'a> Pages<'a> {
     }
 
     /// Every text run of chrome on `page`, header then footer.
-    fn chrome_texts(&self, page: usize) -> Vec<(ItemRef, &'a str)> {
+    fn chrome_texts(&self, page: usize) -> Vec<(ItemRef, &'a TextRun)> {
         let doc = self.doc;
         let mut out = Vec::new();
         for footer in [false, true] {
@@ -543,7 +542,7 @@ impl<'a> Pages<'a> {
                         if let Child::Item(r) = c
                             && let ItemKind::Text(t) = &doc.item(*r).kind
                         {
-                            out.push((*r, t.text.as_str()));
+                            out.push((*r, t));
                         }
                     }
                 }
@@ -560,7 +559,7 @@ impl<'a> Pages<'a> {
             let Some(number) = self.number[page] else {
                 continue;
             };
-            for (_, text) in self.chrome_texts(page) {
+            for (_, TextRun { text, .. }) in self.chrome_texts(page) {
                 for i in tokens(text, number, char::is_alphanumeric) {
                     let around = (text[..i].to_string(), text[i + number.len()..].to_string());
                     seen.entry(around).or_default().insert(number);
@@ -588,17 +587,24 @@ impl<'a> Pages<'a> {
             .count()
     }
 
-    /// Where `page`'s printed number stands in a chrome text run: in a run
-    /// a hint `tagged` as the page number, its first place; otherwise
-    /// the first place it stands alone or inside text that recurs around
-    /// other numbers.
+    /// Where `page`'s printed number stands in a chrome text run: where
+    /// the source prints the page counter, its first place there; in a run
+    /// a hint `tagged` as the page number, its first place; otherwise the
+    /// first place it stands alone or inside text that recurs around other
+    /// numbers.
     pub(super) fn number_in(
         &self,
-        text: &str,
+        run: &TextRun,
         page: usize,
         tagged: bool,
     ) -> Option<(usize, usize)> {
         let number = self.number[page]?;
+        let text = run.text.as_str();
+        if let Some((a, b)) = run.counted.page
+            && let Some(i) = tokens(&text[a..b], number, char::is_alphanumeric).next()
+        {
+            return Some((a + i, a + i + number.len()));
+        }
         if tagged {
             let i = tokens(text, number, char::is_alphanumeric).next()?;
             return Some((i, i + number.len()));
@@ -608,16 +614,27 @@ impl<'a> Pages<'a> {
 
     /// Where the page count stands in a chrome text run whose `page` number
     /// ends at `end`, and the field that counts it: the first whole number
-    /// after the page's, when it is the document's page count or else its
-    /// section's.
+    /// after the page's, or where the source prints the page counter's
+    /// final value in a run whose number the source prints, when it is the
+    /// document's page count or else its section's.
     pub(super) fn total_in(
         &self,
-        text: &str,
+        run: &TextRun,
         page: usize,
         end: usize,
     ) -> Option<(usize, usize, &'static str)> {
-        let (a, b) = first_decimal(&text[end..])?;
-        let total: usize = text[end + a..end + b].parse().ok()?;
+        let text = run.text.as_str();
+        let (from, to) = match run.counted {
+            Counted {
+                total: Some((c, d)),
+                ..
+            } if c >= end => (c, d),
+            Counted { page: None, .. } => (end, text.len()),
+            _ => return None,
+        };
+        let (a, b) = first_decimal(&text[from..to])?;
+        let (a, b) = (from + a, from + b);
+        let total: usize = text[a..b].parse().ok()?;
         let section = self.groups.iter().find(|g| g.contains(&page))?.len();
         let field = if total == self.doc.pages.len() {
             "NUMPAGES"
@@ -626,7 +643,7 @@ impl<'a> Pages<'a> {
         } else {
             return None;
         };
-        Some((end + a, end + b, field))
+        Some((a, b, field))
     }
 }
 

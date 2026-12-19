@@ -1,5 +1,6 @@
 //! The walk over a page's frames: what each tag opens and each item inks.
 
+use super::counter::{Count, count};
 use super::geom::{
     EMBEDDINGS, ink_box, justified, needs_raster, opacity, rgb, shaped_rtl, tracking, transformed,
     unshaped_advance,
@@ -11,7 +12,7 @@ use super::tables::{Tracks, rules};
 use super::{HINT, Key, Open, Reader};
 use crate::from_typst::tags::{marker, relocated};
 use crate::layout::{
-    ArtifactKind, Child, Equation, EquationNumber, FontFace, Geometry, Gradient, HAlign,
+    ArtifactKind, Child, Counted, Equation, EquationNumber, FontFace, Geometry, Gradient, HAlign,
     ImageFormat, ItemKind, ItemRef, LineStyle, NodeId, NodeKind, Opacity, PathOp, PointHint, Rect,
     Rgb, Shape, SideStrokes, Sides, TextRun,
 };
@@ -28,7 +29,7 @@ use typst::model::{
     TableElem,
 };
 use typst::pdf::{ArtifactElem, PdfMarkerTag, PdfMarkerTagKind, TableCellKind};
-use typst::text::{RawLine, StandardAxes};
+use typst::text::{RawLine, StandardAxes, TextItem};
 use typst::visualize::{ExchangeFormat, ImageKind, Paint, RasterFormat};
 
 /// The `Cell` node of a table or grid cell, whose elements share these
@@ -387,6 +388,44 @@ fn text_size(frame: &Frame) -> Option<f64> {
 }
 
 impl Reader<'_> {
+    /// Where `text` prints the page counter, in its text as the run keeps
+    /// it, by the expressions its glyphs' spans name.
+    fn counted(&mut self, text: &TextItem) -> Counted {
+        let mut out = Counted::default();
+        for g in &text.glyphs {
+            let span = g.span.0;
+            if span.is_detached() {
+                continue;
+            }
+            let world = self.world;
+            let Some(c) = *self
+                .counts
+                .entry(span)
+                .or_insert_with(|| count(world, span))
+            else {
+                continue;
+            };
+            let slot = match c {
+                Count::Page => &mut out.page,
+                Count::Total => &mut out.total,
+            };
+            let r = g.range();
+            *slot = Some(slot.map_or((r.start, r.end), |(a, b)| (a.min(r.start), b.max(r.end))));
+        }
+        let kept = |i: usize| -> usize {
+            text.text[..i]
+                .chars()
+                .filter(|c| !EMBEDDINGS.contains(c))
+                .map(char::len_utf8)
+                .sum()
+        };
+        let keep = |r: Option<(usize, usize)>| r.map(|(a, b)| (kept(a), kept(b)));
+        Counted {
+            page: keep(out.page),
+            total: keep(out.total),
+        }
+    }
+
     /// A picture of `item`'s ink in place: whether one was made, or `None`
     /// when no ink of it shows on the page.
     pub(super) fn raster(&mut self, item: &FrameItem, pos: Point, ts: Transform) -> Option<bool> {
@@ -925,6 +964,7 @@ impl Reader<'_> {
                         }),
                         rtl: shaped_rtl(text),
                         ink_top: ink_box(item, *pos, ts).map(|r| origin.y.to_pt() - r.y0),
+                        counted: self.counted(text),
                     });
                     match self.toc_page() {
                         Some(page) => self.ink_under(page, run),

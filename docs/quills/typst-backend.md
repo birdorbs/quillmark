@@ -326,7 +326,7 @@ Every quill on this backend exports to Word unchanged: ask for `docx` (`OutputFo
 
 Where a plate draws structure itself, such as its own list, it marks it with a hint from `qm.hints`, which leaves the PDF unchanged. The [`quillmark-docx` documentation](https://docs.rs/quillmark-docx) lists each hint and what differs in Word. A package that must also work without Quillmark vendors `crates/quillmark-docx/src/from_typst/hints.typ` from the Quillmark repository unchanged.
 
-A page number takes Typst's own tag rather than a hint: `Page #pdf.artifact(kind: "page-number", context counter(page).display())` is a `PAGE` field in Word on every page. Untagged, a number is a field where it stands alone or where other pages print the same text around their own numbers, so a number only one page prints, as on a one-page document, stays printed text.
+A page number needs no hint: a number the plate prints from the page counter, as `Page #context counter(page).display()`, `#context here().page()` or a function of the plate's own file that returns one, is a `PAGE` field in Word on every page, and `counter(page).final()` beside it is the page count. A number reached some other way, such as through a package's function that returns the bare value, takes Typst's own tag, `pdf.artifact(kind: "page-number", ..)`, or is a field where it stands alone or where other pages print the same text around their own numbers.
 
 ## Document title
 
