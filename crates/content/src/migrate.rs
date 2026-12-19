@@ -112,7 +112,7 @@ pub fn from_lines(rt: &line::Content) -> Content {
         prev = Some(&l.containers);
         let kind = match &l.kind {
             LineKind::Para => BlockKind::Para,
-            LineKind::Heading { level } => BlockKind::Heading { level: *level },
+            LineKind::Heading { level } => BlockKind::Heading { level: *level, label: None },
             LineKind::Code { lang } => BlockKind::Code {
                 lang: lang.clone().filter(|l| !l.is_empty()),
             },

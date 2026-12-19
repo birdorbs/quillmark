@@ -212,6 +212,7 @@ pub(crate) fn options() -> Options {
     options.insert(Options::ENABLE_TASKLISTS);
     options.insert(Options::ENABLE_FOOTNOTES);
     options.insert(Options::ENABLE_MATH);
+    options.insert(Options::ENABLE_HEADING_ATTRIBUTES);
     options
 }
 
@@ -226,7 +227,9 @@ pub(crate) fn walk(
         false => Tags::Cold,
     };
     let (walked, warnings) = import(markdown, tags)?;
-    Ok((walked.lift().0, warnings))
+    let mut content = walked.lift().0;
+    crate::markdown::caption::attach(&mut content, &mut []);
+    Ok((content, warnings))
 }
 
 /// A [`walk_against`] import.
@@ -261,7 +264,8 @@ pub(crate) fn walk_against(markdown: &str, stored: &Content) -> Result<Against, 
         .map(|i| (i.id.clone(), i.clone()))
         .collect();
     let (walked, warnings) = import(markdown, Tags::Against { anchors, islands })?;
-    let (mut content, pins) = walked.lift();
+    let (mut content, mut pins) = walked.lift();
+    crate::markdown::caption::attach(&mut content, &mut pins);
     for island in &mut content.islands {
         if island.island_type == IslandType::Footnote {
             island.slots = crate::export::held_slots(island).into_iter().collect();
@@ -910,6 +914,10 @@ struct Builder {
     /// The document's link reference definitions, which an HTML table's
     /// cells, read by parses of their own, resolve against.
     refs: crate::markdown::html_table::Refs,
+    /// The reference whose bracket is being read, its text swallowed.
+    open_ref: Option<String>,
+    /// The display equation just pushed, which a ` {#name}` after it labels.
+    labels_math: Option<usize>,
 }
 
 /// How an import reads the `qm-anchor` tags and `qm-island` tokens of an
@@ -1304,6 +1312,43 @@ impl Builder {
                 continue;
             }
 
+            if let Some(inner) = self.open_ref.as_ref() {
+                if matches!(event, Event::End(TagEnd::Link)) {
+                    let (to, supplement) =
+                        crate::markdown::normalize::parse_ref(inner).unwrap_or_default();
+                    self.open_ref = None;
+                    self.ensure_open(BlockKind::Para);
+                    self.inline.push_raw(ISLAND_SLOT);
+                    let props = match supplement {
+                        Some(s) => json!({ "to": to, "supplement": s }),
+                        None => json!({ "to": to }),
+                    };
+                    self.mint_island(IslandType::Ref, props, BTreeMap::new());
+                }
+                continue;
+            }
+            if let Event::Start(Tag::Link { dest_url, link_type: pulldown_cmark::LinkType::ShortcutUnknown, .. }) = &event
+                && let Some(inner) = dest_url.strip_prefix(crate::markdown::normalize::REF_SCHEME)
+            {
+                self.open_ref = Some(inner.to_string());
+                continue;
+            }
+            if let (Some(index), Event::Text(t)) = (self.labels_math.take(), &event) {
+                let trimmed = t.trim_start();
+                if let Some(rest) = trimmed.strip_prefix("{#")
+                    && let Some(end) = rest.find('}')
+                    && crate::model::is_label(&rest[..end])
+                {
+                    if let Some(props) = self.islands[index].props.as_object_mut() {
+                        props.insert("label".into(), Value::String(rest[..end].to_string()));
+                    }
+                    let after = &rest[end + 1..];
+                    if !after.is_empty() {
+                        self.push_inline(after);
+                    }
+                    continue;
+                }
+            }
             match event {
                 Event::Start(tag) => self.start_tag(tag)?,
                 Event::End(tag) => self.end_tag(tag),
@@ -1369,8 +1414,8 @@ impl Builder {
             // Block starts arm a pending line (new block, continues = false);
             // the next inline content opens it.
             Tag::Paragraph => self.pending = Some((BlockKind::Para, false)),
-            Tag::Heading { level, .. } => {
-                self.pending = Some((BlockKind::Heading { level: level as u8 }, false))
+            Tag::Heading { level, id, .. } => {
+                self.pending = Some((BlockKind::Heading { level: level as u8, label: id.as_deref().filter(|i| crate::model::is_label(i)).map(str::to_string) }, false))
             }
             Tag::CodeBlock(kind) => {
                 self.pending = None; // code opens its own lines
@@ -2018,6 +2063,9 @@ impl Builder {
             true => json!({ "tex": tex, "display": true }),
             false => json!({ "tex": tex }),
         };
+        if display {
+            self.labels_math = Some(self.islands.len());
+        }
         self.mint_island(IslandType::Math, props, BTreeMap::new());
     }
 

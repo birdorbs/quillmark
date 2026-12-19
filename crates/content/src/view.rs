@@ -95,7 +95,7 @@ pub struct Line {
 #[derive(Debug, Clone, PartialEq)]
 pub enum LineKind {
     Para,
-    Heading { level: u8 },
+    Heading { level: u8, label: Option<String> },
     Code { lang: Option<String> },
     Rule,
 }
@@ -211,7 +211,7 @@ impl<'a> View<'a> {
             }
             state.truncate(levels.len());
             let kind = match &b.kind {
-                BlockKind::Heading { level } => LineKind::Heading { level: *level },
+                BlockKind::Heading { level, label } => LineKind::Heading { level: *level, label: label.clone() },
                 BlockKind::Code { lang } => LineKind::Code { lang: lang.clone() },
                 BlockKind::Rule => LineKind::Rule,
                 BlockKind::Para | BlockKind::Ext { .. } => LineKind::Para,
@@ -256,7 +256,7 @@ pub fn cells(isl: &Island) -> Vec<Cell> {
             .unwrap_or_default(),
         IslandType::Footnote => isl.slots.get(NOTE_SLOT).into_iter().collect(),
         IslandType::Ext(_) => isl.slots.values().collect(),
-        IslandType::Image | IslandType::Math => Vec::new(),
+        IslandType::Image | IslandType::Math | IslandType::Ref => Vec::new(),
     };
     slots.into_iter().map(cell).collect()
 }

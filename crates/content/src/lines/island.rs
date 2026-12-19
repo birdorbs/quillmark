@@ -16,7 +16,7 @@ impl IslandType {
             Self::Ext(_) => ext_cells(props)
                 .map(crate::lines::serial::parse_cell)
                 .collect(),
-            Self::Image | Self::Math => Vec::new(),
+            Self::Image | Self::Math | Self::Ref => Vec::new(),
         }
     }
 
@@ -34,7 +34,7 @@ impl IslandType {
             ),
             Self::Footnote => crate::lines::serial::reject_unknown_cell_mark_name([props]),
             Self::Ext(_) => crate::lines::serial::reject_unknown_cell_mark_name(ext_cells(props)),
-            Self::Image | Self::Math => Ok(()),
+            Self::Image | Self::Math | Self::Ref => Ok(()),
         }
     }
 
@@ -45,7 +45,7 @@ impl IslandType {
             Self::Table => crate::lines::serial::normalize_table_props(props),
             Self::Footnote => crate::lines::serial::normalize_note_props(props),
             Self::Math => crate::model::normalize_math_props(props),
-            Self::Image | Self::Ext(_) => {}
+            Self::Image | Self::Ref | Self::Ext(_) => {}
         }
     }
 }

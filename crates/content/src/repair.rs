@@ -613,7 +613,7 @@ fn field(raw: Raw, out: &mut Vec<Repair>, steps: &mut Vec<Step>) -> Content {
         }
         taken.insert(b.id.clone());
         match &mut b.kind {
-            BlockKind::Heading { level } if !(1..=6).contains(&*level) => {
+            BlockKind::Heading { level, .. } if !(1..=6).contains(&*level) => {
                 out.push(Repair::Invalid(Invariant::BadHeadingLevel(*level)));
                 *level = (*level).clamp(1, 6);
             }
@@ -879,8 +879,25 @@ fn island_of(
                 }));
                 return None;
             }
+            let keep = (raw.island_type == IslandType::Image)
+                .then(|| crate::model::caption_slot(&props).map(str::to_string))
+                .flatten();
+            if slots.keys().any(|k| Some(k) != keep.as_ref()) {
+                out.push(bad("an equation holds no slot, an image only its caption"));
+                slots.retain(|k, _| Some(k) == keep.as_ref());
+            }
+        }
+        IslandType::Ref => {
+            if !props
+                .get("to")
+                .and_then(Value::as_str)
+                .is_some_and(crate::model::is_label)
+            {
+                out.push(bad("a reference's `to` is not a name"));
+                return None;
+            }
             if !slots.is_empty() {
-                out.push(bad("an equation or an image holds no slot"));
+                out.push(bad("a reference holds no slot"));
                 slots.clear();
             }
         }
@@ -1043,7 +1060,8 @@ fn table(
         obj.get("rows").cloned(),
         slots.len(),
     );
-    slots.retain(|k, _| named.contains(k));
+    let caption = obj.get("caption").and_then(Value::as_str).map(str::to_string);
+    slots.retain(|k, _| named.contains(k) || Some(k) == caption.as_ref());
     let table = Table { columns, rows };
     table.write_into(obj);
     if (

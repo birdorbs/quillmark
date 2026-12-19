@@ -154,7 +154,7 @@ fn damage(raw: &mut Raw, (op, x, y): Damage) {
                 raw.blocks[i].kind = if y % 2 == 0 {
                     BlockKind::Rule
                 } else {
-                    BlockKind::Heading { level: 2 }
+                    BlockKind::Heading { level: 2, label: None }
                 };
             }
         }
@@ -632,7 +632,7 @@ fn a_slot_under_a_bad_key_goes_and_the_rest_stays() {
             "cap": {"text": "d", "blocks": [{"id": "b0", "kind": "para"}]}
         }}]
     })));
-    assert_eq!(c.blocks[0].kind, BlockKind::Heading { level: 1 });
+    assert_eq!(c.blocks[0].kind, BlockKind::Heading { level: 1, label: None });
     assert_eq!(paths(&c), [vec![], vec!["l0", "i0"]]);
     assert_eq!(c.islands[0].slots.keys().collect::<Vec<_>>(), ["cap"]);
     assert_eq!(

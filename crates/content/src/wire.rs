@@ -415,7 +415,14 @@ pub fn block_value(b: &Block) -> Value {
 
 pub fn block_attrs(kind: &BlockKind) -> Option<Value> {
     match kind {
-        BlockKind::Heading { level } => Some(obj([("level", (*level).into())])),
+        BlockKind::Heading { level, label } => {
+            let mut m = Map::new();
+            m.insert("level".into(), (*level).into());
+            if let Some(l) = label {
+                m.insert("label".into(), l.as_str().into());
+            }
+            Some(Value::Object(m))
+        }
         BlockKind::Code { lang: Some(lang) } => Some(obj([("lang", lang.as_str().into())])),
         BlockKind::Ext { attrs, .. } if !attrs.is_empty() => Some(Value::Object(attrs.clone())),
         _ => None,
@@ -636,7 +643,7 @@ pub(crate) fn check_block_keys(b: &Value) -> Result<(), ParseError> {
     only(b, "a block", &["id", "kind", "attrs", "path"])?;
     let kind = b.get("kind").and_then(Value::as_str).unwrap_or_default();
     let defined: &[&str] = match kind {
-        "heading" => &["level"],
+        "heading" => &["level", "label"],
         "code" => &["lang"],
         _ => &[],
     };
@@ -743,7 +750,14 @@ pub fn block_kind_from(kind: &str, attrs: &Map<String, Value>) -> Result<BlockKi
                 .and_then(Value::as_u64)
                 .filter(|l| (1..=6).contains(l))
                 .ok_or_else(|| shape("a heading's `level` is not 1 to 6"))?;
-            BlockKind::Heading { level: level as u8 }
+            BlockKind::Heading {
+                level: level as u8,
+                label: match attrs.get("label") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::String(s)) if crate::model::is_label(s) => Some(s.clone()),
+                    Some(_) => return Err(shape("a heading's `label` is not a name")),
+                },
+            }
         }
         "code" => BlockKind::Code {
             lang: match attrs.get("lang") {

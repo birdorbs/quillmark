@@ -547,7 +547,11 @@ pub(crate) fn check(island: &Island) -> Result<(), Invariant> {
             }
         }
     }
-    if slots.len() != island.slots.len() || !island.slots.keys().all(|k| slots.contains(k.as_str()))
+    let cell_slots = island
+        .slots
+        .keys()
+        .filter(|k| Some(k.as_str()) != crate::model::caption_slot(&island.props));
+    if slots.len() != cell_slots.clone().count() || !cell_slots.clone().all(|k| slots.contains(k.as_str()))
     {
         return Err(bad("a table's slots are not the ones its rows name"));
     }
@@ -560,7 +564,7 @@ pub(crate) fn normalize_island(island: &mut Island) {
     match island.island_type {
         IslandType::Table => normalize_table(island),
         IslandType::Math => crate::model::normalize_math_props(&mut island.props),
-        IslandType::Footnote | IslandType::Image | IslandType::Ext(_) => {}
+        IslandType::Footnote | IslandType::Image | IslandType::Ref | IslandType::Ext(_) => {}
     }
     canonicalize_keys(&mut island.props);
 }
@@ -832,7 +836,14 @@ pub(crate) fn token_island(island: &Island) -> (Value, BTreeMap<String, Content>
                 })
                 .collect(),
         ),
-        IslandType::Image | IslandType::Math => (island.props.clone(), BTreeMap::new()),
+        IslandType::Image => (
+            island.props.clone(),
+            crate::model::caption_slot(&island.props)
+                .and_then(|k| island.slots.get(k).map(|c| (k.to_string(), c.clone())))
+                .into_iter()
+                .collect(),
+        ),
+        IslandType::Math | IslandType::Ref => (island.props.clone(), BTreeMap::new()),
     }
 }
 
@@ -909,7 +920,7 @@ pub(crate) fn from_line_props(
                 slots,
             )
         }
-        IslandType::Image | IslandType::Math => (props.clone(), BTreeMap::new()),
+        IslandType::Image | IslandType::Math | IslandType::Ref => (props.clone(), BTreeMap::new()),
     }
 }
 

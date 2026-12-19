@@ -272,6 +272,8 @@ pub(crate) fn held_slots(isl: &Island) -> Vec<(String, Content)> {
         let text: String = chars[lead..end].iter().collect();
         crate::table::cell_slot(&text, &marks, &anchors, false)
     };
+    let caption = crate::model::caption_slot(&isl.props)
+        .and_then(|k| isl.slots.get(k).map(|c| (k.to_string(), c.clone())));
     match isl.island_type {
         IslandType::Table => Table::read(&isl.props)
             .map(|t| t.slot_order())
@@ -281,6 +283,7 @@ pub(crate) fn held_slots(isl: &Island) -> Vec<(String, Content)> {
                 let slot = held(&id, false);
                 (id, slot)
             })
+            .chain(caption)
             .collect(),
         IslandType::Footnote => vec![(NOTE_SLOT.to_string(), held(NOTE_SLOT, true))],
         IslandType::Ext(_) => isl
@@ -292,7 +295,8 @@ pub(crate) fn held_slots(isl: &Island) -> Vec<(String, Content)> {
                 (id.clone(), slot)
             })
             .collect(),
-        IslandType::Image | IslandType::Math => Vec::new(),
+        IslandType::Image => caption.into_iter().collect(),
+        IslandType::Math | IslandType::Ref => Vec::new(),
     }
 }
 
@@ -698,15 +702,16 @@ fn emit_leaf_block(ctx: &Ctx, range: std::ops::Range<usize>, out: &mut String) {
     // no syntax wrapping a block in an inline mark: `[<pipe table>](u)`
     // re-imports as prose with the island gone, so a mark reaching over the
     // slot projects as nothing.
-    if block_island(ctx, range.start).is_some() {
+    if let Some(isl) = block_island(ctx, range.start) {
         island_markup(ctx, ctx.segments[range.start].slots_before, out);
+        out.push_str(&caption_markup(isl));
         return;
     }
     let first = &ctx.rt.lines[range.start];
     let dollar = block_escapes_dollar(ctx, range.clone());
     match &first.kind {
         LineKind::Code { lang } => emit_code(ctx, range, lang.as_deref(), out),
-        LineKind::Heading { level } => {
+        LineKind::Heading { level, label } => {
             for _ in 0..*level {
                 out.push('#');
             }
@@ -714,10 +719,16 @@ fn emit_leaf_block(ctx: &Ctx, range: std::ops::Range<usize>, out: &mut String) {
             // Headings never carry continuations (import maps a hard break in a
             // heading to a space), so only the first line contributes.
             out.push_str(&render_inline(ctx, range.start, true, dollar));
+            if let Some(l) = label {
+                out.push_str(" {#");
+                out.push_str(l);
+                out.push('}');
+            }
         }
         // An empty line between hard breaks writes nothing, which a second
         // newline would spell as a paragraph break.
         LineKind::Para => {
+            let (range_len, first_line) = (range.len(), range.start);
             let parts: Vec<String> = range
                 .map(|i| render_inline(ctx, i, false, dollar))
                 .filter(|part| !part.is_empty())
@@ -731,6 +742,11 @@ fn emit_leaf_block(ctx: &Ctx, range: std::ops::Range<usize>, out: &mut String) {
                     }
                 }
                 out.push_str(part);
+            }
+            if range_len == 1
+                && let Some(isl) = alone_island(ctx, first_line)
+            {
+                out.push_str(&caption_markup(isl));
             }
         }
         // `***`, not `---`: all three break spellings import alike, but `---` is
@@ -788,6 +804,13 @@ fn seg_str<'a>(ctx: &'a Ctx, i: usize) -> &'a str {
     &ctx.rt.text[seg.byte_start..seg.byte_end]
 }
 
+/// The island line `i` holds alone, of whatever type.
+fn alone_island<'a>(ctx: &'a Ctx, i: usize) -> Option<&'a Island> {
+    let mut chars = seg_str(ctx, i).chars();
+    let alone = (chars.next(), chars.next()) == (Some(ISLAND_SLOT), None);
+    alone.then(|| &ctx.rt.islands[ctx.segments[i].slots_before])
+}
+
 /// The block-only island line `i` holds alone, which writes the whole line.
 fn block_island<'a>(ctx: &'a Ctx, i: usize) -> Option<&'a Island> {
     let mut chars = seg_str(ctx, i).chars();
@@ -823,8 +846,51 @@ fn emit_island(isl: &Island, label: usize, out: &mut String) {
         IslandType::Image => emit_image(isl, out),
         IslandType::Footnote => out.push_str(&format!("[^{label}]")),
         IslandType::Math => emit_math(isl, out),
+        IslandType::Ref => emit_ref(isl, out),
         IslandType::Ext(_) => {}
     }
+}
+
+/// `[@to]`, or `[@to, supplement]`.
+fn emit_ref(isl: &Island, out: &mut String) {
+    let to = isl.props.get("to").and_then(|v| v.as_str()).unwrap_or("");
+    out.push_str("[@");
+    out.push_str(to);
+    if let Some(s) = isl.props.get("supplement").and_then(|v| v.as_str()) {
+        out.push_str(", ");
+        out.push_str(&escape_run(
+            &s.chars().collect::<Vec<_>>(),
+            Esc {
+                frag: Frag::Prose,
+                dollar: escapes_dollar(s.matches('$').count(), 0),
+            },
+        ));
+    }
+    out.push(']');
+}
+
+/// The paragraph under a figure: `: caption {#label}`, empty where the island
+/// holds neither.
+fn caption_markup(isl: &Island) -> String {
+    if !matches!(isl.island_type, IslandType::Image | IslandType::Table) {
+        return String::new();
+    }
+    let caption = crate::model::caption_slot(&isl.props).and_then(|k| isl.slots.get(k));
+    let label = isl.label();
+    if caption.is_none() && label.is_none() {
+        return String::new();
+    }
+    let mut s = String::from("\n\n:");
+    if let Some(c) = caption {
+        s.push(' ');
+        s.push_str(&to_markdown(c));
+    }
+    if let Some(l) = label {
+        s.push_str(" {#");
+        s.push_str(l);
+        s.push('}');
+    }
+    s
 }
 
 /// `$tex$`, or `$$tex$$` for a display equation.
@@ -835,6 +901,11 @@ fn emit_math(isl: &Island, out: &mut String) {
     out.push_str(delim);
     out.push_str(tex);
     out.push_str(delim);
+    if let (true, Some(l)) = (display, isl.label()) {
+        out.push_str(" {#");
+        out.push_str(l);
+        out.push('}');
+    }
 }
 
 /// Whether an equation's `tex`, as it rests, reads back as itself between its

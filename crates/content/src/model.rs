@@ -21,6 +21,26 @@ pub const HARD_BREAK: char = '\u{2028}';
 /// The slot a footnote's note lives in.
 pub const NOTE_SLOT: &str = "note";
 
+/// The slot an image's or a table's caption lives in.
+pub const CAPTION_SLOT: &str = "caption";
+
+/// The slot an image's or a table's props name as its caption.
+pub fn caption_slot(props: &JsonValue) -> Option<&str> {
+    props.get("caption").and_then(JsonValue::as_str)
+}
+
+/// A label's grammar: a letter, then letters, digits, `-`, `_`, `:` and `.`,
+/// at most 64 bytes, never ending in punctuation.
+pub fn is_label(s: &str) -> bool {
+    let b = s.as_bytes();
+    !b.is_empty()
+        && b.len() <= 64
+        && b[0].is_ascii_alphabetic()
+        && b[b.len() - 1].is_ascii_alphanumeric()
+        && b.iter()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b':' | b'.'))
+}
+
 /// One content field.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Content {
@@ -82,6 +102,8 @@ pub enum BlockKind {
     Para,
     Heading {
         level: u8,
+        /// The name a reference points at, unique in the document.
+        label: Option<String>,
     },
     Code {
         lang: Option<String>,
@@ -185,6 +207,10 @@ pub enum IslandType {
     /// either edge, which TeX reads as nothing; `display` is absent at
     /// `false`. No slot.
     Math,
+    /// A reference: `{to, supplement?}`, the name it points at and the text
+    /// printed after its number. Its text and number come from the render.
+    /// No slot.
+    Ref,
     /// A type this build does not know, by its reserved `x-` name
     /// ([`is_ext_name`](crate::ids::is_ext_name)): its props as written and
     /// its slots by id, rendered as a placeholder and written to markdown as
@@ -309,6 +335,21 @@ impl Island {
         }
     }
 
+    /// Whether the island may sit in a slot: a reference, or an equation in
+    /// the line.
+    pub fn is_inline_atom(&self) -> bool {
+        match self.island_type {
+            IslandType::Ref => true,
+            IslandType::Math => self.props.get("display") != Some(&JsonValue::Bool(true)),
+            _ => false,
+        }
+    }
+
+    /// The island's label, on an image, a table or an equation.
+    pub fn label(&self) -> Option<&str> {
+        self.props.get("label").and_then(JsonValue::as_str)
+    }
+
     pub fn with_props(mut self, props: JsonValue) -> Self {
         self.props = props;
         self
@@ -340,11 +381,16 @@ impl Island {
 
     pub fn slot_order(&self) -> Vec<String> {
         match self.island_type {
-            IslandType::Table => crate::table::Table::read(&self.props)
-                .map(|t| t.slot_order())
-                .unwrap_or_default(),
+            IslandType::Table => {
+                let mut order = crate::table::Table::read(&self.props)
+                    .map(|t| t.slot_order())
+                    .unwrap_or_default();
+                order.extend(caption_slot(&self.props).map(str::to_string));
+                order
+            }
             IslandType::Footnote => vec![NOTE_SLOT.to_string()],
-            IslandType::Image | IslandType::Math => Vec::new(),
+            IslandType::Image => caption_slot(&self.props).map(str::to_string).into_iter().collect(),
+            IslandType::Math | IslandType::Ref => Vec::new(),
             IslandType::Ext(_) => self.slots.keys().cloned().collect(),
         }
     }
@@ -357,6 +403,7 @@ impl IslandType {
         IslandType::Image,
         IslandType::Footnote,
         IslandType::Math,
+        IslandType::Ref,
     ];
 
     /// The wire discriminator; `parse(k.as_str()) == Some(k)` for every variant.
@@ -366,6 +413,7 @@ impl IslandType {
             Self::Image => "image",
             Self::Footnote => "footnote",
             Self::Math => "math",
+            Self::Ref => "ref",
             Self::Ext(name) => name,
         }
     }
@@ -378,6 +426,7 @@ impl IslandType {
             "image" => Some(Self::Image),
             "footnote" => Some(Self::Footnote),
             "math" => Some(Self::Math),
+            "ref" => Some(Self::Ref),
             _ if crate::ids::is_ext_name(s) => Some(Self::Ext(s.to_string())),
             _ => None,
         }
@@ -390,7 +439,7 @@ impl IslandType {
     pub fn block_only(&self) -> bool {
         match self {
             Self::Table => true,
-            Self::Image | Self::Footnote | Self::Math | Self::Ext(_) => false,
+            Self::Image | Self::Footnote | Self::Math | Self::Ref | Self::Ext(_) => false,
         }
     }
 
@@ -819,7 +868,7 @@ pub(crate) fn check_block<'a>(
         return Err(Invariant::BadId { id: b.id.clone() });
     }
     match &b.kind {
-        BlockKind::Heading { level } if !(1..=6).contains(level) => {
+        BlockKind::Heading { level, .. } if !(1..=6).contains(level) => {
             return Err(Invariant::BadHeadingLevel(*level));
         }
         BlockKind::Code { lang: Some(lang) } if !is_lang(lang) => {
@@ -1364,7 +1413,7 @@ impl Content {
     /// holding no island. A block of a kind this build does not know reads as
     /// a paragraph.
     pub fn is_slot_shape(&self) -> bool {
-        self.islands.is_empty()
+        self.islands.iter().all(Island::is_inline_atom)
             && self.containers.is_empty()
             && self
                 .blocks
@@ -1598,13 +1647,28 @@ pub(crate) fn check_island(island: &Island) -> Result<(), Invariant> {
             if !island.props.get("tex").is_some_and(JsonValue::is_string) {
                 return Err(bad("an equation's `tex` is not a string"));
             }
+            if island.props.get("alt").is_some_and(|a| !a.is_string()) {
+                return Err(bad("an equation's `alt` is not a string"));
+            }
         }
         IslandType::Image => {
-            if !island.slots.is_empty() {
-                return Err(bad("an image holds no slot"));
+            let named: Vec<&str> = caption_slot(&island.props).into_iter().collect();
+            if island.slots.len() != named.len() || !named.iter().all(|k| island.slots.contains_key(*k)) {
+                return Err(bad("an image holds the one slot its `caption` names, or none"));
             }
             if !island.props.get("url").is_some_and(JsonValue::is_string) {
                 return Err(bad("an image's `url` is not a string"));
+            }
+        }
+        IslandType::Ref => {
+            if !island.slots.is_empty() {
+                return Err(bad("a reference holds no slot"));
+            }
+            if !island.props.get("to").and_then(JsonValue::as_str).is_some_and(is_label) {
+                return Err(bad("a reference's `to` is not a name"));
+            }
+            if island.props.get("supplement").is_some_and(|s| !s.is_string()) {
+                return Err(bad("a reference's `supplement` is not a string"));
             }
         }
         IslandType::Ext(name) => {
@@ -1614,6 +1678,16 @@ pub(crate) fn check_island(island: &Island) -> Result<(), Invariant> {
                 ));
             }
         }
+    }
+    if matches!(
+        island.island_type,
+        IslandType::Image | IslandType::Table | IslandType::Math
+    ) && island
+        .props
+        .get("label")
+        .is_some_and(|l| !l.as_str().is_some_and(is_label))
+    {
+        return Err(bad("a label is not a name"));
     }
     for (id, slot) in &island.slots {
         if !is_id(id) {

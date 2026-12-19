@@ -31,6 +31,8 @@ fn word() -> impl Strategy<Value = String> {
         Just("$x^2$".to_string()),
         Just("[^n]".to_string()),
         Just("é😀".to_string()),
+        "[a-z]{1,4}".prop_map(|w| format!("[@{w}]")),
+        "[a-z]{1,4}".prop_map(|w| format!("[@{w}, p. 4]")),
     ]
 }
 
@@ -49,6 +51,10 @@ fn block() -> impl Strategy<Value = String> {
         1 => ("[a-z]{1,4}", "[a-z]{1,4}", "[a-z]{1,4}", "[a-z]{1,4}")
             .prop_map(|(a, b, c, d)| format!("| {a} | {b} |\n| - | - |\n| {c} | {d} |")),
         1 => "[a-z]{1,6}".prop_map(|c| format!("```rust\n{c}\n```")),
+        2 => (line(), "[a-z]{1,4}").prop_map(|(l, n)| format!("![alt](u.png)\n\n: {l} {{#fig-{n}}}")),
+        1 => (line(), "[a-z]{1,4}").prop_map(|(l, n)| format!("| a | b |\n| - | - |\n| c | d |\n\n: {l} {{#tbl-{n}}}")),
+        1 => (line(), "[a-z]{1,4}").prop_map(|(l, n)| format!("## {l} {{#sec-{n}}}")),
+        1 => "[a-z]{1,4}".prop_map(|n| format!("$$x + y$$ {{#eq-{n}}}")),
     ]
 }
 

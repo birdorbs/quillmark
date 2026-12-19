@@ -31,7 +31,7 @@ fn admit_chars(s: &str) -> String {
 pub(crate) fn parse_markdown<R>(
     markdown: &str,
     options: Options,
-    f: impl FnOnce(&str, OffsetIter<'_>) -> R,
+    f: impl FnOnce(&str, OffsetIter<'_, RefLinks>) -> R,
 ) -> R {
     let mut text = admit_chars(&normalize_line_endings(markdown));
     if may_need_repair(&text) {
@@ -43,7 +43,42 @@ pub(crate) fn parse_markdown<R>(
             text = apply(&text, &edits);
         }
     }
-    f(&text, Parser::new_ext(&text, options).into_offset_iter())
+    f(
+        &text,
+        Parser::new_with_broken_link_callback(&text, options, Some(RefLinks)).into_offset_iter(),
+    )
+}
+
+/// The destination a reference's bracket reads as: `[@name]` or
+/// `[@name, supplement]` with no definition is a link to this scheme, which
+/// the import turns into a reference.
+pub(crate) const REF_SCHEME: &str = "qm-ref:";
+
+/// Reads a bracketed `[@name…]` with no definition as a reference.
+pub(crate) struct RefLinks;
+
+impl<'i> pulldown_cmark::BrokenLinkCallback<'i> for RefLinks {
+    fn handle_broken_link(
+        &mut self,
+        link: pulldown_cmark::BrokenLink<'i>,
+    ) -> Option<(pulldown_cmark::CowStr<'i>, pulldown_cmark::CowStr<'i>)> {
+        if link.link_type != pulldown_cmark::LinkType::Shortcut {
+            return None;
+        }
+        parse_ref(&link.reference)?;
+        Some((format!("{REF_SCHEME}{}", link.reference).into(), "".into()))
+    }
+}
+
+/// A reference's name and supplement from its bracket's text, `@name` or
+/// `@name, supplement`.
+pub(crate) fn parse_ref(inner: &str) -> Option<(String, Option<String>)> {
+    let rest = inner.strip_prefix('@')?;
+    let (name, supplement) = match rest.split_once(',') {
+        Some((n, s)) => (n, Some(s.trim().to_string()).filter(|s| !s.is_empty())),
+        None => (rest, None),
+    };
+    crate::model::is_label(name).then(|| (name.to_string(), supplement))
 }
 
 #[cfg(test)]

@@ -122,7 +122,18 @@ impl StepMap {
             Step::Island(IslandStep::Props { id, props, slots }) => StepMap::Slots {
                 island: id.clone(),
                 removed: match Table::read(props) {
-                    Some(t) => Slots::AllBut(t.slot_order().into_iter().collect()),
+                    Some(t) => Slots::AllBut(
+                        t.slot_order()
+                            .into_iter()
+                            .chain(crate::model::caption_slot(props).map(str::to_string))
+                            .collect(),
+                    ),
+                    None if props.get("url").is_some() => Slots::AllBut(
+                        crate::model::caption_slot(props)
+                            .map(str::to_string)
+                            .into_iter()
+                            .collect(),
+                    ),
                     None => Slots::Only(BTreeSet::new()),
                 },
                 added: Slots::Only(slots.keys().cloned().collect()),
