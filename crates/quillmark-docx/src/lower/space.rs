@@ -809,18 +809,28 @@ impl<'a> Flow<'a> {
 
     /// `drawings`, those drawn in the flow on `page` counted down from
     /// `top`, the top of the paragraph they are anchored in, when it has
-    /// one; the rest stay where they sit on their page.
+    /// one; the rest stay where they sit on their page. So does one that
+    /// lies in the page's top margin, as a letterhead does: no text moves
+    /// it there, and Apple's Word import, which Pages and Quick Look read a
+    /// file with, drops a drawing set above a page's first paragraph.
     fn with_flow(
         &mut self,
         mut drawings: Vec<(u32, Drawing)>,
         page: u32,
         top: Option<f64>,
     ) -> Vec<(u32, Drawing)> {
+        let text_top = self
+            .body
+            .as_ref()
+            .and_then(|b| b.doc.pages.get(page as usize))
+            .map(|p| emu(p.setup.margins.top));
         for (p, d) in &mut drawings {
+            let height = d.height;
             if let Placement::Anchor(a) = &mut d.placement
                 && self.flowing.remove(&a.z)
                 && *p == page
                 && let Some(top) = top
+                && text_top.is_none_or(|t| a.y >= t || a.y + height > t)
             {
                 a.y -= emu(top);
                 a.from = AnchorFrom::PageParagraph;

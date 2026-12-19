@@ -5106,3 +5106,20 @@ fn a_label_a_twip_off_its_levels_indent_takes_its_own() {
     assert_eq!(w.par("First.").ind_first, None);
     assert_eq!(w.par("Second.").ind_first, Some(410));
 }
+
+#[test]
+fn a_placed_box_that_starts_in_the_top_margin_is_anchored_to_the_page() {
+    let w = render(&format!(
+        "{PAGE}#place(dy: -20pt)[Letterhead]\n#place(dy: 20pt)[Aside]\nBody.\n"
+    ));
+    let from = |text: &str| {
+        w.body_drawings()
+            .into_iter()
+            .find(|(_, d)| d.text == text)
+            .and_then(|(_, d)| d.y)
+            .unwrap_or_else(|| panic!("no drawing {text:?}"))
+            .0
+    };
+    assert_eq!(from("Letterhead"), "page");
+    assert_eq!(from("Aside"), "paragraph");
+}
