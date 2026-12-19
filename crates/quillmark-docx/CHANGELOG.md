@@ -2,14 +2,13 @@
 
 ## v1.0.5 - 2026-12-19
 
-- fix(docx): a header or footer paragraph takes the edges of the block around it (#2954)
-- feat(docx): a page number printed in roman numerals or letters is a field in that format (#2953)
-- fix(docx): a content-sized column takes room from a neighbour set to its far side
-- fix(docx): a sticky block stays whole with what follows it
-- feat(docx): header and footer lines are paragraphs
-- fix(docx): a drawing in the top margin is anchored to the page
-- fix(docx): a label a twip off its level's indent takes its own
-- fix(docx): a list level names the face its number is printed in
+- **A list level names the font its number is printed in.** Each level of a list's numbering carries the face, size and colour of its label, so Word, Pages and LibreOffice print the number in the document's font, where each fell back to one of its own. A label Typst underlines is underlined under its number and not the spaces after it (#2952).
+- **A label a twip off its level's indent takes its own.** A numbered paragraph sits where Typst set it, where a tolerance left one half a point off its level, and a tenth paragraph's wider number further (#2952).
+- **Header and footer lines are paragraphs.** A header or footer that is nothing but lines of text within the side margins is written as Word paragraphs, at the distance from the page's edge that `w:header` and `w:footer` set, where each line was a text box. A paragraph in a block or a pad takes its edges as indents, as one in the body does. Any other header or footer is text boxes placed as before (#2952, #2954).
+- **A page number printed in roman numerals or letters is a field in that format.** `counter(page).display("i")` in a header or footer is `PAGE \* roman`, and the page count beside it `NUMPAGES \* roman`, on one section, where each page kept its number as text in a section of its own (#2953).
+- **A drawing in the top margin is anchored to the page.** A box placed above a page's first paragraph, such as a letterhead, keeps its place in an importer that drops one anchored to that paragraph, as Apple's does (#2952).
+- **A sticky block stays whole with what follows it.** `block(sticky: true)` keeps its lines together and with the next paragraph, as Typst moves it whole to the next page (#2952).
+- **A content-sized column takes room from a neighbour set to its far side**, so a line Typst fits beside it no longer wraps in Word (#2952).
 
 ## v1.0.4 - 2026-12-19
 
