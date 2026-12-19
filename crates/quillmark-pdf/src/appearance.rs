@@ -237,12 +237,23 @@ fn wrap(font: FormFont, value: &str, room: f32, size: f32) -> Vec<Vec<u8>> {
 
 /// `word` cut after each hyphen a line may end on: one with a letter or digit
 /// before it and no digit after it, so `well-known` breaks and `555-0100` and
-/// `-5` do not.
+/// `-5` do not. An en or em dash ends a line wherever it stands. `word` is
+/// WinAnsi, so a letter is also an accented one.
 fn hyphen_pieces(word: &[u8]) -> impl Iterator<Item = &[u8]> {
+    const EN_DASH: u8 = 0x96;
+    const EM_DASH: u8 = 0x97;
+    let wordy = |b: u8| {
+        b.is_ascii_alphanumeric()
+            || matches!(b, 0x8a | 0x8c | 0x8e | 0x9a | 0x9c | 0x9e | 0x9f)
+            || (b >= 0xc0 && b != 0xd7 && b != 0xf7)
+    };
     let mut start = 0;
     let mut cuts: Vec<&[u8]> = Vec::new();
-    for k in 2..word.len() {
-        if word[k - 1] == b'-' && word[k - 2].is_ascii_alphanumeric() && !word[k].is_ascii_digit() {
+    for k in 1..word.len() {
+        let after_dash = matches!(word[k - 1], EN_DASH | EM_DASH);
+        let after_hyphen =
+            k >= 2 && word[k - 1] == b'-' && wordy(word[k - 2]) && !word[k].is_ascii_digit();
+        if after_dash || after_hyphen {
             cuts.push(&word[start..k]);
             start = k;
         }
@@ -535,6 +546,15 @@ mod tests {
         assert_eq!(shown(&spec).1, ["aaaa well-", "known"]);
         paragraph(&mut spec, "aaaa 555-0100", [0.0, 0.0, room, 400.0]);
         assert_eq!(shown(&spec).1, ["aaaa", "555-0100"]);
+        for (value, lines) in [
+            ("ooo caf\u{e9}-known", ["ooo caf\u{e9}-", "known"]),
+            ("ooo 19\u{2013}20", ["ooo 19\u{2013}", "20"]),
+        ] {
+            let head = crate::writer::winansi_encode(lines[0]);
+            let room = FormFont::Helvetica.width(&head, 12.0) + 2.0 * TEXT_INSET + 1.0;
+            paragraph(&mut spec, "", [0.0, 0.0, room, 400.0]);
+            assert_eq!(fit(&spec, value).unwrap().lines, lines);
+        }
     }
 
     #[test]

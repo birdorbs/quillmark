@@ -196,16 +196,20 @@ fn per_kind_ordinal(card_kinds: &[Option<&str>], abs: usize) -> Option<usize> {
 /// Rewrite each region's plate-space `field` to its [`DocPath`] string. The one
 /// funnel every binding hands regions through, so a consumer never sees the two
 /// address spaces mixed. An address outside the geometry grammar keeps its
-/// original string.
+/// original string, except a card slot the kind list cannot place, which names
+/// no place in the document and is left out.
 pub fn regions_to_doc_path(
     mut regions: Vec<RenderedRegion>,
     card_kinds: &[Option<&str>],
 ) -> Vec<RenderedRegion> {
-    for region in &mut regions {
-        if let Some(path) = plate_addr_to_doc_path(&region.field, card_kinds) {
-            region.field = path.to_string();
+    regions.retain_mut(|region| {
+        match plate_addr_to_doc_path(&region.field, card_kinds) {
+            Some(path) => region.field = path.to_string(),
+            None if region.field.starts_with("$cards.") => return false,
+            None => {}
         }
-    }
+        true
+    });
     regions
 }
 
@@ -535,6 +539,17 @@ impl ContentHit {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_card_slot_the_document_does_not_fill_names_no_region() {
+        let region = |field: &str| RenderedRegion::new(field.to_string(), 0, [0.0; 4]);
+        let out = regions_to_doc_path(
+            vec![region("$cards.row.0.name"), region("$cards.row.1.name")],
+            &[Some("row")],
+        );
+        let fields: Vec<&str> = out.iter().map(|r| r.field.as_str()).collect();
+        assert_eq!(fields, ["cards.row[0].name"]);
+    }
 
     #[test]
     fn a_non_finite_point_is_outside_every_region() {

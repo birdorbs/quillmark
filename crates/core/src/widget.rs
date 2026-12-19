@@ -112,7 +112,8 @@ pub struct TextFit {
 /// card slot the kind list cannot place to a [`VacantSlot`]. The one funnel a
 /// binding hands widgets through, as
 /// [`regions_to_doc_path`](crate::region::regions_to_doc_path) is for regions.
-/// An address in neither grammar keeps its string.
+/// An address in neither grammar binds nothing a consumer can name, so the
+/// widget crosses with no `field`.
 pub fn widgets_to_doc_path(mut widgets: Vec<Widget>, card_kinds: &[Option<&str>]) -> Vec<Widget> {
     for widget in &mut widgets {
         let Some(addr) = widget.field.take() else {
@@ -120,10 +121,7 @@ pub fn widgets_to_doc_path(mut widgets: Vec<Widget>, card_kinds: &[Option<&str>]
         };
         match plate_addr_to_doc_path(&addr, card_kinds) {
             Some(path) => widget.field = Some(path.to_string()),
-            None => match vacant_slot(&addr) {
-                Some(slot) => widget.vacant = Some(slot),
-                None => widget.field = Some(addr),
-            },
+            None => widget.vacant = vacant_slot(&addr),
         }
     }
     widgets
