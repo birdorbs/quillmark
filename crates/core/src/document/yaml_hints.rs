@@ -78,6 +78,9 @@ fn sanitize_message(raw: &str) -> String {
         ),
         ("invalid u64", "invalid integer"),
         ("invalid i64", "invalid integer"),
+        ("invalid u128", "invalid integer"),
+        ("invalid i128", "invalid integer"),
+        ("JSON number out of range", "invalid integer"),
     ];
 
     // The parser's snippet repeats its message under the caret.
@@ -586,9 +589,9 @@ mod tests {
             ("a:\n  ~: x\n", "Option<String>", "`\"~\": value`"),
             ("~: 1\n", "Option<String>", "`\"~\": value`"),
             ("a: &x [*x]\n", "recursion types", "alias"),
-            ("a: !!int x\n", "u64", "`!!int`"),
-            ("a: !!int 99999999999999999999\n", "u64", "`!!int`"),
-            ("a: !!int -x\n", "i64", "`!!int`"),
+            ("a: !!int x\n", "u128", "`!!int`"),
+            ("a: !!int 99999999999999999999\n", "JSON number", "`!!int`"),
+            ("a: !!int -x\n", "i128", "`!!int`"),
         ] {
             let source = format!("~~~\n$quill: q\n{yaml}~~~\n\nBody.\n");
             let err = crate::document::Document::parse(&source).expect_err("refused");

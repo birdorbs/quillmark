@@ -860,12 +860,12 @@ fn refusal(body: &str) -> Option<(ScanError, bool)> {
     for next in Parser::new_from_str_with_options(body, options()) {
         match next {
             Err(refusal) => return Some((refusal, inside)),
-            Ok((Event::MappingStart(..) | Event::SequenceStart(..), _)) => open += 1,
-            Ok((Event::MappingEnd | Event::SequenceEnd, _)) => {
+            Ok((Event::MappingStart { .. } | Event::SequenceStart { .. }, _)) => open += 1,
+            Ok((Event::MappingEnd { .. } | Event::SequenceEnd { .. }, _)) => {
                 open -= 1;
                 inside &= open > 0;
             }
-            Ok((Event::Scalar(..) | Event::Alias(..), _)) => inside &= open > 0,
+            Ok((Event::Scalar { .. } | Event::Alias { .. }, _)) => inside &= open > 0,
             Ok(_) => {}
         }
     }

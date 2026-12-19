@@ -97,7 +97,7 @@ fn a_bad_form_yaml_locates_its_error() {
         located(&format!(
             "{head}    page: 0\n    rect: {{ x: 0, y: 0, w: 1, h: 1 }}\n"
         )),
-        (5, 5),
+        (3, 5),
     );
 }
 
