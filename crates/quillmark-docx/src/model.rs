@@ -442,6 +442,8 @@ pub enum BreakKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Underline {
     Single,
+    /// Under each word and not the spaces between.
+    Words,
     Dotted,
     Dash,
 }

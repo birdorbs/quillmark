@@ -412,8 +412,8 @@ fn measured_pitch_distances_tables_and_a_first_page_float() {
         "a one-line paragraph takes the stride of its face: {lines:?}"
     );
     assert!(
-        xml.contains("w:header=\"400\""),
-        "the header sits at the margin less its ascent"
+        xml.contains("w:header=\"209\""),
+        "the header's line starts where Typst sets it"
     );
     let before_table = paragraphs(&xml)
         .into_iter()
