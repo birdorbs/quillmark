@@ -349,6 +349,12 @@ impl<'a> Lower<'a> {
     /// text area, a column or a cell, as those edges are: not in a text box
     /// or a note.
     fn content_edges(&self, n: NodeId) -> Option<(f64, f64)> {
+        self.edges_around(n, self.lined)
+    }
+
+    /// [`Self::content_edges`], in a header or footer too when it is
+    /// `lined`: set as paragraphs, which Word measures in the text area.
+    pub(super) fn edges_around(&self, n: NodeId, lined: bool) -> Option<(f64, f64)> {
         let mut found = None;
         let mut at = self.doc.nodes[n].parent;
         while let Some(m) = at {
@@ -362,6 +368,7 @@ impl<'a> Lower<'a> {
                 | NodeKind::Cell { .. }
                 | NodeKind::Table { .. }
                 | NodeKind::Columns { .. } => return found,
+                NodeKind::Place { .. } | NodeKind::Artifact { .. } if lined => return found,
                 NodeKind::Place { .. }
                 | NodeKind::Artifact { .. }
                 | NodeKind::Footnote

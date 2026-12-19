@@ -1067,7 +1067,8 @@ impl<'a> Lower<'a> {
     /// The chrome `nodes` hold on `page` as paragraphs, when a header or a
     /// footer of Word's can hold it so: nothing but lines of text within the
     /// side margins, each where its paragraph's alignment sets it between
-    /// them, each paragraph under the one before, all of it inside the top
+    /// the edges of the block or pad around it, which are its indents, each
+    /// paragraph under the one before, all of it inside the top
     /// margin, or the bottom one for a `footer`, where Word starts the body
     /// no lower for it. A header or footer of paragraphs is the
     /// one a reader of the file types in, and what a page number is in a
@@ -1103,6 +1104,7 @@ impl<'a> Lower<'a> {
                     NodeKind::Par { .. }
                         | NodeKind::InlineRun { .. }
                         | NodeKind::Align { .. }
+                        | NodeKind::Pad { .. }
                         | NodeKind::PageNumber
                 ) || matches!(node.kind, NodeKind::Block { .. })
                     || node.kind.is_inline();
@@ -1151,9 +1153,10 @@ impl<'a> Lower<'a> {
             for &(_, par) in pars.iter().filter(|p| p.0 == i) {
                 let lines = &doc.nodes[par].lines;
                 let pitch = self.strides.pitch(par, lines, self.par_style(par));
-                if lines
-                    .iter()
-                    .any(|l| l.x0 < left - 0.5 || l.x1 > right + 0.5)
+                let (lo, hi) = self.edges_around(par, true).unwrap_or((left, right));
+                if lo < left - 0.5
+                    || hi > right + 0.5
+                    || lines.iter().any(|l| l.x0 < lo - 0.5 || l.x1 > hi + 0.5)
                 {
                     return None;
                 }
@@ -1171,10 +1174,8 @@ impl<'a> Lower<'a> {
                 };
                 let set = match self.aligned(par, &ctx) {
                     HAlign::Start => true,
-                    HAlign::Center => lines
-                        .iter()
-                        .all(|l| (l.x0 + l.x1 - left - right).abs() < 1.0),
-                    HAlign::End => lines.iter().all(|l| (right - l.x1).abs() < 0.5),
+                    HAlign::Center => lines.iter().all(|l| (l.x0 + l.x1 - lo - hi).abs() < 1.0),
+                    HAlign::End => lines.iter().all(|l| (hi - l.x1).abs() < 0.5),
                 };
                 if !set {
                     return None;
@@ -1213,10 +1214,12 @@ impl<'a> Lower<'a> {
             ..Ctx::default()
         };
         self.boxed += 1;
+        self.lined = true;
         let mut entries = Vec::new();
         for &b in &lines.blocks {
             entries.extend(self.node(b, &ctx));
         }
+        self.lined = false;
         self.boxed -= 1;
         let (mut blocks, drawings, _) =
             space::nested(entries, Some((page as u32, start)), None, 0.0);
