@@ -1651,8 +1651,8 @@ impl<'a> Lower<'a> {
                         let link = chain.iter().find_map(|k| self.link_target(k));
                         let number = ctx.page_number.and_then(|p| {
                             let tagged = chain.iter().any(|k| matches!(k, NodeKind::PageNumber));
-                            let (a, b) = self.pages.number_in(&t.text, p, tagged)?;
-                            let total = self.pages.total_in(&t.text, p, b);
+                            let (a, b) = self.pages.number_in(t, p, tagged)?;
+                            let total = self.pages.total_in(t, p, b);
                             Some((a, b, self.pages.printed(p)?, total))
                         });
                         if let Some((a, b, found, total)) = number {

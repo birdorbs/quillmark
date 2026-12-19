@@ -1253,11 +1253,45 @@ fn a_count_of_the_body_alone_is_its_section_pages() {
 }
 
 #[test]
-fn a_lone_page_whose_untagged_footer_holds_its_number_is_not_reported() {
-    let w = render(&format!("{SHORT}Page #counter(page).display()])\nOne.\n"));
+fn a_lone_page_whose_footer_prints_the_page_counter_has_a_page_field() {
+    let w = render(&format!(
+        "{SHORT}Page #counter(page).display() · 1 Jul 2026])\nOne.\n"
+    ));
     let sections = numbering(&w);
-    assert!(sections[0].3.is_empty(), "{sections:?}");
+    assert_eq!(sections[0].2, strings(&["Page 1 · 1 Jul 2026"]));
+    assert_eq!(sections[0].3, strings(&["PAGE"]), "{sections:?}");
     assert!(!w.has("docx::page_number_frozen"), "{:?}", w.codes);
+}
+
+#[test]
+fn a_page_number_read_through_a_name_or_a_location_is_a_page_field() {
+    for (lets, shown) in [
+        ("#let pg() = counter(page).display()\n", "pg()"),
+        ("#let pages = counter(page)\n", "pages.get().first()"),
+        ("", "here().page()"),
+        ("", "here().position().page"),
+        ("", "numbering(\"1\", ..counter(page).get())"),
+    ] {
+        let w = render(&format!("{lets}{SHORT}Page #{shown}])\nOne.\n"));
+        let sections = numbering(&w);
+        assert_eq!(sections[0].3, strings(&["PAGE"]), "{shown}: {sections:?}");
+    }
+}
+
+#[test]
+fn a_lone_page_whose_counter_displays_both_numbers_has_a_page_and_a_count_field() {
+    let w = render(&format!(
+        "{SHORT}Page #counter(page).display(\"1 of 1\", both: true)])\nOne.\n"
+    ));
+    assert_eq!(numbering(&w)[0].3, strings(&["PAGE", "NUMPAGES"]));
+}
+
+#[test]
+fn a_page_field_of_a_dictionary_is_not_a_page_number() {
+    let w = render(&format!(
+        "#let issue = (page: 1)\n{SHORT}Issue #issue.page])\nOne.\n"
+    ));
+    assert!(numbering(&w)[0].3.is_empty());
 }
 
 #[test]

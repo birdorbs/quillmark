@@ -46,10 +46,12 @@
 //! A misspelt hint or argument fails the compile, and a hint the export
 //! cannot take raises a notice.
 //!
-//! A page number takes Typst's own `pdf.artifact(kind: "page-number")` rather
-//! than a hint, and its text is then a `PAGE` field. Untagged, a number is a
-//! field where it stands alone or where other pages print the same text
-//! around their own numbers.
+//! A page number needs no hint. A number the source prints from the page
+//! counter, as `counter(page).display()` or `here().page()` does, is a
+//! `PAGE` field, and `counter(page).final()` beside it the page count. A
+//! number reached otherwise takes Typst's own
+//! `pdf.artifact(kind: "page-number")`, or is a field where it stands alone
+//! or where other pages print the same text around their own numbers.
 //!
 //! ## What carries over
 //!

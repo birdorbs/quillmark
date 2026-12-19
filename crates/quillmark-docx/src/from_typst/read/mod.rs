@@ -14,6 +14,7 @@
 //! [`normalize`] then forms the tree's paragraphs, lines and frames, and the
 //! reader measures table columns, which need the engine's track sizes.
 
+mod counter;
 mod geom;
 mod hints;
 mod kinds;
@@ -246,6 +247,8 @@ struct Reader<'a> {
     /// The scales, rotations and moves open around the walk, innermost
     /// last.
     transforms: Vec<Transformed>,
+    /// What each glyph span's expression prints of the page counter.
+    counts: HashMap<typst::syntax::Span, Option<counter::Count>>,
     tally: Tally,
 }
 
@@ -325,6 +328,7 @@ pub fn read(document: &PagedDocument, world: &dyn World, options: &Options) -> L
         ahead: HashMap::new(),
         note_ink: None,
         transforms: Vec::new(),
+        counts: HashMap::new(),
         tally: Tally::default(),
     };
     let mut guessed = Vec::new();
