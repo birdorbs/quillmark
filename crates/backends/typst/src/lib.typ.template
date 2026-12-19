@@ -238,6 +238,20 @@
   }
 }
 
+/// Each quill-declared block kind's renderer, which a plate sets with
+/// `render-blocks`.
+#let _qm-renderers = state("quillmark-renderers", (:))
+
+/// A block of `kind` standing in a flow: its renderer, given its fields and
+/// its body, or the body plainly where the plate set none.
+#let _qm-block(kind, fields, body) = context {
+  let r = _qm-renderers.get().at(kind, default: none)
+  if r == none { block(body) } else { r((fields: fields, body: body)) }
+}
+
+/// Set the renderer each block kind draws with.
+#let render-blocks(renderers) = _qm-renderers.update(old => old + renderers)
+
 /// The keys the document's bibliography holds, which a reference names to
 /// cite one.
 #let _qm-bib = state("quillmark-bib", ())

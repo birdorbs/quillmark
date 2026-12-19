@@ -850,6 +850,7 @@ fn container_prefix(k: &crate::model::Container) -> &'static str {
         crate::model::ContainerKind::List { .. } => prefix::LIST,
         crate::model::ContainerKind::Item { .. } => prefix::ITEM,
         crate::model::ContainerKind::Quote => prefix::QUOTE,
+        crate::model::ContainerKind::Block { .. } => prefix::DIV,
     }
 }
 

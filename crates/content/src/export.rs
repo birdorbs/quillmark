@@ -620,6 +620,27 @@ fn close_container(key: &Level, inner: &str, prose_head: bool, out: &mut String)
             // one quote on re-import.
             prefix_quote(inner, out);
         }
+        Level::Block { kind, fields, .. } => {
+            out.push_str("::: ");
+            out.push_str(kind);
+            out.push('\n');
+            if !fields.is_empty() {
+                out.push_str("~~~\n");
+                for (k, v) in fields {
+                    let v = match v {
+                        serde_json::Value::String(s) => s.clone(),
+                        other => other.to_string(),
+                    };
+                    out.push_str(&format!("{k}: {v}\n"));
+                }
+                out.push_str("~~~\n");
+            }
+            if !inner.trim().is_empty() {
+                out.push_str(inner.trim_end_matches('\n'));
+                out.push('\n');
+            }
+            out.push_str(":::");
+        }
     }
 }
 

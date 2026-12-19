@@ -513,6 +513,32 @@ impl<'a> Emit<'a> {
                 self.emit_quote(i..j, depth);
                 Some(j)
             }
+            Container::Block { kind, fields, .. } => {
+                let fields: Vec<String> = fields
+                    .iter()
+                    .map(|(k, v)| {
+                        let v = match v {
+                            serde_json::Value::String(s) => format!("\"{}\"", escape_string(s)),
+                            serde_json::Value::Bool(b) => b.to_string(),
+                            serde_json::Value::Number(n) => n.to_string(),
+                            _ => "none".to_string(),
+                        };
+                        format!("\"{}\": {v}", escape_string(k))
+                    })
+                    .collect();
+                self.open_line();
+                self.out.push_str(&format!(
+                    "#_qm-block(\"{}\", ({}))[\n",
+                    escape_string(kind),
+                    if fields.is_empty() { ":".to_string() } else { format!("{},", fields.join(", ")) }
+                ));
+                self.end_newline = true;
+                self.emit_block_level(i..j, depth + 1);
+                self.open_line();
+                self.out.push_str("]\n\n");
+                self.end_newline = true;
+                Some(j)
+            }
         }
     }
 

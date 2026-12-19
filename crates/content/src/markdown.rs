@@ -9,6 +9,7 @@ pub mod admit;
 pub mod carrier;
 pub(crate) mod html;
 pub(crate) mod html_table;
+pub(crate) mod blocks_div;
 pub(crate) mod caption;
 pub(crate) mod import;
 pub mod normalize;

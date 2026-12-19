@@ -100,7 +100,7 @@ impl BlockConstruct {
             match container.kind {
                 ContainerKind::List { .. } => counts[Self::List as usize] += 1,
                 ContainerKind::Quote => counts[Self::Quote as usize] += 1,
-                ContainerKind::Item { .. } => {}
+                ContainerKind::Item { .. } | ContainerKind::Block { .. } => {}
             }
         }
         for island in &content.islands {

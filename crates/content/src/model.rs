@@ -129,6 +129,12 @@ pub enum ContainerKind {
     List { ordered: bool, start: u64 },
     Item { checked: Option<bool> },
     Quote,
+    /// A quill-declared block standing in the flow: its kind and its scalar
+    /// fields. It stands at the top of a flow, never inside another container.
+    Block {
+        kind: String,
+        fields: JsonMap<String, JsonValue>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -252,6 +258,7 @@ impl ContainerKind {
             ContainerKind::List { .. } => "list",
             ContainerKind::Item { .. } => "item",
             ContainerKind::Quote => "quote",
+            ContainerKind::Block { .. } => "block",
         }
     }
 
@@ -1470,13 +1477,18 @@ fn check_path<'a>(
 ) -> Result<(), Invariant> {
     let mut after_list = false;
     let mut levels = 0usize;
-    for id in &b.path {
+    for (k, id) in b.path.iter().enumerate() {
         let Some(kind) = containers(id.as_str()) else {
             return Err(Invariant::UnknownContainer {
                 block: b.id.clone(),
                 container: id.clone(),
             });
         };
+        if k > 0 && matches!(kind, ContainerKind::Block { .. }) {
+            return Err(Invariant::BadPath {
+                block: b.id.clone(),
+            });
+        }
         let is_item = matches!(kind, ContainerKind::Item { .. });
         if is_item != after_list {
             return Err(Invariant::BadPath {

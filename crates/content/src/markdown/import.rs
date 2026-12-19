@@ -226,8 +226,10 @@ pub(crate) fn walk(
         true => Tags::Unresolved,
         false => Tags::Cold,
     };
-    let (walked, warnings) = import(markdown, tags)?;
+    let (lowered, opened) = crate::markdown::blocks_div::lower(markdown);
+    let (walked, warnings) = import(&lowered, tags)?;
     let mut content = walked.lift().0;
+    crate::markdown::blocks_div::raise(&mut content, &opened, &mut []);
     crate::markdown::caption::attach(&mut content, &mut []);
     Ok((content, warnings))
 }
@@ -263,8 +265,10 @@ pub(crate) fn walk_against(markdown: &str, stored: &Content) -> Result<Against, 
         .iter()
         .map(|i| (i.id.clone(), i.clone()))
         .collect();
-    let (walked, warnings) = import(markdown, Tags::Against { anchors, islands })?;
+    let (lowered, opened) = crate::markdown::blocks_div::lower(markdown);
+    let (walked, warnings) = import(&lowered, Tags::Against { anchors, islands })?;
     let (mut content, mut pins) = walked.lift();
+    crate::markdown::blocks_div::raise(&mut content, &opened, &mut pins);
     crate::markdown::caption::attach(&mut content, &mut pins);
     for island in &mut content.islands {
         if island.island_type == IslandType::Footnote {

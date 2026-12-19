@@ -446,6 +446,14 @@ pub fn container_attrs(kind: &ContainerKind) -> Option<Value> {
             ("start", (*start).into()),
         ])),
         ContainerKind::Item { checked: Some(c) } => Some(obj([("checked", (*c).into())])),
+        ContainerKind::Block { kind, fields } => {
+            let mut m = Map::new();
+            m.insert("kind".into(), Value::String(kind.clone()));
+            if !fields.is_empty() {
+                m.insert("fields".into(), Value::Object(fields.clone()));
+            }
+            Some(Value::Object(m))
+        }
         _ => None,
     }
 }
@@ -634,6 +642,7 @@ pub(crate) fn check_container_attrs(c: &Value) -> Result<(), ParseError> {
     let defined: &[&str] = match kind {
         "list" => &["ordered", "start"],
         "item" => &["checked"],
+        "block" => &["kind", "fields"],
         _ => &[],
     };
     only_attrs(c, kind, "a container's `attrs`", defined)
@@ -815,6 +824,19 @@ pub fn container_kind_from(
             },
         },
         "quote" => ContainerKind::Quote,
+        "block" => ContainerKind::Block {
+            kind: attrs
+                .get("kind")
+                .and_then(Value::as_str)
+                .filter(|k| crate::model::is_label(k))
+                .ok_or_else(|| shape("a block's `kind` is not a name"))?
+                .to_string(),
+            fields: match attrs.get("fields") {
+                None => Map::new(),
+                Some(Value::Object(m)) if m.values().all(|v| !v.is_object() && !v.is_array()) => m.clone(),
+                Some(_) => return Err(shape("a block's `fields` are not scalars")),
+            },
+        },
         other => {
             return Err(ParseError::UnknownName {
                 axis: "container kind",

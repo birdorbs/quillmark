@@ -66,6 +66,7 @@ impl Level {
                 },
             ) => (a, b, i) == (c, d, j),
             (Level::Quote { instance: i }, Level::Quote { instance: j }) => i == j,
+            (Level::Block { instance: i, .. }, Level::Block { instance: j, .. }) => i == j,
             _ => false,
         }
     }
@@ -115,6 +116,11 @@ pub enum Level {
     Quote {
         instance: u64,
     },
+    Block {
+        kind: String,
+        fields: serde_json::Map<String, serde_json::Value>,
+        instance: u64,
+    },
 }
 
 /// An open container run while the view walks the blocks: the list or quote,
@@ -159,7 +165,9 @@ impl<'a> View<'a> {
                         };
                         levels.push((id, Some(item), kind, checked));
                     }
-                    Some(kind @ ContainerKind::Quote) => levels.push((id, None, kind, None)),
+                    Some(kind @ (ContainerKind::Quote | ContainerKind::Block { .. })) => {
+                        levels.push((id, None, kind, None))
+                    }
                     _ => {}
                 }
             }
@@ -202,6 +210,11 @@ impl<'a> View<'a> {
                         start: *start,
                         ordinal: run.ordinal,
                         checked: run.checked,
+                        instance: run.instance,
+                    },
+                    ContainerKind::Block { kind, fields } => Level::Block {
+                        kind: kind.clone(),
+                        fields: fields.clone(),
                         instance: run.instance,
                     },
                     _ => Level::Quote {

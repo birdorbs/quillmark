@@ -55,6 +55,8 @@ fn block() -> impl Strategy<Value = String> {
         1 => (line(), "[a-z]{1,4}").prop_map(|(l, n)| format!("| a | b |\n| - | - |\n| c | d |\n\n: {l} {{#tbl-{n}}}")),
         1 => (line(), "[a-z]{1,4}").prop_map(|(l, n)| format!("## {l} {{#sec-{n}}}")),
         1 => "[a-z]{1,4}".prop_map(|n| format!("$$x + y$$ {{#eq-{n}}}")),
+        2 => (line(), line()).prop_map(|(a, b)| format!("::: callout\n~~~\ntone: warm\n~~~\n{a}\n\n- {b}\n:::")),
+        1 => Just("::: pagebreak\n:::".to_string()),
     ]
 }
 
@@ -412,7 +414,7 @@ fn step_for(c: &Content, (op, x, y, z): Op, k: usize) -> Option<Step> {
         }
         13 => {
             let held = c.containers.get(x % c.containers.len().max(1))?;
-            let kind = match held.kind {
+            let kind = match held.kind.clone() {
                 ContainerKind::List { ordered, start } => ContainerKind::List {
                     ordered: ordered != (z % 2 == 0),
                     start: start + y as u64 % 3,
@@ -421,6 +423,11 @@ fn step_for(c: &Content, (op, x, y, z): Op, k: usize) -> Option<Step> {
                     checked: [None, Some(false), Some(true)][y % 3],
                 },
                 ContainerKind::Quote => return None,
+                ContainerKind::Block { kind, fields } => {
+                    let mut fields = fields.clone();
+                    fields.insert("tone".into(), json!(["warm", "cold", "dry"][y % 3]));
+                    ContainerKind::Block { kind: kind.clone(), fields }
+                }
             };
             Step::Container(ContainerStep::Set(Container::new(held.id.clone(), kind)))
         }
@@ -2256,6 +2263,7 @@ fn shapes(c: &Content) -> Vec<String> {
                     ContainerKind::List { ordered: true, .. } => 'O',
                     ContainerKind::Item { .. } => 'I',
                     ContainerKind::Quote => 'Q',
+                    ContainerKind::Block { .. } => 'B',
                 })
                 .collect();
             format!("{path}:{t}")
