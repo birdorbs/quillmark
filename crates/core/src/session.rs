@@ -1,5 +1,6 @@
 use crate::attachment::Attachments;
 use crate::quill::{CalendarDate, QuillConfig};
+use crate::widget::{TextFit, Widget};
 use crate::{
     document::Document,
     error::{Diagnostic, RenderError, RenderResult},
@@ -158,6 +159,22 @@ pub trait SessionHandle: Send + Sync + 'static {
         None
     }
 
+    /// Every form widget of the current compile, bound or not, `field` in
+    /// plate space as [`regions`](Self::regions) keys it. The order is stable
+    /// across compiles of one session and is what [`fit`](Self::fit) indexes.
+    /// Default empty; a backend whose raster draws its widgets' values
+    /// overrides this.
+    fn widgets(&self) -> Vec<Widget> {
+        Vec::new()
+    }
+
+    /// How widget `index` of [`widgets`](Self::widgets) would set `text`, by
+    /// the layout that draws its appearance. `None` for an index out of range
+    /// and for a widget that draws no text.
+    fn fit(&self, _index: usize, _text: &str) -> Option<TextFit> {
+        None
+    }
+
     /// Non-fatal diagnostics of the **current compile**. They swap with the
     /// compile on each committed [`update`](Self::update), so a failed update
     /// keeps the last-good compile's warnings alongside its document.
@@ -276,6 +293,16 @@ impl LiveSession {
     /// [`update`](Self::update).
     pub fn regions(&self) -> Vec<RenderedRegion> {
         self.cached_regions().to_vec()
+    }
+
+    /// See [`SessionHandle::widgets`].
+    pub fn widgets(&self) -> Vec<Widget> {
+        self.inner.widgets()
+    }
+
+    /// See [`SessionHandle::fit`].
+    pub fn fit(&self, index: usize, text: &str) -> Option<TextFit> {
+        self.inner.fit(index, text)
     }
 
     fn cached_regions(&self) -> &[RenderedRegion] {

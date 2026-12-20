@@ -218,3 +218,33 @@ fn the_boxes_binding_one_field_are_widgets_of_the_first_ones_field() {
         "{names:?}"
     );
 }
+
+#[test]
+fn a_check_warns_of_each_field_no_box_binds_and_only_those() {
+    let check = |tree: FileTreeNode| {
+        let quill = Quill::from_tree(tree).expect("Quill.yaml loads");
+        Engine::new().check(&quill, common::test_date())
+    };
+    let whole = check(sample_form_with(&[("Form.yaml", &fixture_form_yaml())]));
+    assert!(whole.passes(true), "{:?}", whole.diagnostics);
+
+    let spec = fixture_form_yaml();
+    let entry = spec
+        .split("\n  - ")
+        .find(|entry| entry.contains("schema_field: agree"))
+        .expect("the fixture binds `agree`");
+    let without = spec.replace(&format!("\n  - {entry}"), "");
+    let short = check(sample_form_with(&[("Form.yaml", &without)]));
+    let named: Vec<&str> = short
+        .diagnostics
+        .iter()
+        .filter(|d| d.code.as_deref() == Some("acroform::field_without_box"))
+        .map(|d| d.message.as_str())
+        .collect();
+    assert!(
+        matches!(named[..], [message] if message.contains("`agree`")),
+        "{named:?}"
+    );
+    assert!(short.passes(false));
+    assert!(!short.passes(true));
+}

@@ -22,8 +22,11 @@ use quillmark_core::{
     region::{RenderedRegion, plate_addr_to_doc_path},
     session::{ChangeSet, LiveSession},
     types::{Artifact, OutputFormat, RenderOptions},
+    widget::{TextFit, Widget},
 };
-use quillmark_pdf::{AppearanceStates, FieldSpec, FieldType, StampOptions, regions_of, stamp};
+use quillmark_pdf::{
+    AppearanceStates, FieldSpec, FieldType, StampOptions, regions_of, stamp, widgets_of,
+};
 
 use hayro::hayro_interpret::{InterpreterSettings, font::FontQuery};
 use hayro::hayro_syntax::Pdf as HayroPdf;
@@ -91,6 +94,55 @@ impl Backend for AcroformBackend {
 /// schema and the background's pages. Nothing is stamped or rendered.
 pub fn check_form(source: &Quill) -> Result<(), RenderError> {
     read_form(source).map(|_| ())
+}
+
+/// A warning for each schema field no `Form.yaml` widget binds: a reader who
+/// fills the form on the page has no box to answer it in. Empty where the
+/// form does not load, which [`check_form`] reports.
+pub fn boxless_fields(source: &Quill) -> Vec<Diagnostic> {
+    let Ok(form) = read_form(source) else {
+        return Vec::new();
+    };
+    let bound: std::collections::HashSet<(Option<&str>, &str)> = form
+        .bound
+        .iter()
+        .filter_map(|w| field_of(w.schema_field.as_deref()?))
+        .collect();
+    let config = source.config();
+    let main = config.main.fields.keys().map(|field| (None, field));
+    let cards = config.card_kinds.iter().flat_map(|kind| {
+        kind.fields
+            .keys()
+            .map(move |field| (Some(kind.name.as_str()), field))
+    });
+    main.chain(cards)
+        .filter(|(kind, field)| !bound.contains(&(*kind, field.as_str())))
+        .map(|(kind, field)| {
+            let message = match kind {
+                Some(kind) => format!("field `{field}` of card kind `{kind}` has no box on the form"),
+                None => format!("field `{field}` has no box on the form"),
+            };
+            Diagnostic::new(Severity::Warning, message)
+                .with_code("acroform::field_without_box".to_string())
+                .with_hint(format!(
+                    "Bind a `{FORM_YAML}` field to it, or leave it for a writer who edits the document itself."
+                ))
+        })
+        .collect()
+}
+
+/// The card kind, `None` for the main card, and the field a `schema_field`
+/// path lies in.
+fn field_of(path: &str) -> Option<(Option<&str>, &str)> {
+    let mut parts = path.split('.');
+    match parts.next()? {
+        "$cards" => {
+            let kind = parts.next()?;
+            parts.next()?;
+            Some((Some(kind), parts.next()?))
+        }
+        field => Some((None, field)),
+    }
 }
 
 struct Form {
@@ -328,19 +380,24 @@ impl SessionHandle for AcroformSession {
         Ok(Some((w, h, pixmap.data_as_u8_slice().to_vec())))
     }
 
-    /// A widget's `/Rect` is user space, which starts at the canvas box's
-    /// lower-left corner rather than at `(0, 0)`; the raster puts that corner at
-    /// the origin, so a region measures from it.
     fn regions(&self) -> Vec<RenderedRegion> {
         let mut regions = regions_of(&self.field_specs);
         for region in &mut regions {
-            let Some([x0, y0, ..]) = self.canvas_boxes.get(region.page) else {
-                continue;
-            };
-            let [rx0, ry0, rx1, ry1] = region.rect;
-            region.rect = [rx0 - x0, ry0 - y0, rx1 - x0, ry1 - y0];
+            region.rect = self.on_canvas(region.page, region.rect);
         }
         regions
+    }
+
+    fn widgets(&self) -> Vec<Widget> {
+        let mut widgets = widgets_of(&self.field_specs);
+        for widget in &mut widgets {
+            widget.rect = self.on_canvas(widget.page, widget.rect);
+        }
+        widgets
+    }
+
+    fn fit(&self, index: usize, text: &str) -> Option<TextFit> {
+        quillmark_pdf::fit(self.field_specs.get(index)?, text)
     }
 
     /// Specs and raster swap together only after both succeed. The background
@@ -381,6 +438,17 @@ impl SessionHandle for AcroformSession {
 }
 
 impl AcroformSession {
+    /// A widget's `/Rect` is user space, which starts at the canvas box's
+    /// lower-left corner rather than at `(0, 0)`; the raster puts that corner at
+    /// the origin, so page geometry measures from it.
+    fn on_canvas(&self, page: usize, rect: [f32; 4]) -> [f32; 4] {
+        let Some([x0, y0, ..]) = self.canvas_boxes.get(page) else {
+            return rect;
+        };
+        let [rx0, ry0, rx1, ry1] = rect;
+        [rx0 - x0, ry0 - y0, rx1 - x0, ry1 - y0]
+    }
+
     fn raster(&self, page: usize, scale: f32) -> Result<Option<Pixmap>, RenderError> {
         let Some(p) = self.raster.pages().get(page) else {
             return Ok(None);

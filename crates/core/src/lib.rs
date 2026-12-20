@@ -34,6 +34,7 @@ pub mod session;
 pub mod types;
 pub mod value;
 pub mod version;
+pub mod widget;
 pub mod writer;
 
 /// The content model: the value every body and content field holds, and what

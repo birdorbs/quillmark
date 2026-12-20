@@ -15,8 +15,9 @@ use pdf_writer::{Chunk, Finish, Name, Rect};
 use crate::error::PdfError;
 use crate::reader::UpdatedObject;
 use crate::stamp::CHECK_GLYPH;
-use crate::writer::{pdf_escape, to_ref, winansi_encode};
+use crate::writer::{pdf_escape, to_ref, winansi_decode, winansi_encode};
 use crate::{CHECK_FONT_RESOURCE, FieldSpec, FieldType, FormFont};
+use quillmark_core::widget::TextFit;
 
 const MIN_SIZE: f32 = 4.0;
 const MAX_SIZE: f32 = 12.0;
@@ -94,20 +95,10 @@ fn lines_height(size: f32, lines: usize) -> f32 {
 /// than the box, or wrapped lines taller than it, at the size it draws them,
 /// which an auto-sized value reaches only at its smallest, 4 pt.
 pub fn overflows(spec: &FieldSpec) -> bool {
-    let Some((value, room, h)) = text_box(spec) else {
-        return false;
-    };
-    match &spec.field_type {
-        FieldType::Text { multiline: true } => {
-            let (size, lines) = wrapped(spec, value, room, h);
-            lines_height(size, lines.len()) > h
-        }
-        _ => {
-            let lines: Vec<Vec<u8>> = value.lines().map(winansi_encode).collect();
-            let size = one_line_size(spec, &lines, room, h);
-            lines.iter().any(|line| spec.font.width(line, size) > room)
-        }
-    }
+    spec.value
+        .as_deref()
+        .and_then(|value| layout(spec, value))
+        .is_some_and(|layout| layout.overflows)
 }
 
 /// The size the baked appearance draws an auto-sized value at, once it has
@@ -117,76 +108,158 @@ pub fn auto_size(spec: &FieldSpec) -> Option<f32> {
     if explicit_size(spec).is_some() {
         return None;
     }
-    let (value, room, h) = text_box(spec)?;
-    Some(match &spec.field_type {
-        FieldType::Text { multiline: true } => wrapped(spec, value, room, h).0,
-        _ => {
-            let lines: Vec<Vec<u8>> = value.lines().map(winansi_encode).collect();
-            one_line_size(spec, &lines, room, h)
-        }
+    layout(spec, spec.value.as_deref()?).map(|layout| layout.size)
+}
+
+/// How the baked appearance would set `text` in `spec`'s box, whatever value
+/// the spec holds: what a surface typing over the box draws to match what
+/// will rest there. `None` for a widget that draws no text and for a box with
+/// no area.
+pub fn fit(spec: &FieldSpec, text: &str) -> Option<TextFit> {
+    let layout = layout(spec, text)?;
+    Some(TextFit {
+        size: layout.size,
+        x: layout.x,
+        baseline: layout.y,
+        leading: layout.size * LINE_SPACING,
+        lines: layout.lines.iter().map(|l| winansi_decode(l)).collect(),
+        overflows: layout.overflows,
     })
 }
 
-/// A text or choice widget's value, the width its text may take and the box's
-/// height, where it draws text in a box with area.
-fn text_box(spec: &FieldSpec) -> Option<(&str, f32, f32)> {
-    if !matches!(
-        spec.field_type,
-        FieldType::Text { .. } | FieldType::Choice { .. }
-    ) {
-        return None;
-    }
-    let [x0, y0, x1, y1] = spec.rect;
-    let (w, h) = (x1 - x0, y1 - y0);
-    let value = spec.value.as_deref()?;
-    (w > 0.0 && h > 0.0).then_some((value, w - 2.0 * TEXT_INSET, h))
+/// Where a text or choice widget sets a string: the one layout the drawn
+/// stream, the overflow warning and [`fit`] all read.
+struct Layout {
+    size: f32,
+    /// The first line's origin in appearance space.
+    x: f32,
+    y: f32,
+    /// Each line in the face's own byte encoding.
+    lines: Vec<Vec<u8>>,
+    overflows: bool,
 }
 
-/// `value` broken at spaces where a line would pass `room` at `size`, and
-/// inside a word that is wider than `room` on its own. A newline always
-/// breaks, and a space a break falls on is not drawn.
+fn layout(spec: &FieldSpec, value: &str) -> Option<Layout> {
+    let [x0, y0, x1, y1] = spec.rect;
+    let (w, h) = (x1 - x0, y1 - y0);
+    if !(w > 0.0 && h > 0.0) {
+        return None;
+    }
+    let room = w - 2.0 * TEXT_INSET;
+    let one_line = |lines: Vec<Vec<u8>>| {
+        let size = one_line_size(spec, &lines, room, h);
+        let y = if lines.len() == 1 {
+            one_line_baseline(h, size)
+        } else {
+            h - size - TEXT_TOP_INSET
+        };
+        let overflows = lines.iter().any(|line| spec.font.width(line, size) > room);
+        (size, y, lines, overflows)
+    };
+    let (size, y, lines, overflows) = match &spec.field_type {
+        FieldType::Text { multiline: true } => {
+            let (size, lines) = wrapped(spec, value, room, h);
+            let overflows = lines_height(size, lines.len()) > h;
+            (size, h - size - TEXT_TOP_INSET, lines, overflows)
+        }
+        FieldType::Text { multiline: false } => {
+            one_line(value.lines().map(winansi_encode).collect())
+        }
+        FieldType::Choice { .. } => {
+            let (size, _, lines, overflows) = one_line(vec![winansi_encode(value)]);
+            (size, one_line_baseline(h, size), lines, overflows)
+        }
+        FieldType::Checkbox | FieldType::Radio { .. } | FieldType::Signature => return None,
+    };
+    Some(Layout {
+        size,
+        x: TEXT_INSET,
+        y,
+        lines,
+        overflows,
+    })
+}
+
+/// `value` broken where a line would pass `room` at `size`: at a space, after
+/// a hyphen inside a word, and inside a piece wider than `room` on its own. A
+/// newline always breaks, and a space a break falls on is not drawn.
+///
+/// The hyphen break is a browser's: a surface typing over the box in the same
+/// face wraps with the browser's line breaker, and the value must rest on the
+/// lines it was typed on.
 fn wrap(font: FormFont, value: &str, room: f32, size: f32) -> Vec<Vec<u8>> {
     let space = font.width(b" ", size);
     let mut lines = Vec::new();
     for paragraph in value.lines() {
         let mut line: Vec<u8> = Vec::new();
         let mut line_width = 0.0;
-        for (i, word) in paragraph.split(' ').enumerate() {
+        let mut first = true;
+        for word in paragraph.split(' ') {
             let word = winansi_encode(word);
-            let word_width = font.width(&word, size);
-            if i > 0 && line_width + space + word_width <= room {
-                line.push(b' ');
-                line.extend_from_slice(&word);
-                line_width += space + word_width;
-                continue;
-            }
-            if i > 0 {
-                lines.push(std::mem::take(&mut line));
-            }
-            line = word;
-            line_width = word_width;
-            while line_width > room && line.len() > 1 {
-                let mut cut = 0;
-                let mut head = 0.0;
-                while cut < line.len() {
-                    let next = font.width(&line[cut..=cut], size);
-                    if cut > 0 && head + next > room {
+            for (j, piece) in hyphen_pieces(&word).enumerate() {
+                let glue = if j == 0 && !first { space } else { 0.0 };
+                let piece_width = font.width(piece, size);
+                if first || line_width + glue + piece_width <= room {
+                    if glue > 0.0 {
+                        line.push(b' ');
+                    }
+                    line.extend_from_slice(piece);
+                    line_width += glue + piece_width;
+                } else {
+                    lines.push(std::mem::replace(&mut line, piece.to_vec()));
+                    line_width = piece_width;
+                }
+                first = false;
+                while line_width > room && line.len() > 1 {
+                    let mut cut = 0;
+                    let mut head = 0.0;
+                    while cut < line.len() {
+                        let next = font.width(&line[cut..=cut], size);
+                        if cut > 0 && head + next > room {
+                            break;
+                        }
+                        head += next;
+                        cut += 1;
+                    }
+                    if cut == line.len() {
                         break;
                     }
-                    head += next;
-                    cut += 1;
+                    let tail = line.split_off(cut);
+                    lines.push(std::mem::replace(&mut line, tail));
+                    line_width -= head;
                 }
-                if cut == line.len() {
-                    break;
-                }
-                let tail = line.split_off(cut);
-                lines.push(std::mem::replace(&mut line, tail));
-                line_width -= head;
             }
         }
         lines.push(line);
     }
     lines
+}
+
+/// `word` cut after each hyphen a line may end on: one with a letter or digit
+/// before it and no digit after it, so `well-known` breaks and `555-0100` and
+/// `-5` do not. An en or em dash ends a line wherever it stands. `word` is
+/// WinAnsi, so a letter is also an accented one.
+fn hyphen_pieces(word: &[u8]) -> impl Iterator<Item = &[u8]> {
+    const EN_DASH: u8 = 0x96;
+    const EM_DASH: u8 = 0x97;
+    let wordy = |b: u8| {
+        b.is_ascii_alphanumeric()
+            || matches!(b, 0x8a | 0x8c | 0x8e | 0x9a | 0x9c | 0x9e | 0x9f)
+            || (b >= 0xc0 && b != 0xd7 && b != 0xf7)
+    };
+    let mut start = 0;
+    let mut cuts: Vec<&[u8]> = Vec::new();
+    for k in 1..word.len() {
+        let after_dash = matches!(word[k - 1], EN_DASH | EM_DASH);
+        let after_hyphen =
+            k >= 2 && word[k - 1] == b'-' && wordy(word[k - 2]) && !word[k].is_ascii_digit();
+        if after_dash || after_hyphen {
+            cuts.push(&word[start..k]);
+            start = k;
+        }
+    }
+    cuts.push(&word[start..]);
+    cuts.into_iter()
 }
 
 fn one_line_baseline(h: f32, size: f32) -> f32 {
@@ -225,50 +298,20 @@ pub(crate) fn of(spec: &FieldSpec) -> Option<Normal> {
         return None;
     }
 
-    let room = w - 2.0 * TEXT_INSET;
-    let (resource, size, x, y, lines) = match &spec.field_type {
+    match &spec.field_type {
         FieldType::Signature => return None,
         FieldType::Checkbox | FieldType::Radio { .. } => return Some(check_states([w, h])),
-        FieldType::Text { multiline: true } => {
-            let (size, lines) = wrapped(spec, spec.value.as_deref()?, room, h);
-            (
-                spec.font.resource_name(),
-                size,
-                TEXT_INSET,
-                h - size - TEXT_TOP_INSET,
-                lines,
-            )
-        }
-        FieldType::Text { multiline: false } => {
-            let lines: Vec<Vec<u8>> = spec.value.as_deref()?.lines().map(winansi_encode).collect();
-            let size = one_line_size(spec, &lines, room, h);
-            let y = if lines.len() == 1 {
-                one_line_baseline(h, size)
-            } else {
-                h - size - TEXT_TOP_INSET
-            };
-            (spec.font.resource_name(), size, TEXT_INSET, y, lines)
-        }
-        FieldType::Choice { .. } => {
-            let line = winansi_encode(spec.value.as_deref()?);
-            let size = one_line_size(spec, std::slice::from_ref(&line), room, h);
-            (
-                spec.font.resource_name(),
-                size,
-                TEXT_INSET,
-                one_line_baseline(h, size),
-                vec![line],
-            )
-        }
-    };
-
-    if lines.is_empty() {
+        FieldType::Text { .. } | FieldType::Choice { .. } => {}
+    }
+    let layout = layout(spec, spec.value.as_deref()?)?;
+    if layout.lines.is_empty() {
         return None;
     }
+    let resource = spec.font.resource_name();
     Some(Normal::Value(Appearance {
         resource: Some(resource),
         bbox: [w, h],
-        content: show_lines(resource, size, x, y, &lines),
+        content: show_lines(resource, layout.size, layout.x, layout.y, &layout.lines),
     }))
 }
 
@@ -492,6 +535,48 @@ mod tests {
                 "{font:?}: every word is drawn once, in order"
             );
         }
+    }
+
+    #[test]
+    fn a_line_ends_after_a_hyphen_between_words_and_never_before_a_digit() {
+        let mut spec = text(None);
+        spec.font_size = Some(12.0);
+        let room = FormFont::Helvetica.width(b"aaaa well-", 12.0) + 2.0 * TEXT_INSET + 1.0;
+        paragraph(&mut spec, "aaaa well-known", [0.0, 0.0, room, 400.0]);
+        assert_eq!(shown(&spec).1, ["aaaa well-", "known"]);
+        paragraph(&mut spec, "aaaa 555-0100", [0.0, 0.0, room, 400.0]);
+        assert_eq!(shown(&spec).1, ["aaaa", "555-0100"]);
+        for (value, lines) in [
+            ("ooo caf\u{e9}-known", ["ooo caf\u{e9}-", "known"]),
+            ("ooo 19\u{2013}20", ["ooo 19\u{2013}", "20"]),
+        ] {
+            let head = crate::writer::winansi_encode(lines[0]);
+            let room = FormFont::Helvetica.width(&head, 12.0) + 2.0 * TEXT_INSET + 1.0;
+            paragraph(&mut spec, "", [0.0, 0.0, room, 400.0]);
+            assert_eq!(fit(&spec, value).unwrap().lines, lines);
+        }
+    }
+
+    #[test]
+    fn fit_sets_any_text_as_the_stream_would_draw_it() {
+        let mut spec = text(Some("held"));
+        spec.font_size = Some(12.0);
+        let room = FormFont::Helvetica.width(b"aaaa well-", 12.0) + 2.0 * TEXT_INSET + 1.0;
+        paragraph(
+            &mut spec,
+            "aaaa well-known \u{674e}",
+            [0.0, 0.0, room, 400.0],
+        );
+        let (size, lines) = shown(&spec);
+        let typed = spec.value.take().unwrap();
+        spec.value = Some("held".into());
+        let fit = fit(&spec, &typed).expect("a text box sets text");
+        assert_eq!(fit.size, size);
+        assert_eq!(fit.lines, lines);
+        assert_eq!(fit.lines.last().map(String::as_str), Some("known ?"));
+        assert_eq!(fit.leading, size * LINE_SPACING);
+        assert!(!fit.overflows);
+        assert!(super::fit(&checkbox(), "x").is_none());
     }
 
     #[test]

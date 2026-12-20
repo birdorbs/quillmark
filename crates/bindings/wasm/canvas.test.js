@@ -345,6 +345,47 @@ describe('LiveSession canvas preview (acroform backend)', () => {
   })
 })
 
+describe('LiveSession widgets (acroform backend)', () => {
+  const open = () =>
+    new Engine().open(Quill.fromTree(makeSampleFormQuill()), Document.parse(SAMPLE_FORM_MARKDOWN))
+
+  it('lists every box with its kind, the unbound ones without an address', () => {
+    const session = open()
+    const widgets = session.widgets()
+    const regions = session.regions()
+
+    const bound = widgets.filter((w) => w.field !== undefined)
+    expect(bound.map((w) => w.field).sort()).toEqual(regions.map((r) => r.field).sort())
+    for (const w of bound) {
+      const region = regions.find((r) => r.field === w.field && r.page === w.page)
+      expect(w.rect).toEqual(region.rect)
+    }
+
+    const signature = widgets.find((w) => w.kind === 'signature')
+    expect(signature.field).toBeUndefined()
+    expect(widgets.length).toBeGreaterThan(regions.length)
+  })
+
+  it('fit sets typed text by the box it indexes, and nothing in a box that draws none', () => {
+    const session = open()
+    const widgets = session.widgets()
+    const text = widgets.findIndex((w) => w.kind === 'text' && !w.multiline)
+    const [x0, y0, x1, y1] = widgets[text].rect
+
+    const short = session.fit(text, 'Ada')
+    expect(short.lines).toEqual(['Ada'])
+    expect(short.overflows).toBe(false)
+    expect(short.baseline).toBeGreaterThan(0)
+    expect(short.baseline).toBeLessThan(y1 - y0)
+
+    const long = session.fit(text, 'W'.repeat(Math.ceil(x1 - x0)))
+    expect(long.size).toBeLessThan(short.size)
+
+    expect(session.fit(widgets.findIndex((w) => w.kind === 'signature'), 'x')).toBeUndefined()
+    expect(session.fit(widgets.length, 'x')).toBeUndefined()
+  })
+})
+
 describe('LiveSession.update', () => {
   it('recompiles in place and reports the dirty page set', () => {
     const { engine, quill } = openQuill()
