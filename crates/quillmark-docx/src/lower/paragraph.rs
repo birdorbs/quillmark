@@ -4,13 +4,13 @@ use crate::layout::{
 };
 use crate::model::{
     Align, Border, BreakKind, Field, FirstLine, FontDecl, FontFamily, Frame, Hyperlink, Indent,
-    Inline, Line, LinkTarget, NumRef, OfficeMath, Paragraph, Placement, Run, RunContent, RunProps,
-    TabKind, TabLeader, TabStop, Underline, VertAlign,
+    Inline, Line, LinkTarget, NumFormat, NumRef, OfficeMath, Paragraph, Placement, Run, RunContent,
+    RunProps, TabKind, TabLeader, TabStop, Underline, VertAlign,
 };
 use crate::notice::Code;
 
 use super::lists::{first_line, num_format};
-use super::sections::{is_roman, word_number};
+use super::sections::{format_switch, is_roman, word_number};
 use super::space::{self, Entry, Prev, line_props};
 use super::{Ctx, Lower, border, edge, hex, shade, tw, width};
 use std::collections::BTreeMap;
@@ -349,6 +349,12 @@ impl<'a> Lower<'a> {
     /// text area, a column or a cell, as those edges are: not in a text box
     /// or a note.
     fn content_edges(&self, n: NodeId) -> Option<(f64, f64)> {
+        self.edges_around(n, self.lined)
+    }
+
+    /// [`Self::content_edges`], in a header or footer too when it is
+    /// `lined`: set as paragraphs, which Word measures in the text area.
+    pub(super) fn edges_around(&self, n: NodeId, lined: bool) -> Option<(f64, f64)> {
         let mut found = None;
         let mut at = self.doc.nodes[n].parent;
         while let Some(m) = at {
@@ -362,6 +368,7 @@ impl<'a> Lower<'a> {
                 | NodeKind::Cell { .. }
                 | NodeKind::Table { .. }
                 | NodeKind::Columns { .. } => return found,
+                NodeKind::Place { .. } | NodeKind::Artifact { .. } if lined => return found,
                 NodeKind::Place { .. }
                 | NodeKind::Artifact { .. }
                 | NodeKind::Footnote
@@ -501,6 +508,18 @@ impl<'a> Lower<'a> {
         (gap >= 1.0 && hi - lo < 0.5).then_some(gap)
     }
 
+    /// The side the lines of paragraph `n` are set against.
+    pub(super) fn aligned(&self, n: NodeId, ctx: &Ctx) -> HAlign {
+        self.read_align(n)
+            .or(self.doc.nodes[n]
+                .parent
+                .and_then(|p| self.shell(p))
+                .map(|s| s.align))
+            .or(ctx.align)
+            .or(self.par_style(n).map(|s| s.align))
+            .unwrap_or_default()
+    }
+
     /// of text no element tags. The objects and number the node holds go
     /// with its first line, after the drawings it anchors.
     pub(super) fn paragraph_of(
@@ -546,15 +565,7 @@ impl<'a> Lower<'a> {
             }
         }
         let justify = matches!(kind, NodeKind::Par { justify: true, .. }) || self.justified(&lines);
-        let align = self
-            .read_align(n)
-            .or(self.doc.nodes[n]
-                .parent
-                .and_then(|p| self.shell(p))
-                .map(|s| s.align))
-            .or(ctx.align)
-            .or(style.map(|s| s.align))
-            .unwrap_or_default();
+        let align = self.aligned(n, ctx);
         props.align = match (align, justify) {
             (HAlign::Center, _) => Some(Align::Center),
             (HAlign::End, _) => Some(Align::End),
@@ -768,12 +779,13 @@ impl<'a> Lower<'a> {
                 }
             }
             let indent = self.level_indent(scheme, l, at);
+            self.face_level(scheme, l, lab);
             props.style = Some(format!("{}{}", self.schemes[scheme].style, l + 1));
             props.numbering = (!first).then_some(NumRef {
                 level: l as u8,
                 num,
             });
-            props.indent = ((at - indent).abs() > 0.72).then(|| first_line(at));
+            props.indent = (tw(at) != tw(indent)).then(|| first_line(at));
         } else if props.style.is_none() {
             if let Some((name, next)) = self.role_of(n) {
                 props.style = Some(self.role_style(&name, next.as_deref()));
@@ -1650,12 +1662,26 @@ impl<'a> Lower<'a> {
                         }
                         let link = chain.iter().find_map(|k| self.link_target(k));
                         let number = ctx.page_number.and_then(|p| {
-                            let tagged = chain.iter().any(|k| matches!(k, NodeKind::PageNumber));
-                            let (a, b) = self.pages.number_in(t, p, tagged)?;
-                            let total = self.pages.total_in(t, p, b);
-                            Some((a, b, self.pages.printed(p)?, total))
+                            let tag = self
+                                .doc
+                                .ancestor(item.node, |k| matches!(k, NodeKind::PageNumber));
+                            let (a, b, own) = self.pages.number_in(t, p, tag)?;
+                            let (format, lead, digits, trail) = match own {
+                                Some(format) => (format, "", &t.text[a..b], ""),
+                                None => {
+                                    let printed = self.pages.printed(p)?;
+                                    (
+                                        printed.format,
+                                        &*printed.before,
+                                        &*printed.digits,
+                                        &*printed.after,
+                                    )
+                                }
+                            };
+                            let total = self.pages.total_in(t, p, b, format);
+                            Some((a, b, own, lead, digits, trail, total))
                         });
-                        if let Some((a, b, found, total)) = number {
+                        if let Some((a, b, own, lead, digits, trail, total)) = number {
                             let run = |text: String| Run {
                                 props: props.clone(),
                                 content: vec![RunContent::Text(text)],
@@ -1667,20 +1693,28 @@ impl<'a> Lower<'a> {
                                 locked: false,
                             };
                             let end = t.text.len();
-                            let (c, d) = total.map_or((end, end), |(c, d, _)| (c, d));
-                            let before = shaped(&format!("{}{}", &t.text[..a], found.before));
-                            let after = shaped(&format!("{}{}", found.after, &t.text[b..c]));
+                            let (c, d) = total.map_or((end, end), |(c, d, ..)| (c, d));
+                            let before = shaped(&format!("{}{lead}", &t.text[..a]));
+                            let after = shaped(&format!("{trail}{}", &t.text[b..c]));
                             if !before.is_empty() {
                                 out.push((link.clone(), Inline::Run(run(before))));
                             }
-                            out.push((link.clone(), Inline::Field(field("PAGE", &found.digits))));
+                            let page = match own {
+                                Some(format) => format!("PAGE{}", format_switch(format)),
+                                None => "PAGE".into(),
+                            };
+                            out.push((link.clone(), Inline::Field(field(&page, digits))));
                             if !after.is_empty() {
                                 out.push((link.clone(), Inline::Run(run(after))));
                             }
-                            if let Some((_, _, instruction)) = total {
+                            if let Some((_, _, counts, format)) = total {
+                                let counts = match format {
+                                    NumFormat::Decimal => counts.to_string(),
+                                    _ => format!("{counts}{}", format_switch(format)),
+                                };
                                 out.push((
                                     link.clone(),
-                                    Inline::Field(field(instruction, &t.text[c..d])),
+                                    Inline::Field(field(&counts, &t.text[c..d])),
                                 ));
                                 let tail = shaped(&t.text[d..]);
                                 if !tail.is_empty() {

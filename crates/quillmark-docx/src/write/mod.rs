@@ -622,6 +622,7 @@ fn write_run_props(x: &mut Xml, r: &RunProps, in_style: bool) {
     if let Some(u) = r.underline {
         let val = match u {
             Underline::Single => "single",
+            Underline::Words => "words",
             Underline::Dotted => "dotted",
             Underline::Dash => "dash",
         };

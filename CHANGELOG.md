@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.151.2 - 2026-12-20
+
+Word export prints a list's numbers in the document's font, writes header and footer lines as paragraphs and counts a page number printed in roman numerals or letters, with quillmark-docx 1.0.5, released on [its own line](crates/quillmark-docx/CHANGELOG.md).
+
+- fix(docx): a list level names the face, size and colour its number is printed in, and a label a twip off its level's indent takes its own (#2952)
+- feat(docx): a header or footer that is lines of text is Word paragraphs, at the distance `w:header` and `w:footer` set, and a paragraph in a block or pad takes its edges as indents (#2952, #2954)
+- feat(docx): a page number printed in roman numerals or letters is a field in that format, as `PAGE \* roman` (#2953)
+- fix(docx): a drawing in the top margin is anchored to the page, a sticky block stays whole with what follows it, and a content-sized column takes room from a neighbour set to its far side (#2952)
+
 ## v0.151.1 - 2026-12-19
 
 Word export writes a page number the source prints from the page counter as a `PAGE` field with no tag, with quillmark-docx 1.0.4, released on [its own line](crates/quillmark-docx/CHANGELOG.md). The rest is dependency updates.

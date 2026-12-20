@@ -49,7 +49,7 @@ section 0, next page
   P "2.  Unit records custodians complete two" before=279 after=- line=279
   P "a.  Confirm the file plan against refere" before=279 after=- line=279
   P "b.  Mark each CUI record per reference (" before=279 after=- line=279
-  P "3.  Direct questions to the point of con" before=279 after=- line=279 keep_next
+  P "3.  Direct questions to the point of con" before=279 after=- line=279 keep_next keep_lines
   P "JANE Q. DOE, Capt, USAF" before=1116 after=- line=279 keep_next keep_lines
   P "Chief, Knowledge Operations" before=0 after=- line=279 keep_lines
   P "Attachment:\nRecords Portal Transition Sc" before=438 after=- line=279
@@ -67,8 +67,8 @@ section 0, next page
       P "  " before=0 after=- line=279 keep_next
     cell 0,2
       P "123 CS/SCX" before=0 after=- line=279 keep_next
-  P "Approve / Disapprove" before=319 after=- line=279 keep_next
-  P "Concur. 123 FSS moves first as the pilot" before=319 after=- line=279 keep_next
+  P "Approve / Disapprove" before=319 after=- line=279 keep_next keep_lines
+  P "Concur. 123 FSS moves first as the pilot" before=319 after=- line=279 keep_next keep_lines
   P "JOHN A. SMITH, Col, USAF" before=1116 after=- line=279 keep_next keep_lines
   P "Commander" before=0 after=- line=279 keep_lines
 notices: docx::font_not_embedded

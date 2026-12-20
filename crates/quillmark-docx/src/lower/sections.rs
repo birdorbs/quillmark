@@ -1,15 +1,15 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::layout::{
-    ArtifactKind, BracketHint, Child, Counted, Geometry, ItemKind, ItemRef, LayoutDoc, NodeId,
-    NodeKind, Opacity, Page, Parity, PointHint, Rect, Rgb, Shape, TextRun, VAlign,
+    ArtifactKind, BracketHint, Child, Counted, Geometry, HAlign, ItemKind, ItemRef, LayoutDoc,
+    NodeId, NodeKind, Opacity, Page, Parity, PointHint, Rect, Rgb, Shape, TextRun, VAlign,
 };
 use crate::model::{
-    Blocks, HeaderRefs, Inline, NumFormat, Paragraph, Run, RunContent, RunProps, SectionStart,
-    Twips,
+    Block, Blocks, HeaderRefs, Inline, NumFormat, Paragraph, Run, RunContent, RunProps,
+    SectionStart, Twips,
 };
 
-use super::{Ctx, Lower, spacer, tw};
+use super::{Ctx, Lower, space, spacer, tw};
 
 /// Gives each reference of `refs` that an earlier section made (`had`, for
 /// the default and the first page) an empty part of `parts` when it has
@@ -34,35 +34,38 @@ pub(super) struct Printed {
     pub(super) after: String,
 }
 
+/// The formats Word counts a page in as Typst does.
+const FORMATS: [NumFormat; 5] = [
+    NumFormat::Decimal,
+    NumFormat::LowerRoman,
+    NumFormat::UpperRoman,
+    NumFormat::LowerLetter,
+    NumFormat::UpperLetter,
+];
+
 /// How `page` prints its number, when that is literal text around one of
 /// Word's formats of its count; the count's last occurrence is the number.
 pub(super) fn printed_number(page: &Page) -> Option<Printed> {
     let text = page.number_text.as_deref()?.trim();
     let n = page.number;
-    [
-        NumFormat::Decimal,
-        NumFormat::LowerRoman,
-        NumFormat::UpperRoman,
-        NumFormat::LowerLetter,
-        NumFormat::UpperLetter,
-    ]
-    .into_iter()
-    .filter_map(|format| {
-        let digits = word_number(n, format)?;
-        let joins: fn(char) -> bool = if format == NumFormat::Decimal {
-            |c| c.is_ascii_digit()
-        } else {
-            char::is_alphabetic
-        };
-        let i = token_at(text, &digits, joins)?;
-        Some(Printed {
-            before: text[..i].to_string(),
-            after: text[i + digits.len()..].to_string(),
-            format,
-            digits,
+    FORMATS
+        .into_iter()
+        .filter_map(|format| {
+            let digits = word_number(n, format)?;
+            let joins: fn(char) -> bool = if format == NumFormat::Decimal {
+                |c| c.is_ascii_digit()
+            } else {
+                char::is_alphabetic
+            };
+            let i = token_at(text, &digits, joins)?;
+            Some(Printed {
+                before: text[..i].to_string(),
+                after: text[i + digits.len()..].to_string(),
+                format,
+                digits,
+            })
         })
-    })
-    .max_by_key(|p| text.len() - p.after.len())
+        .max_by_key(|p| text.len() - p.after.len())
 }
 
 /// `n` in one of Word's page number formats, where Word counts it the way
@@ -373,12 +376,12 @@ impl<'a> Pages<'a> {
         self.own.contains(&r)
     }
 
-    /// Whether `r` stands in a run the quill tags as the page number.
-    fn tagged(&self, r: ItemRef) -> bool {
+    /// The node that tags `r`'s run as the page number, when the quill tags
+    /// it.
+    fn tag_of(&self, r: ItemRef) -> Option<NodeId> {
         let node = self.doc.item(r).node;
         self.doc
             .ancestor(node, |k| matches!(k, NodeKind::PageNumber))
-            .is_some()
     }
 
     pub(super) fn is_chrome_place(&self, n: NodeId) -> bool {
@@ -400,10 +403,14 @@ impl<'a> Pages<'a> {
                     {
                         match &self.doc.item(*r).kind {
                             ItemKind::Text(t)
-                                if self.number_in(t, page, self.tagged(*r)).is_some() =>
+                                if self.number_in(t, page, self.tag_of(*r)).is_some() =>
                             {
-                                let (a, b) =
-                                    self.number_in(t, page, self.tagged(*r)).expect("a number");
+                                let (a, b, own) =
+                                    self.number_in(t, page, self.tag_of(*r)).expect("a number");
+                                let shown = match own {
+                                    Some(format) => format!("#{format:?}"),
+                                    None => shown.clone(),
+                                };
                                 out.push((
                                     (t.origin[1] * 10.0).round() as i64,
                                     format!("{}{shown}{}", &t.text[..a], &t.text[b..]),
@@ -579,51 +586,114 @@ impl<'a> Pages<'a> {
         (0..self.doc.pages.len())
             .filter(|&page| {
                 self.printed(page).is_none()
-                    && self
-                        .chrome_texts(page)
-                        .into_iter()
-                        .any(|(r, t)| self.number_in(t, page, self.tagged(r)).is_some())
+                    && self.chrome_texts(page).into_iter().any(|(r, t)| {
+                        matches!(self.number_in(t, page, self.tag_of(r)), Some((_, _, None)))
+                    })
             })
             .count()
     }
 
-    /// Where `page`'s printed number stands in a chrome text run: where
-    /// the source prints the page counter, its first place there; in a run
-    /// a hint `tagged` as the page number, its first place; otherwise the
-    /// first place it stands alone or inside text that recurs around other
-    /// numbers.
+    /// Where `page`'s printed number stands in a chrome text run, and the
+    /// format it is in when that is not the one the page's own number takes:
+    /// where the source prints the page counter, or in a run under `tag`,
+    /// the node a hint tags as the page number, its first place there, or
+    /// else where the page's count [recurs](Self::recast) there in another
+    /// of Word's formats; otherwise the first place it stands alone or
+    /// inside text that recurs around other numbers.
     pub(super) fn number_in(
         &self,
         run: &TextRun,
         page: usize,
-        tagged: bool,
-    ) -> Option<(usize, usize)> {
-        let number = self.number[page]?;
+        tag: Option<NodeId>,
+    ) -> Option<(usize, usize, Option<NumFormat>)> {
         let text = run.text.as_str();
+        let number = self.number[page]?;
+        let own = |text: &str, a: usize, b: usize| {
+            let i = tokens(&text[a..b], number, char::is_alphanumeric).next()?;
+            Some((a + i, a + i + number.len(), None))
+        };
         if let Some((a, b)) = run.counted.page
-            && let Some(i) = tokens(&text[a..b], number, char::is_alphanumeric).next()
+            && let Some(found) = own(text, a, b).or_else(|| self.recast(text, a, b, page))
         {
-            return Some((a + i, a + i + number.len()));
+            return Some(found);
         }
-        if tagged {
-            let i = tokens(text, number, char::is_alphanumeric).next()?;
-            return Some((i, i + number.len()));
+        if tag.is_some() {
+            let beside = || {
+                self.chrome_texts(page)
+                    .into_iter()
+                    .any(|(r, t)| self.tag_of(r) == tag && own(&t.text, 0, t.text.len()).is_some())
+            };
+            return own(text, 0, text.len())
+                .or_else(|| self.recast(text, 0, text.len(), page).filter(|_| !beside()));
         }
-        number_at(text, number, &self.numbered)
+        number_at(text, number, &self.numbered).map(|(a, b)| (a, b, None))
+    }
+
+    /// Where `page`'s count stands in `text[a..b]` in one of Word's formats:
+    /// the first place a neighbouring page prints its own count in the same
+    /// text, as `p` in `p. xvi` and `A` in `Appendix A, page i` are words
+    /// that count a page too. A page with no such neighbour takes the one
+    /// place its count is the range's only word, unless a neighbour prints
+    /// the same text around a different count.
+    fn recast(
+        &self,
+        text: &str,
+        a: usize,
+        b: usize,
+        page: usize,
+    ) -> Option<(usize, usize, Option<NumFormat>)> {
+        let count = self.doc.pages[page].number;
+        let mut found: Vec<(usize, usize, NumFormat)> = FORMATS
+            .into_iter()
+            .filter_map(|format| {
+                let shown = word_number(count, format)?;
+                let i = tokens(&text[a..b], &shown, char::is_alphanumeric).next()?;
+                Some((a + i, a + i + shown.len(), format))
+            })
+            .collect();
+        found.sort_by_key(|f| f.0);
+        let beside: Vec<usize> = [page.checked_sub(1), Some(page + 1)]
+            .into_iter()
+            .flatten()
+            .filter(|&q| q < self.doc.pages.len() && self.doc.pages[q].number != count)
+            .collect();
+        let prints = |q: usize, want: &str| {
+            self.chrome_texts(q)
+                .into_iter()
+                .any(|(_, t)| t.text == want)
+        };
+        let recurs = |&(i, j, format): &(usize, usize, NumFormat)| {
+            beside.iter().any(|&q| {
+                word_number(self.doc.pages[q].number, format)
+                    .is_some_and(|n| prints(q, &format!("{}{n}{}", &text[..i], &text[j..])))
+            })
+        };
+        if let Some(&(i, j, format)) = found.iter().find(|f| recurs(f)) {
+            return Some((i, j, Some(format)));
+        }
+        let &[(i, j, format)] = &found[..] else {
+            return None;
+        };
+        let lone = !(text[a..i].chars().chain(text[j..b].chars())).any(char::is_alphanumeric);
+        (lone && !beside.iter().any(|&q| prints(q, text))).then_some((i, j, Some(format)))
     }
 
     /// Where the page count stands in a chrome text run whose `page` number
-    /// ends at `end`, and the field that counts it: the first whole number
-    /// after the page's, or in a run whose number the source prints, the
-    /// first one where the source prints the page counter's final value or
-    /// later in the same display, as `display(.., both: true)` prints it,
-    /// when it is the document's page count or else its section's.
+    /// ends at `end` and is in `format`, and the field that counts it: the
+    /// first whole number after the page's, or in a run whose number the
+    /// source prints, the first one where the source prints the page
+    /// counter's final value or later in the same display, as
+    /// `display(.., both: true)` prints it, when it is the document's page
+    /// count or else its section's. It is read in `format`, or else in
+    /// digits, and in roman numerals or letters only where the source prints
+    /// it.
     pub(super) fn total_in(
         &self,
         run: &TextRun,
         page: usize,
         end: usize,
-    ) -> Option<(usize, usize, &'static str)> {
+        format: NumFormat,
+    ) -> Option<(usize, usize, &'static str, NumFormat)> {
         let text = run.text.as_str();
         let (from, to) = match run.counted {
             Counted {
@@ -637,18 +707,37 @@ impl<'a> Pages<'a> {
             Counted { page: None, .. } => (end, text.len()),
             _ => return None,
         };
-        let (a, b) = first_decimal(&text[from..to])?;
-        let (a, b) = (from + a, from + b);
-        let total: usize = text[a..b].parse().ok()?;
-        let section = self.groups.iter().find(|g| g.contains(&page))?.len();
-        let field = if total == self.doc.pages.len() {
-            "NUMPAGES"
-        } else if total == section {
-            "SECTIONPAGES"
-        } else {
-            return None;
+        let range = &text[from..to];
+        let stands = |n: usize, format: NumFormat| match format {
+            NumFormat::Decimal => {
+                first_decimal(range).filter(|&(a, b)| range[a..b].parse() == Ok(n))
+            }
+            _ if run.counted == Counted::default() => None,
+            _ => {
+                let shown = word_number(n as u64, format)?;
+                let i = tokens(range, &shown, char::is_alphanumeric).next()?;
+                Some((i, i + shown.len()))
+            }
         };
-        Some((a, b, field))
+        let section = self.groups.iter().find(|g| g.contains(&page))?.len();
+        [format, NumFormat::Decimal].into_iter().find_map(|format| {
+            let ((a, b), field) = stands(self.doc.pages.len(), format)
+                .map(|at| (at, "NUMPAGES"))
+                .or_else(|| stands(section, format).map(|at| (at, "SECTIONPAGES")))?;
+            Some((from + a, from + b, field, format))
+        })
+    }
+}
+
+/// The switch that sets a field's number in `format`, whatever its section
+/// counts pages in.
+pub(super) fn format_switch(format: NumFormat) -> &'static str {
+    match format {
+        NumFormat::LowerRoman => " \\* roman",
+        NumFormat::UpperRoman => " \\* ROMAN",
+        NumFormat::LowerLetter => " \\* alphabetic",
+        NumFormat::UpperLetter => " \\* ALPHABETIC",
+        _ => " \\* Arabic",
     }
 }
 
@@ -819,17 +908,32 @@ fn chrome_on(
         .collect()
 }
 
+/// The header and the footer of a section that are set as paragraphs: how
+/// far from the page's top edge the header starts, and from its bottom edge
+/// the footer ends.
+pub(super) type Reach = [Option<f64>; 2];
+
+/// Chrome a header or footer part sets as paragraphs: its blocks down the
+/// page, and where its first line box starts and its last one ends.
+struct Lines {
+    blocks: Vec<NodeId>,
+    top: f64,
+    bottom: f64,
+}
+
 impl<'a> Lower<'a> {
-    /// The header and footer parts of the section of `pages`.
+    /// The header and footer parts of the section of `pages`, and how far
+    /// from the page's edges those set as paragraphs start.
     pub(super) fn chrome(
         &mut self,
         pages: &[usize],
         headers: &mut Vec<Blocks>,
         footers: &mut Vec<Blocks>,
-    ) -> (HeaderRefs, HeaderRefs, bool) {
+    ) -> (HeaderRefs, HeaderRefs, bool, Reach) {
         let plan = self.pages;
         let mut title_page = false;
         let mut refs = [HeaderRefs::default(), HeaderRefs::default()];
+        let mut reach = [None, None];
         for (part, footer) in [(0, false), (1, true)] {
             let of = |p: usize| plan.chrome_of(p, footer);
             let sig = |p: usize| plan.signature_of(p, footer);
@@ -845,50 +949,88 @@ impl<'a> Lower<'a> {
             let first = pages[0];
             let second = pages.get(1).copied();
             let differs = !floats.is_empty() || second.is_some_and(|s| sig(first) != sig(s));
-            let mut make = |l: &mut Self, p: usize, floats: &[NodeId]| -> usize {
+            let lines = |l: &Self, p: usize, floats: &[NodeId]| {
+                (floats.is_empty() && tint(p).is_none())
+                    .then(|| l.chrome_lines(of(p), p, footer))
+                    .flatten()
+            };
+            let made = [
+                lines(self, first, &floats),
+                second.filter(|_| differs).and_then(|s| lines(self, s, &[])),
+            ];
+            let height = self.doc.pages[first].size[1];
+            let edge = made
+                .iter()
+                .flatten()
+                .map(|l| if footer { height - l.bottom } else { l.top })
+                .reduce(f64::min);
+            reach[part] = edge;
+            let mut make = |l: &mut Self, p: usize, floats: &[NodeId], lines: Option<&Lines>| {
+                let parts = if footer { &mut *footers } else { &mut *headers };
+                let page = &l.doc.pages[p];
                 let ctx = Ctx {
                     page_number: Some(p),
                     ..Ctx::default()
                 };
-                let mut drawings = Vec::new();
-                if let Some(fill) = tint(p) {
-                    let page = &l.doc.pages[p];
-                    drawings.push(l.shape(&Shape {
-                        rect: Rect {
-                            x0: 0.0,
-                            y0: 0.0,
-                            x1: page.size[0],
-                            y1: page.size[1],
-                        },
-                        geometry: Geometry::Rect,
-                        fill: Some(fill),
-                        stroke: None,
-                        opacity: Opacity::default(),
-                        backdrop: None,
-                        sides: None,
-                        edge: false,
-                        dash: None,
-                        gradient: None,
-                    }));
-                }
-                for &n in of(p) {
-                    drawings.extend(l.text_box(n, &ctx));
-                }
-                let mut line = 20;
-                if let Some(band) = floats
-                    .iter()
-                    .filter_map(|&f| l.doc.nodes[f].frames.first().map(|r| r.1.y0))
-                    .reduce(f64::min)
-                {
-                    let page = &l.doc.pages[p];
-                    let distance =
-                        (page.setup.margins.bottom - page.setup.footer_descent - 1.0).max(0.0);
-                    let top = body_end(l.doc, p, band).map_or(band, |end| end.min(band));
-                    line = tw((page.size[1] - distance - top).max(1.0));
-                    for &f in floats {
-                        drawings.extend(l.text_box(f, &Ctx::default()));
+                let blocks = match (lines, edge) {
+                    (Some(lines), Some(edge)) => {
+                        let start = if footer { lines.top } else { edge };
+                        let after = if footer {
+                            height - edge - lines.bottom
+                        } else {
+                            0.0
+                        };
+                        l.chrome_flow(lines, p, start, after)
                     }
-                }
+                    _ => {
+                        let mut drawings = Vec::new();
+                        if let Some(fill) = tint(p) {
+                            drawings.push(l.shape(&Shape {
+                                rect: Rect {
+                                    x0: 0.0,
+                                    y0: 0.0,
+                                    x1: page.size[0],
+                                    y1: page.size[1],
+                                },
+                                geometry: Geometry::Rect,
+                                fill: Some(fill),
+                                stroke: None,
+                                opacity: Opacity::default(),
+                                backdrop: None,
+                                sides: None,
+                                edge: false,
+                                dash: None,
+                                gradient: None,
+                            }));
+                        }
+                        for &n in of(p) {
+                            drawings.extend(l.text_box(n, &ctx));
+                        }
+                        let mut line = 20;
+                        if let Some(band) = floats
+                            .iter()
+                            .filter_map(|&f| l.doc.nodes[f].frames.first().map(|r| r.1.y0))
+                            .reduce(f64::min)
+                        {
+                            let distance = edge.unwrap_or(
+                                (page.setup.margins.bottom - page.setup.footer_descent - 1.0)
+                                    .max(0.0),
+                            );
+                            let top = body_end(l.doc, p, band).map_or(band, |end| end.min(band));
+                            line = tw((page.size[1] - distance - top).max(1.0));
+                            for &f in floats {
+                                drawings.extend(l.text_box(f, &Ctx::default()));
+                            }
+                        }
+                        vec![Block::Paragraph(Paragraph {
+                            content: vec![Inline::Run(Run {
+                                props: RunProps::default(),
+                                content: drawings.into_iter().map(RunContent::Drawing).collect(),
+                            })],
+                            ..spacer(line)
+                        })]
+                    }
+                };
                 for &q in pages {
                     if q != p && sig(q) == sig(p) {
                         for &n in of(q) {
@@ -896,26 +1038,19 @@ impl<'a> Lower<'a> {
                         }
                     }
                 }
-                let para = Paragraph {
-                    content: vec![Inline::Run(Run {
-                        props: RunProps::default(),
-                        content: drawings.into_iter().map(RunContent::Drawing).collect(),
-                    })],
-                    ..spacer(line)
-                };
-                let parts = if footer { &mut *footers } else { &mut *headers };
-                parts.push(Blocks::from_paragraphs(vec![para]));
+                parts.push(Blocks::from_blocks(blocks));
                 parts.len() - 1
             };
+            let [first_lines, second_lines] = &made;
             if differs {
                 title_page = true;
-                refs[part].first = Some(make(self, first, &floats));
+                refs[part].first = Some(make(self, first, &floats, first_lines.as_ref()));
                 refs[part].default = match second {
-                    Some(second) => Some(make(self, second, &[])),
+                    Some(second) => Some(make(self, second, &[], second_lines.as_ref())),
                     None => None,
                 };
             } else {
-                refs[part].default = Some(make(self, first, &[]));
+                refs[part].default = Some(make(self, first, &[], first_lines.as_ref()));
             }
         }
         if title_page {
@@ -926,6 +1061,196 @@ impl<'a> Lower<'a> {
             }
         }
         let [h, f] = refs;
-        (h, f, title_page)
+        (h, f, title_page, reach)
+    }
+
+    /// The chrome `nodes` hold on `page` as paragraphs, when a header or a
+    /// footer of Word's can hold it so: nothing but lines of text within the
+    /// side margins, each where its paragraph's alignment sets it between
+    /// the edges of the block or pad around it, which are its indents, each
+    /// paragraph under the one before, all of it inside the top
+    /// margin, or the bottom one for a `footer`, where Word starts the body
+    /// no lower for it. A header or footer of paragraphs is the
+    /// one a reader of the file types in, and what a page number is in a
+    /// file Word made.
+    fn chrome_lines(&self, nodes: &[NodeId], page: usize, footer: bool) -> Option<Lines> {
+        let doc = self.doc;
+        let mut blocks = Vec::new();
+        let mut open: Vec<NodeId> = nodes.iter().rev().copied().collect();
+        while let Some(n) = open.pop() {
+            match doc.nodes[n].kind {
+                NodeKind::Artifact { .. }
+                | NodeKind::Place { .. }
+                | NodeKind::Hint(BracketHint::Chrome) => {
+                    for c in doc.nodes[n].children.iter().rev() {
+                        match c {
+                            Child::Node(m) => open.push(*m),
+                            Child::Item(r) if matches!(doc.item(*r).kind, ItemKind::Mark(_)) => {}
+                            Child::Item(_) => return None,
+                        }
+                    }
+                }
+                _ => blocks.push(n),
+            }
+        }
+        let mut pars: Vec<(usize, NodeId)> = Vec::new();
+        for (i, &b) in blocks.iter().enumerate() {
+            let mut lined = HashSet::new();
+            let mut text = Vec::new();
+            for m in doc.subtree(b) {
+                let node = &doc.nodes[m];
+                let plain = matches!(
+                    node.kind,
+                    NodeKind::Par { .. }
+                        | NodeKind::InlineRun { .. }
+                        | NodeKind::Align { .. }
+                        | NodeKind::Pad { .. }
+                        | NodeKind::PageNumber
+                ) || matches!(node.kind, NodeKind::Block { .. })
+                    || node.kind.is_inline();
+                if !plain {
+                    return None;
+                }
+                if !node.lines.is_empty() {
+                    if node.lines.iter().any(|l| l.page as usize != page) {
+                        return None;
+                    }
+                    lined.extend(node.lines.iter().flat_map(|l| l.items.iter().copied()));
+                    pars.push((i, m));
+                }
+                for c in &node.children {
+                    if let Child::Item(r) = c {
+                        match doc.item(*r).kind {
+                            ItemKind::Text(_) => text.push(*r),
+                            ItemKind::Mark(_) => {}
+                            _ => return None,
+                        }
+                    }
+                }
+            }
+            if text.iter().any(|r| !lined.contains(r)) {
+                return None;
+            }
+        }
+        let first_line = |m: NodeId| doc.nodes[m].lines[0].baseline;
+        let start = |i: usize| {
+            pars.iter()
+                .filter(|p| p.0 == i)
+                .map(|p| first_line(p.1))
+                .reduce(f64::min)
+        };
+        let mut order: Vec<usize> = (0..blocks.len()).collect();
+        if order.iter().any(|&i| start(i).is_none()) {
+            return None;
+        }
+        order.sort_by(|&a, &b| start(a).unwrap_or(0.0).total_cmp(&start(b).unwrap_or(0.0)));
+        let p = &doc.pages[page];
+        let m = p.setup.margins;
+        let (left, right) = (m.left, p.size[0] - m.right);
+        let mut ends: Option<(f64, f64)> = None;
+        let mut top = 0.0;
+        for &i in &order {
+            for &(_, par) in pars.iter().filter(|p| p.0 == i) {
+                let lines = &doc.nodes[par].lines;
+                let pitch = self.strides.pitch(par, lines, self.par_style(par));
+                let (lo, hi) = self.edges_around(par, true).unwrap_or((left, right));
+                if lo < left - 0.5
+                    || hi > right + 0.5
+                    || lines.iter().any(|l| l.x0 < lo - 0.5 || l.x1 > hi + 0.5)
+                {
+                    return None;
+                }
+                let around = doc
+                    .ancestor(par, |k| {
+                        matches!(k, NodeKind::Align { .. } | NodeKind::Raw { .. })
+                    })
+                    .map(|a| match doc.nodes[a].kind {
+                        NodeKind::Align { h } | NodeKind::Raw { align: h } => h,
+                        _ => HAlign::Start,
+                    });
+                let ctx = Ctx {
+                    align: around,
+                    ..Ctx::default()
+                };
+                let set = match self.aligned(par, &ctx) {
+                    HAlign::Start => true,
+                    HAlign::Center => lines.iter().all(|l| (l.x0 + l.x1 - lo - hi).abs() < 1.0),
+                    HAlign::End => lines.iter().all(|l| (hi - l.x1).abs() < 0.5),
+                };
+                if !set {
+                    return None;
+                }
+                match ends {
+                    Some((last, _)) if lines[0].baseline - last < pitch - 0.01 => return None,
+                    Some(_) => {}
+                    None => top = lines[0].baseline - 0.8 * pitch,
+                }
+                ends = Some((lines[lines.len() - 1].baseline, pitch));
+            }
+        }
+        let (last, pitch) = ends?;
+        let bottom = last + 0.2 * pitch;
+        let fits = if footer {
+            top >= p.size[1] - m.bottom && bottom <= p.size[1]
+        } else {
+            top >= 0.0 && bottom <= m.top
+        };
+        fits.then(|| Lines {
+            blocks: order.into_iter().map(|i| blocks[i]).collect(),
+            top,
+            bottom,
+        })
+    }
+
+    /// The paragraphs of `lines`, the first set down from `start` and the
+    /// last with `after` under it.
+    fn chrome_flow(&mut self, lines: &Lines, page: usize, start: f64, after: f64) -> Vec<Block> {
+        let p = &self.doc.pages[page];
+        let m = p.setup.margins;
+        let ctx = Ctx {
+            left: m.left,
+            width: p.size[0] - m.left - m.right,
+            page_number: Some(page),
+            ..Ctx::default()
+        };
+        self.boxed += 1;
+        self.lined = true;
+        let mut entries = Vec::new();
+        for &b in &lines.blocks {
+            entries.extend(self.node(b, &ctx));
+        }
+        self.lined = false;
+        self.boxed -= 1;
+        let (mut blocks, drawings, _) =
+            space::nested(entries, Some((page as u32, start)), None, 0.0);
+        if !drawings.is_empty() {
+            let held = Inline::Run(Run {
+                props: RunProps::default(),
+                content: drawings
+                    .into_iter()
+                    .map(|(_, d)| RunContent::Drawing(d))
+                    .collect(),
+            });
+            match blocks.first_mut() {
+                Some(Block::Paragraph(first)) => first.content.insert(0, held),
+                _ => blocks.insert(
+                    0,
+                    Block::Paragraph(Paragraph {
+                        content: vec![held],
+                        ..spacer(20)
+                    }),
+                ),
+            }
+        }
+        let after = tw(after);
+        if after > 0
+            && let Some(Block::Paragraph(last)) = blocks.last_mut()
+        {
+            last.props
+                .spacing
+                .get_or_insert_with(Default::default)
+                .after = Some(after);
+        }
+        blocks
     }
 }

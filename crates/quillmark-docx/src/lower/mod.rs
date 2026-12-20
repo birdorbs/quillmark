@@ -198,6 +198,7 @@ impl<'a> Lower<'a> {
             media_of: HashMap::new(),
             z: 0,
             boxed: 0,
+            lined: false,
             language: doc.info.language.clone().or_else(|| dominant_language(doc)),
             headings: BTreeSet::new(),
             unlisted: BTreeSet::new(),
@@ -308,6 +309,8 @@ struct Lower<'a> {
     /// The text boxes being lowered around the current node. A shape inside
     /// one moves with its box, which answers for it.
     boxed: u32,
+    /// A header or footer is being set as paragraphs of its own.
+    lined: bool,
     /// The document's language, which a run states only where its own
     /// differs.
     language: Option<String>,
@@ -543,7 +546,7 @@ impl<'a> Lower<'a> {
                 continue;
             };
             let s = first.setup;
-            let (mut header, mut footer, title_page) =
+            let (mut header, mut footer, title_page, [header_at, footer_at]) =
                 self.chrome(pages, &mut headers, &mut footers);
             for note in self.stranded_on(pages) {
                 let number = RunContent::Text(self.note_number(note));
@@ -578,8 +581,12 @@ impl<'a> Lower<'a> {
                     right: tw(s.margins.right.max(0.0)),
                     bottom: tw(s.margins.bottom),
                     left: tw(s.margins.left.max(0.0)),
-                    header: tw((s.margins.top - s.header_ascent - 1.0).max(0.0)),
-                    footer: tw((s.margins.bottom - s.footer_descent - 1.0).max(0.0)),
+                    header: tw(
+                        header_at.unwrap_or((s.margins.top - s.header_ascent - 1.0).max(0.0))
+                    ),
+                    footer: tw(
+                        footer_at.unwrap_or((s.margins.bottom - s.footer_descent - 1.0).max(0.0))
+                    ),
                 },
                 page_numbers,
                 line_numbers,

@@ -290,8 +290,9 @@ pub(super) struct Rows {
 pub(super) enum Hold {
     None,
     /// A block that does not break keeps each paragraph's lines together
-    /// and with the next, and each table row whole and with the next; a
-    /// sticky one keeps its last with what follows.
+    /// and with the next, and each table row whole and with the next. A
+    /// sticky one does too, since Typst moves it whole to the page of what
+    /// follows it, and keeps its last with that.
     Block {
         sticky: bool,
         breakable: bool,
@@ -309,11 +310,9 @@ impl Hold {
                 Block::Paragraph(p) => p,
                 Block::Table(t) => {
                     match self {
-                        Hold::Block {
-                            breakable: false,
-                            sticky,
-                        } => keep_whole(t, !last || sticky),
-                        Hold::Block { sticky: true, .. } if last => keep_last(t),
+                        Hold::Block { sticky, breakable } if sticky || !breakable => {
+                            keep_whole(t, !last || sticky)
+                        }
                         Hold::Figure if !last => keep_last(t),
                         _ => {}
                     }
@@ -324,8 +323,9 @@ impl Hold {
             match self {
                 Hold::None => {}
                 Hold::Block { sticky, breakable } => {
-                    p.props.keep_lines |= !breakable;
-                    if (last && sticky) || (!last && !breakable) {
+                    let whole = sticky || !breakable;
+                    p.props.keep_lines |= whole;
+                    if (last && sticky) || (!last && whole) {
                         p.props.keep_next = Some(true);
                     }
                 }
@@ -564,10 +564,11 @@ pub(super) fn body(
     flow.bodies.into_iter().zip(flow.cuts).collect()
 }
 
-/// The blocks of a cell, text box or footnote, and its drawings with their
-/// pages when `cell` does not give the left edge of a cell to anchor them
-/// in. A paragraph takes the space above it from the one before it on its
-/// page, the first from where its scope's text starts when `top` gives that.
+/// The blocks of a cell, text box, footnote, header or footer, and its
+/// drawings with their pages when `cell` does not give the left edge of a
+/// cell to anchor them in. A paragraph takes the space above it from the one
+/// before it on its page, the first from where its scope's text starts when
+/// `top` gives that.
 pub(super) fn nested(
     entries: Vec<Entry>,
     top: Option<(u32, f64)>,
@@ -809,18 +810,28 @@ impl<'a> Flow<'a> {
 
     /// `drawings`, those drawn in the flow on `page` counted down from
     /// `top`, the top of the paragraph they are anchored in, when it has
-    /// one; the rest stay where they sit on their page.
+    /// one; the rest stay where they sit on their page. So does one that
+    /// lies in the page's top margin, as a letterhead does: no text moves
+    /// it there, and Apple's Word import, which Pages and Quick Look read a
+    /// file with, drops a drawing set above a page's first paragraph.
     fn with_flow(
         &mut self,
         mut drawings: Vec<(u32, Drawing)>,
         page: u32,
         top: Option<f64>,
     ) -> Vec<(u32, Drawing)> {
+        let text_top = self
+            .body
+            .as_ref()
+            .and_then(|b| b.doc.pages.get(page as usize))
+            .map(|p| emu(p.setup.margins.top));
         for (p, d) in &mut drawings {
+            let height = d.height;
             if let Placement::Anchor(a) = &mut d.placement
                 && self.flowing.remove(&a.z)
                 && *p == page
                 && let Some(top) = top
+                && text_top.is_none_or(|t| a.y >= t || a.y + height > t)
             {
                 a.y -= emu(top);
                 a.from = AnchorFrom::PageParagraph;

@@ -28,7 +28,7 @@ default-members = [
 resolver = "2"
 
 [workspace.package]
-version = "0.151.1"
+version = "0.151.2"
 edition = "2024"
 # No `rust-version`: nothing rebuilds the workspace on a floor to verify one,
 # and the resolver enforces an unverified floor on consumers.
@@ -96,16 +96,16 @@ typst-svg = "0.15.1"
 unicode-math-class = "0.1"
 
 # Intra-project dependencies
-quillmark-core = { version = "0.151.1", path = "crates/core" }
-quillmark-content = { version = "0.151.1", path = "crates/content" }
-quillmark-pdf = { version = "0.151.1", path = "crates/quillmark-pdf" }
+quillmark-core = { version = "0.151.2", path = "crates/core" }
+quillmark-content = { version = "0.151.2", path = "crates/content" }
+quillmark-pdf = { version = "0.151.2", path = "crates/quillmark-pdf" }
 # On its own release line: the patches of the docx minor the workspace builds
 # against, since the backend calls items outside docx's semver contract, which
 # change in a minor. A docx release moves it.
-quillmark-docx = { version = "~1.0.4", path = "crates/quillmark-docx", default-features = false }
-quillmark-typst = { version = "0.151.1", path = "crates/backends/typst" }
-quillmark-acroform = { version = "0.151.1", path = "crates/backends/acroform" }
-quillmark = { version = "0.151.1", path = "crates/quillmark" }
+quillmark-docx = { version = "~1.0.5", path = "crates/quillmark-docx", default-features = false }
+quillmark-typst = { version = "0.151.2", path = "crates/backends/typst" }
+quillmark-acroform = { version = "0.151.2", path = "crates/backends/acroform" }
+quillmark = { version = "0.151.2", path = "crates/quillmark" }
 
 # The key that keeps a host library face's family unspellable by a plate. The
 # WASM binding enables `wasm_js`, the backend a library crate leaves to its
