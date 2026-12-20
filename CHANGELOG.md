@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.152.0 - 2026-12-20
+
+- feat(core)!: a live session lists its widgets and fits text to one (#2951)
+
 ## v0.151.2 - 2026-12-20
 
 Word export prints a list's numbers in the document's font, writes header and footer lines as paragraphs and counts a page number printed in roman numerals or letters, with quillmark-docx 1.0.5, released on [its own line](crates/quillmark-docx/CHANGELOG.md).
