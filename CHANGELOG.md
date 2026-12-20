@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.152.0 - 2026-12-20
+
+Upgrade path: [0.151 → 0.152](docs/migrations/0.151-to-0.152.md). A live session lists the boxes of an acroform quill's form and says how each would set any text, so an app can let a reader fill the form on the page. A multiline form value breaks after a hyphen between words and after an en or em dash, and a box bound into a card slot the document does not fill names no region.
+
+- feat(core): `LiveSession::widgets()` lists every box a reader can fill, bound fields and then unbound widgets in `Form.yaml` order, each with its address, page, rect, tooltip and kind, and `LiveSession::fit(index, text)` gives the size, origin, leading and lines a text or choice widget would draw; the acroform backend answers both, Typst lists none, and the WASM binding carries both (#2951)
+- feat(pdf)!: a form's multiline value ends a line after a hyphen with a letter or digit before it and no digit after it, and after an en or em dash; the appearance stream, the overflow warning and `fit` read one layout (#2951)
+- feat(core)!: a region bound into a card slot the document does not fill is left out of `regions()`, and is a `vacant` widget in `widgets()` (#2951)
+- feat(acroform): `Engine::check` warns `acroform::field_without_box` for a schema field no `Form.yaml` widget binds (#2951)
+
 ## v0.151.2 - 2026-12-20
 
 Word export prints a list's numbers in the document's font, writes header and footer lines as paragraphs and counts a page number printed in roman numerals or letters, with quillmark-docx 1.0.5, released on [its own line](crates/quillmark-docx/CHANGELOG.md).
