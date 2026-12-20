@@ -2,15 +2,12 @@
 
 ## v0.151.2 - 2026-12-20
 
-- chore(release): quillmark-docx v1.0.5 (#2955)
-- fix(docx): a header or footer paragraph takes the edges of the block around it (#2954)
-- feat(docx): a page number printed in roman numerals or letters is a field in that format (#2953)
-- fix(docx): a content-sized column takes room from a neighbour set to its far side
-- fix(docx): a sticky block stays whole with what follows it
-- feat(docx): header and footer lines are paragraphs
-- fix(docx): a drawing in the top margin is anchored to the page
-- fix(docx): a label a twip off its level's indent takes its own
-- fix(docx): a list level names the face its number is printed in
+Word export prints a list's numbers in the document's font, writes header and footer lines as paragraphs and counts a page number printed in roman numerals or letters, with quillmark-docx 1.0.5, released on [its own line](crates/quillmark-docx/CHANGELOG.md).
+
+- fix(docx): a list level names the face, size and colour its number is printed in, and a label a twip off its level's indent takes its own (#2952)
+- feat(docx): a header or footer that is lines of text is Word paragraphs, at the distance `w:header` and `w:footer` set, and a paragraph in a block or pad takes its edges as indents (#2952, #2954)
+- feat(docx): a page number printed in roman numerals or letters is a field in that format, as `PAGE \* roman` (#2953)
+- fix(docx): a drawing in the top margin is anchored to the page, a sticky block stays whole with what follows it, and a content-sized column takes room from a neighbour set to its far side (#2952)
 
 ## v0.151.1 - 2026-12-19
 
