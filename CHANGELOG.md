@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.151.2 - 2026-12-20
+
+- chore(release): quillmark-docx v1.0.5 (#2955)
+- fix(docx): a header or footer paragraph takes the edges of the block around it (#2954)
+- feat(docx): a page number printed in roman numerals or letters is a field in that format (#2953)
+- fix(docx): a content-sized column takes room from a neighbour set to its far side
+- fix(docx): a sticky block stays whole with what follows it
+- feat(docx): header and footer lines are paragraphs
+- fix(docx): a drawing in the top margin is anchored to the page
+- fix(docx): a label a twip off its level's indent takes its own
+- fix(docx): a list level names the face its number is printed in
+
 ## v0.151.1 - 2026-12-19
 
 Word export writes a page number the source prints from the page counter as a `PAGE` field with no tag, with quillmark-docx 1.0.4, released on [its own line](crates/quillmark-docx/CHANGELOG.md). The rest is dependency updates.
