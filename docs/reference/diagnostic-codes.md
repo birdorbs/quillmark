@@ -339,6 +339,7 @@ A Word export. Each warns that the Word file carries less than the PDF shows; no
 Opening an `acroform` quill and binding `Form.yaml`.
 
 - `acroform::dangling_binding`
+- `acroform::field_without_box`: a schema field no `Form.yaml` widget binds, a warning `Engine::check` draws.
 - `acroform::field_page_out_of_range`
 - `acroform::invalid_field_rect`
 - `acroform::invalid_form_spec`

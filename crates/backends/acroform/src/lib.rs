@@ -96,6 +96,55 @@ pub fn check_form(source: &Quill) -> Result<(), RenderError> {
     read_form(source).map(|_| ())
 }
 
+/// A warning for each schema field no `Form.yaml` widget binds: a reader who
+/// fills the form on the page has no box to answer it in. Empty where the
+/// form does not load, which [`check_form`] reports.
+pub fn boxless_fields(source: &Quill) -> Vec<Diagnostic> {
+    let Ok(form) = read_form(source) else {
+        return Vec::new();
+    };
+    let bound: std::collections::HashSet<(Option<&str>, &str)> = form
+        .bound
+        .iter()
+        .filter_map(|w| field_of(w.schema_field.as_deref()?))
+        .collect();
+    let config = source.config();
+    let main = config.main.fields.keys().map(|field| (None, field));
+    let cards = config.card_kinds.iter().flat_map(|kind| {
+        kind.fields
+            .keys()
+            .map(move |field| (Some(kind.name.as_str()), field))
+    });
+    main.chain(cards)
+        .filter(|(kind, field)| !bound.contains(&(*kind, field.as_str())))
+        .map(|(kind, field)| {
+            let message = match kind {
+                Some(kind) => format!("field `{field}` of card kind `{kind}` has no box on the form"),
+                None => format!("field `{field}` has no box on the form"),
+            };
+            Diagnostic::new(Severity::Warning, message)
+                .with_code("acroform::field_without_box".to_string())
+                .with_hint(format!(
+                    "Bind a `{FORM_YAML}` field to it, or leave it for a writer who edits the document itself."
+                ))
+        })
+        .collect()
+}
+
+/// The card kind, `None` for the main card, and the field a `schema_field`
+/// path lies in.
+fn field_of(path: &str) -> Option<(Option<&str>, &str)> {
+    let mut parts = path.split('.');
+    match parts.next()? {
+        "$cards" => {
+            let kind = parts.next()?;
+            parts.next()?;
+            Some((Some(kind), parts.next()?))
+        }
+        field => Some((None, field)),
+    }
+}
+
 struct Form {
     base_pdf: Vec<u8>,
     canvas_boxes: Vec<[f32; 4]>,
