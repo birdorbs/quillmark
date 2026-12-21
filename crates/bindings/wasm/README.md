@@ -417,7 +417,7 @@ const session = await engine.open(quill, doc, undefined, attachments);
 session.attach("images/photo.jpg", bytes);
 ```
 
-A PNG or JPEG within the engine's pixel ceiling, 50 megapixels an image and 200 a session, draws. Any other reference draws nothing and warns on the field naming it: `image::invalid_key` for a string that is no key, `image::missing`, `image::unsupported`, `image::too_large` or `image::over_budget`.
+A PNG or JPEG within the engine's ceiling draws: it decodes within 200 MB an image and 800 MB a session, at four bytes a pixel, eight for 16 bits a channel. Any other reference draws nothing and warns on the field naming it: `image::invalid_key` for a string that is no key, `image::missing`, `image::unsupported`, `image::too_large` or `image::over_budget`.
 
 ### Canvas Preview
 
