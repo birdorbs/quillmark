@@ -2974,6 +2974,68 @@ impl QuillConfig {
             Self::validate_title_literal(card.title.as_deref(), label, &mut errors);
         }
 
+        // An acroform quill is filled on its page alone: every box from the
+        // main card, and every value as typed text, so no answer needs a
+        // control the page has none for.
+        if backend == "acroform" {
+            if let Some(card) = card_kinds.first() {
+                errors.push(
+                    Diagnostic::new(
+                        Severity::Error,
+                        format!(
+                            "Card kind `{name}` is declared, but the acroform backend fills \
+                             one fixed form from the main card's fields.",
+                            name = card.name
+                        ),
+                    )
+                    .with_code("quill::card_kinds_unsupported".to_string())
+                    .with_hint(
+                        "Declare the fields under `main`, one per box, or render the quill \
+                         with the typst backend."
+                            .to_string(),
+                    ),
+                );
+            }
+            if main.body_enabled() {
+                errors.push(
+                    Diagnostic::new(
+                        Severity::Error,
+                        format!(
+                            "'{main_label}' declares `body:`, but the acroform backend fills a \
+                             fixed form, which has no box for prose."
+                        ),
+                    )
+                    .with_code("quill::body_unsupported".to_string())
+                    .with_hint(
+                        "Drop `body:`, or bind the prose to a `text` field with `shape: lines`."
+                            .to_string(),
+                    ),
+                );
+            }
+            if let Some((owner, declared)) = main
+                .fields
+                .iter()
+                .find_map(|(name, field)| untypable_path(field, name))
+            {
+                errors.push(
+                    Diagnostic::new(
+                        Severity::Error,
+                        format!(
+                            "Field '{owner}' on '{main_label}' declares {declared}, but the \
+                             acroform backend fills a box with typed text, which holds no \
+                             such value."
+                        ),
+                    )
+                    .with_code("quill::untypable_field".to_string())
+                    .with_hint(
+                        "Declare it `text` (`shape: lines` for a box of several lines), \
+                         `date`, or an array of one-line `text`."
+                            .to_string(),
+                    ),
+                );
+            }
+        }
+
         // An acroform quill fills a fixed form, which has no widget for a
         // picture.
         if backend == "acroform" {
@@ -3177,6 +3239,45 @@ fn image_path(field: &FieldSchema, owner: &str) -> Option<String> {
                 .map(|child| (format!("{owner}[]"), child)),
         )
         .find_map(|(path, child)| image_path(child, &path))
+}
+
+/// The field-name path of the first cell in `field`'s type tree that a box's
+/// typed text cannot hold, with what it declares: formatted prose, a date with
+/// a time, or a list of values that are not one line of text each. A list of
+/// records is typed a cell at a time, so its cells are what is checked.
+fn untypable_path(field: &FieldSchema, owner: &str) -> Option<(String, &'static str)> {
+    use super::FieldType as T;
+    let here = match &field.r#type {
+        T::RichText { .. } => Some("`richtext`"),
+        T::DateTime => Some("`datetime`"),
+        T::Array => match field.items.as_deref().map(|items| &items.r#type) {
+            Some(T::Text { shape: Shape::Line } | T::Object) => None,
+            _ => Some("an array whose items are not one-line `text`"),
+        },
+        _ => None,
+    };
+    if let Some(declared) = here {
+        return Some((owner.to_string(), declared));
+    }
+    field
+        .properties
+        .iter()
+        .flatten()
+        .chain(
+            field
+                .variants
+                .iter()
+                .flat_map(|variants| variants.values())
+                .flatten(),
+        )
+        .map(|(name, child)| (format!("{owner}.{name}"), child))
+        .chain(
+            [&field.items, &field.member, &field.added_item]
+                .into_iter()
+                .flatten()
+                .map(|child| (format!("{owner}[]"), child)),
+        )
+        .find_map(|(path, child)| untypable_path(child, &path))
 }
 
 fn open_matrix_path(field: &FieldSchema, owner: &str) -> Option<String> {

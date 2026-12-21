@@ -243,9 +243,10 @@ fn fixture(name: &str) {
     }
 }
 
-const FIXTURES: [&str; 7] = [
+const FIXTURES: [&str; 8] = [
     "invoice",
     "numbered_letter",
+    "prose_fields",
     "roster_form",
     "status_report",
     "table_demo",
@@ -273,6 +274,11 @@ fn fixture_invoice() {
 #[test]
 fn fixture_numbered_letter() {
     fixture("numbered_letter");
+}
+
+#[test]
+fn fixture_prose_fields() {
+    fixture("prose_fields");
 }
 
 #[test]

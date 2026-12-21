@@ -27,7 +27,7 @@ Quillmark checks a stripped `form.pdf` but does not make one: decrypting a sourc
 
 ## `Quill.yaml`
 
-An `acroform` quill declares `backend: acroform`. It usually declares no `body:`, since a form is filled from fields. Fields are declared as for any quill:
+An `acroform` quill declares `backend: acroform`. A form is filled on its page, a box at a time, so the quill declares only what a box answers as typed text: its fields sit under `main`, with no card kinds and no `body:`, and none is `richtext`, `datetime` or an array of anything but one-line `text`. Each of these fails the load, as `quill::card_kinds_unsupported`, `quill::body_unsupported` and `quill::untypable_field`. Fields are otherwise declared as for any quill:
 
 ```yaml
 # yaml-language-server: $schema=https://quillmark.dev/schemas/quill.schema.json
@@ -64,9 +64,9 @@ schema:
         description: Favorite color.
 
       headline:
-        type: richtext
+        type: text
         default: ""
-        description: "One-paragraph headline."
+        description: "One-line headline."
 ```
 
 The [Quill.yaml reference](quill-yaml-reference.md) lists every field type.
@@ -154,15 +154,13 @@ A bound field's widget comes from its schema field. A field no row fits fails th
 | has `enum` values | dropdown of those values |
 | has `enum` values, with `option` set | radio button for that value |
 | `boolean`, or a `matrix` member | checkbox |
-| `text`, `richtext`, `number`, `integer`, `date`, `datetime` | text box |
-| array of the above | text box, one element per line |
+| `text`, `number`, `integer`, `date` | text box |
+| array of one-line `text` | text box, one element per line |
 | `object`, `matrix`, array of objects | none: bind the fields inside it |
 
 A matrix member binds as a checkbox at its own address (`qualifications.flight_cc`), checked when the document holds the member, and its columns as text boxes beside it (`qualifications.flight_cc.detail`). An open matrix fails to load, since a form has no box for an item a document adds.
 
-A text box is multi-line when the schema field's `shape` is `lines` or `blocks`, when it binds an array, or when its value holds a line break. A `max:` on a `text` or `richtext` field caps what a writer can type in a viewer.
-
-A text box shows a richtext value as plain paragraphs. Headings, code blocks, lists, quotes and definitions land as plain lines; rules, tables, images, footnotes and equations are left out, and `validate` warns about each.
+A text box is multi-line when the schema field's `shape` is `lines`, when it binds an array, or when its value holds a line break. A `max:` on a `text` field caps what a writer can type in a viewer.
 
 ### Coordinates
 
@@ -191,13 +189,7 @@ A `schema_field` is a path from a schema field name, with an optional array inde
 
 A field whose value is absent or `null` renders empty.
 
-### Card-instance addressing
-
-A `schema_field` that starts with `$cards` binds one card from the document, by kind and index: `$cards.indorsement.1.from` is the `from` field of the second `indorsement` card, whatever other cards sit between. A position alone (`$cards.0.from`) is refused, since which card sits there varies by document. A form lays out a fixed number of card slots this way.
-
-:::caution[Static forms only]
-`acroform` fills only the pages `form.pdf` has. It adds no continuation page, so cards beyond the form's slots are left off.
-:::
+`acroform` fills only the pages `form.pdf` has, and adds no continuation page.
 
 ## Signature fields
 
@@ -221,7 +213,7 @@ An app that overlays the form can get each bound field's position from a session
 
 ### Widgets
 
-An app that fills the form on the page reads the live session's `widgets()`, in JavaScript. It lists every box the reader can fill, bound fields then unbound widgets, each in the order `Form.yaml` declares them: its `field` as a document path, its `page` and `rect` as a region gives them, the form's `tooltip`, and its `kind`, one of `text`, `checkbox`, `radio`, `choice` or `signature`. A text or choice widget names its `face`, a checkbox or radio whether it is `checked`, and a radio its `option`. A widget bound into a card slot the document has not filled has no `field` and names the slot as `vacant`: the card kind, the slot's ordinal and the field inside the card.
+An app that fills the form on the page reads the live session's `widgets()`, in JavaScript. It lists every box the reader can fill, bound fields then unbound widgets, each in the order `Form.yaml` declares them: its `field` as a document path, its `page` and `rect` as a region gives them, the form's `tooltip`, and its `kind`, one of `text`, `checkbox`, `radio`, `choice` or `signature`. A text or choice widget names its `face`, a checkbox or radio whether it is `checked`, and a radio its `option`.
 
 `fit(index, text)` sets any text in the text or choice widget at that index as the page would draw it: the font `size`, the first line's `x` and `baseline` in points from the box's bottom-left corner, the `leading`, the wrapped `lines` and whether the text `overflows` the box. An app that types over the box places its text by it, so the letters do not move when the page redraws.
 

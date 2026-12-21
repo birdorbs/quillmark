@@ -70,27 +70,7 @@ fn resolve_value(
 
 fn lookup<'a>(data: &'a Value, path: &str) -> Option<&'a Value> {
     let mut parts = path.split('.');
-    let root = parts.next()?;
-    if root == "$cards" {
-        return lookup_card(data, parts);
-    }
-    descend(data.get(root)?, parts)
-}
-
-/// The bind step rejects absolute indexing, so the first segment is always a
-/// kind and the second its instance index.
-fn lookup_card<'a, 'p, I>(data: &'a Value, mut parts: I) -> Option<&'a Value>
-where
-    I: Iterator<Item = &'p str>,
-{
-    let cards = data.get("$cards")?.as_array()?;
-    let kind = parts.next()?;
-    let i: usize = parts.next()?.parse().ok()?;
-    let card = cards
-        .iter()
-        .filter(|c| c.get("$kind").and_then(Value::as_str) == Some(kind))
-        .nth(i)?;
-    descend(card, parts)
+    descend(data.get(parts.next()?)?, parts)
 }
 
 fn descend<'a, 'p, I>(start: &'a Value, parts: I) -> Option<&'a Value>
@@ -312,53 +292,6 @@ mod tests {
             resolve_value(&FieldType::Signature, Some("full_name"), &data()),
             None
         );
-    }
-
-    /// Two indorsements with a note between them, so by-kind indexing must skip it.
-    fn card_data() -> Value {
-        json!({
-            "$cards": [
-                { "$kind": "indorsement", "from": "Alice", "agree": true },
-                { "$kind": "note",        "from": "ignored" },
-                { "$kind": "indorsement", "from": "Bob",   "agree": false }
-            ]
-        })
-    }
-
-    fn card_text(path: &str) -> Option<String> {
-        resolve_value(
-            &FieldType::Text { multiline: false },
-            Some(path),
-            &card_data(),
-        )
-    }
-
-    #[test]
-    fn card_by_kind_index() {
-        assert_eq!(card_text("$cards.indorsement.0.from"), Some("Alice".into()));
-        assert_eq!(card_text("$cards.indorsement.1.from"), Some("Bob".into()));
-        assert_eq!(card_text("$cards.note.0.from"), Some("ignored".into()));
-        assert_eq!(card_text("$cards.indorsement.2.from"), None);
-        assert_eq!(card_text("$cards.memo.0.from"), None);
-    }
-
-    #[test]
-    fn card_coercion_runs_per_widget_type() {
-        let agree = |path| resolve_value(&FieldType::Checkbox, Some(path), &card_data());
-        assert_eq!(
-            agree("$cards.indorsement.0.agree"),
-            Some(CHECKBOX_ON_STATE.to_string())
-        );
-        assert_eq!(agree("$cards.indorsement.1.agree"), None);
-    }
-
-    #[test]
-    fn card_malformed_paths_are_blank() {
-        assert_eq!(card_text("$cards.indorsement"), None);
-        assert_eq!(card_text("$cards"), None);
-        assert_eq!(card_text("$cards.indorsement.0.missing"), None);
-        // `$cards.0.from` reads `0` as a kind, matching no card.
-        assert_eq!(card_text("$cards.0.from"), None);
     }
 
     fn text_widget(schema_field: &str) -> BoundWidget {

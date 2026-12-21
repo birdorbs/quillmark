@@ -34,12 +34,12 @@ schema:
         description: Favorite color. Binds the FavoriteColor dropdown.
 
       headline:
-        type: richtext
+        type: text
         default: ""
-        description: "One-paragraph richtext bound to the single-line Headline text field; lowered to plain text."
+        description: "One line of text bound to the single-line Headline text field."
 
       bio:
-        type: richtext
-        shape: blocks
+        type: text
+        shape: lines
         default: ""
-        description: "Multiline richtext bound to the multiline Bio field; lowered to plain text (markup dropped, islands stripped)."
+        description: "Lines of text bound to the multiline Bio field."

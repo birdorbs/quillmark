@@ -101,7 +101,7 @@ def test_writer_revise_field():
     """revise_field diff-imports markdown into a richtext field under the same
     guards as `set`, returning the receipt a content write answers."""
     quill = richtext_quill()
-    doc = Document("sample_form@0.1.0")
+    doc = Document("prose_fields@0.1.0")
     w = quill.writer(doc)
     receipt = w.revise("make it **bold**", "bio")
     assert sorted(receipt) == ["applied", "dropped_anchors", "hash", "minted", "moved_anchors", "warnings"]
@@ -122,7 +122,7 @@ def test_writer_set_returns_what_its_markdown_dropped():
     """set and set_all return a parse::dropped_construct per construct a
     richtext string drops, at the string's path."""
     quill = richtext_quill()
-    w = quill.writer(Document("sample_form@0.1.0"))
+    w = quill.writer(Document("prose_fields@0.1.0"))
     (dropped,) = w.set("bio", "make it <kbd>**bold**</kbd>")
     assert (dropped.code, dropped.path) == ("parse::dropped_construct", "main.bio")
     (dropped,) = w.set_all({"bio": "plain", "headline": "a <span>b</span>"})
@@ -135,12 +135,12 @@ def test_writer_revise_document():
     returns the warnings, clearing the load's; a foreign `$quill` raises and
     changes nothing."""
     quill = richtext_quill()
-    doc = quill.parse("~~~\n$quill: sample_form@0.1.0\n~~~\n\n<span>Body.</span>\n")
+    doc = quill.parse("~~~\n$quill: prose_fields@0.1.0\n~~~\n\n<span>Body.</span>\n")
     assert [d.code for d in doc.warnings] == ["parse::dropped_construct"]
     w = quill.writer(doc)
     w.revise("make it **bold**", "bio")
     receipt = w.revise_document(
-        "~~~\n$quill: sample_form@0.1.0\nbio: make it <kbd>**bold**</kbd>\n~~~\n\nBody.\n"
+        "~~~\n$quill: prose_fields@0.1.0\nbio: make it <kbd>**bold**</kbd>\n~~~\n\nBody.\n"
     )
     assert sorted(receipt) == ["dropped_anchors", "from", "warnings"]
     assert (receipt["dropped_anchors"], receipt["from"]) == ([], [])
@@ -158,7 +158,7 @@ def test_a_stale_base_hash_refuses_naming_the_hash_now():
     """A revise or a document revise lands under the hash now and refuses a
     stale one, naming the hash now and writing nothing."""
     quill = richtext_quill()
-    doc = quill.parse("~~~\n$quill: sample_form@0.1.0\n~~~\n\nAlpha.\n\nBeta.\n")
+    doc = quill.parse("~~~\n$quill: prose_fields@0.1.0\n~~~\n\nAlpha.\n\nBeta.\n")
     w = quill.writer(doc)
     read, hash, body_hash = doc.to_markdown(), w.hash(), w.hash_at()
     assert body_hash == doc.hash_at()
@@ -183,7 +183,7 @@ def test_a_field_hash_reads_through_the_schema():
     string or as conformed content, so a conform between the read and the
     write does not stale the base; an undeclared name raises."""
     quill = richtext_quill()
-    doc = Document.parse("~~~\n$quill: sample_form@0.1.0\nbio: Hello *world*\n~~~\n")
+    doc = Document.parse("~~~\n$quill: prose_fields@0.1.0\nbio: Hello *world*\n~~~\n")
     w = quill.writer(doc)
     hash, whole = w.hash_at("bio"), w.hash()
     assert hash == doc.hash_at("bio")
@@ -197,14 +197,14 @@ def test_a_field_hash_reads_through_the_schema():
 def test_an_anchor_survives_the_field_and_document_revises():
     """revise_field and revise_document carry an anchor the field holds."""
     quill = richtext_quill()
-    doc = Document("sample_form@0.1.0")
+    doc = Document("prose_fields@0.1.0")
     quill.writer(doc).revise("make it bold here", "bio")
     doc.apply({"steps": [{"anchor": {"id": "a1", "start": 8, "end": 12}}]}, field="bio")
 
     w = quill.writer(doc)
     assert w.revise("now make it bold here", "bio")["dropped_anchors"] == []
     assert doc.read("bio")["anchors"] == [{"id": "a1", "start": 12, "end": 16}]
-    receipt = w.revise_document("~~~\n$quill: sample_form@0.1.0\nbio: so now make it bold here\n~~~\n")
+    receipt = w.revise_document("~~~\n$quill: prose_fields@0.1.0\nbio: so now make it bold here\n~~~\n")
     assert receipt["dropped_anchors"] == []
     assert doc.read("bio")["anchors"] == [{"id": "a1", "start": 15, "end": 19}]
 
@@ -214,7 +214,7 @@ def test_a_dropped_anchor_is_named_and_reattached_where_its_text_is_found_once()
     the selector a host keeps, and reattach places it again under the exact
     rule, or reports it orphaned."""
     quill = richtext_quill()
-    doc = quill.parse("~~~\n$quill: sample_form@0.1.0\n~~~\n\nThe committee met on Monday to plan.\n")
+    doc = quill.parse("~~~\n$quill: prose_fields@0.1.0\n~~~\n\nThe committee met on Monday to plan.\n")
     doc.apply({"steps": [{"anchor": {"id": "m1", "start": 14, "end": 27}}]})
     context = {
         "id": "m1",
@@ -233,7 +233,7 @@ def test_a_dropped_anchor_is_named_and_reattached_where_its_text_is_found_once()
     assert receipt["dropped_anchors"] == [context]
     assert doc.reattach([context], {"main.body": receipt["applied"]}) == {"reattached": [], "orphaned": [context]}
 
-    receipt = w.revise_document("~~~\n$quill: sample_form@0.1.0\n~~~\n\nMinutes.\n\nThe committee met on Monday to plan.\n")
+    receipt = w.revise_document("~~~\n$quill: prose_fields@0.1.0\n~~~\n\nMinutes.\n\nThe committee met on Monday to plan.\n")
     assert receipt["dropped_anchors"] == []
     out = doc.reattach([context])
     assert out == {"reattached": [{**context, "prefix": "Minutes.\nThe committee "}], "orphaned": []}
@@ -271,7 +271,7 @@ def test_reader_interprets_by_declared_type():
     """reader.get reads richtext as markdown, absence as None; an undeclared
     name raises."""
     quill = richtext_quill()
-    doc = Document("sample_form@0.1.0")
+    doc = Document("prose_fields@0.1.0")
     w = quill.writer(doc)
     v = quill.reader(doc)
     assert v.get("bio") is None
@@ -288,7 +288,7 @@ def test_reader_richtext_holding_scalar_raises_mismatch():
     Seated quill-free via `Document.parse`: a bare number under a richtext field."""
     quill = richtext_quill()
     doc = Document.parse(
-        "~~~card-yaml\n$quill: sample_form@0.1.0\n$kind: main\nbio: 3\n~~~\n"
+        "~~~card-yaml\n$quill: prose_fields@0.1.0\n$kind: main\nbio: 3\n~~~\n"
     )
     with raises_edit_code("edit::field_decode"):
         quill.reader(doc).get("bio")
@@ -301,12 +301,12 @@ def test_reader_get_content_spans_both_storage_forms():
     authored string. Both read back as the same corpus, so the storage form
     stops being the caller's business."""
     quill = richtext_quill()
-    committed = Document("sample_form@0.1.0")
+    committed = Document("prose_fields@0.1.0")
     quill.writer(committed).set("bio", "A **bold** intro.")
     assert isinstance(field(committed.main, "bio"), dict)  # committed lane
 
     parsed = Document.parse(
-        "~~~card-yaml\n$quill: sample_form@0.1.0\n$kind: main\nbio: A **bold** intro.\n~~~\n"
+        "~~~card-yaml\n$quill: prose_fields@0.1.0\n$kind: main\nbio: A **bold** intro.\n~~~\n"
     )
     assert isinstance(field(parsed.main, "bio"), str)  # parsed lane
 
@@ -320,11 +320,11 @@ def test_reader_get_content_spans_both_storage_forms():
 def test_reader_get_content_absence_unknown_and_non_content():
     """Absent → None; an undeclared name and a non-content type each raise."""
     quill = richtext_quill()
-    assert quill.reader(Document("sample_form@0.1.0")).get_content("bio") is None
+    assert quill.reader(Document("prose_fields@0.1.0")).get_content("bio") is None
     with raises_edit_code("edit::unknown_field"):
-        quill.reader(Document("sample_form@0.1.0")).get_content("nope")
+        quill.reader(Document("prose_fields@0.1.0")).get_content("nope")
 
-    doc = Document("sample_form@0.1.0")
+    doc = Document("prose_fields@0.1.0")
     quill.writer(doc).set("favorite_color", "red")
     # A declared type carrying no content answers from the schema, not the
     # payload: `favorite_color` holds a string and is still not content.

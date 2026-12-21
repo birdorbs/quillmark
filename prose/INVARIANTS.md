@@ -42,6 +42,8 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **The plate contract.** A quill's plate must render the empty document, its `$quill` and nothing else. A plate branching on an enum covers `values ∪ blank` exhaustively, since an `else` renders a member nobody chose. It reads a variant's fields only inside the branch that selects them. `qmcli check <quill>` holds a quill outside the fixtures to this.
 
+**An acroform quill declares only what its boxes answer as typed text.** No card kind, no `body:`, and no `richtext`, `datetime` or array of anything but one-line `text`, refused at load. A form is filled on its page and nowhere else: a host draws a control over each box `widgets()` lists and has no field editor beside the page, so a value a box cannot take as typed text would be one no reader could answer. Rejected: binding card slots by `$cards.<kind>.<n>`, which needs an editor to add the card a slot reads; and richtext lowered to plain text, whose markup the page never draws and a box cannot type.
+
 **A declared type change is a new quill version.** The next bound load rewrites every stored value in a retyped field, and scalar to content is lossy: markup in the string is consumed as structure. Nothing enforces the version bump, because an in-place schema edit at the same version matches every check.
 
 ## The content model
