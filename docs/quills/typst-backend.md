@@ -221,7 +221,7 @@ A plate draws any file of its quill by path: `"assets/logo.svg"` relative to the
 
 A picture the writer supplies is an attachment: bytes the app hands the session under a key, never a file of the quill or a web address. A key is a relative path of ASCII letters, digits, `.`, `-` and `_` segments joined by `/`, none empty, `.` or `..`, at most 255 bytes, such as `images/logo.png`. `quill.references(doc)` lists the keys a document names. The CLI reads them from the files beside the document.
 
-An attachment draws when it is a PNG or JPEG within 50 megapixels an image and 200 a session. Otherwise it draws nothing and warns.
+An attachment draws when it is a PNG or JPEG that decodes within 200 MB an image and 800 MB a session, counting four bytes a pixel at 8 bits a channel and eight past it: an 8-bit image of 50 megapixels, or a 16-bit one of 25. Otherwise it draws nothing and warns.
 
 An [`image` field](quill-yaml-reference.md#field-types) draws where the plate calls `qm.image`, with any argument Typst's `image` takes:
 

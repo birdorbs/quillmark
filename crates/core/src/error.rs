@@ -1014,13 +1014,14 @@ schema:
         );
         let mut files =
             crate::attachment::Attachments::new().with_limits(crate::attachment::ImageLimits {
-                image_pixels: 4,
-                session_pixels: 4,
+                image_bytes: 16,
+                session_bytes: 16,
             });
         let png = |w: u32, h: u32| {
             let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
             bytes.extend(w.to_be_bytes());
             bytes.extend(h.to_be_bytes());
+            bytes.push(8);
             bytes
         };
         files.insert("fits", png(2, 2)).unwrap();

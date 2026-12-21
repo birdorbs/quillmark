@@ -507,8 +507,8 @@ A code missing from the table carries no args, and a consumer falls back on it. 
 | `image::invalid_key` | `key`, `scheme`? | structured |
 | `image::missing` | `key` | structured |
 | `image::unsupported` | `key` | structured |
-| `image::too_large` | `key`, `pixels`, `limit` | structured |
-| `image::over_budget` | `key`, `pixels`, `limit` | structured |
+| `image::too_large` | `key`, `bytes`, `limit` | structured |
+| `image::over_budget` | `key`, `bytes`, `limit` | structured |
 | `docx::form_field_declined` | `count`, `pages`, `kinds` | structured |
 | `docx::ink_dropped` | `count`, `pages` | structured |
 | `docx::shape_dropped` | `count`, `pages` | structured |
