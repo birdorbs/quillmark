@@ -87,8 +87,8 @@ impl PyEngine {
     /// a plate's `datetime.today()`.
     ///
     /// `attachments` maps each key `quill.references(doc)` names to its bytes,
-    /// a writer-supplied image's. A PNG or JPEG within the engine's pixel
-    /// ceiling, 50 megapixels an image and 200 a render, draws; any other
+    /// a writer-supplied image's. A PNG or JPEG that decodes within the
+    /// engine's ceiling, 200 MB an image and 800 MB a render, draws; any other
     /// reference draws nothing and warns on its field. A key that is not an
     /// attachment key raises `image::invalid_key`.
     ///

@@ -50,10 +50,11 @@ impl ImageHeader {
     }
 
     /// The bytes a decode to four channels allocates: two bytes a channel
-    /// past 8 bits, since a decoder keeps a deep image deep.
+    /// past 8 bits, since a decoder keeps a deep image deep. A size past
+    /// `u64` saturates, so no header's product wraps under a limit.
     pub fn decoded_bytes(&self) -> u64 {
         let per_channel = if self.depth > 8 { 2 } else { 1 };
-        self.pixels() * 4 * per_channel
+        self.pixels().saturating_mul(4 * per_channel)
     }
 }
 
@@ -437,6 +438,7 @@ mod tests {
         assert_eq!(cost(&png(10, 10)), Some(400));
         assert_eq!(cost(&png_deep(10, 10, 16)), Some(800));
         assert_eq!(cost(&jpeg(10, 10)), Some(400));
+        assert_eq!(cost(&png(1 << 31, 1 << 31)), Some(u64::MAX));
     }
 
     fn refs<'a>(pairs: &[(&str, &'a str)]) -> Vec<(DocPath, &'a str)> {

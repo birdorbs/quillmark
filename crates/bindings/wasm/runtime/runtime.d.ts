@@ -602,8 +602,8 @@ export declare class Engine {
 	 * `datetime.today()`. The session keeps it for every `update`.
 	 *
 	 * `attachments` holds the bytes under each key `quill.references(doc)`
-	 * names, a writer-supplied image's. A PNG or JPEG within the engine's pixel
-	 * ceiling (50 megapixels an image, 200 a session) draws; any other reference draws nothing and warns on its field
+	 * names, a writer-supplied image's. A PNG or JPEG that decodes within the
+	 * engine's ceiling (200 MB an image, 800 MB a session) draws; any other reference draws nothing and warns on its field
 	 * (`image::missing`, `image::unsupported`, `image::too_large`,
 	 * `image::over_budget`). The session copies them and keeps them across
 	 * `update`; {@link LiveSession.attach} adds or replaces one.
