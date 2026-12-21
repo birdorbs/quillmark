@@ -115,10 +115,12 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::array_missing_items`
 - `quill::array_properties_not_supported`
 - `quill::bodiless_card_kind`
+- `quill::body_unsupported`
 - `quill::bundle_invalid`
 - `quill::bundle_path`
 - `quill::bundle_too_large`
 - `quill::bundle_unsupported`
+- `quill::card_kinds_unsupported`
 - `quill::default_format_violation`
 - `quill::default_held_stored`
 - `quill::default_not_in_enum`
@@ -201,6 +203,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::unknown_group`
 - `quill::unknown_key`
 - `quill::unknown_section`
+- `quill::untypable_field`
 - `quill::variant_empty`
 - `quill::variant_field_collision`
 - `quill::variant_placement`

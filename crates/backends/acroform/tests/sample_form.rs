@@ -5,7 +5,7 @@
 use lopdf::Document as PdfDoc;
 use quillmark::{Document, Engine, OutputFormat, RenderOptions};
 
-// `headline` is inline richtext, `bio` block richtext.
+// `headline` is one line of text, `bio` lines of it.
 const FILLED: &str = "~~~\n\
 $quill: sample_form\n\
 $kind: main\n\
@@ -15,8 +15,8 @@ comments:\n\
   - Second comment line.\n\
 agree: true\n\
 favorite_color: green\n\
-headline: The **headline**\n\
-bio: A **bold** claim and _emphasis_.\n\
+headline: The headline\n\
+bio: A bold claim and emphasis.\n\
 ~~~\n";
 
 fn quill() -> quillmark::Quill {
@@ -82,7 +82,7 @@ fn fixture_renders_structurally_valid_filled_pdf() {
     let color = widget(&doc, af, "FavoriteColor");
     assert_eq!(color.get(b"V").unwrap().as_str().unwrap(), b"green");
 
-    // A richtext field crosses the seam as canonical content JSON and lowers to
+    // A text field crosses the seam as canonical content JSON and lowers to
     // `Content.text` for the widget `/V`; the Adobe-only `/RV` is never written.
     for (name, text) in [
         ("Headline", "The headline"),
@@ -243,42 +243,6 @@ fn regions_follow_form_yaml_order_which_is_stamping_order() {
             "headline",
             "bio"
         ]
-    );
-}
-
-#[test]
-fn a_construct_the_form_declines_warns_at_validate_and_on_the_session() {
-    let md = FILLED.replace(
-        "bio: A **bold** claim and _emphasis_.\n",
-        "bio: |\n  # Title\n\n  - one\n  - two\n\n  ![x](x.png)\n",
-    );
-    let doc = Document::parse(&md).expect("parse markdown").document;
-    let declines = |diags: &[quillmark::Diagnostic], code: &str| -> Vec<(String, String, u64)> {
-        diags
-            .iter()
-            .filter(|d| d.code.as_deref() == Some(code))
-            .map(|d| {
-                (
-                    d.path.clone().unwrap_or_default(),
-                    d.args["construct"].as_str().unwrap_or_default().to_string(),
-                    d.args["count"].as_u64().unwrap_or_default(),
-                )
-            })
-            .collect()
-    };
-    let expected: Vec<(String, String, u64)> = [("heading", 1), ("list", 1), ("image", 1)]
-        .iter()
-        .map(|&(c, n)| ("main.bio".to_string(), c.to_string(), n))
-        .collect();
-
-    assert_eq!(
-        declines(&quill().validate(&doc), "backend::declined_construct"),
-        expected
-    );
-    let session = open_session(&md);
-    assert_eq!(
-        declines(session.warnings(), "backend::declined_construct"),
-        expected
     );
 }
 

@@ -314,21 +314,17 @@ pub fn project_kind(field: &FieldSchema, name: &str, path: &str) -> Result<Widge
     };
     Ok(match &field.r#type {
         SchemaType::Boolean => WidgetType::Checkbox,
-        SchemaType::Number
-        | SchemaType::Integer
-        | SchemaType::Date
-        | SchemaType::DateTime
-        | SchemaType::RichText { .. }
-        | SchemaType::Text { .. } => WidgetType::Text {
-            multiline: is_multiline(field),
-        },
-        // An array's elements are one per line, in the value `resolve` joins and
-        // in what a signer types into the blank widget, so it is multiline
-        // whatever its items declare.
-        SchemaType::Array => match field.items.as_deref() {
-            Some(items) if items.r#type.is_leaf() && items.r#type != SchemaType::Image => {
-                WidgetType::Text { multiline: true }
+        SchemaType::Number | SchemaType::Integer | SchemaType::Date | SchemaType::Text { .. } => {
+            WidgetType::Text {
+                multiline: is_multiline(field),
             }
+        }
+        // An array's elements are one per line, in the value `resolve` joins and
+        // in what a signer types into the blank widget.
+        SchemaType::Array => match field.items.as_deref().map(|items| &items.r#type) {
+            Some(SchemaType::Text {
+                shape: quillmark_core::quill::Shape::Line,
+            }) => WidgetType::Text { multiline: true },
             _ => return Err(unbindable()),
         },
         SchemaType::Enum { values } => WidgetType::Choice {
@@ -337,8 +333,13 @@ pub fn project_kind(field: &FieldSchema, name: &str, path: &str) -> Result<Widge
         // Neither a typed dictionary nor a matrix has a widget shape: the cells
         // inside them do, a member's tick among them, and each binds at its own
         // address.
-        // A picture has no widget, and an acroform quill cannot declare one.
-        SchemaType::Object | SchemaType::Matrix { .. } | SchemaType::Image => {
+        // A picture, prose and a date with a time have no widget, and an
+        // acroform quill declares none (`quill::untypable_field`).
+        SchemaType::Object
+        | SchemaType::Matrix { .. }
+        | SchemaType::Image
+        | SchemaType::RichText { .. }
+        | SchemaType::DateTime => {
             return Err(unbindable());
         }
     })
@@ -356,8 +357,7 @@ fn blank_first(values: &[String]) -> Vec<String> {
 fn is_multiline(field: &FieldSchema) -> bool {
     matches!(
         field.r#type,
-        SchemaType::Text { shape } | SchemaType::RichText { shape }
-            if shape != quillmark_core::quill::Shape::Line
+        SchemaType::Text { shape } if shape != quillmark_core::quill::Shape::Line
     )
 }
 
@@ -416,10 +416,10 @@ schema:
       count:
         type: integer
       when:
-        type: datetime
+        type: date
       bio:
-        type: richtext
-        shape: blocks
+        type: text
+        shape: lines
       address:
         type: object
         properties:
@@ -455,12 +455,6 @@ schema:
         members: { flight_cc: Flight CC, dco: DCO }
         properties:
           detail: { type: text }
-  indorsement:
-    fields:
-      from:
-        type: text
-      signed:
-        type: boolean
 "#;
 
     fn config() -> QuillConfig {
@@ -576,7 +570,7 @@ schema:
     }
 
     #[test]
-    fn scalar_and_prose_project_to_text() {
+    fn scalar_and_lines_project_to_text() {
         assert_eq!(
             kind("full_name").unwrap(),
             WidgetType::Text { multiline: false }
@@ -722,39 +716,6 @@ schema:
                 other => panic!("{path}: expected Dangling, got {other:?}"),
             }
         }
-    }
-
-    #[test]
-    fn card_paths_bind_by_kind_and_index() {
-        assert_eq!(
-            kind("$cards.indorsement.0.from").unwrap(),
-            WidgetType::Text { multiline: false }
-        );
-        assert_eq!(
-            kind("$cards.indorsement.1.signed").unwrap(),
-            WidgetType::Checkbox
-        );
-    }
-
-    #[test]
-    fn card_absolute_index_and_bad_kind_are_dangling() {
-        let c = config();
-        assert!(matches!(
-            bind(&c, "W", "$cards.0.from"),
-            Err(BindError::Dangling { .. })
-        ));
-        assert!(matches!(
-            bind(&c, "W", "$cards.memo.0.author"),
-            Err(BindError::Dangling { .. })
-        ));
-        assert!(matches!(
-            bind(&c, "W", "$cards.indorsement.0"),
-            Err(BindError::Dangling { .. })
-        ));
-        assert!(matches!(
-            bind(&c, "W", "$cards.indorsement.x.from"),
-            Err(BindError::Dangling { .. })
-        ));
     }
 
     #[test]

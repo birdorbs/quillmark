@@ -70,7 +70,7 @@ impl Backend for AcroformBackend {
         } = read_form(source)?;
         let field_specs = resolve_field_specs(&bound, json_data);
         let raster = stamp_raster(&base_pdf, &field_specs)?;
-        let warnings = value_warnings(&field_specs, json_data);
+        let warnings = value_warnings(&field_specs);
 
         Ok(LiveSession::new(
             Box::new(AcroformSession {
@@ -103,46 +103,28 @@ pub fn boxless_fields(source: &Quill) -> Vec<Diagnostic> {
     let Ok(form) = read_form(source) else {
         return Vec::new();
     };
-    let bound: std::collections::HashSet<(Option<&str>, &str)> = form
+    let bound: std::collections::HashSet<&str> = form
         .bound
         .iter()
-        .filter_map(|w| field_of(w.schema_field.as_deref()?))
+        .filter_map(|w| w.schema_field.as_deref()?.split('.').next())
         .collect();
-    let config = source.config();
-    let main = config.main.fields.keys().map(|field| (None, field));
-    let cards = config.card_kinds.iter().flat_map(|kind| {
-        kind.fields
-            .keys()
-            .map(move |field| (Some(kind.name.as_str()), field))
-    });
-    main.chain(cards)
-        .filter(|(kind, field)| !bound.contains(&(*kind, field.as_str())))
-        .map(|(kind, field)| {
-            let message = match kind {
-                Some(kind) => format!("field `{field}` of card kind `{kind}` has no box on the form"),
-                None => format!("field `{field}` has no box on the form"),
-            };
-            Diagnostic::new(Severity::Warning, message)
+    source
+        .config()
+        .main
+        .fields
+        .keys()
+        .filter(|field| !bound.contains(field.as_str()))
+        .map(|field| {
+            Diagnostic::new(
+                Severity::Warning,
+                format!("field `{field}` has no box on the form"),
+            )
                 .with_code("acroform::field_without_box".to_string())
                 .with_hint(format!(
                     "Bind a `{FORM_YAML}` field to it, or leave it for a writer who edits the document itself."
                 ))
         })
         .collect()
-}
-
-/// The card kind, `None` for the main card, and the field a `schema_field`
-/// path lies in.
-fn field_of(path: &str) -> Option<(Option<&str>, &str)> {
-    let mut parts = path.split('.');
-    match parts.next()? {
-        "$cards" => {
-            let kind = parts.next()?;
-            parts.next()?;
-            Some((Some(kind), parts.next()?))
-        }
-        field => Some((None, field)),
-    }
 }
 
 struct Form {
@@ -203,17 +185,7 @@ pub fn resolves_schema_address(config: &QuillConfig, path: &str) -> bool {
 /// of each code per field, anchored at the field: `acroform::unencodable_text`
 /// where it draws characters as `?`, and `acroform::text_overflow` where it
 /// cuts the value off or shrinks it below [`READABLE_SIZE`].
-fn value_warnings(field_specs: &[FieldSpec], json_data: &serde_json::Value) -> Vec<Diagnostic> {
-    let card_kinds: Vec<Option<&str>> = json_data
-        .get("$cards")
-        .and_then(serde_json::Value::as_array)
-        .map(|cards| {
-            cards
-                .iter()
-                .map(|card| card.get("$kind").and_then(serde_json::Value::as_str))
-                .collect()
-        })
-        .unwrap_or_default();
+fn value_warnings(field_specs: &[FieldSpec]) -> Vec<Diagnostic> {
     let mut warned = std::collections::BTreeSet::new();
     let mut warnings = Vec::new();
     for spec in field_specs {
@@ -228,7 +200,7 @@ fn value_warnings(field_specs: &[FieldSpec], json_data: &serde_json::Value) -> V
             continue;
         }
         let path = || {
-            plate_addr_to_doc_path(field, &card_kinds)
+            plate_addr_to_doc_path(field, &[])
                 .map_or_else(|| field.to_string(), |path| path.to_string())
         };
         let count = quillmark_pdf::unencodable_chars(value);
@@ -410,11 +382,11 @@ impl SessionHandle for AcroformSession {
     ) -> Result<ChangeSet, RenderError> {
         let field_specs = resolve_field_specs(&self.bound, json_data);
         if field_specs == self.field_specs {
-            self.warnings = value_warnings(&field_specs, json_data);
+            self.warnings = value_warnings(&field_specs);
             return Ok(ChangeSet::new(self.canvas_boxes.len(), Vec::new()));
         }
         let raster = stamp_raster(&self.base_pdf, &field_specs)?;
-        self.warnings = value_warnings(&field_specs, json_data);
+        self.warnings = value_warnings(&field_specs);
 
         let mut dirty_pages: Vec<usize> = self
             .field_specs

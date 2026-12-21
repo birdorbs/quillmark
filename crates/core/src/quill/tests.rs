@@ -2378,3 +2378,71 @@ fn every_listed_field_type_name_parses_to_itself() {
         assert_eq!(FieldType::from_str(name).map(|t| t.as_str()), Some(name));
     }
 }
+
+/// An acroform quill is filled on its page alone, so it declares nothing a box's
+/// typed text cannot answer: no card kind, no body, no prose or time of day, and
+/// no list of anything but one-line text. A list of records is typed a cell at a
+/// time.
+#[test]
+fn an_acroform_quill_declares_only_what_a_box_types() {
+    let acroform = |schema: &str| {
+        format!(
+            "quill:\n  name: q\n  version: \"1.0.0\"\n  backend: acroform\n  description: q\n\
+             schema:\n{schema}"
+        )
+    };
+    let refused = |schema: &str| {
+        QuillConfig::from_yaml_with_warnings(&acroform(schema))
+            .err()
+            .map(|diags| {
+                codes(&diags)
+                    .iter()
+                    .map(|c| c.to_string())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+    };
+    for (schema, code) in [
+        (
+            "  main:\n    fields:\n      a: { type: text }\n  note:\n    fields:\n      b: { type: text }\n",
+            "quill::card_kinds_unsupported",
+        ),
+        (
+            "  main:\n    body: {}\n    fields:\n      a: { type: text }\n",
+            "quill::body_unsupported",
+        ),
+        (
+            "  main:\n    fields:\n      a: { type: richtext }\n",
+            "quill::untypable_field",
+        ),
+        (
+            "  main:\n    fields:\n      a: { type: datetime }\n",
+            "quill::untypable_field",
+        ),
+        (
+            "  main:\n    fields:\n      a: { type: array, items: { type: number } }\n",
+            "quill::untypable_field",
+        ),
+        (
+            "  main:\n    fields:\n      a: { type: array, items: { type: text, shape: lines } }\n",
+            "quill::untypable_field",
+        ),
+        (
+            "  main:\n    fields:\n      a:\n        type: array\n        items:\n          type: object\n          properties:\n            when: { type: datetime }\n",
+            "quill::untypable_field",
+        ),
+    ] {
+        assert!(
+            refused(schema).iter().any(|c| c == code),
+            "{code}:\n{schema}"
+        );
+    }
+    let loads = "  main:\n    fields:\n      name: { type: text }\n      notes: { type: text, shape: lines }\n      \
+                 when: { type: date }\n      count: { type: integer }\n      lines: { type: array, items: { type: text } }\n      \
+                 rows:\n        type: array\n        items:\n          type: object\n          properties:\n            org: { type: text }\n";
+    assert!(
+        QuillConfig::from_yaml_with_warnings(&acroform(loads)).is_ok(),
+        "{:?}",
+        refused(loads)
+    );
+}

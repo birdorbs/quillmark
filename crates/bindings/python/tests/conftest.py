@@ -71,9 +71,9 @@ def taro_quill():
 
 
 def richtext_quill():
-    """The sample_form fixture quill, reached for its richtext fields (headline:
+    """The prose_fields fixture quill, reached for its richtext fields (headline:
     one-paragraph richtext, bio: multiline richtext)."""
-    return Quill.from_path(str(_latest_version(QUILLS_PATH / "sample_form")))
+    return Quill.from_path(str(_latest_version(QUILLS_PATH / "prose_fields")))
 
 
 @pytest.fixture
