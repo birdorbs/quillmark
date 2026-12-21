@@ -24,6 +24,7 @@ The guides for steps up to 0.123 are in the repository at [v0.140.0](https://git
 
 | Step | What changes |
 |---|---|
+| [0.152 → 0.153](0.152-to-0.153.md) | An image's budget counts the bytes its decode allocates, so a 16-bit image costs eight bytes a pixel and one past 25 megapixels draws nothing; `image::too_large` and `image::over_budget` carry `bytes` where they carried `pixels`. |
 | [0.151 → 0.152](0.151-to-0.152.md) | An acroform quill's multiline value ends a line after a hyphen between words and after an en or em dash, so a rendered form can break a line in a new place. A region bound into a card slot the document does not fill is left out of `regions()`, where it crossed under its plate address. |
 | [0.149 → 0.150](0.149-to-0.150.md) | The native CLI's binary is `qmcli`, where it was `quillmark-cli`; the crate and the release archives keep the name `quillmark-cli`. |
 | [0.148 → 0.149](0.148-to-0.149.md) | A writer supplies an image as an attachment: a markdown image draws the bytes the host passes under its `src` and warns `image::missing` without them, or `image::invalid_key` for a `src` that is no relative-path key, where every image warned `backend::declined_construct`, and `quill.validate` no longer warns for one. An image in a table cell or a footnote warns `parse::dropped_construct` (`image`). `type: image` is a field drawn by `qm.image`. `DroppedConstruct` gains `Image`, and `Backend::open` takes the session's attachments. |
