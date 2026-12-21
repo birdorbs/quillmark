@@ -474,7 +474,7 @@ No other syntax deviates from CommonMark. Delimiter-run semantics for `*`,
 The following are parsed where CommonMark or pulldown-cmark already
 handles them, but produce limited or no Quillmark-specific output:
 
-- Images (`![alt](src)`): parsed into an `image` island carrying `{url, alt}`,
+- Images (`![alt](src)`): parsed into an `image` island carrying `{src, alt}`,
   which stores and round-trips to markdown; a title drops. `src` names an
   attachment key the host supplies, never a path or a network address. An
   image in a table cell or a footnote's note keeps its alt text there and drops
@@ -610,7 +610,7 @@ A <qm-anchor ref="c1"></qm-anchor>**flagged** phrase.
 **`qm-island`**, `<qm-island ref="ID"></qm-island>`, stands for the stored
 island `ID` with its type and props as stored: a table's spans, widths and
 keys Quillmark does not name, an equation's TeX its dollars cannot write, an
-image's props beyond `url` and `alt`. The annotated read writes it in place of
+image's props beyond `src` and `alt`. The annotated read writes it in place of
 the markup of each island that does not read back as itself, an anchor in a
 cell aside, and writes every other island as markup. A revise reads each
 inline token in prose as that island, a table's taking a line of its own; a

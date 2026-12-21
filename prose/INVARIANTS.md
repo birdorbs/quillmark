@@ -10,7 +10,7 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **Core is single-writer.** A write that names a base, the hash its writer read, lands only while the value still hashes to it; otherwise it is refused with `edit::stale_base`, carrying the current hash, and writes nothing. Core never merges. Concurrent editing, writers that answer late, sessions and history are `@quillmark/collab`'s, over Yjs. Rejected: a merge in core, which would need a history core does not keep and would fork the model collab already owns.
 
-**Writer-supplied bytes pass a header check and a pixel budget before any compile reads them.** An attachment is the one input a writer supplies as bytes, so its PNG or JPEG header is read and its decoded pixels are spent against a per-image and a per-session limit before a backend sees it. The limits are the engine's own, the same on every host. Rejected: SVG, which runs a parser and font lookup over writer markup, and leaning on a decoder's own limits, which a decompression bomb meets only after allocating.
+**Writer-supplied bytes pass a header check and a decoded-size budget before any compile reads them.** An attachment is the one input a writer supplies as bytes, so its PNG or JPEG header is read and the bytes its decode allocates, from its pixels and its bits per channel, are spent against a per-image and a per-session limit before a backend sees it. The limits are the engine's own, the same on every host. Rejected: SVG, which runs a parser and font lookup over writer markup; leaning on a decoder's own limits, which a decompression bomb meets only after allocating; and a budget in pixels, which a 16-bit image overspends twofold.
 
 **Core reads no clock and no filesystem.** The render date is a required input every host supplies, and a session keeps the date it opened with. Disk walking lives in `quillmark`; core builds a quill from an in-memory tree or a `.quill` bundle. Both keep core deterministic and portable to WASM.
 
@@ -78,7 +78,7 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **Adding a built-in vocabulary member is a storage-version event.** Block kinds, container kinds, mark types and island types are closed sets, and a name outside them refuses the row. Projecting an unknown kind as a paragraph would move canonical bytes on a read with no edit. A name under the reserved `x-` prefix is not a member: it rides as written, so a construct that must open in an older build ships under an `x-` name first.
 
-**Closed envelopes, opaque carriers.** An unknown key on a content object refuses at a write's decode, so a newer build's key fails loudly in an older reader. Island props and `x-` attrs are opaque and round-trip untouched.
+**Closed envelopes, opaque carriers.** An unknown key on a content object refuses at a write's decode, so a newer build's key fails loudly in an older reader. Island props and `x-` attrs are opaque and round-trip untouched, except the key an image names its attachment by: `src`, which the lenient read takes from a `url` stored before 0.153, since that content can sit in an untagged payload value.
 
 **A hash holds within one storage tag.** `Document::hash` digests the tag, so a storage bump moves it for an equal document.
 

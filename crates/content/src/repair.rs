@@ -866,16 +866,17 @@ fn island_of(
             slots = join_cells(&id, IslandType::Footnote, slots, &mut nested, out);
         }
         IslandType::Math | IslandType::Image => {
+            crate::model::canonical_image_props(&raw.island_type, &mut props);
             let key = if raw.island_type == IslandType::Math {
                 "tex"
             } else {
-                "url"
+                crate::model::IMAGE_SRC
             };
             if !props.get(key).is_some_and(Value::is_string) {
                 out.push(bad(if key == "tex" {
                     "an equation's `tex` is not a string"
                 } else {
-                    "an image's `url` is not a string"
+                    "an image's `src` is not a string"
                 }));
                 return None;
             }

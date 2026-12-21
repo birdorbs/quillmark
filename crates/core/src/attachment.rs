@@ -32,18 +32,29 @@ impl ImageFormat {
     }
 }
 
-/// What a header says before any decode: the format and the pixel size.
+/// What a header says before any decode: the format, the pixel size, and
+/// the bits each channel holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ImageHeader {
     pub format: ImageFormat,
     pub width: u32,
     pub height: u32,
+    /// Bits per channel: a PNG's bit depth, a JPEG's sample precision.
+    pub depth: u8,
 }
 
 impl ImageHeader {
     /// The pixels a decode allocates.
     pub fn pixels(&self) -> u64 {
         u64::from(self.width) * u64::from(self.height)
+    }
+
+    /// The bytes a decode to four channels allocates: two bytes a channel
+    /// past 8 bits, since a decoder keeps a deep image deep. A size past
+    /// `u64` saturates, so no header's product wraps under a limit.
+    pub fn decoded_bytes(&self) -> u64 {
+        let per_channel = if self.depth > 8 { 2 } else { 1 };
+        self.pixels().saturating_mul(4 * per_channel)
     }
 }
 
@@ -64,7 +75,7 @@ fn png_header(bytes: &[u8]) -> Option<ImageHeader> {
     }
     let width = u32::from_be_bytes(rest.get(8..12)?.try_into().ok()?);
     let height = u32::from_be_bytes(rest.get(12..16)?.try_into().ok()?);
-    sized(ImageFormat::Png, width, height)
+    sized(ImageFormat::Png, width, height, *rest.get(16)?)
 }
 
 fn jpeg_header(bytes: &[u8]) -> Option<ImageHeader> {
@@ -95,38 +106,39 @@ fn jpeg_header(bytes: &[u8]) -> Option<ImageHeader> {
             let frame = bytes.get(at + 2..at + 7)?;
             let height = u16::from_be_bytes([frame[1], frame[2]]);
             let width = u16::from_be_bytes([frame[3], frame[4]]);
-            return sized(ImageFormat::Jpeg, width.into(), height.into());
+            return sized(ImageFormat::Jpeg, width.into(), height.into(), frame[0]);
         }
         at += len;
     }
 }
 
-fn sized(format: ImageFormat, width: u32, height: u32) -> Option<ImageHeader> {
+fn sized(format: ImageFormat, width: u32, height: u32, depth: u8) -> Option<ImageHeader> {
     (width > 0 && height > 0).then_some(ImageHeader {
         format,
         width,
         height,
+        depth,
     })
 }
 
-/// How many decoded pixels a session may hold: one image's ceiling, and the
-/// whole session's.
+/// How many decoded bytes ([`ImageHeader::decoded_bytes`]) a session may
+/// hold: one image's ceiling, and the whole session's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ImageLimits {
-    /// The most pixels one image may decode to.
-    pub image_pixels: u64,
-    /// The most pixels every distinct image a compile draws may decode to
+    /// The most bytes one image may decode to.
+    pub image_bytes: u64,
+    /// The most bytes every distinct image a compile draws may decode to
     /// together.
-    pub session_pixels: u64,
+    pub session_bytes: u64,
 }
 
 impl ImageLimits {
-    /// The engine's ceiling, the same on every host: a 50-megapixel image,
-    /// and 200 megapixels a session, which is about 800 MB decoded in a 4 GB
-    /// WASM memory.
+    /// The engine's ceiling, the same on every host: an 8-bit image of 50
+    /// megapixels, and 800 MB a session, which leaves a 2 GiB WASM render
+    /// room to lay out and paint around them.
     pub const CEILING: ImageLimits = ImageLimits {
-        image_pixels: 50_000_000,
-        session_pixels: 200_000_000,
+        image_bytes: 200_000_000,
+        session_bytes: 800_000_000,
     };
 }
 
@@ -242,14 +254,14 @@ impl Attachments {
                 let Some(header) = read_header(bytes) else {
                     return Verdict::Unsupported;
                 };
-                let pixels = header.pixels();
-                if pixels > self.limits.image_pixels {
-                    return Verdict::TooLarge(pixels);
+                let bytes = header.decoded_bytes();
+                if bytes > self.limits.image_bytes {
+                    return Verdict::TooLarge(bytes);
                 }
-                if spent + pixels > self.limits.session_pixels {
-                    return Verdict::OverBudget(spent + pixels);
+                if spent + bytes > self.limits.session_bytes {
+                    return Verdict::OverBudget(spent + bytes);
                 }
-                spent += pixels;
+                spent += bytes;
                 Verdict::Drawable(header.format)
             });
             if let Some(warning) = verdict.warning(key, &path, self.limits) {
@@ -320,25 +332,25 @@ impl Verdict {
                 "Supply the image as a PNG or JPEG file.",
                 diag_args! { "key" => key },
             ),
-            Verdict::TooLarge(pixels) => (
+            Verdict::TooLarge(bytes) => (
                 "image::too_large",
                 format!(
-                    "the image '{key}' decodes to {pixels} pixels, past the {} a single image \
+                    "the image '{key}' decodes to {bytes} bytes, past the {} a single image \
                      may hold, so it draws nothing",
-                    limits.image_pixels
+                    limits.image_bytes
                 ),
-                "Scale the image down before supplying it.",
-                diag_args! { "key" => key, "pixels" => pixels, "limit" => limits.image_pixels },
+                "Scale the image down, or save it with 8 bits a channel, before supplying it.",
+                diag_args! { "key" => key, "bytes" => bytes, "limit" => limits.image_bytes },
             ),
-            Verdict::OverBudget(pixels) => (
+            Verdict::OverBudget(bytes) => (
                 "image::over_budget",
                 format!(
-                    "with the image '{key}' the document's images decode to {pixels} pixels, \
+                    "with the image '{key}' the document's images decode to {bytes} bytes, \
                      past the {} a session may hold, so it draws nothing",
-                    limits.session_pixels
+                    limits.session_bytes
                 ),
                 "Scale the document's images down, or use fewer of them.",
-                diag_args! { "key" => key, "pixels" => pixels, "limit" => limits.session_pixels },
+                diag_args! { "key" => key, "bytes" => bytes, "limit" => limits.session_bytes },
             ),
         };
         Some(
@@ -385,12 +397,16 @@ mod tests {
     use super::*;
 
     pub(super) fn png(width: u32, height: u32) -> Vec<u8> {
+        png_deep(width, height, 8)
+    }
+
+    fn png_deep(width: u32, height: u32, depth: u8) -> Vec<u8> {
         let mut out = PNG_SIGNATURE.to_vec();
         out.extend(13u32.to_be_bytes());
         out.extend(b"IHDR");
         out.extend(width.to_be_bytes());
         out.extend(height.to_be_bytes());
-        out.extend([8, 6, 0, 0, 0]);
+        out.extend([depth, 6, 0, 0, 0]);
         out
     }
 
@@ -418,6 +434,11 @@ mod tests {
         assert_eq!(header(b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>"), None);
         assert_eq!(header(&png(640, 480)[..20]), None);
         assert_eq!(header(&[0xFF, 0xD8, 0xFF, 0xDA, 0x00, 0x02]), None);
+        let cost = |bytes: &[u8]| read_header(bytes).map(|h| h.decoded_bytes());
+        assert_eq!(cost(&png(10, 10)), Some(400));
+        assert_eq!(cost(&png_deep(10, 10, 16)), Some(800));
+        assert_eq!(cost(&jpeg(10, 10)), Some(400));
+        assert_eq!(cost(&png(1 << 31, 1 << 31)), Some(u64::MAX));
     }
 
     fn refs<'a>(pairs: &[(&str, &'a str)]) -> Vec<(DocPath, &'a str)> {
@@ -438,12 +459,13 @@ mod tests {
     #[test]
     fn each_reference_past_what_the_session_may_draw_warns_on_its_own_path() {
         let mut files = Attachments::new().with_limits(ImageLimits {
-            image_pixels: 1_000,
-            session_pixels: 1_500,
+            image_bytes: 4_000,
+            session_bytes: 6_000,
         });
         files.insert("a", png(30, 30)).unwrap();
         files.insert("b", png(30, 30)).unwrap();
         files.insert("big", png(40, 40)).unwrap();
+        files.insert("deep", png_deep(25, 25, 16)).unwrap();
         files.insert("gif", b"GIF89a".to_vec()).unwrap();
         let resolution = files.resolve(refs(&[
             ("one", "a"),
@@ -452,6 +474,7 @@ mod tests {
             ("four", "big"),
             ("five", "gif"),
             ("six", "gone"),
+            ("seven", "deep"),
         ]));
         assert_eq!(resolution.drawable("a"), Some(ImageFormat::Png));
         assert_eq!(resolution.keys().collect::<Vec<_>>(), ["a"]);
@@ -462,11 +485,12 @@ mod tests {
                 ("image::too_large".to_string(), "main.four".to_string()),
                 ("image::unsupported".to_string(), "main.five".to_string()),
                 ("image::missing".to_string(), "main.six".to_string()),
+                ("image::too_large".to_string(), "main.seven".to_string()),
             ]
         );
         let over = &resolution.warnings[0].args;
-        assert_eq!(over["pixels"], 1_800);
-        assert_eq!(over["limit"], 1_500);
+        assert_eq!(over["bytes"], 7_200);
+        assert_eq!(over["limit"], 6_000);
     }
 
     #[test]

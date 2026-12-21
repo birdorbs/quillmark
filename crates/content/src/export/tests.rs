@@ -1159,7 +1159,7 @@ fn with_islands(text: &str, islands: Vec<Island>) -> Content {
 fn a_mark_leaking_around_an_image_slot_is_still_dropped() {
     let image = || {
         Island::new("isl-0", IslandType::Image)
-            .with_props(serde_json::json!({"alt": "a", "url": "u"}))
+            .with_props(serde_json::json!({"alt": "a", "src": "u"}))
     };
     let over_slot = Draft {
         anchors: Vec::new(),
@@ -1197,7 +1197,7 @@ fn known_image_alt_limit() {
         &ISLAND_SLOT.to_string(),
         vec![
             Island::new("isl-0", IslandType::Image)
-                .with_props(serde_json::json!({"alt": " a ", "url": "u"})),
+                .with_props(serde_json::json!({"alt": " a ", "src": "u"})),
         ],
     );
     let back = from_markdown(&to_markdown(&rt)).unwrap().content;
@@ -1673,7 +1673,7 @@ fn a_url_carrying_a_line_ending_still_projects_as_a_link() {
     );
 
     let isl = Island::new("i1", IslandType::Image)
-        .with_props(serde_json::json!({"alt": "a", "url": "u\rv"}));
+        .with_props(serde_json::json!({"alt": "a", "src": "u\rv"}));
     let rt = Draft::new(format!("x{ISLAND_SLOT}"), vec![Line::new(LineKind::Para)])
         .with_islands(vec![isl])
         .into_content();
@@ -1681,7 +1681,7 @@ fn a_url_carrying_a_line_ending_still_projects_as_a_link() {
         .expect("re-imports")
         .content;
     assert_eq!(back.islands.len(), 1, "the island survived");
-    assert_eq!(back.islands[0].props["url"], "u%0Dv");
+    assert_eq!(back.islands[0].props["src"], "u%0Dv");
 }
 
 /// A strong mark whose delimiters land where CommonMark won't read them as a

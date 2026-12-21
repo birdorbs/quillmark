@@ -319,6 +319,7 @@ pub const DECODE_DISCRIMINATORS: &[&str] = &[
     "id",
     "props",
     "url",
+    "src",
     "level",
     "ordered",
     "ordinal",

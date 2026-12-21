@@ -783,7 +783,7 @@ fn json_island() -> impl Strategy<Value = serde_json::Value> {
         .prop_map(|(id, ty, t)| {
             let slot = json!({"text": t, "blocks": [{"id": "b0", "kind": "para"}], "anchors": [{"id": "c9", "start": 0, "end": 3, "range": true}]});
             json!({"id": id, "type": ty,
-                "props": {"columns": ["k0"], "rows": [{"id": "r0", "cells": {"k0": "s0"}}], "tex": "x", "url": "u"},
+                "props": {"columns": ["k0"], "rows": [{"id": "r0", "cells": {"k0": "s0"}}], "tex": "x", "src": "u"},
                 "slots": {"s0": slot.clone(), "note": slot}})
         })
 }
