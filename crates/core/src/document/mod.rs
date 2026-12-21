@@ -756,6 +756,36 @@ impl std::fmt::Debug for Hashes {
     }
 }
 
+/// Each string in `value` that could name an attachment: a key, or an
+/// image's url in markdown text.
+fn possible_keys_in(value: &serde_json::Value, keys: &mut Vec<String>) {
+    match value {
+        serde_json::Value::String(s) if crate::attachment::is_key(s) => keys.push(s.clone()),
+        serde_json::Value::String(s) if s.contains("![") => {
+            if let Ok(read) = quillmark_content::markdown::from_markdown(s) {
+                content_image_urls(&read.content, keys);
+            }
+        }
+        serde_json::Value::Array(items) => items.iter().for_each(|v| possible_keys_in(v, keys)),
+        serde_json::Value::Object(obj) => obj.values().for_each(|v| possible_keys_in(v, keys)),
+        _ => {}
+    }
+}
+
+/// Each content image's url in `content` that is a key.
+fn content_image_urls(content: &Content, keys: &mut Vec<String>) {
+    for island in &content.islands {
+        if island.island_type != quillmark_content::model::IslandType::Image {
+            continue;
+        }
+        if let Some(url) = island.props.get("url").and_then(|u| u.as_str())
+            && crate::attachment::is_key(url)
+        {
+            keys.push(url.to_string());
+        }
+    }
+}
+
 impl Card {
     /// Create a `Card` from its parts without validation.
     pub(crate) fn from_parts(payload: Payload, body: Content) -> Self {
@@ -1049,6 +1079,26 @@ impl Document {
 
     pub fn cards(&self) -> &[Card] {
         &self.cards
+    }
+
+    /// Every string this document holds that could name an attachment, each
+    /// once, in document order, read without a quill: each content image's
+    /// `url`, each key ([`is_key`](crate::attachment::is_key)) a field holds
+    /// at any depth, and each image's `url` in a field's markdown. Of what
+    /// [`Quill::references`](crate::quill::Quill::references) names, this names
+    /// every key the document's own values hold, under any quill and whether
+    /// or not the document compiles, so a host deciding which stored bytes a
+    /// document may still draw keeps every one this names. A quill's
+    /// `default:` naming an image is the quill's, and is not named here.
+    pub fn possible_keys(&self) -> Vec<String> {
+        let mut keys = Vec::new();
+        for card in std::iter::once(&self.main).chain(&self.cards) {
+            for (_, value) in card.payload().iter() {
+                possible_keys_in(value.as_json(), &mut keys);
+            }
+            content_image_urls(card.body(), &mut keys);
+        }
+        crate::attachment::distinct(keys.iter().map(String::as_str))
     }
 
     /// A single composable card by index: the immutable twin of

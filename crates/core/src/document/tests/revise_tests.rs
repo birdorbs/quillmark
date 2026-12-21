@@ -505,11 +505,11 @@ fn an_item_inserted_ahead_keeps_each_anchor_on_its_own_item() {
     assert!(receipt.dropped_anchors.is_empty(), "{receipt:?}");
 }
 
-/// `content` with its first island holding a `title` its markdown cannot
+/// `content` with its first island holding a `width` its markdown cannot
 /// spell, so an annotated read writes the island as its token.
-pub(super) fn titled(content: &Content) -> Content {
+pub(super) fn sized(content: &Content) -> Content {
     let mut content = content.clone();
-    content.islands[0].props["title"] = "kept".into();
+    content.islands[0].props["width"] = "kept".into();
     content
 }
 
@@ -521,7 +521,7 @@ fn an_annotated_read_revises_back_through_its_tags_and_tokens() {
     let mut doc = parse(
         "~~~\n$quill: memo@1.0.0\n~~~\n\nSee ![a](u.png) and the plan.\n\n~~~\n$kind: note\n~~~\n\nA note.\n",
     );
-    let body = titled(&anchored(doc.main().body(), "plan", "p1"));
+    let body = sized(&anchored(doc.main().body(), "plan", "p1"));
     doc.main_mut().overwrite_body(body.clone());
     let read = doc.to_markdown_annotated().markdown;
     assert!(read.contains("See <qm-island ref=\"isl-0\"></qm-island> and the <qm-anchor ref=\"p1\"></qm-anchor>plan."), "{read}");
@@ -585,7 +585,7 @@ fn a_tag_naming_nothing_stored_drops_reported_at_its_card() {
 #[test]
 fn a_token_in_a_field_keeps_its_island() {
     let mut doc = parse("~~~\n$quill: memo@1.0.0\nsummary: x\n~~~\n");
-    let summary = titled(&crate::document::import_body("A ![b](v.png) here.").unwrap());
+    let summary = sized(&crate::document::import_body("A ![b](v.png) here.").unwrap());
     doc.main_mut()
         .overwrite_field("summary", summary.clone())
         .unwrap();

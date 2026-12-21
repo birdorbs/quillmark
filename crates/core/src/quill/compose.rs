@@ -1667,6 +1667,20 @@ schema:
             quill.references(&doc),
             ["a.png", "l.png", "x.png", "y.png", "z.png", "s.png"]
         );
+        assert_eq!(
+            doc.possible_keys(),
+            ["a.png", "x.png", "y.png", "plain", "z.png", "s.png"],
+            "every key the document's own values name, the quill's default aside"
+        );
+
+        let unread = "~~~\n$quill: gone@9.0.0\n$kind: main\nphoto: { src: p.jpg, alt: P }\n\
+                      intro: 7\n~~~\n\n![b](images/b.png)\n";
+        let unread = Document::parse(unread).expect("parse").document;
+        assert_eq!(
+            unread.possible_keys(),
+            ["p.jpg", "P", "images/b.png"],
+            "read with no quill that knows its fields"
+        );
     }
 
     #[test]

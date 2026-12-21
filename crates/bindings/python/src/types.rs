@@ -609,6 +609,16 @@ impl PyDocument {
             .map_err(|e| convert_edit_error(e, &target.base))
     }
 
+    /// Every string this document holds that could name an attachment, each
+    /// once, in document order, read without a quill: each image's `url` in
+    /// a body or a field's markdown, and each attachment key a field holds at
+    /// any depth. It names every key `quill.references(doc)` reads from the
+    /// document's own values, under any quill and whether or not the
+    /// document compiles, so a host keeps the stored bytes of every one.
+    fn possible_keys(&self) -> Vec<String> {
+        self.inner.possible_keys()
+    }
+
     /// Serialize to a versioned storage DTO string. Byte-deterministic per schema version.
     fn to_stored(&self) -> String {
         serde_json::to_string(&self.inner).expect("Document serialization is infallible")

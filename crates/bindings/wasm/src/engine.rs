@@ -1218,6 +1218,17 @@ impl Document {
         serialize_or_throw(&js, "reattach")
     }
 
+    /// Every string this document holds that could name an attachment, each
+    /// once, in document order, read without a quill: each image's `url` in
+    /// a body or a field's markdown, and each attachment key a field holds at
+    /// any depth. It names every key `quill.references(doc)` reads from the
+    /// document's own values, under any quill and whether or not the
+    /// document compiles, so a host keeps the stored bytes of every one.
+    #[wasm_bindgen(js_name = possibleKeys)]
+    pub fn possible_keys(&self) -> Vec<String> {
+        self.inner.possible_keys()
+    }
+
     /// Serialize this document to a versioned storage DTO string. Prefer it over
     /// `toMarkdown` for persistence: the wire format is frozen per `schema`
     /// version and the output is byte-deterministic within one, so equal
