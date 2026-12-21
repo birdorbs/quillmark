@@ -67,7 +67,7 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **Serialization is byte-deterministic within a tag**, which content hashing depends on. Outside content, order is insertion order, because payload item order is source order and matters. Inside content, every object's keys are sorted, because order there carries no meaning.
 
-**A stored row stays readable within a major release, from 1.0.** Before 1.0 the stored format is still being shaped, so the promise does not hold yet: a breaking release may change the format or retire a tag, and its migration guide says how to rewrite stored rows first. From 1.0, within a major:
+**A stored row stays readable within a major release, from 1.0.** Before 1.0 the format is still being shaped: a breaking release may change it or retire a tag, and its migration guide says how to rewrite stored rows. From 1.0, within a major:
 
 - the lenient read of a non-canonical value stays, however long ago it was stored;
 - a bound a value is held to only loosens, since a lowered bound makes a stored row unreadable;
