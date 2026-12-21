@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.153.0 - 2026-12-21
+
+- fix(core): an image's decoded size saturates, so no header's product wraps under the budget
+- docs: the 0.152 to 0.153 migration guide covers an image's src, storage tag and byte budget
+- feat(content)!: an image island names its key by src, under storage tag 0.153.0
+- feat(core)!: an image's budget counts the bytes its decode allocates, so a 16-bit image costs twice its pixels
+- feat(core)!: an acroform quill declares only what its boxes type (#2960)
+- docs(prose): a stored row's readability is promised from 1.0 (#2958)
+
 ## v0.152.0 - 2026-12-20
 
 Upgrade path: [0.151 → 0.152](docs/migrations/0.151-to-0.152.md). A live session lists the boxes of an acroform quill's form and says how each would set any text, so an app can let a reader fill the form on the page. A multiline form value breaks after a hyphen between words and after an en or em dash, and a box bound into a card slot the document does not fill names no region.
