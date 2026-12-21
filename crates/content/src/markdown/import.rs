@@ -884,10 +884,11 @@ struct Builder {
     code_opened: bool, // whether the current code block has opened its first line
     /// Open-image nesting. An image's alt collects into `image_alt`, or, a
     /// table cell having no island slot, into the cell as plain text, its url
-    /// dropping.
+    /// and title dropping.
     image_depth: usize,
     image_url: String,
     image_alt: String,
+    image_title: String,
     // table collection
     table: Option<TableAcc>,
     /// Each `qm-*` name's open tags no close tag has met yet, which a close tag
@@ -1440,8 +1441,11 @@ impl Builder {
                     ..TableAcc::default()
                 });
             }
-            Tag::Image { dest_url, .. } => {
+            Tag::Image {
+                dest_url, title, ..
+            } => {
                 self.image_url = admit_url(&dest_url);
+                self.image_title = admit_title(&title);
                 self.image_alt.clear();
                 self.image_depth = 1;
             }
@@ -1847,10 +1851,13 @@ impl Builder {
     fn emit_image(&mut self) {
         self.ensure_open(BlockKind::Para);
         self.inline.push_raw(ISLAND_SLOT);
-        let props = json!({
+        let mut props = json!({
             "url": self.image_url,
             "alt": self.image_alt.trim(),
         });
+        if !self.image_title.is_empty() {
+            props["title"] = self.image_title.clone().into();
+        }
         self.mint_island(IslandType::Image, props, BTreeMap::new());
     }
 
@@ -2158,6 +2165,16 @@ fn admitted(s: &str) -> impl Iterator<Item = char> + '_ {
 /// A link or image destination under [`crate::model::admit_char`], with
 /// no line ending, which a destination can hold only as a character
 /// reference and a URL parser strips.
+/// A title as one line: a line ending inside its quotes reads as a space.
+fn admit_title(title: &str) -> String {
+    let one_line: String = title
+        .chars()
+        .map(|c| if matches!(c, '\n' | '\r') { ' ' } else { c })
+        .filter_map(crate::model::admit_char)
+        .collect();
+    one_line.trim().to_string()
+}
+
 fn admit_url(url: &str) -> String {
     url.chars()
         .filter(|&c| c != '\n')

@@ -35,7 +35,8 @@
 //! line ending comes back percent-encoded (`%0A`/`%0D`): CommonMark admits none
 //! in a destination, and the import decodes no percent escape. A `url` or `alt`
 //! carrying a character the import does not admit there (a bidi control, a
-//! line separator, a line ending in an `alt`) comes back rewritten. A link over
+//! line separator, a line ending in an `alt`) comes back rewritten, and an
+//! image `title` comes back on one line, its edges trimmed. A link over
 //! a footnote reference comes back as two links, one each side: link text reads
 //! no reference. A mark crossing a link's edge writes as one piece outside and
 //! one inside the link text. An equation whose `tex` its dollars cannot read
@@ -926,7 +927,31 @@ fn emit_image(isl: &Island, out: &mut String) {
     ));
     out.push_str("](");
     emit_url(url, out);
+    if let Some(title) = isl.props.get("title").and_then(|v| v.as_str())
+        && !title.is_empty()
+    {
+        emit_title(title, out);
+    }
     out.push(')');
+}
+
+/// Emit an image title, double-quoted, after its destination. `"`, `\` and
+/// `&` escape so they cannot close the title, consume what follows or decode
+/// as an entity, and `$` escapes as it does in a destination. A line ending
+/// is written as a space, which is what import reads one as.
+fn emit_title(title: &str, out: &mut String) {
+    out.push_str(" \"");
+    for c in title.chars() {
+        match c {
+            '"' | '\\' | '&' | '$' => {
+                out.push('\\');
+                out.push(c);
+            }
+            '\n' | '\r' => out.push(' '),
+            _ => out.push(c),
+        }
+    }
+    out.push('"');
 }
 
 /// Emit a link/image destination. A bare (unbracketed) destination round-trips

@@ -217,7 +217,7 @@ fn a_ref_the_stored_value_does_not_hold_drops_reported() {
 #[test]
 fn a_token_keeps_its_island_as_stored() {
     let mut stored = content("See ![a](u.png) here.");
-    stored.islands[0].props["title"] = "kept".into();
+    stored.islands[0].props["width"] = "kept".into();
     let read = to_markdown_annotated(&stored).markdown;
     assert_eq!(read, "See <qm-island ref=\"isl-0\"></qm-island> here.");
 
