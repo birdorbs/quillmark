@@ -1376,7 +1376,7 @@ fn each_card_image<'v>(
     }
 }
 
-/// Each content image's url in the content value `value`, at `path`.
+/// Each content image's `src` in the content value `value`, at `path`.
 fn content_images(value: &serde_json::Value, path: &DocPath, each: &mut dyn FnMut(&DocPath, &str)) {
     let Ok(read) = quillmark_content::model::Content::from_value_lenient(value) else {
         return;
@@ -1385,10 +1385,13 @@ fn content_images(value: &serde_json::Value, path: &DocPath, each: &mut dyn FnMu
         if island.island_type != quillmark_content::model::IslandType::Image {
             continue;
         }
-        if let Some(url) = island.props.get("url").and_then(|u| u.as_str())
-            && !url.is_empty()
+        if let Some(src) = island
+            .props
+            .get(quillmark_content::model::IMAGE_SRC)
+            .and_then(|u| u.as_str())
+            && !src.is_empty()
         {
-            each(path, url);
+            each(path, src);
         }
     }
 }

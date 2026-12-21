@@ -912,7 +912,11 @@ fn emit_table(isl: &Island, out: &mut String) {
 }
 
 fn emit_image(isl: &Island, out: &mut String) {
-    let url = isl.props.get("url").and_then(|v| v.as_str()).unwrap_or("");
+    let src = isl
+        .props
+        .get(crate::model::IMAGE_SRC)
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
     let alt = isl.props.get("alt").and_then(|v| v.as_str()).unwrap_or("");
     // Alt is inline content of `![…]`: escape it like a link's display text so a
     // `]`/`\`/`&`/delimiter can't terminate the markup or decode on re-import.
@@ -926,7 +930,7 @@ fn emit_image(isl: &Island, out: &mut String) {
         },
     ));
     out.push_str("](");
-    emit_url(url, out);
+    emit_url(src, out);
     if let Some(title) = isl.props.get("title").and_then(|v| v.as_str())
         && !title.is_empty()
     {

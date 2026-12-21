@@ -2367,7 +2367,7 @@
           "id": "isl-0",
           "props": {
             "alt": "alt text",
-            "url": "https://example.com/a.png"
+            "src": "https://example.com/a.png"
           },
           "type": "image"
         }

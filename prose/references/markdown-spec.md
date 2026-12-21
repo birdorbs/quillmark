@@ -475,7 +475,7 @@ The following are parsed where CommonMark or pulldown-cmark already
 handles them, but produce limited or no Quillmark-specific output:
 
 - Images (`![alt](src "title")`): parsed into an `image` island carrying
-  `{url, alt}`, and `title` where one is written, on one line with its edges
+  `{src, alt}`, and `title` where one is written, on one line with its edges
   trimmed, which stores and round-trips to markdown; no render reads the
   title. `src` names an
   attachment key the host supplies, never a path or a network address. An
@@ -612,7 +612,7 @@ A <qm-anchor ref="c1"></qm-anchor>**flagged** phrase.
 **`qm-island`**, `<qm-island ref="ID"></qm-island>`, stands for the stored
 island `ID` with its type and props as stored: a table's spans, widths and
 keys Quillmark does not name, an equation's TeX its dollars cannot write, an
-image's props beyond `url`, `alt` and `title`. The annotated read writes it in place of
+image's props beyond `src`, `alt` and `title`. The annotated read writes it in place of
 the markup of each island that does not read back as itself, an anchor in a
 cell aside, and writes every other island as markup. A revise reads each
 inline token in prose as that island, a table's taking a line of its own; a

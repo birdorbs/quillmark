@@ -541,7 +541,7 @@ impl PyDocument {
     /// advances only when the wire format changes, not on every release.
     #[staticmethod]
     fn current_storage_version() -> &'static str {
-        quillmark_core::document::STORAGE_V0_135_0
+        quillmark_core::document::STORAGE_V0_153_0
     }
 
     /// The Quillmark Markdown rules.
@@ -610,7 +610,7 @@ impl PyDocument {
     }
 
     /// Every string this document holds that could name an attachment, each
-    /// once, in document order, read without a quill: each image's `url` in
+    /// once, in document order, read without a quill: each image's `src` in
     /// a body or a field's markdown, and each attachment key a field holds at
     /// any depth. It names every key `quill.references(doc)` reads from the
     /// document's own values, under any quill and whether or not the

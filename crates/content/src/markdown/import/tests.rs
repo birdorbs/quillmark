@@ -720,7 +720,7 @@ fn image_is_inline_island() {
     assert_eq!(rt.text, "see \u{FFFC} here");
     assert_eq!(rt.islands.len(), 1);
     assert_eq!(rt.islands[0].island_type, IslandType::Image);
-    assert_eq!(rt.islands[0].props["url"], "cat.png");
+    assert_eq!(rt.islands[0].props["src"], "cat.png");
     assert_eq!(rt.islands[0].props["alt"], "a cat");
     assert!(rt.islands[0].props.get("title").is_none());
 }
@@ -731,7 +731,9 @@ fn an_image_keeps_its_title() {
     let md = "![a](cat.png \"The \\\"cat\\\" & $5\nfee\")";
     let read = from_markdown(md).unwrap().content;
     assert_eq!(read.islands[0].props["title"], "The \"cat\" & $5 fee");
-    let back = from_markdown(&crate::export::to_markdown(&read)).unwrap().content;
+    let back = from_markdown(&crate::export::to_markdown(&read))
+        .unwrap()
+        .content;
     assert_eq!(back.islands[0].props, read.islands[0].props);
 }
 
@@ -1077,7 +1079,7 @@ fn a_line_emptied_by_what_dropped_drops() {
 fn a_reference_imports_as_text_admits_it_in_a_destination_and_an_alt() {
     let rt = imp_fixed("[x](u&#x202E;&#10;v) ![a&#13;&#10;b](u&#x2028;v) n&#0;\0").content;
     assert_eq!(rt.marks[0].kind, MarkKind::Link { url: "uv".into() });
-    assert_eq!(rt.islands[0].props, json!({"alt": "a b", "url": "u v"}));
+    assert_eq!(rt.islands[0].props, json!({"alt": "a b", "src": "u v"}));
     assert!(rt.text.ends_with("n\u{FFFD}\u{FFFD}"), "{:?}", rt.text);
 }
 

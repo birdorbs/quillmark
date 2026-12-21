@@ -1852,7 +1852,7 @@ impl Builder {
         self.ensure_open(BlockKind::Para);
         self.inline.push_raw(ISLAND_SLOT);
         let mut props = json!({
-            "url": self.image_url,
+            (crate::model::IMAGE_SRC): self.image_url,
             "alt": self.image_alt.trim(),
         });
         if !self.image_title.is_empty() {

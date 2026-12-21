@@ -653,7 +653,7 @@ pub use anchors::AnchorSelector;
 pub use base::{HASH_TAG, StaleBase, content_hash, value_hash};
 pub use dto::{
     STORAGE_V0_124_0, STORAGE_V0_129_0, STORAGE_V0_131_0, STORAGE_V0_134_0, STORAGE_V0_135_0,
-    StorageError, StoredDocument, peek_storage_version,
+    STORAGE_V0_153_0, StorageError, StoredDocument, peek_storage_version,
 };
 pub use edit::{CardMut, EditError, Unchecked};
 pub use emit::{AnnotatedMarkdown, DocumentAnchor};
@@ -757,7 +757,7 @@ impl std::fmt::Debug for Hashes {
 }
 
 /// Each string in `value` that could name an attachment: a key, or an
-/// image's url in markdown text.
+/// image's `src` in markdown text.
 fn possible_keys_in(value: &serde_json::Value, keys: &mut Vec<String>) {
     match value {
         serde_json::Value::String(s) if crate::attachment::is_key(s) => keys.push(s.clone()),
@@ -772,16 +772,19 @@ fn possible_keys_in(value: &serde_json::Value, keys: &mut Vec<String>) {
     }
 }
 
-/// Each content image's url in `content` that is a key.
+/// Each content image's `src` in `content` that is a key.
 fn content_image_urls(content: &Content, keys: &mut Vec<String>) {
     for island in &content.islands {
         if island.island_type != quillmark_content::model::IslandType::Image {
             continue;
         }
-        if let Some(url) = island.props.get("url").and_then(|u| u.as_str())
-            && crate::attachment::is_key(url)
+        if let Some(src) = island
+            .props
+            .get(quillmark_content::model::IMAGE_SRC)
+            .and_then(|u| u.as_str())
+            && crate::attachment::is_key(src)
         {
-            keys.push(url.to_string());
+            keys.push(src.to_string());
         }
     }
 }
@@ -1083,8 +1086,8 @@ impl Document {
 
     /// Every string this document holds that could name an attachment, each
     /// once, in document order, read without a quill: each content image's
-    /// `url`, each key ([`is_key`](crate::attachment::is_key)) a field holds
-    /// at any depth, and each image's `url` in a field's markdown. Of what
+    /// `src`, each key ([`is_key`](crate::attachment::is_key)) a field holds
+    /// at any depth, and each image's `src` in a field's markdown. Of what
     /// [`Quill::references`](crate::quill::Quill::references) names, this names
     /// every key the document's own values hold, under any quill and whether
     /// or not the document compiles, so a host deciding which stored bytes a

@@ -21,6 +21,29 @@ pub const HARD_BREAK: char = '\u{2028}';
 /// The slot a footnote's note lives in.
 pub const NOTE_SLOT: &str = "note";
 
+/// The prop an image island names its attachment key by.
+pub const IMAGE_SRC: &str = "src";
+
+/// The prop a row stored under an earlier tag names an image's key by; a
+/// read moves it to [`IMAGE_SRC`].
+pub const IMAGE_SRC_STORED_BEFORE: &str = "url";
+
+/// Move an image island's [`IMAGE_SRC_STORED_BEFORE`] prop to [`IMAGE_SRC`]
+/// where it holds no `src`.
+pub(crate) fn canonical_image_props(island_type: &IslandType, props: &mut JsonValue) {
+    if *island_type != IslandType::Image {
+        return;
+    }
+    let Some(obj) = props.as_object_mut() else {
+        return;
+    };
+    if !obj.contains_key(IMAGE_SRC)
+        && let Some(src) = obj.remove(IMAGE_SRC_STORED_BEFORE)
+    {
+        obj.insert(IMAGE_SRC.to_string(), src);
+    }
+}
+
 /// One content field.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Content {
@@ -1032,6 +1055,7 @@ impl Content {
         self.sort_anchors();
         self.order_containers(true);
         for island in &mut self.islands {
+            canonical_image_props(&island.island_type, &mut island.props);
             crate::table::normalize_island(island);
             for slot in island.slots.values_mut() {
                 slot.normalize();
@@ -1603,8 +1627,12 @@ pub(crate) fn check_island(island: &Island) -> Result<(), Invariant> {
             if !island.slots.is_empty() {
                 return Err(bad("an image holds no slot"));
             }
-            if !island.props.get("url").is_some_and(JsonValue::is_string) {
-                return Err(bad("an image's `url` is not a string"));
+            if !island
+                .props
+                .get(IMAGE_SRC)
+                .is_some_and(JsonValue::is_string)
+            {
+                return Err(bad("an image's `src` is not a string"));
             }
         }
         IslandType::Ext(name) => {

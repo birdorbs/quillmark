@@ -1036,7 +1036,7 @@ impl Document {
     /// format changes, not on every release.
     #[wasm_bindgen(js_name = currentStorageVersion)]
     pub fn current_storage_version() -> String {
-        quillmark_core::document::STORAGE_V0_135_0.to_string()
+        quillmark_core::document::STORAGE_V0_153_0.to_string()
     }
 
     /// The canonical `$quill` reference grammar as author-facing text: the same
@@ -1219,7 +1219,7 @@ impl Document {
     }
 
     /// Every string this document holds that could name an attachment, each
-    /// once, in document order, read without a quill: each image's `url` in
+    /// once, in document order, read without a quill: each image's `src` in
     /// a body or a field's markdown, and each attachment key a field holds at
     /// any depth. It names every key `quill.references(doc)` reads from the
     /// document's own values, under any quill and whether or not the

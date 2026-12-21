@@ -129,7 +129,7 @@ export interface TableProps {
  *  and a `footnote`'s `note` are its `slots`. */
 export type ContentIsland = { id: string; slots?: Record<string, Content> } & (
     | { type: "table"; props: TableProps }
-    | { type: "image"; props: { url: string; alt: string } }
+    | { type: "image"; props: { src: string; alt: string; title?: string } }
     | { type: "footnote"; props: Record<string, never> }
     | { type: "math"; props: { tex: string; display?: true } }
     | { type: `x-${string}`; props: Record<string, unknown> }
