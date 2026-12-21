@@ -1848,7 +1848,7 @@ impl Builder {
         self.ensure_open(BlockKind::Para);
         self.inline.push_raw(ISLAND_SLOT);
         let props = json!({
-            "url": self.image_url,
+            (crate::model::IMAGE_SRC): self.image_url,
             "alt": self.image_alt.trim(),
         });
         self.mint_island(IslandType::Image, props, BTreeMap::new());

@@ -274,7 +274,7 @@ proptest! {
             vec![Mark::new(0, 3, MarkKind::Link { url: link_url })],
             // The id import mints for the first island, so re-import compares equal.
             vec![Island::new("isl-0", IslandType::Image)
-                .with_props(json!({ "alt": alt, "url": img_url }))],
+                .with_props(json!({ "alt": alt, "src": img_url }))],
         );
         prop_assert_eq!(rt.validate(), Ok(()), "hand-built content invalid");
         prop_assert_eq!(&renormalized(&rt), &rt, "the mint left a repairable shape");

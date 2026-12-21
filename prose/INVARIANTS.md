@@ -78,7 +78,7 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **Adding a built-in vocabulary member is a storage-version event.** Block kinds, container kinds, mark types and island types are closed sets, and a name outside them refuses the row. Projecting an unknown kind as a paragraph would move canonical bytes on a read with no edit. A name under the reserved `x-` prefix is not a member: it rides as written, so a construct that must open in an older build ships under an `x-` name first.
 
-**Closed envelopes, opaque carriers.** An unknown key on a content object refuses at a write's decode, so a newer build's key fails loudly in an older reader. Island props and `x-` attrs are opaque and round-trip untouched.
+**Closed envelopes, opaque carriers.** An unknown key on a content object refuses at a write's decode, so a newer build's key fails loudly in an older reader. Island props and `x-` attrs are opaque and round-trip untouched, except the key an image names its attachment by: `src`, which the lenient read takes from a `url` stored before 0.153, since that content can sit in an untagged payload value.
 
 **A hash holds within one storage tag.** `Document::hash` digests the tag, so a storage bump moves it for an equal document.
 

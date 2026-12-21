@@ -902,16 +902,16 @@ impl<'a> Emit<'a> {
         }
     }
 
-    /// An image whose url names a drawable attachment: a block when it is its
+    /// An image whose `src` names a drawable attachment: a block when it is its
     /// paragraph's whole unmarked line, otherwise a glyph of its line, one em
     /// tall at its aspect ratio, whatever size a plate's `set image` gives. Any
-    /// other url draws nothing, and the attachment resolution reports why.
+    /// other `src` draws nothing, and the attachment resolution reports why.
     fn image_markup(&self, isl: &Island, pos: usize) -> String {
         let Some(draw) = self.draw else {
             return String::new();
         };
         let prop = |key: &str| isl.props.get(key).and_then(|v| v.as_str());
-        let url = prop("url").unwrap_or("");
+        let url = prop(quillmark_content::model::IMAGE_SRC).unwrap_or("");
         let Some(format) = draw.images.drawable(url) else {
             return String::new();
         };
@@ -2084,7 +2084,7 @@ mod tests {
             for text in ["a/{}/b", "a-{}-b", "a-{}?b", "a-{}5b", "a.{}..b", "a..{}.b"] {
                 let text = text.replace("{}", &ISLAND_SLOT.to_string());
                 let island = Island::new("isl-0", ty.clone())
-                    .with_props(serde_json::json!({ "url": "u.png", "alt": "" }));
+                    .with_props(serde_json::json!({ "src": "u.png", "alt": "" }));
                 let rt = paras(&text, Vec::new(), vec![island]);
                 assert_eq!(rt.validate(), Ok(()), "content invariants for {text:?}");
                 let markup = emit_content(&rt, "t", None).unwrap().markup;
