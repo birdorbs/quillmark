@@ -25,8 +25,8 @@ fn admit_chars(s: &str) -> String {
 /// `-->` on its line, ends a pipe table at a line of tags under its rows, sets
 /// a line of carrier tags in an HTML block apart from the markdown beside it,
 /// and reads two dollar amounts as text (markdown-spec §6.2, §6.6, §7 step 5).
-/// `f` takes a parse of the text it leaves, read as it goes rather
-/// than held whole.
+/// `f` takes a parse of the text it leaves, read as it goes rather than held
+/// whole.
 pub(crate) fn parse_markdown<R>(
     markdown: &str,
     options: Options,
@@ -126,8 +126,8 @@ impl Dollars {
     }
 
     /// Where an equation of the block spans two amounts, escapes each `$` that is
-    /// text once none does. The next round takes over at the first
-    /// `$` whose reading turns on text this parse read as TeX.
+    /// text once none does. The next round takes over at the first `$` whose
+    /// reading turns on text this parse read as TeX.
     fn settle(&mut self, src: &str) {
         let block = std::mem::take(&mut self.block);
         let misread = |(range, dollar): &(Range<usize>, Dollar)| {
