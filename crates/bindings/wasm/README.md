@@ -167,6 +167,45 @@ build's state is then undefined, so every later call into that build, from any
 `Engine` or session, rejects with the same trap without running: terminate the
 Worker or restart the process.
 
+### `new WorkerEngine(options?)`: off the page's thread
+
+A compile holds the thread it runs on, and so does a paint: in an editor with a
+live preview, a long document on a slow machine makes keystrokes wait.
+`WorkerEngine` runs the render build in a Web Worker. The page keeps the core
+build, so editing stays synchronous, and each verb is `Engine`'s:
+
+```js
+import { init, WorkerEngine } from "@quillmark/wasm";
+
+const engine = new WorkerEngine();
+const session = await engine.open(quill, doc);
+const change = await session.update(doc);       // compiled in the Worker
+for (const page of change.dirtyPages) {
+  await session.paint(canvases[page].getContext("2d"), page, scale);
+}
+```
+
+`open` answers a **`WorkerSession`**: `LiveSession` with its slow half awaited.
+
+- `update`, `attach`, `render`, `paint`, `coverage`, `fit`, `fieldAt`,
+  `positionAt` and `locate` return promises.
+- `pageCount`, `pageSize`, `warnings`, `regions`, `fieldBoxes` and `widgets`
+  stay synchronous: they come back with each compile, and move to it as its
+  `update` resolves.
+- An `update` made while another compiles waits for it, and a later one takes its
+  place, so edits made during a compile cost one more between them.
+
+A trap ends the Worker, not the page: its calls and sessions reject with
+`runtime::backend_trapped`, and the engine's next call starts another Worker.
+`engine.terminate()` stops one at once, whatever it is running, and gives back
+its memory.
+
+It needs a browser and the built-in backends: under Node, or to register a
+backend, use `Engine`. A Content-Security-Policy needs `worker-src 'self'`. A
+bundler that does not follow `new Worker(new URL(...))` needs the script built
+and named: `new WorkerEngine({ worker: () => new Worker(url, { type: "module" }) })`,
+from the package's `runtime/worker.js`.
+
 ### The two input paths: `Document.parse` vs `quill.parse` / `quill.conform`
 
 `Document.parse` is the quill-free **transport input path** (migrations, `$ext`

@@ -54,6 +54,7 @@
     }
   },
   "sideEffects": [
-    "./runtime/runtime.js"
+    "./runtime/runtime.js",
+    "./runtime/worker.js"
   ]
 }

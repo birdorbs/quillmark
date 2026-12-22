@@ -45,6 +45,6 @@ SVG output keeps links live. A Markdown link in a document renders as plain text
 
 A panic is a bug: report it. Nothing catches it, so it ends the CLI and the Python process and leaves the WASM module unusable.
 
-Under WASM, a render may hold at most 2 GiB, or less where the browser gives the module less. Passing that, or running out of stack, traps the module. The call rejects with `runtime::backend_trapped`, and the module's state is undefined: every later render or session call in that process or Worker, from any `Engine`, rejects with the same trap without running. Replace the Worker or restart the process before rendering again.
+Under WASM, a render may hold at most 2 GiB, or less where the browser gives the module less. Passing that, or running out of stack, traps the module. The call rejects with `runtime::backend_trapped`, and the module's state is undefined: every later render or session call in that process or Worker, from any `Engine`, rejects with the same trap without running. Replace the Worker or restart the process before rendering again. In a browser, `WorkerEngine` runs the module in a Worker of its own and starts another at the next call after a trap.
 
 Every other failure returns an error or diagnostic, nearly always with a stable `code`. Route on the code, not its message ([the diagnostic shape](../reference/diagnostic-codes.md#the-diagnostic-shape)).
