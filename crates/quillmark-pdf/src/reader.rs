@@ -239,10 +239,16 @@ pub(crate) fn append_incremental_update(
 /// as `None` to `resolve`.
 const MAX_REFERENCE_CHAIN: usize = 8;
 
-/// A base PDF and the offset of every indirect object header in it, collected in
-/// one forward pass. Every read of an object goes through this.
+/// A base PDF and the offset of every indirect object in it. Every read of an
+/// object goes through this.
 ///
-/// A header is `<id> <generation> obj` at a token boundary and at any generation,
+/// The offsets are the xref table's where the whole table holds up
+/// ([`xref_offsets`]). It alone tells the file's objects from the ones of a PDF
+/// the file carries as an attachment, which a stream can hold uncompressed.
+/// Failing that they come from one forward pass for object headers, which reads
+/// a file whose table is off by a few bytes as a viewer's repair does.
+///
+/// To that pass a header is `<id> <generation> obj` at a token boundary and at any generation,
 /// so `19 0 obj` is not found inside `519 0 obj`. Strings, `%`-comments and
 /// stream bodies are skipped, so bytes inside them cannot shadow a real header.
 /// A base carrying prior incremental updates serializes an id more than once and
@@ -255,6 +261,21 @@ pub(crate) struct ObjectIndex<'a> {
 
 impl<'a> ObjectIndex<'a> {
     pub fn new(pdf: &'a [u8]) -> Self {
+        let Some(starts) = xref_offsets(pdf) else {
+            return Self::scan(pdf);
+        };
+        let named = starts.iter().map(|(&id, &start)| {
+            let (from, end) = object_value(pdf, start);
+            id.max(greatest_reference(&pdf[from..end]).unwrap_or(0))
+        });
+        Self {
+            pdf,
+            unnamed_from: named.max().unwrap_or(0).saturating_add(1),
+            starts,
+        }
+    }
+
+    fn scan(pdf: &'a [u8]) -> Self {
         let mut starts = HashMap::new();
         let mut unnamed_from = 0u32;
         let mut i = 0;
@@ -371,9 +392,8 @@ impl<'a> ObjectIndex<'a> {
     fn body(&self, id: u32) -> Option<&'a [u8]> {
         let (s, e) = self.object_bytes(id)?;
         let object = &self.pdf[s..e - b"endobj".len()];
-        let header_end = object.windows(3).position(|w| w == b"obj")? + 3;
-        let start = skip_ws_and_comments(object, header_end);
-        Some(&object[start..read_value_end(object, start)])
+        let (from, end) = object_value(object, 0);
+        Some(&object[from..end])
     }
 
     /// The generation in object `id`'s header, or `None` when the object is
@@ -404,6 +424,103 @@ impl<'a> ObjectIndex<'a> {
             )),
         }
     }
+}
+
+/// Where the xref table ending `pdf` and every one it chains to through `/Prev`
+/// put each object in use, the newest entry of an id deciding. `None` unless
+/// every section reads, every offset lands on its object's own header, and the
+/// trailer's `/Root` is among them.
+fn xref_offsets(pdf: &[u8]) -> Option<HashMap<u32, usize>> {
+    let mut entries: HashMap<u32, Option<usize>> = HashMap::new();
+    let mut section = find_startxref(pdf).ok()?;
+    let mut seen = HashSet::from([section]);
+    let mut root = None;
+    loop {
+        let trailer = read_xref_section(pdf, section, &mut entries)?;
+        let trailer = parse_dict(&pdf[trailer..], CODE_PARSE, "trailer").ok()?;
+        root = root.or(find_dict_value(trailer, "Root").and_then(parse_indirect_ref));
+        let Some(prev) = find_dict_value(trailer, "Prev") else {
+            break;
+        };
+        section = std::str::from_utf8(prev).ok()?.parse().ok()?;
+        if !seen.insert(section) {
+            return None;
+        }
+    }
+    let starts: HashMap<u32, usize> = entries
+        .into_iter()
+        .filter_map(|(id, offset)| Some((id, ws_end(pdf, offset?))))
+        .collect();
+    let holds_up = starts.contains_key(&root?.0)
+        && starts
+            .iter()
+            .all(|(&id, &start)| pdf.get(start..).and_then(obj_header_id) == Some(id));
+    holds_up.then_some(starts)
+}
+
+/// Reads the xref table at `at` into `entries`, keeping what is already there,
+/// each id with its offset or `None` where the table frees it. The answer is
+/// where its trailer's dict starts.
+fn read_xref_section(
+    pdf: &[u8],
+    at: usize,
+    entries: &mut HashMap<u32, Option<usize>>,
+) -> Option<usize> {
+    let mut at = at;
+    let mut token = || {
+        let start = skip_ws_and_comments(pdf, at);
+        let len = pdf
+            .get(start..)?
+            .iter()
+            .take_while(|b| b.is_ascii_alphanumeric())
+            .count();
+        at = start + len;
+        std::str::from_utf8(&pdf[start..at]).ok()
+    };
+    if token()? != "xref" {
+        return None;
+    }
+    loop {
+        let first = token()?;
+        if first == "trailer" {
+            return Some(at);
+        }
+        let (first, count) = (first.parse::<u32>().ok()?, token()?.parse::<u32>().ok()?);
+        for id in first..first.checked_add(count)? {
+            let (offset, _generation) = (token()?.parse::<usize>().ok()?, token()?);
+            let offset = match token()? {
+                // No object starts a file, so an entry at 0 is an unused one.
+                "n" => Some(offset).filter(|&offset| offset > 0),
+                "f" => None,
+                _ => return None,
+            };
+            entries.entry(id).or_insert(offset);
+        }
+    }
+}
+
+/// The first value past the object header at `start`, as `(from, end)`.
+fn object_value(pdf: &[u8], start: usize) -> (usize, usize) {
+    let header = pdf[start..].windows(3).position(|w| w == b"obj");
+    let from = skip_ws_and_comments(pdf, header.map_or(pdf.len(), |at| start + at + 3));
+    (from, read_value_end(pdf, from))
+}
+
+/// The greatest id a reference in `value` names.
+fn greatest_reference(value: &[u8]) -> Option<u32> {
+    let mut greatest = None;
+    let mut i = 0;
+    while i < value.len() {
+        if let Some(next) = skip_string_or_comment(value, i) {
+            i = next;
+            continue;
+        }
+        if value[i].is_ascii_digit() && (i == 0 || is_pdf_delim(value[i - 1])) {
+            greatest = greatest.max(parse_indirect_ref(&value[i..]).map(|(id, _)| id));
+        }
+        i += 1;
+    }
+    greatest
 }
 
 /// The object id of the `<id> <generation> obj` header at the start of `rest`,
