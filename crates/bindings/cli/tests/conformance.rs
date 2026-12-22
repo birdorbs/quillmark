@@ -1,6 +1,6 @@
 //! The shared grammar, held: every case in `conformance.json` produces its
-//! exit code, its report's `ok`, its files and any codes it lists. `quillmark` on npm runs the same file, so
-//! the two shells cannot drift on what an invocation means.
+//! exit code, its report's `ok`, its files and any codes or `checked` it lists. `quillmark` on npm runs the
+//! same file, so the two shells cannot drift on what an invocation means.
 
 use std::path::Path;
 use std::process::Command;
@@ -90,6 +90,15 @@ fn every_case_produces_its_exit_report_and_files() {
             .map(|f| f.as_str().unwrap().replace('\\', "/"))
             .collect();
         assert_eq!(reported, expected, "{what}");
+        if let Some(checked) = case.get("checked") {
+            let judged: Vec<serde_json::Value> = report["checked"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{what}"))
+                .iter()
+                .map(|c| serde_json::json!([c["what"], c["ok"]]))
+                .collect();
+            assert_eq!(serde_json::Value::Array(judged), *checked, "{what}");
+        }
         if let Some(codes) = case.get("codes") {
             let said: Vec<&serde_json::Value> = report["diagnostics"]
                 .as_array()

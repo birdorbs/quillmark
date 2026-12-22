@@ -1,9 +1,13 @@
 {
-	"about": "Invocations of the shared render and check grammar, with the exit code, the --json report's ok, the files each must produce, and, where a case lists them, the codes of the report's diagnostics in order. Run by the native CLI's tests and by the npm quillmark CLI's against the @quillmark/wasm release it pins. Each case runs with --json in a directory holding the quills and documents below; paths are relative to it.",
+	"about": "Invocations of the shared render and check grammar, with the exit code, the --json report's ok, the files each must produce, and, where a case lists them, the codes of the report's diagnostics in order, or the `what` and `ok` of each entry in its `checked`. Run by the native CLI's tests and by the npm quillmark CLI's against the @quillmark/wasm release it pins. Each case runs with --json in a directory holding the quills and documents below; paths are relative to it.",
 	"quills": {
 		"letter": {
 			"Quill.yaml": "quill:\n  name: letter\n  version: 0.1.0\n  backend: typst\n  description: A letter with a title\ntypst:\n  plate_file: plate.typ\nschema:\n  main:\n    fields:\n      title:\n        type: text\n        default: Untitled\n        example: Dear reader\n        description: The letter's title\n",
 			"plate.typ": "#import \"@local/quillmark-helper:0.2.0\" as qm\n#qm.ink(qm.data, \"title\")\n"
+		},
+		"dated": {
+			"Quill.yaml": "quill:\n  name: dated\n  version: 0.1.0\n  backend: typst\n  description: A date and a closing\ntypst:\n  plate_file: plate.typ\nschema:\n  main:\n    fields:\n      date:\n        type: date\n        description: The date\n      closing:\n        type: enum\n        values: [sincerely, regards]\n        description: The closing\n",
+			"plate.typ": "Dated\n"
 		},
 		"broken": {
 			"Quill.yaml": "quill:\n  name: broken\n  version: 0.1.0\n  backend: typst\n  description: A plate that does not compile\ntypst:\n  plate_file: plate.typ\n",
@@ -15,6 +19,8 @@
 		}
 	},
 	"documents": {
+		"right.md": "~~~\n$quill: dated\ndate: 2026-01-02\nclosing: regards\n~~~\n",
+		"wrong.md": "~~~\n$quill: dated\ndate: 2026-13-45\nclosing: cheers\n~~~\n",
 		"good.md": "~~~\n$quill: letter\ntitle: Hello\n~~~\n\nBody.\n",
 		"extra.md": "~~~\n$quill: letter\ntitle: Hello\nnonesuch: 1\n~~~\n\nBody.\n",
 		"other.md": "~~~\n$quill: broken\n~~~\n",
@@ -55,6 +61,8 @@
 		{ "args": ["check", "letter", "good.md"], "exit": 0, "ok": true, "files": [] },
 		{ "args": ["check", "letter", "good.md", "extra.md"], "exit": 0, "ok": true, "files": [] },
 		{ "args": ["check", "letter", "good.md", "extra.md", "--strict"], "exit": 1, "ok": false, "files": [] },
+		{ "args": ["check", "dated", "right.md", "wrong.md"], "exit": 1, "ok": false, "files": [], "checked": [["right.md", true], ["wrong.md", false]], "codes": ["validation::enum_violation", "validation::format_violation"] },
+		{ "args": ["render", "dated", "wrong.md"], "exit": 1, "ok": false, "files": [], "codes": ["validation::enum_violation", "validation::format_violation"] },
 		{ "args": ["check", "letter", "other.md"], "exit": 1, "ok": false, "files": [] },
 		{ "args": ["check", "letter", "--regions"], "exit": 2, "ok": false, "files": [] }
 	]
