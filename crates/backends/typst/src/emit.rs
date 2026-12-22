@@ -24,7 +24,7 @@
 use quillmark_content::model::IslandType;
 use quillmark_content::model::is_line_separator;
 use quillmark_content::model::{Content, ISLAND_SLOT, Island, Mark, MarkKind, NOTE_SLOT};
-use quillmark_content::view::{Level as Container, LineKind, View};
+use quillmark_content::view::{Cell, Level as Container, LineKind, View};
 use quillmark_core::attachment::Resolution;
 use quillmark_core::error::MAX_NESTING_DEPTH;
 use std::ops::Range;
@@ -893,12 +893,9 @@ impl<'a> Emit<'a> {
                     .get(NOTE_SLOT)
                     .map(quillmark_content::view::cell)
                     .unwrap_or_else(|| quillmark_content::view::cell(&Content::empty()));
-                self.footnote(cell_markup(&note.text, &note.marks, false))
+                self.footnote(cell_markup(&note, false))
             }
-            IslandType::Math => crate::tex::equation(
-                isl.props.get("tex").and_then(|v| v.as_str()).unwrap_or(""),
-                isl.props.get("display") == Some(&serde_json::Value::Bool(true)),
-            ),
+            IslandType::Math => equation(isl),
         }
     }
 
@@ -1338,14 +1335,23 @@ fn word_breaks(chars: &[char], codes: &[(usize, usize)]) -> Vec<usize> {
     breaks
 }
 
-/// A cell is flat inline (no islands; a `\n` is a line break), so its markup
+/// A math island's markup, the same in prose, a cell and a note.
+fn equation(isl: &Island) -> String {
+    crate::tex::equation(
+        isl.props.get("tex").and_then(|v| v.as_str()).unwrap_or(""),
+        isl.props.get("display") == Some(&serde_json::Value::Bool(true)),
+    )
+}
+
+/// A cell is flat inline (no island but an equation; a `\n` is a line break), so its markup
 /// carries no source-map runs. It opens at the head of the `[…]`
 /// [`table_markup`] wraps it in, which is a line anchor. With `breakable`, each
 /// [`word_breaks`] offset takes an empty `#box()`, a break opportunity that
 /// adds no text to the output.
-fn cell_markup(text: &str, marks: &[Mark], breakable: bool) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    let (mut wraps, codes) = wraps_and_codes(marks, 0, chars.len(), &chars, &|_| true);
+fn cell_markup(cell: &Cell, breakable: bool) -> String {
+    let chars: Vec<char> = cell.text.chars().collect();
+    let mut equations = cell.islands.iter();
+    let (mut wraps, codes) = wraps_and_codes(&cell.marks, 0, chars.len(), &chars, &|_| true);
     clip_wraps_to_codes(&mut wraps, &codes);
     let breaks = if breakable {
         word_breaks(&chars, &codes)
@@ -1363,6 +1369,10 @@ fn cell_markup(text: &str, marks: &[Mark], breakable: bool) -> String {
             if let Some(step) = linebreak_at(out, &chars, pos) {
                 return step;
             }
+            if chars[pos] == ISLAND_SLOT {
+                out.push_str(&equations.next().map(equation).unwrap_or_default());
+                return (pos + 1, Tail::Expr);
+            }
             if breaks.binary_search(&pos).is_ok() {
                 out.push_str("#box()");
                 tail = Tail::Expr;
@@ -1379,7 +1389,7 @@ fn cell_markup(text: &str, marks: &[Mark], breakable: bool) -> String {
     out
 }
 
-/// Each cell is canonical `{text, marks}` rendered through [`cell_markup`], with
+/// Each cell is its slot's content rendered through [`cell_markup`], with
 /// no markdown re-parse. The layout keys lower as:
 ///
 /// - `widths`: `columns: (2fr, auto)` in place of `columns: 2`.
@@ -1402,7 +1412,7 @@ fn table_markup(isl: &Island) -> String {
 
     let cell = |at: &quillmark_content::table::CellLayout, (colspan, rowspan): (usize, usize)| {
         let held = isl.slots.get(&at.slot).map(quillmark_content::view::cell);
-        let body = held.map_or_else(String::new, |h| cell_markup(&h.text, &h.marks, true));
+        let body = held.map_or_else(String::new, |h| cell_markup(&h, true));
         let valign = at.valign.map(|v| if v == "middle" { "horizon" } else { v });
         let mut args: Vec<String> = [("colspan", colspan), ("rowspan", rowspan)]
             .into_iter()
@@ -2430,6 +2440,12 @@ mod tests {
     /// a box no `.` or `(` behind it extends, and nothing else in a cell does.
     #[test]
     fn a_cell_breaks_inside_an_address_and_nowhere_else() {
+        let cell = |text: &str| Cell {
+            text: text.to_string(),
+            marks: Vec::new(),
+            anchors: Vec::new(),
+            islands: Vec::new(),
+        };
         let breaks = |text: &str, codes: &[(usize, usize)]| {
             let chars: Vec<char> = text.chars().collect();
             word_breaks(&chars, codes)
@@ -2455,7 +2471,7 @@ mod tests {
             "one dot past a code span"
         );
         for text in ["Jane.Doe@us.af.mil", "x@(y)", "a@b.c", "1.2.3"] {
-            let markup = cell_markup(text, &[], true);
+            let markup = cell_markup(&cell(text), true);
             assert_eq!(
                 markup.matches("#box()").count(),
                 breaks(text, &[]).len(),
@@ -2464,7 +2480,7 @@ mod tests {
             let (read, _) = resolve(&markup.replace("#box()", ""));
             assert_eq!(read, text);
         }
-        assert!(!cell_markup("a@b.c", &[], false).contains("#box()"));
+        assert!(!cell_markup(&cell("a@b.c"), false).contains("#box()"));
     }
 
     #[test]

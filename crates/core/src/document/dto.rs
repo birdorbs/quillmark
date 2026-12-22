@@ -58,7 +58,8 @@ use crate::version::QuillReference;
 /// retagging it would break the versioning it exists to serve.
 ///
 /// It shares [`STORAGE_V0_135_0`]'s tree, and an image island names its key
-/// by `src`, which a `0.135` reader does not decode.
+/// by `src` and a slot can hold an equation, neither of which a `0.135`
+/// reader decodes.
 pub const STORAGE_V0_153_0: &str = "quillmark/document@0.153.0";
 
 /// The tag before [`STORAGE_V0_153_0`], read through the same tree: an image

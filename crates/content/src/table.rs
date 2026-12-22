@@ -11,6 +11,7 @@ use crate::lines::model as line;
 use crate::model::{
     Anchor, Block, BlockKind, Content, HARD_BREAK, Invariant, Island, IslandType, Mark, NOTE_SLOT,
 };
+use crate::view::CellParts;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -467,8 +468,8 @@ pub(crate) fn rename(
         .collect();
 }
 
-/// What of an island a revise holds it by: its props and each slot's text
-/// and marks as [`crate::view::cell`] reads them, a table's column, row and
+/// What of an island a revise holds it by: its props and each slot's text,
+/// marks and islands as [`crate::view::cell`] reads them, a table's column, row and
 /// slot ids each its place in the grid, and anchors aside.
 pub(crate) fn shape(island: &Island) -> String {
     let mut island = island.clone();
@@ -489,15 +490,21 @@ pub(crate) fn shape(island: &Island) -> String {
         .slots
         .iter()
         .map(|(id, slot)| {
-            let (text, marks, _) = crate::view::cell_parts(slot);
-            let marks: Vec<Value> = marks
+            let cell = crate::view::cell_parts(slot);
+            let marks: Vec<Value> = cell
+                .marks
                 .iter()
                 .map(|m| {
                     let (tag, attrs) = m.kind.sort_key();
                     serde_json::json!([m.start, m.end, tag, attrs])
                 })
                 .collect();
-            (id.clone(), serde_json::json!([text, marks]))
+            let islands: Vec<Value> = cell
+                .islands
+                .iter()
+                .map(|i| serde_json::json!([i.island_type.as_str(), i.props]))
+                .collect();
+            (id.clone(), serde_json::json!([cell.text, marks, islands]))
         })
         .collect();
     let mut shape = serde_json::json!([island.props, slots]);
@@ -659,13 +666,11 @@ fn normalize_table(island: &mut Island) {
     island.props = Value::Object(props);
 }
 
-/// One cell of a table read by position: its text and marks as
-/// [`crate::view::cell`] reads a slot's, its anchors, and its cell keys.
+/// One cell of a table read by position: its content as
+/// [`crate::view::cell`] reads a slot's, and its cell keys.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct GridCell {
-    pub text: String,
-    pub marks: Vec<Mark>,
-    pub anchors: Vec<Anchor>,
+    pub held: CellParts,
     pub keys: Map<String, Value>,
 }
 
@@ -693,10 +698,7 @@ pub(crate) fn from_grid(
         for c in 0..cols {
             let slot = minter.mint(prefix::SLOT);
             let cell = row.get(c).unwrap_or(&empty);
-            slots.insert(
-                slot.clone(),
-                cell_slot(&cell.text, &cell.marks, &cell.anchors, false),
-            );
+            slots.insert(slot.clone(), cell_slot(&cell.held, false));
             if !cell.keys.is_empty() {
                 attrs.insert(slot.clone(), Value::Object(cell.keys.clone()));
             }
@@ -752,8 +754,10 @@ pub(crate) fn token_island(island: &Island) -> (Value, BTreeMap<String, Content>
     let slots: HashMap<String, Content> = crate::export::held_slots(island).into_iter().collect();
     let held = |slot: &str| {
         let empty = Content::default();
-        let (text, marks, _) = crate::view::cell_parts(slots.get(slot).unwrap_or(&empty));
-        (text, marks)
+        CellParts {
+            anchors: Vec::new(),
+            ..crate::view::cell_parts(slots.get(slot).unwrap_or(&empty))
+        }
     };
     let props = island.props.as_object().cloned().unwrap_or_default();
     match island.island_type {
@@ -769,7 +773,6 @@ pub(crate) fn token_island(island: &Island) -> (Value, BTreeMap<String, Content>
                     row.cells
                         .iter()
                         .map(|slot| {
-                            let (text, marks) = held(slot);
                             let keys = attrs
                                 .and_then(|a| a.get(slot))
                                 .and_then(Value::as_object)
@@ -781,9 +784,7 @@ pub(crate) fn token_island(island: &Island) -> (Value, BTreeMap<String, Content>
                                 })
                                 .unwrap_or_default();
                             GridCell {
-                                text,
-                                marks,
-                                anchors: Vec::new(),
+                                held: held(slot),
                                 keys,
                             }
                         })
@@ -817,8 +818,7 @@ pub(crate) fn token_island(island: &Island) -> (Value, BTreeMap<String, Content>
             let mut props = props;
             props.remove("text");
             props.remove("marks");
-            let (text, marks) = held(NOTE_SLOT);
-            let note = cell_slot(&text, &marks, &[], false);
+            let note = cell_slot(&held(NOTE_SLOT), false);
             (Value::Object(props), [(NOTE_SLOT.to_string(), note)].into())
         }
         IslandType::Ext(_) => (
@@ -826,10 +826,7 @@ pub(crate) fn token_island(island: &Island) -> (Value, BTreeMap<String, Content>
             island
                 .slots
                 .keys()
-                .map(|id| {
-                    let (text, marks) = held(id);
-                    (id.clone(), cell_slot(&text, &marks, &[], true))
-                })
+                .map(|id| (id.clone(), cell_slot(&held(id), true)))
                 .collect(),
         ),
         IslandType::Image | IslandType::Math => (island.props.clone(), BTreeMap::new()),
@@ -852,15 +849,18 @@ pub(crate) fn from_line_props(
                         .map(|cell| {
                             let (text, line_marks) = crate::lines::serial::parse_cell(cell);
                             let mut out = GridCell {
-                                text,
+                                held: CellParts {
+                                    text,
+                                    ..CellParts::default()
+                                },
                                 ..GridCell::default()
                             };
                             for m in line_marks {
                                 match m.kind {
                                     line::MarkKind::Anchor { id } => {
-                                        out.anchors.push(Anchor::new(id, m.start, m.end))
+                                        out.held.anchors.push(Anchor::new(id, m.start, m.end))
                                     }
-                                    kind => out.marks.extend(
+                                    kind => out.held.marks.extend(
                                         kind.to_model().map(|k| Mark::new(m.start, m.end, k)),
                                     ),
                                 }
@@ -924,20 +924,21 @@ pub(crate) fn cell_to_slot(text: &str, marks: &[line::Mark], paragraphs: bool) -
             kind => formatting.extend(kind.to_model().map(|k| Mark::new(m.start, m.end, k))),
         }
     }
-    cell_slot(text, &formatting, &anchors, paragraphs)
+    let parts = CellParts {
+        text: text.to_string(),
+        marks: formatting,
+        anchors,
+        islands: Vec::new(),
+    };
+    cell_slot(&parts, paragraphs)
 }
 
 /// A cell as [`crate::view::cell`] reads one, as a slot: each `\n\n` a
 /// paragraph break where the slot holds `paragraphs`, a hard break where it
 /// is one paragraph, and each other `\n` a hard break.
-pub(crate) fn cell_slot(
-    text: &str,
-    marks: &[Mark],
-    anchors: &[Anchor],
-    paragraphs: bool,
-) -> Content {
-    let chars: Vec<char> = text.chars().collect();
-    let mut out = String::with_capacity(text.len());
+pub(crate) fn cell_slot(cell: &CellParts, paragraphs: bool) -> Content {
+    let chars: Vec<char> = cell.text.chars().collect();
+    let mut out = String::with_capacity(cell.text.len());
     let mut shift = Vec::with_capacity(chars.len() + 1);
     let mut dropped = 0usize;
     let mut blocks = 1usize;
@@ -971,14 +972,17 @@ pub(crate) fn cell_slot(
     let mut slot = Content {
         text: out,
         blocks,
-        marks: marks
+        marks: cell
+            .marks
             .iter()
             .map(|m| Mark::new(at(m.start), at(m.end), m.kind.clone()))
             .collect(),
-        anchors: anchors
+        anchors: cell
+            .anchors
             .iter()
             .map(|a| Anchor::new(a.id.clone(), at(a.start), at(a.end)))
             .collect(),
+        islands: cell.islands.clone(),
         ..Content::empty()
     };
     slot.normalize();

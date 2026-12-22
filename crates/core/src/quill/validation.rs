@@ -201,7 +201,7 @@ pub(crate) fn not_single_line_hint() -> &'static str {
 /// Actionable exit clause for a `NotLines` error.
 pub(crate) fn not_lines_hint() -> &'static str {
     "keep the value to paragraphs and line breaks (no headings, lists, quotes, code \
-     blocks, tables, images, footnotes or equations), or declare `shape: blocks` in the schema"
+     blocks, tables, images, footnotes or display equations), or declare `shape: blocks` in the schema"
 }
 
 /// Actionable exit clause for a `NotPlain` error.

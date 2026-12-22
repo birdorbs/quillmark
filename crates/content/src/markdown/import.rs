@@ -45,9 +45,8 @@
 //!   two notes, and where the definition sits, before or after them, is not
 //!   kept.
 //! - `$…$` and `$$…$$` are an inline `math` island holding the TeX between the
-//!   delimiters, `display` for `$$`. Where no island can sit, in a table
-//!   cell, a note or an image's alt text, and where the TeX, its edge
-//!   whitespace dropped, is not what its delimiters write back, as `$ $`
+//!   delimiters, `display` for `$$`. In an image's alt text,
+//!   where no island can sit, and where the TeX, its edge whitespace dropped, is not what its delimiters write back, as `$ $`
 //!   around a Unicode space is empty, the markup stays as its text, reported.
 //! - A definition list is not read: `Term` and `: description` lines are
 //!   one paragraph, as CommonMark reads them.
@@ -72,6 +71,7 @@ use crate::model::{
     Island, IslandType, Mark, MarkKind, NOTE_SLOT, Scalar,
 };
 use crate::table::Table;
+use crate::view::CellParts;
 use pulldown_cmark::{Event, Options, Tag, TagEnd};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -629,9 +629,7 @@ fn table_island(
         .map(|row| {
             row.into_iter()
                 .map(|cell| crate::table::GridCell {
-                    text: cell.text,
-                    marks: cell.marks,
-                    anchors: Vec::new(),
+                    held: cell.held,
                     keys: cell.keys,
                 })
                 .collect()
@@ -665,6 +663,9 @@ struct Inline {
     /// Each `<qm-span>` this run has read and whose `</qm-span>` it awaits,
     /// innermost last, `None` for one setting nothing.
     fonts: Vec<Option<OpenSpan>>,
+    /// The equations of a cell or a note, in slot order. Prose holds its
+    /// islands on the [`Builder`].
+    islands: Vec<Island>,
 }
 
 /// An open `qm-span` pair setting a family: the stretches it sets so far,
@@ -836,6 +837,27 @@ impl Inline {
         }
     }
 
+    /// Append an equation of a cell or a note.
+    fn push_math(&mut self, props: Value) {
+        self.push_raw(ISLAND_SLOT);
+        self.islands.push(Island {
+            id: format!("isl-{}", self.islands.len()),
+            island_type: IslandType::Math,
+            props,
+            slots: BTreeMap::new(),
+        });
+    }
+
+    /// The run as its slot takes it.
+    fn into_parts(self) -> CellParts {
+        CellParts {
+            text: self.text,
+            marks: self.marks,
+            anchors: Vec::new(),
+            islands: self.islands,
+        }
+    }
+
     /// Append inline code text and record its [`MarkKind::Code`] mark over it.
     fn push_code(&mut self, s: &str) {
         let start = self.pos;
@@ -989,9 +1011,8 @@ impl NoteAcc {
 
 /// A note read off its definition.
 struct Note {
-    text: String,
-    marks: Vec<Mark>,
-    /// The note's characters, which each reference past the first copies.
+    held: CellParts,
+    /// The note's characters, its equations' TeX among them, which each reference past the first copies.
     chars: usize,
     at: usize,
     used: bool,
@@ -1009,12 +1030,11 @@ struct ListInfo {
     instance: u64,
 }
 
-/// One cell a table's source writes: its text and marks, and the cell keys
-/// its attributes set.
+/// One cell a table's source writes: its content, and the cell keys its
+/// attributes set.
 #[derive(Default)]
 struct Cell {
-    text: String,
-    marks: Vec<Mark>,
+    held: CellParts,
     keys: Map<String, Value>,
 }
 
@@ -1691,8 +1711,7 @@ impl Builder {
                     cell.close_marks();
                     cell.drop_open(&mut self.dropped);
                     acc.cur_row.push(Cell {
-                        text: cell.text,
-                        marks: cell.marks,
+                        held: cell.into_parts(),
                         keys: Map::new(),
                     });
                 }
@@ -1773,7 +1792,7 @@ impl Builder {
         let mut inline = self.take_cell();
         inline.drop_open(&mut self.dropped);
         if paired {
-            let md = crate::export::html_cell_markdown(&inline.text, &inline.marks);
+            let md = crate::export::html_cell_markdown(&inline.into_parts());
             if let Some(acc) = self.table.as_mut() {
                 acc.cell = Some(Inline::default());
             }
@@ -1784,8 +1803,7 @@ impl Builder {
             inline.drop_open(&mut Drops::default());
         }
         Ok(Cell {
-            text: inline.text,
-            marks: inline.marks,
+            held: inline.into_parts(),
             keys: cell.keys,
         })
     }
@@ -1944,12 +1962,13 @@ impl Builder {
         if self.notes.contains_key(&key) {
             return self.dropped.add(DroppedConstruct::Footnote, note.at);
         }
-        let chars = note.inline.text.chars().count();
+        let tex = |i: &Island| i.props["tex"].as_str().map_or(0, |t| t.chars().count());
+        let chars =
+            note.inline.text.chars().count() + note.inline.islands.iter().map(tex).sum::<usize>();
         self.notes.insert(
             key,
             Note {
-                text: note.inline.text,
-                marks: note.inline.marks,
+                held: note.inline.into_parts(),
                 chars,
                 at: note.at,
                 used: false,
@@ -1989,19 +2008,25 @@ impl Builder {
         }
     }
 
-    /// An equation: an island in prose, and its markup's text, `source`,
-    /// where no island can sit.
+    /// An equation: an island in prose, a cell or a note, and its markup's
+    /// text, `source`, in an image's alt text or where the export could not
+    /// write its TeX back.
     fn math(&mut self, tex: &str, display: bool, source: &str, at: usize) {
+        let props = match display {
+            true => json!({ "tex": tex, "display": true }),
+            false => json!({ "tex": tex }),
+        };
+        let writable = crate::export::tex_is_writable(&crate::model::settle_tex(tex), display);
         if let Some(note) = self.note.as_mut() {
             note.fill();
+            if writable && note.img_depth == 0 {
+                return note.inline.push_math(props);
+            }
             note.inline.push_text(source);
             return note.dropped.add(DroppedConstruct::Math, at);
         }
         let cell = self.table.as_mut().and_then(|acc| acc.cell.as_mut());
-        if self.image_depth > 0
-            || cell.is_some()
-            || !crate::export::tex_is_writable(&crate::model::settle_tex(tex), display)
-        {
+        if self.image_depth > 0 || !writable {
             match cell {
                 Some(cell) => cell.push_text(source),
                 None if self.image_depth > 0 => self.image_alt.extend(admitted(source)),
@@ -2012,12 +2037,11 @@ impl Builder {
             }
             return self.dropped.add(DroppedConstruct::Math, at);
         }
+        if let Some(cell) = cell {
+            return cell.push_math(props);
+        }
         self.ensure_open(BlockKind::Para);
         self.inline.push_raw(ISLAND_SLOT);
-        let props = match display {
-            true => json!({ "tex": tex, "display": true }),
-            false => json!({ "tex": tex }),
-        };
         self.mint_island(IslandType::Math, props, BTreeMap::new());
     }
 
@@ -2079,7 +2103,7 @@ impl Builder {
         {
             match self.notes.get_mut(&label) {
                 Some(note) if copied => {
-                    let slot = crate::table::cell_slot(&note.text, &note.marks, &[], false);
+                    let slot = crate::table::cell_slot(&note.held, false);
                     self.islands[index].slots = [(NOTE_SLOT.to_string(), slot)].into();
                     note.used = true;
                 }

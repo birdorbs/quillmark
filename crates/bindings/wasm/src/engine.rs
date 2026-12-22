@@ -2320,9 +2320,9 @@ fn diags(ds: impl IntoIterator<Item = quillmark_core::error::Diagnostic>) -> Vec
 }
 
 /// Whether `content` satisfies the one-line constraint of `text` and
-/// `richtext`: one `Para` line, in no container, with no islands. Judged on
-/// the normalized content, which is what a write stores. Throws if `content` is
-/// not canonical content.
+/// `richtext`: one `Para` line, in no container, with no island but an
+/// inline equation. Judged on the normalized content, which is what a write
+/// stores. Throws if `content` is not canonical content.
 #[wasm_bindgen(js_name = isInline)]
 pub fn is_inline(
     #[wasm_bindgen(unchecked_param_type = "Content")] content: JsValue,
@@ -2331,9 +2331,9 @@ pub fn is_inline(
 }
 
 /// Whether `content` is what a field of `shape: lines` holds: every block a
-/// paragraph in no container, with no islands. Judged on the normalized
-/// content, which is what a write stores. Throws if `content` is not canonical
-/// content.
+/// paragraph in no container, with no island but an inline equation. Judged on
+/// the normalized content, which is what a write stores. Throws if `content` is
+/// not canonical content.
 #[wasm_bindgen(js_name = isLines)]
 pub fn is_lines(
     #[wasm_bindgen(unchecked_param_type = "Content")] content: JsValue,
