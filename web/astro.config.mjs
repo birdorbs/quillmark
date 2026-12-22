@@ -30,7 +30,6 @@ export default defineConfig({
 		'/integration/error-handling': '/reference/diagnostic-codes/',
 		'/integration/live-preview': 'https://github.com/birdorbs/quillmark/blob/main/crates/bindings/wasm/README.md',
 		'/integration/javascript': 'https://github.com/birdorbs/quillmark/blob/main/crates/bindings/wasm/README.md',
-		'/integration/python': 'https://github.com/birdorbs/quillmark/blob/main/crates/bindings/python/README.md',
 		'/embed/svelte': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/svelte/README.md',
 		'/embed/customizing': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/svelte/README.md',
 		'/embed/theming': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/svelte/THEMING.md',
@@ -106,6 +105,7 @@ export default defineConfig({
 						'authoring/markdown-syntax',
 						'authoring/card-yaml',
 						'quills/editor-regions',
+						'integration/python',
 						'reference/diagnostic-codes'
 					]
 				},
