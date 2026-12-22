@@ -11,7 +11,7 @@ use quillmark_content::lines::model::{Content, Island, Line, LineKind, Lines, Ma
 use quillmark_content::lines::serial::from_canonical_value;
 use quillmark_content::markdown;
 use quillmark_content::migrate::from_lines;
-use quillmark_content::model::{Content as V2, IslandType};
+use quillmark_content::model::{Content as V2, ISLAND_SLOT, IslandType};
 use serde_json::{Value, json};
 
 /// The v1 values a build that still wrote the line form stored: each entry
@@ -78,8 +78,27 @@ fn canonical_json_is_insensitive_to_mark_order() {
     }
 }
 
-/// A stored v1 value reads as the content its source imports to, by either
-/// door, the same on every read.
+/// `c` with each equation in a table cell or a note its source text, which is
+/// what the line form held of one.
+fn as_the_line_form_held(mut c: V2) -> V2 {
+    for slot in c.islands.iter_mut().flat_map(|i| i.slots.values_mut()) {
+        for island in std::mem::take(&mut slot.islands) {
+            let delim = ["$", "$$"][usize::from(island.props.get("display").is_some())];
+            let source = format!("{delim}{}{delim}", island.props["tex"].as_str().unwrap());
+            let at = slot.text.chars().position(|c| c == ISLAND_SLOT).unwrap();
+            slot.text = slot.text.replacen(ISLAND_SLOT, &source, 1);
+            let grown = source.chars().count() - 1;
+            for m in &mut slot.marks {
+                m.start += if m.start > at { grown } else { 0 };
+                m.end += if m.end > at { grown } else { 0 };
+            }
+        }
+    }
+    c
+}
+
+/// A stored v1 value reads as the content its source imports to, but for an
+/// equation in a cell, by either door, the same on every read.
 #[test]
 fn a_stored_value_migrates_to_what_its_source_imports_to() {
     for (name, md, v1) in corpus() {
@@ -89,7 +108,7 @@ fn a_stored_value_migrates_to_what_its_source_imports_to() {
         assert_eq!(from_lines(&rt), v2, "{name}");
         assert_eq!(V2::from_json(&v1.to_string()).expect(&name), v2, "{name}");
         assert_eq!(
-            markdown::from_markdown(&md).expect(&name).content,
+            as_the_line_form_held(markdown::from_markdown(&md).expect(&name).content),
             v2,
             "{name}"
         );

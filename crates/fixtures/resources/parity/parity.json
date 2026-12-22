@@ -2487,6 +2487,127 @@
     }
   },
   {
+    "name": "island.math.in_cell",
+    "markdown": "| a |\n|---|\n| $x$ |",
+    "content": {
+      "blocks": [
+        {
+          "id": "b0",
+          "kind": "para"
+        }
+      ],
+      "islands": [
+        {
+          "id": "isl-0",
+          "props": {
+            "columns": [
+              "k0"
+            ],
+            "rows": [
+              {
+                "cells": {
+                  "k0": "s0"
+                },
+                "id": "r0"
+              },
+              {
+                "cells": {
+                  "k0": "s1"
+                },
+                "id": "r1"
+              }
+            ]
+          },
+          "slots": {
+            "s0": {
+              "blocks": [
+                {
+                  "id": "b0",
+                  "kind": "para"
+                }
+              ],
+              "text": "a"
+            },
+            "s1": {
+              "blocks": [
+                {
+                  "id": "b0",
+                  "kind": "para"
+                }
+              ],
+              "islands": [
+                {
+                  "id": "isl-0",
+                  "props": {
+                    "tex": "x"
+                  },
+                  "type": "math"
+                }
+              ],
+              "text": "￼"
+            }
+          },
+          "type": "table"
+        }
+      ],
+      "text": "￼"
+    },
+    "typst": [
+      "$x$"
+    ],
+    "signals": {
+      "import": [],
+      "render": []
+    }
+  },
+  {
+    "name": "island.math.in_note",
+    "markdown": "a[^1]\n\n[^1]: Area $\\pi r^2$",
+    "content": {
+      "blocks": [
+        {
+          "id": "b0",
+          "kind": "para"
+        }
+      ],
+      "islands": [
+        {
+          "id": "isl-0",
+          "props": {},
+          "slots": {
+            "note": {
+              "blocks": [
+                {
+                  "id": "b0",
+                  "kind": "para"
+                }
+              ],
+              "islands": [
+                {
+                  "id": "isl-0",
+                  "props": {
+                    "tex": "\\pi r^2"
+                  },
+                  "type": "math"
+                }
+              ],
+              "text": "Area ￼"
+            }
+          },
+          "type": "footnote"
+        }
+      ],
+      "text": "a￼"
+    },
+    "typst": [
+      "$π attach(r, t: 2)$]]<"
+    ],
+    "signals": {
+      "import": [],
+      "render": []
+    }
+  },
+  {
     "name": "island.math.unsupported",
     "markdown": "$\\foo$",
     "content": {
@@ -3957,76 +4078,6 @@
         {
           "construct": "footnote",
           "count": 2
-        }
-      ],
-      "render": []
-    }
-  },
-  {
-    "name": "markdown.math.in_cell",
-    "markdown": "| a |\n|---|\n| $x$ |",
-    "content": {
-      "blocks": [
-        {
-          "id": "b0",
-          "kind": "para"
-        }
-      ],
-      "islands": [
-        {
-          "id": "isl-0",
-          "props": {
-            "columns": [
-              "k0"
-            ],
-            "rows": [
-              {
-                "cells": {
-                  "k0": "s0"
-                },
-                "id": "r0"
-              },
-              {
-                "cells": {
-                  "k0": "s1"
-                },
-                "id": "r1"
-              }
-            ]
-          },
-          "slots": {
-            "s0": {
-              "blocks": [
-                {
-                  "id": "b0",
-                  "kind": "para"
-                }
-              ],
-              "text": "a"
-            },
-            "s1": {
-              "blocks": [
-                {
-                  "id": "b0",
-                  "kind": "para"
-                }
-              ],
-              "text": "$x$"
-            }
-          },
-          "type": "table"
-        }
-      ],
-      "text": "￼"
-    },
-    "typst": [
-      "[\\$x\\$]"
-    ],
-    "signals": {
-      "import": [
-        {
-          "construct": "math",
-          "count": 1
         }
       ],
       "render": []

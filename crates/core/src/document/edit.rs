@@ -174,7 +174,7 @@ pub enum EditError {
     /// so one code covers both and `codec` says which codec raised it.
     #[error(
         "{codec} field '{field}' is not a single line: {codec} requires a single line with \
-         no container or island; declare shape: lines to admit more"
+         no container, and no island but an inline equation; declare shape: lines to admit more"
     )]
     FieldNotSingleLine {
         field: String,

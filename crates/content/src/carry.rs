@@ -136,7 +136,7 @@ fn carry_island_ids(base: &[Island], new: &mut Content) {
             carried[to + k] = Some(from + k);
         }
     }
-    carry_slot_anchors(base, new, &carried);
+    carry_slots(base, new, &carried);
     let taken: HashSet<&str> = base.iter().map(|i| i.id.as_str()).collect();
     let mut next = base
         .iter()
@@ -155,20 +155,19 @@ fn carry_island_ids(base: &[Island], new: &mut Content) {
     }
 }
 
-/// An island that continues one takes each anchor of the slot at the same
-/// place in it whose text is unchanged, unless `new` already holds the id.
-fn carry_slot_anchors(base: &[Island], new: &mut Content, carried: &[Option<usize>]) {
+/// An island that continues one takes, from the slot at the same place in it,
+/// the id of each equation carried on, and each anchor where the text is
+/// unchanged, unless `new` already holds the id.
+fn carry_slots(base: &[Island], new: &mut Content, carried: &[Option<usize>]) {
     let mut held: HashSet<String> = new.anchor_ids().into_iter().collect();
     for (island, from) in new.islands.iter_mut().zip(carried) {
         let Some(from) = *from else { continue };
         let stored = &base[from];
-        if stored.slots.values().all(|s| s.anchors.is_empty()) {
-            continue;
-        }
         for (was, now) in stored.slot_order().iter().zip(island.slot_order()) {
             let (Some(was), Some(now)) = (stored.slots.get(was), island.slots.get_mut(&now)) else {
                 continue;
             };
+            carry_island_ids(&was.islands, now);
             if was.text != now.text {
                 continue;
             }
@@ -224,5 +223,23 @@ mod tests {
                 format!("isl-{}", u128::from(u64::MAX) + 2),
             ]
         );
+    }
+
+    #[test]
+    fn an_equation_in_an_edited_cell_keeps_its_id() {
+        let table = |cell: &str| {
+            let md = format!("| h |\n|---|\n| {cell} |");
+            from_markdown(&md).unwrap().content
+        };
+        let mut base = table("$x$");
+        let slot = base.islands[0].slot_order()[1].clone();
+        base.islands[0].slots.get_mut(&slot).unwrap().islands[0].id = "eq".into();
+        let edited = carry_anchors(&base, table("$y$ and $x$ now"));
+        let ids: Vec<&str> = edited.islands[0].slots[&slot]
+            .islands
+            .iter()
+            .map(|i| i.id.as_str())
+            .collect();
+        assert_eq!(ids, ["isl-0", "eq"]);
     }
 }

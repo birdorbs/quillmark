@@ -16,12 +16,23 @@ pub use crate::export::clip_range_to_atomic;
 
 /// One cell of an island as its renderers read it: the slot's text, each
 /// paragraph break a blank line and each hard break a `\n`, its marks but
-/// its `x-` ones, and each anchor's id and start.
+/// its `x-` ones, each anchor's id and start, and the equation of each
+/// [`ISLAND_SLOT`] in the text, in order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cell {
     pub text: String,
     pub marks: Vec<Mark>,
     pub anchors: Vec<(String, Scalar)>,
+    pub islands: Vec<Island>,
+}
+
+/// A slot's content over the text a [`Cell`] holds, each anchor whole.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct CellParts {
+    pub text: String,
+    pub marks: Vec<Mark>,
+    pub anchors: Vec<Anchor>,
+    pub islands: Vec<Island>,
 }
 
 /// The first run at `depth` in `range`: the lines from its first holding a
@@ -263,17 +274,18 @@ pub fn cells(isl: &Island) -> Vec<Cell> {
 
 /// A slot as a [`Cell`].
 pub fn cell(slot: &Content) -> Cell {
-    let (text, marks, anchors) = cell_parts(slot);
+    let parts = cell_parts(slot);
     Cell {
-        text,
-        marks,
-        anchors: anchors.into_iter().map(|a| (a.id, a.start)).collect(),
+        text: parts.text,
+        marks: parts.marks,
+        anchors: parts.anchors.into_iter().map(|a| (a.id, a.start)).collect(),
+        islands: parts.islands,
     }
 }
 
 /// A slot's text as a [`Cell`] holds it, its marks but its `x-` ones cut at
-/// each line break there, and its anchors by range then id.
-pub(crate) fn cell_parts(slot: &Content) -> (String, Vec<Mark>, Vec<Anchor>) {
+/// each line break there, its anchors by range then id, and its islands.
+pub(crate) fn cell_parts(slot: &Content) -> CellParts {
     let mut text = String::with_capacity(slot.text.len());
     let mut shift = Vec::with_capacity(slot.text.len() + 1);
     let mut extra = 0usize;
@@ -305,7 +317,12 @@ pub(crate) fn cell_parts(slot: &Content) -> (String, Vec<Mark>, Vec<Anchor>) {
         .collect();
     anchors.sort_by(|a, b| (a.start, a.end, &a.id).cmp(&(b.start, b.end, &b.id)));
     anchors.dedup();
-    (text, marks, anchors)
+    CellParts {
+        text,
+        marks,
+        anchors,
+        islands: slot.islands.clone(),
+    }
 }
 
 /// One line's char range `[start, end)` into the view's text, with the

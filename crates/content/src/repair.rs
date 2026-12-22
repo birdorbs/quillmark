@@ -812,12 +812,7 @@ fn island_of(
                 slot: key.clone(),
             }));
             let text: Vec<char> = c.text.chars().collect();
-            let at: BTreeSet<Scalar> = text
-                .iter()
-                .enumerate()
-                .filter(|(_, ch)| **ch == ISLAND_SLOT)
-                .map(|(k, _)| k)
-                .collect();
+            let at = beyond_slot(&c);
             let held = c.islands.clone();
             edits.extend(deletions(&text, &at, |k| held.get(k).cloned()));
             c = flatten(c);
@@ -1375,21 +1370,28 @@ fn dedupe_anchors(c: &mut Content, seen: &mut HashSet<String>, out: &mut Vec<Rep
     }
 }
 
-/// Paragraphs in no container, holding no island: what a slot may hold, and
+/// Where `c` holds an island no slot takes: any but an equation.
+fn beyond_slot(c: &Content) -> BTreeSet<Scalar> {
+    c.text
+        .chars()
+        .enumerate()
+        .filter(|(_, ch)| *ch == ISLAND_SLOT)
+        .zip(&c.islands)
+        .filter(|(_, island)| island.island_type != IslandType::Math)
+        .map(|((k, _), _)| k)
+        .collect()
+}
+
+/// Paragraphs in no container, holding no island but an equation: what a slot may hold, and
 /// the last resort for a field.
 fn flatten(mut c: Content) -> Content {
     let mut text: Vec<char> = c.text.chars().collect();
-    let slots: BTreeSet<Scalar> = text
-        .iter()
-        .enumerate()
-        .filter(|(_, ch)| **ch == ISLAND_SLOT)
-        .map(|(k, _)| k)
-        .collect();
+    let gone = beyond_slot(&c);
     let mut anchors: Vec<&mut Anchor> = c.anchors.iter_mut().collect();
-    remove_chars(&mut text, &slots, &mut c.marks, &mut anchors);
+    remove_chars(&mut text, &gone, &mut c.marks, &mut anchors);
     c.anchors.retain(|a| a.start <= a.end);
     c.text = text.into_iter().collect();
-    c.islands.clear();
+    c.islands.retain(|i| i.island_type == IslandType::Math);
     c.containers.clear();
     for b in &mut c.blocks {
         b.kind = BlockKind::Para;

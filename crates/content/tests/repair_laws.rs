@@ -622,6 +622,26 @@ fn an_x_block_holding_a_table_alone_repairs_to_itself() {
 }
 
 #[test]
+fn a_slot_keeps_its_equations_and_loses_any_other_island() {
+    let (c, _, _) = repair(raw(json!({
+        "text": "\u{FFFC}",
+        "blocks": [{"id": "b0", "kind": "para"}],
+        "islands": [{"id": "isl-0", "type": "footnote", "props": {}, "slots": {"note": {
+            "text": "a \u{FFFC} b \u{FFFC}",
+            "blocks": [{"id": "b0", "kind": "para"}],
+            "islands": [
+                {"id": "i", "type": "image", "props": {"src": "u", "alt": ""}},
+                {"id": "m", "type": "math", "props": {"tex": "x"}}
+            ]
+        }}}]
+    })));
+    let note = &c.islands[0].slots["note"];
+    assert_eq!(note.text, "a  b \u{FFFC}");
+    assert_eq!(note.islands.len(), 1);
+    assert_eq!(note.islands[0].id, "m");
+}
+
+#[test]
 fn a_slot_under_a_bad_key_goes_and_the_rest_stays() {
     let (c, repairs, _) = repair(raw(json!({
         "text": "Title\nbody \u{FFFC}",

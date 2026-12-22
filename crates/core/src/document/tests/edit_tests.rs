@@ -440,17 +440,25 @@ fn test_commit_field_richtext_single_line_enforced_at_write() {
         "A single line"
     );
 
-    let err = commit_richtext(
+    commit_richtext(
         &mut card,
         "title",
-        &serde_json::json!("line one\n\nline two"),
+        &serde_json::json!("An $O(n)$ sort"),
         true,
     )
-    .unwrap_err();
-    assert_eq!(err.code(), "edit::field_not_single_line");
+    .unwrap();
+    for refused in [
+        "line one\n\nline two",
+        "A $$x$$ line",
+        "A note[^1]\n\n[^1]: n",
+    ] {
+        let err =
+            commit_richtext(&mut card, "title", &serde_json::json!(refused), true).unwrap_err();
+        assert_eq!(err.code(), "edit::field_not_single_line", "{refused:?}");
+    }
     assert_eq!(
         card.field_text("title", Codec::Richtext).unwrap().unwrap(),
-        "A single line"
+        "An $O(n)$ sort"
     );
 }
 

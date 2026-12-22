@@ -300,7 +300,7 @@ pub(crate) const RICHTEXT_LINES_TARGET: &str = "richtext(lines)";
 
 /// Why a `richtext` of `shape: lines` refuses a value.
 pub(crate) const RICHTEXT_LINES_REASON: &str = "a richtext of shape: lines holds paragraphs and line breaks, with no list, heading, \
-     quote, code block, table or other island; declare shape: blocks to admit them";
+     quote, code block, table, or island but an inline equation; declare shape: blocks to admit them";
 
 /// The leniency [`QuillConfig::conform_value`] coerces under.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -735,8 +735,8 @@ impl QuillConfig {
                         "<richtext>",
                         RICHTEXT_SINGLE_LINE_TARGET,
                         "richtext requires a single paragraph line with no list/quote \
-                             container and no islands; declare shape: lines or shape: blocks \
-                             to admit more",
+                             container, and no island but an inline equation; declare \
+                             shape: lines or shape: blocks to admit more",
                     )
                 };
                 let lines_err = || {

@@ -126,7 +126,7 @@ export interface TableProps {
 }
 
 /** An island: the object one `U+FFFC` of `text` stands for. A `table`'s cells
- *  and a `footnote`'s `note` are its `slots`. */
+ *  and a `footnote`'s `note` are its `slots`, whose own islands are equations. */
 export type ContentIsland = { id: string; slots?: Record<string, Content> } & (
     | { type: "table"; props: TableProps }
     | { type: "image"; props: { src: string; alt: string } }

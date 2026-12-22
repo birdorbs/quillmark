@@ -6,6 +6,7 @@ use crate::model::{
     IslandType, Mark, MarkKind, NOTE_SLOT,
 };
 use crate::table::{GridCell, cell_slot, from_grid};
+use crate::view::CellParts;
 use crate::view::{Level as Container, LineKind};
 use serde_json::{Map, Value};
 
@@ -156,7 +157,10 @@ impl Draft {
 /// A cell `{text, marks}` spelled in props, an `anchor` mark its anchor.
 fn grid_cell(v: &Value) -> GridCell {
     let mut cell = GridCell {
-        text: v["text"].as_str().unwrap_or_default().to_string(),
+        held: CellParts {
+            text: v["text"].as_str().unwrap_or_default().to_string(),
+            ..CellParts::default()
+        },
         ..GridCell::default()
     };
     for m in v["marks"].as_array().into_iter().flatten() {
@@ -164,9 +168,14 @@ fn grid_cell(v: &Value) -> GridCell {
             Some("anchor") => {
                 let id = m["id"].as_str().or(m["attrs"]["id"].as_str()).unwrap();
                 let at = |k: &str| m[k].as_u64().unwrap() as usize;
-                cell.anchors.push(Anchor::new(id, at("start"), at("end")));
+                cell.held
+                    .anchors
+                    .push(Anchor::new(id, at("start"), at("end")));
             }
-            _ => cell.marks.push(crate::wire::mark_from_value(m).unwrap()),
+            _ => cell
+                .held
+                .marks
+                .push(crate::wire::mark_from_value(m).unwrap()),
         }
     }
     for (k, v) in v.as_object().into_iter().flatten() {
@@ -211,11 +220,7 @@ fn settled(mut island: Island) -> Island {
         IslandType::Footnote if props.contains_key("text") => {
             let cell = grid_cell(&island.props);
             island.props = Value::Object(cell.keys);
-            island.slots = [(
-                NOTE_SLOT.to_string(),
-                cell_slot(&cell.text, &cell.marks, &cell.anchors, true),
-            )]
-            .into();
+            island.slots = [(NOTE_SLOT.to_string(), cell_slot(&cell.held, true))].into();
         }
         _ => {}
     }
