@@ -663,8 +663,10 @@ inside balance, and `\$` is a dollar sign that opens nothing, so
 end of its line. Inside a `~~~` card-yaml payload `$` is reserved as the
 prefix for system-metadata keys (§3.3).
 
-An equation in a table cell, an image's alt text or a footnote's note keeps its
-source as text, reported under `parse::dropped_construct` as `math`.
+A table cell and a footnote's note hold an equation as prose does, and a pipe
+cell spells each `|` of its TeX `\|`, as GFM asks of any `|` in a cell. An
+equation in an image's alt text keeps its source as text, reported under
+`parse::dropped_construct` as `math`.
 
 Export writes `$tex$` or `$$tex$$`, and writes each `$` of the text in a
 paragraph, cell, note or alt text as `\$` wherever another `$` or an equation
@@ -775,8 +777,8 @@ and a code mark over a subset tag exports the tag as escaped text between the
 spans either side.
 A reference link resolves against the document's link reference
 definitions, as in a pipe table's cell.
-An equation keeps its source, reported as `math`, as in a pipe table's cell,
-and a footnote reference is its text.
+An equation is one, as in a pipe table's cell, and a footnote reference is its
+text.
 
 **Cells read HTML's formatting tags as marks.** A cell, and only a cell,
 reads `<b>` and `<strong>` as strong, `<i>` and `<em>` as emph, `<s>` and

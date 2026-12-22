@@ -10,7 +10,7 @@
 use std::collections::BTreeSet;
 
 use quillmark_content::model::Content;
-use quillmark_content::model::IslandType;
+use quillmark_content::model::{Island, IslandType};
 use quillmark_core::error::{Diagnostic, Severity};
 use quillmark_core::path::DocPath;
 
@@ -76,14 +76,15 @@ pub(crate) fn lower(tex: &str) -> Lowered {
 
 /// Pushes one `typst::unsupported_tex` when the equations of the content field
 /// at `at` hold a command outside the vocabulary, naming each.
-pub(crate) fn unsupported(at: &DocPath, content: &Content, diags: &mut Vec<Diagnostic>) {
+pub(crate) fn unsupported<'a>(at: &DocPath, content: &'a Content, diags: &mut Vec<Diagnostic>) {
     let mut unknown = BTreeSet::new();
     let mut deep = false;
-    for isl in content
-        .islands
-        .iter()
-        .filter(|i| i.island_type == IslandType::Math)
-    {
+    let held = |i: &'a Island| {
+        let slots = i.slots.values().flat_map(|s| &s.islands);
+        std::iter::once(i).chain(slots)
+    };
+    let equations = content.islands.iter().flat_map(held);
+    for isl in equations.filter(|i| i.island_type == IslandType::Math) {
         let tex = isl.props.get("tex").and_then(|v| v.as_str()).unwrap_or("");
         let lowered = lower(tex);
         unknown.extend(lowered.unknown);
@@ -127,6 +128,29 @@ enum Tok {
     Char(char),
 }
 
+impl Tok {
+    /// Whether this ends a cell of an environment, or its row.
+    fn ends_cell(&self) -> bool {
+        match self {
+            Tok::Amp => true,
+            Tok::Cmd(c) => matches!(c.as_str(), "\\" | "newline" | "cr"),
+            _ => false,
+        }
+    }
+}
+
+/// What a sequence runs to the end of. A font switch or `\over` in an
+/// environment reaches to the end of its cell.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Reach {
+    Group,
+    Environment,
+    Cell,
+}
+
+/// Commands whose name a `*` right after it is part of.
+const STARRED: &[&str] = &["operatorname", "hspace", "tag"];
+
 /// The tokens of `tex`, each with whether whitespace precedes it, which only
 /// `\text` reads.
 fn tokenize(tex: &str) -> Vec<(Tok, bool)> {
@@ -142,8 +166,9 @@ fn tokenize(tex: &str) -> Vec<(Tok, bool)> {
                         name.push(n);
                         chars.next();
                     }
-                    if name == "operatorname" && chars.peek() == Some(&'*') {
+                    if STARRED.contains(&name.as_str()) && chars.peek() == Some(&'*') {
                         chars.next();
+                        name.push('*');
                     }
                     Tok::Cmd(name)
                 }
@@ -178,6 +203,10 @@ enum Node {
     Atom(String),
     Group(Vec<Node>),
     Call(&'static str, Vec<Vec<Node>>),
+    /// A call of the standard library, which math scope does not name: the
+    /// code up to its last argument, that argument, set as math, and the code
+    /// after it.
+    Std(&'static str, Vec<Node>, &'static str),
     Attach {
         base: Box<Node>,
         b: Option<Vec<Node>>,
@@ -204,6 +233,7 @@ fn render_node(node: &Node) -> String {
             "{name}({})",
             args.iter().map(|a| arg(a)).collect::<Vec<_>>().join(", ")
         ),
+        Node::Std(open, body, close) => format!("#{open}${}${close}", arg(body)),
         Node::Attach { base, b, t } => {
             let mut out = format!("attach({}", arg(std::slice::from_ref(base)));
             if let Some(b) = b {
@@ -247,6 +277,38 @@ fn space(em: &str) -> Node {
     Node::Atom(format!("#h({em}em)"))
 }
 
+/// `body` in one of the styles [`STYLES`] names.
+fn styled(style: &'static str, body: Vec<Node>) -> Node {
+    match style {
+        "upbold" => Node::Call("upright", vec![vec![Node::Call("bold", vec![body])]]),
+        style => Node::Call(style, vec![body]),
+    }
+}
+
+/// A TeX length as a Typst one, `None` for one in a unit or a spelling Typst
+/// has no length for.
+fn length(tex: &str) -> Option<String> {
+    let tex: String = tex.chars().filter(|c| !c.is_whitespace()).collect();
+    let digits = tex.trim_end_matches(|c: char| c.is_ascii_alphabetic());
+    let unsigned = digits.strip_prefix('-').unwrap_or(digits);
+    let number = unsigned
+        .chars()
+        .all(|c| c.is_ascii_digit() || c == '.')
+        .then(|| digits.parse::<f64>().ok())??;
+    let (scale, unit) = match &tex[digits.len()..] {
+        "em" => (1.0, "em"),
+        "ex" => (0.5, "em"),
+        "mu" => (1.0 / 18.0, "em"),
+        "pt" => (1.0, "pt"),
+        "mm" => (1.0, "mm"),
+        "cm" => (1.0, "cm"),
+        "in" => (1.0, "in"),
+        _ => return None,
+    };
+    let value = number * scale;
+    (value.abs() <= 1000.0).then(|| format!("{value:.4}{unit}"))
+}
+
 fn op(name: &str, limits: bool) -> Node {
     let limits = if limits { ", limits: #true" } else { "" };
     Node::Atom(format!("op(\"{name}\"{limits})"))
@@ -273,13 +335,14 @@ impl Parser {
 
     /// What [`Self::seq`] reads, as one flat run of its characters and
     /// symbols.
-    fn flat(&mut self) -> Vec<Node> {
+    fn flat(&mut self, reach: Reach) -> Vec<Node> {
         let mut nodes = Vec::new();
         let mut depth = 0usize;
         while let Some(tok) = self.peek() {
             match tok {
                 Tok::Close if depth == 0 => break,
                 Tok::Cmd(c) if depth == 0 && (c == "right" || c == "end") => break,
+                tok if depth == 0 && reach == Reach::Cell && tok.ends_cell() => break,
                 Tok::Open => depth += 1,
                 Tok::Close => depth -= 1,
                 Tok::Char(c) => nodes.push(atom(*c)),
@@ -303,21 +366,32 @@ impl Parser {
 
     /// Atoms up to a `}`, `\right`, `\end` or the end, which it leaves unread.
     fn seq(&mut self) -> Vec<Node> {
+        self.seq_to(Reach::Group)
+    }
+
+    /// [`Self::seq`], which a [`Reach::Cell`] also ends at an `&` or a `\\`.
+    fn seq_to(&mut self, reach: Reach) -> Vec<Node> {
         if self.too_deep() {
-            return self.flat();
+            return self.flat(reach);
         }
         self.depth += 1;
-        let nodes = self.seq_items();
+        let nodes = self.seq_items(reach);
         self.depth -= 1;
         nodes
     }
 
-    fn seq_items(&mut self) -> Vec<Node> {
+    fn seq_items(&mut self, reach: Reach) -> Vec<Node> {
+        // What a switch or an infix command in this sequence reaches to.
+        let rest = match reach {
+            Reach::Group => Reach::Group,
+            Reach::Environment | Reach::Cell => Reach::Cell,
+        };
         let mut nodes: Vec<Node> = Vec::new();
         loop {
             match self.peek() {
                 None | Some(Tok::Close) => break,
                 Some(Tok::Cmd(c)) if c == "right" || c == "end" => break,
+                Some(tok) if reach == Reach::Cell && tok.ends_cell() => break,
                 Some(Tok::Cmd(c))
                     if matches!(
                         c.as_str(),
@@ -331,9 +405,28 @@ impl Parser {
                         _ => "sscript",
                     };
                     self.at += 1;
-                    let rest = self.seq();
-                    nodes.push(Node::Call(name, vec![rest]));
-                    break;
+                    let body = self.seq_to(rest);
+                    nodes.push(Node::Call(name, vec![body]));
+                }
+                Some(Tok::Cmd(c)) if SWITCHES.iter().any(|(n, _)| n == c) => {
+                    let style = SWITCHES.iter().find(|(n, _)| n == c).map(|&(_, s)| s);
+                    self.at += 1;
+                    let body = self.seq_to(rest);
+                    nodes.extend(style.map(|s| styled(s, body)));
+                }
+                Some(Tok::Cmd(c)) if c == "over" || c == "choose" => {
+                    let name = if c == "over" { "frac" } else { "binom" };
+                    self.at += 1;
+                    let cell = match rest {
+                        Reach::Cell => nodes
+                            .iter()
+                            .rposition(|n| matches!(n, Node::Align | Node::Break))
+                            .map_or(0, |i| i + 1),
+                        _ => 0,
+                    };
+                    let above = nodes.split_off(cell);
+                    let below = self.seq_to(rest);
+                    nodes.push(Node::Call(name, vec![above, below]));
                 }
                 Some(Tok::Cmd(c)) if c == "limits" || c == "nolimits" => {
                     let name = if c == "limits" { "limits" } else { "scripts" };
@@ -546,9 +639,18 @@ impl Parser {
         }
         if let Some(&(_, style)) = STYLES.iter().find(|(n, _)| *n == name) {
             let body = self.arg();
-            return vec![match style {
-                "upbold" => Node::Call("upright", vec![vec![Node::Call("bold", vec![body])]]),
-                style => Node::Call(style, vec![body]),
+            return vec![styled(style, body)];
+        }
+        if let Some(&(_, arrow)) = STRETCHED.iter().find(|(n, _)| *n == name) {
+            let below = self.bracket();
+            let above = self.arg();
+            return vec![Node::Attach {
+                base: Box::new(Node::Call(
+                    "stretch",
+                    vec![vec![Node::Atom(arrow.to_string())]],
+                )),
+                b: below,
+                t: Some(above),
             }];
         }
         match name {
@@ -581,12 +683,9 @@ impl Parser {
             "textbf" => vec![Node::Call("bold", vec![vec![string(&self.text_arg())]])],
             "texttt" => vec![Node::Call("mono", vec![vec![string(&self.text_arg())]])],
             "textsf" => vec![Node::Call("sans", vec![vec![string(&self.text_arg())]])],
-            "operatorname" => {
-                let name = self.text_arg();
-                vec![Node::Atom(format!(
-                    "op(\"{}\")",
-                    crate::emit::escape_string(&name)
-                ))]
+            "operatorname" | "operatorname*" => {
+                let text = self.text_arg();
+                vec![op(&crate::emit::escape_string(&text), name.ends_with('*'))]
             }
             "left" => {
                 let open = self.delimiter();
@@ -656,7 +755,79 @@ impl Parser {
             }
             "mathop" | "mathbin" | "mathrel" | "mathord" | "mathopen" | "mathclose"
             | "mathpunct" | "mathinner" => self.arg(),
-            "phantom" | "vphantom" | "hphantom" => vec![Node::Call("hide", vec![self.arg()])],
+            "phantom" | "vphantom" | "hphantom" => vec![Node::Std("hide(", self.arg(), ")")],
+            "boxed" | "fbox" => {
+                let body = match name {
+                    "fbox" => vec![string(&self.text_arg())],
+                    _ => vec![Node::Call("display", vec![self.arg()])],
+                };
+                // An inline equation reports less than its ink's height unless
+                // the text edges are its bounds, and the frame would cut it.
+                vec![Node::Std(
+                    "box(stroke: 0.05em, inset: 0.3em, text(top-edge: \"bounds\", bottom-edge: \"bounds\", ",
+                    body,
+                    "))",
+                )]
+            }
+            "cancel" => vec![Node::Call("cancel", vec![self.arg()])],
+            "bcancel" => {
+                vec![Node::Call(
+                    "cancel",
+                    vec![vec![Node::Atom("inverted: #true".into())], self.arg()],
+                )]
+            }
+            "xcancel" => {
+                vec![Node::Call(
+                    "cancel",
+                    vec![vec![Node::Atom("cross: #true".into())], self.arg()],
+                )]
+            }
+            "substack" => vec![Node::Group(self.arg())],
+            "smash" => self.arg(),
+            "nicefrac" | "sfrac" => {
+                let num = self.arg();
+                let den = self.arg();
+                vec![Node::Call(
+                    "frac",
+                    vec![vec![Node::Atom("style: \"skewed\"".into())], num, den],
+                )]
+            }
+            "hspace" | "hspace*" | "mspace" => {
+                let text = self.text_arg();
+                match length(&text) {
+                    Some(length) => vec![Node::Atom(format!("#h({length})"))],
+                    None => {
+                        self.unknown.insert(name.to_string());
+                        Vec::new()
+                    }
+                }
+            }
+            "tag" | "tag*" => {
+                let text = self.text_arg();
+                let text = match name {
+                    "tag" => format!("({text})"),
+                    _ => text,
+                };
+                vec![space("2"), string(&text)]
+            }
+            // Named, since what each asks for is not drawn, and read past, so
+            // its name and its argument do not print.
+            "label" | "color" => {
+                self.unknown.insert(name.to_string());
+                self.bracket();
+                self.text_arg();
+                Vec::new()
+            }
+            "textcolor" | "colorbox" => {
+                self.unknown.insert(name.to_string());
+                self.bracket();
+                self.text_arg();
+                self.arg()
+            }
+            "nonumber" | "notag" => {
+                self.unknown.insert(name.to_string());
+                Vec::new()
+            }
             "stackrel" | "overset" => {
                 let top = self.arg();
                 let base = self.arg();
@@ -726,14 +897,14 @@ impl Parser {
         let env = self.text_arg();
         if matches!(
             env.trim_end_matches('*'),
-            "array" | "subarray" | "alignedat" | "alignat"
+            "array" | "subarray" | "alignedat" | "alignat" | "IEEEeqnarray"
         ) {
             self.text_arg();
         }
         if env.ends_with("matrix*") {
             self.bracket();
         }
-        let body = self.seq();
+        let body = self.seq_to(Reach::Environment);
         if self.peek() == Some(&Tok::Cmd("end".into())) {
             self.at += 1;
             self.text_arg();
@@ -749,23 +920,32 @@ impl Parser {
             _ => None,
         };
         if let Some(delim) = delim {
+            // The space before `;` keeps it a row's end: straight after a `#…`
+            // it ends the code instead.
             let rows: Vec<String> = rows
                 .iter()
                 .map(|cells| cells.iter().map(|c| arg(c)).collect::<Vec<_>>().join(", "))
                 .collect();
             return vec![Node::Atom(format!(
                 "mat(delim: {delim}, {})",
-                rows.join("; ")
+                rows.join(" ; ")
             ))];
         }
+        // An `rCl` triple meets at its relation: Typst aligns one column of a
+        // pair right and the next left.
+        let triples = matches!(env.trim_end_matches('*'), "eqnarray" | "IEEEeqnarray");
         let lines: Vec<String> = rows
             .iter()
             .map(|cells| {
-                let line = cells
-                    .iter()
-                    .map(|c| render(c))
-                    .collect::<Vec<_>>()
-                    .join(" & ");
+                let mut line = String::new();
+                for (k, cell) in cells.iter().enumerate() {
+                    line.push_str(match k {
+                        0 => "",
+                        _ if triples && k % 3 == 2 => " ",
+                        _ => " & ",
+                    });
+                    line.push_str(&render(cell));
+                }
                 // A linebreak's `\` reads as one only before whitespace.
                 match line.trim() {
                     l if l.ends_with('\\') => format!("{l} "),
@@ -773,7 +953,7 @@ impl Parser {
                 }
             })
             .collect();
-        if env == "cases" || env == "dcases" {
+        if matches!(env.as_str(), "cases" | "dcases" | "rcases" | "drcases") {
             let lines: Vec<String> = lines
                 .into_iter()
                 .map(|l| {
@@ -784,7 +964,11 @@ impl Parser {
                     }
                 })
                 .collect();
-            return vec![Node::Atom(format!("cases({})", lines.join(", ")))];
+            let side = match env.contains('r') {
+                true => "reverse: #true, ",
+                false => "",
+            };
+            return vec![Node::Atom(format!("cases({side}{})", lines.join(", ")))];
         }
         if !matches!(
             env.trim_end_matches('*'),
@@ -794,8 +978,12 @@ impl Parser {
                 | "gather"
                 | "split"
                 | "alignedat"
+                | "alignat"
+                | "equation"
                 | "eqnarray"
+                | "IEEEeqnarray"
                 | "multline"
+                | "multlined"
         ) {
             self.unknown.insert(format!("begin{{{env}}}"));
         }
@@ -899,6 +1087,32 @@ const STYLES: &[(&str, &str)] = &[
     ("mathsf", "sans"),
     ("mathtt", "mono"),
     ("mathnormal", "italic"),
+    ("mathbbm", "bb"),
+    ("mathds", "bb"),
+];
+
+/// Font commands that style what follows them to the end of their group.
+const SWITCHES: &[(&str, &str)] = &[
+    ("rm", "upright"),
+    ("bf", "upbold"),
+    ("it", "italic"),
+    ("sf", "sans"),
+    ("tt", "mono"),
+    ("cal", "cal"),
+];
+
+/// Arrows and signs drawn as wide as the text set above and below them.
+const STRETCHED: &[(&str, &str)] = &[
+    ("xrightarrow", "→"),
+    ("xleftarrow", "←"),
+    ("xleftrightarrow", "↔"),
+    ("xRightarrow", "⇒"),
+    ("xLeftarrow", "⇐"),
+    ("xLeftrightarrow", "⇔"),
+    ("xmapsto", "↦"),
+    ("xhookrightarrow", "↪"),
+    ("xhookleftarrow", "↩"),
+    ("xlongequal", "\\="),
 ];
 
 /// A `\not` before a relation that has its own negated character.
@@ -926,7 +1140,8 @@ fn symbol(name: &str) -> Option<&'static str> {
     SYMBOLS.iter().find(|(n, _)| *n == name).map(|(_, s)| *s)
 }
 
-/// Symbol commands and the character each draws.
+/// Symbol commands and the character each draws. A bracket is escaped: a bare
+/// one opens a pair Typst refuses to leave open.
 const SYMBOLS: &[(&str, &str)] = &[
     // Greek.
     ("alpha", "α"),
@@ -1017,6 +1232,9 @@ const SYMBOLS: &[(&str, &str)] = &[
     ("surd", "√"),
     ("dagger", "†"),
     ("dag", "†"),
+    ("ddagger", "‡"),
+    ("ddag", "‡"),
+    ("degree", "°"),
     ("S", "§"),
     ("checkmark", "✓"),
     ("clubsuit", "♣"),
@@ -1198,12 +1416,12 @@ const SYMBOLS: &[(&str, &str)] = &[
     ("bigodot", "⨀"),
     ("biguplus", "⨄"),
     // Delimiters.
-    ("langle", "⟨"),
-    ("rangle", "⟩"),
-    ("lfloor", "⌊"),
-    ("rfloor", "⌋"),
-    ("lceil", "⌈"),
-    ("rceil", "⌉"),
+    ("langle", "\\⟨"),
+    ("rangle", "\\⟩"),
+    ("lfloor", "\\⌊"),
+    ("rfloor", "\\⌋"),
+    ("lceil", "\\⌈"),
+    ("rceil", "\\⌉"),
     ("lbrace", "\\{"),
     ("rbrace", "\\}"),
     ("lbrack", "\\["),
@@ -1215,12 +1433,12 @@ const SYMBOLS: &[(&str, &str)] = &[
     ("lVert", "‖"),
     ("rVert", "‖"),
     ("backslash", "\\\\"),
-    ("ulcorner", "⌜"),
-    ("urcorner", "⌝"),
-    ("llcorner", "⌞"),
-    ("lrcorner", "⌟"),
-    ("llbracket", "⟦"),
-    ("rrbracket", "⟧"),
+    ("ulcorner", "\\⌜"),
+    ("urcorner", "\\⌝"),
+    ("llcorner", "\\⌞"),
+    ("lrcorner", "\\⌟"),
+    ("llbracket", "\\⟦"),
+    ("rrbracket", "\\⟧"),
     // Dots.
     ("dots", "…"),
     ("ldots", "…"),
@@ -1272,10 +1490,55 @@ mod tests {
     }
 
     #[test]
+    fn switches_and_infix_commands_reach_to_the_end_of_their_group() {
+        assert_eq!(typst("{\\bf x y} z"), "upright(bold(x y)) z");
+        assert_eq!(typst("{a \\over b + c} d"), "frac(a, b \\+ c) d");
+        assert_eq!(typst("n \\choose k"), "binom(n, k)");
+        assert_eq!(
+            typst(r"\begin{matrix} \bf a & b \\ c & d \over e \\ f \end{matrix}"),
+            "mat(delim: #none, upright(bold(a)), b ; c, frac(d, e) ; f)"
+        );
+    }
+
+    #[test]
+    fn lengths_lower_in_the_units_typst_has() {
+        assert_eq!(typst("\\hspace{-1.5em}"), "#h(-1.5000em)");
+        assert_eq!(typst("\\hspace*{2 ex}"), "#h(1.0000em)");
+        assert_eq!(typst("\\mspace{18mu}"), "#h(1.0000em)");
+        for tex in [
+            "\\hspace{\\linewidth}",
+            "\\hspace{1e9em}",
+            "\\hspace{em}",
+            "\\hspace{--1em}",
+            "\\hspace",
+        ] {
+            let lowered = lower(tex);
+            assert_eq!(lowered.markup, "", "{tex}");
+            assert!(!lowered.unknown.is_empty(), "{tex}");
+        }
+    }
+
+    /// A command whose effect is not drawn is named, and neither it nor its
+    /// argument prints.
+    #[test]
+    fn a_command_with_no_ink_of_its_own_prints_no_source() {
+        for (tex, markup) in [
+            ("a\\label{eq:x}", "a"),
+            ("a\\nonumber", "a"),
+            ("\\textcolor{red}{a}", "a"),
+            ("\\color[rgb]{1,0,0}a", "a"),
+        ] {
+            let lowered = lower(tex);
+            assert_eq!(lowered.markup, markup, "{tex}");
+            assert_eq!(lowered.unknown.len(), 1, "{tex}");
+        }
+    }
+
+    #[test]
     fn environments_lower_to_matrices_cases_and_aligned_rows() {
         assert_eq!(
             typst("\\begin{pmatrix}a&b\\\\c&\\end{pmatrix}"),
-            "mat(delim: \"(\", a, b; c, \"\")"
+            "mat(delim: \"(\", a, b ; c, \"\")"
         );
         assert_eq!(
             typst("\\begin{cases}1&x>0\\\\0&\\text{else}\\end{cases}"),
@@ -1283,6 +1546,10 @@ mod tests {
         );
         assert_eq!(
             typst("\\begin{aligned}a&=b\\\\&=c\\end{aligned}"),
+            "a & \\= b \\ & \\= c"
+        );
+        assert_eq!(
+            typst("\\begin{IEEEeqnarray}{rCl}a&=&b\\\\&=&c\\end{IEEEeqnarray}"),
             "a & \\= b \\ & \\= c"
         );
     }
@@ -1297,7 +1564,8 @@ mod tests {
         );
     }
 
-    /// What a symbol, accent or negation draws, the embedded math face covers.
+    /// What a symbol, accent, arrow or negation draws, the embedded math face
+    /// covers, but for the two signs it lacks and any text face has.
     #[test]
     fn the_embedded_math_face_draws_every_character_the_vocabulary_writes() {
         let (name, data) = crate::world::MATH_FONT;
@@ -1307,8 +1575,10 @@ mod tests {
             .iter()
             .chain(ACCENTS)
             .chain(NEGATED)
+            .chain(STRETCHED)
             .flat_map(|(_, s)| s.chars())
-            .chain("−∗′".chars());
+            .chain("−∗′".chars())
+            .filter(|c| !"°‡".contains(*c));
         let missing: String = written
             .filter(|&c| !c.is_ascii() && !font.info().coverage.contains(c as u32))
             .collect();

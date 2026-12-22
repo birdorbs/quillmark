@@ -384,11 +384,12 @@ pub enum FieldType {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Shape {
-    /// One paragraph of one line, in no container, with no island.
+    /// One paragraph of one line, in no container, with no island but an
+    /// inline equation.
     #[default]
     Line,
     /// Paragraphs and the line breaks inside them, in no container, with no
-    /// island.
+    /// island but an inline equation.
     Lines,
     /// Every block: lists, headings, quotes, code, rules and tables too.
     Blocks,

@@ -212,7 +212,7 @@ Changing a field's type reinterprets every stored value at the next load, with n
 | `{ type: richtext, shape: lines }` | Formatted lines: an address, a signature block |
 | `{ type: richtext, shape: blocks }` | Formatted paragraphs, lists and other blocks |
 
-Inline formatting works in every `richtext` shape. Block syntax a shape does not hold prints as typed: in a `line` or `lines` field, `1. Alpha` and `- Bravo` are text, not a list. `text` holds no blocks, so it does not take `shape: blocks`. The document body is a `richtext` of `blocks`.
+Inline formatting and `$…$` equations work in every `richtext` shape; a `$$…$$` display equation takes `shape: blocks`. Block syntax a shape does not hold prints as typed: in a `line` or `lines` field, `1. Alpha` and `- Bravo` are text, not a list. `text` holds no blocks, so it does not take `shape: blocks`. The document body is a `richtext` of `blocks`.
 
 Trailing whitespace on a `text` value is dropped, including the newline a YAML `|` block keeps. A line break stored in a one-line `text` renders as a space, with a warning.
 

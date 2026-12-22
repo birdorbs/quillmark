@@ -266,6 +266,10 @@ pub fn cell_token() -> impl Strategy<Value = String> {
         clean_word().prop_map(|w| format!("~~{w}~~")),
         clean_word().prop_map(|w| format!("`{w}`")),
         (clean_word(), clean_word()).prop_map(|(t, u)| format!("[{t}](https://ex.com/{u})")),
+        clean_word().prop_map(|w| format!("${w}$")),
+        clean_word().prop_map(|w| format!("$$\\frac{{{w}}}{{2}}$$")),
+        clean_word().prop_map(|w| format!("$\\|{w}\\|$")), // `|w|`
+        clean_word().prop_map(|w| format!("$\\\\|{w}\\\\|$")), // `\|w\|`
         clean_word().prop_map(|w| format!("{w}<br>{w}")),
         clean_word().prop_map(|w| format!("**{w}<br>{w}**")),
         clean_word().prop_map(|w| format!("<br>{w}")),
