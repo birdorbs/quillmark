@@ -34,6 +34,8 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **A render fails only where Quillmark would have to invent what the author wrote.** Malformed input, a value that will not read as its type or markup the grammar cannot read, is fatal. Unanswered input blank-fills. Unclaimed input, an undeclared key or a card of an unknown kind, renders and warns, and stays in the document for a later schema to read. A line break in a one-line `text` folds to a space and warns. Malformed is fatal because the plate is total: every substitute (the blank, the default, a guessed coercion) asserts something the author did not write.
 
+**A reference or a bibliography entry that cannot be read warns, and never fails a render.** A paper is rendered while it is being written, so a reference to a figure not yet added is a normal state. The reference draws as it was typed, which invents nothing. A bibliography is read entry by entry for the same reason: one bad entry in a library exported from a reference manager drops with a warning, and the rest are cited. Rejected: handing the field to Typst whole, where one bad entry fails the document.
+
 **Coercion is the type predicate; validation reads its result.** Validation judges each value in the form the render floor builds, so a type has one predicate. Document payloads are lenient (a bare scalar where text is expected, a one-element list), while schema literals are strict, so a schema never teaches authors a spelling it would refuse.
 
 **Blank-fill is total at every depth.** A declared address is present on the plate however much of its container the document left out, so a plate reads it directly, never through a guarded accessor. This holds because a literal is declared where its value position is (a `default:` on a typed dictionary is a load error) and absence is inherited: each value position below an absent container cuts its own ladder.
@@ -58,6 +60,8 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 - Anchor ids are the host's: no content determines what a comment refers to, so Quillmark mints none.
 
 **The change laws hold for every change.** Apply then invert is the identity; compose agrees with applying in sequence; position mapping agrees with apply; parse and serialize round trip; every change yields a valid value or fails and changes nothing; repair is total and deterministic. They are property tests, and a change that breaks one is wrong.
+
+**A caption outside a figure is stored and reads as a paragraph.** Repair does not rewrite it, though it is not a shape markdown can spell. Rejected: demoting it in `normalize`, which made the result of two changes depend on whether the caption was alone between them, and broke the compose law.
 
 **Markdown is a projection, not storage.** A round trip loses anchors, ids, constructs markdown cannot spell and the author's exact spelling. A write that must keep them goes through `apply`, or through the annotated read, whose tags a revise reads back. A revise or replace that would remove an `x-` island refuses, since markdown cannot spell one and its writer may never have seen it.
 

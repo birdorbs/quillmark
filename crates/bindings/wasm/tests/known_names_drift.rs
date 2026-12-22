@@ -15,7 +15,8 @@ const RUNTIME_JS: &str = include_str!("../runtime/runtime.js");
 fn block_kind_tags() -> Vec<String> {
     let all = [
         BlockKind::Para,
-        BlockKind::Heading { level: 1 },
+        BlockKind::heading(1),
+        BlockKind::Caption,
         BlockKind::Code { lang: None },
         BlockKind::Rule,
     ];
@@ -23,6 +24,7 @@ fn block_kind_tags() -> Vec<String> {
         match k {
             BlockKind::Para
             | BlockKind::Heading { .. }
+            | BlockKind::Caption
             | BlockKind::Code { .. }
             | BlockKind::Rule => {}
             BlockKind::Ext { .. } => {}
@@ -40,10 +42,16 @@ fn container_tags() -> Vec<String> {
         },
         ContainerKind::Item { checked: None },
         ContainerKind::Quote,
+        ContainerKind::Figure(Default::default()),
+        ContainerKind::Statement(Default::default()),
     ];
     for c in &all {
         match c {
-            ContainerKind::List { .. } | ContainerKind::Item { .. } | ContainerKind::Quote => {}
+            ContainerKind::List { .. }
+            | ContainerKind::Item { .. }
+            | ContainerKind::Quote
+            | ContainerKind::Figure(_)
+            | ContainerKind::Statement(_) => {}
         }
     }
     all.iter().map(|k| k.tag().to_string()).collect()
@@ -57,6 +65,8 @@ fn mark_type_tags() -> Vec<String> {
         MarkKind::Emph,
         MarkKind::Underline,
         MarkKind::Strike,
+        MarkKind::Superscript,
+        MarkKind::Subscript,
         MarkKind::Code,
         MarkKind::Link { url: String::new() },
         MarkKind::FontFamily {
@@ -69,6 +79,8 @@ fn mark_type_tags() -> Vec<String> {
             | MarkKind::Emph
             | MarkKind::Underline
             | MarkKind::Strike
+            | MarkKind::Superscript
+            | MarkKind::Subscript
             | MarkKind::Code
             | MarkKind::Link { .. }
             | MarkKind::FontFamily { .. } => {}

@@ -258,6 +258,17 @@ Importing a document as JSON: a value that is not its shape. It carries no `path
 
 - `authoring::invalid_shape`
 
+## `label::`, `ref::` and `bibliography::`
+
+Warnings of a render about labels, references and bibliography fields. A reference one names draws as it was typed.
+
+- `bibliography::duplicate_key`
+- `bibliography::invalid_entry`
+- `label::duplicate`
+- `ref::ambiguous`
+- `ref::unnumbered`
+- `ref::unresolved`
+
 ## `typst::`
 
 Opening a Typst quill and compiling its plate.
