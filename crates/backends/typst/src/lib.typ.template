@@ -522,6 +522,7 @@
     else if f == smartquote { if c.double { "\"" } else { "'" } }
     else if f == linebreak { "\n" }
     else if f == parbreak { "\n\n" }
+    else if f == std.math.equation { "" }
     else if c.has("children") { c.children.map(walk).join(default: "") }
     else if c.has("body") { walk(c.body) }
     else if c.has("child") { walk(c.child) }

@@ -62,6 +62,8 @@ const EQUATIONS: &[&str] = &[
     r"\begin{aligned} a &= b + c \\ &= d \end{aligned}",
     r"f'(x) \quad g''(x) \; a \bmod b \pmod{n} \not\equiv \cdots \ldots",
     r"\displaystyle\sum\limits_{k} k \mapsto \Rightarrow \iff",
+    r"\frac{\langle \psi |}{\lfloor x} \boxed{\lceil y} \left\lfloor z \right.",
+    r"\begin{pmatrix} 1 & \boxed{2} \\ 3 \hspace{1em} \\ \phantom{-}4 & 5\end{pmatrix}",
     r"{}^{14}C \{ a, b \} \$ \% \# \& \_ 3.14 x^{\prime}",
 ];
 

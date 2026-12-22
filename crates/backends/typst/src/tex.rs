@@ -139,6 +139,26 @@ enum Tok {
     Char(char),
 }
 
+impl Tok {
+    /// Whether this ends a cell of an environment, or its row.
+    fn ends_cell(&self) -> bool {
+        match self {
+            Tok::Amp => true,
+            Tok::Cmd(c) => matches!(c.as_str(), "\\" | "newline" | "cr"),
+            _ => false,
+        }
+    }
+}
+
+/// What a sequence runs to the end of. A font switch or `\over` in an
+/// environment reaches to the end of its cell.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Reach {
+    Group,
+    Environment,
+    Cell,
+}
+
 /// Commands whose name a `*` right after it is part of.
 const STARRED: &[&str] = &["operatorname", "hspace", "tag"];
 
@@ -195,8 +215,9 @@ enum Node {
     Group(Vec<Node>),
     Call(&'static str, Vec<Vec<Node>>),
     /// A call of the standard library, which math scope does not name: the
-    /// code up to its last argument, and that argument, set as math.
-    Std(&'static str, Vec<Node>),
+    /// code up to its last argument, that argument, set as math, and the code
+    /// after it.
+    Std(&'static str, Vec<Node>, &'static str),
     Attach {
         base: Box<Node>,
         b: Option<Vec<Node>>,
@@ -223,7 +244,7 @@ fn render_node(node: &Node) -> String {
             "{name}({})",
             args.iter().map(|a| arg(a)).collect::<Vec<_>>().join(", ")
         ),
-        Node::Std(open, body) => format!("#{open}${}$)", arg(body)),
+        Node::Std(open, body, close) => format!("#{open}${}${close}", arg(body)),
         Node::Attach { base, b, t } => {
             let mut out = format!("attach({}", arg(std::slice::from_ref(base)));
             if let Some(b) = b {
@@ -325,13 +346,14 @@ impl Parser {
 
     /// What [`Self::seq`] reads, as one flat run of its characters and
     /// symbols.
-    fn flat(&mut self) -> Vec<Node> {
+    fn flat(&mut self, reach: Reach) -> Vec<Node> {
         let mut nodes = Vec::new();
         let mut depth = 0usize;
         while let Some(tok) = self.peek() {
             match tok {
                 Tok::Close if depth == 0 => break,
                 Tok::Cmd(c) if depth == 0 && (c == "right" || c == "end") => break,
+                tok if depth == 0 && reach == Reach::Cell && tok.ends_cell() => break,
                 Tok::Open => depth += 1,
                 Tok::Close => depth -= 1,
                 Tok::Char(c) => nodes.push(atom(*c)),
@@ -355,21 +377,32 @@ impl Parser {
 
     /// Atoms up to a `}`, `\right`, `\end` or the end, which it leaves unread.
     fn seq(&mut self) -> Vec<Node> {
+        self.seq_to(Reach::Group)
+    }
+
+    /// [`Self::seq`], which a [`Reach::Cell`] also ends at an `&` or a `\\`.
+    fn seq_to(&mut self, reach: Reach) -> Vec<Node> {
         if self.too_deep() {
-            return self.flat();
+            return self.flat(reach);
         }
         self.depth += 1;
-        let nodes = self.seq_items();
+        let nodes = self.seq_items(reach);
         self.depth -= 1;
         nodes
     }
 
-    fn seq_items(&mut self) -> Vec<Node> {
+    fn seq_items(&mut self, reach: Reach) -> Vec<Node> {
+        // What a switch or an infix command in this sequence reaches to.
+        let rest = match reach {
+            Reach::Group => Reach::Group,
+            Reach::Environment | Reach::Cell => Reach::Cell,
+        };
         let mut nodes: Vec<Node> = Vec::new();
         loop {
             match self.peek() {
                 None | Some(Tok::Close) => break,
                 Some(Tok::Cmd(c)) if c == "right" || c == "end" => break,
+                Some(tok) if reach == Reach::Cell && tok.ends_cell() => break,
                 Some(Tok::Cmd(c))
                     if matches!(
                         c.as_str(),
@@ -383,24 +416,28 @@ impl Parser {
                         _ => "sscript",
                     };
                     self.at += 1;
-                    let rest = self.seq();
-                    nodes.push(Node::Call(name, vec![rest]));
-                    break;
+                    let body = self.seq_to(rest);
+                    nodes.push(Node::Call(name, vec![body]));
                 }
                 Some(Tok::Cmd(c)) if SWITCHES.iter().any(|(n, _)| n == c) => {
                     let style = SWITCHES.iter().find(|(n, _)| n == c).map(|&(_, s)| s);
                     self.at += 1;
-                    let rest = self.seq();
-                    nodes.extend(style.map(|s| styled(s, rest)));
-                    break;
+                    let body = self.seq_to(rest);
+                    nodes.extend(style.map(|s| styled(s, body)));
                 }
                 Some(Tok::Cmd(c)) if c == "over" || c == "choose" => {
                     let name = if c == "over" { "frac" } else { "binom" };
                     self.at += 1;
-                    let above = std::mem::take(&mut nodes);
-                    let below = self.seq();
+                    let cell = match rest {
+                        Reach::Cell => nodes
+                            .iter()
+                            .rposition(|n| matches!(n, Node::Align | Node::Break))
+                            .map_or(0, |i| i + 1),
+                        _ => 0,
+                    };
+                    let above = nodes.split_off(cell);
+                    let below = self.seq_to(rest);
                     nodes.push(Node::Call(name, vec![above, below]));
-                    break;
                 }
                 Some(Tok::Cmd(c)) if c == "limits" || c == "nolimits" => {
                     let name = if c == "limits" { "limits" } else { "scripts" };
@@ -729,15 +766,18 @@ impl Parser {
             }
             "mathop" | "mathbin" | "mathrel" | "mathord" | "mathopen" | "mathclose"
             | "mathpunct" | "mathinner" => self.arg(),
-            "phantom" | "vphantom" | "hphantom" => vec![Node::Std("hide(", self.arg())],
+            "phantom" | "vphantom" | "hphantom" => vec![Node::Std("hide(", self.arg(), ")")],
             "boxed" | "fbox" => {
                 let body = match name {
                     "fbox" => vec![string(&self.text_arg())],
                     _ => vec![Node::Call("display", vec![self.arg()])],
                 };
+                // An inline equation reports less than its ink's height unless
+                // the text edges are its bounds, and the frame would cut it.
                 vec![Node::Std(
-                    "box(stroke: 0.05em, inset: 0.3em, baseline: 0.3em, ",
+                    "box(stroke: 0.05em, inset: 0.3em, text(top-edge: \"bounds\", bottom-edge: \"bounds\", ",
                     body,
+                    "))",
                 )]
             }
             "cancel" => vec![Node::Call("cancel", vec![self.arg()])],
@@ -875,7 +915,7 @@ impl Parser {
         if env.ends_with("matrix*") {
             self.bracket();
         }
-        let body = self.seq();
+        let body = self.seq_to(Reach::Environment);
         if self.peek() == Some(&Tok::Cmd("end".into())) {
             self.at += 1;
             self.text_arg();
@@ -891,13 +931,15 @@ impl Parser {
             _ => None,
         };
         if let Some(delim) = delim {
+            // The space before `;` keeps it a row's end: straight after a `#…`
+            // it ends the code instead.
             let rows: Vec<String> = rows
                 .iter()
                 .map(|cells| cells.iter().map(|c| arg(c)).collect::<Vec<_>>().join(", "))
                 .collect();
             return vec![Node::Atom(format!(
                 "mat(delim: {delim}, {})",
-                rows.join("; ")
+                rows.join(" ; ")
             ))];
         }
         // An `rCl` triple meets at its relation: Typst aligns one column of a
@@ -1109,7 +1151,8 @@ fn symbol(name: &str) -> Option<&'static str> {
     SYMBOLS.iter().find(|(n, _)| *n == name).map(|(_, s)| *s)
 }
 
-/// Symbol commands and the character each draws.
+/// Symbol commands and the character each draws. A bracket is escaped: a bare
+/// one opens a pair Typst refuses to leave open.
 const SYMBOLS: &[(&str, &str)] = &[
     // Greek.
     ("alpha", "α"),
@@ -1384,12 +1427,12 @@ const SYMBOLS: &[(&str, &str)] = &[
     ("bigodot", "⨀"),
     ("biguplus", "⨄"),
     // Delimiters.
-    ("langle", "⟨"),
-    ("rangle", "⟩"),
-    ("lfloor", "⌊"),
-    ("rfloor", "⌋"),
-    ("lceil", "⌈"),
-    ("rceil", "⌉"),
+    ("langle", "\\⟨"),
+    ("rangle", "\\⟩"),
+    ("lfloor", "\\⌊"),
+    ("rfloor", "\\⌋"),
+    ("lceil", "\\⌈"),
+    ("rceil", "\\⌉"),
     ("lbrace", "\\{"),
     ("rbrace", "\\}"),
     ("lbrack", "\\["),
@@ -1401,12 +1444,12 @@ const SYMBOLS: &[(&str, &str)] = &[
     ("lVert", "‖"),
     ("rVert", "‖"),
     ("backslash", "\\\\"),
-    ("ulcorner", "⌜"),
-    ("urcorner", "⌝"),
-    ("llcorner", "⌞"),
-    ("lrcorner", "⌟"),
-    ("llbracket", "⟦"),
-    ("rrbracket", "⟧"),
+    ("ulcorner", "\\⌜"),
+    ("urcorner", "\\⌝"),
+    ("llcorner", "\\⌞"),
+    ("lrcorner", "\\⌟"),
+    ("llbracket", "\\⟦"),
+    ("rrbracket", "\\⟧"),
     // Dots.
     ("dots", "…"),
     ("ldots", "…"),
@@ -1462,6 +1505,10 @@ mod tests {
         assert_eq!(typst("{\\bf x y} z"), "upright(bold(x y)) z");
         assert_eq!(typst("{a \\over b + c} d"), "frac(a, b \\+ c) d");
         assert_eq!(typst("n \\choose k"), "binom(n, k)");
+        assert_eq!(
+            typst(r"\begin{matrix} \bf a & b \\ c & d \over e \\ f \end{matrix}"),
+            "mat(delim: #none, upright(bold(a)), b ; c, frac(d, e) ; f)"
+        );
     }
 
     #[test]
@@ -1502,7 +1549,7 @@ mod tests {
     fn environments_lower_to_matrices_cases_and_aligned_rows() {
         assert_eq!(
             typst("\\begin{pmatrix}a&b\\\\c&\\end{pmatrix}"),
-            "mat(delim: \"(\", a, b; c, \"\")"
+            "mat(delim: \"(\", a, b ; c, \"\")"
         );
         assert_eq!(
             typst("\\begin{cases}1&x>0\\\\0&\\text{else}\\end{cases}"),
