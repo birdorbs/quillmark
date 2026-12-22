@@ -129,17 +129,22 @@ impl Engine {
                 !out.iter()
                     .any(|o| o.code == d.code && o.message == d.message)
             });
-            let drawn: Vec<Diagnostic> = own.into_iter().chain(fresh).collect();
+            let mut drawn: Vec<Diagnostic> = Vec::new();
+            push_unique(
+                &mut drawn,
+                own.into_iter().chain(fresh).map(|mut d| {
+                    d.severity = Severity::Error;
+                    d
+                }),
+            );
+            drawn.retain(|d| !out.contains(d));
             if !drawn.is_empty() {
                 out.push(said(
                     Severity::Error,
                     "check::example_not_clean",
                     format!("the example document carries {} diagnostic(s)", drawn.len()),
                 ));
-                out.extend(drawn.into_iter().map(|mut d| {
-                    d.severity = Severity::Error;
-                    d
-                }));
+                out.extend(drawn);
             }
         }
         let mut diagnostics = Vec::new();

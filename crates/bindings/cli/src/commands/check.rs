@@ -3,8 +3,8 @@ use crate::errors::{CliError, Result};
 use crate::output::print_report;
 use clap::Parser;
 use quillmark::{
-    DOCUMENT_FILE, Diagnostic, Document, Engine, FieldCoverage, Quill, RenderOptions, Report,
-    ReportDiagnostic, Severity,
+    Checked, CheckedRegions, DOCUMENT_FILE, Diagnostic, Document, Engine, FieldCoverage, Quill,
+    RenderOptions, Report, Severity,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -50,16 +50,19 @@ pub fn execute(args: CheckArgs) -> Result<()> {
     }
 
     let (mut errors, mut warnings) = (0, 0);
-    let mut drawn: Vec<Diagnostic> = Vec::new();
+    let mut checked: Vec<Checked> = Vec::new();
     for path in &args.markdown_files {
         let (mut diagnostics, document) = check_document(&quill, path);
+        let mut regions = None;
         let clean = !diagnostics.iter().any(|d| d.severity == Severity::Error);
         if let (true, true, Some(document)) = (args.regions, clean, document) {
             match coverage(&quill, &document) {
                 Ok((coverage, rendered)) => {
+                    let found = CheckedRegions::of(&coverage);
                     if !args.json {
-                        print_coverage(path, &coverage);
+                        print_regions(path, &found);
                     }
+                    regions = Some(found);
                     let fresh: Vec<Diagnostic> = rendered
                         .into_iter()
                         .filter(|w| {
@@ -85,18 +88,17 @@ pub fn execute(args: CheckArgs) -> Result<()> {
                 eprintln!("{}", diag.fmt_pretty());
             }
         }
-        drawn.extend(diagnostics);
+        let ok = !diagnostics
+            .iter()
+            .any(|d| args.strict || d.severity == Severity::Error);
+        checked
+            .push(Checked::new(path.display().to_string(), ok, &diagnostics).with_regions(regions));
     }
 
     let documents = args.markdown_files.len();
-    let ok = !(errors > 0 || (args.strict && warnings > 0));
+    let ok = checked.iter().all(|c| c.ok);
     if args.json {
-        print_report(&Report {
-            ok,
-            files: Vec::new(),
-            diagnostics: drawn.iter().map(ReportDiagnostic::from).collect(),
-            next: None,
-        });
+        print_report(&Report::of_checked(checked));
         return if ok { Ok(()) } else { Err(CliError::Reported) };
     }
     let counts = format!("{errors} error(s), {warnings} warning(s) in {documents} document(s)");
@@ -114,16 +116,10 @@ fn check_quill(args: &CheckArgs, quill: &Quill) -> Result<()> {
     let check = Engine::new().check(quill, render_date(None));
     let ok = check.passes(args.strict);
     if args.json {
-        print_report(&Report {
-            ok,
-            files: Vec::new(),
-            diagnostics: check
-                .diagnostics
-                .iter()
-                .map(ReportDiagnostic::from)
-                .collect(),
-            next: None,
-        });
+        print_report(&Report::of_checked(vec![
+            Checked::new(args.quill.display().to_string(), ok, &check.diagnostics)
+                .with_covered(check.covered),
+        ]));
     } else {
         let label = args.quill.display();
         if ok {
@@ -207,24 +203,17 @@ fn coverage(
 /// The filled fields no click reaches, then those an enclosing field's region
 /// reaches, under the document's path. A report: neither moves the exit code,
 /// since a quill may leave a field unprinted on purpose.
-fn print_coverage(path: &Path, coverage: &[FieldCoverage]) {
-    let unreachable: Vec<&FieldCoverage> =
-        coverage.iter().filter(|c| c.covered_by.is_none()).collect();
-    let coarse: Vec<&FieldCoverage> = coverage
-        .iter()
-        .filter(|c| c.covered_by.as_ref().is_some_and(|by| *by != c.field))
-        .collect();
+fn print_regions(path: &Path, regions: &CheckedRegions) {
     println!(
         "{}: {} unreachable, {} coarse",
         path.display(),
-        unreachable.len(),
-        coarse.len()
+        regions.unreachable.len(),
+        regions.coarse.len()
     );
-    for c in unreachable {
-        println!("  unreachable  {}", c.field);
+    for field in &regions.unreachable {
+        println!("  unreachable  {field}");
     }
-    for c in coarse {
-        let by = c.covered_by.as_deref().unwrap_or_default();
-        println!("  coarse       {} ← {by}", c.field);
+    for c in &regions.coarse {
+        println!("  coarse       {} ← {}", c.field, c.covered_by);
     }
 }
