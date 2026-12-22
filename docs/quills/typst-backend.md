@@ -157,6 +157,24 @@ Equations draw in the built-in Noto Sans Math. To use a math font of your own, b
 #show math.equation: set text(font: "Libertinus Math")
 ```
 
+### Papers
+
+Figures, labels, references and citations in a body are Typst's own `figure`, `ref` and `cite`, so a template's rules for them apply, and so does `numbering`. A plate that draws a paper needs only to draw the bibliography:
+
+```typst
+#set heading(numbering: "1.1")
+#set math.equation(numbering: "(1)")
+
+#qm.data.at("$body", default: none)
+#if qm.data.references != none { bibliography(qm.data.references, style: "ieee") }
+```
+
+- A [`bibliography` field](quill-yaml-reference.md#bibliography) arrives as `bytes`, or `none` where no entry reads. A citation whose bibliography the plate never draws prints as typed.
+- A table is `kind: table`, a code block `kind: raw`, and anything else `kind: image`. A kind the writer names is a string, called by its own name: an `algorithm` is "Algorithm 1". Call it something else with `#show figure.where(kind: "algorithm"): set figure(supplement: [Alg.])`.
+- A figure's parts are figures of `kind: "quillmark-part"`, numbered `(a)`, and a reference to one prints "Figure 1(a)". For "Figure 1a", write `#show figure.where(kind: "quillmark-part"): set figure(numbering: "a")`. A figure with neither caption nor label is a plain `block`, so a `show figure` rule meets only figures with a number.
+- A reference to a heading, equation or figure with `numbering: none` has no number to print. A labelled equation is numbered `(1)` where the plate numbers none, a heading prints its title, and a figure prints as typed.
+- A reference to a part or to a heading with no number is a link, not a `ref`, so a `show ref` rule does not reach it.
+
 ### Tables
 
 A table in content is Typst's `table`, so `#set table(..)` and `#show table: ..` reach it; its own `columns` and column alignment win over a set rule's. Header rows repeat on each page. A table with no header row has no `table.header`, so a rule styling the header row checks for one:

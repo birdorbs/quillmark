@@ -3,7 +3,7 @@ title: "Markdown Syntax"
 description: "Quillmark Markdown is CommonMark with a few GitHub Flavored Markdown extensions and three deviations. Learn what to write in a Quillmark document."
 ---
 
-Write a document's body in [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/) Markdown. This page covers only what Quillmark adds, a few [GitHub Flavored Markdown](https://github.github.com/gfm/) extensions, and its three deviations: [raw HTML](#raw-html-is-not-rendered-except-u-and-br), [a newline](#a-newline-is-a-line-break) and [`~~~` fences](#a-column-zero--always-opens-a-card-yaml-block). The newline matters first: inside a paragraph it is a line break, not a space, so Markdown hard-wrapped at a fixed width prints ragged. Write each paragraph on one line.
+Write a document's body in [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/) Markdown. This page covers only what Quillmark adds, a few [GitHub Flavored Markdown](https://github.github.com/gfm/) extensions, and its three deviations: [raw HTML](#raw-html-is-not-rendered-with-few-exceptions), [a newline](#a-newline-is-a-line-break) and [`~~~` fences](#a-column-zero--always-opens-a-card-yaml-block). The newline matters first: inside a paragraph it is a line break, not a space, so Markdown hard-wrapped at a fixed width prints ragged. Write each paragraph on one line.
 
 The body is the text after each [card-yaml block](card-yaml.md), including each [card's](card-yaml.md#card-blocks). An image's `src` is the key of an attachment the app supplies, not a file path or a web address ([Writer-supplied images](../quills/typst-backend.md#writer-supplied-images)). The formal grammar and limits are in the [Markdown specification](https://github.com/birdorbs/quillmark/blob/main/prose/references/markdown-spec.md).
 
@@ -14,10 +14,12 @@ The body is the text after each [card-yaml block](card-yaml.md), including each 
 | Strikethrough | `~~text~~` | As in GFM. |
 | Pipe tables | `\| col \| col \|` with an alignment row | `:---`, `:---:`, `---:` align a column. |
 | HTML tables | `<table>`, `<tr>`, `<th>`, `<td>` | Widths, placement, alignment and merged cells. See [Tables](#tables). |
-| Underline | `<u>text</u>` | See [Raw HTML](#raw-html-is-not-rendered-except-u-and-br). |
+| Underline, superscript, subscript | `<u>text</u>`, `x<sup>2</sup>`, `H<sub>2</sub>O` | See [Raw HTML](#raw-html-is-not-rendered-with-few-exceptions). |
 | Task lists | `- [ ] open`, `- [x] done` | A checkbox, ticked for `[x]`. |
 | Footnotes | `text[^1]` and `[^1]: note` | See [Footnotes](#footnotes). |
 | Math | `$x^2$`, `$$\frac{a}{b}$$` | TeX. See [Math](#math). |
+| Figures | a line `: Caption {#fig:x}` under an image, table or code block | See [Figures](#figures). |
+| References and citations | `@fig:x`, `[@key, p. 7]` | See [References and citations](#references-and-citations). |
 
 No other GFM feature is enabled, including extended autolinks.
 
@@ -68,6 +70,78 @@ The Typst backend draws:
 
 `\label`, `\nonumber`, `\notag` and `\color` draw nothing, and `\textcolor` and `\colorbox` draw their content alone, each with a warning. Any other command prints as its own name, with a warning.
 
+## Figures
+
+A paragraph starting `: ` right after an image, a table or a code block captions it, and the two are a figure. The quill numbers it and decides where the caption prints. End the caption with a label in braces to refer to it:
+
+```markdown
+![A yellow disc](sun.png){width=60%}
+
+: The Sun at noon. {#fig:sun}
+
+As @fig:sun shows, it is round.
+```
+
+`{width=60%}` right after an image sets its width, 1% to 100% of the space it sits in. The braces after a caption take:
+
+| Part | Meaning |
+|---|---|
+| `#fig:sun` | The label. |
+| `.algorithm` | The figure's kind: `figure`, `table`, `listing` or a word of your own. Each kind is numbered apart. Without it, a table is a table, a code block a listing and anything else a figure; `.table` makes a table of an image of one. |
+| `placement=top` | Floats to the `top` or `bottom` of a page, or to whichever is nearer with `auto`. Without it, the figure stands where it is written. |
+| `span=page` | Spans the page's columns, in a quill with more than one. |
+
+A figure of several blocks, or of a block that is no image, table or code block, goes between `<qm-figure>` tags, each on its own line. The `: ` line under the closing tag captions it:
+
+```markdown
+<qm-figure columns="2">
+
+![The Sun low in the east](dawn.png)
+
+: Dawn. {#fig:dawn}
+
+![The Sun low in the west](dusk.png)
+
+: Dusk. {#fig:dusk}
+
+</qm-figure>
+
+: The Sun twice. {#fig:sky}
+```
+
+`columns`, 2 to 12, lays the blocks side by side; without it they stack. A captioned block inside is a part, lettered (a), (b), and `@fig:dawn` prints as Figure 1(a). A figure with neither a caption nor a label takes no number.
+
+- A `: ` line always captions the block right above it. A blank line goes between. Anywhere else, such as under a paragraph, `: ` is text.
+- `: {#fig:x}` numbers a figure that has no caption.
+- A `<qm-figure>` left open drops with a warning, and what follows it stays.
+
+## References and citations
+
+A label names something to refer to. It ends a heading, a display equation or a caption, after a space:
+
+```markdown
+## Methods {#sec:methods}
+
+$$E = mc^2$$ {#eq:energy}
+
+By @eq:energy in @sec:methods, mass is energy [@einstein1905, p. 640].
+```
+
+A label is ASCII letters and digits with a single `:`, `-`, `_` or `.` between them. The braces read only where every part of them does, so `{1, 2}` at the end of a heading stays text. A heading or a display equation the quill would number takes `{.unnumbered}` to go without.
+
+| Write | For |
+|---|---|
+| `@fig:sun` | A label starting `sec:`, `fig:`, `tbl:`, `tab:`, `eq:`, `lst:` or `alg:` |
+| `[@key]` | Any other label, or an entry of the quill's [bibliography field](../quills/quill-yaml-reference.md#bibliography) |
+| `[@key, p. 7]`, `[see @key]` | A page or other words around it |
+| `[@a; @b, ch. 2]` | Several at once |
+| `@{key}` | An author in the sentence: Smith (2020) |
+| `[-@key]` | The year, or the number, alone |
+
+The quill decides what each prints. A key that names nothing prints as typed, with a warning, so an unfinished paper still renders. A handle such as `@nibs` and an address such as `a@b.org` are text. Write `\@` for an `@` that refers to nothing.
+
+A reference works wherever an inline equation does, table cells and footnotes included.
+
 ## Tables
 
 Quillmark reads GFM pipe tables and HTML tables. A pipe table holds one header row, its cells and each column's alignment. Write anything more in HTML:
@@ -115,7 +189,7 @@ Export writes a table as pipes when pipes can hold it, and as HTML otherwise, wh
 
 ## `qm-*` tags
 
-Markdown has no syntax for a font. Quillmark uses a `qm-span` tag pair, a custom HTML element that a browser or GitHub draws as just its contents. Any other `qm-` tag, such as `<qm-keep>`, drops with a warning and keeps what it wraps.
+Markdown has no syntax for a font or for a figure of several blocks. Quillmark uses `qm-span` and [`qm-figure`](#figures) tag pairs, custom HTML elements that a browser or GitHub draws as just their contents. Any other `qm-` tag, such as `<qm-keep>`, drops with a warning and keeps what it wraps.
 
 ### Font family
 
@@ -137,9 +211,9 @@ The <qm-span family="Carlito">phrase sits in **bold <qm-span family="Arimo">sans
 
 ## Deviations from CommonMark
 
-### Raw HTML is not rendered, except `<u>` and `<br>`
+### Raw HTML is not rendered, with few exceptions
 
-Quillmark recognizes raw HTML as CommonMark does, so it does not break the paragraph structure, but drops every tag except these: `<u>…</u>` underlines, `<br>` breaks a line, `<table>` makes a [table](#tables), and a `qm-span` pair sets [a font](#font-family).
+Quillmark recognizes raw HTML as CommonMark does, so it does not break the paragraph structure, but drops every tag except these: `<u>…</u>` underlines, `<sup>…</sup>` raises and `<sub>…</sub>` lowers, `<br>` breaks a line, `<table>` makes a [table](#tables), and `qm-` tags set [a font](#font-family) or [a figure](#figures).
 
 ```markdown
 <u>This is underlined</u>, even <u>across word boundaries</u>.
@@ -192,6 +266,6 @@ A longer tilde run or a language tag does not escape. A tilde-fenced code block 
 
 ## Out of scope
 
-A body has no citations, bibliography, or labels for figures and equations to cross-reference. A paper, a thesis, or another document that needs them stays a Typst project ([Wrap a Typst Template](../quills/wrapping-typst-templates.md#when-to-wrap-and-when-not-to)); `npx quillmark adopt main.typ` then `npx quillmark render -f docx` turns that project into a Word file, as does [Typst to Word](https://quillmark.dev/typst-to-word/).
+A body has no theorem or proof environments, no vector figures such as TikZ or SVG, and no lists of figures of its own. A document that needs them in its body stays a Typst project ([Wrap a Typst Template](../quills/wrapping-typst-templates.md#when-to-wrap-and-when-not-to)); `npx quillmark adopt main.typ` then `npx quillmark render -f docx` turns that project into a Word file, as does [Typst to Word](https://quillmark.dev/typst-to-word/).
 
 A link's or image's title (`[text](url "Title")`) drops silently. An image in a table cell or a footnote stays as its alt text. A construct the quill's backend cannot draw drops at render with a warning; see each backend's page.

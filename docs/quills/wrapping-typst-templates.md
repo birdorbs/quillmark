@@ -9,9 +9,9 @@ The result is for writers who will never write Typst. They get a form beside a l
 
 ## When to wrap, and when not to
 
-Wrap a template whose documents are data and prose: a letter, an invoice, a memo, a certificate, a CV, a short report.
+Wrap a template whose documents are data and prose: a letter, an invoice, a memo, a certificate, a CV, a report, or a paper whose body is text, figures, equations and citations.
 
-Stay in Typst when the people writing the documents write Typst in the body. A quill's body is [Markdown](../authoring/markdown-syntax.md), so it has no form for the template's own functions, figures with labels and `@references`, `#cite` or `#bibliography`. A thesis, a paper or a slide deck stays a Typst project.
+Stay in Typst when the people writing the documents write Typst in the body. A quill's body is [Markdown](../authoring/markdown-syntax.md), so it has no form for the template's own functions, theorems or drawings. A slide deck, or a thesis that needs those, stays a Typst project.
 
 If you write Typst and fill in your own documents, a template that reads `yaml("data.yml")` is a fine setup, and you do not need this. To get such a project as a Word file, see [Typst to Word](https://quillmark.dev/typst-to-word/). A quill is for when the writer is not you.
 

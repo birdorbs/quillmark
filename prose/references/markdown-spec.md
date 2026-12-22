@@ -20,11 +20,11 @@ card-yaml block rather than a fenced code block whatever its info string (§3.2;
 an indented `~~~` is not a card-yaml opener). Additionally, this spec defines:
 
 - **Structured data**: card-yaml blocks (§3).
-- **Extensions**: strikethrough, pipe tables, and `<u>` for underline
-  (§6.1).
+- **Extensions**: strikethrough, pipe tables, `<u>`, `<sup>` and `<sub>`
+  (§6.1), figures (§6.9), and labels and references (§6.10).
 - **Tables**: a GFM pipe table, or an HTML table in a subset that spells
   layout and merged cells (§6.8).
-- **The `qm-*` carrier**: inline font runs, anchors and island tokens,
+- **The `qm-*` carrier**: inline font runs, figures, anchors and island tokens,
   spelled as custom HTML elements (§6.4).
 
 A document containing no card-yaml blocks is ordinary CommonMark, parsed as
@@ -395,12 +395,16 @@ Body regions (the root body and every card body) are rendered as CommonMark
 | Underline (HTML) | `<u>text</u>` | Allowlisted HTML (see §6.2). The only syntax for underline; handles intraword and arbitrary-range cases. |
 | Task lists | `- [ ] open`, `- [x] done` | GFM rules: the marker opens a list item's first paragraph. A list item's `checked`. |
 | Footnotes | `text[^1]` and a `[^1]: note` definition | GFM rules. A `footnote` island at the reference, holding the note (§6.5). |
+| Superscript, subscript (HTML) | `<sup>text</sup>`, `<sub>text</sub>` | Allowlisted HTML, read as `<u>` is (§6.2). |
 | Math | `$tex$` inline, `$$tex$$` display | pulldown-cmark's math rules. A `math` island holding the TeX (§6.6). |
+| Figures | `: caption` under a block, `<qm-figure>` pairs | A `figure` container and its `caption` block (§6.9). |
+| Labels and references | `{#label}`, `[@key]`, `@fig:x`, `@{key}` | A `label` on what it ends, and a `ref` island (§6.10). |
 
 ### 6.2 Declared Deviations from CommonMark
 
 **Raw HTML produces no output of its own, except an inline `<u>…</u>`, which
-renders as underline, an inline `<br>`, which is a hard break, an HTML block
+renders as underline, an inline `<sup>…</sup>` or `<sub>…</sub>`, a superscript
+or a subscript, an inline `<br>`, which is a hard break, an HTML block
 opening `<table>`, which §6.8 reads as a table, and the `qm-*` carrier §6.4
 defines.** The parser recognises HTML per CommonMark §4.6 / §6.6 and discards
 the HTML itself. What else an HTML block holds depends on its type:
@@ -434,7 +438,7 @@ takes its `</u>`, and one still open where its text ends drops. Export writes
 `<u>` and `</u>` outside the emphasis delimiters closing and opening where they
 stand, so a tag never sits at a delimiter run's edge, where its `<` or `>`
 would change the run's flanking; a delimiter run spanning that position stays
-open around the tag. An import reports each dropped opening tag by its lowercase name, under
+open around the tag. `<sup>` and `<sub>` read and write as `<u>` does. An import reports each dropped opening tag by its lowercase name, under
 `parse::dropped_construct`, and a block holding no other opening tag under its
 first where it drops text with it, `qm-anchor` included; any other closing
 tag, a comment, the content of a type 1–5 block and any other `qm-anchor`
@@ -442,7 +446,8 @@ report nothing. A `qm-island` token reports as §6.4 sets out.
 
 Rationale: Typst has no HTML renderer, and arbitrary passthrough would create
 an injection vector for downstream HTML-producing tooling; `<u>` is an
-exception because no CommonMark-native syntax covers underline, and `<br>`
+exception because no CommonMark-native syntax covers underline, as `<sup>` and
+`<sub>` are, and `<br>`
 because a pipe-table row is one source line, with no room for a native hard
 break. Every HTML block keeps CommonMark's reading, which the import reports,
 once §7 has set each run of carrier tag lines apart: HTML asks for no blank line
@@ -491,7 +496,7 @@ handles them, but produce limited or no Quillmark-specific output:
 ### 6.4 The `qm-*` Carrier
 
 A `qm-*` tag spells what CommonMark has no syntax for: a run's font family
-(`qm-span`), an anchor (`qm-anchor`) and an island markdown cannot spell
+(`qm-span`), a figure of several blocks (`qm-figure`, §6.9), an anchor (`qm-anchor`) and an island markdown cannot spell
 (`qm-island`). Each is a CommonMark raw-HTML tag and a valid custom-element
 name, which an HTML renderer draws as its children.
 
@@ -826,6 +831,98 @@ come in the order `widths`, `aligns`, `align` and `colspan`, `rowspan`,
 header row's cells are `<th>` and a body row's `<td>`. A cell's text is
 escaped as in a pipe table's cell, but for `|`, so no `<` reads as a tag and
 no `&` as an entity on the way back.
+
+### 6.9 Figures
+
+A figure is a container holding blocks and at most one caption, its attributes
+`kind`, `label`, `placement` (`top`, `bottom` or `auto`), `span` (`page`) and
+`columns` (2 to 12).
+
+**A caption is a paragraph opening `: ` directly after the block it captions**,
+in the same container. That block is a paragraph that is one image, a table or
+a code block, which the caption makes a figure of, or a `qm-figure` pair. An
+attribute block (§6.10) ending the caption holds the figure's attributes but
+`columns`: `#label`, one `.kind`, `placement=` and `span=page`.
+
+```markdown
+![A yellow disc](sun.png)
+
+: The Sun at noon. {#fig:sun placement=top}
+```
+
+**`<qm-figure>` and `</qm-figure>`**, each on a tag line (§6.4), make a figure
+of the blocks between them. The open tag takes `columns`.
+
+```markdown
+<qm-figure columns="2">
+
+![Dawn](dawn.png)
+
+: Dawn. {#fig:dawn}
+
+![Dusk](dusk.png)
+
+</qm-figure>
+
+: The Sun twice. {#fig:sky}
+```
+
+- A paragraph opening `: ` anywhere else is text: after a paragraph, after a
+  block already captioned, first in a pair, in a table cell or a note, and
+  under a `Term` (§6.7).
+- A comment or a dropped HTML block between the two changes nothing.
+- Another attribute, or a `columns` outside its set, drops, reported as
+  `qm-figure[name]`. A tag no other closes in its container drops, reported as
+  `qm-figure`, and what follows it stands in the container around it.
+- A kind is a lowercase letter and then lowercase letters, digits, `_` and `-`,
+  opening neither `qm-` nor `quillmark-`, and not `unnumbered`.
+
+A figure counts toward the nesting limit (§8). Export writes a figure of one
+image, table or code block, with no `columns`, as that block and its caption,
+and any other as the tag pair. It writes the caption last wherever it is stored,
+and `: {#label}` for a figure with attributes and no caption, which imports with
+an empty one.
+
+### 6.10 Labels and References
+
+**An attribute block** is `{` and `}` around parts parted by whitespace, each a
+`#label`, a `.class` or a `key=value`. It reads only where every part is one its
+place takes, and otherwise the whole block is text:
+
+| Place | Takes |
+|---|---|
+| Ending a heading, after a space | `#label`, `.unnumbered` |
+| Ending a caption, after a space | What §6.9 lists |
+| After a display equation, spaces between or none | `#label`, `.unnumbered` |
+| Directly after an image | `width=N%`, 1 to 100 |
+
+A label is ASCII letters and digits with single `:`, `-`, `_` or `.` characters
+between them, at most 64.
+
+**A reference** is a `ref` island naming one key or more:
+
+| Spelling | Holds |
+|---|---|
+| `[@key]` | One key |
+| `[see @a, p. 7; @b]` | Keys parted by `;`, each with the plain text before it and, after a comma, the plain text after |
+| `[-@key]` | `form: bare`, each key of the group so marked |
+| `@{key}`, `@{key, p. 7}` | `form: prose`, one key |
+| `@fig:x` | One key, a label opening `sec:`, `fig:`, `tbl:`, `tab:`, `eq:`, `lst:` or `alg:`, not after a letter or a digit |
+
+A key is Pandoc's citation key: letters, digits and `_` with single punctuation
+characters among `:.#$%&-+?<>~/` between them, at most 256. A spelling outside
+the table is text, `@nibs` and `a@b.org` among it, and so is one holding a
+backslash-escaped `@`, bracket or brace. Emphasis, code and links inside the
+brackets of a group leave it text.
+
+A reference sits wherever an inline equation does (§6.6), a table cell and a
+note included. In link text, a code span and an image's alt text it is text.
+What a key names is the render's question, not the import's: a key nothing
+holds imports the same.
+
+Export writes a lone key with one of the prefixes above bare, any other in
+brackets, and escapes an `@`, `[` or `{` of the text that would open a
+reference or an attribute block.
 
 ## 7. Input Normalization
 

@@ -30,7 +30,7 @@ Quillmark powers [TongueToQuill](https://tonguetoquill.com): 150K+ documents exp
 ## When it is the wrong tool
 
 - A one-off document with a free layout is quicker in a word processor, or in Typst itself.
-- A paper, a thesis, or any document that needs citations, figure cross-references and numbered equations stays a Typst project. A quill's body is Markdown, which has no citations and no labels to cross-reference ([Wrap a Typst Template](../quills/wrapping-typst-templates.md#when-to-wrap-and-when-not-to)). To get such a project as a Word file, run `npx quillmark adopt main.typ` and then `npx quillmark render -f docx` in its folder, or use [Typst to Word](https://quillmark.dev/typst-to-word/).
+- A document whose body needs a template's own functions, theorems or drawings stays a Typst project. A quill's body is Markdown, which has figures, citations and cross-references but none of these ([Wrap a Typst Template](../quills/wrapping-typst-templates.md#when-to-wrap-and-when-not-to)). To get such a project as a Word file, run `npx quillmark adopt main.typ` and then `npx quillmark render -f docx` in its folder, or use [Typst to Word](https://quillmark.dev/typst-to-word/).
 - A project that cannot absorb breaking changes yet: Quillmark is pre-1.0. Its [stability statement](https://github.com/birdorbs/quillmark#status) says what a release can change, and each breaking release ships a migration guide.
 
 [Quickstart](quickstart.mdx) has a form on screen in two commands.

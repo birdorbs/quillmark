@@ -180,6 +180,7 @@ signer:
 | `object` | A map of named `properties` |
 | `matrix` | The held members of a fixed roster ([matrix](#matrix-a-vocabulary-the-author-ticks)) |
 | `image` | A picture the writer supplies, `{src, alt}` ([below](#image)) |
+| `bibliography` | The works a document cites, as BibTeX ([below](#bibliography)) |
 
 `date` and `datetime` do not overlap: a date takes no time, a datetime needs one, and neither is truncated. A field holding both kinds of value has no correct type; normalize the values or split the field. A value outside its grammar fails the render, and `quill.validate(doc)` names the field.
 
@@ -250,6 +251,17 @@ quorum:
 ### Image
 
 An `image` field holds `{src, alt}`. `src` is a relative path such as `images/logo.png`, naming an attachment the host supplies ([key grammar](typst-backend.md#writer-supplied-images)), and `alt` describes the picture. A bare string is read as `src`. A plate draws it with [`qm.image`](typst-backend.md#images). It takes no `default` or `example`, and an `acroform` quill does not support it.
+
+### Bibliography
+
+A `bibliography` field holds BibTeX, the contents of a `.bib` file, and its entries' keys are what the document [cites](../authoring/markdown-syntax.md#references-and-citations):
+
+```yaml
+references: |
+  @book{knuth1984, author = {Knuth, Donald}, title = {The TeXbook}, year = 1984}
+```
+
+A plate draws it with Typst's [`bibliography`](typst-backend.md#papers). An entry that does not read is left out, and so is a field of an entry where that field alone is at fault; each warns. A field naming an `@string` the source does not define, as IEEE's `IEEE_J_AC` is, is one, so include the definition. An `acroform` quill does not support it.
 
 ## Enums
 
