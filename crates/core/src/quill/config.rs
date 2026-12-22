@@ -1510,6 +1510,7 @@ impl QuillConfig {
         Self::validate_title_literal(schema.title.as_deref(), owner_label, errors);
         Self::validate_enum_literals(schema, owner_label, errors);
         Self::validate_optional(schema, owner_label, errors);
+        Self::validate_blank_in_range(schema, owner_label, errors);
         for slot in [Slot::Default, Slot::Example] {
             if let Some(v) = slot.literal(schema) {
                 if names_image(schema, v.as_json()) {
@@ -1741,6 +1742,33 @@ impl QuillConfig {
         }
     }
 
+    /// Refuse bounds that leave out the blank an unanswered cell renders: a
+    /// plate would read a `0` the field itself refuses.
+    fn validate_blank_in_range(
+        schema: &FieldSchema,
+        owner_label: &str,
+        errors: &mut Vec<Diagnostic>,
+    ) {
+        let Some(range) = &schema.range else { return };
+        if schema.optional || schema.default.is_some() || range.contains(&0.into()) {
+            return;
+        }
+        let token = schema.r#type.as_str();
+        errors.push(
+            Diagnostic::new(
+                Severity::Error,
+                format!(
+                    "{owner_label} declares bounds that leave out 0, which an unanswered \
+                     {token} renders."
+                ),
+            )
+            .with_code("quill::blank_out_of_range".to_string())
+            .with_hint(format!(
+                "Declare a `default:` within the bounds, or `type: {token}?` to render `none`."
+            )),
+        );
+    }
+
     /// Refuse a `default:` or `example:` declared on a **namespace** rather
     /// than a cell (`prose/INVARIANTS.md` § "The schema and the render"): a
     /// typed dictionary.
@@ -1943,6 +1971,12 @@ impl QuillConfig {
                 )
                 .with_code(slot.code("quill::default_format_violation"))
                 .with_hint(super::validation::format_hint(&format)),
+                ValidationError::OutOfRange { path, value, range } => Diagnostic::new(
+                    Severity::Error,
+                    format!("{path} {slot} {value} is outside the field's own bounds."),
+                )
+                .with_code(slot.code("quill::default_out_of_range"))
+                .with_hint(super::validation::range_hint(range)),
                 ValidationError::HeldStored { path } => Diagnostic::new(
                     Severity::Error,
                     format!("{path} {slot} stores the tick, which is a matrix member's presence."),

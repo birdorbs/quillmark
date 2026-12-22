@@ -461,7 +461,7 @@ schema:
     seed: {seed}
     fields:
       author: {{ type: text, default: Anon }}
-      level: {{ type: number, default: 1 }}
+      level: {{ type: number, max: 5, default: 1 }}
       names: {{ type: array, max: 1, items: {{ type: text }} }}
       code: {{ type: text, max: 3 }}
       office: {{ type: object, properties: {{ symbol: {{ type: text }} }} }}
@@ -499,6 +499,7 @@ schema:
         ("", "{}", "quill::seed_redundant"),
         ("", "{ author: \"a\\nb\" }", "quill::seed_not_single_line"),
         ("", "{ code: abcd }", "quill::seed_over_length"),
+        ("", "{ level: 9 }", "quill::seed_out_of_range"),
         (
             "    seed: { title: T }",
             "{ names: [a] }",
