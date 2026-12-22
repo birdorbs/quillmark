@@ -5,7 +5,7 @@ use crate::error::{Diagnostic, Severity, diag_args};
 use crate::path::DocPath;
 use crate::quill::formats::{format_grammar, is_valid_date, is_valid_datetime};
 use crate::quill::{
-    CardSchema, FieldSchema, FieldType, MATRIX_HELD_KEY, QuillConfig, Shape,
+    CardSchema, FieldSchema, FieldType, MATRIX_HELD_KEY, NumberRange, QuillConfig, Shape,
     VARIANT_DISCRIMINANT_KEY,
 };
 use crate::value::QuillValue;
@@ -39,6 +39,13 @@ pub enum ValidationError {
         /// The domain is an open matrix's: its roster, and any key spelled as a
         /// member id whose mapping carries a `title` that is not blank.
         open: bool,
+    },
+
+    /// A number outside the bounds its field declares.
+    OutOfRange {
+        path: String,
+        value: serde_json::Number,
+        range: NumberRange,
     },
 
     /// A matrix member's mapping storing `held`, the tick its presence is.
@@ -111,6 +118,13 @@ impl std::fmt::Display for ValidationError {
                     write!(f, ". {hint}")?;
                 }
                 Ok(())
+            }
+            ValidationError::OutOfRange { path, value, range } => {
+                write!(
+                    f,
+                    "field `{path}` value `{value}` is out of range. {hint}",
+                    hint = range_hint(range),
+                )
             }
             ValidationError::HeldStored { path } => {
                 write!(
@@ -224,6 +238,16 @@ fn enum_hint(value: &str, allowed: &[String], open: bool) -> Option<String> {
         .or_else(|| open.then(|| open_matrix_hint().to_string()))
 }
 
+/// Actionable exit clause for an `OutOfRange`, and for its load-time twins.
+pub(crate) fn range_hint(range: &NumberRange) -> String {
+    match (&range.min, &range.max) {
+        (Some(min), Some(max)) => format!("Write a number from {min} to {max}."),
+        (Some(min), None) => format!("Write a number no less than {min}."),
+        (None, Some(max)) => format!("Write a number no greater than {max}."),
+        (None, None) => "Write a number.".to_string(),
+    }
+}
+
 /// Actionable exit clause for a `HeldStored` error.
 fn held_stored_hint() -> &'static str {
     "remove the key; removing the member unticks it"
@@ -237,6 +261,7 @@ impl ValidationError {
         match self {
             ValidationError::TypeMismatch { path, .. }
             | ValidationError::EnumViolation { path, .. }
+            | ValidationError::OutOfRange { path, .. }
             | ValidationError::HeldStored { path }
             | ValidationError::FormatViolation { path, .. }
             | ValidationError::NotSingleLine { path, .. }
@@ -251,6 +276,7 @@ impl ValidationError {
         match self {
             ValidationError::TypeMismatch { .. } => "validation::type_mismatch",
             ValidationError::EnumViolation { .. } => "validation::enum_violation",
+            ValidationError::OutOfRange { .. } => "validation::out_of_range",
             ValidationError::HeldStored { .. } => "validation::held_stored",
             ValidationError::FormatViolation { .. } => "validation::format_violation",
             ValidationError::NotSingleLine { .. } => "validation::not_single_line",
@@ -271,7 +297,8 @@ impl ValidationError {
     /// condition `type_mismatch_hint` branches on, so a consumer picks its
     /// own exit clause from the key's presence instead of re-deriving the
     /// branch. Emitting `null` instead would read as a default spelled `null`.
-    /// `open` follows the same rule for `open_matrix_hint`.
+    /// `open` follows the same rule for `open_matrix_hint`, and an
+    /// `OutOfRange`'s `min` and `max` for `range_hint`.
     pub fn args(&self) -> BTreeMap<String, serde_json::Value> {
         match self {
             ValidationError::TypeMismatch {
@@ -306,6 +333,19 @@ impl ValidationError {
                 }
                 args
             }
+            ValidationError::OutOfRange {
+                path: _,
+                value,
+                range,
+            } => {
+                let mut args = diag_args! { "value" => value };
+                for (key, bound) in [("min", &range.min), ("max", &range.max)] {
+                    if let Some(bound) = bound {
+                        args.insert(key.to_string(), serde_json::json!(bound));
+                    }
+                }
+                args
+            }
             ValidationError::HeldStored { path: _ } => diag_args! {},
             ValidationError::FormatViolation { path: _, format } => diag_args! {
                 "format" => format,
@@ -337,6 +377,7 @@ impl ValidationError {
                 open,
                 ..
             } => enum_hint(value, allowed, *open),
+            ValidationError::OutOfRange { range, .. } => Some(range_hint(range)),
             ValidationError::HeldStored { .. } => Some(held_stored_hint().to_string()),
         }
     }
@@ -698,6 +739,19 @@ fn validate_value(
                     } else if !multiline && !crate::document::trim_line_end(rt).is_inline() {
                         errors.push(ValidationError::NotSingleLine {
                             path: path.to_string(),
+                        });
+                    }
+                }
+            }
+            FieldType::Number | FieldType::Integer => {
+                if let (Some(range), serde_json::Value::Number(number)) =
+                    (&field.range, value.as_json())
+                {
+                    if !range.contains(number) {
+                        errors.push(ValidationError::OutOfRange {
+                            path: path.to_string(),
+                            value: number.clone(),
+                            range: range.clone(),
                         });
                     }
                 }

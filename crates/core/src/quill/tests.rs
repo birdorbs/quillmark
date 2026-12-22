@@ -4,6 +4,7 @@ mod matrix_tests;
 mod optional_tests;
 mod package_meta_tests;
 mod properties;
+mod range_tests;
 mod requires_tests;
 mod today_tests;
 mod variant_tests;
@@ -2155,7 +2156,6 @@ fn max_loads_on_an_array_or_text_and_is_refused_elsewhere() {
     );
 
     for field in [
-        "    n:\n      type: integer\n      max: 3\n",
         "    b:\n      type: boolean\n      max: 3\n",
         "    e:\n      type: enum\n      values: [a]\n      max: 3\n",
     ] {
