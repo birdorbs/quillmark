@@ -34,6 +34,7 @@ const topics = [
 		pages: ['embed/editor', 'integration', 'integration/llm', 'integration/persistence', 'integration/operations']
 	},
 	{ name: 'reference', title: 'Reference', pages: ['quills/quill-yaml-reference', 'authoring/markdown-syntax', 'authoring/card-yaml'] },
+	{ name: 'packages', title: 'Package references', pages: ['integration/python'] },
 	{ name: 'diagnostics', title: 'Diagnostic codes', pages: ['reference/diagnostic-codes'], lookup: true }
 ];
 

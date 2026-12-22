@@ -30,7 +30,7 @@ cargo test --workspace
 
 `maturin develop` builds the extension in the debug profile. Stay in the activated venv: `uv sync`, `uv run`, and `pip install -e` each sync the project through maturin's PEP 517 backend, a release build that replaces the debug `.so`.
 
-`python/quillmark/_quillmark.pyi` is hand-written and must track `src/`. No CI job gates it, so after changing the surface run the stub against the built module yourself, from `crates/bindings/python`:
+`python/quillmark/_quillmark.pyi` is hand-written and must track `src/`, and [`docs/integration/python.md`](docs/integration/python.md), the API reference, must track it. No CI job gates it, so after changing the surface run the stub against the built module yourself, from `crates/bindings/python`:
 
 ```bash
 uv pip install mypy
