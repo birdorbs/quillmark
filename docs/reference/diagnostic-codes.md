@@ -99,6 +99,7 @@ A document checked against its quill's schema.
 - `validation::not_single_line`
 - `validation::not_lines`
 - `validation::not_plain`
+- `validation::out_of_range`
 - `validation::out_of_variant`
 - `validation::over_length`
 - `validation::seed_overlay_shape`
@@ -114,6 +115,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 
 - `quill::array_missing_items`
 - `quill::array_properties_not_supported`
+- `quill::blank_out_of_range`
 - `quill::bodiless_card_kind`
 - `quill::body_unsupported`
 - `quill::bundle_invalid`
@@ -125,6 +127,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::default_held_stored`
 - `quill::default_not_in_enum`
 - `quill::default_on_namespace`
+- `quill::default_out_of_range`
 - `quill::default_over_length`
 - `quill::default_over_max`
 - `quill::default_type_mismatch`
@@ -137,6 +140,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::example_held_stored`
 - `quill::example_not_in_enum`
 - `quill::example_on_namespace`
+- `quill::example_out_of_range`
 - `quill::example_over_length`
 - `quill::example_over_max`
 - `quill::example_type_mismatch`
@@ -190,6 +194,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::seed_not_lines`
 - `quill::seed_not_plain`
 - `quill::seed_not_single_line`
+- `quill::seed_out_of_range`
 - `quill::seed_out_of_variant`
 - `quill::seed_over_length`
 - `quill::seed_overlay_shape`
@@ -446,6 +451,7 @@ A code missing from the table carries no args, and a consumer falls back on it. 
 |---|---|---|
 | `validation::type_mismatch` | `expected`, `actual`, `sourceToken`, `default`? | structured |
 | `validation::enum_violation` | `value`, `allowed`, `open`? | structured |
+| `validation::out_of_range` | `value`, `min`?, `max`? | structured |
 | `validation::held_stored` | — | code-determined |
 | `validation::format_violation` | `format` | structured |
 | `validation::unknown_card` | `allowed`, `card` | structured |

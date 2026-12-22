@@ -752,6 +752,14 @@ mod args_reference {
                 allowed: vec!["quiet".into()],
                 open: true,
             },
+            ValidationError::OutOfRange {
+                path: "main.rate".into(),
+                value: 101.into(),
+                range: crate::quill::NumberRange {
+                    min: Some(0.into()),
+                    max: Some(100.into()),
+                },
+            },
             ValidationError::HeldStored {
                 path: "main.quals.dco.held".into(),
             },

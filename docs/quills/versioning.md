@@ -35,6 +35,8 @@ This is not standard semver. The compatibility boundary is `MAJOR.MINOR`: every 
 
 Reordering a field's `values:` is PATCH: a field's blank is `""` rather than `values[0]`, so no document's rendered output changes. It still moves picker order, the schemas' `enum` lists, and acroform dropdown order.
 
+Adding or narrowing a number's `min` or `max` is MAJOR unless every stored value already fits, since a value outside them does not render. Widening or dropping one is PATCH.
+
 Narrowing a field's `shape` is MAJOR unless every stored value already fits the narrower one: a `richtext` holding what its shape does not stops validating, and a `text` holding a second line renders it as a space.
 
 ## How writers select a version

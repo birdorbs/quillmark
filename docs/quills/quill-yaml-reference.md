@@ -114,6 +114,7 @@ Field keys are `snake_case` (`^[a-z][a-z0-9_]*$`), and `body` is reserved for th
 | `members` | `matrix` (required): the roster, `id: Title` ([matrix](#matrix-a-vocabulary-the-author-ticks)) |
 | `open` | `matrix`: whether a document may add items. Default `false` |
 | `shape` | `text` and `richtext`: `line` (default), `lines` or `blocks` ([shape](#the-shape-of-a-text-field)) |
+| `min`, `max` | `number` and `integer`: the least and greatest value ([number bounds](#number-bounds-min-and-max)) |
 | `max` | `array`, `text` and `richtext`: how many elements or characters the page holds ([`max`](#max-what-the-page-holds)) |
 | `ui` | Editor hints ([UI hints](#ui-hints)) |
 
@@ -247,6 +248,28 @@ quorum:
 - A `t?` field takes no `default`.
 - A written value is kept: `0`, `false`, `""` and `[]` are answers. On an `enum?`, `""` is the blank and reads `none`.
 
+### Number bounds: `min` and `max`
+
+A `number` or `integer` takes `min:`, `max:` or both. Each bound is itself allowed.
+
+```yaml
+tax_rate:
+  type: number
+  min: 0
+  max: 100
+quantity:
+  type: integer
+  min: 1
+  default: 1
+```
+
+A value outside its bounds is an error, `validation::out_of_range`, and the document does not render, as with an `enum` value that is not in `values`. Bound what the plate cannot draw or the document cannot mean, such as a font size of 0 or a tax rate of 2000. A credit note's negative quantity is a real value, so leave that open.
+
+- A `default`, `example` or `seed` outside the bounds fails to load.
+- An unanswered number renders `0`. Where the bounds leave `0` out, declare a `default` or make the type [optional](#optional-fields-t), or the quill fails to load.
+- An `integer`'s bounds are whole numbers.
+- There is no rule across fields, such as an end after a start.
+
 ### Image
 
 An `image` field holds `{src, alt}`. `src` is a relative path such as `images/logo.png`, naming an attachment the host supplies ([key grammar](typst-backend.md#writer-supplied-images)), and `alt` describes the picture. A bare string is read as `src`. A plate draws it with [`qm.image`](typst-backend.md#images). It takes no `default` or `example`, and an `acroform` quill does not support it.
@@ -347,7 +370,7 @@ An editor labels a collapsed row from its own values, first property first, so d
 
 ### `max`: what the page holds
 
-A form on a page holds a fixed number of rows or characters. `max:` says so: elements on an `array`, characters on `text` and `richtext`. It never bounds a number's value.
+A form on a page holds a fixed number of rows or characters. `max:` says so: elements on an `array`, characters on `text` and `richtext`. On a number, `max:` [bounds the value](#number-bounds-min-and-max) instead.
 
 ```yaml
 experience:
@@ -363,7 +386,7 @@ A document over the cap gets a warning, not an error: it still renders, and the 
 
 Characters are counted in the plain text: markup, tables and images do not count, a line break counts as one, and trailing line breaks, or a one-line `text`'s trailing spaces, do not count. An unquoted number counts as its text, so `ssn: 1234567890` is ten characters. On an `acroform` quill the cap is the form field's maximum length.
 
-There is no `min:`, since no field is required.
+Neither takes a `min:`, since no field is required.
 
 ### Matrix: a vocabulary the author ticks
 
@@ -564,4 +587,4 @@ Quillmark derives a public schema from `Quill.yaml`, with `ui` hints kept as wri
 - Python: `quill.schema` (a dict)
 - WASM: `quill.schema` (JSON)
 
-`enum` `values` appear as declared, without `""`. The authoring schema carries each field's `title`, `description`, `default` and `example` (as `examples`), a `max` as `quillmark:maxItems` or `quillmark:maxLength`, and a matrix roster as `quillmark:roster`. It never carries `ui`.
+`enum` `values` appear as declared, without `""`. The authoring schema carries each field's `title`, `description`, `default` and `example` (as `examples`), a number's `min` and `max` as `minimum` and `maximum`, any other `max` as `quillmark:maxItems` or `quillmark:maxLength`, and a matrix roster as `quillmark:roster`. It never carries `ui`.
