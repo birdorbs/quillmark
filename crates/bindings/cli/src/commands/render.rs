@@ -1,6 +1,6 @@
 use crate::commands::{Refused, load_quill, read_fonts, render_date};
 use crate::errors::{CliError, Result};
-use crate::output::{page_output_path, print_report, remove_stale_pages, write_file, write_stdout};
+use crate::output::{other_pages, page_output_path, print_report, write_file, write_stdout};
 use clap::Parser;
 use quillmark::{
     Attachments, CalendarDate, Diagnostic, Document, Engine, OutputFormat, RenderError,
@@ -114,8 +114,14 @@ pub fn execute(args: RenderArgs) -> Result<()> {
             _ => PathBuf::from("."),
         })
     });
+    let mut read: Vec<PathBuf> = [&args.quill]
+        .into_iter()
+        .chain(&args.markdown_file)
+        .chain(&args.fonts)
+        .filter_map(|path| path.canonicalize().ok())
+        .collect();
     let attachments = match &images {
-        Some(dir) => read_attachments(dir, &quill.references(&document))?,
+        Some(dir) => read_attachments(dir, &quill.references(&document), &mut read)?,
         None => Attachments::new(),
     };
     let hinted = |d: Diagnostic| attachment_hint(d, images.as_deref());
@@ -160,7 +166,6 @@ pub fn execute(args: RenderArgs) -> Result<()> {
         )));
     }
 
-    let mut files = Vec::new();
     if stdout {
         if result.artifacts.len() > 1 {
             return Err(CliError::InvalidArgument(format!(
@@ -180,23 +185,32 @@ pub fn execute(args: RenderArgs) -> Result<()> {
         };
         into_out(default, &args.quill)
     });
-    if let [artifact] = result.artifacts.as_slice() {
-        write_file(&output_path, &artifact.bytes)?;
-        files.push(output_path.clone());
-    } else {
-        // Every page numbered, page one included: an unnumbered file beside
-        // numbered ones reads as the whole document.
-        for (i, artifact) in result.artifacts.iter().enumerate() {
-            let path = page_output_path(&output_path, i + 1);
-            write_file(&path, &artifact.bytes)?;
-            files.push(path);
-        }
+    let pages = result.artifacts.len();
+    // Every page numbered, page one included: an unnumbered file beside
+    // numbered ones reads as the whole document.
+    let files: Vec<PathBuf> = match pages {
+        1 => vec![output_path.clone()],
+        _ => (1..=pages)
+            .map(|page| page_output_path(&output_path, page))
+            .collect(),
+    };
+    if let Some(path) = files
+        .iter()
+        .find(|path| path.canonicalize().is_ok_and(|path| read.contains(&path)))
+    {
+        return Err(CliError::InvalidArgument(format!(
+            "the output {} is a file this render reads: name another with -o",
+            path.display()
+        )));
     }
-    // A format that writes one file never numbered a page, so a numbered
-    // file beside its output is not this command's.
-    if matches!(output_format, OutputFormat::Svg | OutputFormat::Png) {
-        remove_stale_pages(&output_path, result.artifacts.len())?;
+    for (path, artifact) in files.iter().zip(&result.artifacts) {
+        write_file(path, &artifact.bytes)?;
     }
+    // A format that writes one file never numbers a page.
+    let others = match output_format {
+        OutputFormat::Svg | OutputFormat::Png => other_pages(&output_path, pages),
+        _ => Vec::new(),
+    };
 
     let files: Vec<String> = files.iter().map(|f| f.display().to_string()).collect();
     if json {
@@ -205,6 +219,14 @@ pub fn execute(args: RenderArgs) -> Result<()> {
         crate::errors::print_warnings(&said);
         for file in files {
             println!("{file}");
+        }
+        if let [first, rest @ ..] = others.as_slice() {
+            let to = rest.last().map(|last| format!(" to {}", last.display()));
+            eprintln!(
+                "note: this render did not write {}{}, beside its pages",
+                first.display(),
+                to.unwrap_or_default()
+            );
         }
     }
     Ok(())
@@ -250,8 +272,8 @@ fn into_out(default: PathBuf, quill: &Path) -> PathBuf {
 /// The bytes of each key in `keys`, every one a relative path in the key
 /// grammar, that is a file inside `dir`. A key that resolves through a link
 /// to a file outside `dir` is not read, nor is one naming no file, so the
-/// render warns `image::missing` for it.
-fn read_attachments(dir: &Path, keys: &[String]) -> Result<Attachments> {
+/// render warns `image::missing` for it. Each file read joins `read`.
+fn read_attachments(dir: &Path, keys: &[String], read: &mut Vec<PathBuf>) -> Result<Attachments> {
     let mut attachments = Attachments::new();
     let Ok(root) = dir.canonicalize() else {
         return Err(CliError::InvalidArgument(format!(
@@ -265,6 +287,7 @@ fn read_attachments(dir: &Path, keys: &[String]) -> Result<Attachments> {
         };
         if path.starts_with(&root) && path.is_file() {
             let _ = attachments.insert(key.clone(), std::fs::read(&path)?);
+            read.push(path);
         }
     }
     Ok(attachments)
