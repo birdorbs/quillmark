@@ -109,10 +109,10 @@ pub fn workspace(
             helper::HINTS_TYP.as_bytes().to_vec(),
         ),
     ];
-    for key in resolution.keys() {
+    for (slot, key) in resolution.keys().enumerate() {
         if let Some(bytes) = attachments.get(key) {
             files.push((
-                helper_dir.join(helper::attachment_file(key)),
+                helper_dir.join(helper::attachment_file(slot)),
                 bytes.to_vec(),
             ));
         }
