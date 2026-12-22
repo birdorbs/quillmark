@@ -1,260 +1,112 @@
-# Quillmark: Python bindings
+# Quillmark
 
-Python bindings for Quillmark, a document framework that maps content to layout.
+Quillmark makes PDF and Word documents from your Python data. A **quill** is a document template: the fields a document fills in, and how they flow into a layout in [Typst](https://typst.app). Your code fills in the fields, Quillmark checks them, and you get back a PDF, SVG, PNG, or Word file.
 
-Maintained by [birdorbs](https://github.com/birdorbs).
+![An invoice template's typed fields, the values filled in, the error raised when a quantity is the word "six", and the finished invoice with its totals calculated.](https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-light.png)
 
-Quillmark's [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps.
+[Try it in the browser](https://play.quillmark.dev/), look through the [gallery](https://quillmark.dev/gallery/), or read [why Quillmark](https://quillmark.dev/getting-started/why/).
 
-## Installation
+- **Typed fields**: a misspelled field or a value of the wrong type raises an error that names the field.
+- **Layout outside your code**: fonts, margins and page breaks live in the quill, and Python passes values.
+- **Existing PDF forms**: a quill can also [fill a form you already have](https://quillmark.dev/quills/acroform-backend/).
+- **Self-contained**: rendering needs no browser, LaTeX or Word.
+
+## Install
 
 ```bash
 pip install quillmark
 ```
 
-The package is typed: it ships `py.typed` and stubs for the whole surface.
+Python 3.10 or later. Wheels cover Linux, Windows (x64) and macOS (Apple silicon); anywhere else, pip builds from source, which needs a Rust toolchain.
 
-## Quick Start
+## Quick start
 
-```python
-from quillmark import Engine, Quill, OutputFormat
+This makes one certificate per person. A quill is two files in a folder, here `certificate`.
 
-engine = Engine()                          # backend registry + render dispatcher
-quill = Quill.from_path("path/to/quill")   # a document format, as declarative data
+`certificate/Quill.yaml` declares the fields:
 
-markdown = """~~~
-$quill: my_quill
-$kind: main
-title: Hello World
-~~~
+```yaml
+quill:
+  name: certificate
+  version: 0.1.0
+  backend: typst
+  description: A certificate of completion
 
-# Hello
-"""
-
-doc = quill.parse(markdown)
-result = engine.render(quill, doc, OutputFormat.PDF)
-result.artifacts[0].save("output.pdf")
+schema:
+  main:
+    fields:
+      name: { type: text }
+      course: { type: text }
+      hours: { type: integer }
+      awarded: { type: date }
 ```
 
-## API surface
+`certificate/plate.typ` lays them out:
 
-Field I/O flows through `quill.writer(doc)` and `quill.reader(doc)`, the
-schema-bound writer and reader. `Document` carries the quill-free surface:
-parse, storage, structure, `$ext` / `$seed`, and `remove_field`. Names follow
-`snake_case`, and the shared model (the `Document` / `Card` shapes,
-`Diagnostic`s, the storage DTO) is identical to the npm package [`@quillmark/wasm`](https://www.npmjs.com/package/@quillmark/wasm)'s.
+```typst
+#import "@local/quillmark-helper:0.2.0" as qm
+#let field(name) = qm.ink(qm.data, name)
 
-### `Engine`
+#set page(width: 8in, height: 4.5in, margin: 0.4in, fill: rgb("#f3efe6"))
+#set text(fill: rgb("#1c2522"))
+
+#rect(width: 100%, height: 100%, stroke: 1.5pt + rgb("#2c5845"))[
+  #set align(center + horizon)
+  #text(13pt, fill: rgb("#2c5845"), smallcaps[Certificate of Completion])
+
+  #text(36pt, field("name"))
+
+  completed #field("hours") hours of *#field("course")*
+
+  #field("awarded")
+]
+```
+
+Save this next to the folder as `make_certificates.py` and run it:
 
 ```python
+from quillmark import Document, Engine, OutputFormat, Quill
+
+people = [
+    {"name": "Ada Lovelace", "course": "Analytical Engines", "hours": 12, "awarded": "2026-03-14"},
+    {"name": "Alan Turing", "course": "Computable Numbers", "hours": 8, "awarded": "2026-03-15"},
+]
+
 engine = Engine()
-engine.registered_backends()              # ['typst', 'acroform'] (order not guaranteed)
-engine.render(quill, doc, OutputFormat.PDF)      # ppi=, pages=, regions=, title= optional
-                                          # today=datetime.date, default the local date
-                                          # attachments={key: bytes}, the images quill.references(doc) names
-engine.supported_formats(quill)           # [OutputFormat.PDF, ...] (raises if backend unregistered)
+quill = Quill.from_path("certificate")
+
+for person in people:
+    doc = Document("certificate")
+    quill.writer(doc).set_all(person)
+    result = engine.render(quill, doc, OutputFormat.PDF)
+    result.artifacts[0].save(f"{person['name']}.pdf")
 ```
 
-### `Quill`
+It writes `Ada Lovelace.pdf` and `Alan Turing.pdf`:
 
-```python
-quill = Quill.from_path("path/to/quill")  # a quill directory or a .quill file; pure config load: no backend resolved here
-quill = Quill.from_bundle(data)           # a .quill bundle's bytes, the zip of a quill's file tree
-data  = quill.to_bundle()                 # this quill's file tree as .quill bundle bytes
+![The certificate made for Ada Lovelace: 12 hours of Analytical Engines, dated 2026-03-14, on cream paper inside a green border.](https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/certificate.png)
 
-quill.backend_id            # "typst" (declared backend)
-quill.schema                # structured dict of the quill's document schema
-quill.authoring_schema      # JSON Schema of the authoring document an LLM writes
-quill.metadata              # `name`, `version`, `backend`, `author`, `description`, then `license`, `homepage` when declared
-quill.quill_ref             # "name@version"
-quill.warnings              # the load's advisory diagnostics ([] = loaded clean)
+For Word files, use `OutputFormat.DOCX` and a `.docx` name. An `hours` of `"twelve"` stops the script before that certificate renders:
 
-doc     = quill.parse(markdown)           # parse + conform to the quill's schema, the primary ingestion path
-diags   = quill.conform(doc)              # the same walk in place on a transported document ([] = in its stored form)
-diags   = quill.validate(doc)             # list of diagnostic dicts ([] = valid): validation::*,
-                                          # parse::dropped_construct, backend::declined_construct
-keys    = quill.references(doc)           # the attachment keys doc's images name, each once, in order
-empty   = quill.empty_document()          # the empty Document: $quill + $kind: main, nothing committed
-doc     = quill.from_authoring(reply)     # an LLM's JSON document, conformed like parse
-reply   = quill.to_authoring(doc)         # the document as JSON: rich text as Markdown strings
-seed    = quill.seed_document()           # starter Document: one card per kind, each its kind's seed
-example = quill.example_document()        # the seed with every declared example committed; None without one
-main    = quill.seed_main()               # just the $kind: main card (dict, like doc.main)
-card    = quill.seed_card("note")         # one starter composable card (dict), None if kind undeclared
-
-writer  = quill.writer(doc)               # schema-bound typed writer
-reader  = quill.reader(doc)               # schema-bound interpreted reader
+```text
+QuillmarkError: field 'hours' could not be coerced to its schema type: string is not a valid integer
 ```
 
-### `Writer`: `quill.writer(doc)`
+## Next
 
-Resolves each field's type from the bound quill, so a name the schema does not
-declare is a typo (`UnknownField`), not a fallback. Holds both handles by
-reference and owns neither: bind, write, discard.
+| To | Read |
+|---|---|
+| Render from a CSV, add images, or write the body in Markdown | [Render from Code](https://quillmark.dev/integration/) |
+| Design a quill of your own beside a live preview | [Creating Quills](https://quillmark.dev/quills/creating-quills/) |
+| Look up a class, method or error | [Python API](https://quillmark.dev/integration/python/) |
+| Have a language model fill documents | [Fill Documents from an LLM](https://quillmark.dev/integration/llm/) |
 
-```python
-w = quill.writer(doc)
-w.set("title", "On Taro")                 # typed-commit one field (mismatch raises now)
-w.set_all({"title": "T", "author": "A"})  # atomic batch; one diagnostic per bad field
-w.revise("A **taro** essay.")             # body write: no field is the body (edit semantics, anchors ride the diff)
-w.revise("make it **bold**", "bio")       # typed *and* anchor-preserving content write (codec by declared type)
-w.add_card("quotes", {"author": "Basho"}, "…", at=None)  # make + typed commit + insert (at appends/inserts)
-                                          # set and set_all return the parse::dropped_construct
-                                          # warnings their markdown raised: [Diagnostic, ...]
-                                          # add_card returns {"id", "warnings": [Diagnostic, ...]}
-                                          # revise returns its receipt:
-                                          # {"delta", "warnings": [Diagnostic, ...], "dropped_anchors": [{"id", "line"}]}
-w.revise_document(markdown)               # whole-document write: cards align by $kind and text, anchors ride the diff,
-                                          # then conform; returns {"dropped_anchors": [{"id", "path", "line"}],
-                                          # "warnings": [Diagnostic, ...], "from": [int | None]}, clears doc.warnings
-w.remove_card(0)
-w.set("author", "Issa", card=0)           # every verb takes card=: None is main, an int the composable card
-```
+## Used by
 
-### `Reader`: `quill.reader(doc)`
+[TongueToQuill](https://tonguetoquill.com): 150K+ real-world documents exported for 65K+ government users. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
 
-The read twin of `Writer`. `get` reads each field in the values form: every
-content leaf in its type tree as its codec's text (a richtext leaf to markdown, a
-text leaf to its literal text), everything else as stored, never coerced.
-`get_content` is the same read at the other end of the codec, handing back the
-field's `Content` as a dict whichever write stored it.
+## Status
 
-```python
-v = quill.reader(doc)
-v.get("bio")                              # richtext → markdown str; scalar → as stored; absent or present-null → None
-                                          # undeclared name raises UnknownField; undecodable content raises FieldDecode
-v.get_content("bio")                      # the `Content` dict {text, blocks, containers?, marks?, anchors?, islands?, codec?}; absent → None
-                                          # a type that is not a content leaf raises FieldNotContent
-v.get("author", card=0)                   # a card field, interpreted by its $kind schema
-doc.to_markdown_at(card=0)                # a card body's markdown, quill-free
-doc.card(0)["kind"]                       # the composable card's $kind
-```
+Quillmark is pre-1.0, and any release can change the API. Its [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps, and the [changelog](https://github.com/birdorbs/quillmark/blob/main/CHANGELOG.md) records each one. Report bugs in [GitHub issues](https://github.com/birdorbs/quillmark/issues).
 
-### `RenderResult` / `Artifact`
-
-```python
-result.artifacts            # [Artifact, ...]
-result.warnings             # [Diagnostic, ...]: quill.validate's but backend::declined_construct,
-                            # then the compile's, backend::declined_construct among them;
-                            # the load's stay on doc.warnings
-result.format               # OutputFormat
-
-artifact.format             # OutputFormat
-artifact.bytes              # bytes
-artifact.mime_type          # 'application/pdf', 'image/svg+xml', ...
-artifact.save("out.pdf")
-```
-
-### `Document`
-
-```python
-doc = Document("my_quill")                       # blank canvas: $quill only, no fields, no cards
-doc = Document.parse(markdown)
-emitted = doc.to_markdown()
-
-stored   = doc.to_stored()
-restored = Document.from_stored(stored)
-
-Document.storage_version_of(blob)                # raw tag, even one this build does not read; None when not a DTO
-Document.current_storage_version()               # newest tag this build writes; a row holding no vocabulary the previous tag lacks keeps the previous tag
-
-Document.markdown_rules()                        # Quillmark Markdown rules (static text)
-Document.quill_ref_hint()                        # $quill reference grammar (static text)
-
-doc.clone()
-doc.equals(other)
-doc.card_count
-doc.main; doc.cards; doc.warnings                # total-read snapshots (dicts); a card's body is a content dict
-doc.card(0)                                      # one card, same dict shape as main (out of range raises)
-doc.seed_overlay("note")                         # one $seed[kind] overlay, or None
-doc.set_quill_ref("other@1.0")
-
-# Structure (quill-free, a card kind is a name, not a schema fact):
-doc.unchecked.insert_card({"kind": "note", "body": "..."}, at=None)   # at appends/inserts; returns the $id
-doc.unchecked.insert_card({"kind": "note",                            # fields → payload items
-                           "payload_items": [{"type": "field", "key": "x", "value": 1}]})
-doc.unchecked.store_field("title", "x", card=None)                    # no schema coercion; content stored canonical
-doc.remove_card(0)                               # returns the Card dict, or None
-doc.move_card(2, 0)
-doc.remove_field("title")                        # remove serves every write path; card=i targets a composable card
-
-# Out-of-band consumer state (never rendered):
-doc.store_ext({"agent": {"pinned": True}})       # whole $ext map; card=i for a composable card
-doc.store_ext({**doc.main["ext"], "agent": {"n": 1}})   # one namespace: merge, then store
-doc.remove_ext()                                 # every namespace at once
-doc.store_seed_overlay("note", {"tag": "T"})     # per-kind $seed overlay; new cards spawn with it
-doc.remove_seed_overlay("note")
-
-# Comment anchors (the thread lives in the host's store, keyed by the anchor id):
-doc.anchor_contexts()                            # [{"id", "path", "quote", "prefix", "suffix"}, ...]
-doc.anchor_context("c1")                         # one selector, or None
-doc.reattach(selectors, deltas=None)             # re-add dropped anchors where the quote is found once:
-                                                 # {"reattached": [...], "orphaned": [...]}
-```
-
-Setting a field's value is the writer's job (`quill.writer(doc).set(...)`): a
-field write needs the schema, and `Document` is quill-free. Reading a field's
-interpreted value is the reader's (`quill.reader(doc).get(...)`).
-
-## Schema model
-
-A field declares no `required:` key and an unanswered field draws no diagnostic; [`default:`](https://quillmark.dev/quills/quill-yaml-reference/#default) is what an unanswered field renders.
-
-## Error contract
-
-A Quillmark refusal raises `QuillmarkError`, carrying a non-empty `.diagnostics`
-list of `Diagnostic` objects, the first an error; [Diagnostic Codes](https://quillmark.dev/reference/diagnostic-codes/) has the shape, the code namespaces and the warnings that follow. An argument the binding cannot read at all — a
-non-finite float, a value with no JSON form, a malformed `path` sequence —
-raises `ValueError` before core is called, described by no diagnostic.
-
-```python
-try:
-    Document.parse(bad_md)
-except QuillmarkError as exc:
-    for d in exc.diagnostics:
-        print(d.severity, d.code, d.message, d.path)
-        print(str(d))   # canonical pretty-printed text (matches CLI / WASM)
-```
-
-Card and page indices count from the front, so a negative one addresses nothing
-rather than the last card or page: it takes the same answer as an index past the
-end — `edit::index_out_of_range` where the verb raises, `None` where
-`remove_card` answers absence.
-
-Each refusal anchors at a rooted document path: `main.<field>` for a main field,
-`cards.<kind>[<i>].<field>` for a card field, `cards[<i>]` for a structural
-out-of-range op.
-
-## Changelog
-
-See the [changelog](https://github.com/birdorbs/quillmark/blob/main/CHANGELOG.md)
-and the [GitHub Releases](https://github.com/birdorbs/quillmark/releases) page for
-release notes and version history.
-
-## Development
-
-```bash
-uv venv
-source .venv/bin/activate
-uv pip install maturin pytest
-maturin develop
-pytest
-```
-
-`maturin develop` builds the extension in the debug profile. Stay in the
-activated venv: `uv sync`, `uv run`, and `pip install -e` each sync the project
-through maturin's PEP 517 backend, a release build that replaces the debug
-`.so`.
-
-`python/quillmark/_quillmark.pyi` is hand-written and must track `src/`. No CI
-job gates it, so after changing the surface run the stub against the built
-module yourself:
-
-```bash
-uv pip install mypy
-python -m mypy.stubtest --ignore-disjoint-bases quillmark
-```
-
-## License
-
-Apache-2.0
+Quillmark is maintained by [birdorbs](https://birdorbs.com/) and licensed under Apache 2.0.
