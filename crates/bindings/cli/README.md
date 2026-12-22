@@ -141,12 +141,22 @@ Under `--json` either command prints one object on stdout and nothing else, a re
   "ok": true,
   "files": ["input.pdf"],
   "diagnostics": [
-    { "severity": "warning", "code": "validation::unknown_field", "message": "…", "file": "input.md", "line": 3, "col": 1, "hint": "…" }
+    { "severity": "warning", "code": "validation::unknown_field", "message": "…", "path": "main.titel", "hint": "…", "args": { "field": "titel" } }
   ]
 }
 ```
 
-`ok` is whether the command succeeded. `files` lists each file written, relative to the working directory. A diagnostic leaves out each of `code`, `file`, `line`, `col` and `hint` it does not carry. `quillmark` prints the same object, and adds `next`, the command to run next, where it has one.
+`ok` is whether the command succeeded. `files` lists each file written, relative to the working directory. A diagnostic leaves out each member it does not carry:
+
+- `path`: the field, card or body at fault, as `main.date` or `cards.note[0].to`.
+- `file`, `line`, `column`: where in a source file. A schema error names a `path` and no line.
+- `args`: the values the message quotes, by name. [Diagnostic codes](https://quillmark.dev/reference/diagnostic-codes/#args) lists each code's.
+
+`check` adds `checked`, one entry per document, or one for the quill alone: `what` it is, `ok`, the documents a quill `covered`, its own `diagnostics`, and under `--regions` the `regions` found, `{unreachable: [field], coarse: [{field, coveredBy}]}`. The top-level `diagnostics` holds every entry's.
+
+A release may add a key, so ignore one you do not know. Removing or renaming a key is a breaking change with a migration guide.
+
+`quillmark` prints the same object, and adds `next`, the command to run next, where it has one.
 
 ## Exit codes
 
