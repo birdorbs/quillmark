@@ -37,6 +37,10 @@ uv pip install mypy
 python -m mypy.stubtest --ignore-disjoint-bases quillmark
 ```
 
+### The WASM binding
+
+`scripts/build-wasm.sh` builds two variants into `pkg/`, the core with no backend and the render build with both, each with `--target web` and `--weak-refs`. It fails when either carries a `.wasm` ESM import or a top-level await, which would break a consumer's static `import`.
+
 ## Pull requests
 
 - Every commit lands on `main` and seeds the changelog, so each subject reads `type(scope): summary`, or `type(scope)!: summary` for a break. `type` is one of `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `ci`, `chore`; the scope is optional.
