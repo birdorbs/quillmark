@@ -40,28 +40,20 @@ pub fn page_output_path(path: &Path, page: usize) -> PathBuf {
     path.with_file_name(name)
 }
 
-/// Removes the pages an earlier render to `path` wrote and a render of `pages`
-/// did not: the unnumbered `path` beside numbered pages, and the numbered run
-/// above `pages`, up to the first number that is not a file.
-pub fn remove_stale_pages(path: &Path, pages: usize) -> Result<()> {
-    if pages > 1 {
-        remove_file(path)?;
-    }
-    let mut page = if pages > 1 { pages + 1 } else { 1 };
-    while remove_file(&page_output_path(path, page))? {
-        page += 1;
-    }
-    Ok(())
-}
-
-fn remove_file(path: &Path) -> Result<bool> {
-    match fs::symlink_metadata(path) {
-        Ok(meta) if meta.is_file() => {
-            fs::remove_file(path)?;
-            Ok(true)
-        }
-        Ok(_) => Ok(false),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(e) => Err(e.into()),
-    }
+/// The files beside `path` that read as pages of a render of `pages` and are
+/// not: the unnumbered `path` beside numbered pages, and the numbered run above
+/// `pages`, up to the first number that is not a file. An earlier render to
+/// `path` left them, or they are someone's own.
+pub fn other_pages(path: &Path, pages: usize) -> Vec<PathBuf> {
+    let unnumbered = (pages > 1).then(|| path.to_path_buf());
+    let above = if pages > 1 { pages + 1 } else { 1 };
+    unnumbered
+        .into_iter()
+        .filter(|p| p.is_file())
+        .chain(
+            (above..)
+                .map(|page| page_output_path(path, page))
+                .take_while(|p| p.is_file()),
+        )
+        .collect()
 }

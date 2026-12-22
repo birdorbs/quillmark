@@ -51,6 +51,8 @@
 		{ "args": ["render", "letter", "-o", "x.odt"], "exit": 2, "ok": false, "files": [] },
 		{ "args": ["render", "letter", "-o", "x"], "exit": 2, "ok": false, "files": [] },
 		{ "args": ["render", "letter", "-f", "pdf", "-o", "x.odt"], "exit": 0, "ok": true, "files": ["x.odt"] },
+		{ "args": ["render", "letter", "good.md", "-f", "pdf", "-o", "good.md"], "exit": 2, "ok": false, "files": [] },
+		{ "args": ["render", "pictured", "pictured.md", "-o", "photo.png"], "exit": 2, "ok": false, "files": [] },
 		{ "args": ["render", "letter/plate.typ", "-o", "x.docx"], "exit": 2, "ok": false, "files": [] },
 		{ "args": ["render", "letter", "good.md", "--blank"], "exit": 2, "ok": false, "files": [] },
 		{ "args": ["render", "letter", "--seed"], "exit": 2, "ok": false, "files": [] },
