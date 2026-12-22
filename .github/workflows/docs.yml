@@ -16,8 +16,6 @@ on:
       # Included into pages, or pages themselves, which the build checks.
       - 'prose/references/**'
       - 'crates/fixtures/resources/quills/status_report/**'
-      - 'crates/bindings/wasm/README.md'
-      - 'crates/bindings/python/README.md'
       # The Typst to Word page's converter compiles the export.
       - 'crates/quillmark-docx/**'
       - 'Cargo.lock'
