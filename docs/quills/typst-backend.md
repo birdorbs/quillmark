@@ -205,7 +205,7 @@ my-quill/
         └── CustomFont-Bold.ttf
 ```
 
-Name them by family: `#set text(font: "CustomFont")`. Fonts installed on the machine are never read, so `#set text(font: "Arial")` finds nothing unless the quill ships Arial. A quill with no fonts renders in the built-in Roboto. A family name nothing supplies falls back to it, and the render warns `unknown font family`. A character no font covers draws as an empty box, with a warning. Carry only fonts you may redistribute.
+Name them by family: `#set text(font: "CustomFont")`. Fonts installed on the machine are never read, so `#set text(font: "Arial")` finds nothing unless the quill ships Arial. A quill with no fonts renders in the built-in Roboto. A family name nothing supplies falls back to it, and the render warns `unknown font family`. A character no font covers draws as an empty box, with a warning, but for Typst's default list markers: a nested list skips one no font covers and takes the next. Carry only fonts you may redistribute.
 
 An app can add a font library to its engine (`Engine::with_fonts` in Rust, `fonts` in `new Engine(..)`, `Engine(fonts=..)` in Python, `--font` on `quillmark render`). Those fonts reach only text a writer sets in a [font family](../authoring/markdown-syntax.md#font-family), never the plate's own font choices. So ship every face the plate names, and the quill renders the same in every app.
 
