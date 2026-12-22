@@ -6,6 +6,8 @@
 //! against them (`3 0 obj` is the first page, and a one-page base ends at
 //! `/Size 5`).
 
+use std::ops::Range;
+
 use pdf_writer::types::AnnotationType;
 use pdf_writer::writers::{Annotation, Form};
 use pdf_writer::{Array, Content, Finish, Name, Null, Pdf, Rect, Ref, Settings, TextStr};
@@ -171,7 +173,7 @@ impl BasePdf {
     }
 
     /// Object [`RAW_OBJECT`] holding `body`'s bytes, a value pdf-writer does
-    /// not write, such as a generated one. The xref carries no row for it.
+    /// not write, such as a generated one.
     pub fn raw_object(mut self, body: impl Into<Vec<u8>>) -> Self {
         self.raw_object = Some(body.into());
         self
@@ -339,6 +341,9 @@ impl BasePdf {
         if self.null_object {
             pdf.indirect(Ref::new(NULL_OBJECT)).primitive(Null);
         }
+        if self.raw_object.is_some() {
+            pdf.indirect(Ref::new(RAW_OBJECT)).primitive(Null);
+        }
         let mut bytes = pdf.finish();
         for (key, value) in &self.catalog_entries {
             bytes = insert_entry(&bytes, catalog_id, key, value);
@@ -349,9 +354,9 @@ impl BasePdf {
             }
         }
         if let Some(body) = &self.raw_object {
-            let header = format!("{RAW_OBJECT} 0 obj\n");
-            let object = [header.as_bytes(), body, b"\nendobj\n"].concat();
-            bytes = insert(&bytes, rfind(&bytes, b"\nxref\n") + 1, &object);
+            let header = format!("\n{RAW_OBJECT} 0 obj\n");
+            let at = find(&bytes, header.as_bytes()) + header.len();
+            bytes = splice(&bytes, at..at + b"null".len(), body);
         }
         bytes
     }
@@ -405,10 +410,14 @@ fn insert_entry(pdf: &[u8], id: Ref, key: &str, value: &[u8]) -> Vec<u8> {
     insert(pdf, at, &[format!(" /{key}").as_bytes(), value].concat())
 }
 
-/// `pdf` with `bytes` at `at`, and every xref offset past them and `startxref`
-/// moved to match.
 fn insert(pdf: &[u8], at: usize, bytes: &[u8]) -> Vec<u8> {
-    let mut out = [&pdf[..at], bytes, &pdf[at..]].concat();
+    splice(pdf, at..at, bytes)
+}
+
+/// `pdf` with `bytes` in place of those at `range`, and every xref offset past
+/// them and `startxref` moved to match.
+fn splice(pdf: &[u8], range: Range<usize>, bytes: &[u8]) -> Vec<u8> {
+    let mut out = [&pdf[..range.start], bytes, &pdf[range.end..]].concat();
 
     let xref = rfind(&out, b"\nxref\n") + 1;
     let header = xref + b"xref\n".len();
@@ -417,8 +426,9 @@ fn insert(pdf: &[u8], at: usize, bytes: &[u8]) -> Vec<u8> {
     // pdf-writer's rows are `OOOOOOOOOO GGGGG n\r\n`.
     for row in out[rows..trailer].chunks_exact_mut(20) {
         let offset: usize = std::str::from_utf8(&row[..10]).unwrap().parse().unwrap();
-        if row[17] == b'n' && offset > at {
-            row[..10].copy_from_slice(format!("{:010}", offset + bytes.len()).as_bytes());
+        if row[17] == b'n' && offset > range.start {
+            let moved = offset + bytes.len() - range.len();
+            row[..10].copy_from_slice(format!("{moved:010}").as_bytes());
         }
     }
     let startxref = rfind(&out, b"startxref\n") + b"startxref\n".len();

@@ -113,6 +113,26 @@ fn bytes_that_are_no_png_or_jpeg_draw_nothing() {
 }
 
 #[test]
+fn an_image_cut_short_draws_nothing_and_warns_until_a_whole_one_replaces_it() {
+    let data = serde_json::json!({ "logo": "", "figure": { "src": "f.png", "alt": "x" } });
+    let whole = common::png(40, 40);
+    let mut attachments = Attachments::new();
+    attachments
+        .insert("f.png", whole[..whole.len() / 2].to_vec())
+        .unwrap();
+    let mut session = open(PLATE, data, attachments);
+    assert_eq!(
+        codes(session.warnings()),
+        [("image::damaged".to_string(), "main.figure".to_string())]
+    );
+    assert_eq!(images_in_pdf(&session), 0);
+
+    session.attach("f.png", whole).expect("attach");
+    assert_eq!(codes(session.warnings()), []);
+    assert_eq!(images_in_pdf(&session), 1);
+}
+
+#[test]
 fn an_address_that_is_no_image_field_is_a_compile_error() {
     let plate = "#import \"@local/quillmark-helper:0.2.0\" as qm\n#qm.image(qm.data, \"nope\")\n";
     let quill = common::quill_with_plate(&common::yaml(SCHEMA), plate);
