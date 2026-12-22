@@ -906,7 +906,7 @@ between them, at most 64.
 | `[@key]` | One key |
 | `[see @a, p. 7; @b]` | Keys parted by `;`, each with the plain text before it and, after a comma, the plain text after |
 | `[-@key]` | `form: bare`, each key of the group so marked |
-| `@{key}`, `@{key, p. 7}` | `form: prose`, one key |
+| `@{key}`, `@{key} [p. 7]` | `form: prose`, one key, and the plain text in the brackets after it, spaces between or none. Brackets holding an `@` or a `;` are none of it |
 | `@fig:x` | One key, a label opening `sec:`, `fig:`, `tbl:`, `tab:`, `eq:`, `lst:` or `alg:`, not after a letter or a digit |
 
 A key is Pandoc's citation key: letters, digits and `_` with single punctuation

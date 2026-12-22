@@ -304,8 +304,8 @@ fn unread_diagnostic(at: &DocPath, unread: Unread) -> Diagnostic {
         Unread::Key(key, entry) => {
             let hint = if entry {
                 format!(
-                    "Write `[@{key}]`, `[@{key}, p. 7]` with a comma before the page, or `@{{{key}}}` in a \
-                     sentence. Several take semicolons: `[@{key}; @other]`."
+                    "Write `[@{key}]`, `[@{key}, p. 7]` with a comma before the page, or `@{{{key}}}` or \
+                     `@{{{key}}} [p. 7]` in a sentence. Several take semicolons: `[@{key}; @other]`."
                 )
             } else {
                 format!("Write `[@{key}]`.")

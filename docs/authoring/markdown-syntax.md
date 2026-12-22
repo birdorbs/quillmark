@@ -135,7 +135,7 @@ A label is ASCII letters and digits with a single `:`, `-`, `_` or `.` between t
 | `[@key]` | Any other label, or an entry of the quill's [bibliography field](../quills/quill-yaml-reference.md#bibliography) |
 | `[@key, p. 7]`, `[see @key]` | A page or other words around it |
 | `[@a; @b, ch. 2]` | Several at once |
-| `@{key}` | An author in the sentence: Smith (2020) |
+| `@{key}`, `@{key} [p. 7]` | An author in the sentence: Smith (2020), Smith (2020, p. 7) |
 | `[-@key]` | The year, or the number, alone |
 
 The quill decides what each prints. A key that names nothing prints as typed, with a warning, so an unfinished paper still renders. A handle such as `@nibs` and an address such as `a@b.org` are text. Write `\@` for an `@` that refers to nothing.

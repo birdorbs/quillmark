@@ -974,7 +974,7 @@ fn math_markup(isl: &Island) -> String {
     out
 }
 
-/// A reference in its bracketed spelling, or `@{key}`.
+/// A reference in its bracketed spelling, or `@{key} [suffix]`.
 fn ref_markup(isl: &Island) -> String {
     let esc = Esc {
         frag: Frag::Prose,
@@ -999,7 +999,7 @@ fn ref_markup(isl: &Island) -> String {
         let mut out = String::new();
         for c in s.chars() {
             match c {
-                ';' | '@' | '}' => out.extend(['\\', c]),
+                ';' | '@' => out.extend(['\\', c]),
                 c => escape_char_into(c, false, esc, &mut out),
             }
         }

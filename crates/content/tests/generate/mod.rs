@@ -73,7 +73,7 @@ pub fn inline_token() -> impl Strategy<Value = String> {
         clean_word().prop_map(|w| format!("@fig:{w}")),
         (clean_word(), prop::sample::select(vec!["--", "...", "-_", "-ü", "."]), clean_word())
             .prop_map(|(a, p, b)| format!("@fig:{a}{p}{b}")),
-        clean_word().prop_map(|w| format!("@{{{w}, p. 2}}")),
+        clean_word().prop_map(|w| format!("@{{{w}}} [p. 2]")),
         (clean_word(), clean_word()).prop_map(|(a, b)| format!("[see -@{a}, *; -@{b}]")),
         prop::sample::select(vec![
             "{#fig:x}", "{width=60%}", "\\@fig:x", "\\[@a]", "@", ":", "$$x$$ {#eq:x}",

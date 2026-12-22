@@ -228,7 +228,7 @@ fn an_attribute_block_reads_where_its_position_takes_it() {
 #[test]
 fn a_reference_is_an_island_wherever_an_equation_is() {
     let (c, _) = outline(
-        "As @fig:sun, [see @a, p. 7; @b_c] and @{d} say.[^1]\n\n| [@x] |\n| --- |\n| @tbl:y |\n\n[^1]: Note [-@z].",
+        "As @fig:sun, [see @a, p. 7; @b_c] and @{d} [ch. 2] say.[^1]\n\n| [@x] |\n| --- |\n| @tbl:y |\n\n[^1]: Note [-@z].",
     );
     let refs: Vec<&str> = c.islands.iter().map(|i| i.island_type.as_str()).collect();
     assert_eq!(refs, ["ref", "ref", "ref", "footnote", "table"]);

@@ -1,11 +1,11 @@
 //! The spellings a paper's constructs take in markdown text: a reference
-//! (`[@a, p. 7; @b]`, `@fig:x`, `@{a}`) and an attribute block
+//! (`[@a, p. 7; @b]`, `@fig:x`, `@{a} [p. 7]`) and an attribute block
 //! (`{#fig:x .unnumbered width=60%}`). The import reads both off a run of
 //! text, and the export reads the same grammar to know what to escape.
 
 use crate::attrs::{
     FigureAttrs, Placement, RefForm, RefItem, Reference, is_figure_columns, is_image_width,
-    is_kind_name, is_label, is_label_char, label_len, ref_key_len, settle_affix,
+    is_kind_name, is_label, is_label_char, is_ref_key, label_len, ref_key_len, settle_affix,
 };
 
 /// The label prefixes a bare `@` reads as a reference before, with a colon.
@@ -237,13 +237,14 @@ pub fn has_prefix(label: &str) -> bool {
         .is_some_and(|(prefix, _)| PREFIXES.contains(&prefix))
 }
 
-/// `@{key}`, or `@{key, suffix}`.
+/// `@{key}`, or `@{key} [suffix]`.
 fn prose(run: &[Ch]) -> Option<(Reference, usize)> {
-    let end = 2 + run[2..]
-        .iter()
-        .position(|ch| ch.is('}') || ch.is('@'))
-        .filter(|&n| run[2 + n].is('}'))?;
-    let (key, suffix) = keyed(&run[2..end])?;
+    let end = 2 + run[2..].iter().position(|ch| ch.is('}'))?;
+    let key = text(&run[2..end]);
+    if !is_ref_key(&key) {
+        return None;
+    }
+    let (suffix, len) = locator(&run[end + 1..]).unzip();
     let item = RefItem {
         key,
         prefix: None,
@@ -253,7 +254,19 @@ fn prose(run: &[Ch]) -> Option<(Reference, usize)> {
         items: vec![item],
         form: Some(RefForm::Prose),
     };
-    Some((reference, end + 1))
+    Some((reference, end + 1 + len.unwrap_or(0)))
+}
+
+/// The bracketed text after `@{key}`, spaces between or none, and the length
+/// through its `]`. Brackets naming a key of their own are a reference beside it.
+fn locator(after: &[Ch]) -> Option<(String, usize)> {
+    let open = after.iter().position(|ch| ch.c != ' ')?;
+    let inner = after[open..].split_first().filter(|(ch, _)| ch.is('['))?.1;
+    let len = inner
+        .iter()
+        .position(|ch| ['[', ']', '@', ';'].into_iter().any(|c| ch.is(c)))
+        .filter(|&n| inner[n].is(']'))?;
+    Some((settle_affix(&text(&inner[..len]))?, open + len + 2))
 }
 
 /// `[see @a, p. 7; @b]`, each item one key, and each or none of them `-@`.
@@ -291,7 +304,7 @@ fn keyed(chars: &[Ch]) -> Option<(String, Option<String>)> {
     }
     let all = text(chars);
     let key = &all[..ref_key_len(&all)];
-    if !crate::attrs::is_ref_key(key) {
+    if !is_ref_key(key) {
         return None;
     }
     let rest = &chars[key.chars().count()..];
@@ -326,6 +339,11 @@ mod tests {
             ("[see @a; @b, ch. 2]", vec!["<[see @a; @b, ch. 2]>"]),
             ("[-@a; -@b]", vec!["<[-@a; -@b]>"]),
             ("@{smith2020} says", vec!["<@{smith2020}>", " says"]),
+            ("@{a} [p. 7] says", vec!["<@{a} [p. 7]>", " says"]),
+            ("@{a}[p. 7]", vec!["<@{a} [p. 7]>"]),
+            ("@{a} [@b]", vec!["<@{a}>", " ", "<[@b]>"]),
+            ("@{a} [p; q]", vec!["<@{a}>", " [p; q]"]),
+            ("@{a} []", vec!["<@{a}>", " []"]),
             ("as @fig:sun.", vec!["as ", "<[@fig:sun]>", "."]),
             ("(@eq:a-b)", vec!["(", "<[@eq:a-b]>", ")"]),
             (
@@ -355,6 +373,7 @@ mod tests {
             "[a@b]",
             "[^@a]",
             "@{a b}",
+            "@{a, p. 7}",
             "@{}",
             "@foo:bar",
         ] {

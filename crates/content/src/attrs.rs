@@ -357,7 +357,7 @@ impl Reference {
         if self.form == Some(RefForm::Prose) {
             let item = &self.items[0];
             return match &item.suffix {
-                Some(s) => format!("@{{{}, {}}}", key(&item.key), affix(s)),
+                Some(s) => format!("@{{{}}} [{}]", key(&item.key), affix(s)),
                 None => format!("@{{{}}}", key(&item.key)),
             };
         }
