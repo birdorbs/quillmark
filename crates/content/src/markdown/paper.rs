@@ -300,7 +300,8 @@ pub(crate) fn bare(after: &[Ch]) -> Option<usize> {
     (is_label(&label) && has_prefix(&label)).then_some(len)
 }
 
-/// Whether `label` opens with a [known prefix](PREFIXES) and a colon.
+/// Whether `label` opens with a prefix a bare `@` reads a reference before, `fig` or
+/// `eq` say, and a colon.
 pub fn has_prefix(label: &str) -> bool {
     label
         .split_once(':')
