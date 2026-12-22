@@ -33,6 +33,17 @@ pub(crate) fn equation(tex: &str, display: bool) -> String {
     }
 }
 
+/// The display equation for `tex` under a label, numbered where the plate
+/// numbers none. `key` is the label as a Typst value, `none` where another
+/// thing in the document holds it.
+pub(crate) fn labelled_equation(tex: &str, key: &str) -> String {
+    let math = math(tex, true);
+    format!(
+        "#[#set math.equation(alt: \"{}\");#_qm-equation({key}, {math})]",
+        crate::emit::escape_string(tex.trim())
+    )
+}
+
 /// `tex` as Typst math: `$…$`, or `$ … $` where `display`.
 fn math(tex: &str, display: bool) -> String {
     let body = lower(tex).markup;

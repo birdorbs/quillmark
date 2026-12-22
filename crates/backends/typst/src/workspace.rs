@@ -90,11 +90,12 @@ pub fn workspace(
     warnings.extend(resolution.warnings.iter().cloned());
 
     let meta = SchemaMeta::from_config(source.config());
+    let (index, _) = source.config().index_plate(json_data);
     let mut families = world.families().clone();
     for (family, alias) in &mut families.offered {
         alias.clone_from(family);
     }
-    let (lib_typ, _) = helper::generate_lib_typ(json_data, &meta, &families, &resolution)?;
+    let (lib_typ, _) = helper::generate_lib_typ(json_data, &meta, &families, &resolution, &index)?;
     let helper_dir = PathBuf::from(PACKAGES_DIR)
         .join(HELPER_DIR)
         .join(HELPER_VERSION);

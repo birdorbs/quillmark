@@ -667,6 +667,6 @@ fn structural_edits_and_placeholders_mint_past_the_value() {
             .body()
             .blocks
             .iter()
-            .any(|b| b.id == new && matches!(b.kind, BlockKind::Heading { level: 2 }))
+            .any(|b| b.id == new && matches!(b.kind, BlockKind::Heading { level: 2, .. }))
     );
 }

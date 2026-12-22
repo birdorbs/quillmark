@@ -1,6 +1,7 @@
 //! The `Quill` type: portable, validated quill data.
 
 mod authoring;
+mod bibliography;
 mod bundle;
 pub(crate) mod compose;
 mod config;
@@ -10,6 +11,7 @@ mod exclude;
 mod fill;
 mod formats;
 mod image;
+mod index;
 mod load;
 mod package_meta;
 mod resolved;
@@ -21,6 +23,7 @@ mod types;
 pub(crate) mod validation;
 
 pub use authoring::AUTHORING_INVALID_SHAPE;
+pub use bibliography::{Bibliography, DropReason, DroppedEntry};
 pub use bundle::{BUNDLE_EXTENSION, MAX_BUNDLE_BYTES, MAX_BUNDLE_ENTRIES, MAX_BUNDLE_FILE_BYTES};
 pub use compose::PLATE_PATH_KEY;
 pub use config::{CoercionError, QuillConfig};
@@ -30,12 +33,13 @@ pub use exclude::{OUT_DIR, QuillExclude, RESERVED_ROOTS};
 pub use fill::blank;
 pub use formats::{CalendarDate, ParseDateError, TODAY, parse_date, parse_datetime};
 pub use image::{IMAGE_ALT_KEY, IMAGE_SRC_KEY, ImageRef, image_ref};
+pub use index::{DocIndex, Labelled, Named};
 pub(crate) use resolved::resolve_document;
 pub use resolved::{FieldSource, Resolved, ResolvedCard, ResolvedField, ResolvedMain};
 pub use schema::{
-    AUTHORING_KIND_KEY, CONTENT_MEDIA_TYPE, MARKDOWN_MEDIA_TYPE, QUILLMARK_IMAGE_KEY,
-    QUILLMARK_MAX_ITEMS_KEY, QUILLMARK_MAX_LENGTH_KEY, QUILLMARK_ROSTER_KEY, QUILLMARK_SHAPE_KEY,
-    SchemaCodec, build_transform_schema,
+    AUTHORING_KIND_KEY, CONTENT_MEDIA_TYPE, MARKDOWN_MEDIA_TYPE, QUILLMARK_BIBLIOGRAPHY_KEY,
+    QUILLMARK_IMAGE_KEY, QUILLMARK_MAX_ITEMS_KEY, QUILLMARK_MAX_LENGTH_KEY, QUILLMARK_ROSTER_KEY,
+    QUILLMARK_SHAPE_KEY, SchemaCodec, build_transform_schema,
 };
 pub use tree::FileTreeNode;
 pub use types::{

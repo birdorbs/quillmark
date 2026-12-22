@@ -541,7 +541,7 @@ impl PyDocument {
     /// advances only when the wire format changes, not on every release.
     #[staticmethod]
     fn current_storage_version() -> &'static str {
-        quillmark_core::document::STORAGE_V0_154_0
+        quillmark_core::document::STORAGE_V0_155_0
     }
 
     /// The Quillmark Markdown rules.

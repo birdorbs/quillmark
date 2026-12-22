@@ -23,9 +23,10 @@ use crate::emit::{
 use crate::families::Families;
 use quillmark_core::attachment::Resolution;
 use quillmark_core::quill::{
-    CONTENT_MEDIA_TYPE, PLATE_PATH_KEY as PATH_KEY, QUILLMARK_IMAGE_KEY, QUILLMARK_ROSTER_KEY,
-    QUILLMARK_SHAPE_KEY,
+    CONTENT_MEDIA_TYPE, DocIndex, PLATE_PATH_KEY as PATH_KEY, QUILLMARK_BIBLIOGRAPHY_KEY,
+    QUILLMARK_IMAGE_KEY, QUILLMARK_ROSTER_KEY, QUILLMARK_SHAPE_KEY,
 };
+use quillmark_core::region::plate_addr_to_doc_path;
 
 pub const HELPER_VERSION: &str = "0.2.0";
 pub const HELPER_NAMESPACE: &str = "local";
@@ -57,16 +58,31 @@ pub fn generate_lib_typ(
     meta: &SchemaMeta,
     families: &Families,
     images: &Resolution,
+    index: &DocIndex,
 ) -> Result<(String, Vec<ContentMap>), EmitError> {
-    let mut cg = Codegen::new(meta, images);
     let empty = serde_json::Map::new();
     let data_obj = data.as_object().unwrap_or(&empty);
+    let mut cg = Codegen::new(meta, images, index);
+    cg.card_kinds = data_obj
+        .get("$cards")
+        .and_then(|c| c.as_array())
+        .into_iter()
+        .flatten()
+        .map(|card| card.get("$kind").and_then(|k| k.as_str()))
+        .collect();
     let data_literal = cg.emit_data(data_obj);
     // The recursive walk returns infallibly and records its failure here.
     if let Some(e) = cg.emit_error.take() {
         return Err(e);
     }
     let ink_literal = ink_literal(cg.ink);
+    let bibliographies = wrap_array(
+        index
+            .bibliographies()
+            .iter()
+            .map(|(_, source)| format!("bytes(\"{}\")", escape_string(source)))
+            .collect(),
+    );
     let offered_literal = wrap_dict(
         families
             .offered
@@ -89,7 +105,8 @@ pub fn generate_lib_typ(
             + cg.blocks.len()
             + data_literal.len()
             + ink_literal.src.len()
-            + offered_literal.len(),
+            + offered_literal.len()
+            + bibliographies.len(),
     );
     let mut cursor = 0usize;
     let mut blocks_at = 0usize;
@@ -99,6 +116,7 @@ pub fn generate_lib_typ(
         ("{version}", HELPER_VERSION),
         ("{meta_literal}", meta.meta_literal()),
         ("{offered_literal}", offered_literal.as_str()),
+        ("{bibliographies}", bibliographies.as_str()),
         ("{content_blocks}", cg.blocks.as_str()),
         ("{data_literal}", data_literal.as_str()),
         ("{ink_literal}", ink_literal.src.as_str()),
@@ -160,6 +178,9 @@ struct Codegen<'m> {
     /// on a file that is not there is fatal, so codegen emits one only for a
     /// key that passed the header check and the pixel budget.
     images: &'m Resolution,
+    index: &'m DocIndex,
+    /// Each card's kind, which a plate address's ordinal counts by.
+    card_kinds: Vec<Option<&'m str>>,
     blocks: String,
     windows: Vec<(String, Range<usize>, Vec<SegmentMap>)>,
     counter: usize,
@@ -169,10 +190,12 @@ struct Codegen<'m> {
 }
 
 impl<'m> Codegen<'m> {
-    fn new(meta: &'m SchemaMeta, images: &'m Resolution) -> Self {
+    fn new(meta: &'m SchemaMeta, images: &'m Resolution, index: &'m DocIndex) -> Self {
         Self {
             meta,
             images,
+            index,
+            card_kinds: Vec::new(),
             blocks: String::new(),
             windows: Vec::new(),
             counter: 0,
@@ -247,6 +270,7 @@ impl<'m> Codegen<'m> {
             emit_content
         };
         let scope = format!("_qm_c{}", self.counter);
+        let at = plate_addr_to_doc_path(path, &self.card_kinds);
         match quillmark_content::model::Content::from_value_lenient(value).map(|r| r.content) {
             Ok(rt) if !rt.is_blank() => match emit(
                 &rt,
@@ -254,6 +278,8 @@ impl<'m> Codegen<'m> {
                 Some(crate::emit::Draw {
                     images: self.images,
                     field: path,
+                    index: self.index,
+                    at: at.as_ref(),
                 }),
             ) {
                 Ok(ec) => {
@@ -433,6 +459,15 @@ impl<'m> Codegen<'m> {
                 )
             }
             (Lower::Image, _) => self.image_field(path, value),
+            (Lower::Bibliography, _) => {
+                let at = plate_addr_to_doc_path(path, &self.card_kinds);
+                let mut held = self.index.bibliographies().iter();
+                let expr = match held.position(|(p, _)| Some(p) == at.as_ref()) {
+                    Some(n) => format!("_qm-bibliographies.at({n})"),
+                    None => "none".to_string(),
+                };
+                (expr, None)
+            }
             (
                 Lower::Native,
                 serde_json::Value::String(_)
@@ -519,7 +554,7 @@ fn inks(node: Option<&serde_json::Value>) -> bool {
     match lowering(node) {
         Lower::Content { .. } | Lower::Date(_) | Lower::Image => true,
         Lower::Array(items) => inks(items),
-        Lower::Object(..) => false,
+        Lower::Object(..) | Lower::Bibliography => false,
         Lower::Native => node_type(n) != Some("object"),
     }
 }
@@ -652,6 +687,9 @@ enum Lower<'a> {
     Date(DateKind),
     /// `image`: an attachment reference, drawn through `qm.image`.
     Image,
+    /// `bibliography`: the bytes of its entries that read, `none` where none
+    /// does, for a plate's own `bibliography(..)`.
+    Bibliography,
     /// The element node, absent where an array declares no `items`.
     Array(Option<&'a serde_json::Value>),
     /// The declared members, the key order the schema fixes for them
@@ -680,6 +718,13 @@ fn lowering(node: Option<&serde_json::Value>) -> Lower<'_> {
     }
     if node.get(QUILLMARK_IMAGE_KEY).and_then(|v| v.as_bool()) == Some(true) {
         return Lower::Image;
+    }
+    if node
+        .get(QUILLMARK_BIBLIOGRAPHY_KEY)
+        .and_then(|v| v.as_bool())
+        == Some(true)
+    {
+        return Lower::Bibliography;
     }
     match str_key("format") {
         Some("date") => return Lower::Date(DateKind::Date),
@@ -904,8 +949,14 @@ mod tests {
             "subject": content("A **bold** subject"),
             "intro": content("An intro."),
         });
-        let (lib, _) =
-            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
+        let (lib, _) = generate_lib_typ(
+            &data,
+            &meta,
+            &Families::default(),
+            &Resolution::default(),
+            &DocIndex::default(),
+        )
+        .unwrap();
         assert!(
             lib.contains("[A #strong[bold] subject]"),
             "inline block should carry no parbreak: {lib}"
@@ -923,8 +974,14 @@ mod tests {
             "cc": { "type": "array", "items": inline_richtext_field() }
         }}));
         let data = serde_json::json!({ "cc": [content("First"), content("Second **bold**")] });
-        let (lib, _) =
-            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
+        let (lib, _) = generate_lib_typ(
+            &data,
+            &meta,
+            &Families::default(),
+            &Resolution::default(),
+            &DocIndex::default(),
+        )
+        .unwrap();
         assert!(lib.contains("[First]"), "{lib}");
         assert!(lib.contains("[Second #strong[bold]]"), "{lib}");
     }
@@ -933,8 +990,14 @@ mod tests {
     fn content_field_becomes_a_referenced_block_with_a_bracket_window() {
         let meta = meta_from(serde_json::json!({ "properties": { "intro": richtext_field() } }));
         let data = serde_json::json!({ "intro": content("A **bold** intro.") });
-        let (lib, windows) =
-            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
+        let (lib, windows) = generate_lib_typ(
+            &data,
+            &meta,
+            &Families::default(),
+            &Resolution::default(),
+            &DocIndex::default(),
+        )
+        .unwrap();
 
         let block = "[\nA #strong[bold] intro.\n\n\n]";
         assert!(lib.contains(&format!("#let _qm_c0 = {block}")));
@@ -954,8 +1017,14 @@ mod tests {
             .expect("import")
             .content;
         let data = serde_json::json!({ "intro": rt.to_value() });
-        let (lib, windows) =
-            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
+        let (lib, windows) = generate_lib_typ(
+            &data,
+            &meta,
+            &Families::default(),
+            &Resolution::default(),
+            &DocIndex::default(),
+        )
+        .unwrap();
 
         assert_eq!(windows.len(), 1);
         let cm = &windows[0];
@@ -996,8 +1065,14 @@ mod tests {
         let data = serde_json::json!({
             "sections": [content("one"), content(""), content("three")]
         });
-        let (lib, windows) =
-            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
+        let (lib, windows) = generate_lib_typ(
+            &data,
+            &meta,
+            &Families::default(),
+            &Resolution::default(),
+            &DocIndex::default(),
+        )
+        .unwrap();
 
         let paths: Vec<&str> = windows.iter().map(|w| w.path.as_str()).collect();
         assert_eq!(paths, vec!["sections.0", "sections.2"]);
@@ -1018,8 +1093,14 @@ mod tests {
             "at": "2026-07-03T09:30",
             "signed": null
         });
-        let (lib, windows) =
-            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
+        let (lib, windows) = generate_lib_typ(
+            &data,
+            &meta,
+            &Families::default(),
+            &Resolution::default(),
+            &DocIndex::default(),
+        )
+        .unwrap();
         // The data cell is the constructor itself: `data.issued.year()` and
         // `data.issued < data.at` are ordinary Typst.
         assert!(
@@ -1072,8 +1153,14 @@ mod tests {
             "contact": { "reply_by": "2026-03-04", "note": content("a **nested** note") },
             "rows": [{ "on": "2026-05-06", "notes": content("row _one_") }],
         });
-        let (lib, windows) =
-            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
+        let (lib, windows) = generate_lib_typ(
+            &data,
+            &meta,
+            &Families::default(),
+            &Resolution::default(),
+            &DocIndex::default(),
+        )
+        .unwrap();
 
         assert!(
             lib.contains("\"stamps\": (datetime(year: 2026, month: 1, day: 2),)"),
@@ -1121,15 +1208,27 @@ mod tests {
             }},
         }}));
         let data = serde_json::json!({ "contact": { "reply_by": "not-a-date" } });
-        let err = generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default())
-            .expect_err("a bad date stops codegen");
+        let err = generate_lib_typ(
+            &data,
+            &meta,
+            &Families::default(),
+            &Resolution::default(),
+            &DocIndex::default(),
+        )
+        .expect_err("a bad date stops codegen");
         assert_eq!(err.code(), "backend::invalid_date");
         assert!(err.to_string().contains("contact.reply_by"), "{err}");
 
         // A blank stays `none`, so a plate's `!= none` guard is untouched.
         let blank = serde_json::json!({ "contact": { "reply_by": "" } });
-        let (lib, _) =
-            generate_lib_typ(&blank, &meta, &Families::default(), &Resolution::default()).unwrap();
+        let (lib, _) = generate_lib_typ(
+            &blank,
+            &meta,
+            &Families::default(),
+            &Resolution::default(),
+            &DocIndex::default(),
+        )
+        .unwrap();
         assert!(lib.contains("\"reply_by\": none"), "{lib}");
     }
 
@@ -1152,8 +1251,14 @@ mod tests {
                 { "$kind": "note", "$body": content("Second body") }
             ]
         });
-        let (lib, windows) =
-            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
+        let (lib, windows) = generate_lib_typ(
+            &data,
+            &meta,
+            &Families::default(),
+            &Resolution::default(),
+            &DocIndex::default(),
+        )
+        .unwrap();
         // Each instance gets its own windows, keyed by the card's full address.
         let paths: Vec<&str> = windows.iter().map(|w| w.path.as_str()).collect();
         assert!(paths.contains(&"$cards.note.0.$body"), "{paths:?}");
@@ -1198,8 +1303,14 @@ mod tests {
             "rows": [{ "org": "AFRL", "$path": "spoofed" }],
             "grid": { "a": { "x": "1" } },
         });
-        let (lib, windows) =
-            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
+        let (lib, windows) = generate_lib_typ(
+            &data,
+            &meta,
+            &Families::default(),
+            &Resolution::default(),
+            &DocIndex::default(),
+        )
+        .unwrap();
 
         assert!(
             lib.contains(r#"#let data = {("$path": "", "count": -3, "due": none, "grid": {("$path": "grid.", "a": {("$path": "grid.a.", "x": "1",)},)}, "rows": ({("$path": "rows.0.", "org": "AFRL",)},), "subject": "Widgets","#),
@@ -1245,6 +1356,7 @@ mod tests {
             &meta,
             &Families::default(),
             &Resolution::default(),
+            &DocIndex::default(),
         )
         .unwrap();
         assert!(
@@ -1266,6 +1378,7 @@ mod tests {
             &meta,
             &Families::default(),
             &Resolution::default(),
+            &DocIndex::default(),
         )
         .unwrap();
         assert!(lib.contains("#let _qm-meta = ("));
@@ -1308,8 +1421,14 @@ mod tests {
                 "aide": { "title": "Aide", "detail": content("") },
             }
         });
-        let (lib, windows) =
-            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
+        let (lib, windows) = generate_lib_typ(
+            &data,
+            &meta,
+            &Families::default(),
+            &Resolution::default(),
+            &DocIndex::default(),
+        )
+        .unwrap();
 
         let at = |key: &str| {
             lib.find(&format!("\"{key}\": {{"))
@@ -1336,6 +1455,7 @@ mod tests {
             &meta,
             &Families::default(),
             &Resolution::default(),
+            &DocIndex::default(),
         )
         .unwrap();
         assert_eq!(tables(&lib), tables(&bare));
@@ -1375,8 +1495,14 @@ mod tests {
         let data = serde_json::json!({
             "note": "quoting the template: {content_blocks} and {data_literal}"
         });
-        let (lib, _) =
-            generate_lib_typ(&data, &meta, &Families::default(), &Resolution::default()).unwrap();
+        let (lib, _) = generate_lib_typ(
+            &data,
+            &meta,
+            &Families::default(),
+            &Resolution::default(),
+            &DocIndex::default(),
+        )
+        .unwrap();
         let payload = lib.find("quoting the template").expect("payload present");
         let data_binding = lib.find("#let data =").expect("data binding present");
         assert!(
@@ -1419,10 +1545,22 @@ mod tests {
             "body": content("The body.")
         });
 
-        let (lib_a, win_a) =
-            generate_lib_typ(&a, &meta, &Families::default(), &Resolution::default()).unwrap();
-        let (lib_b, win_b) =
-            generate_lib_typ(&b, &meta, &Families::default(), &Resolution::default()).unwrap();
+        let (lib_a, win_a) = generate_lib_typ(
+            &a,
+            &meta,
+            &Families::default(),
+            &Resolution::default(),
+            &DocIndex::default(),
+        )
+        .unwrap();
+        let (lib_b, win_b) = generate_lib_typ(
+            &b,
+            &meta,
+            &Families::default(),
+            &Resolution::default(),
+            &DocIndex::default(),
+        )
+        .unwrap();
         assert_eq!(lib_a, lib_b, "reordered input must emit identical source");
         let wa: Vec<_> = win_a.iter().map(|w| (&w.path, w.block.clone())).collect();
         let wb: Vec<_> = win_b.iter().map(|w| (&w.path, w.block.clone())).collect();

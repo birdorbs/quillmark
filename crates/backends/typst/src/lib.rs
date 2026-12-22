@@ -129,6 +129,7 @@ fn recompile(
     });
     let resolution = attachments.resolve(refs.iter().map(|(at, key)| (at.clone(), key.as_str())));
     world.set_attachments(attachments, resolution.clone());
+    world.set_index(config.index_plate(data).0);
     let windows = world.inject_helper_package(data, schema_meta)?;
 
     let (document, mut compile_warnings) = compile::compile_document(world)?;
@@ -595,6 +596,7 @@ pub mod testing {
         let meta = SchemaMeta::from_config(source.config());
         let mut world = quill_world(source, &plate, &FontLibrary::default())?;
         world.set_today(today);
+        world.set_index(source.config().index_plate(json_data).0);
         world.inject_helper_package(json_data, &meta)?;
         let (plain, plain_warnings) = compile::compile_document(&world)?;
         let typst::diag::Warned { output, warnings } =
@@ -634,6 +636,7 @@ pub mod testing {
         let meta = SchemaMeta::from_config(source.config());
         let mut world = quill_world(source, &plate, &FontLibrary::default())?;
         world.set_today(today);
+        world.set_index(source.config().index_plate(json_data).0);
         world.inject_helper_package(json_data, &meta)?;
         let (live, _) = compile::compile_document(&world)?;
         let doc = crate::docx::probed(&live, &world).map_err(RenderError::from_diag)?;

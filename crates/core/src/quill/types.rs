@@ -57,6 +57,9 @@ pub enum BlockConstruct {
     Image,
     Footnote,
     Math,
+    Figure,
+    Statement,
+    Reference,
 }
 
 impl BlockConstruct {
@@ -70,15 +73,19 @@ impl BlockConstruct {
         Self::Image,
         Self::Footnote,
         Self::Math,
+        Self::Figure,
+        Self::Statement,
+        Self::Reference,
     ];
 
     /// How many of each construct `content` holds, indexed by discriminant: a
-    /// heading, rule or code block per block, a list or quote per container
-    /// run at any depth, and a table, image, footnote or equation per island.
-    pub(crate) fn tally(content: &quillmark_content::model::Content) -> [usize; 9] {
+    /// heading, rule or code block per block, a list, quote, figure or statement
+    /// per container at any depth, and a table, image, footnote, equation or
+    /// reference per island.
+    pub(crate) fn tally(content: &quillmark_content::model::Content) -> [usize; 12] {
         use quillmark_content::model::IslandType;
         use quillmark_content::model::{BlockKind, ContainerKind};
-        let mut counts = [0; 9];
+        let mut counts = [0; 12];
         for block in &content.blocks {
             match block.kind {
                 BlockKind::Heading { .. } => counts[Self::Heading as usize] += 1,
@@ -100,6 +107,8 @@ impl BlockConstruct {
             match container.kind {
                 ContainerKind::List { .. } => counts[Self::List as usize] += 1,
                 ContainerKind::Quote => counts[Self::Quote as usize] += 1,
+                ContainerKind::Figure(_) => counts[Self::Figure as usize] += 1,
+                ContainerKind::Statement(_) => counts[Self::Statement as usize] += 1,
                 ContainerKind::Item { .. } => {}
             }
         }
@@ -109,6 +118,7 @@ impl BlockConstruct {
                 IslandType::Image => counts[Self::Image as usize] += 1,
                 IslandType::Footnote => counts[Self::Footnote as usize] += 1,
                 IslandType::Math => counts[Self::Math as usize] += 1,
+                IslandType::Ref => counts[Self::Reference as usize] += 1,
                 IslandType::Ext(_) => {}
             }
         }
@@ -127,6 +137,9 @@ impl BlockConstruct {
             Self::Image => "image",
             Self::Footnote => "footnote",
             Self::Math => "math",
+            Self::Figure => "figure",
+            Self::Statement => "statement",
+            Self::Reference => "reference",
         }
     }
 }
@@ -376,6 +389,10 @@ pub enum FieldType {
     /// supplies, as `{src, alt}`. `src` is the attachment's key and `alt` the
     /// picture's description. The bytes never enter the document.
     Image,
+    /// The document's references as BibTeX source, a string. An entry that does
+    /// not read is left out of the render and warned of
+    /// ([`Bibliography`](super::Bibliography)).
+    Bibliography,
 }
 
 /// How much a `text` or `richtext` value holds, each rung admitting what the
@@ -450,9 +467,20 @@ impl FieldType {
         }
     }
 
-    pub(crate) const NAMES: [&'static str; 12] = [
-        "number", "integer", "boolean", "array", "object", "date", "datetime", "text", "richtext",
-        "enum", "matrix", "image",
+    pub(crate) const NAMES: [&'static str; 13] = [
+        "number",
+        "integer",
+        "boolean",
+        "array",
+        "object",
+        "date",
+        "datetime",
+        "text",
+        "richtext",
+        "enum",
+        "matrix",
+        "image",
+        "bibliography",
     ];
 
     /// The `type:` token alone. An `enum`'s domain and a text type's
@@ -476,6 +504,7 @@ impl FieldType {
                 open: false,
             }),
             "image" => Some(FieldType::Image),
+            "bibliography" => Some(FieldType::Bibliography),
             _ => None,
         }
     }
@@ -494,6 +523,7 @@ impl FieldType {
             FieldType::Enum { .. } => "enum",
             FieldType::Matrix { .. } => "matrix",
             FieldType::Image => "image",
+            FieldType::Bibliography => "bibliography",
         }
     }
 
@@ -517,7 +547,8 @@ impl FieldType {
             | FieldType::RichText { .. }
             | FieldType::Text { .. }
             | FieldType::Enum { .. }
-            | FieldType::Image => true,
+            | FieldType::Image
+            | FieldType::Bibliography => true,
             FieldType::Array | FieldType::Object | FieldType::Matrix { .. } => false,
         }
     }

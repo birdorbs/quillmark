@@ -57,6 +57,13 @@ use crate::version::QuillReference;
 /// field schema: it is the serde tag [`StoredDocument`] dispatches on, and
 /// retagging it would break the versioning it exists to serve.
 ///
+/// It shares [`STORAGE_V0_154_0`]'s tree, and its content holds figures,
+/// statements, captions, references, labels and superscripts, which a `0.154`
+/// reader refuses.
+pub const STORAGE_V0_155_0: &str = "quillmark/document@0.155.0";
+
+/// The tag before [`STORAGE_V0_155_0`], read through the same tree.
+///
 /// It shares [`STORAGE_V0_153_0`]'s tree, and a table cell or a footnote's
 /// note can hold an equation, which a `0.153` reader refuses.
 pub const STORAGE_V0_154_0: &str = "quillmark/document@0.154.0";
@@ -112,6 +119,8 @@ pub fn peek_storage_version(json: &str) -> Option<String> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "schema")]
 pub enum StoredDocument {
+    #[serde(rename = "quillmark/document@0.155.0")]
+    V0_155_0(DocumentV0_134_0),
     #[serde(rename = "quillmark/document@0.154.0")]
     V0_154_0(DocumentV0_134_0),
     #[serde(rename = "quillmark/document@0.153.0")]
@@ -384,7 +393,7 @@ pub enum CommentPathSegmentV0_124_0 {
 
 impl From<Document> for StoredDocument {
     fn from(doc: Document) -> Self {
-        StoredDocument::V0_154_0(DocumentV0_134_0::from(&doc))
+        StoredDocument::V0_155_0(DocumentV0_134_0::from(&doc))
     }
 }
 
@@ -580,7 +589,8 @@ impl TryFrom<DocumentV0_134_0> for Document {
 /// value the read rewrote to its canonical form.
 pub fn from_stored(stored: StoredDocument) -> Result<super::Parsed, StorageError> {
     match stored {
-        StoredDocument::V0_154_0(payload)
+        StoredDocument::V0_155_0(payload)
+        | StoredDocument::V0_154_0(payload)
         | StoredDocument::V0_153_0(payload)
         | StoredDocument::V0_135_0(payload)
         | StoredDocument::V0_134_0(payload) => document_from_stored(payload),
@@ -1197,7 +1207,7 @@ This body and the metadata above are an indorsement card.
         let rewritten = serde_json::to_string(&doc).unwrap();
         assert_eq!(
             peek_storage_version(&rewritten).as_deref(),
-            Some(STORAGE_V0_154_0)
+            Some(STORAGE_V0_155_0)
         );
     }
 
@@ -1211,7 +1221,7 @@ This body and the metadata above are an indorsement card.
         let stored = serde_json::to_string(&doc).unwrap();
         assert_eq!(
             peek_storage_version(&stored).as_deref(),
-            Some(STORAGE_V0_154_0)
+            Some(STORAGE_V0_155_0)
         );
         assert!(stored.contains(r#""checked":true"#), "{stored}");
         assert!(stored.contains(r#""checked":false"#), "{stored}");
@@ -1280,7 +1290,7 @@ This body and the metadata above are an indorsement card.
         let json = serde_json::to_string(&doc).unwrap();
         assert_eq!(
             peek_storage_version(&json).as_deref(),
-            Some(STORAGE_V0_154_0)
+            Some(STORAGE_V0_155_0)
         );
 
         let future = r#"{"schema":"quillmark/document@0.99.0","main":{}}"#;
@@ -1733,7 +1743,7 @@ title: Hi
         );
         assert_eq!(
             peek_storage_version(&first).as_deref(),
-            Some(STORAGE_V0_154_0)
+            Some(STORAGE_V0_155_0)
         );
     }
 
@@ -1824,7 +1834,7 @@ title: Hi
             &ContentModel::from_value(&body("src")).unwrap()
         );
         let saved = serde_json::to_value(&doc).unwrap();
-        assert_eq!(saved["schema"], STORAGE_V0_154_0);
+        assert_eq!(saved["schema"], STORAGE_V0_155_0);
         assert_eq!(saved["main"]["body"]["islands"][0]["props"]["src"], "p.png");
     }
 
@@ -1835,7 +1845,7 @@ title: Hi
     fn a_card_id_saves_under_the_newest_tag() {
         let doc = sample();
         let row: serde_json::Value = serde_json::to_value(&doc).unwrap();
-        assert_eq!(row["schema"], STORAGE_V0_154_0);
+        assert_eq!(row["schema"], STORAGE_V0_155_0);
         let id = doc.cards()[0].id().unwrap().to_string();
         assert!(
             row["cards"][0]["payload"]["items"]
@@ -1907,6 +1917,7 @@ title: Hi
     fn an_older_row_migrates_its_body_and_saves_under_the_newest_tag() {
         let intro = v1_intro();
         for schema in [
+            STORAGE_V0_155_0,
             STORAGE_V0_154_0,
             STORAGE_V0_153_0,
             STORAGE_V0_135_0,
@@ -1940,7 +1951,7 @@ title: Hi
                 "{schema}"
             );
             let saved = serde_json::to_value(&first).unwrap();
-            assert_eq!(saved["schema"], STORAGE_V0_154_0);
+            assert_eq!(saved["schema"], STORAGE_V0_155_0);
             assert_eq!(serde_json::from_value::<Document>(saved).unwrap(), first);
         }
     }
@@ -1952,6 +1963,7 @@ title: Hi
     fn a_line_form_field_or_seed_value_migrates_and_warns() {
         let intro = v1_intro();
         for schema in [
+            STORAGE_V0_155_0,
             STORAGE_V0_154_0,
             STORAGE_V0_153_0,
             STORAGE_V0_135_0,

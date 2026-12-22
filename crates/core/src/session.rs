@@ -249,8 +249,7 @@ impl LiveSession {
     fn commit(&mut self, json_data: &serde_json::Value) {
         self.regions.take();
         self.warnings = self.inner.warnings().to_vec();
-        self.warnings
-            .extend(self.config.declined_in_plate(json_data));
+        self.warnings.extend(self.config.plate_warnings(json_data));
         self.data = json_data.clone();
     }
 

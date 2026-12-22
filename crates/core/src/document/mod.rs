@@ -322,6 +322,19 @@ fn dropped_message(construct: &DroppedConstruct, n: usize) -> (String, String) {
                  an image's alt text drop it."
             ),
         ),
+        DroppedConstruct::Element(name)
+            if name == quillmark_content::markdown::carrier::FIGURE
+                || name == quillmark_content::markdown::carrier::STATEMENT =>
+        (
+            format!(
+                "markdown import dropped {} in this field",
+                some(&format!("`<{tag}>` tag"), &format!("`<{tag}>` tags"))
+            ),
+            format!(
+                "A `<{tag}>` tag stands alone on its line, and closes with a `</{tag}>` on a later line of \
+                 the same block. Its attributes are written `name=\"value\"`."
+            ),
+        ),
         DroppedConstruct::Element(_) => (
             format!(
                 "markdown import dropped {} in this field",
@@ -653,7 +666,7 @@ pub use anchors::AnchorSelector;
 pub use base::{HASH_TAG, StaleBase, content_hash, value_hash};
 pub use dto::{
     STORAGE_V0_124_0, STORAGE_V0_129_0, STORAGE_V0_131_0, STORAGE_V0_134_0, STORAGE_V0_135_0,
-    STORAGE_V0_154_0, StorageError, StoredDocument, peek_storage_version,
+    STORAGE_V0_155_0, StorageError, StoredDocument, peek_storage_version,
 };
 pub use edit::{CardMut, EditError, Unchecked};
 pub use emit::{AnnotatedMarkdown, DocumentAnchor};

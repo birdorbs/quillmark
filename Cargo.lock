@@ -2577,7 +2577,9 @@ dependencies = [
 name = "quillmark-core"
 version = "0.153.0"
 dependencies = [
+ "biblatex",
  "crc32fast",
+ "hayagriva",
  "ignore",
  "indexmap",
  "jsonschema",

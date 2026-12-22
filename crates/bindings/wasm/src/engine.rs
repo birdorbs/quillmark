@@ -60,7 +60,7 @@ export interface QuillCardBody {
     example?: string;
 }
 
-export type QuillFieldType = "number" | "integer" | "boolean" | "array" | "object" | "date" | "datetime" | "text" | "richtext" | "enum" | "matrix" | "image";
+export type QuillFieldType = "number" | "integer" | "boolean" | "array" | "object" | "date" | "datetime" | "text" | "richtext" | "enum" | "matrix" | "image" | "bibliography";
 
 /** Schema entry for a single field declared in a quill's `Quill.yaml`.
  *
@@ -1036,7 +1036,7 @@ impl Document {
     /// format changes, not on every release.
     #[wasm_bindgen(js_name = currentStorageVersion)]
     pub fn current_storage_version() -> String {
-        quillmark_core::document::STORAGE_V0_154_0.to_string()
+        quillmark_core::document::STORAGE_V0_155_0.to_string()
     }
 
     /// The canonical `$quill` reference grammar as author-facing text: the same

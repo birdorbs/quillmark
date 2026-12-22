@@ -363,6 +363,15 @@ impl Reference {
         Value::Object(out)
     }
 
+    /// Whether one key stands here alone, and is one a `@` reads bare before.
+    pub fn stands_bare(&self) -> bool {
+        matches!(
+            (self.form, self.items.as_slice()),
+            (None, [RefItem { key, prefix: None, suffix: None }])
+                if crate::markdown::paper::has_prefix(key) && is_label(key)
+        )
+    }
+
     /// The reference as its author types it, `key` applied to each key and
     /// `affix` to each prefix and suffix.
     pub fn spelled(&self, key: impl Fn(&str) -> String, affix: impl Fn(&str) -> String) -> String {

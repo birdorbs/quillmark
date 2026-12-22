@@ -14,6 +14,7 @@ categories = ["template-engine", "text-processing"]
 publish = true
 
 [dependencies]
+biblatex = { workspace = true }
 # The leaf crate owning the Content content model, canonical serialization, edit
 # deltas, and markdown codecs. `core` depends on it for the storage/body content
 # type and the markdown-string normalizer; the parser (pulldown) it carries is
@@ -33,6 +34,8 @@ ignore = { workspace = true }
 sha2 = { workspace = true }
 
 [dev-dependencies]
+# Checks that what a `bibliography` field keeps is what Typst reads.
+hayagriva = { workspace = true }
 proptest = { workspace = true }
 jsonschema = { workspace = true }
 # Cross-checks the hand-rolled fence scanner against a real CommonMark parser.

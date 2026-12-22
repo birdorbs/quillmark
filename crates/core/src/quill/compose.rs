@@ -218,12 +218,13 @@ impl Quill {
     /// (`quill.config().schema()`, whose key order is display order).
     pub fn validate(&self, doc: &Document) -> Vec<Diagnostic> {
         let mut diags = self.advisories(doc);
-        diags.extend(validate_declined(self.config(), doc));
+        diags.extend(validate_plate(self.config(), doc));
         diags
     }
 
-    /// [`validate`](Self::validate) less the backend's declines, which a
-    /// render's compile reports itself.
+    /// [`validate`](Self::validate) less what is read off the plate, the
+    /// backend's declines and the references, which a render's compile reports
+    /// itself.
     #[doc(hidden)]
     pub fn advisories(&self, doc: &Document) -> Vec<Diagnostic> {
         let mut drops = Vec::new();
@@ -1200,18 +1201,15 @@ pub(crate) fn body_disabled_warning(path: &DocPath, card: &str) -> Diagnostic {
     .with_hint("Remove the body content, or declare `body:` on the card kind.".to_string())
 }
 
-/// The `backend::declined_construct` warnings a render of `doc` raises: the
-/// plate a render compiles, defaults and coercion applied. A document that
-/// does not compile draws none.
-fn validate_declined(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
-    if crate::backend::declines(&config.backend).is_empty() {
-        return Vec::new();
-    }
+/// The warnings a render of `doc` reads off its plate, defaults and coercion
+/// applied: the constructs its backend declines, and what its references,
+/// labels and bibliography hold. A document that does not compile draws none.
+fn validate_plate(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
     let any_day = CalendarDate::new(2000, 1, 1).expect("a calendar date");
     let Ok(plate) = config.compile_data(doc, any_day) else {
         return Vec::new();
     };
-    config.declined_in_plate(&plate)
+    config.plate_warnings(&plate)
 }
 
 /// Call `f` on every content leaf `json` holds under `field`, with its path,
@@ -1232,6 +1230,15 @@ fn each_content_leaf(
 }
 
 impl QuillConfig {
+    /// What the plate JSON `data` warns of on its own, before a backend reads
+    /// it: [`declined_in_plate`](Self::declined_in_plate) and
+    /// [`index_plate`](Self::index_plate)'s.
+    pub fn plate_warnings(&self, data: &serde_json::Value) -> Vec<Diagnostic> {
+        let mut diags = self.declined_in_plate(data);
+        diags.extend(self.index_plate(data).1);
+        diags
+    }
+
     /// One [`backend::declined_construct`](crate::backend::declined_construct)
     /// per content field and construct that this config's backend
     /// [`declines`](crate::backend::declines) in `data`, the plate JSON
@@ -1264,20 +1271,26 @@ impl QuillConfig {
     /// document order: an `image` field's `src` at the field's path, and a
     /// content image's url at its content field's.
     pub fn each_plate_image(&self, data: &serde_json::Value, each: &mut dyn FnMut(&DocPath, &str)) {
-        let Some(main) = data.as_object() else { return };
-        let card = |schema: &CardSchema,
-                    obj: &serde_json::Map<String, serde_json::Value>,
-                    path: DocPath,
-                    each: &mut dyn FnMut(&DocPath, &str)| {
+        self.each_plate_card(data, &mut |schema, obj, path| {
             each_card_image(
                 schema,
                 obj.iter().filter(|(k, _)| *k != "$body"),
                 obj.get("$body"),
-                &path,
+                path,
                 each,
             )
-        };
-        card(&self.main, main, DocPath::main(), each);
+        });
+    }
+
+    /// Call `each` on the main card of the plate JSON `data` and then on each
+    /// card of a kind this quill declares, with its schema and its path.
+    pub(crate) fn each_plate_card(
+        &self,
+        data: &serde_json::Value,
+        each: &mut dyn FnMut(&CardSchema, &serde_json::Map<String, serde_json::Value>, &DocPath),
+    ) {
+        let Some(main) = data.as_object() else { return };
+        each(&self.main, main, &DocPath::main());
         let cards = main.get("$cards").and_then(|c| c.as_array());
         for (index, obj) in cards.into_iter().flatten().enumerate() {
             let Some(obj) = obj.as_object() else { continue };
@@ -1285,7 +1298,7 @@ impl QuillConfig {
                 continue;
             };
             if let Some(schema) = self.card_kind(kind) {
-                card(schema, obj, DocPath::card(Some(kind), index), each);
+                each(schema, obj, &DocPath::card(Some(kind), index));
             }
         }
     }
@@ -1311,22 +1324,16 @@ impl QuillConfig {
         crate::attachment::distinct(keys.iter().map(String::as_str))
     }
 
-    /// Call `each` on every body and content field of the plate JSON `data`,
-    /// at its path.
+    /// Call `each` on every content field and body of the plate JSON `data`, at
+    /// its path, a card's fields ahead of its body.
     pub fn each_plate_content(
         &self,
         data: &serde_json::Value,
         each: &mut dyn FnMut(&DocPath, &quillmark_content::model::Content),
     ) {
-        let mut card = |schema: &CardSchema,
-                        obj: &serde_json::Map<String, serde_json::Value>,
-                        path: DocPath| {
+        self.each_plate_card(data, &mut |schema, obj, path| {
             for (key, value) in obj {
-                if key == "$body" {
-                    if let Ok(read) = quillmark_content::model::Content::from_value_lenient(value) {
-                        each(&path.body(), &read.content);
-                    }
-                } else if let Some(field) = schema.fields.get(key.as_str()) {
+                if let Some(field) = schema.fields.get(key.as_str()) {
                     each_content_leaf(field, value, &path.field(key), &mut |at, codec, leaf| {
                         if let Some(Ok(imported)) = codec.decode_value(leaf) {
                             each(at, &imported.content);
@@ -1334,19 +1341,12 @@ impl QuillConfig {
                     });
                 }
             }
-        };
-        let Some(main) = data.as_object() else { return };
-        card(&self.main, main, DocPath::main());
-        let cards = main.get("$cards").and_then(|c| c.as_array());
-        for (index, obj) in cards.into_iter().flatten().enumerate() {
-            let Some(obj) = obj.as_object() else { continue };
-            let Some(kind) = obj.get("$kind").and_then(|k| k.as_str()) else {
-                continue;
-            };
-            if let Some(schema) = self.card_kind(kind) {
-                card(schema, obj, DocPath::card(Some(kind), index));
+            if let Some(body) = obj.get("$body")
+                && let Ok(read) = quillmark_content::model::Content::from_value_lenient(body)
+            {
+                each(&path.body(), &read.content);
             }
-        }
+        });
     }
 }
 
@@ -1676,7 +1676,9 @@ schema:
     fn acroform_declines_every_construct_but_the_paragraph() {
         let md = "# H\n\nprose\n\n- a\n  - b\n- c\n\n1. d\n\n> q\n>\n> > r\n\n\
                   ```\nx\ny\n```\n\n---\n\n| t |\n|---|\n| u |\n\n![i](i.png)\n\n\
-                  n[^1] $x$ $$y$$\n\n[^1]: note\n";
+                  n[^1] $x$ $$y$$ @fig:a\n\n[^1]: note\n\n\
+                  <qm-statement kind=\"lemma\">\n\ns\n\n</qm-statement>\n\n\
+                  <qm-figure>\n\nf\n\n</qm-figure>\n";
         let content = crate::document::import_body(md).expect("imports");
         let counts = |id: &str| -> Vec<(crate::quill::BlockConstruct, usize)> {
             let tally = crate::quill::BlockConstruct::tally(&content);
@@ -1698,6 +1700,9 @@ schema:
                 (Image, 1),
                 (Footnote, 1),
                 (Math, 2),
+                (Figure, 1),
+                (Statement, 1),
+                (Reference, 1),
             ]
         );
         assert_eq!(counts("typst"), vec![]);

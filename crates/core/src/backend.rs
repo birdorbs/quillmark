@@ -199,6 +199,9 @@ fn plural(construct: BlockConstruct, count: usize) -> String {
         BlockConstruct::Image => ("an", "image"),
         BlockConstruct::Footnote => ("a", "footnote"),
         BlockConstruct::Math => ("an", "equation"),
+        BlockConstruct::Figure => ("a", "figure"),
+        BlockConstruct::Statement => ("a", "statement"),
+        BlockConstruct::Reference => ("a", "reference"),
     };
     if count == 1 {
         format!("{one} {name}")
