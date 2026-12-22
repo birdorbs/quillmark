@@ -50,20 +50,23 @@ The Typst backend draws:
 | Kind | TeX |
 |---|---|
 | Scripts and primes | `x^2`, `x_i`, `x_i^2`, `f'`, `{}^{14}C` |
-| Fractions, binomials, roots | `\frac`, `\dfrac`, `\tfrac`, `\binom`, `\sqrt{x}`, `\sqrt[n]{x}` |
+| Fractions, binomials, roots | `\frac`, `\dfrac`, `\tfrac`, `\cfrac`, `\nicefrac`, `\sfrac`, `\over`, `\binom`, `\choose`, `\sqrt{x}`, `\sqrt[n]{x}` |
 | Greek | `\alpha` … `\omega`, `\Gamma` … `\Omega`, the `\var` forms |
 | Operators and relations | `\pm`, `\times`, `\cdot`, `\leq`, `\neq`, `\approx`, `\equiv`, `\in`, `\subseteq`, `\to`, `\Rightarrow`, `\iff`, … and `\not` before a relation |
+| Labelled arrows | `\xrightarrow[below]{above}`, `\xleftarrow`, `\xleftrightarrow`, `\xRightarrow`, `\xLeftarrow`, `\xLeftrightarrow`, `\xmapsto`, `\xhookrightarrow`, `\xhookleftarrow`, `\xlongequal` |
 | Large operators | `\sum`, `\prod`, `\int`, `\iint`, `\oint`, `\bigcup`, `\bigcap`, …, with `\limits` and `\nolimits` |
-| Function names | `\sin`, `\cos`, `\log`, `\exp`, `\lim`, `\max`, `\min`, `\det`, … and `\operatorname{name}` |
+| Function names | `\sin`, `\cos`, `\log`, `\exp`, `\lim`, `\max`, `\min`, `\det`, … `\operatorname{name}`, and `\operatorname*{name}`, whose limits sit under it |
 | Accents | `\hat`, `\bar`, `\vec`, `\dot`, `\ddot`, `\tilde`, `\check`, `\breve`, `\overline`, `\underline`, `\overbrace`, `\underbrace` |
-| Fonts | `\mathbf`, `\boldsymbol`, `\mathrm`, `\mathit`, `\mathbb`, `\mathcal`, `\mathscr`, `\mathfrak`, `\mathsf`, `\mathtt` |
+| Fonts | `\mathbf`, `\boldsymbol`, `\mathrm`, `\mathit`, `\mathbb`, `\mathcal`, `\mathscr`, `\mathfrak`, `\mathsf`, `\mathtt`, `\mathbbm`, `\mathds`, and `\rm`, `\bf`, `\it`, `\sf`, `\tt`, `\cal` for the rest of a group |
 | Text | `\text{…}`, `\textbf`, `\textit`, `\mbox` |
 | Delimiters | `\left( … \right)`, `\middle\|`, `\big(` and its sizes, `\langle`, `\lfloor`, `\lceil`, `\{`, `\\|` |
-| Spacing | `\,`, `\:`, `\;`, `\!`, `\quad`, `\qquad`, `~` |
-| Environments | `matrix`, `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`, `Vmatrix`, `cases`, `aligned`, `gathered`, `array` |
+| Spacing | `\,`, `\:`, `\;`, `\!`, `\quad`, `\qquad`, `~`, `\hspace{1em}`, `\mspace{18mu}`, `\phantom`, `\hphantom`, `\vphantom`, `\smash` |
+| Boxes and strikes | `\boxed`, `\fbox`, `\cancel`, `\bcancel`, `\xcancel` |
+| Stacks and tags | `\substack{a \\ b}`, `\tag{1}`, `\tag*{1}` |
+| Environments | `matrix`, `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`, `Vmatrix`, `cases`, `dcases`, `rcases`, `drcases`, `aligned`, `alignat`, `gathered`, `multlined`, `equation`, `IEEEeqnarray`, `array` |
 | Other | `\dots`, `\cdots`, `\infty`, `\partial`, `\nabla`, `\forall`, `\exists`, `\emptyset`, `\pmod`, `\bmod`, `\displaystyle` |
 
-Any other command prints as its own name, with a warning.
+`\label`, `\nonumber`, `\notag` and `\color` draw nothing, and `\textcolor` and `\colorbox` draw their content alone, each with a warning. Any other command prints as its own name, with a warning.
 
 ## Tables
 
