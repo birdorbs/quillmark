@@ -604,7 +604,7 @@ impl std::fmt::Display for Invariant {
             Invariant::BadSlot { island, slot } => {
                 write!(
                     f,
-                    "slot `{slot}` of island `{island}` holds more than paragraphs"
+                    "slot `{slot}` of island `{island}` holds more than paragraphs and equations"
                 )
             }
             Invariant::BreakInCell { island, slot } => {
@@ -929,20 +929,28 @@ impl Content {
         self.anchors.iter().find(|a| a.id == id)
     }
 
-    /// One paragraph in no container, with no break and no island: the shape
-    /// a one-line field holds.
+    /// Whether each island is an equation set inside its line.
+    fn holds_only_inline_math(&self) -> bool {
+        self.islands.iter().all(|i| {
+            i.island_type == IslandType::Math
+                && i.props.get("display") != Some(&JsonValue::Bool(true))
+        })
+    }
+
+    /// One paragraph in no container, with no break and no island but an
+    /// inline equation: the shape a one-line field holds.
     pub fn is_inline(&self) -> bool {
-        self.islands.is_empty()
+        self.holds_only_inline_math()
             && !self.text.contains(HARD_BREAK)
             && self.blocks.len() == 1
             && self.blocks[0].kind == BlockKind::Para
             && self.blocks[0].path.is_empty()
     }
 
-    /// Paragraphs in no container, with no island: what a field of lines
-    /// holds.
+    /// Paragraphs in no container, with no island but an inline equation:
+    /// what a field of lines holds.
     pub fn is_lines(&self) -> bool {
-        self.islands.is_empty()
+        self.holds_only_inline_math()
             && self
                 .blocks
                 .iter()
@@ -1385,10 +1393,12 @@ impl Content {
     }
 
     /// Whether this content may sit in a slot: paragraphs in no container,
-    /// holding no island. A block of a kind this build does not know reads as
+    /// holding no island but an equation. A block of a kind this build does not know reads as
     /// a paragraph.
     pub fn is_slot_shape(&self) -> bool {
-        self.islands.is_empty()
+        self.islands
+            .iter()
+            .all(|i| i.island_type == IslandType::Math)
             && self.containers.is_empty()
             && self
                 .blocks

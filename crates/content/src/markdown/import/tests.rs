@@ -901,28 +901,32 @@ fn math_is_an_island_holding_its_tex() {
     );
     assert!(dropped(&imported).is_empty());
 
-    let cases: &[(&str, &str)] = &[
-        ("| $a$ |\n| --- |\n| c |", "\u{FFFC}"),
-        ("![$a$ b](u)", "\u{FFFC}"),
-        ("n[^1]\n\n[^1]: $a$", "n\u{FFFC}"),
-    ];
-    for (md, text) in cases {
+    // A pipe cell spells `|` as `\|`, in its TeX too.
+    for (md, tex) in [
+        ("| $a$ |\n| --- |\n| c |", "a"),
+        ("| $\\|a\\|$ |\n| --- |\n| c |", "|a|"),
+        ("| $\\\\|a\\\\|$ |\n| --- |\n| c |", "\\|a\\|"),
+        (
+            "<table align=\"left\"><tr><td>$a|b$</td></tr></table>",
+            "a|b",
+        ),
+        ("n[^1]\n\n[^1]: $a$", "a"),
+    ] {
         let imported = imp_fixed(md);
-        assert_eq!(imported.content.text, *text, "{md:?}");
-        assert_eq!(dropped(&imported), [("math", 1)], "{md:?}");
+        assert!(dropped(&imported).is_empty(), "{md:?}");
+        let cell = crate::view::cells(&imported.content.islands[0].held).remove(0);
+        assert_eq!(cell.text, "\u{FFFC}", "{md:?}");
+        assert_eq!(cell.islands[0].props, serde_json::json!({ "tex": tex }));
     }
-    let rt = imp("| $a$ |\n| --- |\n| c |");
-    assert_eq!(rt.islands[0].props["header"][0]["text"], "$a$");
-    let rt = imp("![$a$ b](u)");
-    assert_eq!(rt.islands[0].props["alt"], "$a$ b");
+    let imported = imp_fixed("![$a$ b](u)");
+    assert_eq!(imported.content.islands[0].props["alt"], "$a$ b");
+    assert_eq!(dropped(&imported), [("math", 1)]);
     let imported = imp_fixed("a $\u{2000}$ b");
     assert_eq!(
         imported.content.text, "a $\u{2000}$ b",
         "a blank equation stays as its text"
     );
     assert_eq!(dropped(&imported), [("math", 1)]);
-    let rt = imp("n[^1]\n\n[^1]: $a$");
-    assert_eq!(rt.islands[0].props["text"], "$a$");
 }
 
 /// A paragraph whose inline content is entirely stripped HTML leaves no
@@ -1735,9 +1739,8 @@ fn an_html_table_ends_with_its_block() {
 
 /// A cell's content is one line of inline markdown, a line break in the
 /// source a space: marks, a code span, an escaped `<` shielding a tag, an
-/// angle-bracketed link destination, `<br>` and `<u>`. An equation keeps
-/// its source, as in a pipe table's cell, and a footnote reference, read
-/// apart from the definitions, is its text.
+/// angle-bracketed link destination, `<br>` and `<u>`. A footnote reference,
+/// read apart from the definitions, is its text.
 #[test]
 fn an_html_cell_holds_inline_markdown() {
     let md = "<table><tr><td>**Total**\n  and *more*</td><td>`a` \\<td> [l](<td x>)</td>\
@@ -1771,8 +1774,8 @@ fn an_html_cell_holds_inline_markdown() {
             vec![Mark::new(2, 3, MarkKind::Underline)]
         )
     );
-    assert_eq!(cells[3].0, "$x$ y[^1]");
-    assert_eq!(dropped(&imported), [("math", 1), ("footnote", 1)]);
+    assert_eq!(cells[3].0, "\u{FFFC} y[^1]");
+    assert_eq!(dropped(&imported), [("footnote", 1)]);
 }
 
 /// A cell reads the formatting tags HTML spells its marks with: `b`,

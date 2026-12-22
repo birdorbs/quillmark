@@ -47,7 +47,7 @@ fn block() -> impl Strategy<Value = String> {
         1 => (line(), line()).prop_map(|(a, b)| format!("> {a}\n>\n> {b}")),
         1 => (line(), line()).prop_map(|(a, b)| format!("{a}\\\n{b}")),
         1 => ("[a-z]{1,4}", "[a-z]{1,4}", "[a-z]{1,4}", "[a-z]{1,4}")
-            .prop_map(|(a, b, c, d)| format!("| {a} | {b} |\n| - | - |\n| {c} | {d} |")),
+            .prop_map(|(a, b, c, d)| format!("| {a} | {b} $x$ |\n| - | - |\n| {c} | {d} |")),
         1 => "[a-z]{1,6}".prop_map(|c| format!("```rust\n{c}\n```")),
     ]
 }
@@ -56,7 +56,7 @@ fn document() -> impl Strategy<Value = Content> {
     (prop::collection::vec(block(), 1..6), any::<u8>()).prop_map(|(bs, ext)| {
         let mut md = bs.join("\n\n");
         if md.contains("[^n]") {
-            md.push_str("\n\n[^n]: a note");
+            md.push_str("\n\n[^n]: a $n$ note");
         }
         let mut c = with_ext(from_markdown(&md).unwrap().content, ext);
         let len = c.len_scalars();

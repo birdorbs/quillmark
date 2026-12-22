@@ -127,6 +127,8 @@ Roboto.
 | `island.footnote`: a footnote reference and its note | spells | spells | spells | honors | silent: honored | none |
 | `island.math`: an inline equation's TeX | spells | spells | spells | honors | silent: honored | none |
 | `island.math.display`: a display equation's TeX | spells | spells | spells | honors | silent: honored | none |
+| `island.math.in_cell`: an equation in a table cell | spells | spells | spells | honors | silent: honored | none |
+| `island.math.in_note`: an equation in a footnote's note | spells | spells | spells | honors | silent: honored | none |
 | `island.math.unsupported`: a TeX command the lowering does not know | spells | spells | spells | declines with a signal | drops silently | `typst::unsupported_tex` |
 
 A table re-imports from its spelling, so `to_markdown` and a revise of it mint
@@ -195,7 +197,6 @@ above, or markup the content does not store.
 | `markdown.footnote.unused`: a footnote definition nothing references | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `footnote` |
 | `markdown.footnote.block`: a note holding a block quote, flattened to its text | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `footnote[quote]` |
 | `markdown.footnote.in_cell`: a footnote reference in a table cell, and its note | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `footnote` |
-| `markdown.math.in_cell`: an equation in a table cell, kept as its source | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `math` |
 | `markdown.math.dollar`: a `$` that opens no equation | silent: honored | n/a | n/a | n/a | n/a | none |
 | `markdown.description_list`: a definition list, read as the paragraph CommonMark reads | drops silently | n/a | n/a | n/a | n/a | none |
 

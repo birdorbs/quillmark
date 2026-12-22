@@ -50,7 +50,9 @@ use crate::markdown::{AnchorRead, Annotated, Loss, html_table};
 use crate::model::IslandType;
 use crate::model::{Content, ISLAND_SLOT, Island, Mark, MarkKind, NOTE_SLOT, Scalar};
 use crate::table::Table;
-use crate::view::{Level, LineKind, Segment, View, cell, cells, item, line_segments, segment};
+use crate::view::{
+    CellParts, Level, LineKind, Segment, View, cell, cells, item, line_segments, segment,
+};
 
 /// The markdown of `c`.
 pub(crate) fn to_markdown(c: &Content) -> String {
@@ -247,9 +249,10 @@ fn island_props(isl: &Island) -> String {
 pub(crate) fn held_slots(isl: &Island) -> Vec<(String, Content)> {
     let empty = Content::default();
     let held = |id: &str, note: bool| {
-        let (text, marks, anchors) = crate::view::cell_parts(isl.slots.get(id).unwrap_or(&empty));
+        let held = crate::view::cell_parts(isl.slots.get(id).unwrap_or(&empty));
         let stray = |c: char| c == '\r' || crate::model::is_line_separator(c);
-        let chars: Vec<char> = text
+        let chars: Vec<char> = held
+            .text
             .chars()
             .map(|c| if stray(c) { ' ' } else { c })
             .collect();
@@ -261,16 +264,23 @@ pub(crate) fn held_slots(isl: &Island) -> Vec<(String, Content)> {
             false => chars.len(),
         };
         let clip = |at: Scalar| at.clamp(lead, end) - lead;
-        let marks: Vec<Mark> = marks
+        let marks: Vec<Mark> = held
+            .marks
             .into_iter()
             .map(|m| Mark::new(clip(m.start), clip(m.end), m.kind))
             .collect();
-        let anchors: Vec<_> = anchors
+        let anchors: Vec<_> = held
+            .anchors
             .into_iter()
             .map(|a| crate::model::Anchor::new(a.id, clip(a.start), clip(a.end)))
             .collect();
-        let text: String = chars[lead..end].iter().collect();
-        crate::table::cell_slot(&text, &marks, &anchors, false)
+        let parts = CellParts {
+            text: chars[lead..end].iter().collect(),
+            marks,
+            anchors,
+            islands: held.islands,
+        };
+        crate::table::cell_slot(&parts, false)
     };
     match isl.island_type {
         IslandType::Table => Table::read(&isl.props)
@@ -287,8 +297,7 @@ pub(crate) fn held_slots(isl: &Island) -> Vec<(String, Content)> {
             .slots
             .iter()
             .map(|(id, slot)| {
-                let (text, marks, anchors) = crate::view::cell_parts(slot);
-                let slot = crate::table::cell_slot(&text, &marks, &anchors, true);
+                let slot = crate::table::cell_slot(&crate::view::cell_parts(slot), true);
                 (id.clone(), slot)
             })
             .collect(),
@@ -368,7 +377,7 @@ fn anchor_read(ctx: &Ctx, site: &Site) -> (Option<usize>, AnchorRead) {
             .islands
             .get(island)
             .and_then(|isl| cells(isl).into_iter().nth(cell))
-            .map(|c| c.text)
+            .map(|c| c.text.replace(ISLAND_SLOT, ""))
             .unwrap_or_default();
         return (None, AnchorRead { id, line });
     }
@@ -822,19 +831,17 @@ fn emit_island(isl: &Island, label: usize, out: &mut String) {
         IslandType::Table => emit_table(isl, out),
         IslandType::Image => emit_image(isl, out),
         IslandType::Footnote => out.push_str(&format!("[^{label}]")),
-        IslandType::Math => emit_math(isl, out),
+        IslandType::Math => out.push_str(&math_markup(isl)),
         IslandType::Ext(_) => {}
     }
 }
 
 /// `$tex$`, or `$$tex$$` for a display equation.
-fn emit_math(isl: &Island, out: &mut String) {
+fn math_markup(isl: &Island) -> String {
     let tex = isl.props.get("tex").and_then(|v| v.as_str()).unwrap_or("");
     let display = isl.props.get("display") == Some(&serde_json::Value::Bool(true));
     let delim = if display { "$$" } else { "$" };
-    out.push_str(delim);
-    out.push_str(tex);
-    out.push_str(delim);
+    format!("{delim}{tex}{delim}")
 }
 
 /// Whether an equation's `tex`, as it rests, reads back as itself between its
@@ -1890,63 +1897,68 @@ fn clip_asterisk_overlap(fmt: &mut [(usize, usize, &MarkKind)]) {
 
 /// A table cell's markdown, rebuilt from its slot: the prose mark sweep, in a
 /// pipe table with `|`→`\|` escaping so the cell survives re-import through
-/// `pulldown`'s pipe splitting. A cell is flat inline: no islands, no
-/// leading-block escape.
+/// `pulldown`'s pipe splitting. A cell is flat inline: no island but an
+/// equation, no leading-block escape.
 fn render_cell_md(slot: &Content, frag: Frag) -> String {
-    let crate::view::Cell { text, marks, .. } = cell(slot);
+    render_slot_md(slot, frag, |_| None, false)
+}
+
+/// A slot's markdown as one fragment, each equation in it spelled as in
+/// prose, its `|`s escaped as a cell's text is. `punct` answers the leading
+/// punctuation to escape.
+fn render_slot_md(
+    slot: &Content,
+    frag: Frag,
+    punct: impl Fn(&[char]) -> Option<usize>,
+    escape_leading_block: bool,
+) -> String {
+    let crate::view::Cell {
+        text,
+        marks,
+        islands,
+        ..
+    } = cell(slot);
     let chars: Vec<char> = text.chars().collect();
     let (code_ranges, fmt, links) = bucket_marks(&marks, 0, chars.len(), true);
     let esc = Esc {
         frag,
-        dollar: escapes_dollar(text.matches('$').count(), 0),
+        dollar: escapes_dollar(text.matches('$').count(), islands.len()),
+    };
+    let at: Vec<usize> = (0..chars.len())
+        .filter(|&i| chars[i] == ISLAND_SLOT)
+        .collect();
+    let equation = |pos: usize| {
+        let isl = islands.get(at.binary_search(&pos).ok()?)?;
+        let mut out = String::new();
+        push_piped(&math_markup(isl), frag == Frag::Cell, &mut out);
+        Some(out)
     };
     render_marked_core(
         &chars,
         &code_ranges,
         &fmt,
         &links,
-        None,
-        false,
+        punct(&chars),
+        escape_leading_block,
         esc,
         "",
-        |_| None,
+        equation,
     )
     .0
 }
 
 /// An HTML table cell's markdown, as export writes it between its
 /// tags.
-pub(crate) fn html_cell_markdown(text: &str, marks: &[Mark]) -> String {
-    render_cell_md(
-        &crate::table::cell_slot(text, marks, &[], false),
-        Frag::HtmlCell,
-    )
+pub(crate) fn html_cell_markdown(cell: &CellParts) -> String {
+    render_cell_md(&crate::table::cell_slot(cell, false), Frag::HtmlCell)
 }
 
 /// A footnote's note as the text of its definition: a cell's sweep on one
 /// source line, opening a block as a paragraph line does.
 fn render_note_md(isl: &Island) -> String {
     let empty = Content::empty();
-    let crate::view::Cell { text, marks, .. } = cell(isl.slots.get(NOTE_SLOT).unwrap_or(&empty));
-    let chars: Vec<char> = text.chars().collect();
-    let (code_ranges, fmt, links) = bucket_marks(&marks, 0, chars.len(), true);
-    let esc = Esc {
-        frag: Frag::Note,
-        dollar: escapes_dollar(text.matches('$').count(), 0),
-    };
-    let punct = list_marker_punct(&chars);
-    render_marked_core(
-        &chars,
-        &code_ranges,
-        &fmt,
-        &links,
-        punct,
-        true,
-        esc,
-        "",
-        |_| None,
-    )
-    .0
+    let note = isl.slots.get(NOTE_SLOT).unwrap_or(&empty);
+    render_slot_md(note, Frag::Note, list_marker_punct, true)
 }
 
 /// What a fragment [`render_marked_core`] renders is, and so the escapes it

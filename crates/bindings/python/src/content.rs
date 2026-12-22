@@ -278,14 +278,14 @@ pub fn normalize<'py>(py: Python<'py>, content: &Bound<'_, PyAny>) -> PyResult<B
 }
 
 /// Whether `content` holds to the one-line constraint: one paragraph, in no
-/// container, with no islands.
+/// container, with no island but an inline equation.
 #[pyfunction]
 pub fn is_inline(content: &Bound<'_, PyAny>) -> PyResult<bool> {
     Ok(content_from_py(content, "is_inline")?.is_inline())
 }
 
 /// Whether `content` is what a field of `shape: lines` holds: every block a
-/// paragraph in no container, with no islands.
+/// paragraph in no container, with no island but an inline equation.
 #[pyfunction]
 pub fn is_lines(content: &Bound<'_, PyAny>) -> PyResult<bool> {
     Ok(content_from_py(content, "is_lines")?.is_lines())
