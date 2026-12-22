@@ -6,7 +6,7 @@ build-backend = "maturin"
 [project]
 name = "quillmark"
 dynamic = ["version"]
-description = "Render documents from typed templates in Python: set fields, validate, and get PDF or Word."
+description = "Make PDF and Word documents from Python data, using templates with typed, validated fields."
 authors = [{ name = "Quillmark Contributors" }]
 readme = "README.md"
 license = "Apache-2.0"
@@ -22,12 +22,15 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Programming Language :: Rust",
+    "Topic :: Office/Business",
     "Topic :: Text Processing :: Markup",
+    "Typing :: Typed",
 ]
-keywords = ["markdown", "pdf", "typst", "rendering", "templates"]
+keywords = ["pdf", "docx", "word", "pdf-generation", "document-generation", "templates", "typst", "markdown", "invoice", "pdf-forms"]
 
 [project.urls]
 Homepage = "https://quillmark.dev/"
+Documentation = "https://quillmark.dev/integration/"
 Repository = "https://github.com/birdorbs/quillmark"
 Changelog = "https://github.com/birdorbs/quillmark/blob/main/CHANGELOG.md"
 

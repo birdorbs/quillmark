@@ -1,42 +1,122 @@
-# Quillmark: Python bindings
+# Quillmark
 
-Python bindings for Quillmark, a document framework that maps content to layout.
+Quillmark makes PDF and Word documents from your Python data. You design a template once, in [Typst](https://typst.app), and declare the fields it takes. Then your code fills in the fields, Quillmark checks them, and you get a finished invoice, letter, certificate or report.
 
-Maintained by [birdorbs](https://github.com/birdorbs).
+![An invoice template's typed fields, the values filled in, the error raised when a quantity is the word "six", and the finished invoice with its totals calculated.](https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-light.png)
 
-Quillmark's [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps.
+[Try it in your browser](https://play.quillmark.dev/) · [Documentation](https://quillmark.dev/) · [Example templates](https://quillmark.dev/gallery/) · [GitHub](https://github.com/birdorbs/quillmark)
 
-## Installation
+## Why use it
+
+- **Bad data stops before the page.** Every field has a type, so a misspelled name or a word where a number belongs raises an error that names the field.
+- **Layout stays out of your code.** Fonts, margins and page breaks live in the template. Your Python only passes values.
+- **One template, several formats.** The same document renders to PDF, Word (`.docx`), SVG or PNG.
+- **It fills existing PDF forms too.** Point a template at a [form you already have](https://quillmark.dev/quills/acroform-backend/).
+- **Nothing else to install.** The engine is inside the package, so there is no browser, LaTeX or Microsoft Word to set up.
+
+Comparing it with HTML to PDF, Word templates or a PDF library? See [Why Quillmark](https://quillmark.dev/getting-started/why/), which also says when it is the wrong tool.
+
+## Install
 
 ```bash
 pip install quillmark
 ```
 
-The package is typed: it ships `py.typed` and stubs for the whole surface.
+It needs Python 3.10 or later. There are prebuilt wheels for Linux, Windows (x64) and Apple silicon Macs; other platforms build from source, which needs a Rust toolchain.
 
-## Quick Start
+## Quick start: a certificate for each person
 
-```python
-from quillmark import Engine, Quill, OutputFormat
+A template is called a **quill**. It is a folder with two files. Make a folder named `certificate` and put both in it.
 
-engine = Engine()                          # backend registry + render dispatcher
-quill = Quill.from_path("path/to/quill")   # a document format, as declarative data
+`certificate/Quill.yaml` declares the fields:
 
-markdown = """~~~
-$quill: my_quill
-$kind: main
-title: Hello World
-~~~
+```yaml
+quill:
+  name: certificate
+  version: 0.1.0
+  backend: typst
+  description: A certificate of completion
 
-# Hello
-"""
-
-doc = quill.parse(markdown)
-result = engine.render(quill, doc, OutputFormat.PDF)
-result.artifacts[0].save("output.pdf")
+schema:
+  main:
+    fields:
+      name: { type: text }
+      course: { type: text }
+      hours: { type: integer }
+      awarded: { type: date }
 ```
 
-## API surface
+`certificate/plate.typ` lays them out on the page:
+
+```typst
+#import "@local/quillmark-helper:0.2.0" as qm
+#let field(name) = qm.ink(qm.data, name)
+
+#set page(width: 8in, height: 4.5in, margin: 0.4in, fill: rgb("#f3efe6"))
+#set text(fill: rgb("#1c2522"))
+
+#rect(width: 100%, height: 100%, stroke: 1.5pt + rgb("#2c5845"))[
+  #set align(center + horizon)
+  #text(13pt, fill: rgb("#2c5845"), smallcaps[Certificate of Completion])
+
+  #text(36pt, field("name"))
+
+  completed #field("hours") hours of *#field("course")*
+
+  #field("awarded")
+]
+```
+
+Next to the folder, save this as `make_certificates.py` and run it:
+
+```python
+from quillmark import Document, Engine, OutputFormat, Quill
+
+people = [
+    {"name": "Ada Lovelace", "course": "Analytical Engines", "hours": 12, "awarded": "2026-03-14"},
+    {"name": "Alan Turing", "course": "Computable Numbers", "hours": 8, "awarded": "2026-03-15"},
+]
+
+engine = Engine()
+quill = Quill.from_path("certificate")
+
+for person in people:
+    doc = Document("certificate")
+    quill.writer(doc).set_all(person)
+    result = engine.render(quill, doc, OutputFormat.PDF)
+    result.artifacts[0].save(f"{person['name']}.pdf")
+```
+
+You get `Ada Lovelace.pdf` and `Alan Turing.pdf`:
+
+![The certificate made for Ada Lovelace: 12 hours of Analytical Engines, dated 2026-03-14, on cream paper inside a green border.](https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/certificate.png)
+
+For Word files instead, use `OutputFormat.DOCX` and save with a `.docx` name. If you change an `hours` value to `"twelve"`, the script stops before rendering that certificate and tells you which field is wrong:
+
+```text
+QuillmarkError: field 'hours' could not be coerced to its schema type: string is not a valid integer
+```
+
+## Where to go next
+
+| To | Read |
+|---|---|
+| Fill templates from a CSV, add images, or write long text in Markdown | [Render from Code](https://quillmark.dev/integration/) |
+| Design your own template with a live preview | [Creating Quills](https://quillmark.dev/quills/creating-quills/) |
+| Have a language model fill in the fields | [Fill Documents from an LLM](https://quillmark.dev/integration/llm/) |
+| Look up a class or method | [API reference](https://github.com/birdorbs/quillmark/blob/main/crates/bindings/python/README.md#api-reference), below |
+
+## Project status
+
+Quillmark is in production at [TongueToQuill](https://tonguetoquill.com), which has exported 150K+ documents for 65K+ government users. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
+
+It is pre-1.0, so any release can change the API. Pin the version you install, and read the [stability statement](https://github.com/birdorbs/quillmark#status) and [changelog](https://github.com/birdorbs/quillmark/blob/main/CHANGELOG.md) before you upgrade. Questions and bugs go to [GitHub issues](https://github.com/birdorbs/quillmark/issues).
+
+Quillmark is maintained by [birdorbs](https://birdorbs.com/) and licensed under Apache-2.0.
+
+## API reference
+
+The package is typed: it ships `py.typed` and stubs for the whole surface.
 
 Field I/O flows through `quill.writer(doc)` and `quill.reader(doc)`, the
 schema-bound writer and reader. `Document` carries the quill-free surface:
@@ -196,11 +276,11 @@ Setting a field's value is the writer's job (`quill.writer(doc).set(...)`): a
 field write needs the schema, and `Document` is quill-free. Reading a field's
 interpreted value is the reader's (`quill.reader(doc).get(...)`).
 
-## Schema model
+### Schema model
 
 A field declares no `required:` key and an unanswered field draws no diagnostic; [`default:`](https://quillmark.dev/quills/quill-yaml-reference/#default) is what an unanswered field renders.
 
-## Error contract
+### Error contract
 
 A Quillmark refusal raises `QuillmarkError`, carrying a non-empty `.diagnostics`
 list of `Diagnostic` objects, the first an error; [Diagnostic Codes](https://quillmark.dev/reference/diagnostic-codes/) has the shape, the code namespaces and the warnings that follow. An argument the binding cannot read at all — a
@@ -224,37 +304,3 @@ end — `edit::index_out_of_range` where the verb raises, `None` where
 Each refusal anchors at a rooted document path: `main.<field>` for a main field,
 `cards.<kind>[<i>].<field>` for a card field, `cards[<i>]` for a structural
 out-of-range op.
-
-## Changelog
-
-See the [changelog](https://github.com/birdorbs/quillmark/blob/main/CHANGELOG.md)
-and the [GitHub Releases](https://github.com/birdorbs/quillmark/releases) page for
-release notes and version history.
-
-## Development
-
-```bash
-uv venv
-source .venv/bin/activate
-uv pip install maturin pytest
-maturin develop
-pytest
-```
-
-`maturin develop` builds the extension in the debug profile. Stay in the
-activated venv: `uv sync`, `uv run`, and `pip install -e` each sync the project
-through maturin's PEP 517 backend, a release build that replaces the debug
-`.so`.
-
-`python/quillmark/_quillmark.pyi` is hand-written and must track `src/`. No CI
-job gates it, so after changing the surface run the stub against the built
-module yourself:
-
-```bash
-uv pip install mypy
-python -m mypy.stubtest --ignore-disjoint-bases quillmark
-```
-
-## License
-
-Apache-2.0
