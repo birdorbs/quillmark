@@ -43,7 +43,7 @@ The area is $\pi r^2$, and
 $$\sum_{i=1}^{n} i = \frac{n(n+1)}{2}$$
 ```
 
-No space may follow the opening `$` or precede the closing one, and braces inside must balance, so `$5 and $10` stays text. Write `\$` for a literal dollar sign. `%` comments out the rest of a line, as in TeX. Headings, table cells and footnotes hold equations too; in a pipe table, write each `|` inside one as `\|`. An equation in an image's alt text stays as its source text.
+No space may follow the opening `$` or precede the closing one, and braces inside must balance, so `$5 and $10` stays text. Two dollar amounts, a digit after each `$`, stay text too, as in `$20k-$30k`. Write `\$` for a literal dollar sign anywhere else, as in `\$5 or US\$ 7`. `%` comments out the rest of a line, as in TeX. Headings, table cells and footnotes hold equations too; in a pipe table, write each `|` inside one as `\|`. An equation in an image's alt text stays as its source text.
 
 The Typst backend draws:
 
