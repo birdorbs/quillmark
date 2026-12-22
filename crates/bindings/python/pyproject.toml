@@ -22,12 +22,15 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Programming Language :: Rust",
+    "Topic :: Office/Business",
     "Topic :: Text Processing :: Markup",
+    "Typing :: Typed",
 ]
-keywords = ["markdown", "pdf", "typst", "rendering", "templates"]
+keywords = ["pdf", "docx", "word", "pdf-generation", "document-generation", "templates", "typst", "markdown", "invoice", "pdf-forms"]
 
 [project.urls]
 Homepage = "https://quillmark.dev/"
+Documentation = "https://quillmark.dev/integration/"
 Repository = "https://github.com/birdorbs/quillmark"
 Changelog = "https://github.com/birdorbs/quillmark/blob/main/CHANGELOG.md"
 
