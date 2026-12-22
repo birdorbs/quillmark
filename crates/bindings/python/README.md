@@ -1,20 +1,15 @@
 # Quillmark
 
-Quillmark makes PDF and Word documents from your Python data. You design a template once, in [Typst](https://typst.app), and declare the fields it takes. Then your code fills in the fields, Quillmark checks them, and you get a finished invoice, letter, certificate or report.
+Quillmark makes PDF and Word documents from your Python data. A **quill** is a document template: the fields a document fills in, and how they flow into a layout in [Typst](https://typst.app). Your code fills in the fields, Quillmark checks them, and you get back a PDF, SVG, PNG, or Word file.
 
 ![An invoice template's typed fields, the values filled in, the error raised when a quantity is the word "six", and the finished invoice with its totals calculated.](https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-light.png)
 
-[Try it in your browser](https://play.quillmark.dev/) · [Documentation](https://quillmark.dev/) · [Example templates](https://quillmark.dev/gallery/) · [GitHub](https://github.com/birdorbs/quillmark)
+[Try it in the browser](https://play.quillmark.dev/), look through the [gallery](https://quillmark.dev/gallery/), or read [why Quillmark](https://quillmark.dev/getting-started/why/).
 
-## Why use it
-
-- **Bad data stops before the page.** Every field has a type, so a misspelled name or a word where a number belongs raises an error that names the field.
-- **Layout stays out of your code.** Fonts, margins and page breaks live in the template. Your Python only passes values.
-- **One template, several formats.** The same document renders to PDF, Word (`.docx`), SVG or PNG.
-- **It fills existing PDF forms too.** Point a template at a [form you already have](https://quillmark.dev/quills/acroform-backend/).
-- **Nothing else to install.** The engine is inside the package, so there is no browser, LaTeX or Microsoft Word to set up.
-
-Comparing it with HTML to PDF, Word templates or a PDF library? See [Why Quillmark](https://quillmark.dev/getting-started/why/), which also says when it is the wrong tool.
+- **Typed fields**: a misspelled field or a value of the wrong type raises an error that names the field.
+- **Layout outside your code**: fonts, margins and page breaks live in the quill, and Python passes values.
+- **Existing PDF forms**: a quill can also [fill a form you already have](https://quillmark.dev/quills/acroform-backend/).
+- **Self-contained**: rendering needs no browser, LaTeX or Word.
 
 ## Install
 
@@ -22,11 +17,11 @@ Comparing it with HTML to PDF, Word templates or a PDF library? See [Why Quillma
 pip install quillmark
 ```
 
-It needs Python 3.10 or later. There are prebuilt wheels for Linux, Windows (x64) and Apple silicon Macs; other platforms build from source, which needs a Rust toolchain.
+Python 3.10 or later. Wheels cover Linux, Windows (x64) and macOS (Apple silicon); anywhere else, pip builds from source, which needs a Rust toolchain.
 
-## Quick start: a certificate for each person
+## Quick start
 
-A template is called a **quill**. It is a folder with two files. Make a folder named `certificate` and put both in it.
+This makes one certificate per person. A quill is two files in a folder, here `certificate`.
 
 `certificate/Quill.yaml` declares the fields:
 
@@ -46,7 +41,7 @@ schema:
       awarded: { type: date }
 ```
 
-`certificate/plate.typ` lays them out on the page:
+`certificate/plate.typ` lays them out:
 
 ```typst
 #import "@local/quillmark-helper:0.2.0" as qm
@@ -67,7 +62,7 @@ schema:
 ]
 ```
 
-Next to the folder, save this as `make_certificates.py` and run it:
+Save this next to the folder as `make_certificates.py` and run it:
 
 ```python
 from quillmark import Document, Engine, OutputFormat, Quill
@@ -87,32 +82,33 @@ for person in people:
     result.artifacts[0].save(f"{person['name']}.pdf")
 ```
 
-You get `Ada Lovelace.pdf` and `Alan Turing.pdf`:
+It writes `Ada Lovelace.pdf` and `Alan Turing.pdf`:
 
 ![The certificate made for Ada Lovelace: 12 hours of Analytical Engines, dated 2026-03-14, on cream paper inside a green border.](https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/certificate.png)
 
-For Word files instead, use `OutputFormat.DOCX` and save with a `.docx` name. If you change an `hours` value to `"twelve"`, the script stops before rendering that certificate and tells you which field is wrong:
+For Word files, use `OutputFormat.DOCX` and a `.docx` name. An `hours` of `"twelve"` stops the script before that certificate renders:
 
 ```text
 QuillmarkError: field 'hours' could not be coerced to its schema type: string is not a valid integer
 ```
 
-## Where to go next
+## Next
 
 | To | Read |
 |---|---|
-| Fill templates from a CSV, add images, or write long text in Markdown | [Render from Code](https://quillmark.dev/integration/) |
-| Design your own template with a live preview | [Creating Quills](https://quillmark.dev/quills/creating-quills/) |
-| Have a language model fill in the fields | [Fill Documents from an LLM](https://quillmark.dev/integration/llm/) |
-| Look up a class or method | [API reference](https://github.com/birdorbs/quillmark/blob/main/crates/bindings/python/README.md#api-reference), below |
+| Render from a CSV, add images, or write the body in Markdown | [Render from Code](https://quillmark.dev/integration/) |
+| Design a quill of your own beside a live preview | [Creating Quills](https://quillmark.dev/quills/creating-quills/) |
+| Have a language model fill documents | [Fill Documents from an LLM](https://quillmark.dev/integration/llm/) |
 
-## Project status
+## Used by
 
-Quillmark is in production at [TongueToQuill](https://tonguetoquill.com), which has exported 150K+ documents for 65K+ government users. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
+[TongueToQuill](https://tonguetoquill.com): 150K+ real-world documents exported for 65K+ government users. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
 
-It is pre-1.0, so any release can change the API. Pin the version you install, and read the [stability statement](https://github.com/birdorbs/quillmark#status) and [changelog](https://github.com/birdorbs/quillmark/blob/main/CHANGELOG.md) before you upgrade. Questions and bugs go to [GitHub issues](https://github.com/birdorbs/quillmark/issues).
+## Status
 
-Quillmark is maintained by [birdorbs](https://birdorbs.com/) and licensed under Apache-2.0.
+Quillmark is pre-1.0, and any release can change the API. Its [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps, and the [changelog](https://github.com/birdorbs/quillmark/blob/main/CHANGELOG.md) records each one. Report bugs in [GitHub issues](https://github.com/birdorbs/quillmark/issues).
+
+Quillmark is maintained by [birdorbs](https://birdorbs.com/) and licensed under Apache 2.0.
 
 ## API reference
 
