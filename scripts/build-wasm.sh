@@ -110,8 +110,23 @@ assert_no_tla() {
     fi
 }
 
+# The glue's fallback address for its own binary, which the runtime never takes: it
+# passes one. A bundler emits the file each such expression names, and the render
+# glue is in two bundles, the page's and the worker's, so left in it can ship a
+# second copy of the largest file in the package.
+drop_default_url() {
+    local file="$1"
+    sed -i.bak "s|new URL('wasm_bg.wasm', import.meta.url)|undefined|" "$file"
+    rm "$file.bak"
+    if grep -q 'import\.meta' "$file"; then
+        echo "ERROR: $file still names its binary; the generated form has changed." >&2
+        exit 1
+    fi
+}
+
 build_variant render
 build_variant core --no-default-features
+drop_default_url pkg/render/wasm.js
 
 for generated in pkg/core/wasm.js pkg/render/wasm.js; do
     assert_no_tla "$generated"
@@ -123,9 +138,7 @@ done
 echo ""
 echo "Copying variant: runtime (hand-written canonical API)"
 mkdir -p pkg/runtime
-for source in runtime.js runtime.d.ts env-node.js env-web.js; do
-    cp "crates/bindings/wasm/runtime/$source" "pkg/runtime/$source"
-done
+cp crates/bindings/wasm/runtime/*.js crates/bindings/wasm/runtime/runtime.d.ts pkg/runtime/
 
 # No wasm-opt pass: over the `wasm-release` profile (opt-level=z, fat LTO,
 # codegen-units=1, panic=abort, strip=true) an -Oz pass saves ~15 KB raw /

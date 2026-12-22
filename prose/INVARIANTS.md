@@ -102,6 +102,16 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **The render build's allocator is its memory bound.** It counts live bytes and refuses an allocation past 2 GiB, which traps the module as running out of linear memory does. Typst cannot fail a render cleanly on memory, so the bound is a trap, not a diagnostic. Another allocator in that build must keep the count, or the bound is gone.
 
+**A worker session is the live session, awaited.** `WorkerEngine` runs the same render build in a Web Worker, for a page that must not wait on a compile. Its session has the live session's members and answers. What a page lays itself out by comes back with each compile and reads at once; the rest is a promise. No backend and no core type knows a Worker exists: a session stays synchronous in Rust, and the binding puts the thread between them.
+
+Rejected:
+
+- an asynchronous session in core, which every backend would implement for one host's event loop;
+- making the one WASM session asynchronous, which breaks every host for the few that need it, and Node, where a session has no thread to spare a keystroke from;
+- WASM threads, whose shared memory asks the page for cross-origin isolation.
+
+**What a `WorkerEngine` carries crosses as data.** A handle, a function or a canvas stays on the page. So a paint answers pixels, which the page draws, and a registered backend's loader, a function, has no way in: a backend that is to run in a Worker is one a Worker can load by address.
+
 **Exactly one copy of the WASM package per process.** Two copies are two linear memories and two `Document` classes, and every seam taking a handle refuses one from the other copy.
 
 ## Preview

@@ -421,6 +421,9 @@ The `@quillmark/wasm` JavaScript runtime.
 - `runtime::init_failed`
 - `runtime::not_a_document`
 - `runtime::not_a_quill`
+- `runtime::session_freed`
+- `runtime::worker_failed`
+- `runtime::worker_terminated`
 
 ## Args
 

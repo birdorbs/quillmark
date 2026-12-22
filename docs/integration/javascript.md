@@ -253,7 +253,7 @@ if (pxPerPt > 0) {
 - A hidden canvas has no width, and a scale of 0 throws. Paint it when a `ResizeObserver` reports a width.
 - Give each visible page its own canvas and keep it while the page is near the viewport. `paint` redraws the whole page and ignores the context's transform and clip.
 - A document can compile to no pages. Check `pageCount` first, since `paint` and `pageSize` throw on a page that does not exist.
-- A worker can paint into an `OffscreenCanvas`. Send it the scale from the main thread.
+- A worker can paint into an `OffscreenCanvas`. Send it the scale from the main thread. [`WorkerEngine`](#render-in-a-web-worker) runs that worker for you.
 
 Positions are PDF points from the page's bottom-left corner. To turn a click into one, divide by the CSS pixels per point and flip `y`:
 
@@ -261,6 +261,33 @@ Positions are PDF points from the page's bottom-left corner. To turn a click int
 const { heightPt } = session.pageSize(0);
 const field = session.fieldAt(0, event.offsetX / pxPerPt, heightPt - event.offsetY / pxPerPt);
 ```
+
+## Render in a Web Worker
+
+A compile holds the thread it runs on, and so does a paint, so a long document on a slow machine makes keystrokes wait. `WorkerEngine` runs the render build in a Web Worker. Quills and documents stay on the page, so editing them is still synchronous.
+
+```js
+import { init, WorkerEngine } from "@quillmark/wasm";
+
+const engine = new WorkerEngine();
+const session = await engine.open(quill, doc);
+// after each edit:
+const { dirtyPages } = await session.update(doc);
+```
+
+It has [`Engine`](#engine)'s methods, and `open` returns a `WorkerSession`: a `LiveSession` whose slow methods return promises.
+
+| Member | How it answers |
+|---|---|
+| `update`, `attach`, `render`, `paint`, `coverage`, `fit`, `fieldAt`, `positionAt`, `locate` | With a promise |
+| `pageCount`, `pageSize`, `warnings`, `regions`, `fieldBoxes`, `widgets` | At once, from the last compile whose `update` or `attach` resolved |
+
+- **Updates do not queue up.** One made during a compile waits for it, and a later one takes its place, so all the edits made during a compile cost one more.
+- **A crash ends the worker, not the page.** Its calls and sessions reject with `runtime::backend_trapped`, and the engine's next call starts another worker. Open the session again on it.
+- **`engine.terminate()`** stops the worker at once, whatever it is running, and gives back its memory.
+- **It needs a browser and the built-in backends.** In Node, or to add a backend, use `Engine`. `new WorkerEngine({ fonts, worker })` takes `fonts` as `Engine` does.
+- **A Content-Security-Policy** needs `worker-src 'self'`.
+- **A bundler that does not follow `new Worker(new URL(...))`** needs the package's `runtime/worker.js` built and named: `new WorkerEngine({ worker: () => new Worker(url, { type: "module" }) })`.
 
 ## Helper functions
 
@@ -297,7 +324,7 @@ try {
 Use `isQuillmarkError` rather than `instanceof`: `QuillmarkError` is a TypeScript type, not a class. [Diagnostic Codes](../reference/diagnostic-codes.md) lists every code. Two concern the render build:
 
 - **`runtime::backend_load_failed`**: the render build did not download. The next call tries again.
-- **`runtime::backend_trapped`**: a render ran out of memory or crashed. Every later render in that worker or process fails the same way, so restart it.
+- **`runtime::backend_trapped`**: a render ran out of memory or crashed. Every later render in that worker or process fails the same way, so restart it. [`WorkerEngine`](#render-in-a-web-worker) restarts its own.
 
 ## Memory
 

@@ -23,6 +23,19 @@ import { importMarkdown, exportMarkdown, normalize, invert, diff, diffRange } fr
 import { inheritedMarks, mapPos, repair } from '../core/wasm.js';
 import { isInline, isLines, isPlain, isAttachmentKey } from '../core/wasm.js';
 import { parseDocPath, formatDocPath, formatDiagnostic } from '../core/wasm.js';
+import {
+	BUILT_IN_FORMATS,
+	backendLoad,
+	backendNotFound,
+	backendTrap,
+	quillmarkError,
+	rejectUnknownKeys,
+	requireUntrapped,
+	withDocClone
+} from './shared.js';
+import { requireLocalBind, requireLocalDoc, requireLocalQuill } from './handles.js';
+
+export { WorkerEngine, WorkerSession } from './worker-engine.js';
 
 // A `--target web` build exports its classes synchronously but carries no wasm
 // instance until something instantiates it. This module owns that for core,
@@ -159,271 +172,17 @@ export function isQuillmarkError(e) {
 	return e instanceof Error && Array.isArray(/** @type {any} */ (e).diagnostics);
 }
 
-/**
- * Build a `QuillmarkError` JS-side: a real `Error` carrying `diagnostics`, the
- * shape `isQuillmarkError` narrows and the shape Rust's `WasmError::to_js_value`
- * produces. Errors raised by this hand-written layer belong to the same contract
- * as the ones raised across the WASM boundary.
- * @param {string} code
- * @param {string} message
- * @param {string} hint
- * @returns {Error & { diagnostics: import('../core/wasm.js').Diagnostic[] }}
- */
-function quillmarkError(code, message, hint) {
-	const err = /** @type {any} */ (new Error(message));
-	err.diagnostics = [{ severity: 'error', code, message, hint }];
-	return err;
-}
-
-/**
- * build module → the trap it raised. A build is one instance per realm and its
- * state is undefined after a trap, so every later call into it rethrows the
- * trap instead of running, whichever `Engine` or session makes it.
- * @type {WeakMap<object, Error>}
- */
-const trappedBuilds = new WeakMap();
-
-/**
- * Throw the trap `mod` raised, if it has.
- * @param {object} mod
- */
-function requireUntrapped(mod) {
-	const trap = trappedBuilds.get(mod);
-	if (trap) throw trap;
-}
-
-/**
- * `err` as `runtime::backend_trapped` when it is a `WebAssembly.RuntimeError`,
- * or a `RangeError` (V8, JavaScriptCore) or `InternalError` (SpiderMonkey) for
- * stack or memory exhaustion, which those engines raise for native stack
- * overflow inside wasm, latching `mod` as trapped; else unchanged.
- * @param {unknown} err
- * @param {object} mod the build the call ran in
- * @returns {unknown}
- */
-function backendTrap(err, mod) {
-	const exhausted =
-		(err instanceof RangeError || (err instanceof Error && err.name === 'InternalError')) &&
-		/Maximum call stack|stack overflow|too much recursion|out of memory/i.test(err.message);
-	if (!(err instanceof WebAssembly.RuntimeError) && !exhausted) return err;
-	const trap = Object.assign(
-		quillmarkError(
-			'runtime::backend_trapped',
-			`The backend build trapped (${err.message}); its state is now undefined.`,
-			'A render ran out of memory or stack, or panicked. Discard the realm before rendering again: terminate the Worker or restart the process. For untrusted input, cap the document size.'
-		),
-		{ cause: err }
-	);
-	trappedBuilds.set(mod, trap);
-	return trap;
-}
-
-/**
- * Run `fn` on a transient clone of `docJson` in `mod`'s memory, then free it. A
- * call that throws can leave the clone borrowed, so its `free()` throws too, and
- * the error in flight is the one that propagates.
- * @param {any} mod
- * @param {string} docJson
- * @param {(doc: any) => any} fn
- * @returns {any}
- */
-function withDocClone(mod, docJson, fn) {
-	const backendDoc = mod.Document.fromStored(docJson);
-	let result;
-	try {
-		result = fn(backendDoc);
-	} catch (err) {
-		try {
-			backendDoc.free();
-		} catch {}
-		throw err;
-	}
-	backendDoc.free();
-	return result;
-}
-
-/**
- * Throw on options that are not a plain object, or on a key of them, or of a
- * null-prototype object they inherit from, outside `known`. The JS twin of the
- * binding's `reject_unknown_keys`, in the uncoded shape it throws: a misspelled
- * optional key would otherwise read as absent, and a read reaches a key up the
- * prototype chain that no own-key walk sees.
- * @param {unknown} options
- * @param {string[]} known
- * @param {string} what the options' name, for the message
- * @returns {void}
- */
-function rejectUnknownKeys(options, known, what) {
-	if (options == null) return;
-	let message;
-	try {
-		message = unknownKeyRefusal(options, known, what);
-	} catch (e) {
-		const cause = e instanceof Error ? e.message : String(e);
-		message = `${what} must be a plain object, not one whose read throws: ${cause}`;
-	}
-	if (message === undefined) return;
-	const err = /** @type {any} */ (new Error(message));
-	err.diagnostics = [{ severity: 'error', message }];
-	throw err;
-}
-
-/**
- * The refusal `rejectUnknownKeys` throws, if any. A `Proxy` trap may throw.
- * @param {unknown} options
- * @param {string[]} known
- * @param {string} what
- * @returns {string | undefined}
- */
-function unknownKeyRefusal(options, known, what) {
-	const proto = Object.getPrototypeOf(options);
-	if (proto !== null && Object.getPrototypeOf(proto) !== null) {
-		const passed =
-			options instanceof Map
-				? 'a `Map`'
-				: typeof options === 'object'
-					? 'one inheriting from another object'
-					: `a ${typeof options}`;
-		return `${what} must be a plain object, not ${passed}`;
-	}
-	const keys = Object.getOwnPropertyNames(options);
-	if (proto !== null) {
-		const builtin = Object.getOwnPropertyNames(Object.prototype);
-		keys.push(...Object.getOwnPropertyNames(proto).filter((k) => !builtin.includes(k)));
-	}
-	const key = keys.find((k) => !known.includes(k));
-	if (key === undefined) return undefined;
-	return `${what} have unknown key \`${key}\`; ${what} take only \`${known.join('`, `')}\``;
-}
-
-// These checks deliver the ERROR, not the rejection, at the seams that cross
-// into backend memory as DATA — `Engine` and `LiveSession.update` — where a
-// foreign handle would otherwise work silently at the price of a whole-document
-// round trip and a per-copy split of the quill clone cache, and at the four
-// writer/reader binds, whose constructors hold both handles. A method declaring
-// a reference parameter needs none of this: wasm-bindgen's own `_assertClass`
-// refuses a foreign class there.
-
-/** Per class: the diagnostic for a value that is not one of THIS copy's handles. */
-const HANDLE_KINDS = {
-	Quill: {
-		code: 'runtime::not_a_quill',
-		hint: 'Pass a Quill built by Quill.fromTree. A Quill from another copy of @quillmark/wasm is refused too — each copy is its own WASM linear memory and its own class — so run `npm ls @quillmark/wasm` and dedupe to one.'
-	},
-	Document: {
-		code: 'runtime::not_a_document',
-		hint: 'Pass a Document built by Document.parse / fromStored or quill.seedDocument / emptyDocument / fromAuthoring. A Document from another copy of @quillmark/wasm is refused too — each copy is its own WASM linear memory and its own class — so run `npm ls @quillmark/wasm` and dedupe to one.'
-	}
-};
-
-/**
- * The rejection for a value that is not one of this copy's handles.
- * @param {unknown} value
- * @param {string} method
- * @param {'Quill' | 'Document'} className
- * @returns {Error & { diagnostics: import('../core/wasm.js').Diagnostic[] }}
- */
-function notLocal(value, method, className) {
-	const { code, hint } = HANDLE_KINDS[className];
-	return quillmarkError(
-		code,
-		`${method}: expected a ${className}, got ${value === null ? 'null' : typeof value}.`,
-		hint
-	);
-}
-
-/**
- * Throw unless `doc` is THIS copy's `Document`.
- * @param {unknown} doc
- * @param {string} method
- * @returns {void}
- */
-function requireLocalDoc(doc, method) {
-	if (doc instanceof Document) return;
-	throw notLocal(doc, method, 'Document');
-}
-
-/**
- * Throw unless `quill` is THIS copy's `Quill`.
- * @param {unknown} quill
- * @param {string} method
- * @returns {void}
- */
-function requireLocalQuill(quill, method) {
-	if (quill instanceof Quill) return;
-	throw notLocal(quill, method, 'Quill');
-}
-
-/**
- * Throw unless `quill` and `doc` are both THIS copy's.
- * @param {unknown} quill
- * @param {unknown} doc
- * @param {string} method
- * @returns {void}
- */
-function requireLocalBind(quill, doc, method) {
-	requireLocalQuill(quill, method);
-	requireLocalDoc(doc, method);
-}
-
-/**
- * Build a `load` thunk: dynamic-import a backend build, then instantiate it.
- *
- * Under `--target web` a freshly imported build is inert, so instantiation is
- * part of loading. Memoized at MODULE scope, not per `Engine`: two engines
- * issuing their first render concurrently must share one instantiation, and the
- * generated entry's own `wasm !== undefined` guard only catches a call arriving
- * after one finished, not one already in flight.
- *
- * @param {string} id the build's name, for the failure message
- * @param {() => Promise<any>} importThunk the dynamic `import()`
- * @param {() => URL} wasmUrl the build's binary, resolved at call time
- * @returns {() => Promise<any>} resolves to a ready-to-use module
- */
-function backendLoad(id, importThunk, wasmUrl) {
-	/** @type {Promise<any> | undefined} */
-	let loaded;
-	return () =>
-		(loaded ??= (async () => {
-			const mod = await importThunk();
-			await mod.default({ module_or_path: await toModuleSource(wasmUrl()) });
-			return mod;
-		})().catch((cause) => {
-			// Self-heal, as core's `init` does.
-			loaded = undefined;
-			throw Object.assign(
-				quillmarkError(
-					'runtime::backend_load_failed',
-					`Engine: could not load the '${id}' build: ${
-						/** @type {any} */ (cause)?.message ?? cause
-					}`,
-					'The build ships beside the package files; check the network tab for a 404 or an HTML response.'
-				),
-				{ cause }
-			);
-		}));
-}
-
 // The render build is NEVER statically imported here: that would pull a
 // multi-MB binary into the eager graph and defeat lazy loading. Both built-in
-// backends ship in it, so they share one `load`; each `formats` manifest
-// mirrors that backend's Rust `SUPPORTED_FORMATS`, pinned by a
-// `runtime.test.js` drift guard that renders once and compares.
+// backends ship in it, so they share one `load`.
 const RENDER_BUILD = backendLoad(
 	'render',
 	() => import('../render/wasm.js'),
 	() => new URL('../render/wasm_bg.wasm', import.meta.url)
 );
-const DEFAULT_BACKENDS = {
-	typst: {
-		load: RENDER_BUILD,
-		formats: ['pdf', 'svg', 'png', 'docx'] // crates/backends/typst/src/lib.rs SUPPORTED_FORMATS
-	},
-	acroform: {
-		load: RENDER_BUILD,
-		formats: ['pdf'] // crates/backends/acroform/src/lib.rs SUPPORTED_FORMATS
-	}
-};
+const DEFAULT_BACKENDS = Object.fromEntries(
+	Object.entries(BUILT_IN_FORMATS).map(([id, formats]) => [id, { load: RENDER_BUILD, formats }])
+);
 
 /**
  * Validate a backend registry descriptor, naming the backend id on any
@@ -516,11 +275,7 @@ export class Engine {
 	#descriptorFor(backendId) {
 		const descriptor = this.#loaders[backendId];
 		if (!descriptor) {
-			throw quillmarkError(
-				'engine::backend_not_found',
-				`Engine: backend '${backendId}' not registered or not enabled.`,
-				`Available backends: ${Object.keys(this.#loaders).join(', ') || '(none)'}`
-			);
+			throw backendNotFound(backendId, Object.keys(this.#loaders));
 		}
 		return descriptor;
 	}
