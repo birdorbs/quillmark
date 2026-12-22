@@ -1,12 +1,13 @@
 use std::collections::HashMap;
 use std::path::Path;
 use typst::diag::{FileError, FileResult, PackageError};
-use typst::foundations::{Bytes, Datetime, Duration};
+use typst::foundations::{Bytes, Content, Datetime, Duration, StyleChain};
+use typst::model::{ListElem, ListMarker};
 use typst::syntax::{
     FileId, RootedPath, Source, VirtualPath, VirtualRoot,
     package::{PackageSpec, PackageVersion},
 };
-use typst::text::{Coverage, Font, FontBook, FontFlags, FontInfo};
+use typst::text::{Coverage, Font, FontBook, FontFlags, FontInfo, FontVariant};
 use typst::utils::LazyHash;
 use typst::{Library, World};
 
@@ -121,7 +122,8 @@ fn oversized_collection(path: &Path, declared: u32) -> Diagnostic {
 /// Roboto standing in only for a quill shipping no fonts. A library face is
 /// filed under its [`FontLibrary::alias`] with no coverage, so neither a plate nor
 /// glyph fallback reaches it. The math face also answers to [`MATH_FAMILY`]
-/// unless a face before it holds that family.
+/// unless a face before it holds that family, and one running-text family to a
+/// name of [`last_resorts`].
 pub(crate) fn session_fonts(
     source: &Quill,
     library: &FontLibrary,
@@ -165,13 +167,65 @@ pub(crate) fn session_fonts(
             out.push((info, font));
         }
     }
+    let names = last_resorts();
+    if let Some(name) = names.last()
+        && !names.iter().any(|name| holds(&out, name))
+        && let Some(family) = unnamed_family(&out)
+    {
+        let faces: Vec<_> = out
+            .iter()
+            .filter(|(info, _)| info.family == family)
+            .map(|(info, font)| {
+                let mut info = info.clone();
+                info.family = name.clone();
+                (info, font.clone())
+            })
+            .collect();
+        out.extend(faces);
+    }
     out
 }
 
-/// Whether a session face sets running text: neither a math face nor the math
-/// face's second entry under [`MATH_FAMILY`]. Among the library's faces these
-/// are the families a `font_family` mark resolves against and the faces an
-/// editor is handed.
+/// The families Typst tries, in order, after those a text names. Text that
+/// finds none of its families here either, and starts with a character no face
+/// covers, lays out as nothing at all, not even an empty box.
+fn last_resorts() -> Vec<String> {
+    typst::text::families(StyleChain::default())
+        .map(|family| family.as_str().to_string())
+        .collect()
+}
+
+/// The family Typst's glyph fallback sets plain text in when it names none:
+/// what [`last_resorts`]'s last name stands for, so text naming no family looks
+/// the same with it. The last name, since a plate naming an earlier one that
+/// the quill lacks is told so.
+fn unnamed_family(faces: &[(FontInfo, Font)]) -> Option<String> {
+    let text = || faces.iter().filter(|(info, font)| sets_text(info, font));
+    let book = FontBook::from_infos(text().map(|(info, _)| info.clone()));
+    let covering = book.select_fallback(None, FontVariant::default(), "A");
+    let (info, _) = text().nth(covering.unwrap_or(0))?;
+    Some(info.family.clone())
+}
+
+/// Typst's default bullets less those no face in `book` covers, the triangle
+/// of a second level among them in many a text face: a nested list would mark
+/// its items with empty boxes. `None` where Typst's own list serves.
+fn list_markers(book: &FontBook) -> Option<ListMarker> {
+    let ListMarker::Content(all) = StyleChain::default().get_cloned(ListElem::marker) else {
+        return None;
+    };
+    let covered = |marker: &Content| {
+        book.select_fallback(None, FontVariant::default(), &marker.plain_text())
+            .is_some()
+    };
+    let drawn: Vec<Content> = all.iter().filter(|m| covered(m)).cloned().collect();
+    (!drawn.is_empty() && drawn.len() < all.len()).then_some(ListMarker::Content(drawn))
+}
+
+/// Whether a session face sets running text: neither a math face nor a face's
+/// second entry, under [`MATH_FAMILY`] or a name of [`last_resorts`]. Among
+/// the library's faces these are the families a `font_family` mark resolves
+/// against and the faces an editor is handed.
 pub(crate) fn sets_text(info: &FontInfo, font: &Font) -> bool {
     !info.flags.contains(FontFlags::MATH) && info.family == font.info().family
 }
@@ -251,8 +305,12 @@ impl QuillWorld {
         let exclude = source.exclude().clone();
         let source = Source::new(main_id, plate.text.clone());
 
+        let mut base = <Library as typst::LibraryExt>::default();
+        if let Some(markers) = list_markers(&book) {
+            base.styles.set(ListElem::marker, markers);
+        }
         let mut world = Self {
-            library: LazyHash::new(<Library as typst::LibraryExt>::default()),
+            library: LazyHash::new(base),
             book: LazyHash::new(book),
             fonts,
             families,
@@ -295,14 +353,14 @@ impl QuillWorld {
     /// package, and nothing else: the files the next helper injection's
     /// `image` calls read.
     pub(crate) fn set_attachments(&mut self, attachments: &Attachments, images: Resolution) {
-        for key in self.images.keys() {
+        for (slot, _) in self.images.keys().enumerate() {
             self.binaries
-                .remove(&Self::helper_fid(&helper::attachment_file(key)));
+                .remove(&Self::helper_fid(&helper::attachment_file(slot)));
         }
-        for key in images.keys() {
+        for (slot, key) in images.keys().enumerate() {
             if let Some(bytes) = attachments.get(key) {
                 self.binaries.insert(
-                    Self::helper_fid(&helper::attachment_file(key)),
+                    Self::helper_fid(&helper::attachment_file(slot)),
                     Bytes::new(bytes.clone()),
                 );
             }
@@ -750,6 +808,28 @@ mod tests {
                 .collect();
             assert!(missing.is_empty(), "{name} has no glyph for {missing}");
         }
+    }
+
+    /// More keys than Typst has file ids for, one document each.
+    #[test]
+    fn a_process_serves_any_number_of_attachment_keys() {
+        let quill = quill_with(&[]);
+        let plate = crate::read_plate(&quill).expect("plate");
+        let mut world =
+            QuillWorld::new(&quill, &plate, &crate::FontLibrary::default()).expect("world");
+        let mut dot = Vec::new();
+        png::Encoder::new(&mut dot, 1, 1)
+            .write_header()
+            .and_then(|mut w| w.write_image_data(&[0]))
+            .expect("encode");
+        for n in 0..=u16::MAX {
+            let key = format!("{n}.png");
+            let mut attachments = Attachments::new();
+            attachments.insert(&key, dot.clone()).expect("insert");
+            let images = attachments.resolve([(Default::default(), key.as_str())]);
+            world.set_attachments(&attachments, images);
+        }
+        assert_eq!(world.images.keys().count(), 1);
     }
 
     #[test]

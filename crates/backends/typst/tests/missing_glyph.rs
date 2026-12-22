@@ -7,9 +7,13 @@ use quillmark_typst::TypstBackend;
 mod common;
 
 fn missing(a: &str) -> Vec<String> {
+    warnings("#set text(font: \"Roboto\")", a, "typst::missing_glyph")
+}
+
+fn warnings(preamble: &str, a: &str, code: &str) -> Vec<String> {
     let quill = common::quill_with_plate(
         &common::yaml("schema:\n  main:\n    fields:\n      a:\n        type: text\n"),
-        "#import \"@local/quillmark-helper:0.2.0\" as qm\n#set text(font: \"Roboto\")\n#qm.data.a\n",
+        &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{preamble}\n#qm.data.a\n"),
     );
     let session = TypstBackend::default()
         .open(
@@ -22,7 +26,7 @@ fn missing(a: &str) -> Vec<String> {
     session
         .warnings()
         .iter()
-        .filter(|d| d.code.as_deref() == Some("typst::missing_glyph"))
+        .filter(|d| d.code.as_deref() == Some(code))
         .map(|d| d.message.clone())
         .collect()
 }
@@ -35,6 +39,21 @@ fn a_character_no_font_covers_warns_once() {
         warnings[0],
         "no loaded font has a glyph for `中` (U+4E2D), `文` (U+6587); \
          the page draws an empty box in its place"
+    );
+}
+
+/// Typst has no face to draw a box from where a text's families are all
+/// missing, and its own default family is one no quill has to ship.
+#[test]
+fn a_plate_naming_no_family_the_quill_holds_draws_the_box_too() {
+    let libertinus = "#set text(font: \"Libertinus Serif\")";
+    for preamble in ["", libertinus] {
+        let boxed = warnings(preamble, "中 ok", "typst::missing_glyph");
+        assert_eq!(boxed.len(), 1, "{preamble}: {boxed:?}");
+    }
+    assert_eq!(
+        warnings(libertinus, "ok", "typst::compile"),
+        ["unknown font family: libertinus serif"]
     );
 }
 
