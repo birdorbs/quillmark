@@ -475,7 +475,7 @@ impl MarkKind {
             Model::Code => MarkKind::Code,
             Model::Link { url } => MarkKind::Link { url: url.clone() },
             Model::FontFamily { name } => MarkKind::FontFamily { name: name.clone() },
-            Model::Ext { .. } => return None,
+            Model::Superscript | Model::Subscript | Model::Ext { .. } => return None,
         })
     }
 

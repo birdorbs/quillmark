@@ -258,6 +258,20 @@ Importing a document as JSON: a value that is not its shape. It carries no `path
 
 - `authoring::invalid_shape`
 
+## `label::`, `ref::`, `caption::` and `bibliography::`
+
+Warnings of a Typst render about labels, references, captions and bibliography fields. `Quill::validate` does not report them. An unresolved reference draws as it was typed.
+
+- `bibliography::duplicate_key`
+- `bibliography::invalid_entry`
+- `bibliography::invalid_field`
+- `caption::unread`
+- `label::duplicate`
+- `label::unread`
+- `ref::ambiguous`
+- `ref::unread`
+- `ref::unresolved`
+
 ## `typst::`
 
 Opening a Typst quill and compiling its plate.

@@ -11,6 +11,7 @@ pub(crate) mod html;
 pub(crate) mod html_table;
 pub(crate) mod import;
 pub mod normalize;
+pub(crate) mod paper;
 
 use crate::ids::prefix;
 use crate::model::Scalar;

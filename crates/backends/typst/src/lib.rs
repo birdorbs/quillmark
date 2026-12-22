@@ -7,6 +7,7 @@
 //! virtual package. Form-field widgets become AcroForm widgets on PDF output
 //! only; SVG and PNG render an invisible placeholder.
 
+mod bibliography;
 mod compile;
 mod docx;
 /// Content → Typst-markup lowering plus its per-segment source map.
@@ -20,10 +21,12 @@ mod tex;
 
 mod helper;
 mod images;
+mod index;
 mod overlay;
 pub mod workspace;
 mod world;
 
+use index::DocIndex;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -129,10 +132,13 @@ fn recompile(
     });
     let resolution = attachments.resolve(refs.iter().map(|(at, key)| (at.clone(), key.as_str())));
     world.set_attachments(attachments, resolution.clone());
+    let (index, reference_warnings) = DocIndex::read(config, data);
+    world.set_index(index);
     let windows = world.inject_helper_package(data, schema_meta)?;
 
     let (document, mut compile_warnings) = compile::compile_document(world)?;
     compile_warnings.splice(0..0, resolution.warnings.iter().cloned());
+    compile_warnings.extend(reference_warnings);
     compile_warnings.extend(images::alt_warnings(&document, data));
     let helper_source = helper_source(world)?;
     let placements = overlay::extract(&document)?;
@@ -595,6 +601,7 @@ pub mod testing {
         let meta = SchemaMeta::from_config(source.config());
         let mut world = quill_world(source, &plate, &FontLibrary::default())?;
         world.set_today(today);
+        world.set_index(DocIndex::read(source.config(), json_data).0);
         world.inject_helper_package(json_data, &meta)?;
         let (plain, plain_warnings) = compile::compile_document(&world)?;
         let typst::diag::Warned { output, warnings } =
@@ -634,6 +641,7 @@ pub mod testing {
         let meta = SchemaMeta::from_config(source.config());
         let mut world = quill_world(source, &plate, &FontLibrary::default())?;
         world.set_today(today);
+        world.set_index(DocIndex::read(source.config(), json_data).0);
         world.inject_helper_package(json_data, &meta)?;
         let (live, _) = compile::compile_document(&world)?;
         let doc = crate::docx::probed(&live, &world).map_err(RenderError::from_diag)?;

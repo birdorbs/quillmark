@@ -37,6 +37,8 @@ import meets. The columns:
 |---|---|---|---|---|---|---|
 | `line.para`: paragraph | spells | spells | spells | honors | silent: honored | none |
 | `line.heading`: heading and its `level` | spells | spells | spells | honors | silent: honored | none |
+| `line.heading.label`: heading with a `label`, and a reference to it | spells | spells | spells | honors | silent: honored | none |
+| `line.heading.unnumbered`: heading that takes no number | spells | spells | spells | honors | silent: honored | none |
 | `line.code`: code fence | spells | spells | spells | honors | silent: honored | none |
 | `line.code.lang`: code fence with a `lang` | spells | spells | spells | honors | silent: honored | none |
 | `line.code.html`: a fence holding `<!-- a --> b` | spells | spells | spells | honors | silent: honored | none |
@@ -55,12 +57,18 @@ import meets. The columns:
 | `container.list_item.task`: a task item, ticked and open | spells | spells | spells | honors | silent: honored | none |
 | `container.quote`: block quote | spells | spells | spells | honors | silent: honored | none |
 | `container.quote.instance`: two adjacent quotes | spells | spells | spells | honors | silent: honored | none |
+| `container.figure`: a table with a caption and a label | spells | spells | spells | honors | silent: honored | none |
+| `container.figure.html_table`: an HTML table with a caption and a label | spells | spells | spells | honors | silent: honored | none |
+| `container.figure.attrs`: a figure's `kind`, `placement` and `span` | spells | spells | spells | honors | silent: honored | none |
+| `container.figure.columns`: a `qm-figure` pair laying a captioned part and another block side by side | spells | spells | spells | honors | silent: honored | none |
 
 Two adjacent bullet lists lower to items a blank line parts, which Typst reads
 as one wide list: the boundary between the two does not reach the page.
 
 A task item's body lowers through the helper, through the renderer a plate sets on
 `tasks`, else as a box ticked when done.
+
+A figure with neither a caption nor a label lowers to a plain block.
 
 ### Marks
 
@@ -70,6 +78,8 @@ A task item's body lowers through the helper, through the renderer a plate sets 
 | `mark.emph` | spells | spells | spells | honors | silent: honored | none |
 | `mark.underline` | spells | spells | spells | honors | silent: honored | none |
 | `mark.strike` | spells | spells | spells | honors | silent: honored | none |
+| `mark.superscript` | spells | spells | spells | honors | silent: honored | none |
+| `mark.subscript` | spells | spells | spells | honors | silent: honored | none |
 | `mark.code` | spells | spells | spells | honors | silent: honored | none |
 | `mark.link` | spells | spells | spells | honors | silent: honored | none |
 | `mark.anchor` | carries opaquely | spells | spells | honors | silent: honored | none |
@@ -124,12 +134,17 @@ Roboto.
 | `island.table.props.head`: two header rows, one holding a span | spells | spells | spells | honors | silent: honored | none |
 | `island.table.props.head.zero`: a table drawn with no header row | spells | spells | spells | honors | silent: honored | none |
 | `island.image` | spells | spells | spells | declines with a signal | silent: honored | `image::invalid_key` |
+| `island.image.width`: an image's `width` | spells | spells | spells | declines with a signal | silent: honored | `image::invalid_key` |
 | `island.footnote`: a footnote reference and its note | spells | spells | spells | honors | silent: honored | none |
 | `island.math`: an inline equation's TeX | spells | spells | spells | honors | silent: honored | none |
 | `island.math.display`: a display equation's TeX | spells | spells | spells | honors | silent: honored | none |
+| `island.math.label`: a display equation with a `label`, and a reference to it | spells | spells | spells | honors | silent: honored | none |
+| `island.math.unnumbered`: a display equation that takes no number | spells | spells | spells | honors | silent: honored | none |
 | `island.math.in_cell`: an equation in a table cell | spells | spells | spells | honors | silent: honored | none |
 | `island.math.in_note`: an equation in a footnote's note | spells | spells | spells | honors | silent: honored | none |
 | `island.math.unsupported`: a TeX command the lowering does not know | spells | spells | spells | declines with a signal | drops silently | `typst::unsupported_tex` |
+| `island.ref`: a reference in the sentence, by number alone, and to several keys around text | spells | spells | spells | honors | silent: honored | none |
+| `island.ref.unresolved`: a reference to a key nothing holds, drawn as typed | spells | spells | spells | declines with a signal | drops silently | `ref::unresolved` |
 
 A table re-imports from its spelling, so `to_markdown` and a revise of it mint
 the table without a key Quillmark does not name. The annotated read writes
@@ -161,6 +176,11 @@ writes `$tex$` or `$$tex$$`, escaping each `$` of the text around it wherever
 another `$` could pair with one, and the Typst lowering translates the TeX to
 Typst math.
 
+A `ref` island holds the keys it names, each with the plain text around it. A key
+resolves when the document renders, to a label or a bibliography entry, so
+`validate` says nothing of one that names nothing, and the render draws it as
+typed.
+
 ### Spellings
 
 Rows for a markdown spelling rather than a construct: an alias of a construct
@@ -190,6 +210,8 @@ above, or markup the content does not store.
 | `carrier.element.dropped`: a `qm-*` tag pair outside `qm-span` and `qm-anchor`, what it wraps kept | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `qm-keep` |
 | `carrier.font.value`: a `qm-span` attribute other than `family`, the family kept | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `qm-span[color]` |
 | `carrier.font.unclosed`: a `qm-span` still open where its text ends | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `qm-span` |
+| `carrier.figure.unclosed`: a `qm-figure` left open, what follows it kept | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `qm-figure` |
+| `carrier.figure.value`: a `qm-figure` attribute outside its set, the rest kept | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `qm-figure[columns]` |
 | `carrier.anchor`: an echoed `qm-anchor` | silent: honored | n/a | n/a | n/a | n/a | none |
 | `markdown.link_title`: a link's title | drops silently | n/a | n/a | n/a | n/a | none |
 | `markdown.cell_image`: an image in a table cell, kept as its alt text | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `image` |
@@ -198,6 +220,7 @@ above, or markup the content does not store.
 | `markdown.footnote.block`: a note holding a block quote, flattened to its text | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `footnote[quote]` |
 | `markdown.footnote.in_cell`: a footnote reference in a table cell, and its note | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `footnote` |
 | `markdown.math.dollar`: a `$` that opens no equation | silent: honored | n/a | n/a | n/a | n/a | none |
+| `markdown.ref.handle`: a handle and an address, which refer to nothing | silent: honored | n/a | n/a | n/a | n/a | none |
 | `markdown.description_list`: a definition list, read as the paragraph CommonMark reads | drops silently | n/a | n/a | n/a | n/a | none |
 
 `html.br` and `html.u` land as a hard break and an underline, so their cells

@@ -697,6 +697,7 @@ pub fn align(before: &Content, after: Content) -> Content {
         }
     }
 
+    keep_stray_captions(before, &mut after, &blocks);
     let mut block_to: Vec<Option<usize>> = vec![None; after.blocks.len()];
     let mut containers: HashMap<String, String> = HashMap::new();
     let mut taken: HashSet<String> = HashSet::new();
@@ -846,11 +847,7 @@ pub fn align(before: &Content, after: Content) -> Content {
 }
 
 fn container_prefix(k: &crate::model::Container) -> &'static str {
-    match k.kind {
-        crate::model::ContainerKind::List { .. } => prefix::LIST,
-        crate::model::ContainerKind::Item { .. } => prefix::ITEM,
-        crate::model::ContainerKind::Quote => prefix::QUOTE,
-    }
+    prefix::container(&k.kind)
 }
 
 /// `island` under `held`'s id, a table's grid under `held`'s ids by
@@ -1059,4 +1056,27 @@ fn holding(before: &Content, want: &Content, top: bool) -> Content {
         }
     }
     want
+}
+
+/// Give each paragraph matched to a stray caption that kind back where it is
+/// stray in `after` too: Markdown spells one as the paragraph it reads as.
+fn keep_stray_captions(before: &Content, after: &mut Content, matched: &[(usize, usize)]) {
+    let strays = before.stray_captions();
+    let mut kept: Vec<usize> = matched
+        .iter()
+        .filter(|&&(x, y)| {
+            strays.binary_search(&x).is_ok() && after.blocks[y].kind == BlockKind::Para
+        })
+        .map(|&(_, y)| y)
+        .collect();
+    for &y in &kept {
+        after.blocks[y].kind = BlockKind::Caption;
+    }
+    loop {
+        let stray = after.stray_captions();
+        let Some(k) = kept.iter().position(|y| stray.binary_search(y).is_err()) else {
+            return;
+        };
+        after.blocks[kept.swap_remove(k)].kind = BlockKind::Para;
+    }
 }

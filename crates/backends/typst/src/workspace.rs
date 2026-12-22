@@ -11,6 +11,7 @@ use quillmark_core::{
 use typst::syntax::package::PackageSpec;
 
 use crate::helper::{self, HELPER_NAME, HELPER_NAMESPACE, HELPER_VERSION};
+use crate::index::DocIndex;
 use crate::{FontLibrary, SchemaMeta, world};
 
 /// The workspace directory `--package-path` names.
@@ -90,11 +91,13 @@ pub fn workspace(
     warnings.extend(resolution.warnings.iter().cloned());
 
     let meta = SchemaMeta::from_config(source.config());
+    let (index, reference_warnings) = DocIndex::read(source.config(), json_data);
+    warnings.extend(reference_warnings);
     let mut families = world.families().clone();
     for (family, alias) in &mut families.offered {
         alias.clone_from(family);
     }
-    let (lib_typ, _) = helper::generate_lib_typ(json_data, &meta, &families, &resolution)?;
+    let (lib_typ, _) = helper::generate_lib_typ(json_data, &meta, &families, &resolution, &index)?;
     let helper_dir = PathBuf::from(PACKAGES_DIR)
         .join(HELPER_DIR)
         .join(HELPER_VERSION);

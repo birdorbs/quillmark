@@ -21,20 +21,42 @@
 //! emission with Typst's own parser: a syntax error there is a lowering bug,
 //! never a document's.
 
+use crate::index::{DocIndex, Named};
+use quillmark_content::attrs::{
+    FigureAttrs, RefForm, Reference, image_width, math_label, math_unnumbered,
+};
 use quillmark_content::model::IslandType;
 use quillmark_content::model::is_line_separator;
 use quillmark_content::model::{Content, ISLAND_SLOT, Island, Mark, MarkKind, NOTE_SLOT};
 use quillmark_content::view::{Cell, Level as Container, LineKind, View};
 use quillmark_core::attachment::Resolution;
 use quillmark_core::error::MAX_NESTING_DEPTH;
+use quillmark_core::path::DocPath;
+use std::cell::RefCell;
+use std::collections::HashSet;
 use std::ops::Range;
 
-/// What a content field's images draw from: the session's drawable
-/// attachments, and the field's plate address, which a missing alt names.
+/// What a content field draws from beyond itself: the session's drawable
+/// attachments, the field's plate address, which a missing alt names, and the
+/// document's labels and bibliography keys, with the field's address among
+/// them and the labels it has written.
 #[derive(Clone, Copy)]
 pub(crate) struct Draw<'a> {
     pub images: &'a Resolution,
     pub field: &'a str,
+    pub index: &'a DocIndex,
+    pub at: Option<&'a DocPath>,
+    pub labels: &'a RefCell<HashSet<String>>,
+}
+
+impl Draw<'_> {
+    /// `label`, where this is the one thing in the document it goes on: the
+    /// first in document order, since a second would fail every reference to
+    /// it.
+    fn claim(&self, label: &str) -> Option<String> {
+        let here = self.index.label(label) == self.at;
+        (here && self.labels.borrow_mut().insert(label.to_string())).then(|| label.to_string())
+    }
 }
 
 /// Does Typst's lexer read `c` as a newline where the emitter writes document
@@ -348,6 +370,16 @@ impl EmitError {
     }
 }
 
+/// What a block directly inside a figure is to its layout.
+#[derive(Clone, Copy, PartialEq)]
+enum Part {
+    Caption,
+    /// Set from the start edge, as text in the flow is.
+    Prose,
+    /// Set as the figure sets it.
+    Object,
+}
+
 impl From<EmitError> for quillmark_core::error::RenderError {
     fn from(e: EmitError) -> Self {
         Self::coded(e.code(), e.to_string())
@@ -429,6 +461,8 @@ struct Emit<'a> {
     /// Each footnote's note markup emitted so far, and the label its first
     /// footnote carries.
     notes: Vec<(String, String)>,
+    /// Whether a numbered figure stands around what is emitted.
+    in_figure: bool,
     draw: Option<Draw<'a>>,
 }
 
@@ -459,6 +493,7 @@ impl<'a> Emit<'a> {
             mark_cursor: 0,
             scope,
             notes: Vec::new(),
+            in_figure: false,
             draw,
         }
     }
@@ -507,13 +542,15 @@ impl<'a> Emit<'a> {
         match container {
             Container::ListItem { ordered, start, .. } => {
                 self.emit_list(i..j, depth, *ordered, *start);
-                Some(j)
             }
             Container::Quote { .. } => {
                 self.emit_quote(i..j, depth);
-                Some(j)
+            }
+            Container::Figure { attrs, .. } => {
+                self.emit_figure(i..j, depth, attrs);
             }
         }
+        Some(j)
     }
 
     fn segment_end(&self, range: Range<usize>, depth: usize, i: usize) -> usize {
@@ -682,6 +719,185 @@ impl<'a> Emit<'a> {
         self.end_newline = true;
     }
 
+    fn claim(&self, label: Option<&str>) -> Option<String> {
+        match self.draw {
+            Some(draw) => draw.claim(label?),
+            None => label.map(str::to_string),
+        }
+    }
+
+    /// The ends of a container's direct children from `range.start`: each
+    /// container run and each leaf.
+    fn children(&self, range: Range<usize>, depth: usize) -> Vec<Range<usize>> {
+        let mut out = Vec::new();
+        let mut i = range.start;
+        while i < range.end {
+            let j = match self.rt.lines[i].containers.get(depth) {
+                Some(_) => {
+                    quillmark_content::view::run(&self.rt.lines, i..range.end, depth)
+                        .1
+                        .end
+                }
+                None => self.segment_end(range.clone(), depth, i),
+            };
+            out.push(i..j);
+            i = j;
+        }
+        out
+    }
+
+    /// Whether `line` is a caption with text in it, directly at `depth`.
+    fn is_caption(&self, line: usize, depth: usize) -> bool {
+        let (lo, hi) = self.line_usv[line];
+        let held = &self.rt.lines[line];
+        held.kind == LineKind::Caption
+            && held.containers.len() == depth
+            && !self.chars[lo..hi].iter().all(|c| c.is_whitespace())
+    }
+
+    /// The island that is the whole of the leaf at `line`, directly at `depth`.
+    fn lone_island(&self, line: usize, depth: usize) -> Option<&'a IslandType> {
+        let (lo, hi) = self.line_usv[line];
+        let held = &self.rt.lines[line];
+        let lone = held.kind == LineKind::Para
+            && held.containers.len() == depth
+            && hi == lo + 1
+            && self.chars[lo] == ISLAND_SLOT;
+        lone.then(|| self.island_at(lo).map(|isl| &isl.island_type))?
+    }
+
+    /// What `child`, a direct child of a figure at `depth`, is in its layout.
+    fn figure_part(&self, child: &Range<usize>, depth: usize) -> Part {
+        let line = &self.rt.lines[child.start];
+        match line.containers.get(depth) {
+            Some(Container::Figure { .. }) => Part::Object,
+            Some(_) => Part::Prose,
+            None => match (&line.kind, self.lone_island(child.start, depth)) {
+                (_, Some(IslandType::Image | IslandType::Table)) => Part::Object,
+                (LineKind::Code { .. } | LineKind::Rule, _) => Part::Object,
+                _ => Part::Prose,
+            },
+        }
+    }
+
+    /// A figure's content as the content blocks closing its call, written up to
+    /// its last option: the place of its caption among them, then `)` and each
+    /// block. In a `grid` each is a cell of its own, and elsewhere all but the
+    /// caption join what of their part they stand beside.
+    fn emit_figure_blocks(&mut self, children: Vec<Range<usize>>, depth: usize, grid: bool) {
+        let mut blocks: Vec<(Part, Range<usize>)> = Vec::new();
+        for child in children {
+            let line = &self.rt.lines[child.start];
+            let caption = line.containers.len() == depth && line.kind == LineKind::Caption;
+            if caption && !self.is_caption(child.start, depth) {
+                continue;
+            }
+            let part = match caption {
+                true => Part::Caption,
+                false => self.figure_part(&child, depth),
+            };
+            match blocks.last_mut() {
+                Some((last, held)) if !grid && *last == part && held.end == child.start => {
+                    held.end = child.end
+                }
+                _ => blocks.push((part, child)),
+            }
+        }
+        match blocks.iter().position(|(part, _)| *part == Part::Caption) {
+            Some(at) => self.out.push_str(&format!("at: {at})")),
+            None => self.out.push_str("at: none)"),
+        }
+        for (part, held) in blocks {
+            self.out.push('[');
+            if part == Part::Caption {
+                self.emit_segment(held);
+            } else {
+                if part == Part::Prose {
+                    self.out.push_str("#align(start)[");
+                }
+                self.out.push('\n');
+                self.end_newline = true;
+                self.emit_block_level(held, depth);
+                // A break at its end would make a paragraph of a lone line,
+                // which the body of a figure written in Typst is not.
+                self.out.truncate(self.out.trim_end_matches('\n').len());
+                self.end_newline = false;
+                self.open_line();
+                if part == Part::Prose {
+                    self.out.push(']');
+                }
+            }
+            self.out.push(']');
+        }
+        self.out.push_str("\n\n");
+        self.end_newline = true;
+    }
+
+    /// `#_qm-figure(kind, …)[…]`. A figure with no caption and no label is a
+    /// plain group, and one inside a numbered figure a part of it.
+    fn emit_figure(&mut self, range: Range<usize>, depth: usize, attrs: &FigureAttrs) {
+        let label = self.claim(attrs.label.as_deref());
+        let children = self.children(range, depth + 1);
+        let kind = match attrs.kind.as_deref() {
+            Some(kind) => kind,
+            None => self.kind_of(&children, depth + 1),
+        };
+        let named =
+            attrs.label.is_some() || children.iter().any(|c| self.is_caption(c.start, depth + 1));
+        self.open_line();
+        self.out.push_str(&format!("#_qm-figure(\"{kind}\", "));
+        self.push_label(label);
+        let part = named && self.in_figure;
+        if part {
+            self.out.push_str("part: true, ");
+        } else if !named {
+            self.out.push_str("plain: true, ");
+        }
+        if !self.in_figure {
+            // Typst refuses a figure across the columns that stays in the flow.
+            let placement = attrs
+                .placement
+                .map(|p| p.as_str())
+                .or(attrs.span_page.then_some("auto"));
+            if let Some(placement) = placement {
+                self.out.push_str(&format!("placement: {placement}, "));
+            }
+            if attrs.span_page {
+                self.out.push_str("scope: \"parent\", ");
+            }
+        }
+        if let Some(columns) = attrs.columns {
+            self.out.push_str(&format!("columns: {columns}, "));
+        }
+        let around = self.in_figure;
+        self.in_figure |= named;
+        self.emit_figure_blocks(children, depth + 1, attrs.columns.is_some());
+        self.in_figure = around;
+    }
+
+    /// What a figure holding `children` is a figure of where it does not say:
+    /// its first child but its caption decides.
+    fn kind_of(&self, children: &[Range<usize>], depth: usize) -> &'static str {
+        let lines = &self.rt.lines;
+        let first = children
+            .iter()
+            .find(|c| lines[c.start].kind != LineKind::Caption);
+        let Some(first) = first.filter(|c| lines[c.start].containers.len() == depth) else {
+            return "figure";
+        };
+        match lines[first.start].kind {
+            LineKind::Code { .. } => "listing",
+            _ if self.lone_island(first.start, depth) == Some(&IslandType::Table) => "table",
+            _ => "figure",
+        }
+    }
+
+    fn push_label(&mut self, label: Option<String>) {
+        if let Some(label) = label {
+            self.out.push_str(&format!("key: \"{label}\", "));
+        }
+    }
+
     /// Leaves `end_newline` false: the caller owns the terminator.
     fn emit_segment(&mut self, range: Range<usize>) {
         let kind = self.rt.lines[range.start].kind.clone();
@@ -695,9 +911,14 @@ impl<'a> Emit<'a> {
         }
         // `g0` opens the recorded window after any prefix.
         let (g0, runs) = match kind {
-            LineKind::Heading { level } => {
+            LineKind::Heading {
+                level,
+                label,
+                unnumbered,
+            } => {
+                let label = self.claim(label.as_deref());
                 let g0 = self.out.len();
-                (g0, self.emit_heading(level, lo, hi))
+                (g0, self.emit_heading(level, label, unnumbered, lo, hi))
             }
             LineKind::Rule => {
                 let g0 = self.out.len();
@@ -705,7 +926,7 @@ impl<'a> Emit<'a> {
                 (g0, Vec::new())
             }
             LineKind::Code { .. } => unreachable!("code handled by early return"),
-            LineKind::Para => {
+            LineKind::Para | LineKind::Caption => {
                 let g0 = self.out.len();
                 (g0, self.emit_inline(lo, hi))
             }
@@ -721,10 +942,13 @@ impl<'a> Emit<'a> {
 
     /// A heading's text around each table slot on its line, the table between:
     /// a table inside `= …` would set as part of the heading, where the line
-    /// broken around it is a heading, the table, and a heading.
+    /// broken around it is a heading, the table, and a heading. `label` goes on
+    /// the first.
     fn emit_heading(
         &mut self,
         level: u8,
+        mut label: Option<String>,
+        unnumbered: bool,
         lo: usize,
         hi: usize,
     ) -> Vec<(Range<usize>, Range<usize>, EscapeCtx)> {
@@ -745,9 +969,20 @@ impl<'a> Emit<'a> {
                     self.out.push('\n');
                     self.out.push_str(&self.indent);
                 }
-                self.out.push_str(&"=".repeat(level as usize));
-                self.out.push(' ');
+                if unnumbered {
+                    self.out
+                        .push_str(&format!("#heading(level: {level}, numbering: none)["));
+                } else {
+                    self.out.push_str(&"=".repeat(level as usize));
+                    self.out.push(' ');
+                }
                 runs.extend(self.emit_inline(start, end));
+                if unnumbered {
+                    self.out.push(']');
+                }
+                if let Some(label) = label.take() {
+                    self.out.push_str(&format!(" <{label}>"));
+                }
                 first = false;
             }
             if end < hi {
@@ -800,7 +1035,7 @@ impl<'a> Emit<'a> {
     /// Does the segment about to open sit at a line anchor: column 0 of a
     /// generated source line, indentation ahead of it not counting, or the head of a
     /// list item's body or a task's content block, which the parser reads as a
-    /// line start of its own. A heading's body is not one, and neither is any
+    /// line start of its own. So is the head of a helper call's block. A heading's body is not one, and neither is any
     /// position prose has reached.
     fn at_line_anchor(&self) -> bool {
         let head = |s: &str| {
@@ -808,6 +1043,8 @@ impl<'a> Emit<'a> {
             s.is_empty() || s.ends_with('\n')
         };
         head(&self.out)
+            || self.out.ends_with(")[")
+            || self.out.ends_with("][")
             || [true, false]
                 .iter()
                 .any(|&done| self.out.ends_with(&task_open(done)))
@@ -886,16 +1123,17 @@ impl<'a> Emit<'a> {
         match isl.island_type {
             IslandType::Image => self.image_markup(isl, pos),
             IslandType::Ext(_) => String::new(),
-            IslandType::Table => table_markup(isl),
+            IslandType::Table => table_markup(isl, self.draw),
             IslandType::Footnote => {
                 let note = isl
                     .slots
                     .get(NOTE_SLOT)
                     .map(quillmark_content::view::cell)
                     .unwrap_or_else(|| quillmark_content::view::cell(&Content::empty()));
-                self.footnote(cell_markup(&note, false))
+                self.footnote(cell_markup(&note, false, self.draw))
             }
-            IslandType::Math => equation(isl),
+            IslandType::Math => equation(isl, self.draw),
+            IslandType::Ref => reference(isl, self.draw),
         }
     }
 
@@ -917,20 +1155,23 @@ impl<'a> Emit<'a> {
             None => "none".to_string(),
         };
         let alone = self.stands_alone(pos);
+        let width = image_width(&isl.props);
         let mark = format!(
             "_qm-image-mark(false, \"{}\", {alt}, std.image(\"{}\", format: \"{}\", alt: {alt}{}))",
             escape_string(draw.field),
             escape_string(&crate::helper::attachment_file(url)),
             format.as_str(),
-            if alone {
-                ""
-            } else {
-                ", width: auto, height: 1em"
+            match (alone, width) {
+                (true, None) => String::new(),
+                (true, Some(w)) => format!(", width: {w}%"),
+                (false, None) => ", width: auto, height: 1em".to_string(),
+                (false, Some(_)) => ", width: 100%".to_string(),
             },
         );
-        match alone {
-            true => format!("#{mark}"),
-            false => format!("#box({mark})"),
+        match (alone, width) {
+            (true, _) => format!("#{mark}"),
+            (false, None) => format!("#box({mark})"),
+            (false, Some(w)) => format!("#box(width: {w}%, {mark})"),
         }
     }
 
@@ -1120,6 +1361,16 @@ fn wraps_and_codes(
                 start: s,
                 end: e,
                 open: "#strike[".into(),
+            }),
+            MarkKind::Superscript => wraps.push(Wrap {
+                start: s,
+                end: e,
+                open: "#super[".into(),
+            }),
+            MarkKind::Subscript => wraps.push(Wrap {
+                start: s,
+                end: e,
+                open: "#sub[".into(),
             }),
             MarkKind::Link { url } if unsafe_link(url) => {}
             MarkKind::Link { url } => wraps.push(Wrap {
@@ -1335,22 +1586,117 @@ fn word_breaks(chars: &[char], codes: &[(usize, usize)]) -> Vec<usize> {
     breaks
 }
 
+/// A `ref` island's markup, the same in prose, a cell and a note: each item as
+/// what its key names, and one that names nothing as typed. Citations of one
+/// group abut, which is what Typst prints under one bracket.
+fn reference(isl: &Island, draw: Option<Draw<'_>>) -> String {
+    let Some(whole) = Reference::read(&isl.props) else {
+        return String::new();
+    };
+    let typed = |items: &[quillmark_content::attrs::RefItem]| {
+        let part = Reference {
+            items: items.to_vec(),
+            form: whole.form,
+        };
+        let spelled = match part.stands_bare() {
+            true => format!("@{}", part.items[0].key),
+            false => part.spelled(str::to_string, str::to_string),
+        };
+        format!("[{}]", escape_markup(&spelled))
+    };
+    let named = |key: &str| draw.map_or(Named::Nothing, |d| d.index.names(key));
+    // Citations a prefix does not part print together, and as typed together
+    // where the plate draws no bibliography.
+    let cited = |i: usize| named(&whole.items[i].key) == Named::Entry;
+    let joins = |i: usize| i > 0 && cited(i) && cited(i - 1) && whole.items[i].prefix.is_none();
+    let nothing = whole.items.iter().all(|i| named(&i.key) == Named::Nothing);
+    if nothing {
+        return format!("#{}", typed(&whole.items));
+    }
+    let mut out = String::new();
+    let text = |s: &str| format!("#[{}]", escape_markup(s));
+    for (i, item) in whole.items.iter().enumerate() {
+        if i > 0 && !joins(i) {
+            let parted = item.prefix.is_some() || whole.items[i - 1].suffix.is_some();
+            out.push_str(&text(if parted { "; " } else { ", " }));
+        }
+        let name = named(&item.key);
+        if name == Named::Nothing {
+            out.push_str(&format!("#{}", typed(std::slice::from_ref(item))));
+            continue;
+        }
+        // What is typed holds its own prefix and suffix, so a call prints
+        // these only beside what it resolves.
+        let before = match &item.prefix {
+            Some(prefix) => format!("before: [{} ], ", escape_markup(prefix)),
+            None => String::new(),
+        };
+        let key = escape_string(&item.key);
+        if name == Named::Label {
+            let entry = draw.is_some_and(|d| d.index.entry(&item.key).is_some());
+            let bare = whole.form == Some(RefForm::Bare);
+            let typed = typed(std::slice::from_ref(item));
+            let after = match &item.suffix {
+                Some(suffix) => format!("after: [, {}], ", escape_markup(suffix)),
+                None => String::new(),
+            };
+            out.push_str(&format!(
+                "#_qm-xref(\"{key}\", bare: {bare}, shared: {entry}, {before}{after}{typed})"
+            ));
+            continue;
+        }
+        let form = match whole.form {
+            None => "normal",
+            Some(RefForm::Prose) => "prose",
+            Some(RefForm::Bare) => "year",
+        };
+        let suffix = match &item.suffix {
+            Some(suffix) => format!("[{}]", escape_markup(suffix)),
+            None => "none".to_string(),
+        };
+        let typed = if joins(i) {
+            "[]".to_string()
+        } else {
+            let end = (i + 1..whole.items.len())
+                .find(|&j| !joins(j))
+                .unwrap_or(whole.items.len());
+            typed(&whole.items[i..end])
+        };
+        let bib = draw.and_then(|d| d.index.entry(&item.key)).unwrap_or(0);
+        out.push_str(&format!(
+            "#_qm-cite(\"{key}\", \"{form}\", {suffix}, {bib}, {before}{typed})"
+        ));
+    }
+    out
+}
+
+fn tex_of(isl: &Island) -> &str {
+    isl.props.get("tex").and_then(|v| v.as_str()).unwrap_or("")
+}
+
 /// A math island's markup, the same in prose, a cell and a note.
-fn equation(isl: &Island) -> String {
+fn equation(isl: &Island, draw: Option<Draw<'_>>) -> String {
+    let label = math_label(&isl.props);
+    let numbered = !math_unnumbered(&isl.props);
+    if label.is_some() || !numbered {
+        let key = label.and_then(|l| draw.map_or(Some(l.to_string()), |d| d.claim(l)));
+        let key = key.map_or("none".to_string(), |k| format!("\"{k}\""));
+        return crate::tex::named_equation(tex_of(isl), &key, numbered);
+    }
     crate::tex::equation(
-        isl.props.get("tex").and_then(|v| v.as_str()).unwrap_or(""),
+        tex_of(isl),
         isl.props.get("display") == Some(&serde_json::Value::Bool(true)),
     )
 }
 
-/// A cell is flat inline (no island but an equation; a `\n` is a line break), so its markup
+/// A cell is flat inline (no island but an equation or a reference; a `\n` is a line break), so its markup
 /// carries no source-map runs. It opens at the head of the `[…]`
 /// [`table_markup`] wraps it in, which is a line anchor. With `breakable`, each
 /// [`word_breaks`] offset takes an empty `#box()`, a break opportunity that
 /// adds no text to the output.
-fn cell_markup(cell: &Cell, breakable: bool) -> String {
+fn cell_markup(cell: &Cell, breakable: bool, draw: Option<Draw<'_>>) -> String {
     let chars: Vec<char> = cell.text.chars().collect();
-    let mut equations = cell.islands.iter();
+    let mut islands = cell.islands.iter();
     let (mut wraps, codes) = wraps_and_codes(&cell.marks, 0, chars.len(), &chars, &|_| true);
     clip_wraps_to_codes(&mut wraps, &codes);
     let breaks = if breakable {
@@ -1370,7 +1716,12 @@ fn cell_markup(cell: &Cell, breakable: bool) -> String {
                 return step;
             }
             if chars[pos] == ISLAND_SLOT {
-                out.push_str(&equations.next().map(equation).unwrap_or_default());
+                if let Some(isl) = islands.next() {
+                    out.push_str(&match isl.island_type {
+                        IslandType::Ref => reference(isl, draw),
+                        _ => equation(isl, draw),
+                    });
+                }
                 return (pos + 1, Tail::Expr);
             }
             if breaks.binary_search(&pos).is_ok() {
@@ -1402,7 +1753,7 @@ fn cell_markup(cell: &Cell, breakable: bool) -> String {
 /// - a cell's `colspan` and `rowspan`: `table.cell(colspan: 2, rowspan: 3)[…]`,
 ///   each cell its span covers left out, which Typst's own placement skips.
 /// - `head`: that many rows from the top in one `table.header`, none at `0`.
-fn table_markup(isl: &Island) -> String {
+fn table_markup(isl: &Island, draw: Option<Draw<'_>>) -> String {
     // `Content::validate` accepts an empty table island, so this is reachable;
     // emit nothing, matching `export::emit_table`.
     let Some(layout) = quillmark_content::table::Layout::of(isl) else {
@@ -1412,7 +1763,7 @@ fn table_markup(isl: &Island) -> String {
 
     let cell = |at: &quillmark_content::table::CellLayout, (colspan, rowspan): (usize, usize)| {
         let held = isl.slots.get(&at.slot).map(quillmark_content::view::cell);
-        let body = held.map_or_else(String::new, |h| cell_markup(&h, true));
+        let body = held.map_or_else(String::new, |h| cell_markup(&h, true, draw));
         let valign = at.valign.map(|v| if v == "middle" { "horizon" } else { v });
         let mut args: Vec<String> = [("colspan", colspan), ("rowspan", rowspan)]
             .into_iter()
@@ -1482,7 +1833,7 @@ mod tests {
 
     /// [`table_markup`] of the table `md` spells.
     fn table_of(md: &str) -> String {
-        table_markup(&from_markdown(md).expect("import").content.islands[0])
+        table_markup(&from_markdown(md).expect("import").content.islands[0], None)
     }
 
     /// `text` as paragraphs, one per `\n`, under `marks` and holding `islands`,
@@ -2471,7 +2822,7 @@ mod tests {
             "one dot past a code span"
         );
         for text in ["Jane.Doe@us.af.mil", "x@(y)", "a@b.c", "1.2.3"] {
-            let markup = cell_markup(&cell(text), true);
+            let markup = cell_markup(&cell(text), true, None);
             assert_eq!(
                 markup.matches("#box()").count(),
                 breaks(text, &[]).len(),
@@ -2480,13 +2831,13 @@ mod tests {
             let (read, _) = resolve(&markup.replace("#box()", ""));
             assert_eq!(read, text);
         }
-        assert!(!cell_markup(&cell("a@b.c"), false).contains("#box()"));
+        assert!(!cell_markup(&cell("a@b.c"), false, None).contains("#box()"));
     }
 
     #[test]
     fn empty_table_emits_nothing() {
         let isl = quillmark_content::model::Island::new("isl-0", IslandType::Table);
-        assert_eq!(table_markup(&isl), "");
+        assert_eq!(table_markup(&isl, None), "");
     }
 
     #[test]

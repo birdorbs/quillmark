@@ -238,6 +238,126 @@
   }
 }
 
+/// The kind of a figure's part, numbered within it.
+#let _qm-part = "quillmark-part"
+
+/// `body` under the label `key`.
+#let _qm-label(key, body) = if key == none { body } else { [#body#label(key)] }
+
+/// A figure of the content, or with `part` one inside another, which takes a
+/// letter under its figure's number, or with `plain` a group that takes no
+/// number. `at` is the place in `args` of its caption, and `columns` lays the
+/// rest of the blocks out side by side.
+///
+/// A kind Typst has no name for is called by its own, capitalized. A plate's
+/// rule on a kind overrides its name, and a part's letter, as it does any
+/// figure's:
+/// `#show figure.where(kind: "algorithm"): set figure(supplement: [Alg.])`.
+#let _qm-figure(kind, key: none, part: false, plain: false, columns: none, at: none, ..args) = {
+  let blocks = args.pos()
+  let caption = if at != none { blocks.remove(at) }
+  let body = if columns == none { blocks.join() } else {
+    grid(columns: (1fr,) * columns, gutter: 1em, align: bottom, ..blocks)
+  }
+  let options = args.named()
+  if plain {
+    if caption != none { body = body + parbreak() + caption }
+    let group = _qm-label(key, block(width: 100%, align(center, body)))
+    if "placement" in options {
+      place(options.placement, scope: options.at("scope", default: "column"), float: true, group)
+    } else {
+      group
+    }
+  } else if part {
+    show figure.where(kind: _qm-part): set figure.caption(separator: if caption == none { none } else { [ ] }, position: bottom)
+    set figure(numbering: "(a)")
+    _qm-label(key, figure(
+      body,
+      kind: _qm-part,
+      supplement: [],
+      placement: none,
+      scope: "column",
+      outlined: false,
+      caption: if caption == none { [] } else { caption },
+    ))
+  } else {
+    let known = (figure: std.image, table: table, listing: raw)
+    let body = counter(figure.where(kind: _qm-part)).update(0) + body
+    set figure(supplement: upper(kind.first()) + kind.slice(1).replace(regex("[-_]"), " ")) if kind not in known
+    _qm-label(key, figure(body, kind: known.at(kind, default: kind), caption: caption, ..options))
+  }
+}
+
+/// The display equation `body` under the label `key`: numbered where the plate
+/// numbers none, or left with no number.
+#let _qm-equation(key, numbered: true, body) = context {
+  set math.equation(numbering: "(1)") if numbered and math.equation.numbering == none
+  set math.equation(numbering: none) if not numbered
+  _qm-label(key, body)
+}
+
+/// A reference to `el` spelled out, for one Typst's own `ref` refuses or cannot
+/// number: a second copy of a label, a label that is a bibliography key too, a
+/// part, a heading with no number. `none` where `el` has no number to print.
+#let _qm-spelled(el, bare) = {
+  let place = el.location()
+  let at(of, pattern) = {
+    let bare-pattern = if std.type(pattern) == std.str {
+      pattern.trim(regex("[^\\w*]+"))
+    } else { pattern }
+    numbering(bare-pattern, ..of.at(place))
+  }
+  let name(of) = {
+    let set-to = ref.supplement
+    if set-to == auto { of.supplement } else if std.type(set-to) == function { set-to(of) } else { set-to }
+  }
+  let shown(name, number) = link(place, if bare or name in (none, [], "") { number } else { [#name~#number] })
+  let kind = el.func()
+  if kind == heading {
+    if el.numbering == none { link(place, el.body) } else { shown(name(el), at(counter(heading), el.numbering)) }
+  } else if kind == math.equation {
+    if el.numbering != none { shown(name(el), at(counter(math.equation), el.numbering)) }
+  } else if kind == figure and el.kind == _qm-part {
+    let above = query(selector(figure).before(place)).filter(f => f.kind != _qm-part)
+    if el.numbering == none or above.len() == 0 or above.last().numbering == none { return none }
+    let whole = above.last()
+    let number = numbering(whole.numbering, ..counter(figure.where(kind: whole.kind)).at(whole.location()))
+    let letter = numbering(el.numbering, ..counter(figure.where(kind: _qm-part)).at(place))
+    shown(name(whole), number + letter)
+  } else if kind == figure {
+    if el.numbering != none { shown(name(el), at(counter(figure.where(kind: el.kind)), el.numbering)) }
+  }
+}
+
+/// A reference to the label `key`, or `typed` where the plate prints nothing
+/// under it or what it prints has no number. `shared` says the key is a
+/// bibliography entry's too, and `before` and `after` stand around what it
+/// prints.
+#let _qm-xref(key, typed, bare: false, shared: false, before: none, after: none) = context {
+  let held = query(label(key))
+  if held.len() == 0 { return typed }
+  let el = held.first()
+  let numbered = el.has("numbering") and el.numbering != none
+  if numbered and held.len() == 1 and not shared and not (el.func() == figure and el.kind == _qm-part) {
+    before
+    if bare { ref(label(key), supplement: none) } else { ref(label(key)) }
+    after
+  } else {
+    let spelled = _qm-spelled(el, bare)
+    if spelled == none { typed } else { before + spelled + after }
+  }
+}
+
+/// Each `bibliography` field's entries that read, as BibTeX.
+#let _qm-bibliographies = {bibliographies}
+
+/// A citation of `key`, an entry of the bibliography at `from`, or `typed`
+/// where the plate draws a bibliography without it.
+#let _qm-cite(key, form, suffix, from, typed, before: none) = context {
+  let drawn = query(bibliography).any(b => _qm-bibliographies.at(from) in b.sources)
+  if drawn { before + cite(label(key), form: form, supplement: suffix) } else { typed }
+}
+
 // Per-field content, generated by the Rust backend: one markup block
 // (`#let _qm_cN = [ .. ]`) per content field, `richtext[]` element and card
 // content field present in the document data. Every glyph a block places

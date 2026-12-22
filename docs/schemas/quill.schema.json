@@ -322,6 +322,7 @@
             "enum",
             "matrix",
             "image",
+            "bibliography",
             "number?",
             "integer?",
             "boolean?",
@@ -332,7 +333,8 @@
             "richtext?",
             "enum?",
             "matrix?",
-            "image?"
+            "image?",
+            "bibliography?"
           ]
         },
         "title": {

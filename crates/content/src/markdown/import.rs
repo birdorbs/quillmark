@@ -61,11 +61,13 @@
 //!   reported.
 
 use crate::MAX_NESTING_DEPTH;
+use crate::attrs::{FigureAttrs, Reference};
 use crate::carry::Pin;
 use crate::ids::prefix;
 use crate::markdown::carrier;
 use crate::markdown::html;
 use crate::markdown::normalize::parse_markdown;
+use crate::markdown::paper::{self, AttrBlock, Ch, Piece};
 use crate::model::{
     Anchor, Block, BlockKind, Codec, Container, ContainerKind, Content, HARD_BREAK, ISLAND_SLOT,
     Island, IslandType, Mark, MarkKind, NOTE_SLOT, Scalar,
@@ -290,6 +292,7 @@ fn import(markdown: &str, tags: Tags) -> Result<(Walked, Vec<ImportWarning>), Im
         b.refs = crate::markdown::html_table::refs(events.reference_definitions());
         b.run(MarkdownFixer::new(text, events.into_iter(), cells))
     })?;
+    b.leave_open();
     let (content, mut dropped) = b.finish();
     let mut at = 0;
     for c in markdown.chars() {
@@ -326,6 +329,8 @@ enum Level {
     Quote {
         instance: u64,
     },
+    /// A figure, by its index in [`Builder::figures`].
+    Figure(usize),
 }
 
 impl Level {
@@ -347,6 +352,7 @@ impl Level {
                 },
             ) => a == b && s == t && i == j,
             (Level::Quote { instance: i }, Level::Quote { instance: j }) => i == j,
+            (Level::Figure(i), Level::Figure(j)) => i == j,
             _ => false,
         }
     }
@@ -360,6 +366,8 @@ struct Walked {
     marks: Vec<Mark>,
     pins: Vec<Pin>,
     islands: Vec<Island>,
+    /// What each [`Level::Figure`] opens.
+    figures: Vec<FigureAttrs>,
 }
 
 impl Walked {
@@ -388,7 +396,7 @@ impl Walked {
         }
         enum Open {
             List { list: String, item: String },
-            Quote(String),
+            One(String),
         }
         let mut blocks: Vec<Block> = Vec::with_capacity(starts.len());
         let mut containers: Vec<Container> = Vec::new();
@@ -429,7 +437,13 @@ impl Walked {
                         Level::Quote { .. } => {
                             let quote = minter.mint(prefix::QUOTE);
                             containers.push(Container::new(&quote, ContainerKind::Quote));
-                            Open::Quote(quote)
+                            Open::One(quote)
+                        }
+                        Level::Figure(f) => {
+                            let figure = minter.mint(prefix::FIGURE);
+                            let kind = ContainerKind::Figure(self.figures[*f].clone());
+                            containers.push(Container::new(&figure, kind));
+                            Open::One(figure)
                         }
                     });
                 } else if let (Level::ListItem { checked, .. }, Some(b)) = (here, before)
@@ -451,7 +465,7 @@ impl Walked {
                         path.push(list.clone());
                         path.push(item.clone());
                     }
-                    Open::Quote(q) => path.push(q.clone()),
+                    Open::One(id) => path.push(id.clone()),
                 }
             }
             open.truncate(l.containers.len());
@@ -656,10 +670,10 @@ struct Inline {
     pins: Vec<Pin>,
     /// `(kind, start)` for each mark opened but not yet closed.
     open: Vec<(MarkKind, usize)>,
-    /// Each `<u>` this run has read and whose `</u>` it awaits, innermost last:
-    /// a bare one's start position and tag offset, `None` for one carrying an
-    /// attribute, which pairs and underlines nothing.
-    underlines: Vec<Option<(usize, usize)>>,
+    /// Each `<u>`, `<sup>` and `<sub>` this run has read and whose close tag
+    /// it awaits, innermost last: a bare one's start position and tag offset,
+    /// `None` for one carrying an attribute, which pairs and marks nothing.
+    tagged: Vec<(TagMark, Option<(usize, usize)>)>,
     /// Each `<qm-span>` this run has read and whose `</qm-span>` it awaits,
     /// innermost last, `None` for one setting nothing.
     fonts: Vec<Option<OpenSpan>>,
@@ -714,7 +728,7 @@ impl Inline {
         for (_, start) in &mut self.open {
             *start = (*start).min(pos);
         }
-        for (start, _) in self.underlines.iter_mut().flatten() {
+        for (start, _) in self.tagged.iter_mut().filter_map(|(_, t)| t.as_mut()) {
             *start = (*start).min(pos);
         }
         for span in self.fonts.iter_mut().flatten() {
@@ -748,22 +762,23 @@ impl Inline {
         }
     }
 
-    /// Pair one `<u>` tag: a `</u>` closes the innermost open `<u>` wherever
-    /// it sits among the marks, so an underline crosses any other, and one
-    /// closing nothing drops silently.
+    /// Pair one `<u>`, `<sup>` or `<sub>` tag: a close tag closes the
+    /// innermost open one of its name wherever it sits among the marks, so
+    /// such a mark crosses any other, and one closing nothing drops silently.
     fn underline(&mut self, tag: UTag) {
         match tag {
-            UTag::Open { at } => self.underlines.push(Some((self.pos, at))),
-            UTag::Held => self.underlines.push(None),
-            UTag::Close => {
-                if let Some(Some((start, _))) = self.underlines.pop() {
-                    if start < self.pos {
-                        self.marks.push(Mark {
-                            start,
-                            end: self.pos,
-                            kind: MarkKind::Underline,
-                        });
-                    }
+            UTag::Open { mark, at } => self.tagged.push((mark, Some((self.pos, at)))),
+            UTag::Held(mark) => self.tagged.push((mark, None)),
+            UTag::Close(mark) => {
+                let open = self.tagged.iter().rposition(|(m, _)| *m == mark);
+                if let Some((_, Some((start, _)))) = open.map(|k| self.tagged.remove(k))
+                    && start < self.pos
+                {
+                    self.marks.push(Mark {
+                        start,
+                        end: self.pos,
+                        kind: mark.kind(),
+                    });
                 }
             }
         }
@@ -811,8 +826,10 @@ impl Inline {
     /// End the run: each bare `<u>` and each `<qm-span>` setting something
     /// still open drops as unclosed.
     fn drop_open(&mut self, dropped: &mut Drops) {
-        for (_, at) in self.underlines.drain(..).flatten() {
-            dropped.add(DroppedConstruct::Tag("u".into()), at);
+        for (mark, open) in self.tagged.drain(..) {
+            if let Some((_, at)) = open {
+                dropped.add(DroppedConstruct::Tag(mark.name().into()), at);
+            }
         }
         for span in self.fonts.drain(..).flatten() {
             dropped.add(DroppedConstruct::Element(carrier::SPAN.into()), span.at);
@@ -837,12 +854,12 @@ impl Inline {
         }
     }
 
-    /// Append an equation of a cell or a note.
-    fn push_math(&mut self, props: Value) {
+    /// Append an equation or a reference of a cell or a note.
+    fn push_island(&mut self, island_type: IslandType, props: Value) {
         self.push_raw(ISLAND_SLOT);
         self.islands.push(Island {
             id: format!("isl-{}", self.islands.len()),
-            island_type: IslandType::Math,
+            island_type,
             props,
             slots: BTreeMap::new(),
         });
@@ -890,6 +907,10 @@ struct Builder {
     /// The text position after a line break: a second break there is nothing.
     broke_at: Option<usize>,
     islands: Vec<Island>,
+    /// Each figure read, by the index a [`Level::Figure`] holds.
+    figures: Vec<Figure>,
+    /// The figure the open caption line is of.
+    captioned: Option<usize>,
     containers: Vec<Level>,
     /// Parallel to `containers`: the [`Self::emitted`] count when each container
     /// opened, so a container that closes having emitted no line (an empty `>`
@@ -1019,6 +1040,19 @@ struct Note {
     dropped: Drops,
 }
 
+/// A figure the walk opened, by a tag pair or by a `: ` line under the block it
+/// captions.
+#[derive(Default)]
+struct Figure {
+    attrs: FigureAttrs,
+    /// Its open tag's byte offset; unused for one a `: ` line formed.
+    at: usize,
+    captioned: bool,
+    /// Whether no close tag met its open tag, so what follows the tag stands in
+    /// the container around it.
+    left_open: bool,
+}
+
 #[derive(Clone)]
 struct ListInfo {
     ordered: bool,
@@ -1077,6 +1111,7 @@ impl Builder {
             containers: self.containers.clone(),
             continues,
         });
+        self.captioned = None;
     }
 
     /// Open a fresh line for a `pending_kind` set at the last block start, or
@@ -1218,7 +1253,7 @@ impl Builder {
                     if tag.block && self.note.is_none() {
                         self.retract_empty_line();
                     }
-                    self.carrier_tag(tag);
+                    self.carrier_tag(tag)?;
                     continue;
                 }
                 Fixed::Underline(tag) => {
@@ -1275,6 +1310,22 @@ impl Builder {
                 }
                 Fixed::Held(tag) => {
                     self.held_tag(tag);
+                    continue;
+                }
+                Fixed::Caption(source) => {
+                    self.caption(&source);
+                    continue;
+                }
+                Fixed::Tail(source) => {
+                    self.tail(&source);
+                    continue;
+                }
+                Fixed::After(source) => {
+                    self.after(&source);
+                    continue;
+                }
+                Fixed::Ref(reference) => {
+                    self.reference(&reference);
                     continue;
                 }
                 Fixed::Image(event, at) => {
@@ -1360,8 +1411,8 @@ impl Builder {
                         continue;
                     }
                     match self.cur.as_ref().map(|l| &l.kind) {
-                        // A heading is one line.
-                        Some(BlockKind::Heading { .. }) => {
+                        // A heading or a caption is one line.
+                        Some(kind) if kind.is_one_line() => {
                             self.push_inline(" ");
                             self.broke_at = Some(self.inline.pos);
                         }
@@ -1390,7 +1441,7 @@ impl Builder {
             // the next inline content opens it.
             Tag::Paragraph => self.pending = Some((BlockKind::Para, false)),
             Tag::Heading { level, .. } => {
-                self.pending = Some((BlockKind::Heading { level: level as u8 }, false))
+                self.pending = Some((BlockKind::heading(level as u8), false))
             }
             Tag::CodeBlock(kind) => {
                 self.pending = None; // code opens its own lines
@@ -1491,10 +1542,12 @@ impl Builder {
                 self.rearm_item();
             }
             TagEnd::Item => {
+                self.leave_open();
                 let mark = self.container_marks.pop().unwrap_or(0);
                 self.close_container(mark);
             }
             TagEnd::BlockQuote(_) => {
+                self.leave_open();
                 let mark = self.container_marks.pop().unwrap_or(0);
                 self.close_container(mark);
                 self.rearm_item();
@@ -1510,12 +1563,24 @@ impl Builder {
         }
     }
 
-    /// Drop one carrier tag: an open tag reports `qm-<name>`, a close tag
-    /// drops silently, and what lies between them imports as written.
-    fn carrier_tag(&mut self, tag: CarrierTag) {
+    /// Read one carrier tag. A `qm-figure` on a tag line in prose opens or
+    /// closes its container. Any other drops: an open tag reports `qm-<name>`,
+    /// a close tag drops silently, and what lies between them imports as
+    /// written.
+    fn carrier_tag(&mut self, tag: CarrierTag) -> Result<(), ImportError> {
         let CarrierTag {
-            name, attrs, at, ..
+            name,
+            attrs,
+            at,
+            block,
         } = tag;
+        if name == carrier::FIGURE && block && self.note.is_none() {
+            match &attrs {
+                Some(attrs) => return self.open_figure(attrs, at),
+                None if self.close_figure() => return Ok(()),
+                None => {}
+            }
+        }
         let (opened, dropped) = match self.note.as_mut() {
             Some(note) => (&mut note.opened, &mut note.dropped),
             None => (&mut self.opened, &mut self.dropped),
@@ -1523,10 +1588,223 @@ impl Builder {
         let open = opened.entry(name.clone()).or_default();
         if attrs.is_none() {
             *open = open.saturating_sub(1);
-            return;
+            return Ok(());
         }
         *open += 1;
         dropped.add(DroppedConstruct::Element(name), at);
+        Ok(())
+    }
+
+    /// Open the figure a tag spells, each attribute it does not read reported.
+    fn open_figure(&mut self, attrs: &carrier::Attrs, at: usize) -> Result<(), ImportError> {
+        let (read, unread) = paper::figure_tag(attrs.values.iter());
+        for attr in unread.into_iter().chain(attrs.refused.iter().cloned()) {
+            let element = carrier::FIGURE.to_string();
+            self.dropped
+                .add(DroppedConstruct::ElementAttr { element, attr }, at);
+        }
+        self.pending = None;
+        self.container_marks.push(self.emitted());
+        self.containers.push(Level::Figure(self.figures.len()));
+        self.figures.push(Figure {
+            attrs: read,
+            at,
+            ..Figure::default()
+        });
+        self.check_depth()
+    }
+
+    /// The innermost figure open with no list item or quote inside it.
+    fn innermost_figure(&self) -> Option<usize> {
+        match self.containers.last() {
+            Some(Level::Figure(f)) => Some(*f),
+            _ => None,
+        }
+    }
+
+    /// Close the innermost figure open here; false where none is.
+    fn close_figure(&mut self) -> bool {
+        if self.innermost_figure().is_none() {
+            return false;
+        }
+        let mark = self.container_marks.pop().unwrap_or(0);
+        self.close_container(mark);
+        self.rearm_item();
+        true
+    }
+
+    /// Leave each figure open here, which no close tag met.
+    fn leave_open(&mut self) {
+        while let Some(f) = self.innermost_figure() {
+            self.containers.pop();
+            self.container_marks.pop();
+            self.figures[f].left_open = true;
+            let name = carrier::FIGURE.to_string();
+            self.dropped
+                .add(DroppedConstruct::Element(name), self.figures[f].at);
+        }
+    }
+
+    /// The figure a `: ` line here captions: the one directly above, or one
+    /// formed around the lone image, table or code block there. `None` where
+    /// anything else stands above.
+    fn figure_above(&mut self) -> Option<usize> {
+        let depth = self.containers.len();
+        let last = self.cur.as_ref()?;
+        if !last.containers.starts_with(&self.containers) {
+            return None;
+        }
+        if let Some(level) = last.containers.get(depth) {
+            return match level {
+                Level::Figure(f) if !self.figures[*f].captioned => Some(*f),
+                _ => None,
+            };
+        }
+        let lone = match last.kind {
+            BlockKind::Code { .. } => true,
+            BlockKind::Para if !last.continues => {
+                let text = self.inline.text.rsplit('\n').next()?;
+                text.chars().eq([ISLAND_SLOT])
+                    && matches!(
+                        self.islands.last()?.island_type,
+                        IslandType::Image | IslandType::Table
+                    )
+            }
+            _ => false,
+        };
+        if !lone || depth >= MAX_NESTING_DEPTH {
+            return None;
+        }
+        let first = match last.continues {
+            true => self.lines.iter().rposition(|l| !l.continues)?,
+            false => self.lines.len(),
+        };
+        let formed = self.figures.len();
+        self.figures.push(Figure::default());
+        for line in self.lines[first..].iter_mut().chain(self.cur.as_mut()) {
+            line.containers.insert(depth, Level::Figure(formed));
+        }
+        Some(formed)
+    }
+
+    /// A paragraph opening with `: `, `source`: the caption of the
+    /// [figure above](Self::figure_above), or the text it is.
+    fn caption(&mut self, source: &str) {
+        if self.note.is_some() || self.table.is_some() {
+            return self.text_source(source);
+        }
+        let Some(of) = self.figure_above() else {
+            return self.push_inline(source);
+        };
+        self.figures[of].captioned = true;
+        self.pending = None;
+        self.containers.push(Level::Figure(of));
+        self.open_line(BlockKind::Caption, false);
+        self.containers.pop();
+        self.captioned = Some(of);
+    }
+
+    /// An attribute block ending a heading or a caption, `source`: the
+    /// heading's or the caption's figure's where it reads there, or the text it
+    /// is.
+    fn tail(&mut self, source: &str) {
+        let block = AttrBlock::parse(source.trim());
+        if self.note.is_none() && self.table.is_none() {
+            if matches!(self.pending, Some((BlockKind::Heading { .. }, _))) {
+                self.ensure_open(BlockKind::Para);
+            }
+            let captioned = self.captioned;
+            match (self.cur.as_mut().map(|l| &mut l.kind), block) {
+                (
+                    Some(BlockKind::Heading {
+                        label, unnumbered, ..
+                    }),
+                    Some(block),
+                ) => {
+                    if let Some((named, plain)) = block.named() {
+                        (*label, *unnumbered) = (named, plain);
+                        return;
+                    }
+                }
+                (Some(BlockKind::Caption), Some(block)) => {
+                    if let Some(f) = captioned
+                        && let Some(read) = block.figure()
+                    {
+                        let columns = self.figures[f].attrs.columns;
+                        self.figures[f].attrs = FigureAttrs { columns, ..read };
+                        return;
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.text_source(source);
+    }
+
+    /// An attribute block right after an image or a display equation,
+    /// `source`: that island's where it reads there, or the text it is.
+    fn after(&mut self, source: &str) {
+        let block = AttrBlock::parse(source.trim());
+        let cell = self.table.as_mut().and_then(|acc| acc.cell.as_mut());
+        let (text, islands) = match (self.note.as_mut(), cell) {
+            (Some(note), _) => (&note.inline.text, &mut note.inline.islands),
+            (None, Some(cell)) => (&cell.text, &mut cell.islands),
+            (None, None) => (&self.inline.text, &mut self.islands),
+        };
+        if text.ends_with(ISLAND_SLOT)
+            && let Some(block) = block
+            && let Some(Island {
+                island_type, props, ..
+            }) = islands.last_mut()
+        {
+            let read = match island_type {
+                IslandType::Image => block.image().map(|width| {
+                    let mut out = Map::new();
+                    out.insert(crate::attrs::IMAGE_WIDTH.into(), width.into());
+                    out
+                }),
+                IslandType::Math => block.named().map(|(label, unnumbered)| {
+                    let mut out = Map::new();
+                    crate::attrs::put_name(&mut out, &label, unnumbered);
+                    out
+                }),
+                _ => None,
+            };
+            if let Some(read) = read
+                && let Some(props) = props.as_object_mut()
+            {
+                props.extend(read);
+                return;
+            }
+        }
+        self.text_source(source);
+    }
+
+    /// Text where the walk stands: in the note, the cell or the prose.
+    fn text_source(&mut self, source: &str) {
+        if let Some(note) = self.note.as_mut() {
+            note.fill();
+            return note.inline.push_text(source);
+        }
+        match self.table.as_mut().and_then(|acc| acc.cell.as_mut()) {
+            Some(cell) => cell.push_text(source),
+            None => self.push_inline(source),
+        }
+    }
+
+    /// A reference: an island in prose, a cell or a note.
+    fn reference(&mut self, reference: &Reference) {
+        let props = reference.props();
+        if let Some(note) = self.note.as_mut() {
+            note.fill();
+            return note.inline.push_island(IslandType::Ref, props);
+        }
+        if let Some(cell) = self.table.as_mut().and_then(|acc| acc.cell.as_mut()) {
+            return cell.push_island(IslandType::Ref, props);
+        }
+        self.ensure_open(BlockKind::Para);
+        self.inline.push_raw(ISLAND_SLOT);
+        self.mint_island(IslandType::Ref, props, BTreeMap::new());
     }
 
     /// One anchor tag or island token. A revise pins a prose anchor its
@@ -1962,7 +2240,10 @@ impl Builder {
         if self.notes.contains_key(&key) {
             return self.dropped.add(DroppedConstruct::Footnote, note.at);
         }
-        let tex = |i: &Island| i.props["tex"].as_str().map_or(0, |t| t.chars().count());
+        let tex = |i: &Island| match i.island_type {
+            IslandType::Ref => i.props.to_string().chars().count(),
+            _ => i.props["tex"].as_str().map_or(0, |t| t.chars().count()),
+        };
         let chars =
             note.inline.text.chars().count() + note.inline.islands.iter().map(tex).sum::<usize>();
         self.notes.insert(
@@ -2020,7 +2301,7 @@ impl Builder {
         if let Some(note) = self.note.as_mut() {
             note.fill();
             if writable && note.img_depth == 0 {
-                return note.inline.push_math(props);
+                return note.inline.push_island(IslandType::Math, props);
             }
             note.inline.push_text(source);
             return note.dropped.add(DroppedConstruct::Math, at);
@@ -2038,7 +2319,7 @@ impl Builder {
             return self.dropped.add(DroppedConstruct::Math, at);
         }
         if let Some(cell) = cell {
-            return cell.push_math(props);
+            return cell.push_island(IslandType::Math, props);
         }
         self.ensure_open(BlockKind::Para);
         self.inline.push_raw(ISLAND_SLOT);
@@ -2137,12 +2418,19 @@ impl Builder {
             });
         }
         self.inline.close_marks();
+        if self.figures.iter().any(|f| f.left_open) {
+            for line in &mut self.lines {
+                line.containers
+                    .retain(|l| !matches!(l, Level::Figure(f) if self.figures[*f].left_open));
+            }
+        }
         let walked = Walked {
             text: self.inline.text,
             lines: self.lines,
             marks: self.inline.marks,
             pins: self.inline.pins,
             islands: self.islands,
+            figures: self.figures.into_iter().map(|f| f.attrs).collect(),
         };
         (walked, self.dropped)
     }
@@ -2268,6 +2556,15 @@ enum Fixed<'a> {
     Held(HeldTag),
     /// An image's start event, at its byte offset.
     Image(Event<'a>, usize),
+    /// A paragraph's opening `: `, as written.
+    Caption(String),
+    /// An attribute block ending a heading or a paragraph opening with `: `,
+    /// with the space before it.
+    Tail(String),
+    /// An attribute block right after an image or a display equation, with the
+    /// space before it.
+    After(String),
+    Ref(Reference),
 }
 
 /// An inline open tag of a [reserved](carrier::RESERVED) element: an anchor
@@ -2288,7 +2585,9 @@ impl Fixed<'_> {
                 at: tag.at + by,
                 ..tag
             }),
-            Fixed::Underline(UTag::Open { at }) => Fixed::Underline(UTag::Open { at: at + by }),
+            Fixed::Underline(UTag::Open { mark, at }) => {
+                Fixed::Underline(UTag::Open { mark, at: at + by })
+            }
             Fixed::Swallowed(name, at) => Fixed::Swallowed(name, at + by),
             Fixed::DroppedConstruct(construct, at) => Fixed::DroppedConstruct(construct, at + by),
             Fixed::NoteDef { label, at } => Fixed::NoteDef { label, at: at + by },
@@ -2310,17 +2609,50 @@ impl Fixed<'_> {
     }
 }
 
-/// An inline `<u>` tag, paired by the builder as HTML pairs it.
+/// A mark an HTML tag pair spells.
+#[derive(Clone, Copy, PartialEq)]
+enum TagMark {
+    U,
+    Sup,
+    Sub,
+}
+
+impl TagMark {
+    fn of(name: &str) -> Option<Self> {
+        [TagMark::U, TagMark::Sup, TagMark::Sub]
+            .into_iter()
+            .find(|m| name.eq_ignore_ascii_case(m.name()))
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            TagMark::U => "u",
+            TagMark::Sup => "sup",
+            TagMark::Sub => "sub",
+        }
+    }
+
+    fn kind(self) -> MarkKind {
+        match self {
+            TagMark::U => MarkKind::Underline,
+            TagMark::Sup => MarkKind::Superscript,
+            TagMark::Sub => MarkKind::Subscript,
+        }
+    }
+}
+
+/// An inline [`TagMark`] tag, paired by the builder as HTML pairs it.
 #[derive(Clone, Copy)]
 enum UTag {
-    /// A bare `<u>`, at this byte offset: it underlines what it wraps.
+    /// A bare one, at this byte offset: it marks what it wraps.
     Open {
+        mark: TagMark,
         at: usize,
     },
-    /// A `<u>` carrying an attribute, or self-closing: it drops, and still
-    /// pairs with a `</u>`.
-    Held,
-    Close,
+    /// One carrying an attribute, or self-closing: it drops, and still pairs
+    /// with a close tag.
+    Held(TagMark),
+    Close(TagMark),
 }
 
 /// An inline `<qm-span>` tag, paired by the builder as a `<u>` is.
@@ -2435,8 +2767,30 @@ struct MarkdownFixer<'a, I> {
     /// The open pipe table's column count, the slots its rows take so far, and
     /// whether a row past `cells` dropped.
     grid: Option<(usize, usize, bool)>,
+    /// Links, images and code blocks open, whose text holds no reference.
+    literal: usize,
+    /// Images open, whose text takes no attribute block.
+    images: usize,
+    /// Whether the last event opened a paragraph or a heading.
+    fresh: Option<Fresh>,
+    /// Whether the paragraph being read opened with `: `.
+    captioning: bool,
+    /// Whether the last event ended an image or a display equation.
+    after: Option<After>,
     /// The slots the document's tables may still take, from [`Tags::cells`].
     cells: usize,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Fresh {
+    Paragraph,
+    Heading,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum After {
+    Image,
+    Equation,
 }
 
 /// Whether a tag ending `end` holds a line of carrier tags as text.
@@ -2458,6 +2812,11 @@ where
             depth: 0,
             underlines: 0,
             grid: None,
+            literal: 0,
+            images: 0,
+            fresh: None,
+            captioning: false,
+            after: None,
             cells,
         }
     }
@@ -2487,7 +2846,126 @@ where
             Event::End(end) if deepens(end) => self.depth -= 1,
             _ => {}
         }
+        match &event {
+            Event::Start(Tag::Link { .. } | Tag::Image { .. } | Tag::CodeBlock(_)) => {
+                self.literal += 1;
+                self.images += usize::from(matches!(event, Event::Start(Tag::Image { .. })));
+            }
+            Event::End(end @ (TagEnd::Link | TagEnd::Image | TagEnd::CodeBlock)) => {
+                self.literal = self.literal.saturating_sub(1);
+                self.images = self
+                    .images
+                    .saturating_sub(usize::from(*end == TagEnd::Image));
+            }
+            _ => {}
+        }
         Some((event, range))
+    }
+
+    /// Hand on a run of text events as the text, references and attribute
+    /// blocks it spells, `first` its first. A run holding no `@`, no `{` and
+    /// no paragraph's opening `:` passes as it came.
+    fn text_run(
+        &mut self,
+        first: (pulldown_cmark::CowStr<'a>, Range<usize>),
+        fresh: Option<Fresh>,
+        after: Option<After>,
+    ) {
+        let (literal, in_image) = (self.literal > 0, self.images > 0);
+        let mut events = vec![first];
+        let next = loop {
+            match self.read() {
+                Some((Event::Text(t), range)) => events.push((t, range)),
+                next => break next,
+            }
+        };
+        let ends_block = |end: TagEnd| matches!(&next, Some((Event::End(e), _)) if *e == end);
+        let ends_paragraph = ends_block(TagEnd::Paragraph);
+        let ends_heading = matches!(&next, Some((Event::End(TagEnd::Heading(_)), _)));
+        self.ahead = next;
+        let opens = fresh == Some(Fresh::Paragraph) && events[0].0.starts_with(':');
+        if in_image || !(opens || events.iter().any(|(t, _)| t.contains(['@', '{']))) {
+            self.held.extend(
+                events
+                    .into_iter()
+                    .map(|(t, _)| Fixed::Event(Event::Text(t))),
+            );
+            return;
+        }
+        let mut run: Vec<Ch> = Vec::new();
+        let mut end = None;
+        for (t, range) in &events {
+            let escaped = end != Some(range.start)
+                && range.start > 0
+                && self.src.as_bytes().get(range.start - 1) == Some(&b'\\');
+            let decoded = self.src.get(range.clone()) != Some(&**t);
+            run.extend(t.chars().enumerate().map(|(k, c)| Ch {
+                c,
+                lit: decoded || (escaped && k == 0),
+            }));
+            end = Some(range.end);
+        }
+        let mut run = &run[..];
+        let spaces = |run: &[Ch]| run.iter().take_while(|ch| ch.c.is_whitespace()).count();
+        let mut at_start = fresh.is_some();
+        if opens
+            && run[0].is(':')
+            && (run.len() == 1 && ends_paragraph
+                || run.get(1).is_some_and(|ch| ch.is(' ') || ch.is('\t')))
+        {
+            let len = 1 + spaces(&run[1..]);
+            self.held
+                .push_back(Fixed::Caption(paper::text(&run[..len])));
+            self.captioning = true;
+            run = &run[len..];
+            at_start = true;
+        }
+        if let Some(after) = after {
+            let lead = match after {
+                After::Image => 0,
+                After::Equation => spaces(run),
+            };
+            let close = run.iter().position(|ch| ch.is('}'));
+            if let Some(close) = close.filter(|_| run.get(lead).is_some_and(|ch| ch.is('{'))) {
+                let block = AttrBlock::parse(&paper::text(&run[lead..=close]));
+                let rest = &run[close + 1..];
+                let reads = match after {
+                    After::Image => block.is_some_and(|b| b.image().is_some()),
+                    After::Equation => block.is_some_and(|b| b.named().is_some()),
+                };
+                if reads {
+                    self.held
+                        .push_back(Fixed::After(paper::text(&run[..=close])));
+                    run = rest;
+                }
+            }
+        }
+        let mut tail = None;
+        if ends_heading || (self.captioning && ends_paragraph) {
+            let open = run.iter().rposition(|ch| ch.is('{'));
+            if let Some(open) = open.filter(|_| run.last().is_some_and(|ch| ch.is('}')))
+                && AttrBlock::parse(&paper::text(&run[open..])).is_some()
+            {
+                let trail = spaces_before(run, open);
+                if trail < open || (open == 0 && at_start) {
+                    tail = Some(Fixed::Tail(paper::text(&run[trail..])));
+                    run = &run[..trail];
+                }
+            }
+        }
+        if literal {
+            if !run.is_empty() {
+                self.held
+                    .push_back(Fixed::Event(Event::Text(paper::text(run).into())));
+            }
+        } else {
+            self.held
+                .extend(paper::references(run).into_iter().map(|p| match p {
+                    Piece::Text(t) => Fixed::Event(Event::Text(t.into())),
+                    Piece::Ref(r) => Fixed::Ref(r),
+                }));
+        }
+        self.held.extend(tail);
     }
 
     /// One inline `<qm-span>` tag, its refused attributes and a tag setting
@@ -2565,6 +3043,7 @@ where
             match self.carrier_line(&event, &range) {
                 Some(line) => (end, tags) = line,
                 None => {
+                    self.fresh = Some(Fresh::Paragraph);
                     self.held
                         .push_back(Fixed::Event(Event::Start(Tag::Paragraph)));
                     self.ahead = Some((event, range));
@@ -2648,6 +3127,22 @@ where
             Event::Start(Tag::Paragraph | Tag::Item) | Event::TaskListMarker(_)
         );
         let line_start = std::mem::replace(&mut self.line_start, opens);
+        let fresh = std::mem::replace(
+            &mut self.fresh,
+            match event {
+                Event::Start(Tag::Paragraph) => Some(Fresh::Paragraph),
+                Event::Start(Tag::Heading { .. }) => Some(Fresh::Heading),
+                _ => None,
+            },
+        );
+        let after = std::mem::replace(
+            &mut self.after,
+            match event {
+                Event::End(TagEnd::Image) => Some(After::Image),
+                Event::DisplayMath(_) => Some(After::Equation),
+                _ => None,
+            },
+        );
         if line_start {
             if let Some(line) = self.carrier_line(&event, &range) {
                 self.take_carrier_lines(line);
@@ -2656,8 +3151,13 @@ where
         }
         if !is_inline(&event) {
             self.underlines = 0;
+            self.captioning = false;
         }
         Some(match event {
+            Event::Text(t) => {
+                self.text_run((t, range), fresh, after);
+                return None;
+            }
             Event::SoftBreak | Event::HardBreak if self.depth == 0 => {
                 let (next, at) = self.read()?;
                 match self.carrier_line(&next, &at) {
@@ -2705,19 +3205,22 @@ where
             }
             Event::InlineHtml(html) => {
                 let tag = html::tag_at(&html, 0)?;
-                if tag.name.eq_ignore_ascii_case("u") {
+                if let Some(mark) = TagMark::of(tag.name) {
                     self.underlines = if tag.closing {
                         self.underlines.saturating_sub(1)
                     } else {
                         self.underlines + 1
                     };
                     return Some(Fixed::Underline(if tag.closing {
-                        UTag::Close
+                        UTag::Close(mark)
                     } else if tag.attrs.is_empty() && !tag.self_closing {
-                        UTag::Open { at: range.start }
+                        UTag::Open {
+                            mark,
+                            at: range.start,
+                        }
                     } else {
                         self.drop_tag(&tag, range.start);
-                        UTag::Held
+                        UTag::Held(mark)
                     }));
                 }
                 if tag.name.eq_ignore_ascii_case("br") && !tag.closing {
@@ -2786,6 +3289,15 @@ where
             }
         }
     }
+}
+
+/// Where the whitespace before `at` in `run` starts.
+fn spaces_before(run: &[Ch], at: usize) -> usize {
+    at - run[..at]
+        .iter()
+        .rev()
+        .take_while(|ch| ch.c.is_whitespace())
+        .count()
 }
 
 #[cfg(test)]

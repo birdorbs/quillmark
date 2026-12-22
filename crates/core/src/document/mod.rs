@@ -282,6 +282,19 @@ fn dropped_message(construct: &DroppedConstruct, n: usize) -> (String, String) {
                 ),
             )
         }
+        DroppedConstruct::ElementAttr { element, attr }
+            if element == quillmark_content::markdown::carrier::FIGURE =>
+        {
+            attr_dropped(
+                &DroppedConstruct::Element(element.clone()).to_string(),
+                attr,
+                format!(
+                    "The tag takes `columns`, 2 to {}. The rest goes in braces ending the `: ` line under the \
+                     closing tag: `: Caption {{#fig:x placement=top}}`.",
+                    quillmark_content::attrs::MAX_FIGURE_COLUMNS
+                ),
+            )
+        }
         DroppedConstruct::ElementAttr { element, attr } => attr_dropped(
             &DroppedConstruct::Element(element.clone()).to_string(),
             attr,
@@ -322,6 +335,18 @@ fn dropped_message(construct: &DroppedConstruct, n: usize) -> (String, String) {
                  an image's alt text drop it."
             ),
         ),
+        DroppedConstruct::Element(name)
+            if name == quillmark_content::markdown::carrier::FIGURE =>
+        (
+            format!(
+                "markdown import dropped {} in this field",
+                some(&format!("`<{tag}>` tag"), &format!("`<{tag}>` tags"))
+            ),
+            format!(
+                "A `<{tag}>` tag stands alone on its line, and closes with a `</{tag}>` on a later line of \
+                 the same block."
+            ),
+        ),
         DroppedConstruct::Element(_) => (
             format!(
                 "markdown import dropped {} in this field",
@@ -330,11 +355,15 @@ fn dropped_message(construct: &DroppedConstruct, n: usize) -> (String, String) {
             format!("A `<{tag}>` tag carries nothing: what it wraps stays and the tags drop. Remove them."),
         ),
         DroppedConstruct::Tag(name) => match name.as_str() {
-            "u" => (
-                format!("markdown import dropped {} in this field", some("`<u>` tag", "`<u>` tags")),
-                "A `<u>` takes no attributes and closes with `</u>` in the paragraph, heading, list item or \
-                 table cell it opens in."
-                    .to_string(),
+            "u" | "sup" | "sub" => (
+                format!(
+                    "markdown import dropped {} in this field",
+                    some(&format!("`<{tag}>` tag"), &format!("`<{tag}>` tags"))
+                ),
+                format!(
+                    "A `<{tag}>` takes no attributes and closes with `</{tag}>` in the paragraph, heading, list \
+                     item or table cell it opens in."
+                ),
             ),
             "pre" | "script" | "style" | "textarea" => (
                 format!(
@@ -348,7 +377,7 @@ fn dropped_message(construct: &DroppedConstruct, n: usize) -> (String, String) {
                     "markdown import does not carry raw HTML: {} dropped",
                     some_in_field(&format!("`<{tag}>` tag"), &format!("`<{tag}>` tags"))
                 ),
-                "Raw HTML imports nothing but `<u>`, `<br>`, a `<table>` and `<qm-span>`. Where a line \
+                "Raw HTML imports nothing but `<u>`, `<sup>`, `<sub>`, `<br>`, a `<table>` and `<qm-span>`. Where a line \
                  opens with any other tag, its block runs to the next blank line and drops whole, markdown \
                  included; a blank line under the tag line keeps what follows."
                     .to_string(),

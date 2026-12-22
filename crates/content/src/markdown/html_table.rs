@@ -850,13 +850,17 @@ pub(crate) fn cell_events<'a>(src: &'a str, refs: &Refs) -> (Vec<(Event<'a>, Ran
         .iter()
         .rposition(|(e, _)| matches!(e, Event::Text(_)));
     for (k, lead) in [(first, true), (last, false)] {
-        if let Some((Event::Text(t), _)) = k.and_then(|k| events.get_mut(k)) {
+        if let Some((Event::Text(t), range)) = k.and_then(|k| events.get_mut(k)) {
             let kept = match lead {
                 true => t.strip_prefix(','),
                 false => t.strip_suffix(','),
             };
             if let Some(kept) = kept {
                 *t = CowStr::from(kept.to_string());
+                match lead {
+                    true => range.start += 1,
+                    false => range.end -= 1,
+                }
             }
         }
     }

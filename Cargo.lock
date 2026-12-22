@@ -2684,7 +2684,9 @@ dependencies = [
 name = "quillmark-typst"
 version = "0.153.0"
 dependencies = [
+ "biblatex",
  "getrandom 0.4.4",
+ "hayagriva",
  "lopdf",
  "miniz_oxide 0.8.9",
  "png",

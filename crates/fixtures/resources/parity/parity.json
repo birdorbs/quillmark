@@ -43,6 +43,71 @@
     }
   },
   {
+    "name": "line.heading.label",
+    "markdown": "## Methods {#sec:m}\n\nSee @sec:m.",
+    "content": {
+      "blocks": [
+        {
+          "attrs": {
+            "label": "sec:m",
+            "level": 2
+          },
+          "id": "b0",
+          "kind": "heading"
+        },
+        {
+          "id": "b1",
+          "kind": "para"
+        }
+      ],
+      "islands": [
+        {
+          "id": "isl-0",
+          "props": {
+            "items": [
+              {
+                "key": "sec:m"
+              }
+            ]
+          },
+          "type": "ref"
+        }
+      ],
+      "text": "Methods\nSee ￼."
+    },
+    "typst": [
+      "#_qm-xref(\"sec:m\""
+    ],
+    "signals": {
+      "render": [],
+      "import": []
+    }
+  },
+  {
+    "name": "line.heading.unnumbered",
+    "markdown": "## Thanks {.unnumbered}",
+    "content": {
+      "blocks": [
+        {
+          "attrs": {
+            "level": 2,
+            "numbered": false
+          },
+          "id": "b0",
+          "kind": "heading"
+        }
+      ],
+      "text": "Thanks"
+    },
+    "typst": [
+      "numbering: none"
+    ],
+    "signals": {
+      "render": [],
+      "import": []
+    }
+  },
+  {
     "name": "line.code",
     "markdown": "```\nplain code\n```",
     "content": {
@@ -552,6 +617,315 @@
     }
   },
   {
+    "name": "container.figure",
+    "markdown": "| a |\n|---|\n| b |\n\n: Cap *one*. {#tbl:x}",
+    "content": {
+      "blocks": [
+        {
+          "id": "b0",
+          "kind": "para",
+          "path": [
+            "f0"
+          ]
+        },
+        {
+          "id": "b1",
+          "kind": "caption",
+          "path": [
+            "f0"
+          ]
+        }
+      ],
+      "containers": [
+        {
+          "attrs": {
+            "label": "tbl:x"
+          },
+          "id": "f0",
+          "kind": "figure"
+        }
+      ],
+      "islands": [
+        {
+          "id": "isl-0",
+          "props": {
+            "columns": [
+              "k0"
+            ],
+            "rows": [
+              {
+                "cells": {
+                  "k0": "s0"
+                },
+                "id": "r0"
+              },
+              {
+                "cells": {
+                  "k0": "s1"
+                },
+                "id": "r1"
+              }
+            ]
+          },
+          "slots": {
+            "s0": {
+              "blocks": [
+                {
+                  "id": "b0",
+                  "kind": "para"
+                }
+              ],
+              "text": "a"
+            },
+            "s1": {
+              "blocks": [
+                {
+                  "id": "b0",
+                  "kind": "para"
+                }
+              ],
+              "text": "b"
+            }
+          },
+          "type": "table"
+        }
+      ],
+      "marks": [
+        {
+          "end": 9,
+          "start": 6,
+          "type": "emph"
+        }
+      ],
+      "text": "￼\nCap one."
+    },
+    "typst": [
+      "_qm-figure(\"table\", key: \"tbl:x\""
+    ],
+    "signals": {
+      "render": [],
+      "import": []
+    }
+  },
+  {
+    "name": "container.figure.html_table",
+    "markdown": "<table>\n<tbody>\n<tr><td colspan=\"2\">a</td></tr>\n<tr><td>b</td><td>c</td></tr>\n</tbody>\n</table>\n\n: Cap. {#tbl:h}",
+    "content": {
+      "blocks": [
+        {
+          "id": "b0",
+          "kind": "para",
+          "path": [
+            "f0"
+          ]
+        },
+        {
+          "id": "b1",
+          "kind": "caption",
+          "path": [
+            "f0"
+          ]
+        }
+      ],
+      "containers": [
+        {
+          "attrs": {
+            "label": "tbl:h"
+          },
+          "id": "f0",
+          "kind": "figure"
+        }
+      ],
+      "islands": [
+        {
+          "id": "isl-0",
+          "props": {
+            "cell_attrs": {
+              "s0": {
+                "colspan": 2
+              }
+            },
+            "columns": [
+              "k0",
+              "k1"
+            ],
+            "head": 0,
+            "rows": [
+              {
+                "cells": {
+                  "k0": "s0",
+                  "k1": "s1"
+                },
+                "id": "r0"
+              },
+              {
+                "cells": {
+                  "k0": "s2",
+                  "k1": "s3"
+                },
+                "id": "r1"
+              }
+            ]
+          },
+          "slots": {
+            "s0": {
+              "blocks": [
+                {
+                  "id": "b0",
+                  "kind": "para"
+                }
+              ],
+              "text": "a"
+            },
+            "s1": {
+              "blocks": [
+                {
+                  "id": "b0",
+                  "kind": "para"
+                }
+              ],
+              "text": ""
+            },
+            "s2": {
+              "blocks": [
+                {
+                  "id": "b0",
+                  "kind": "para"
+                }
+              ],
+              "text": "b"
+            },
+            "s3": {
+              "blocks": [
+                {
+                  "id": "b0",
+                  "kind": "para"
+                }
+              ],
+              "text": "c"
+            }
+          },
+          "type": "table"
+        }
+      ],
+      "text": "￼\nCap."
+    },
+    "typst": [
+      "_qm-figure(\"table\", key: \"tbl:h\""
+    ],
+    "signals": {
+      "render": [],
+      "import": []
+    }
+  },
+  {
+    "name": "container.figure.attrs",
+    "markdown": "```\nx\n```\n\n: Steps. {#alg:x .algorithm placement=top span=page}",
+    "content": {
+      "blocks": [
+        {
+          "id": "b0",
+          "kind": "code",
+          "path": [
+            "f0"
+          ]
+        },
+        {
+          "id": "b1",
+          "kind": "caption",
+          "path": [
+            "f0"
+          ]
+        }
+      ],
+      "containers": [
+        {
+          "attrs": {
+            "kind": "algorithm",
+            "label": "alg:x",
+            "placement": "top",
+            "span": "page"
+          },
+          "id": "f0",
+          "kind": "figure"
+        }
+      ],
+      "text": "x\nSteps."
+    },
+    "typst": [
+      "_qm-figure(\"algorithm\"",
+      "placement: top"
+    ],
+    "signals": {
+      "render": [],
+      "import": []
+    }
+  },
+  {
+    "name": "container.figure.columns",
+    "markdown": "<qm-figure columns=\"2\">\n\n```\nx\n```\n\n: Left. {#fig:l}\n\n```\ny\n```\n\n</qm-figure>\n\n: Both. {#fig:both}",
+    "content": {
+      "blocks": [
+        {
+          "id": "b0",
+          "kind": "code",
+          "path": [
+            "f0",
+            "f1"
+          ]
+        },
+        {
+          "id": "b1",
+          "kind": "caption",
+          "path": [
+            "f0",
+            "f1"
+          ]
+        },
+        {
+          "id": "b2",
+          "kind": "code",
+          "path": [
+            "f0"
+          ]
+        },
+        {
+          "id": "b3",
+          "kind": "caption",
+          "path": [
+            "f0"
+          ]
+        }
+      ],
+      "containers": [
+        {
+          "attrs": {
+            "columns": 2,
+            "label": "fig:both"
+          },
+          "id": "f0",
+          "kind": "figure"
+        },
+        {
+          "attrs": {
+            "label": "fig:l"
+          },
+          "id": "f1",
+          "kind": "figure"
+        }
+      ],
+      "text": "x\nLeft.\ny\nBoth."
+    },
+    "typst": [
+      "columns: 2",
+      "part: true"
+    ],
+    "signals": {
+      "render": [],
+      "import": []
+    }
+  },
+  {
     "name": "mark.strong",
     "markdown": "**bold**",
     "content": {
@@ -657,6 +1031,60 @@
     "signals": {
       "import": [],
       "render": []
+    }
+  },
+  {
+    "name": "mark.superscript",
+    "markdown": "x<sup>2</sup>",
+    "content": {
+      "blocks": [
+        {
+          "id": "b0",
+          "kind": "para"
+        }
+      ],
+      "marks": [
+        {
+          "end": 2,
+          "start": 1,
+          "type": "superscript"
+        }
+      ],
+      "text": "x2"
+    },
+    "typst": [
+      "super"
+    ],
+    "signals": {
+      "render": [],
+      "import": []
+    }
+  },
+  {
+    "name": "mark.subscript",
+    "markdown": "x<sub>2</sub>",
+    "content": {
+      "blocks": [
+        {
+          "id": "b0",
+          "kind": "para"
+        }
+      ],
+      "marks": [
+        {
+          "end": 2,
+          "start": 1,
+          "type": "subscript"
+        }
+      ],
+      "text": "x2"
+    },
+    "typst": [
+      "sub"
+    ],
+    "signals": {
+      "render": [],
+      "import": []
     }
   },
   {
@@ -2383,6 +2811,37 @@
     }
   },
   {
+    "name": "island.image.width",
+    "markdown": "![Sun](https://example.com/s.png){width=60%}",
+    "content": {
+      "blocks": [
+        {
+          "id": "b0",
+          "kind": "para"
+        }
+      ],
+      "islands": [
+        {
+          "id": "isl-0",
+          "props": {
+            "alt": "Sun",
+            "src": "https://example.com/s.png",
+            "width": 60
+          },
+          "type": "image"
+        }
+      ],
+      "text": "￼"
+    },
+    "typst": [],
+    "signals": {
+      "render": [
+        "image::invalid_key"
+      ],
+      "import": []
+    }
+  },
+  {
     "name": "island.footnote",
     "markdown": "Cited.[^1]\n\n[^1]: The *source*.",
     "content": {
@@ -2484,6 +2943,83 @@
     "signals": {
       "import": [],
       "render": []
+    }
+  },
+  {
+    "name": "island.math.label",
+    "markdown": "$$x$$ {#eq:x}\n\nSee @eq:x.",
+    "content": {
+      "blocks": [
+        {
+          "id": "b0",
+          "kind": "para"
+        },
+        {
+          "id": "b1",
+          "kind": "para"
+        }
+      ],
+      "islands": [
+        {
+          "id": "isl-0",
+          "props": {
+            "display": true,
+            "label": "eq:x",
+            "tex": "x"
+          },
+          "type": "math"
+        },
+        {
+          "id": "isl-1",
+          "props": {
+            "items": [
+              {
+                "key": "eq:x"
+              }
+            ]
+          },
+          "type": "ref"
+        }
+      ],
+      "text": "￼\nSee ￼."
+    },
+    "typst": [
+      "_qm-equation(\"eq:x\""
+    ],
+    "signals": {
+      "render": [],
+      "import": []
+    }
+  },
+  {
+    "name": "island.math.unnumbered",
+    "markdown": "$$x$$ {.unnumbered}",
+    "content": {
+      "blocks": [
+        {
+          "id": "b0",
+          "kind": "para"
+        }
+      ],
+      "islands": [
+        {
+          "id": "isl-0",
+          "props": {
+            "display": true,
+            "numbered": false,
+            "tex": "x"
+          },
+          "type": "math"
+        }
+      ],
+      "text": "￼"
+    },
+    "typst": [
+      "numbered: false"
+    ],
+    "signals": {
+      "render": [],
+      "import": []
     }
   },
   {
@@ -2636,6 +3172,119 @@
       "render": [
         "typst::unsupported_tex"
       ]
+    }
+  },
+  {
+    "name": "island.ref",
+    "markdown": "# A {#sec:a}\n\n@{sec:a} and [-@sec:a] and [see @sec:a; @sec:a]",
+    "content": {
+      "blocks": [
+        {
+          "attrs": {
+            "label": "sec:a",
+            "level": 1
+          },
+          "id": "b0",
+          "kind": "heading"
+        },
+        {
+          "id": "b1",
+          "kind": "para"
+        }
+      ],
+      "islands": [
+        {
+          "id": "isl-0",
+          "props": {
+            "form": "prose",
+            "items": [
+              {
+                "key": "sec:a"
+              }
+            ]
+          },
+          "type": "ref"
+        },
+        {
+          "id": "isl-1",
+          "props": {
+            "form": "bare",
+            "items": [
+              {
+                "key": "sec:a"
+              }
+            ]
+          },
+          "type": "ref"
+        },
+        {
+          "id": "isl-2",
+          "props": {
+            "items": [
+              {
+                "key": "sec:a",
+                "prefix": "see"
+              },
+              {
+                "key": "sec:a"
+              }
+            ]
+          },
+          "type": "ref"
+        }
+      ],
+      "text": "A\n￼ and ￼ and ￼"
+    },
+    "typst": [
+      "bare: true"
+    ],
+    "signals": {
+      "render": [],
+      "import": []
+    }
+  },
+  {
+    "name": "island.ref.unresolved",
+    "markdown": "# A {#sec:a}\n\nSee [@none, p. 7].",
+    "content": {
+      "blocks": [
+        {
+          "attrs": {
+            "label": "sec:a",
+            "level": 1
+          },
+          "id": "b0",
+          "kind": "heading"
+        },
+        {
+          "id": "b1",
+          "kind": "para"
+        }
+      ],
+      "islands": [
+        {
+          "id": "isl-0",
+          "props": {
+            "items": [
+              {
+                "key": "none",
+                "suffix": "p. 7"
+              }
+            ]
+          },
+          "type": "ref"
+        }
+      ],
+      "text": "A\nSee ￼."
+    },
+    "typst": [
+      "none"
+    ],
+    "signals": {
+      "render": [
+        "ref::unresolved"
+      ],
+      "import": []
     }
   },
   {
@@ -4104,6 +4753,24 @@
     }
   },
   {
+    "name": "markdown.ref.handle",
+    "markdown": "Ask @nibs or a@b.org.",
+    "content": {
+      "blocks": [
+        {
+          "id": "b0",
+          "kind": "para"
+        }
+      ],
+      "text": "Ask @nibs or a@b.org."
+    },
+    "typst": [],
+    "signals": {
+      "render": [],
+      "import": []
+    }
+  },
+  {
     "name": "island.table.props.widths",
     "markdown": "<table widths=\"25 50 auto\">\n<thead>\n<tr><th>a</th><th>b</th><th>c</th></tr>\n</thead>\n<tbody>\n<tr><td>1</td><td>2</td><td>3</td></tr>\n</tbody>\n</table>",
     "content": {
@@ -4445,6 +5112,73 @@
         }
       ],
       "render": []
+    }
+  },
+  {
+    "name": "carrier.figure.unclosed",
+    "markdown": "<qm-figure>\n\nx",
+    "content": {
+      "blocks": [
+        {
+          "id": "b0",
+          "kind": "para"
+        }
+      ],
+      "text": "x"
+    },
+    "typst": [],
+    "signals": {
+      "render": [],
+      "import": [
+        {
+          "construct": "qm-figure",
+          "count": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "carrier.figure.value",
+    "markdown": "<qm-figure columns=\"1\">\n\nx\n\n</qm-figure>\n\n: Cap. {.table}",
+    "content": {
+      "blocks": [
+        {
+          "id": "b0",
+          "kind": "para",
+          "path": [
+            "f0"
+          ]
+        },
+        {
+          "id": "b1",
+          "kind": "caption",
+          "path": [
+            "f0"
+          ]
+        }
+      ],
+      "containers": [
+        {
+          "attrs": {
+            "kind": "table"
+          },
+          "id": "f0",
+          "kind": "figure"
+        }
+      ],
+      "text": "x\nCap."
+    },
+    "typst": [
+      "_qm-figure(\"table\""
+    ],
+    "signals": {
+      "render": [],
+      "import": [
+        {
+          "construct": "qm-figure[columns]",
+          "count": 1
+        }
+      ]
     }
   },
   {
