@@ -6,7 +6,7 @@ use crate::markdown::carrier;
 use crate::markdown::html::{self, BlockKind};
 use crate::markdown::html_table;
 use crate::model::admit_char;
-use pulldown_cmark::{Event, OffsetIter, Options, Parser, Tag as PTag, TagEnd};
+use pulldown_cmark::{Event, LinkType, OffsetIter, Options, Parser, Tag as PTag, TagEnd};
 use std::ops::Range;
 
 fn admit_chars(s: &str) -> String {
@@ -22,18 +22,24 @@ fn admit_chars(s: &str) -> String {
 /// repair, handed to `f` with its parse.
 ///
 /// The repair rewrites the text so the parse reads the text after a comment's
-/// `-->` on its line, ends a pipe table at a line of tags under its rows, and
-/// sets a line of carrier tags in an HTML block apart from the markdown beside
-/// it (markdown-spec §6.2, §7 step 5). Each round parses and edits only inside
-/// the spans that parse located, so a fence is never touched; the rounds end
-/// at one that plans no edit, and `f` takes a parse of the text they leave,
-/// read as it goes rather than held whole.
+/// `-->` on its line, ends a pipe table at a line of tags under its rows, sets
+/// a line of carrier tags in an HTML block apart from the markdown beside it,
+/// and closes no equation at a `$` a digit follows (markdown-spec §6.2, §6.6,
+/// §7 step 5). `f` takes a parse of the text it leaves, read as it goes rather
+/// than held whole.
 pub(crate) fn parse_markdown<R>(
     markdown: &str,
     options: Options,
     f: impl FnOnce(&str, OffsetIter<'_>) -> R,
 ) -> R {
-    let mut text = admit_chars(&normalize_line_endings(markdown));
+    let text = repaired(admit_chars(&normalize_line_endings(markdown)), options);
+    f(&text, Parser::new_ext(&text, options).into_offset_iter())
+}
+
+/// `text` under the repair alone. Each round parses and edits only inside the
+/// spans that parse located, so a fence is never touched; the rounds end at one
+/// that plans no edit.
+pub(crate) fn repaired(mut text: String, options: Options) -> String {
     if may_need_repair(&text) {
         for _ in 0..REPAIR_ROUNDS {
             let edits = plan(&text, Parser::new_ext(&text, options).into_offset_iter());
@@ -43,7 +49,7 @@ pub(crate) fn parse_markdown<R>(
             text = apply(&text, &edits);
         }
     }
-    f(&text, Parser::new_ext(&text, options).into_offset_iter())
+    text
 }
 
 #[cfg(test)]
@@ -52,21 +58,123 @@ pub(crate) fn normalize_markdown(markdown: &str, options: Options) -> String {
 }
 
 /// Rounds the repair takes at most. A round leaves work for the next only where
-/// the text it splits off a comment or a table opens another such block.
+/// the text it splits off a comment or a table opens another such block, or the
+/// text of an equation it undoes holds or closes another.
 const REPAIR_ROUNDS: usize = 8;
 
-/// Whether some line could open an HTML block or hold a table row of tags: its
-/// first character past container markers is `<`. Text failing this has
-/// nothing to repair.
+/// Whether some line could open an HTML block or hold a table row of tags, its
+/// first character past container markers `<`, or some `$` a digit follows
+/// could close an equation. Text failing this has nothing to repair.
 fn may_need_repair(s: &str) -> bool {
-    s.lines().any(|line| {
+    let priced = |w: &[u8]| !w[0].is_ascii_whitespace() && w[1] == b'$' && w[2].is_ascii_digit();
+    let opens_tag = |line: &str| {
         let rest = line.trim_start_matches(|c: char| {
             c.is_ascii_whitespace()
                 || c.is_ascii_digit()
                 || matches!(c, '>' | '-' | '+' | '*' | '.' | ')')
         });
         rest.starts_with('<')
-    })
+    };
+    s.as_bytes().windows(3).any(priced) || s.lines().any(opens_tag)
+}
+
+/// Whether an ASCII digit stands at byte `at` of `src`: a `$` ending there
+/// closes no inline equation (markdown-spec §6.6).
+pub(crate) fn digit_at(src: &str, at: usize) -> bool {
+    src.as_bytes().get(at).is_some_and(u8::is_ascii_digit)
+}
+
+/// The block being read, as its inline equations and the `$`s of its text,
+/// and the edits that leave no equation closing at a `$` a digit follows.
+#[derive(Default)]
+struct Dollars {
+    block: Vec<(Range<usize>, Dollar)>,
+    autolink: bool,
+    edits: Vec<Edit>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Dollar {
+    Text,
+    Math,
+}
+
+impl Dollars {
+    fn see(&mut self, src: &str, event: &Event, range: &Range<usize>) {
+        match event {
+            Event::InlineMath(_) => self.block.push((range.clone(), Dollar::Math)),
+            Event::Text(_) if !self.autolink => self.block.extend(
+                range
+                    .clone()
+                    .filter(|&at| src.as_bytes()[at] == b'$' && !escaped(src, at))
+                    .map(|at| (at..at + 1, Dollar::Text)),
+            ),
+            Event::Start(PTag::Link { link_type, .. }) => {
+                self.autolink = matches!(link_type, LinkType::Autolink | LinkType::Email);
+            }
+            Event::End(TagEnd::Link) => self.autolink = false,
+            Event::DisplayMath(_) => self.settle(src),
+            Event::Start(tag) if !is_inline(tag.to_end()) => self.settle(src),
+            Event::End(tag) if !is_inline(*tag) => self.settle(src),
+            _ => {}
+        }
+    }
+
+    /// Where the block has an equation a digit follows, escapes each `$` that
+    /// is text once no such equation is. The next round takes over at the first
+    /// `$` whose reading turns on text this parse read as TeX.
+    fn settle(&mut self, src: &str) {
+        let block = std::mem::take(&mut self.block);
+        let misread = |(range, dollar): &(Range<usize>, Dollar)| {
+            *dollar == Dollar::Math && digit_at(src, range.end)
+        };
+        if !block.iter().any(misread) {
+            return;
+        }
+        let closes =
+            |at: usize| !src.as_bytes()[at - 1].is_ascii_whitespace() && !digit_at(src, at + 1);
+        // The `$` that closed the equation undone last, which can open one.
+        let mut freed: Option<usize> = None;
+        let mut text: Vec<usize> = Vec::new();
+        for item in &block {
+            let (Range { start, end }, dollar) = item.clone();
+            if let Some(at) = freed.take() {
+                if closes(start) {
+                    break;
+                }
+                text.push(at);
+            }
+            if misread(item) {
+                text.push(start);
+                // A code span or a tag opening in it can run past its end.
+                let tex = &src[start..end];
+                if tex.contains('`') || tex.rfind('<') > tex.rfind('>') {
+                    break;
+                }
+                freed = Some(end - 1);
+            } else if dollar == Dollar::Text {
+                text.push(start);
+            }
+        }
+        text.extend(freed);
+        self.edits.extend(text.into_iter().map(|at| Edit {
+            range: at..at,
+            with: "\\".into(),
+        }));
+    }
+}
+
+/// Whether an odd run of backslashes stands before byte `at`.
+fn escaped(src: &str, at: usize) -> bool {
+    let before = &src[..at];
+    (before.len() - before.trim_end_matches('\\').len()) % 2 == 1
+}
+
+fn is_inline(tag: TagEnd) -> bool {
+    matches!(
+        tag,
+        TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough | TagEnd::Link | TagEnd::Image
+    )
 }
 
 struct Edit {
@@ -80,7 +188,9 @@ fn plan<'a>(src: &str, events: impl Iterator<Item = (Event<'a>, Range<usize>)>) 
     let mut row: Option<usize> = None;
     let mut tag_rows: Vec<SrcLine> = Vec::new();
     let mut notes = 0usize;
+    let mut dollars = Dollars::default();
     for (event, range) in events {
+        dollars.see(src, &event, &range);
         match event {
             Event::Start(PTag::FootnoteDefinition(_)) => notes += 1,
             Event::End(TagEnd::FootnoteDefinition) => notes -= 1,
@@ -112,6 +222,7 @@ fn plan<'a>(src: &str, events: impl Iterator<Item = (Event<'a>, Range<usize>)>) 
         }
     }
     edits.extend(tag_row_edits(src, &tag_rows));
+    edits.extend(dollars.edits);
     edits.sort_by_key(|e| (e.range.start, e.range.end));
     edits
 }

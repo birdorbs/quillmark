@@ -1545,6 +1545,16 @@ fn render_marked_core(
             }
             if pos < n {
                 let c = chars[pos];
+                // `$x$5` reads as text, so an empty comment parts the two.
+                // `$$x$$5` holds.
+                if c.is_ascii_digit()
+                    && pos > 0
+                    && chars[pos - 1] == ISLAND_SLOT
+                    && out.ends_with('$')
+                    && island_markup_at(pos - 1).is_some_and(|m| !m.starts_with("$$"))
+                {
+                    out.push_str("<!---->");
+                }
                 if c == ISLAND_SLOT {
                     if let Some(slot) = island_markup_at(pos) {
                         out.push_str(&slot);

@@ -395,7 +395,7 @@ Body regions (the root body and every card body) are rendered as CommonMark
 | Underline (HTML) | `<u>text</u>` | Allowlisted HTML (see §6.2). The only syntax for underline; handles intraword and arbitrary-range cases. |
 | Task lists | `- [ ] open`, `- [x] done` | GFM rules: the marker opens a list item's first paragraph. A list item's `checked`. |
 | Footnotes | `text[^1]` and a `[^1]: note` definition | GFM rules. A `footnote` island at the reference, holding the note (§6.5). |
-| Math | `$tex$` inline, `$$tex$$` display | pulldown-cmark's math rules. A `math` island holding the TeX (§6.6). |
+| Math | `$tex$` inline, `$$tex$$` display | pulldown-cmark's math rules, with no digit after a closing `$`. A `math` island holding the TeX (§6.6). |
 
 ### 6.2 Declared Deviations from CommonMark
 
@@ -659,7 +659,10 @@ island at its slot holding the TeX between the dollars as written, a display
 one with `display: true`. The rules are pulldown-cmark's: an opening `$` is
 not followed by whitespace and a closing `$` not preceded by it, the braces
 inside balance, and `\$` is a dollar sign that opens nothing, so
-`$5 and $10` is text. A `%` opens a TeX comment, which storage drops to the
+`$5 and $10` is text. To these Quillmark adds Pandoc's: no digit follows the
+closing `$` of an inline equation, so the price range `$20k-$30k` is text. A
+`$` whose next `$` cannot close it is text, and that next one can open an
+equation of its own. A `%` opens a TeX comment, which storage drops to the
 end of its line. Inside a `~~~` card-yaml payload `$` is reserved as the
 prefix for system-metadata keys (§3.3).
 
@@ -668,9 +671,10 @@ cell spells each `|` of its TeX `\|`, as GFM asks of any `|` in a cell. An
 equation in an image's alt text keeps its source as text, reported under
 `parse::dropped_construct` as `math`.
 
-Export writes `$tex$` or `$$tex$$`, and writes each `$` of the text in a
-paragraph, cell, note or alt text as `\$` wherever another `$` or an equation
-there could pair with it, so a lone `$5` stays as written. A `tex` the dollars
+Export writes `$tex$` or `$$tex$$`, with an empty comment between an inline
+equation and a digit after it (`$x$<!---->5`). It writes each `$` of the text in
+a paragraph, cell, note or alt text as `\$` where that text holds another `$` or
+an equation, so a lone `$5` stays as written. A `tex` the dollars
 cannot read back as itself (an unescaped `$`, unbalanced braces, an empty inline
 equation) an authored write refuses. Import keeps such an equation's source as
 text, reported as `math`, where the TeX left once its edge whitespace drops is
@@ -863,6 +867,10 @@ Before CommonMark parsing, each body region is normalized:
      the rest of the block under it.
    - A pipe-table row holding only tags gets a blank line above it, ending the
      table.
+   - In a block where an inline equation ends before a digit (§6.6), its
+     opening `$` and each other `$` of the block's text are escaped as `\$`, so
+     its text is read as markdown. An HTML table's cell (§6.8) takes this repair
+     as it is read.
    - In a type 6 or 7 HTML block outside a footnote definition that does not
      open `<table>`, a run of tag lines (§6.4), that no line of other tags borders gets a
      blank line above it where a line of text precedes it in the block and one
