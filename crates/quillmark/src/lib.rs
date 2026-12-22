@@ -78,7 +78,7 @@ pub mod typst;
 pub use check::QuillCheck;
 pub use engine::Engine;
 pub use load::{quill_from_path, tree_from_path};
-pub use report::{Report, ReportDiagnostic};
+pub use report::{Checked, CheckedRegions, CoarseField, Report, ReportDiagnostic};
 
 #[cfg(feature = "typst")]
 pub use quillmark_typst::{
