@@ -275,6 +275,8 @@ impl Attachments {
                     Verdict::Drawable(format) => Some((key.to_string(), format)),
                     _ => None,
                 })
+                .enumerate()
+                .map(|(slot, (key, format))| (key, (slot, format)))
                 .collect(),
             warnings,
         }
@@ -367,13 +369,14 @@ impl Verdict {
 /// the format its header read as, and a warning per reference it may not.
 #[derive(Debug, Clone, Default)]
 pub struct Resolution {
-    drawable: BTreeMap<String, ImageFormat>,
+    drawable: BTreeMap<String, (usize, ImageFormat)>,
     pub warnings: Vec<Diagnostic>,
 }
 
 impl Resolution {
-    /// The format of `key`'s bytes where the compile may draw them.
-    pub fn drawable(&self, key: &str) -> Option<ImageFormat> {
+    /// Where the compile may draw `key`, its position in [`Self::keys`] and the
+    /// format of its bytes.
+    pub fn drawable(&self, key: &str) -> Option<(usize, ImageFormat)> {
         self.drawable.get(key).copied()
     }
 
@@ -476,7 +479,7 @@ mod tests {
             ("six", "gone"),
             ("seven", "deep"),
         ]));
-        assert_eq!(resolution.drawable("a"), Some(ImageFormat::Png));
+        assert_eq!(resolution.drawable("a"), Some((0, ImageFormat::Png)));
         assert_eq!(resolution.keys().collect::<Vec<_>>(), ["a"]);
         assert_eq!(
             codes(&resolution),

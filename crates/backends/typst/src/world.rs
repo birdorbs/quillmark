@@ -295,14 +295,14 @@ impl QuillWorld {
     /// package, and nothing else: the files the next helper injection's
     /// `image` calls read.
     pub(crate) fn set_attachments(&mut self, attachments: &Attachments, images: Resolution) {
-        for key in self.images.keys() {
+        for (slot, _) in self.images.keys().enumerate() {
             self.binaries
-                .remove(&Self::helper_fid(&helper::attachment_file(key)));
+                .remove(&Self::helper_fid(&helper::attachment_file(slot)));
         }
-        for key in images.keys() {
+        for (slot, key) in images.keys().enumerate() {
             if let Some(bytes) = attachments.get(key) {
                 self.binaries.insert(
-                    Self::helper_fid(&helper::attachment_file(key)),
+                    Self::helper_fid(&helper::attachment_file(slot)),
                     Bytes::new(bytes.clone()),
                 );
             }
@@ -750,6 +750,28 @@ mod tests {
                 .collect();
             assert!(missing.is_empty(), "{name} has no glyph for {missing}");
         }
+    }
+
+    /// More keys than Typst has file ids for, one document each.
+    #[test]
+    fn a_process_serves_any_number_of_attachment_keys() {
+        let quill = quill_with(&[]);
+        let plate = crate::read_plate(&quill).expect("plate");
+        let mut world =
+            QuillWorld::new(&quill, &plate, &crate::FontLibrary::default()).expect("world");
+        let mut dot = Vec::new();
+        png::Encoder::new(&mut dot, 1, 1)
+            .write_header()
+            .and_then(|mut w| w.write_image_data(&[0]))
+            .expect("encode");
+        for n in 0..=u16::MAX {
+            let key = format!("{n}.png");
+            let mut attachments = Attachments::new();
+            attachments.insert(&key, dot.clone()).expect("insert");
+            let images = attachments.resolve([(Default::default(), key.as_str())]);
+            world.set_attachments(&attachments, images);
+        }
+        assert_eq!(world.images.keys().count(), 1);
     }
 
     #[test]
