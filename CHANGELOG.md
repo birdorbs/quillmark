@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.153.0 - 2026-12-21
+
+Upgrade path: [0.152 → 0.153](docs/migrations/0.152-to-0.153.md). An image names its attachment by `src`, stored documents move to `quillmark/document@0.153.0`, the image budget counts decoded bytes, and an acroform quill declares only what a box on its form can take as typed text. Upgrade every reader of a store before any writer.
+
+- feat(content)!: an image island's props are `{src, alt}`, where they were `{url, alt}`; a write carrying only `url` is refused, and a stored `url` loads as `src` with a `content::noncanonical_read` warning (#2961)
+- feat(core)!: a save writes `quillmark/document@0.153.0`, which a 0.152 build refuses, and `Document::hash` moves with the tag; every row 0.152 reads still loads (#2961)
+- feat(core)!: the image budget counts the bytes a decode allocates, 200 MB an image and 800 MB a session, so a 16-bit image costs twice an 8-bit one of its size; `image::too_large` and `image::over_budget` carry `bytes` where they carried `pixels`, `ImageLimits` has `image_bytes` and `session_bytes`, and `ImageHeader` has `depth` (#2961)
+- feat(core)!: an acroform quill that declares a card kind, a `body:`, or a `richtext`, `datetime` or array field whose items are not one-line `text` fails to load, as `quill::card_kinds_unsupported`, `quill::body_unsupported` or `quill::untypable_field`; an array of records stays (#2960)
+- docs(prose): a stored row's readability is promised from 1.0 (#2958)
+
 ## v0.152.0 - 2026-12-20
 
 Upgrade path: [0.151 → 0.152](docs/migrations/0.151-to-0.152.md). A live session lists the boxes of an acroform quill's form and says how each would set any text, so an app can let a reader fill the form on the page. A multiline form value breaks after a hyphen between words and after an en or em dash, and a box bound into a card slot the document does not fill names no region.

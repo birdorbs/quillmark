@@ -1,6 +1,6 @@
 [package]
 name = "quillmark-site-converter"
-version = "0.152.0"
+version = "0.153.0"
 edition.workspace = true
 description = "Typst to Word in the browser: the converter quillmark.dev/typst-to-word/ runs"
 license.workspace = true
