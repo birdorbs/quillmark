@@ -927,6 +927,13 @@ fn math_is_an_island_holding_its_tex() {
         "a blank equation stays as its text"
     );
     assert_eq!(dropped(&imported), [("math", 1)]);
+
+    // An HTML table's scan closes a cell at a table tag, in TeX too, so a tag
+    // a comment hides from it stays text.
+    let imported = imp_fixed("<table><td>$<!--<table>$<!---->");
+    let cell = crate::view::cells(&imported.content.islands[0].held).remove(0);
+    assert_eq!(cell.text, "$<!--<table>$");
+    assert!(dropped(&imported).contains(&("math", 1)));
 }
 
 /// A paragraph whose inline content is entirely stripped HTML leaves no

@@ -777,8 +777,9 @@ and a code mark over a subset tag exports the tag as escaped text between the
 spans either side.
 A reference link resolves against the document's link reference
 definitions, as in a pipe table's cell.
-An equation is one, as in a pipe table's cell, and a footnote reference is its
-text.
+An equation is one, as in a pipe table's cell, but one whose TeX holds a subset
+tag, which would close the cell, keeps its source as text, reported as `math`. A
+footnote reference is its text.
 
 **Cells read HTML's formatting tags as marks.** A cell, and only a cell,
 reads `<b>` and `<strong>` as strong, `<i>` and `<em>` as emph, `<s>` and

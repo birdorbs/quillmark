@@ -1045,6 +1045,9 @@ struct TableAcc {
     rows: Vec<Vec<Cell>>,
     cur_row: Vec<Cell>,
     in_head: bool,
+    /// Whether HTML spells the table, whose tags close a cell wherever they
+    /// stand, an equation's TeX included.
+    html: bool,
     /// The cell currently open, a pipe table's between `Tag::TableCell` start
     /// and end or an HTML table's through its content, building its inline
     /// text + marks with the same [`Inline`] machinery prose uses.
@@ -1762,7 +1765,10 @@ impl Builder {
         self.pending = None;
         self.open_line(BlockKind::Para, false);
         self.inline.push_raw(ISLAND_SLOT);
-        self.table = Some(TableAcc::default());
+        self.table = Some(TableAcc {
+            html: true,
+            ..TableAcc::default()
+        });
         let mut grid = Vec::with_capacity(table.rows.len());
         for row in table.rows {
             let mut cells = Vec::with_capacity(row.len());
@@ -2016,7 +2022,10 @@ impl Builder {
             true => json!({ "tex": tex, "display": true }),
             false => json!({ "tex": tex }),
         };
-        let writable = crate::export::tex_is_writable(&crate::model::settle_tex(tex), display);
+        let html = self.table.as_ref().is_some_and(|acc| acc.html);
+        let cut = html && crate::markdown::html_table::tag_spans(tex).next().is_some();
+        let writable =
+            !cut && crate::export::tex_is_writable(&crate::model::settle_tex(tex), display);
         if let Some(note) = self.note.as_mut() {
             note.fill();
             if writable && note.img_depth == 0 {
