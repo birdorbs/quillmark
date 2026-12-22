@@ -149,6 +149,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::image_literal`
 - `quill::image_unsupported`
 - `quill::implicit_group`
+- `quill::invalid_backend`
 - `quill::invalid_backend_section`
 - `quill::invalid_body`
 - `quill::invalid_card_kinds`

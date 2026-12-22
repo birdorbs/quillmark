@@ -443,6 +443,39 @@ fn test_quill_config_rejects_non_snake_case_identifiers() {
     );
 }
 
+/// An id is one snake_case word no section of the file already has, and one no
+/// build renders still loads.
+#[test]
+fn a_backend_id_is_a_word_no_section_has() {
+    let load = |id: &str| {
+        QuillConfig::from_yaml_with_warnings(&format!(
+            "quill:\n  name: q\n  version: \"1.0.0\"\n  backend: \"{id}\"\n  description: q\n"
+        ))
+    };
+    for (id, fixed) in [
+        ("Typst", Some("typst")),
+        ("typst ", Some("typst")),
+        ("acme/slides", None),
+        ("x-slides", None),
+        ("", None),
+        ("schema", None),
+        ("main", None),
+    ] {
+        let errors = load(id).expect_err(id);
+        assert_eq!(codes(&errors), ["quill::invalid_backend"], "{id:?}");
+        if let Some(fixed) = fixed {
+            let hint = errors[0].hint.as_deref().expect("a hint");
+            assert!(
+                hint.contains(&format!("backend: {fixed}")),
+                "{id:?}: {hint}"
+            );
+        }
+    }
+    let (config, warnings) = load("slides_2").expect("loads");
+    assert_eq!(config.backend, "slides_2");
+    assert_eq!(codes(&warnings), [] as [&str; 0]);
+}
+
 /// `body` is the body terminal of every card's path, so no field may take it.
 #[test]
 fn a_field_named_body_is_refused() {

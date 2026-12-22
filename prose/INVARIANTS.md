@@ -39,6 +39,8 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 - Bounds that leave out `0`, a number's blank, need a `default:` or `t?`, or the quill fails to load: no plate reads a number its field refuses.
 - A `max:` that counts elements or characters is what the page holds, so passing it warns and the plate decides what happens to the surplus.
 
+**A backend id is one `snake_case` word, and every other spelling is reserved.** Each quill writes its id down and names a section after it, so the grammar may loosen and never tighten: a vendor-qualified id can arrive later without meeting one already in use. An id no built-in backend has still loads, unwarned, since the engine a host renders with is what knows its backends; a render refuses it as `engine::backend_not_found`.
+
 **Coercion is the type predicate; validation reads its result.** Validation judges each value in the form the render floor builds, so a type has one predicate. Document payloads are lenient (a bare scalar where text is expected, a one-element list), while schema literals are strict, so a schema never teaches authors a spelling it would refuse.
 
 **Blank-fill is total at every depth.** A declared address is present on the plate however much of its container the document left out, so a plate reads it directly, never through a guarded accessor. This holds because a literal is declared where its value position is (a `default:` on a typed dictionary is a load error) and absence is inherited: each value position below an absent container cuts its own ladder.
