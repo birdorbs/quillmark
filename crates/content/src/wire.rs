@@ -3,6 +3,7 @@
 //! bytes. A value spelling `lines` is a v1 value: it decodes as the line form
 //! and migrates.
 
+use crate::attrs::{FigureAttrs, StatementAttrs};
 use crate::ids::{is_ext_name, is_id};
 use crate::json::sort_keys_owned;
 use crate::lines::serial as v1;
@@ -415,7 +416,16 @@ pub fn block_value(b: &Block) -> Value {
 
 pub fn block_attrs(kind: &BlockKind) -> Option<Value> {
     match kind {
-        BlockKind::Heading { level } => Some(obj([("level", (*level).into())])),
+        BlockKind::Heading {
+            level,
+            label,
+            unnumbered,
+        } => {
+            let mut attrs = Map::new();
+            crate::attrs::put_label(&mut attrs, label, *unnumbered);
+            attrs.insert("level".into(), (*level).into());
+            Some(Value::Object(attrs))
+        }
         BlockKind::Code { lang: Some(lang) } => Some(obj([("lang", lang.as_str().into())])),
         BlockKind::Ext { attrs, .. } if !attrs.is_empty() => Some(Value::Object(attrs.clone())),
         _ => None,
@@ -439,7 +449,11 @@ pub fn container_attrs(kind: &ContainerKind) -> Option<Value> {
             ("start", (*start).into()),
         ])),
         ContainerKind::Item { checked: Some(c) } => Some(obj([("checked", (*c).into())])),
-        _ => None,
+        ContainerKind::Figure(a) => Some(a.to_map())
+            .filter(|m| !m.is_empty())
+            .map(Value::Object),
+        ContainerKind::Statement(a) => Some(Value::Object(a.to_map())),
+        ContainerKind::Item { checked: None } | ContainerKind::Quote => None,
     }
 }
 
@@ -627,6 +641,8 @@ pub(crate) fn check_container_attrs(c: &Value) -> Result<(), ParseError> {
     let defined: &[&str] = match kind {
         "list" => &["ordered", "start"],
         "item" => &["checked"],
+        "figure" => crate::attrs::FIGURE_KEYS,
+        "statement" => crate::attrs::STATEMENT_KEYS,
         _ => &[],
     };
     only_attrs(c, kind, "a container's `attrs`", defined)
@@ -636,7 +652,7 @@ pub(crate) fn check_block_keys(b: &Value) -> Result<(), ParseError> {
     only(b, "a block", &["id", "kind", "attrs", "path"])?;
     let kind = b.get("kind").and_then(Value::as_str).unwrap_or_default();
     let defined: &[&str] = match kind {
-        "heading" => &["level"],
+        "heading" => &["level", "label", "numbered"],
         "code" => &["lang"],
         _ => &[],
     };
@@ -743,7 +759,11 @@ pub fn block_kind_from(kind: &str, attrs: &Map<String, Value>) -> Result<BlockKi
                 .and_then(Value::as_u64)
                 .filter(|l| (1..=6).contains(l))
                 .ok_or_else(|| shape("a heading's `level` is not 1 to 6"))?;
-            BlockKind::Heading { level: level as u8 }
+            BlockKind::Heading {
+                level: level as u8,
+                label: crate::attrs::label_from(attrs).map_err(shape)?,
+                unnumbered: crate::attrs::unnumbered_from(attrs).map_err(shape)?,
+            }
         }
         "code" => BlockKind::Code {
             lang: match attrs.get("lang") {
@@ -752,6 +772,7 @@ pub fn block_kind_from(kind: &str, attrs: &Map<String, Value>) -> Result<BlockKi
                 Some(_) => return Err(shape("a code block's `lang` is not a string")),
             },
         },
+        "caption" => BlockKind::Caption,
         "rule" => BlockKind::Rule,
         other if is_ext_name(other) => BlockKind::Ext {
             name: other.to_string(),
@@ -801,6 +822,8 @@ pub fn container_kind_from(
             },
         },
         "quote" => ContainerKind::Quote,
+        "figure" => ContainerKind::Figure(FigureAttrs::from_map(attrs).map_err(shape)?),
+        "statement" => ContainerKind::Statement(StatementAttrs::from_map(attrs).map_err(shape)?),
         other => {
             return Err(ParseError::UnknownName {
                 axis: "container kind",
@@ -830,6 +853,8 @@ pub fn mark_kind_from(ty: &str, attrs: &Map<String, Value>) -> Result<MarkKind, 
         "emph" => MarkKind::Emph,
         "underline" => MarkKind::Underline,
         "strike" => MarkKind::Strike,
+        "superscript" => MarkKind::Superscript,
+        "subscript" => MarkKind::Subscript,
         "code" => MarkKind::Code,
         "link" => MarkKind::Link {
             url: string("url")?,

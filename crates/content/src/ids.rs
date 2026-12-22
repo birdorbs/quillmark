@@ -116,6 +116,8 @@ pub mod prefix {
     pub const LIST: &str = "l";
     pub const ITEM: &str = "i";
     pub const QUOTE: &str = "q";
+    pub const FIGURE: &str = "f";
+    pub const STATEMENT: &str = "t";
     pub const ISLAND: &str = "isl-";
     pub const ROW: &str = "r";
     pub const COLUMN: &str = "k";
@@ -127,6 +129,8 @@ pub mod prefix {
             crate::model::ContainerKind::List { .. } => LIST,
             crate::model::ContainerKind::Item { .. } => ITEM,
             crate::model::ContainerKind::Quote => QUOTE,
+            crate::model::ContainerKind::Figure(_) => FIGURE,
+            crate::model::ContainerKind::Statement(_) => STATEMENT,
         }
     }
 }

@@ -4,6 +4,7 @@
 //! tells two adjacent lists or quotes apart, which the content computes rather
 //! than stores. The markdown export and the Typst emitter walk it.
 
+use crate::attrs::{FigureAttrs, StatementAttrs};
 use crate::model::IslandType;
 use crate::model::{
     Anchor, BlockKind, ContainerKind, Content, HARD_BREAK, ISLAND_SLOT, Island, Mark, MarkKind,
@@ -16,8 +17,8 @@ pub use crate::export::clip_range_to_atomic;
 
 /// One cell of an island as its renderers read it: the slot's text, each
 /// paragraph break a blank line and each hard break a `\n`, its marks but
-/// its `x-` ones, each anchor's id and start, and the equation of each
-/// [`ISLAND_SLOT`] in the text, in order.
+/// its `x-` ones, each anchor's id and start, and the equation or the
+/// reference of each [`ISLAND_SLOT`] in the text, in order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cell {
     pub text: String,
@@ -76,8 +77,8 @@ impl Level {
                     ..
                 },
             ) => (a, b, i) == (c, d, j),
-            (Level::Quote { instance: i }, Level::Quote { instance: j }) => i == j,
-            _ => false,
+            (Level::ListItem { .. }, _) | (_, Level::ListItem { .. }) => false,
+            _ => self == other,
         }
     }
 }
@@ -106,9 +107,28 @@ pub struct Line {
 #[derive(Debug, Clone, PartialEq)]
 pub enum LineKind {
     Para,
-    Heading { level: u8 },
-    Code { lang: Option<String> },
+    Heading {
+        level: u8,
+        label: Option<String>,
+        unnumbered: bool,
+    },
+    /// A caption its container takes; a stray one is a [`Para`](Self::Para).
+    Caption,
+    Code {
+        lang: Option<String>,
+    },
     Rule,
+}
+
+impl LineKind {
+    /// A numbered heading no reference names.
+    pub fn heading(level: u8) -> Self {
+        LineKind::Heading {
+            level,
+            label: None,
+            unnumbered: false,
+        }
+    }
 }
 
 /// One container level of a line. `ordinal` counts the item within its list
@@ -126,6 +146,14 @@ pub enum Level {
     Quote {
         instance: u64,
     },
+    Figure {
+        attrs: FigureAttrs,
+        instance: u64,
+    },
+    Statement {
+        attrs: StatementAttrs,
+        instance: u64,
+    },
 }
 
 /// An open container run while the view walks the blocks: the list or quote,
@@ -133,10 +161,19 @@ pub enum Level {
 struct Run<'c> {
     id: &'c str,
     item: Option<&'c str>,
-    weld: Option<bool>,
+    weld: Weld,
     ordinal: u64,
     checked: Option<bool>,
     instance: u64,
+}
+
+/// What two adjacent runs share for the second to take the other instance.
+#[derive(Clone, Copy, PartialEq)]
+enum Weld {
+    List { ordered: bool },
+    Quote,
+    Figure,
+    Statement,
 }
 
 /// A container a block's path opens: the list or quote id, the item id
@@ -157,7 +194,8 @@ impl<'a> View<'a> {
             .collect();
         let mut lines = Vec::with_capacity(c.blocks.len());
         let mut state: Vec<Run> = Vec::new();
-        for (b, seg) in c.blocks.iter().zip(c.text.split('\n')) {
+        let strays = c.stray_captions();
+        for (n, (b, seg)) in c.blocks.iter().zip(c.text.split('\n')).enumerate() {
             let mut ids = b.path.iter().map(String::as_str);
             let mut levels: Vec<Opened> = Vec::new();
             while let Some(id) = ids.next() {
@@ -170,16 +208,22 @@ impl<'a> View<'a> {
                         };
                         levels.push((id, Some(item), kind, checked));
                     }
-                    Some(kind @ ContainerKind::Quote) => levels.push((id, None, kind, None)),
-                    _ => {}
+                    Some(
+                        kind @ (ContainerKind::Quote
+                        | ContainerKind::Figure(_)
+                        | ContainerKind::Statement(_)),
+                    ) => levels.push((id, None, kind, None)),
+                    Some(ContainerKind::Item { .. }) | None => {}
                 }
             }
             let mut opened_above = false;
             let mut path = Vec::with_capacity(levels.len());
             for (d, &(id, item, kind, checked)) in levels.iter().enumerate() {
                 let weld = match kind {
-                    ContainerKind::List { ordered, .. } => Some(*ordered),
-                    _ => None,
+                    ContainerKind::List { ordered, .. } => Weld::List { ordered: *ordered },
+                    ContainerKind::Figure(_) => Weld::Figure,
+                    ContainerKind::Statement(_) => Weld::Statement,
+                    ContainerKind::Quote | ContainerKind::Item { .. } => Weld::Quote,
                 };
                 if !opened_above && state.get(d).is_some_and(|r| r.id == id) {
                     let run = &mut state[d];
@@ -215,17 +259,34 @@ impl<'a> View<'a> {
                         checked: run.checked,
                         instance: run.instance,
                     },
-                    _ => Level::Quote {
+                    ContainerKind::Figure(attrs) => Level::Figure {
+                        attrs: attrs.clone(),
+                        instance: run.instance,
+                    },
+                    ContainerKind::Statement(attrs) => Level::Statement {
+                        attrs: attrs.clone(),
+                        instance: run.instance,
+                    },
+                    ContainerKind::Quote | ContainerKind::Item { .. } => Level::Quote {
                         instance: run.instance,
                     },
                 });
             }
             state.truncate(levels.len());
             let kind = match &b.kind {
-                BlockKind::Heading { level } => LineKind::Heading { level: *level },
+                BlockKind::Heading {
+                    level,
+                    label,
+                    unnumbered,
+                } => LineKind::Heading {
+                    level: *level,
+                    label: label.clone(),
+                    unnumbered: *unnumbered,
+                },
+                BlockKind::Caption if strays.binary_search(&n).is_err() => LineKind::Caption,
                 BlockKind::Code { lang } => LineKind::Code { lang: lang.clone() },
                 BlockKind::Rule => LineKind::Rule,
-                BlockKind::Para | BlockKind::Ext { .. } => LineKind::Para,
+                BlockKind::Para | BlockKind::Caption | BlockKind::Ext { .. } => LineKind::Para,
             };
             let breaks = seg.chars().filter(|&ch| ch == HARD_BREAK).count();
             let continues = matches!(kind, LineKind::Para | LineKind::Code { .. });
@@ -267,7 +328,7 @@ pub fn cells(isl: &Island) -> Vec<Cell> {
             .unwrap_or_default(),
         IslandType::Footnote => isl.slots.get(NOTE_SLOT).into_iter().collect(),
         IslandType::Ext(_) => isl.slots.values().collect(),
-        IslandType::Image | IslandType::Math => Vec::new(),
+        IslandType::Image | IslandType::Math | IslandType::Ref => Vec::new(),
     };
     slots.into_iter().map(cell).collect()
 }

@@ -3,6 +3,7 @@
 //! `\n`-separated segment, containers by id, range marks, anchors, and islands
 //! whose slots hold content of their own.
 
+use crate::attrs::{FigureAttrs, Reference, StatementAttrs, is_kind_name, is_label};
 use crate::ids::is_id;
 use crate::json::{canonical_json_string, json_depth_exceeds};
 use serde_json::{Map as JsonMap, Value as JsonValue};
@@ -105,7 +106,16 @@ pub enum BlockKind {
     Para,
     Heading {
         level: u8,
+        /// The name a reference reaches it by ([`is_label`]).
+        label: Option<String>,
+        /// Whether it is left out of the plate's numbering.
+        unnumbered: bool,
     },
+    /// A figure's caption or a statement's title, one line as a heading is:
+    /// the first directly inside its container. One anywhere else
+    /// ([`Content::stray_captions`]) stays as stored and reads as a
+    /// paragraph.
+    Caption,
     Code {
         lang: Option<String>,
     },
@@ -130,6 +140,8 @@ pub enum ContainerKind {
     List { ordered: bool, start: u64 },
     Item { checked: Option<bool> },
     Quote,
+    Figure(FigureAttrs),
+    Statement(StatementAttrs),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -145,6 +157,8 @@ pub enum MarkKind {
     Emph,
     Underline,
     Strike,
+    Superscript,
+    Subscript,
     Code,
     Link {
         url: String,
@@ -198,7 +212,7 @@ pub struct Island {
 pub enum IslandType {
     /// A grid of cells, each a slot; [`crate::table`] holds its props.
     Table,
-    /// `{url, alt}`. No slot.
+    /// `{src, alt, width}`. No slot.
     Image,
     /// A footnote: its note is the [`NOTE_SLOT`] slot. Its place in the text
     /// is the reference, so the note sits where it is cited.
@@ -206,8 +220,11 @@ pub enum IslandType {
     /// An equation: `{tex}`, its TeX source, and `display: true` for one set
     /// apart from the line. `tex` holds no line break and no whitespace at
     /// either edge, which TeX reads as nothing; `display` is absent at
-    /// `false`. No slot.
+    /// `false`. `label` names a displayed one. No slot.
     Math,
+    /// A cross-reference or a citation: [`Reference`] holds its props. What a
+    /// key names is read at render, a label of the document first. No slot.
+    Ref,
     /// A type this build does not know, by its reserved `x-` name
     /// ([`is_ext_name`](crate::ids::is_ext_name)): its props as written and
     /// its slots by id, rendered as a placeholder and written to markdown as
@@ -227,10 +244,25 @@ pub enum Pos {
 }
 
 impl BlockKind {
+    /// A numbered heading no reference names.
+    pub fn heading(level: u8) -> Self {
+        BlockKind::Heading {
+            level,
+            label: None,
+            unnumbered: false,
+        }
+    }
+
+    /// Whether it is one line, holding no [`HARD_BREAK`].
+    pub fn is_one_line(&self) -> bool {
+        matches!(self, BlockKind::Heading { .. } | BlockKind::Caption)
+    }
+
     pub fn tag(&self) -> &str {
         match self {
             BlockKind::Para => "para",
             BlockKind::Heading { .. } => "heading",
+            BlockKind::Caption => "caption",
             BlockKind::Code { .. } => "code",
             BlockKind::Rule => "rule",
             BlockKind::Ext { name, .. } => name,
@@ -249,7 +281,26 @@ impl ContainerKind {
             ContainerKind::List { .. } => "list",
             ContainerKind::Item { .. } => "item",
             ContainerKind::Quote => "quote",
+            ContainerKind::Figure(_) => "figure",
+            ContainerKind::Statement(_) => "statement",
         }
+    }
+
+    /// Whether a caption block directly inside is its caption.
+    pub fn takes_caption(&self) -> bool {
+        matches!(self, ContainerKind::Figure(_) | ContainerKind::Statement(_))
+    }
+
+    /// The kind a second container of this one's shape opens under: the same
+    /// but its label, which names one thing.
+    pub fn reopened(&self) -> Self {
+        let mut kind = self.clone();
+        match &mut kind {
+            ContainerKind::Figure(a) => a.label = None,
+            ContainerKind::Statement(a) => a.label = None,
+            _ => {}
+        }
+        kind
     }
 
     pub fn same_kind(&self, other: &ContainerKind) -> bool {
@@ -265,6 +316,8 @@ impl MarkKind {
             MarkKind::Emph => "emph",
             MarkKind::Underline => "underline",
             MarkKind::Strike => "strike",
+            MarkKind::Superscript => "superscript",
+            MarkKind::Subscript => "subscript",
             MarkKind::Code => "code",
             MarkKind::Link { .. } => "link",
             MarkKind::FontFamily { .. } => "font_family",
@@ -367,7 +420,7 @@ impl Island {
                 .map(|t| t.slot_order())
                 .unwrap_or_default(),
             IslandType::Footnote => vec![NOTE_SLOT.to_string()],
-            IslandType::Image | IslandType::Math => Vec::new(),
+            IslandType::Image | IslandType::Math | IslandType::Ref => Vec::new(),
             IslandType::Ext(_) => self.slots.keys().cloned().collect(),
         }
     }
@@ -380,6 +433,7 @@ impl IslandType {
         IslandType::Image,
         IslandType::Footnote,
         IslandType::Math,
+        IslandType::Ref,
     ];
 
     /// The wire discriminator; `parse(k.as_str()) == Some(k)` for every variant.
@@ -389,6 +443,7 @@ impl IslandType {
             Self::Image => "image",
             Self::Footnote => "footnote",
             Self::Math => "math",
+            Self::Ref => "ref",
             Self::Ext(name) => name,
         }
     }
@@ -401,6 +456,7 @@ impl IslandType {
             "image" => Some(Self::Image),
             "footnote" => Some(Self::Footnote),
             "math" => Some(Self::Math),
+            "ref" => Some(Self::Ref),
             _ if crate::ids::is_ext_name(s) => Some(Self::Ext(s.to_string())),
             _ => None,
         }
@@ -409,12 +465,19 @@ impl IslandType {
     /// Whether this type's markdown projection is a **block**: markup no
     /// paragraph line can hold, so its slot has to sit alone on its line. A
     /// pipe table is one; an image (`![alt](url)`), a footnote reference
-    /// (`[^1]`) and an equation (`$x$`, `$$x$$`) are inline.
+    /// (`[^1]`), an equation (`$x$`, `$$x$$`) and a reference (`[@a]`) are
+    /// inline.
     pub fn block_only(&self) -> bool {
         match self {
             Self::Table => true,
-            Self::Image | Self::Footnote | Self::Math | Self::Ext(_) => false,
+            Self::Image | Self::Footnote | Self::Math | Self::Ref | Self::Ext(_) => false,
         }
+    }
+
+    /// Whether an island of this type may sit in a slot, or in a field of one
+    /// line or of lines: an equation and a reference.
+    pub fn sits_in_slot(&self) -> bool {
+        matches!(self, Self::Math | Self::Ref)
     }
 
     /// Whether this type's slots hold paragraphs: an `x-` island's slots do,
@@ -538,6 +601,16 @@ pub enum Invariant {
     BreakInHeading {
         block: String,
     },
+    BreakInCaption {
+        block: String,
+    },
+    /// A container's attributes outside their sets, as a label that is none.
+    BadContainer {
+        id: String,
+    },
+    BadLabel {
+        block: String,
+    },
     TextInRule {
         block: String,
     },
@@ -604,7 +677,7 @@ impl std::fmt::Display for Invariant {
             Invariant::BadSlot { island, slot } => {
                 write!(
                     f,
-                    "slot `{slot}` of island `{island}` holds more than paragraphs and equations"
+                    "slot `{slot}` of island `{island}` holds more than paragraphs, equations and references"
                 )
             }
             Invariant::BreakInCell { island, slot } => {
@@ -626,6 +699,13 @@ impl std::fmt::Display for Invariant {
             Invariant::BreakInHeading { block } => {
                 write!(f, "heading `{block}` holds a line break")
             }
+            Invariant::BreakInCaption { block } => {
+                write!(f, "caption `{block}` holds a line break")
+            }
+            Invariant::BadContainer { id } => {
+                write!(f, "container `{id}` carries an attribute it cannot")
+            }
+            Invariant::BadLabel { block } => write!(f, "heading `{block}` carries no label"),
             Invariant::TextInRule { block } => write!(f, "rule `{block}` holds text"),
             Invariant::SlotInCode { block } => write!(f, "code block `{block}` holds an island"),
             Invariant::BlockIslandNotAlone { island } => {
@@ -842,8 +922,15 @@ pub(crate) fn check_block<'a>(
         return Err(Invariant::BadId { id: b.id.clone() });
     }
     match &b.kind {
-        BlockKind::Heading { level } if !(1..=6).contains(level) => {
+        BlockKind::Heading { level, .. } if !(1..=6).contains(level) => {
             return Err(Invariant::BadHeadingLevel(*level));
+        }
+        BlockKind::Heading {
+            label: Some(label), ..
+        } if !is_label(label) => {
+            return Err(Invariant::BadLabel {
+                block: b.id.clone(),
+            });
         }
         BlockKind::Code { lang: Some(lang) } if !is_lang(lang) => {
             return Err(Invariant::BadLang(lang.clone()));
@@ -929,28 +1016,27 @@ impl Content {
         self.anchors.iter().find(|a| a.id == id)
     }
 
-    /// Whether each island is an equation set inside its line.
-    fn holds_only_inline_math(&self) -> bool {
+    /// Whether each island is a reference or an equation set inside its line.
+    fn holds_only_line_islands(&self) -> bool {
         self.islands.iter().all(|i| {
-            i.island_type == IslandType::Math
-                && i.props.get("display") != Some(&JsonValue::Bool(true))
+            i.island_type.sits_in_slot() && i.props.get("display") != Some(&JsonValue::Bool(true))
         })
     }
 
     /// One paragraph in no container, with no break and no island but an
-    /// inline equation: the shape a one-line field holds.
+    /// inline equation and a reference: the shape a one-line field holds.
     pub fn is_inline(&self) -> bool {
-        self.holds_only_inline_math()
+        self.holds_only_line_islands()
             && !self.text.contains(HARD_BREAK)
             && self.blocks.len() == 1
             && self.blocks[0].kind == BlockKind::Para
             && self.blocks[0].path.is_empty()
     }
 
-    /// Paragraphs in no container, with no island but an inline equation:
-    /// what a field of lines holds.
+    /// Paragraphs in no container, with no island but an inline equation
+    /// and a reference: what a field of lines holds.
     pub fn is_lines(&self) -> bool {
-        self.holds_only_inline_math()
+        self.holds_only_line_islands()
             && self
                 .blocks
                 .iter()
@@ -1071,6 +1157,24 @@ impl Content {
         }
     }
 
+    /// The index of each caption block no container takes for its caption, in
+    /// order: one whose innermost container is no figure or statement, or
+    /// already has an earlier one.
+    pub fn stray_captions(&self) -> Vec<usize> {
+        let mut taken: HashSet<&str> = HashSet::new();
+        let captions = self.blocks.iter().enumerate();
+        captions
+            .filter(|(_, b)| b.kind == BlockKind::Caption)
+            .filter(|(_, b)| {
+                !b.path.last().is_some_and(|id| {
+                    self.container(id).is_some_and(|c| c.kind.takes_caption())
+                        && taken.insert(id.as_str())
+                })
+            })
+            .map(|(k, _)| k)
+            .collect()
+    }
+
     pub(crate) fn sort_anchors(&mut self) {
         self.anchors
             .sort_by(|a, b| (a.start, a.end, &a.id).cmp(&(b.start, b.end, &b.id)));
@@ -1186,6 +1290,7 @@ impl Content {
             if !is_id(&c.id) {
                 return Err(Invariant::BadId { id: c.id.clone() });
             }
+            check_container(c)?;
             if containers.insert(c.id.as_str(), &c.kind).is_some() {
                 return Err(Invariant::DuplicateId { id: c.id.clone() });
             }
@@ -1275,6 +1380,11 @@ impl Content {
                         block: b.id.clone(),
                     });
                 }
+                BlockKind::Caption if seg.contains(&HARD_BREAK) => {
+                    return Err(Invariant::BreakInCaption {
+                        block: b.id.clone(),
+                    });
+                }
                 BlockKind::Rule if !seg.is_empty() => {
                     return Err(Invariant::TextInRule {
                         block: b.id.clone(),
@@ -1354,7 +1464,10 @@ impl Content {
             }
         }
         for island in &self.islands {
-            if matches!(island.island_type, IslandType::Table | IslandType::Math) {
+            if !matches!(
+                island.island_type,
+                IslandType::Footnote | IslandType::Ext(_)
+            ) {
                 let mut settled = island.clone();
                 crate::table::normalize_island(&mut settled);
                 if settled.props != island.props {
@@ -1393,12 +1506,10 @@ impl Content {
     }
 
     /// Whether this content may sit in a slot: paragraphs in no container,
-    /// holding no island but an equation. A block of a kind this build does not know reads as
+    /// holding no island but an equation or a reference. A block of a kind this build does not know reads as
     /// a paragraph.
     pub fn is_slot_shape(&self) -> bool {
-        self.islands
-            .iter()
-            .all(|i| i.island_type == IslandType::Math)
+        self.islands.iter().all(|i| i.island_type.sits_in_slot())
             && self.containers.is_empty()
             && self
                 .blocks
@@ -1433,6 +1544,24 @@ impl Container {
             id: id.into(),
             kind,
         }
+    }
+}
+
+/// A container's attributes, each inside its set.
+pub(crate) fn check_container(c: &Container) -> Result<(), Invariant> {
+    let label = |l: &Option<String>| l.as_deref().is_none_or(is_label);
+    let good = match &c.kind {
+        ContainerKind::Figure(a) => {
+            a.kind.as_deref().is_none_or(is_kind_name)
+                && label(&a.label)
+                && a.columns.is_none_or(crate::attrs::is_figure_columns)
+        }
+        ContainerKind::Statement(a) => is_kind_name(&a.kind) && label(&a.label),
+        _ => true,
+    };
+    match good {
+        true => Ok(()),
+        false => Err(Invariant::BadContainer { id: c.id.clone() }),
     }
 }
 
@@ -1633,6 +1762,16 @@ pub(crate) fn check_island(island: &Island) -> Result<(), Invariant> {
                 return Err(bad("an equation's `tex` is not a string"));
             }
         }
+        IslandType::Ref => {
+            if !island.slots.is_empty() {
+                return Err(bad("a reference holds no slot"));
+            }
+            let named = island.props.get(crate::attrs::REF_ITEMS);
+            let named = named.and_then(JsonValue::as_array).map_or(0, Vec::len);
+            if named == 0 || Reference::read(&island.props).is_none_or(|r| r.items.len() != named) {
+                return Err(bad("a reference's `items` do not each name a key"));
+            }
+        }
         IslandType::Image => {
             if !island.slots.is_empty() {
                 return Err(bad("an image holds no slot"));
@@ -1679,8 +1818,9 @@ pub(crate) fn json_too_deep(v: &JsonValue) -> bool {
     json_depth_exceeds(v, crate::MAX_JSON_DEPTH + 8)
 }
 
-/// Repair an equation's props in place: `tex` settled by [`settle_tex`], and
-/// `display: false` absent. A `tex` that is no string rides as written.
+/// Repair an equation's props in place: `tex` settled by [`settle_tex`],
+/// `display: false` absent, and a `label` that is none, or on an equation set
+/// in its line, dropped. A `tex` that is no string rides as written.
 pub(crate) fn normalize_math_props(props: &mut JsonValue) {
     let Some(o) = props.as_object_mut() else {
         return;
@@ -1693,6 +1833,37 @@ pub(crate) fn normalize_math_props(props: &mut JsonValue) {
     }
     if o.get("display") == Some(&JsonValue::Bool(false)) {
         o.remove("display");
+    }
+    let labels = o.get("display") == Some(&JsonValue::Bool(true));
+    if let Some(label) = o.get("label")
+        && !(labels && label.as_str().is_some_and(is_label))
+    {
+        o.remove("label");
+    }
+}
+
+/// Repair an image's props in place: a `width` outside 1 to 100 dropped.
+pub(crate) fn normalize_image_props(props: &mut JsonValue) {
+    let keeps = crate::attrs::image_width(props).is_some();
+    if let Some(o) = props.as_object_mut()
+        && !keeps
+    {
+        o.remove(crate::attrs::IMAGE_WIDTH);
+    }
+}
+
+/// Repair a reference's props in place, as [`Reference::read`] settles them.
+/// Props that name no key ride as written.
+pub(crate) fn normalize_ref_props(props: &mut JsonValue) {
+    let Some(settled) = Reference::read(props) else {
+        return;
+    };
+    let Some(o) = props.as_object_mut() else {
+        return;
+    };
+    o.remove("form");
+    if let JsonValue::Object(settled) = settled.props() {
+        o.extend(settled);
     }
 }
 

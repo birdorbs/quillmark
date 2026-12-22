@@ -4,6 +4,7 @@
 //! valid value or fails.
 
 use proptest::prelude::*;
+use quillmark_content::attrs::{FigureAttrs, StatementAttrs};
 use quillmark_content::change::{
     AnchorStep, ApplyError, Assoc, Change, ContainerStep, IslandStep, MapResult, Mapping, MarkStep,
     SetBlock, Splice, Step, apply, compose, compose_in, invert, map_pos, map_pos_in,
@@ -49,6 +50,13 @@ fn block() -> impl Strategy<Value = String> {
         1 => ("[a-z]{1,4}", "[a-z]{1,4}", "[a-z]{1,4}", "[a-z]{1,4}")
             .prop_map(|(a, b, c, d)| format!("| {a} | {b} $x$ |\n| - | - |\n| {c} | {d} |")),
         1 => "[a-z]{1,6}".prop_map(|c| format!("```rust\n{c}\n```")),
+        1 => (line(), line()).prop_map(|(a, b)| format!("![s](a.png)\n\n: {a} @fig:{b} {{#fig:x}}")),
+        1 => (line(), line(), line()).prop_map(|(a, b, c)| format!(
+            "<qm-figure label=\"fig:z\">\n\n![s](a.png)\n\n: {a}\n\n{b}\n\n: {c} [@k]\n\n</qm-figure>"
+        )),
+        1 => (line(), line()).prop_map(|(a, b)| format!(
+            "<qm-statement kind=\"theorem\">\n\n: {a}\n\n{b}\n\n</qm-statement>"
+        )),
     ]
 }
 
@@ -125,13 +133,14 @@ fn ops() -> impl Strategy<Value = Vec<Op>> {
 }
 
 const INSERTS: [&str; 7] = ["x", "yz", " ", "\n", "q\nr", "\u{2028}", "😀a"];
-const TAGS: [&str; 5] = ["strong", "emph", "code", "link", "x-glow"];
+const TAGS: [&str; 6] = ["strong", "emph", "code", "link", "x-glow", "superscript"];
 
 fn kind_of(tag: &str) -> MarkKind {
     match tag {
         "strong" => MarkKind::Strong,
         "emph" => MarkKind::Emph,
         "code" => MarkKind::Code,
+        "superscript" => MarkKind::Superscript,
         "x-glow" => MarkKind::Ext {
             name: tag.into(),
             attrs: Default::default(),
@@ -236,11 +245,12 @@ fn step_for(c: &Content, (op, x, y, z): Op, k: usize) -> Option<Step> {
         }
         4 => {
             let b = &c.blocks[x % c.blocks.len()];
-            let kind = match z % 5 {
+            let kind = match z % 6 {
                 0 => ("heading", Some(json!({"level": 1 + (y % 6)}))),
                 1 => ("para", None),
                 2 => ("x-callout", Some(json!({"tone": "cool"}))),
                 3 => ("x-callout", None),
+                4 => ("caption", None),
                 _ => ("code", None),
             };
             Step::SetBlock(SetBlock {
@@ -276,7 +286,9 @@ fn step_for(c: &Content, (op, x, y, z): Op, k: usize) -> Option<Step> {
         }
         7 => {
             let at = x % (len + 1);
-            let island = match z % 2 {
+            let island = match z % 3 {
+                2 => Island::new(format!("isl-n{k}"), IslandType::Ref)
+                    .with_props(json!({"items": [{"key": "y"}]})),
                 0 => Island::new(format!("isl-n{k}"), IslandType::Math)
                     .with_props(json!({"tex": "y"})),
                 _ => {
@@ -349,7 +361,17 @@ fn step_for(c: &Content, (op, x, y, z): Op, k: usize) -> Option<Step> {
                 island: String::new(),
                 slot: String::new(),
                 change: Change::new(vec![
-                    Step::Container(ContainerStep::Set(Container::new(id, ContainerKind::Quote))),
+                    Step::Container(ContainerStep::Set(Container::new(
+                        id,
+                        match z % 3 {
+                            0 => ContainerKind::Quote,
+                            1 => ContainerKind::Figure(FigureAttrs::default()),
+                            _ => ContainerKind::Statement(StatementAttrs {
+                                kind: "lemma".into(),
+                                ..StatementAttrs::default()
+                            }),
+                        },
+                    ))),
                     Step::SetBlock(SetBlock {
                         id: b.id,
                         path: Some(path),
@@ -415,6 +437,15 @@ fn step_for(c: &Content, (op, x, y, z): Op, k: usize) -> Option<Step> {
                     checked: [None, Some(false), Some(true)][y % 3],
                 },
                 ContainerKind::Quote => return None,
+                ContainerKind::Figure(ref held) => ContainerKind::Figure(FigureAttrs {
+                    label: [None, Some("fig:y".to_string())][y % 2].clone(),
+                    unnumbered: z % 2 == 0,
+                    ..held.clone()
+                }),
+                ContainerKind::Statement(ref held) => ContainerKind::Statement(StatementAttrs {
+                    unnumbered: z % 2 == 0,
+                    ..held.clone()
+                }),
             };
             Step::Container(ContainerStep::Set(Container::new(held.id.clone(), kind)))
         }
@@ -2250,6 +2281,8 @@ fn shapes(c: &Content) -> Vec<String> {
                     ContainerKind::List { ordered: true, .. } => 'O',
                     ContainerKind::Item { .. } => 'I',
                     ContainerKind::Quote => 'Q',
+                    ContainerKind::Figure(_) => 'F',
+                    ContainerKind::Statement(_) => 'S',
                 })
                 .collect();
             format!("{path}:{t}")

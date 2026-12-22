@@ -567,7 +567,9 @@ pub(crate) fn normalize_island(island: &mut Island) {
     match island.island_type {
         IslandType::Table => normalize_table(island),
         IslandType::Math => crate::model::normalize_math_props(&mut island.props),
-        IslandType::Footnote | IslandType::Image | IslandType::Ext(_) => {}
+        IslandType::Image => crate::model::normalize_image_props(&mut island.props),
+        IslandType::Ref => crate::model::normalize_ref_props(&mut island.props),
+        IslandType::Footnote | IslandType::Ext(_) => {}
     }
     canonicalize_keys(&mut island.props);
 }
@@ -829,7 +831,9 @@ pub(crate) fn token_island(island: &Island) -> (Value, BTreeMap<String, Content>
                 .map(|id| (id.clone(), cell_slot(&held(id), true)))
                 .collect(),
         ),
-        IslandType::Image | IslandType::Math => (island.props.clone(), BTreeMap::new()),
+        IslandType::Image | IslandType::Math | IslandType::Ref => {
+            (island.props.clone(), BTreeMap::new())
+        }
     }
 }
 
@@ -909,7 +913,7 @@ pub(crate) fn from_line_props(
                 slots,
             )
         }
-        IslandType::Image | IslandType::Math => (props.clone(), BTreeMap::new()),
+        IslandType::Image | IslandType::Math | IslandType::Ref => (props.clone(), BTreeMap::new()),
     }
 }
 

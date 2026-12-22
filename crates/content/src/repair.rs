@@ -137,9 +137,11 @@ impl Repair {
     pub fn inserts(&self) -> bool {
         match self {
             Repair::SplitBlock { .. } | Repair::EmptyCell { .. } => true,
-            Repair::Invalid(Invariant::BreakInHeading { .. } | Invariant::BreakInCell { .. }) => {
-                true
-            }
+            Repair::Invalid(
+                Invariant::BreakInHeading { .. }
+                | Invariant::BreakInCaption { .. }
+                | Invariant::BreakInCell { .. },
+            ) => true,
             Repair::InSlot { repair, .. } => repair.inserts(),
             _ => false,
         }
@@ -613,9 +615,17 @@ fn field(raw: Raw, out: &mut Vec<Repair>, steps: &mut Vec<Step>) -> Content {
         }
         taken.insert(b.id.clone());
         match &mut b.kind {
-            BlockKind::Heading { level } if !(1..=6).contains(&*level) => {
-                out.push(Repair::Invalid(Invariant::BadHeadingLevel(*level)));
-                *level = (*level).clamp(1, 6);
+            BlockKind::Heading { level, label, .. } => {
+                if !(1..=6).contains(&*level) {
+                    out.push(Repair::Invalid(Invariant::BadHeadingLevel(*level)));
+                    *level = (*level).clamp(1, 6);
+                }
+                if label.as_deref().is_some_and(|l| !crate::attrs::is_label(l)) {
+                    out.push(Repair::Invalid(Invariant::BadLabel {
+                        block: b.id.clone(),
+                    }));
+                    *label = None;
+                }
             }
             BlockKind::Code { lang } if lang.as_deref().is_some_and(|l| !is_lang(l)) => {
                 out.push(Repair::Invalid(Invariant::BadLang(
@@ -628,7 +638,17 @@ fn field(raw: Raw, out: &mut Vec<Repair>, steps: &mut Vec<Step>) -> Content {
 
     let mut kinds: HashMap<String, ContainerKind> = HashMap::new();
     let mut records = Vec::new();
-    for c in containers {
+    for mut c in containers {
+        let settled = match &mut c.kind {
+            ContainerKind::Figure(a) => a.settle(),
+            ContainerKind::Statement(a) => a.settle(),
+            _ => false,
+        };
+        if settled {
+            out.push(Repair::Invalid(Invariant::BadContainer {
+                id: c.id.clone(),
+            }));
+        }
         if !is_id(&c.id) {
             out.push(Repair::Invalid(Invariant::BadId { id: c.id }));
         } else if kinds.contains_key(&c.id) {
@@ -675,9 +695,11 @@ fn field(raw: Raw, out: &mut Vec<Repair>, steps: &mut Vec<Step>) -> Content {
             .map_or(text.len(), |n| start + n);
         let seg = &mut text[start..end];
         match b.kind {
-            BlockKind::Heading { .. } if seg.contains(&HARD_BREAK) => {
-                out.push(Repair::Invalid(Invariant::BreakInHeading {
-                    block: b.id.clone(),
+            BlockKind::Heading { .. } | BlockKind::Caption if seg.contains(&HARD_BREAK) => {
+                let block = b.id.clone();
+                out.push(Repair::Invalid(match b.kind {
+                    BlockKind::Caption => Invariant::BreakInCaption { block },
+                    _ => Invariant::BreakInHeading { block },
                 }));
                 for (k, c) in seg
                     .iter_mut()
@@ -877,6 +899,22 @@ fn island_of(
             }
             if !slots.is_empty() {
                 out.push(bad("an equation or an image holds no slot"));
+                slots.clear();
+            }
+        }
+        IslandType::Ref => {
+            let was = props.get(crate::attrs::REF_ITEMS).cloned();
+            crate::model::normalize_ref_props(&mut props);
+            if crate::attrs::Reference::read(&props).is_none() {
+                out.push(bad("a reference's `items` do not each name a key"));
+                return None;
+            }
+            let held = |v: Option<&Value>| v.and_then(Value::as_array).map(Vec::len);
+            if held(was.as_ref()) != held(props.get(crate::attrs::REF_ITEMS)) {
+                out.push(bad("a reference's `items` do not each name a key"));
+            }
+            if !slots.is_empty() {
+                out.push(bad("a reference holds no slot"));
                 slots.clear();
             }
         }
@@ -1370,19 +1408,19 @@ fn dedupe_anchors(c: &mut Content, seen: &mut HashSet<String>, out: &mut Vec<Rep
     }
 }
 
-/// Where `c` holds an island no slot takes: any but an equation.
+/// Where `c` holds an island no slot takes: any but an equation or a reference.
 fn beyond_slot(c: &Content) -> BTreeSet<Scalar> {
     c.text
         .chars()
         .enumerate()
         .filter(|(_, ch)| *ch == ISLAND_SLOT)
         .zip(&c.islands)
-        .filter(|(_, island)| island.island_type != IslandType::Math)
+        .filter(|(_, island)| !island.island_type.sits_in_slot())
         .map(|((k, _), _)| k)
         .collect()
 }
 
-/// Paragraphs in no container, holding no island but an equation: what a slot may hold, and
+/// Paragraphs in no container, holding no island but an equation or a reference: what a slot may hold, and
 /// the last resort for a field.
 fn flatten(mut c: Content) -> Content {
     let mut text: Vec<char> = c.text.chars().collect();
@@ -1391,7 +1429,7 @@ fn flatten(mut c: Content) -> Content {
     remove_chars(&mut text, &gone, &mut c.marks, &mut anchors);
     c.anchors.retain(|a| a.start <= a.end);
     c.text = text.into_iter().collect();
-    c.islands.retain(|i| i.island_type == IslandType::Math);
+    c.islands.retain(|i| i.island_type.sits_in_slot());
     c.containers.clear();
     for b in &mut c.blocks {
         b.kind = BlockKind::Para;

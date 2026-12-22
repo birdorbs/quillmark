@@ -301,7 +301,7 @@ pub(crate) fn held_slots(isl: &Island) -> Vec<(String, Content)> {
                 (id.clone(), slot)
             })
             .collect(),
-        IslandType::Image | IslandType::Math => Vec::new(),
+        IslandType::Image | IslandType::Math | IslandType::Ref => Vec::new(),
     }
 }
 
@@ -470,6 +470,8 @@ struct Frame<'a> {
     head: Option<usize>,
     range: std::ops::Range<usize>,
     depth: usize,
+    /// Whether it is a figure its caption's attribute block spells whole.
+    short: bool,
     buf: String,
 }
 
@@ -477,6 +479,7 @@ impl<'a> Frame<'a> {
     fn open(container: Option<&'a Level>, range: std::ops::Range<usize>, depth: usize) -> Self {
         Frame {
             container,
+            short: false,
             at: range.start,
             head: None,
             range,
@@ -503,7 +506,8 @@ fn emit_block(ctx: &Ctx, range: std::ops::Range<usize>, depth: usize, out: &mut 
                 block_separator(&mut frame.buf, frame.head.is_none());
                 frame.head.get_or_insert(i);
                 frame.at = range.end;
-                let child = Frame::open(Some(container), range, frame.depth + 1);
+                let mut child = Frame::open(Some(container), range, frame.depth + 1);
+                child.short = is_short_figure(ctx, &child, frame);
                 stack.push(child);
             } else {
                 let seg = segment(lines, i..frame.range.end, frame.depth);
@@ -518,7 +522,16 @@ fn emit_block(ctx: &Ctx, range: std::ops::Range<usize>, depth: usize, out: &mut 
                 }
                 block_separator(&mut frame.buf, frame.head.is_none());
                 frame.head.get_or_insert(i);
+                if caption_stands_apart(ctx, frame, i) {
+                    frame.buf.push_str("<!-- -->\n\n");
+                }
                 emit_leaf_block(ctx, seg, &mut frame.buf);
+                if frame.short
+                    && lines[i].kind == LineKind::Caption
+                    && let Some(Level::Figure { attrs, .. }) = frame.container
+                {
+                    push_figure_block(attrs, &mut frame.buf);
+                }
             }
             continue;
         }
@@ -533,11 +546,123 @@ fn emit_block(ctx: &Ctx, range: std::ops::Range<usize>, depth: usize, out: &mut 
                 let prose_head = lead.containers.len() == done.depth
                     && lead.kind == LineKind::Para
                     && block_island(ctx, head).is_none();
-                close_container(key, &done.buf, prose_head, &mut parent.buf);
+                match done.short {
+                    true => parent.buf.push_str(&done.buf),
+                    false => close_container(key, &done.buf, prose_head, &mut parent.buf),
+                }
             }
             None => out.push_str(&done.buf),
         }
     }
+}
+
+/// Whether the block opening at line `i` is one a `: ` line under it
+/// captions: a lone image, a table or a code block.
+fn is_lone_block(ctx: &Ctx, i: usize) -> bool {
+    match &ctx.rt.lines[i].kind {
+        LineKind::Code { .. } => true,
+        LineKind::Para => {
+            let island = ctx.rt.islands.get(ctx.segments[i].slots_before);
+            seg_str(ctx, i).chars().eq([ISLAND_SLOT])
+                && island.is_some_and(|isl| {
+                    matches!(isl.island_type, IslandType::Image | IslandType::Table)
+                })
+        }
+        _ => false,
+    }
+}
+
+/// The lines of `frame` that open a block directly in it.
+fn direct_blocks<'f>(ctx: &'f Ctx, frame: &'f Frame) -> impl Iterator<Item = usize> + 'f {
+    let lines = &ctx.rt.lines;
+    frame
+        .range
+        .clone()
+        .filter(|&i| lines[i].containers.len() == frame.depth && !lines[i].continues)
+}
+
+fn has_caption(ctx: &Ctx, frame: &Frame) -> bool {
+    direct_blocks(ctx, frame).any(|i| ctx.rt.lines[i].kind == LineKind::Caption)
+}
+
+/// Whether `child`, inside `parent`, writes as its one block and a `: ` line
+/// rather than a tag pair. In a figure with no caption of its own that line
+/// would read as the outer figure's.
+fn is_short_figure(ctx: &Ctx, child: &Frame, parent: &Frame) -> bool {
+    let Some(Level::Figure { attrs, .. }) = child.container else {
+        return false;
+    };
+    let nested = matches!(parent.container, Some(Level::Figure { .. }));
+    if attrs.kind.as_deref() == Some("unnumbered") || (nested && !has_caption(ctx, parent)) {
+        return false;
+    }
+    let lines = &ctx.rt.lines;
+    let caption = child.range.end - 1;
+    lines[caption].kind == LineKind::Caption
+        && lines[caption].containers.len() == child.depth
+        && caption > child.range.start
+        && is_lone_block(ctx, child.range.start)
+        && lines[child.range.start].containers.len() == child.depth
+        && lines[child.range.start + 1..caption]
+            .iter()
+            .all(|l| l.continues)
+}
+
+/// Whether line `i`, a caption of `frame`, reads as a figure's formed around
+/// the lone block above it unless something parts the two. In a figure
+/// holding no other the pair's only `: ` line is its own.
+fn caption_stands_apart(ctx: &Ctx, frame: &Frame, i: usize) -> bool {
+    if frame.short || ctx.rt.lines[i].kind != LineKind::Caption {
+        return false;
+    }
+    let above = direct_blocks(ctx, frame).take_while(|&k| k < i).last();
+    let figures =
+        |l: &crate::view::Line| matches!(l.containers.get(frame.depth), Some(Level::Figure { .. }));
+    above.is_some_and(|k| {
+        let adjoins = ctx.rt.lines[k + 1..i].iter().all(|l| l.continues);
+        adjoins
+            && is_lone_block(ctx, k)
+            && (!matches!(frame.container, Some(Level::Figure { .. }))
+                || ctx.rt.lines[frame.range.clone()].iter().any(figures))
+    })
+}
+
+/// ` {#label .kind …}` after a short figure's caption, where any is set.
+fn push_figure_block(attrs: &crate::attrs::FigureAttrs, out: &mut String) {
+    let mut parts = Vec::new();
+    parts.extend(attrs.label.iter().map(|l| format!("#{l}")));
+    parts.extend(attrs.kind.iter().map(|k| format!(".{k}")));
+    if attrs.unnumbered {
+        parts.push(".unnumbered".into());
+    }
+    parts.extend(attrs.placement.map(|p| format!("placement={}", p.as_str())));
+    if attrs.span_page {
+        parts.push("span=page".into());
+    }
+    parts.extend(attrs.columns.map(|n| format!("columns={n}")));
+    push_attr_block(&parts, out);
+}
+
+fn push_attr_block(parts: &[String], out: &mut String) {
+    if !parts.is_empty() {
+        out.push_str(&format!(" {{{}}}", parts.join(" ")));
+    }
+}
+
+/// A container's tag pair, its attributes as the wire names them.
+fn tag_pair(name: &str, attrs: serde_json::Map<String, serde_json::Value>) -> (String, String) {
+    let attrs = attrs
+        .into_iter()
+        .map(|(key, value)| {
+            let value = value
+                .as_str()
+                .map_or_else(|| value.to_string(), str::to_string);
+            (key, value)
+        })
+        .collect();
+    let element = crate::markdown::carrier::Element::spelling(name, attrs)
+        .expect("a container's attributes are in the carrier grammar");
+    (element.open_tag(), element.close_tag())
 }
 
 fn block_separator(out: &mut String, first_block: bool) {
@@ -625,7 +750,29 @@ fn close_container(key: &Level, inner: &str, prose_head: bool, out: &mut String)
             // one quote on re-import.
             prefix_quote(inner, out);
         }
+        Level::Figure { attrs, .. } => {
+            push_tag_lines(
+                tag_pair(crate::markdown::carrier::FIGURE, attrs.to_map()),
+                inner,
+                out,
+            );
+        }
+        Level::Statement { attrs, .. } => {
+            let tags = tag_pair(crate::markdown::carrier::STATEMENT, attrs.to_map());
+            push_tag_lines(tags, inner, out);
+        }
     }
+}
+
+/// `inner` between a pair of tag lines, a blank line inside each.
+fn push_tag_lines((open, close): (String, String), inner: &str, out: &mut String) {
+    out.push_str(&open);
+    if !inner.is_empty() {
+        out.push_str("\n\n");
+        out.push_str(inner.trim_end_matches('\n'));
+    }
+    out.push_str("\n\n");
+    out.push_str(&close);
 }
 
 /// CommonMark's thematic break: three or more of one of `-`, `_`, `*`, spaces
@@ -715,7 +862,19 @@ fn emit_leaf_block(ctx: &Ctx, range: std::ops::Range<usize>, out: &mut String) {
     let dollar = block_escapes_dollar(ctx, range.clone());
     match &first.kind {
         LineKind::Code { lang } => emit_code(ctx, range, lang.as_deref(), out),
-        LineKind::Heading { level } => {
+        LineKind::Caption => {
+            out.push(':');
+            let text = render_inline(ctx, range.start, true, dollar);
+            if !text.is_empty() {
+                out.push(' ');
+                out.push_str(&text);
+            }
+        }
+        LineKind::Heading {
+            level,
+            label,
+            unnumbered,
+        } => {
             for _ in 0..*level {
                 out.push('#');
             }
@@ -723,6 +882,12 @@ fn emit_leaf_block(ctx: &Ctx, range: std::ops::Range<usize>, out: &mut String) {
             // Headings never carry continuations (import maps a hard break in a
             // heading to a space), so only the first line contributes.
             out.push_str(&render_inline(ctx, range.start, true, dollar));
+            let mut parts = Vec::new();
+            parts.extend(label.iter().map(|l| format!("#{l}")));
+            if *unnumbered {
+                parts.push(".unnumbered".to_string());
+            }
+            push_attr_block(&parts, out);
         }
         // An empty line between hard breaks writes nothing, which a second
         // newline would spell as a paragraph break.
@@ -738,6 +903,13 @@ fn emit_leaf_block(ctx: &Ctx, range: std::ops::Range<usize>, out: &mut String) {
                     if is_delimiter_row(part) {
                         out.push('\\');
                     }
+                }
+                // A paragraph opening with `: ` can read as a caption.
+                if n == 0
+                    && let Some(rest) = part.strip_prefix(':')
+                    && (rest.is_empty() || rest.starts_with([' ', '\t']))
+                {
+                    out.push('\\');
                 }
                 out.push_str(part);
             }
@@ -832,6 +1004,7 @@ fn emit_island(isl: &Island, label: usize, out: &mut String) {
         IslandType::Image => emit_image(isl, out),
         IslandType::Footnote => out.push_str(&format!("[^{label}]")),
         IslandType::Math => out.push_str(&math_markup(isl)),
+        IslandType::Ref => out.push_str(&ref_markup(isl)),
         IslandType::Ext(_) => {}
     }
 }
@@ -841,7 +1014,68 @@ fn math_markup(isl: &Island) -> String {
     let tex = isl.props.get("tex").and_then(|v| v.as_str()).unwrap_or("");
     let display = isl.props.get("display") == Some(&serde_json::Value::Bool(true));
     let delim = if display { "$$" } else { "$" };
-    format!("{delim}{tex}{delim}")
+    match crate::attrs::math_label(&isl.props) {
+        Some(label) => format!("{delim}{tex}{delim} {{#{label}}}"),
+        None => format!("{delim}{tex}{delim}"),
+    }
+}
+
+/// A reference in its bracketed spelling, or `@{key}`.
+fn ref_markup(isl: &Island) -> String {
+    let esc = Esc {
+        frag: Frag::Prose,
+        dollar: true,
+    };
+    let key = |key: &str| {
+        let chars: Vec<char> = key.chars().collect();
+        let word = |at: Option<usize>| {
+            at.and_then(|at| chars.get(at))
+                .is_some_and(|c| c.is_alphanumeric())
+        };
+        let mut out = String::new();
+        for (at, &c) in chars.iter().enumerate() {
+            match c {
+                '_' if word(at.checked_sub(1)) && word(Some(at + 1)) => out.push('_'),
+                c => escape_char_into(c, false, esc, &mut out),
+            }
+        }
+        out
+    };
+    let affix = |s: &str| {
+        let mut out = String::new();
+        for c in s.chars() {
+            match c {
+                ';' | '@' | '}' => out.extend(['\\', c]),
+                c => escape_char_into(c, false, esc, &mut out),
+            }
+        }
+        out
+    };
+    crate::attrs::Reference::read(&isl.props)
+        .map(|r| r.spelled(key, affix))
+        .unwrap_or_default()
+}
+
+/// `links` with each parted around the slots `at` holds, whose markup link
+/// text does not read.
+fn part_links(
+    links: Vec<(usize, usize, &str)>,
+    at: impl Fn(usize) -> bool,
+) -> Vec<(usize, usize, &str)> {
+    let mut parts = Vec::new();
+    for (s, e, url) in links {
+        let mut run = s;
+        for slot in (s..e).filter(|&k| at(k)) {
+            if run < slot {
+                parts.push((run, slot, url));
+            }
+            run = slot + 1;
+        }
+        if run < e {
+            parts.push((run, e, url));
+        }
+    }
+    parts
 }
 
 /// Whether an equation's `tex`, as it rests, reads back as itself between its
@@ -938,6 +1172,9 @@ fn emit_image(isl: &Island, out: &mut String) {
     out.push_str("](");
     emit_url(src, out);
     out.push(')');
+    if let Some(width) = crate::attrs::image_width(&isl.props) {
+        out.push_str(&format!("{{width={width}%}}"));
+    }
 }
 
 /// Emit a link/image destination. A bare (unbracketed) destination round-trips
@@ -1025,25 +1262,20 @@ fn render_inline(ctx: &Ctx, i: usize, heading: bool, dollar: bool) -> String {
             (isl.island_type == IslandType::Footnote).then(|| ctx.labels[slot - 1])
         })
         .collect();
-    // A footnote reference inside link text is not read as one, so a link
-    // over a reference parts around it.
-    let links: Vec<(usize, usize, &str)> = links
-        .into_iter()
-        .flat_map(|(s, e, url)| {
-            let mut parts = Vec::new();
-            let mut run = s;
-            for at in (s..e).filter(|&at| note_labels[at].is_some()) {
-                if run < at {
-                    parts.push((run, at, url));
-                }
-                run = at + 1;
-            }
-            if run < e {
-                parts.push((run, e, url));
-            }
-            parts
+    let mut slot = seg.slots_before;
+    let is_ref: Vec<bool> = chars
+        .iter()
+        .map(|&c| {
+            slot += usize::from(c == ISLAND_SLOT);
+            c == ISLAND_SLOT
+                && ctx
+                    .rt
+                    .islands
+                    .get(slot - 1)
+                    .is_some_and(|isl| isl.island_type == IslandType::Ref)
         })
         .collect();
+    let links = part_links(links, |at| note_labels[at].is_some() || is_ref[at]);
     // The probe reads the line back alone, so it carries a definition for
     // each reference the line writes.
     let probe_tail: String = note_labels
@@ -1356,12 +1588,16 @@ fn render_marked_core(
             .then(ast_last(fmt[a].2).cmp(&ast_last(fmt[b].2)))
     });
 
-    // An underline is a `<u>` tag pair. At one position its tags sit outside
+    // An underline is a `<u>` tag pair, and a superscript and a subscript a
+    // pair of their own beside it. At one position such tags sit outside
     // the delimiters closing and opening there, so a tag's `<` and `>` never
     // abut a delimiter from inside its run, where they would change how it
     // flanks. An underline spanning the position stays open around the
     // delimiters, apart from their nesting.
-    let is_underline = |fi: usize| matches!(fmt[fi].2, MarkKind::Underline);
+    let is_underline = |fi: usize| tag_name(fmt[fi].2).is_some();
+    let open_tag = |fi: usize| format!("<{}>", tag_name(fmt[fi].2).unwrap_or_default());
+    let close_tag = |fi: usize| format!("</{}>", tag_name(fmt[fi].2).unwrap_or_default());
+    let escapes = crate::markdown::paper::escapes(chars);
 
     // A font mark is a `qm-span` pair, its tags outside the underlines' at a
     // position as theirs are outside the delimiters'. Font marks never overlap,
@@ -1389,8 +1625,7 @@ fn render_marked_core(
                     out.push_str(delim(fmt[stack.pop().unwrap()].2, d));
                 }
                 while underlines.len() > open.underlines {
-                    underlines.pop();
-                    out.push_str("</u>");
+                    out.push_str(&close_tag(underlines.pop().unwrap()));
                 }
                 if open.font
                     && let Some(fi) = font.take()
@@ -1445,7 +1680,7 @@ fn render_marked_core(
             if let Some(idx) = underlines.iter().position(|&fi| fmt[fi].1 == pos) {
                 while underlines.len() > idx {
                     let fi = underlines.pop().unwrap();
-                    out.push_str("</u>");
+                    out.push_str(&close_tag(fi));
                     if fmt[fi].1 != pos {
                         reopen_underlines.push(fi);
                     }
@@ -1463,7 +1698,7 @@ fn render_marked_core(
             }
             let fresh = opening.iter().copied().filter(|&fi| is_underline(fi));
             for fi in reopen_underlines.into_iter().rev().chain(fresh) {
-                out.push_str("<u>");
+                out.push_str(&open_tag(fi));
                 underlines.push(fi);
             }
             // Open formatting marks starting here BEFORE any atomic run, so a
@@ -1502,7 +1737,7 @@ fn render_marked_core(
                     link.as_mut().unwrap().font = true;
                 }
                 for fi in inner.iter().copied().filter(|&fi| is_underline(fi)) {
-                    out.push_str("<u>");
+                    out.push_str(&open_tag(fi));
                     underlines.push(fi);
                 }
                 for fi in inner
@@ -1547,8 +1782,14 @@ fn render_marked_core(
                 let c = chars[pos];
                 if c == ISLAND_SLOT {
                     if let Some(slot) = island_markup_at(pos) {
-                        out.push_str(&slot);
+                        let before = out.chars().next_back();
+                        let after = &chars[pos + 1..];
+                        let bare = crate::markdown::paper::unbracketed(&slot, before, after);
+                        out.push_str(bare.unwrap_or(&slot));
                     }
+                } else if escapes[pos] {
+                    out.push('\\');
+                    out.push(c);
                 } else if let Some(open) = link {
                     escape_char_into(c, pos == open.start, esc, &mut out);
                 } else if Some(pos) == escape_punct_at
@@ -1577,7 +1818,9 @@ fn render_marked_core(
         while let Some(fi) = stack.pop() {
             out.push_str(delim(fmt[fi].2, d));
         }
-        out.push_str(&"</u>".repeat(underlines.len()));
+        while let Some(fi) = underlines.pop() {
+            out.push_str(&close_tag(fi));
+        }
         if let Some(fi) = font {
             out.push_str(&font_pair(fmt[fi].2).close_tag());
         }
@@ -1598,6 +1841,8 @@ fn render_marked_core(
                 | MarkKind::Emph
                 | MarkKind::Strike
                 | MarkKind::Underline
+                | MarkKind::Superscript
+                | MarkKind::Subscript
                 | MarkKind::FontFamily { .. }
         )
     };
@@ -1903,8 +2148,8 @@ fn render_cell_md(slot: &Content, frag: Frag) -> String {
     render_slot_md(slot, frag, |_| None, false)
 }
 
-/// A slot's markdown as one fragment, each equation in it spelled as in
-/// prose, its `|`s escaped as a cell's text is. `punct` answers the leading
+/// A slot's markdown as one fragment, each equation and reference in it
+/// spelled as in prose, its `|`s escaped as a cell's text is. `punct` answers the leading
 /// punctuation to escape.
 fn render_slot_md(
     slot: &Content,
@@ -1927,10 +2172,14 @@ fn render_slot_md(
     let at: Vec<usize> = (0..chars.len())
         .filter(|&i| chars[i] == ISLAND_SLOT)
         .collect();
-    let equation = |pos: usize| {
-        let isl = islands.get(at.binary_search(&pos).ok()?)?;
+    let held = |pos: usize| islands.get(at.binary_search(&pos).ok()?);
+    let is_ref = |pos: usize| held(pos).is_some_and(|isl| isl.island_type == IslandType::Ref);
+    let links = part_links(links, is_ref);
+    let island = |pos: usize| {
+        let mut markup = String::new();
+        emit_island(held(pos)?, 0, &mut markup);
         let mut out = String::new();
-        push_piped(&math_markup(isl), frag == Frag::Cell, &mut out);
+        push_piped(&markup, frag == Frag::Cell, &mut out);
         Some(out)
     };
     render_marked_core(
@@ -1942,7 +2191,7 @@ fn render_slot_md(
         escape_leading_block,
         esc,
         "",
-        equation,
+        island,
     )
     .0
 }
@@ -2020,6 +2269,16 @@ fn font_pair(kind: &MarkKind) -> crate::markdown::carrier::Element {
     match kind {
         MarkKind::FontFamily { name } => crate::markdown::carrier::span::pair(name),
         _ => unreachable!("only a font_family mark is a qm-span pair"),
+    }
+}
+
+/// The tag of the pair an underline, a superscript or a subscript writes.
+fn tag_name(kind: &MarkKind) -> Option<&'static str> {
+    match kind {
+        MarkKind::Underline => Some("u"),
+        MarkKind::Superscript => Some("sup"),
+        MarkKind::Subscript => Some("sub"),
+        _ => None,
     }
 }
 

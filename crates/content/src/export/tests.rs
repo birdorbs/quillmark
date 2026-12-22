@@ -116,6 +116,9 @@ impl Draft {
                             containers.push(Held::new(&quote, ContainerKind::Quote));
                             vec![quote]
                         }
+                        Container::Figure { .. } | Container::Statement { .. } => {
+                            unreachable!("no case here holds one")
+                        }
                     });
                 } else if let (Container::ListItem { checked, .. }, true) =
                     (here, before != Some(here))
@@ -131,7 +134,16 @@ impl Draft {
             prev = Some(&line.containers);
             let kind = match &line.kind {
                 LineKind::Para => BlockKind::Para,
-                LineKind::Heading { level } => BlockKind::Heading { level: *level },
+                LineKind::Heading {
+                    level,
+                    label,
+                    unnumbered,
+                } => BlockKind::Heading {
+                    level: *level,
+                    label: label.clone(),
+                    unnumbered: *unnumbered,
+                },
+                LineKind::Caption => BlockKind::Caption,
                 LineKind::Code { lang } => BlockKind::Code {
                     lang: lang.clone().filter(|l| !l.is_empty()),
                 },
@@ -315,10 +327,7 @@ fn math(tex: &str, display: bool, id: &str) -> Island {
 fn a_footnote_reference_and_its_note_round_trip() {
     let rt = Draft::new(
         "\u{FFFC}: a\u{FFFC}(b)\n\u{FFFC}".into(),
-        vec![
-            Line::new(LineKind::Para),
-            Line::new(LineKind::Heading { level: 2 }),
-        ],
+        vec![Line::new(LineKind::Para), Line::new(LineKind::heading(2))],
     )
     .with_islands(vec![
         note("# x\ny", "isl-0"),
@@ -826,7 +835,7 @@ fn edge_whitespace_survives_export() {
             );
         }
         let mut rt = stored(text, vec![vec![]]);
-        rt.blocks[0].kind = BlockKind::Heading { level: 2 };
+        rt.blocks[0].kind = BlockKind::heading(2);
         rt.normalize();
         let md = to_markdown(&rt);
         assert_eq!(
