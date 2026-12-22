@@ -24,8 +24,8 @@ fn admit_chars(s: &str) -> String {
 /// The repair rewrites the text so the parse reads the text after a comment's
 /// `-->` on its line, ends a pipe table at a line of tags under its rows, sets
 /// a line of carrier tags in an HTML block apart from the markdown beside it,
-/// and closes no equation at a `$` a digit follows (markdown-spec §6.2, §6.6,
-/// §7 step 5). `f` takes a parse of the text it leaves, read as it goes rather
+/// and reads two dollar amounts as text (markdown-spec §6.2, §6.6, §7 step 5).
+/// `f` takes a parse of the text it leaves, read as it goes rather
 /// than held whole.
 pub(crate) fn parse_markdown<R>(
     markdown: &str,
@@ -63,10 +63,10 @@ pub(crate) fn normalize_markdown(markdown: &str, options: Options) -> String {
 const REPAIR_ROUNDS: usize = 8;
 
 /// Whether some line could open an HTML block or hold a table row of tags, its
-/// first character past container markers `<`, or some `$` a digit follows
-/// could close an equation. Text failing this has nothing to repair.
+/// first character past container markers `<`, or an amount's `$` could close
+/// an equation. Text failing this has nothing to repair.
 fn may_need_repair(s: &str) -> bool {
-    let priced = |w: &[u8]| !w[0].is_ascii_whitespace() && w[1] == b'$' && w[2].is_ascii_digit();
+    let amount = |w: &[u8]| !w[0].is_ascii_whitespace() && w[1] == b'$' && w[2].is_ascii_digit();
     let opens_tag = |line: &str| {
         let rest = line.trim_start_matches(|c: char| {
             c.is_ascii_whitespace()
@@ -75,17 +75,22 @@ fn may_need_repair(s: &str) -> bool {
         });
         rest.starts_with('<')
     };
-    s.as_bytes().windows(3).any(priced) || s.lines().any(opens_tag)
+    s.as_bytes().windows(3).any(amount) || s.lines().any(opens_tag)
 }
 
-/// Whether an ASCII digit stands at byte `at` of `src`: a `$` ending there
-/// closes no inline equation (markdown-spec §6.6).
-pub(crate) fn digit_at(src: &str, at: usize) -> bool {
+/// Whether the inline equation pulldown reads at `range` of `src` is two dollar
+/// amounts and what stands between them: a digit follows each of its `$`s
+/// (markdown-spec §6.6).
+pub(crate) fn is_amounts(src: &str, range: &Range<usize>) -> bool {
+    digit_at(src, range.start + 1) && digit_at(src, range.end)
+}
+
+fn digit_at(src: &str, at: usize) -> bool {
     src.as_bytes().get(at).is_some_and(u8::is_ascii_digit)
 }
 
 /// The block being read, as its inline equations and the `$`s of its text,
-/// and the edits that leave no equation closing at a `$` a digit follows.
+/// and the edits that leave no equation spanning two amounts.
 #[derive(Default)]
 struct Dollars {
     block: Vec<(Range<usize>, Dollar)>,
@@ -120,20 +125,21 @@ impl Dollars {
         }
     }
 
-    /// Where the block has an equation a digit follows, escapes each `$` that
-    /// is text once no such equation is. The next round takes over at the first
+    /// Where an equation of the block spans two amounts, escapes each `$` that is
+    /// text once none does. The next round takes over at the first
     /// `$` whose reading turns on text this parse read as TeX.
     fn settle(&mut self, src: &str) {
         let block = std::mem::take(&mut self.block);
         let misread = |(range, dollar): &(Range<usize>, Dollar)| {
-            *dollar == Dollar::Math && digit_at(src, range.end)
+            *dollar == Dollar::Math && is_amounts(src, range)
         };
         if !block.iter().any(misread) {
             return;
         }
+        // Whether the `$` at `at` closes an equation an amount's `$` opens.
         let closes =
             |at: usize| !src.as_bytes()[at - 1].is_ascii_whitespace() && !digit_at(src, at + 1);
-        // The `$` that closed the equation undone last, which can open one.
+        // The second amount's `$` in the equation undone last, which can open one.
         let mut freed: Option<usize> = None;
         let mut text: Vec<usize> = Vec::new();
         for item in &block {
