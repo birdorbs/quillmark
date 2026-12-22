@@ -247,13 +247,25 @@
   supplements.final().at(kind, default: upper(kind.first()) + kind.slice(1).replace(regex("[-_]"), " "))
 }
 
-/// The plate's statement renderer: a function of a dictionary holding the
-/// statement's `kind`, `name` (its supplement), `number` (`none` where it has
-/// none), `title` (`none` where it has none) and `body`, which draws the whole
-/// statement: `#statements.update(_ => it => block(inset: 1em, it.body))`.
-/// Around it stands `figure(kind: "theorem")`, so a plate numbers one kind with
-/// `show figure.where(kind: "theorem"): set figure(numbering: "I")`.
-#let statements = state("quillmark-statements", none)
+/// How the plate draws statements, over the default look, as a dictionary of
+/// any of:
+///
+/// - `counters`: the kind each kind counts with, over its own:
+///   `(lemma: "theorem", corollary: "theorem")` numbers the three together.
+/// - `numbering`: a pattern or a function of the number, for every kind but
+///   `proof`, or a dictionary of one per kind, where `none` numbers none.
+/// - `spacing`: the space above and below each, `1em` where not set.
+/// - `draw`: a function drawing a whole statement, or a dictionary of one per
+///   kind. It takes a dictionary of the statement's `kind`, `name` (its
+///   supplement), `number` (`none` where it has none), `title` (`none` where it
+///   has none) and `body`.
+///
+/// `#statements.update((counters: (lemma: "theorem"), draw: it => block(inset: 1em, it.body)))`
+#let statements = state("quillmark-statements", (:))
+
+/// The counter statements of `kind` step, one a plate resets under a heading:
+/// `#show heading.where(level: 1): it => statement-counter("theorem").update(0) + it`.
+#let statement-counter(kind) = counter("quillmark-statement-" + kind)
 
 /// The kind of a figure's part, numbered within it.
 #let _qm-part = "quillmark-part"
@@ -269,17 +281,26 @@
 #let _qm-label(key, body) = if key == none { body } else { [#body#label(key)] }
 
 /// A figure of the content, or with `part` one directly inside another, which
-/// takes a letter under its figure's number.
-#let _qm-figure(kind, key: none, numbered: true, part: false, columns: none, at: none, ..args) = {
-  let (caption, body) = _qm-blocks(at, arguments(..args.pos()))
-  body = if columns == none {
-    body.join()
-  } else {
-    grid(columns: columns, gutter: 1em, align: bottom, ..body)
+/// takes a letter under its figure's number, or with `plain` a group that takes
+/// no number. `panels` are the places in `args` of the blocks `columns` lays
+/// out; the others stack under them.
+#let _qm-figure(kind, key: none, part: false, plain: false, columns: none, panels: (), at: none, ..args) = {
+  let (caption, blocks) = _qm-blocks(at, arguments(..args.pos()))
+  let body = if panels.len() == 0 { blocks.join() } else {
+    let stacked = blocks.enumerate().filter(((i, _)) => i not in panels).map(array.last)
+    grid(columns: (1fr,) * columns, gutter: 1em, align: bottom, ..panels.map(i => blocks.at(i)))
+    stacked.join(parbreak())
   }
   let options = args.named()
-  if not numbered { options.insert("numbering", none) }
-  if part {
+  if plain {
+    if caption != none { body = body + parbreak() + caption }
+    let group = _qm-label(key, block(width: 100%, align(center, body)))
+    if "placement" in options {
+      place(options.placement, scope: options.at("scope", default: "column"), float: true, group)
+    } else {
+      group
+    }
+  } else if part {
     show figure.where(kind: _qm-part): set figure.caption(separator: if caption == none { none } else { [ ] }, position: bottom)
     _qm-label(key, figure(
       body,
@@ -288,8 +309,8 @@
       placement: none,
       scope: "column",
       outlined: false,
-      numbering: if numbered { "(a)" },
-      caption: if caption != none or numbered { if caption == none { [] } else { caption } },
+      numbering: "(a)",
+      caption: if caption == none { [] } else { caption },
     ))
   } else {
     let known = (figure: std.image, table: table, listing: raw)
@@ -299,38 +320,38 @@
   }
 }
 
-/// A statement of the content, which draws through a figure of its kind so
-/// that a reference numbers it and a plate's rules reach it.
+/// A statement of the content: a block of its own, which no rule on a figure
+/// reaches. Its label sits on metadata opening it, which holds what a reference
+/// to it prints. The break ending the default look makes a lone line of it a
+/// paragraph, which a plate's rules and the Word export read as such.
 #let _qm-statement(kind, key: none, numbered: true, at: none, ..args) = {
   let (title, body) = _qm-blocks(at, arguments(..args.pos()))
-  let options = if numbered and kind != "proof" { (:) } else { (numbering: none) }
-  let name = _qm-supplement(kind)
-  let own = figure.where(kind: kind)
-  let drawn = context {
-    let it = query(selector(own).before(here())).last()
-    let number = if it.numbering != none { counter(own).display(it.numbering) }
-    let render = statements.final()
-    let body = body.join()
-    if render != none {
-      return render((kind: kind, name: name, number: number, title: title, body: body))
+  context {
+    let set-to = statements.final()
+    let own(option, all, default) = {
+      let value = set-to.at(option, default: (:))
+      if std.type(value) == dictionary { value.at(kind, default: default) } else if all { value } else { default }
     }
-    let head = if number == none { name } else { [#name #number] }
-    if kind == "proof" {
-      [#emph[#head#if title != none [ (#title)].] #body#h(1fr)#sym.wj#sym.square.stroked]
-    } else {
-      [#strong(head)#if title != none [ (#title)]#strong[.] #body]
+    let proof = kind == "proof"
+    let pattern = if numbered { own("numbering", not proof, if proof { none } else { "1" }) }
+    let counts = statement-counter(own("counters", false, kind))
+    if pattern != none { counts.step() }
+    context {
+      let name = _qm-supplement(kind)
+      let number = if pattern != none { numbering(pattern, ..counts.get()) }
+      let mark = if key != none { _qm-label(key, metadata((name: name, number: number))) }
+      let draw = own("draw", true, none)
+      let body = body.join()
+      let head = if number == none { name } else { [#name #number] }
+      block(width: 100%, spacing: set-to.at("spacing", default: 1em), mark + if draw != none {
+        draw((kind: kind, name: name, number: number, title: title, body: body))
+      } else if proof {
+        [#emph[#head#if title != none [ (#title)].] #body#h(1fr)#sym.wj#sym.square.stroked] + parbreak()
+      } else {
+        [#strong(head)#if title != none [ (#title)]#strong[.] #body] + parbreak()
+      })
     }
   }
-  show own: set block(breakable: true)
-  _qm-label(key, figure(
-    block(width: 100%, align(start, drawn)),
-    kind: kind,
-    supplement: name,
-    placement: none,
-    scope: "column",
-    outlined: false,
-    ..options,
-  ))
 }
 
 /// The display equation `body` under the label `key`, numbered where the plate
@@ -342,7 +363,7 @@
 
 /// A reference to `el` spelled out, for one Typst's own `ref` refuses or cannot
 /// number: a second copy of a label, a label that is a bibliography key too, a
-/// part, a heading with no number. `none` where `el` has no number to print.
+/// part, a statement, a heading with no number. `none` where `el` has no number to print.
 #let _qm-spelled(el, bare) = {
   let place = el.location()
   let at(of, pattern) = {
@@ -357,7 +378,9 @@
   }
   let shown(name, number) = link(place, if bare or name in (none, [], "") { number } else { [#name~#number] })
   let kind = el.func()
-  if kind == heading {
+  if kind == metadata {
+    if el.value.number != none { shown(el.value.name, el.value.number) }
+  } else if kind == heading {
     if el.numbering == none { link(place, el.body) } else { shown(name(el), at(counter(heading), el.numbering)) }
   } else if kind == math.equation {
     if el.numbering != none { shown(name(el), at(counter(math.equation), el.numbering)) }

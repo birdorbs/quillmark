@@ -2,15 +2,16 @@
 //!
 //! Typst rejects a whole file for one entry it cannot read, and overflows its
 //! stack on an entry that inherits from itself, so what reaches it is the
-//! entries that read alone and together ([`Bibliography::source`]). The typed
-//! reads mirror hayagriva's conversion of an entry, which the tests hold it to.
+//! entries that read alone and together ([`Bibliography::source`]), each
+//! without the fields that alone keep it from reading. Hayagriva, which Typst
+//! reads BibTeX with, judges both.
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use biblatex::{
-    Bibliography as Parsed, Entry, EntryType, Pair, ParseErrorKind, RawBibliography, RawChunk,
-    RawEntry, RetrievalError, Spanned, TypeError,
+    Bibliography as Parsed, Entry, Pair, ParseErrorKind, RawBibliography, RawChunk, RawEntry,
+    Spanned, TypeError,
 };
 
 /// How many entries one entry may inherit from, and how many definitions one
@@ -29,6 +30,20 @@ pub struct Bibliography {
     /// Each kept entry's key, in order.
     pub keys: Vec<String>,
     pub dropped: Vec<DroppedEntry>,
+    /// Each field left out of an entry that is kept.
+    pub fields: Vec<DroppedField>,
+}
+
+/// A field left out of an entry [`Bibliography::source`] holds.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DroppedField {
+    /// The line of the source it opens on, from 1.
+    pub line: usize,
+    /// Its entry's key.
+    pub key: String,
+    pub field: String,
+    /// Why it does not read.
+    pub reason: String,
 }
 
 /// An entry left out of [`Bibliography::source`].
@@ -53,6 +68,8 @@ pub enum DropReason {
 struct Item<'s> {
     span: Range<usize>,
     raw: RawEntry<'s>,
+    /// Where each field left out of it stands.
+    cut: Vec<Range<usize>>,
     /// What it inherits from, and the other keys it answers to.
     parents: Vec<String>,
     aliases: Vec<String>,
@@ -79,11 +96,16 @@ impl Bibliography {
             }
         }
         drop_deep_strings(&mut strings, &mut dropped);
-        let abbreviations: Vec<Pair> = strings.iter().flat_map(|(_, p)| p.clone()).collect();
+        let abbreviations: Abbreviations = strings
+            .iter()
+            .flat_map(|(_, pairs)| pairs)
+            .map(|pair| (pair.key.v, pair))
+            .collect();
+        let mut cut_fields: Vec<(usize, DroppedField)> = Vec::new();
 
         let mut items: Vec<Item> = Vec::new();
         let mut held: HashSet<String> = HashSet::new();
-        for (span, raw) in entries {
+        for (span, mut raw) in entries {
             let key = raw.key.v.to_string();
             let mut lose = |reason| dropped.push((span.start, Some(key.clone()), reason));
             if key.is_empty() {
@@ -94,13 +116,37 @@ impl Bibliography {
                 lose(DropReason::Duplicate);
                 continue;
             }
-            match links(&raw, &abbreviations) {
+            let mut read = links(&raw, &abbreviations);
+            let bad = match read {
+                Ok(_) => Vec::new(),
+                Err(_) => faulty_fields(&raw, &abbreviations).unwrap_or_default(),
+            };
+            let cut = bad
+                .iter()
+                .map(|(i, reason)| {
+                    let at = field_span(source, &span, &raw, *i);
+                    let field = DroppedField {
+                        line: 0,
+                        key: key.clone(),
+                        field: raw.fields[*i].key.v.to_string(),
+                        reason: reason.clone(),
+                    };
+                    cut_fields.push((at.start, field));
+                    at
+                })
+                .collect();
+            if !bad.is_empty() {
+                raw = without(&raw, bad.iter().map(|(i, _)| *i));
+                read = links(&raw, &abbreviations);
+            }
+            match read {
                 Ok((parents, aliases)) => {
                     held.insert(key);
                     held.extend(aliases.iter().cloned());
                     items.push(Item {
                         span,
                         raw,
+                        cut,
                         parents,
                         aliases,
                     });
@@ -126,23 +172,37 @@ impl Bibliography {
         }
 
         if !items.is_empty() {
-            let kept = strings
-                .iter()
-                .map(|(s, _)| s)
-                .chain(items.iter().map(|i| &i.span));
-            for span in kept {
+            for (span, _) in &strings {
                 out.source.push_str(source[span.clone()].trim_end());
                 out.source.push('\n');
             }
+            for item in &items {
+                let mut at = item.span.start;
+                for cut in &item.cut {
+                    out.source.push_str(&source[at..cut.start]);
+                    at = cut.end;
+                }
+                out.source.push_str(source[at..item.span.end].trim_end());
+                out.source.push('\n');
+            }
         }
+        let line = |at: usize| source[..at].matches('\n').count() + 1;
         out.keys = items.iter().map(|i| i.raw.key.v.to_string()).collect();
         dropped.sort_by_key(|(at, _, _)| *at);
         out.dropped = dropped
             .into_iter()
             .map(|(at, key, reason)| DroppedEntry {
-                line: source[..at].matches('\n').count() + 1,
+                line: line(at),
                 key,
                 reason,
+            })
+            .collect();
+        out.fields = cut_fields
+            .into_iter()
+            .filter(|(_, field)| out.keys.contains(&field.key))
+            .map(|(at, field)| DroppedField {
+                line: line(at),
+                ..field
             })
             .collect();
         out
@@ -294,10 +354,81 @@ fn reaches_far<N: Copy>(start: N, next: impl Fn(N, &mut Vec<N>)) -> bool {
     false
 }
 
+/// Each `@string`, by its name.
+type Abbreviations<'a, 's> = HashMap<&'s str, &'a Pair<'s>>;
+
+/// The abbreviations `raw` uses, and those they do.
+fn used<'s>(raw: &RawEntry<'s>, abbreviations: &Abbreviations<'_, 's>) -> Vec<Pair<'s>> {
+    let mut held: HashSet<&str> = HashSet::new();
+    let mut out = Vec::new();
+    let mut open: Vec<&Pair> = raw.fields.iter().collect();
+    while let Some(pair) = open.pop() {
+        for chunk in &pair.value.v {
+            if let RawChunk::Abbreviation(name) = chunk.v
+                && let Some(named) = abbreviations.get(name)
+                && held.insert(name)
+            {
+                out.push((*named).clone());
+                open.push(named);
+            }
+        }
+    }
+    out
+}
+
+/// `raw` without the fields at `bad`.
+fn without<'s>(raw: &RawEntry<'s>, bad: impl Iterator<Item = usize>) -> RawEntry<'s> {
+    let bad: HashSet<usize> = bad.collect();
+    let mut raw = raw.clone();
+    let mut at = 0;
+    raw.fields.retain(|_| {
+        at += 1;
+        !bad.contains(&(at - 1))
+    });
+    raw
+}
+
+/// The fields `raw`, which does not read, reads without, ascending and each
+/// with why: every one that does not read as its entry's only one, then the
+/// first whose absence is enough. `None` where no such set is.
+fn faulty_fields(raw: &RawEntry, abbreviations: &Abbreviations) -> Option<Vec<(usize, String)>> {
+    let all = 0..raw.fields.len();
+    let mut bad: Vec<(usize, String)> = all
+        .clone()
+        .filter_map(|i| {
+            let alone = without(raw, all.clone().filter(|&k| k != i));
+            Some((i, links(&alone, abbreviations).err()?))
+        })
+        .collect();
+    let rest = |bad: &[(usize, String)], and: Option<usize>| {
+        let raw = without(raw, bad.iter().map(|(i, _)| *i).chain(and));
+        links(&raw, abbreviations)
+    };
+    if let Err(reason) = rest(&bad, None) {
+        let one = all.clone().find(|&i| rest(&bad, Some(i)).is_ok())?;
+        bad.push((one, reason));
+        bad.sort();
+    }
+    Some(bad)
+}
+
+/// Where the field at `i` of `raw`, read from `source[span]`, stands: to the
+/// next one, or to the brace closing the entry.
+fn field_span(source: &str, span: &Range<usize>, raw: &RawEntry, i: usize) -> Range<usize> {
+    let end = match raw.fields.get(i + 1) {
+        Some(next) => span.start + next.key.span.start,
+        None => span.start + source[span.clone()].trim_end().len() - 1,
+    };
+    span.start + raw.fields[i].key.span.start..end
+}
+
 /// The keys `raw` inherits from and the other keys it answers to, where it
 /// reads. It is read apart from every other entry and with its links renamed,
 /// since resolving an entry follows them.
-fn links(raw: &RawEntry, abbreviations: &[Pair]) -> Result<(Vec<String>, Vec<String>), String> {
+fn links(
+    raw: &RawEntry,
+    abbreviations: &Abbreviations,
+) -> Result<(Vec<String>, Vec<String>), String> {
     const LINKS: [(&str, &str); 3] = [
         ("crossref", "qm-crossref"),
         ("xdata", "qm-xdata"),
@@ -305,6 +436,7 @@ fn links(raw: &RawEntry, abbreviations: &[Pair]) -> Result<(Vec<String>, Vec<Str
     ];
     let mut raw = raw.clone();
     raw.key.v = NO_KEY;
+    let used = used(&raw, abbreviations);
     for pair in &mut raw.fields {
         let link = LINKS
             .iter()
@@ -316,7 +448,7 @@ fn links(raw: &RawEntry, abbreviations: &[Pair]) -> Result<(Vec<String>, Vec<Str
     let entry = Parsed::from_raw(RawBibliography {
         preamble: String::new(),
         entries: vec![Spanned::detached(raw)],
-        abbreviations: abbreviations.to_vec(),
+        abbreviations: used,
     })
     .map_err(|e| e.kind.to_string())?
     .into_vec()
@@ -350,7 +482,7 @@ fn deep(items: &[Item]) -> Vec<usize> {
 
 /// Read every item with what it inherits, as Typst does. `Err` names the first
 /// that does not read.
-fn together(items: &[Item], abbreviations: &[Pair]) -> Result<(), (usize, DropReason)> {
+fn together(items: &[Item], abbreviations: &Abbreviations) -> Result<(), (usize, DropReason)> {
     let build = |items: &[Item]| {
         Parsed::from_raw(RawBibliography {
             preamble: String::new(),
@@ -358,7 +490,7 @@ fn together(items: &[Item], abbreviations: &[Pair]) -> Result<(), (usize, DropRe
                 .iter()
                 .map(|i| Spanned::detached(i.raw.clone()))
                 .collect(),
-            abbreviations: abbreviations.to_vec(),
+            abbreviations: abbreviations.values().map(|&p| p.clone()).collect(),
         })
     };
     let reason = |kind: ParseErrorKind| match kind {
@@ -388,45 +520,9 @@ fn together(items: &[Item], abbreviations: &[Pair]) -> Result<(), (usize, DropRe
     Ok(())
 }
 
-/// The reads that can fail when hayagriva converts `entry`.
+/// Whether `entry` converts to what Typst cites.
 fn typed(entry: &Entry) -> Result<(), TypeError> {
-    fn read<T>(got: Result<T, RetrievalError>) -> Result<Option<T>, TypeError> {
-        match got {
-            Ok(value) => Ok(Some(value)),
-            Err(RetrievalError::Missing(_)) => Ok(None),
-            Err(RetrievalError::TypeError(e)) => Err(e),
-        }
-    }
-    entry.editors()?;
-    for people in [
-        entry.author(),
-        entry.holder(),
-        entry.book_author(),
-        entry.annotator(),
-        entry.commentator(),
-        entry.translator(),
-        entry.afterword(),
-        entry.foreword(),
-        entry.introduction(),
-    ] {
-        read(people)?;
-    }
-    read(entry.language())?;
-    read(entry.date())?;
-    if matches!(
-        entry.entry_type,
-        EntryType::Proceedings | EntryType::MvProceedings | EntryType::InProceedings
-    ) {
-        read(entry.event_date())?;
-    }
-    read(entry.edition())?;
-    read(entry.volume())?;
-    read(entry.volumes())?;
-    read(entry.pages())?;
-    if read(entry.url())?.is_some() {
-        read(entry.url_date())?;
-    }
-    Ok(())
+    hayagriva::Entry::try_from(entry).map(|_| ())
 }
 
 #[cfg(test)]
@@ -464,10 +560,29 @@ mod tests {
         );
         let no_comma = "@article{a, title={A} year=2020}\n@book{c, title={C}}";
         assert_eq!(read(no_comma), (vec!["c".into()], vec![lost(1, "a")]));
-        let no_macro = "@article{a, title={A}, journal=nope}\n@book{c, title={C}}";
-        assert_eq!(read(no_macro), (vec!["c".into()], vec![lost(1, "a")]));
-        let bad_number = "@book{c, title={C}}\n@article{a, title={A}, volumes={many}}";
-        assert_eq!(read(bad_number), (vec!["c".into()], vec![lost(2, "a")]));
+    }
+
+    #[test]
+    fn a_bad_field_is_dropped_and_its_entry_kept() {
+        let source = "@article{a, title={A},\n journal=nope, year={in press}, volumes={many},\n month=sept}\n@book{c, title={C}, volumes={many}, year={}}";
+        assert_eq!(read(source), (vec!["a".into(), "c".into()], vec![]));
+        let bib = Bibliography::read(source);
+        let cut: Vec<(usize, &str, &str)> = bib
+            .fields
+            .iter()
+            .map(|f| (f.line, f.key.as_str(), f.field.as_str()))
+            .collect();
+        assert_eq!(
+            cut,
+            [
+                (2, "a", "journal"),
+                (2, "a", "year"),
+                (3, "a", "month"),
+                (4, "c", "year")
+            ],
+            "Typst reads no `volumes` of these entries"
+        );
+        assert!(bib.source.contains("title={C}, volumes={many}"));
     }
 
     #[test]
@@ -490,9 +605,11 @@ mod tests {
             read(entries),
             (vec!["c".into()], vec![lost(1, "a"), lost(2, "b")])
         );
-        let strings = "@string{x = y}\n@string{y = x}\n@book{a, title=x}\n@book{c, title={C}}";
-        let (kept, dropped) = read(strings);
-        assert_eq!((kept, dropped.len()), (vec!["c".into()], 3));
+        let strings =
+            "@string{x = y}\n@string{y = x}\n@book{a, title=x, year=2020}\n@book{c, title={C}}";
+        let bib = Bibliography::read(strings);
+        assert_eq!(typst_reads(&bib), ["a", "c"]);
+        assert_eq!((bib.dropped.len(), bib.fields.len()), (2, 1));
     }
 
     #[test]

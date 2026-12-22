@@ -4,6 +4,8 @@
 use crate::model::{ISLAND_SLOT, is_bidi_char, is_line_separator};
 use serde_json::{Map, Value};
 
+pub use crate::markdown::paper::has_prefix;
+
 /// The longest label, in characters.
 pub const MAX_LABEL_LEN: usize = 64;
 
@@ -20,14 +22,23 @@ pub const REF_ITEMS: &str = "items";
 /// sits in.
 pub const IMAGE_WIDTH: &str = "width";
 
-/// Whether `s` is a label: ASCII letters and digits, with `:`, `-`, `_` and
-/// `.` inside.
+/// Whether `s` is a label: ASCII letters and digits, with a single `:`, `-`,
+/// `_` or `.` between them. Every label is a [key](is_ref_key).
 pub fn is_label(s: &str) -> bool {
-    let edge = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric());
-    s.len() <= MAX_LABEL_LEN
-        && edge(s.chars().next())
-        && edge(s.chars().last())
-        && s.chars().all(is_label_char)
+    !s.is_empty() && s.len() <= MAX_LABEL_LEN && label_len(s.chars()) == s.len()
+}
+
+/// The characters of the label `chars` opens with, 0 where it opens with none.
+pub(crate) fn label_len(chars: impl Iterator<Item = char>) -> usize {
+    let mut len = 0;
+    for (at, c) in chars.enumerate() {
+        if c.is_ascii_alphanumeric() {
+            len = at + 1;
+        } else if !is_label_char(c) || len < at || at == 0 {
+            break;
+        }
+    }
+    len
 }
 
 pub(crate) fn is_label_char(c: char) -> bool {
@@ -35,10 +46,13 @@ pub(crate) fn is_label_char(c: char) -> bool {
 }
 
 /// Whether `s` names a kind of figure or statement: a lowercase letter, then
-/// lowercase letters, digits, `_` and `-`.
+/// lowercase letters, digits, `_` and `-`. Names opening `qm-` or
+/// `quillmark-` are the engine's own.
 pub fn is_kind_name(s: &str) -> bool {
     s.len() <= MAX_LABEL_LEN
         && s.starts_with(|c: char| c.is_ascii_lowercase())
+        && !s.starts_with("qm-")
+        && !s.starts_with("quillmark-")
         && s.chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-'))
 }
@@ -94,13 +108,13 @@ impl Placement {
     }
 }
 
-/// A figure: a captioned object the page may float.
+/// A figure: a captioned object the page may float. One with a caption or a
+/// label is numbered, and one with neither groups what it holds.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FigureAttrs {
     /// Absent, the content decides.
     pub kind: Option<String>,
     pub label: Option<String>,
-    pub unnumbered: bool,
     pub placement: Option<Placement>,
     /// Whether it spans the page's columns.
     pub span_page: bool,
@@ -128,8 +142,7 @@ pub fn is_image_width(n: u64) -> bool {
 
 pub(crate) type AttrError = &'static str;
 
-pub(crate) const FIGURE_KEYS: &[&str] =
-    &["kind", "label", "numbered", "placement", "span", "columns"];
+pub(crate) const FIGURE_KEYS: &[&str] = &["kind", "label", "placement", "span", "columns"];
 pub(crate) const STATEMENT_KEYS: &[&str] = &["kind", "label", "numbered"];
 
 pub(crate) fn label_from(attrs: &Map<String, Value>) -> Result<Option<String>, AttrError> {
@@ -167,7 +180,6 @@ impl FigureAttrs {
                 Some(_) => return Err("a figure's `kind` is not a kind name"),
             },
             label: label_from(attrs)?,
-            unnumbered: unnumbered_from(attrs)?,
             placement: match attrs.get("placement") {
                 None | Some(Value::Null) => None,
                 Some(v) => Some(
@@ -197,7 +209,7 @@ impl FigureAttrs {
         if let Some(kind) = &self.kind {
             out.insert("kind".into(), kind.as_str().into());
         }
-        put_label(&mut out, &self.label, self.unnumbered);
+        put_label(&mut out, &self.label, false);
         if let Some(p) = self.placement {
             out.insert("placement".into(), p.as_str().into());
         }
@@ -436,7 +448,9 @@ mod tests {
             ("fig:sun", true, true),
             ("a", true, true),
             ("a.b-c_d", true, true),
-            ("a--b", true, false),
+            ("a--b", false, false),
+            ("a.-b", false, false),
+            ("a-", false, false),
             ("fig:", false, false),
             (":a", false, false),
             ("_a", false, true),

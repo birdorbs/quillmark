@@ -66,13 +66,12 @@ fn a_caption_line_makes_a_figure_of_the_lone_block_above_it() {
             1
         );
     }
-    let (c, _) = outline(
-        "![s](a.png)\n\n: C {#fig:x .algorithm .unnumbered placement=top span=page columns=3}",
-    );
+    let (c, _) =
+        outline("![s](a.png)\n\n: C {#fig:x .algorithm placement=top span=page columns=3}");
     assert_eq!(
         attrs(&c),
         [json!({
-            "label": "fig:x", "kind": "algorithm", "numbered": false,
+            "label": "fig:x", "kind": "algorithm",
             "placement": "top", "span": "page", "columns": 3,
         })]
     );
@@ -146,12 +145,72 @@ fn a_statement_holds_its_title_and_its_blocks() {
         ]
     );
     assert_eq!(attrs(&c)[0], json!({ "kind": "theorem", "label": "thm:f" }));
-    let kindless = from_markdown("<qm-statement>\n\nx\n\n</qm-statement>").unwrap();
-    assert_eq!(
-        kindless.warnings[0].construct.to_string(),
-        "qm-statement[kind]"
+    let (c, _) = outline("<qm-statement kind=\"Theorem\">\n\nx\n\n</qm-statement>");
+    assert_eq!(attrs(&c), [json!({ "kind": "theorem" })]);
+}
+
+#[test]
+fn a_statement_tag_naming_no_kind_drops_and_its_content_stays() {
+    for open in ["<qm-statement>", "<qm-statement kind=\"Main Result\">"] {
+        let read = from_markdown(&format!(
+            "<qm-statement kind=\"lemma\">\n\na\n\n{open}\n\nb\n\n</qm-statement>\n\nc\n\n</qm-statement>\n\nd"
+        ))
+        .unwrap();
+        assert_eq!(read.warnings.len(), 1, "{open}");
+        assert_eq!(read.warnings[0].construct.to_string(), "qm-statement");
+        assert_eq!(read.content.text, "a\nb\nc\nd");
+        let inside: Vec<usize> = read.content.blocks.iter().map(|b| b.path.len()).collect();
+        assert_eq!(inside, [1, 1, 1, 0], "{open}");
+    }
+}
+
+#[test]
+fn a_grid_s_only_caption_is_its_own_where_it_ends_the_grid() {
+    let (c, blocks) = outline(
+        "<qm-figure columns=\"2\" label=\"fig:g\">\n\n![](a.png)\n\n: L {#fig:g1}\n\n![](b.png)\n\n</qm-figure>",
     );
-    assert_eq!(attrs(&kindless.content), [json!({ "kind": "statement" })]);
+    assert_eq!(
+        blocks,
+        ["figure/figure/para", "figure/figure/caption", "figure/para"]
+    );
+    assert_eq!(attrs(&c)[1], json!({ "label": "fig:g1" }));
+    let whole = "<qm-figure columns=\"2\">\n\n![](a.png)\n\n![](b.png)\n\n: Both.\n\n</qm-figure>";
+    let (c, blocks) = outline(whole);
+    assert_eq!(blocks, ["figure/para", "figure/para", "figure/caption"]);
+    assert_eq!(to_markdown(&c), whole);
+    let panels =
+        "<qm-figure columns=\"2\">\n\n![](a.png)\n\n: A.\n\n![](b.png)\n\n: B.\n\n</qm-figure>";
+    assert_eq!(to_markdown(&outline(panels).0), panels);
+}
+
+#[test]
+fn an_attribute_the_tag_already_sets_stays_text() {
+    for (md, text) in [
+        (
+            "<qm-figure label=\"a\">\n\n![](a.png)\n\n: L {#b}\n\n</qm-figure>",
+            "\u{fffc}\nL {#b}",
+        ),
+        (
+            "<qm-figure label=\"a\">\n\nx\n\n: L {#b}\n\n</qm-figure>",
+            "x\nL {#b}",
+        ),
+        (
+            "<qm-figure kind=\"a\">\n\n![](a.png)\n\n: L {.b}\n\n</qm-figure>",
+            "\u{fffc}\nL {.b}",
+        ),
+        (
+            "<qm-statement kind=\"lemma\" label=\"a\">\n\n: T {#b}\n\nx\n\n</qm-statement>",
+            "T {#b}\nx",
+        ),
+        (
+            "![](a.png)\n\n: L {#b .unnumbered}",
+            "\u{fffc}\nL {#b .unnumbered}",
+        ),
+    ] {
+        assert_eq!(outline(md).0.text, text, "{md}");
+    }
+    let (c, _) = outline("<qm-figure label=\"a\">\n\n![](a.png)\n\n: L {#a .plot}\n\n</qm-figure>");
+    assert_eq!(attrs(&c), [json!({ "label": "a", "kind": "plot" })]);
 }
 
 #[test]
@@ -225,6 +284,9 @@ fn a_reference_is_an_island_wherever_an_equation_is() {
             .sum::<usize>(),
         2
     );
+    let (c, _) = outline("<table>\n<tr><td>@fig:x</td><td>a\\* @fig:y b</td></tr>\n</table>");
+    let held: usize = c.islands[0].slots.values().map(|s| s.islands.len()).sum();
+    assert_eq!(held, 2, "a bare reference in an HTML cell");
     for text in [
         "`[@a]`",
         "[@a](https://x.y)",

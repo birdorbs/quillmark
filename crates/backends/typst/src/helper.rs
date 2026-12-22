@@ -256,8 +256,7 @@ impl<'m> Codegen<'m> {
 
     /// The data cell and, for a non-blank content, the block binding it
     /// references. A blank content lowers to `""`, not a block; a value that is
-    /// not a valid content (never produced by the seam) degrades to its value
-    /// literal.
+    /// not a valid content raises [`EmitError::InvalidContent`].
     fn content_field(
         &mut self,
         path: &str,
@@ -280,6 +279,7 @@ impl<'m> Codegen<'m> {
                     field: path,
                     index: self.index,
                     at: at.as_ref(),
+                    labels: &Default::default(),
                 }),
             ) {
                 Ok(ec) => {
@@ -292,7 +292,14 @@ impl<'m> Codegen<'m> {
                 }
             },
             Ok(_) => ("\"\"".to_string(), None),
-            Err(_) => (lit(value), None),
+            Err(reason) => {
+                self.emit_error
+                    .get_or_insert_with(|| EmitError::InvalidContent {
+                        field: path.to_string(),
+                        reason: reason.to_string(),
+                    });
+                ("\"\"".to_string(), None)
+            }
         }
     }
 

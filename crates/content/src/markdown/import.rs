@@ -294,14 +294,16 @@ fn import(markdown: &str, tags: Tags) -> Result<(Walked, Vec<ImportWarning>), Im
             b.run(MarkdownFixer::new(text, events.into_iter(), cells))
         })?;
         b.unclose_open();
-        // A figure or statement tag no other closes is absent, so the walk
-        // that met one starts over knowing it.
-        if b.unclosed.is_subset(&b.absent) {
+        // A figure or statement tag no other closes is absent, and a caption's
+        // attributes its figure already sets are text, so the walk that met
+        // either starts over knowing it.
+        if b.unclosed.is_subset(&b.absent) && b.clashed.is_subset(&b.spelled) {
             break b.finish();
         }
         b = Builder {
             tags: std::mem::take(&mut b.tags),
-            absent: b.unclosed,
+            absent: &b.absent | &b.unclosed,
+            spelled: &b.spelled | &b.clashed,
             ..Builder::default()
         };
     };
@@ -926,6 +928,13 @@ struct Builder {
     /// so.
     unclosed: HashSet<usize>,
     absent: HashSet<usize>,
+    /// How deep each statement tag open here that names no kind stands.
+    kindless: Vec<usize>,
+    /// How many heading and caption attribute blocks the walk has met, those
+    /// it found to set what a figure already does, and those known to be text.
+    tails: usize,
+    clashed: HashSet<usize>,
+    spelled: HashSet<usize>,
     /// The group the open caption line is of.
     captioned: Option<usize>,
     /// Whether an HTML block, a comment say, parts the block before from what
@@ -1073,6 +1082,8 @@ struct Group {
     /// Whether its blocks stand directly in the pair around it, whose caption
     /// its `: ` line is.
     dissolved: bool,
+    /// Its caption's attribute block, by its place among them.
+    tail: Option<usize>,
 }
 
 impl Group {
@@ -1083,24 +1094,27 @@ impl Group {
             captioned: false,
             formed: Vec::new(),
             dissolved: false,
+            tail: None,
         }
     }
 
-    /// Reads a caption's trailing attribute block, a tag's own attribute
-    /// winning over it; false where the block is not all of this kind's.
+    /// Reads a caption's trailing attribute block; false where it is not all of
+    /// this kind's, or sets one the tag sets otherwise.
     fn take(&mut self, block: &AttrBlock) -> bool {
         match &mut self.kind {
             ContainerKind::Figure(held) => {
                 let Some(read) = block.figure() else {
                     return false;
                 };
-                absorb(held, read);
-                true
+                absorb(held, read)
             }
             ContainerKind::Statement(held) => {
                 let Some((label, unnumbered)) = block.named() else {
                     return false;
                 };
+                if held.label.is_some() && label.is_some() && held.label != label {
+                    return false;
+                }
                 held.label = held.label.take().or(label);
                 held.unnumbered |= unnumbered;
                 true
@@ -1110,14 +1124,25 @@ impl Group {
     }
 }
 
-/// `held` with each attribute it leaves unset as `other` sets it.
-fn absorb(held: &mut FigureAttrs, other: FigureAttrs) {
+/// Sets each attribute `held` leaves unset as `other` does; false, and nothing
+/// set, where the two set one apart.
+fn absorb(held: &mut FigureAttrs, other: FigureAttrs) -> bool {
+    fn apart<T: PartialEq>(a: &Option<T>, b: &Option<T>) -> bool {
+        a.is_some() && b.is_some() && a != b
+    }
+    if apart(&held.kind, &other.kind)
+        || apart(&held.label, &other.label)
+        || apart(&held.placement, &other.placement)
+        || apart(&held.columns, &other.columns)
+    {
+        return false;
+    }
     held.kind = held.kind.take().or(other.kind);
     held.label = held.label.take().or(other.label);
-    held.unnumbered |= other.unnumbered;
     held.placement = held.placement.or(other.placement);
     held.span_page |= other.span_page;
     held.columns = held.columns.or(other.columns);
+    true
 }
 
 #[derive(Clone)]
@@ -1647,13 +1672,18 @@ impl Builder {
             block,
         } = tag;
         let groups = name == carrier::FIGURE || name == carrier::STATEMENT;
+        let depth = self.containers.len();
         if groups && block && self.note.is_none() {
             self.group_tags += usize::from(attrs.is_some());
             match &attrs {
                 Some(attrs) if !self.absent.contains(&(self.group_tags - 1)) => {
-                    return self.open_group(&name, attrs, at);
+                    if self.open_group(&name, attrs, at)? {
+                        return Ok(());
+                    }
+                    self.kindless.push(depth);
                 }
                 Some(_) => {}
+                None if name == carrier::STATEMENT && self.close_kindless() => {}
                 None if self.close_group(&name) => return Ok(()),
                 None => {}
             }
@@ -1672,19 +1702,29 @@ impl Builder {
         Ok(())
     }
 
+    /// Whether the statement tag closing here is of one that names no kind,
+    /// opened since the innermost container did.
+    fn close_kindless(&mut self) -> bool {
+        let depth = self.containers.len();
+        self.kindless.retain(|&at| at <= depth);
+        self.kindless.pop_if(|at| *at == depth).is_some()
+    }
+
     /// Open the figure or statement a tag spells, each attribute it does not
-    /// read reported.
+    /// read reported; false for a statement that names no kind.
     fn open_group(
         &mut self,
         name: &str,
         attrs: &carrier::Attrs,
         at: usize,
-    ) -> Result<(), ImportError> {
+    ) -> Result<bool, ImportError> {
         let (kind, mut refused) = if name == carrier::FIGURE {
             let (attrs, refused) = paper::figure_tag(attrs.values.iter());
             (ContainerKind::Figure(attrs), refused)
         } else {
-            let (attrs, refused) = paper::statement_tag(attrs.values.iter());
+            let Some((attrs, refused)) = paper::statement_tag(attrs.values.iter()) else {
+                return Ok(false);
+            };
             (ContainerKind::Statement(attrs), refused)
         };
         refused.extend(attrs.refused.iter().cloned());
@@ -1698,7 +1738,8 @@ impl Builder {
         self.containers.push(Level::Group(self.groups.len()));
         self.groups
             .push(Group::new(kind, Some(self.group_tags - 1)));
-        self.check_depth()
+        self.check_depth()?;
+        Ok(true)
     }
 
     /// The innermost group open with no list item or quote inside it.
@@ -1723,19 +1764,28 @@ impl Builder {
             self.unclose_innermost();
         }
         // A pair whose only `: ` line sits under a lone block has that line
-        // for its own caption.
+        // for its own caption. In columns that line ends the pair, as one
+        // under an earlier panel is that panel's.
+        let last = self.cur.as_ref().and_then(|l| match l.containers.last() {
+            Some(Level::Group(g)) => Some(*g),
+            _ => None,
+        });
         let group = &mut self.groups[target];
         if name == carrier::FIGURE
             && !group.captioned
             && let [formed] = group.formed[..]
+            && (last == Some(formed)
+                || !matches!(&group.kind, ContainerKind::Figure(f) if f.columns.is_some()))
         {
             group.captioned = true;
             let formed = &mut self.groups[formed];
             formed.dissolved = true;
+            let tail = formed.tail;
             if let ContainerKind::Figure(read) = formed.kind.clone()
                 && let ContainerKind::Figure(held) = &mut self.groups[target].kind
+                && !absorb(held, read)
             {
-                absorb(held, read);
+                self.clashed.extend(tail);
             }
         }
         let mark = self.container_marks.pop().unwrap_or(0);
@@ -1823,7 +1873,9 @@ impl Builder {
     /// heading's or the caption's container's where it reads there, or the
     /// text it is.
     fn tail(&mut self, source: &str) {
-        let block = AttrBlock::parse(source.trim());
+        self.tails += 1;
+        let place = self.tails - 1;
+        let block = AttrBlock::parse(source.trim()).filter(|_| !self.spelled.contains(&place));
         if self.note.is_none() && self.table.is_none() {
             if matches!(self.pending, Some((BlockKind::Heading { .. }, _))) {
                 self.ensure_open(BlockKind::Para);
@@ -1842,7 +1894,10 @@ impl Builder {
                     }
                 }
                 (Some(BlockKind::Caption), Some(block)) => {
-                    if captioned.is_some_and(|g| self.groups[g].take(&block)) {
+                    if let Some(g) = captioned
+                        && self.groups[g].take(&block)
+                    {
+                        self.groups[g].tail = Some(place);
                         return;
                     }
                 }

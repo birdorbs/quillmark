@@ -16,6 +16,9 @@ const HEAD: &str = r#"
 #set page(width: 300pt, height: auto, margin: 10pt)
 "#;
 
+const SCHEMA: &str =
+    "schema:\n  main:\n    body:\n    fields:\n      references: { type: bibliography }\n";
+
 const REFS: &str = "@article{lee, author={Lee, Ann}, title={One}, journal={J}, year={2020}}\n\
      @article{kim, author={Kim, Bo}, title={Two}, journal={J}, year={2021}}\n";
 
@@ -23,12 +26,7 @@ const REFS: &str = "@article{lee, author={Lee, Ann}, title={One}, journal={J}, y
 /// assertion in it does not hold.
 fn quill(checks: &str) -> Quill {
     let plate = format!("{HEAD}\n#qm.data.at(\"$body\")\n{checks}");
-    common::quill_with_plate(
-        &common::yaml(
-            "schema:\n  main:\n    body:\n    fields:\n      references: { type: bibliography }\n",
-        ),
-        &plate,
-    )
+    common::quill_with_plate(&common::yaml(SCHEMA), &plate)
 }
 
 fn render(quill: &Quill, markdown: &str, refs: &str) -> (String, Vec<Diagnostic>) {
@@ -71,16 +69,136 @@ fn a_captioned_table_is_a_labelled_table_figure() {
     );
 }
 
+fn statement(kind: &str, label: &str) -> String {
+    format!("<qm-statement kind=\"{kind}\" label=\"{label}\">\n\nx\n\n</qm-statement>\n\n")
+}
+
+/// As a journal template writes one: it numbers whatever figure it meets.
+const FIGURE_RULE: &str =
+    "#show figure: it => [#numbering(it.numbering, ..it.counter.get())] + it.body + it.caption\n";
+
+/// A template's figure rule compiles over `markdown`.
+fn compiles_under_a_figure_rule(markdown: &str) {
+    let plate = format!("{HEAD}{FIGURE_RULE}#qm.data.at(\"$body\")");
+    let quill = common::quill_with_plate(&common::yaml(SCHEMA), &plate);
+    let (_, warnings) = render(&quill, markdown, "");
+    assert!(warnings.is_empty(), "{markdown:?}: {warnings:?}");
+}
+
 #[test]
-fn a_statement_is_a_figure_of_its_kind() {
-    holds(
-        "<qm-statement kind=\"lemma\" label=\"lem:a\">\n\nIt holds.\n\n</qm-statement>\n\nBy @lem:a.",
+fn a_template_s_figure_rule_meets_no_figure_without_a_number() {
+    for markdown in [
+        statement("proof", "a").as_str(),
+        statement("theorem", "a").as_str(),
+        "<qm-figure>\n\n```\na\n```\n\n</qm-figure>",
+        "<qm-figure columns=\"2\">\n\n```\na\n```\n\n: A\n\n```\nb\n```\n\n: B\n\n</qm-figure>",
+        "<qm-figure label=\"a\">\n\n<qm-figure label=\"b\">\n\n<qm-figure label=\"c\">\n\nx\n\n</qm-figure>\n\n</qm-figure>\n\n<qm-figure>\n\ny\n\n</qm-figure>\n\n</qm-figure>",
+    ] {
+        compiles_under_a_figure_rule(markdown);
+    }
+}
+
+#[test]
+fn statements_count_by_kind_or_together() {
+    let body: String = [
+        ("theorem", "a"),
+        ("lemma", "b"),
+        ("proof", "c"),
+        ("lemma", "d"),
+    ]
+    .map(|(kind, label)| statement(kind, label))
+    .concat();
+    let seen = |set: &str, want: &str| {
+        let plate = format!(
+            "{HEAD}#qm.statements.update(({set} draw: it => [#metadata((it.kind, it.number))<seen>]))\n\
+             #qm.data.at(\"$body\")\n\
+             #context assert.eq(query(<seen>).map(m => m.value), ({want}))\n\
+             #context assert.eq(query(figure), ())"
+        );
+        render(
+            &common::quill_with_plate(&common::yaml(SCHEMA), &plate),
+            &body,
+            "",
+        );
+    };
+    seen(
         "",
+        r#"("theorem", "1"), ("lemma", "1"), ("proof", none), ("lemma", "2")"#,
+    );
+    seen(
+        r#"counters: (lemma: "theorem"), numbering: "I","#,
+        r#"("theorem", "I"), ("lemma", "II"), ("proof", none), ("lemma", "III")"#,
+    );
+}
+
+#[test]
+fn a_reference_to_a_statement_prints_its_name_and_number() {
+    let body = statement("lemma", "lem:a") + &statement("lemma", "lem:b");
+    let quill = quill("");
+    let (svg, warnings) = render(&quill, &format!("{body}By @lem:b, [-@lem:b]."), "");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let (plain, _) = render(&quill, &format!("{body}By Lemma 2, 2."), "");
+    assert_eq!(glyphs(&svg), glyphs(&plain));
+}
+
+#[test]
+fn a_part_is_lettered_under_its_figure() {
+    let body = "<qm-figure label=\"fig:g\" columns=\"2\">\n\n```\na\n```\n\n: L {#fig:l}\n\n```\nb\n```\n\n: R {#fig:r}\n\nNote.\n\n</qm-figure>\n\n";
+    let quill = quill(
         r#"#context {
-  let f = query(figure.where(kind: "lemma"))
-  assert.eq(f.len(), 1)
-  assert(f.first().has("label"))
+  let at = query(figure.where(kind: "quillmark-part")).map(f => f.location().position())
+  assert.eq((at.len(), at.at(0).y), (2, at.at(1).y))
+  assert(at.at(0).x < at.at(1).x)
 }"#,
+    );
+    let (svg, warnings) = render(&quill, &format!("{body}See @fig:r."), "");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let (plain, _) = render(&quill, &format!("{body}See Figure 1b."), "");
+    assert_eq!(glyphs(&svg), glyphs(&plain));
+}
+
+#[test]
+fn a_figure_carries_its_placement_and_span() {
+    let figure = |attrs| format!("```\na\n```\n\n: C {{{attrs}}}");
+    for (attrs, placement, scope) in [
+        ("#lst:a", "none", "column"),
+        ("#lst:a placement=top", "top", "column"),
+        ("#lst:a span=page", "auto", "parent"),
+        ("#lst:a placement=bottom span=page", "bottom", "parent"),
+    ] {
+        holds(
+            &figure(attrs),
+            "",
+            &format!(
+                "#context {{\n  let f = query(figure).first()\n  assert.eq((f.placement, f.scope), ({placement}, \"{scope}\"))\n}}"
+            ),
+        );
+    }
+}
+
+#[test]
+fn a_labelled_equation_in_a_cell_or_a_note_is_numbered() {
+    holds(
+        "| a |\n| - |\n| $$x$$ {#eq:c} |\n\nBy @eq:c and @eq:n.[^1]\n\n[^1]: $$y$$ {#eq:n}",
+        "",
+        "#context assert.eq(query(ref).map(r => str(r.target)), (\"eq:c\", \"eq:n\"))",
+    );
+}
+
+#[test]
+fn a_value_that_is_no_content_is_an_error() {
+    let data = serde_json::json!({ "$body": { "text": "a", "blocks": 1 } });
+    let opened = TypstBackend::default().open(
+        &quill(""),
+        &data,
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    );
+    assert_eq!(
+        opened.err().expect("refused").diagnostics()[0]
+            .code
+            .as_deref(),
+        Some("typst::emit")
     );
 }
 

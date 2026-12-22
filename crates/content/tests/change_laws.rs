@@ -439,7 +439,7 @@ fn step_for(c: &Content, (op, x, y, z): Op, k: usize) -> Option<Step> {
                 ContainerKind::Quote => return None,
                 ContainerKind::Figure(ref held) => ContainerKind::Figure(FigureAttrs {
                     label: [None, Some("fig:y".to_string())][y % 2].clone(),
-                    unnumbered: z % 2 == 0,
+                    columns: [None, Some(2)][usize::from(z % 2)],
                     ..held.clone()
                 }),
                 ContainerKind::Statement(ref held) => ContainerKind::Statement(StatementAttrs {

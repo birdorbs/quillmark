@@ -5,7 +5,7 @@
 
 use crate::attrs::{
     FigureAttrs, Placement, RefForm, RefItem, Reference, StatementAttrs, is_figure_columns,
-    is_image_width, is_kind_name, is_label, is_label_char, ref_key_len, settle_affix,
+    is_image_width, is_kind_name, is_label, is_label_char, label_len, ref_key_len, settle_affix,
 };
 
 /// The label prefixes a bare `@` reads as a reference before, with a colon.
@@ -105,7 +105,7 @@ impl AttrBlock {
         };
         for class in &self.classes {
             match class.as_str() {
-                "unnumbered" => out.unnumbered = true,
+                "unnumbered" => return None,
                 _ if out.kind.is_some() => return None,
                 kind => out.kind = Some(kind.to_string()),
             }
@@ -137,8 +137,8 @@ fn figure_key(out: &mut FigureAttrs, key: &str, value: &str) -> bool {
     }
 }
 
-/// `label` and `numbered` as a tag spells them; false for any other key or
-/// value.
+/// A statement's `label` and `numbered` as its tag spells them; false for any
+/// other key or value.
 fn named_key(label: &mut Option<String>, unnumbered: &mut bool, key: &str, value: &str) -> bool {
     match (key, value) {
         ("label", v) if is_label(v) => {
@@ -165,10 +165,11 @@ pub(crate) fn figure_tag<'a>(
                 out.kind = Some(value.clone());
                 true
             }
-            key => {
-                named_key(&mut out.label, &mut out.unnumbered, key, value)
-                    || figure_key(&mut out, key, value)
+            "label" if is_label(value) => {
+                out.label = Some(value.clone());
+                true
             }
+            key => figure_key(&mut out, key, value),
         };
         if !read {
             refused.push(key.clone());
@@ -177,16 +178,16 @@ pub(crate) fn figure_tag<'a>(
     (out, refused)
 }
 
-/// A `qm-statement` tag's attributes, and the names it does not read. One
-/// naming no kind is of kind `statement`.
+/// A `qm-statement` tag's attributes, its kind in lowercase, and the names it
+/// does not read; `None` where it names no kind.
 pub(crate) fn statement_tag<'a>(
     attrs: impl Iterator<Item = (&'a String, &'a String)>,
-) -> (StatementAttrs, Vec<String>) {
+) -> Option<(StatementAttrs, Vec<String>)> {
     let (mut out, mut refused) = (StatementAttrs::default(), Vec::new());
     for (key, value) in attrs {
         let read = match key.as_str() {
-            "kind" if is_kind_name(value) => {
-                out.kind = value.clone();
+            "kind" => {
+                out.kind = value.to_ascii_lowercase();
                 true
             }
             key => named_key(&mut out.label, &mut out.unnumbered, key, value),
@@ -195,13 +196,7 @@ pub(crate) fn statement_tag<'a>(
             refused.push(key.clone());
         }
     }
-    if out.kind.is_empty() {
-        out.kind = "statement".into();
-        if !refused.iter().any(|k| k == "kind") {
-            refused.push("kind".into());
-        }
-    }
-    (out, refused)
+    is_kind_name(&out.kind).then_some((out, refused))
 }
 
 /// A stretch of a run: text, or a reference.
@@ -284,35 +279,29 @@ pub(crate) fn unbracketed<'m>(
 ) -> Option<&'m str> {
     let inner = markup.strip_prefix('[')?.strip_suffix(']')?;
     let label = inner.strip_prefix('@')?;
-    let runs_on = after
-        .iter()
-        .find(|c| !matches!(c, ':' | '-' | '_' | '.'))
-        .is_some_and(|c| c.is_alphanumeric());
+    let runs_on = match after {
+        [c, d, ..] if is_label_char(*c) => c.is_alphanumeric() || d.is_alphanumeric(),
+        [c, ..] => c.is_alphanumeric(),
+        [] => false,
+    };
     (is_label(label) && has_prefix(label) && !runs_on && !before.is_some_and(char::is_alphanumeric))
         .then_some(inner)
 }
 
 /// The length of the label after a bare `@` that a reference reads, one
-/// opening with a [known prefix](PREFIXES) and a colon. Punctuation the word
-/// ends with is the sentence's.
+/// opening with a [known prefix](PREFIXES) and a colon. Punctuation the label
+/// ends before is the sentence's.
 pub(crate) fn bare(after: &[Ch]) -> Option<usize> {
-    let run = after
-        .iter()
-        .take_while(|ch| !ch.lit && is_label_char(ch.c))
-        .count();
-    if after.get(run).is_some_and(|ch| ch.c.is_alphanumeric()) {
+    let len = label_len(after.iter().take_while(|ch| !ch.lit).map(|ch| ch.c));
+    if after.get(len).is_some_and(|ch| ch.c.is_alphanumeric()) {
         return None;
     }
-    let len = after[..run]
-        .iter()
-        .rposition(|ch| ch.c.is_ascii_alphanumeric())?
-        + 1;
     let label = text(&after[..len]);
     (is_label(&label) && has_prefix(&label)).then_some(len)
 }
 
 /// Whether `label` opens with a [known prefix](PREFIXES) and a colon.
-pub(crate) fn has_prefix(label: &str) -> bool {
+pub fn has_prefix(label: &str) -> bool {
     label
         .split_once(':')
         .is_some_and(|(prefix, _)| PREFIXES.contains(&prefix))
@@ -409,6 +398,17 @@ mod tests {
             ("@{smith2020} says", vec!["<@{smith2020}>", " says"]),
             ("as @fig:sun.", vec!["as ", "<[@fig:sun]>", "."]),
             ("(@eq:a-b)", vec!["(", "<[@eq:a-b]>", ")"]),
+            (
+                "@fig:x---which @fig:a--b @fig:x...",
+                vec![
+                    "<[@fig:x]>",
+                    "---which ",
+                    "<[@fig:a]>",
+                    "--b ",
+                    "<[@fig:x]>",
+                    "...",
+                ],
+            ),
             ("[[@a]]", vec!["[", "<[@a]>", "]"]),
         ] {
             assert_eq!(read(s), want, "{s}");
@@ -436,11 +436,10 @@ mod tests {
     fn an_attribute_block_reads_whole_or_not_at_all() {
         let figure = |s| AttrBlock::parse(s).and_then(|b| b.figure());
         assert_eq!(
-            figure("{#fig:x .table .unnumbered placement=top span=page columns=2}"),
+            figure("{#fig:x .table placement=top span=page columns=2}"),
             Some(FigureAttrs {
                 kind: Some("table".into()),
                 label: Some("fig:x".into()),
-                unnumbered: true,
                 placement: Some(Placement::Top),
                 span_page: true,
                 columns: Some(2),
@@ -452,6 +451,10 @@ mod tests {
             "{#fig:x y}",
             "{#a #b}",
             "{.a .b}",
+            "{#a--b}",
+            "{#a .unnumbered}",
+            "{-}",
+            "{.qm-a}",
             "{columns=1}",
             "{placement=left}",
             "{#}",

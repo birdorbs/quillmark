@@ -32,19 +32,31 @@ use quillmark_core::attachment::Resolution;
 use quillmark_core::error::MAX_NESTING_DEPTH;
 use quillmark_core::path::DocPath;
 use quillmark_core::quill::{DocIndex, Named};
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::ops::Range;
 
 /// What a content field draws from beyond itself: the session's drawable
 /// attachments, the field's plate address, which a missing alt names, and the
 /// document's labels and bibliography keys, with the field's address among
-/// them.
+/// them and the labels it has written.
 #[derive(Clone, Copy)]
 pub(crate) struct Draw<'a> {
     pub images: &'a Resolution,
     pub field: &'a str,
     pub index: &'a DocIndex,
     pub at: Option<&'a DocPath>,
+    pub labels: &'a RefCell<HashSet<String>>,
+}
+
+impl Draw<'_> {
+    /// `label`, where this is the one thing in the document it goes on: the
+    /// first in document order, since a second would fail every reference to
+    /// it.
+    fn claim(&self, label: &str) -> Option<String> {
+        let here = self.index.label(label).map(|l| &l.at) == self.at;
+        (here && self.labels.borrow_mut().insert(label.to_string())).then(|| label.to_string())
+    }
 }
 
 /// Does Typst's lexer read `c` as a newline where the emitter writes document
@@ -347,15 +359,31 @@ pub enum EmitError {
     /// deliver one: coercion parses the same way.
     #[error("invalid date in field {field:?}: {value:?} is not a recognized date")]
     InvalidDate { field: String, value: String },
+    /// A value that is no content, which printed as it is would put its JSON on
+    /// the page. Only a direct `update` or a defect above delivers one.
+    #[error("the content of field {field:?} does not read: {reason}")]
+    InvalidContent { field: String, reason: String },
 }
 
 impl EmitError {
     pub fn code(&self) -> &'static str {
         match self {
-            EmitError::NestingTooDeep { .. } => "typst::emit",
+            EmitError::NestingTooDeep { .. } | EmitError::InvalidContent { .. } => "typst::emit",
             EmitError::InvalidDate { .. } => "backend::invalid_date",
         }
     }
+}
+
+/// What a block directly inside a figure or a statement is to its layout.
+#[derive(Clone, Copy, PartialEq)]
+enum Part {
+    Caption,
+    /// A cell of the figure's grid.
+    Panel,
+    /// Set from the start edge, as text in the flow is.
+    Prose,
+    /// Set as its container sets it.
+    Object,
 }
 
 impl From<EmitError> for quillmark_core::error::RenderError {
@@ -439,8 +467,8 @@ struct Emit<'a> {
     /// Each footnote's note markup emitted so far, and the label its first
     /// footnote carries.
     notes: Vec<(String, String)>,
-    /// The labels this content has written.
-    labels: HashSet<String>,
+    /// How many numbered figures stand directly around what is emitted.
+    above: usize,
     draw: Option<Draw<'a>>,
 }
 
@@ -471,7 +499,7 @@ impl<'a> Emit<'a> {
             mark_cursor: 0,
             scope,
             notes: Vec::new(),
-            labels: HashSet::new(),
+            above: 0,
             draw,
         }
     }
@@ -517,24 +545,26 @@ impl<'a> Emit<'a> {
         rt.lines[i].containers.get(depth)?;
         let (container, run) = quillmark_content::view::run(&rt.lines, i..range.end, depth);
         let j = run.end;
+        let above = self.above;
+        if !matches!(container, Container::Figure { .. }) {
+            self.above = 0;
+        }
         match container {
             Container::ListItem { ordered, start, .. } => {
                 self.emit_list(i..j, depth, *ordered, *start);
-                Some(j)
             }
             Container::Quote { .. } => {
                 self.emit_quote(i..j, depth);
-                Some(j)
             }
             Container::Figure { attrs, .. } => {
                 self.emit_figure(i..j, depth, attrs);
-                Some(j)
             }
             Container::Statement { attrs, .. } => {
                 self.emit_statement(i..j, depth, attrs);
-                Some(j)
             }
         }
+        self.above = above;
+        Some(j)
     }
 
     fn segment_end(&self, range: Range<usize>, depth: usize, i: usize) -> usize {
@@ -703,16 +733,11 @@ impl<'a> Emit<'a> {
         self.end_newline = true;
     }
 
-    /// `label`, where this is the one thing in the document it goes on: the
-    /// first in document order, since a second would fail every reference to
-    /// it.
-    fn claim(&mut self, label: Option<&str>) -> Option<String> {
-        let label = label?;
-        let here = match self.draw {
-            Some(draw) => draw.index.label(label).map(|l| &l.at) == draw.at,
-            None => true,
-        };
-        (here && self.labels.insert(label.to_string())).then(|| label.to_string())
+    fn claim(&self, label: Option<&str>) -> Option<String> {
+        match self.draw {
+            Some(draw) => draw.claim(label?),
+            None => label.map(str::to_string),
+        }
     }
 
     /// The ends of a container's direct children from `range.start`: each
@@ -735,36 +760,99 @@ impl<'a> Emit<'a> {
         out
     }
 
+    /// Whether `line` is a caption with text in it, directly at `depth`.
+    fn is_caption(&self, line: usize, depth: usize) -> bool {
+        let (lo, hi) = self.line_usv[line];
+        let held = &self.rt.lines[line];
+        held.kind == LineKind::Caption
+            && held.containers.len() == depth
+            && !self.chars[lo..hi].iter().all(|c| c.is_whitespace())
+    }
+
+    /// The island that is the whole of the leaf at `line`, directly at `depth`.
+    fn lone_island(&self, line: usize, depth: usize) -> Option<&'a IslandType> {
+        let (lo, hi) = self.line_usv[line];
+        let held = &self.rt.lines[line];
+        let lone = held.kind == LineKind::Para
+            && held.containers.len() == depth
+            && hi == lo + 1
+            && self.chars[lo] == ISLAND_SLOT;
+        lone.then(|| self.island_at(lo).map(|isl| &isl.island_type))?
+    }
+
+    /// What `child`, a direct child of a figure at `depth`, is in its layout.
+    fn figure_part(&self, child: &Range<usize>, depth: usize, grid: bool) -> Part {
+        let line = &self.rt.lines[child.start];
+        match line.containers.get(depth) {
+            Some(Container::Figure { .. }) if grid => Part::Panel,
+            Some(Container::Figure { .. }) => Part::Object,
+            Some(_) => Part::Prose,
+            None => match (&line.kind, self.lone_island(child.start, depth)) {
+                (_, Some(IslandType::Image)) if grid => Part::Panel,
+                (_, Some(IslandType::Image | IslandType::Table)) => Part::Object,
+                (LineKind::Code { .. } | LineKind::Rule, _) => Part::Object,
+                _ => Part::Prose,
+            },
+        }
+    }
+
     /// A container's content as the content blocks closing a helper call whose
-    /// arguments are written up to `at: `: its place in them of the caption,
-    /// then `)` and each block. The caption is a block of its own, whose
-    /// blankness reads as none; the rest join what they stand beside, or
-    /// each stand alone where `apart`.
-    fn emit_blocks(&mut self, range: Range<usize>, depth: usize, apart: bool) {
-        let mut blocks: Vec<(bool, Range<usize>)> = Vec::new();
+    /// arguments are written up to `panels: ` or `at: `: the places of its
+    /// panels and of its caption among them, then `)` and each block. The
+    /// caption and each panel is a block of its own, and the rest join what of
+    /// their part they stand beside.
+    fn emit_blocks(
+        &mut self,
+        range: Range<usize>,
+        depth: usize,
+        part: impl Fn(&Self, &Range<usize>) -> Part,
+    ) {
+        let mut blocks: Vec<(Part, Range<usize>)> = Vec::new();
         for child in self.children(range, depth) {
             let line = &self.rt.lines[child.start];
             let caption = line.containers.len() == depth && line.kind == LineKind::Caption;
+            if caption && !self.is_caption(child.start, depth) {
+                continue;
+            }
+            let part = if caption {
+                Part::Caption
+            } else {
+                part(self, &child)
+            };
             match blocks.last_mut() {
-                Some((false, held)) if !caption && !apart => held.end = child.end,
-                _ => blocks.push((caption, child)),
+                Some((last, held))
+                    if *last == part
+                        && matches!(part, Part::Prose | Part::Object)
+                        && held.end == child.start =>
+                {
+                    held.end = child.end
+                }
+                _ => blocks.push((part, child)),
             }
         }
-        let caption = blocks.iter().position(|(caption, held)| {
-            let (lo, hi) = self.line_usv[held.start];
-            *caption && !self.chars[lo..hi].iter().all(|c| c.is_whitespace())
-        });
-        match caption {
+        let panels: Vec<String> = blocks
+            .iter()
+            .filter(|(part, _)| *part != Part::Caption)
+            .enumerate()
+            .filter(|(_, (part, _))| *part == Part::Panel)
+            .map(|(at, _)| format!("{at},"))
+            .collect();
+        if !panels.is_empty() {
+            self.out
+                .push_str(&format!("panels: ({}), ", panels.concat()));
+        }
+        match blocks.iter().position(|(part, _)| *part == Part::Caption) {
             Some(at) => self.out.push_str(&format!("at: {at})")),
             None => self.out.push_str("at: none)"),
         }
-        for (at, (is_caption, held)) in blocks.into_iter().enumerate() {
+        for (part, held) in blocks {
             self.out.push('[');
-            if is_caption {
-                if Some(at) == caption {
-                    self.emit_segment(held);
-                }
+            if part == Part::Caption {
+                self.emit_segment(held);
             } else {
+                if part == Part::Prose {
+                    self.out.push_str("#align(start)[");
+                }
                 self.out.push('\n');
                 self.end_newline = true;
                 self.emit_block_level(held, depth);
@@ -773,6 +861,9 @@ impl<'a> Emit<'a> {
                 self.out.truncate(self.out.trim_end_matches('\n').len());
                 self.end_newline = false;
                 self.open_line();
+                if part == Part::Prose {
+                    self.out.push(']');
+                }
             }
             self.out.push(']');
         }
@@ -780,36 +871,28 @@ impl<'a> Emit<'a> {
         self.end_newline = true;
     }
 
-    /// `#_qm-figure(kind, …)[…]`. A figure directly inside another is a part of
-    /// it.
+    /// `#_qm-figure(kind, …)[…]`. A figure with no caption and no label is a
+    /// plain group, one directly inside a numbered figure a part of it, and one
+    /// inside a part plain again.
     fn emit_figure(&mut self, range: Range<usize>, depth: usize, attrs: &FigureAttrs) {
         let label = self.claim(attrs.label.as_deref());
-        let above = &self.rt.lines[range.start].containers[..depth];
-        let inside = above
-            .iter()
-            .rev()
-            .take_while(|c| matches!(c, Container::Figure { .. }))
-            .count();
         let children = self.children(range.clone(), depth + 1);
         let kind = match attrs.kind.as_deref() {
             Some(kind) => kind,
             None => self.kind_of(&children, depth + 1),
         };
-        let captioned = children.iter().any(|c| {
-            let line = &self.rt.lines[c.start];
-            line.containers.len() == depth + 1 && line.kind == LineKind::Caption
-        });
-        // A figure nobody can name takes no number, which would leave a gap.
-        let numbered = !attrs.unnumbered && (captioned || attrs.label.is_some() || inside == 1);
+        let named =
+            attrs.label.is_some() || children.iter().any(|c| self.is_caption(c.start, depth + 1));
         self.open_line();
         self.out.push_str(&format!("#_qm-figure(\"{kind}\", "));
         self.push_label(label);
-        if !numbered || inside > 1 {
-            self.out.push_str("numbered: false, ");
-        }
-        if inside > 0 {
+        let part = named && self.above == 1;
+        if part {
             self.out.push_str("part: true, ");
-        } else {
+        } else if !named || self.above > 1 {
+            self.out.push_str("plain: true, ");
+        }
+        if !part && self.above < 2 {
             // Typst refuses a figure across the columns that stays in the flow.
             let placement = attrs
                 .placement
@@ -825,7 +908,11 @@ impl<'a> Emit<'a> {
         if let Some(columns) = attrs.columns {
             self.out.push_str(&format!("columns: {columns}, "));
         }
-        self.emit_blocks(range, depth + 1, attrs.columns.is_some());
+        self.above += usize::from(named);
+        let grid = attrs.columns.is_some();
+        self.emit_blocks(range, depth + 1, |this, child| {
+            this.figure_part(child, depth + 1, grid)
+        });
     }
 
     /// What a figure holding `children` is a figure of where it does not say:
@@ -838,15 +925,9 @@ impl<'a> Emit<'a> {
         let Some(first) = first.filter(|c| lines[c.start].containers.len() == depth) else {
             return "figure";
         };
-        let (lo, hi) = self.line_usv[first.start];
-        let table = hi == lo + 1
-            && self.chars[lo] == ISLAND_SLOT
-            && self
-                .island_at(lo)
-                .is_some_and(|isl| isl.island_type == IslandType::Table);
         match lines[first.start].kind {
             LineKind::Code { .. } => "listing",
-            LineKind::Para if table => "table",
+            _ if self.lone_island(first.start, depth) == Some(&IslandType::Table) => "table",
             _ => "figure",
         }
     }
@@ -861,7 +942,7 @@ impl<'a> Emit<'a> {
         if attrs.unnumbered {
             self.out.push_str("numbered: false, ");
         }
-        self.emit_blocks(range, depth + 1, false);
+        self.emit_blocks(range, depth + 1, |_, _| Part::Object);
     }
 
     fn push_label(&mut self, label: Option<String>) {
@@ -1104,14 +1185,7 @@ impl<'a> Emit<'a> {
                     .unwrap_or_else(|| quillmark_content::view::cell(&Content::empty()));
                 self.footnote(cell_markup(&note, false, self.draw))
             }
-            IslandType::Math => match math_label(&isl.props) {
-                Some(label) => {
-                    let key = self.claim(Some(label));
-                    let key = key.map_or("none".to_string(), |k| format!("\"{k}\""));
-                    crate::tex::labelled_equation(tex_of(isl), &key)
-                }
-                None => equation(isl),
-            },
+            IslandType::Math => equation(isl, self.draw),
             IslandType::Ref => reference(isl, self.draw),
         }
     }
@@ -1654,7 +1728,12 @@ fn tex_of(isl: &Island) -> &str {
 }
 
 /// A math island's markup, the same in prose, a cell and a note.
-fn equation(isl: &Island) -> String {
+fn equation(isl: &Island, draw: Option<Draw<'_>>) -> String {
+    if let Some(label) = math_label(&isl.props) {
+        let key = draw.map_or(Some(label.to_string()), |d| d.claim(label));
+        let key = key.map_or("none".to_string(), |k| format!("\"{k}\""));
+        return crate::tex::labelled_equation(tex_of(isl), &key);
+    }
     crate::tex::equation(
         tex_of(isl),
         isl.props.get("display") == Some(&serde_json::Value::Bool(true)),
@@ -1691,7 +1770,7 @@ fn cell_markup(cell: &Cell, breakable: bool, draw: Option<Draw<'_>>) -> String {
                 if let Some(isl) = islands.next() {
                     out.push_str(&match isl.island_type {
                         IslandType::Ref => reference(isl, draw),
-                        _ => equation(isl),
+                        _ => equation(isl, draw),
                     });
                 }
                 return (pos + 1, Tail::Expr);

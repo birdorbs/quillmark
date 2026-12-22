@@ -264,9 +264,12 @@ Warnings of a render about labels, references and bibliography fields. A referen
 
 - `bibliography::duplicate_key`
 - `bibliography::invalid_entry`
+- `bibliography::invalid_field`
 - `label::duplicate`
+- `label::unread`
 - `ref::ambiguous`
 - `ref::unnumbered`
+- `ref::unread`
 - `ref::unresolved`
 
 ## `typst::`

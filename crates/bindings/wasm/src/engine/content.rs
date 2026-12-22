@@ -88,7 +88,7 @@ export type ContentContainer = { id: string } & (
     | { kind: "item"; attrs?: { checked?: boolean } }
     | { kind: "quote" }
     | { kind: "figure"; attrs?: {
-        kind?: string; label?: string; numbered?: false;
+        kind?: string; label?: string;
         placement?: "top" | "bottom" | "auto"; span?: "page"; columns?: number;
     } }
     | { kind: "statement"; attrs: { kind: string; label?: string; numbered?: false } }

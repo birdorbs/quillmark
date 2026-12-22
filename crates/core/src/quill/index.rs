@@ -3,9 +3,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use quillmark_content::attrs::{Reference, math_label};
+use quillmark_content::attrs::{Reference, has_prefix, is_ref_key, math_label};
 use quillmark_content::model::{
-    BlockKind, Container, ContainerKind, Content, ISLAND_SLOT, Island, IslandType,
+    BlockKind, Codec, Container, ContainerKind, Content, ISLAND_SLOT, Island, IslandType, MarkKind,
 };
 
 use super::bibliography::{Bibliography, DropReason};
@@ -69,20 +69,26 @@ impl DocIndex {
 
 impl QuillConfig {
     /// Index the plate JSON `data`, with a warning for each label and entry a
-    /// second one repeats, each entry that does not read, and each reference
-    /// that names nothing, two things, or something with no number.
+    /// second one repeats, each entry and field that does not read, each
+    /// reference that names nothing, two things, or something with no number,
+    /// and each text that spells a label or a reference and is neither.
     pub fn index_plate(&self, data: &serde_json::Value) -> (DocIndex, Vec<Diagnostic>) {
         let mut index = DocIndex::default();
         let mut diags = Vec::new();
         self.each_plate_bibliography(data, &mut |at, source| {
             let read = Bibliography::read(source);
             diags.extend(read.dropped.iter().map(|d| dropped_entry(at, d)));
+            diags.extend(read.fields.iter().map(|f| dropped_field(at, f)));
             if read.keys.is_empty() {
                 return;
             }
             let place = index.bibliographies.len();
             for key in read.keys {
-                index.keys.entry(key).or_insert(place);
+                if let Some(&first) = index.keys.get(&key) {
+                    diags.push(shared_key(at, &key, &index.bibliographies[first].0));
+                } else {
+                    index.keys.insert(key, place);
+                }
             }
             index.bibliographies.push((at.clone(), read.source));
         });
@@ -107,10 +113,13 @@ impl QuillConfig {
                 }
             });
         });
+        // In a document that sets up nothing to refer to, a key in brackets is
+        // as likely a handle, and prints as typed either way.
+        let refers = !index.labels.is_empty() || self.declares_bibliography();
         for (at, key) in &refs {
             let found = index.labels.get(key);
             let (code, message, hint) = match found {
-                None if index.keys.contains_key(key) => continue,
+                None if index.keys.contains_key(key) || !(refers || has_prefix(key)) => continue,
                 None => (
                     "ref::unresolved",
                     format!(
@@ -142,7 +151,27 @@ impl QuillConfig {
                     .with_hint(hint.to_string()),
             );
         }
+        self.each_plate_content(data, &mut |at, content| {
+            each_unread(content, &index, &mut |unread| {
+                diags.push(unread_diagnostic(at, unread));
+            });
+        });
         (index, diags)
+    }
+
+    fn declares_bibliography(&self) -> bool {
+        fn holds(field: &FieldSchema) -> bool {
+            let variants = field.variants.iter().flat_map(|v| v.values());
+            matches!(field.r#type, FieldType::Bibliography)
+                || field.items.as_deref().is_some_and(holds)
+                || (field.properties.iter().flat_map(|p| p.values())).any(|f| holds(f))
+                || variants
+                    .flat_map(|fields| fields.values())
+                    .any(|f| holds(f))
+        }
+        std::iter::once(&self.main)
+            .chain(&self.card_kinds)
+            .any(|card| card.fields.values().any(holds))
     }
 
     /// Call `each` on every non-blank `bibliography` value of the plate JSON
@@ -181,6 +210,15 @@ fn each_source(
     }
 }
 
+/// The figures and statements of `content` that hold a caption with text in it.
+fn captioned(content: &Content) -> HashSet<&str> {
+    let lines = content.blocks.iter().zip(content.text.split('\n'));
+    lines
+        .filter(|(block, text)| block.kind == BlockKind::Caption && !text.trim().is_empty())
+        .filter_map(|(block, _)| block.path.last().map(String::as_str))
+        .collect()
+}
+
 /// Call `each` on every label of `content` in the order its text runs, a
 /// container's ahead of what it holds, with whether what it sits on takes a
 /// number.
@@ -190,33 +228,33 @@ fn each_label(content: &Content, each: &mut dyn FnMut(&str, bool)) {
         .iter()
         .map(|c| (c.id.as_str(), c))
         .collect();
+    let captioned = captioned(content);
     let mut met: HashSet<&str> = HashSet::new();
     let mut islands = content.islands.iter();
     for (block, text) in content.blocks.iter().zip(content.text.split('\n')) {
-        let mut outer: Option<&ContainerKind> = None;
-        // A subfigure is numbered under its figure, so it is numbered where
-        // that is, and one level down only.
-        let mut above = true;
+        // The numbered figures directly around: a part is numbered under one,
+        // and nothing under a part is.
+        let mut above = 0;
         for id in &block.path {
             let Some(container) = kinds.get(id.as_str()) else {
                 continue;
             };
-            let inside = matches!(outer, Some(ContainerKind::Figure(_)));
             let (label, numbered) = match &container.kind {
-                ContainerKind::Figure(f) => (&f.label, !f.unnumbered && (above || !inside)),
+                ContainerKind::Figure(f) => (&f.label, above < 2),
                 ContainerKind::Statement(s) => (&s.label, !s.unnumbered && s.kind != "proof"),
                 _ => (&None, true),
             };
-            if let Some(label) = label
-                && !met.contains(id.as_str())
+            if met.insert(id)
+                && let Some(label) = label
             {
                 each(label, numbered);
             }
-            met.insert(id);
-            if matches!(container.kind, ContainerKind::Figure(_)) {
-                above = numbered && !inside;
-            }
-            outer = Some(&container.kind);
+            above = match &container.kind {
+                ContainerKind::Figure(f) => {
+                    above + usize::from(f.label.is_some() || captioned.contains(id.as_str()))
+                }
+                _ => 0,
+            };
         }
         if let BlockKind::Heading {
             label: Some(label), ..
@@ -230,8 +268,123 @@ fn each_label(content: &Content, each: &mut dyn FnMut(&str, bool)) {
             {
                 each(label, true);
             }
+            for slot in island.slots.values() {
+                each_label(slot, each);
+            }
         }
     }
+}
+
+/// Text that spells a label or a reference and was read as neither.
+#[derive(Debug, PartialEq)]
+enum Unread {
+    /// `@key`, whose key names something, and whether that is an entry.
+    Key(String, bool),
+    /// `{#label …}`.
+    Label(String),
+}
+
+/// Call `each` once on each spelling `content` holds as text outside its code,
+/// its cells' and notes' too.
+fn each_unread(content: &Content, index: &DocIndex, each: &mut dyn FnMut(Unread)) {
+    fn walk(content: &Content, index: &DocIndex, out: &mut Vec<Unread>) {
+        if content.codec == Codec::Plain {
+            return;
+        }
+        let code: Vec<(usize, usize)> = content
+            .marks
+            .iter()
+            .filter(|m| m.kind == MarkKind::Code)
+            .map(|m| (m.start, m.end))
+            .collect();
+        let mut start = 0;
+        for (block, text) in content.blocks.iter().zip(content.text.split('\n')) {
+            if text.contains(['@', '{']) && !matches!(block.kind, BlockKind::Code { .. }) {
+                let chars: Vec<char> = text.chars().collect();
+                for at in 0..chars.len() {
+                    let coded = |&(a, b): &(usize, usize)| (a..b).contains(&(start + at));
+                    let found = match chars[at] {
+                        '@' | '{' if code.iter().any(coded) => None,
+                        '@' if at == 0 || !chars[at - 1].is_alphanumeric() => {
+                            key_at(&chars[at + 1..], index)
+                        }
+                        '{' => label_at(&chars[at + 1..]),
+                        _ => None,
+                    };
+                    out.extend(found.filter(|f| !out.contains(f)));
+                }
+            }
+            start += text.chars().count() + 1;
+        }
+        for slot in content.islands.iter().flat_map(|i| i.slots.values()) {
+            walk(slot, index, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(content, index, &mut out);
+    out.into_iter().for_each(each);
+}
+
+/// The longest key opening `after` that names something, where it ends a word.
+fn key_at(after: &[char], index: &DocIndex) -> Option<Unread> {
+    let word: String = after.iter().take_while(|c| !c.is_whitespace()).collect();
+    let ends = word.char_indices().map(|(at, c)| (at + c.len_utf8(), c));
+    let mut ends: Vec<usize> = ends
+        .filter(|&(end, c)| {
+            let next = word[end..].chars().next();
+            (c.is_alphanumeric() || c == '_')
+                && !next.is_some_and(|n| n.is_alphanumeric() || n == '_')
+        })
+        .map(|(end, _)| end)
+        .take(16)
+        .collect();
+    ends.reverse();
+    ends.into_iter()
+        .map(|end| &word[..end])
+        .filter(|key| is_ref_key(key))
+        .find_map(|key| match index.names(key) {
+            Named::Nothing => None,
+            named => Some(Unread::Key(key.to_string(), named == Named::Entry)),
+        })
+}
+
+/// The label an unread attribute block opening before `after` spells.
+fn label_at(after: &[char]) -> Option<Unread> {
+    let end = after.iter().position(|c| matches!(c, '{' | '}'))?;
+    let inner: String = after[..end].iter().collect();
+    let label = inner.split_whitespace().find_map(|p| p.strip_prefix('#'))?;
+    let word = label.starts_with(|c: char| c.is_alphabetic());
+    (after[end] == '}' && word).then(|| Unread::Label(label.to_string()))
+}
+
+fn unread_diagnostic(at: &DocPath, unread: Unread) -> Diagnostic {
+    let (code, name, key, message, hint) = match unread {
+        Unread::Key(key, entry) => {
+            let hint = if entry {
+                format!(
+                    "Write `[@{key}]`, `[@{key}, p. 7]` with a comma before the page, or `@{{{key}}}` in a \
+                     sentence. Several take semicolons: `[@{key}; @other]`."
+                )
+            } else {
+                format!("Write `[@{key}]`.")
+            };
+            let message = format!("`@{key}` is text here, not a reference to `{key}`");
+            ("ref::unread", "key", key, message, hint)
+        }
+        Unread::Label(label) => {
+            let message = format!("`{{#{label}}}` is text here, not a label");
+            let hint = "A label is letters and digits with a single `:`, `-`, `_` or `.` between them. It ends a \
+                        heading, a display equation's line or a figure's `: ` caption line, after a space, beside \
+                        only what that place takes."
+                .to_string();
+            ("label::unread", "label", label, message, hint)
+        }
+    };
+    Diagnostic::new(Severity::Warning, message)
+        .with_code(code.to_string())
+        .with_path(at.to_string())
+        .with_arg(name, key.into())
+        .with_hint(hint)
 }
 
 /// Call `each` on every key `content` refers to, its cells' and notes' too.
@@ -262,6 +415,38 @@ fn duplicate_label(at: &DocPath, label: &str, first: &DocPath) -> Diagnostic {
     .with_path(at.to_string())
     .with_arg("label", label.into())
     .with_hint("Give this one a label of its own.".to_string())
+}
+
+fn shared_key(at: &DocPath, key: &str, first: &DocPath) -> Diagnostic {
+    Diagnostic::new(
+        Severity::Warning,
+        format!("the entry `{key}` repeats a key `{first}` holds, whose entry is cited"),
+    )
+    .with_code("bibliography::duplicate_key".to_string())
+    .with_path(at.to_string())
+    .with_arg("key", key.into())
+    .with_hint("Remove one of the two, or give it another key.".to_string())
+}
+
+fn dropped_field(at: &DocPath, dropped: &super::bibliography::DroppedField) -> Diagnostic {
+    let super::bibliography::DroppedField {
+        line,
+        key,
+        field,
+        reason,
+    } = dropped;
+    Diagnostic::new(
+        Severity::Warning,
+        format!(
+            "the `{field}` of the entry `{key}` on line {line} does not read ({reason}), so it is left out"
+        ),
+    )
+    .with_code("bibliography::invalid_field".to_string())
+    .with_path(at.to_string())
+    .with_arg("line", (*line).into())
+    .with_arg("key", key.as_str().into())
+    .with_arg("field", field.as_str().into())
+    .with_hint("Correct the field, or remove it.".to_string())
 }
 
 fn dropped_entry(at: &DocPath, entry: &super::bibliography::DroppedEntry) -> Diagnostic {
@@ -300,6 +485,10 @@ mod tests {
 
     fn quill() -> Quill {
         let yaml = "quill:\n  name: paper\n  version: 0.1.0\n  backend: typst\n  description: x\n\nschema:\n  main:\n    body: {}\n    fields:\n      title: { type: richtext }\n      references: { type: bibliography }\n";
+        load(yaml)
+    }
+
+    fn load(yaml: &str) -> Quill {
         let mut tree = FileTreeNode::Directory {
             files: Default::default(),
         };
@@ -350,21 +539,59 @@ mod tests {
     }
 
     #[test]
+    fn a_label_in_a_cell_or_a_note_is_a_label() {
+        let body = "| a |\n| --- |\n| $$x$$ {#eq:c} |\n\nBy @eq:c, @eq:n.[^1] @fig:a\n\n[^1]: $$y$$ {#eq:n}";
+        let body = format!("{FIGURE}\n{body}");
+        assert_eq!(warnings("", &body), vec![]);
+    }
+
+    #[test]
     fn each_mistake_warns_at_its_field() {
         let body = format!(
-            "{FIGURE}\n## One {{#fig:a}}\n\n## Two {{#sec:u .unnumbered}}\n\n```\nb\n```\n\n: B {{#fig:b .unnumbered}}\n\n$$x$$ {{#dup}}\n\n[@none; @none], @sec:u, @fig:b, [@dup]"
+            "{FIGURE}\n## One {{#fig:a}}\n\n## Two {{#sec:u .unnumbered}}\n\n<qm-statement kind=\"proof\" label=\"prf\">\n\nx\n\n</qm-statement>\n\n$$x$$ {{#dup}}\n\n[@none; @none], @sec:u, [@prf], [@dup]"
         );
-        let references = "@book{dup, title={A}}\n@book{dup, title={B}}\n@book{bad, title={A}";
+        let references =
+            "@book{dup, title={A}, year={soon}}\n@book{dup, title={B}}\n@book{bad, title={A}";
         assert_eq!(
             warnings(references, &body),
             vec![
                 at("bibliography::duplicate_key", "main.references", "dup"),
                 at("bibliography::invalid_entry", "main.references", "bad"),
+                at("bibliography::invalid_field", "main.references", "dup"),
                 at("label::duplicate", "main.body", "fig:a"),
                 at("ref::unresolved", "main.body", "none"),
-                at("ref::unnumbered", "main.body", "fig:b"),
+                at("ref::unnumbered", "main.body", "prf"),
                 at("ref::ambiguous", "main.body", "dup"),
             ]
         );
+    }
+
+    #[test]
+    fn text_that_spells_a_reference_or_a_label_warns() {
+        let body = format!(
+            "{FIGURE}\n@smith says [@smith and @jones], `@smith` \\@fig:a, a@smith @nobody\n\nx {{#sec:x}} {{#1}}"
+        );
+        assert_eq!(
+            warnings("@book{smith, title={A}}", &body),
+            vec![
+                at("ref::unread", "main.body", "smith"),
+                at("ref::unread", "main.body", "fig:a"),
+                at("label::unread", "main.body", "sec:x"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_handle_warns_only_where_the_document_has_something_to_refer_to() {
+        let yaml = "quill:\n  name: memo\n  version: 0.1.0\n  backend: typst\n  description: x\n\nschema:\n  main:\n    body: {}\n    fields: {}\n";
+        let quill = load(yaml);
+        let codes = |body: &str| -> Vec<String> {
+            let doc = Document::parse(&format!("~~~\n$quill: memo@0.1\n~~~\n\n{body}"));
+            let found = quill.validate(&doc.expect("parse").document);
+            found.into_iter().filter_map(|d| d.code).collect()
+        };
+        assert_eq!(codes("Thanks [@handle]."), Vec::<String>::new());
+        assert_eq!(codes("See @fig:x."), ["ref::unresolved"]);
+        assert_eq!(codes("# A {#a}\n\nThanks [@handle]."), ["ref::unresolved"]);
     }
 }

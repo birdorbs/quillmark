@@ -586,31 +586,59 @@ fn has_caption(ctx: &Ctx, frame: &Frame) -> bool {
 }
 
 /// Whether `child`, inside `parent`, writes as its one block and a `: ` line
-/// rather than a tag pair. In a figure with no caption of its own that line
-/// would read as the outer figure's.
+/// rather than a tag pair. In a figure with no caption of its own that line,
+/// the only one, would read as the outer figure's, in columns where it ends it.
 fn is_short_figure(ctx: &Ctx, child: &Frame, parent: &Frame) -> bool {
-    let Some(Level::Figure { attrs, .. }) = child.container else {
-        return false;
+    let shaped = |range: &std::ops::Range<usize>| {
+        matches!(
+            ctx.rt.lines[range.start].containers.get(parent.depth),
+            Some(Level::Figure { attrs, .. }) if attrs.kind.as_deref() != Some("unnumbered")
+        ) && is_captioned_block(ctx, range, parent.depth + 1)
     };
-    let nested = matches!(parent.container, Some(Level::Figure { .. }));
-    if attrs.kind.as_deref() == Some("unnumbered") || (nested && !has_caption(ctx, parent)) {
+    if !shaped(&child.range) {
         return false;
     }
+    let Some(Level::Figure { attrs, .. }) = &parent.container else {
+        return true;
+    };
+    if has_caption(ctx, parent) || (attrs.columns.is_some() && child.range.end < parent.range.end) {
+        return true;
+    }
     let lines = &ctx.rt.lines;
-    let caption = child.range.end - 1;
+    let mut at = parent.range.start;
+    let mut others = 0;
+    while at < parent.range.end {
+        let end = match lines[at].containers.get(parent.depth) {
+            Some(_) => {
+                crate::view::run(lines, at..parent.range.end, parent.depth)
+                    .1
+                    .end
+            }
+            None => at + 1,
+        };
+        others += usize::from(at != child.range.start && shaped(&(at..end)));
+        at = end;
+    }
+    others > 0
+}
+
+/// Whether `range`, a figure's lines, are one lone block and a caption under
+/// it, both directly at `depth`.
+fn is_captioned_block(ctx: &Ctx, range: &std::ops::Range<usize>, depth: usize) -> bool {
+    let lines = &ctx.rt.lines;
+    let caption = range.end - 1;
     lines[caption].kind == LineKind::Caption
-        && lines[caption].containers.len() == child.depth
-        && caption > child.range.start
-        && is_lone_block(ctx, child.range.start)
-        && lines[child.range.start].containers.len() == child.depth
-        && lines[child.range.start + 1..caption]
-            .iter()
-            .all(|l| l.continues)
+        && lines[caption].containers.len() == depth
+        && caption > range.start
+        && is_lone_block(ctx, range.start)
+        && lines[range.start].containers.len() == depth
+        && lines[range.start + 1..caption].iter().all(|l| l.continues)
 }
 
 /// Whether line `i`, a caption of `frame`, reads as a figure's formed around
 /// the lone block above it unless something parts the two. In a figure
-/// holding no other the pair's only `: ` line is its own.
+/// holding no other the pair's only `: ` line is its own, in columns where it
+/// ends the pair.
 fn caption_stands_apart(ctx: &Ctx, frame: &Frame, i: usize) -> bool {
     if frame.short || ctx.rt.lines[i].kind != LineKind::Caption {
         return false;
@@ -622,8 +650,13 @@ fn caption_stands_apart(ctx: &Ctx, frame: &Frame, i: usize) -> bool {
         let adjoins = ctx.rt.lines[k + 1..i].iter().all(|l| l.continues);
         adjoins
             && is_lone_block(ctx, k)
-            && (!matches!(frame.container, Some(Level::Figure { .. }))
-                || ctx.rt.lines[frame.range.clone()].iter().any(figures))
+            && match &frame.container {
+                Some(Level::Figure { attrs, .. }) => {
+                    (attrs.columns.is_some() && i + 1 < frame.range.end)
+                        || ctx.rt.lines[frame.range.clone()].iter().any(figures)
+                }
+                _ => true,
+            }
     })
 }
 
@@ -632,9 +665,6 @@ fn push_figure_block(attrs: &crate::attrs::FigureAttrs, out: &mut String) {
     let mut parts = Vec::new();
     parts.extend(attrs.label.iter().map(|l| format!("#{l}")));
     parts.extend(attrs.kind.iter().map(|k| format!(".{k}")));
-    if attrs.unnumbered {
-        parts.push(".unnumbered".into());
-    }
     parts.extend(attrs.placement.map(|p| format!("placement={}", p.as_str())));
     if attrs.span_page {
         parts.push("span=page".into());
