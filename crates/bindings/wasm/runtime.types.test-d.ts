@@ -13,6 +13,10 @@ import type {
 	PageSize as CanonicalPageSize,
 	FieldRegion as CanonicalFieldRegion,
 	ChangeSet as CanonicalChangeSet,
+	Engine,
+	LiveSession,
+	WorkerEngine,
+	WorkerSession,
 	ContentHit as CanonicalContentHit,
 	FieldCoverage as CanonicalFieldCoverage,
 	Widget as CanonicalWidget,
@@ -324,3 +328,14 @@ void quotedBody;
 import type { importMarkdown } from '../../../pkg/core/wasm';
 const _importWithoutShape: Parameters<typeof importMarkdown> = ['One line.'];
 void _importWithoutShape;
+
+// A worker session is the live one awaited: the same members, each taking the same
+// arguments and answering the same value or a promise of it.
+type Awaitable<T> = {
+	[K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: A) => Promise<R> | R : T[K];
+};
+void (0 as unknown as WorkerSession satisfies Awaitable<LiveSession>);
+const sessionKeys: KeysEqual<WorkerSession, LiveSession> = true;
+void sessionKeys;
+type EngineVerbs = Omit<Engine, 'open'>;
+void (0 as unknown as WorkerEngine satisfies EngineVerbs);
