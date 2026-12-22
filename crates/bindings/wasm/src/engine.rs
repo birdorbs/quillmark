@@ -1036,7 +1036,7 @@ impl Document {
     /// format changes, not on every release.
     #[wasm_bindgen(js_name = currentStorageVersion)]
     pub fn current_storage_version() -> String {
-        quillmark_core::document::STORAGE_V0_153_0.to_string()
+        quillmark_core::document::STORAGE_V0_154_0.to_string()
     }
 
     /// The canonical `$quill` reference grammar as author-facing text: the same
