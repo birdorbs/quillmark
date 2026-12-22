@@ -1,0 +1,25 @@
+#import "@local/quillmark-helper:0.2.0" as qm
+#import "@preview/charged-ieee:0.1.4": ieee
+#let d = qm.data
+
+#show: ieee.with(
+  title: [#qm.ink(d, "title")],
+  abstract: qm.ink(d, "abstract"),
+  authors: d.authors.map(a => {
+    let o = (name: qm.str(a.name))
+    for k in ("department", "organization", "location") { if a.at(k) != "" { o.insert(k, qm.ink(a, k)) } }
+    if a.email != "" { o.insert("email", qm.str(a.email)) }
+    o
+  }),
+  index-terms: d.index_terms,
+  paper-size: if d.paper_size == "a4" { "a4" } else { "us-letter" },
+  bibliography: if d.bibliography != none { bibliography(d.bibliography) },
+  figure-supplement: if d.figure_supplement == "Figure" [Figure] else [Fig.],
+)
+#set table(inset: (x: 8pt, y: 4pt), stroke: (x, y) => if y <= 1 { (top: 0.5pt) },
+  fill: (x, y) => if y > 0 and calc.rem(y, 2) == 0 { rgb("#efefef") })
+
+// A quote's body arrives as paragraphs, which the template would indent.
+#show quote.where(block: true): set par(first-line-indent: 0pt)
+
+#d.at("$body", default: none)
