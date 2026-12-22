@@ -131,15 +131,19 @@ impl QuillConfig {
     }
 
     fn coerce_and_validate(&self, doc: &Document) -> Result<Document, RenderError> {
+        let refused = |e: CoercionError| match self.validate_document(doc) {
+            Err(errors) => validation_errors(&errors),
+            Ok(()) => coercion_error(e),
+        };
         let coerced_payload = self
             .coerce_payload(&doc.main().payload().to_index_map())
-            .map_err(coercion_error)?;
+            .map_err(refused)?;
 
         let mut coerced_cards: Vec<Card> = Vec::with_capacity(doc.cards().len());
         for card in doc.cards() {
             let coerced_fields = self
                 .coerce_card(card.kind().unwrap_or(""), &card.payload().to_index_map())
-                .map_err(coercion_error)?;
+                .map_err(refused)?;
             coerced_cards.push(Card::from_parts(
                 rebuild_payload_with_meta(card, coerced_fields),
                 card.body().clone(),
@@ -152,9 +156,8 @@ impl QuillConfig {
         );
         let coerced_doc = Document::from_main_and_cards(coerced_main, coerced_cards);
 
-        self.validate_document(&coerced_doc).map_err(|errors| {
-            RenderError::new(errors.iter().map(|e| e.to_diagnostic()).collect())
-        })?;
+        self.validate_document(&coerced_doc)
+            .map_err(|errors| validation_errors(&errors))?;
 
         Ok(coerced_doc)
     }
@@ -390,7 +393,13 @@ pub(crate) fn seed_overlay_diagnostics(
     diags
 }
 
-/// Wrap a coercion error into a `validation::coercion_failed` failure.
+/// Every error validation found in one document, as the render's failure.
+fn validation_errors(errors: &[super::validation::ValidationError]) -> RenderError {
+    RenderError::new(errors.iter().map(|e| e.to_diagnostic()).collect())
+}
+
+/// Wrap a coercion error into a `validation::coercion_failed` failure, for a
+/// value the floor refuses and validation names no error on.
 /// `Diagnostic::path` is unset: coercion runs before structured validation, and
 /// the anchor the error does carry is schema-space (see
 /// [`CoercionError::args`](super::config::CoercionError::args)).

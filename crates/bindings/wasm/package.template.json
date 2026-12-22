@@ -10,14 +10,16 @@
     "url": "https://github.com/birdorbs/quillmark/issues"
   },
   "keywords": [
-    "markdown",
     "pdf",
+    "docx",
+    "word",
+    "pdf-generation",
+    "document-generation",
+    "templates",
     "typst",
-    "document",
-    "template",
-    "schema",
-    "forms",
-    "framework",
+    "markdown",
+    "invoice",
+    "pdf-forms",
     "wasm"
   ],
   "engines": {

@@ -4,7 +4,7 @@ use crate::output::{page_output_path, print_report, remove_stale_pages, write_fi
 use clap::Parser;
 use quillmark::{
     Attachments, CalendarDate, Diagnostic, Document, Engine, OutputFormat, RenderError,
-    RenderOptions, Report, ReportDiagnostic, Scalars, Severity,
+    RenderOptions, Report, Scalars, Severity,
 };
 use std::path::{Path, PathBuf};
 
@@ -144,11 +144,7 @@ pub fn execute(args: RenderArgs) -> Result<()> {
                 .map(hinted)
                 .collect();
             if json {
-                print_report(&Report {
-                    ok: false,
-                    diagnostics: said.iter().map(ReportDiagnostic::from).collect(),
-                    ..Report::default()
-                });
+                print_report(&Report::new(false, &said));
                 return Err(CliError::Reported);
             }
             return Err(CliError::Render(RenderError::new(said)));
@@ -204,12 +200,7 @@ pub fn execute(args: RenderArgs) -> Result<()> {
 
     let files: Vec<String> = files.iter().map(|f| f.display().to_string()).collect();
     if json {
-        print_report(&Report {
-            ok: true,
-            files,
-            diagnostics: said.iter().map(ReportDiagnostic::from).collect(),
-            next: None,
-        });
+        print_report(&Report::new(true, &said).with_files(files));
     } else {
         crate::errors::print_warnings(&said);
         for file in files {
