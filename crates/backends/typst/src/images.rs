@@ -1,13 +1,49 @@
 //! What a compile says about the images its plate drew.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use quillmark_core::attachment::ImageFormat;
 use quillmark_core::error::{Diagnostic, Severity};
 use quillmark_core::region::plate_addr_to_doc_path;
-use typst::foundations::{Label, Selector, Value};
+use typst::foundations::{Bytes, Label, Selector, Value};
 use typst::introspection::Introspector;
 use typst::utils::PicoStr;
+use typst::visualize::{ExchangeFormat, RasterImage};
 use typst_layout::PagedDocument;
 
 use quillmark_docx::from_typst::tags::marker;
+
+/// Each attachment Typst has been handed, under its key: the host's bytes, the
+/// same ones as Typst holds them, and whether they decode. A later compile
+/// drawing the same file neither hashes nor decodes it again.
+#[derive(Clone, Default)]
+pub(crate) struct Decoded(HashMap<String, (Arc<[u8]>, Bytes, bool)>);
+
+impl Decoded {
+    /// `file` as Typst holds it, and whether Typst can draw it: a file cut
+    /// short or in a variant of its format Typst does not read fails the
+    /// compile that draws it. Typst keeps the decode, so drawing repeats none.
+    pub fn of(&mut self, key: &str, file: &Arc<[u8]>, format: ImageFormat) -> (&Bytes, bool) {
+        if !matches!(self.0.get(key), Some((held, ..)) if Arc::ptr_eq(held, file)) {
+            let bytes = Bytes::new(file.clone());
+            let format = match format {
+                ImageFormat::Png => ExchangeFormat::Png,
+                ImageFormat::Jpeg => ExchangeFormat::Jpg,
+            };
+            let decodes = RasterImage::plain(bytes.clone(), format).is_ok();
+            self.0
+                .insert(key.to_string(), (file.clone(), bytes, decodes));
+        }
+        let (_, bytes, decodes) = &self.0[key];
+        (bytes, *decodes)
+    }
+
+    /// Forgets every key but those `keep` answers for.
+    pub fn retain(&mut self, keep: impl Fn(&str) -> bool) {
+        self.0.retain(|key, _| keep(key));
+    }
+}
 
 /// The marker the helper sets beside an image it draws with no alt text and
 /// not as decoration.

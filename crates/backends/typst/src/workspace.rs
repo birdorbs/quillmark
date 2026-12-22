@@ -11,6 +11,7 @@ use quillmark_core::{
 use typst::syntax::package::PackageSpec;
 
 use crate::helper::{self, HELPER_NAME, HELPER_NAMESPACE, HELPER_VERSION};
+use crate::images::Decoded;
 use crate::{FontLibrary, SchemaMeta, world};
 
 /// The workspace directory `--package-path` names.
@@ -86,7 +87,11 @@ pub fn workspace(
     source.config().each_plate_image(json_data, &mut |at, key| {
         refs.push((at.clone(), key.to_string()))
     });
-    let resolution = attachments.resolve(refs.iter().map(|(at, key)| (at.clone(), key.as_str())));
+    let mut decoded = Decoded::default();
+    let resolution = attachments.resolve(
+        refs.iter().map(|(at, key)| (at.clone(), key.as_str())),
+        |key, file, format| decoded.of(key, file, format).1,
+    );
     warnings.extend(resolution.warnings.iter().cloned());
 
     let meta = SchemaMeta::from_config(source.config());

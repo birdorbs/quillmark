@@ -12,10 +12,12 @@ use typst::utils::LazyHash;
 use typst::{Library, World};
 
 use crate::families::Families;
+use crate::images::Decoded;
 use crate::{FontLibrary, Plate, helper};
 use quillmark_core::{
     attachment::{Attachments, Resolution},
     error::{Diagnostic, Severity},
+    path::DocPath,
     quill::{CalendarDate, Quill, QuillExclude},
 };
 
@@ -255,6 +257,7 @@ pub(crate) struct QuillWorld {
     exclude: QuillExclude,
     /// The attachment keys the helper may draw, and the files serving them.
     images: Resolution,
+    decoded: Decoded,
 }
 
 impl QuillWorld {
@@ -322,6 +325,7 @@ impl QuillWorld {
             today: None,
             exclude,
             images: Resolution::default(),
+            decoded: Decoded::default(),
         };
         if let Some(library) =
             crate::families::with_run_rule(&world, &world.library, &world.families)
@@ -357,15 +361,31 @@ impl QuillWorld {
             self.binaries
                 .remove(&Self::helper_fid(&helper::attachment_file(slot)));
         }
-        for (slot, key) in images.keys().enumerate() {
-            if let Some(bytes) = attachments.get(key) {
+        for key in images.keys() {
+            if let (Some(file), Some((slot, format))) = (attachments.get(key), images.drawable(key))
+            {
+                let (bytes, _) = self.decoded.of(key, file, format);
                 self.binaries.insert(
                     Self::helper_fid(&helper::attachment_file(slot)),
-                    Bytes::new(bytes.clone()),
+                    bytes.clone(),
                 );
             }
         }
         self.images = images;
+    }
+
+    /// What this world may draw of `attachments` for `refs`, each an image's
+    /// path and key in document order.
+    pub(crate) fn resolve_attachments(
+        &mut self,
+        attachments: &Attachments,
+        refs: &[(DocPath, String)],
+    ) -> Resolution {
+        self.decoded.retain(|key| attachments.get(key).is_some());
+        attachments.resolve(
+            refs.iter().map(|(at, key)| (at.clone(), key.as_str())),
+            |key, file, format| self.decoded.of(key, file, format).1,
+        )
     }
 
     pub(crate) fn set_today(&mut self, today: CalendarDate) {
@@ -826,7 +846,7 @@ mod tests {
             let key = format!("{n}.png");
             let mut attachments = Attachments::new();
             attachments.insert(&key, dot.clone()).expect("insert");
-            let images = attachments.resolve([(Default::default(), key.as_str())]);
+            let images = world.resolve_attachments(&attachments, &[(DocPath::default(), key)]);
             world.set_attachments(&attachments, images);
         }
         assert_eq!(world.images.keys().count(), 1);

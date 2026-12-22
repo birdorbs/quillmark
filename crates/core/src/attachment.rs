@@ -11,6 +11,8 @@
 
 use crate::error::{Diagnostic, Severity, diag_args};
 use crate::path::DocPath;
+use miniz_oxide::inflate::stream::{InflateState, inflate};
+use miniz_oxide::{DataFormat, MZFlush, MZStatus};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -32,8 +34,8 @@ impl ImageFormat {
     }
 }
 
-/// What a header says before any decode: the format, the pixel size, and
-/// the bits each channel holds.
+/// What a header says before any decode: the format, the pixel size, the bits
+/// each channel holds, and the size of a compressed colour profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ImageHeader {
     pub format: ImageFormat,
@@ -41,6 +43,10 @@ pub struct ImageHeader {
     pub height: u32,
     /// Bits per channel: a PNG's bit depth, a JPEG's sample precision.
     pub depth: u8,
+    /// The bytes a PNG's colour profile inflates to, counted no further than
+    /// just past [`ImageLimits::CEILING`]'s one image. `0` for a JPEG, whose
+    /// profile is stored as it is.
+    pub profile: u64,
 }
 
 impl ImageHeader {
@@ -49,12 +55,15 @@ impl ImageHeader {
         u64::from(self.width) * u64::from(self.height)
     }
 
-    /// The bytes a decode to four channels allocates: two bytes a channel
-    /// past 8 bits, since a decoder keeps a deep image deep. A size past
-    /// `u64` saturates, so no header's product wraps under a limit.
+    /// The bytes a decode to four channels allocates, the colour profile's
+    /// among them: two bytes a channel past 8 bits, since a decoder keeps a
+    /// deep image deep. A size past `u64` saturates, so no header's product
+    /// wraps under a limit.
     pub fn decoded_bytes(&self) -> u64 {
         let per_channel = if self.depth > 8 { 2 } else { 1 };
-        self.pixels().saturating_mul(4 * per_channel)
+        self.pixels()
+            .saturating_mul(4 * per_channel)
+            .saturating_add(self.profile)
     }
 }
 
@@ -75,7 +84,48 @@ fn png_header(bytes: &[u8]) -> Option<ImageHeader> {
     }
     let width = u32::from_be_bytes(rest.get(8..12)?.try_into().ok()?);
     let height = u32::from_be_bytes(rest.get(12..16)?.try_into().ok()?);
-    sized(ImageFormat::Png, width, height, *rest.get(16)?)
+    let header = sized(ImageFormat::Png, width, height, *rest.get(16)?)?;
+    Some(ImageHeader {
+        profile: png_profile(rest).map_or(0, inflated_len),
+        ..header
+    })
+}
+
+/// The zlib stream of the first `iCCP` chunk ahead of the pixels, the one a
+/// decoder inflates.
+fn png_profile(mut chunks: &[u8]) -> Option<&[u8]> {
+    loop {
+        let len = u32::from_be_bytes(chunks.get(..4)?.try_into().ok()?) as usize;
+        let body = &chunks[8.min(chunks.len())..];
+        match chunks.get(4..8)? {
+            b"IDAT" => return None,
+            b"iCCP" => {
+                let body = &body[..len.min(body.len())];
+                let name = body.iter().position(|&b| b == 0)?;
+                // Past the name's NUL and the compression method.
+                return body.get(name + 2..);
+            }
+            _ => chunks = body.get(len.checked_add(4)?..)?,
+        }
+    }
+}
+
+/// How many bytes `zlib` inflates to, or how many it had when it broke or
+/// passed [`ImageLimits::CEILING`]'s one image. Holds a window of them at a
+/// time.
+fn inflated_len(zlib: &[u8]) -> u64 {
+    let mut state = InflateState::new_boxed(DataFormat::Zlib);
+    let mut window = vec![0; 1 << 15];
+    let (mut read, mut len) = (0, 0);
+    while len <= ImageLimits::CEILING.image_bytes {
+        let step = inflate(&mut state, &zlib[read..], &mut window, MZFlush::None);
+        read += step.bytes_consumed;
+        len += step.bytes_written as u64;
+        if step.status != Ok(MZStatus::Ok) || step.bytes_consumed + step.bytes_written == 0 {
+            break;
+        }
+    }
+    len
 }
 
 fn jpeg_header(bytes: &[u8]) -> Option<ImageHeader> {
@@ -118,6 +168,7 @@ fn sized(format: ImageFormat, width: u32, height: u32, depth: u8) -> Option<Imag
         width,
         height,
         depth,
+        profile: 0,
     })
 }
 
@@ -235,11 +286,16 @@ impl Attachments {
     }
 
     /// Judge each reference, `(path, key)` in document order: a key whose
-    /// bytes are present, read as PNG or JPEG, fit one image's limit and fit
-    /// what the session's budget has left is drawable. Every other reference
+    /// bytes are present, read as PNG or JPEG, fit one image's limit, fit what
+    /// the session's budget has left and then decode, as `decodes` answers for
+    /// the backend that draws them, is drawable. Every other reference
     /// warns on its path and draws nothing, so the render still succeeds.
     /// A key counts against the budget once, however many references name it.
-    pub fn resolve<'a>(&self, refs: impl IntoIterator<Item = (DocPath, &'a str)>) -> Resolution {
+    pub fn resolve<'a>(
+        &self,
+        refs: impl IntoIterator<Item = (DocPath, &'a str)>,
+        mut decodes: impl FnMut(&str, &Arc<[u8]>, ImageFormat) -> bool,
+    ) -> Resolution {
         let mut verdicts: BTreeMap<&str, Verdict> = BTreeMap::new();
         let mut spent = 0u64;
         let mut warnings = Vec::new();
@@ -248,10 +304,10 @@ impl Attachments {
                 if !is_key(key) {
                     return Verdict::NotAKey;
                 }
-                let Some(bytes) = self.files.get(key) else {
+                let Some(file) = self.files.get(key) else {
                     return Verdict::Missing;
                 };
-                let Some(header) = read_header(bytes) else {
+                let Some(header) = read_header(file) else {
                     return Verdict::Unsupported;
                 };
                 let bytes = header.decoded_bytes();
@@ -260,6 +316,9 @@ impl Attachments {
                 }
                 if spent + bytes > self.limits.session_bytes {
                     return Verdict::OverBudget(spent + bytes);
+                }
+                if !decodes(key, file, header.format) {
+                    return Verdict::Damaged;
                 }
                 spent += bytes;
                 Verdict::Drawable(header.format)
@@ -289,6 +348,7 @@ enum Verdict {
     NotAKey,
     Missing,
     Unsupported,
+    Damaged,
     TooLarge(u64),
     OverBudget(u64),
 }
@@ -332,6 +392,12 @@ impl Verdict {
                 "image::unsupported",
                 format!("the attachment '{key}' is not a PNG or JPEG image, so it draws nothing"),
                 "Supply the image as a PNG or JPEG file.",
+                diag_args! { "key" => key },
+            ),
+            Verdict::Damaged => (
+                "image::damaged",
+                format!("the image '{key}' is damaged or cut short, so it draws nothing"),
+                "Save or upload the image again, as an 8-bit PNG or JPEG file.",
                 diag_args! { "key" => key },
             ),
             Verdict::TooLarge(bytes) => (
@@ -470,7 +536,9 @@ mod tests {
         files.insert("big", png(40, 40)).unwrap();
         files.insert("deep", png_deep(25, 25, 16)).unwrap();
         files.insert("gif", b"GIF89a".to_vec()).unwrap();
-        let resolution = files.resolve(refs(&[
+        files.insert("cut", png(31, 31)).unwrap();
+        let named = refs(&[
+            ("zero", "cut"),
             ("one", "a"),
             ("two", "a"),
             ("three", "b"),
@@ -478,12 +546,19 @@ mod tests {
             ("five", "gif"),
             ("six", "gone"),
             ("seven", "deep"),
-        ]));
+        ]);
+        let mut tried = Vec::new();
+        let resolution = files.resolve(named, |key, _, _| {
+            tried.push(key.to_string());
+            key != "cut"
+        });
+        assert_eq!(tried, ["cut", "a"], "nothing past a limit is decoded");
         assert_eq!(resolution.drawable("a"), Some((0, ImageFormat::Png)));
         assert_eq!(resolution.keys().collect::<Vec<_>>(), ["a"]);
         assert_eq!(
             codes(&resolution),
             [
+                ("image::damaged".to_string(), "main.zero".to_string()),
                 ("image::over_budget".to_string(), "main.three".to_string()),
                 ("image::too_large".to_string(), "main.four".to_string()),
                 ("image::unsupported".to_string(), "main.five".to_string()),
@@ -491,9 +566,29 @@ mod tests {
                 ("image::too_large".to_string(), "main.seven".to_string()),
             ]
         );
-        let over = &resolution.warnings[0].args;
+        let over = &resolution.warnings[1].args;
         assert_eq!(over["bytes"], 7_200);
         assert_eq!(over["limit"], 6_000);
+    }
+
+    /// A profile compresses a thousandfold, so a small file of few pixels can
+    /// hold one past any limit.
+    #[test]
+    fn a_png_costs_its_colour_profile_inflated_and_no_more_than_one_image() {
+        let with_profile = |len: usize| {
+            let zlib = miniz_oxide::deflate::compress_to_vec_zlib(&vec![0; len], 1);
+            let body = [b"icc\0\0", zlib.as_slice()].concat();
+            let mut out = png(1, 1);
+            out.extend([0; 4]);
+            out.extend((body.len() as u32).to_be_bytes());
+            out.extend(b"iCCP");
+            out.extend(body);
+            read_header(&out).expect("a PNG").decoded_bytes()
+        };
+        assert_eq!(with_profile(100_000), 100_004);
+        let ceiling = ImageLimits::CEILING.image_bytes;
+        let bomb = with_profile(ceiling as usize + (1 << 20));
+        assert!(bomb > ceiling && bomb < ceiling + (1 << 20), "{bomb}");
     }
 
     #[test]
@@ -540,10 +635,10 @@ mod tests {
             Err(InvalidKey("../a.png".into()))
         );
         assert!(files.is_empty());
-        let resolution = files.resolve(refs(&[
-            ("one", "../a.png"),
-            ("two", "HTTPS://example.com/a.png"),
-        ]));
+        let resolution = files.resolve(
+            refs(&[("one", "../a.png"), ("two", "HTTPS://example.com/a.png")]),
+            |_, _, _| true,
+        );
         assert_eq!(
             codes(&resolution),
             [

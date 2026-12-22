@@ -300,6 +300,7 @@ Opening a Typst quill and compiling its plate.
 
 An image reference the render draws nothing for, or draws without what it owes a reader. Each warns on the referring field's path, and the render succeeds. `image::invalid_key` is also the error a host verb returns when handed bytes under a string that is no attachment key.
 
+- `image::damaged`: the file is cut short or broken, or in a variant of its format no render reads, such as a lossless or 12-bit JPEG.
 - `image::invalid_key`
 - `image::missing`
 - `image::no_alt`
@@ -514,6 +515,7 @@ A code missing from the table carries no args, and a consumer falls back on it. 
 | `parse::missing_quill` | — | fallback |
 | `parse::body_import` | — | fallback |
 | `backend::declined_construct` | `backend`, `construct`, `count` | structured |
+| `image::damaged` | `key` | structured |
 | `image::invalid_key` | `key`, `scheme`? | structured |
 | `image::missing` | `key` | structured |
 | `image::unsupported` | `key` | structured |
