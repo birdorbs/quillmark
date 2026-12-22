@@ -45,7 +45,8 @@
 //!   two notes, and where the definition sits, before or after them, is not
 //!   kept.
 //! - `$…$` and `$$…$$` are an inline `math` island holding the TeX between the
-//!   delimiters, `display` for `$$`. In an image's alt text,
+//!   delimiters, `display` for `$$`. Two amounts, a digit after each `$` as
+//!   in `$5-$10`, are text. In an image's alt text,
 //!   where no island can sit, and where the TeX, its edge whitespace dropped, is not what its delimiters write back, as `$ $`
 //!   around a Unicode space is empty, the markup stays as its text, reported.
 //! - A definition list is not read: `Term` and `: description` lines are
@@ -65,7 +66,7 @@ use crate::carry::Pin;
 use crate::ids::prefix;
 use crate::markdown::carrier;
 use crate::markdown::html;
-use crate::markdown::normalize::parse_markdown;
+use crate::markdown::normalize::{is_amounts, parse_markdown, repaired};
 use crate::model::{
     Anchor, Block, BlockKind, Codec, Container, ContainerKind, Content, HARD_BREAK, ISLAND_SLOT,
     Island, IslandType, Mark, MarkKind, NOTE_SLOT, Scalar,
@@ -1854,6 +1855,7 @@ impl Builder {
         let src = crate::markdown::html_table::cell_source(
             &crate::markdown::html_table::cell_paragraphs(content),
         );
+        let src = repaired(src, options());
         let (events, paired) = crate::markdown::html_table::cell_events(&src, &self.refs);
         self.run(
             MarkdownFixer::new(&src, events.into_iter(), crate::MAX_TABLE_CELLS)
@@ -2752,6 +2754,10 @@ where
                 at: range.start,
             },
             event @ Event::Start(Tag::Image { .. }) => Fixed::Image(event, range.start),
+            // Past the rounds the repair takes, the source stays as its text.
+            Event::InlineMath(_) if is_amounts(self.src, &range) => {
+                Fixed::Event(Event::Text(self.src[range].into()))
+            }
             Event::InlineMath(tex) => Fixed::Math {
                 tex,
                 display: false,

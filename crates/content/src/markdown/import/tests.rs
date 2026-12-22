@@ -929,6 +929,48 @@ fn math_is_an_island_holding_its_tex() {
     assert_eq!(dropped(&imported), [("math", 1)]);
 }
 
+/// Two dollar amounts are text in every place an equation can stand, the marks
+/// around them kept, and an equation still reads beside them, one straight
+/// before a digit too.
+#[test]
+fn two_dollar_amounts_are_no_equation() {
+    let listed = "$5, $6, $7, $8, $9, $10, $11, $12 or $13-$14";
+    for (md, text) in [
+        ("$20k-$30k", "$20k-$30k"),
+        ("a \"$5\" or \"$10\" fee", "a \"$5\" or \"$10\" fee"),
+        (listed, listed),
+        ("$20k-$30k and $5x$", "$20k-$30k and \u{FFFC}"),
+        ("$1-$2x$ y-$3", "$1-\u{FFFC} y-$3"),
+        ("$$2x$$5", "\u{FFFC}5"),
+        ("$\\pm$3", "\u{FFFC}3"),
+        ("$5, see `echo a$1`", "$5, see echo a$1"),
+        ("$5 at <http://x/$1>", "$5 at http://x/$1"),
+    ] {
+        assert_eq!(imp_fixed(md).content.text, text, "{md:?}");
+    }
+    for (inline, text) in [("$5-$10", "$5-$10"), ("$2x$<!---->5", "\u{FFFC}5")] {
+        assert_eq!(imp_fixed(inline).content.text, text);
+        for md in [
+            format!("| {inline} |\n| --- |\n| c |"),
+            format!("<table align=\"left\"><tr><td>{inline}</td></tr></table>"),
+            format!("n[^1]\n\n[^1]: {inline}"),
+        ] {
+            let cells = crate::view::cells(&imp_fixed(&md).content.islands[0].held);
+            assert_eq!(cells[0].text, text, "{md:?}");
+        }
+    }
+    let imported = imp_fixed("![$5-$10](u)");
+    assert_eq!(imported.content.islands[0].props["alt"], "$5-$10");
+    assert!(dropped(&imported).is_empty());
+    let bold = vec!["**$1,000**"; 24].join("<br>");
+    assert_eq!(imp_fixed(&bold).content.marks.len(), 24);
+
+    // Each round of the repair undoes one brace level, past which the
+    // equation it leaves reads as its source.
+    let nested = (0..12).fold("$1$5".to_string(), |md, _| format!("$1{{{md}}}$5"));
+    assert_eq!(imp_fixed(&nested).content.text, nested);
+}
+
 /// A paragraph whose inline content is entirely stripped HTML leaves no
 /// line, markdown having no syntax to write one back; an empty heading or
 /// container keeps the line `# `, `- ` and `>` can write. Either way the
