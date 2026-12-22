@@ -71,6 +71,21 @@ fn an_input_that_is_not_typ_is_refused_as_an_invocation_error() {
     assert!(!dir.path().join("paper.docx").exists());
 }
 
+#[test]
+fn a_second_source_in_the_outputs_place_is_refused_and_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["a.typ", "b.typ"] {
+        fs::write(dir.path().join(name), "Hi").unwrap();
+    }
+    let run = Command::new(env!("CARGO_BIN_EXE_qmdocx"))
+        .args(["a.typ", "b.typ"])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert_eq!(run.status.code(), Some(2));
+    assert_eq!(fs::read(dir.path().join("b.typ")).unwrap(), b"Hi");
+}
+
 /// `-` reads the main file from stdin, at the top of the current directory,
 /// so `hints.typ` and a relative image resolve from there.
 #[test]

@@ -453,6 +453,21 @@ fn main() -> ExitCode {
         );
         return ExitCode::from(2);
     }
+    let output = args
+        .output
+        .clone()
+        .unwrap_or_else(|| args.input.with_extension("docx"));
+    // Two sources from a shell's `*.typ`.
+    if output
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("typ"))
+    {
+        eprintln!(
+            "error: OUTPUT {} is a .typ file; qmdocx converts one INPUT at a time",
+            output.display()
+        );
+        return ExitCode::from(2);
+    }
     let world = match Project::new(&args) {
         Ok(world) => world,
         Err(message) => {
@@ -481,10 +496,6 @@ fn main() -> ExitCode {
         }
     }
 
-    let output = args
-        .output
-        .clone()
-        .unwrap_or_else(|| args.input.with_extension("docx"));
     let written = if output.as_os_str() == "-" {
         io::stdout().lock().write_all(&exported.docx)
     } else {
