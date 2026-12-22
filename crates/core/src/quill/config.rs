@@ -268,6 +268,10 @@ impl CoercionError {
     }
 }
 
+/// The sections of a `Quill.yaml`, as its author and the loader spell them. A
+/// quill's backend section is named by its backend id, so none is an id.
+const SECTION_NAMES: &[&str] = &["quill", "schema", "main", "card_kinds"];
+
 /// The keys the `quill:` section reads.
 pub(crate) const QUILL_SECTION_KEYS: &[&str] = &[
     "name",
@@ -2363,6 +2367,25 @@ impl QuillConfig {
         chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
     }
 
+    fn invalid_backend(id: &str) -> Diagnostic {
+        let hint = match Self::snake_case_suggestion(id) {
+            Some(fixed) if fixed != id && !SECTION_NAMES.contains(&fixed.as_str()) => {
+                format!("Write 'backend: {fixed}'.")
+            }
+            _ => "Name the backend that renders this quill, such as 'typst'.".to_string(),
+        };
+        Diagnostic::new(
+            Severity::Error,
+            format!(
+                "Invalid backend '{id}': quill.backend must be snake_case (a lowercase letter, \
+                 then lowercase letters, digits, and underscores) and not the name of a \
+                 'Quill.yaml' section."
+            ),
+        )
+        .with_code("quill::invalid_backend".to_string())
+        .with_hint(hint)
+    }
+
     fn snake_case_suggestion(name: &str) -> Option<String> {
         use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
         let mut mapped = String::new();
@@ -2620,7 +2643,12 @@ impl QuillConfig {
         };
 
         let backend = match quill_section.get("backend").and_then(|v| v.as_str()) {
-            Some(b) => b.to_string(),
+            Some(b) => {
+                if !Self::is_snake_case_identifier(b) || SECTION_NAMES.contains(&b) {
+                    errors.push(Self::invalid_backend(b));
+                }
+                b.to_string()
+            }
             None => {
                 errors.push(
                     Diagnostic::new(
