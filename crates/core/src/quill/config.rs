@@ -221,7 +221,7 @@ fn present<'de, D: serde::Deserializer<'de>>(
 
 #[derive(Debug, Clone, thiserror::Error, PartialEq, Eq)]
 pub enum CoercionError {
-    #[error("cannot coerce `{value}` to type `{target}` at `{path}`: {reason}")]
+    #[error("`{path}` does not read as `{target}`: {reason}")]
     Uncoercible {
         path: String,
         value: String,
@@ -562,7 +562,7 @@ impl QuillConfig {
                     path,
                     json_value,
                     "boolean",
-                    "value is not coercible to boolean",
+                    "not a boolean",
                 ))
             }
             FieldType::Number => {
@@ -577,7 +577,7 @@ impl QuillConfig {
                         path,
                         s,
                         "number",
-                        "string is not a valid number",
+                        "not a number",
                     ));
                 }
                 if mode == Leniency::Render {
@@ -593,7 +593,7 @@ impl QuillConfig {
                     path,
                     json_value,
                     "number",
-                    "value is not coercible to number",
+                    "not a number",
                 ))
             }
             FieldType::Integer => {
@@ -608,7 +608,7 @@ impl QuillConfig {
                         path,
                         json_value,
                         "integer",
-                        "integer value exceeds i64 range",
+                        "too large for an integer",
                     ));
                 }
                 if let Some(s) = json_value.as_str() {
@@ -619,7 +619,7 @@ impl QuillConfig {
                         path,
                         s,
                         "integer",
-                        "string is not a valid integer",
+                        "not an integer",
                     ));
                 }
                 if mode == Leniency::Render {
@@ -635,7 +635,7 @@ impl QuillConfig {
                     path,
                     json_value,
                     "integer",
-                    "value is not coercible to integer",
+                    "not an integer",
                 ))
             }
             // An enum coerces as a string; domain membership is the validation
@@ -653,7 +653,7 @@ impl QuillConfig {
                         path,
                         json_value,
                         field_schema.r#type.as_str(),
-                        "value is not a string",
+                        "not a string",
                     )),
                 }
             }
@@ -841,7 +841,7 @@ impl QuillConfig {
                                 path,
                                 json_value,
                                 field_schema.r#type.as_str(),
-                                "value must be a string",
+                                "not a string",
                             ));
                         }
                     } else {
@@ -849,7 +849,7 @@ impl QuillConfig {
                             path,
                             json_value,
                             field_schema.r#type.as_str(),
-                            "value must be a single string",
+                            "not a single string",
                         ));
                     }
                 } else {
@@ -857,7 +857,7 @@ impl QuillConfig {
                         path,
                         json_value,
                         field_schema.r#type.as_str(),
-                        "value must be a string",
+                        "not a string",
                     ));
                 };
 
@@ -874,7 +874,10 @@ impl QuillConfig {
                         path,
                         text,
                         field_schema.r#type.as_str(),
-                        format!("expected {}", super::formats::format_grammar(format)),
+                        format!(
+                            "not a {format}: write {}",
+                            super::formats::format_grammar(format)
+                        ),
                     ))
                 }
             }
@@ -895,7 +898,7 @@ impl QuillConfig {
                             path,
                             json_value,
                             "object",
-                            "value is not an object",
+                            "not an object",
                         )),
                     }
                 }
@@ -906,7 +909,7 @@ impl QuillConfig {
                     path,
                     json_value,
                     "bibliography",
-                    "a bibliography is a string of BibTeX source",
+                    "not a string of BibTeX source",
                 )),
             },
             FieldType::Image => match super::image::read(json_value) {
@@ -919,7 +922,7 @@ impl QuillConfig {
                         json_value,
                         "image",
                         format!(
-                            "`{}` is not an attachment key: a relative path of ASCII letters, \
+                            "not an image: `{}` is not an attachment key, a relative path of ASCII letters, \
                              digits, `.`, `-` and `_` segments joined by `/`",
                             r.src
                         ),
@@ -933,7 +936,7 @@ impl QuillConfig {
                             path,
                             json_value,
                             "image",
-                            format!("an image is `{{src, alt}}`, and `{key}` is neither"),
+                            format!("not an image: `{key}` is neither `src` nor `alt`"),
                         )),
                     }
                 }
@@ -943,7 +946,7 @@ impl QuillConfig {
                         path,
                         json_value,
                         "image",
-                        "an image is `{src, alt}`, with `src` a non-empty attachment key",
+                        "not an image: write `{src, alt}`, with `src` a non-empty attachment key",
                     )),
                 },
             },
@@ -955,7 +958,7 @@ impl QuillConfig {
                             path,
                             json_value,
                             "matrix",
-                            "value is not a mapping of member ids",
+                            "not a mapping of member ids",
                         )),
                     };
                 };
@@ -1098,7 +1101,7 @@ impl QuillConfig {
                         path,
                         json_value,
                         "enum",
-                        "value is neither a member nor a variant container",
+                        "neither a member nor a mapping with one",
                     )),
                 },
             };
@@ -1124,7 +1127,7 @@ impl QuillConfig {
                                 &path.field(key),
                                 value,
                                 "enum",
-                                "value is not a string",
+                                "not a string",
                             ));
                         }
                     },

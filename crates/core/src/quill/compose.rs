@@ -408,7 +408,7 @@ fn coercion_error(e: CoercionError) -> RenderError {
         Diagnostic::new(Severity::Error, e.to_string())
             .with_code("validation::coercion_failed".to_string())
             .with_args(e.args())
-            .with_hint("Ensure all fields can be coerced to their declared types".to_string()),
+            .with_hint("Give the field a value of its declared type.".to_string()),
     )
 }
 
@@ -1597,10 +1597,7 @@ pub(crate) fn line_break_folded_warning(path: &DocPath) -> Diagnostic {
     let path = path.to_string();
     Diagnostic::new(
         Severity::Warning,
-        format!(
-            "Field `{path}` is one line but holds a line break: it renders with each break as a \
-             space."
-        ),
+        format!("`{path}` takes one line of text, so each line break in it renders as a space."),
     )
     .with_code(LINE_BREAK_FOLDED.to_string())
     .with_path(path)
@@ -1611,13 +1608,17 @@ pub(crate) fn line_break_folded_warning(path: &DocPath) -> Diagnostic {
     )
 }
 
+fn counted(n: usize, noun: &str) -> String {
+    format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
+}
+
 pub(crate) fn cardinality_warning(path: &DocPath, max: u32, actual: usize) -> Diagnostic {
     let path = path.to_string();
     Diagnostic::new(
         Severity::Warning,
         format!(
-            "Field `{path}` holds {actual} elements but the quill lays out at most {max}: \
-             the surplus will not fit the page."
+            "`{path}` holds {}, but the quill lays out at most {max}.",
+            counted(actual, "element")
         ),
     )
     .with_code("validation::cardinality".to_string())
@@ -1625,8 +1626,8 @@ pub(crate) fn cardinality_warning(path: &DocPath, max: u32, actual: usize) -> Di
     .with_arg("max", max.into())
     .with_arg("actual", actual.into())
     .with_hint(format!(
-        "Remove {} element(s), or move the surplus onto another document.",
-        actual.saturating_sub(max as usize)
+        "Remove {}, or move the surplus to another document.",
+        counted(actual.saturating_sub(max as usize), "element")
     ))
 }
 
@@ -1634,15 +1635,18 @@ pub(crate) fn over_length_warning(path: &DocPath, max: u32, actual: usize) -> Di
     let path = path.to_string();
     Diagnostic::new(
         Severity::Warning,
-        format!("Field `{path}` holds {actual} characters but the quill allows at most {max}."),
+        format!(
+            "`{path}` holds {}, but the quill allows at most {max}.",
+            counted(actual, "character")
+        ),
     )
     .with_code("validation::over_length".to_string())
     .with_path(path)
     .with_arg("max", max.into())
     .with_arg("actual", actual.into())
     .with_hint(format!(
-        "Shorten the value by {} character(s).",
-        actual.saturating_sub(max as usize)
+        "Shorten the value by {}.",
+        counted(actual.saturating_sub(max as usize), "character")
     ))
 }
 

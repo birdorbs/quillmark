@@ -10,9 +10,8 @@ use crate::quill::{
 };
 use crate::value::QuillValue;
 
-/// Validation error with a structured field path. A variant carries enough for
-/// `Display` to render one shape of message: the field's path, the source
-/// token verbatim, the declared type and default, and both ways out.
+/// Validation error with a structured field path. `Display` states what is
+/// wrong; [`hint`](Self::hint) says what to do about it.
 ///
 /// Field absence is not a well-formedness concern, so it has no variant here.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,97 +88,69 @@ impl std::fmt::Display for ValidationError {
                 expected,
                 actual,
                 source_token,
-                default,
+                default: _,
             } => {
-                write!(
-                    f,
-                    "Field `{path}` got {actual} `{source_token}`, schema declares `{expected}`"
-                )?;
-                if let Some(d) = default {
-                    write!(f, " with default `{d}`")?;
+                match actual.as_str() {
+                    "null" => write!(f, "`{path}` is null")?,
+                    "array" | "object" => write!(f, "`{path}` is an {actual}")?,
+                    "integer" => write!(f, "`{path}` is {source_token}, an integer")?,
+                    _ => write!(f, "`{path}` is {source_token}, a {actual}")?,
                 }
-                write!(
-                    f,
-                    ". {hint}",
-                    hint = type_mismatch_hint(expected, actual, default.as_deref())
-                )
+                write!(f, ", but its type is `{expected}`.")
             }
             ValidationError::EnumViolation {
                 path,
                 value,
                 allowed,
-                open,
+                open: _,
             } => {
+                let allowed: Vec<String> = allowed.iter().map(|m| format!("`{m}`")).collect();
                 write!(
                     f,
-                    "field `{path}` value `{value}` not in allowed set {allowed:?}"
-                )?;
-                if let Some(hint) = enum_hint(value, allowed, *open) {
-                    write!(f, ". {hint}")?;
-                }
-                Ok(())
+                    "`{path}` is `{value}`, which is not one of {}.",
+                    allowed.join(", ")
+                )
             }
             ValidationError::OutOfRange { path, value, range } => {
-                write!(
-                    f,
-                    "field `{path}` value `{value}` is out of range. {hint}",
-                    hint = range_hint(range),
-                )
+                write!(f, "`{path}` is {value}")?;
+                match range.passed(value) {
+                    Some((end, bound)) => write!(f, ", but the {end} is {bound}."),
+                    None => write!(f, ", which is out of range."),
+                }
             }
-            ValidationError::HeldStored { path } => {
-                write!(
-                    f,
-                    "field `{path}` stores the tick, which is its member's presence: {hint}",
-                    hint = held_stored_hint(),
-                )
-            }
+            ValidationError::HeldStored { path } => write!(
+                f,
+                "`{path}` stores the tick, which is the member's presence already."
+            ),
             ValidationError::FormatViolation { path, format } => {
-                write!(
-                    f,
-                    "field `{path}` does not match expected format `{format}`. {hint}",
-                    hint = format_hint(format),
-                )
+                write!(f, "`{path}` is not a {format}.")
             }
-            ValidationError::NotSingleLine { path } => {
-                write!(
-                    f,
-                    "field `{path}` is one line but its content is not a single \
-                     line: {hint}",
-                    hint = not_single_line_hint(),
-                )
-            }
+            ValidationError::NotSingleLine { path } => write!(
+                f,
+                "`{path}` takes one line of text, but holds more than that."
+            ),
             ValidationError::NotLines { path } => {
-                write!(
-                    f,
-                    "field `{path}` holds lines but its content holds more: {hint}",
-                    hint = not_lines_hint(),
-                )
+                write!(f, "`{path}` takes lines of text, but holds more than that.")
             }
             ValidationError::NotPlain { path } => {
-                write!(
-                    f,
-                    "field `{path}` is `text` but its content carries formatting: {hint}",
-                    hint = not_plain_hint(),
-                )
+                write!(f, "`{path}` takes plain text, but holds formatting.")
             }
         }
     }
 }
 
-/// Actionable exit clause for a TypeMismatch. Mirrors the (expected, actual,
-/// has_default) branching in `Display` so the structured hint and the prose
-/// message can never disagree.
+/// Actionable exit clause for a TypeMismatch.
 fn type_mismatch_hint(expected: &str, actual: &str, default: Option<&str>) -> String {
-    if default.is_some() {
+    if let Some(default) = default {
         format!(
-            "Either omit the line (the default will fill in) or provide a value of type `{expected}`."
+            "Remove the line to take the default, `{default}`, or write a value of type `{expected}`."
         )
     } else {
         match schema_type_accepting(actual) {
             Some(fits) if fits != expected => format!(
-                "Either provide a value of type `{expected}` or change the schema's `type:` to `{fits}`."
+                "Write a value of type `{expected}`, or change the schema's `type:` to `{fits}`."
             ),
-            _ => format!("Provide a value of type `{expected}`."),
+            _ => format!("Write a value of type `{expected}`."),
         }
     }
 }
@@ -208,20 +179,20 @@ pub(crate) fn format_hint(format: &str) -> String {
 /// Actionable exit clause for a `NotSingleLine` error, codec-neutral because both
 /// prose types are one line by default.
 pub(crate) fn not_single_line_hint() -> &'static str {
-    "keep the value to a single line (no blank lines, headings, lists, \
-     quotes, or tables), or declare `shape: lines` or `shape: blocks` in the schema"
+    "Keep the value to a single line (no blank lines, headings, lists, \
+     quotes, or tables), or declare `shape: lines` or `shape: blocks` in the schema."
 }
 
 /// Actionable exit clause for a `NotLines` error.
 pub(crate) fn not_lines_hint() -> &'static str {
-    "keep the value to paragraphs and line breaks (no headings, lists, quotes, code \
-     blocks, tables, images, footnotes or display equations), or declare `shape: blocks` in the schema"
+    "Keep the value to paragraphs and line breaks (no headings, lists, quotes, code \
+     blocks, tables, images, footnotes or display equations), or declare `shape: blocks` in the schema."
 }
 
 /// Actionable exit clause for a `NotPlain` error.
 fn not_plain_hint() -> &'static str {
-    "remove the formatting (marks, tables, images, headings, lists, quotes), or \
-     change the schema's `type:` to `richtext`"
+    "Remove the formatting (marks, tables, images, headings, lists, quotes), or \
+     change the schema's `type:` to `richtext`."
 }
 
 /// Actionable exit clause for an open matrix's `EnumViolation`.
@@ -250,7 +221,7 @@ pub(crate) fn range_hint(range: &NumberRange) -> String {
 
 /// Actionable exit clause for a `HeldStored` error.
 fn held_stored_hint() -> &'static str {
-    "remove the key; removing the member unticks it"
+    "Remove the key; removing the member unticks it."
 }
 
 impl ValidationError {
@@ -356,9 +327,8 @@ impl ValidationError {
         }
     }
 
-    /// Actionable hint for this error, when defined for the variant: the same
-    /// string the `Display` impl bakes in, exposed so consumers can surface it
-    /// without re-parsing prose.
+    /// What to do about this error, where the variant defines it. `Display`
+    /// states the fact alone.
     pub fn hint(&self) -> Option<String> {
         match self {
             ValidationError::TypeMismatch {
