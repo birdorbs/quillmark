@@ -1192,12 +1192,13 @@ impl<'a> Emit<'a> {
             && !self.rt.marks.iter().any(|m| m.start <= pos && pos < m.end)
     }
 
-    /// A note this content already printed is referenced, not printed again:
-    /// Markdown reads each reference to one definition into a note of its own,
-    /// and the page numbers that definition once.
+    /// A note this content already printed is referenced, not printed again,
+    /// through the helper's `_qm-note(label)`: Markdown reads each reference to
+    /// one definition into a note of its own, and the page numbers that
+    /// definition once.
     fn footnote(&mut self, note: String) -> String {
         if let Some((_, label)) = self.notes.iter().find(|(n, _)| *n == note) {
-            return format!("#footnote(<{label}>)");
+            return format!("#_qm-note(<{label}>)");
         }
         let label = format!("{}-note-{}", self.scope, self.notes.len());
         let markup = format!("#footnote[{note}]<{label}>");
@@ -2143,7 +2144,7 @@ mod tests {
             .unwrap()
             .0;
         assert!(
-            out.ends_with(&format!("c#footnote(<{label}>)\n\n")),
+            out.ends_with(&format!("c#_qm-note(<{label}>)\n\n")),
             "{out:?}"
         );
     }
