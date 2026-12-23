@@ -3157,13 +3157,14 @@ export interface VacantSlot {
 /** The standard face a widget sets its value in. */
 export type WidgetFace = "helvetica" | "times" | "courier";
 
-/** One form widget of the current compile. */
+/** One box of a link on a page: a link broken over lines is a box a line. */
 export interface PageLink {
     page: number;
     rect: [number, number, number, number];
     target: { kind: "url"; url: string } | { kind: "place"; page: number; x: number; y: number };
 }
 
+/** One form widget of the current compile. */
 export type Widget = {
     field?: string;
     vacant?: VacantSlot;
