@@ -168,7 +168,7 @@ fn dropped_message(construct: &DroppedConstruct, n: usize) -> (String, String) {
                 some("footnote reference", "footnote references")
             ),
             format!(
-                "A reference copies its whole note, and after the first reading of each note the copies share                  {} characters; the references past it stay as `[^label]`. Cite a long note once.",
+                "A reference copies its whole note, and after the first reading of each note the copies share {} characters; the references past it stay as `[^label]`. Cite a long note once.",
                 quillmark_content::MAX_NOTE_COPIES
             ),
         ),
