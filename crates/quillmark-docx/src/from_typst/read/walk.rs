@@ -2,8 +2,8 @@
 
 use super::counter::{Count, count};
 use super::geom::{
-    EMBEDDINGS, ink_box, justified, needs_raster, opacity, rgb, shaped_rtl, tracking, transformed,
-    unshaped_advance,
+    EMBEDDINGS, drawn_kind, ink_box, justified, needs_raster, opacity, rgb, shaped_rtl, tracking,
+    transformed, unshaped_advance,
 };
 use super::hints::{h_align, length, shared_align, v_align};
 use super::kinds::{cell_style, node_kind, smart_index};
@@ -435,7 +435,7 @@ impl Reader<'_> {
         };
         let made = self.picture(item, pos, ts, alt, None)?;
         if let Some(ItemKind::Raster { .. }) = &made {
-            self.tally.count(Code::Rasterized, "", 1);
+            self.tally.count(Code::Rasterized, drawn_kind(item, ts), 1);
         }
         Some(made.map(|kind| self.ink(kind)).is_some())
     }
@@ -669,11 +669,11 @@ impl Reader<'_> {
             .unwrap_or_else(|| eq.body.plain_text().to_string());
         let made = self.picture(&line, Point::zero(), ts, Some(alt), span);
         if let Some(Some(ItemKind::Raster { .. })) = &made {
-            self.tally.count(Code::Rasterized, "", 1);
+            self.tally.count(Code::Rasterized, "equation", 1);
         }
         match made {
             Some(Some(kind)) => self.carry(loc, block, page, kind),
-            Some(None) => self.tally.count(Code::PictureFailed, "", 1),
+            Some(None) => self.tally.count(Code::PictureFailed, "equation", 1),
             None => {}
         }
     }
@@ -765,7 +765,8 @@ impl Reader<'_> {
                         && needs_raster(group, ts)
                         && match self.raster(item, *pos, ts) {
                             Some(false) => {
-                                self.tally.count(Code::PictureFailed, "", 1);
+                                self.tally
+                                    .count(Code::PictureFailed, drawn_kind(item, ts), 1);
                                 false
                             }
                             _ => true,
@@ -918,6 +919,7 @@ impl Reader<'_> {
                             family,
                             bold,
                             italic,
+                            weights: Vec::new(),
                             monospace,
                             small_caps: text.font.ttf().tables().gsub.is_some_and(|g| {
                                 g.features
@@ -927,6 +929,11 @@ impl Reader<'_> {
                             data: (text.font.index() == 0)
                                 .then(|| text.font.data().as_slice().to_vec()),
                         });
+                    }
+                    let weights = &mut self.out.fonts[font].weights;
+                    let weight = weight.round() as u16;
+                    if weights.is_empty() || self.in_raster == 0 && !weights.contains(&weight) {
+                        weights.push(weight);
                     }
                     if !self.edges.is_empty() {
                         self.resolve_edges(text);

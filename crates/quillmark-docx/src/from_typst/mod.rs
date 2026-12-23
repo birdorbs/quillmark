@@ -111,15 +111,10 @@ fn probed_with(live: &[u128], world: &dyn World, probes: Probes) -> Option<Paged
 /// The notice that the probes moved the document's ink and were dropped.
 #[doc(hidden)]
 pub fn probes_disabled() -> Notice {
-    disabled("them")
-}
-
-/// [`probes_disabled`] where the probes `dropped` names were.
-fn disabled(dropped: &str) -> Notice {
     let code = Code::ProbesDisabled;
     Notice {
         code: code.as_str().to_string(),
-        message: code.message(dropped, 1, &[]),
+        message: code.message("", 1, &[]),
         hint: code.hint().map(str::to_string),
         count: 1,
         pages: Vec::new(),
@@ -127,20 +122,17 @@ fn disabled(dropped: &str) -> Notice {
 }
 
 /// The Layout IR of `live`, read from the compile with the most probes that
-/// draws as it does, and the notice of the ones dropped.
+/// draws as it does, and the notice that some were dropped.
 fn layout(
     live: &PagedDocument,
     world: &dyn World,
     options: &Options,
 ) -> (LayoutDoc, Option<Notice>) {
     let ink = ink_hashes(live);
-    for (probes, dropped) in [
-        (Probes::All, None),
-        (Probes::Unwrapped, Some("the ones around blocks")),
-        (Probes::Page, Some("all but the page's")),
-    ] {
+    for probes in [Probes::All, Probes::Unwrapped, Probes::Page] {
         if let Some(doc) = probed_with(&ink, world, probes) {
-            return (read::read(&doc, world, options), dropped.map(disabled));
+            let dropped = (probes != Probes::All).then(probes_disabled);
+            return (read::read(&doc, world, options), dropped);
         }
     }
     (read::read(live, world, options), Some(probes_disabled()))

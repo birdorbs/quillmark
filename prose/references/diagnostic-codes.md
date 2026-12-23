@@ -311,6 +311,7 @@ A Word export. Each warns that the Word file carries less than the PDF shows. No
 - `docx::columns_flattened`: a `columns` block inside another structure is written as one column.
 - `docx::direction_dropped`: a right-to-left paragraph in a list or a table is measured from the left.
 - `docx::equation_text`: an equation that wraps across lines is text rather than one picture.
+- `docx::font_weight_flattened`: Word holds a regular and a bold of each font, so text in another weight, such as light, is shown as one of them.
 - `docx::footnote_frozen`: a footnote marked where Word holds no footnote reference, or with a mark Word would not count for it, prints its mark as text.
 - `docx::label_mismatch`: a paragraph number a `label` hint marks is not the number Word would count.
 - `docx::link_internal`: a link to a place Word has no bookmark for keeps its text alone.

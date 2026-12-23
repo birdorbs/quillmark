@@ -49,6 +49,11 @@ pub(crate) fn shown<'a>(parts: impl IntoIterator<Item = &'a [u8]>) -> BTreeSet<c
     chars
 }
 
+/// Whether the face `data` holds more than one weight or style to pick from.
+pub(crate) fn variable(data: &[u8]) -> bool {
+    FontRef::new(data).is_ok_and(|font| font.table_data(Tag::new(b"fvar")).is_some())
+}
+
 /// The advance of the space in the face `data`, in ems.
 pub(crate) fn space_advance(data: &[u8]) -> Option<f64> {
     let font = FontRef::new(data).ok()?;

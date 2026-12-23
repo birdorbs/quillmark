@@ -148,17 +148,11 @@ fn the_word_files_properties_take_the_documents_and_the_options_title_wins() {
 
 #[test]
 fn the_probes_that_move_the_ink_are_dropped_with_a_hinted_notice() {
-    for (source, dropped) in [
-        (
-            "#align(center)[Centred.]\n\
+    for source in [
+        "#align(center)[Centred.]\n\
              #rect(height: 60pt, pad(3pt, align(bottom)[One two three four.]))\n",
-            "without the ones around blocks",
-        ),
-        (
-            "#set par(justify: true)\n\
+        "#set par(justify: true)\n\
              One two three four.#linebreak(justify: true)Five six seven eight nine ten.\n",
-            "without all but the page's",
-        ),
     ] {
         let world = Plain::new(&format!("#set text(font: \"Figtree\")\n{source}"));
         let live = typst::compile::<PagedDocument>(&world).output.unwrap();
@@ -169,7 +163,6 @@ fn the_probes_that_move_the_ink_are_dropped_with_a_hinted_notice() {
         } = export(&live, &world, &Options::default());
         let codes: Vec<&str> = notices.iter().map(|n| n.code.as_str()).collect();
         assert_eq!(codes, ["docx::probes_disabled"], "{source}");
-        assert!(notices[0].message.contains(dropped), "{notices:?}");
         assert!(notices[0].hint.is_some());
         let body = part(&unzip(&bytes).unwrap(), "word/document.xml");
         assert!(body.contains("One two three four."), "{body}");

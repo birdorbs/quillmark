@@ -43,6 +43,7 @@ fn paragraph(family: &str, lines: &[(&str, LineEnd)]) -> LayoutDoc {
         family: family.into(),
         bold: false,
         italic: false,
+        weights: vec![400],
         monospace: false,
         small_caps: false,
         data: None,
@@ -273,6 +274,32 @@ fn a_face_without_a_word_clone_is_named_and_reported() {
     assert_eq!(word.fonts[0].name, "Quill Sans");
     let codes: Vec<&str> = notices.iter().map(|n| n.code.as_str()).collect();
     assert_eq!(codes, ["docx::font_not_embedded"]);
+}
+
+#[test]
+fn the_weights_word_shows_as_another_are_reported_once_per_family() {
+    let mut doc = paragraph("TeX Gyre Termes", &[("text", LineEnd::Last)]);
+    doc.fonts[0].weights = vec![400, 500, 300];
+    let bold = FontFace {
+        bold: true,
+        weights: vec![600],
+        ..doc.fonts[0].clone()
+    };
+    doc.fonts.push(bold);
+    let mut run = doc.pages[0].items[0].clone();
+    if let ItemKind::Text(t) = &mut run.kind {
+        t.font = 1;
+        t.origin[0] += 100.0;
+    }
+    doc.pages[0].items.push(run);
+    let at = ItemRef { page: 0, index: 1 };
+    doc.nodes[1].children.push(Child::Item(at));
+    doc.nodes[1].lines[0].items.push(at);
+    let (_, notices) = lower(&doc);
+    let codes: Vec<&str> = notices.iter().map(|n| n.code.as_str()).collect();
+    assert_eq!(codes, ["docx::font_weight_flattened"]);
+    let message = &notices[0].message;
+    assert!(message.contains("light and medium"), "{message}");
 }
 
 #[test]

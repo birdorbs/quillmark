@@ -15,6 +15,10 @@ impl<'a> Lower<'a> {
         t.count(Code::LinkScript, "", unsafe_links(doc));
         t.count(Code::DirectionDropped, "", right_to_left(doc));
         t.count(Code::HintMisused, "", misused_hints(doc));
+        for (family, shown) in &self.flattened {
+            let about = crate::notice::flattened(family, shown);
+            t.raise(Code::FontWeightFlattened, &about);
+        }
         for (code, page) in dropped(doc, &self.consumed) {
             t.count_on(code, "", page);
         }

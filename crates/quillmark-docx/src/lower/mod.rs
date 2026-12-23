@@ -238,6 +238,7 @@ impl<'a> Lower<'a> {
                 tally.count(Code::PageNumberFrozen, "", pages.frozen);
                 tally
             },
+            flattened: BTreeMap::new(),
         }
     }
 }
@@ -356,6 +357,8 @@ struct Lower<'a> {
     marked: HashSet<String>,
     bookmark_id: u32,
     tally: Tally,
+    /// Per family, each weight Word shows with the others it shows as it.
+    flattened: BTreeMap<String, BTreeMap<u16, BTreeSet<u16>>>,
     /// Where the document numbers lines, the nodes a numbered line is in
     /// and those around them.
     numbered: Option<HashSet<NodeId>>,
