@@ -13,6 +13,7 @@ use typst::{Library, World};
 
 use crate::families::Families;
 use crate::images::Decoded;
+use crate::index::DocIndex;
 use crate::{FontLibrary, Plate, helper};
 use quillmark_core::{
     attachment::{Attachments, Resolution},
@@ -257,6 +258,7 @@ pub(crate) struct QuillWorld {
     exclude: QuillExclude,
     /// The attachment keys the helper may draw, and the files serving them.
     images: Resolution,
+    index: DocIndex,
     decoded: Decoded,
 }
 
@@ -325,6 +327,7 @@ impl QuillWorld {
             today: None,
             exclude,
             images: Resolution::default(),
+            index: DocIndex::default(),
             decoded: Decoded::default(),
         };
         if let Some(library) =
@@ -372,6 +375,11 @@ impl QuillWorld {
             }
         }
         self.images = images;
+    }
+
+    /// What the next helper injection resolves references against.
+    pub(crate) fn set_index(&mut self, index: DocIndex) {
+        self.index = index;
     }
 
     /// What this world may draw of `attachments` for `refs`, each an image's
@@ -479,7 +487,8 @@ impl QuillWorld {
         data: &serde_json::Value,
         meta: &crate::SchemaMeta,
     ) -> Result<Vec<crate::overlay::FieldWindow>, crate::emit::EmitError> {
-        let (src, windows) = helper::generate_lib_typ(data, meta, &self.families, &self.images)?;
+        let (src, windows) =
+            helper::generate_lib_typ(data, meta, &self.families, &self.images, &self.index)?;
         self.set_source(Self::helper_fid("lib.typ"), &src);
         Ok(windows
             .into_iter()

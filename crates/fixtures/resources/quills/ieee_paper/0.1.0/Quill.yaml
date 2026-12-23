@@ -1,0 +1,109 @@
+# yaml-language-server: $schema=https://quillmark.dev/schemas/quill.schema.json
+quill:
+  name: ieee_paper
+  version: 0.1.0
+  backend: typst
+  description: Two-column IEEE conference or journal paper, set by the charged-ieee Typst template
+  license: MIT-0
+  homepage: https://typst.app/universe/package/charged-ieee
+schema:
+  main:
+    title: Paper
+    body:
+      description: >-
+        The paper's sections. Caption an image, table or code block with a paragraph starting ": "
+        right after it. End a heading, display equation or caption with a label, {#sec:id}, {#eq:id},
+        {#fig:id}, {#tbl:id} or {#lst:id}, and refer to it as @fig:id. Cite with [@key],
+        [@key, p. 7] or, in the sentence, @{key}.
+      example: |
+        # Introduction
+
+        Scientific writing is a crucial part of the research process [@netwok2020, p. 7]. @{netwok2020} says so.
+
+        # Methods {#sec:methods}
+
+        $$a + b = \gamma$$ {#eq:gamma}
+
+        | Planet | Distance (million km) |
+        | :--- | ---: |
+        | Mercury | 57.9 |
+        | Venus | 108.2 |
+
+        : Average Distance from the Sun {#tbl:planets placement=top}
+
+        The distances in @tbl:planets were calculated with @eq:gamma from @sec:methods, and @alg:search finds them in @fig:runs, @fig:first first.
+
+        <qm-figure columns="2">
+
+        ```
+        1 of 2
+        ```
+
+        : The first run. {#fig:first}
+
+        ```
+        2 of 2
+        ```
+
+        : The second run.
+
+        </qm-figure>
+
+        : Two runs of the search. {#fig:runs}
+
+        <qm-figure>
+
+        1. Look at each planet.
+        2. Keep the farthest.
+
+        </qm-figure>
+
+        : The search. {#alg:search .algorithm}
+    fields:
+      title:
+        type: richtext
+        example: A Typesetting System to Untangle the Scientific Writing Process
+        description: The paper's title.
+      authors:
+        type: array
+        description: Up to three authors print abreast. Leave out what an author does not need.
+        items:
+          type: object
+          properties:
+            name: { type: text, description: Full name. }
+            department: { type: richtext, description: Department or role. }
+            organization: { type: richtext, description: University or company. }
+            location: { type: richtext, description: City and country. }
+            email: { type: text, description: Prints as a mailto link. }
+        example:
+          - { name: Martin Haug, department: Co-Founder, organization: Typst GmbH, location: "Berlin, Germany", email: haug@typst.app }
+      abstract:
+        type: richtext
+        shape: blocks
+        example: The process of scientific writing is often tangled up with the intricacies of typesetting.
+        description: A brief summary of the paper. Leave blank for none.
+      index_terms:
+        type: array
+        items: { type: richtext }
+        example: [Scientific writing, Typesetting]
+        description: Keywords, printed after the abstract.
+      paper_size:
+        type: enum
+        values: [us_letter, a4]
+        default: us_letter
+        description: Also sets the margins.
+      figure_supplement:
+        type: enum
+        values: [Fig., Figure]
+        default: Fig.
+        description: How the text refers to a figure. Computer-related publications use Figure.
+      bibliography:
+        type: bibliography
+        description: The references as BibTeX entries, the contents of a .bib file.
+        example: |-
+          @article{netwok2020,
+            title={At-scale impact of the {Net Wok}},
+            author={Astley, Rick and Morris, Linda},
+            journal={Armenian Journal of Proceedings},
+            year=2020
+          }

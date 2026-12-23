@@ -147,7 +147,9 @@ impl Read {
 
 fn instance(level: &Container) -> u64 {
     match level {
-        Container::ListItem { instance, .. } | Container::Quote { instance } => *instance,
+        Container::ListItem { instance, .. }
+        | Container::Quote { instance }
+        | Container::Figure { instance, .. } => *instance,
     }
 }
 
@@ -155,6 +157,7 @@ fn tag(level: &Container) -> &'static str {
     match level {
         Container::ListItem { .. } => "list_item",
         Container::Quote { .. } => "quote",
+        Container::Figure { .. } => "figure",
     }
 }
 
@@ -268,11 +271,7 @@ fn basic_blocks_import_as_text_line_kinds_and_containers() {
     let cases: Vec<(&str, &str, Vec<(LineKind, Vec<Container>)>)> = vec![
         ("Hello world", "Hello world", vec![para(vec![])]),
         ("one\n\ntwo", "one\ntwo", vec![para(vec![]), para(vec![])]),
-        (
-            "## Title",
-            "Title",
-            vec![(LineKind::Heading { level: 2 }, vec![])],
-        ),
+        ("## Title", "Title", vec![(LineKind::heading(2), vec![])]),
         ("> quoted", "quoted", vec![para(quote())]),
         ("> ", "", vec![para(quote())]),
         ("", "", vec![para(vec![])]),
@@ -772,7 +771,7 @@ fn a_task_marker_is_its_items_checked() {
     );
 
     let rt = imp_fixed("- [x]\n  # h\n\n  p").content;
-    assert_eq!(rt.lines[0].kind, LineKind::Heading { level: 1 });
+    assert_eq!(rt.lines[0].kind, LineKind::heading(1));
     assert_eq!(checked(&rt), [vec![Some(true)], vec![Some(true)]]);
 }
 
@@ -1052,7 +1051,7 @@ fn inline_br_is_a_hard_break_where_text_precedes_it() {
 
     let rt = imp("# <br>a");
     assert_eq!(rt.text, "a");
-    assert_eq!(rt.lines[0].kind, LineKind::Heading { level: 1 });
+    assert_eq!(rt.lines[0].kind, LineKind::heading(1));
 
     let rt = imp("**<br>a**");
     assert_eq!(rt.text, "a");
@@ -1111,7 +1110,7 @@ fn a_line_emptied_by_what_dropped_drops() {
     );
     assert_eq!(
         imp_fixed("# [](u)").content.lines[0].kind,
-        LineKind::Heading { level: 1 }
+        LineKind::heading(1)
     );
 }
 
@@ -1129,7 +1128,7 @@ fn atx_heading_cannot_carry_a_hard_break() {
     let rt = imp("## a  \nb");
     assert_eq!(rt.text, "a\nb");
     assert_eq!(rt.lines.len(), 2);
-    assert_eq!(rt.lines[0].kind, LineKind::Heading { level: 2 });
+    assert_eq!(rt.lines[0].kind, LineKind::heading(2));
     assert_eq!(rt.lines[1].kind, LineKind::Para);
     assert!(!rt.lines[1].continues, "separate block, not a continuation");
 }

@@ -68,6 +68,20 @@ pub fn inline_token() -> impl Strategy<Value = String> {
         // A link over an image: a mark over an island slot.
         (special_alt(), special_url(), clean_word())
             .prop_map(|(a, u, l)| format!("[![{a}](<{u}>)](https://ex.com/{l})")),
+        // References, attribute blocks and what only looks like either.
+        clean_word().prop_map(|w| format!("[@{w}]")),
+        clean_word().prop_map(|w| format!("@fig:{w}")),
+        (clean_word(), prop::sample::select(vec!["--", "...", "-_", "-ü", "."]), clean_word())
+            .prop_map(|(a, p, b)| format!("@fig:{a}{p}{b}")),
+        clean_word().prop_map(|w| format!("@{{{w}}} [p. 2]")),
+        (clean_word(), clean_word()).prop_map(|(a, b)| format!("[see -@{a}, *; -@{b}]")),
+        prop::sample::select(vec![
+            "{#fig:x}", "{width=60%}", "\\@fig:x", "\\[@a]", "@", ":", "$$x$$ {#eq:x}",
+            "![a](b){width=5%}", "{.unnumbered}", "$$x$$ {.unnumbered}", "]", ";",
+        ])
+        .prop_map(String::from),
+        (clean_word(), clean_word()).prop_map(|(a, b)| format!("{a}<sup>{b}</sup>")),
+        (clean_word(), clean_word()).prop_map(|(a, b)| format!("<sub>{a} <u>{b}</sub> {a}</u>")),
         // A footnote reference, read off one of `document()`'s definitions.
         prop::sample::select(vec!["[^a]", "[^B]"]).prop_map(String::from),
         // An equation, inline or display, and a `$` that is text, each beside a
@@ -214,7 +228,70 @@ pub fn block() -> impl Strategy<Value = String> {
     ]
 }
 
+/// A figure, in each spelling, and the lines that only look
+/// like a caption.
+pub fn paper_block() -> impl Strategy<Value = String> {
+    let lone = || {
+        prop_oneof![
+            Just("![s](a.png)".to_string()),
+            Just("| a |\n| --- |\n| b |".to_string()),
+            Just("```\nx\n\ny\n```".to_string()),
+            Just("<table>\n<tr><td rowspan=\"2\">a</td><td>b</td></tr>\n<tr><td>c</td></tr>\n</table>".to_string()),
+        ]
+    };
+    let short = move || {
+        (
+            lone(),
+            prose(),
+            prop::sample::select(vec![
+                "",
+                " {#fig:a}",
+                " {.algorithm span=page}",
+                " {#fig:c .plot}",
+            ]),
+        )
+            .prop_map(|(b, c, a)| format!("{b}\n\n: {c}{a}"))
+    };
+    let inner = move || {
+        prop_oneof![
+            lone(),
+            short(),
+            prose(),
+            prose().prop_map(|p| format!(": {p}")),
+            Just("<!-- -->".to_string()),
+            prose().prop_map(|p| format!("- {p}\n\n  ![s](a.png)\n\n  : {p}")),
+        ]
+    };
+    let open = prop::sample::select(vec![
+        "<qm-figure>",
+        "<qm-figure columns=\"2\">",
+        "<qm-figure columns=\"99\" label=\"a\">",
+    ]);
+    let pair = move |inner: BoxedStrategy<String>| {
+        (
+            open.clone(),
+            prop::collection::vec(inner, 0..5),
+            any::<u8>(),
+        )
+            .prop_map(|(open, blocks, z)| {
+                let close = if z % 16 == 0 { "" } else { "</qm-figure>" };
+                let sep = if z % 3 == 0 { "\n" } else { "\n\n" };
+                let under = ["", "\n\n: Whole. {#fig:w .plot}"][usize::from(z % 2)];
+                format!("{open}{sep}{}{sep}{close}{under}", blocks.join("\n\n"))
+            })
+    };
+    let one = pair(inner().boxed()).boxed();
+    prop_oneof![
+        2 => short(),
+        3 => one.clone(),
+        2 => pair(prop_oneof![inner(), one].boxed()),
+        1 => inner(),
+        1 => (1u8..=6, prose()).prop_map(|(l, p)| format!("{} {p} {{#sec:x}}", "#".repeat(l as usize))),
+    ]
+}
+
 pub fn document() -> impl Strategy<Value = String> {
+    let block = || prop_oneof![5 => block(), 3 => paper_block()];
     let note = prop_oneof![
         prose(),
         (prose(), prose()).prop_map(|(a, b)| format!("{a}\n\n    {b}")),
@@ -276,6 +353,8 @@ pub fn cell_token() -> impl Strategy<Value = String> {
         clean_word().prop_map(|w| format!("<br>{w}")),
         clean_word().prop_map(|w| format!("{w}<br>")),
         clean_word().prop_map(|w| format!("<qm-hl>{w}</qm-hl>")),
+        clean_word().prop_map(|w| format!("[a \\| b @{w}, c\\|d]")),
+        clean_word().prop_map(|w| format!("@tbl:{w}<sup>{w}</sup>")),
     ]
 }
 

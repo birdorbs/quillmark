@@ -333,11 +333,12 @@ pub fn project_kind(field: &FieldSchema, name: &str, path: &str) -> Result<Widge
         // Neither a typed dictionary nor a matrix has a widget shape: the cells
         // inside them do, a member's tick among them, and each binds at its own
         // address.
-        // A picture, prose and a date with a time have no widget, and an
-        // acroform quill declares none (`quill::untypable_field`).
+        // A picture, prose, a bibliography and a date with a time have no
+        // widget, and an acroform quill declares none (`quill::untypable_field`).
         SchemaType::Object
         | SchemaType::Matrix { .. }
         | SchemaType::Image
+        | SchemaType::Bibliography
         | SchemaType::RichText { .. }
         | SchemaType::DateTime => {
             return Err(unbindable());

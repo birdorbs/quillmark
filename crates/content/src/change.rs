@@ -1685,11 +1685,13 @@ mod wire {
         shape, str_key, usize_key,
     };
 
-    const MARK_TAGS: [&str; 7] = [
+    const MARK_TAGS: [&str; 9] = [
         "strong",
         "emph",
         "underline",
         "strike",
+        "superscript",
+        "subscript",
         "code",
         "link",
         "font_family",

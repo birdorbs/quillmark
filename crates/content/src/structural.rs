@@ -7,7 +7,9 @@
 
 use crate::change::{ApplyError, Change, ContainerStep, SetBlock, Splice, Step};
 use crate::ids::PLACEHOLDER;
-use crate::model::{Block, Container, ContainerKind, Content, HARD_BREAK, MarkKind, Scalar};
+use crate::model::{
+    Block, BlockKind, Container, ContainerKind, Content, HARD_BREAK, MarkKind, Scalar,
+};
 
 /// One structural edit, as a write takes it: [`change`](Self::change) builds its
 /// change from the value its writer read.
@@ -76,7 +78,8 @@ fn placeholder(n: usize) -> String {
 
 /// Enter at `at`: the change that splits the block holding `at` there. The
 /// new block, `new_id` or a placeholder where absent, takes the split block's
-/// kind and path, and the text keeps its id. At the start of a block holding text, other than the first, the new
+/// kind and path but a heading's label, or is a paragraph after a caption, and
+/// the text keeps its id. At the start of a block holding text, other than the first, the new
 /// block is the empty one before it, its `\n` inserted ahead of the one that
 /// opens the block; anywhere else it is what follows `at`. A split at the start
 /// of the first block moves its text to `new_id`, since no `\n` opens it.
@@ -98,10 +101,15 @@ pub fn split_block(
         at
     };
     let id = new_id.map_or_else(|| placeholder(0), str::to_string);
-    let record = Block {
+    let mut record = Block {
         id,
         ..content.blocks[k].clone()
     };
+    match &mut record.kind {
+        BlockKind::Heading { label, .. } => *label = None,
+        BlockKind::Caption => record.kind = BlockKind::Para,
+        _ => {}
+    }
     Ok(Change::new(vec![Step::Splice(Splice {
         blocks: vec![record],
         ..Splice::new(at, "", "\n")
@@ -131,8 +139,8 @@ pub fn join_blocks(content: &Content, id: &str) -> Result<Change, ApplyError> {
 
 /// Typing at `at`: the formatting the typed text carries, for the splice's
 /// `marks`. `strong`, `emph`, `underline` and `strike` grow at their end, so
-/// the text takes one the character before `at` holds. `code`, `link` and an
-/// `x-` mark grow at neither edge, so it takes one only where the characters
+/// the text takes one the character before `at` holds. `superscript`,
+/// `subscript`, `code`, `link` and an `x-` mark grow at neither edge, so it takes one only where the characters
 /// on both sides hold it. `font_family` grows at both, so it takes the family
 /// before `at`, or else the one after. A `\n` or a hard break holds no mark,
 /// so at a block's or a line's start only a family carries over. In canonical
@@ -165,7 +173,11 @@ pub fn inherited_marks(content: &Content, at: Scalar) -> Result<Vec<MarkKind>, A
             | MarkKind::Underline
             | MarkKind::Strike
             | MarkKind::FontFamily { .. } => true,
-            MarkKind::Code | MarkKind::Link { .. } | MarkKind::Ext { .. } => after.contains(kind),
+            MarkKind::Superscript
+            | MarkKind::Subscript
+            | MarkKind::Code
+            | MarkKind::Link { .. }
+            | MarkKind::Ext { .. } => after.contains(kind),
         };
         if grows && !out.contains(kind) {
             out.push((*kind).clone());
@@ -292,7 +304,7 @@ pub fn outdent(content: &Content, first: &str, last: &str) -> Result<Change, App
         },
     )?;
     let mut steps = Vec::new();
-    let quoted = matches!(kind_of(content, &path[j]), Some(ContainerKind::Quote));
+    let quoted = !matches!(kind_of(content, &path[j]), Some(ContainerKind::Item { .. }));
     let (base, depth) = if quoted {
         (&path[..=j], j + 1)
     } else {
@@ -316,7 +328,7 @@ pub fn outdent(content: &Content, first: &str, last: &str) -> Result<Change, App
                 ordered: *ordered,
                 start: 1,
             },
-            Some(k) => k.clone(),
+            Some(k) => k.reopened(),
             None => ContainerKind::Quote,
         };
         steps.push(Step::Container(ContainerStep::Set(Container::new(

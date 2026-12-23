@@ -21,11 +21,13 @@ use crate::emit::{
     Emission, EmitError, SegmentMap, emit_content, emit_content_inline, escape_string,
 };
 use crate::families::Families;
+use crate::index::DocIndex;
 use quillmark_core::attachment::Resolution;
 use quillmark_core::quill::{
-    CONTENT_MEDIA_TYPE, PLATE_PATH_KEY as PATH_KEY, QUILLMARK_IMAGE_KEY, QUILLMARK_ROSTER_KEY,
-    QUILLMARK_SHAPE_KEY,
+    CONTENT_MEDIA_TYPE, PLATE_PATH_KEY as PATH_KEY, QUILLMARK_BIBLIOGRAPHY_KEY,
+    QUILLMARK_IMAGE_KEY, QUILLMARK_ROSTER_KEY, QUILLMARK_SHAPE_KEY,
 };
+use quillmark_core::region::plate_addr_to_doc_path;
 
 pub const HELPER_VERSION: &str = "0.2.0";
 pub const HELPER_NAMESPACE: &str = "local";
@@ -57,16 +59,31 @@ pub fn generate_lib_typ(
     meta: &SchemaMeta,
     families: &Families,
     images: &Resolution,
+    index: &DocIndex,
 ) -> Result<(String, Vec<ContentMap>), EmitError> {
-    let mut cg = Codegen::new(meta, images);
     let empty = serde_json::Map::new();
     let data_obj = data.as_object().unwrap_or(&empty);
+    let mut cg = Codegen::new(meta, images, index);
+    cg.card_kinds = data_obj
+        .get("$cards")
+        .and_then(|c| c.as_array())
+        .into_iter()
+        .flatten()
+        .map(|card| card.get("$kind").and_then(|k| k.as_str()))
+        .collect();
     let data_literal = cg.emit_data(data_obj);
     // The recursive walk returns infallibly and records its failure here.
     if let Some(e) = cg.emit_error.take() {
         return Err(e);
     }
     let ink_literal = ink_literal(cg.ink);
+    let bibliographies = wrap_array(
+        index
+            .bibliographies()
+            .iter()
+            .map(|(_, source)| format!("bytes(\"{}\")", escape_string(source)))
+            .collect(),
+    );
     let offered_literal = wrap_dict(
         families
             .offered
@@ -89,7 +106,8 @@ pub fn generate_lib_typ(
             + cg.blocks.len()
             + data_literal.len()
             + ink_literal.src.len()
-            + offered_literal.len(),
+            + offered_literal.len()
+            + bibliographies.len(),
     );
     let mut cursor = 0usize;
     let mut blocks_at = 0usize;
@@ -99,6 +117,7 @@ pub fn generate_lib_typ(
         ("{version}", HELPER_VERSION),
         ("{meta_literal}", meta.meta_literal()),
         ("{offered_literal}", offered_literal.as_str()),
+        ("{bibliographies}", bibliographies.as_str()),
         ("{content_blocks}", cg.blocks.as_str()),
         ("{data_literal}", data_literal.as_str()),
         ("{ink_literal}", ink_literal.src.as_str()),
@@ -160,6 +179,9 @@ struct Codegen<'m> {
     /// on a file that is not there is fatal, so codegen emits one only for a
     /// key that passed the header check and the pixel budget.
     images: &'m Resolution,
+    index: &'m DocIndex,
+    /// Each card's kind, which a plate address's ordinal counts by.
+    card_kinds: Vec<Option<&'m str>>,
     blocks: String,
     windows: Vec<(String, Range<usize>, Vec<SegmentMap>)>,
     counter: usize,
@@ -169,10 +191,12 @@ struct Codegen<'m> {
 }
 
 impl<'m> Codegen<'m> {
-    fn new(meta: &'m SchemaMeta, images: &'m Resolution) -> Self {
+    fn new(meta: &'m SchemaMeta, images: &'m Resolution, index: &'m DocIndex) -> Self {
         Self {
             meta,
             images,
+            index,
+            card_kinds: Vec::new(),
             blocks: String::new(),
             windows: Vec::new(),
             counter: 0,
@@ -232,9 +256,7 @@ impl<'m> Codegen<'m> {
     }
 
     /// The data cell and, for a non-blank content, the block binding it
-    /// references. A blank content lowers to `""`, not a block; a value that is
-    /// not a valid content (never produced by the seam) degrades to its value
-    /// literal.
+    /// references. A blank content lowers to `""`, not a block.
     fn content_field(
         &mut self,
         path: &str,
@@ -247,6 +269,7 @@ impl<'m> Codegen<'m> {
             emit_content
         };
         let scope = format!("_qm_c{}", self.counter);
+        let at = plate_addr_to_doc_path(path, &self.card_kinds);
         match quillmark_content::model::Content::from_value_lenient(value).map(|r| r.content) {
             Ok(rt) if !rt.is_blank() => match emit(
                 &rt,
@@ -254,6 +277,9 @@ impl<'m> Codegen<'m> {
                 Some(crate::emit::Draw {
                     images: self.images,
                     field: path,
+                    index: self.index,
+                    at: at.as_ref(),
+                    labels: &Default::default(),
                 }),
             ) {
                 Ok(ec) => {
@@ -433,6 +459,15 @@ impl<'m> Codegen<'m> {
                 )
             }
             (Lower::Image, _) => self.image_field(path, value),
+            (Lower::Bibliography, _) => {
+                let at = plate_addr_to_doc_path(path, &self.card_kinds);
+                let mut held = self.index.bibliographies().iter();
+                let expr = match held.position(|(p, _)| Some(p) == at.as_ref()) {
+                    Some(n) => format!("_qm-bibliographies.at({n})"),
+                    None => "none".to_string(),
+                };
+                (expr, None)
+            }
             (
                 Lower::Native,
                 serde_json::Value::String(_)
@@ -520,7 +555,7 @@ fn inks(node: Option<&serde_json::Value>) -> bool {
     match lowering(node) {
         Lower::Content { .. } | Lower::Date(_) | Lower::Image => true,
         Lower::Array(items) => inks(items),
-        Lower::Object(..) => false,
+        Lower::Object(..) | Lower::Bibliography => false,
         Lower::Native => node_type(n) != Some("object"),
     }
 }
@@ -653,6 +688,9 @@ enum Lower<'a> {
     Date(DateKind),
     /// `image`: an attachment reference, drawn through `qm.image`.
     Image,
+    /// `bibliography`: the bytes of its entries that read, `none` where none
+    /// does, for a plate's own `bibliography(..)`.
+    Bibliography,
     /// The element node, absent where an array declares no `items`.
     Array(Option<&'a serde_json::Value>),
     /// The declared members, the key order the schema fixes for them
@@ -681,6 +719,13 @@ fn lowering(node: Option<&serde_json::Value>) -> Lower<'_> {
     }
     if node.get(QUILLMARK_IMAGE_KEY).and_then(|v| v.as_bool()) == Some(true) {
         return Lower::Image;
+    }
+    if node
+        .get(QUILLMARK_BIBLIOGRAPHY_KEY)
+        .and_then(|v| v.as_bool())
+        == Some(true)
+    {
+        return Lower::Bibliography;
     }
     match str_key("format") {
         Some("date") => return Lower::Date(DateKind::Date),
@@ -869,6 +914,16 @@ compiler = "0.15.0"
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// [`super::generate_lib_typ`] of a document that refers to nothing.
+    fn generate_lib_typ(
+        data: &serde_json::Value,
+        meta: &SchemaMeta,
+        families: &Families,
+        images: &Resolution,
+    ) -> Result<(String, Vec<ContentMap>), EmitError> {
+        super::generate_lib_typ(data, meta, families, images, &DocIndex::default())
+    }
 
     use quillmark_core::quill::CONTENT_MEDIA_TYPE;
 

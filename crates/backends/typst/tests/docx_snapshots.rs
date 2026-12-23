@@ -243,7 +243,8 @@ fn fixture(name: &str) {
     }
 }
 
-const FIXTURES: [&str; 8] = [
+const FIXTURES: [&str; 9] = [
+    "ieee_paper",
     "invoice",
     "numbered_letter",
     "prose_fields",
@@ -264,6 +265,11 @@ fn every_typst_fixture_has_a_case() {
             "{name} has no snapshot case"
         );
     }
+}
+
+#[test]
+fn fixture_ieee_paper() {
+    fixture("ieee_paper");
 }
 
 #[test]

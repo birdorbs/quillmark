@@ -53,6 +53,11 @@ pub const QUILLMARK_ROSTER_KEY: &str = "quillmark:roster";
 /// cells.
 pub const QUILLMARK_IMAGE_KEY: &str = "quillmark:image";
 
+/// Transform-schema keyword marking a `bibliography` field: a string of BibTeX
+/// source, which a backend hands its plate as a file and an editor offers a
+/// reference picker for.
+pub const QUILLMARK_BIBLIOGRAPHY_KEY: &str = "quillmark:bibliography";
+
 /// The `{type: string, enum: ["", …]}` an enum projects to: a plain enum's own
 /// cell, and the discriminant cell of a variant-bearing one. That container is a
 /// mapping and therefore not a cell, so this is where its choice lands.
@@ -553,6 +558,10 @@ fn declared_schema(field: &FieldSchema, codec: SchemaCodec) -> serde_json::Value
             );
             schema.insert("required".to_string(), serde_json::json!(["src"]));
             close(&mut schema, codec);
+        }
+        FieldType::Bibliography => {
+            schema.insert("type".to_string(), "string".into());
+            schema.insert(QUILLMARK_BIBLIOGRAPHY_KEY.to_string(), true.into());
         }
         // Distinct markers for the two date types drive the Typst backend's
         // per-type lowering (3-component vs 6-component `datetime(..)`).

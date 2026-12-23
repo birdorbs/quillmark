@@ -76,16 +76,21 @@ export type ContentBlock = { id: string; path?: string[] } & ContentBlockKind;
 
 export type ContentBlockKind =
     | { kind: "para" }
-    | { kind: "heading"; attrs: { level: number } }
+    | { kind: "heading"; attrs: { level: number; label?: string; numbered?: false } }
+    | { kind: "caption" }
     | { kind: "code"; attrs?: { lang?: string } }
     | { kind: "rule" }
     | { kind: `x-${string}`; attrs?: Record<string, unknown> };
 
-/** A list, a list item or a quote. An item's number is computed, never stored. */
+/** A list, a list item, a quote or a figure. An item's number is computed, never stored. */
 export type ContentContainer = { id: string } & (
     | { kind: "list"; attrs: { ordered: boolean; start: number } }
     | { kind: "item"; attrs?: { checked?: boolean } }
     | { kind: "quote" }
+    | { kind: "figure"; attrs?: {
+        kind?: string; label?: string;
+        placement?: "top" | "bottom" | "auto"; span?: "page"; columns?: number;
+    } }
 );
 
 /** Formatting over `[start, end)`. Same-kind marks union; `link` and
@@ -93,7 +98,7 @@ export type ContentContainer = { id: string } & (
 export type ContentMark = { start: number; end: number } & ContentMarkKind;
 
 export type ContentMarkKind =
-    | { type: "strong" | "emph" | "underline" | "strike" | "code" }
+    | { type: "strong" | "emph" | "underline" | "strike" | "superscript" | "subscript" | "code" }
     | { type: "link"; attrs: { url: string } }
     | { type: "font_family"; attrs: { name: string } }
     | { type: `x-${string}`; attrs?: Record<string, unknown> };
@@ -126,12 +131,16 @@ export interface TableProps {
 }
 
 /** An island: the object one `U+FFFC` of `text` stands for. A `table`'s cells
- *  and a `footnote`'s `note` are its `slots`, whose own islands are equations. */
+ *  and a `footnote`'s `note` are its `slots`, whose own islands are equations and
+ *  references. */
 export type ContentIsland = { id: string; slots?: Record<string, Content> } & (
     | { type: "table"; props: TableProps }
-    | { type: "image"; props: { src: string; alt: string } }
+    | { type: "image"; props: { src: string; alt: string; width?: number } }
     | { type: "footnote"; props: Record<string, never> }
-    | { type: "math"; props: { tex: string; display?: true } }
+    | { type: "math"; props: { tex: string; display?: true; label?: string; numbered?: false } }
+    | { type: "ref"; props: {
+        items: { key: string; prefix?: string; suffix?: string }[]; form?: "prose" | "bare";
+    } }
     | { type: `x-${string}`; props: Record<string, unknown> }
 );
 

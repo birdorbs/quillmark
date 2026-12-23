@@ -582,6 +582,7 @@ fn validate_value(
             super::image::read(value.as_json()),
             super::image::ImageRead::Malformed
         ),
+        FieldType::Bibliography => value.as_str().is_some(),
         FieldType::Integer => value.as_json().is_i64(),
         FieldType::Number => value.as_json().is_number(),
         FieldType::Boolean => value.as_bool().is_some(),

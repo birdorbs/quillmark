@@ -46,6 +46,10 @@ thiserror = "~2.0"
 # The version Typst links, so the workspace builds one copy.
 toml = "~1.2"
 unicode-normalization = "0.1"
+# The BibTeX parser Typst reads a bibliography through, so the workspace builds
+# one copy and an entry this keeps is one Typst reads.
+biblatex = "0.12"
+hayagriva = { version = "0.10", default-features = false, features = ["biblatex"] }
 
 # Preserves insertion order, so serialization is deterministic.
 indexmap = { version = "2", features = ["serde"] }

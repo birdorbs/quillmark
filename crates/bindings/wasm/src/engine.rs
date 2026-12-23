@@ -60,7 +60,7 @@ export interface QuillCardBody {
     example?: string;
 }
 
-export type QuillFieldType = "number" | "integer" | "boolean" | "array" | "object" | "date" | "datetime" | "text" | "richtext" | "enum" | "matrix" | "image";
+export type QuillFieldType = "number" | "integer" | "boolean" | "array" | "object" | "date" | "datetime" | "text" | "richtext" | "enum" | "matrix" | "image" | "bibliography";
 
 /** Schema entry for a single field declared in a quill's `Quill.yaml`.
  *

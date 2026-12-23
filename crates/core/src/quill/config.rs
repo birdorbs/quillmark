@@ -901,6 +901,15 @@ impl QuillConfig {
                     }
                 }
             }
+            FieldType::Bibliography => match (json_value.is_string(), mode) {
+                (true, _) | (_, Leniency::Render) => Ok(value.clone()),
+                _ => Err(CoercionError::uncoercible(
+                    path,
+                    json_value,
+                    "bibliography",
+                    "a bibliography is a string of BibTeX source",
+                )),
+            },
             FieldType::Image => match super::image::read(json_value) {
                 super::image::ImageRead::Blank => Ok(value.clone()),
                 super::image::ImageRead::Answered(r)

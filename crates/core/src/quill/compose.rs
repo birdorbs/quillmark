@@ -1240,6 +1240,25 @@ fn each_content_leaf(
     }
 }
 
+fn each_bibliography(
+    field: &FieldSchema,
+    value: &serde_json::Value,
+    path: &DocPath,
+    each: &mut dyn FnMut(&DocPath, &str),
+) {
+    match field.r#type {
+        FieldType::Bibliography => {
+            if let Some(source) = value.as_str().filter(|s| !s.trim().is_empty()) {
+                each(path, source);
+            }
+        }
+        _ if field.r#type.is_leaf() => {}
+        _ => field.each_child(value, path, &mut |child, v, at| {
+            each_bibliography(child, v, at, each)
+        }),
+    }
+}
+
 impl QuillConfig {
     /// One [`backend::declined_construct`](crate::backend::declined_construct)
     /// per content field and construct that this config's backend
@@ -1273,20 +1292,26 @@ impl QuillConfig {
     /// document order: an `image` field's `src` at the field's path, and a
     /// content image's url at its content field's.
     pub fn each_plate_image(&self, data: &serde_json::Value, each: &mut dyn FnMut(&DocPath, &str)) {
-        let Some(main) = data.as_object() else { return };
-        let card = |schema: &CardSchema,
-                    obj: &serde_json::Map<String, serde_json::Value>,
-                    path: DocPath,
-                    each: &mut dyn FnMut(&DocPath, &str)| {
+        self.each_plate_card(data, &mut |schema, obj, path| {
             each_card_image(
                 schema,
                 obj.iter().filter(|(k, _)| *k != "$body"),
                 obj.get("$body"),
-                &path,
+                path,
                 each,
             )
-        };
-        card(&self.main, main, DocPath::main(), each);
+        });
+    }
+
+    /// Call `each` on the main card of the plate JSON `data` and then on each
+    /// card of a kind this quill declares, with its schema and its path.
+    pub(crate) fn each_plate_card(
+        &self,
+        data: &serde_json::Value,
+        each: &mut dyn FnMut(&CardSchema, &serde_json::Map<String, serde_json::Value>, &DocPath),
+    ) {
+        let Some(main) = data.as_object() else { return };
+        each(&self.main, main, &DocPath::main());
         let cards = main.get("$cards").and_then(|c| c.as_array());
         for (index, obj) in cards.into_iter().flatten().enumerate() {
             let Some(obj) = obj.as_object() else { continue };
@@ -1294,7 +1319,7 @@ impl QuillConfig {
                 continue;
             };
             if let Some(schema) = self.card_kind(kind) {
-                card(schema, obj, DocPath::card(Some(kind), index), each);
+                each(schema, obj, &DocPath::card(Some(kind), index));
             }
         }
     }
@@ -1320,22 +1345,32 @@ impl QuillConfig {
         crate::attachment::distinct(keys.iter().map(String::as_str))
     }
 
-    /// Call `each` on every body and content field of the plate JSON `data`,
-    /// at its path.
+    /// Call `each` on every `bibliography` value of the plate JSON `data` that
+    /// is not blank, with its path, in document order.
+    pub fn each_plate_bibliography(
+        &self,
+        data: &serde_json::Value,
+        each: &mut dyn FnMut(&DocPath, &str),
+    ) {
+        self.each_plate_card(data, &mut |schema, obj, path| {
+            for (key, value) in obj {
+                if let Some(field) = schema.fields.get(key.as_str()) {
+                    each_bibliography(field, value, &path.field(key), each);
+                }
+            }
+        });
+    }
+
+    /// Call `each` on every content field and body of the plate JSON `data`, at
+    /// its path, a card's fields ahead of its body.
     pub fn each_plate_content(
         &self,
         data: &serde_json::Value,
         each: &mut dyn FnMut(&DocPath, &quillmark_content::model::Content),
     ) {
-        let mut card = |schema: &CardSchema,
-                        obj: &serde_json::Map<String, serde_json::Value>,
-                        path: DocPath| {
+        self.each_plate_card(data, &mut |schema, obj, path| {
             for (key, value) in obj {
-                if key == "$body" {
-                    if let Ok(read) = quillmark_content::model::Content::from_value_lenient(value) {
-                        each(&path.body(), &read.content);
-                    }
-                } else if let Some(field) = schema.fields.get(key.as_str()) {
+                if let Some(field) = schema.fields.get(key.as_str()) {
                     each_content_leaf(field, value, &path.field(key), &mut |at, codec, leaf| {
                         if let Some(Ok(imported)) = codec.decode_value(leaf) {
                             each(at, &imported.content);
@@ -1343,19 +1378,12 @@ impl QuillConfig {
                     });
                 }
             }
-        };
-        let Some(main) = data.as_object() else { return };
-        card(&self.main, main, DocPath::main());
-        let cards = main.get("$cards").and_then(|c| c.as_array());
-        for (index, obj) in cards.into_iter().flatten().enumerate() {
-            let Some(obj) = obj.as_object() else { continue };
-            let Some(kind) = obj.get("$kind").and_then(|k| k.as_str()) else {
-                continue;
-            };
-            if let Some(schema) = self.card_kind(kind) {
-                card(schema, obj, DocPath::card(Some(kind), index));
+            if let Some(body) = obj.get("$body")
+                && let Ok(read) = quillmark_content::model::Content::from_value_lenient(body)
+            {
+                each(&path.body(), &read.content);
             }
-        }
+        });
     }
 }
 
@@ -1685,7 +1713,8 @@ schema:
     fn acroform_declines_every_construct_but_the_paragraph() {
         let md = "# H\n\nprose\n\n- a\n  - b\n- c\n\n1. d\n\n> q\n>\n> > r\n\n\
                   ```\nx\ny\n```\n\n---\n\n| t |\n|---|\n| u |\n\n![i](i.png)\n\n\
-                  n[^1] $x$ $$y$$\n\n[^1]: note\n";
+                  n[^1] $x$ $$y$$ @fig:a\n\n[^1]: note\n\n\
+                  <qm-figure>\n\nf\n\n</qm-figure>\n";
         let content = crate::document::import_body(md).expect("imports");
         let counts = |id: &str| -> Vec<(crate::quill::BlockConstruct, usize)> {
             let tally = crate::quill::BlockConstruct::tally(&content);
@@ -1707,6 +1736,8 @@ schema:
                 (Image, 1),
                 (Footnote, 1),
                 (Math, 2),
+                (Figure, 1),
+                (Reference, 1),
             ]
         );
         assert_eq!(counts("typst"), vec![]);

@@ -57,8 +57,10 @@ use crate::version::QuillReference;
 /// field schema: it is the serde tag [`StoredDocument`] dispatches on, and
 /// retagging it would break the versioning it exists to serve.
 ///
-/// It shares [`STORAGE_V0_153_0`]'s tree, and a table cell or a footnote's
-/// note can hold an equation, which a `0.153` reader refuses.
+/// It shares [`STORAGE_V0_153_0`]'s tree. Its content holds figures, captions,
+/// references, labels, superscripts and subscripts, and a table cell or a
+/// footnote's note can hold an equation, each of which a `0.153` reader
+/// refuses.
 pub const STORAGE_V0_154_0: &str = "quillmark/document@0.154.0";
 
 /// The tag before [`STORAGE_V0_154_0`], read through the same tree.
