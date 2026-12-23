@@ -31,6 +31,24 @@ export function quillmarkError(code, message, hint) {
 }
 
 /**
+ * Throw unless `value` is a string. Both builds' glue calls it on each string
+ * argument before copying it into WASM memory (`scripts/build-wasm.sh`).
+ * @param {unknown} value
+ * @returns {void}
+ */
+export function requireString(value) {
+	if (typeof value === 'string') return;
+	const got = value === null || value === undefined ? String(value) : value.constructor?.name;
+	throw quillmarkError(
+		'runtime::not_a_string',
+		`Expected a string, got ${got ?? typeof value}.`,
+		value instanceof Date
+			? 'A date is passed as `YYYY-MM-DD`.'
+			: 'The stack names the call that took it.'
+	);
+}
+
+/**
  * The throw core raises for a backend id nothing registers.
  * @param {string} backendId
  * @param {string[]} known

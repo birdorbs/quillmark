@@ -1500,14 +1500,26 @@ impl<'a> Lower<'a> {
         self.boxed == 0 && self.in_note == 0
     }
 
+    /// The label of a note's entry, at any depth but in a list, whose labels
+    /// are its items'.
+    fn note_label(&self, within: NodeId) -> Option<NodeId> {
+        self.doc.nodes[within]
+            .children
+            .iter()
+            .find_map(|c| match c {
+                Child::Node(m) => match self.kind(*m) {
+                    NodeKind::ListLabel => Some(*m),
+                    NodeKind::List { .. } => None,
+                    _ => self.note_label(*m),
+                },
+                Child::Item(_) => None,
+            })
+    }
+
     /// The number a footnote's mark prints: its entry's label, or for a note
     /// Typst sets no entry for, its place among the document's notes.
     fn note_number(&self, note: NodeId) -> String {
-        let label = self.doc.nodes[note].children.iter().find_map(|c| match c {
-            Child::Node(m) if matches!(self.kind(*m), NodeKind::ListLabel) => Some(*m),
-            _ => None,
-        });
-        match label.map(|m| self.text_of(m)) {
+        match self.note_label(note).map(|m| self.text_of(m)) {
             Some(text) if !text.trim().is_empty() => text.trim().to_string(),
             _ => (0..=note)
                 .filter(|&n| matches!(self.kind(n), NodeKind::Footnote))
@@ -1564,11 +1576,8 @@ impl<'a> Lower<'a> {
             left,
             ..Ctx::default()
         };
-        let number = self.doc.nodes[note].children.iter().find_map(|c| match c {
-            Child::Node(m) if matches!(self.kind(*m), NodeKind::ListLabel) => Some(*m),
-            _ => None,
-        });
-        let indent = number
+        let indent = self
+            .note_label(note)
             .and_then(|m| self.doc.nodes[m].frames.first())
             .map(|f| f.1.x0 - left);
         self.in_note += 1;

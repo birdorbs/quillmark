@@ -57,7 +57,7 @@ One engine serves a whole process. Every method is async.
 | `regions` | `true` also returns where each field landed on the page |
 | `title` | The title written into a PDF or Word file |
 
-`today` is the date the document renders as, `"YYYY-MM-DD"`, and defaults to the local date. It is an argument, not an option:
+`today` is the date the document renders as, a string `"YYYY-MM-DD"` rather than a `Date`, and defaults to the local date. It is an argument, not an option:
 
 ```js
 await engine.render(quill, doc, { format: "pdf" }, "2026-03-14");
@@ -131,8 +131,8 @@ w.card(0).set("author", "Issa");
 | `revise(addr, text)` | Rewrites the body or a text field, keeping comment anchors on the text that survives |
 | `reviseDocument(markdown)` | Rewrites the whole document the same way |
 | `addCard(kind, fields, body, at)` | Adds a card at the end, or at index `at`, and returns its `id` and warnings |
-| `removeCard(index)` | Removes a card and returns it |
-| `card(index)` | A writer for one card, with `set`, `setAll`, `revise` and `hashAt` |
+| `removeCard(card)` | Removes a card, named by index or `id`, and returns it |
+| `card(card)` | A writer for one card, named by index or `id`, with `set`, `setAll`, `revise` and `hashAt` |
 | `hash()`, `hashAt(addr)` | What a writer read. Pass it as `{ baseHash }` to `reviseDocument` or `revise`, and a write over a newer value throws `edit::stale_base` |
 
 `doc.unchecked` writes without a quill, for storage and migration code: `storeField(addr, value)` and `insertCard(card, at)`. A misspelled name is stored as it is and surfaces only at `quill.validate`.
@@ -163,17 +163,19 @@ w.card(0).set("author", "Issa");
 
 Without a quill, `doc.getStored(addr)` returns the value exactly as stored.
 
+A whole number too large for a JavaScript number, past 2^53, reads as a `bigint` everywhere a value does. It writes back unchanged, and `JSON.stringify` throws on it.
+
 ## `Document`
 
 | Member | What it is |
 |---|---|
-| `main`, `cards`, `card(index)`, `cardCount`, `cardId(index)` | The main card and the others. A card has `kind`, `id`, `payloadItems` and `body` |
+| `main`, `cards`, `card(card)`, `cardCount`, `cardId(index)` | The main card and the others. A card has `kind`, `id`, `payloadItems` and `body`, and `card` takes its index or `id` |
 | `quillRef`, `setQuillRef(ref)` | The quill the document names. `Document.quillRefHint()` describes the format |
 | `warnings` | What the parse or load warned about |
-| `removeField(addr)`, `moveCard(from, to)`, `removeCard(index)` | Changes that need no schema |
+| `removeField(addr)`, `moveCard(card, to)`, `removeCard(card)` | Changes that need no schema |
 | `toMarkdown(addr, { annotated })` | The document, or one value, as Markdown. `annotated: true` also marks comment anchors |
 | `equals(other)`, `hash(addr)`, `hashAt(addr)`, `clone()` | Compare and copy |
-| `pathFor(addr)`, `cardPath(index)` | The path of a value or a card |
+| `pathFor(addr)`, `cardPath(card)` | The path of a value or a card |
 
 ### Save and load
 

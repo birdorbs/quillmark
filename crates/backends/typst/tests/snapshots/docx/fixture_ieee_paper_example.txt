@@ -9,17 +9,17 @@ section 1, continuous
   P "TABLE\u{a0}I\nAverage Distance from the Sun" before=0 after=62 line=186 keep_next keep_lines
   T
     cell 0,0
-      P "Planet" before=0 after=- line=186 keep_next keep_lines
+      P "Planet" before=0 after=- line=186 keep_next
     cell 0,1
-      P "Distance (million km)" before=0 after=- line=186 keep_next keep_lines
+      P "Distance (million km)" before=0 after=- line=186 keep_next
     cell 1,0
-      P "Mercury" before=0 after=- line=186 keep_next keep_lines
+      P "Mercury" before=0 after=- line=186 keep_next
     cell 1,1
-      P "57.9" before=0 after=- line=186 keep_next keep_lines
+      P "57.9" before=0 after=- line=186 keep_next
     cell 2,0
-      P "Venus" before=0 after=- line=186 keep_lines
+      P "Venus" before=0 after=- line=186
     cell 2,1
-      P "108.2" before=0 after=- line=186 keep_lines
+      P "108.2" before=0 after=- line=186
   P "Abstract—The process of scientific writi" before=270 after=- line=203
   P "Index Terms—Scientific writing, Typesett" before=0 after=- line=203
   P "I. Introduction" before=234 after=- line=264

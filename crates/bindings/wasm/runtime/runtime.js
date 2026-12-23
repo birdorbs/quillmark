@@ -786,18 +786,18 @@ export class DocumentWriter {
 		return this.#doc._addCard(this.#quill, kind, fields, body, at);
 	}
 	/**
-	 * @param {number} index
+	 * @param {number | string} card the composable card's index or `$id`
 	 * @returns {import('../core/wasm.js').Card | undefined}
 	 */
-	removeCard(index) {
-		return this.#doc.removeCard(index);
+	removeCard(card) {
+		return this.#doc.removeCard(card);
 	}
 	/**
-	 * @param {number} index
+	 * @param {number | string} card the composable card's index or `$id`
 	 * @returns {CardWriter}
 	 */
-	card(index) {
-		return new CardWriter(this.#quill, this.#doc, index);
+	card(card) {
+		return new CardWriter(this.#quill, this.#doc, card);
 	}
 }
 
@@ -813,24 +813,32 @@ function cardField(addr) {
 export class CardWriter {
 	#quill;
 	#doc;
-	#index;
+	#card;
 	/**
 	 * @param {Quill} quill the schema source
 	 * @param {Document} doc the document to mutate, held by reference (not owned)
-	 * @param {number} index the composable card's index
+	 * @param {number | string} card the composable card's index or `$id`
 	 */
-	constructor(quill, doc, index) {
-		requireLocalBind(quill, doc, 'writer.card(index)');
+	constructor(quill, doc, card) {
+		requireLocalBind(quill, doc, 'writer.card(card)');
+		// An address with no card is the main card's.
+		if (card === undefined || card === null) {
+			throw quillmarkError(
+				'runtime::not_an_index',
+				`writer.card(card): expected a card's index or \`$id\`, got ${card}.`,
+				'`writer.set` writes the main card.'
+			);
+		}
 		this.#quill = quill;
 		this.#doc = doc;
-		this.#index = index;
+		this.#card = card;
 	}
 	/**
 	 * @param {{ field?: string } | string} [addr]
 	 * @returns {string}
 	 */
 	hashAt(addr) {
-		return this.#doc._hashAt(this.#quill, { card: this.#index, field: cardField(addr) });
+		return this.#doc._hashAt(this.#quill, { card: this.#card, field: cardField(addr) });
 	}
 	/**
 	 * @param {string} name
@@ -838,14 +846,14 @@ export class CardWriter {
 	 * @returns {import('../core/wasm.js').FieldsSet}
 	 */
 	set(name, value) {
-		return this.#doc._commitField(this.#quill, { card: this.#index, field: name }, value);
+		return this.#doc._commitField(this.#quill, { card: this.#card, field: name }, value);
 	}
 	/**
 	 * @param {Record<string, unknown>} fields
 	 * @returns {import('../core/wasm.js').FieldsSet}
 	 */
 	setAll(fields) {
-		return this.#doc._commitFields(this.#quill, { card: this.#index }, fields);
+		return this.#doc._commitFields(this.#quill, { card: this.#card }, fields);
 	}
 	/**
 	 * @param {{ field?: string } | string} addr
@@ -854,7 +862,7 @@ export class CardWriter {
 	 * @returns {import('../core/wasm.js').Receipt}
 	 */
 	revise(addr, text, opts) {
-		return this.#doc._revise(this.#quill, { card: this.#index, field: cardField(addr) }, text, opts);
+		return this.#doc._revise(this.#quill, { card: this.#card, field: cardField(addr) }, text, opts);
 	}
 }
 

@@ -266,6 +266,57 @@ schema:
     expect(exportMarkdown(doc.cards[0].body)).toBe('x y')
   })
 
+  it('a card verb takes an index or an id, and anything else acts on no card', () => {
+    const doc = blankDoc()
+    const ed = buildQuill().writer(doc)
+    const [a, b, c] = ['A.', 'B.', 'C.'].map((body) => ed.addCard('note', {}, body).id)
+    const order = () => doc.cards.map((card) => card.id)
+
+    const slips = [undefined, null, NaN, -1, 1.5, 2 ** 32, {}, true]
+    for (const slip of slips) {
+      const verbs = {
+        removeCard: () => ed.removeCard(slip),
+        moveCard: () => doc.moveCard(slip, 0),
+        card: () => doc.card(slip),
+        cardId: () => doc.cardId(slip),
+        cardPath: () => doc.cardPath(slip),
+      }
+      for (const verb of Object.values(verbs)) expectEditCode(verb, 'runtime::not_an_index')
+    }
+    for (const slip of [b, ...slips.slice(2)]) {
+      expectEditCode(() => ed.addCard('note', {}, 'D.', slip), 'runtime::not_an_index')
+      expectEditCode(() => doc.unchecked.insertCard({ kind: 'note' }, slip), 'runtime::not_an_index')
+      expectEditCode(() => doc.moveCard(0, slip), 'runtime::not_an_index')
+    }
+    for (const slip of [undefined, null]) expectEditCode(() => ed.card(slip), 'runtime::not_an_index')
+    expect(order()).toEqual([a, b, c])
+
+    doc.moveCard(c, 0)
+    expect(order()).toEqual([c, a, b])
+    ed.card(b).set('prose', 'Set by id.')
+    expect(exportMarkdown(fieldOf(doc.card(b), 'prose'))).toBe('Set by id.')
+    expect(doc.cardPath(b)).toBe(doc.cardPath(2))
+    expect(ed.removeCard(b).id).toBe(b)
+    expectEditCode(() => ed.removeCard(b), 'edit::unknown_card_id')
+    expect(order()).toEqual([c, a])
+  })
+
+  it('an integer past 2^53 reads as a bigint, beside its numbers, and writes back whole', () => {
+    const doc = blankDoc()
+    const wide = 1234567890123456789n
+    const held = { account: wide, low: -wide, top: 2 ** 53 - 1, small: [1, 1.5], text: 'x' }
+    doc.storeExt({}, held)
+    doc.unchecked.insertCard({ kind: 'note', body: '', ext: held })
+    expect(doc.getExt({})).toEqual(held)
+    expect(doc.main.ext).toEqual(held)
+    expect(doc.toStored()).toContain(`"account":${wide}`)
+
+    const copy = Document.fromStored(doc.toStored())
+    const card = copy.removeCard(0)
+    copy.unchecked.insertCard(card)
+    expect(copy.equals(doc)).toBe(true)
+  })
+
   it('card(i).set / revise address the composable card', () => {
     const doc = Document.parse(
       '~~~card-yaml\n$quill: editor_test\n~~~\n\nMain.\n\n~~~card-yaml\n$kind: note\n~~~\n\nCard.',
@@ -1134,6 +1185,34 @@ schema:
     }
   })
 
+  it('an argument that is no string is refused, and the build renders on', async () => {
+    const engine = new Engine()
+    const quill = makeRuntimeQuill()
+    const doc = Document.parse(TEST_MARKDOWN)
+    const session = await engine.open(quill, doc)
+    try {
+      for (const today of [new Date(), Date.now(), {}]) {
+        const calls = [
+          engine.render(quill, doc, { format: 'svg' }, today),
+          engine.open(quill, doc, today),
+          engine.check(quill, today),
+        ]
+        for (const call of calls) {
+          const err = await call.then(() => expect.unreachable('took it'), (e) => e)
+          expect(err.diagnostics[0].code).toBe('runtime::not_a_string')
+          expect(err.diagnostics[0].hint.includes('YYYY-MM-DD')).toBe(today instanceof Date)
+        }
+      }
+      expectEditCode(() => session.locate(42, 0), 'runtime::not_a_string')
+      expectEditCode(() => Document.fromStored(JSON.parse(doc.toStored())), 'runtime::not_a_string')
+      expect(session.pageCount).toBeGreaterThan(0)
+      const { artifacts } = await engine.render(quill, doc, { format: 'svg' }, '2026-01-02')
+      expect(artifacts.length).toBeGreaterThan(0)
+    } finally {
+      session.free()
+    }
+  })
+
   it('a trapped render rejects as runtime::backend_trapped, not as the borrowed clone', async () => {
     // A trap leaves the doc clone borrowed, so its `free()` throws; the
     // rejection must still be the trap.
@@ -1448,7 +1527,7 @@ describe('@quillmark/wasm: handles from another copy (duplicate install)', () =>
   // fourth bind fails here until it is named.
   const BIND_METHOD = new Map([
     [DocumentWriter, 'quill.writer(doc)'],
-    [CardWriter, 'writer.card(index)'],
+    [CardWriter, 'writer.card(card)'],
     [DocumentReader, 'quill.reader(doc)'],
   ])
 
@@ -1547,7 +1626,9 @@ describe('@quillmark/wasm: handles from another copy (duplicate install)', () =>
     beforeAll(async () => {
       copyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'quillmark-core-copy-'))
       const dst = path.join(copyRoot, 'core')
-      fs.cpSync(path.join(PKG_DIR, 'core'), dst, { recursive: true })
+      for (const part of ['core', 'runtime', 'package.json']) {
+        fs.cpSync(path.join(PKG_DIR, part), path.join(copyRoot, part), { recursive: true })
+      }
       copyB = await import(/* @vite-ignore */ path.join(dst, 'wasm.js'))
       // A second copy is a second instantiation: its own memory, its own
       // classes, and its own init.

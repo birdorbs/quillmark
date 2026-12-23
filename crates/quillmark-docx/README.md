@@ -28,7 +28,7 @@ fn word(world: &dyn typst::World) -> Option<Vec<u8>> {
 }
 ```
 
-`world` is the `World` the document was compiled from. The export compiles its sources a second time with probes that record what Typst lays out without tagging it.
+`world` is the `World` the document was compiled from. The export compiles its sources a second time with probes that record what Typst lays out without tagging it, and again with fewer where the probes move the document's ink.
 
 ## Try it
 

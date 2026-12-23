@@ -1071,34 +1071,33 @@ export declare class DocumentWriter {
 	 * anchored under the placed card.
 	 */
 	addCard(kind: string, fields?: Record<string, unknown>, body?: string, at?: number): CardAdded;
-	/** Remove the composable card at `index`, returning it (or `undefined`). */
-	removeCard(index: number): Card | undefined;
+	/** {@link Document.removeCard}. */
+	removeCard(card: number | string): Card | undefined;
 	/**
-	 * A {@link CardWriter} for the composable card at `index`. Index validity is
-	 * checked lazily at commit time, so an out-of-range index does not throw here.
-	 * The cursor is ephemeral: a `removeCard`/`addCard` between binding and writing
-	 * silently retargets it; re-resolve the index at write time when cards may
-	 * move.
+	 * A {@link CardWriter} for the composable card with index or `$id` `card`,
+	 * which each write resolves, so a card no longer there does not throw here.
+	 * One bound by index writes whichever card stands there at the write, after a
+	 * `removeCard` or `addCard` too; one bound by `$id` follows its card.
 	 */
-	card(index: number): CardWriter;
+	card(card: number | string): CardWriter;
 }
 
 /**
  * A composable card bound to its `Quill` for typed writes, from
  * {@link DocumentWriter.card}. Same verbs as {@link DocumentWriter}, targeting
- * the card at its bound index; each write throws `IndexOutOfRange` if that index
- * is out of range.
+ * the card it is bound to; each write throws `IndexOutOfRange` or
+ * `UnknownCardId` where there is none.
  */
 export declare class CardWriter {
-	constructor(quill: Quill, doc: Document, index: number);
+	constructor(quill: Quill, doc: Document, card: number | string);
 	/** The card twin of {@link DocumentWriter.hashAt}; no `field` hashes the body. */
 	hashAt(addr?: { field?: string } | string): string;
 	set(name: string, value: unknown): FieldsSet;
 	setAll(fields: Record<string, unknown>): FieldsSet;
 	/**
 	 * The card twin of {@link DocumentWriter.revise}: no `field` revises the
-	 * card's body. Throws `UnknownField` for an undeclared name and
-	 * `IndexOutOfRange` for a bad bound index.
+	 * card's body. Throws `UnknownField` for an undeclared name, and as every
+	 * write here does where the card is gone.
 	 */
 	revise(addr: { field?: string } | string, text: string, opts?: BaseOptions): Receipt;
 }

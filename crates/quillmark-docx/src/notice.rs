@@ -71,7 +71,7 @@ pub enum Code {
     ShapeDropped,
     /// `docx::ink_dropped`: text or an image that no paragraph, table, text box or picture holds is left out.
     InkDropped,
-    /// `docx::probes_disabled`: the probes the export adds moved the document's ink, so the Word file is read without them and carries less structure. A `linebreak(justify: true)` does this.
+    /// `docx::probes_disabled`: the probes the export adds moved the document's ink, so the Word file is read without the ones around blocks, without all but the page's, or without any, as the message says, and carries less structure. A `linebreak(justify: true)` does this.
     ProbesDisabled,
     /// `docx::form_field_declined`: a form or signature field of the document's PDF is left out. [`export`](crate::from_typst::export) never raises it; a caller that writes such fields does.
     FormFieldDeclined,
@@ -116,7 +116,9 @@ impl Code {
         match self {
             Code::ProbesDisabled => Some(
                 "A `linebreak(justify: true)` does this, since the line break probe cannot keep \
-                 its `justify`.",
+                 its `justify`, as does a `pad` or `columns` alone in a box or \
+                 cell taller than what it holds, since it takes that height only where no probe \
+                 is beside it.",
             ),
             Code::FontNotEmbedded => Some(
                 "The Word file carries a face set from a TrueType `.ttf` file whose licence \
@@ -215,10 +217,10 @@ impl Code {
             Code::InkDropped => {
                 format!("{n} piece(s) of text or image{on} are left out of the Word file")
             }
-            Code::ProbesDisabled => "the layout probes the Word export adds moved the \
-                                     document's ink, so the Word file is read without them and \
-                                     carries less structure"
-                .into(),
+            Code::ProbesDisabled => format!(
+                "the layout probes the Word export adds moved the document's ink, so the Word \
+                 file is read without {name} and carries less structure"
+            ),
             Code::FormFieldDeclined => format!(
                 "{n} form or signature field(s){on}, which the PDF carries as widgets, have no \
                  Word counterpart and are left out"

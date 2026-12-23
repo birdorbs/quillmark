@@ -357,7 +357,7 @@ A Word export. Each warns that the Word file carries less than the PDF shows; no
 - `docx::hint_unclosed`: a hint bracket is still open where its element ends, so it closes there.
 - `docx::hint_unknown`: a hint names a kind the Word export does not know, so it is ignored.
 - `docx::margins_assumed`: a page carries no page probe, so its margins are taken as 1 in.
-- `docx::probes_disabled`: the layout probes the Word export adds moved the document's ink, so the Word file is read without them and carries less structure. A `linebreak(justify: true)` does this, since the line break probe cannot keep its `justify`. A header or footer whose every number is its page's count then keeps that number as a page number field.
+- `docx::probes_disabled`: the layout probes the Word export adds moved the document's ink, so the Word file is read without the ones around blocks, without all but the page's, or without any, as the message says, and carries less structure. A `linebreak(justify: true)` does this, since the line break probe cannot keep its `justify`, as does a `pad` or `columns` alone in a box or cell taller than what it holds, since it takes that height only where no probe is beside it. Without the page's probe, a header or footer whose every number is its page's count keeps that number as a page number field.
 
 ## `acroform::`
 
@@ -442,6 +442,8 @@ The `@quillmark/wasm` JavaScript runtime.
 - `runtime::init_failed`
 - `runtime::not_a_document`
 - `runtime::not_a_quill`
+- `runtime::not_a_string`: an argument that takes a string was given something else, such as a `Date` for the render date.
+- `runtime::not_an_index`: a card was named by neither its index nor its `$id`, or a position is not a whole number.
 - `runtime::session_freed`
 - `runtime::worker_failed`
 - `runtime::worker_terminated`
