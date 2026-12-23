@@ -52,15 +52,23 @@ pub(crate) fn find_startxref(pdf: &[u8]) -> Result<usize, PdfError> {
     Ok(offset)
 }
 
-/// Bail if the base PDF stores an xref stream instead of a traditional table.
+/// Bail if the base PDF stores an xref stream, which an object header opens,
+/// instead of a traditional table, or if no section starts at the offset.
 pub(crate) fn assert_traditional_xref(pdf: &[u8], xref_offset: usize) -> Result<(), PdfError> {
-    if pdf.get(xref_offset..xref_offset + 4) != Some(b"xref") {
-        return Err(PdfError::new(
+    let section = &pdf[xref_offset..];
+    if section.starts_with(b"xref") {
+        Ok(())
+    } else if obj_header_id(section).is_some() {
+        Err(PdfError::new(
             CODE_XREF_STREAM,
             "PDF declares an xref stream; only traditional xref is supported",
-        ));
+        ))
+    } else {
+        Err(PdfError::new(
+            CODE_PARSE,
+            format!("startxref names byte {xref_offset}, where no cross-reference section starts"),
+        ))
     }
-    Ok(())
 }
 
 /// Bail if a section the trailer chains to through `/Prev` is an xref stream,
@@ -1094,7 +1102,11 @@ pub(crate) fn walk_page_tree(idx: &ObjectIndex, catalog_id: u32) -> Result<Vec<P
             ));
         }
         let dict = idx.dict(node_id, CODE_PARSE, &format!("page node {node_id}"))?;
-        if find_dict_value(dict, "Type").is_some_and(|typ| is_name(typ, b"/Pages")) {
+        let is_node = match find_dict_value(dict, "Type") {
+            Some(typ) => is_name(typ, b"/Pages"),
+            None => find_dict_value(dict, "Kids").is_some(),
+        };
+        if is_node {
             let kids = idx
                 .value(dict, "Kids")
                 .and_then(|kids| idx.resolve(kids))
@@ -1711,6 +1723,16 @@ mod tests {
                     2 0 obj\n<< /Type /Pages /Kids [2 0 R] /Count 1 >>\nendobj\n";
         let e = walk_page_tree(&ObjectIndex::new(pdf), 1).expect_err("cycle rejected");
         assert_eq!(e.code, CODE_PARSE);
+    }
+
+    #[test]
+    fn a_tree_node_that_names_no_type_is_known_by_its_kids() {
+        let pdf = b"%PDF\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n\
+                    2 0 obj\n<< /Kids [3 0 R 4 0 R] /Count 2 >>\nendobj\n\
+                    3 0 obj\n<< /Parent 2 0 R >>\nendobj\n\
+                    4 0 obj\n<< /Type /Page /Parent 2 0 R >>\nendobj\n";
+        let pages = walk_page_tree(&ObjectIndex::new(pdf), 1).expect("page tree walks");
+        assert_eq!(pages.iter().map(|page| page.id).collect::<Vec<_>>(), [3, 4]);
     }
 
     #[test]
