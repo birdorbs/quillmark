@@ -97,8 +97,8 @@ async function convert({ files, main, fonts: faces }: Request) {
 			return;
 		}
 		for (const spec of fresh) {
-			fetched.add(spec);
 			await fetchPackage(converter, spec);
+			fetched.add(spec);
 		}
 	}
 }
