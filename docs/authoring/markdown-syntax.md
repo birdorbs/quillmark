@@ -88,7 +88,7 @@ As @fig:sun shows, it is round.
 |---|---|
 | `#fig:sun` | The label. |
 | `.algorithm` | The figure's kind: `figure`, `table`, `listing` or a word of your own. Each kind is numbered apart. Without it, a table is a table, a code block a listing and anything else a figure; `.table` makes a table of an image of one. |
-| `placement=top` | Floats to the `top` or `bottom` of a page, or to whichever is nearer with `auto`. Without it, the figure stands where it is written. |
+| `placement=top` | Floats to the `top` or `bottom` of a page, or to whichever is nearer with `auto`. Without it, the figure stands where it is written. A long table needs to go without: a floated figure cannot continue on the next page. |
 | `span=page` | Spans the page's columns, in a quill with more than one. |
 
 A figure of several blocks, or of a block that is no image, table or code block, goes between `<qm-figure>` tags, each on its own line. The `: ` line under the closing tag captions it:
@@ -136,7 +136,7 @@ A label is ASCII letters and digits with a single `:`, `-`, `_` or `.` between t
 | `[@key, p. 7]`, `[see @key]` | A page or other words around it |
 | `[@a; @b, ch. 2]` | Several at once |
 | `@{key}`, `@{key} [p. 7]` | An author in the sentence: Smith (2020), Smith (2020, p. 7) |
-| `[-@key]` | The year, or the number, alone |
+| `[-@fig:sun]` | The number alone, `1` for `Figure 1`. A citation written so prints whole, with a warning |
 
 The quill decides what each prints. A key that names nothing prints as typed, with a warning, so an unfinished paper still renders. A handle such as `@nibs` and an address such as `a@b.org` are text. Write `\@` for an `@` that refers to nothing.
 

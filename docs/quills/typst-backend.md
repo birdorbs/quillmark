@@ -172,6 +172,7 @@ Figures, labels, references and citations in a body are Typst's own `figure`, `r
 - A [`bibliography` field](quill-yaml-reference.md#bibliography) arrives as `bytes`, or `none` where no entry reads. A citation whose bibliography the plate never draws prints as typed.
 - A table is `kind: table`, a code block `kind: raw`, and anything else `kind: image`. A kind the writer names is a string, called by its own name: an `algorithm` is "Algorithm 1". Call it something else with `#show figure.where(kind: "algorithm"): set figure(supplement: [Alg.])`.
 - A figure's parts are figures of `kind: "quillmark-part"`, numbered `(a)`, and a reference to one prints "Figure 1(a)". For "Figure 1a", write `#show figure.where(kind: "quillmark-part"): set figure(numbering: "a")`. A figure with neither caption nor label is a plain `block`, so a `show figure` rule meets only figures with a number.
+- A figure stands on one page, as Typst keeps it, and one taller than a page breaks across pages. A figure with a `placement` never breaks, so what does not fit a page is lost.
 - A reference to a heading, equation or figure with `numbering: none` has no number to print. A labelled equation is numbered `(1)` where the plate numbers none, a heading prints its title, and a figure prints as typed.
 - A reference to a part or to a heading with no number is a link, not a `ref`, so a `show ref` rule does not reach it.
 

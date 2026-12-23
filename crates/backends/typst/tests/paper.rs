@@ -260,3 +260,62 @@ fn a_reference_to_a_kind_the_plate_does_not_number_draws_as_typed() {
     let (plain, _) = under(off, &format!("{body}{typed}"));
     assert_eq!(glyphs(&svg), glyphs(&plain));
 }
+
+/// `markdown` on pages 120pt high compiles under `checks`, where `at(i)` is
+/// the place of its equation `i`.
+fn on_short_pages(markdown: &str, checks: &str) {
+    let plate = format!(
+        "{HEAD}#set page(height: 120pt)\n#qm.data.at(\"$body\")\n#context {{\n  let at(i) = query(math.equation).at(i).location().position()\n{checks}\n}}"
+    );
+    let quill = common::quill_with_plate(&common::yaml(SCHEMA), &plate);
+    let (_, warnings) = render(&quill, markdown, "");
+    assert!(warnings.is_empty(), "{markdown:?}: {warnings:?}");
+}
+
+fn rows(count: usize) -> String {
+    let rows = "| b |\n".repeat(count);
+    format!("| a |\n| - |\n| $x$ |\n{rows}| $y$ |\n\n: Rows. {{#tbl:rows}}\n\n")
+}
+
+#[test]
+fn a_figure_taller_than_a_page_breaks_and_any_other_stays_whole() {
+    for (markdown, broken) in [
+        (rows(20), true),
+        (format!("{}\n\nSee @tbl:rows.", rows(20)), true),
+        (format!("a\n\nb\n\nc\n\n{}", rows(1)), false),
+    ] {
+        on_short_pages(
+            &markdown,
+            &format!("  assert.eq(at(0).page < at(1).page, {broken})\n  assert(at(1).y < 110pt)"),
+        );
+    }
+}
+
+/// `markdown` prints what `plain` does in APA, and draws `warned` warnings.
+fn prints_in_apa(markdown: &str, plain: &str, warned: usize) {
+    let quill =
+        quill("#bibliography(bytes(qm.data.references), title: none, style: \"apa\", full: true)");
+    let (svg, warnings) = render(&quill, markdown, REFS);
+    assert_eq!(warnings.len(), warned, "{markdown}: {warnings:?}");
+    let (plain, _) = render(&quill, plain, REFS);
+    assert_eq!(glyphs(&svg), glyphs(&plain), "{markdown}");
+}
+
+#[test]
+fn a_citation_in_the_sentence_joins_no_other() {
+    for (markdown, plain) in [
+        ("@{lee} [@kim].", "Lee (2020) (Kim, 2021)."),
+        ("[@lee] @{kim}.", "(Lee, 2020) Kim (2021)."),
+        ("@{lee} @{kim}.", "Lee (2020) Kim (2021)."),
+        ("[@lee] [@kim].", "(Kim, 2021; Lee, 2020)."),
+    ] {
+        prints_in_apa(markdown, plain, 0);
+        let cell = |text| format!("| a |\n| - |\n| {text} |");
+        prints_in_apa(&cell(markdown), &cell(plain), 0);
+    }
+}
+
+#[test]
+fn a_citation_asked_for_without_its_author_prints_whole_and_warns() {
+    prints_in_apa("[-@lee, p. 2].", "(Lee, 2020, p. 2).", 1);
+}

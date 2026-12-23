@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use quillmark_content::attrs::{Reference, has_prefix, is_ref_key, math_label};
+use quillmark_content::attrs::{RefForm, Reference, has_prefix, is_ref_key, math_label};
 use quillmark_content::model::{
     BlockKind, Codec, ContainerKind, Content, HARD_BREAK, ISLAND_SLOT, Island, IslandType, MarkKind,
 };
@@ -44,8 +44,8 @@ impl DocIndex {
 
     /// Index the plate JSON `data` of a quill of `config`, with a warning for
     /// each label and entry a second one repeats, each entry and field that
-    /// does not read, each reference that names nothing or two things, and each
-    /// text that spells a label, a reference or a caption and is none.
+    /// does not read, each reference that names nothing or two things, each
+    /// citation asked for without its author, and each text that spells a label, a reference or a caption and is none.
     pub fn read(config: &QuillConfig, data: &serde_json::Value) -> (Self, Vec<Diagnostic>) {
         let mut index = DocIndex::default();
         let mut diags = Vec::new();
@@ -67,6 +67,7 @@ impl DocIndex {
             index.bibliographies.push((at.clone(), read.source));
         });
         let mut refs: Vec<(DocPath, String)> = Vec::new();
+        let mut bare: Vec<(DocPath, String)> = Vec::new();
         config.each_plate_content(data, &mut |at, content| {
             each_label(content, &mut |label| match index.labels.get(label) {
                 Some(first) => diags.push(duplicate_label(at, label, first)),
@@ -74,10 +75,13 @@ impl DocIndex {
                     index.labels.insert(label.to_string(), at.clone());
                 }
             });
-            let mut met = HashSet::new();
-            each_key(content, &mut |key| {
+            let (mut met, mut met_bare) = (HashSet::new(), HashSet::new());
+            each_key(content, &mut |key, form| {
                 if met.insert(key.to_string()) {
                     refs.push((at.clone(), key.to_string()));
+                }
+                if form == Some(RefForm::Bare) && met_bare.insert(key.to_string()) {
+                    bare.push((at.clone(), key.to_string()));
                 }
             });
         });
@@ -107,6 +111,11 @@ impl DocIndex {
                     .with_arg("key", key.as_str().into())
                     .with_hint(hint.to_string()),
             );
+        }
+        for (at, key) in &bare {
+            if index.names(key) == Named::Entry {
+                diags.push(bare_citation(at, key));
+            }
         }
         config.each_plate_content(data, &mut |at, content| {
             each_unread(content, &index, &mut |unread| {
@@ -329,14 +338,16 @@ fn unread_diagnostic(at: &DocPath, unread: Unread) -> Diagnostic {
         .with_hint(hint)
 }
 
-/// Call `each` on every key `content` refers to, its cells' and notes' too.
-fn each_key(content: &Content, each: &mut dyn FnMut(&str)) {
-    fn held(islands: &[Island], each: &mut dyn FnMut(&str)) {
+/// Call `each` on every key `content` refers to and the form it is asked for
+/// in, its cells' and notes' too.
+fn each_key(content: &Content, each: &mut dyn FnMut(&str, Option<RefForm>)) {
+    fn held(islands: &[Island], each: &mut dyn FnMut(&str, Option<RefForm>)) {
         for island in islands {
             if island.island_type == IslandType::Ref
                 && let Some(reference) = Reference::read(&island.props)
             {
-                reference.items.iter().for_each(|item| each(&item.key));
+                let items = reference.items.iter();
+                items.for_each(|item| each(&item.key, reference.form));
             }
             for slot in island.slots.values() {
                 held(&slot.islands, each);
@@ -344,6 +355,19 @@ fn each_key(content: &Content, each: &mut dyn FnMut(&str)) {
         }
     }
     held(&content.islands, each);
+}
+
+fn bare_citation(at: &DocPath, key: &str) -> Diagnostic {
+    Diagnostic::new(
+        Severity::Warning,
+        format!("`[-@{key}]` cites `{key}`, and a citation has no form without its author, so it prints whole"),
+    )
+    .with_code("ref::bare_citation".to_string())
+    .with_path(at.to_string())
+    .with_arg("key", key.into())
+    .with_hint(format!(
+        "Write `[@{key}]`, or `@{{{key}}}` for the author in the sentence."
+    ))
 }
 
 fn duplicate_label(at: &DocPath, label: &str, first: &DocPath) -> Diagnostic {
@@ -509,6 +533,15 @@ mod tests {
                 at("ref::unresolved", "main.body", "none"),
                 at("ref::ambiguous", "main.body", "dup"),
             ]
+        );
+    }
+
+    #[test]
+    fn a_citation_without_its_author_warns_and_a_label_without_its_name_does_not() {
+        let body = format!("{FIGURE}\n[-@fig:a], [-@smith, p. 2], [-@smith]");
+        assert_eq!(
+            warnings("@book{smith, title={A}}", &body),
+            vec![at("ref::bare_citation", "main.body", "smith")]
         );
     }
 

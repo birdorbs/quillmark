@@ -244,6 +244,18 @@
 /// `body` under the label `key`.
 #let _qm-label(key, body) = if key == none { body } else { [#body#label(key)] }
 
+/// The figure `whole`, which breaks across pages where none holds it: Typst
+/// keeps a figure on one, and draws what does not fit over its last line.
+#let _qm-breaks-if-tall(whole) = {
+  place(layout(size => [#metadata(size)<_qm-region>]))
+  context {
+    let region = query(selector(<_qm-region>).before(here())).last(default: none)
+    let tall = region != none and measure(whole, width: region.value.width).height > region.value.height
+    show figure: set block(breakable: true) if tall
+    whole
+  }
+}
+
 /// A figure of the content, or with `part` one inside another, which takes a
 /// letter under its figure's number, or with `plain` a group that takes no
 /// number. `at` is the place in `args` of its caption, and `columns` lays the
@@ -284,7 +296,8 @@
     let known = (figure: std.image, table: table, listing: raw)
     let body = counter(figure.where(kind: _qm-part)).update(0) + body
     set figure(supplement: upper(kind.first()) + kind.slice(1).replace(regex("[-_]"), " ")) if kind not in known
-    _qm-label(key, figure(body, kind: known.at(kind, default: kind), caption: caption, ..options))
+    let whole = _qm-label(key, figure(body, kind: known.at(kind, default: kind), caption: caption, ..options))
+    if "placement" in options { whole } else { _qm-breaks-if-tall(whole) }
   }
 }
 

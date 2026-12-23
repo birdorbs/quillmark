@@ -235,7 +235,8 @@ impl FigureAttrs {
 pub enum RefForm {
     /// In the sentence: "Smith (2020)".
     Prose,
-    /// The year or the number alone.
+    /// The number alone, without the word before it: "1" for "Figure 1". A
+    /// citation has no such form.
     Bare,
 }
 

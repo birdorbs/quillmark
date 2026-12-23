@@ -275,6 +275,7 @@ Warnings of a Typst render about labels, references, captions and bibliography f
 - `label::duplicate`
 - `label::unread`
 - `ref::ambiguous`
+- `ref::bare_citation`
 - `ref::unread`
 - `ref::unresolved`
 

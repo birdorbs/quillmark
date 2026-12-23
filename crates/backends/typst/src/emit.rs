@@ -1133,7 +1133,10 @@ impl<'a> Emit<'a> {
                 self.footnote(cell_markup(&note, false, self.draw))
             }
             IslandType::Math => equation(isl, self.draw),
-            IslandType::Ref => reference(isl, self.draw),
+            IslandType::Ref => {
+                let next = next_slot(&self.chars, pos).and_then(|at| self.island_at(at));
+                reference(isl, next, self.draw)
+            }
         }
     }
 
@@ -1591,11 +1594,17 @@ fn word_breaks(chars: &[char], codes: &[(usize, usize)]) -> Vec<usize> {
 
 /// A `ref` island's markup, the same in prose, a cell and a note: each item as
 /// what its key names, and one that names nothing as typed. Citations of one
-/// group abut, which is what Typst prints under one bracket.
-fn reference(isl: &Island, draw: Option<Draw<'_>>) -> String {
+/// group abut, which is what Typst prints under one bracket. It would print one
+/// in the sentence so too with a citation of `next`, the island only spaces
+/// part it from, so the two take a space of no width between them.
+fn reference(isl: &Island, next: Option<&Island>, draw: Option<Draw<'_>>) -> String {
     let Some(whole) = Reference::read(&isl.props) else {
         return String::new();
     };
+    let next = next.filter(|n| n.island_type == IslandType::Ref);
+    let next = next.and_then(|n| Reference::read(&n.props));
+    let prose = |r: &Reference| r.form == Some(RefForm::Prose);
+    let apart = next.is_some_and(|n| prose(&whole) || prose(&n));
     let typed = |items: &[quillmark_content::attrs::RefItem]| {
         let part = Reference {
             items: items.to_vec(),
@@ -1649,9 +1658,8 @@ fn reference(isl: &Island, draw: Option<Draw<'_>>) -> String {
             continue;
         }
         let form = match whole.form {
-            None => "normal",
             Some(RefForm::Prose) => "prose",
-            Some(RefForm::Bare) => "year",
+            None | Some(RefForm::Bare) => "normal",
         };
         let suffix = match &item.suffix {
             Some(suffix) => format!("[{}]", escape_markup(suffix)),
@@ -1670,7 +1678,17 @@ fn reference(isl: &Island, draw: Option<Draw<'_>>) -> String {
             "#_qm-cite(\"{key}\", \"{form}\", {suffix}, {bib}, {before}{typed})"
         ));
     }
+    if apart {
+        out.push_str("#h(0pt)");
+    }
     out
+}
+
+/// The place of the island slot only spaces part from the one at `pos`.
+fn next_slot(chars: &[char], pos: usize) -> Option<usize> {
+    let after = chars.iter().enumerate().skip(pos + 1);
+    let (at, c) = after.into_iter().find(|(_, c)| **c != ' ')?;
+    (*c == ISLAND_SLOT).then_some(at)
 }
 
 fn tex_of(isl: &Island) -> &str {
@@ -1721,7 +1739,10 @@ fn cell_markup(cell: &Cell, breakable: bool, draw: Option<Draw<'_>>) -> String {
             if chars[pos] == ISLAND_SLOT {
                 if let Some(isl) = islands.next() {
                     out.push_str(&match isl.island_type {
-                        IslandType::Ref => reference(isl, draw),
+                        IslandType::Ref => {
+                            let next = next_slot(&chars, pos).and(islands.as_slice().first());
+                            reference(isl, next, draw)
+                        }
                         _ => equation(isl, draw),
                     });
                 }

@@ -135,6 +135,8 @@ Rejected:
 
 **Every Typst figure a content figure lowers to has a number.** Journal templates write one `show figure` rule and call `numbering` in it, so a figure with `numbering: none` fails their render. A figure with neither caption nor label lowers to a plain block. Rejected: an unnumbered figure with a caption, which no spelling gives.
 
+**A citation is never printed as its year alone.** Typst's `year` form drops the page a writer gives with it, and in a numbered style it prints a year that matches nothing in the bibliography. `[-@key]` on a citation prints it whole and warns. Rejected: the year in parentheses, as Pandoc prints it, since the engine cannot tell an author and year style from a numbered one.
+
 **A `: ` line captions the block directly above it, a closed group included.** What it captions never depends on what else a group holds. Rejected: a group's caption inside its tags, which needed a rule for whose line it was, and attributes on both the tag and the caption, which could disagree.
 
 **Paper constructs lower to Typst's own `figure`, `ref` and `cite`, and a plate changes their look with Typst's rules.** A published template then works unmodified. Rejected: helper settings for a figure kind's name or a reference's look, a second way to say what `set` and `show` rules say.
