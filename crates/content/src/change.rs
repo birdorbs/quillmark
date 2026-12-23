@@ -17,6 +17,7 @@ use crate::model::{
 use crate::table::{self, Table};
 use crate::units::{Scalars, Units, split_at};
 use serde_json::{Map, Value};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// An edit of a value: steps applied in turn, all or none.
@@ -1592,7 +1593,13 @@ fn merge_splices(x: &Splice, y: &Splice, u: impl Units) -> Option<Splice> {
         islands.extend(y.islands.iter().cloned());
         islands.extend(x.islands[sl_before + sl_gone..].iter().cloned());
         let mut marks = Vec::new();
-        for mk in &x.marks {
+        // Which of two links holds the text they share is ranked on their whole
+        // ranges, which the cut below changes.
+        let settled = match x.marks.iter().any(|mk| mk.kind.is_keyed()) {
+            true => Cow::Owned(crate::model::union_marks(x.marks.clone())),
+            false => Cow::Borrowed(&x.marks),
+        };
+        for mk in settled.iter() {
             if mk.start < r {
                 marks.push(Mark::new(mk.start, mk.end.min(r), mk.kind.clone()));
             }

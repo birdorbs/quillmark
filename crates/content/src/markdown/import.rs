@@ -58,7 +58,7 @@
 //!   nothing: an open tag drops, reported under its name, a close tag drops
 //!   silently, and the blocks between them import as written.
 //! - An annotated read's `qm-anchor` tags and `qm-island` tokens are read by a
-//!   revise ([`from_markdown_against`]) and dropped by a cold import, a token
+//!   revise ([`walk_against`]) and dropped by a cold import, a token
 //!   reported.
 
 use crate::MAX_NESTING_DEPTH;
@@ -973,7 +973,7 @@ enum Tags {
     /// A cold import: both drop, a token reported.
     #[default]
     Cold,
-    /// Both drop silently, a later [`from_markdown_against`] reading them.
+    /// Both drop silently, a later [`walk_against`] reading them.
     Unresolved,
     /// A revise of a stored value: its prose anchors' ids and its islands by
     /// id.

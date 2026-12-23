@@ -319,11 +319,10 @@ pub(crate) enum Leniency {
     ///
     /// "Strict" is asymmetric by target, not absolute. `text` and `array` are
     /// universal sinks, so a scalar→`text` (`true` → `"true"`) and a
-    /// scalar→singleton-`array` wrap stay lenient even here, both crossings
-    /// being lossless and unambiguous; only the lossy or ambiguous ones
-    /// (scalar→`object`, `String`→`number`/`bool`, `Boolean`↔`Number`) are
-    /// rejected. So a strict write still reshapes toward `text`/`array` while
-    /// refusing to invent structure or reinterpret a scalar's type.
+    /// scalar→singleton-`array` wrap stay lenient even here, and so does a
+    /// string spelling a number or a boolean (`"5"` → `5`), each crossing being
+    /// lossless and unambiguous; the lossy or ambiguous ones (scalar→`object`,
+    /// `Boolean`↔`Number`) are rejected.
     Write,
 }
 

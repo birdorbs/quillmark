@@ -12,7 +12,7 @@ use crate::model::IslandType;
 use crate::model::is_bidi_char;
 use crate::model::{
     Anchor, Block, BlockKind, Codec, Container, ContainerKind, Content, HARD_BREAK, ISLAND_SLOT,
-    Invariant, Island, Mark, NOTE_SLOT, Scalar, is_lang, is_text_char,
+    Invariant, Island, Mark, MarkKind, NOTE_SLOT, Scalar, check_ext, is_lang, is_text_char,
 };
 use crate::table::{Row, Table};
 use crate::units::Units;
@@ -633,7 +633,21 @@ fn field(raw: Raw, out: &mut Vec<Repair>, steps: &mut Vec<Step>) -> Content {
                     lang.take().unwrap_or_default(),
                 )));
             }
+            BlockKind::Ext { name, attrs } => {
+                if let Err(refused) = check_ext(name, attrs, "block attrs") {
+                    out.push(Repair::Invalid(refused));
+                    attrs.clear();
+                }
+            }
             _ => {}
+        }
+    }
+    for m in &mut marks {
+        if let MarkKind::Ext { name, attrs } = &mut m.kind
+            && let Err(refused) = check_ext(name, attrs, "mark attrs")
+        {
+            out.push(Repair::Invalid(refused));
+            attrs.clear();
         }
     }
 

@@ -61,7 +61,7 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 ## The content model
 
-**One spelling per value.** A write decodes only a value in canonical form and refuses any other; `normalize` is the producer's verb. Decoding then encoding is therefore the identity, and equal values serialize to equal bytes. A stored value is read leniently: one not in canonical form is rewritten to it with a `content::noncanonical_read` warning, so the host stores the row again.
+**One spelling per value.** A write decodes only a value in canonical form and refuses any other; `normalize` is the producer's verb. A key the value has nothing for may be absent, `null` or empty, which a hand-built value spells freely. Decoding then encoding is the identity but for those, and equal values serialize to equal bytes. A stored value is read leniently: one not in canonical form is rewritten to it with a `content::noncanonical_read` warning, so the host stores the row again.
 
 **Every id Quillmark mints is a function of the values in play.** None comes from an RNG, clock or process state, so the same markdown imports to the same bytes and hashes hold.
 

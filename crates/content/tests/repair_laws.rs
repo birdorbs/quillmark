@@ -469,6 +469,24 @@ fn a_path_naming_a_missing_container_loses_it() {
     }));
 }
 
+/// Attributes nested too deep to store go, and nothing beside them.
+#[test]
+fn an_x_part_nested_too_deep_loses_its_attributes_alone() {
+    let mut deep = json!(1);
+    for _ in 0..quillmark_content::MAX_JSON_DEPTH {
+        deep = json!([deep]);
+    }
+    let (c, repairs, _) = repair(raw(json!({
+        "text": "Head\nnote",
+        "blocks": [{"id": "b0", "kind": "heading", "attrs": {"level": 2}}, {"id": "b1", "kind": "x-note", "attrs": {"a": deep}}],
+        "marks": [{"start": 0, "end": 4, "type": "strong"}, {"start": 5, "end": 9, "type": "x-hi", "attrs": {"a": deep}}]
+    })));
+    let kinds: Vec<&str> = c.blocks.iter().map(|b| b.kind.tag()).collect();
+    assert_eq!(kinds, ["heading", "x-note"]);
+    assert_eq!(c.marks.len(), 2);
+    assert_eq!(repairs.len(), 2, "{repairs:?}");
+}
+
 #[test]
 fn a_container_under_two_paths_takes_its_first_blocks() {
     let (c, repairs, _) = repair(raw(json!({

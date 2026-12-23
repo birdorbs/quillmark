@@ -80,8 +80,9 @@ pub const MAX_NOTE_COPIES: usize = 1_000_000;
 /// one over several blocks is cut at each, so a few bytes of host JSON can ask
 /// for marks times blocks of them: on wasm32 an allocation that traps rather
 /// than errors. Tied to the text, the bound keeps what a value holds linear in
-/// what it was sent; a real document holds well under one mark per character.
-pub const MARKS_PER_CHAR: usize = 4;
+/// what it was sent; a real document holds well under one mark per character,
+/// and the densest markdown imports to fewer than the bound.
+pub const MARKS_PER_CHAR: usize = 8;
 
 /// The marks a text holds beyond [`MARKS_PER_CHAR`] per character, so a short
 /// one, a table cell's, may carry every mark at once.
