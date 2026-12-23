@@ -299,3 +299,28 @@ fn a_superscript_and_a_subscript_pair_as_an_underline_does() {
     let open = from_markdown("x<sup>2").unwrap();
     assert_eq!(open.warnings[0].construct.to_string(), "sup");
 }
+
+/// `[^1][…]` reads as a reference link, so a bracketed reference after a
+/// footnote reference parts from it.
+#[test]
+fn a_bracketed_reference_after_a_footnote_reference_round_trips() {
+    for md in [
+        "Claim[^1]<!-- -->[@lee, p. 3].\n\n[^1]: A note.",
+        "[@a][@b]",
+        "[^1][^2]\n\n[^1]: A.\n\n[^2]: B.",
+        "@{a} [p. 1][@b]",
+    ] {
+        let (c, _) = outline(md);
+        assert!(c.text.chars().all(|ch| ch != '['), "{md}: {:?}", c.text);
+    }
+}
+
+/// White space the source spells as text, an entity or a line break, stays
+/// at the end of a heading or caption before its label.
+#[test]
+fn a_label_after_spelled_white_space_keeps_it() {
+    for md in ["# A<br> {#sec:x}", "# A&#32; {#sec:x}"] {
+        let (c, _) = outline(md);
+        assert!(c.text.starts_with("A "), "{md}: {:?}", c.text);
+    }
+}

@@ -233,10 +233,15 @@ pub(super) fn build_block(
     let yaml = raw_content.replace("\r\n", "\n");
 
     // White space YAML holds as text, a no-break space, stays at the last value's end.
-    let content = yaml
-        .trim_start()
-        .trim_end_matches([' ', '\t', '\n', '\r'])
-        .to_string();
+    let mut content = yaml.trim_start();
+    loop {
+        content = content.trim_end_matches([' ', '\t', '\n', '\r']);
+        match content.rsplit_once('\n') {
+            Some((head, tail)) if tail.trim().is_empty() => content = head,
+            _ => break,
+        }
+    }
+    let content = content.to_string();
     let (meta_items, mut yaml_value) = if content.is_empty() {
         (Vec::new(), None)
     } else {

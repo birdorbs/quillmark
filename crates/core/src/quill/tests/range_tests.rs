@@ -134,3 +134,30 @@ fn bounds_round_trip_through_the_declaration_view() {
     let schema = FieldSchema::from_quill_value("f".into(), &field).expect("parses");
     assert_eq!(serde_json::to_value(&schema).unwrap(), *field.as_json());
 }
+
+/// A bound compares exactly past 2^53, where an `f64` rounds: an integer
+/// against a float bound, and two integers past `i64`.
+#[test]
+fn a_bound_past_two_to_the_53_compares_exactly() {
+    let number = |v: serde_json::Value| v.as_number().unwrap().clone();
+    let range = |min: Option<serde_json::Value>, max: Option<serde_json::Value>| NumberRange {
+        min: min.map(number),
+        max: max.map(number),
+    };
+    let float_max = range(None, Some(json!(9007199254740992.0)));
+    assert!(float_max.contains(&number(json!(9007199254740992_u64))));
+    assert!(!float_max.contains(&number(json!(9007199254740993_u64))));
+    let float_min = range(Some(json!(-9007199254740992.0)), None);
+    assert!(!float_min.contains(&number(json!(-9007199254740993_i64))));
+    let fraction = range(Some(json!(0.5)), Some(json!(1.5)));
+    assert!(fraction.contains(&number(json!(1))));
+    assert!(!fraction.contains(&number(json!(0))));
+    assert!(!fraction.contains(&number(json!(2))));
+    let int_max = range(None, Some(json!(u64::MAX - 1)));
+    assert!(int_max.contains(&number(json!(u64::MAX - 1))));
+    assert!(!int_max.contains(&number(json!(u64::MAX))));
+    let float_value = range(Some(json!(9007199254740993_u64)), None);
+    assert!(!float_value.contains(&number(json!(9007199254740992.0))));
+    assert!(range(None, Some(json!(1e300))).contains(&number(json!(u64::MAX))));
+    assert!(!range(Some(json!(1e300)), None).contains(&number(json!(u64::MAX))));
+}
