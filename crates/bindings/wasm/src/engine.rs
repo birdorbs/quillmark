@@ -1448,20 +1448,27 @@ impl Document {
         self.inner.cards().len()
     }
 
-    /// A single composable card by index, so reading one need not materialize
-    /// every card via [`cards`](Self::cards). An out-of-range `index` throws
-    /// `edit::index_out_of_range`.
+    /// A single composable card, by index or by `$id`, so reading one need not
+    /// materialize every card via [`cards`](Self::cards). An index past the
+    /// last throws `edit::index_out_of_range`, an id no card holds
+    /// `edit::unknown_card_id`, and anything else `runtime::not_an_index`.
     #[wasm_bindgen(js_name = card, unchecked_return_type = "Card")]
-    pub fn card(&self, index: usize) -> Result<JsValue, JsValue> {
-        card_to_js(self.card_or_throw(index)?)
+    pub fn card(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "number | string")] card: JsValue,
+    ) -> Result<JsValue, JsValue> {
+        card_to_js(self.card_or_throw(card_index(&card, &self.inner, "card")?)?)
     }
 
     /// The `$id` of the composable card at `index`, without serializing the
     /// card. An out-of-range `index` throws `edit::index_out_of_range`.
     #[wasm_bindgen(js_name = cardId)]
-    pub fn card_id(&self, index: usize) -> Result<String, JsValue> {
+    pub fn card_id(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "number")] index: JsValue,
+    ) -> Result<String, JsValue> {
         Ok(self
-            .card_or_throw(index)?
+            .card_or_throw(position(&index, "cardId")?)?
             .id()
             .expect("a placed composable card holds an $id")
             .to_string())
@@ -1507,15 +1514,19 @@ impl Document {
 
     /// The composable card's own path, `cards.<kind>[index]`: the root
     /// [`pathFor`](Self::path_for) extends, for anchoring the card rather than
-    /// one of its fields. Total on the index axis; out of range renders
-    /// `cards[index]`.
+    /// one of its fields. The card is named by index or by `$id`. Total on the
+    /// index axis; out of range renders `cards[index]`.
     #[wasm_bindgen(js_name = cardPath)]
-    pub fn card_path(&self, index: usize) -> String {
-        self.addr_base(&Addr {
-            card: Some(index),
-            field: None,
-        })
-        .to_string()
+    pub fn card_path(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "number | string")] card: JsValue,
+    ) -> Result<String, JsValue> {
+        Ok(self
+            .addr_base(&Addr {
+                card: Some(card_index(&card, &self.inner, "cardPath")?),
+                field: None,
+            })
+            .to_string())
     }
 
     /// Structural equality, excluding parse-time `warnings`.
@@ -1856,8 +1867,9 @@ impl Document {
             JsValue,
         >,
         #[wasm_bindgen(unchecked_optional_param_type = "string")] body: Option<String>,
-        #[wasm_bindgen(unchecked_optional_param_type = "number")] at: Option<usize>,
+        #[wasm_bindgen(unchecked_optional_param_type = "number")] at: Option<JsValue>,
     ) -> Result<JsValue, JsValue> {
+        let at = at.map(|at| position(&at, "addCard")).transpose()?;
         let batch = match fields {
             Some(f) => js_value_to_field_batch(&f, "addCard")?,
             None => Vec::new(),
@@ -1889,8 +1901,9 @@ impl Document {
     pub fn insert_card(
         &mut self,
         #[wasm_bindgen(unchecked_param_type = "CardInput")] card: JsValue,
-        #[wasm_bindgen(unchecked_optional_param_type = "number")] at: Option<usize>,
+        #[wasm_bindgen(unchecked_optional_param_type = "number")] at: Option<JsValue>,
     ) -> Result<String, JsValue> {
+        let at = at.map(|at| position(&at, "insertCard")).transpose()?;
         let core_card = js_to_card(&card)?;
         // A kind error anchors at the target slot; an append has no slot yet, so
         // its kind error carries no anchor.
@@ -1903,17 +1916,31 @@ impl Document {
             .map_err(|e| edit_error_to_js(&e, &base))
     }
 
+    /// Remove a composable card, named by index or by `$id`, and return it, or
+    /// `undefined` where the index is past the last. An id no card holds throws
+    /// `edit::unknown_card_id`, and anything else `runtime::not_an_index`.
     #[wasm_bindgen(js_name = removeCard, unchecked_return_type = "Card | undefined")]
-    pub fn remove_card(&mut self, index: usize) -> Result<JsValue, JsValue> {
+    pub fn remove_card(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "number | string")] card: JsValue,
+    ) -> Result<JsValue, JsValue> {
+        let index = card_index(&card, &self.inner, "removeCard")?;
         match self.inner.remove_card(index) {
             Some(core_card) => card_to_js(&core_card),
             None => Ok(JsValue::UNDEFINED),
         }
     }
 
-    /// Move the card at `from` to position `to`. `from == to` is a no-op.
+    /// Move a card, named by index or by `$id`, to position `to`. Its own
+    /// position is a no-op.
     #[wasm_bindgen(js_name = moveCard)]
-    pub fn move_card(&mut self, from: usize, to: usize) -> Result<(), JsValue> {
+    pub fn move_card(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "number | string")] from: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "number")] to: JsValue,
+    ) -> Result<(), JsValue> {
+        let from = card_index(&from, &self.inner, "moveCard")?;
+        let to = position(&to, "moveCard")?;
         self.inner
             .move_card(from, to)
             .map_err(|e| edit_error_to_js(&e, &quillmark_core::path::DocPath::new()))
@@ -2545,6 +2572,48 @@ fn card_by_id(doc: &quillmark_core::document::Document, id: &str) -> Result<usiz
     })
 }
 
+/// The composable card a card verb names, by index or by `$id`. A `usize`
+/// parameter would read what is neither as a number, an id as card 0, and act
+/// on that card.
+fn card_index(
+    card: &JsValue,
+    doc: &quillmark_core::document::Document,
+    verb: &str,
+) -> Result<usize, JsValue> {
+    match card.as_string() {
+        Some(id) => card_by_id(doc, &id),
+        None => {
+            whole_number(card).ok_or_else(|| not_an_index(card, verb, "a card's index or `$id`"))
+        }
+    }
+}
+
+/// A card's position, which only a number names.
+fn position(value: &JsValue, verb: &str) -> Result<usize, JsValue> {
+    whole_number(value).ok_or_else(|| not_an_index(value, verb, "a card's index"))
+}
+
+fn whole_number(value: &JsValue) -> Option<usize> {
+    let n = value.as_f64()?;
+    (n >= 0.0 && n.fract() == 0.0 && n <= u32::MAX as f64).then_some(n as usize)
+}
+
+fn not_an_index(value: &JsValue, verb: &str, expected: &str) -> JsValue {
+    let got = match (value.as_f64(), value.as_string()) {
+        (Some(n), _) => n.to_string(),
+        (_, Some(s)) => format!("{s:?}"),
+        _ if value.is_null() => "null".to_string(),
+        _ => value.js_typeof().as_string().unwrap_or_default(),
+    };
+    js_err(vec![
+        quillmark_core::error::Diagnostic::new(
+            quillmark_core::error::Severity::Error,
+            format!("{verb}: expected {expected}, got {got}"),
+        )
+        .with_code("runtime::not_an_index".to_string()),
+    ])
+}
+
 fn index_out_of_range(index: usize, len: usize) -> JsValue {
     edit_error_to_js(
         &quillmark_core::document::EditError::IndexOutOfRange { index, len },
@@ -2625,11 +2694,9 @@ fn path_from_js(
             if let Some(key) = step.as_string() {
                 return Ok(quillmark_core::value::PathSegment::Key(key));
             }
-            match step.as_f64() {
-                Some(n) if n >= 0.0 && n.fract() == 0.0 && n <= u32::MAX as f64 => {
-                    Ok(quillmark_core::value::PathSegment::Index(n as usize))
-                }
-                _ => Err(WasmError::from(format!(
+            match whole_number(&step) {
+                Some(index) => Ok(quillmark_core::value::PathSegment::Index(index)),
+                None => Err(WasmError::from(format!(
                     "{ctx}: `path[{i}]` must be a string key or a non-negative integer index"
                 ))
                 .to_js_value()),
@@ -2752,16 +2819,13 @@ fn js_value_to_object(
 /// Throws rather than falling back to `undefined`, which reads as "property
 /// absent" and crashes callers far from the cause. A `serde_json::Value::Null`
 /// crosses as `null`, not `undefined`, so an `Option` that crosses absent is
-/// skipped when `None` or declared `| null`.
+/// skipped when `None` or declared `| null`. An integer past 2^53 crosses as a
+/// `bigint`.
 fn serialize_or_throw<T: serde::Serialize + ?Sized>(
     value: &T,
     what: &str,
 ) -> Result<JsValue, JsValue> {
-    let serializer = serde_wasm_bindgen::Serializer::new()
-        .serialize_maps_as_objects(true)
-        .serialize_missing_as_null(true);
-    value
-        .serialize(&serializer)
+    crate::error::to_js(value)
         .map_err(|e| WasmError::from(format!("{what}: serialization failed: {e}")).to_js_value())
 }
 
