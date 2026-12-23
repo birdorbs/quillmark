@@ -9,10 +9,15 @@ use typst::diag::SourceDiagnostic;
 use typst::syntax::{DiagSpan, FileId, RootedPath, VirtualPath, VirtualRoot};
 
 pub(crate) fn map_typst_errors(errors: &[SourceDiagnostic], world: &QuillWorld) -> Vec<Diagnostic> {
-    errors
-        .iter()
-        .map(|e| map_single_diagnostic(e, world))
-        .collect()
+    let mut out: Vec<Diagnostic> = Vec::new();
+    for error in errors {
+        let diag = map_single_diagnostic(error, world);
+        // A field's warnings share its path, so one per dropped block reads alike.
+        if diag.location.is_some() || diag.path.is_none() || !out.contains(&diag) {
+            out.push(diag);
+        }
+    }
+    out
 }
 
 fn map_single_diagnostic(error: &SourceDiagnostic, world: &QuillWorld) -> Diagnostic {
@@ -21,18 +26,25 @@ fn map_single_diagnostic(error: &SourceDiagnostic, world: &QuillWorld) -> Diagno
         typst::diag::Severity::Warning => Severity::Warning,
     };
 
-    let span = helper_call_site(error).unwrap_or(error.span);
-    let location = resolve_span_to_location(span, world);
+    let field = world.field_at(error.span);
+    let location = match helper_call_site(error) {
+        Some(span) => resolve_span_to_location(span, world),
+        // A field's generated ink is no place the author can open: its path is.
+        None if field.is_some() => None,
+        None => resolve_span_to_location(error.span, world),
+    };
 
     let hint = excluded_hint(&error.message, error.span, world)
         .or_else(|| error.hints.first().map(|h| h.v.to_string()))
         .or_else(|| rooted_path_hint(&error.message, error.span, world))
         .or_else(|| path_key_hint(&error.message))
-        .or_else(|| font_family_hint(&error.message, world));
+        .or_else(|| font_family_hint(&error.message, world))
+        .or_else(|| field.and_then(|_| in_paragraph_hint(&error.message)));
 
     let mut diag = Diagnostic::new(severity, error.message.to_string());
     diag.code = Some(classify(&error.message).to_string());
     diag.location = location;
+    diag.path = field.map(str::to_string);
     diag.hint = hint;
     if let Some(spec) = missing_package(&error.message) {
         diag.hint = Some(format!(
@@ -142,6 +154,19 @@ fn font_family_hint(message: &str, world: &QuillWorld) -> Option<String> {
 
 /// Typst renders a type mismatch two ways: the cast machinery's
 /// `expected <a>, found <b>`, and the operand families of its `ops` module.
+/// Typst drops a block set inside a paragraph, and warns on the block rather
+/// than on the plate line that wrapped it.
+fn in_paragraph_hint(message: &str) -> Option<String> {
+    message
+        .ends_with(" may not occur inside of a paragraph and was ignored")
+        .then(|| {
+            "The plate prints this field inside a paragraph, such as `par(..)`, which holds no \
+             list, table or other block. Print the field on its own, and style its paragraphs \
+             with `set par(..)`."
+                .to_string()
+        })
+}
+
 fn is_type_error(message: &str) -> bool {
     const OPERAND_MISMATCH: &[&str] = &[
         "cannot add ",

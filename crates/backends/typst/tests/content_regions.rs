@@ -817,3 +817,30 @@ fn position_at_on_a_raw_block_degrades_to_the_segment_start() {
         "prose and the code fence are different segments: {prose_hit:?} {top:?}"
     );
 }
+
+#[test]
+fn a_block_dropped_inside_a_paragraph_names_the_field_it_was_lost_from() {
+    let list = content("before\n\n- lost\n- too");
+    let session = open(
+        "schema:\n  main:\n    body: {}\n    fields:\n      note: { type: richtext, shape: blocks }\n",
+        "#import \"@local/quillmark-helper:0.2.0\" as qm\n\
+         #par(qm.data.at(\"$body\"))\n\
+         #par(qm.data.note)\n",
+        serde_json::json!({ "$body": list, "note": list }),
+    );
+    let dropped: Vec<_> = session
+        .warnings()
+        .iter()
+        .filter(|d| d.message.starts_with("block may not occur"))
+        .collect();
+    let mut paths: Vec<_> = dropped.iter().filter_map(|d| d.path.as_deref()).collect();
+    paths.dedup();
+    assert_eq!(paths, ["main.body", "main.note"], "{dropped:#?}");
+    for d in dropped {
+        assert!(d.location.is_none(), "{d:#?}");
+        assert!(
+            d.hint.as_deref().is_some_and(|h| h.contains("set par(..)")),
+            "{d:#?}"
+        );
+    }
+}
