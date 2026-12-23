@@ -32,7 +32,7 @@ typst:
 
 A file has three sections: `quill` (required), `schema` and the backend's own section, such as `typst`. Fields are declared on a card, so the document's own fields go under `schema.main.fields`, never at the root.
 
-The file is read strictly: an unknown key or a value of the wrong shape is an error. `npx quillmark check <quill_dir>` reports every error in one pass. Rules it reports with a fix are not listed here.
+The file is read strictly: an unknown key, a key with no value or a value of the wrong shape is an error. Only `schema:`, the backend's section and a card's [`body:`](#card-level-body) may stand bare. `npx quillmark check <quill_dir>` reports every error in one pass. Rules it reports with a fix are not listed here.
 
 ## Traps
 
