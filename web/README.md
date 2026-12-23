@@ -9,8 +9,6 @@ npm run dev      # sync, then serve at :4321
 npm run build    # sync, build into dist/, fail on a broken internal link, then write llms.txt and its topic files
 ```
 
-After the site, `npm run gallery` builds [`gallery/`](../gallery/) into `dist/gallery/` with the quillmark release the script names, so quillmark.dev/gallery/ deploys with the docs.
-
 `scripts/llms.mjs` writes the agent entry points after the build: `llms.txt` lists every page with its description and size under its topic, each topic's pages are one `llms-<topic>.txt` under 60k characters, and `llms-full.txt` holds them all. A new page goes into a topic there, or the build fails.
 
 `src/components/LiveQuill.svelte` mounts `@quillmark/svelte`'s editor and preview over a quill handed to it as files, from the published packages.

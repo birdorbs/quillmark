@@ -13,7 +13,7 @@ It is open source and you run it yourself: there is no account and no hosted ser
 
 ## Try it
 
-The [Quickstart](../getting-started/quickstart.mdx) opens the app on a starter letter in two commands, and the [gallery](https://quillmark.dev/gallery/) is the app over three more quills.
+The [Quickstart](../getting-started/quickstart.mdx) opens the app on a starter letter in two commands, and the [playground](https://play.quillmark.dev/) is the app over three quills.
 
 ## From your document to a link
 

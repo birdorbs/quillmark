@@ -4,7 +4,7 @@ Quillmark makes PDF and Word documents from your JavaScript data, in Node and in
 
 ![An invoice template's typed fields, the values filled in, the error raised when a quantity is the word "six", and the finished invoice with its totals calculated.](https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-light.png)
 
-[Try it in the browser](https://play.quillmark.dev/), look through the [gallery](https://quillmark.dev/gallery/), or read [why Quillmark](https://quillmark.dev/getting-started/why/).
+[Try it in the browser](https://play.quillmark.dev/) or read [why Quillmark](https://quillmark.dev/getting-started/why/).
 
 - **Typed fields**: a misspelled field or a value of the wrong type throws an error that names the field.
 - **Layout outside your code**: fonts, margins and page breaks live in the quill, and JavaScript passes values.

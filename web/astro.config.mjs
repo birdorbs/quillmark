@@ -1,4 +1,3 @@
-import sitemap from '@astrojs/sitemap';
 import starlight from '@astrojs/starlight';
 import svelte from '@astrojs/svelte';
 import { readdirSync } from 'node:fs';
@@ -40,8 +39,6 @@ export default defineConfig({
 		...guides
 	},
 	integrations: [
-		// Replaces Starlight's own sitemap, which it adds only when none is configured, to list the gallery `npm run gallery` builds outside Astro.
-		sitemap({ customPages: ['https://quillmark.dev/gallery/'] }),
 		starlight({
 			title: 'Quillmark',
 			description:
