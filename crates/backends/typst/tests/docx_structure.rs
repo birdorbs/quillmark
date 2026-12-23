@@ -1782,6 +1782,9 @@ fn footnote_marks(w: &word::Word) -> (Vec<(String, String)>, Vec<Option<String>>
 fn footnotes_count_in_word_as_they_print_or_keep_their_marks() {
     let value = |name: &str, val: &str| (name.to_string(), val.to_string());
 
+    let none = render(&format!("{PAGE}No notes.\n"));
+    assert_eq!(footnote_marks(&none), (vec![], vec![]));
+
     let stars = render(&format!(
         "{PAGE}#set footnote(numbering: \"*\")\nA#footnote[One.] B#footnote[Two.]\n"
     ));

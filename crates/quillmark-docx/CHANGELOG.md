@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Footnotes count in Word as the document prints them.** A note set with `footnote(numbering: "*")` is counted in Word's `*`, `†`, `‡`, `§` format, and notes whose count restarts on each page restart in Word too, so a note added in Word takes the next mark. A note whose mark Word would not count for it, as one numbered apart from the rest, keeps its mark as printed text, Word numbers the others past it, and `docx::footnote_frozen` reports it. A document with no footnotes keeps Word's own count (#2995).
+- **A footnote of more than one paragraph prints its number once**, where its first paragraph also carried the number as text beside Word's (#2980).
+- **Every link target in a paragraph has its bookmark.** Two or more targets that fall in one paragraph each keep their own, where all but one link went nowhere, and the bookmarks are named in the order the links stand, so two exports of one document match (#2995).
+- **A lettered list Word would count otherwise is printed.** Word counts `z, aa, bb` where Typst counts `z, aa, ab`, so a lettered list that reaches its 28th number keeps its numbers as text, under `docx::list_marker_replaced` (#2995).
+- **Content aligned in a cell keeps the Word file's structure.** The pad a cell lays its inset out with no longer moves the document's ink, which dropped every probe, and with them margins, columns, alignment and tables. Where a document's own `pad` or `columns` alone in a taller box or cell moves it, the export drops the probes around blocks, then all but the page's, before it drops them all, and `docx::probes_disabled` names which were dropped. Each of those steps is one more compile, so a document whose probes move its ink compiles up to three times past its own (#2980).
+- **`qmdocx a.typ b.typ` is refused** with exit code 2, where a shell's `*.typ` over two sources wrote the Word file over the second (#2977).
+
+### For a caller that builds the layout or the model
+
+- `layout::Node.bookmark` is `bookmarks`, a list.
+- `model::Document` has `footnote_count`, a `model::FootnoteCount`, and `model::Footnote` has `mark`. `model::NumFormat` has `Chicago`.
+
 ## v1.0.5 - 2026-12-19
 
 - **A list level names the font its number is printed in.** Each level of a list's numbering carries the face, size and colour of its label, so Word, Pages and LibreOffice print the number in the document's font, where each fell back to one of its own. A label Typst underlines is underlined under its number and not the spaces after it (#2952).
