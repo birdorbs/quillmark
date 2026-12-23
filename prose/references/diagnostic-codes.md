@@ -309,7 +309,7 @@ A Word export. Each warns that the Word file carries less than the PDF shows. No
 - `docx::columns_flattened`: a `columns` block inside another structure is written as one column.
 - `docx::direction_dropped`: a right-to-left paragraph in a list or a table is measured from the left.
 - `docx::equation_text`: an equation that wraps across lines is text rather than one picture.
-- `docx::footnote_frozen`: a footnote marked where Word holds no footnote reference prints its number as text.
+- `docx::footnote_frozen`: a footnote marked where Word holds no footnote reference, or with a mark Word would not count for it, prints its mark as text.
 - `docx::label_mismatch`: a paragraph number a `label` hint marks is not the number Word would count.
 - `docx::link_internal`: a link to a place Word has no bookmark for keeps its text alone.
 - `docx::link_script`: a link whose scheme is not `http`, `https`, `mailto` or `tel` keeps its text alone.
@@ -414,6 +414,7 @@ The `@quillmark/wasm` JavaScript runtime.
 - `runtime::not_a_quill`
 - `runtime::not_a_string`: an argument that takes a string was given something else, such as a `Date` for the render date.
 - `runtime::not_an_index`: a card was named by neither its index nor its `$id`, or a position is not a whole number.
+- `runtime::not_finite`: a value holds `NaN` or an infinity, which JSON cannot. Python raises `ValueError`.
 - `runtime::session_freed`
 - `runtime::worker_failed`
 - `runtime::worker_terminated`

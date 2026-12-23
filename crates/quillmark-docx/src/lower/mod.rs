@@ -29,9 +29,10 @@ use crate::layout::{
 };
 use crate::model::{
     Align, Block, Blocks, Border, BorderStyle, Columns, Document, FirstLine, FontDecl, Footnote,
-    Indent, Info, Inline, Line, LineNumbers, Media, NumRef, OfficeMath, PageMargins, PageNumbers,
-    ParProps, Paragraph, Placement, Run, RunContent, RunProps, Section, SectionProps, SectionStart,
-    Settings, Spacing, Style, TabKind, TabLeader, TabStop, Toc, Twips, VertAlign, Wrap,
+    FootnoteCount, Indent, Info, Inline, Line, LineNumbers, Media, NumFormat, NumRef, OfficeMath,
+    PageMargins, PageNumbers, ParProps, Paragraph, Placement, Run, RunContent, RunProps, Section,
+    SectionProps, SectionStart, Settings, Spacing, Style, TabKind, TabLeader, TabStop, Toc, Twips,
+    VertAlign, Wrap,
 };
 use crate::notice::{Code, Tally};
 
@@ -413,9 +414,9 @@ fn numbered_nodes(doc: &LayoutDoc) -> Option<HashSet<NodeId>> {
 }
 
 /// Each paragraph or display equation that opens a node with a bookmark,
-/// outside any table in it, with the bookmarks it carries: a node with no such paragraph takes
-/// the first of the nearest node around it that has one. A table figure's
-/// bookmark is on its caption.
+/// outside any table in it, with the bookmarks it carries: a node with no such
+/// paragraph takes the first of the nearest node around it that has one. A
+/// table figure's bookmark is on its caption.
 fn bookmarks(doc: &LayoutDoc) -> HashMap<NodeId, Vec<String>> {
     fn first_par(doc: &LayoutDoc, n: NodeId) -> Option<NodeId> {
         let node = &doc.nodes[n];
@@ -436,7 +437,9 @@ fn bookmarks(doc: &LayoutDoc) -> HashMap<NodeId, Vec<String>> {
     }
     let mut out: HashMap<NodeId, Vec<String>> = HashMap::new();
     for (n, node) in doc.nodes.iter().enumerate() {
-        let Some(name) = &node.bookmark else { continue };
+        if node.bookmarks.is_empty() {
+            continue;
+        }
         let mut at = Some(n);
         let mut par = None;
         while let Some(m) = at.filter(|&m| m != 0) {
@@ -447,7 +450,7 @@ fn bookmarks(doc: &LayoutDoc) -> HashMap<NodeId, Vec<String>> {
             at = doc.nodes[m].parent;
         }
         if let Some(p) = par {
-            out.entry(p).or_default().push(name.clone());
+            out.entry(p).or_default().extend(node.bookmarks.clone());
         }
     }
     out
@@ -613,11 +616,13 @@ impl<'a> Lower<'a> {
                 sections.push(Section { body, props });
             }
         }
+        let footnote_count = self.count_notes();
         Document {
             sections,
             headers,
             footers,
             footnotes: std::mem::take(&mut self.footnotes),
+            footnote_count,
             styles: self.styles(),
             numbering: std::mem::take(&mut self.numbering),
             fonts: self.fonts.values().cloned().collect(),
@@ -1486,9 +1491,7 @@ impl<'a> Lower<'a> {
         }
         let i = self.footnotes.len();
         self.notes.insert(note, i);
-        self.footnotes.push(Footnote {
-            body: Blocks::default(),
-        });
+        self.footnotes.push(Footnote::default());
         let blocks = self.note_blocks(note, RunContent::FootnoteMark);
         self.footnotes[i].body = Blocks::from_blocks(blocks);
         i
@@ -1526,6 +1529,48 @@ impl<'a> Lower<'a> {
                 .count()
                 .to_string(),
         }
+    }
+
+    /// How Word counts the notes for the most of them to print the mark Typst
+    /// prints. Each other note takes its own mark, which Word counts past.
+    fn count_notes(&mut self) -> FootnoteCount {
+        let mut printed = vec![(None, None); self.footnotes.len()];
+        for (&note, &i) in &self.notes {
+            let label = self.note_label(note).map(|m| self.text_of(m));
+            let label = label.map(|t| t.trim().to_string());
+            printed[i] = (label.filter(|t| !t.is_empty()), self.first_page(note));
+        }
+        let counted = |count: FootnoteCount| -> Vec<bool> {
+            let (mut n, mut on) = (0, None);
+            let stands = |(mark, page): &(Option<String>, Option<u32>)| {
+                if count.per_page && on != Some(*page) {
+                    (n, on) = (0, Some(*page));
+                }
+                let next = sections::word_number(n + 1, count.format);
+                let stands = mark.is_none() || *mark == next;
+                n += u64::from(stands);
+                stands
+            };
+            printed.iter().map(stands).collect()
+        };
+        let mut best = (FootnoteCount::default(), Vec::new());
+        let of = |stands: &[bool]| stands.iter().filter(|&&s| s).count();
+        for per_page in [false, true] {
+            for format in sections::FORMATS.into_iter().chain([NumFormat::Chicago]) {
+                let count = FootnoteCount { format, per_page };
+                let stands = counted(count);
+                if best.1.is_empty() || of(&stands) > of(&best.1) {
+                    best = (count, stands);
+                }
+            }
+        }
+        for (i, stands) in best.1.into_iter().enumerate() {
+            if !stands {
+                self.footnotes[i].mark = printed[i].0.take();
+                self.tally.count(Code::FootnoteMarked, "", 1);
+            }
+        }
+        best.0
     }
 
     /// A mark outside the body: its number as printed, with its note held

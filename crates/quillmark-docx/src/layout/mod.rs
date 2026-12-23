@@ -549,7 +549,7 @@ pub struct Node {
     /// The node's ink box, one per page it appears on.
     pub frames: Vec<(u32, Rect)>,
     /// The name a [`NodeKind::Ref`] leads to it by.
-    pub bookmark: Option<String>,
+    pub bookmarks: Vec<String>,
     /// A line of it has its number in the margin.
     pub numbered: bool,
 }
@@ -562,7 +562,7 @@ impl Node {
             children: Vec::new(),
             lines: Vec::new(),
             frames: Vec::new(),
-            bookmark: None,
+            bookmarks: Vec::new(),
             numbered: false,
         }
     }
@@ -698,7 +698,7 @@ pub enum NodeKind {
     Link {
         url: String,
     },
-    /// Inline content that leads to the node whose `bookmark` is this name,
+    /// Inline content that leads to the node one of whose `bookmarks` is this,
     /// as a reference or citation does.
     Ref {
         bookmark: String,

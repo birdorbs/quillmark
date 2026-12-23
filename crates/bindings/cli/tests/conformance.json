@@ -66,6 +66,7 @@
 		{ "args": ["check", "dated", "right.md", "wrong.md"], "exit": 1, "ok": false, "files": [], "checked": [["right.md", true], ["wrong.md", false]], "codes": ["validation::enum_violation", "validation::format_violation"] },
 		{ "args": ["render", "dated", "wrong.md"], "exit": 1, "ok": false, "files": [], "codes": ["validation::enum_violation", "validation::format_violation"] },
 		{ "args": ["check", "letter", "other.md"], "exit": 1, "ok": false, "files": [] },
-		{ "args": ["check", "letter", "--regions"], "exit": 2, "ok": false, "files": [] }
+		{ "args": ["check", "letter", "--regions"], "exit": 2, "ok": false, "files": [] },
+		{ "args": ["check", "pictured", "pictured.md", "--regions"], "exit": 0, "ok": true, "files": [], "codes": ["image::unsupported"] }
 	]
 }

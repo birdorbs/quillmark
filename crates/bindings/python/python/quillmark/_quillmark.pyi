@@ -127,7 +127,7 @@ class Artifact:
     @property
     def mime_type(self) -> str:
         """Its MIME type, such as `application/pdf`."""
-    def save(self, path: str) -> None:
+    def save(self, path: str | Path) -> None:
         """Write the file to `path`."""
 
 @final

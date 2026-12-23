@@ -1804,11 +1804,11 @@ impl PyArtifact {
         self.format.into()
     }
 
-    /// Write the file to `path`, a `str`. Raises `QuillmarkError` where it cannot
-    /// be written.
-    fn save(&self, path: String) -> PyResult<()> {
+    /// Write the file to `path`. Raises `QuillmarkError` where it cannot be
+    /// written.
+    fn save(&self, path: PathBuf) -> PyResult<()> {
         std::fs::write(&path, &self.inner).map_err(|e| {
-            let msg = format!("Failed to save artifact to {}: {}", path, e);
+            let msg = format!("Failed to save artifact to {}: {}", path.display(), e);
             raise_with_diagnostics(
                 vec![quillmark_core::error::Diagnostic::new(
                     quillmark_core::error::Severity::Error,
@@ -2107,7 +2107,7 @@ pub(crate) fn py_to_json(value: &Bound<'_, PyAny>) -> PyResult<serde_json::Value
 /// The cutoff counts container levels, `depth` being the 0-based depth of the
 /// current node, so a scalar leaf is never charged one.
 fn py_to_json_at(value: &Bound<'_, PyAny>, depth: usize) -> PyResult<serde_json::Value> {
-    use pyo3::types::{PyBool, PyDate, PyFloat, PyInt, PyList, PyString, PyTime};
+    use pyo3::types::{PyBool, PyDate, PyDateTime, PyFloat, PyInt, PyList, PyString, PyTime};
 
     let reject_too_deep = || {
         Err(PyValueError::new_err(format!(
@@ -2174,16 +2174,29 @@ fn py_to_json_at(value: &Bound<'_, PyAny>, depth: usize) -> PyResult<serde_json:
         }
         return Ok(serde_json::Value::Object(map));
     }
-    // `datetime.date` (and its `datetime.datetime` subclass) and `datetime.time`
-    // stringify to the spellings a `date` / `datetime` field reads. For anything
-    // else `str()` stores a repr, which surfaces as garbage at render or
-    // read-back rather than at the call that wrote it.
+    // The spelling a `datetime` field reads, to the second. Its grammar holds
+    // wall-clock time, so whose clock an aware one reads on is the caller's to
+    // say. `datetime.datetime` is a `datetime.date`, so this arm stands first.
+    if value.is_instance_of::<PyDateTime>() {
+        if !value.getattr("tzinfo")?.is_none() {
+            return Err(PyValueError::new_err(
+                "a datetime.datetime with a tzinfo has no JSON form, since a `datetime` field \
+                 holds wall-clock time: convert it to the zone the document reads in and \
+                 pass `.replace(tzinfo=None)`",
+            ));
+        }
+        let spelled = value.call_method1("isoformat", ("T", "seconds"))?;
+        return Ok(serde_json::Value::String(spelled.extract()?));
+    }
+    // `datetime.date` stringifies to the spelling a `date` field reads. For
+    // anything but it and `datetime.time`, `str()` stores a repr, which surfaces
+    // as garbage at render or read-back rather than at the call that wrote it.
     if value.is_instance_of::<PyDate>() || value.is_instance_of::<PyTime>() {
         return Ok(serde_json::Value::String(value.str()?.to_string()));
     }
     Err(PyValueError::new_err(format!(
         "value of type '{}' has no JSON form; pass a str, int, float, bool, None, \
-         list, dict, or a datetime.date / datetime.time",
+         list, dict, or a datetime.date, datetime.datetime or datetime.time",
         value.get_type().name()?
     )))
 }

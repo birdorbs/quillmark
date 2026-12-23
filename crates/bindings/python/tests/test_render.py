@@ -20,7 +20,7 @@ def test_pdf_artifact_reads_share_one_buffer(engine, taro_quill_dir, taro_md, tm
     assert artifact.mime_type == "application/pdf"
 
     output_path = tmp_path / "output.pdf"
-    artifact.save(str(output_path))
+    artifact.save(output_path)
     assert artifact.bytes
     assert output_path.read_bytes() == artifact.bytes
 
