@@ -26,18 +26,10 @@ section 1, continuous
   P "Scientific writing is a crucial part of " before=169 after=- line=232
   P "II. Methods" before=188 after=- line=264
   P "[math]" before=0 after=- line=429+ keep_lines
-  P "The distances in Table\u{a0}I were calculated" before=76 after=206 line=232
-  T
-    cell 0,0
-      P "1 of 2" before=0 after=- line=213 keep_next keep_lines
-      P "\u{a0}(a) The first run." before=41 after=- line=190 keep_next keep_lines
-    cell 0,1
-      P "2 of 2" before=0 after=- line=213 keep_next keep_lines
-      P "\u{a0}(b) The second run." before=41 after=- line=190 keep_next keep_lines
-  P "Fig.\u{a0}1. Two runs of the search." before=46 after=- line=190 keep_lines
-  P "Look at each planet." before=218 after=- line=232 keep_next keep_lines
-  P "Keep the farthest." before=0 after=- line=232 keep_next keep_lines
-  P "Algorithm\u{a0}1. The search." before=25 after=- line=206 keep_lines
-  P "References" before=209 after=- line=240
+  P "The distances in Table\u{a0}I were calculated" before=76 after=- line=232
+  P "for planet in planets:" before=206 after=- line=213 keep_next keep_lines
+  P "    farthest = max(farthest, planet)" before=0 after=- line=213 keep_next keep_lines
+  P "Listing\u{a0}1. Search for the farthest plane" before=41 after=- line=190 keep_lines
+  P "References" before=212 after=- line=240
   P "[1]\tR. Astley and L. Morris, “At-scale i" before=184 after=- line=186
 notices: 

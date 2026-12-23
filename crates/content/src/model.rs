@@ -3,7 +3,7 @@
 //! `\n`-separated segment, containers by id, range marks, anchors, and islands
 //! whose slots hold content of their own.
 
-use crate::attrs::{FigureAttrs, Reference, is_kind_name, is_label};
+use crate::attrs::{FigureAttrs, Reference, is_label};
 use crate::ids::is_id;
 use crate::json::{canonical_json_string, json_depth_exceeds};
 use serde_json::{Map as JsonMap, Value as JsonValue};
@@ -111,10 +111,9 @@ pub enum BlockKind {
         /// Whether it is left out of the plate's numbering.
         unnumbered: bool,
     },
-    /// A figure's caption, one line as a heading is: the first directly inside
-    /// its figure. One anywhere else
-    /// ([`Content::stray_captions`]) stays as stored and reads as a
-    /// paragraph.
+    /// The caption of a [figure](Content::figures), one line as a heading is.
+    /// One anywhere else ([`Content::stray_captions`]) stays as stored and
+    /// reads as a paragraph.
     Caption,
     Code {
         lang: Option<String>,
@@ -137,9 +136,17 @@ pub struct Container {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ContainerKind {
-    List { ordered: bool, start: u64 },
-    Item { checked: Option<bool> },
+    List {
+        ordered: bool,
+        start: u64,
+    },
+    Item {
+        checked: Option<bool>,
+    },
     Quote,
+    /// An image, a table or a code block and its caption. One holding anything
+    /// else is none of [`Content::figures`]: it stays as stored and reads as
+    /// the blocks inside it.
     Figure(FigureAttrs),
 }
 
@@ -1151,20 +1158,69 @@ impl Content {
         }
     }
 
-    /// The index of each caption block no container takes for its caption, in
-    /// order: one whose innermost container is no figure, or a figure
-    /// that already has an earlier one.
+    /// The id of each figure container that reads as a figure: directly inside
+    /// it one code block or paragraph that is one image or table, at most one
+    /// caption beside that, and nothing else; and it has a caption or an
+    /// attribute.
+    pub fn figures(&self) -> HashSet<&str> {
+        let mut held: HashMap<&str, (usize, usize)> = self
+            .containers
+            .iter()
+            .filter_map(|c| match &c.kind {
+                ContainerKind::Figure(_) => Some((c.id.as_str(), (0, 0))),
+                _ => None,
+            })
+            .collect();
+        if held.is_empty() {
+            return HashSet::new();
+        }
+        let mut islands = self.islands.iter();
+        for (b, text) in self.blocks.iter().zip(self.text.split('\n')) {
+            let slots = text.chars().filter(|&c| c == ISLAND_SLOT).count();
+            let first = islands.clone().next().map(|i| &i.island_type);
+            islands.by_ref().take(slots).for_each(drop);
+            let object = match b.kind {
+                BlockKind::Code { .. } => true,
+                BlockKind::Para => {
+                    text.chars().eq([ISLAND_SLOT])
+                        && matches!(first, Some(IslandType::Image | IslandType::Table))
+                }
+                _ => false,
+            };
+            for (at, id) in b.path.iter().enumerate() {
+                let Some((objects, captions)) = held.get_mut(id.as_str()) else {
+                    continue;
+                };
+                match at + 1 == b.path.len() {
+                    true if object => *objects += 1,
+                    true if b.kind == BlockKind::Caption => *captions += 1,
+                    _ => {
+                        held.remove(id.as_str());
+                    }
+                }
+            }
+        }
+        let described = |id: &str| {
+            self.container(id)
+                .is_some_and(|c| c.kind != ContainerKind::Figure(FigureAttrs::default()))
+        };
+        held.into_iter()
+            .filter(|&(id, held)| held == (1, 1) || (held == (1, 0) && described(id)))
+            .map(|(id, _)| id)
+            .collect()
+    }
+
+    /// The index of each caption block that is no [figure](Self::figures)'s,
+    /// in order.
     pub fn stray_captions(&self) -> Vec<usize> {
-        let mut taken: HashSet<&str> = HashSet::new();
+        let figures = self.figures();
         let captions = self.blocks.iter().enumerate();
         captions
             .filter(|(_, b)| b.kind == BlockKind::Caption)
             .filter(|(_, b)| {
-                !b.path.last().is_some_and(|id| {
-                    self.container(id)
-                        .is_some_and(|c| matches!(c.kind, ContainerKind::Figure(_)))
-                        && taken.insert(id.as_str())
-                })
+                !b.path
+                    .last()
+                    .is_some_and(|id| figures.contains(id.as_str()))
             })
             .map(|(k, _)| k)
             .collect()
@@ -1545,9 +1601,7 @@ impl Container {
 /// A container's attributes, each inside its set.
 pub(crate) fn check_container(c: &Container) -> Result<(), Invariant> {
     if let ContainerKind::Figure(a) = &c.kind
-        && !(a.kind.as_deref().is_none_or(is_kind_name)
-            && a.label.as_deref().is_none_or(is_label)
-            && a.columns.is_none_or(crate::attrs::is_figure_columns))
+        && !a.label.as_deref().is_none_or(is_label)
     {
         return Err(Invariant::BadContainer { id: c.id.clone() });
     }

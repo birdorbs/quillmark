@@ -50,7 +50,6 @@ fn a_caption_line_makes_a_figure_of_the_lone_block_above_it() {
         "```rs\nfn main() {}\n\nx\n```\n\n: A listing.",
         "<table>\n<tr><td>a</td></tr>\n</table>\n\n: An HTML table.",
         "![s](sun.png)\n\n<!-- -->\n\n: Past a comment.",
-        "<qm-figure>\n\n- x\n\n</qm-figure>\n\n: A list. {.algorithm}",
         "- x\n\n  ![s](sun.png)\n\n  : In an item.",
         "> ![s](sun.png)\n>\n> : In a quote.",
         "![s](sun.png)\n\n: {#fig:x}",
@@ -69,12 +68,11 @@ fn a_caption_line_makes_a_figure_of_the_lone_block_above_it() {
             1
         );
     }
-    let (c, _) = outline("![s](a.png)\n\n: C {#fig:x .algorithm placement=top span=page}");
+    let (c, _) = outline("![s](a.png)\n\n: C {#fig:x placement=top span=page}");
     assert_eq!(
         attrs(&c),
         [json!({
-            "label": "fig:x", "kind": "algorithm",
-            "placement": "top", "span": "page",
+            "label": "fig:x", "placement": "top", "span": "page",
         })]
     );
 }
@@ -86,8 +84,7 @@ fn a_colon_line_anywhere_else_is_its_text() {
         "text\n\n: under text",
         "![s](a.png) and text\n\n: under it",
         "![s](a.png)\n\n: one\n\n: two",
-        "<qm-figure>\n\nx\n\n</qm-figure>\n\n: one\n\n: two",
-        "<qm-figure>\n\nx\n\n: in a pair, under a paragraph\n\n</qm-figure>\n\ny\n\n: z",
+        "- x\n\n: under a list",
         "![s](a.png)\n\n\\: escaped",
         "- ![s](a.png)\n\n: outside the item",
         "Term\n: description",
@@ -98,82 +95,97 @@ fn a_colon_line_anywhere_else_is_its_text() {
     }
 }
 
-#[test]
-fn a_caption_is_of_the_block_right_above_it_a_closed_pair_included() {
-    let two = "<qm-figure columns=\"2\">\n\n![](dawn.png)\n\n: Dawn. {#fig:dawn}\n\n![](dusk.png)\n\n</qm-figure>\n\n: The Sun twice. {#fig:two}";
-    let (c, blocks) = outline(two);
-    assert_eq!(
-        blocks,
-        [
-            "figure/figure/para",
-            "figure/figure/caption",
-            "figure/para",
-            "figure/caption",
-        ]
-    );
-    assert_eq!(
-        attrs(&c),
-        [
-            json!({ "label": "fig:two", "columns": 2 }),
-            json!({ "label": "fig:dawn" })
-        ]
-    );
-    assert_eq!(to_markdown(&c), two);
-    // The one `: ` line of a pair is its block's, columns or none.
-    for open in ["<qm-figure>", "<qm-figure columns=\"2\">"] {
-        let (_, blocks) = outline(&format!(
-            "{open}\n![](a.png)\n\n![](b.png)\n\n: B.\n</qm-figure>\nafter"
-        ));
-        assert_eq!(
-            blocks,
-            [
-                "figure/para",
-                "figure/figure/para",
-                "figure/figure/caption",
-                "para"
-            ]
-        );
-    }
-}
-
-#[test]
-fn a_figure_markdown_cannot_place_as_stored_keeps_what_it_says() {
-    let figure = |attrs: Value, kinds: &[&str]| {
-        let blocks: Vec<Value> = kinds
-            .iter()
-            .enumerate()
-            .map(|(i, k)| json!({ "id": format!("b{i}"), "kind": k, "path": ["f0"] }))
-            .collect();
-        let text = vec!["x"; kinds.len()].join("\n");
-        let value = json!({
-            "text": text, "blocks": blocks,
-            "containers": [{ "id": "f0", "kind": "figure", "attrs": attrs }],
-        });
-        to_markdown(&Content::from_value(&value).unwrap())
-    };
-    assert_eq!(
-        figure(json!({}), &["caption", "code"]),
-        "```\nx\n```\n\n: x"
-    );
-    assert_eq!(
-        figure(json!({ "label": "a" }), &["code"]),
-        "```\nx\n```\n\n: {#a}"
-    );
-}
-
-#[test]
-fn a_tag_no_other_closes_is_absent_and_reported() {
-    let read = from_markdown(
-        "<qm-figure columns=\"2\">\n\n![](a.png)\n\n: A.\n\n- <qm-figure width=\"9\">\n\n  y",
+/// Content of `blocks`, each its kind, its text and its path, in the figures
+/// `f0` and `f1` and the quote `q0`, every `\u{fffc}` an image.
+fn stored(blocks: &[(&str, &str, &[&str])], attrs: Value) -> Content {
+    let text: Vec<&str> = blocks.iter().map(|b| b.1).collect();
+    let text = text.join("\n");
+    let islands: Vec<Value> = (0..text.matches('\u{fffc}').count())
+        .map(|i| json!({ "id": format!("isl-{i}"), "type": "image", "props": { "src": "a.png", "alt": "" } }))
+        .collect();
+    let held = |id: &str| blocks.iter().any(|b| b.2.contains(&id));
+    let containers: Vec<Value> = [
+        json!({ "id": "f0", "kind": "figure", "attrs": attrs }),
+        json!({ "id": "f1", "kind": "figure" }),
+        json!({ "id": "q0", "kind": "quote" }),
+    ]
+    .into_iter()
+    .filter(|c| held(c["id"].as_str().unwrap()))
+    .collect();
+    let blocks: Vec<Value> = blocks
+        .iter()
+        .enumerate()
+        .map(|(i, (kind, _, path))| json!({ "id": format!("b{i}"), "kind": kind, "path": path }))
+        .collect();
+    let c = Content::from_value(
+        &json!({ "text": text, "blocks": blocks, "containers": containers, "islands": islands }),
     )
     .unwrap();
-    assert_eq!(read.content.containers.len(), 3);
-    let names: Vec<String> = read
-        .warnings
-        .iter()
-        .map(|w| format!("{} {}", w.construct, w.count))
-        .collect();
-    assert_eq!(names, ["qm-figure 2", "qm-figure[width] 1"]);
+    c.validate().unwrap();
+    c
+}
+
+#[test]
+fn a_figure_writes_its_caption_last_and_its_attributes_with_no_caption() {
+    let f: &[&str] = &["f0"];
+    let c = stored(&[("caption", "x", f), ("code", "y", f)], json!({}));
+    assert_eq!(to_markdown(&c), "```\ny\n```\n\n: x");
+    let c = stored(&[("code", "y", f)], json!({ "label": "a" }));
+    assert_eq!(to_markdown(&c), "```\ny\n```\n\n: {#a}");
+}
+
+#[test]
+fn a_figure_around_anything_but_one_object_is_kept_and_reads_as_its_blocks() {
+    let f: &[&str] = &["f0"];
+    let img = "\u{fffc}";
+    for (blocks, md) in [
+        (vec![("caption", "x", f)], "x"),
+        (vec![("para", "", f), ("caption", "x", f)], "x"),
+        (
+            vec![("para", "\u{fffc} y", f), ("caption", "x", f)],
+            "![](a.png) y\n\nx",
+        ),
+        (
+            vec![("para", img, f), ("code", "y", f), ("caption", "x", f)],
+            "![](a.png)\n\n```\ny\n```\n\nx",
+        ),
+        (
+            vec![("para", img, f), ("caption", "x", f), ("caption", "z", f)],
+            "![](a.png)\n\nx\n\nz",
+        ),
+        (
+            vec![("para", img, &["f0", "q0"]), ("caption", "x", f)],
+            "> ![](a.png)\n\nx",
+        ),
+        (
+            vec![
+                ("para", img, &["f0", "f1"]),
+                ("caption", "x", &["f0", "f1"]),
+                ("caption", "z", f),
+            ],
+            "![](a.png)\n\n: x\n\nz",
+        ),
+    ] {
+        let c = stored(&blocks, json!({ "label": "a" }));
+        assert!(!c.figures().contains("f0"), "{blocks:?}");
+        assert_eq!(to_markdown(&c), md, "{blocks:?}");
+    }
+    let bare = stored(&[("para", img, f)], json!({}));
+    assert!(
+        bare.figures().is_empty(),
+        "neither a caption nor an attribute"
+    );
+}
+
+#[test]
+fn a_cut_attribute_is_refused() {
+    for (key, value) in [("kind", json!("table")), ("columns", json!(2))] {
+        let value = json!({
+            "text": "x", "blocks": [{ "id": "b0", "kind": "code", "path": ["f0"] }],
+            "containers": [{ "id": "f0", "kind": "figure", "attrs": { key: value } }],
+        });
+        assert!(Content::from_value(&value).is_err(), "{key}");
+    }
 }
 
 #[test]
@@ -218,6 +230,7 @@ fn an_attribute_block_reads_where_its_position_takes_it() {
             "![](a.png)\n\n: C {.unnumbered}",
             "\u{fffc}\nC {.unnumbered}",
         ),
+        ("![](a.png)\n\n: C {.table}", "\u{fffc}\nC {.table}"),
         ("![](a.png)\n\n: C {columns=2}", "\u{fffc}\nC {columns=2}"),
         ("![](a.png){width=0%}", "\u{fffc}{width=0%}"),
     ] {
@@ -228,14 +241,14 @@ fn an_attribute_block_reads_where_its_position_takes_it() {
 #[test]
 fn a_reference_is_an_island_wherever_an_equation_is() {
     let (c, _) = outline(
-        "As @fig:sun, [see @a, p. 7; @b_c] and @{d} [ch. 2] say.[^1]\n\n| [@x] |\n| --- |\n| @tbl:y |\n\n[^1]: Note [-@z].",
+        "As @fig:sun, [@a, p. 7; @b_c] and @{d} [ch. 2] say.[^1]\n\n| [@x] |\n| --- |\n| @tbl:y |\n\n[^1]: Note [@z].",
     );
     let refs: Vec<&str> = c.islands.iter().map(|i| i.island_type.as_str()).collect();
     assert_eq!(refs, ["ref", "ref", "ref", "footnote", "table"]);
     assert_eq!(
         c.islands[1].props,
         json!({ "items": [
-            { "key": "a", "prefix": "see", "suffix": "p. 7" }, { "key": "b_c" },
+            { "key": "a", "suffix": "p. 7" }, { "key": "b_c" },
         ] })
     );
     assert_eq!(
@@ -254,6 +267,8 @@ fn a_reference_is_an_island_wherever_an_equation_is() {
         "[@a](https://x.y)",
         "![@fig:x](a.png)",
         "\\[@a]",
+        "[see @a]",
+        "[-@a]",
         "\\@fig:x",
         "&#64;fig:x",
         "mail a@b.org",
@@ -270,7 +285,7 @@ fn a_reference_is_an_island_wherever_an_equation_is() {
     outline("x![@a](b)");
     outline("**@fig:x**-y _[@a]_ @fig:x-y");
     outline("[@a~b; @c~d] [@a<b>c] [@a$b] $x$ [@_a_b; @c:_d]");
-    outline("[a \\; b\\] \\@ @k, c\\; d \\*e\\*]");
+    outline("[@k, c\\; d\\] \\@ \\*e\\*]");
 }
 
 #[test]

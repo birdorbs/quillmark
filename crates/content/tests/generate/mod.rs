@@ -228,8 +228,7 @@ pub fn block() -> impl Strategy<Value = String> {
     ]
 }
 
-/// A figure, in each spelling, and the lines that only look
-/// like a caption.
+/// A figure, and the lines that only look like a caption.
 pub fn paper_block() -> impl Strategy<Value = String> {
     let lone = || {
         prop_oneof![
@@ -243,49 +242,17 @@ pub fn paper_block() -> impl Strategy<Value = String> {
         (
             lone(),
             prose(),
-            prop::sample::select(vec![
-                "",
-                " {#fig:a}",
-                " {.algorithm span=page}",
-                " {#fig:c .plot}",
-            ]),
+            prop::sample::select(vec!["", " {#fig:a}", " {span=page}", " {#fig:c .plot}"]),
         )
             .prop_map(|(b, c, a)| format!("{b}\n\n: {c}{a}"))
     };
-    let inner = move || {
-        prop_oneof![
-            lone(),
-            short(),
-            prose(),
-            prose().prop_map(|p| format!(": {p}")),
-            Just("<!-- -->".to_string()),
-            prose().prop_map(|p| format!("- {p}\n\n  ![s](a.png)\n\n  : {p}")),
-        ]
-    };
-    let open = prop::sample::select(vec![
-        "<qm-figure>",
-        "<qm-figure columns=\"2\">",
-        "<qm-figure columns=\"99\" label=\"a\">",
-    ]);
-    let pair = move |inner: BoxedStrategy<String>| {
-        (
-            open.clone(),
-            prop::collection::vec(inner, 0..5),
-            any::<u8>(),
-        )
-            .prop_map(|(open, blocks, z)| {
-                let close = if z % 16 == 0 { "" } else { "</qm-figure>" };
-                let sep = if z % 3 == 0 { "\n" } else { "\n\n" };
-                let under = ["", "\n\n: Whole. {#fig:w .plot}"][usize::from(z % 2)];
-                format!("{open}{sep}{}{sep}{close}{under}", blocks.join("\n\n"))
-            })
-    };
-    let one = pair(inner().boxed()).boxed();
     prop_oneof![
-        2 => short(),
-        3 => one.clone(),
-        2 => pair(prop_oneof![inner(), one].boxed()),
-        1 => inner(),
+        4 => short(),
+        1 => lone(),
+        1 => (lone(), prose(), prose()).prop_map(|(b, c, d)| format!("{b}\n\n: {c}\n\n: {d}")),
+        1 => (lone(), prose()).prop_map(|(b, c)| format!("<qm-figure>\n\n{b}\n\n</qm-figure>\n\n: {c}")),
+        1 => prose().prop_map(|p| format!(": {p}")),
+        1 => prose().prop_map(|p| format!("- {p}\n\n  ![s](a.png)\n\n  : {p}")),
         1 => (1u8..=6, prose()).prop_map(|(l, p)| format!("{} {p} {{#sec:x}}", "#".repeat(l as usize))),
     ]
 }

@@ -12,9 +12,6 @@ pub const MAX_LABEL_LEN: usize = 64;
 /// The longest key a reference names, in characters.
 pub const MAX_KEY_LEN: usize = 256;
 
-/// The most columns a figure lays its content out in.
-pub const MAX_FIGURE_COLUMNS: u64 = 12;
-
 /// The prop a `ref` island holds its items under.
 pub const REF_ITEMS: &str = "items";
 
@@ -43,20 +40,6 @@ pub(crate) fn label_len(chars: impl Iterator<Item = char>) -> usize {
 
 pub(crate) fn is_label_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, ':' | '-' | '_' | '.')
-}
-
-/// Whether `s` names a kind of figure: a lowercase letter, then
-/// lowercase letters, digits, `_` and `-`. Names opening `qm-` or
-/// `quillmark-` are the engine's own, and `unnumbered` marks a heading or an
-/// equation.
-pub fn is_kind_name(s: &str) -> bool {
-    s.len() <= MAX_LABEL_LEN
-        && s.starts_with(|c: char| c.is_ascii_lowercase())
-        && !s.starts_with("qm-")
-        && !s.starts_with("quillmark-")
-        && s != crate::markdown::paper::UNNUMBERED
-        && s.chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-'))
 }
 
 /// Whether `s` is a key a reference names: a citation key as Pandoc reads
@@ -114,19 +97,10 @@ impl Placement {
 /// label is numbered, and one with neither groups what it holds.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FigureAttrs {
-    /// Absent, the content decides.
-    pub kind: Option<String>,
     pub label: Option<String>,
     pub placement: Option<Placement>,
     /// Whether it spans the page's columns.
     pub span_page: bool,
-    /// The grid its direct content is laid out in, 2 columns or more.
-    pub columns: Option<u64>,
-}
-
-/// Whether `n` is a count of columns a figure may hold.
-pub fn is_figure_columns(n: u64) -> bool {
-    (2..=MAX_FIGURE_COLUMNS).contains(&n)
 }
 
 /// Whether `n` is a width an image may hold.
@@ -136,7 +110,7 @@ pub fn is_image_width(n: u64) -> bool {
 
 pub(crate) type AttrError = &'static str;
 
-pub(crate) const FIGURE_KEYS: &[&str] = &["kind", "label", "placement", "span", "columns"];
+pub(crate) const FIGURE_KEYS: &[&str] = &["label", "placement", "span"];
 
 pub(crate) fn label_from(attrs: &Map<String, Value>) -> Result<Option<String>, AttrError> {
     match attrs.get("label") {
@@ -172,11 +146,6 @@ pub(crate) fn put_name(out: &mut Map<String, Value>, label: &Option<String>, unn
 impl FigureAttrs {
     pub(crate) fn from_map(attrs: &Map<String, Value>) -> Result<Self, AttrError> {
         Ok(FigureAttrs {
-            kind: match attrs.get("kind") {
-                None | Some(Value::Null) => None,
-                Some(Value::String(s)) if is_kind_name(s) => Some(s.clone()),
-                Some(_) => return Err("a figure's `kind` is not a kind name"),
-            },
             label: label_from(attrs)?,
             placement: match attrs.get("placement") {
                 None | Some(Value::Null) => None,
@@ -191,22 +160,11 @@ impl FigureAttrs {
                 Some(v) if v.as_str() == Some("page") => true,
                 Some(_) => return Err("a figure's `span` is not `page`"),
             },
-            columns: match attrs.get("columns") {
-                None | Some(Value::Null) => None,
-                Some(v) => Some(
-                    v.as_u64()
-                        .filter(|&n| is_figure_columns(n))
-                        .ok_or("a figure's `columns` is not 2 to 12")?,
-                ),
-            },
         })
     }
 
     pub(crate) fn to_map(&self) -> Map<String, Value> {
         let mut out = Map::new();
-        if let Some(kind) = &self.kind {
-            out.insert("kind".into(), kind.as_str().into());
-        }
         put_label(&mut out, &self.label);
         if let Some(p) = self.placement {
             out.insert("placement".into(), p.as_str().into());
@@ -214,19 +172,15 @@ impl FigureAttrs {
         if self.span_page {
             out.insert("span".into(), "page".into());
         }
-        if let Some(n) = self.columns {
-            out.insert("columns".into(), n.into());
-        }
         out
     }
 
-    /// Drops each value outside its set; whether any was.
+    /// Drops a label that is none; whether it was.
     pub(crate) fn settle(&mut self) -> bool {
-        let was = self.clone();
-        self.kind = self.kind.take().filter(|k| is_kind_name(k));
-        self.label = self.label.take().filter(|l| is_label(l));
-        self.columns = self.columns.filter(|&n| is_figure_columns(n));
-        *self != was
+        let held = self.label.take();
+        let bad = held.as_deref().is_some_and(|l| !is_label(l));
+        self.label = held.filter(|_| !bad);
+        bad
     }
 }
 
@@ -235,16 +189,12 @@ impl FigureAttrs {
 pub enum RefForm {
     /// In the sentence: "Smith (2020)".
     Prose,
-    /// The number alone, without the word before it: "1" for "Figure 1". A
-    /// citation has no such form.
-    Bare,
 }
 
-/// One key a `ref` island names, with the plain text around it.
+/// One key a `ref` island names, with the plain text after it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RefItem {
     pub key: String,
-    pub prefix: Option<String>,
     pub suffix: Option<String>,
 }
 
@@ -255,9 +205,9 @@ pub struct Reference {
     pub form: Option<RefForm>,
 }
 
-/// `s` as an affix holds it: one line, no space at either edge, `None` where
+/// `s` as a suffix holds it: one line, no space at either edge, `None` where
 /// nothing is left.
-pub(crate) fn settle_affix(s: &str) -> Option<String> {
+pub(crate) fn settle_suffix(s: &str) -> Option<String> {
     let kept: String = s
         .chars()
         .map(|c| {
@@ -286,12 +236,9 @@ impl Reference {
     }
 
     /// The reference `props` holds, each item whose key is no key left out and
-    /// each affix settled; `None` where no item is left. A `prose` reference
-    /// names one key with nothing before it, so any other reads in the plain
-    /// form.
+    /// each suffix settled; `None` where no item is left. A `prose` reference
+    /// names one key, so any other reads in the plain form.
     pub fn read(props: &Value) -> Option<Self> {
-        let affix =
-            |item: &Value, key: &str| item.get(key).and_then(Value::as_str).and_then(settle_affix);
         let items: Vec<RefItem> = props
             .get(REF_ITEMS)?
             .as_array()?
@@ -303,14 +250,15 @@ impl Reference {
                         .as_str()
                         .filter(|k| is_ref_key(k))?
                         .to_string(),
-                    prefix: affix(item, "prefix"),
-                    suffix: affix(item, "suffix"),
+                    suffix: item
+                        .get("suffix")
+                        .and_then(Value::as_str)
+                        .and_then(settle_suffix),
                 })
             })
             .collect();
         let form = match props.get("form").and_then(Value::as_str) {
-            Some("prose") if items.len() == 1 && items[0].prefix.is_none() => Some(RefForm::Prose),
-            Some("bare") => Some(RefForm::Bare),
+            Some("prose") if items.len() == 1 => Some(RefForm::Prose),
             _ => None,
         };
         (!items.is_empty()).then_some(Reference { items, form })
@@ -323,21 +271,15 @@ impl Reference {
             .map(|item| {
                 let mut out = Map::new();
                 out.insert("key".into(), item.key.as_str().into());
-                for (name, held) in [("prefix", &item.prefix), ("suffix", &item.suffix)] {
-                    if let Some(s) = held {
-                        out.insert(name.into(), s.as_str().into());
-                    }
+                if let Some(s) = &item.suffix {
+                    out.insert("suffix".into(), s.as_str().into());
                 }
                 Value::Object(out)
             })
             .collect();
         let mut out = Map::new();
-        if let Some(form) = self.form {
-            let name = match form {
-                RefForm::Prose => "prose",
-                RefForm::Bare => "bare",
-            };
-            out.insert("form".into(), name.into());
+        if let Some(RefForm::Prose) = self.form {
+            out.insert("form".into(), "prose".into());
         }
         out.insert(REF_ITEMS.into(), Value::Array(items));
         Value::Object(out)
@@ -347,41 +289,29 @@ impl Reference {
     pub fn stands_bare(&self) -> bool {
         matches!(
             (self.form, self.items.as_slice()),
-            (None, [RefItem { key, prefix: None, suffix: None }])
+            (None, [RefItem { key, suffix: None }])
                 if crate::markdown::paper::has_prefix(key) && is_label(key)
         )
     }
 
     /// The reference as its author types it, `key` applied to each key and
-    /// `affix` to each prefix and suffix.
-    pub fn spelled(&self, key: impl Fn(&str) -> String, affix: impl Fn(&str) -> String) -> String {
+    /// `suffix` to each suffix.
+    pub fn spelled(&self, key: impl Fn(&str) -> String, suffix: impl Fn(&str) -> String) -> String {
         if self.form == Some(RefForm::Prose) {
             let item = &self.items[0];
             return match &item.suffix {
-                Some(s) => format!("@{{{}}} [{}]", key(&item.key), affix(s)),
+                Some(s) => format!("@{{{}}} [{}]", key(&item.key), suffix(s)),
                 None => format!("@{{{}}}", key(&item.key)),
             };
         }
-        let bare = if self.form == Some(RefForm::Bare) {
-            "-"
-        } else {
-            ""
-        };
         let items: Vec<String> = self
             .items
             .iter()
             .map(|item| {
-                let mut out = String::new();
-                if let Some(p) = &item.prefix {
-                    out.push_str(&affix(p));
-                    out.push(' ');
-                }
-                out.push_str(bare);
-                out.push('@');
-                out.push_str(&key(&item.key));
+                let mut out = format!("@{}", key(&item.key));
                 if let Some(s) = &item.suffix {
                     out.push_str(", ");
-                    out.push_str(&affix(s));
+                    out.push_str(&suffix(s));
                 }
                 out
             })
@@ -443,15 +373,11 @@ mod tests {
     fn a_reference_reads_what_it_writes_and_settles_the_rest() {
         let read = |v: Value| Reference::read(&v);
         let settled = serde_json::json!({
-            "form": "bare",
-            "items": [{ "key": "a", "prefix": "see", "suffix": "p. 7" }, { "key": "b" }],
+            "items": [{ "key": "a", "suffix": "p. 7" }, { "key": "b" }],
         });
         let r = read(settled.clone()).unwrap();
         assert_eq!(r.props(), settled);
-        assert_eq!(
-            r.spelled(str::to_string, str::to_string),
-            "[see -@a, p. 7; -@b]"
-        );
+        assert_eq!(r.spelled(str::to_string, str::to_string), "[@a, p. 7; @b]");
         assert_eq!(
             read(serde_json::json!({ "items": [{ "key": "a b" }] })),
             None

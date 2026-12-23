@@ -73,46 +73,15 @@ fn a_captioned_table_is_a_labelled_table_figure() {
 const FIGURE_RULE: &str =
     "#show figure: it => [#numbering(it.numbering, ..it.counter.get())] + it.body + it.caption\n";
 
-/// A template's figure rule compiles over `markdown`.
-fn compiles_under_a_figure_rule(markdown: &str) {
-    let plate = format!("{HEAD}{FIGURE_RULE}#qm.data.at(\"$body\")");
-    let quill = common::quill_with_plate(&common::yaml(SCHEMA), &plate);
-    let (_, warnings) = render(&quill, markdown, "");
-    assert!(warnings.is_empty(), "{markdown:?}: {warnings:?}");
-}
-
 #[test]
 fn a_template_s_figure_rule_meets_no_figure_without_a_number() {
     for markdown in [
-        "<qm-figure>\n\n```\na\n```\n\n</qm-figure>",
-        "<qm-figure columns=\"2\">\n\n```\na\n```\n\n: A\n\n```\nb\n```\n\n: B\n\n</qm-figure>",
-        "<qm-figure>\n\n<qm-figure>\n\n<qm-figure>\n\nx\n\n</qm-figure>\n\n: C\n\n</qm-figure>\n\n: B\n\n<qm-figure>\n\ny\n\n</qm-figure>\n\n</qm-figure>\n\n: A",
+        "```\na\n```\n\n:",
+        "```\na\n```\n\n: {placement=top span=page}",
+        "```\na\n```\n\n: A\n\n```\nb\n```\n\n: B",
     ] {
-        compiles_under_a_figure_rule(markdown);
-    }
-}
-
-#[test]
-fn a_part_is_a_cell_lettered_under_its_figure() {
-    let body = "<qm-figure columns=\"2\">\n\n| a |\n| - |\n\n: L {#tbl:l}\n\n| b |\n| - |\n\n: R {#tbl:r}\n\n</qm-figure>\n\n: Both. {#fig:g}\n\n";
-    let beside = r#"#context {
-  let at = query(figure.where(kind: "quillmark-part")).map(f => f.location().position())
-  assert.eq((at.len(), at.at(0).y), (2, at.at(1).y))
-  assert(at.at(0).x < at.at(1).x)
-}"#;
-    for (rule, number) in [
-        ("", "1(b)"),
-        (
-            "#show figure.where(kind: \"quillmark-part\"): set figure(numbering: \"a\")\n",
-            "1b",
-        ),
-    ] {
-        let plate = format!("{HEAD}{rule}#qm.data.at(\"$body\")\n{beside}");
-        let quill = common::quill_with_plate(&common::yaml(SCHEMA), &plate);
-        let (svg, warnings) = render(&quill, &format!("{body}See @tbl:r."), "");
-        assert!(warnings.is_empty(), "{warnings:?}");
-        let (plain, _) = render(&quill, &format!("{body}See Figure {number}."), "");
-        assert_eq!(glyphs(&svg), glyphs(&plain), "{number}");
+        let (_, warnings) = under(FIGURE_RULE, markdown);
+        assert!(warnings.is_empty(), "{markdown:?}: {warnings:?}");
     }
 }
 
@@ -214,10 +183,6 @@ fn a_malformed_entry_drops_and_the_rest_are_cited() {
     assert!(!warnings.is_empty(), "the dropped entry is reported");
 }
 
-fn algorithm(label: &str, body: &str) -> String {
-    format!("<qm-figure>\n\n{body}\n\n</qm-figure>\n\n: Sort. {{#{label} .algorithm}}\n\n")
-}
-
 /// The page of `markdown` under the rules `rules`, and its warnings.
 fn under(rules: &str, markdown: &str) -> (String, Vec<Diagnostic>) {
     let plate = format!("{HEAD}{rules}\n#qm.data.at(\"$body\")");
@@ -225,39 +190,15 @@ fn under(rules: &str, markdown: &str) -> (String, Vec<Diagnostic>) {
     render(&quill, markdown, "")
 }
 
-#[test]
-fn a_figure_of_a_custom_kind_takes_its_name_from_the_kind_or_the_plate() {
-    let body = algorithm("alg:a", "1. Sort.");
-    for (rules, name) in [
-        ("", "Algorithm"),
-        (
-            "#show figure.where(kind: \"algorithm\"): set figure(supplement: [Alg.])",
-            "Alg.",
-        ),
-        ("#set figure(supplement: [Fig.])", "Algorithm"),
-    ] {
-        let (svg, warnings) = under(rules, &format!("{body}By @alg:a."));
-        assert!(warnings.is_empty(), "{warnings:?}");
-        let (plain, _) = under(rules, &format!("{body}By {name} 1."));
-        assert_eq!(glyphs(&svg), glyphs(&plain), "{rules}");
-    }
-}
-
 /// Typst refuses a reference to a figure with no number, so the compile of
 /// these is what holds.
 #[test]
 fn a_reference_to_a_kind_the_plate_does_not_number_draws_as_typed() {
-    let off = "#show figure.where(kind: \"algorithm\"): set figure(numbering: none)";
-    let panel = "```\na\n```\n\n: Panel. {#lst:part}\n\n```\nb\n```\n\n: Panel.";
-    let body =
-        algorithm("alg:a", "x") + &algorithm("alg:b", panel) + "```\nc\n```\n\n: C. {#lst:c}\n\n";
-    let (svg, warnings) = under(
-        off,
-        &format!("{body}By @alg:a, [-@alg:a], @lst:part, @lst:c."),
-    );
+    let off = "#show figure.where(kind: raw): set figure(numbering: none)";
+    let body = format!("```\na\n```\n\n: L. {{#lst:a}}\n\n{TABLE}\n: T. {{#tbl:a}}\n\n");
+    let (svg, warnings) = under(off, &format!("{body}By @lst:a, @tbl:a."));
     assert!(warnings.is_empty(), "{warnings:?}");
-    let typed = "By \\@alg:a, \\[-\\@alg:a\\], \\@lst:part, Listing 1.";
-    let (plain, _) = under(off, &format!("{body}{typed}"));
+    let (plain, _) = under(off, &format!("{body}By \\@lst:a, Table 1."));
     assert_eq!(glyphs(&svg), glyphs(&plain));
 }
 
@@ -291,12 +232,12 @@ fn a_figure_taller_than_a_page_breaks_and_any_other_stays_whole() {
     }
 }
 
-/// `markdown` prints what `plain` does in APA, and draws `warned` warnings.
-fn prints_in_apa(markdown: &str, plain: &str, warned: usize) {
+/// `markdown` prints what `plain` does in APA.
+fn prints_in_apa(markdown: &str, plain: &str) {
     let quill =
         quill("#bibliography(bytes(qm.data.references), title: none, style: \"apa\", full: true)");
     let (svg, warnings) = render(&quill, markdown, REFS);
-    assert_eq!(warnings.len(), warned, "{markdown}: {warnings:?}");
+    assert!(warnings.is_empty(), "{markdown}: {warnings:?}");
     let (plain, _) = render(&quill, plain, REFS);
     assert_eq!(glyphs(&svg), glyphs(&plain), "{markdown}");
 }
@@ -309,13 +250,8 @@ fn a_citation_in_the_sentence_joins_no_other() {
         ("@{lee} @{kim}.", "Lee (2020) Kim (2021)."),
         ("[@lee] [@kim].", "(Kim, 2021; Lee, 2020)."),
     ] {
-        prints_in_apa(markdown, plain, 0);
+        prints_in_apa(markdown, plain);
         let cell = |text| format!("| a |\n| - |\n| {text} |");
-        prints_in_apa(&cell(markdown), &cell(plain), 0);
+        prints_in_apa(&cell(markdown), &cell(plain));
     }
-}
-
-#[test]
-fn a_citation_asked_for_without_its_author_prints_whole_and_warns() {
-    prints_in_apa("[-@lee, p. 2].", "(Lee, 2020, p. 2).", 1);
 }

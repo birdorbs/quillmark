@@ -112,7 +112,7 @@ pub enum LineKind {
         label: Option<String>,
         unnumbered: bool,
     },
-    /// A caption its container takes; a stray one is a [`Para`](Self::Para).
+    /// A figure's caption; a stray one is a [`Para`](Self::Para).
     Caption,
     Code {
         lang: Option<String>,
@@ -146,6 +146,7 @@ pub enum Level {
     Quote {
         instance: u64,
     },
+    /// One of the content's [figures](Content::figures).
     Figure {
         attrs: FigureAttrs,
         instance: u64,
@@ -190,6 +191,7 @@ impl<'a> View<'a> {
         let mut lines = Vec::with_capacity(c.blocks.len());
         let mut state: Vec<Run> = Vec::new();
         let strays = c.stray_captions();
+        let figures = c.figures();
         for (n, (b, seg)) in c.blocks.iter().zip(c.text.split('\n')).enumerate() {
             let mut ids = b.path.iter().map(String::as_str);
             let mut levels: Vec<Opened> = Vec::new();
@@ -203,6 +205,7 @@ impl<'a> View<'a> {
                         };
                         levels.push((id, Some(item), kind, checked));
                     }
+                    Some(ContainerKind::Figure(_)) if !figures.contains(id) => {}
                     Some(kind @ (ContainerKind::Quote | ContainerKind::Figure(_))) => {
                         levels.push((id, None, kind, None))
                     }

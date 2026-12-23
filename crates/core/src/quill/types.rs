@@ -77,8 +77,8 @@ impl BlockConstruct {
     ];
 
     /// How many of each construct `content` holds, indexed by discriminant: a
-    /// heading, rule or code block per block, a list, quote or figure per
-    /// container at any depth, and a table, image, footnote, equation or
+    /// heading, rule or code block per block, a list or quote per
+    /// container at any depth, a [figure](Content::figures), and a table, image, footnote, equation or
     /// reference per island.
     pub(crate) fn tally(content: &quillmark_content::model::Content) -> [usize; 11] {
         use quillmark_content::model::IslandType;
@@ -105,10 +105,10 @@ impl BlockConstruct {
             match container.kind {
                 ContainerKind::List { .. } => counts[Self::List as usize] += 1,
                 ContainerKind::Quote => counts[Self::Quote as usize] += 1,
-                ContainerKind::Figure(_) => counts[Self::Figure as usize] += 1,
-                ContainerKind::Item { .. } => {}
+                ContainerKind::Figure(_) | ContainerKind::Item { .. } => {}
             }
         }
+        counts[Self::Figure as usize] = content.figures().len();
         for island in &content.islands {
             match island.island_type {
                 IslandType::Table => counts[Self::Table as usize] += 1,

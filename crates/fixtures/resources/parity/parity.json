@@ -820,7 +820,7 @@
   },
   {
     "name": "container.figure.attrs",
-    "markdown": "```\nx\n```\n\n: Steps. {#alg:x .algorithm placement=top span=page}",
+    "markdown": "```\nx\n```\n\n: Steps. {#lst:x placement=top span=page}",
     "content": {
       "blocks": [
         {
@@ -841,8 +841,7 @@
       "containers": [
         {
           "attrs": {
-            "kind": "algorithm",
-            "label": "alg:x",
+            "label": "lst:x",
             "placement": "top",
             "span": "page"
           },
@@ -853,72 +852,8 @@
       "text": "x\nSteps."
     },
     "typst": [
-      "_qm-figure(\"algorithm\"",
+      "_qm-figure(\"listing\"",
       "placement: top"
-    ],
-    "signals": {
-      "render": [],
-      "import": []
-    }
-  },
-  {
-    "name": "container.figure.columns",
-    "markdown": "<qm-figure columns=\"2\">\n\n```\nx\n```\n\n: Left. {#fig:l}\n\n```\ny\n```\n\n</qm-figure>\n\n: Both. {#fig:both}",
-    "content": {
-      "blocks": [
-        {
-          "id": "b0",
-          "kind": "code",
-          "path": [
-            "f0",
-            "f1"
-          ]
-        },
-        {
-          "id": "b1",
-          "kind": "caption",
-          "path": [
-            "f0",
-            "f1"
-          ]
-        },
-        {
-          "id": "b2",
-          "kind": "code",
-          "path": [
-            "f0"
-          ]
-        },
-        {
-          "id": "b3",
-          "kind": "caption",
-          "path": [
-            "f0"
-          ]
-        }
-      ],
-      "containers": [
-        {
-          "attrs": {
-            "columns": 2,
-            "label": "fig:both"
-          },
-          "id": "f0",
-          "kind": "figure"
-        },
-        {
-          "attrs": {
-            "label": "fig:l"
-          },
-          "id": "f1",
-          "kind": "figure"
-        }
-      ],
-      "text": "x\nLeft.\ny\nBoth."
-    },
-    "typst": [
-      "columns: 2",
-      "part: true"
     ],
     "signals": {
       "render": [],
@@ -3176,7 +3111,7 @@
   },
   {
     "name": "island.ref",
-    "markdown": "# A {#sec:a}\n\n@{sec:a} and [-@sec:a] and [see @sec:a; @sec:a]",
+    "markdown": "# A {#sec:a}\n\n@{sec:a} and [@sec:a; @sec:a, p. 7]",
     "content": {
       "blocks": [
         {
@@ -3208,35 +3143,23 @@
         {
           "id": "isl-1",
           "props": {
-            "form": "bare",
             "items": [
               {
                 "key": "sec:a"
-              }
-            ]
-          },
-          "type": "ref"
-        },
-        {
-          "id": "isl-2",
-          "props": {
-            "items": [
-              {
-                "key": "sec:a",
-                "prefix": "see"
               },
               {
-                "key": "sec:a"
+                "key": "sec:a",
+                "suffix": "p. 7"
               }
             ]
           },
           "type": "ref"
         }
       ],
-      "text": "A\n￼ and ￼ and ￼"
+      "text": "A\n￼ and ￼"
     },
     "typst": [
-      "bare: true"
+      "after: [, p. 7]"
     ],
     "signals": {
       "render": [],
@@ -5112,73 +5035,6 @@
         }
       ],
       "render": []
-    }
-  },
-  {
-    "name": "carrier.figure.unclosed",
-    "markdown": "<qm-figure>\n\nx",
-    "content": {
-      "blocks": [
-        {
-          "id": "b0",
-          "kind": "para"
-        }
-      ],
-      "text": "x"
-    },
-    "typst": [],
-    "signals": {
-      "render": [],
-      "import": [
-        {
-          "construct": "qm-figure",
-          "count": 1
-        }
-      ]
-    }
-  },
-  {
-    "name": "carrier.figure.value",
-    "markdown": "<qm-figure columns=\"1\">\n\nx\n\n</qm-figure>\n\n: Cap. {.table}",
-    "content": {
-      "blocks": [
-        {
-          "id": "b0",
-          "kind": "para",
-          "path": [
-            "f0"
-          ]
-        },
-        {
-          "id": "b1",
-          "kind": "caption",
-          "path": [
-            "f0"
-          ]
-        }
-      ],
-      "containers": [
-        {
-          "attrs": {
-            "kind": "table"
-          },
-          "id": "f0",
-          "kind": "figure"
-        }
-      ],
-      "text": "x\nCap."
-    },
-    "typst": [
-      "_qm-figure(\"table\""
-    ],
-    "signals": {
-      "render": [],
-      "import": [
-        {
-          "construct": "qm-figure[columns]",
-          "count": 1
-        }
-      ]
     }
   },
   {

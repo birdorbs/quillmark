@@ -1718,7 +1718,7 @@ schema:
         let md = "# H\n\nprose\n\n- a\n  - b\n- c\n\n1. d\n\n> q\n>\n> > r\n\n\
                   ```\nx\ny\n```\n\n---\n\n| t |\n|---|\n| u |\n\n![i](i.png)\n\n\
                   n[^1] $x$ $$y$$ @fig:a\n\n[^1]: note\n\n\
-                  <qm-figure>\n\nf\n\n</qm-figure>\n";
+                  ```\nf\n```\n\n: f\n";
         let content = crate::document::import_body(md).expect("imports");
         let counts = |id: &str| -> Vec<(crate::quill::BlockConstruct, usize)> {
             let tally = crate::quill::BlockConstruct::tally(&content);
@@ -1733,7 +1733,7 @@ schema:
             vec![
                 (Heading, 1),
                 (Rule, 1),
-                (Code, 1),
+                (Code, 2),
                 (List, 3),
                 (Quote, 2),
                 (Table, 1),

@@ -38,7 +38,7 @@ fn block() -> impl Strategy<Value = String> {
         1 => "[a-z]{1,6}".prop_map(|c| format!("```rust\n{c}\n```")),
         1 => (line(), line()).prop_map(|(a, b)| format!("![s](a.png)\n\n: {a} [@{b}] {{#fig:x}}")),
         1 => (line(), line(), line()).prop_map(|(a, b, c)| format!(
-            "<qm-figure>\n\n{a}\n\n{b}\n\n![s](a.png)\n\n</qm-figure>\n\n: {c} [@k] {{.plot}}"
+            "{a}\n\n{b}\n\n![s](a.png)\n\n: {c} [@k] {{#fig:x}}"
         )),
     ]
 }

@@ -24,7 +24,7 @@ an indented `~~~` is not a card-yaml opener). Additionally, this spec defines:
   (§6.1), figures (§6.9), and labels and references (§6.10).
 - **Tables**: a GFM pipe table, or an HTML table in a subset that spells
   layout and merged cells (§6.8).
-- **The `qm-*` carrier**: inline font runs, figures, anchors and island tokens,
+- **The `qm-*` carrier**: inline font runs, anchors and island tokens,
   spelled as custom HTML elements (§6.4).
 
 A document containing no card-yaml blocks is ordinary CommonMark, parsed as
@@ -397,7 +397,7 @@ Body regions (the root body and every card body) are rendered as CommonMark
 | Footnotes | `text[^1]` and a `[^1]: note` definition | GFM rules. A `footnote` island at the reference, holding the note (§6.5). |
 | Superscript, subscript (HTML) | `<sup>text</sup>`, `<sub>text</sub>` | Allowlisted HTML, read as `<u>` is (§6.2). |
 | Math | `$tex$` inline, `$$tex$$` display | pulldown-cmark's math rules, except that two dollar amounts are text. A `math` island holding the TeX (§6.6). |
-| Figures | `: caption` under a block, `<qm-figure>` pairs | A `figure` container and its `caption` block (§6.9). |
+| Figures | `: caption` under a block | A `figure` container and its `caption` block (§6.9). |
 | Labels and references | `{#label}`, `[@key]`, `@fig:x`, `@{key}` | A `label` on what it ends, and a `ref` island (§6.10). |
 
 ### 6.2 Declared Deviations from CommonMark
@@ -496,7 +496,7 @@ handles them, but produce limited or no Quillmark-specific output:
 ### 6.4 The `qm-*` Carrier
 
 A `qm-*` tag spells what CommonMark has no syntax for: a run's font family
-(`qm-span`), a figure of several blocks (`qm-figure`, §6.9), an anchor (`qm-anchor`) and an island markdown cannot spell
+(`qm-span`), an anchor (`qm-anchor`) and an island markdown cannot spell
 (`qm-island`). Each is a CommonMark raw-HTML tag and a valid custom-element
 name, which an HTML renderer draws as its children.
 
@@ -839,15 +839,15 @@ no `&` as an entity on the way back.
 
 ### 6.9 Figures
 
-A figure is a container holding blocks and at most one caption, its attributes
-`kind`, `label`, `placement` (`top`, `bottom` or `auto`), `span` (`page`) and
-`columns` (2 to 12).
+A figure is a container holding one object, a paragraph that is one image, a
+table or a code block, and at most one caption, its attributes `label`,
+`placement` (`top`, `bottom` or `auto`) and `span` (`page`). The object decides
+whether it counts as a figure, a table or a listing.
 
 **A caption is a paragraph opening `: ` directly after the block it captions**,
-in the same container. That block is a paragraph that is one image, a table or
-a code block, which the caption makes a figure of, or a `qm-figure` pair. An
-attribute block (§6.10) ending the caption holds the figure's attributes but
-`columns`: `#label`, one `.kind`, `placement=` and `span=page`.
+in the same container, which makes a figure of the two. An attribute block
+(§6.10) ending the caption holds the figure's attributes: `#label`,
+`placement=` and `span=page`.
 
 ```markdown
 ![A yellow disc](sun.png)
@@ -855,38 +855,16 @@ attribute block (§6.10) ending the caption holds the figure's attributes but
 : The Sun at noon. {#fig:sun placement=top}
 ```
 
-**`<qm-figure>` and `</qm-figure>`**, each on a tag line (§6.4), make a figure
-of the blocks between them. The open tag takes `columns`.
-
-```markdown
-<qm-figure columns="2">
-
-![Dawn](dawn.png)
-
-: Dawn. {#fig:dawn}
-
-![Dusk](dusk.png)
-
-</qm-figure>
-
-: The Sun twice. {#fig:sky}
-```
-
 - A paragraph opening `: ` anywhere else is text: after a paragraph, after a
-  block already captioned, first in a pair, in a table cell or a note, and
-  under a `Term` (§6.7).
+  block already captioned, in a table cell or a note, and under a `Term`
+  (§6.7).
 - A comment or a dropped HTML block between the two changes nothing.
-- Another attribute, or a `columns` outside its set, drops, reported as
-  `qm-figure[name]`. A tag no other closes in its container drops, reported as
-  `qm-figure`, and what follows it stands in the container around it.
-- A kind is a lowercase letter and then lowercase letters, digits, `_` and `-`,
-  opening neither `qm-` nor `quillmark-`, and not `unnumbered`.
 
-A figure counts toward the nesting limit (§8). Export writes a figure of one
-image, table or code block, with no `columns`, as that block and its caption,
-and any other as the tag pair. It writes the caption last wherever it is stored,
-and `: {#label}` for a figure with attributes and no caption, which imports with
-an empty one.
+A figure counts toward the nesting limit (§8). Export writes the caption last
+wherever it is stored, and `: {#label}` for a figure with attributes and no
+caption, which imports with an empty one. A stored figure container that holds
+anything else, or has neither a caption nor an attribute, reads as the blocks
+inside it, its caption as a paragraph, and exports as them.
 
 ### 6.10 Labels and References
 
@@ -909,16 +887,16 @@ between them, at most 64.
 | Spelling | Holds |
 |---|---|
 | `[@key]` | One key |
-| `[see @a, p. 7; @b]` | Keys parted by `;`, each with the plain text before it and, after a comma, the plain text after |
-| `[-@key]` | `form: bare`, each key of the group so marked |
+| `[@a, p. 7; @b]` | Keys parted by `;`, each with the plain text after it, past a comma |
 | `@{key}`, `@{key} [p. 7]` | `form: prose`, one key, and the plain text in the brackets after it, spaces between or none. Brackets holding an `@` or a `;` are none of it |
 | `@fig:x` | One key, a label opening `sec:`, `fig:`, `tbl:`, `tab:`, `eq:`, `lst:` or `alg:`, not after a letter or a digit |
 
 A key is Pandoc's citation key: letters, digits and `_` with single punctuation
 characters among `:.#$%&-+?<>~/` between them, at most 256. A spelling outside
 the table is text, `@nibs` and `a@b.org` among it, and so is one holding a
-backslash-escaped `@`, bracket or brace. Emphasis, code and links inside the
-brackets of a group leave it text.
+backslash-escaped `@`, bracket or brace, or anything before a key, as `[see @a]`
+and `[-@a]` do. Emphasis, code and links inside the brackets of a group leave it
+text.
 
 A reference sits wherever an inline equation does (§6.6), a table cell and a
 note included. In link text, a code span and an image's alt text it is text.
