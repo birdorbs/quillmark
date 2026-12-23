@@ -1166,43 +1166,6 @@ fn with_islands(text: &str, islands: Vec<Island>) -> Content {
     rt
 }
 
-/// An image's markup does re-import as a slot, so the net still expects one
-/// back and a mark that would eat it is dropped. Here both `**` sit against
-/// the image's punctuation, where CommonMark flanking refuses them.
-#[test]
-fn a_mark_leaking_around_an_image_slot_is_still_dropped() {
-    let image = || {
-        Island::new("isl-0", IslandType::Image)
-            .with_props(serde_json::json!({"alt": "a", "src": "u"}))
-    };
-    let over_slot = Draft {
-        anchors: Vec::new(),
-        text: format!("a{ISLAND_SLOT}b"),
-        lines: vec![Line::new(LineKind::Para)],
-        marks: vec![Mark::new(1, 2, MarkKind::Strong)],
-        islands: vec![image()],
-    }
-    .into_content();
-    let md = to_markdown(&over_slot);
-    assert_eq!(md, "a![a](u)b");
-    let back = from_markdown(&md).unwrap().content;
-    assert_eq!(back.text, over_slot.text);
-    assert_eq!(back.islands.len(), 1);
-    assert!(back.marks.is_empty(), "leaking mark kept: {md:?}");
-    // A mark on the same line whose delimiters do flank rides through.
-    let before_slot = Draft {
-        anchors: Vec::new(),
-        text: format!("a{ISLAND_SLOT}b"),
-        lines: vec![Line::new(LineKind::Para)],
-        marks: vec![Mark::new(0, 1, MarkKind::Strong)],
-        islands: vec![image()],
-    }
-    .into_content();
-    let md = to_markdown(&before_slot);
-    assert_eq!(md, "**a**![a](u)b");
-    assert_eq!(from_markdown(&md).unwrap().content, before_slot);
-}
-
 /// An image `alt` is the one place the character reference cannot carry an
 /// edge run: the parser decodes it, then trims alt.
 #[test]
@@ -1433,45 +1396,34 @@ fn a_line_its_tags_would_change_holds_them_at_its_end_or_not_at_all() {
     assert_eq!(annotate("a\\".into(), &[0, 1, 2], &[(2, "t")]), "a\\");
 }
 
-/// `strong` and `emph` share the `*` delimiter, so their overlap is
-/// unrepresentable: a naive `**ab*cdef*` re-imports as literal text. Export
-/// nests them by truncation instead, keeping the text.
+/// Bold and italic share a delimiter character, so the italic that outlives
+/// the bold closes with it and opens again: past a comment where the two runs
+/// would merge, and past the whitespace where there is some, which it leaves
+/// unmarked.
 #[test]
-fn overlapping_asterisk_marks_stay_text_safe() {
-    let rt = marked(
-        "abcdef",
-        vec![
-            Mark {
-                start: 0,
-                end: 4,
-                kind: MarkKind::Strong,
-            },
-            Mark {
-                start: 2,
-                end: 6,
-                kind: MarkKind::Emph,
-            },
-        ],
-    );
-    let md = to_markdown(&rt);
-    assert_eq!(md, "**ab*cd***ef", "balanced, no literal `**` leak");
-    let rt2 = from_markdown(&md).unwrap().content;
-    assert_eq!(rt2.text, "abcdef");
-    // Documented limit: same-delimiter overlap degrades to its nested subset.
+fn crossing_bold_and_italic_part_where_the_first_ends() {
+    let crossing = |text: &str, a, b, c, d| {
+        let marks = vec![
+            Mark::new(a, b, MarkKind::Strong),
+            Mark::new(c, d, MarkKind::Emph),
+        ];
+        let rt = marked(text, marks);
+        let md = to_markdown(&rt);
+        let back = from_markdown(&md).unwrap().content;
+        assert_eq!(back.text, rt.text, "{md}");
+        (md, back.marks == rt.marks)
+    };
     assert_eq!(
-        rt2.marks,
-        vec![
-            Mark {
-                start: 0,
-                end: 4,
-                kind: MarkKind::Strong
-            },
-            Mark {
-                start: 2,
-                end: 4,
-                kind: MarkKind::Emph
-            },
-        ]
+        crossing("abcdef", 0, 4, 2, 6),
+        ("__ab*cd*__*ef*".to_string(), true)
+    );
+    assert_eq!(
+        crossing("xabcdefx", 1, 5, 3, 7),
+        ("x**ab*cd***<!---->*ef*x".to_string(), true)
+    );
+    assert_eq!(
+        crossing("bold and italic", 0, 8, 5, 15),
+        ("**bold *and*** *italic*".to_string(), false)
     );
 }
 
@@ -1698,48 +1650,6 @@ fn a_url_carrying_a_line_ending_still_projects_as_a_link() {
     assert_eq!(back.islands[0].props["src"], "u%0Dv");
 }
 
-/// A strong mark whose delimiters land where CommonMark won't read them as a
-/// run is dropped, and every other mark on the line is kept. Re-add order is
-/// document order, so a good mark before *or* after a leaking one lives.
-#[test]
-fn net_drops_only_the_leaking_marks() {
-    for (label, text, spans, want) in [
-        ("leaking alone", "a.b", vec![(0, 2)], "a.b"),
-        ("representable alone", "ab cd", vec![(0, 2)], "**ab** cd"),
-        (
-            "leaking then representable",
-            "a.b and cd ef",
-            vec![(1, 3), (8, 10)],
-            "a.b and **cd** ef",
-        ),
-        (
-            "representable then leaking",
-            "cd ef and a.b",
-            vec![(0, 2), (11, 13)],
-            "**cd** ef and a.b",
-        ),
-    ] {
-        let rt = marked(
-            text,
-            spans
-                .into_iter()
-                .map(|(start, end)| Mark {
-                    start,
-                    end,
-                    kind: MarkKind::Strong,
-                })
-                .collect(),
-        );
-        let md = to_markdown(&rt);
-        assert_eq!(md, want, "{label}");
-        assert_eq!(
-            from_markdown(&md).unwrap().content.text,
-            text,
-            "{label}: text drift"
-        );
-    }
-}
-
 /// A mark whose delimiters merge with their neighbour's is re-spelled, not
 /// dropped: only a mark markdown cannot carry *at all* reaches the drop
 /// search. The ambiguous run costs the text in the first three shapes — a
@@ -1766,58 +1676,79 @@ fn a_mark_is_respelled_before_it_is_dropped() {
     }
 }
 
-/// At the [`PROBE_BUDGET`] guarantee (32 flanking marks, half unrepresentable)
-/// the budget covers the full search, so no representable mark is lost to it.
+/// A delimiter run between punctuation and a letter does not flank, so an
+/// empty comment parts the two: a bold label before its value, and Japanese
+/// brackets, which no space sets apart.
 #[test]
-fn net_resolves_a_line_at_the_budget_guarantee() {
-    let (mut text, mut marks) = (String::new(), Vec::new());
-    for i in 0..32 {
-        let at = i * 6;
-        if i % 2 == 0 {
-            text.push_str("abcde "); // `**abcde**`: a run on both edges
-            marks.push((at, at + 5));
-        } else {
-            text.push_str("abc.e "); // `**.e**`: cannot open against `.`
-            marks.push((at + 3, at + 5));
-        }
+fn a_mark_edge_between_punctuation_and_a_letter_is_parted() {
+    for (text, (start, end), want) in [
+        ("Name:Bob", (0, 5), "**Name:**<!---->Bob"),
+        (
+            "これは「重要」です",
+            (3, 7),
+            "これは<!---->**「重要」**<!---->です",
+        ),
+        ("「重要」。", (0, 4), "**「重要」**。"),
+    ] {
+        let rt = marked(text, vec![Mark::new(start, end, MarkKind::Strong)]);
+        assert_eq!(to_markdown(&rt), want);
+        assert_eq!(from_markdown(want).unwrap().content, rt, "{want}");
     }
-    let text = text.trim_end();
-    let rt = marked(
-        text,
-        marks
-            .into_iter()
-            .map(|(start, end)| Mark {
-                start,
-                end,
-                kind: MarkKind::Strong,
-            })
-            .collect(),
-    );
-    let md = to_markdown(&rt);
-    assert_eq!(md.matches("**abcde**").count(), 16, "every good mark kept");
-    assert_eq!(md.matches("**").count(), 32, "every leaking mark dropped");
-    assert_eq!(from_markdown(&md).unwrap().content.text, text);
 }
 
-/// Past the budget the net still terminates and preserves the text, dropping
-/// what it has not cleared.
+/// The marks an editor can lay over a line, however they cross, stack or meet
+/// punctuation. The line holds no whitespace, which a delimiter cannot stand
+/// against.
 #[test]
-fn net_bounds_a_pathological_line() {
-    let text = "a.b, ".repeat(200);
-    let text = text.trim_end();
-    let rt = marked(
-        text,
-        (0..200)
-            .map(|i| Mark {
-                start: i * 5 + 1,
-                end: i * 5 + 4,
-                kind: MarkKind::Strong,
-            })
-            .collect(),
+fn every_formatting_mark_reads_back() {
+    use proptest::prelude::*;
+    let kind = prop::sample::select(vec![
+        MarkKind::Strong,
+        MarkKind::Emph,
+        MarkKind::Strike,
+        MarkKind::Underline,
+        MarkKind::Link { url: "u".into() },
+    ]);
+    let text = prop::collection::vec(
+        prop::sample::select("ab1で「」。.:%*_~👍".chars().collect::<Vec<_>>()),
+        1..10,
     );
-    let md = to_markdown(&rt);
-    assert!(!md.contains('*'), "every leaking mark dropped: {md:?}");
-    assert_eq!(from_markdown(&md).unwrap().content.text, text);
+    let marks = prop::collection::vec((0..10usize, 1..10usize, kind), 1..7);
+    proptest!(|(text in text, marks in marks)| {
+        let marks = marks
+            .into_iter()
+            .map(|(at, len, kind)| {
+                let start = at % text.len();
+                Mark::new(start, (start + len).min(text.len()), kind)
+            })
+            .collect();
+        let mut rt = marked(&text.iter().collect::<String>(), marks);
+        rt.normalize();
+        let md = to_markdown(&rt);
+        prop_assert_eq!(&from_markdown(&md).unwrap().content, &rt, "{}", md);
+    });
+}
+
+/// A code span ends at a link's edge, which its backticks would run past.
+#[test]
+fn code_across_a_links_edge_writes_a_span_on_each_side() {
+    let link = |start, end| Mark::new(start, end, MarkKind::Link { url: "u".into() });
+    for (code, (start, end), want) in [
+        ((2, 6), (0, 4), "[ab`cd`](u)`ef`"),
+        ((0, 4), (2, 6), "`ab`[`cd`ef](u)"),
+        ((0, 6), (2, 4), "`ab`[`cd`](u)`ef`"),
+    ] {
+        let rt = marked(
+            "abcdef",
+            vec![Mark::new(code.0, code.1, MarkKind::Code), link(start, end)],
+        );
+        assert_eq!(to_markdown(&rt), want);
+        assert_eq!(
+            from_markdown(want).unwrap().content.marks,
+            rt.marks,
+            "{want}"
+        );
+    }
 }
 
 #[test]
