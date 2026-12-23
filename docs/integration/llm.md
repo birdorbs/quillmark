@@ -1,5 +1,5 @@
 ---
-title: "Fill Documents from an LLM"
+title: "Fill documents from an LLM"
 description: "Have a language model fill a Quillmark document: hand it the quill's JSON Schema, import its JSON reply, validate it, send the diagnostics back, and render."
 ---
 
@@ -37,7 +37,7 @@ else:
     Engine().render(quill, doc, OutputFormat.PDF).artifacts[0].save("memo.pdf")
 ```
 
-JavaScript has the same calls as `quill.authoringSchema`, `quill.fromAuthoring(reply)` and `quill.validate(doc)`. `to_authoring(doc)` (`toAuthoring`) turns a document back into this JSON, to show the model the current draft.
+JavaScript has the same calls as `quill.authoringSchema`, `quill.fromAuthoring(reply)` and `quill.validate(doc)`. `to_authoring(doc)` (`toAuthoring`) turns a document back into this JSON, to show the model the document as it stands.
 
 In any other language, the [HTTP API](../app/api.md) answers the same loop, and its `POST /api/link` makes a link that opens the document for a person to finish.
 

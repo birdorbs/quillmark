@@ -5,7 +5,7 @@ sidebar:
   label: "With Claude Code"
 ---
 
-Hand [Claude Code](https://claude.com/claude-code) a few documents you already have, and its `quillmark` plugin builds a quill, a document template, that prints them. Claude Code is Anthropic's coding assistant. It runs in a terminal and needs a Claude account.
+Hand [Claude Code](https://claude.com/claude-code) a few documents you already have, and its `quillmark` plugin builds a quill that prints them. Claude Code is Anthropic's coding assistant. It runs in a terminal and needs a Claude account.
 
 Install the plugin from inside Claude Code:
 
@@ -22,7 +22,7 @@ It measures each example and sorts its content into fixed text, fields and repea
 
 ## From a Typst template
 
-Run `/quillmark:wrap-typst`, and hand it the template's sources and example file. The plugin adopts the template into the quill unchanged, and the template's arguments become the form's fields. It follows [Wrap a Typst Template](wrapping-typst-templates.md): it renders the template as it is, writes the schema and the plate, and compares the two renders. It reports which fields are not click-to-edit, what the blank page prints, and any edit it made to the adopted copy.
+Run `/quillmark:wrap-typst`, and hand it the template's sources and example file. The plugin adopts the template into the quill unchanged, and the template's arguments become the form's fields. It follows [Wrap a Typst template](wrapping-typst-templates.md): it renders the template as it is, writes the schema and the plate, and compares the two renders. It reports which fields are not click-to-edit, what the blank page prints, and any edit it made to the adopted copy.
 
 ## From a PDF form
 
@@ -30,4 +30,4 @@ Run `/quillmark:make-quill` and attach the form. The plugin keeps the form's own
 
 ## Next
 
-The plugin's quill is an ordinary quill. Open it with `npx quillmark serve --watch --open`, change it as [Creating Quills](creating-quills.md) does, and [run the app](../app/index.md) over it.
+The plugin's quill is an ordinary quill. Open it with `npx quillmark serve --watch --open`, change it as [Create a quill](creating-quills.md) does, and [run the app](../app/index.md) over it.

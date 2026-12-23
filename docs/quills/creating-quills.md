@@ -1,34 +1,13 @@
 ---
-title: "Creating Quills"
-description: "Build a quill, a document template: create a starter letter, open its form beside the live page, and change its fields and layout step by step."
+title: "Create a quill"
+description: "Build a quill, a document template, step by step: take the starter letter and add a field, a choice, a list and a card beside the live page."
 ---
 
-Start from a small letter, open its form beside its page, and grow it one step at a time. You need [Node.js](https://nodejs.org) 22 or later.
+Grow a small letter into a quill of your own, one step at a time. It draws each page from a Typst file you write. To fill a PDF form you already have, start at [Fill a PDF form](acroform-backend.md) instead. To start from a Typst template you already have, [wrap it](wrapping-typst-templates.md). `npx quillmark --help` lists every verb and flag of the CLI used here.
 
-A **quill** is a document template. The one here draws each page from a Typst file you write. To fill a PDF form you already have, start at [PDF Form Quills](acroform-backend.md) instead. To start from a Typst template you already have, [wrap it](wrapping-typst-templates.md). `npx quillmark --help` lists every verb and flag of the CLI used here.
+Start with the [Quickstart](../getting-started/quickstart.mdx)'s letter, which `npx quillmark@latest init letter` writes, and keep `npx quillmark serve --watch --open` running in its folder: the page repaints each time you save a file.
 
-## 1. Start a quill
-
-```sh
-npx quillmark@latest init letter
-cd letter
-npx quillmark serve --watch --open
-```
-
-`init` creates a working quill: a letter. `serve --watch` opens its form beside its rendered page. Edit a field and the page repaints. Click text on the page and the form jumps to the field that printed it.
-
-Keep it running. The page repaints whenever you save a file in the quill, and shows errors without stopping.
-
-## 2. What `init` wrote
-
-The quill is two files:
-
-- **`Quill.yaml`**: the quill's name and version, and the fields a document fills in.
-- **`plate.typ`**: the [Typst](https://typst.app/docs/tutorial/) file that lays out the page.
-
-The app opens the quill's **example document**, built from each field's `example:` in `Quill.yaml`. It has no file of its own.
-
-## 3. Read the starter
+## 1. Read the starter
 
 `Quill.yaml` opens with the quill's identity. `name` is `snake_case`, and `license` names the terms you share the quill under.
 
@@ -69,11 +48,11 @@ schema:
 ```
 
 - **`description`** is the help a writer reads beside the field.
-- **`example`** is a made-up value for the example document.
+- **`example`** is a made-up value. Together they make the **example document**, which the app opens on. It has no file of its own.
 - **`default`** is what a document gets when it leaves the field out. A `date` of [`today`](quill-yaml-reference.md#today) is the date of the render.
 - **`body:`** gives the document a Markdown body. A quill with no prose, such as a certificate, leaves it out.
 
-`plate.typ` prints them:
+`plate.typ`, in [Typst](https://typst.app/docs/tutorial/), prints them:
 
 ```typst
 #import "@local/quillmark-helper:0.2.0" as qm
@@ -103,7 +82,7 @@ A field nobody filled in arrives as its **blank**: `""` for text. The plate chec
 
 The starter bundles no font, so it renders in the built-in face. [Fonts](typst-backend.md#fonts) covers shipping your own.
 
-## 4. Add a field
+## 2. Add a field
 
 Print a title under the signature. In `Quill.yaml`, under `schema.main.fields`:
 
@@ -122,7 +101,7 @@ At the end of `plate.typ`:
 
 Save both files. The form shows the new field, and what you type in it prints under the signature.
 
-## 5. Add a choice
+## 3. Add a choice
 
 Let the writer pick the closing. Under `fields`:
 
@@ -145,7 +124,7 @@ An `enum` stores one of its `values`, which are ids rather than the words printe
 
 An enum can also be blank, so the plate checks for `""`. The words come from the plate and not from the field, so `qm.region("closing")` says which field a click on them opens ([Tying composed content to a field](typst-backend.md#tying-composed-content-to-a-field)).
 
-## 6. Add a list
+## 4. Add a list
 
 List what travels with the letter:
 
@@ -174,7 +153,7 @@ An `array` is an ordered list of one `items:` type, and `max` is how many the pa
 
 Add an enclosure in the form, and the count follows.
 
-## 7. Add a card
+## 5. Add a card
 
 A **card** is a part of a document a writer can repeat, such as a P.S. Declare each kind of card under `schema:`, beside `main`:
 
@@ -199,7 +178,7 @@ The plate reads every card from `$cards`, and here keeps the postscripts someone
 
 A card kind can declare fields of its own. [Card kinds](quill-yaml-reference.md#card-kinds) also says when a repeated part is a card and when it is a list of rows.
 
-## 8. Check it
+## 6. Check it
 
 ```sh
 npx quillmark check
@@ -207,7 +186,7 @@ npx quillmark check
 
 `check` renders the quill empty, as its blank form and as its example. It fails when one does not render, or when the example draws any error or warning, such as an `example:` of the wrong type.
 
-## 9. Render to a file
+## 7. Render to a file
 
 `render` writes the page without a browser: the quill's example, its blank form, or a document of your own.
 
@@ -216,13 +195,13 @@ npx quillmark render                 # the example, as a PDF
 npx quillmark render --blank -f docx # the blank form, as a Word file
 ```
 
-## 10. Hand it over
+## 8. Hand it over
 
 A quill is ready for other people when three things hold:
 
 - **`npx quillmark check --strict` passes**, with no warning left.
 - **It survives real input.** Under `serve --watch`, clear the form and look at the blank page. Then paste a long paragraph into every field and add a few of each card: nothing should overlap or run off the page.
-- **Its version is the one people will pin.** `init` started it at `0.1.0`, and it can change in place until you hand it over. After that, bump it as [Quill Versioning](versioning.md) says. Settle each field's type first: changing one changes how every stored value reads.
+- **Its version is the one people will pin.** `init` started it at `0.1.0`, and it can change in place until you hand it over. After that, bump it as [Version a quill](versioning.md) says. Settle each field's type first: changing one changes how every stored value reads.
 
 Then pack it into the one file an app loads:
 

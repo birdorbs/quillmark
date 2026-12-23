@@ -1,5 +1,5 @@
 ---
-title: "PDF Form Quills"
+title: "Fill a PDF form"
 description: "Fill a PDF form you already have: ship the form's pages and a Form.yaml that places each field, and Quillmark fills them from the document."
 ---
 
@@ -19,7 +19,7 @@ my-form/
 
 Quillmark writes the fields fresh from `Form.yaml` over the background, and every field uses one style: a standard font in auto-sized black text.
 
-You need not write these by hand. `adopt` makes all three from a fillable or XFA PDF, and [Claude Code](claude-code.md) does the same and then names the fields with you. It works out the box positions and removes the form's own fields:
+You need not write these by hand. `adopt` makes all three from a fillable or XFA PDF, and [Claude Code](claude-code.md) does the same and then names the fields with you. It works out the box positions and removes the PDF form's own fields:
 
 ```sh
 npx quillmark adopt form.pdf -o my_form
@@ -29,7 +29,7 @@ If you prepare `form.pdf` with another tool and Quillmark refuses its cross-refe
 
 ## `Quill.yaml`
 
-The quill declares `backend: acroform`. A form is filled a box at a time, so the quill declares only what a box can hold: its fields sit under `main`, with no card kinds and no `body:`, and none is `richtext`, `datetime` or an array of anything but one-line `text`. Fields are otherwise declared as for any quill ([Quill.yaml reference](quill-yaml-reference.md)):
+The quill declares `backend: acroform`. A PDF form is filled a box at a time, so the quill declares only what a box can hold: its fields sit under `main`, with no card kinds and no `body:`, and none is `richtext`, `datetime` or an array of anything but one-line `text`. Fields are otherwise declared as for any quill ([Quill.yaml reference](quill-yaml-reference.md)):
 
 ```yaml
 quill:
@@ -74,8 +74,6 @@ widgets:
     rect: { x: 180, y: 330, w: 340, h: 40 }
 ```
 
-`schema` is `quillmark/form@0.3.0`.
-
 :::caution[Quote text holding ` #` or `: `]
 An unquoted ` #` starts a comment, so `tooltip: Box 14b #2` reads as `Box 14b` with no error, and an unquoted `: ` fails the load. Quote such a value: `tooltip: "Box 14b #2"`.
 :::
@@ -118,13 +116,13 @@ A bound field's widget comes from its schema field, and its value from the docum
 | array of one-line `text` | text box | one element per line |
 | `object`, `matrix`, array of objects | none: bind the fields inside it | |
 
-- A matrix member binds at its own address (`qualifications.flight_cc`), and its columns bind as text boxes beside it (`qualifications.flight_cc.detail`). An open matrix fails to load, since a form has no box for an item a document adds.
+- A matrix member binds at its own address (`qualifications.flight_cc`), and its columns bind as text boxes beside it (`qualifications.flight_cc.detail`). An open matrix fails to load, since a PDF form has no box for an item a document adds.
 - A text box is multi-line when the schema field's `shape` is `lines`, when it binds an array, or when its value holds a line break.
 - A `max:` on a `text` field caps what a person can type in a viewer.
 - An unanswered `integer` renders `0`. A number box that should rest empty until answered declares its type optional, `integer?` or `number?`.
 - A schema field no box binds has nowhere on the page to be answered, so `npx quillmark check` warns `acroform::field_without_box`. Leave the warning for a field an app fills and the page never shows.
 
-The form has only the pages `form.pdf` has. Quillmark adds no continuation page.
+The output has only the pages `form.pdf` has. Quillmark adds no continuation page.
 
 ## Output
 
