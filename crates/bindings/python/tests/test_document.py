@@ -5,7 +5,7 @@ the markdown a mutated document emits. Parse and storage transport is
 import datetime
 
 import pytest
-from quillmark import Document
+from quillmark import Document, Quill
 
 from conftest import (
     field,
@@ -226,19 +226,25 @@ def test_unsupported_value_types_are_refused():
             doc.store_ext({"k": bad})
 
 
-def test_dates_keep_their_stringified_form():
-    """The three types whose `str()` is the spelling a field reads."""
-    doc = Document.parse(SIMPLE_MD)
-    doc.store_ext(
-        {
-            "d": datetime.date(2026, 8, 30),
-            "t": datetime.time(9, 30),
-            "dt": datetime.datetime(2026, 8, 30, 9, 30),
-        }
+def test_a_date_and_a_datetime_are_written_as_their_field_reads_them(tmp_path):
+    """A field holds wall-clock time to the second, so an aware datetime is
+    refused by name rather than stored in a spelling the field would refuse."""
+    (tmp_path / "Quill.yaml").write_text(
+        "quill: { name: dated, version: 1.0.0, backend: typst, description: d }\n"
+        "schema:\n"
+        "  main:\n"
+        "    fields:\n"
+        "      day: { type: date, description: d }\n"
+        "      at: { type: datetime, description: d }\n"
     )
-    assert doc.main["ext"]["d"] == "2026-08-30"
-    assert doc.main["ext"]["t"] == "09:30:00"
-    assert doc.main["ext"]["dt"] == "2026-08-30 09:30:00"
+    doc = Document("dated@1.0.0")
+    writer = Quill.from_path(tmp_path).writer(doc)
+    at = datetime.datetime(2026, 8, 30, 0, 0, 5, 250)
+    writer.set_all({"day": datetime.date(2026, 8, 30), "at": at})
+    assert field(doc.main, "day") == "2026-08-30"
+    assert field(doc.main, "at") == "2026-08-30T00:00:05"
+    with pytest.raises(ValueError, match="tzinfo"):
+        writer.set("at", at.replace(tzinfo=datetime.timezone.utc))
 
 
 def test_namespace_scoped_write_is_a_merge_over_the_whole_map():
