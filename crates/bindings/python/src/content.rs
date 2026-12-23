@@ -14,7 +14,7 @@ use quillmark_core::document::{
 };
 use quillmark_core::path::DocPath;
 
-use crate::errors::convert_edit_error;
+use crate::errors::{convert_edit_error, convert_value_error};
 use crate::types::{json_to_py, py_diagnostics, py_to_json};
 
 fn change_error(e: change::ApplyError) -> PyErr {
@@ -67,7 +67,7 @@ pub(crate) fn write<'py>(
         None => doc.main_mut(),
         Some(i) => doc.card_mut(i).expect("the card index is resolved"),
     };
-    let to_py = |e: EditError| convert_edit_error(e, base_path);
+    let to_py = |e: EditError| convert_value_error(e, base_path, field);
     let receipt: Receipt = card.write(Target::from(field), edit, opts).map_err(to_py)?;
     let card_id = card.id().map(str::to_string);
     receipt_to_py(py, receipt, &path, card_id)

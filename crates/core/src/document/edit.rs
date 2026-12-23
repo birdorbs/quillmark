@@ -434,6 +434,27 @@ impl EditError {
             _ => (!base.segs().is_empty()).then(|| base.clone()),
         }
     }
+
+    /// [`doc_path`](Self::doc_path) for a verb on one value of the card, the
+    /// body where `field` is `None`: an error about the value written, which
+    /// names no field, anchors at it.
+    pub fn value_path(&self, base: &DocPath, field: Option<&str>) -> Option<DocPath> {
+        match self {
+            EditError::Import(_)
+            | EditError::Change(_)
+            | EditError::ValueTooDeep { .. }
+            | EditError::InputTooLarge { .. }
+            | EditError::TooManySteps { .. }
+            | EditError::TooManyMarks { .. }
+            | EditError::TooManyAnchors { .. }
+            | EditError::DropsExtIsland { .. }
+            | EditError::StaleBase(StaleBase { field: None, .. }) => Some(match field {
+                Some(field) => base.field(field),
+                None => base.body(),
+            }),
+            _ => self.doc_path(base),
+        }
+    }
 }
 
 /// A field-level invariant violation, shared by every payload ingestion path.
@@ -1584,6 +1605,16 @@ mod tests {
                 "cards[4]"
             );
         }
+    }
+
+    #[test]
+    fn an_error_about_the_value_written_anchors_at_the_value() {
+        let card = DocPath::card(Some("note"), 0);
+        let at = |e: &EditError, field| e.value_path(&card, field).unwrap().to_string();
+        let too_large = EditError::InputTooLarge { size: 2, max: 1 };
+        assert_eq!(at(&too_large, Some("intro")), "cards.note[0].intro");
+        assert_eq!(at(&too_large, None), "cards.note[0].body");
+        assert_eq!(at(&EditError::ReservedKind, Some("intro")), "cards.note[0]");
     }
 
     #[test]

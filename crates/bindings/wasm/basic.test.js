@@ -781,7 +781,8 @@ describe('Document apply: the write primitive', () => {
     // A refused step leaves the value as it was, the steps before it too.
     const held = doc.read({ field: 'intro' })
     const change = { steps: [{ mark: { start: 0, end: 3, type: 'emph', add: true } }, { splice: { at: 999, delete: '', insert: 'x' } }] }
-    expectEditCode(() => doc.apply({ field: 'intro' }, change), 'edit::content_apply')
+    const refused = expectEditCode(() => doc.apply({ field: 'intro' }, change), 'edit::content_apply')
+    expect(refused.diagnostics[0].path).toBe('main.intro')
     expect(doc.read({ field: 'intro' })).toEqual(held)
   })
 

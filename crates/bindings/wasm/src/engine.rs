@@ -1569,7 +1569,7 @@ impl Document {
         self.inner
             .unchecked()
             .store_field(addr.card, &field, qv)
-            .map_err(|e| edit_error_to_js(&e, &base))
+            .map_err(|e| value_error_to_js(&e, &base, Some(&field)))
     }
 
     /// Remove a field at `addr`, returning the removed value or `undefined`. A
@@ -1698,7 +1698,7 @@ impl Document {
                 .map_err(|e| edit_error_to_js(&e, &base))?
                 .revise(target, text, read.as_deref()),
         }
-        .map_err(|e| edit_error_to_js(&e, &base))?;
+        .map_err(|e| value_error_to_js(&e, &base, addr.field.as_deref()))?;
         let path = match &addr.field {
             None => base.body(),
             Some(field) => base.field(field),
@@ -1813,7 +1813,7 @@ impl Document {
                 .map_err(|e| edit_error_to_js(&e, &base))?
                 .set(&field, qv),
         }
-        .map_err(|e| edit_error_to_js(&e, &base))?;
+        .map_err(|e| value_error_to_js(&e, &base, Some(&field)))?;
         serialize_or_throw(&FieldsSetJs::from(set), "commitField")
     }
 
@@ -2636,6 +2636,19 @@ fn edit_error_to_js(
 ) -> JsValue {
     WasmError {
         diagnostics: vec![err.to_diagnostic(err.doc_path(base))],
+    }
+    .to_js_value()
+}
+
+/// [`edit_error_to_js`] for a write of one value of the card at `base`, the
+/// body where `field` is `None`: a refusal of the value anchors at it.
+fn value_error_to_js(
+    err: &quillmark_core::document::EditError,
+    base: &quillmark_core::path::DocPath,
+    field: Option<&str>,
+) -> JsValue {
+    WasmError {
+        diagnostics: vec![err.to_diagnostic(err.value_path(base, field))],
     }
     .to_js_value()
 }
