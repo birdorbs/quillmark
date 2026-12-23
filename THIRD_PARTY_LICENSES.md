@@ -2868,16 +2868,16 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Apache License 2.0
 
-- quillmark-acroform 0.153.0 (https://github.com/birdorbs/quillmark)
-- quillmark-typst 0.153.0 (https://github.com/birdorbs/quillmark)
-- quillmark-cli 0.153.0 (https://github.com/birdorbs/quillmark)
-- quillmark-python 0.153.0
-- quillmark-content 0.153.0 (https://github.com/birdorbs/quillmark)
-- quillmark-core 0.153.0 (https://github.com/birdorbs/quillmark)
-- quillmark 0.153.0 (https://github.com/birdorbs/quillmark)
+- quillmark-acroform 0.154.0 (https://github.com/birdorbs/quillmark)
+- quillmark-typst 0.154.0 (https://github.com/birdorbs/quillmark)
+- quillmark-cli 0.154.0 (https://github.com/birdorbs/quillmark)
+- quillmark-python 0.154.0
+- quillmark-content 0.154.0 (https://github.com/birdorbs/quillmark)
+- quillmark-core 0.154.0 (https://github.com/birdorbs/quillmark)
+- quillmark 0.154.0 (https://github.com/birdorbs/quillmark)
 - quillmark-docx 1.1.0 (https://github.com/birdorbs/quillmark)
 - quillmark-docx-cli 1.1.0 (https://github.com/birdorbs/quillmark)
-- quillmark-pdf 0.153.0 (https://github.com/birdorbs/quillmark)
+- quillmark-pdf 0.154.0 (https://github.com/birdorbs/quillmark)
 - ciborium-io 0.2.2 (https://github.com/enarx/ciborium)
 - ciborium-ll 0.2.2 (https://github.com/enarx/ciborium)
 - ciborium 0.2.2 (https://github.com/enarx/ciborium)
@@ -8045,9 +8045,9 @@ limitations under the License.
 
 ## Apache License 2.0
 
-- quillmark-wasm 0.153.0 (https://github.com/birdorbs/quillmark)
-- quillmark-fixtures 0.153.0
-- quillmark-site-converter 0.153.0 (https://github.com/birdorbs/quillmark)
+- quillmark-wasm 0.154.0 (https://github.com/birdorbs/quillmark)
+- quillmark-fixtures 0.154.0
+- quillmark-site-converter 0.154.0 (https://github.com/birdorbs/quillmark)
 - arraydeque 0.5.1 (https://github.com/andylokandy/arraydeque)
 - codespan-reporting 0.11.1 (https://github.com/brendanzab/codespan)
 - codex 0.3.0 (https://github.com/typst/codex)
