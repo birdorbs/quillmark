@@ -72,7 +72,7 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **A caption outside a figure is stored and reads as a paragraph.** Repair does not rewrite it, though it is not a shape markdown can spell. Rejected: demoting it in `normalize`, which made the result of two changes depend on whether the caption was alone between them, and broke the compose law.
 
-**Markdown is a projection, not storage.** A round trip loses anchors, ids, constructs markdown cannot spell and the author's exact spelling. A write that must keep them goes through `apply`, or through the annotated read, whose tags a revise reads back. A revise or replace that would remove an `x-` island refuses, since markdown cannot spell one and its writer may never have seen it.
+**Markdown is a projection, not storage.** A round trip loses anchors, ids, constructs markdown cannot spell and the author's exact spelling. A write that must keep them goes through `apply`, or through the annotated read, whose tags a revise reads back. A revise, a replace or a writer's `set` over the value that would remove an `x-` island refuses, since markdown cannot spell one and its writer may never have seen it.
 
 **No silent drop.** For every construct, quill and backend, the outcome is honored, declined with a signal, or refused at the write. A surface that cannot spell a construct carries it opaquely or refuses; it never re-encodes without it. The parity corpus (`crates/fixtures/resources/parity/`) pins every construct on every surface.
 
@@ -99,7 +99,7 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **The thread lives outside the document.** A comment is a thread the host stores, joined to the document by one anchor whose id is the thread's id. No body, author or status enters content, so a reply never moves the document's bytes.
 
-**A write never deletes a thread.** Every write's receipt names each anchor it dropped. A dropped anchor is placed again by `reattach` or reported orphaned, and the thread stays in the host's store either way.
+**A write never deletes a thread.** Every write's receipt names each anchor it dropped. A value written whole keeps an anchor it does not name where the text survives, since a form or an editor writes back what it read without the comments it cannot show. A dropped anchor is placed again by `reattach` or reported orphaned, and the thread stays in the host's store either way.
 
 **Re-attachment is exact or nothing.** `reattach` places an anchor only where its quote and context are found exactly once, and is at least as strict as revise's own floor for moving one, or it would undo that refusal. Rejected: nearest match, partial quote and edit distance, each of which attaches a comment to text it never discussed.
 

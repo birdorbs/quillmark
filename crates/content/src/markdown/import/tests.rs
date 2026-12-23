@@ -1894,12 +1894,15 @@ fn an_html_cell_reads_formatting_tags_as_marks() {
     );
     assert_eq!(imported.content.text, "\u{FFFC}\np");
     assert!(imported.content.marks.is_empty());
-    let unspellable = imp_fixed("<table><td><em>[l](z)</em>x</table>");
+    let beside_a_letter = imp_fixed("<table><td><em>[l](z)</em>x</table>");
     assert_eq!(
-        unspellable.content.islands[0].cells()[0],
+        beside_a_letter.content.islands[0].cells()[0],
         (
             "lx".into(),
-            vec![Mark::new(0, 1, MarkKind::Link { url: "z".into() })]
+            vec![
+                Mark::new(0, 1, MarkKind::Emph),
+                Mark::new(0, 1, MarkKind::Link { url: "z".into() })
+            ]
         )
     );
     assert_eq!(dropped(&imported), [("b", 3), ("i", 1), ("a", 1)]);

@@ -434,7 +434,7 @@ fn splices(before: &Content, want: &Content) -> Vec<Step> {
         *i0 = i;
         *j0 = j;
     };
-    for op in text_ops(&before.text, &want.text) {
+    for op in content_ops(before, want) {
         match op {
             Op::Retain(n) => {
                 for _ in 0..n {
@@ -521,6 +521,51 @@ fn splice_of(
             ins.iter().collect::<String>(),
         )
     }
+}
+
+/// [`text_ops`] of two values' texts, an island `before` and `after` both hold,
+/// under one id and type, kept as itself and never as another. Every slot is
+/// the one character, so the text alone pairs a table with whichever stands
+/// where it stood.
+fn content_ops(before: &Content, after: &Content) -> Vec<Op> {
+    let held = islands_by_id(before);
+    let shared: HashSet<&str> = after
+        .islands
+        .iter()
+        .filter(|i| {
+            held.get(i.id.as_str())
+                .is_some_and(|h| h.island_type == i.island_type)
+        })
+        .map(|i| i.id.as_str())
+        .collect();
+    if shared.is_empty() {
+        return text_ops(&before.text, &after.text);
+    }
+    const PRIVATE: std::ops::RangeInclusive<char> = '\u{F0000}'..='\u{10FFFF}';
+    let used: HashSet<char> = [&before.text, &after.text]
+        .into_iter()
+        .flat_map(|t| t.chars())
+        .filter(|c| PRIVATE.contains(c))
+        .collect();
+    let stands: HashMap<&str, char> = shared
+        .into_iter()
+        .zip(PRIVATE.filter(|c| !used.contains(c)))
+        .collect();
+    let named = |c: &Content| -> String {
+        let mut islands = c.islands.iter();
+        c.text
+            .chars()
+            .map(|ch| match ch {
+                ISLAND_SLOT => islands
+                    .next()
+                    .and_then(|i| stands.get(i.id.as_str()))
+                    .copied()
+                    .unwrap_or(ch),
+                _ => ch,
+            })
+            .collect()
+    };
+    text_ops(&named(before), &named(after))
 }
 
 /// The word-aligned text diff, a last block compared whole with its newline as
@@ -622,8 +667,8 @@ fn push(out: &mut Vec<Op>, op: Op) {
 
 /// `after` under the ids of what it kept from `before`: the first block, each
 /// block whose opening `\n` the text diff keeps, each island whose slot it
-/// keeps with its type or that an island it drops further back held under the
-/// same id and type, a kept table's columns, rows and cells by position, and
+/// keeps with its type, one `after` names by its id before any other, or that
+/// an island it drops further back held under the same id and type, a kept table's columns, rows and cells by position, and
 /// each container a kept block's path names at the same depth with the same
 /// kind. A block the diff does not keep takes an id minted from `before`;
 /// every other id is kept where `before` does not hold it, and minted
@@ -672,7 +717,7 @@ pub fn align(before: &Content, after: Content) -> Content {
             sl_b += 1;
         }
     };
-    for op in text_ops(&before.text, &after.text) {
+    for op in content_ops(before, &after) {
         match op {
             Op::Retain(n) => {
                 for _ in 0..n {
@@ -881,15 +926,14 @@ fn align_island(held: &Island, island: &mut Island) {
             &mut ids,
             prefix::ROW,
         );
-        let mut slots = HashMap::new();
-        for (r, row) in new.rows.iter().enumerate() {
-            for (c, slot) in row.cells.iter().enumerate() {
-                let to = old
-                    .slot(r, c)
-                    .map(str::to_string)
-                    .unwrap_or_else(|| ids.mint(prefix::SLOT));
-                slots.insert(slot.clone(), to);
-            }
+        let mut slots: HashMap<String, String> = crate::carry::paired_slots(held, island)
+            .into_iter()
+            .map(|(was, now)| (now, was))
+            .collect();
+        for slot in new.rows.iter().flat_map(|row| &row.cells) {
+            slots
+                .entry(slot.clone())
+                .or_insert_with(|| ids.mint(prefix::SLOT));
         }
         table::rename(island, &columns, &rows, &slots);
     }
@@ -951,25 +995,37 @@ pub fn revise(before: &Content, markdown: &str) -> Result<Revision, ReviseError>
             Vec::new(),
         ),
     };
-    let (imported, _) = carry_pinned(before, imported, &pins);
+    let revision = revise_read(before, imported, &pins).map_err(ReviseError::Refused)?;
+    Ok(Revision {
+        warnings,
+        ..revision
+    })
+}
+
+/// [`revise`] by what the markdown read as: `imported`, which holds no anchor
+/// of its own, with each anchor a pin names placed at it.
+pub fn revise_read(
+    before: &Content,
+    imported: Content,
+    pins: &[crate::carry::Pin],
+) -> Result<Revision, ApplyError> {
+    let (imported, _) = carry_pinned(before, imported, pins);
     let mut content = holding(before, &align(before, imported), true);
     content.codec = before.codec;
     // A pinned anchor stands where its tag does; every other rides the diff's
     // splices, as a replace's do.
-    let pinned: HashSet<String> = pins.into_iter().map(|p| p.id).collect();
+    let pinned: HashSet<String> = pins.iter().map(|p| p.id.clone()).collect();
     content.anchors.retain(|a| pinned.contains(&a.id));
     if content == *before {
         return Ok(Revision {
             change: Change::default(),
             content,
-            warnings,
+            warnings: Vec::new(),
         });
     }
     let change = diff_with(before, &content, Some(&pinned));
-    let content = apply(before, &change)
-        .map_err(ReviseError::Refused)?
-        .content;
-    Ok(relocating(before, change, content, warnings))
+    let content = apply(before, &change)?.content;
+    Ok(relocating(before, change, content))
 }
 
 /// The revision `change` makes of `before`, landing on `after`, with a
@@ -978,12 +1034,7 @@ pub fn revise(before: &Content, markdown: &str) -> Result<Revision, ReviseError>
 /// paragraph moved whole keeps its anchor. A quote shorter than
 /// [`MIN_MOVE`](crate::delta::MIN_MOVE) characters is too weak to
 /// follow, and drops.
-fn relocating(
-    before: &Content,
-    change: Change,
-    after: Content,
-    warnings: Vec<ImportWarning>,
-) -> Revision {
+fn relocating(before: &Content, change: Change, after: Content) -> Revision {
     let held: HashSet<&str> = after.anchors.iter().map(|a| a.id.as_str()).collect();
     let inserted = crate::change::inserted_spans(&change, &after.text, crate::units::Scalars);
     let places: Vec<Step> = before
@@ -1006,7 +1057,7 @@ fn relocating(
         return Revision {
             change,
             content: after,
-            warnings,
+            warnings: Vec::new(),
         };
     }
     let mut steps = change.steps.clone();
@@ -1016,12 +1067,12 @@ fn relocating(
         Ok(done) => Revision {
             change: relocated,
             content: done.content,
-            warnings,
+            warnings: Vec::new(),
         },
         Err(_) => Revision {
             change,
             content: after,
-            warnings,
+            warnings: Vec::new(),
         },
     }
 }

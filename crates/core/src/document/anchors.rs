@@ -355,6 +355,21 @@ impl Document {
     }
 }
 
+/// Every anchor of every content value in `value`, the one at `at`, at any
+/// depth, as [`Document::anchor_contexts`] lists them, its `card_id` unset.
+pub(crate) fn value_anchors(value: &JsonValue, at: &DocPath) -> Vec<AnchorSelector> {
+    let mut out = Vec::new();
+    let _ = each_in_value(value, at, &mut |path, content| {
+        out.extend(
+            anchor_contexts(content)
+                .into_iter()
+                .map(|c| AnchorSelector::new(c.id, path.clone(), c.quote, c.prefix, c.suffix)),
+        );
+        ControlFlow::Continue(())
+    });
+    out
+}
+
 type Visit<'a> = dyn FnMut(&DocPath, &Content) -> ControlFlow<()> + 'a;
 
 fn each_in_card(card: &Card, at: &DocPath, visit: &mut Visit<'_>) -> ControlFlow<()> {
@@ -384,7 +399,8 @@ fn each_in_value(value: &JsonValue, at: &DocPath, visit: &mut Visit<'_>) -> Cont
     ControlFlow::Continue(())
 }
 
-fn content_of(value: &JsonValue) -> Option<Content> {
+/// The content `value` is, where it is an object that reads as one.
+pub(super) fn content_of(value: &JsonValue) -> Option<Content> {
     value
         .is_object()
         .then(|| Content::from_value_lenient(value).ok())

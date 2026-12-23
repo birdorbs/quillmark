@@ -448,33 +448,33 @@ fn migrate_field(value: &mut serde_json::Value) -> bool {
 
 /// Each content value in a field's value, at any depth, read as a stored
 /// value is: one spelled otherwise than its canonical form is rewritten to
-/// it, and one that does not read refuses the load, as a body's does. True
-/// where one was rewritten.
-fn canonicalize_field(
-    value: &mut serde_json::Value,
-) -> Result<bool, quillmark_content::wire::ParseError> {
-    if quillmark_content::units::is_content_value(value) && !quillmark_content::wire::is_v1(value) {
-        let read = ContentModel::from_value_lenient(value)?;
+/// it. True where one was. A row says nothing of its fields' types, so a
+/// writer's own map with a `text` and a `blocks` is known only by its other
+/// keys or by not reading as content, and stays as written.
+fn canonicalize_field(value: &mut serde_json::Value) -> bool {
+    use quillmark_content::{units::is_content_value, wire};
+    let defined = |value: &serde_json::Value| {
+        let mut keys = value.as_object().into_iter().flat_map(|m| m.keys());
+        keys.all(|k| wire::CONTENT_KEYS.contains(&k.as_str()))
+    };
+    if is_content_value(value)
+        && defined(value)
+        && let Ok(read) = ContentModel::from_value_lenient(value)
+    {
         if read.rewritten {
             *value = read.content.to_value();
         }
-        return Ok(read.rewritten);
+        return read.rewritten;
     }
-    let mut any = false;
     match value {
-        serde_json::Value::Object(map) => {
-            for v in map.values_mut() {
-                any |= canonicalize_field(v)?;
-            }
-        }
-        serde_json::Value::Array(items) => {
-            for v in items {
-                any |= canonicalize_field(v)?;
-            }
-        }
-        _ => {}
+        serde_json::Value::Object(map) => map
+            .values_mut()
+            .fold(false, |any, v| canonicalize_field(v) | any),
+        serde_json::Value::Array(items) => items
+            .iter_mut()
+            .fold(false, |any, v| canonicalize_field(v) | any),
+        _ => false,
     }
-    Ok(any)
 }
 
 impl From<&Payload> for PayloadV0_124_0 {
@@ -796,25 +796,13 @@ fn card_from_stored(mut card: CardV0_134_0) -> Result<(Card, Rewritten), Storage
     for item in &mut card.payload.items {
         match item {
             PayloadItemV0_124_0::Field { key, value } => {
-                let migrated = migrate_field(value);
-                let changed = canonicalize_field(value).map_err(|e| {
-                    StorageError::Malformed(format!(
-                        "field `{key}` holds content that does not read: {e}"
-                    ))
-                })?;
-                if migrated || changed {
+                if migrate_field(value) | canonicalize_field(value) {
                     rewritten.fields.push(key.clone());
                 }
             }
             PayloadItemV0_124_0::Seed { value } => {
-                for (kind, overlay) in value.iter_mut() {
-                    let migrated = migrate_field(overlay);
-                    let changed = canonicalize_field(overlay).map_err(|e| {
-                        StorageError::Malformed(format!(
-                            "`$seed` overlay `{kind}` holds content that does not read: {e}"
-                        ))
-                    })?;
-                    rewritten.seed |= migrated || changed;
+                for overlay in value.values_mut() {
+                    rewritten.seed |= migrate_field(overlay) | canonicalize_field(overlay);
                 }
             }
             _ => {}
@@ -1793,6 +1781,16 @@ title: Hi
                 .warnings,
             []
         );
+    }
+
+    /// A map shaped as content that is a writer's own, by a list no block
+    /// reads from or by a key content has none of, loads as it was saved.
+    #[test]
+    fn a_map_that_only_looks_like_content_loads_as_saved() {
+        let source = "~~~\n$quill: q\nitem:\n  text: hello\n  blocks: [1, 2]\nextra:\n  text: hello\n  blocks:\n    - id: b0\n      kind: para\n  note: mine\n$seed:\n  note:\n    item:\n      text: a\n      blocks: [b]\n~~~\n";
+        let doc = Document::parse(source).unwrap().document;
+        let read = Document::from_stored(&serde_json::to_string(&doc).unwrap()).unwrap();
+        assert_eq!((read.document, read.warnings), (doc, Vec::new()));
     }
 
     /// A `0.135.0` row's image names its key `url`: it loads as `src`, warned

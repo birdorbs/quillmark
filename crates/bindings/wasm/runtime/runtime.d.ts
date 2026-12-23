@@ -170,6 +170,7 @@ export type {
 	DocumentBaseOptions,
 	DocumentRevised,
 	CardAdded,
+	FieldsSet,
 	AnnotatedMarkdown,
 	AnnotatedExport,
 	DocumentAnchor,
@@ -971,7 +972,7 @@ export interface DocumentUnchecked {
 	insertCard(card: CardInput, at?: number): string;
 }
 
-import type { Addr, BaseOptions, CardAdded, DocumentBaseOptions, CardInput, Content, DocumentRevised, PathStep, Receipt, Resolved } from '../core/wasm.js';
+import type { Addr, BaseOptions, CardAdded, DocumentBaseOptions, CardInput, Content, DocumentRevised, FieldsSet, PathStep, Receipt, Resolved } from '../core/wasm.js';
 
 /**
  * A `Document` bound to its `Quill` for typed writes, from {@link Quill.writer}.
@@ -1005,18 +1006,24 @@ export declare class DocumentWriter {
 	hashAt(addr: Addr | string): string;
 	/**
 	 * Typed-commit one main-card field (strict coerce, mismatch throws now).
-	 * Throws `UnknownField` for a name the schema does not declare. Returns a
-	 * `parse::dropped_construct` warning per construct a `richtext` markdown
-	 * string in the value dropped, at the string's path.
+	 * Throws `UnknownField` for a name the schema does not declare.
+	 *
+	 * Content written over content, at any depth of the value, lands a string
+	 * as {@link revise} does and a content object as `doc.replace` does: an
+	 * anchor whose text survives stays, whether or not the value names it, and a value
+	 * without a stored `x-` island throws `edit::drops_ext_island`. `null`
+	 * clears the field and all it held. Returns the `FieldsSet` receipt naming
+	 * each anchor dropped.
 	 */
-	set(name: string, value: unknown): Diagnostic[];
+	set(name: string, value: unknown): FieldsSet;
 	/**
 	 * Typed-commit several main-card fields atomically: nothing is applied on
 	 * error (throws a {@link QuillmarkError} carrying one diagnostic per
 	 * offending field, including an `UnknownField` for each undeclared name).
-	 * Returns `set`'s warnings for every field, in batch order.
+	 * Returns one `FieldsSet` for the batch, where an anchor one field gives up
+	 * and another takes is not dropped.
 	 */
-	setAll(fields: Record<string, unknown>): Diagnostic[];
+	setAll(fields: Record<string, unknown>): FieldsSet;
 	/**
 	 * Revise the body or content field at `addr` from authored text: anchors
 	 * ride the diff, and the write answers the `Receipt` a content write does,
@@ -1086,8 +1093,8 @@ export declare class CardWriter {
 	constructor(quill: Quill, doc: Document, index: number);
 	/** The card twin of {@link DocumentWriter.hashAt}; no `field` hashes the body. */
 	hashAt(addr?: { field?: string } | string): string;
-	set(name: string, value: unknown): Diagnostic[];
-	setAll(fields: Record<string, unknown>): Diagnostic[];
+	set(name: string, value: unknown): FieldsSet;
+	setAll(fields: Record<string, unknown>): FieldsSet;
 	/**
 	 * The card twin of {@link DocumentWriter.revise}: no `field` revises the
 	 * card's body. Throws `UnknownField` for an undeclared name and
