@@ -2,8 +2,14 @@
 
 ## v1.2.0 - 2026-12-23
 
-- fix(docx): the new notice code follows the ones already released (#3019)
-- fix: messages say one thing once, and the docs say each thing in one place (#3015)
+- **`docx::font_weight_flattened` says when a weight is lost.** Word holds a regular and a bold of each font, so text in another weight, such as light or medium, is shown in one of them, and nothing said so (#3015).
+- **Notices read plainly.** Each names the one thing it is about and says what Word shows for it, as "Page 1: `v(1fr)` has no Word equivalent, so what it pushed down moves up." `docx::rasterized` and `docx::picture_failed` are raised once for each kind of content. The codes are unchanged (#3015).
+- **`qmdocx` prints `warning:`** where it printed `notice:`, and `-h` and `--help` print one short text (#3015).
+
+### For a caller that builds the layout
+
+- `layout::FontFace` has `weights`, the weights text is drawn in under the face, its own first.
+- `notice::Code` has `FontWeightFlattened`.
 
 ## v1.1.0 - 2026-12-23
 
