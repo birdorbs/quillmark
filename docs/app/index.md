@@ -13,7 +13,7 @@ It is open source and you run it yourself, with no account and no hosted service
 
 ## Try it
 
-The [Quickstart](../getting-started/quickstart.mdx) opens the app on a starter letter in two commands. The [playground](https://play.quillmark.dev/) is the app over three quills.
+The [Quickstart](../getting-started/quickstart.mdx) opens the app on a starter letter in two commands. The [playground](https://play.quillmark.dev/) is the app over three quills, with saved documents turned off.
 
 ## From your document to a link
 

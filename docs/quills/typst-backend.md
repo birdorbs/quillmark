@@ -207,7 +207,7 @@ A footnote, float or `#place` is never claimed from outside. Put the `qm.region`
 
 ## Warn that a value does not fit
 
-A box of fixed size can shrink or cut off what it holds, and only the plate knows. `qm.warn(field, message)` says so: a render prints the message with the field it names, the app's editor shows it at the field, and the document still renders. `field` takes the addresses `qm.region` takes.
+A box of fixed size can shrink or cut off what it holds, and only the plate knows. `qm.warn(field, message)`, from engine 0.154, says so: a render prints the message with the field it names, the app's editor shows it at the field, and the document still renders. `field` takes the addresses `qm.region` takes.
 
 ```typst
 #context {
@@ -302,7 +302,7 @@ A plate imports the quill's other `.typ` files by path. A module reads fields by
 #qm.signature-field("approver", width: 220pt, height: 60pt)
 ```
 
-The first argument is the widget's name in the PDF, unique in the document. Pass a `text` field's value through `qm.str`. Both functions take `width`, `height` and `tooltip`, and a text box also takes `multiline`, `font` (`"helvetica"`, `"times"` or `"courier"`), `size` and `align`. A value the box cuts off, or shrinks below 6 pt to fit, warns, and so does one with characters outside Windows-1252 (CJK, emoji, many symbols), which some viewers draw as `?`.
+The first argument is the widget's name in the PDF, unique in the document. Pass a `text` field's value through `qm.str`. Both functions take `width`, `height` and `tooltip`, and a text box also takes `multiline`, `font` (`"helvetica"`, `"times"` or `"courier"`), `size` and `align`. From engine 0.154, a value the box cuts off, or shrinks below 6 pt to fit, warns, and so does one with characters outside Windows-1252 (CJK, emoji, many symbols), which some viewers draw as `?`.
 
 `field:` ties the box to a schema field, so a click on it in a live preview opens that field. It takes the addresses `qm.region` takes.
 
