@@ -1490,14 +1490,16 @@ impl Card {
                     .map_err(EditError::InvalidPayload)
             });
         }
+        let FieldType::RichText { shape } = schema.r#type else {
+            return Err(EditError::FieldNotContent {
+                field: name.to_string(),
+                at: Vec::new(),
+                declared: schema.r#type.as_str().to_string(),
+            });
+        };
         let before = self.richtext_value(name)?;
         let body = body.into();
-        let body = match schema.r#type {
-            FieldType::RichText { shape } => {
-                quillmark_content::markdown::admitting(&body, shape.admit())
-            }
-            _ => std::borrow::Cow::Borrowed(body.as_str()),
-        };
+        let body = quillmark_content::markdown::admitting(&body, shape.admit());
         let revised = Self::revision(&before, &body)?;
         super::write::keeps_ext_islands(&before, &revised.content)?;
         let (stored, _) = resolve_field_write(
