@@ -462,7 +462,7 @@ pub struct Quill {
 /// [`Quill.excludeOf`](Quill::exclude_of).
 #[wasm_bindgen]
 pub struct QuillExclude {
-    inner: quillmark::QuillExclude,
+    inner: quillmark_core::quill::QuillExclude,
 }
 
 #[wasm_bindgen]
@@ -649,7 +649,7 @@ impl Engine {
         let attachments = attachments_from_js(&attachments)?;
         let result = self
             .inner
-            .render_with(
+            .render_in(
                 &quill.inner,
                 &doc.inner,
                 today,
@@ -710,7 +710,7 @@ impl Quill {
     #[wasm_bindgen(js_name = excludeOf)]
     pub fn exclude_of(#[wasm_bindgen(js_name = quillYaml)] quill_yaml: &str) -> QuillExclude {
         QuillExclude {
-            inner: quillmark::QuillExclude::of_manifest(quill_yaml),
+            inner: quillmark_core::quill::QuillExclude::of_manifest(quill_yaml),
         }
     }
 

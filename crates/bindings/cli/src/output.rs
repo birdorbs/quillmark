@@ -1,5 +1,5 @@
 use crate::errors::Result;
-use quillmark::Report;
+use crate::report::Report;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};

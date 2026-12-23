@@ -1,6 +1,7 @@
 mod commands;
 mod errors;
 mod output;
+mod report;
 
 use clap::{Parser, Subcommand};
 use std::process;
@@ -81,7 +82,7 @@ fn main() {
 
     if let Err(e) = result {
         if json && !matches!(e, errors::CliError::Reported) {
-            output::print_report(&quillmark::Report::new(false, &e.diagnostics()));
+            output::print_report(&report::Report::new(false, &e.diagnostics()));
         } else {
             errors::print_cli_error(&e);
         }
@@ -93,7 +94,7 @@ fn main() {
 fn refuse(json: bool, message: String) -> ! {
     let e = errors::CliError::InvalidArgument(message);
     if json {
-        output::print_report(&quillmark::Report::new(false, &e.diagnostics()));
+        output::print_report(&report::Report::new(false, &e.diagnostics()));
     } else {
         errors::print_cli_error(&e);
     }

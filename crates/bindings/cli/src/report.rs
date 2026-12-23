@@ -1,5 +1,5 @@
-//! The one JSON object a command prints under `--json`, in every shell: the
-//! native CLI serializes it, and `quillmark` on npm prints the same shape.
+//! The one JSON object a command prints under `--json`. `quillmark` on npm
+//! prints the same shape.
 //!
 //! A reader ignores a key it does not know: a release may add one. Removing or
 //! renaming a key is a break.
