@@ -46,7 +46,7 @@ web-sys = { version = "0.3", optional = true, features = [
 default = ["render"]
 # Render build: the `Engine`, `LiveSession`, and canvas preview over both
 # backends. Strict API superset of core; Typst is nearly all of the
-# artifact. The canvas painter dispatches through the core `SessionHandle`
+# artifact. The canvas painter dispatches through the core `Compiled`
 # seam, so the binding depends on the backend crates only transitively.
 render = ["quillmark/typst", "quillmark/acroform", "dep:web-sys", "dep:getrandom"]
 # Core build = no features: Document + Quill (parse / load / validate / schema
