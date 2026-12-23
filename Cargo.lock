@@ -2517,7 +2517,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark"
-version = "0.154.0"
+version = "0.154.1"
 dependencies = [
  "jsonschema",
  "quillmark-acroform",
@@ -2532,7 +2532,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-acroform"
-version = "0.154.0"
+version = "0.154.1"
 dependencies = [
  "hayro",
  "lopdf",
@@ -2548,7 +2548,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-cli"
-version = "0.154.0"
+version = "0.154.1"
 dependencies = [
  "clap",
  "quillmark",
@@ -2562,7 +2562,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-content"
-version = "0.154.0"
+version = "0.154.1"
 dependencies = [
  "proptest",
  "pulldown-cmark",
@@ -2577,7 +2577,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-core"
-version = "0.154.0"
+version = "0.154.1"
 dependencies = [
  "crc32fast",
  "ignore",
@@ -2635,7 +2635,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-fixtures"
-version = "0.154.0"
+version = "0.154.1"
 dependencies = [
  "lopdf",
  "pdf-writer",
@@ -2643,7 +2643,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-pdf"
-version = "0.154.0"
+version = "0.154.1"
 dependencies = [
  "lopdf",
  "pdf-writer",
@@ -2655,7 +2655,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-python"
-version = "0.154.0"
+version = "0.154.1"
 dependencies = [
  "pyo3",
  "quillmark",
@@ -2666,7 +2666,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-site-converter"
-version = "0.154.0"
+version = "0.154.1"
 dependencies = [
  "console_error_panic_hook",
  "flate2",
@@ -2684,7 +2684,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-typst"
-version = "0.154.0"
+version = "0.154.1"
 dependencies = [
  "biblatex",
  "getrandom 0.4.4",
@@ -2713,7 +2713,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-wasm"
-version = "0.154.0"
+version = "0.154.1"
 dependencies = [
  "console_error_panic_hook",
  "getrandom 0.4.4",
