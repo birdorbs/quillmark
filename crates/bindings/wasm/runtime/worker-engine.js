@@ -17,6 +17,7 @@ import { requireLocalDoc, requireLocalQuill } from './handles.js';
  *   warnings: import('../core/wasm.js').Diagnostic[],
  *   regions: import('./runtime.d.ts').FieldRegion[],
  *   boxes: Map<string, import('./runtime.d.ts').FieldRegion[]>,
+ *   links: import('./runtime.d.ts').PageLink[],
  *   widgets: import('./runtime.d.ts').Widget[]
  * }} Snapshot
  */
@@ -414,6 +415,9 @@ export class WorkerSession {
 	}
 	regions() {
 		return this.#snapshot.regions.slice();
+	}
+	links() {
+		return this.#snapshot.links.slice();
 	}
 	widgets() {
 		return this.#snapshot.widgets.slice();

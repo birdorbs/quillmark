@@ -19,11 +19,13 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use typst::foundations::{Content, Value};
-use typst::introspection::{Location, Tag};
+use typst::introspection::{Location, PagedPosition, Tag};
 use typst::layout::{Frame, FrameItem, Point, Transform};
+use typst::model::Destination;
 use typst::syntax::{DiagSpan, DiagSpanKind, Source, Span};
 use typst_layout::{PagedDocument, PagedIntrospector};
 
+use quillmark_core::link::{LinkTarget, PageLink};
 use quillmark_core::region::{ContentHit, HitGranularity, RenderedRegion};
 
 use crate::emit::{EscapeCtx, SegmentMap};
@@ -431,6 +433,7 @@ fn collect_page_hits(
         &mut |page, item| match item {
             Item::Marker { path, close } => markers.edge(&path, close),
             Item::Artifact { loc, end } => markers.barrier(loc, end),
+            Item::Link { .. } => {}
             Item::Parent { loc, end } => {
                 if relocated(flow, loc) {
                     markers.barrier(loc, end);
@@ -512,6 +515,11 @@ enum Item<'a> {
         loc: Location,
         end: bool,
     },
+    /// The box of a link, over the ink it covers.
+    Link {
+        dest: &'a Destination,
+        aabb: &'a dyn Fn() -> Aabb,
+    },
     /// Entering or leaving a group with a logical parent.
     Parent {
         loc: Location,
@@ -589,6 +597,17 @@ fn walk_items(frame: &Frame, ts: Transform, page: usize, visit: &mut ItemVisitor
                     },
                 );
             }
+            FrameItem::Link(dest, size) => {
+                let sz = size.to_point();
+                let p = *pos;
+                visit(
+                    page,
+                    Item::Link {
+                        dest,
+                        aabb: &|| item_aabb(p, Point::zero(), sz, ts),
+                    },
+                );
+            }
             FrameItem::Tag(tag) => {
                 if let Tag::Start(elem, _) = tag {
                     if let Some((path, close)) = region_marker(elem) {
@@ -599,7 +618,6 @@ fn walk_items(frame: &Frame, ts: Transform, page: usize, visit: &mut ItemVisitor
                     visit(page, Item::Artifact { loc, end });
                 }
             }
-            _ => {}
         }
     }
 }
@@ -615,6 +633,43 @@ fn item_aabb(pos: Point, lo: Point, hi: Point, ts: Transform) -> Aabb {
         ],
         ts,
     )
+}
+
+/// Every link of `doc`: [`Pages::links`](quillmark_core::backend::Pages::links).
+pub(crate) fn links(doc: &PagedDocument) -> Vec<PageLink> {
+    let height = |page: usize| Some(doc.pages().get(page)?.frame.size().y.to_pt());
+    let place = |at: PagedPosition| {
+        let page = at.page.get() - 1;
+        Some(LinkTarget::Place {
+            page,
+            x: at.point.x.to_pt() as f32,
+            y: (height(page)? - at.point.y.to_pt()) as f32,
+        })
+    };
+    let mut out = Vec::new();
+    for (page, p) in doc.pages().iter().enumerate() {
+        let page_h = p.frame.size().y.to_pt();
+        walk_items(&p.frame, Transform::identity(), page, &mut |page, item| {
+            let Item::Link { dest, aabb } = item else {
+                return;
+            };
+            let target = match dest {
+                Destination::Url(url) => Some(LinkTarget::Url {
+                    url: url.as_str().to_string(),
+                }),
+                Destination::Position(at) => place(*at),
+                Destination::Location(loc) => doc.introspector().position(*loc).and_then(place),
+            };
+            if let Some(target) = target {
+                out.push(PageLink {
+                    page,
+                    rect: pdf_rect(&aabb(), page_h),
+                    target,
+                });
+            }
+        });
+    }
+    out
 }
 
 /// Out-of-run states only: at most one window accrues at a time, tracked by

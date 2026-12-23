@@ -156,7 +156,7 @@ pages.addEventListener("click", (e) => {
 
 ### In a worker
 
-A render holds the page's thread. From 0.154, `new WorkerEngine()` in place of `new Engine()` renders in a Web Worker instead. A session's `pageCount`, `warnings`, `pageSize`, `regions`, `widgets` and `fieldBoxes` still answer at once; its `update`, `attach`, `render`, `paint`, `fieldAt`, `positionAt`, `locate`, `coverage` and `fit` return promises, so the preview above awaits them:
+A render holds the page's thread. From 0.154, `new WorkerEngine()` in place of `new Engine()` renders in a Web Worker instead. A session's `pageCount`, `warnings`, `pageSize`, `regions`, `links`, `widgets` and `fieldBoxes` still answer at once; its `update`, `attach`, `render`, `paint`, `fieldAt`, `positionAt`, `locate`, `coverage` and `fit` return promises, so the preview above awaits them:
 
 ```js
 draw((await session.update(doc)).dirtyPages);

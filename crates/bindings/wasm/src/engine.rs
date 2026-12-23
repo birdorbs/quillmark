@@ -3158,6 +3158,12 @@ export interface VacantSlot {
 export type WidgetFace = "helvetica" | "times" | "courier";
 
 /** One form widget of the current compile. */
+export interface PageLink {
+    page: number;
+    rect: [number, number, number, number];
+    target: { kind: "url"; url: string } | { kind: "place"; page: number; x: number; y: number };
+}
+
 export type Widget = {
     field?: string;
     vacant?: VacantSlot;
@@ -3288,6 +3294,13 @@ impl LiveSession {
         .map(Into::into)
         .collect();
         serialize_or_throw(&regions, "regions")
+    }
+
+    /// Every link the current compile draws, in page order, each page's in
+    /// paint order.
+    #[wasm_bindgen(js_name = links, unchecked_return_type = "PageLink[]")]
+    pub fn links(&self) -> Result<JsValue, JsValue> {
+        serialize_or_throw(&self.inner.links(), "links")
     }
 
     /// Every form widget of the current compile, bound or not, in the order

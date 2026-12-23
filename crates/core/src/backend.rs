@@ -2,6 +2,7 @@
 
 use crate::attachment::Attachments;
 use crate::error::{Diagnostic, RenderError, RenderResult};
+use crate::link::PageLink;
 use crate::quill::{BlockConstruct, CalendarDate, Quill};
 use crate::region::{ContentHit, RenderedRegion};
 use crate::types::{OutputFormat, RenderOptions};
@@ -218,6 +219,12 @@ pub trait Pages {
     /// glyph.
     fn locate(&self, _field: &str, _pos: usize) -> Option<RenderedRegion> {
         None
+    }
+
+    /// Every link the pages draw, in page order, each page's in paint order. A
+    /// target the backend cannot place is left out.
+    fn links(&self) -> Vec<PageLink> {
+        Vec::new()
     }
 
     /// Every form widget, bound or not, `field` in plate space as

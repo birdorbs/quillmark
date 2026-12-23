@@ -18,6 +18,7 @@ function snapshotOf(session) {
 		warnings: session.warnings,
 		regions,
 		boxes: new Map([...tracked].map((field) => [field, session.fieldBoxes(field)])),
+		links: session.links(),
 		widgets: session.widgets()
 	};
 }

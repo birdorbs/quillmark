@@ -121,6 +121,7 @@ describe('WorkerEngine', () => {
         expect(session.pageSize(0)).toEqual(live.pageSize(0))
         expect(session.warnings).toEqual(live.warnings)
         expect(session.regions()).toEqual(live.regions())
+        expect(session.links()).toEqual(live.links())
         expect(session.widgets()).toEqual(live.widgets())
         expect(session.regions().length).toBeGreaterThan(0)
         for (const { field, rect } of live.regions()) {
