@@ -107,13 +107,10 @@ pub fn execute(args: RenderArgs) -> Result<()> {
     options.ppi = args.ppi;
     options.title = args.title;
     let engine = Engine::with_fonts(read_fonts(&args.fonts)?)?;
-    let images = args.attachments.clone().or_else(|| {
-        let path = args.markdown_file.as_deref()?;
-        Some(match path.parent() {
-            Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
-            _ => PathBuf::from("."),
-        })
-    });
+    let images = args
+        .attachments
+        .clone()
+        .or_else(|| args.markdown_file.as_deref().map(dir_of));
     let mut read: Vec<PathBuf> = [&args.quill]
         .into_iter()
         .chain(&args.markdown_file)
@@ -269,11 +266,23 @@ fn into_out(default: PathBuf, quill: &Path) -> PathBuf {
     }
 }
 
+/// The directory a document's images are read from: its own.
+pub fn dir_of(document: &Path) -> PathBuf {
+    match document.parent() {
+        Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
+        _ => PathBuf::from("."),
+    }
+}
+
 /// The bytes of each key in `keys`, every one a relative path in the key
 /// grammar, that is a file inside `dir`. A key that resolves through a link
 /// to a file outside `dir` is not read, nor is one naming no file, so the
 /// render warns `image::missing` for it. Each file read joins `read`.
-fn read_attachments(dir: &Path, keys: &[String], read: &mut Vec<PathBuf>) -> Result<Attachments> {
+pub fn read_attachments(
+    dir: &Path,
+    keys: &[String],
+    read: &mut Vec<PathBuf>,
+) -> Result<Attachments> {
     let mut attachments = Attachments::new();
     let Ok(root) = dir.canonicalize() else {
         return Err(CliError::InvalidArgument(format!(
