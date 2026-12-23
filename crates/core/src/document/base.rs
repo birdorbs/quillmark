@@ -170,9 +170,9 @@ impl Card {
 
     /// [`field_hash`](Self::field_hash) through the field's schema: a content
     /// field hashes its content, a `text` field's authored string read as
-    /// literal text and an absent one as the empty plain content, any other
-    /// type its stored value, an absent one as `null`: the
-    /// base a typed field revise checks.
+    /// literal text and an absent one as [`field_hash`](Self::field_hash)
+    /// hashes it, any other type its stored value, an absent one as `null`:
+    /// the base a typed field revise checks.
     #[doc(hidden)]
     pub fn field_hash_checked(
         &self,
@@ -188,7 +188,8 @@ impl Card {
                         return Err(EditError::InvalidFieldName(name.to_string()));
                     }
                     let content = match self.payload().get(name) {
-                        None => Content::empty_as(Codec::Text.content()),
+                        None => Content::empty(),
+                        Some(v) if v.as_json().is_null() => Content::empty(),
                         Some(v) => Codec::Text
                             .decode_content(v.as_json())
                             .map_err(|e| super::edit::field_decode(name, &[], Codec::Text, e))?,
