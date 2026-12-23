@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::align::{Pairing, Slot, align};
 use super::anchors::{AnchorSelector, content_of};
-use super::card_id::{is_card_id, reminted_warning, settle_reporting};
+use super::card_id::{self, is_card_id, reminted_warning};
 use super::edit::EditError;
 use super::emit::{canonical_content, emit_payload_fields};
 use super::write::keeps_ext_islands;
@@ -243,7 +243,8 @@ impl Document {
             };
             revised_cards.push(card);
         }
-        settle_reporting(&mut revised_cards, &stored_ids, &mut warnings);
+        let reminted = card_id::settle_written(&mut revised_cards, &stored_ids);
+        card_id::report(&revised_cards, &reminted, &mut warnings);
         for (i, stored) in self.cards.iter().enumerate() {
             let at = DocPath::card(stored.kind(), i);
             let revised = kept[i].map(|j| &revised_cards[j]);

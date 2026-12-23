@@ -67,7 +67,8 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 - An import mints structural ids positionally, past the highest number the value holds.
 - A write mints a new block's id from a digest of the value it lands on, so a retired block id returns only on a write against that same value, and a writer naming one is refused rather than landing on a stranger. Rejected: a stored high-water mark, state the value would carry for no reader but the minter.
-- A card that spells no valid `$id` mints one from a hash of the first index no card holds.
+- A card of a document read whole that spells no valid `$id` mints one from a hash of the first index no card holds, so equal markdown parses to equal ids and a row stored without them loads the same each time. That sequence does not change.
+- A card a write adds mints from a digest of its content and the ids beside it, never by position: a host keeps comments under a removed card's id, and the first free position is that card's. The id returns only to an equal card placed where the removed one was, among the same cards. Rejected: remembering removed ids, stored or in memory, by which equal documents would answer one write with different ids.
 - Anchor ids are the host's: no content determines what a comment refers to, so Quillmark mints none.
 
 **The change laws hold for every change.** Apply then invert is the identity; compose agrees with applying in sequence; position mapping agrees with apply; parse and serialize round trip; every change yields a valid value or fails and changes nothing; repair is total and deterministic. They are property tests, and a change that breaks one is wrong.

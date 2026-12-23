@@ -7,6 +7,8 @@ use std::collections::HashSet;
 use sha2::{Digest, Sha256};
 
 use super::Card;
+use super::base::value_hash;
+use super::wire::CardWire;
 use crate::error::{Diagnostic, Severity, diag_args};
 use crate::path::DocPath;
 
@@ -45,11 +47,11 @@ pub fn is_card_id(id: &str) -> bool {
 /// The base32 letters a minted id spells, without `l`, `o`, `0` or `1`.
 const ALPHABET: &[u8; 32] = b"abcdefghijkmnpqrstuvwxyz23456789";
 
-/// The `n`th token of the mint sequence: `c` and five letters of the hash of
-/// `n`. A function of `n` alone, never of a clock or a counter outside the
+/// The `n`th token of the mint sequence `seed` opens: `c` and five letters of
+/// the hash of the two. Never a function of a clock or a counter outside the
 /// document, and shaped so it reads as no ordinal.
-fn token(n: usize) -> String {
-    let digest = Sha256::digest(format!("quillmark/card-id\n{n}").as_bytes());
+fn token(seed: &str, n: usize) -> String {
+    let digest = Sha256::digest(format!("quillmark/card-id\n{seed}{n}").as_bytes());
     let bits = u64::from_be_bytes(
         digest[..8]
             .try_into()
@@ -64,19 +66,24 @@ fn token(n: usize) -> String {
 
 /// The mint over one document: each call takes the next token of the
 /// sequence that `taken` does not hold, and holds it.
-pub(crate) struct Mint {
+struct Mint {
+    seed: String,
     taken: HashSet<String>,
     next: usize,
 }
 
 impl Mint {
-    pub(crate) fn new(taken: HashSet<String>) -> Self {
-        Mint { taken, next: 0 }
+    fn new(seed: String, taken: HashSet<String>) -> Self {
+        Mint {
+            seed,
+            taken,
+            next: 0,
+        }
     }
 
-    pub(crate) fn mint(&mut self) -> String {
+    fn mint(&mut self) -> String {
         loop {
-            let id = token(self.next);
+            let id = token(&self.seed, self.next);
             self.next += 1;
             if self.taken.insert(id.clone()) {
                 return id;
@@ -93,11 +100,47 @@ pub(crate) struct Reminted {
     pub spelled: String,
 }
 
-/// Give every card in `cards` a card id no other holds: one it spells that is
-/// valid and no earlier card holds stays, and every other card mints, past
-/// the ids the cards keep and past `reserved`. Returns each card that spelled
-/// an id it did not keep.
-pub(crate) fn settle(cards: &mut [Card], reserved: &HashSet<String>) -> Vec<Reminted> {
+/// Give every card of a document read whole a card id no other holds: one it
+/// spells that is valid and no earlier card holds stays, and every other card
+/// mints by position alone, so equal markdown parses to equal ids. Returns
+/// each card that spelled an id it did not keep.
+pub(crate) fn settle(cards: &mut [Card]) -> Vec<Reminted> {
+    let (needs, reminted, held) = claims(cards);
+    mint_onto(cards, &needs, Mint::new(String::new(), held));
+    reminted
+}
+
+/// [`settle`] for the cards a write leaves, past `reserved` and seeded by the
+/// ids they hold and the content of the ones that mint: a removed card's id
+/// returns only to an equal card placed where it was among the same cards.
+pub(crate) fn settle_written(cards: &mut [Card], reserved: &HashSet<String>) -> Vec<Reminted> {
+    let (needs, reminted, mut held) = claims(cards);
+    if !needs.is_empty() {
+        held.extend(reserved.iter().cloned());
+        let seed = seed(cards, &needs);
+        mint_onto(cards, &needs, Mint::new(seed, held));
+    }
+    reminted
+}
+
+fn seed(cards: &[Card], needs: &[usize]) -> String {
+    let mut minting = needs.iter().peekable();
+    let parts = cards.iter().enumerate().map(|(index, card)| {
+        if minting.next_if_eq(&&index).is_some() {
+            serde_json::to_value(CardWire::from(card)).expect("a card serializes")
+        } else {
+            card.id().into()
+        }
+    });
+    format!(
+        "{}\n",
+        value_hash(&serde_json::Value::Array(parts.collect()))
+    )
+}
+
+/// The index of each card that keeps no id, each card that spelled one it does
+/// not keep, and the ids the rest hold.
+fn claims(cards: &[Card]) -> (Vec<usize>, Vec<Reminted>, HashSet<String>) {
     let mut held: HashSet<String> = HashSet::new();
     let mut needs = Vec::new();
     let mut reminted = Vec::new();
@@ -114,28 +157,21 @@ pub(crate) fn settle(cards: &mut [Card], reserved: &HashSet<String>) -> Vec<Remi
             None => needs.push(index),
         }
     }
-    if needs.is_empty() {
-        return reminted;
-    }
-    held.extend(reserved.iter().cloned());
-    let mut mint = Mint::new(held);
-    for index in needs {
-        cards[index].payload_mut().set_id(mint.mint());
-    }
-    reminted
+    (needs, reminted, held)
 }
 
-/// [`settle`], with a [`reminted_warning`] onto `warnings` at each card that
-/// spelled an id it did not keep.
-pub(crate) fn settle_reporting(
-    cards: &mut [Card],
-    reserved: &HashSet<String>,
-    warnings: &mut Vec<Diagnostic>,
-) {
-    for reminted in settle(cards, reserved) {
-        let at = DocPath::card(cards[reminted.index].kind(), reminted.index);
-        warnings.push(reminted_warning(&reminted.spelled).with_path(at.to_string()));
+fn mint_onto(cards: &mut [Card], needs: &[usize], mut mint: Mint) {
+    for &index in needs {
+        cards[index].payload_mut().set_id(mint.mint());
     }
+}
+
+/// A [`reminted_warning`] for each of `reminted`, at its card in `cards`.
+pub(crate) fn report(cards: &[Card], reminted: &[Reminted], warnings: &mut Vec<Diagnostic>) {
+    warnings.extend(reminted.iter().map(|r| {
+        let at = DocPath::card(cards[r.index].kind(), r.index);
+        reminted_warning(&r.spelled).with_path(at.to_string())
+    }));
 }
 
 #[cfg(test)]
@@ -144,7 +180,9 @@ mod tests {
 
     #[test]
     fn a_minted_id_is_a_card_id_and_the_sequence_does_not_repeat_early() {
-        let tokens: HashSet<String> = (0..1000).map(token).collect();
+        // A row stored with no ids is given these on every load.
+        assert_eq!([0, 1].map(|n| token("", n)), ["c7v2vm", "cn6hxp"]);
+        let tokens: HashSet<String> = (0..1000).map(|n| token("", n)).collect();
         assert_eq!(tokens.len(), 1000);
         assert!(tokens.iter().all(|t| is_card_id(t) && t.len() == 6));
     }
@@ -166,8 +204,9 @@ mod tests {
 
     #[test]
     fn the_mint_skips_what_is_taken() {
-        let mut mint = Mint::new([token(0), token(2)].into_iter().collect());
-        assert_eq!((mint.mint(), mint.mint()), (token(1), token(3)));
+        let at = |n| token("", n);
+        let mut mint = Mint::new(String::new(), [at(0), at(2)].into_iter().collect());
+        assert_eq!((mint.mint(), mint.mint()), (at(1), at(3)));
     }
 
     #[test]
@@ -186,7 +225,7 @@ mod tests {
             .iter()
             .filter_map(|c| c.id())
             .collect();
-        assert_eq!(ids, [token(0), token(1), token(2)]);
+        assert_eq!(ids, [0, 1, 2].map(|n| token("", n)));
         assert!(
             parsed
                 .warnings

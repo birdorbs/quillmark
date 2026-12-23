@@ -1154,20 +1154,41 @@ fn a_field_write_holds_its_content_as_a_body_write_does() {
     );
 }
 
-/// A card placed with no `$id` mints one positionally, the same in every
-/// document holding the same cards; a card spelling an id keeps it.
+/// A card a write adds with no `$id`, by an insert or a revise, takes none a
+/// removed card held, and the same writes over equal documents mint the same
+/// ids; a card spelling an id keeps it.
 #[test]
-fn a_placed_card_mints_positionally_or_keeps_its_id() {
-    let place = || {
-        let mut doc = make_doc();
-        let id = doc
-            .unchecked()
-            .insert_card(None, Card::new("note").unwrap())
-            .unwrap();
-        assert_eq!(doc.cards()[0].id(), Some(id.as_str()));
-        id
+fn a_new_card_takes_no_removed_cards_id_or_keeps_its_own() {
+    let ids = |doc: &Document| -> Vec<String> {
+        doc.cards()
+            .iter()
+            .map(|c| c.id().unwrap().to_string())
+            .collect()
     };
-    assert_eq!(place(), place());
+    let write = || {
+        let mut doc = Document::parse(
+            "~~~\n$quill: q\n~~~\n\n~~~\n$kind: note\n~~~\n\nOne.\n\n~~~\n$kind: note\n~~~\n\nTwo.\n",
+        )
+        .unwrap()
+        .document;
+        let mut seen = ids(&doc);
+        for body in ["Three.", "Four."] {
+            doc.remove_card(0).unwrap();
+            let mut card = Card::new("note").unwrap();
+            card.revise_body(body).unwrap();
+            seen.push(doc.unchecked().insert_card(None, card).unwrap());
+        }
+        doc.remove_card(0).unwrap();
+        let markdown = format!("{}\n~~~\n$kind: note\n~~~\n\nFive.\n", doc.to_markdown());
+        let receipt = doc.revise(&markdown).unwrap();
+        assert_eq!(receipt.from, [Some(0), None]);
+        seen.push(ids(&doc)[1].clone());
+        seen
+    };
+    let seen = write();
+    let distinct: std::collections::HashSet<&String> = seen.iter().collect();
+    assert_eq!(distinct.len(), 5, "{seen:?}");
+    assert_eq!(write(), seen);
 
     let mut doc = make_doc();
     let mut spelled = Card::new("note").unwrap();
