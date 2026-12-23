@@ -5,14 +5,11 @@ use std::sync::Arc;
 
 use quillmark_core::attachment::ImageFormat;
 use quillmark_core::error::{Diagnostic, Severity};
-use quillmark_core::region::plate_addr_to_doc_path;
-use typst::foundations::{Bytes, Label, Selector, Value};
-use typst::introspection::Introspector;
-use typst::utils::PicoStr;
+use typst::foundations::Bytes;
 use typst::visualize::{ExchangeFormat, RasterImage};
 use typst_layout::PagedDocument;
 
-use quillmark_docx::from_typst::tags::marker;
+use crate::plate_warnings::field_markers;
 
 /// Each attachment Typst has been handed, under its key: the host's bytes, the
 /// same ones as Typst holds them, and whether they decode. A later compile
@@ -49,38 +46,14 @@ impl Decoded {
 /// not as decoration.
 pub(crate) const NO_ALT: &str = "__qm_alt__";
 
-/// The kind of each card of the plate JSON `data`, which a card's address names.
-pub(crate) fn card_kinds(data: &serde_json::Value) -> Vec<Option<&str>> {
-    data.get("$cards")
-        .and_then(|c| c.as_array())
-        .into_iter()
-        .flatten()
-        .map(|card| card.get("$kind").and_then(|k| k.as_str()))
-        .collect()
-}
-
 /// One `image::no_alt` warning per image address the plate drew with no alt
 /// text and did not mark decorative, at the address's document path. The
 /// helper raises it rather than the PDF/UA-1 attempt, which runs at PDF export
 /// alone, so a live session carries it while the writer still edits.
 pub(crate) fn alt_warnings(doc: &PagedDocument, data: &serde_json::Value) -> Vec<Diagnostic> {
-    let Some(label) = Label::new(PicoStr::intern(NO_ALT)) else {
-        return Vec::new();
-    };
-    let kinds = card_kinds(data);
     let mut seen = std::collections::BTreeSet::new();
     let mut out = Vec::new();
-    for elem in doc.introspector().query(&Selector::Label(label)).iter() {
-        let Some(dict) = marker(elem, NO_ALT) else {
-            continue;
-        };
-        let Ok(Value::Str(field)) = dict.get("field") else {
-            continue;
-        };
-        let Some(path) = plate_addr_to_doc_path(field.as_str(), &kinds) else {
-            continue;
-        };
-        let path = path.to_string();
+    for (path, _) in field_markers(doc, data, NO_ALT) {
         if !seen.insert(path.clone()) {
             continue;
         }

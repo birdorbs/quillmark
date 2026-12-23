@@ -330,3 +330,43 @@ Lead#footnote[#qm.region("subject")[INSIDE] #lorem(30)]
         "a claim inside a footnote takes the note"
     );
 }
+
+#[test]
+fn a_plate_warns_at_the_field_it_names_once_for_each_message() {
+    let session = open(
+        r#"
+#import "@local/quillmark-helper:0.2.0" as qm
+#set page(width: 200pt, height: 100pt)
+#let check(key) = context {
+  if measure(qm.data.at(key)).width > measure[SECRE].width {
+    qm.warn(key, "too wide")
+  }
+}
+#check("classification") #check("classification")
+#qm.warn("classification", "all capitals")
+#let unplaced = qm.warn("subject", "never placed")
+"#,
+    );
+    let raised: Vec<_> = session
+        .warnings()
+        .iter()
+        .filter(|d| d.code.as_deref() == Some("typst::plate_warning"))
+        .map(|d| (d.path.as_deref().unwrap_or_default(), d.message.as_str()))
+        .collect();
+    assert_eq!(
+        raised,
+        [
+            ("main.classification", "too wide"),
+            ("main.classification", "all capitals"),
+        ]
+    );
+}
+
+#[test]
+fn a_warning_at_no_schema_address_is_refused() {
+    let err =
+        compile("#import \"@local/quillmark-helper:0.2.0\" as qm\n#qm.warn(\"nonesuch\", \"x\")\n")
+            .map(drop)
+            .expect_err("an unknown address fails the compile");
+    assert!(err.to_string().contains("nonesuch"), "{err}");
+}

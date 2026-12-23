@@ -205,6 +205,28 @@ A footnote, float or `#place` is never claimed from outside. Put the `qm.region`
 
 `npx quillmark check --regions <quill> doc.md` lists every filled field no click reaches. It reports them and does not fail the check. A quill rendered only to files can skip claims.
 
+## Warn that a value does not fit
+
+A box of fixed size can shrink or cut off what it holds, and only the plate knows. `qm.warn(field, message)` says so: a render prints the message with the field it names, the app's editor shows it at the field, and the document still renders. `field` takes the addresses `qm.region` takes.
+
+```typst
+#context {
+  let title = qm.ink(qm.data, "title")
+  if measure(title, width: 6cm).height > 1cm {
+    qm.warn("title", "This title is too long for its box. Shorten it to fit two lines.")
+  }
+  box(width: 6cm, height: 1cm, clip: true, title)
+}
+```
+
+Write the message for the person filling the form. A document held to one page can warn the same way, from the end of the plate:
+
+```typst
+#context if here().page() > 1 {
+  qm.warn("accomplishments", "This runs past one page.")
+}
+```
+
 ## Page setup
 
 A header or footer prints fields with `qm.ink`, as the body does:
