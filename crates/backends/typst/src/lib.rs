@@ -148,6 +148,12 @@ fn compile_plate(
     let placements = overlay::extract(&document)?;
     let field_specs = overlay::build_field_specs(&document, &placements, config)?;
     let widget_regions = quillmark_pdf::regions_of(&field_specs);
+    let kinds = images::card_kinds(data);
+    let codes = quillmark_pdf::ValueCodes {
+        unencodable: "typst::unencodable_text",
+        overflow: "typst::text_overflow",
+    };
+    let value_warnings = quillmark_pdf::value_warnings(&field_specs, &kinds, &codes);
 
     let unclosed = overlay::unclosed_claims(&document);
     let hashes = page_hashes(&document);
@@ -156,6 +162,7 @@ fn compile_plate(
     compile_warnings.extend(unsupported_tex);
     compile_warnings.extend(unknown_families);
     compile_warnings.extend(glyphs::missing(&document));
+    compile_warnings.extend(value_warnings);
     Ok(CompiledPlate {
         document,
         world: world.clone(),
