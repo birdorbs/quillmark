@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.154.2 - 2026-12-23
+
+Messages say one thing once, in plain words. Nothing to change on upgrade: every diagnostic code, field and exit code is as it was, and code that matches on a message's text should match on its `code`.
+
+- fix(core): a validation message states the fact and leaves the advice to its hint, a refused typed write names its field as "`hours` is not an integer", and a YAML error in `Quill.yaml` gives its position once (#3015)
+- fix(typst): Word export comes from quillmark-docx 1.2.0, whose notices name the thing hit and what Word shows, and which warns as `docx::font_weight_flattened` where a light or medium weight comes out regular or bold (#3015, #3019)
+- fix(typst): a bibliography warning names its entry and line once (#3015)
+- docs: quillmark.dev says each thing on one page, in one set of terms (#3015)
+
 ## v0.154.1 - 2026-12-23
 
 A preview can make a page's links work. Nothing to change on upgrade.
