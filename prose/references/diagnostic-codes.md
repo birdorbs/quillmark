@@ -81,6 +81,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 
 - `quill::array_missing_items`
 - `quill::array_properties_not_supported`
+- `quill::blank_key`: a `Quill.yaml` key written with no value.
 - `quill::blank_out_of_range`
 - `quill::bodiless_card_kind`
 - `quill::body_unsupported`
@@ -115,6 +116,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::image_literal`
 - `quill::image_unsupported`
 - `quill::implicit_group`
+- `quill::invalid_author`
 - `quill::invalid_backend`
 - `quill::invalid_backend_section`
 - `quill::invalid_body`

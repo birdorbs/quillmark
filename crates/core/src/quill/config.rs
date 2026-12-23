@@ -2048,8 +2048,12 @@ impl QuillConfig {
         hint: &str,
         errors: &mut Vec<Diagnostic>,
     ) -> Option<T> {
-        match serde_json::from_value::<T>(value?.clone()) {
-            Ok(parsed) => Some(parsed),
+        let value = value?;
+        match serde_json::from_value::<T>(value.clone()) {
+            Ok(parsed) => {
+                Self::refuse_blank_keys(value, label, errors);
+                Some(parsed)
+            }
             Err(e) => {
                 errors.push(
                     Diagnostic::new(Severity::Error, format!("Invalid '{label}' block: {e}"))
@@ -2058,6 +2062,57 @@ impl QuillConfig {
                 );
                 None
             }
+        }
+    }
+
+    /// Refuse each key of the block at `label` left without a value, which
+    /// would read as a key never written.
+    fn refuse_blank_keys(block: &serde_json::Value, label: &str, errors: &mut Vec<Diagnostic>) {
+        for (key, value) in block.as_object().into_iter().flatten() {
+            if value.is_null() {
+                errors.push(blank_key(&format!("{label}.{key}")));
+            }
+        }
+    }
+
+    /// [`refuse_blank_keys`](Self::refuse_blank_keys) over the field at `label`
+    /// and every block it nests. What a `default:` or an `example:` holds is a
+    /// value, which the literal checks judge.
+    fn refuse_blanks_in_field(
+        field: &serde_json::Value,
+        label: &str,
+        errors: &mut Vec<Diagnostic>,
+    ) {
+        if field.is_null() {
+            errors.push(blank_key(label));
+        }
+        for (key, value) in field.as_object().into_iter().flatten() {
+            let label = format!("{label}.{key}");
+            match (key.as_str(), value) {
+                (_, serde_json::Value::Null) => errors.push(blank_key(&label)),
+                ("items", _) => Self::refuse_blanks_in_field(value, &label, errors),
+                ("properties", _) => Self::refuse_blanks_in_fields(value, &label, errors),
+                ("variants", serde_json::Value::Object(variants)) => {
+                    for (choice, fields) in variants {
+                        Self::refuse_blanks_in_fields(fields, &format!("{label}.{choice}"), errors);
+                    }
+                }
+                ("ui" | "members", _) => Self::refuse_blank_keys(value, &label, errors),
+                _ => {}
+            }
+        }
+    }
+
+    fn refuse_blanks_in_fields(
+        fields: &serde_json::Value,
+        label: &str,
+        errors: &mut Vec<Diagnostic>,
+    ) {
+        if fields.is_null() {
+            errors.push(blank_key(label));
+        }
+        for (name, field) in fields.as_object().into_iter().flatten() {
+            Self::refuse_blanks_in_field(field, &format!("{label}.{name}"), errors);
         }
     }
 
@@ -2084,7 +2139,7 @@ impl QuillConfig {
                 )),
             );
         }
-        Self::parse_section(
+        let parsed = Self::parse_section(
             Some(&ui),
             label,
             "quill::invalid_ui",
@@ -2093,7 +2148,11 @@ impl QuillConfig {
                 UI_CARD_SCHEMA_KEYS.join(", ")
             ),
             errors,
-        )
+        )?;
+        for (id, group) in ui["groups"].as_object().into_iter().flatten() {
+            Self::refuse_blank_keys(group, &format!("{label}.groups.{id}"), errors);
+        }
+        Some(parsed)
     }
 
     /// Parse one card-schema block, an entry of the `schema:` block.
@@ -2118,7 +2177,15 @@ impl QuillConfig {
         }
 
         match serde_json::from_value::<CardSchemaDef>(value.clone()) {
-            Ok(def) => Some(def),
+            Ok(def) => {
+                for (key, value) in value.as_object().into_iter().flatten() {
+                    // A bare `body:` declares the body.
+                    if value.is_null() && key != "body" {
+                        errors.push(blank_key(&format!("{label}.{key}")));
+                    }
+                }
+                Some(def)
+            }
             Err(e) => {
                 let mut diag =
                     Diagnostic::new(Severity::Error, format!("Failed to parse '{label}': {e}"))
@@ -2252,10 +2319,12 @@ impl QuillConfig {
     /// Parse fields from a JSON map into `FieldSchema`s (both `main.fields` and
     /// a card kind's `fields`), in declaration order: the source map preserves
     /// key order and the returned `IndexMap` keeps insertion order, so no
-    /// ordering pass runs. `context` labels error messages (e.g.
-    /// `"field schema"`, `"card_kind 'note' field"`).
+    /// ordering pass runs. `card` is the address of the card declaring them,
+    /// and `context` labels error messages (e.g. `"field schema"`,
+    /// `"card_kind 'note' field"`).
     fn parse_fields(
         fields_map: &serde_json::Map<String, serde_json::Value>,
+        card: &str,
         context: &str,
         errors: &mut Vec<Diagnostic>,
     ) -> IndexMap<String, FieldSchema> {
@@ -2296,13 +2365,25 @@ impl QuillConfig {
                 continue;
             }
 
+            let reported = errors.len();
+            Self::refuse_blanks_in_field(
+                field_value,
+                &format!("{card}.fields.{field_name}"),
+                errors,
+            );
+            // A blank under a key the field needs is one mistake, so the
+            // refusal it causes below goes unreported.
+            let has_blank = errors.len() > reported;
+
             let quill_value = QuillValue::from_json(field_value.clone());
             match FieldSchema::from_quill_value(field_name.clone(), &quill_value) {
                 Ok(schema) => {
                     if let Some(diag) =
                         Self::validate_field_schema_shape(&schema, field_name, FieldPosition::Card)
                     {
-                        errors.push(diag);
+                        if !has_blank {
+                            errors.push(diag);
+                        }
                         continue;
                     }
 
@@ -2311,6 +2392,7 @@ impl QuillConfig {
 
                     fields.insert(field_name.clone(), schema);
                 }
+                Err(_) if has_blank => {}
                 Err(e) => {
                     let hint = Self::field_parse_hint(field_value);
                     let mut diag = Diagnostic::new(
@@ -2783,12 +2865,7 @@ impl QuillConfig {
             }
         };
 
-        let author = quill_section
-            .get("author")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| "Unknown".to_string());
-
+        let author = super::package_meta::parse_author(quill_section, &mut errors);
         let license = super::package_meta::parse_license(quill_section, &mut errors, &mut warnings);
         let homepage = super::package_meta::parse_homepage(quill_section, &mut errors);
         let exclude = super::exclude::parse_exclude(quill_section, &mut errors);
@@ -2815,6 +2892,9 @@ impl QuillConfig {
                         match keys {
                             Some(keys) if !keys.contains(&key.as_str()) => {
                                 errors.push(crate::backend::unknown_config_key(&backend, key));
+                            }
+                            Some(_) if value.is_null() => {
+                                errors.push(blank_key(&format!("{backend}.{key}")));
                             }
                             _ => {
                                 backend_config
@@ -2871,6 +2951,7 @@ impl QuillConfig {
 
         let main_fields = Self::parse_fields(
             &main_def.fields.take().unwrap_or_default(),
+            &main_label,
             "field schema",
             &mut errors,
         );
@@ -2972,6 +3053,7 @@ impl QuillConfig {
                         let raw_fields = card_def.fields.take().unwrap_or_default();
                         let fields = Self::parse_fields(
                             &raw_fields,
+                            &label,
                             &format!("card_kind '{}' field", card_name),
                             &mut errors,
                         );
@@ -3232,6 +3314,12 @@ impl QuillConfig {
             warnings,
         ))
     }
+}
+
+fn blank_key(at: &str) -> Diagnostic {
+    Diagnostic::new(Severity::Error, format!("`{at}` has no value."))
+        .with_code("quill::blank_key".to_string())
+        .with_hint("Give it a value, or remove the key.".to_string())
 }
 
 /// Whether a card spells the legacy group syntax: a field's `ui.group`, or the
