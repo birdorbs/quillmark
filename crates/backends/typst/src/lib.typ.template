@@ -179,6 +179,24 @@
   [#metadata((kind: "__qm_region__", field: field, close: true))<__qm_region__>]
 }
 
+/// Warn that `message` holds of schema field `field`, as a
+/// `typst::plate_warning` on the field's path, and render on. For what only the plate
+/// measures, such as a value past the box it prints in. Emits invisible
+/// `metadata`, so it warns only where the call's content reaches the page, once
+/// for each field and message.
+///
+/// `<__qm_warn__>` and `kind: "__qm_warn__"` are reserved for this hand-off;
+/// the `query(metadata)` caveat on `form-field` applies here too.
+#let warn(field, message) = {
+  assert(std.type(field) == str,
+    message: "warn: field must be a string, got " + repr(std.type(field)))
+  assert(_qm-known-path(field),
+    message: "warn: " + repr(field) + " is not a schema field address; expected a field name, an array element like \"refs.2\", a container property like \"classification.poc\", or a card path composed from the card's $path prefix")
+  assert(std.type(message) == str and message.trim() != "",
+    message: "warn: message must be a string with words in it, got " + repr(message))
+  [#metadata((kind: "__qm_warn__", field: field, message: message))<__qm_warn__>]
+}
+
 /// The plate's task item renderer: a function of whether the item is done and
 /// its body, registered anywhere in the plate since the dispatcher reads the
 /// final value: `#tasks.update(_ => (done, body) => if done { strike(body) } else { body })`.

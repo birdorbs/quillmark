@@ -264,6 +264,7 @@ Opening a Typst quill and compiling its plate.
 - `typst::package_manifest`
 - `typst::package_not_found`
 - `typst::path_skipped`
+- `typst::plate_warning`
 - `typst::pdf_generation`
 - `typst::pdf_ua`
 - `typst::plate_missing`
