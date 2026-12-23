@@ -319,7 +319,7 @@ The growth rate $g = (R_4 - R_3) / R_3$ is an editable equation in Word.
 						{#each result.notices as n, i (i)}
 							<li>
 								{sentence(n.message)}{n.pages.length ? ` Page ${n.pages.join(', ')}.` : ''}
-								<a href="/reference/diagnostic-codes/#docx"><code>{n.code}</code></a>
+								<a href="https://github.com/birdorbs/quillmark/blob/main/prose/references/diagnostic-codes.md#docx"><code>{n.code}</code></a>
 								{#if n.hint}<br /><span class="quiet">{n.hint}</span>{/if}
 							</li>
 						{/each}

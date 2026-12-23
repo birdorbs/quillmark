@@ -294,7 +294,7 @@ impl EditError {
 
     /// The namespaced diagnostic `code` (e.g. `"edit::invalid_field_name"`),
     /// one per variant and the variant's only stable discriminator. Consumers
-    /// route on this, not on message text. Every code: `docs/reference/diagnostic-codes.md`.
+    /// route on this, not on message text. Every code: `prose/references/diagnostic-codes.md`.
     pub fn code(&self) -> &'static str {
         match self {
             EditError::InvalidFieldName(_) => "edit::invalid_field_name",

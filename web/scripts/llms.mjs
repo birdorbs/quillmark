@@ -1,6 +1,5 @@
 // Writes the agent entry points into dist/: llms.txt, an index of every page with its
-// description and size, one llms-<topic>.txt per topic, llms-full.txt with every page and
-// llms-small.txt without the lookup topic. It reads the pages scripts/sync.mjs laid in
+// description and size, one llms-<topic>.txt per topic, and llms-full.txt with every page. It reads the pages scripts/sync.mjs laid in
 // src/content/docs and flattens their MDX into plain Markdown: imports and layout tags go,
 // a tab becomes a bold label, an aside a bold lead, a link card a list item, a `<Code>` of
 // a demo file that file's fenced text, and a site path an absolute URL. A page no topic
@@ -20,22 +19,24 @@ const topics = [
 	{
 		name: 'start',
 		title: 'Start',
-		pages: ['', 'getting-started/quickstart', 'getting-started/why', 'getting-started/concepts', 'app', 'app/deploy', 'app/api', 'app/config', 'typst-to-word']
+		pages: ['', 'getting-started/quickstart', 'getting-started/why', 'getting-started/concepts', 'typst-to-word']
 	},
 	{
 		name: 'quills',
 		title: 'Build a quill',
-		pages: ['quills/creating-quills', 'quills/claude-code', 'quills/wrapping-typst-templates', 'quills/versioning', 'quills/editor-regions']
+		pages: ['quills/creating-quills', 'quills/claude-code', 'quills/wrapping-typst-templates', 'quills/acroform-backend', 'quills/versioning']
 	},
-	{ name: 'backends', title: 'Backends', pages: ['quills/typst-backend', 'quills/acroform-backend'] },
 	{
-		name: 'integrate',
-		title: 'Build it into your app',
-		pages: ['embed/editor', 'integration', 'integration/llm', 'integration/persistence', 'integration/operations']
+		name: 'reference',
+		title: 'Quill and document reference',
+		pages: ['quills/quill-yaml-reference', 'quills/typst-backend', 'authoring/markdown-syntax']
 	},
-	{ name: 'reference', title: 'Reference', pages: ['quills/quill-yaml-reference', 'authoring/markdown-syntax', 'authoring/card-yaml'] },
-	{ name: 'packages', title: 'Package references', pages: ['integration/python', 'integration/javascript'] },
-	{ name: 'diagnostics', title: 'Diagnostic codes', pages: ['reference/diagnostic-codes'], lookup: true }
+	{ name: 'app', title: 'Quillmark App', pages: ['app', 'app/deploy', 'app/api', 'app/config'] },
+	{
+		name: 'code',
+		title: 'Use it from code',
+		pages: ['integration', 'integration/llm', 'embed/editor', 'integration/operations']
+	}
 ];
 
 const absolute = (href) => (href.startsWith('/') ? site + href : href);
@@ -62,7 +63,10 @@ function clean(text) {
 		const t = line.trim();
 		if (/^import .* from '[^']*';?$/.test(t)) continue;
 		if (/^<\/?(Tabs|CardGrid|div)\b[^>]*>$/.test(t) || t === '</TabItem>') continue;
-		if (/^<LiveQuill\b.*\/>$/.test(t)) continue;
+		if (/^<LiveQuill\b.*\/>$/.test(t)) {
+			out.push('(A live demo runs here: the invoice form beside its page.)');
+			continue;
+		}
 		if (t.startsWith('<TabItem ')) {
 			out.push('', `**${attr(t, 'label')}**`, '');
 			continue;
@@ -133,10 +137,16 @@ const index = [
 	'',
 	`> ${home.description}`,
 	'',
-	`Every page as Markdown, by topic: each topic file holds the pages listed under it, and llms-full.txt holds them all. Sizes are in characters. \`npx quillmark docs\` lists the pages the CLI carries offline.`
+	`A quill is a document template: a directory with \`Quill.yaml\`, which declares typed fields, and a layout in Typst or over an existing PDF form. A document fills those fields in. Quillmark is Apache-2.0 and pre-1.0, and you run it yourself: there is no hosted service and no API key.`,
+	'',
+	`- To make a quill or run the web form and HTTP API: \`npx quillmark\`, on Node 22 or later. \`npx quillmark docs\` prints these guides offline, matched to the installed version.`,
+	`- To render from code: \`pip install quillmark\`, \`npm install @quillmark/wasm\` or \`cargo add quillmark\`. The packages carry their API reference as types and docstrings.`,
+	`- To convert Typst to Word: \`qmdocx paper.typ\`.`,
+	`- Source: https://github.com/birdorbs/quillmark (engine, Python, WASM) and https://github.com/birdorbs/quillmark-js (\`npx quillmark\`, Svelte).`,
+	'',
+	`Each topic file below holds the pages listed under it as Markdown. Sizes are in characters.`
 ];
 const full = [];
-const small = [];
 for (const topic of topics) {
 	const docs = topic.pages.map((id) => byId.get(id));
 	const body = docs.map((d) => d.text).join('\n');
@@ -145,9 +155,7 @@ for (const topic of topics) {
 	index.push('', `## ${topic.title}`, '', `[llms-${topic.name}.txt](${site}/llms-${topic.name}.txt), ${kilo(body.length)}`, '');
 	for (const d of docs) index.push(`- [${d.title}](${d.url}): ${d.description} (${kilo(d.text.length)})`);
 	full.push(body);
-	if (!topic.lookup) small.push(body);
 }
-index.push('', '## All', '', `- [llms-full.txt](${site}/llms-full.txt): every page (${kilo(full.join('\n').length)})`, `- [llms-small.txt](${site}/llms-small.txt): every page but the diagnostic codes (${kilo(small.join('\n').length)})`);
+index.push('', '## All', '', `- [llms-full.txt](${site}/llms-full.txt): every page (${kilo(full.join('\n').length)})`);
 out('llms.txt', index.join('\n') + '\n');
 out('llms-full.txt', full.join('\n'));
-out('llms-small.txt', small.join('\n'));

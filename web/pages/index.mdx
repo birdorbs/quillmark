@@ -3,7 +3,7 @@ title: Quillmark
 description: "Open-source framework for document templates people fill in: typed fields, a Typst layout, a form with live preview, and validated PDF or Word out."
 template: splash
 hero:
-  tagline: Map content to layout. Data in. Pages out.
+  tagline: Turn a document into a form people fill in.
 head:
   - tag: title
     content: 'Quillmark: fill-in document templates for PDF and Word'
@@ -22,18 +22,22 @@ import { plateExcerpt as plate, quillYamlExcerpt as quillYaml } from '../../demo
 
 ## A quill is two files
 
-The invoice above is a **quill**: the fields a document fills in, and how they flow into a layout in [Typst](https://typst.app) or an existing PDF form. Those fields drive validation and the editing form.
+The invoice on this page is a **quill**, a document template. `Quill.yaml` declares the fields and their types. `plate.typ` lays them out in [Typst](https://typst.app). The same fields check what people enter and draw the form they fill in.
 
 <div class="two-files">
 	<Code code={quillYaml} lang="yaml" title="Quill.yaml" />
 	<Code code={plate} lang="typst" title="plate.typ" />
 </div>
 
+A quill can also print onto a PDF form you already have. The [gallery](https://quillmark.dev/gallery/) has more to try.
+
 ## Where next
 
 <CardGrid>
-	<LinkCard title="Give people a form to fill in" description="Run Quillmark App over your document and send your team a link." href="/app/" />
+	<LinkCard title="Give people a form to fill in" description="Run Quillmark App over your quill and send your team a link." href="/app/" />
 	<LinkCard title="Render from your own code" description="Over HTTP from any language, or in Python, JavaScript or Rust." href="/integration/" />
+	<LinkCard title="Decide whether it fits" description="What it adds to Typst or replaces in Word, and when it is the wrong tool." href="/getting-started/why/" />
+	<LinkCard title="Convert Typst to Word" description="In your browser or on the command line, with or without a quill." href="/typst-to-word/" />
 </CardGrid>
 
-Open source under Apache-2.0, and you run it yourself. [Why Quillmark](/getting-started/why/) covers when to use it.
+Quillmark is open source under Apache-2.0, and you run it yourself: there is no account and no hosted service. It is pre-1.0, so a release can [break things](/getting-started/why/#stability).

@@ -11,7 +11,7 @@ Quillmark makes PDF and Word documents from your JavaScript data, in Node and in
 - **Existing PDF forms**: a quill can also [fill a form you already have](https://quillmark.dev/quills/acroform-backend/).
 - **Runs where your code does**: rendering is WebAssembly, so a page can make a PDF without sending the data to a server.
 
-This is the library. To render from a terminal, or turn a Typst project into a Word file, use the [`quillmark`](https://www.npmjs.com/package/quillmark) command line.
+To render from a terminal, use the [`quillmark`](https://www.npmjs.com/package/quillmark) command line.
 
 ## Install
 
@@ -19,7 +19,7 @@ This is the library. To render from a terminal, or turn a Typst project into a W
 npm install @quillmark/wasm
 ```
 
-Node 22 or later, or a current browser. The package is an ES module and ships its TypeScript types.
+Node 22 or later, or a current browser. TypeScript types included.
 
 ## Quick start
 
@@ -99,34 +99,76 @@ For Word files, use `format: "docx"` and a `.docx` name. An `hours` of `"twelve"
 Error: field 'hours' could not be coerced to its schema type: string is not a valid integer
 ```
 
-`fromTree` takes a quill's files by path, so add every image and font a quill uses to the map.
+`fromTree` takes a quill's files by path: include every image and font it uses.
 
-### In the browser
+## In the browser
 
-The same code runs in a page: `fetch` the quill's files in place of `readFileSync`, and offer `result.artifacts[0].bytes` as a download. Vite's dev server needs one setting, or the package cannot find its WebAssembly:
+The same calls work in a page. Pack the quill with `npx quillmark pack`, `fetch` the file, and load it with `Quill.fromBundle(bytes)`. Vite 7's dev server needs one setting to find the WebAssembly:
 
 ```js
 // vite.config.js
 export default { optimizeDeps: { exclude: ["@quillmark/wasm"] } };
 ```
 
+### Live preview
+
+For a ready-made form and preview, use [`@quillmark/svelte`](https://quillmark.dev/embed/editor/). To paint pages yourself:
+
+```js
+const pages = document.querySelector("#pages"); // an empty element
+const session = await engine.open(quill, doc);
+
+function draw(numbers) {
+  while (pages.children.length > session.pageCount) pages.lastChild.remove();
+  while (pages.children.length < session.pageCount) pages.append(document.createElement("canvas"));
+  for (const n of numbers) {
+    const canvas = pages.children[n];
+    canvas.style.width = "100%";
+    const scale = canvas.clientWidth / session.pageSize(n).widthPt;
+    if (scale > 0) session.paint(canvas.getContext("2d"), n, scale * devicePixelRatio);
+  }
+}
+draw([...Array(session.pageCount).keys()]);
+
+// After each edit to doc:
+draw(session.update(doc).dirtyPages);
+// When the preview closes:
+session.free();
+```
+
+A hidden element has no width: draw every page once a `ResizeObserver` reports one.
+
+To find the field under a click, give `session.fieldAt` the point in PDF units, measured from the bottom left of the page:
+
+```js
+pages.addEventListener("click", (e) => {
+  const n = [...pages.children].indexOf(e.target);
+  if (n < 0) return;
+  const { widthPt, heightPt } = session.pageSize(n);
+  const k = e.target.clientWidth / widthPt;
+  console.log(session.fieldAt(n, e.offsetX / k, heightPt - e.offsetY / k, 4 / k)); // "main.name"
+});
+```
+
+### A form of your own
+
+`quill.schema` describes every field, with its type, title, description and choices, for a form to draw. Write what someone enters with `quill.writer(doc).set(name, value)`, clear it back to the default with `doc.removeField(name)`, and show what `quill.validate(doc)` returns beside the field each `path` names.
+
+### In a worker
+
+A render holds the page's thread. `new WorkerEngine()` in place of `new Engine()` renders in a Web Worker instead, and a session's `update` and `paint` then return promises.
+
 ## Next
 
 | To | Read |
 |---|---|
-| Look up a method, an option or an error | [JavaScript API](https://quillmark.dev/integration/javascript/) |
-| Build documents from your data, add images, or write the body in Markdown | [Render from Code](https://quillmark.dev/integration/) |
-| Put a form editor with a live preview in your app | [Editor and Preview](https://quillmark.dev/embed/editor/) |
+| Add images, store documents, or handle errors | [Render from Code](https://quillmark.dev/integration/) |
+| Look up a method or an option | The package's commented types, `runtime/runtime.d.ts` and `core/wasm.d.ts` |
 | Design a quill of your own beside a live preview | [Creating Quills](https://quillmark.dev/quills/creating-quills/) |
-| Save documents and load them again later | [Storing Documents](https://quillmark.dev/integration/persistence/) |
 | Have a language model fill documents | [Fill Documents from an LLM](https://quillmark.dev/integration/llm/) |
-
-## Used by
-
-[TongueToQuill](https://tonguetoquill.com): 150K+ real-world documents exported for 65K+ government users. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
 
 ## Status
 
-Quillmark is pre-1.0, and any release can change the API. Its [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps, and the [changelog](https://github.com/birdorbs/quillmark/blob/main/CHANGELOG.md) records each one. Report bugs in [GitHub issues](https://github.com/birdorbs/quillmark/issues).
+Pre-1.0: any release can change the API. [What that means](https://quillmark.dev/getting-started/why/#stability). [Changelog](https://github.com/birdorbs/quillmark/blob/main/CHANGELOG.md), [issues](https://github.com/birdorbs/quillmark/issues).
 
-Quillmark is maintained by [birdorbs](https://birdorbs.com/) and licensed under Apache 2.0.
+Maintained by [birdorbs](https://birdorbs.com/) under Apache 2.0.

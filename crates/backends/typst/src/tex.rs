@@ -112,7 +112,7 @@ pub(crate) fn unsupported<'a>(at: &DocPath, content: &'a Content, diags: &mut Ve
         diags.push(warn(
             format!("an equation in this field uses {}, which the Typst backend does not lower", named.join(", ")),
             format!(
-                "the Typst backend lowers the TeX math commands docs/authoring/markdown-syntax.md lists; rewrite {them} with those"
+                "the Typst backend lowers the TeX math commands https://quillmark.dev/authoring/markdown-syntax/#math describes; rewrite {them} with those"
             ),
         ));
     }

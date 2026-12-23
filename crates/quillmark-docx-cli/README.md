@@ -43,19 +43,7 @@ With Rust, `cargo binstall quillmark-docx-cli` fetches the same binary, and `car
 qmdocx [OPTIONS] <INPUT> [OUTPUT]
 ```
 
-`INPUT` is a `.typ` file, or `-` to read the Typst source from stdin. `OUTPUT` defaults to `INPUT` with a `.docx` extension, and `-` writes to stdout. Reading from stdin, `OUTPUT` is required, and the main file sits at the top of the project root, so `#import "hints.typ"` and relative paths resolve from the current directory or `--root`. The flags follow `typst compile`'s, with the same environment variables:
-
-| Flag | Environment | |
-|---|---|---|
-| `--root DIR` | `TYPST_ROOT` | The project root, above which no file is read; the input's directory by default, or the current directory for stdin |
-| `--input KEY=VALUE` | | A `sys.inputs` entry; repeat for more |
-| `--font-path DIR` | `TYPST_FONT_PATHS` | A directory searched for fonts, whose faces come before the system's; repeat for more |
-| `--ignore-system-fonts` | `TYPST_IGNORE_SYSTEM_FONTS` | Use no installed font |
-| `--ignore-embedded-fonts` | `TYPST_IGNORE_EMBEDDED_FONTS` | Use none of the fonts Typst embeds |
-| `--package-path DIR` | `TYPST_PACKAGE_PATH` | Where local packages are read from |
-| `--package-cache-path DIR` | `TYPST_PACKAGE_CACHE_PATH` | Where downloaded packages are kept |
-| `--creation-timestamp SECONDS` | `SOURCE_DATE_EPOCH` | The time `datetime.today()` reads |
-| `--title TITLE` | | The Word file's title, in place of the document's |
+`INPUT` is a `.typ` file, or `-` to read the Typst source from stdin. `OUTPUT` defaults to `INPUT` with a `.docx` extension, and `-` writes to stdout. Reading from stdin, `OUTPUT` is required, and the main file sits at the top of the project root, so `#import "hints.typ"` and relative paths resolve from the current directory or `--root`. The flags follow `typst compile`'s, with the same environment variables, and `qmdocx --help` lists them.
 
 A `@preview` package is read from the same directories `typst compile` uses, and downloaded from Typst Universe into the cache when it is missing. A proxy is taken from `HTTPS_PROXY`, and certificates from the system's store.
 
@@ -71,13 +59,11 @@ Where Typst tags nothing, as for a list a template draws itself, the document ma
 
 This crate's version is the `quillmark-docx` version it runs, and the [changelog](https://github.com/birdorbs/quillmark/blob/main/crates/quillmark-docx/CHANGELOG.md) is that crate's. The Typst version is the one the `quillmark-docx` README's table pairs with it.
 
-The command's contract is its flags, their environment variables, what `OUTPUT` defaults to, and the exit codes. A break to one waits for a major release of `quillmark-docx`, since the two share a version. The wording of what it prints on stderr is not part of it.
+A break to the flags, their environment variables, the default `OUTPUT` or the exit codes waits for a major release.
 
 ## Contributing
 
 If a Typst file comes out wrong in Word, open an issue with the [Word export form](https://github.com/birdorbs/quillmark/issues/new?template=word-export.yml).
-
-Give us a star if it's useful: [birdorbs/quillmark](https://github.com/birdorbs/quillmark)
 
 ## License
 
