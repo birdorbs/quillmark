@@ -321,7 +321,7 @@ fn unread_diagnostic(at: &DocPath, unread: Unread) -> Diagnostic {
         Unread::Caption => {
             return Diagnostic::new(
                 Severity::Warning,
-                "a line opening `: ` is text here, not a caption".to_string(),
+                "A line opening `: ` is text here, not a caption.".to_string(),
             )
             .with_code("caption::unread".to_string())
             .with_path(at.to_string())
@@ -340,11 +340,11 @@ fn unread_diagnostic(at: &DocPath, unread: Unread) -> Diagnostic {
             } else {
                 format!("Write `[@{key}]`.")
             };
-            let message = format!("`@{key}` is text here, not a reference to `{key}`");
+            let message = format!("`@{key}` is text here, not a reference to `{key}`.");
             ("ref::unread", "key", key, message, hint)
         }
         Unread::Label(label) => {
-            let message = format!("`{{#{label}}}` is text here, not a label");
+            let message = format!("`{{#{label}}}` is text here, not a label.");
             let hint = "A label is letters and digits with a single `:`, `-`, `_` or `.` between them. It ends a \
                         heading, a display equation's line or the `: ` line under a figure, after a space, \
                         beside only what that place takes."
@@ -381,7 +381,7 @@ fn uncaptioned(at: &DocPath, label: &str) -> Diagnostic {
     Diagnostic::new(
         Severity::Warning,
         format!(
-            "the figure `{label}` has no caption, so its number prints only where it is referred to"
+            "Figure `{label}` has no caption, so its number prints only where it is referred to."
         ),
     )
     .with_code("caption::missing".to_string())
@@ -393,9 +393,7 @@ fn uncaptioned(at: &DocPath, label: &str) -> Diagnostic {
 fn duplicate_label(at: &DocPath, label: &str, first: &DocPath) -> Diagnostic {
     Diagnostic::new(
         Severity::Warning,
-        format!(
-            "the label `{label}` is already on something earlier, in `{first}`, which keeps it"
-        ),
+        format!("Label `{label}` is already used earlier, in `{first}`, which keeps it."),
     )
     .with_code("label::duplicate".to_string())
     .with_path(at.to_string())
@@ -406,7 +404,7 @@ fn duplicate_label(at: &DocPath, label: &str, first: &DocPath) -> Diagnostic {
 fn shared_key(at: &DocPath, key: &str, first: &DocPath) -> Diagnostic {
     Diagnostic::new(
         Severity::Warning,
-        format!("the entry `{key}` repeats a key `{first}` holds, whose entry is cited"),
+        format!("Entry `{key}` repeats a key in `{first}`, whose entry is cited."),
     )
     .with_code("bibliography::duplicate_key".to_string())
     .with_path(at.to_string())
@@ -423,9 +421,7 @@ fn dropped_field(at: &DocPath, dropped: &crate::bibliography::DroppedField) -> D
     } = dropped;
     Diagnostic::new(
         Severity::Warning,
-        format!(
-            "the `{field}` of the entry `{key}` on line {line} does not read ({reason}), so it is left out"
-        ),
+        format!("The `{field}` of entry `{key}` (line {line}) is left out: {reason}."),
     )
     .with_code("bibliography::invalid_field".to_string())
     .with_path(at.to_string())
@@ -440,16 +436,16 @@ fn dropped_entry(at: &DocPath, entry: &crate::bibliography::DroppedEntry) -> Dia
     let named = entry
         .key
         .as_ref()
-        .map_or("an entry".to_string(), |k| format!("the entry `{k}`"));
+        .map_or("An entry".to_string(), |k| format!("Entry `{k}`"));
     let (code, message, hint) = match &entry.reason {
         DropReason::Duplicate => (
             "bibliography::duplicate_key",
-            format!("{named} on line {line} repeats a key an entry above holds, so it is left out"),
+            format!("{named} (line {line}) is left out: an entry above has the same key."),
             "Remove one of the two, or give it another key.",
         ),
         DropReason::Invalid(why) => (
             "bibliography::invalid_entry",
-            format!("{named} on line {line} does not read as BibTeX ({why}), so it is left out"),
+            format!("{named} (line {line}) is left out: {why}."),
             "Correct the entry: `@type{key, field = {value}, …}`.",
         ),
     };

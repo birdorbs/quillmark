@@ -221,13 +221,28 @@ fn present<'de, D: serde::Deserializer<'de>>(
 
 #[derive(Debug, Clone, thiserror::Error, PartialEq, Eq)]
 pub enum CoercionError {
-    #[error("cannot coerce `{value}` to type `{target}` at `{path}`: {reason}")]
+    #[error("{}", uncoercible_message(.path, .value, .target, .reason))]
     Uncoercible {
         path: String,
         value: String,
         target: String,
+        /// What is wrong with the value: the predicate of "is", such as `not an
+        /// integer`, or at a `richtext` or `text` target a clause of its own.
         reason: String,
     },
+}
+
+/// A content target's `value` is a placeholder, so its message quotes none.
+fn uncoercible_message(path: &str, value: &str, target: &str, reason: &str) -> String {
+    match target {
+        crate::document::edit::CODEC_RICHTEXT | crate::document::edit::CODEC_TEXT => {
+            format!("`{path}` is not valid {target}: {reason}.")
+        }
+        TEXT_SINGLE_LINE_TARGET | RICHTEXT_SINGLE_LINE_TARGET | RICHTEXT_LINES_TARGET => {
+            format!("`{path}` is {reason}.")
+        }
+        _ => format!("`{path}` is `{value}`, which is {reason}."),
+    }
 }
 
 impl CoercionError {
@@ -562,7 +577,7 @@ impl QuillConfig {
                     path,
                     json_value,
                     "boolean",
-                    "value is not coercible to boolean",
+                    "not a boolean",
                 ))
             }
             FieldType::Number => {
@@ -577,7 +592,7 @@ impl QuillConfig {
                         path,
                         s,
                         "number",
-                        "string is not a valid number",
+                        "not a number",
                     ));
                 }
                 if mode == Leniency::Render {
@@ -593,7 +608,7 @@ impl QuillConfig {
                     path,
                     json_value,
                     "number",
-                    "value is not coercible to number",
+                    "not a number",
                 ))
             }
             FieldType::Integer => {
@@ -608,7 +623,7 @@ impl QuillConfig {
                         path,
                         json_value,
                         "integer",
-                        "integer value exceeds i64 range",
+                        "too large for an integer",
                     ));
                 }
                 if let Some(s) = json_value.as_str() {
@@ -619,7 +634,7 @@ impl QuillConfig {
                         path,
                         s,
                         "integer",
-                        "string is not a valid integer",
+                        "not an integer",
                     ));
                 }
                 if mode == Leniency::Render {
@@ -635,7 +650,7 @@ impl QuillConfig {
                     path,
                     json_value,
                     "integer",
-                    "value is not coercible to integer",
+                    "not an integer",
                 ))
             }
             // An enum coerces as a string; domain membership is the validation
@@ -653,7 +668,7 @@ impl QuillConfig {
                         path,
                         json_value,
                         field_schema.r#type.as_str(),
-                        "value is not a string",
+                        "not a string",
                     )),
                 }
             }
@@ -668,8 +683,8 @@ impl QuillConfig {
                             path,
                             "<text>",
                             "text",
-                            "text carries no marks, islands, or block \
-                                 formatting (lists, quotes, headings)",
+                            "it holds marks, islands, or block formatting (lists, quotes, \
+                                 headings)",
                         ));
                     }
                     if multiline {
@@ -685,7 +700,7 @@ impl QuillConfig {
                             path,
                             "<text>",
                             TEXT_SINGLE_LINE_TARGET,
-                            "text requires a single line; declare shape: lines to admit more",
+                            "not a single line: declare `shape: lines` in the schema to allow more",
                         ));
                     }
                     Ok(rt)
@@ -702,12 +717,7 @@ impl QuillConfig {
                     let rt = quillmark_content::model::Content::from_value_lenient(json_value)
                         .map(|read| read.content)
                         .map_err(|e| {
-                            CoercionError::uncoercible(
-                                path,
-                                "<object>",
-                                "text",
-                                format!("not a valid content object: {e}"),
-                            )
+                            CoercionError::uncoercible(path, "<object>", "text", e.to_string())
                         })?;
                     return Ok(commit(Some(json_value), &plain_check(rt)?));
                 }
@@ -718,7 +728,7 @@ impl QuillConfig {
                             path,
                             json_value,
                             "text",
-                            "value is not a text string or content",
+                            "expected a string or a content object",
                         )),
                     };
                 };
@@ -737,9 +747,8 @@ impl QuillConfig {
                         path,
                         "<richtext>",
                         RICHTEXT_SINGLE_LINE_TARGET,
-                        "richtext requires a single paragraph line with no list/quote \
-                             container, and no island but an inline equation; declare \
-                             shape: lines or shape: blocks to admit more",
+                        "not a single line of a paragraph: declare `shape: lines` or \
+                             `shape: blocks` in the schema to allow more",
                     )
                 };
                 let lines_err = || {
@@ -747,7 +756,8 @@ impl QuillConfig {
                         path,
                         "<richtext>",
                         RICHTEXT_LINES_TARGET,
-                        RICHTEXT_LINES_REASON,
+                        "not paragraphs and line breaks alone: declare `shape: blocks` in the \
+                             schema to allow more",
                     )
                 };
                 let inline_check =
@@ -787,12 +797,7 @@ impl QuillConfig {
                 if json_value.is_object() {
                     let mut rt = quillmark_content::model::Content::from_value(json_value)
                         .map_err(|e| {
-                            CoercionError::uncoercible(
-                                path,
-                                "<object>",
-                                "richtext",
-                                format!("not a valid richtext content: {e}"),
-                            )
+                            CoercionError::uncoercible(path, "<object>", "richtext", e.to_string())
                         })?;
                     inline_check(&rt)?;
                     rt.codec = quillmark_content::model::Codec::Rich;
@@ -841,7 +846,7 @@ impl QuillConfig {
                                 path,
                                 json_value,
                                 field_schema.r#type.as_str(),
-                                "value must be a string",
+                                "not a string",
                             ));
                         }
                     } else {
@@ -849,7 +854,7 @@ impl QuillConfig {
                             path,
                             json_value,
                             field_schema.r#type.as_str(),
-                            "value must be a single string",
+                            "not a single string",
                         ));
                     }
                 } else {
@@ -857,7 +862,7 @@ impl QuillConfig {
                         path,
                         json_value,
                         field_schema.r#type.as_str(),
-                        "value must be a string",
+                        "not a string",
                     ));
                 };
 
@@ -874,7 +879,10 @@ impl QuillConfig {
                         path,
                         text,
                         field_schema.r#type.as_str(),
-                        format!("expected {}", super::formats::format_grammar(format)),
+                        format!(
+                            "not a {format}: write {}",
+                            super::formats::format_grammar(format)
+                        ),
                     ))
                 }
             }
@@ -895,7 +903,7 @@ impl QuillConfig {
                             path,
                             json_value,
                             "object",
-                            "value is not an object",
+                            "not an object",
                         )),
                     }
                 }
@@ -906,7 +914,7 @@ impl QuillConfig {
                     path,
                     json_value,
                     "bibliography",
-                    "a bibliography is a string of BibTeX source",
+                    "not a string of BibTeX source",
                 )),
             },
             FieldType::Image => match super::image::read(json_value) {
@@ -919,7 +927,7 @@ impl QuillConfig {
                         json_value,
                         "image",
                         format!(
-                            "`{}` is not an attachment key: a relative path of ASCII letters, \
+                            "not an image: `{}` is not an attachment key, a relative path of ASCII letters, \
                              digits, `.`, `-` and `_` segments joined by `/`",
                             r.src
                         ),
@@ -933,7 +941,7 @@ impl QuillConfig {
                             path,
                             json_value,
                             "image",
-                            format!("an image is `{{src, alt}}`, and `{key}` is neither"),
+                            format!("not an image: `{key}` is neither `src` nor `alt`"),
                         )),
                     }
                 }
@@ -943,7 +951,7 @@ impl QuillConfig {
                         path,
                         json_value,
                         "image",
-                        "an image is `{src, alt}`, with `src` a non-empty attachment key",
+                        "not an image: write `{src, alt}`, with `src` a non-empty attachment key",
                     )),
                 },
             },
@@ -955,7 +963,7 @@ impl QuillConfig {
                             path,
                             json_value,
                             "matrix",
-                            "value is not a mapping of member ids",
+                            "not a mapping of member ids",
                         )),
                     };
                 };
@@ -1098,7 +1106,7 @@ impl QuillConfig {
                         path,
                         json_value,
                         "enum",
-                        "value is neither a member nor a variant container",
+                        "neither a member nor a mapping with one",
                     )),
                 },
             };
@@ -1124,7 +1132,7 @@ impl QuillConfig {
                                 &path.field(key),
                                 value,
                                 "enum",
-                                "value is not a string",
+                                "not a string",
                             ));
                         }
                     },
@@ -3139,9 +3147,9 @@ impl QuillConfig {
             Self::validate_title_literal(card.title.as_deref(), label, &mut errors);
         }
 
-        // An acroform quill is filled on its page alone: every box from the
-        // main card, and every value as typed text, so no answer needs a
-        // control the page has none for.
+        // An acroform quill prints into a fixed set of boxes: every box from
+        // the main card, and every value as typed text, so no answer is one
+        // the form cannot show.
         if backend == "acroform" {
             if let Some(card) = card_kinds.first() {
                 errors.push(

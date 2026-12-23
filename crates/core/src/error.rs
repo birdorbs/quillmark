@@ -63,7 +63,8 @@ pub struct YamlError {
 }
 
 impl YamlError {
-    /// What went wrong, in YAML terms.
+    /// What went wrong, in YAML terms, with the lines around it where the
+    /// parser located it.
     pub fn message(&self) -> &str {
         &self.message
     }
@@ -90,7 +91,10 @@ impl YamlError {
         let enriched = crate::document::yaml_hints::enrich_yaml_error(&err.to_string(), yaml);
         let loc = err.location();
         Self {
-            message: enriched.message,
+            message: match loc {
+                Some(_) => crate::document::yaml_hints::without_position(&enriched.message),
+                None => enriched.message,
+            },
             hint: enriched.hint,
             line: loc.and_then(|l| u32::try_from(l.line()).ok()),
             column: loc.and_then(|l| u32::try_from(l.column()).ok()),
@@ -110,8 +114,9 @@ impl YamlError {
 
 impl std::fmt::Display for YamlError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // The message already opens with the position and the parser's caret
-        // diagram; line/column are the structured reading of the same fact.
+        if let (Some(line), Some(column)) = (self.line, self.column) {
+            write!(f, "line {line} column {column}: ")?;
+        }
         f.write_str(&self.message)
     }
 }
@@ -887,7 +892,7 @@ mod args_reference {
                 path: "card_kinds.sig.n".into(),
                 value: "\"x\"".into(),
                 target: "integer".into(),
-                reason: "string is not a valid integer".into(),
+                reason: "not an integer".into(),
             }
             .args(),
         );

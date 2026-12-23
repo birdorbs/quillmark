@@ -2239,6 +2239,19 @@ impl<'a> Lower<'a> {
         if name == family && data.is_none() {
             self.tally.count(Code::FontNotEmbedded, family, 1);
         }
+        let shown = match (&face.weights[..], data) {
+            ([first, ..], Some(d)) if !crate::font::variable(d) => *first,
+            _ if face.bold => 700,
+            _ => 400,
+        };
+        for &weight in face.weights.iter().filter(|&&w| w != shown) {
+            self.flattened
+                .entry(family.to_string())
+                .or_default()
+                .entry(shown)
+                .or_default()
+                .insert(weight);
+        }
         let decl = self.fonts.entry(name.clone()).or_insert_with(|| FontDecl {
             name: name.clone(),
             alt_name: (name != family).then(|| family.to_string()),

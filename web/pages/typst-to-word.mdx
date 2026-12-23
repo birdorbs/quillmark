@@ -26,10 +26,6 @@ head:
     content: '{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","@id":"https://quillmark.dev/typst-to-word/#app","name":"Typst to Word","url":"https://quillmark.dev/typst-to-word/","description":"Converts a Typst document to an editable Word .docx in the browser, with headings, lists, tables, footnotes, equations and page numbers as native Word elements.","applicationCategory":"UtilitiesApplication","operatingSystem":"Any (web browser)","browserRequirements":"Requires WebAssembly","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://www.apache.org/licenses/LICENSE-2.0","publisher":{"@id":"https://birdorbs.com/#organization"},"isPartOf":{"@id":"https://quillmark.dev/#website"}}]}'
 ---
 
-## What you get
-
-The result has editable equations, headings, lists, tables and footnotes, all native to Word. Text reflows in Word like any document.
-
 ## Install
 
 macOS or Linux:
@@ -67,7 +63,7 @@ npx quillmark adopt main.typ
 npx quillmark render -f docx
 ```
 
-`adopt` makes the project a [quill](/getting-started/concepts/) where it stands: it adds a `Quill.yaml`, the packages the project imports and the fonts it needs, and changes none of your files. `render -f docx` then writes the Word file to `out/`, through the same converter as `qmdocx`, with each font that has no matching Word face embedded. A render reads no installed font and no network, so every machine sets the file in the same fonts.
+`adopt` adds what a render needs and changes none of your files. `render -f docx` then writes the Word file to `out/`, through the same converter as `qmdocx`, with each font that has no matching Word face embedded. A render reads no installed font and no network, so every machine sets the file in the same fonts.
 
 ## Other converters
 

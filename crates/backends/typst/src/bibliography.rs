@@ -240,7 +240,7 @@ fn blocks(source: &str) -> Vec<(Range<usize>, Result<RawBibliography<'_>, String
         }
         let read = match end {
             Some(end) => parse_at(source, at, end),
-            None => Err("a brace or a quote in it is not closed".to_string()),
+            None => Err("a brace or quote is not closed".to_string()),
         };
         let next = match (&read, end) {
             (_, Some(end)) => end,

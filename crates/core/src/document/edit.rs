@@ -74,7 +74,7 @@ pub enum EditError {
     /// a card whose `$kind` carries no schema). A property an `object` field
     /// does not declare is the same error one level down, `at` naming it. Use
     /// [`Card::store_field`](Card::store_field) for opaque storage.
-    #[error("field '{}' is not declared in the schema", render_at(.field, .at))]
+    #[error("`{}` is not declared in the schema", render_at(.field, .at))]
     UnknownField {
         field: String,
         /// The steps from the field to the undeclared name, its last segment
@@ -138,7 +138,7 @@ pub enum EditError {
     ///
     /// `codec` is the declared type's, not the stored shape's. Absence is not
     /// this error: a missing field is `None`, and reads as the empty content.
-    #[error("{codec} field '{}': {message}", render_at(.field, .at))]
+    #[error("`{}` is not valid {codec}: {message}", render_at(.field, .at))]
     FieldDecode {
         field: String,
         /// The steps from the field to the value that failed, empty when the
@@ -159,7 +159,7 @@ pub enum EditError {
     /// single `Content`, so it lands here. Address one of its elements with
     /// [`get_content_at`](crate::reader::TypedReader::get_content_at), which
     /// raises this in turn for a path that resolves to no content leaf.
-    #[error("field '{}' is declared '{declared}', which is not a content field", render_at(.field, .at))]
+    #[error("`{}` is declared `{declared}`, which is not a content field", render_at(.field, .at))]
     FieldNotContent {
         field: String,
         /// The steps from the field to the addressed value, empty when the field
@@ -173,8 +173,8 @@ pub enum EditError {
     /// decoded to a multi-line content. Both text codecs carry the constraint,
     /// so one code covers both and `codec` says which codec raised it.
     #[error(
-        "{codec} field '{field}' is not a single line: {codec} requires a single line with \
-         no container, and no island but an inline equation; declare shape: lines to admit more"
+        "`{field}` takes one line of text, but holds more than that; declare `shape: lines` in \
+         the schema to allow more"
     )]
     FieldNotSingleLine {
         field: String,
@@ -188,12 +188,12 @@ pub enum EditError {
     /// a non-object for an `object`, …). Content fields report through
     /// [`FieldDecode`](Self::FieldDecode) / [`FieldNotSingleLine`](Self::FieldNotSingleLine)
     /// instead.
-    #[error("field '{field}' could not be coerced to its schema type: {message}")]
+    #[error("`{field}` {message}")]
     FieldCoercionFailed {
         field: String,
-        /// The schema type the write was coerced against; `message` alone is
-        /// English.
+        /// The schema type the write was coerced against.
         target: String,
+        /// What is wrong with the field, in English, as its predicate.
         message: String,
     },
 
@@ -723,9 +723,10 @@ pub fn validate_payload(payload: &Payload) -> Result<(), PayloadViolation> {
 /// Keys on the coercion `target`, not the field's own type, because the
 /// constraint can be nested: an `array` of one-line `richtext` items fails with
 /// `target == RICHTEXT_SINGLE_LINE_TARGET` while the field's type is `Array`.
-fn conform_error_to_edit(name: &str, err: CoercionError) -> EditError {
+/// `root` is the field's own path, which the error's path is at or below.
+fn conform_error_to_edit(name: &str, root: &crate::path::DocPath, err: CoercionError) -> EditError {
     let CoercionError::Uncoercible {
-        path: _,
+        path,
         value: _,
         target,
         reason,
@@ -747,9 +748,12 @@ fn conform_error_to_edit(name: &str, err: CoercionError) -> EditError {
             message: reason,
         },
         _ => EditError::FieldCoercionFailed {
+            message: match path.strip_prefix(&root.to_string()) {
+                None | Some("") => format!("is {reason}"),
+                Some(at) => format!("holds a value at `{field}{at}` that is {reason}"),
+            },
             field,
             target,
-            message: reason,
         },
     }
 }
@@ -791,14 +795,9 @@ pub(crate) fn resolve_field_write(
 ) -> Result<(QuillValue, Vec<Diagnostic>), EditError> {
     check_field_name(name)?;
     let mut drops = Vec::new();
-    let stored = QuillConfig::conform_value(
-        value,
-        schema,
-        &base.field(name),
-        Leniency::Write,
-        &mut drops,
-    )
-    .map_err(|e| conform_error_to_edit(name, e))?;
+    let root = base.field(name);
+    let stored = QuillConfig::conform_value(value, schema, &root, Leniency::Write, &mut drops)
+        .map_err(|e| conform_error_to_edit(name, &root, e))?;
     check_field(name, stored.as_json())?;
     Ok((stored, drops))
 }

@@ -301,6 +301,9 @@ mod tests {
             "1-indexed position at or past the unclosed sequence: {loc:?}"
         );
         assert_eq!(diag.code.as_deref(), Some("quill::yaml_parse_error"));
+        for position in [format!("line {}", loc.line), format!(":{}:", loc.line)] {
+            assert!(!diag.message.contains(&position), "{}", diag.message);
+        }
     }
 
     /// `YamlError` promises the parser is invisible, text included.

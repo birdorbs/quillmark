@@ -370,6 +370,19 @@ fn a_rounded_highlight_is_its_texts_shading_alone() {
 }
 
 #[test]
+fn a_weight_only_a_picture_shows_is_not_reported_as_flattened() {
+    let flattened = |text: &str| {
+        let (_, codes) = render(&format!(
+            "#set page(width: 300pt, height: 300pt)\n{text}\n\nBody.\n"
+        ));
+        codes.iter().any(|c| c == "docx::font_weight_flattened")
+    };
+    let medium = "#text(weight: 500)[Stamp]";
+    assert!(flattened(medium));
+    assert!(!flattened(&format!("#rotate(20deg)[{medium}]")));
+}
+
+#[test]
 fn measured_pitch_distances_tables_and_a_first_page_float() {
     let (parts, codes) = render(&format!(
         "{PAGE}A paragraph with words enough that it wraps onto a second line of text here.\n\n\

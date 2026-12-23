@@ -75,9 +75,9 @@ pub fn check_form(source: &Quill) -> Result<(), RenderError> {
     read_form(source).map(|_| ())
 }
 
-/// A warning for each schema field no `Form.yaml` widget binds: a reader who
-/// fills the form on the page has no box to answer it in. Empty where the
-/// form does not load, which [`check_form`] reports.
+/// A warning for each schema field no `Form.yaml` widget binds: its value
+/// prints nowhere on the form. Empty where the form does not load, which
+/// [`check_form`] reports.
 pub fn boxless_fields(source: &Quill) -> Vec<Diagnostic> {
     let Ok(form) = read_form(source) else {
         return Vec::new();

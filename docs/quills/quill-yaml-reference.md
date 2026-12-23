@@ -1,9 +1,9 @@
 ---
-title: "Quill.yaml Reference"
+title: "Quill.yaml reference"
 description: "Every key of Quill.yaml: quill metadata, field types and constraints, card kinds, UI hints and the typst section."
 ---
 
-`Quill.yaml` names a quill, a document template, and declares the fields a document holds. [Creating Quills](creating-quills.md) is the hands-on introduction; this page lists every key.
+`Quill.yaml` names a quill and declares the fields a document holds. [Create a quill](creating-quills.md) is the hands-on introduction; this page lists every key.
 
 ```yaml
 # yaml-language-server: $schema=https://quillmark.dev/schemas/quill.schema.json
@@ -55,7 +55,7 @@ An editor running the YAML language server, such as VS Code with the Red Hat YAM
 | `name` (required) | The quill's id: `snake_case` (`^[a-z][a-z0-9_]*$`), at most 64 characters |
 | `backend` (required) | The rendering backend: `typst` or `acroform` |
 | `description` (required) | What the quill is for, shown in a gallery or quill picker. It titles a Typst PDF when the plate names no title |
-| `version` (required) | `MAJOR.MINOR.PATCH`, quoted, bumped by what the change costs a stored document ([Quill Versioning](versioning.md)) |
+| `version` (required) | `MAJOR.MINOR.PATCH`, quoted, bumped by what the change costs a stored document ([Version a quill](versioning.md)) |
 | `author` | Who made the quill. Default `"Unknown"` |
 | `license` | An SPDX expression: `MIT`, `Apache-2.0 OR MIT`. A license off the SPDX list is `LicenseRef-<name>` |
 | `homepage` | Where the quill's source or docs live: an absolute `http` or `https` URL |
@@ -183,7 +183,7 @@ A written value is kept: `0`, `false`, `""` and `[]` are answers. On an `enum?`,
 
 ### Number bounds: `min` and `max`
 
-From engine 0.154, a `number` or `integer` takes `min:`, `max:` or both. Each bound is itself allowed, and a value outside its bounds is an error.
+A `number` or `integer` takes `min:`, `max:` or both. Each bound is itself allowed, and a value outside its bounds is an error.
 
 ```yaml
 tax_rate:
@@ -200,7 +200,7 @@ An `image` field holds `{src, alt}`. `src` is a relative path such as `images/lo
 
 ### Bibliography
 
-From engine 0.154, a `bibliography` field holds BibTeX, the contents of a `.bib` file, and its entries' keys are what the document [cites](../authoring/markdown-syntax.md#references-and-citations):
+A `bibliography` field holds BibTeX, the contents of a `.bib` file, and its entries' keys are what the document [cites](../authoring/markdown-syntax.md#references-and-citations):
 
 ```yaml
 references: |

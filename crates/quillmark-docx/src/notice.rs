@@ -67,11 +67,13 @@ pub enum Code {
     HintMisused,
     /// `docx::font_not_embedded`: a font with no metric-compatible Word face and no `font` hint is named without being embedded, so Word substitutes another where it is not installed.
     FontNotEmbedded,
+    /// `docx::font_weight_flattened`: a font is drawn in more weights than the two Word holds of it, so some are shown as another.
+    FontWeightFlattened,
     /// `docx::shape_dropped`: a drawn line or box that no table border, text decoration or footnote rule explains is left out.
     ShapeDropped,
     /// `docx::ink_dropped`: text or an image that no paragraph, table, text box or picture holds is left out.
     InkDropped,
-    /// `docx::probes_disabled`: the probes the export adds moved the document's ink, so the Word file is read without the ones around blocks, without all but the page's, or without any, as the message says, and carries less structure. A `linebreak(justify: true)` does this.
+    /// `docx::probes_disabled`: the probes the export adds moved the document's ink, so the Word file is read without the ones around blocks, without all but the page's, or without any, and carries less structure. A `linebreak(justify: true)` does this.
     ProbesDisabled,
     /// `docx::form_field_declined`: a form or signature field of the document's PDF is left out. [`export`](crate::from_typst::export) never raises it; a caller that writes such fields does.
     FormFieldDeclined,
@@ -105,6 +107,7 @@ impl Code {
             Code::ColumnsFlattened => "docx::columns_flattened",
             Code::DirectionDropped => "docx::direction_dropped",
             Code::FontNotEmbedded => "docx::font_not_embedded",
+            Code::FontWeightFlattened => "docx::font_weight_flattened",
             Code::ShapeDropped => "docx::shape_dropped",
             Code::InkDropped => "docx::ink_dropped",
             Code::ProbesDisabled => "docx::probes_disabled",
@@ -119,15 +122,16 @@ impl Code {
     pub fn hint(self) -> Option<&'static str> {
         match self {
             Code::ProbesDisabled => Some(
-                "A `linebreak(justify: true)` does this, since the line break probe cannot keep \
-                 its `justify`, as does a `pad` or `columns` alone in a box or \
-                 cell taller than what it holds, since it takes that height only where no probe \
-                 is beside it.",
+                "A `linebreak(justify: true)` does this, as does a `pad` or `columns` alone in a \
+                 box or cell taller than what it holds.",
             ),
             Code::FontNotEmbedded => Some(
-                "The Word file carries a face set from a TrueType `.ttf` file whose licence \
-                 allows embedding, so put such a file of the family before any other copy of it, \
-                 or name a Word font for it with a `font` hint.",
+                "To embed it, supply a TrueType (.ttf) copy whose licence allows embedding, or \
+                 name a Word font for it with a `font` hint.",
+            ),
+            Code::HintMisused => Some(
+                "A `label` goes inside a `list`, `tabbed` around a grid, and `chrome` around \
+                 placed content.",
             ),
             _ => None,
         }
@@ -137,126 +141,223 @@ impl Code {
     /// kind that names what it is about.
     pub fn message(self, name: &str, n: usize, pages: &[u32]) -> String {
         let on = on_pages(pages);
+        let one = n == 1;
+        let pick = |single: &'static str, many: &'static str| if one { single } else { many };
         match self {
-            Code::HintUnknown => {
-                format!("the hint {name:?} is not one the Word export knows, so it is ignored")
-            }
+            Code::HintUnknown => format!("`{name}` is not a hint, so it is ignored."),
             Code::HintUnclosed => {
-                "a hint bracket is still open where its element ends, so it closes there".into()
+                "A hint is still open where its element ends, so it ends there.".into()
             }
-            Code::BulletReplaced => {
-                "a list's marker is not text, so its items carry a bullet".into()
+            Code::BulletReplaced => "A list's marker is not text, so Word shows a bullet.".into(),
+            Code::NumbersPrinted => {
+                "Word cannot count a list's numbering, so its numbers are fixed text.".into()
             }
-            Code::NumbersPrinted => "a numbered list's numbering is not a pattern Word can count, \
-                                     so its numbers are kept as printed"
-                .into(),
-            Code::MarginsAssumed => {
-                format!("{n} page(s) carry no page probe, so their margins are taken as 1 in")
-            }
+            Code::MarginsAssumed => format!(
+                "Margins could not be read on {n} {}; 1 inch is used.",
+                pick("page", "pages")
+            ),
+            Code::Rasterized if name.ends_with("image") => format!(
+                "{n} {name}{} redrawn as {}.",
+                pick(" was", "s were"),
+                pick("a picture", "pictures")
+            ),
             Code::Rasterized => format!(
-                "{n} equation(s), curve(s), gradient(s), vector image(s), or rotated, mirrored or \
-                 clipped group(s) are carried as pictures"
+                "{n} {name}{} became {}.",
+                pick("", "s"),
+                pick("a picture", "pictures")
             ),
             Code::PictureFailed => format!(
-                "{n} rotated, clipped or drawn group(s) on the page could not be carried as \
-                 pictures, so their ink is read as it is laid out, unrotated and unclipped"
+                "{n} {name}{} could not be drawn as {}, so Word shows {}.",
+                pick("", "s"),
+                pick("a picture", "pictures"),
+                match (name, one) {
+                    ("equation", true) => "its characters as text",
+                    ("equation", false) => "their characters as text",
+                    (_, true) => "it upright and uncut",
+                    (_, false) => "them upright and uncut",
+                }
             ),
             Code::EquationText => format!(
-                "{n} equation(s) with no Office Math form that Typst sets across lines or pages \
-                 are carried as their glyphs' text, not as pictures"
+                "{n} {} plain text in Word.",
+                pick(
+                    "equation that breaks across lines is",
+                    "equations that break across lines are"
+                )
             ),
-            Code::LinkInternal => {
-                format!("{n} link(s) to a place in the document are carried as plain text")
-            }
+            Code::LinkInternal => format!(
+                "{n} {} plain text in Word.",
+                pick(
+                    "link to a place in the document is",
+                    "links to places in the document are"
+                )
+            ),
             Code::SpacingDropped => format!(
-                "{n} fractional spacing(s){on}, such as `v(1fr)`, are left out, so what they \
-                 push to the bottom of a page or cell follows the text before it"
+                "{}`v(1fr)` has no Word equivalent, so what it pushed down moves up.",
+                match pages {
+                    [] => String::new(),
+                    [page] => format!("Page {page}: "),
+                    _ => format!("Pages {}: ", listed(pages)),
+                }
             ),
             Code::TocFrozen => format!(
-                "{n} table(s) of contents print page numbers Word's PAGE field cannot, so they \
-                 are locked against an update"
+                "Word cannot count the page numbers in {n} {} of contents, so they do not update.",
+                pick("table", "tables")
             ),
             Code::LabelMismatch => format!(
-                "{n} paragraph number(s) are not the number Word would count and print, so they \
-                 stay as printed text"
+                "{n} {} fixed text.",
+                pick(
+                    "paragraph number is not the one Word would count, so it is",
+                    "paragraph numbers are not the ones Word would count, so they are"
+                )
             ),
             Code::PageNumberFrozen => format!(
-                "{n} page(s) print their own number in a header or footer, but not as a pattern \
-                 the export can tell is the page number or as a number Word can count, so it \
-                 stays as printed text"
+                "Word cannot count the page number on {n} {}, so it is fixed text there.",
+                pick("page", "pages")
             ),
             Code::LinkScript => format!(
-                "{n} link(s) to a target other than an http, https, mailto or tel URL or a \
-                 relative one are carried as plain text"
+                "{n} {} plain text in Word: only http, https, mailto, tel and relative links are \
+                 kept.",
+                pick("link is", "links are")
             ),
             Code::UnstructuredText => format!(
-                "{n} line(s) of text that no element tags are set as a paragraph each, as printed"
+                "{n} {} in Word.",
+                pick(
+                    "line of text has no structure, so it is its own paragraph",
+                    "lines of text have no structure, so each is its own paragraph"
+                )
             ),
             Code::GridUntabbed => format!(
-                "{n} grid(s) marked as tabbed lines wrap a cell before the last or hold a table, \
-                 so they stay tables"
-            ),
-            Code::ColumnsFlattened => {
-                format!(
-                    "{n} block(s) set in columns inside a cell, placed content, a note, a list \
-                     or a page in columns are written as one column"
+                "{n} {}.",
+                pick(
+                    "grid with a `tabbed` hint wraps a cell or holds a table, so it stays a table",
+                    "grids with a `tabbed` hint wrap a cell or hold a table, so they stay tables"
                 )
-            }
+            ),
+            Code::ColumnsFlattened => format!(
+                "{n} {} one column.",
+                pick(
+                    "`columns` block sits where Word has no columns, so it is",
+                    "`columns` blocks sit where Word has no columns, so each is"
+                )
+            ),
             Code::DirectionDropped => format!(
-                "{n} paragraph(s) run right to left in a list or a table, whose indents and \
-                 columns the Word file lays out left to right"
+                "{n} right-to-left {} laid out from the left in Word.",
+                pick(
+                    "paragraph in a list or table is",
+                    "paragraphs in lists or tables are"
+                )
             ),
             Code::HintMisused => format!(
-                "{n} hint(s) mark what they cannot apply to: a label outside any list, tabbed \
-                 around no grid, or chrome around no place, so the export ignores them"
+                "{n} {} ignored.",
+                pick(
+                    "hint is around nothing it applies to, so it is",
+                    "hints are around nothing they apply to, so they are"
+                )
             ),
-            Code::FontNotEmbedded => format!(
-                "the Word file names the font {name} without embedding it, so Word substitutes \
-                 another where it is not installed"
-            ),
-            Code::ShapeDropped => format!(
-                "{n} drawn line(s) or box(es){on} that no table or decoration explains are left \
-                 out of the Word file"
-            ),
-            Code::InkDropped => {
-                format!("{n} piece(s) of text or image{on} are left out of the Word file")
+            Code::FontNotEmbedded => {
+                format!("{name} is not in the Word file. A computer without it shows another font.")
             }
-            Code::ProbesDisabled => format!(
-                "the layout probes the Word export adds moved the document's ink, so the Word \
-                 file is read without {name} and carries less structure"
+            Code::FontWeightFlattened => format!("Word shows {name}."),
+            Code::ShapeDropped => format!(
+                "{n} {}{on} {} missing from the Word file.",
+                pick("line or box", "lines or boxes"),
+                pick("is", "are")
             ),
+            Code::InkDropped => format!(
+                "{n} {} of text or image{on} {} missing from the Word file.",
+                pick("piece", "pieces"),
+                pick("is", "are")
+            ),
+            Code::ProbesDisabled => "This document's layout could not be measured fully, so the \
+                                     Word file has less structure."
+                .into(),
             Code::FormFieldDeclined => format!(
-                "{n} form or signature field(s){on}, which the PDF carries as widgets, have no \
-                 Word counterpart and are left out"
+                "{n} form or signature {}{on} {} missing from the Word file.",
+                pick("field", "fields"),
+                pick("is", "are")
             ),
             Code::FootnoteNested => format!(
-                "{n} footnote(s) marked inside another footnote keep their number as printed \
-                 text, and their text follows the note that holds the mark"
+                "{n} {}.",
+                pick(
+                    "footnote inside another footnote has a fixed number, and its text follows \
+                     that note's",
+                    "footnotes inside other footnotes have fixed numbers, and their text follows \
+                     those notes'"
+                )
             ),
             Code::FootnoteBoxed => format!(
-                "{n} footnote(s) marked in a header, footer or placed object keep their number \
-                 as printed text, and the text Typst sets for them ends their section"
+                "{n} {}.",
+                pick(
+                    "footnote in a header, footer or placed content has a fixed number, and its \
+                     text ends the section",
+                    "footnotes in headers, footers or placed content have fixed numbers, and \
+                     their text ends the section"
+                )
             ),
             Code::FootnoteMarked => format!(
-                "{n} footnote(s) keep their mark as printed text, since Word would count another \
-                 for them"
+                "{n} footnote {} fixed text.",
+                pick(
+                    "mark is not the one Word would count, so it is",
+                    "marks are not the ones Word would count, so they are"
+                )
             ),
         }
     }
 }
 
+/// `1, 3` for `pages`.
+fn listed(pages: &[u32]) -> String {
+    let pages: Vec<String> = pages.iter().map(u32::to_string).collect();
+    pages.join(", ")
+}
+
 /// ` on page 2` or ` on pages 1, 3`, or nothing for no page.
 fn on_pages(pages: &[u32]) -> String {
-    let list = pages
-        .iter()
-        .map(u32::to_string)
-        .collect::<Vec<_>>()
-        .join(", ");
-    match pages.len() {
-        0 => String::new(),
-        1 => format!(" on page {list}"),
-        _ => format!(" on pages {list}"),
+    match pages {
+        [] => String::new(),
+        [page] => format!(" on page {page}"),
+        _ => format!(" on pages {}", listed(pages)),
     }
+}
+
+/// The usual name of an OpenType weight, or its number.
+fn weight_name(weight: u16) -> String {
+    match weight {
+        100 => "thin".into(),
+        200 => "extra light".into(),
+        300 => "light".into(),
+        400 => "regular".into(),
+        500 => "medium".into(),
+        600 => "semibold".into(),
+        700 => "bold".into(),
+        800 => "extra bold".into(),
+        900 => "black".into(),
+        other => other.to_string(),
+    }
+}
+
+/// What [`Code::FontWeightFlattened`] is about: each weight Word shows of
+/// `family`, with the others it shows as it.
+pub(crate) fn flattened(family: &str, shown: &BTreeMap<u16, BTreeSet<u16>>) -> String {
+    let parts: Vec<String> = shown
+        .iter()
+        .map(|(&shown, weights)| {
+            let names: Vec<String> = weights.iter().map(|&w| weight_name(w)).collect();
+            let noun = if names.len() == 1 {
+                "weight"
+            } else {
+                "weights"
+            };
+            let list = match names.split_last() {
+                Some((last, head)) if !head.is_empty() => {
+                    format!("{} and {last}", head.join(", "))
+                }
+                _ => names.concat(),
+            };
+            format!("{list} {noun} as {}", weight_name(shown))
+        })
+        .collect();
+    format!("{family}'s {}", parts.join(" and its "))
 }
 
 /// The notices of one export. A raised notice is reported once, in the

@@ -13,7 +13,7 @@ A quill is a directory:
 - `plate.typ` is the layout, in [Typst](https://typst.app). A quill over an existing PDF form has `form.pdf` and `Form.yaml` instead.
 - Fonts and images sit beside them.
 
-[Creating Quills](../quills/creating-quills.md) writes one from scratch.
+[Create a quill](../quills/creating-quills.md) builds one step by step.
 
 ## A document
 
@@ -29,7 +29,7 @@ recipient: Mr. Babbage
 The Engine *weaves* algebraic patterns.
 ```
 
-The block and the Markdown under it are a **card**. A document can hold more cards after the first, such as a P.S. on a letter, of the kinds its quill declares. [Writing a Document](../authoring/markdown-syntax.md) has the syntax.
+The block and the Markdown under it are a **card**. A document can hold more cards after the first, such as a P.S. on a letter, of the kinds its quill declares. [Write a document](../authoring/markdown-syntax.md) has the syntax.
 
 ## A render
 

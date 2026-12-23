@@ -12,7 +12,7 @@ Fixes land on the latest release only; upgrade to receive them.
 
 ## What counts
 
-The threat model is in [Running in Production § Trust and isolation](docs/integration/operations.md#trust-and-isolation). In short: a document is untrusted data, and a quill is code the host chose to run.
+The threat model is in [Run in production § Trust and isolation](docs/integration/operations.md#trust-and-isolation). In short: a document is untrusted data, and a quill is code the host chose to run.
 
 A vulnerability, report it privately:
 
@@ -23,5 +23,5 @@ A vulnerability, report it privately:
 
 Not a vulnerability, open an ordinary issue:
 
-- A document or quill whose render is slow or uses a lot of memory. Render has no budget; the host bounds it ([Running in Production § Bound every render](docs/integration/operations.md#bound-every-render)). A cost far out of proportion to the input is still worth an issue.
+- A document or quill whose render is slow or uses a lot of memory. Render has no budget; the host bounds it ([Run in production § Bound every render](docs/integration/operations.md#bound-every-render)). A cost far out of proportion to the input is still worth an issue.
 - A panic from a quill you wrote. It is still a bug, so report it.

@@ -119,4 +119,4 @@ section 0, next page
     cell 1,2
       P "accounts@lumenandpine.studio" before=0 after=- line=240
   P "" before=0 after=0 line=1
-notices: docx::rasterized docx::spacing_dropped
+notices: docx::rasterized docx::spacing_dropped docx::font_weight_flattened

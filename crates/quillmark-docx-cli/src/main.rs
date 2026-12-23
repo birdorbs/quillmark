@@ -25,60 +25,49 @@ use typst_kit::files::{FileLoader, FileStore, FsRoot};
 use typst_kit::fonts::{FontPath, FontStore};
 use typst_kit::packages::{FsPackages, UniversePackages};
 
-/// Writes a Typst file as a .docx that Word edits as its own.
-///
-/// Notices name what the Word file carries less of than the document. A
-/// `@preview` package the package directories lack is downloaded, as `typst
-/// compile` does, and `#import "hints.typ"` beside the main file finds the
-/// export's hints unless the project holds a file of that name there.
+/// Convert a Typst file to an editable Word document.
 #[derive(Debug, Parser)]
-#[command(name = "qmdocx", version, about)]
+#[command(name = "qmdocx", version)]
 struct Args {
-    /// The Typst file to convert; its extension is `.typ`, and `-` reads it
-    /// from stdin
+    /// .typ file, or - for stdin
     input: PathBuf,
 
-    /// The .docx to write, `-` for stdout (default: INPUT with a .docx
-    /// extension; required when INPUT is `-`)
+    /// .docx file, or - for stdout [default: INPUT.docx]
     output: Option<PathBuf>,
 
-    /// The project root, above which no file is read (default: INPUT's
-    /// directory, or the current directory when INPUT is `-`)
+    /// Configures the project root (for absolute paths)
     #[arg(long, env = "TYPST_ROOT", value_name = "DIR")]
     root: Option<PathBuf>,
 
-    /// A `sys.inputs` entry; repeat for more
+    /// Add a string key-value pair visible through `sys.inputs`
     #[arg(long = "input", value_name = "KEY=VALUE", value_parser = key_value)]
     inputs: Vec<(String, String)>,
 
-    /// A directory searched for fonts, at any depth, whose faces come before
-    /// the system's; repeat for more
+    /// Adds additional directories to search for fonts
     #[arg(long = "font-path", env = "TYPST_FONT_PATHS", value_name = "DIR", value_delimiter = ENV_PATH_SEP)]
     font_paths: Vec<PathBuf>,
 
-    /// Use no font installed on the system
+    /// Ensures system fonts won't be searched
     #[arg(long, env = "TYPST_IGNORE_SYSTEM_FONTS")]
     ignore_system_fonts: bool,
 
-    /// Use none of the fonts Typst embeds
+    /// Ensures fonts embedded into Typst won't be considered
     #[arg(long, env = "TYPST_IGNORE_EMBEDDED_FONTS")]
     ignore_embedded_fonts: bool,
 
-    /// The directory local packages are read from (default: Typst's data
-    /// directory)
+    /// Custom path to local packages, defaults to system-dependent location
     #[arg(long, env = "TYPST_PACKAGE_PATH", value_name = "DIR")]
     package_path: Option<PathBuf>,
 
-    /// The directory downloaded packages are kept in (default: Typst's cache
-    /// directory)
+    /// Custom path to package cache, defaults to system-dependent location
     #[arg(long, env = "TYPST_PACKAGE_CACHE_PATH", value_name = "DIR")]
     package_cache_path: Option<PathBuf>,
 
-    /// The UNIX timestamp `datetime.today()` reads (default: now)
+    /// The document's creation date as a UNIX timestamp
     #[arg(long, env = "SOURCE_DATE_EPOCH", value_name = "SECONDS")]
     creation_timestamp: Option<i64>,
 
-    /// The Word file's title, in place of the one the document sets
+    /// The Word file's title [default: the document's]
     #[arg(long)]
     title: Option<String>,
 }
@@ -490,7 +479,7 @@ fn main() -> ExitCode {
     options.title = args.title.clone();
     let exported = export(&live, &world, &options);
     for notice in &exported.notices {
-        eprintln!("notice: {} ({})", notice.message, notice.code);
+        eprintln!("warning: {} ({})", notice.message, notice.code);
         if let Some(hint) = &notice.hint {
             eprintln!("  = hint: {hint}");
         }

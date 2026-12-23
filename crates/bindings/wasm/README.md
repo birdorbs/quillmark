@@ -96,7 +96,7 @@ It writes `Ada Lovelace.pdf` and `Alan Turing.pdf`:
 For Word files, use `format: "docx"` and a `.docx` name. An `hours` of `"twelve"` stops the script before that certificate renders:
 
 ```text
-Error: field 'hours' could not be coerced to its schema type: string is not a valid integer
+Error: `hours` is not an integer
 ```
 
 `fromTree` takes a quill's files by path: include every image and font it uses.
@@ -156,7 +156,7 @@ pages.addEventListener("click", (e) => {
 
 ### In a worker
 
-A render holds the page's thread. From 0.154, `new WorkerEngine()` in place of `new Engine()` renders in a Web Worker instead. A session's `pageCount`, `warnings`, `pageSize`, `regions`, `links`, `widgets` and `fieldBoxes` still answer at once; its `update`, `attach`, `render`, `paint`, `fieldAt`, `positionAt`, `locate`, `coverage` and `fit` return promises, so the preview above awaits them:
+A render holds the page's thread. `new WorkerEngine()` in place of `new Engine()` renders in a Web Worker instead. A session's `pageCount`, `warnings`, `pageSize`, `regions`, `links`, `widgets` and `fieldBoxes` still answer at once; its `update`, `attach`, `render`, `paint`, `fieldAt`, `positionAt`, `locate`, `coverage` and `fit` return promises, so the preview above awaits them:
 
 ```js
 draw((await session.update(doc)).dirtyPages);
@@ -176,10 +176,10 @@ A host that serves the Worker's script itself passes `worker`, a function return
 
 | To | Read |
 |---|---|
-| Add images, store documents, or handle errors | [Render from Code](https://quillmark.dev/integration/) |
+| Add images, store documents, or handle errors | [Render from code](https://quillmark.dev/integration/) |
 | Look up a method or an option | The package's commented types, `runtime/runtime.d.ts` and `core/wasm.d.ts` |
-| Design a quill of your own beside a live preview | [Creating Quills](https://quillmark.dev/quills/creating-quills/) |
-| Have a language model fill documents | [Fill Documents from an LLM](https://quillmark.dev/integration/llm/) |
+| Design a quill of your own beside a live preview | [Create a quill](https://quillmark.dev/quills/creating-quills/) |
+| Have a language model fill documents | [Fill documents from an LLM](https://quillmark.dev/integration/llm/) |
 
 ## Status
 

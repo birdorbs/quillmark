@@ -106,7 +106,13 @@ pub fn execute(args: CheckArgs) -> Result<()> {
         print_report(&Report::of_checked(checked));
         return if ok { Ok(()) } else { Err(CliError::Reported) };
     }
-    let counts = format!("{errors} error(s), {warnings} warning(s) in {documents} document(s)");
+    let count = |n: usize, noun: &str| format!("{n} {noun}{}", if n == 1 { "" } else { "s" });
+    let counts = format!(
+        "{}, {} in {}",
+        count(errors, "error"),
+        count(warnings, "warning"),
+        count(documents, "document")
+    );
     if ok {
         println!("Check passed: {counts}");
         Ok(())

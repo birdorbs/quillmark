@@ -147,6 +147,8 @@ pub struct FontFace {
     pub family: String,
     pub bold: bool,
     pub italic: bool,
+    /// The OpenType weights text is drawn in under this face, `data`'s first.
+    pub weights: Vec<u16>,
     pub monospace: bool,
     /// It has small capital glyphs (`smcp`). Typst sets small caps only
     /// from these, and prints a face without them in its own lowercase.

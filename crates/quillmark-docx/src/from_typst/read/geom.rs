@@ -5,7 +5,7 @@ use crate::layout::{ItemKind, ItemRef, LayoutDoc, Line, NodeKind, Rect, Rgb};
 use std::collections::HashMap;
 use typst::layout::{Abs, Dir, Frame, FrameItem, GroupItem, Point, Transform};
 use typst::text::Lang;
-use typst::visualize::Paint;
+use typst::visualize::{ImageKind, Paint};
 
 /// A group the IR cannot carry item by item: a rotation, a skew or an
 /// unequal scale, or a clip that cuts its ink.
@@ -30,6 +30,42 @@ pub(super) fn needs_raster(group: &GroupItem, ts: Transform) -> bool {
             || r.x1 > c.max.x.to_pt() + d
             || r.y1 > c.max.y.to_pt() + d
     })
+}
+
+/// What `item`, drawn under `ts`, is called where it becomes a picture.
+pub(super) fn drawn_kind(item: &FrameItem, ts: Transform) -> &'static str {
+    let painted = |paint: &Paint| match paint {
+        Paint::Solid(_) => None,
+        Paint::Gradient(_) => Some("gradient"),
+        Paint::Tiling(_) => Some("pattern"),
+    };
+    match item {
+        FrameItem::Group(group) => {
+            let t = ts.pre_concat(group.transform);
+            let [sx, sy, kx, ky] = [t.sx, t.sy, t.kx, t.ky].map(|v| v.get());
+            let same = |a: f64, b: f64| (a - b).abs() <= 1e-6;
+            if sx * sy - kx * ky < 0.0 {
+                "mirrored group"
+            } else if !same(sx, sy) || !same(kx, -ky) {
+                "skewed group"
+            } else if !same(kx, 0.0) || sx < 0.0 {
+                "rotated group"
+            } else {
+                "clipped group"
+            }
+        }
+        FrameItem::Shape(shape, _) => shape
+            .fill
+            .as_ref()
+            .and_then(painted)
+            .or_else(|| shape.stroke.as_ref().and_then(|s| painted(&s.paint)))
+            .unwrap_or("curve"),
+        FrameItem::Image(image, ..) => match image.kind() {
+            ImageKind::Raster(_) => "image",
+            _ => "vector image",
+        },
+        _ => "group",
+    }
 }
 
 /// The extra advance `text` sets after each glyph, in points, where it is

@@ -624,8 +624,18 @@ pub struct NumberRange {
 
 impl NumberRange {
     pub fn contains(&self, value: &serde_json::Number) -> bool {
-        !self.min.as_ref().is_some_and(|min| less(value, min))
-            && !self.max.as_ref().is_some_and(|max| less(max, value))
+        self.passed(value).is_none()
+    }
+
+    /// The bound `value` is past, and which it is: the `least` or the `most`.
+    pub(crate) fn passed(
+        &self,
+        value: &serde_json::Number,
+    ) -> Option<(&'static str, &serde_json::Number)> {
+        let min = self.min.as_ref().filter(|min| less(value, min));
+        let max = self.max.as_ref().filter(|max| less(max, value));
+        min.map(|min| ("least", min))
+            .or(max.map(|max| ("most", max)))
     }
 }
 

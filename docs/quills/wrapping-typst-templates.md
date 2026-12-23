@@ -1,9 +1,9 @@
 ---
-title: "Wrap a Typst Template"
+title: "Wrap a Typst template"
 description: "Turn a Typst template you already have into a Quillmark quill without rewriting it: adopt the template, declare its arguments as fields, and call it from the plate."
 ---
 
-Turn a Typst template you already have into a quill, a document template with a form, without rewriting it. Quillmark runs the template as its author wrote it; you add a schema of its arguments and a plate that passes a document's fields to it. Writers who never write Typst then get a form beside a live page.
+Turn a Typst template you already have into a quill without rewriting it. Quillmark runs the template as its author wrote it; you add a schema of its arguments and a plate that passes a document's fields to it. Writers who never write Typst then get a form beside a live page.
 
 ## When to wrap, and when not to
 
