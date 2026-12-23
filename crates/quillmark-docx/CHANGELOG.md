@@ -14,16 +14,6 @@
 - `layout::Node.bookmark` is `bookmarks`, a list.
 - `model::Document` has `footnote_count`, a `model::FootnoteCount`, and `model::Footnote` has `mark`. `model::NumFormat` has `Chicago`.
 
-### Commits since quillmark-docx-v1.0.5
-
-- docs(changelog): the docx changes since quillmark-docx v1.0.5
-- fix(docx): a document with no footnotes keeps Word's own footnote count
-- fix(docx): links and footnote marks in the Word file are the document's own
-- docs: serve first-time visitors and agents, and leave the API to the source
-- fix(docx): content aligned in a cell no longer costs the Word file its structure
-- fix(docx): a footnote of more than one paragraph prints its number once
-- fix(docx-cli): `qmdocx a.typ b.typ` no longer overwrites b.typ
-
 ## v1.0.5 - 2026-12-19
 
 - **A list level names the font its number is printed in.** Each level of a list's numbering carries the face, size and colour of its label, so Word, Pages and LibreOffice print the number in the document's font, where each fell back to one of its own. A label Typst underlines is underlined under its number and not the spaces after it (#2952).
