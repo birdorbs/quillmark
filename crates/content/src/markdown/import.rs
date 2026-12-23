@@ -1034,9 +1034,10 @@ impl NoteAcc {
         self.filled = false;
     }
 
-    /// Inline content arrives, on the line a block opened if one did.
+    /// Inline content arrives, on the line a block opened if one did. A break
+    /// the note already ends on is that line's.
     fn fill(&mut self) {
-        if std::mem::take(&mut self.broken) {
+        if std::mem::take(&mut self.broken) && !self.inline.text.ends_with('\n') {
             self.inline.push_raw('\n');
         }
         self.filled = true;

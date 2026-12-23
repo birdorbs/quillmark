@@ -456,9 +456,9 @@ fn a_pasted_copy_of_a_card_is_inserted_with_a_new_id() {
 }
 
 /// An inserted card keeps a valid `$id` no stored card holds, and a minted
-/// one never repeats a stored card's, though both mints start alike.
+/// one never repeats a stored card's.
 #[test]
-fn an_inserted_card_keeps_a_fresh_id_and_a_mint_skips_the_stored_ids() {
+fn an_inserted_card_keeps_a_fresh_id_and_an_unnamed_one_mints() {
     let mut doc = stored();
     let stored_ids: Vec<String> = doc
         .cards()

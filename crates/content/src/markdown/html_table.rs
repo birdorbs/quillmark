@@ -736,20 +736,27 @@ pub(crate) fn cell_source(content: &str) -> String {
 }
 
 /// A cell's content with its `<p>` tags read as the lines of the one
-/// paragraph a cell is: each run of them and the whitespace around it a `<br>`
-/// between text, and nothing at the content's edges. Each run keeps its
+/// paragraph a cell is: each run of them, the whitespace around it and a
+/// `<br>` right before it, which ends its paragraph on no line of its own, a
+/// `<br>` between text, and nothing at the content's edges. Each run keeps its
 /// length but a bare `<p>`, one byte shorter than its `<br>`. A `<` a
 /// backslash escapes opens no tag.
 pub(crate) fn cell_paragraphs(content: &str) -> std::borrow::Cow<'_, str> {
     let b = content.as_bytes();
     let mut tags: Vec<Range<usize>> = Vec::new();
+    let mut breaks: Vec<Range<usize>> = Vec::new();
     let mut i = 0;
     while i < b.len() {
         match b[i] {
             b'\\' if b.get(i + 1).is_some_and(u8::is_ascii_punctuation) => i += 1,
             b'<' => {
-                let tag = html::tag_at(content, i).filter(|t| t.name.eq_ignore_ascii_case("p"));
-                tags.extend(tag.map(|t| t.span));
+                if let Some(tag) = html::tag_at(content, i) {
+                    if tag.name.eq_ignore_ascii_case("p") {
+                        tags.push(tag.span);
+                    } else if tag.name.eq_ignore_ascii_case("br") && !tag.closing {
+                        breaks.push(tag.span);
+                    }
+                }
             }
             _ => {}
         }
@@ -771,10 +778,13 @@ pub(crate) fn cell_paragraphs(content: &str) -> std::borrow::Cow<'_, str> {
             end = tags[next].end;
             next += 1;
         }
-        let start = content[..tags[k].start]
-            .trim_end_matches(WHITESPACE)
-            .len()
-            .max(taken);
+        let text_end = |at: usize| content[..at].trim_end_matches(WHITESPACE).len().max(taken);
+        let mut start = text_end(tags[k].start);
+        if let Ok(at) = breaks.binary_search_by_key(&start, |b| b.end)
+            && breaks[at].start >= taken
+        {
+            start = text_end(breaks[at].start);
+        }
         let end = content.len() - content[end..].trim_start_matches(WHITESPACE).len();
         out.push_str(&content[taken..start]);
         let n = end - start;
@@ -1181,6 +1191,25 @@ pub(crate) fn write(layout: &Layout, cell: impl Fn(usize, usize) -> String) -> S
 #[cfg(test)]
 mod tests {
     mod properties;
+
+    #[test]
+    fn a_break_ending_a_paragraph_is_that_paragraph_s_end() {
+        use crate::markdown::from_markdown;
+        for (cell, text) in [
+            ("<p>one<br></p><p>two</p>", "one\u{2028}two"),
+            (
+                "<p>one</p>\n<p><br></p>\n<p>two</p>",
+                "one\u{2028}\u{2028}two",
+            ),
+            ("<p>one<br/> </p>", "one"),
+            ("<p><br></p>", ""),
+            ("one<br><br>two", "one\u{2028}\u{2028}two"),
+        ] {
+            let md = format!("<table><tr><td>{cell}</td></tr></table>");
+            let table = from_markdown(&md).unwrap().content.islands.remove(0);
+            assert_eq!(table.slots["s0"].text, text, "{cell}");
+        }
+    }
 
     #[test]
     fn an_escaped_angle_bracket_opens_no_paragraph_tag() {

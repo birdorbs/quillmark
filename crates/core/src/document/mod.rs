@@ -987,7 +987,7 @@ impl Document {
             cards.iter().all(|c| c.seed().is_none()),
             "composable cards must not carry `$seed`"
         );
-        card_id::settle(&mut cards, &std::collections::HashSet::new());
+        card_id::settle(&mut cards);
         Self { main, cards }
     }
 
@@ -1008,8 +1008,9 @@ impl Document {
     #[doc(alias = "from_markdown")]
     pub fn parse(markdown: &str) -> Result<Parsed, ParseError> {
         let mut parsed = Self::parse_unsettled(markdown)?;
-        let reserved = std::collections::HashSet::new();
-        card_id::settle_reporting(&mut parsed.document.cards, &reserved, &mut parsed.warnings);
+        let cards = &mut parsed.document.cards;
+        let reminted = card_id::settle(cards);
+        card_id::report(cards, &reminted, &mut parsed.warnings);
         Ok(parsed)
     }
 

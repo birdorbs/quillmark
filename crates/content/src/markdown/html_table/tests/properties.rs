@@ -4,9 +4,7 @@
 //! settles, but for a covered cell's alignment, which no spelling holds, in
 //! pipes exactly where nothing needs HTML. Separately, generated
 //! HTML around the subset's tags imports without a panic to a content that
-//! is the fixed point of a re-import. Both read the content model, and leave
-//! out a cell whose breaks its `<br>`s read back otherwise
-//! (`Loss::SlotBreaks`).
+//! is the fixed point of a re-import. Both read the content model.
 
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -174,9 +172,7 @@ proptest! {
     fn a_table_reads_back_from_the_spelling_its_storage_picks(table in table()) {
         let rt = table.into_lines();
         prop_assert_eq!(rt.validate(), Ok(()));
-        let checked = markdown::to_markdown_checked(&from_lines(&rt));
-        prop_assume!(!checked.losses.iter().any(|l| matches!(l, markdown::Loss::SlotBreaks { .. })));
-        let md = checked.markdown;
+        let md = markdown::to_markdown(&from_lines(&rt));
         let layout = crate::table::Layout::of(&from_lines(&rt).islands[0]);
         prop_assert_eq!(md.starts_with("<table"), layout.as_ref().is_some_and(writes_html), "{}", md);
         let back = markdown::from_markdown(&md).unwrap();
@@ -191,9 +187,7 @@ proptest! {
     fn html_soup_imports_to_a_fixed_point(md in soup()) {
         let imported = markdown::from_markdown(&md).unwrap();
         prop_assert_eq!(imported.content.validate(), Ok(()), "{:?}", md);
-        let checked = markdown::to_markdown_checked(&imported.content);
-        prop_assume!(!checked.losses.iter().any(|l| matches!(l, markdown::Loss::SlotBreaks { .. })));
-        let out = checked.markdown;
+        let out = markdown::to_markdown(&imported.content);
         let back = markdown::from_markdown(&out).unwrap();
         prop_assert!(back.warnings.is_empty(), "{:?}\n{:?}\n{}", back.warnings, md, out);
         prop_assert_eq!(&back.content.islands, &imported.content.islands, "{:?}\n{}", md, out);

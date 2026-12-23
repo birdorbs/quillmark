@@ -938,8 +938,8 @@ pub(crate) fn cell_to_slot(text: &str, marks: &[line::Mark], paragraphs: bool) -
 }
 
 /// A cell as [`crate::view::cell`] reads one, as a slot: each `\n\n` a
-/// paragraph break where the slot holds `paragraphs`, a hard break where it
-/// is one paragraph, and each other `\n` a hard break.
+/// paragraph break where the slot holds `paragraphs`, and each other `\n` a
+/// hard break.
 pub(crate) fn cell_slot(cell: &CellParts, paragraphs: bool) -> Content {
     let chars: Vec<char> = cell.text.chars().collect();
     let mut out = String::with_capacity(cell.text.len());
@@ -950,14 +950,9 @@ pub(crate) fn cell_slot(cell: &CellParts, paragraphs: bool) -> Content {
     while i < chars.len() {
         shift.push(dropped);
         match chars[i] {
-            '\n' if chars.get(i + 1) == Some(&'\n') => {
-                match paragraphs {
-                    true => {
-                        out.push('\n');
-                        blocks += 1;
-                    }
-                    false => out.push(HARD_BREAK),
-                }
+            '\n' if paragraphs && chars.get(i + 1) == Some(&'\n') => {
+                out.push('\n');
+                blocks += 1;
                 dropped += 1;
                 shift.push(dropped);
                 i += 2;

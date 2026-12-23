@@ -1031,12 +1031,21 @@ impl Document {
         Unchecked(self)
     }
 
+    /// Append a card of a document read whole, whose reader
+    /// [settles](super::card_id::settle) the ids once every card stands.
+    pub(crate) fn push_read_card(&mut self, card: Card) -> Result<(), EditError> {
+        Self::check_composable_placement(&card)?;
+        self.check_card_room()?;
+        self.cards_vec_mut().push(card);
+        Ok(())
+    }
+
     /// Place `card` at `at` (`None` appends), its `$id` as
     /// [`Unchecked::insert_card`] takes it, answering that id.
     pub(crate) fn place_card(
         &mut self,
         at: Option<usize>,
-        mut card: Card,
+        card: Card,
     ) -> Result<String, EditError> {
         let len = self.cards().len();
         let index = at.unwrap_or(len);
@@ -1045,28 +1054,20 @@ impl Document {
         }
         Self::check_composable_placement(&card)?;
         self.check_card_room()?;
-        let held: std::collections::HashSet<String> = self
-            .cards()
-            .iter()
-            .filter_map(Card::id)
-            .map(str::to_string)
-            .collect();
-        let id = match card.id() {
-            Some(id) if !super::card_id::is_card_id(id) => {
+        if let Some(id) = card.id() {
+            if !super::card_id::is_card_id(id) {
                 return Err(EditError::InvalidCardId(id.to_string()));
             }
-            Some(id) if held.contains(id) => {
+            if self.cards().iter().any(|held| held.id() == Some(id)) {
                 return Err(EditError::DuplicateCardId(id.to_string()));
             }
-            Some(id) => id.to_string(),
-            None => {
-                let id = super::card_id::Mint::new(held).mint();
-                card.payload_mut().set_id(id.clone());
-                id
-            }
-        };
+        }
         self.cards_vec_mut().insert(index, card);
-        Ok(id)
+        super::card_id::settle_written(self.cards_vec_mut(), &std::collections::HashSet::new());
+        let id = self.cards()[index]
+            .id()
+            .expect("a settled card holds an id");
+        Ok(id.to_string())
     }
 
     fn check_card_room(&self) -> Result<(), EditError> {
@@ -1162,7 +1163,10 @@ impl Unchecked<'_> {
     /// ([`EditError::TooManyCards`]). A card spelling an id keeps it, refused
     /// where it is no card id ([`EditError::InvalidCardId`]) or another card
     /// holds it ([`EditError::DuplicateCardId`]). A card spelling none mints
-    /// one positionally.
+    /// one from its content and the ids beside it, never by position, so a new
+    /// card does not take a removed one's. The same write over the same cards
+    /// mints the same id: an equal card placed where a removed one was, among
+    /// the same cards, is given that card's.
     pub fn insert_card(&mut self, at: Option<usize>, card: Card) -> Result<String, EditError> {
         self.0.place_card(at, card)
     }

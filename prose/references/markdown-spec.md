@@ -704,8 +704,9 @@ header row and holds no `widths`, no placement, and no cell `align`,
 and a `<br>` in a cell is inline HTML GitHub renders, so neither forces HTML.
 Any other table writes as HTML, and one that loses its last such key writes
 as pipes again. A cell is one paragraph, its lines parted by hard breaks, so
-no cell writes as several: `<br><br>` in a cell reads as one hard break in
-either spelling.
+no cell writes as several. Each `<br>` in a cell or a note is a break of its
+own, so `<br><br>` leaves a blank line in either spelling and reads back as
+written.
 
 ```markdown
 <table widths="1 2 2" aligns="left left right" align="center">
@@ -777,8 +778,8 @@ block and parses no markdown inside it, so import scans the subset itself and
 reads each cell's content as one line of inline markdown: `<td>**Total**</td>`
 is bold. A line break in a cell's source is a space, as HTML reads one, and a
 `<br>` is the cell's line break. A `<p>` boundary inside a cell, the run of
-`<p>` and `</p>` tags and the whitespace around it, is a line break too, and
-one at the cell's edge is nothing. A subset tag inside a comment, an
+`<p>` and `</p>` tags, the whitespace around it and a `<br>` right before it,
+is one line break too, and one at the cell's edge is nothing. A subset tag inside a comment, an
 angle-bracketed link destination or after a backslash is the cell's text. A
 code span never reaches past a subset tag, so a stray backtick is the cell's
 text rather than a span that merges cells, rows or the prose after the table,

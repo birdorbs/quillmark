@@ -1118,6 +1118,7 @@ fn a_cell_line_break_round_trips_as_br() {
         "<br>a",
         "a<br>",
         "**a<br>b**",
+        "a<br><br><br><br>b",
         "\\<br>",
     ] {
         let md = format!("| h |\n| --- |\n| {body} |");
@@ -1134,10 +1135,6 @@ fn a_cell_line_break_round_trips_as_br() {
     }
     let rt = from_markdown("| h |\n| --- |\n| \\<br> |").unwrap().content;
     assert_eq!(body_cell(&rt).text, "<br>");
-    let rt = from_markdown("| h |\n| --- |\n| a<br><br>b |")
-        .unwrap()
-        .content;
-    assert_eq!(to_markdown(&rt), "| h |\n| --- |\n| a<br>b |");
 }
 
 #[test]
