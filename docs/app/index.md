@@ -1,34 +1,30 @@
 ---
 title: "Run Quillmark App"
-description: "Turn a document into a web page people fill in: run Quillmark App over your quills with one command, then send your team a link to the form and its PDF."
+description: "Turn a document template into a web page people fill in: run Quillmark App over your quills with one command, then send your team a link to the form and its PDF."
 sidebar:
   label: "Run the app"
 ---
 
-Quillmark App turns a document format into a web page people fill in. A visitor fills in the form, watches the page repaint beside it, and downloads a PDF or a Word file.
+Quillmark App turns a quill, a document template, into a web page people fill in. A visitor fills in the form, watches the page repaint beside it, and downloads a PDF or a Word file.
 
 ![Quillmark App: a letter's form on the left and its rendered page on the right, with a Download PDF button](../assets/app/letter.png)
 
-It is open source and you run it yourself: there is no account and no hosted service. What a visitor types stays in their browser.
+It is open source and you run it yourself, with no account and no hosted service. What a visitor types stays in their browser.
 
 ## Try it
 
-The [Quickstart](../getting-started/quickstart.mdx) opens the app on a starter letter in two commands, and the [playground](https://play.quillmark.dev/) is the app over three quills.
+The [Quickstart](../getting-started/quickstart.mdx) opens the app on a starter letter in two commands. The [playground](https://play.quillmark.dev/) is the app over three quills.
 
 ## From your document to a link
 
-Four steps take a document your team has to fill in to a link you can send them.
-
 ### 1. Make it a quill
-
-A quill of your own starts from what you have:
 
 | You have | Start from |
 |---|---|
-| The document as a PDF or a picture | [Build a quill with Claude Code](../quills/claude-code.md): Anthropic's coding assistant writes the quill and compares its page with yours until they match |
-| A PDF form with fillable fields | The [PDF form backend](../quills/acroform-backend.md), which prints your fields onto the form's own pages |
+| The document as a PDF, a picture, or a Word file saved as PDF | [Build a quill with Claude Code](../quills/claude-code.md), Anthropic's coding assistant, which compares its page with yours until they match |
+| A PDF form with fillable fields | [PDF Form Quills](../quills/acroform-backend.md), which print onto the form's own pages and give PDF only |
 | A Typst project or template | [Wrap a Typst Template](../quills/wrapping-typst-templates.md) |
-| Time to write it yourself | [Creating Quills](../quills/creating-quills.md), a tutorial that builds on the starter letter |
+| Nothing yet | [Creating Quills](../quills/creating-quills.md), a tutorial from the starter letter |
 
 ### 2. Check it
 
@@ -36,7 +32,7 @@ A quill of your own starts from what you have:
 npx quillmark check
 ```
 
-Run it in the quill's folder, the one holding `Quill.yaml`. `check` renders the quill blank and filled in, and fails on anything that would break for a visitor.
+Run it in the quill's folder, the one holding `Quill.yaml`. It renders the quill blank and filled in, and fails on anything that would break for a visitor.
 
 ### 3. Publish it
 
@@ -44,17 +40,21 @@ Run it in the quill's folder, the one holding `Quill.yaml`. `check` renders the 
 npx quillmark build
 ```
 
-`build` writes the app as plain files and prints the folder it wrote. Upload that folder to any host that serves files: GitHub Pages, Netlify, Vercel, or a web server you already have. [Deploy](deploy.mdx) has a copy-paste setup for each.
-
-The link is as public as the host makes it. The site holds the blank form and nothing anyone typed, so restrict it only if the form itself is not for outsiders.
+`build` writes the app as plain files and prints the folder it wrote. Upload that folder to any host that serves files. [Deploy](deploy.mdx) has a copy-paste setup for GitHub Pages, Netlify, Vercel and your own server.
 
 ### 4. Send the link
 
-A visitor opens the link, fills in the form and downloads the PDF. Nothing they type leaves their browser, and the page loads nothing from any other site. **Copy link** gives them a link that carries their document, to hand a draft to someone else. A document they edit stays in the browser's **Documents** drawer, and since a browser may clear what it stores, **Save as file** writes it to a `.quillmark.json` that **Open file…** or a drop on the page opens again.
+A visitor opens the link, fills in the form and downloads the PDF. The form first shows the quill's made-up example values, for the visitor to replace or clear. To open one quill among several, add its name to the address, as in `?quill=letter`, or its name and version, as in `?quill=letter@1.0`.
 
-## More than one form
+A visitor keeps or passes on a draft in three ways:
 
-Several quills, or several versions of one, sit in a `quills/` folder as `quills/<name>/<version>/`, and the app lists them all:
+- **Documents** lists what they have edited, stored in that browser, which may clear it.
+- **Save as file** writes a `.quillmark.json` that **Open file…** opens again.
+- **Copy link** gives a link that carries the whole document in the part after `#`, which a browser does not send to the server. Anyone who has the link can read the document.
+
+## More than one quill
+
+Several quills, or several versions of one, sit in a `quills/` folder, and the app lists them all:
 
 ```
 my-forms/
@@ -65,32 +65,10 @@ my-forms/
   app.css              optional
 ```
 
-Each directory's name and version match what its `Quill.yaml` declares. [Quill Versioning](../quills/versioning.md) says when a change needs a new version directory.
+Each directory's name and version match what its `Quill.yaml` declares. [Quill Versioning](../quills/versioning.md) says when a change needs a new version.
 
-## Name it and theme it
-
-`app.yaml` beside `quills/` names the app:
-
-```yaml
-name: Office forms
-description: The forms the office fills in.
-```
-
-`app.css` beside it sets the colours and type:
-
-```css
-:root {
-	--qm-accent: #0b7285;
-	color-scheme: light dark;
-}
-```
-
-Both are optional, and `check` validates both. The [reference](config.md) lists every key and property.
+`app.yaml` names the app and `app.css` sets its colours and type. The [reference](config.md) lists every key and property.
 
 ## For code as well as people
 
-`serve` also answers a [REST API](api.md) that validates and renders documents, so a script or a service in any language gets the same pages. `build` writes the web page alone.
-
-## While you build a quill
-
-`quillmark serve --watch` is this app for the quill's author: it repaints whenever you save a file in the quill, and shows the document's source. Build a quill under `--watch`, as [Creating Quills](../quills/creating-quills.md) does, and give the people who fill it in the app without it.
+`npx quillmark serve` runs the same page beside an [HTTP API](api.md) that validates and renders documents, so a script or a service in any language gets the same pages. `build` writes the web page alone.

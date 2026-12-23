@@ -28,7 +28,7 @@ fn word(world: &dyn typst::World) -> Option<Vec<u8>> {
 }
 ```
 
-`world` is the `World` the document was compiled from. The export compiles its sources a second time with probes that record what Typst lays out without tagging it, and again with fewer where the probes move the document's ink.
+`world` is the `World` the document was compiled from. The export compiles its sources again to read what Typst lays out without tagging it, so an export takes longer than one compile.
 
 ## Try it
 
@@ -65,17 +65,11 @@ The contract is `from_typst::export`, `Options`, `Export`, `notice::Notice`, the
 
 The crate builds against one Typst minor, and your project compiles with the same one, as the table above pairs them. A release that moves to the next Typst minor is a major release, and a major whose Typst has been passed gets no further releases.
 
-Every other public item is hidden from the documentation. It is the interface between the Typst reader and the Word writer, serves Quillmark's Typst backend, and changes in a minor release.
-
-## Without Typst
-
-With `default-features = false` the crate depends on no Typst and holds no reader: the Word writer, outside the contract, and the `Options`, `Export` and `notice` types every reader shares.
+Every other public item is hidden from the documentation and can change in a minor release.
 
 ## Contributing
 
 A Typst file that comes out wrong in Word is worth an issue from the [Word export form](https://github.com/birdorbs/quillmark/issues/new?template=word-export.yml). [CONTRIBUTING.md](https://github.com/birdorbs/quillmark/blob/main/CONTRIBUTING.md#word-export) has the one rule a fix keeps and where its test goes.
-
-Give us a star if it's useful: [birdorbs/quillmark](https://github.com/birdorbs/quillmark)
 
 ## License
 

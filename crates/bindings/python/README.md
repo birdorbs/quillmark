@@ -96,17 +96,14 @@ QuillmarkError: field 'hours' could not be coerced to its schema type: string is
 
 | To | Read |
 |---|---|
-| Render from a CSV, add images, or write the body in Markdown | [Render from Code](https://quillmark.dev/integration/) |
+| Render from a CSV, add images, store documents, or handle errors | [Render from Code](https://quillmark.dev/integration/) |
+| Look up a class or method | `python -m pydoc quillmark`, or the [type stubs](https://github.com/birdorbs/quillmark/blob/main/crates/bindings/python/python/quillmark/_quillmark.pyi) |
 | Design a quill of your own beside a live preview | [Creating Quills](https://quillmark.dev/quills/creating-quills/) |
-| Look up a class, method or error | [Python API](https://quillmark.dev/integration/python/) |
 | Have a language model fill documents | [Fill Documents from an LLM](https://quillmark.dev/integration/llm/) |
-
-## Used by
-
-[TongueToQuill](https://tonguetoquill.com): 150K+ real-world documents exported for 65K+ government users. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
+| Run renders in a service | [Running in Production](https://quillmark.dev/integration/operations/) |
 
 ## Status
 
-Quillmark is pre-1.0, and any release can change the API. Its [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps, and the [changelog](https://github.com/birdorbs/quillmark/blob/main/CHANGELOG.md) records each one. Report bugs in [GitHub issues](https://github.com/birdorbs/quillmark/issues).
+Pre-1.0: any release can change the API. [What that means](https://quillmark.dev/getting-started/why/#stability). [Changelog](https://github.com/birdorbs/quillmark/blob/main/CHANGELOG.md), [issues](https://github.com/birdorbs/quillmark/issues).
 
-Quillmark is maintained by [birdorbs](https://birdorbs.com/) and licensed under Apache 2.0.
+Maintained by [birdorbs](https://birdorbs.com/) under Apache 2.0.

@@ -1,91 +1,33 @@
 ---
 title: "Render from Code"
-description: "Render Quillmark documents from Python, JavaScript or Rust: load a quill, build a document from your data through the typed writer, and render it to PDF."
+description: "Turn your data into PDF or Word files from Python, JavaScript, Rust, HTTP or the command line: fill in a quill's fields, render, store the document, handle errors."
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Quillmark is one Rust library with two published bindings, and [Quillmark App](../app/index.md) puts it behind HTTP for every other language. The table links each one's API reference.
+Your code fills in the fields of a quill, a document template, and Quillmark renders the pages.
 
-| Language | Package | API |
-|---|---|---|
-| Python | `quillmark` on PyPI | [Python API](python.md) |
-| JavaScript | `@quillmark/wasm` on npm | [JavaScript API](javascript.md) |
-| Rust | `quillmark` on crates.io | [docs.rs](https://docs.rs/quillmark) |
-| Any other | HTTP, to a running Quillmark App | [The HTTP API](../app/api.md) |
+| Use | When |
+|---|---|
+| [HTTP](../app/api.md) | Your code is in any other language, or rendering is a service of its own |
+| Python | You render from a script or a Python service |
+| JavaScript | You render in Node, or in the browser, where no data leaves the page |
+| Rust | You embed the engine in a Rust program |
+| Command line | You render files from a shell or CI |
 
-Every integration uses three objects:
-
-- **`Engine`** renders. One engine serves a whole process.
-- **`Quill`** is a loaded quill. Load it once and share it.
-- **`Document`** is one document, parsed from Markdown, loaded from stored JSON, or built in code.
-
-For a browser editor that repaints as the writer types, use `@quillmark/svelte` ([Editor and Preview](/embed/editor/)), or drive a `LiveSession` yourself as the [JavaScript API](javascript.md#live-preview) shows.
+To put an editing form in your own web app, use [Editor and Preview](/embed/editor/).
 
 ## A first render
 
-Every path below renders the same two-file quill, which prints a `title` field above the document body. Pass `docx` instead of PDF to render a [Word file](../quills/typst-backend.md#word).
+These samples fill in the starter letter. Create it with Node 22 or later, and run them from the folder that holds `letter/`:
 
-### 1. Write a quill
-
-A quill is a directory that defines a document format ([Concepts](../getting-started/concepts.md), [Creating Quills](../quills/creating-quills.md)). Create `my_quill/Quill.yaml`, which declares the fields:
-
-```yaml
-# yaml-language-server: $schema=https://quillmark.dev/schemas/quill.schema.json
-quill:
-  name: my_quill
-  backend: typst
-  version: "0.1.0"
-  description: A title above the body
-
-schema:
-  main:
-    body:
-    fields:
-      title:
-        type: text
-        description: The heading at the top of the page
+```sh
+npx quillmark@latest init letter
 ```
 
-Then `my_quill/plate.typ`, the Typst layout. It reads the fields through the `qm` helper ([Editor Regions](../quills/editor-regions.md) explains `qm.ink`):
-
-```typst
-#import "@local/quillmark-helper:0.2.0" as qm
-
-#set page(width: 6in, height: 4in, margin: 0.75in)
-
-#if qm.str(qm.data.title) != "" [= #qm.ink(qm.data, "title")]
-
-#qm.data.at("$body", default: "")
-```
-
-### 2. Write a document
-
-Next to `my_quill/`, create `document.md`. The `~~~` block on top holds the fields, and `$quill` names the quill:
-
-```markdown
-~~~
-$quill: my_quill
-title: Hello, Quillmark
-~~~
-
-This paragraph is the document body. *Markdown* works here.
-```
-
-### 3. Render it
+The [Python quick start](https://github.com/birdorbs/quillmark/tree/main/crates/bindings/python#quick-start) needs no Node. For a quill of your own, change the path, the name and the fields.
 
 <Tabs syncKey="surface">
-<TabItem label="CLI">
-
-With Node installed:
-
-```bash
-npx quillmark render ./my_quill document.md
-```
-
-`render` writes `document.pdf`. `npx quillmark check ./my_quill document.md` reports the document's errors without rendering, and `npx quillmark check ./my_quill` checks the quill.
-
-</TabItem>
 <TabItem label="Python">
 
 ```bash
@@ -93,14 +35,18 @@ pip install quillmark
 ```
 
 ```python
-from pathlib import Path
-from quillmark import Engine, Quill, OutputFormat
+from quillmark import Document, Engine, OutputFormat, Quill
 
-quill = Quill.from_path("my_quill")
-doc = quill.parse(Path("document.md").read_text())
+engine = Engine()
+quill = Quill.from_path("letter")
 
-result = Engine().render(quill, doc, OutputFormat.PDF)
-result.artifacts[0].save("document.pdf")
+doc = Document("letter")
+w = quill.writer(doc)
+w.set_all({"sender": "Ada Lovelace", "recipient": "Mr. Babbage"})
+w.revise("The Engine *weaves* algebraic patterns.")
+
+result = engine.render(quill, doc, OutputFormat.PDF)
+result.artifacts[0].save("letter.pdf")
 ```
 
 </TabItem>
@@ -108,28 +54,29 @@ result.artifacts[0].save("document.pdf")
 
 ```bash
 npm install @quillmark/wasm
+npx quillmark pack ./letter -o letter.quill   # the quill in one file
 ```
 
-The package runs in Node and the browser, so it takes a quill's file bytes rather than a path. Read every file of the quill, since a plate that draws `assets/logo.svg` or sets a shipped font fails without it:
+Save this as `render.mjs`:
 
 ```javascript
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, sep } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
 import { init, Engine } from "@quillmark/wasm";
 
-const { Quill } = await init();
-const quill = Quill.fromTree(new Map(
-  readdirSync("my_quill", { recursive: true })
-    .filter((f) => statSync(join("my_quill", f)).isFile())
-    .map((f) => [f.split(sep).join("/"), readFileSync(join("my_quill", f))]),
-));
-const doc = quill.parse(readFileSync("document.md", "utf8"));
+const { Quill, Document } = await init();
+const engine = new Engine();
+const quill = Quill.fromBundle(readFileSync("letter.quill"));
 
-const result = await new Engine().render(quill, doc, { format: "pdf" });
-writeFileSync("document.pdf", result.artifacts[0].bytes);
+const doc = new Document("letter");
+const w = quill.writer(doc);
+w.setAll({ sender: "Ada Lovelace", recipient: "Mr. Babbage" });
+w.revise({}, "The Engine *weaves* algebraic patterns.");
+
+const result = await engine.render(quill, doc, { format: "pdf" });
+writeFileSync("letter.pdf", result.artifacts[0].bytes);
 ```
 
-For the browser and bundler settings, see [Load the package](javascript.md#load-the-package).
+The package takes a quill's files as bytes, so the same code runs [in a browser](https://github.com/birdorbs/quillmark/tree/main/crates/bindings/wasm#in-the-browser).
 
 </TabItem>
 <TabItem label="Rust">
@@ -142,146 +89,138 @@ cargo add quillmark
 use quillmark::{quill_from_path, Engine, OutputFormat, RenderOptions};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let quill = quill_from_path("my_quill")?;
-    let doc = quill.parse(&std::fs::read_to_string("document.md")?)?.document;
+    let quill = quill_from_path("letter")?;
+    let mut doc = quill.empty_document();
+    let mut w = quill.writer(&mut doc);
+    w.set("sender", "Ada Lovelace")?;
+    w.set("recipient", "Mr. Babbage")?;
 
-    // A render reads no clock: the caller passes the render date.
+    // The date a `today` field prints.
     let today = "2026-03-14".parse()?;
-    let options = RenderOptions::default().with_output_format(OutputFormat::Pdf);
+    let options = RenderOptions::default().with_output_format(OutputFormat::PDF);
     let result = Engine::new().render(&quill, &doc, today, &options)?;
-
-    std::fs::write("document.pdf", &result.artifacts[0].bytes)?;
+    std::fs::write("letter.pdf", &result.artifacts[0].bytes)?;
     Ok(())
 }
 ```
 
 </TabItem>
+<TabItem label="HTTP">
+
+Run `npx quillmark serve` inside `letter/`, then from a second terminal:
+
+```sh
+curl -X POST localhost:4175/api/render -H 'content-type: application/json' -o letter.pdf \
+  -d '{"quill": "letter", "document": {"fields": {"sender": "Ada Lovelace"}, "body": "The Engine *weaves*."}}'
+```
+
+</TabItem>
+<TabItem label="Command line">
+
+A document on disk is Markdown under a `~~~` block of fields ([Writing a Document](../authoring/markdown-syntax.md)). Save this as `document.md`:
+
+```markdown
+~~~
+$quill: letter
+sender: Ada Lovelace
+recipient: Mr. Babbage
+~~~
+
+The Engine *weaves* algebraic patterns.
+```
+
+`npx quillmark render ./letter document.md` writes `document.pdf`.
+
+</TabItem>
 </Tabs>
 
-## Build a document from data
+The other formats are Word, PNG and SVG. PNG and SVG give one artifact per page. `pages` picks among them, counted from 0, and `ppi` sets a PNG's resolution, 144 by default.
 
-`quill.writer(doc)` writes each field by its declared type, so a database row becomes a PDF without assembling YAML or Markdown by hand. Markdown and the writer produce the same `Document`.
+## Fill in a document from data
 
-## Where a document starts
+The writer checks each value's type as you write it. It converts what fits, so `"3"` becomes `3` in an `integer` field, and refuses what does not fit, or a name the quill does not declare. To clear a field back to its default, remove it: `doc.remove_field("recipient")`, `doc.removeField("recipient")` in JavaScript. `set_all` writes every field or none, and its error lists each bad one.
 
-- **`Document(quill_ref)`** is blank: only `$quill`, an empty body, no cards. A field you leave unset renders as its schema `default:` or blank. Start here when your data is the source of truth.
-- **`quill.seed_document()`** is a starter for a person or an editor to fill in: one card per declared kind, each holding its kind's `seed`.
-- **`quill.example_document()`** is the seed filled with the schema's [`example`](../quills/quill-yaml-reference.md#example-document) values, for showing off the quill; `None` when the schema declares none.
+Two problems raise no error on write:
 
-## The typed writer
+- **A missing field.** No field is required. One you leave out renders its `default:` or blank, so check for the data you need.
+- **A value outside the schema's rules**, such as a word that is not an `enum`'s choice. `quill.validate(doc)` reports it. Call it before you render data you did not produce.
 
-The writer coerces each value to its field's declared type (`"3"` → `3`, a Markdown string → rich text) and fails at the write on a value it cannot read as that type, such as an object for a `text` field. A field name the schema does not declare is an error. `set_all` and `add_card` are atomic: if any field is bad, nothing is applied, and the error lists every bad field at once.
+`revise` writes the body from Markdown. `quill.parse(text)` makes a document from a whole Markdown file instead.
 
-A value of the right type can still break a rule the schema sets: an `enum` value outside its `values`, or more items than an array's `max`. The write takes it, and `quill.validate(doc)` reports it: an out-of-set `enum` value is an error that also fails the render, and too many items a warning. When the data comes from outside your code, call `quill.validate(doc)` before rendering.
+### Cards
 
-The body is no field, so `set("body", …)` fails as an undeclared name. Write it with `revise`, which takes Markdown.
+A repeated section is a [card](../quills/quill-yaml-reference.md#card-kinds). For a quill that declares a `line_item` card with a `desc` and a `qty`:
 
 <Tabs syncKey="surface">
 <TabItem label="Python">
 
 ```python
-from quillmark import Document, Engine, Quill, OutputFormat
-
-engine = Engine()
-quill = Quill.from_path("invoice-quill")
-
-doc = Document("invoice")                       # blank canvas
-w = quill.writer(doc)
-w.set_all({"customer": row.name, "total": row.total})
-w.revise(row.notes)                             # the body, as Markdown
-for item in row.items:
-    w.add_card("line_item", {"desc": item.desc, "qty": item.qty})
-
-result = engine.render(quill, doc, OutputFormat.PDF)
+card_id = w.add_card("line_item", {"desc": "Packaging", "qty": 6})["id"]
+w.set("qty", 7, card=card_id)
+w.revise("Ships *flat*.", card=card_id)  # the card's body, where its kind has one
 ```
 
 </TabItem>
 <TabItem label="JavaScript">
 
 ```javascript
-import { init } from "@quillmark/wasm";
-
-const { Document } = await init();
-
-const doc = new Document("invoice");            // blank canvas
-const w = quill.writer(doc);
-w.setAll({ customer: row.name, total: row.total });
-w.revise({}, row.notes);                        // the body, as Markdown
-for (const item of row.items) {
-  w.addCard("line_item", { desc: item.desc, qty: item.qty });
-}
-const result = await engine.render(quill, doc, { format: "pdf" });
+const { id } = w.addCard("line_item", { desc: "Packaging", qty: 6 });
+w.card(id).set("qty", 7);
 ```
 
 </TabItem>
 </Tabs>
 
-`add_card` appends a card, or inserts it at index `at`. Pass plain Python or JavaScript values; you never write YAML.
+A card keeps its id when cards move and when you store the document. Save the id beside your own row to update that card later.
 
-## Images from your code
+### Images from your code
 
-A picture your data supplies is an attachment: bytes you pass to the render under a key, never a path the engine opens. Declare an `image` field in `Quill.yaml`:
-
-```yaml
-schema:
-  main:
-    body:
-    fields:
-      title:
-        type: text
-      photo:
-        type: image
-        description: The picture under the title
-```
-
-Draw it in the plate with `qm.image`, which takes any argument Typst's `image` does:
-
-```typst
-#qm.image(qm.data, "photo", width: 2cm)
-```
-
-Write the field as `{src, alt}`, where `src` is the key, and pass the bytes under that key. `quill.references(doc)` lists the keys a document names. A key is a relative path such as `photos/ada.png`; [Writer-supplied images](../quills/typst-backend.md#writer-supplied-images) has its grammar and the formats that draw. A missing attachment renders nothing in its place and warns `image::missing`.
+An `image` field holds a key and a text alternative, and the render takes the bytes under that key. For a quill with a `photo` field of `type: image`, printed by `#qm.image(qm.data, "photo")`:
 
 <Tabs syncKey="surface">
 <TabItem label="Python">
 
 ```python
-w.set("photo", {"src": "photo.png", "alt": "Ada at her desk"})
+from pathlib import Path
+
+w.set("photo", {"src": "ada.png", "alt": "Ada at her desk"})
 result = engine.render(quill, doc, OutputFormat.PDF,
-                       attachments={"photo.png": Path("photo.png").read_bytes()})
+                       attachments={"ada.png": Path("ada.png").read_bytes()})
 ```
 
 </TabItem>
 <TabItem label="JavaScript">
 
 ```javascript
-w.set("photo", { src: "photo.png", alt: "Ada at her desk" });
+w.set("photo", { src: "ada.png", alt: "Ada at her desk" });
 const result = await engine.render(quill, doc, { format: "pdf" }, undefined,
-  { "photo.png": readFileSync("photo.png") });
+  { "ada.png": readFileSync("ada.png") });
 ```
 
-The attachments come after the render date, which `undefined` leaves as today.
+The argument before the images is the render date, today when `undefined`.
 
 </TabItem>
 </Tabs>
 
-## Many documents from a spreadsheet
+An image you do not supply prints nothing and draws the warning `image::missing`. [Writer-supplied images](../quills/typst-backend.md#writer-supplied-images) lists the formats.
 
-One `Engine` and one loaded `Quill` serve every row. Build a `Document` per row, render it, and name each file from the row. This renders the [first quill](#1-write-a-quill) once per row of a CSV with `id`, `title` and `message` columns:
+### One file per row of a spreadsheet
+
+Load the engine and the quill once, and make a document per row. This reads a CSV with `id`, `recipient` and `message` columns:
 
 ```python
 import csv
 from quillmark import Document, Engine, OutputFormat, Quill, QuillmarkError
 
 engine = Engine()
-quill = Quill.from_path("my_quill")
+quill = Quill.from_path("letter")
 
 with open("people.csv", newline="") as f:
     for row in csv.DictReader(f):
-        doc = Document("my_quill")
+        doc = Document("letter")
         try:
             w = quill.writer(doc)
-            w.set("title", row["title"])
+            w.set_all({"sender": "Ada Lovelace", "recipient": row["recipient"]})
             w.revise(row["message"])
             result = engine.render(quill, doc, OutputFormat.PDF)
         except QuillmarkError as err:
@@ -290,38 +229,64 @@ with open("people.csv", newline="") as f:
         result.artifacts[0].save(f"{row['id']}.pdf")
 ```
 
-A bad row prints its first diagnostic and the rest go on. For one combined PDF, join the files with any PDF library.
+## Store documents
 
-## Reading fields back
+Store a document as `doc.to_stored()` returns it, not as Markdown, and load it with `Document.from_stored(blob)`. JavaScript spells them `toStored` and `fromStored`. The stored form is versioned JSON, which a later release migrates as it loads it. Markdown drops comments attached to text.
 
-`quill.reader(doc)` reads fields back. `reader.get(name)` returns a content field as text (a `richtext` field as Markdown) and any other value as stored. An undeclared name is an error. A read never coerces: `qty: "3"` reads `"3"` until a write converts it. In JavaScript, `reader.resolve()` returns the values a render sees, coerced and with blanks filled in.
+The stored form is the document alone. To print the same page again years later, keep four more things:
 
-`reader.get_content(name)` (`getContent` in JavaScript) returns a content field as a content object instead of text, whether the writer or a Markdown parse produced it. Use it to feed a content editor. It raises an error for a field that is not a single content value, such as an `integer` or an `array<richtext>`.
+- **The render date**, since a field left at `today` prints the date of each render. Pass the same date again, or write the date into the field before you store the document.
+- **The quill**, as `quill.to_bundle()` or its directory. Make the document from `quill.quill_ref`, not a bare name, so it says which version it needs.
+- **The bytes of each image**, since the document holds only their keys.
+- **The version of the Quillmark package** you rendered with, since a later release can lay out the same page differently.
 
-## Addressing cards for re-render
+:::caution[Guaranteed from 1.0]
+Before 1.0, a release may change the stored format or stop reading an old version. Its [migration guide](https://github.com/birdorbs/quillmark/blob/main/docs/migrations/index.md) says so, with how to rewrite stored rows before you upgrade.
+:::
 
-Cards are addressed by index, and adding or removing a card shifts every index after it. To patch a card when its source row changes, store your own key in the card's `$ext` under a namespace you own, and look up the index when patching:
+## Errors
+
+A refusal raises one error type, `QuillmarkError` in Python and an `Error` that `isQuillmarkError` recognizes in JavaScript. Its `diagnostics` list is never empty. In Python, a value JSON cannot hold, such as `nan`, and a malformed quill name raise `ValueError` instead.
+
+<Tabs syncKey="surface">
+<TabItem label="Python">
 
 ```python
-ext = doc.cards[index]["ext"] or {}                                # at build time
-doc.store_ext({**ext, "myapp": {"row_id": row_id}}, card=index)
-idx = next(i for i, c in enumerate(doc.cards)                      # at patch time
-           if (c["ext"] or {}).get("myapp", {}).get("row_id") == row_id)
-quill.writer(doc).set_all({"qty": new_qty}, card=idx)
+from quillmark import QuillmarkError
+
+try:
+    w.set("sendr", "Ada Lovelace")
+except QuillmarkError as err:
+    for d in err.diagnostics:
+        print(d.code, d.path, d.message)  # edit::unknown_field main.sendr …
 ```
 
-`$ext` survives Markdown and stored JSON and never reaches the rendered output. Quillmark does not check its contents, so keeping your keys unique is up to you.
+</TabItem>
+<TabItem label="JavaScript">
 
-Patch a card only when the document holds edits its source data does not; otherwise rebuild the document from the data.
+```javascript
+import { isQuillmarkError } from "@quillmark/wasm";
 
-## Other writes
-
-Prefer the typed writer. To edit a body or `richtext` field in place, `read` it on `Document`, then write it with `apply` (a list of steps), `revise` (Markdown) or `replace` (a whole value). Pass the hash you read as `base`: a write over a newer value fails with `edit::stale_base` instead of overwriting it.
-
-For storage and migration tools that hold no quill, `doc.unchecked` writes without a schema (`store_field` / `storeField`, `insert_card` / `insertCard`); coercion waits until render.
-
-```js
-const base = doc.hash({ field: 'summary' })
-const receipt = doc.revise({ field: 'summary' }, 'A **shorter** summary.', { base })
-// receipt.droppedAnchors names each comment anchor whose text the rewrite removed
+try {
+  w.set("sendr", "Ada Lovelace");
+} catch (err) {
+  if (!isQuillmarkError(err)) throw err;
+  for (const d of err.diagnostics) console.error(d.code, d.path, d.message);
+}
 ```
+
+</TabItem>
+</Tabs>
+
+Branch on `code`, which is stable, and not on `message`. `path` names the field, such as `main.sender` or `cards.line_item[0].qty`, and `hint` says what to change. A render that succeeds can still carry `result.warnings`, so read them too. [Diagnostic codes](https://github.com/birdorbs/quillmark/blob/main/prose/references/diagnostic-codes.md) lists every code.
+
+## Where the full API is
+
+| Language | Reference |
+|---|---|
+| Python | `python -m pydoc quillmark`, or the [type stubs](https://github.com/birdorbs/quillmark/blob/main/crates/bindings/python/python/quillmark/_quillmark.pyi) your editor reads |
+| JavaScript | The commented types in the package, `runtime/runtime.d.ts` and `core/wasm.d.ts` in `node_modules/@quillmark/wasm` |
+| Rust | [docs.rs/quillmark](https://docs.rs/quillmark) |
+| HTTP | [The HTTP API](../app/api.md), and `/api/openapi.json` on a running app |
+
+Before you put it in a service, read [Running in Production](operations.md). To have a language model write the data, see [Fill Documents from an LLM](llm.md).

@@ -37,6 +37,7 @@ macro_rules! py_enum {
 }
 
 py_enum! {
+    /// A format to render to.
     pub enum PyOutputFormat / "OutputFormat" {
         PDF,
         SVG,
@@ -46,6 +47,7 @@ py_enum! {
 }
 
 py_enum! {
+    /// How serious a diagnostic is.
     pub enum PySeverity / "Severity" {
         ERROR,
         WARNING,

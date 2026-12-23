@@ -1,24 +1,24 @@
 ---
 title: "The HTTP API"
-description: "Validate and render Quillmark documents over HTTP from any language: Quillmark App's REST API lists quills, returns each one's JSON Schema, and renders PDF, Word, PNG or SVG."
+description: "Validate and render Quillmark documents over HTTP from any language: Quillmark App's HTTP API lists quills, returns each one's JSON Schema, and renders PDF, Word, PNG or SVG."
 sidebar:
   label: "The HTTP API"
 ---
 
-Quillmark App answers a REST API under `/api`, so code in any language validates and renders documents with an HTTP call. `npx quillmark serve` starts it beside the web page ([Run the app](index.md)).
+Quillmark App answers an HTTP API under `/api`, so code in any language fills in a quill, a document template, and gets a PDF back. `npx quillmark serve` starts it beside the web page ([Run the app](index.md)).
 
 ```sh
 curl -X POST localhost:4175/api/render -H 'content-type: application/json' \
-  -d '{"quill": "letter", "document": {"fields": {"subject": "Hello"}}}' -o letter.pdf
+  -d '{"quill": "letter", "document": {"fields": {"sender": "Ada Lovelace"}}}' -o letter.pdf
 ```
 
-`GET /api/openapi.json` describes every route, with each quill's document schema as a component named after the quill, so a generated client has a type per quill.
+`GET /api/openapi.json` describes every route and each quill's document, so a generated client has a type per quill.
 
 | Route | Does |
 |---|---|
 | `GET /api/quills` | Lists every quill served, with its versions, title, description and formats |
 | `GET /api/quills/{ref}` | One quill: the JSON Schema of its document, its blank form and its example |
-| `POST /api/validate` | Holds a document to its quill and returns the diagnostics |
+| `POST /api/validate` | Checks a document against its quill and returns the diagnostics |
 | `POST /api/render` | Renders a document to PDF, Word, PNG or SVG |
 | `POST /api/link` | Makes a link that opens a document in the web page |
 | `GET /healthz` | Whether the render workers are ready |
@@ -39,9 +39,9 @@ A quill reference is a name, or a name and a version: `letter`, `letter@1.0`, `l
 
 ## Validate
 
-`POST /api/validate` takes `{ document, quill?, strict? }` and answers `ok`, the diagnostics and the document back in canonical form. A document that fails is still a `200`: the answer is the verdict, and under `strict: true` any warning makes `ok` false. Each diagnostic carries its code, its `path` in the document and a hint, as [Diagnostic codes](../reference/diagnostic-codes.md) lists. The quill's own diagnostics, which only its author can fix, are `quillmark check`'s to print.
+`POST /api/validate` takes `{ document, quill?, strict? }` and answers `ok`, the diagnostics and the document back in canonical form. A document that fails is still a `200`: the answer is the verdict, and under `strict: true` any warning makes `ok` false. Each diagnostic carries a stable [code](https://github.com/birdorbs/quillmark/blob/main/prose/references/diagnostic-codes.md), its `path` in the document and a hint.
 
-Validate holds the document to its schema and does not render it. A warning only typesetting finds, such as a missing image (`image::missing`) or a page that falls short of PDF/UA (`typst::pdf_ua`), comes from `/api/render` alone, so a document can pass a strict validate and still draw a `422` from a strict render.
+Validate does not render. A warning that only typesetting finds, such as a missing image (`image::missing`), comes from `/api/render` alone, so a document can pass a strict validate and still draw a `422` from a strict render.
 
 ## Render
 
@@ -57,9 +57,9 @@ Validate holds the document to its schema and does not render it. A warning only
 | `blank` | Render the quill's blank form, with no document |
 | `attachments` | The images a document names, as base64 under their keys |
 
-Attachments can also ride as multipart, with the JSON in a `request` part and one file part per key. Those the document does not name are dropped before the render.
+Attachments can also ride as multipart, with the JSON in a `request` part and one file part per key.
 
-A misspelled field is a warning, so the render succeeds with the field left out, and `X-Quillmark-Warnings` counts the warnings; a page at a listed origin can read it and `Content-Disposition`. A service that builds documents from its own data should send `strict: true`, which refuses any warning with a `422`, so a renamed field fails loudly.
+**Send `strict: true` from a service that builds documents from its own data.** Without it, a misspelled field is a warning: the render succeeds with the field left out, and only the `X-Quillmark-Warnings` header counts it. Under `strict`, any warning is a `422`.
 
 ## Hand a document to a person
 
@@ -67,10 +67,10 @@ A misspelled field is a warning, so the render succeeds with the field left out,
 
 ```sh
 curl -X POST localhost:4175/api/link -H 'content-type: application/json' \
-  -d '{"quill": "letter", "name": "Offer for J. Doe", "document": {"fields": {"subject": "Offer"}}}'
+  -d '{"quill": "letter", "name": "Offer for J. Doe", "document": {"fields": {"recipient": "J. Doe"}}}'
 ```
 
-The link carries the whole document in its `#doc=` fragment, which a browser never sends, so the server stores nothing, and the link works as long as the document's quill version is served. `url` is built from the address the request reached, or from `X-Forwarded-Host` and `X-Forwarded-Proto`, and `fragment` alone goes after the app's root where callers reach it elsewhere. A document with errors still makes a link, since the person opening it is the one who finishes it. With `web.enabled: false` there is no page to open, and the route answers `404`. This is the hand-off between a service that drafts and a person who signs off.
+The link carries the whole document in its `#doc=` fragment, so the server stores nothing. Once the document's quill version is no longer served, the link opens it in the newest one, with a note. A document with errors still makes a link. `url` is built from the address the request reached, or from `X-Forwarded-Host` and `X-Forwarded-Proto` behind a proxy. With [`web.enabled: false`](config.md#the-web-page) the route answers `404`.
 
 ## Errors
 
@@ -78,14 +78,14 @@ A failure is `{ ok: false, error: { code, message, hint }, diagnostics }`, and i
 
 | Status | Means |
 |---|---|
-| `400` | The request does not fit; `pages` with PDF or Word, empty, repeated or past the last page is `serve::pages_invalid` |
+| `400` | The request does not fit, such as `pages` with PDF or Word, or past the last page |
 | `403` | A browser page at an origin `api.cors_origins` does not list |
 | `404` | No such quill is served |
-| `405` | A method the route does not take, with `Allow`; every `GET` also answers `HEAD` |
+| `405` | A method the route does not take |
 | `413` | Past a size limit |
 | `415` | The body is neither JSON, Markdown nor multipart |
 | `422` | The document does not parse or render, or drew a warning under `strict` |
-| `500` | The engine failed on this document (`serve::engine_trapped`); the app replaces the worker that ran it |
+| `500` | The engine failed on this document |
 | `503` | The queue is full; `Retry-After` says when to ask again |
 | `504` | Past the render timeout |
 
