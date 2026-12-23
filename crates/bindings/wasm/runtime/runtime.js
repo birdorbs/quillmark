@@ -777,6 +777,12 @@ export class CardWriter {
 				'`writer.set` writes the main card.'
 			);
 		}
+		if (typeof card !== 'string' && !(Number.isInteger(card) && card >= 0 && card <= 0xffffffff)) {
+			throw quillmarkError(
+				'runtime::not_an_index',
+				`writer.card(card): expected a card's index or \`$id\`, got ${typeof card === 'number' ? card : typeof card}.`
+			);
+		}
 		this.#quill = quill;
 		this.#doc = doc;
 		this.#card = card;

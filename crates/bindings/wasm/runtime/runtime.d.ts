@@ -803,7 +803,8 @@ export interface WorkerEngineOptions {
 	/**
 	 * Start the Worker, for a host that serves its script itself: a bundler that
 	 * does not follow `new Worker(new URL(..))`, or a page on another origin than
-	 * the package. The script is the package's `runtime/worker.js`, a module.
+	 * the package. The script is the package's `runtime/worker.js`, a module,
+	 * exported as `@quillmark/wasm/worker`.
 	 * Called again whenever the last Worker has ended. A page with a
 	 * Content-Security-Policy needs `worker-src 'self'` for the default one.
 	 */
