@@ -27,8 +27,14 @@ export default defineConfig({
 		'/cli/reference': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/cli/README.md',
 		'/quills/quillkit-reference': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/cli/README.md',
 		'/integration/programmatic': '/integration/',
-		'/integration/error-handling': '/reference/diagnostic-codes/',
-		'/integration/live-preview': '/integration/javascript/#live-preview',
+		'/integration/python': '/integration/#where-the-full-api-is',
+		'/integration/javascript': '/integration/#where-the-full-api-is',
+		'/integration/persistence': '/integration/#store-documents',
+		'/integration/error-handling': '/integration/#errors',
+		'/integration/live-preview': 'https://github.com/birdorbs/quillmark/blob/main/crates/bindings/wasm/README.md#live-preview',
+		'/quills/editor-regions': '/quills/typst-backend/#tying-composed-content-to-a-field',
+		'/authoring/card-yaml': '/authoring/markdown-syntax/#fields-and-cards',
+		'/reference/diagnostic-codes': 'https://github.com/birdorbs/quillmark/blob/main/prose/references/diagnostic-codes.md',
 		'/embed/svelte': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/svelte/README.md',
 		'/embed/customizing': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/svelte/README.md',
 		'/embed/theming': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/svelte/THEMING.md',
@@ -80,34 +86,17 @@ export default defineConfig({
 						'quills/creating-quills',
 						'quills/claude-code',
 						'quills/wrapping-typst-templates',
-						'quills/typst-backend',
 						'quills/acroform-backend',
+						'quills/quill-yaml-reference',
+						'quills/typst-backend',
+						'authoring/markdown-syntax',
 						'quills/versioning'
 					]
 				},
-				{ label: 'Quillmark App', items: ['app', 'app/deploy', 'app/api'] },
+				{ label: 'Quillmark App', items: ['app', 'app/deploy', 'app/api', 'app/config'] },
 				{
-					label: 'Build it into your app',
-					items: [
-						'embed/editor',
-						'integration',
-						'integration/llm',
-						'integration/persistence',
-						'integration/operations'
-					]
-				},
-				{
-					label: 'Reference',
-					items: [
-						'quills/quill-yaml-reference',
-						'app/config',
-						'authoring/markdown-syntax',
-						'authoring/card-yaml',
-						'quills/editor-regions',
-						'integration/python',
-						'integration/javascript',
-						'reference/diagnostic-codes'
-					]
+					label: 'Use it from code',
+					items: ['integration', 'integration/llm', 'embed/editor', 'integration/operations']
 				},
 				{ label: 'Typst to Word', link: '/typst-to-word/' }
 			]

@@ -5,7 +5,7 @@ Contributor-facing documentation, in two parts:
 - **[`INVARIANTS.md`](INVARIANTS.md)**: the rules a change to Quillmark must keep, why each holds, and the designs already rejected.
 - **`references/`**: authoritative, standalone specifications. Each reference is self-contained: it makes no outbound links to other prose docs, so it can be cited freely from user docs and code comments without forming a cycle.
 
-[`docs/`](../docs/) holds the pages of the published site, which [`web/`](../web/) builds, for quill authors and integrators: the task and the lookup, such as authoring a quill, persisting a document, or the codes a diagnostic carries.
+[`docs/`](../docs/) holds the pages of the published site, which [`web/`](../web/) builds, for quill authors and integrators: the task and the lookup, such as authoring a quill or storing a document.
 
 ## What earns a rule a place
 
@@ -14,8 +14,8 @@ Contributor-facing documentation, in two parts:
 Everything else lives with the surface that owns it:
 
 - what a module does, its API and its edge cases: rustdoc;
-- what an author or integrator looks up, including any catalogue of codes, keys, flags or verbs: `docs/`;
-- a grammar or a format: `references/`.
+- what an author or integrator looks up, such as the keys of `Quill.yaml`: `docs/`;
+- a grammar, a format or the catalogue of diagnostic codes: `references/`.
 
 A rule names no function or file it does not need, because names rot while a rule holds. A change that breaks a rule updates it in the same commit, with the new reason.
 

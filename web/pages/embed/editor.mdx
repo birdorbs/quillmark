@@ -6,7 +6,7 @@ description: 'Mount the Quillmark form editor and live page preview in a Svelte 
 import LiveQuill from '../../../components/LiveQuill.svelte';
 import { files, markdown } from '../../../demo/invoice';
 
-`@quillmark/svelte` gives an app the form a quill declares and the page it prints, side by side. This is the invoice quill from the [home page](/), running in this page. Type in the form, or click a word on the page. [Quillmark App](/app/) is this editor already assembled into a page, for when a form to fill in is all the app needs.
+`@quillmark/svelte` gives an app the form a quill declares and the page it prints, side by side. The invoice quill from the [home page](/) runs below. Type in the form, or click a word on the page. [Quillmark App](/app/) is this editor already assembled into a page, for when a form to fill in is all the app needs.
 
 <LiveQuill client:only="svelte" files={files} markdown={markdown} />
 
@@ -16,7 +16,7 @@ import { files, markdown } from '../../../demo/invoice';
 npm install @quillmark/svelte @quillmark/wasm @quillmark/fonts
 ```
 
-Vite's dev server pre-bundles dependencies away from the files beside them, which `@quillmark/wasm` and `@quillmark/fonts` load at run time. Exclude both, or the engine fails to load under `vite dev` with `runtime::init_failed`:
+`@quillmark/wasm` and `@quillmark/fonts` load files that sit beside their modules. Vite 7's dev server moves the modules and not the files, so exclude both, or the engine fails to load with `runtime::init_failed`:
 
 ```js
 // vite.config.js
@@ -30,7 +30,7 @@ export default defineConfig({
 
 ## Mount it
 
-`createWorkspace` opens the session, recompiles as the writer types and links the form to the page. The component above is this, plus loading states:
+`createWorkspace` opens the session, recompiles as the writer types and links the form to the page. The demo is this, plus loading states:
 
 ```svelte
 <script lang="ts">
@@ -72,22 +72,22 @@ export default defineConfig({
 {/if}
 ```
 
-A real component also frees the workspace, the document and the quill when it unmounts, which the README shows.
+A real component also saves the document, and frees the workspace, the document and the quill when it unmounts. The [`@quillmark/svelte` README](https://github.com/birdorbs/quillmark-js/blob/main/packages/svelte/README.md) has that component whole.
 
 ## Without Svelte
 
 The editor and the preview are Svelte 5 components. In an app on another framework there are two routes:
 
 - **Send people to Quillmark App.** Run [the app](/app/) over your quills and link to it. [`POST /api/link`](/app/api/#hand-a-document-to-a-person) makes a link that opens a document your code has already filled in.
-- **Build the form yourself.** `@quillmark/wasm` runs in any framework: it gives you the quill's schema to draw a form from, and a `LiveSession` that paints the page as the document changes. The [JavaScript API](/integration/javascript/) covers both.
+- **Build the form yourself.** `@quillmark/wasm` runs in any framework: it gives you the quill's schema to draw a form from, and a `LiveSession` that paints the page as the document changes. Its README has [a working page](https://github.com/birdorbs/quillmark/blob/main/crates/bindings/wasm/README.md#live-preview).
 
 ## The packages
 
-Each package's README is its reference.
+Each package's README shows how to use it, and its types are the reference.
 
 | Package | What it is |
 |---|---|
 | [`@quillmark/svelte`](https://github.com/birdorbs/quillmark-js/blob/main/packages/svelte/README.md) | The editor, the preview and the workspace, and [how to theme them](https://github.com/birdorbs/quillmark-js/blob/main/packages/svelte/THEMING.md) |
-| [`@quillmark/fonts`](https://github.com/birdorbs/quillmark-js/blob/main/packages/fonts/README.md) | The fonts the engine sets a page in |
+| [`@quillmark/fonts`](https://github.com/birdorbs/quillmark-js/blob/main/packages/fonts/README.md) | The fonts a writer can choose for their text |
 | [`@quillmark/quiver`](https://github.com/birdorbs/quillmark-js/blob/main/packages/quiver/README.md) | Loading a collection of quills in Node and the browser |
 | [`@quillmark/collab`](https://github.com/birdorbs/quillmark-js/blob/main/packages/collab/README.md) | Several people editing one document over Yjs |

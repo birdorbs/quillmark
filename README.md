@@ -11,42 +11,40 @@
 [![CI](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-lightgray.svg)](LICENSE)
 
-Quillmark is a document framework that maps content to layout. A quill defines a document's fields and how they flow into Typst. Your users fill them in with Markdown, JSON, or the [Svelte editor](https://play.quillmark.dev), and get back a PDF, SVG, PNG, or Word file.
+Quillmark turns a document template into a form people fill in, and renders what they enter as a PDF or Word file. The template is a **quill**: the fields a document has, and a layout that prints them, written in [Typst](https://typst.app) or laid over an existing PDF form. A document fills in the fields, from the form, from Markdown or from your code.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-dark.png">
   <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-light.png" alt="Left: the invoice quill's Quill.yaml declaring typed line items and a status enum whose paid variant carries a paid_on date, then the Markdown a writer submits, then the validation error a quantity of 'six' raises. Right: the rendered invoice, its line amounts, total, due date and PAID stamp computed by the plate.">
 </picture>
 
-The [`invoice`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/invoice/0.1.0) quill renders [this Markdown file](https://github.com/birdorbs/quillmark/blob/main/docs/assets/gallery/invoice.md). Its Typst plate computes the line amounts, tax, total, due date and stamp. A value of the wrong type fails validation with an error that names the field.
+This is the [`invoice`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/invoice/0.1.0) quill rendering [a Markdown file](https://github.com/birdorbs/quillmark/blob/main/docs/assets/gallery/invoice.md). The layout computes the amounts, tax, total and due date. A value of the wrong type fails with an error that names the field.
 
-- **One implementation** for Rust, Python, JavaScript (WebAssembly), and a CLI.
-- **Two backends**: Typst typesets new pages; `acroform` fills an existing PDF form.
-- **Typst to Word**: [`qmdocx`](https://quillmark.dev/typst-to-word/) converts any Typst document; try it in the browser on the same page.
-- **Offline Rendering**: Backends run locally in the browser via WASM. More privacy and less server costs.
+## Try it
 
-[Try it in the browser](https://play.quillmark.dev/) or read [why Quillmark](https://quillmark.dev/getting-started/why/). To [write your own quill](https://quillmark.dev/quills/creating-quills/), run:
+Open the [playground](https://play.quillmark.dev/), or start a template of your own with Node 22 or later:
 
 ```bash
 npx quillmark@latest init letter
 cd letter && npx quillmark serve --watch --open
 ```
 
-`npx quillmark adopt main.typ` [makes a quill from an existing Typst project](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli#adopting-a-typst-project).
+That opens a letter's form beside its page. The [Quickstart](https://quillmark.dev/getting-started/quickstart/) goes on from there, and [Why Quillmark](https://quillmark.dev/getting-started/why/) says when to use it and when not to.
 
-## Install
+## Packages
 
-```bash
-cargo add quillmark          # Rust
-pip install quillmark        # Python
-npm install @quillmark/wasm  # JavaScript
-```
+| To | Use |
+|---|---|
+| Write a quill, run its form as a web app, or render over HTTP | [`npx quillmark`](https://www.npmjs.com/package/quillmark) |
+| Render from Python | [`pip install quillmark`](https://pypi.org/project/quillmark/) |
+| Render from JavaScript, in Node or the browser | [`npm install @quillmark/wasm`](https://www.npmjs.com/package/@quillmark/wasm) |
+| Render from Rust | [`cargo add quillmark`](https://docs.rs/quillmark) |
+| Put the form and live page in a Svelte app | [`@quillmark/svelte`](https://quillmark.dev/embed/editor/) |
+| Convert a Typst document to Word | [`qmdocx`](https://quillmark.dev/typst-to-word/) |
 
-The `quillmark` CLI, the Svelte editor and the other JavaScript packages live in [birdorbs/quillmark-js](https://github.com/birdorbs/quillmark-js).
+Rendering runs where you call it, the browser included: there is no hosted service. The `quillmark` tool and the Svelte packages are developed in [birdorbs/quillmark-js](https://github.com/birdorbs/quillmark-js). To export Word from your own Typst program, use [`quillmark-docx`](https://docs.rs/quillmark-docx). The other crates here are internal.
 
-Docs: [user guide](https://quillmark.dev/), [Rust API](https://docs.rs/quillmark), [changelog](CHANGELOG.md).
-
-Give us a star if it's useful: https://github.com/birdorbs/quillmark
+The guides are at [quillmark.dev](https://quillmark.dev/), and [llms.txt](https://quillmark.dev/llms.txt) indexes them for agents. [Render from Code](https://quillmark.dev/integration/) has a first render in each language.
 
 ## Used by
 
@@ -54,12 +52,12 @@ Give us a star if it's useful: https://github.com/birdorbs/quillmark
 
 ## Status
 
-Quillmark is pre-1.0: `Quill.yaml`, the document Markdown and every API can change in any release.
+Quillmark is pre-1.0: `Quill.yaml`, the document Markdown and every API can change in any release. `quillmark-docx` is versioned on its own and is past 1.0.
 
-- A breaking release ships a [migration guide](https://github.com/birdorbs/quillmark/blob/main/docs/migrations/index.md).
-- A document stored as [versioned JSON](https://quillmark.dev/integration/persistence/) migrates forward on read, but the stored format is guaranteed only from 1.0. Until then a release that changes it or drops an old version says so in its guide and explains how to rewrite stored documents before upgrading.
+- A breaking release ships a [migration guide](https://github.com/birdorbs/quillmark/blob/main/docs/migrations/index.md), and the [changelog](CHANGELOG.md) lists every change.
+- A document stored as [versioned JSON](https://quillmark.dev/integration/#store-documents) migrates forward on read. The format is guaranteed only from 1.0.
 - A released quill version never changes, and a document pinned to `1.2` keeps rendering on every `1.2.x` patch ([Quill Versioning](https://quillmark.dev/quills/versioning/)).
 
 ## Contributing and license
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Quillmark is maintained by [birdorbs](https://birdorbs.com/) and licensed under Apache 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)).
+See [CONTRIBUTING.md](CONTRIBUTING.md). Quillmark is maintained by [birdorbs](https://birdorbs.com/) and licensed under Apache 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). Give us a star if it's useful.

@@ -1286,7 +1286,8 @@ impl Document {
     /// way use `reader.getContent`.
     ///
     /// The body arm is typed `Content`; a field arm echoes the stored bytes
-    /// unread, which is the contract and why it is `unknown`.
+    /// unread, which is the contract and why it is `unknown`. An integer past
+    /// 2^53 reads as a `bigint`, on which `JSON.stringify` throws.
     #[wasm_bindgen(js_name = getStored, unchecked_return_type = "unknown")]
     pub fn get_stored(
         &self,

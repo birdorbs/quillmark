@@ -1,7 +1,7 @@
 // Lays the site's pages in src/content/docs, where Starlight reads them: the pages under
 // ../docs, less the migration guides, then the pages under ./pages. A page's relative link
 // to another file under docs/ is written as the path the site serves it at, so one link
-// works on GitHub and on the site; nothing else in a page changes. The logos and the
+// works on GitHub and on the site; nothing else in a page changes, code included. The logos and the
 // Quill.yaml schema go to public/, and scripts/fonts.mjs lays the Typst to Word converter's
 // font library there. What this lays is never committed.
 
@@ -26,15 +26,39 @@ function walk(dir, out = []) {
 	return out;
 }
 
+/** `src` with `edit` applied to its prose: fenced blocks and inline code pass through. */
+function prose(src, edit) {
+	let fence = null;
+	return src
+		.split('\n')
+		.map((line) => {
+			const marker = line.match(/^\s*(`{3,}|~{3,})/)?.[1];
+			if (fence) {
+				if (marker && marker[0] === fence[0] && marker.length >= fence.length) fence = null;
+				return line;
+			}
+			if (marker) {
+				fence = marker;
+				return line;
+			}
+			return line
+				.split(/((?<!`)`+(?!`).*?(?<!`)`+(?!`))/)
+				.map((part, i) => (i % 2 ? part : edit(part)))
+				.join('');
+		})
+		.join('\n');
+}
+
 function links(src, rel) {
 	const here = posix.dirname(rel);
-	return src.replace(/\]\((?![a-z][a-z0-9+.-]*:|[#/])([^)\s#]+)(#[^)\s]*)?\)/gi, (whole, target, hash = '') => {
+	const edit = (text) => text.replace(/\]\((?![a-z][a-z0-9+.-]*:|[#/])([^)\s#]+)(#[^)\s]*)?\)/gi, (whole, target, hash = '') => {
 		const at = posix.normalize(posix.join(here, target));
 		if (at.startsWith('..')) return whole;
 		if (at.startsWith(OFF_SITE + '/')) return `](${GITHUB}${at}${hash})`;
 		if (!/\.mdx?$/.test(at)) return `](/${at}${hash})`;
 		return `](/${at.replace(/(^|\/)index\.mdx?$/, '$1').replace(/\.mdx?$/, '/')}${hash})`;
 	});
+	return prose(src, edit);
 }
 
 rmSync(OUT, { recursive: true, force: true });

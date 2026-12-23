@@ -18,7 +18,8 @@ use crate::errors::{
 };
 
 /// The engine: a backend registry and render dispatcher. Renders a `Document`
-/// against a `Quill`; holds no quills.
+/// against a `Quill`; holds no quills. One serves a whole process, from any
+/// thread.
 #[pyclass(name = "Engine")]
 pub struct PyEngine {
     inner: Engine,
@@ -67,16 +68,18 @@ impl PyEngine {
     }
 
     /// Render `doc` against `quill` in one shot, resolving `quill`'s backend on
-    /// this engine. The default `output_format` falls back to the backend's
-    /// first supported format. `ppi` (raster formats only, default 144) must be
+    /// this engine. The default `format` is the backend's first supported one.
+    /// `ppi` (raster formats only, default 144) must be
     /// finite, above 0, and small enough to keep both sides of every rendered
-    /// page within [`MAX_RASTER_SIDE`](quillmark_core::backend::MAX_RASTER_SIDE).
+    /// page within 16384 pixels.
     /// Raises `QuillmarkError` (`engine::backend_not_found`) when the backend
     /// is not registered, or `backend::invalid_raster_scale` for a `ppi`
     /// outside that range.
     ///
     /// `pages` selects 0-based page indices counting from the first page; a
-    /// negative one selects no page and raises like an index past the last.
+    /// negative one selects no page and raises like an index past the last. PNG
+    /// and SVG alone: PDF and DOCX raise
+    /// `backend::page_selection_not_supported`.
     ///
     /// `title` is the PDF and DOCX document title, over the plate's own and
     /// then the quill's `description`; a blank one counts as absent, and PNG
@@ -195,6 +198,7 @@ fn render_date(
     })
 }
 
+/// A loaded quill. Load it once and share it, across threads too.
 #[pyclass(name = "Quill", from_py_object)]
 #[derive(Clone)]
 pub struct PyQuill {
@@ -240,19 +244,20 @@ impl PyQuill {
         py_diagnostics(self.inner.warnings().to_vec())
     }
 
-    /// Bind this quill's schema to `doc` for typed writes. See [`PyWriter`] for
-    /// the re-borrow/ephemerality contract.
+    /// Bind this quill's schema to `doc` for typed writes. Make one, write, and
+    /// drop it.
     fn writer(slf: Py<Self>, doc: Py<PyDocument>) -> PyWriter {
         PyWriter { quill: slf, doc }
     }
 
     /// Bind this quill's schema to `doc` for interpreted reads: each field by its
     /// declared type, a richtext field to markdown and every other type verbatim.
-    /// See [`PyReader`] for the re-borrow/ephemerality contract.
+    /// Make one, read, and drop it.
     fn reader(slf: Py<Self>, doc: Py<PyDocument>) -> PyReader {
         PyReader { quill: slf, doc }
     }
 
+    /// `"name@version"`.
     #[getter]
     fn quill_ref(&self) -> String {
         format!("{}@{}", self.inner.name(), self.inner.config().version)
@@ -375,7 +380,7 @@ impl PyQuill {
     /// Land `doc`'s declared content fields at their canonical rest **in
     /// place**, returning the `conform::*` diagnostic dicts for values that would
     /// not commit. The read-repair verb for a document that arrived without
-    /// `parse` (`from_markdown`, `from_stored`, a stored row).
+    /// `parse` (`Document.parse`, `Document.from_stored`).
     ///
     /// Idempotent and a byte no-op on an already-canonical document, comments
     /// included. A value the strict write refuses stays as authored with a
@@ -464,6 +469,11 @@ impl PyQuill {
     }
 }
 
+/// One document: a blank one, or one parsed or loaded. It knows no schema, so
+/// set fields through `quill.writer(doc)`.
+///
+/// No field is required: one left unset draws no diagnostic and renders as its
+/// schema `default`, or blank.
 #[pyclass(name = "Document")]
 pub struct PyDocument {
     pub(crate) inner: Document,
@@ -614,6 +624,7 @@ impl PyDocument {
         serde_json::to_string(&self.inner).expect("Document serialization is infallible")
     }
 
+    /// The document's `$quill` reference.
     #[getter]
     fn quill_ref(&self) -> String {
         self.inner.quill_reference().to_string()
@@ -635,6 +646,7 @@ impl PyDocument {
         self.clone()
     }
 
+    /// Whether two documents hold the same, as `==` does.
     fn equals(&self, other: PyRef<'_, PyDocument>) -> bool {
         self.inner == other.inner
     }
@@ -654,24 +666,28 @@ impl PyDocument {
         )
     }
 
+    /// How many composable cards there are, the main card not counted.
     #[getter]
     fn card_count(&self) -> usize {
         self.inner.cards().len()
     }
 
+    /// What the parse or load of this document warned of.
     #[getter]
     fn warnings(&self) -> Vec<PyDiagnostic> {
         py_diagnostics(self.parse_warnings.clone())
     }
 
     /// Main (entry) card as a dict with `kind`, `quill`, `payload_items`,
-    /// `ext`, `seed`, and `body`.
+    /// `ext`, `seed`, and `body`. A snapshot: changing it does not change the
+    /// document.
     #[getter]
     fn main<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         card_to_pydict(py, self.inner.main())
     }
 
-    /// Ordered list of composable card blocks.
+    /// The composable cards in order, each a dict of `main`'s shape with the
+    /// card's `$id` as `id`. Snapshots, as `main` is.
     #[getter]
     fn cards<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyDict>>> {
         let mut result = Vec::new();
@@ -682,7 +698,7 @@ impl PyDocument {
     }
 
     /// One composable card by index, same dict shape as `main`. An out-of-range
-    /// `index` raises `IndexOutOfRange`.
+    /// `index` raises `edit::index_out_of_range`.
     fn card<'py>(&self, py: Python<'py>, index: isize) -> PyResult<Bound<'py, PyDict>> {
         let len = self.inner.cards().len();
         let index = card_index(index, len)?;
@@ -782,6 +798,8 @@ impl PyDocument {
         ext_value_to_py(py, self.inner.main_mut().remove_seed_overlay(card_kind))
     }
 
+    /// Point the document at another quill. Raises `ValueError` on a malformed
+    /// reference.
     fn set_quill_ref(&mut self, ref_str: &str) -> PyResult<()> {
         let qr: quillmark_core::version::QuillReference = ref_str.parse().map_err(|e| {
             PyValueError::new_err(format!("invalid QuillReference '{}': {}", ref_str, e))
@@ -790,8 +808,7 @@ impl PyDocument {
         Ok(())
     }
 
-    /// The writes no quill schema checks: an [`PyUnchecked`] over this
-    /// document.
+    /// The writes no quill schema checks: an `Unchecked` over this document.
     #[getter]
     fn unchecked(slf: Py<Self>) -> PyUnchecked {
         PyUnchecked { doc: slf }
@@ -813,6 +830,8 @@ impl PyDocument {
         }
     }
 
+    /// Move the composable card at `from_idx` to `to_idx`. An index out of range
+    /// raises `edit::index_out_of_range`.
     fn move_card(&mut self, from_idx: isize, to_idx: isize) -> PyResult<()> {
         let len = self.inner.cards().len();
         let from_idx = card_index(from_idx, len)?;
@@ -1242,7 +1261,7 @@ impl PyUnchecked {
 
     /// Place a composable card and return its `$id`. `at` picks the position:
     /// `None` appends, `i` inserts at index `i` (`0..=card_count`; out of range
-    /// raises `IndexOutOfRange`, and a document holding 1,000 cards raises
+    /// raises `edit::index_out_of_range`, and a document holding 1,000 cards raises
     /// `edit::too_many_cards`). `card` is a `Card` dict, as `cards`,
     /// `remove_card`, and `seed_card` return. A card spelling no `id` mints
     /// one.
@@ -1346,9 +1365,9 @@ impl PyWriter {
         .map_err(|e| convert_edit_error(e, &target.base))
     }
 
-    /// Typed-commit one field (strict coerce, mismatch raises now), resolving
-    /// its type from the addressed card's schema. Raises `edit::unknown_field`
-    /// for a name that schema does not declare.
+    /// Write one field, converting `value` to the type the addressed card's
+    /// schema declares. A value that does not fit raises, and so does a name the
+    /// schema does not declare (`edit::unknown_field`).
     ///
     /// Content written over content, at any depth of the value, lands a string
     /// as `revise` does and a content dict as `Document.replace` does: an
@@ -1384,7 +1403,7 @@ impl PyWriter {
         fields_set(py, set)
     }
 
-    /// Typed-commit several fields atomically: nothing is applied on error, and
+    /// Write several fields as `set` does, all or none: nothing is applied on error, and
     /// the raised `QuillmarkError` carries one diagnostic per offending field
     /// (an `edit::unknown_field` per undeclared name). Returns one receipt for
     /// the batch, as `set` does, where an anchor one field gives up and another
@@ -1506,7 +1525,7 @@ impl PyWriter {
         Ok(receipt)
     }
 
-    /// Build a composable card of `kind`, typed-commit `fields` onto it, set its
+    /// Build a composable card of `kind`, write `fields` onto it as `set_all` does, set its
     /// body from optional markdown, and place it. `at` picks the position: `None`
     /// appends, `Some(i)` inserts at index `i`, and a position out of range
     /// raises. Transactional: a rejected field (raising a per-field diagnostic
@@ -1568,8 +1587,8 @@ impl PyWriter {
 /// `Quill.reader(doc)`: the read twin of `Writer`. Re-borrows both objects per
 /// call, so it is ephemeral by convention: bind, read, discard.
 ///
-/// Every verb takes `card` on `Writer`'s terms: `None` reads the main card, an
-/// `int` the composable card at that index.
+/// Every verb takes `card` on `Writer`'s terms: `None` reads the main card, a
+/// `str` the composable card holding that `$id`, an `int` the one at that index.
 #[pyclass(name = "Reader")]
 pub struct PyReader {
     quill: Py<PyQuill>,
@@ -1680,6 +1699,7 @@ impl PyReader {
     }
 }
 
+/// What a render returns.
 #[pyclass(name = "RenderResult")]
 pub struct PyRenderResult {
     artifacts: Vec<Py<PyArtifact>>,
@@ -1717,6 +1737,7 @@ impl PyRenderResult {
 
 #[pymethods]
 impl PyRenderResult {
+    /// The rendered files: one for PDF and DOCX, one per page for PNG and SVG.
     /// Every read hands back the same `Artifact` objects in a new list,
     /// copying no artifact bytes.
     #[getter]
@@ -1724,11 +1745,13 @@ impl PyRenderResult {
         self.artifacts.iter().map(|a| a.clone_ref(py)).collect()
     }
 
+    /// What `quill.validate(doc)` warns of, then what the compile did.
     #[getter]
     fn warnings(&self, py: Python<'_>) -> Vec<Py<PyDiagnostic>> {
         self.warnings.iter().map(|d| d.clone_ref(py)).collect()
     }
 
+    /// The format rendered.
     #[getter]
     fn format(&self) -> PyOutputFormat {
         self.output_format.into()
@@ -1758,6 +1781,7 @@ impl PyRenderResult {
     }
 }
 
+/// One rendered file.
 #[pyclass(name = "Artifact", from_py_object)]
 #[derive(Clone)]
 pub struct PyArtifact {
@@ -1774,11 +1798,14 @@ impl PyArtifact {
         PyBytes::new(py, &self.inner)
     }
 
+    /// The format of this file.
     #[getter]
     fn format(&self) -> PyOutputFormat {
         self.format.into()
     }
 
+    /// Write the file to `path`, a `str`. Raises `QuillmarkError` where it cannot
+    /// be written.
     fn save(&self, path: String) -> PyResult<()> {
         std::fs::write(&path, &self.inner).map_err(|e| {
             let msg = format!("Failed to save artifact to {}: {}", path, e);
@@ -1792,12 +1819,14 @@ impl PyArtifact {
         })
     }
 
+    /// The MIME type, such as `application/pdf`.
     #[getter]
     fn mime_type(&self) -> &'static str {
         self.format.mime_type()
     }
 }
 
+/// One problem, an error or a warning. Branch on `code`, never on `message`.
 #[pyclass(name = "Diagnostic", from_py_object)]
 #[derive(Clone)]
 pub struct PyDiagnostic {
@@ -1825,21 +1854,25 @@ impl PyDiagnostic {
         )
     }
 
+    /// `Severity.ERROR` or `Severity.WARNING`.
     #[getter]
     fn severity(&self) -> PySeverity {
         self.inner.severity.into()
     }
 
+    /// What is wrong, in English.
     #[getter]
     fn message(&self) -> &str {
         &self.inner.message
     }
 
+    /// The stable identity, such as `edit::unknown_field`, or `None`.
     #[getter]
     fn code(&self) -> Option<&str> {
         self.inner.code.as_deref()
     }
 
+    /// The place in a source file, or `None`.
     #[getter]
     fn location(&self) -> Option<PyLocation> {
         self.inner
@@ -1848,11 +1881,14 @@ impl PyDiagnostic {
             .map(|l| PyLocation { inner: l.clone() })
     }
 
+    /// What to change, or `None`.
     #[getter]
     fn hint(&self) -> Option<&str> {
         self.inner.hint.as_deref()
     }
 
+    /// The place in the document, or `None`: `main.<field>`,
+    /// `cards.<kind>[<i>].<field>`, or `cards[<i>]` for a card that is not there.
     #[getter]
     fn path(&self) -> Option<&str> {
         self.inner.path.as_deref()
@@ -1868,6 +1904,7 @@ impl PyDiagnostic {
     }
 }
 
+/// A place in a source file. `line` counts from 1.
 #[pyclass(name = "Location", from_py_object)]
 #[derive(Clone)]
 pub struct PyLocation {

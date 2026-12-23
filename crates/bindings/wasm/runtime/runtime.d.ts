@@ -118,7 +118,9 @@ export declare const VARIANT_DISCRIMINANT_KEY: 'value';
  * `Document`, and is named in a receipt's `droppedAnchors` like any other;
  * `toStored`, the annotated `toMarkdown` and every hash leave it out, so it
  * lives as long as the value in memory holds it. Equality still sees it.
- * A suggestion the host keeps for one session anchors under it.
+ * A suggestion the host keeps for one session anchors under it. A rewrite of
+ * the anchored text leaves the anchor on what the diff kept, so a host that
+ * depends on the exact text compares it with `anchorContext(id).quote`.
  */
 export declare const TRANSIENT_ANCHOR_PREFIX: '~';
 
@@ -261,6 +263,10 @@ export interface RenderOptions {
 	 * that fits.
 	 */
 	ppi?: number;
+	/**
+	 * The pages to render, counted from 0; every page by default. PNG and SVG
+	 * alone: PDF and DOCX throw `backend::page_selection_not_supported`.
+	 */
 	pages?: number[];
 	/**
 	 * Populate {@link RenderResult.regions} with schema-field geometry, for
@@ -444,6 +450,7 @@ export interface FieldCoverage {
 
 /** Result of one render. */
 export interface RenderResult {
+	/** One for PDF and DOCX, one per page for PNG and SVG. */
 	artifacts: Artifact[];
 	warnings: Diagnostic[];
 	outputFormat: OutputFormat;
@@ -463,14 +470,14 @@ export interface PageSize {
 	heightPt: number;
 }
 
+/** Bytes under attachment keys: what a document's image references name. */
+export type Attachments = Map<string, Uint8Array> | Record<string, Uint8Array>;
+
 /**
  * Output of {@link LiveSession.update}: `dirtyPages` lists the pages whose
  * content differs from the previous compile, including added pages; removed
  * pages are implied by `pageCount`. Repaint `dirty ∩ visible`.
  */
-/** Bytes under attachment keys: what a document's image references name. */
-export type Attachments = Map<string, Uint8Array> | Record<string, Uint8Array>;
-
 export interface ChangeSet {
 	pageCount: number;
 	dirtyPages: number[];
@@ -564,7 +571,9 @@ export declare class Engine {
 	/**
 	 * Render `doc` against `quill` in one shot. Both handles are read
 	 * synchronously before the first await, so the caller may `free()` them as
-	 * soon as this call returns.
+	 * soon as this call returns. Rejects when `doc` names another quill
+	 * (`quill::name_mismatch`) or a version this one does not satisfy
+	 * (`quill::version_mismatch`), as `open` does.
 	 *
 	 * {@link RenderResult.warnings} carries every `quill.validate(doc)` warning
 	 * but `backend::declined_construct`, then the compile's own, a decline among
@@ -596,7 +605,8 @@ export declare class Engine {
 	 * Open a live render session (canvas preview / per-page paint / `update`).
 	 * The `quill` and `doc` handles are read synchronously before the first
 	 * await, so the caller may `free()` them as soon as this call returns; the
-	 * caller owns the returned session and must `.free()` it.
+	 * caller owns the returned session. It is freed when it is garbage collected;
+	 * `.free()` gives its memory back at once.
 	 *
 	 * `today` (`YYYY-MM-DD`, default the local date) is the render date: a
 	 * `today` date field renders as it, and so does a plate's
@@ -671,7 +681,9 @@ export declare function typstWorkspace(
 ): Promise<TypstWorkspace>;
 
 /**
- * Iterative render session over a compiled snapshot. `free()` when done.
+ * Iterative render session over a compiled snapshot. Garbage collection frees
+ * it, as it does a `Quill` or `Document`; `free()` it sooner when a preview
+ * closes, since it holds the whole compile.
  *
  * CANVAS PAINT IS COMPLETE: {@link LiveSession.paint} writes a whole page
  * raster, every piece of page content already visible in the painted pixels,
@@ -815,7 +827,8 @@ export interface WorkerEngineOptions {
 	 * Start the Worker, for a host that serves its script itself: a bundler that
 	 * does not follow `new Worker(new URL(..))`, or a page on another origin than
 	 * the package. The script is the package's `runtime/worker.js`, a module.
-	 * Called again whenever the last Worker has ended.
+	 * Called again whenever the last Worker has ended. A page with a
+	 * Content-Security-Policy needs `worker-src 'self'` for the default one.
 	 */
 	worker?: () => Worker;
 }
@@ -981,7 +994,7 @@ import type { Addr, BaseOptions, CardAdded, DocumentBaseOptions, CardInput, Cont
  * through the underscored ABI. Holds both handles by reference and owns neither.
  *
  * Typed commit is the default whenever a quill is in hand: it resolves each
- * field's schema type and strict-commits it, throwing `UnknownField` for an
+ * field's schema type and strict-commits it, throwing `edit::unknown_field` for an
  * undeclared name rather than falling back. `doc.unchecked.storeField`
  * remains the deliberate quill-free primitive (standalone
  * data, storage/migration infra, or not-yet-conforming in-progress input).
@@ -1001,12 +1014,12 @@ export declare class DocumentWriter {
 	 * `baseHash` {@link revise} checks. An absent `addr.field` hashes the body. A
 	 * `richtext` or `text` field hashes its content however it is stored, ids
 	 * and anchors included, any other type its stored value, an absent field as
-	 * `null`. Throws `UnknownField` for an undeclared name.
+	 * `null`. Throws `edit::unknown_field` for an undeclared name.
 	 */
 	hashAt(addr: Addr | string): string;
 	/**
-	 * Typed-commit one main-card field (strict coerce, mismatch throws now).
-	 * Throws `UnknownField` for a name the schema does not declare.
+	 * Write one main-card field, converting `value` to the field's declared type.
+	 * Throws on a value that does not fit, and throws `edit::unknown_field` for a name the schema does not declare.
 	 *
 	 * Content written over content, at any depth of the value, lands a string
 	 * as {@link revise} does and a content object as `doc.replace` does: an
@@ -1017,9 +1030,9 @@ export declare class DocumentWriter {
 	 */
 	set(name: string, value: unknown): FieldsSet;
 	/**
-	 * Typed-commit several main-card fields atomically: nothing is applied on
+	 * Write several main-card fields as {@link set} does, all or none: nothing is applied on
 	 * error (throws a {@link QuillmarkError} carrying one diagnostic per
-	 * offending field, including an `UnknownField` for each undeclared name).
+	 * offending field, including an `edit::unknown_field` for each undeclared name).
 	 * Returns one `FieldsSet` for the batch, where an anchor one field gives up
 	 * and another takes is not dropped.
 	 */
@@ -1037,7 +1050,7 @@ export declare class DocumentWriter {
 	 * imports markdown, so a byte-identical revise of a value carrying escapes
 	 * is a byte no-op and its `applied` is one splice over the literal text. A
 	 * field's result is schema-conformed (a one-paragraph `richtext` rejects a
-	 * multi-block result), and an undeclared name throws `UnknownField`.
+	 * multi-block result), and an undeclared name throws `edit::unknown_field`.
 	 *
 	 * `opts.baseHash` names what the writer read, the hash {@link hashAt}
 	 * answered. A value that hashes otherwise throws `edit::stale_base`,
@@ -1061,7 +1074,7 @@ export declare class DocumentWriter {
 	 */
 	reviseDocument(markdown: string, opts?: DocumentBaseOptions): DocumentRevised;
 	/**
-	 * Build a composable card of `kind`, typed-commit `fields` onto it, set its
+	 * Build a composable card of `kind`, write `fields` onto it as {@link setAll} does, set its
 	 * body from optional markdown, and place it. `at` omitted appends, a number
 	 * inserts at that index. Transactional: a rejected field (throwing a per-field
 	 * diagnostic bundle) or an invalid kind, body, or position leaves the document
@@ -1085,8 +1098,8 @@ export declare class DocumentWriter {
 /**
  * A composable card bound to its `Quill` for typed writes, from
  * {@link DocumentWriter.card}. Same verbs as {@link DocumentWriter}, targeting
- * the card it is bound to; each write throws `IndexOutOfRange` or
- * `UnknownCardId` where there is none.
+ * the card it is bound to; each write throws `edit::index_out_of_range` or
+ * `edit::unknown_card_id` where there is none.
  */
 export declare class CardWriter {
 	constructor(quill: Quill, doc: Document, card: number | string);
@@ -1096,7 +1109,7 @@ export declare class CardWriter {
 	setAll(fields: Record<string, unknown>): FieldsSet;
 	/**
 	 * The card twin of {@link DocumentWriter.revise}: no `field` revises the
-	 * card's body. Throws `UnknownField` for an undeclared name, and as every
+	 * card's body. Throws `edit::unknown_field` for an undeclared name, and as every
 	 * write here does where the card is gone.
 	 */
 	revise(addr: { field?: string } | string, text: string, opts?: BaseOptions): Receipt;
@@ -1109,8 +1122,8 @@ export declare class CardWriter {
  * a text field to its literal text, every other type verbatim.
  *
  * The schema authority is the point: unlike the quill-free `Document.getStored`,
- * an undeclared name throws `UnknownField` rather than reading back `undefined`,
- * and an undecodable content value throws `FieldDecode`. The quill-free markdown
+ * an undeclared name throws `edit::unknown_field` rather than reading back `undefined`,
+ * and an undecodable content value throws `edit::field_decode`. The quill-free markdown
  * read of any one value is `Document.toMarkdown(addr)`.
  *
  * `getContent` is the same read at the other end of the codec, returning the
@@ -1125,9 +1138,11 @@ export declare class DocumentReader {
 	 * Read the value at `addr`, interpreted by its declared type: a richtext field
 	 * to markdown, every other type verbatim. A bare string is `Addr` shorthand for
 	 * `{ field }`; an absent `addr.field` reads the body markdown. `undefined` for
-	 * an absent field; throws `UnknownField` for a name the schema does not declare,
-	 * `FieldDecode` for a richtext field holding an undecodable value, and
-	 * `IndexOutOfRange` for a bad `addr.card`.
+	 * an absent field; throws `edit::unknown_field` for a name the schema does not declare,
+	 * `edit::field_decode` for a richtext field holding an undecodable value, and
+	 * `edit::index_out_of_range` for a bad `addr.card`.
+	 *
+	 * An integer past 2^53 reads as a `bigint`, on which `JSON.stringify` throws.
 	 */
 	get(addr: Addr | string): unknown;
 	/**
@@ -1135,9 +1150,9 @@ export declare class DocumentReader {
 	 * {@link get}, which projects. Decodes through the codec the declared type
 	 * names, so a committed field and a parsed one read back the same `Content`.
 	 * An absent `addr.field` reads the body `Content`. `undefined` for an absent
-	 * field; throws `UnknownField`, `FieldNotContent` for a declared type that is
-	 * not a content leaf, `FieldDecode` for an undecodable value, and
-	 * `IndexOutOfRange`.
+	 * field; throws `edit::unknown_field`, `edit::field_not_content` for a declared type that is
+	 * not a content leaf, `edit::field_decode` for an undecodable value, and
+	 * `edit::index_out_of_range`.
 	 */
 	getContent(addr: Addr | string): Content | undefined;
 	/**
@@ -1154,10 +1169,10 @@ export declare class DocumentReader {
 	 *
 	 * `undefined` for an absent field and for a path that names nothing in the
 	 * stored value: a repeater's row index goes stale between derive and read,
-	 * so absence there is a read, not a fault. Throws `UnknownField` for an
-	 * undeclared name at any depth, `FieldNotContent` when `path` resolves to no
-	 * content leaf, `FieldDecode` anchored at the addressed path, and
-	 * `IndexOutOfRange` for a bad `addr.card`.
+	 * so absence there is a read, not a fault. Throws `edit::unknown_field` for an
+	 * undeclared name at any depth, `edit::field_not_content` when `path` resolves to no
+	 * content leaf, `edit::field_decode` anchored at the addressed path, and
+	 * `edit::index_out_of_range` for a bad `addr.card`.
 	 */
 	getContentAt(addr: Addr | string, path: PathStep[]): Content | undefined;
 	/**
