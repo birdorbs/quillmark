@@ -2,9 +2,9 @@
 
 ## v0.154.1 - 2026-12-23
 
-- docs(wasm): `PageLink` and `Widget` each carry their own comment
-- fix(typst): a link to a floated figure leads to the figure, not to the text it left
-- feat(core): a session lists the links its pages draw
+A preview can make a page's links work. Nothing to change on upgrade.
+
+- feat(core): `LiveSession.links()` lists each link a page draws, with its box and either the address it opens or the place in the document it leads to. In the Typst backend a contents entry, a reference, a citation and a footnote's mark are links too, and one to a floated figure leads to where the figure stands (#3014)
 
 ## v0.154.0 - 2026-12-23
 
