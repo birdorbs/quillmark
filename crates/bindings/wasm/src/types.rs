@@ -64,7 +64,10 @@ impl From<quillmark_core::error::Severity> for Severity {
 #[serde(rename_all = "camelCase")]
 pub struct Location {
     pub file: String,
+    /// 1-indexed.
     pub line: usize,
+    /// 1-indexed, in characters: a string index into the line is one further
+    /// for each character past U+FFFF before it.
     pub column: usize,
 }
 

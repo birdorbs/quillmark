@@ -138,7 +138,8 @@ pub struct Location {
     pub file: String,
     /// 1-indexed line.
     pub line: u32,
-    /// 1-indexed column.
+    /// 1-indexed column, in characters: a host whose strings index UTF-16
+    /// counts one more for each character past U+FFFF before it on the line.
     pub column: u32,
 }
 
