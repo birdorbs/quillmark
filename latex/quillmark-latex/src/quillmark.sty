@@ -28,6 +28,9 @@
 \newcommand{\qmimage}[1]{\sbox{\qm@box}{\includegraphics{#1}}%
   \ifdim\wd\qm@box>\linewidth\includegraphics[width=\linewidth]{#1}\else\usebox{\qm@box}\fi}
 
+% TeX writes no file for a document that prints nothing, as a blank one may.
+\AtEndDocument{\par\ifnum\ReadonlyShipoutCounter=0 \ifdim\pagetotal=0pt \null\fi\fi}
+
 % Data, by address: a field is `title`, a member `sender.name`, an array's
 % element `items.0`, a card's field `$cards.milestone.0.title`, and a body `$body`.
 \newcommand{\qm@set}[3]{%

@@ -27,6 +27,6 @@ serde_json.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "0.3"
-serde_json.workspace = true
+quillmark-wasm = { path = "../../crates/bindings/wasm", default-features = false, features = ["engine"] }
 # The CLI that writes the JS glue must be this version.
 wasm-bindgen = "=0.2.130"

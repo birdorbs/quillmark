@@ -1,7 +1,7 @@
 // Tectonic's WASI module as the synchronous `typeset` the backend calls.
 // It runs in a worker: a compile blocks its thread, and a synchronous fetch
 // is a worker's alone.
-import { ConsoleStdout, Directory, File, OpenFile, PreopenDirectory, WASI } from './node_modules/@bjorn3/browser_wasi_shim/dist/index.js'
+import { ConsoleStdout, Directory, File, OpenFile, PreopenDirectory, WASI } from '@bjorn3/browser_wasi_shim'
 
 /** A bundle served as files, each fetched when TeX first opens it. */
 export class Bundle extends Map {

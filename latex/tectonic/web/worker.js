@@ -1,42 +1,22 @@
-// { quill, bundle, module } opens a quill, each a URL or, for the quill, its
-// files by path. { markdown, today } then answers { pdf, pages, warnings, ms }.
-import init, { Renderer } from './pkg/quillmark_latex_tectonic.js'
+// The Worker a LaTeX quill compiles in: the backend's build behind
+// `@quillmark/wasm`'s own protocol.
+import * as build from './pkg/quillmark_latex_tectonic.js'
+import { serve } from '@quillmark/wasm/worker-host'
 import { Bundle, engine } from './tectonic.js'
 
-let renderer
+let typeset
 
-async function open({ quill, bundle, module }) {
-	const [compiled, files] = await Promise.all([
-		WebAssembly.compileStreaming(fetch(module)),
-		Bundle.open(new URL(bundle, self.location.href)),
-		init(),
-	])
-	renderer = new Renderer(quill, engine(compiled, files))
-	return {}
-}
-
-function render({ markdown, today }) {
-	const started = performance.now()
-	const dirty = renderer.update(markdown, today)
-	const typeset = performance.now()
-	const [pdf] = renderer.render('pdf')
-	const pages = renderer.render('png')
-	return {
-		pdf,
-		pages,
-		dirty,
-		warnings: JSON.parse(renderer.warnings()),
-		ms: { typeset: typeset - started, export: performance.now() - typeset },
-	}
-}
-
-let queue = Promise.resolve()
-self.onmessage = ({ data }) => {
-	queue = queue.then(async () => {
-		try {
-			self.postMessage(data.quill ? await open(data) : render(data))
-		} catch (error) {
-			self.postMessage({ error: String(error?.message ?? error) })
-		}
-	})
-}
+serve(self, {
+	...build,
+	async default({ module_or_path, assets }) {
+		const [module, bundle] = await Promise.all([
+			WebAssembly.compileStreaming(fetch(assets.tectonic)),
+			Bundle.open(assets.bundle),
+			build.default({ module_or_path }),
+		])
+		typeset = engine(module, bundle)
+	},
+	Engine: function () {
+		return build.latexEngine(typeset)
+	},
+})

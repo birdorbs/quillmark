@@ -1,10 +1,7 @@
-//! The backend for a browser worker, whose script holds the module.
+//! The backend's build for `@quillmark/wasm`: that package's own `Quill`,
+//! `Document`, `Engine` and `LiveSession`, over an engine that holds LaTeX.
 
-use js_sys::{Array, Function, Object, Reflect, Uint8Array};
-use quillmark::{Engine, OutputFormat, Quill, RenderOptions};
-use quillmark_core::error::{Diagnostic, RenderError};
-use quillmark_core::quill::FileTreeNode;
-use quillmark_core::session::LiveSession;
+use js_sys::{Array, Function, Reflect, Uint8Array};
 use quillmark_latex::{LatexBackend, TexEngine, TexFailure, TexJob, TexOutput};
 use wasm_bindgen::prelude::*;
 
@@ -49,91 +46,10 @@ impl TexEngine for WorkerEngine {
     }
 }
 
-/// One quill, and the document last given to it.
-#[wasm_bindgen]
-pub struct Renderer {
-    engine: Engine,
-    quill: Quill,
-    session: Option<LiveSession>,
-}
-
-/// A failure as the JSON of its diagnostics.
-fn thrown(diagnostics: &[Diagnostic]) -> JsError {
-    JsError::new(&serde_json::to_string(diagnostics).unwrap_or_default())
-}
-
-fn refused(error: RenderError) -> JsError {
-    thrown(error.diagnostics())
-}
-
-#[wasm_bindgen]
-impl Renderer {
-    /// `files` holds the quill's files by path, each a `Uint8Array`.
-    #[wasm_bindgen(constructor)]
-    pub fn new(files: Object, typeset: Function) -> Result<Renderer, JsError> {
-        let mut tree = FileTreeNode::Directory {
-            files: Default::default(),
-        };
-        for entry in Object::entries(&files).iter() {
-            let entry = Array::from(&entry);
-            let path = entry.get(0).as_string().unwrap_or_default();
-            let contents = Uint8Array::new(&entry.get(1)).to_vec();
-            tree.insert(&path, FileTreeNode::File { contents })
-                .map_err(|e| JsError::new(&e.to_string()))?;
-        }
-        let mut engine = Engine::new();
-        engine.register_backend(Box::new(LatexBackend::new(WorkerEngine(typeset))));
-        Ok(Renderer {
-            engine,
-            quill: Quill::from_tree(tree).map_err(|d| thrown(&d))?,
-            session: None,
-        })
-    }
-
-    /// Typeset `markdown`, answering the indices of the pages to repaint.
-    pub fn update(&mut self, markdown: &str, today: &str) -> Result<Vec<usize>, JsError> {
-        let doc = self
-            .quill
-            .parse(markdown)
-            .map_err(|e| JsError::new(&e.to_string()))?
-            .document;
-        if let Some(session) = &mut self.session {
-            return Ok(session.update(&doc).map_err(refused)?.dirty_pages);
-        }
-        let today = today
-            .parse()
-            .map_err(|_| JsError::new("today is not YYYY-MM-DD"))?;
-        let session = self
-            .engine
-            .open(&self.quill, &doc, today)
-            .map_err(refused)?;
-        let pages = (0..session.page_count()).collect();
-        self.session = Some(session);
-        Ok(pages)
-    }
-
-    /// The session's warnings as JSON.
-    pub fn warnings(&self) -> String {
-        let warnings = self.session.as_ref().map(|s| s.warnings());
-        serde_json::to_string(warnings.unwrap_or_default()).unwrap_or_default()
-    }
-
-    /// The document as `pdf`, one file, or `png`, one per page.
-    pub fn render(&self, format: &str) -> Result<Vec<Uint8Array>, JsError> {
-        let format: OutputFormat = format
-            .parse()
-            .map_err(|_| JsError::new("the format is neither pdf nor png"))?;
-        let session = self
-            .session
-            .as_ref()
-            .ok_or_else(|| JsError::new("no document is typeset"))?;
-        let result = session
-            .render(&RenderOptions::default().with_output_format(format))
-            .map_err(refused)?;
-        Ok(result
-            .artifacts
-            .iter()
-            .map(|a| Uint8Array::from(&a.bytes[..]))
-            .collect())
-    }
+/// An `Engine` whose one backend is `latex`, typesetting through `typeset`.
+#[wasm_bindgen(js_name = latexEngine)]
+pub fn latex_engine(typeset: Function) -> quillmark_wasm::Engine {
+    let mut engine = quillmark::Engine::new();
+    engine.register_backend(Box::new(LatexBackend::new(WorkerEngine(typeset))));
+    engine.into()
 }

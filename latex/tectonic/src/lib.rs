@@ -2,7 +2,7 @@
 //!
 //! Tectonic is XeTeX built to a WASI module, which one build of runs
 //! everywhere: under Wasmtime on a host with a filesystem, `TectonicEngine`,
-//! and in a browser worker under a WASI shim, which `web/worker.js` drives.
+//! and in a browser worker under a WASI shim, which `web/tectonic.js` holds.
 //! Neither the module nor the TeX files it reads are part of this crate.
 
 #[cfg(not(target_arch = "wasm32"))]

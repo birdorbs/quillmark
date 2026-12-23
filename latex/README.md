@@ -1,6 +1,6 @@
 # LaTeX backend prototype
 
-A Quillmark backend that typesets a LaTeX plate with [Tectonic](https://tectonic-typesetting.github.io), natively and in a browser. It is a workspace of its own: Quillmark's build, tests and packages neither contain nor depend on it, and it reaches Quillmark through `Engine::register_backend`.
+A Quillmark backend that typesets a LaTeX plate with [Tectonic](https://tectonic-typesetting.github.io), natively and in a browser. It is a workspace of its own: Quillmark's build, tests and packages neither contain nor depend on it. It reaches Quillmark through `Engine::register_backend`, and `@quillmark/wasm` through `WorkerEngine`'s `backends`.
 
 | Crate | Licence | Holds |
 |---|---|---|
@@ -33,10 +33,31 @@ cargo test --release -p quillmark-latex-tectonic -- --ignored
 cargo run --release -p quillmark-latex-tectonic --example render -- $QUILLMARK_TECTONIC $QUILLMARK_TEX_BUNDLE tectonic/quills/status_report tectonic/quills/status_report.md 2026-12-23 out
 ```
 
-In a browser, with `wasm-bindgen-cli` 0.2.130 installed:
+## In a JavaScript app
+
+`tectonic/web` is the backend as an npm package, unpublished. It exports `latex`, which an app hands to `@quillmark/wasm`'s `WorkerEngine`; every other call is the one a Typst quill takes:
+
+```js
+import { WorkerEngine, init } from '@quillmark/wasm'
+import { latex } from 'quillmark-latex'
+
+const { Quill, Document } = await init()
+const engine = new WorkerEngine({ backends: [latex({ tectonic: '/tectonic.wasm', bundle: '/bundle/' })] })
+const session = await engine.open(Quill.fromTree(files), Document.parse(markdown))
+```
+
+- The page holds the core build alone. A quill whose `backend` is `latex` compiles in a Worker of its own, which starts at the first call that needs it, and Typst's build is not loaded for it.
+- The app serves Tectonic's module and the bundle, one file per TeX file, and passes their addresses. TeX files are fetched as a document first reads them. From another origin they need CORS headers.
+- The backend's build links the core it was built with, so its version is to match `@quillmark/wasm`'s exactly. Nothing checks this yet.
+- `Engine`, which runs on the page or in Node, takes no backend. The Worker needs a browser: it compiles by streaming and fetches synchronously.
+- `engine.terminate()` is what stops a plate that never finishes.
+
+`tectonic/web/example` is an editor over it, built with Vite. With `wasm-bindgen-cli` 0.2.130 and the two variables above:
 
 ```sh
-cd tectonic/web && npm install && npm run build && npm run serve
+../scripts/build-wasm.sh --ci
+(cd tectonic/web && npm run build)
+cd tectonic/web/example && npm install && npm run dev
 ```
 
 ## What it does not do

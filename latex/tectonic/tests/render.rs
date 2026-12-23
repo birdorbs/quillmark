@@ -147,3 +147,12 @@ fn a_plate_error_is_a_diagnostic_at_its_line() {
         ("latex::engine".to_string(), None)
     );
 }
+
+#[test]
+#[ignore = "needs a Tectonic module and a TeX bundle"]
+fn a_quill_passes_its_check_and_a_document_that_prints_nothing_is_one_page() {
+    let check = engine().check(&quill(), TODAY.parse().expect("a date"));
+    assert!(check.diagnostics.is_empty(), "{:?}", check.diagnostics);
+    let session = open(&with_plate(""), "~~~\n$quill: status_report\n~~~\n").expect("typesets");
+    assert_eq!(session.page_count(), 1);
+}
