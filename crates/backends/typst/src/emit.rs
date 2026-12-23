@@ -1114,6 +1114,7 @@ impl<'a> Emit<'a> {
 
         // The scratch buffer's bytes land at `base` once appended, so each run's
         // generated span is `base + buf.len()`, absolute into `self.out`.
+        let edges = Edges::of(&wraps, &codes);
         let base = self.out.len();
         let open = if self.at_line_anchor() {
             Tail::Anchor
@@ -1138,8 +1139,7 @@ impl<'a> Emit<'a> {
                 };
                 return (pos + 1, left);
             }
-            let (re, left, (content, g, ctx)) =
-                emit_run(buf, pos, hi, &self.chars, &wraps, &codes, tail);
+            let (re, left, (content, g, ctx)) = emit_run(buf, pos, hi, &self.chars, &edges, tail);
             runs.push((content, (base + g.start)..(base + g.end), ctx));
             (re, left)
         });
@@ -1256,9 +1256,19 @@ struct Wrap {
 /// [`clip_range_to_atomic`](quillmark_content::view::clip_range_to_atomic).
 fn clip_wraps_to_codes(wraps: &mut Vec<Wrap>, codes: &[(usize, usize)]) {
     for w in wraps.iter_mut() {
-        quillmark_content::view::clip_range_to_atomic(&mut w.start, &mut w.end, codes);
+        for edge in [w.start, w.end] {
+            let near = code_before(codes, edge);
+            quillmark_content::view::clip_range_to_atomic(&mut w.start, &mut w.end, near);
+        }
     }
     wraps.retain(|w| w.start < w.end);
+}
+
+/// The code span of `codes`, in order and apart, that starts last before `pos`:
+/// the one that can hold it.
+fn code_before(codes: &[(usize, usize)], pos: usize) -> &[(usize, usize)] {
+    let n = codes.partition_point(|&(s, _)| s < pos);
+    &codes[n.saturating_sub(1)..n]
 }
 
 /// The mark boundary sweep, shared by prose inline emission and table-cell
@@ -1282,6 +1292,16 @@ fn sweep_marks(
     // each mark's identity, so a reopened mark re-emits its OWN delimiter: two
     // same-`end` links must not collapse, whatever their urls.
     let mut stack: Vec<usize> = Vec::new();
+    // The wraps still to open, by where they do. No tie-break beyond `wraps`
+    // order, which the stable sort keeps. `wraps` follows the marks, canonically
+    // sorted by `(start, end, MarkKind::sort_key)` over their **stored** spans —
+    // the order two coincident marks nest in, and the only order the document
+    // defines. Clipping ([`clip_wraps_to_codes`], and the window clamp above)
+    // can make two marks coincide that did not, and those nest in their stored
+    // order too rather than in a second one re-derived from the clip.
+    let mut opening: Vec<usize> = (0..wraps.len()).collect();
+    opening.sort_by_key(|&wi| (wraps[wi].start, std::cmp::Reverse(wraps[wi].end)));
+    let mut opening = opening.into_iter().peekable();
     let mut pos = lo;
     while pos <= hi {
         // Free overlap → proper nesting.
@@ -1304,21 +1324,12 @@ fn sweep_marks(
         if pos == hi {
             break;
         }
-        let mut opening: Vec<usize> = (0..wraps.len())
-            .filter(|&wi| wraps[wi].start == pos)
-            .collect();
-        // No tie-break beyond `wraps` order, which the stable sort keeps.
-        // `wraps` follows the marks, canonically sorted by `(start, end,
-        // MarkKind::sort_key)` over their **stored** spans — the order two
-        // coincident marks nest in, and the only order the document defines.
-        // Clipping ([`clip_wraps_to_codes`], and the window clamp above) can
-        // make two marks coincide that did not, and those nest in their stored
-        // order too rather than in a second one re-derived from the clip.
-        opening.sort_by(|&a, &b| wraps[b].end.cmp(&wraps[a].end));
-        for wi in opening {
-            out.push_str(&wraps[wi].open);
-            tail = Tail::Anchor;
-            stack.push(wi);
+        while let Some(wi) = opening.next_if(|&wi| wraps[wi].start <= pos) {
+            if wraps[wi].start == pos {
+                out.push_str(&wraps[wi].open);
+                tail = Tail::Anchor;
+                stack.push(wi);
+            }
         }
         let (next, left) = emit_run(out, pos, tail);
         tail = left;
@@ -1332,30 +1343,30 @@ fn sweep_marks(
     }
 }
 
-/// The next position after `pos` at which a plain run must stop: any mark
-/// start/end, any code start, an interior `\n`, an island slot, or `hi`.
-fn next_boundary(
-    pos: usize,
-    hi: usize,
-    chars: &[char],
-    wraps: &[Wrap],
-    codes: &[(usize, usize)],
-) -> usize {
-    let mut p = pos + 1;
-    while p < hi {
-        let c = chars[p];
-        if c == '\n' || c == ISLAND_SLOT {
-            break;
-        }
-        if wraps.iter().any(|w| w.start == p || w.end == p) {
-            break;
-        }
-        if codes.iter().any(|(s, _)| *s == p) {
-            break;
-        }
-        p += 1;
+/// The code spans of a window in order, and every place a mark starts or ends
+/// or a code span starts, in order.
+struct Edges<'c> {
+    codes: &'c [(usize, usize)],
+    stops: Vec<usize>,
+}
+
+impl<'c> Edges<'c> {
+    fn of(wraps: &[Wrap], codes: &'c [(usize, usize)]) -> Self {
+        let mut stops: Vec<usize> = wraps.iter().flat_map(|w| [w.start, w.end]).collect();
+        stops.extend(codes.iter().map(|&(s, _)| s));
+        stops.sort_unstable();
+        Edges { codes, stops }
     }
-    p
+
+    /// The next position after `pos` at which a plain run must stop: a stop, an
+    /// interior `\n`, an island slot, or `hi`.
+    fn next_boundary(&self, pos: usize, hi: usize, chars: &[char]) -> usize {
+        let next = self.stops.partition_point(|&p| p <= pos);
+        let stop = self.stops.get(next).map_or(hi, |&p| p.min(hi));
+        (pos + 1..stop)
+            .find(|&p| matches!(chars[p], '\n' | ISLAND_SLOT))
+            .unwrap_or(stop)
+    }
 }
 
 /// The wrapping/atomic marks overlapping `[lo, hi)`, clamped to it: a mark
@@ -1462,10 +1473,12 @@ fn font_runs(
     let mut runs: Vec<Wrap> = Vec::new();
     for cut in cuts.windows(2) {
         let (a, b) = (cut[0], cut[1]);
-        if inert(a) || codes.iter().any(|&(s, e)| s <= a && a < e) {
+        if inert(a) || code_before(codes, a + 1).iter().any(|&(_, e)| a < e) {
             continue;
         }
-        let Some(&(_, _, _, family)) = fonts.iter().find(|&&(s, e, _, _)| s <= a && a < e) else {
+        let set = fonts.partition_point(|&(s, ..)| s <= a);
+        let set = fonts[..set].last().filter(|&&(_, e, ..)| a < e);
+        let Some(&(_, _, _, family)) = set else {
             continue;
         };
         let open = format!("#_qm-font(\"{}\")[", escape_string(family));
@@ -1516,11 +1529,13 @@ fn emit_run(
     pos: usize,
     hi: usize,
     chars: &[char],
-    wraps: &[Wrap],
-    codes: &[(usize, usize)],
+    edges: &Edges,
     tail: Tail,
 ) -> (usize, Tail, (Range<usize>, Range<usize>, EscapeCtx)) {
-    if let Some(&(cs, ce)) = codes.iter().find(|(s, _)| *s == pos) {
+    if let Some(&(cs, ce)) = code_before(edges.codes, pos + 1)
+        .iter()
+        .find(|c| c.0 == pos)
+    {
         let content: String = chars[cs..ce].iter().collect();
         out.push_str("#raw(\"");
         let g0 = out.len();
@@ -1529,7 +1544,7 @@ fn emit_run(
         out.push_str("\")");
         return (ce, Tail::Expr, (cs..ce, g0..g1, EscapeCtx::StringLit));
     }
-    let mut re = next_boundary(pos, hi, chars, wraps, codes);
+    let mut re = edges.next_boundary(pos, hi, chars);
     let trivia = |c: char| c == ' ' || c == '\t' || reads_as_newline(c);
     if matches!(tail, Tail::Anchor | Tail::Break) && trivia(chars[pos]) {
         re = (pos..re).find(|&p| !trivia(chars[p])).unwrap_or(re);
@@ -1549,7 +1564,7 @@ fn emit_run(
     if chars[pos] == ' '
         && pos > 0
         && chars[pos - 1] == ' '
-        && !codes.iter().any(|&(s, e)| s < pos && pos <= e)
+        && !code_before(edges.codes, pos).iter().any(|&(_, e)| pos <= e)
     {
         let g0 = out.len();
         out.push('~');
@@ -1600,7 +1615,7 @@ fn linebreak_at(out: &mut String, chars: &[char], pos: usize) -> Option<(usize, 
 /// runs into the next. A code span's text counts toward none of it. Each is the
 /// offset of the char a break lands before.
 fn word_breaks(chars: &[char], codes: &[(usize, usize)]) -> Vec<usize> {
-    let prose = |p: usize| !codes.iter().any(|&(cs, ce)| cs <= p && p < ce);
+    let prose = |p: usize| !code_before(codes, p + 1).iter().any(|&(_, ce)| p < ce);
     let mut breaks = Vec::new();
     let mut start = 0;
     while start < chars.len() {
@@ -1763,6 +1778,7 @@ fn cell_markup(cell: &Cell, breakable: bool, draw: Option<Draw<'_>>) -> String {
     } else {
         Vec::new()
     };
+    let edges = Edges::of(&wraps, &codes);
     let mut out = String::new();
     sweep_marks(
         0,
@@ -1790,12 +1806,9 @@ fn cell_markup(cell: &Cell, breakable: bool, draw: Option<Draw<'_>>) -> String {
                 out.push_str("#box()");
                 tail = Tail::Expr;
             }
-            let hi = breaks
-                .iter()
-                .copied()
-                .find(|&b| b > pos)
-                .unwrap_or(chars.len());
-            let (re, left, _) = emit_run(out, pos, hi, &chars, &wraps, &codes, tail);
+            let next = breaks.partition_point(|&b| b <= pos);
+            let hi = breaks.get(next).copied().unwrap_or(chars.len());
+            let (re, left, _) = emit_run(out, pos, hi, &chars, &edges, tail);
             (re, left)
         },
     );
