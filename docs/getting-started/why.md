@@ -18,7 +18,7 @@ Quillmark is for documents with a set format and many writers: memos, letters, i
 | Instead of | The difference |
 |---|---|
 | A Typst template alone | Quillmark's layout is plain Typst. It adds what goes around a template: typed fields, checks, defaults, a form, and documents a writer fills in without knowing Typst. |
-| A Word template or mail merge | Documents are text files that diff, validate and render with no Word installed. A quill with a Typst layout also exports a Word file, for someone who has to edit there. Edits made in Word do not come back into the document. |
+| A Word template or mail merge | Documents are text files that diff, validate and render with no Word installed. A Typst quill also exports a Word file, but edits made there do not come back. |
 | HTML to PDF | Pages are typeset, with real page breaks, footnotes and tagged PDF, and there is no browser to run. |
 | A PDF library | Layout lives in a template and content in a document, where a PDF library puts both in code. |
 
@@ -33,9 +33,8 @@ Quillmark is for documents with a set format and many writers: memos, letters, i
 ## When it is the wrong tool
 
 - A one-off document with a free layout is quicker in a word processor, or in Typst itself.
-- A document whose body needs a template's own functions, theorems or drawings should stay a Typst project. A quill's body is Markdown, which has figures, citations and cross-references but none of these ([When to wrap, and when not to](../quills/wrapping-typst-templates.md#when-to-wrap-and-when-not-to)).
+- A document whose body needs a template's own functions, theorems or drawings should stay a Typst project. A quill's body is Markdown ([When to wrap, and when not to](../quills/wrapping-typst-templates.md#when-to-wrap-and-when-not-to)).
 - An app that needs accounts, approvals or electronic signatures built in. Quillmark has none: you add them around it.
-- A project that cannot absorb breaking changes yet.
 
 ## Stability
 
