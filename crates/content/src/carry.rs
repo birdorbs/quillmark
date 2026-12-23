@@ -6,6 +6,7 @@
 
 use crate::delta::{Assoc, Delta, carry_range, diff};
 use crate::model::{Anchor, Content, HARD_BREAK, Island, Scalar};
+use crate::table::Table;
 use similar::{Algorithm, DiffOp, capture_diff_slices};
 use std::collections::HashSet;
 
@@ -155,6 +156,25 @@ fn carry_island_ids(base: &[Island], new: &mut Content) {
     }
 }
 
+/// Each slot of `now` with the slot of `was` at the same place in it: a
+/// table's cell by its row and column, any other by its order.
+pub(crate) fn paired_slots(was: &Island, now: &Island) -> Vec<(String, String)> {
+    let (Some(old), Some(new)) = (Table::read(&was.props), Table::read(&now.props)) else {
+        return was.slot_order().into_iter().zip(now.slot_order()).collect();
+    };
+    new.rows
+        .iter()
+        .enumerate()
+        .flat_map(|(r, row)| {
+            row.cells
+                .iter()
+                .enumerate()
+                .map(move |(c, slot)| (r, c, slot))
+        })
+        .filter_map(|(r, c, slot)| Some((old.slot(r, c)?.to_string(), slot.clone())))
+        .collect()
+}
+
 /// An island that continues one takes, from the slot at the same place in it,
 /// the id of each equation carried on, and each anchor where the text is
 /// unchanged, unless `new` already holds the id.
@@ -163,8 +183,9 @@ fn carry_slots(base: &[Island], new: &mut Content, carried: &[Option<usize>]) {
     for (island, from) in new.islands.iter_mut().zip(carried) {
         let Some(from) = *from else { continue };
         let stored = &base[from];
-        for (was, now) in stored.slot_order().iter().zip(island.slot_order()) {
-            let (Some(was), Some(now)) = (stored.slots.get(was), island.slots.get_mut(&now)) else {
+        for (was, now) in paired_slots(stored, island) {
+            let (Some(was), Some(now)) = (stored.slots.get(&was), island.slots.get_mut(&now))
+            else {
                 continue;
             };
             carry_island_ids(&was.islands, now);

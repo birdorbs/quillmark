@@ -239,6 +239,18 @@ export interface CardAdded {
 }
 
 /**
+ * The receipt of a writer's `set` and `setAll`. `droppedAnchors` names every
+ * anchor the written fields held that none of them holds now, as the selector
+ * `reattach` takes, read off the stored value. `warnings` holds a
+ * `parse::dropped_construct` per construct a `richtext` markdown string
+ * dropped, at the string's path.
+ */
+export interface FieldsSet {
+    droppedAnchors: AnchorContext[];
+    warnings: Diagnostic[];
+}
+
+/**
  * A card written *into* a document, accepted by `doc.unchecked.insertCard`. Like
  * `Card`, but `body` also takes a markdown `string`, and every field but `kind`
  * is optional (defaulting to no payload items and an empty body). A card
@@ -1762,9 +1774,13 @@ impl Document {
     /// The `quill` handle is passed per call because a `Document` carries only a
     /// `$quill` reference, not the resolved schema.
     ///
-    /// Returns a `parse::dropped_construct` warning per construct a `richtext`
-    /// markdown string in the value dropped, at the string's path.
-    #[wasm_bindgen(js_name = _commitField, skip_typescript, unchecked_return_type = "Diagnostic[]")]
+    /// Content written over content, at any depth of the value, lands a string
+    /// as `revise` does and an object as `replace` does,
+    /// `edit::drops_ext_island` included.
+    /// Returns a `FieldsSet`: each anchor dropped, and a
+    /// `parse::dropped_construct` warning per construct a `richtext` markdown
+    /// string dropped, at the string's path.
+    #[wasm_bindgen(js_name = _commitField, skip_typescript, unchecked_return_type = "FieldsSet")]
     pub fn commit_field(
         &mut self,
         quill: &Quill,
@@ -1778,7 +1794,7 @@ impl Document {
         let qv = quillmark_core::value::QuillValue::from_json(json);
         let base = self.addr_base(&addr);
         let mut writer = quill.inner.writer(&mut self.inner);
-        let warnings = match addr.card {
+        let set = match addr.card {
             None => writer.set(&field, qv),
             Some(index) => writer
                 .card(index)
@@ -1786,7 +1802,7 @@ impl Document {
                 .set(&field, qv),
         }
         .map_err(|e| edit_error_to_js(&e, &base))?;
-        serialize_or_throw(&diags(warnings), "commitField")
+        serialize_or_throw(&FieldsSetJs::from(set), "commitField")
     }
 
     /// Batched twin of [`commitField`](Document::commit_field): typed-commit
@@ -1795,9 +1811,8 @@ impl Document {
     /// applied on error, and the thrown error carries one `diagnostics` entry per
     /// offending field, including
     /// `edit::unknown_field` for undeclared names. Throws on an out-of-range
-    /// card. Returns [`commitField`](Document::commit_field)'s warnings for
-    /// every field, in batch order.
-    #[wasm_bindgen(js_name = _commitFields, skip_typescript, unchecked_return_type = "Diagnostic[]")]
+    /// card. Returns one `FieldsSet` for the batch, its warnings in batch order.
+    #[wasm_bindgen(js_name = _commitFields, skip_typescript, unchecked_return_type = "FieldsSet")]
     pub fn commit_fields(
         &mut self,
         quill: &Quill,
@@ -1809,7 +1824,7 @@ impl Document {
         let batch = js_value_to_field_batch(&fields, "commitFields")?;
         let base = self.addr_base(&addr);
         let mut writer = quill.inner.writer(&mut self.inner);
-        let warnings = match addr.card {
+        let set = match addr.card {
             None => writer.set_all(batch),
             Some(index) => writer
                 .card(index)
@@ -1817,7 +1832,7 @@ impl Document {
                 .set_all(batch),
         }
         .map_err(|errs| edit_errors_to_js(errs, &base))?;
-        serialize_or_throw(&diags(warnings), "commitFields")
+        serialize_or_throw(&FieldsSetJs::from(set), "commitFields")
     }
 
     /// Build a composable card of `kind`, typed-commit `fields` onto it, set its
@@ -2278,6 +2293,22 @@ struct DocumentRevisedJs {
     dropped_anchors: Vec<AnchorContextJs>,
     warnings: Vec<Diagnostic>,
     from: Vec<Option<usize>>,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FieldsSetJs {
+    dropped_anchors: Vec<AnchorContextJs>,
+    warnings: Vec<Diagnostic>,
+}
+
+impl From<quillmark_core::writer::FieldsSet> for FieldsSetJs {
+    fn from(set: quillmark_core::writer::FieldsSet) -> Self {
+        FieldsSetJs {
+            dropped_anchors: set.dropped_anchors.into_iter().map(Into::into).collect(),
+            warnings: diags(set.warnings),
+        }
+    }
 }
 
 #[derive(serde::Serialize)]

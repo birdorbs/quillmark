@@ -1389,9 +1389,8 @@ impl Card {
     /// fails here. `null` passes through unchanged, under the null ≡ absent rule.
     ///
     /// The caller supplies `schema` because a [`Document`] holds only a `$quill`
-    /// *reference*; [`crate::writer::TypedWriter`] resolves it per field and
-    /// commits as this does, returning the `parse::dropped_construct` warnings
-    /// this discards.
+    /// *reference*; [`crate::writer::TypedWriter`] resolves it per field, and
+    /// carries the stored value's anchors and answers the receipt this does not.
     ///
     /// Returns [`EditError::InvalidFieldName`] for a malformed name,
     /// [`EditError::FieldDecode`] / [`EditError::FieldNotSingleLine`]
@@ -1409,25 +1408,11 @@ impl Card {
         value: impl Into<QuillValue>,
         schema: &FieldSchema,
     ) -> Result<(), EditError> {
-        self.commit_field_at(name, &value.into(), schema, &DocPath::new())?;
-        Ok(())
-    }
-
-    /// [`commit_field`](Self::commit_field), returning one
-    /// `parse::dropped_construct` per construct a markdown string in `value`
-    /// dropped, at its path under `base`, the card's root.
-    pub(crate) fn commit_field_at(
-        &mut self,
-        name: &str,
-        value: &QuillValue,
-        schema: &FieldSchema,
-        base: &DocPath,
-    ) -> Result<Vec<Diagnostic>, EditError> {
-        let (stored, drops) = resolve_field_write(name, value, schema, base)?;
+        let (stored, _) = resolve_field_write(name, &value.into(), schema, &DocPath::new())?;
         self.payload_mut()
             .insert(name.to_string(), stored)
             .map_err(EditError::InvalidPayload)?;
-        Ok(drops)
+        Ok(())
     }
 
     /// [`revise`](Self::revise) of the body with no base: the one revise at

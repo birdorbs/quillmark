@@ -135,21 +135,34 @@ schema:
   it('set / setAll bind the quill once and strict-commit main-card fields', () => {
     const doc = blankDoc()
     const ed = buildQuill().writer(doc)
-    expect(ed.set('qty', '3')).toEqual([]) // schema field → strict coerce
+    expect(ed.set('qty', '3')).toEqual({ droppedAnchors: [], warnings: [] }) // schema field → strict coerce
     expect(fieldOf(doc.main, 'qty')).toBe(3)
 
-    expect(ed.setAll({ subject: 'Q3 **results**', qty: '5' })).toEqual([])
+    expect(ed.setAll({ subject: 'Q3 **results**', qty: '5' }).warnings).toEqual([])
     expect(fieldOf(doc.main, 'qty')).toBe(5)
   })
 
   it('set / setAll return what a richtext string drops, at its path', () => {
     const ed = buildQuill().writer(blankDoc())
-    expect(ed.set('subject', 'Q3 <kbd>x</kbd>').map((w) => [w.code, w.path])).toEqual([
+    expect(ed.set('subject', 'Q3 <kbd>x</kbd>').warnings.map((w) => [w.code, w.path])).toEqual([
       ['parse::dropped_construct', 'main.subject'],
     ])
-    expect(ed.setAll({ qty: '5', subject: 'Q3 <span>x</span>' }).map((w) => [w.code, w.path])).toEqual([
+    expect(ed.setAll({ qty: '5', subject: 'Q3 <span>x</span>' }).warnings.map((w) => [w.code, w.path])).toEqual([
       ['parse::dropped_construct', 'main.subject'],
     ])
+  })
+
+  it('set and setAll keep a comment while its text stands, and name it once it goes', () => {
+    const doc = blankDoc()
+    const ed = buildQuill().writer(doc)
+    ed.set('subject', 'Q3 results')
+    const { hash } = doc.apply({ field: 'subject' }, { steps: [{ anchor: { id: 'c1', start: 3, end: 10 } }] })
+    const [held] = doc.anchorContexts()
+    expect(ed.set('subject', 'Q3 results')).toEqual({ droppedAnchors: [], warnings: [] })
+    expect(doc.hash({ field: 'subject' })).toBe(hash)
+    expect(ed.setAll({ subject: 'Q3', qty: 1 })).toEqual({ droppedAnchors: [held], warnings: [] })
+    ed.set('subject', 'Q3 results')
+    expect(doc.reattach([held]).reattached).toEqual([held])
   })
 
   it('revise writes the body or a field from authored text and returns the receipt', () => {

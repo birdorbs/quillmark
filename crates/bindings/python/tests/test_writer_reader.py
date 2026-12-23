@@ -119,15 +119,30 @@ def test_writer_revise_field():
 
 
 def test_writer_set_returns_what_its_markdown_dropped():
-    """set and set_all return a parse::dropped_construct per construct a
+    """set and set_all warn with a parse::dropped_construct per construct a
     richtext string drops, at the string's path."""
     quill = richtext_quill()
     w = quill.writer(Document("prose_fields@0.1.0"))
-    (dropped,) = w.set("bio", "make it <kbd>**bold**</kbd>")
+    (dropped,) = w.set("bio", "make it <kbd>**bold**</kbd>")["warnings"]
     assert (dropped.code, dropped.path) == ("parse::dropped_construct", "main.bio")
-    (dropped,) = w.set_all({"bio": "plain", "headline": "a <span>b</span>"})
+    (dropped,) = w.set_all({"bio": "plain", "headline": "a <span>b</span>"})["warnings"]
     assert (dropped.code, dropped.path) == ("parse::dropped_construct", "main.headline")
-    assert w.set_all({"bio": "plain"}) == []
+    assert w.set_all({"bio": "plain"}) == {"dropped_anchors": [], "warnings": []}
+
+
+def test_writer_set_keeps_a_comment_while_its_text_stands():
+    """A value written back over a commented field keeps the anchor, and the
+    receipt names it, as reattach takes it, once its text is gone."""
+    doc = Document("prose_fields@0.1.0")
+    w = richtext_quill().writer(doc)
+    w.set("bio", "Budget review")
+    doc.apply({"steps": [{"anchor": {"id": "c1", "start": 7, "end": 13}}]}, field="bio")
+    (held,) = doc.anchor_contexts()
+    assert w.set("bio", "Budget review") == {"dropped_anchors": [], "warnings": []}
+    assert doc.anchor_contexts() == [held]
+    assert w.set_all({"bio": "Budget"})["dropped_anchors"] == [held]
+    w.set("bio", "Budget review")
+    assert doc.reattach([held])["reattached"] == [held]
 
 
 def test_writer_revise_document():
@@ -391,8 +406,8 @@ def element_quill(tmp_path):
 def test_get_content_at_round_trips_an_elements_anchor_and_island_id(element_quill):
     """The nested Content read is the lossless one.
 
-    An anchor and an island id ride read -> edit -> `set` intact; the same
-    loop through `get`, which projects to text, keeps neither."""
+    An anchor and an island id ride read -> edit -> `set` intact, and the
+    same loop through `get`, which projects to text, keeps the stored ones."""
     doc = Document("element_test@0.1.0")
     w = element_quill.writer(doc)
     v = element_quill.reader(doc)
@@ -410,9 +425,7 @@ def test_get_content_at_round_trips_an_elements_anchor_and_island_id(element_qui
     text = v.get("paragraphs")
     assert all(isinstance(t, str) for t in text)
     w.set("paragraphs", text)
-    lost = v.get_content_at("paragraphs", [1])
-    assert "anchors" not in lost
-    assert lost["islands"][0]["id"] == "isl-0"
+    assert v.get_content_at("paragraphs", [1]) == back
 
 
 def test_get_content_at_path_and_card_selector(element_quill):

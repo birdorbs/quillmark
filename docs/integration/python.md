@@ -118,8 +118,8 @@ w.set("author", "Issa", card=0)
 
 | Method | Does |
 |---|---|
-| `set(name, value, card=None)` | Writes one field. Returns warnings for Markdown the field cannot hold. |
-| `set_all(fields, card=None)` | Writes several fields, all or none. The error carries a diagnostic per bad field. |
+| `set(name, value, card=None)` | Writes one field and keeps the comment anchors on text that stays. Returns a dict of `dropped_anchors` and `warnings`, the Markdown the field cannot hold. |
+| `set_all(fields, card=None)` | Writes several fields, all or none, and returns the same dict. The error carries a diagnostic per bad field. |
 | `revise(text, field=None, card=None, *, base_hash=None)` | Rewrites the body, or a `richtext` or `text` field, and keeps the comment anchors on text that stays. Returns a [receipt](#receipts). |
 | `add_card(kind, fields=None, body=None, at=None)` | Adds a card at the end, or at index `at`. Returns a dict of its `id` and `warnings`. |
 | `remove_card(index)` | Removes a card and returns it, or `None` where there is none. |

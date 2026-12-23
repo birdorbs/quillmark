@@ -16,14 +16,13 @@
 //!
 //! ## Export is defined by import
 //!
-//! The `render_marked_core` safety net settles a line's markdown by re-parsing
-//! it and dropping marks until the text comes back intact. CommonMark's
-//! emphasis algorithm (delimiter-run matching, the rule of 3, `\*`-escape
-//! adjacency) has corners no local rule captures, and a local approximation
-//! drops good marks on the cases it gets wrong; verifying against the parser is
-//! the only check exactly as strict as the format. The cost is that an importer
-//! change moves exporter output, and that every [`to_markdown`] call depends on
-//! `pulldown_cmark`.
+//! `render_marked_core` settles a line's markdown by re-parsing each spelling
+//! it tries until one comes back as the line. CommonMark's emphasis algorithm
+//! (delimiter-run matching, the rule of 3, `\*`-escape adjacency) has corners no
+//! local rule captures, and a local approximation loses marks on the cases it
+//! gets wrong; verifying against the parser is the only check exactly as strict
+//! as the format. The cost is that an importer change moves exporter output, and
+//! that every [`to_markdown`] call depends on `pulldown_cmark`.
 //!
 //! ## Codec limits
 //!
@@ -42,9 +41,10 @@
 //! back as itself comes back as other markup. Each arises only from adversarial
 //! delimiter/break placement, a hand-built island prop or mark, a stored value,
 //! a merge of concurrent edits, or an editor's empty line. A `*`, `_` or `~~`
-//! mark over edge whitespace writes over its text without it, since such a
-//! delimiter never sits against whitespace. [`to_markdown_checked`] names each
-//! loss where a content meets one.
+//! mark over edge whitespace writes over its text without it, and one crossing
+//! another's end parts around the whitespace there, since such a delimiter never
+//! sits against whitespace. [`to_markdown_checked`] names each loss where a
+//! content meets one.
 
 use crate::markdown::{AnchorRead, Annotated, Loss, html_table};
 use crate::model::IslandType;
@@ -1297,7 +1297,7 @@ fn list_marker_punct(chars: &[char]) -> Option<usize> {
 /// `md`, one line's markdown, with each of `tags` at its position's tag point
 /// in `points`. A line whose tags change what it imports to holds them at its
 /// end instead, and none where that changes it too: each spelling is read
-/// back as the net reads one, inside `,…,`.
+/// back as `render_marked_core` reads one, inside `,…,`.
 pub(crate) fn annotate(md: String, points: &[usize], tags: &[(Scalar, &str)]) -> String {
     let reads = |line: &str| {
         crate::markdown::from_markdown(&format!(",{line},"))
@@ -1386,7 +1386,7 @@ fn bucket_marks<'m>(
 /// boundary sweep, shared by prose lines, table cells and footnote notes.
 /// `code_ranges`/`fmt`/`links` are the marks clipped to `chars` (local
 /// offsets); `esc` says which of the three `chars` is and whether a `$`
-/// escapes; `probe_tail` follows a prose line when the net reads it back;
+/// escapes; `probe_tail` follows a prose line when it is read back;
 /// `island_markup_at` renders an island slot (prose) or yields `None` (cells
 /// and notes carry no slot).
 ///
@@ -1399,15 +1399,13 @@ fn bucket_marks<'m>(
 /// The sweep closes every mark ending at a boundary and reopens the deeper
 /// survivors, so a partial overlap lowers to balanced markdown
 /// (`**ab~~cd~~**~~ef~~`), which re-imports to the same content for marks with
-/// *distinct* delimiters. Two shapes the sweep can't express are clipped first:
+/// *distinct* delimiters. Two shapes the sweep can't express are cut first:
 ///
 /// - **Atomic spans** (`code`/`link`) can't carry a partial wrap, and the
 ///   sweep's cursor jumps their interior, so a wrap edge inside would be left
 ///   unbalanced. [`clip_fmt_to_atomic`] pulls such edges to the span boundary.
-/// - **`*`/`**` share a delimiter character**, so a reopened `*` abutting a `**`
-///   merges into an ambiguous `***` run CommonMark re-segments wrong.
-///   [`clip_asterisk_overlap`] nests the two by truncation, keeping the text and
-///   losing the crossing tail.
+/// - **A delimiter opens against no whitespace**, where a survivor may reopen.
+///   [`split_crossings`] cuts it in two around the whitespace.
 #[allow(clippy::too_many_arguments)]
 fn render_marked_core(
     chars: &[char],
@@ -1440,6 +1438,16 @@ fn render_marked_core(
             _ => vec![(s, e)],
         })
         .collect();
+    // Nor can one cross a link's edge, so it writes as a span on each side.
+    for edge in links.iter().flat_map(|&(ls, le, _)| [ls, le]) {
+        for i in 0..code_ranges.len() {
+            let (s, e) = code_ranges[i];
+            if s < edge && edge < e {
+                code_ranges[i].1 = edge;
+                code_ranges.push((edge, e));
+            }
+        }
+    }
     // The sweep reaches the atomic spans with a cursor, so both lists are put in
     // start order here rather than re-scanned at every position.
     code_ranges.sort_unstable();
@@ -1492,22 +1500,35 @@ fn render_marked_core(
     }
     // A `*`, `_` or `~~` run beside whitespace never closes or opens a span,
     // so such a mark writes over its text without the whitespace at its edges.
+    // Whitespace in a code span stands behind its backtick, and at the edge of
+    // a link the mark wraps behind the link's bracket.
+    let bare_space = |i: usize| {
+        let at = code_ranges.partition_point(|r| r.1 <= i);
+        chars[i].is_whitespace() && code_ranges.get(at).is_none_or(|r| i < r.0)
+    };
+    let wraps = |s: usize, e: usize, l: &(usize, usize, &str)| s <= l.0 && l.1 <= e;
+    let trim_start = |mut s: usize, e: usize| {
+        while s < e && bare_space(s) && !links.iter().any(|l| l.0 == s && wraps(s, e, l)) {
+            s += 1;
+        }
+        s
+    };
+    let trim_end = |s: usize, mut e: usize| {
+        while e > s && bare_space(e - 1) && !links.iter().any(|l| l.1 == e && wraps(s, e, l)) {
+            e -= 1;
+        }
+        e
+    };
     for m in fmt
         .iter_mut()
         .filter(|m| matches!(m.2, MarkKind::Strong | MarkKind::Emph | MarkKind::Strike))
     {
-        while m.0 < m.1 && chars[m.0].is_whitespace() {
-            m.0 += 1;
-        }
-        while m.1 > m.0 && chars[m.1 - 1].is_whitespace() {
-            m.1 -= 1;
-        }
+        m.0 = trim_start(m.0, m.1);
+        m.1 = trim_end(m.0, m.1);
     }
     fmt.retain(|m| m.0 < m.1);
-    // The net's re-add priority is document order, so it reads the spans as
-    // written, not as stored: two marks the trims land on one span rank by kind.
+    split_crossings(&mut fmt, trim_start);
     fmt.sort_by(|a, b| (a.0, a.1, a.2.sort_key()).cmp(&(b.0, b.1, b.2.sort_key())));
-    clip_asterisk_overlap(&mut fmt);
 
     // The slice's edge whitespace runs, found on the content chars: the heading,
     // quote, or list prefix and the line break land around them later. An
@@ -1524,8 +1545,8 @@ fn render_marked_core(
 
     // `fmt` by start, longest span (outer) first at a tie. `pos` only ever
     // advances, so one cursor over this order opens every mark exactly once.
-    // Built once here, not per sweep: the net below sweeps the same `fmt` up to
-    // `PROBE_BUDGET` times.
+    // Built once here, not per sweep: a line sweeps the same `fmt` once for each
+    // spelling it tries.
     //
     // Two marks over the *same* span have no outer by length, and which one takes
     // the inside decides whether either survives: `*` pairs only against
@@ -1558,9 +1579,27 @@ fn render_marked_core(
     // so neither do the pairs: one closes where the next opens.
     let is_font = |fi: usize| matches!(fmt[fi].2, MarkKind::FontFamily { .. });
 
-    // One mark sweep over the marks `keep` selects (indices into `fmt`) → inline
-    // markdown and its tag points.
-    let sweep = |keep: &[bool], d: Delims| -> (String, Vec<usize>) {
+    // A run flanks by what stands on both its sides, so these answer whether
+    // each side is a letter or digit. An island's, a link's and a code span's
+    // markup start with punctuation.
+    let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    let word_at = |pos: usize| {
+        chars.get(pos).is_some_and(|c| c.is_alphanumeric())
+            && links.binary_search_by_key(&pos, |l| l.0).is_err()
+            && code_ranges.binary_search_by_key(&pos, |r| r.0).is_err()
+    };
+
+    // Whether the outermost of `marks`' delimiters stands against another that
+    // is punctuation to it: `~~` beside `*`, or any past a comment.
+    let stacked = |marks: &[usize], part| {
+        let strike = |&fi: &usize| matches!(fmt[fi].2, MarkKind::Strike);
+        marks.len() > 1
+            && (part == Part::Runs || marks.iter().any(strike) && !marks.iter().all(strike))
+    };
+
+    // One mark sweep, writing `fmt` or none of it → inline markdown and its tag
+    // points.
+    let sweep = |marked: bool, d: Delims, part: Part| -> (String, Vec<usize>) {
         let mut out = String::new();
         let mut points = Vec::with_capacity(n + 1);
         // Marks currently open, outermost first, underlines and delimiters
@@ -1618,17 +1657,26 @@ fn render_marked_core(
             let (inner, opening): (Vec<usize>, Vec<usize>) = by_start[from..oi]
                 .iter()
                 .copied()
-                .filter(|&fi| keep[fi])
+                .filter(|_| marked)
                 .partition(|&fi| in_link(fi));
             let mut reopen: Vec<usize> = Vec::new();
+            // Where the delimiters closing here end, and whether the outermost
+            // closes against a letter or digit.
+            let mut closed = None;
             if let Some(idx) = stack.iter().position(|&fi| fmt[fi].1 == pos) {
+                let against = word(out.chars().next_back()) && !stacked(&stack[idx..], part);
+                let first = out.len();
                 while stack.len() > idx {
                     let fi = stack.pop().unwrap();
+                    if part == Part::Runs && out.len() > first {
+                        out.push_str(PARTING);
+                    }
                     out.push_str(delim(fmt[fi].2, d));
                     if fmt[fi].1 != pos {
                         reopen.push(fi);
                     }
                 }
+                closed = Some((out.len(), against));
             }
             let mut reopen_underlines: Vec<usize> = Vec::new();
             if let Some(idx) = underlines.iter().position(|&fi| fmt[fi].1 == pos) {
@@ -1662,7 +1710,22 @@ fn render_marked_core(
                 .iter()
                 .copied()
                 .filter(|&fi| !is_underline(fi) && !is_font(fi));
-            for fi in reopen.into_iter().rev().chain(fresh) {
+            let delims: Vec<usize> = reopen.into_iter().rev().chain(fresh).collect();
+            let abuts = || match closed.filter(|c| c.0 == out.len()) {
+                Some((_, against)) => !delims.is_empty() || (!against && word_at(pos)),
+                None => {
+                    !delims.is_empty()
+                        && word(out.chars().next_back())
+                        && (!word_at(pos) || stacked(&delims, part))
+                }
+            };
+            if part != Part::None && abuts() {
+                out.push_str(PARTING);
+            }
+            for (i, fi) in delims.into_iter().enumerate() {
+                if part == Part::Runs && i > 0 {
+                    out.push_str(PARTING);
+                }
                 out.push_str(delim(fmt[fi].2, d));
                 stack.push(fi);
             }
@@ -1673,7 +1736,7 @@ fn render_marked_core(
                 // `[^1][…](…)` reads the reference as text, so an empty
                 // comment, which the import drops, parts the two.
                 if ls > 0 && chars[ls - 1] == ISLAND_SLOT && out.ends_with(']') {
-                    out.push_str("<!---->");
+                    out.push_str(PARTING);
                 }
                 out.push('[');
                 link = Some(OpenLink {
@@ -1694,11 +1757,15 @@ fn render_marked_core(
                     out.push_str(&open_tag(fi));
                     underlines.push(fi);
                 }
-                for fi in inner
+                for (i, fi) in inner
                     .iter()
                     .copied()
                     .filter(|&fi| !is_underline(fi) && !is_font(fi))
+                    .enumerate()
                 {
+                    if part == Part::Runs && i > 0 {
+                        out.push_str(PARTING);
+                    }
                     out.push_str(delim(fmt[fi].2, d));
                     stack.push(fi);
                 }
@@ -1744,7 +1811,7 @@ fn render_marked_core(
                         .and_then(|m| m.strip_prefix('$')?.chars().next())
                         .is_some_and(|c| c.is_ascii_digit())
                 {
-                    out.push_str("<!---->");
+                    out.push_str(PARTING);
                 }
                 if c == ISLAND_SLOT {
                     if let Some(slot) = island_markup_at(pos) {
@@ -1793,29 +1860,12 @@ fn render_marked_core(
         (out, points)
     };
 
-    // Verify-and-drop safety net. An editor's change can build a mark
-    // over a span markdown can't represent, and it lowers to a `**`/`*`/`~~` run
-    // pulldown re-reads as literal text, leaking a delimiter into the content.
-    // Re-parse the rendered line and, if its plain text drifted, search for a set
-    // of flanking marks that keeps the text intact. Underlines and font marks
-    // are read back beside them and dropped the same way: one the line cannot
-    // hold comes back as other markup or as nothing.
-    let is_flanking = |k: &MarkKind| {
-        matches!(
-            k,
-            MarkKind::Strong
-                | MarkKind::Emph
-                | MarkKind::Strike
-                | MarkKind::Underline
-                | MarkKind::Superscript
-                | MarkKind::Subscript
-                | MarkKind::FontFamily { .. }
-        )
-    };
-    let all = vec![true; fmt.len()];
-    if !fmt.iter().any(|m| is_flanking(m.2)) {
-        return sweep(&all, DELIM_SPELLINGS[0]);
+    if fmt.is_empty() {
+        return sweep(false, DELIM_SPELLINGS[0], Part::None);
     }
+    // Each spelling is read back before it is used: a run pulldown reads
+    // otherwise leaks its delimiters into the text, or moves a mark.
+    //
     // The probe wraps the fragment in `,…,`: parsed standalone, a leading `0. ` /
     // `# ` / `> ` would read as a list/heading/quote marker and drop a good mark.
     // A punctuation sentinel blocks every leading-block construct, preserves edge
@@ -1839,28 +1889,24 @@ fn render_marked_core(
     }
     kept.push(at);
     let want = format!(",{expected},");
-    // The flanking marks a `keep` set asks for, in the probe's coordinates and the
-    // form re-import hands back: a mark the sweep splits around an overlap
-    // re-imports as one span, so both sides are normalized before they are compared.
-    let want_marks = |keep: &[bool]| {
-        crate::model::union_marks(
-            fmt.iter()
-                .enumerate()
-                .filter(|&(i, m)| keep[i] && is_flanking(m.2))
-                .map(|(_, &(s, e, k))| Mark::new(kept[s], kept[e], k.clone()))
-                .collect(),
-        )
-    };
-    // `None` where the rendering leaks a delimiter into the text, else whether the
-    // marks it was asked to carry came back as themselves. A mark that re-imports
-    // over different text is not the mark the content held: `**a**_b_**c**` lowers
-    // to a `***` run CommonMark re-segments into one `Strong` over all three spans,
-    // spending no character and moving where bold starts and ends.
+    // The marks the line asks for, in the probe's coordinates and the form
+    // re-import hands back: a mark the sweep splits around an overlap re-imports
+    // as one span, so both sides are normalized before they are compared.
+    let want_marks = crate::model::union_marks(
+        fmt.iter()
+            .map(|&(s, e, k)| Mark::new(kept[s], kept[e], k.clone()))
+            .collect(),
+    );
+    // Whether `md` reads back as the text under those marks. A mark that
+    // re-imports over different text is not the mark the content held:
+    // `**a**_b_**c**` lowers to a `***` run CommonMark re-segments into one
+    // `Strong` over all three spans, spending no character and moving where bold
+    // starts and ends.
     //
     // A cell fragment is read back as a cell and a note as a note, where `<br>`
     // is a `\n` wherever it sits; prose reads a break at a mark edge or a
     // second one in a row differently.
-    let probe = |md: &str, want_marks: &[Mark]| -> Option<bool> {
+    let read_back = |md: &str| -> Option<(String, Vec<Mark>)> {
         let read = |md: String| Some(crate::markdown::from_markdown(&md).ok()?.content);
         let table_cell = |rt: &Content, row: usize| {
             let isl = rt.islands.first()?;
@@ -1868,16 +1914,16 @@ fn render_marked_core(
             let held = cell(slot);
             Some((held.text, held.marks))
         };
-        let (text, marks) = match esc.frag {
-            Frag::Cell => table_cell(&read(format!("| h |\n| --- |\n| ,{md}, |"))?, 1)?,
+        match esc.frag {
+            Frag::Cell => table_cell(&read(format!("| h |\n| --- |\n| ,{md}, |"))?, 1),
             Frag::HtmlCell => table_cell(
                 &read(format!("<table><tr><td>,{md},</td></tr></table>"))?,
                 0,
-            )?,
+            ),
             Frag::Note => {
                 let rt = read(format!("a[^1]\n\n[^1]: ,{md},"))?;
                 let held = cell(rt.islands.first()?.slots.get(NOTE_SLOT)?);
-                (held.text, held.marks)
+                Some((held.text, held.marks))
             }
             Frag::Prose => {
                 let rt = read(format!(",{md},{probe_tail}"))?;
@@ -1892,97 +1938,36 @@ fn render_marked_core(
                         }
                     })
                     .collect();
-                (text, rt.marks)
+                Some((text, rt.marks))
             }
-        };
-        if text != want {
-            return None;
         }
-        let got = marks.iter().filter(|m| is_flanking(&m.kind));
-        Some(got.eq(want_marks.iter()))
     };
-    // Re-spell before dropping anything. The leak is rarely an unrepresentable
-    // span; it is two same-character delimiters abutting: a `Strong` closing `**`
-    // against the `*` of an `Emph` that starts where it ends makes a `***` run,
+    let holds = |md: &str| {
+        read_back(md).is_some_and(|(text, marks)| {
+            let atomic = |m: &&Mark| matches!(m.kind, MarkKind::Code | MarkKind::Link { .. });
+            text == want && marks.iter().filter(|m| !atomic(m)).eq(&want_marks)
+        })
+    };
+    // Two same-character delimiters that abut make one run: a `Strong` closing
+    // `**` against the `*` of an `Emph` that starts where it ends reads as `***`,
     // and CommonMark re-segments that run rather than pairing it as written.
     // Markdown spells both kinds a second way, and `__a\*\*__*b*` carries what
-    // `**a\*\***​*b*` loses — same content, delimiters that cannot merge. `**`/`*`
-    // is swept first and returned whole on a line it already round-trips, so the
-    // `_` forms are reached only where the leader is *shown* to lose something,
-    // and each is verified before it is used. Four probes at most.
-    let intent = want_marks(&all);
-    for &d in &DELIM_SPELLINGS {
-        let cand = sweep(&all, d);
-        if probe(&cand.0, &intent) == Some(true) {
-            return cand;
-        }
-    }
-    // The flanking marks in document order. That order is the re-add priority
-    // below (when two marks can't both survive, the earlier one wins) and is the
-    // one user-visible choice in this search, so it is fixed here rather than
-    // falling out of the traversal.
-    let cands: Vec<usize> = (0..fmt.len()).filter(|&i| is_flanking(fmt[i].2)).collect();
-    // Render with only the flanking marks in `keep`; every other mark rides.
-    // The default spelling: a line reaching here has had all four rejected with
-    // every mark on, so the choice is which marks survive, not how they are spelled.
-    let mask_of = |keep: &[usize]| -> Vec<bool> {
-        let mut mask: Vec<bool> = fmt.iter().map(|m| !is_flanking(m.2)).collect();
-        for &i in keep {
-            mask[i] = true;
-        }
-        mask
-    };
-    let render = |keep: &[usize]| sweep(&mask_of(keep), DELIM_SPELLINGS[0]);
-    let survives = |md: &str, keep: &[usize]| probe(md, &want_marks(&mask_of(keep))) == Some(true);
-    // Drop the whole flanking set, then re-add by halves: a chunk that survives is
-    // accepted whole, one that doesn't splits and its halves are retried, a lone
-    // mark that still doesn't is dropped. `m` marks cost ~2·log(m) probes when one
-    // is at fault and 2 when none can survive. Greedy, so the result is a maximal
-    // surviving set, not necessarily the largest one.
+    // `**a\*\***​*b*` loses. `**`/`*` is swept first and returned whole on a line
+    // it round-trips.
     //
-    // Dropping every flanking mark is the floor the search can't go below, so if
-    // even that fails, no re-add can fix it. A lone candidate has nowhere to
-    // split, so the floor is already its answer.
-    let mut out = render(&[]);
-    if cands.len() == 1 || !survives(&out.0, &[]) {
-        return out;
-    }
-    let mut kept: Vec<usize> = Vec::new();
-    // A chunk `(lo, hi)` and the `kept` length at which its trial is *already
-    // known to fail*: a right half popped with every mark of its left sibling
-    // accepted re-renders exactly the chunk their parent failed on, so it splits
-    // without spending a probe.
-    let mid = cands.len() / 2;
-    let mut work: Vec<(usize, usize, usize)> = vec![(mid, cands.len(), mid), (0, mid, usize::MAX)];
-    let mut budget = PROBE_BUDGET;
-    while let Some((lo, hi, known_bad_at)) = work.pop() {
-        let split = |work: &mut Vec<_>, kept_len: usize| {
-            if hi - lo > 1 {
-                let mid = lo + (hi - lo) / 2;
-                work.push((mid, hi, kept_len + (mid - lo)));
-                work.push((lo, mid, usize::MAX));
-            }
-        };
-        if known_bad_at == kept.len() {
-            split(&mut work, kept.len());
-            continue;
-        }
-        if budget == 0 {
-            break;
-        }
-        budget -= 1;
-        // `work` is a left-to-right DFS, so every accepted mark precedes this
-        // chunk and `trial` stays in document order.
-        let trial: Vec<usize> = kept.iter().chain(&cands[lo..hi]).copied().collect();
-        let md = render(&trial);
-        if survives(&md.0, &trial) {
-            kept = trial;
-            out = md;
-        } else {
-            split(&mut work, kept.len());
-        }
-    }
-    out
+    // A run between punctuation and a letter flanks one side only, whichever
+    // character spells it: `**Name:**Bob` never closes, and `**「重要」**です` is
+    // ordinary Japanese. An empty comment beside the run stands as punctuation
+    // there, and one between two delimiters keeps them two runs.
+    //
+    // A line none of these spells writes its text without its marks.
+    DELIM_SPELLINGS
+        .iter()
+        .map(|&d| (d, Part::None))
+        .chain([Part::Edges, Part::Runs].map(|part| (DELIM_SPELLINGS[0], part)))
+        .map(|(d, part)| sweep(true, d, part))
+        .find(|(md, _)| holds(md))
+        .unwrap_or_else(|| sweep(false, DELIM_SPELLINGS[0], Part::None))
 }
 
 /// A link the sweep is inside: its text's range, its url, the tag point of
@@ -1998,12 +1983,19 @@ struct OpenLink<'u> {
     font: bool,
 }
 
-/// Probes the verify-and-drop net will spend on one line before giving up and
-/// dropping the flanking marks it hasn't cleared. Resolving `m` of them exactly
-/// costs at most `2m-2` probes, so at 64 no line carrying 32 or fewer loses a
-/// mark to the budget. The ceiling keeps export cost linear in document size
-/// whatever marks are thrown at it.
-pub(crate) const PROBE_BUDGET: usize = 64;
+/// Where a sweep writes [`PARTING`].
+#[derive(Clone, Copy, PartialEq)]
+enum Part {
+    None,
+    /// Beside a run that would not flank there, or would merge with the next.
+    Edges,
+    /// Between the delimiters of one run as well.
+    Runs,
+}
+
+/// An empty comment, which the import drops: written between two pieces of
+/// markup that would read otherwise side by side.
+const PARTING: &str = "<!---->";
 
 /// [`clip_range_to_atomic`] over every wrapping mark, dropping the ones an
 /// atomic span swallowed whole.
@@ -2078,32 +2070,38 @@ fn split_around_table_tags(chars: &[char], start: usize, end: usize) -> Vec<(usi
     out
 }
 
-/// Nest `strong`/`emph` marks that partially overlap, by truncating the
-/// later-opening one to its enclosing sibling's end. Both render as runs of the
-/// same character, so a reopened `*` abutting a `**` would merge into an
-/// ambiguous `***`. Truncation keeps the nested portion of both marks, dropping
-/// only the crossing tail. Marks with distinct delimiters are left to the
-/// sweep's close-and-reopen, which round-trips them exactly.
-fn clip_asterisk_overlap(fmt: &mut [(usize, usize, &MarkKind)]) {
-    let is_ast = |k: &MarkKind| matches!(k, MarkKind::Strong | MarkKind::Emph);
-    // Asterisk-family marks, outermost first (start asc, then longer span first).
-    let mut idx: Vec<usize> = (0..fmt.len()).filter(|&i| is_ast(fmt[i].2)).collect();
-    idx.sort_by(|&a, &b| fmt[a].0.cmp(&fmt[b].0).then(fmt[b].1.cmp(&fmt[a].1)));
-    // Ends of the enclosing ancestors still open at the current mark's start.
+/// Cut each `strong`, `emph` or `strike` mark that crosses the end of one it
+/// opened inside, so the marks nest. The piece past the cut starts after any
+/// whitespace there, which its delimiter could not open against: bold and
+/// italic crossing over a word part as `**bold *and*** *italic*`.
+fn split_crossings(
+    fmt: &mut Vec<(usize, usize, &MarkKind)>,
+    trim_start: impl Fn(usize, usize) -> usize,
+) {
+    let (mut todo, mut out): (Vec<_>, Vec<_>) = fmt
+        .drain(..)
+        .partition(|m| matches!(m.2, MarkKind::Strong | MarkKind::Emph | MarkKind::Strike));
+    // Outermost last, so a pop takes the next mark to open.
+    let order = |m: &(usize, usize, &MarkKind)| (std::cmp::Reverse(m.0), m.1);
+    todo.sort_by_key(order);
     let mut open_ends: Vec<usize> = Vec::new();
-    for &i in &idx {
-        let (s, mut e, _) = fmt[i];
+    while let Some((s, mut e, kind)) = todo.pop() {
         while open_ends.last().is_some_and(|&end| end <= s) {
             open_ends.pop();
         }
-        if let Some(&parent_end) = open_ends.last() {
-            if parent_end < e {
-                e = parent_end;
-                fmt[i].1 = e;
+        if let Some(&end) = open_ends.last().filter(|&&end| end < e) {
+            let rest = trim_start(end, e);
+            if rest < e {
+                let piece = (rest, e, kind);
+                let at = todo.partition_point(|m| order(m) < order(&piece));
+                todo.insert(at, piece);
             }
+            e = end;
         }
         open_ends.push(e);
+        out.push((s, e, kind));
     }
+    *fmt = out;
 }
 
 /// A table cell's markdown, rebuilt from its slot: the prose mark sweep, in a
@@ -2207,7 +2205,7 @@ struct Delims {
     emph: &'static str,
 }
 
-/// The spellings the net tries, in order. `**`/`*` leads because `_` cannot do
+/// The spellings a line tries, in order. `**`/`*` leads because `_` cannot do
 /// intraword emphasis (CommonMark flanking), so `_a_你` re-imports as literal
 /// text where `*a*你` emphasizes correctly; the rest are reached only once the
 /// leader has been *shown* to lose text, and each is verified before it is used.

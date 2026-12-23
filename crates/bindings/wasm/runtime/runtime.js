@@ -746,14 +746,14 @@ export class DocumentWriter {
 	/**
 	 * @param {string} name
 	 * @param {unknown} value
-	 * @returns {import('../core/wasm.js').Diagnostic[]}
+	 * @returns {import('../core/wasm.js').FieldsSet}
 	 */
 	set(name, value) {
 		return this.#doc._commitField(this.#quill, name, value);
 	}
 	/**
 	 * @param {Record<string, unknown>} fields
-	 * @returns {import('../core/wasm.js').Diagnostic[]}
+	 * @returns {import('../core/wasm.js').FieldsSet}
 	 */
 	setAll(fields) {
 		return this.#doc._commitFields(this.#quill, MAIN_CARD_ADDR, fields);
@@ -835,14 +835,14 @@ export class CardWriter {
 	/**
 	 * @param {string} name
 	 * @param {unknown} value
-	 * @returns {import('../core/wasm.js').Diagnostic[]}
+	 * @returns {import('../core/wasm.js').FieldsSet}
 	 */
 	set(name, value) {
 		return this.#doc._commitField(this.#quill, { card: this.#index, field: name }, value);
 	}
 	/**
 	 * @param {Record<string, unknown>} fields
-	 * @returns {import('../core/wasm.js').Diagnostic[]}
+	 * @returns {import('../core/wasm.js').FieldsSet}
 	 */
 	setAll(fields) {
 		return this.#doc._commitFields(this.#quill, { card: this.#index }, fields);

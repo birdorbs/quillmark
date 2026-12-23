@@ -2,16 +2,18 @@
 //! spell.
 
 use quillmark_content::carry::carry_anchors;
-use quillmark_content::change::ApplyError;
+use quillmark_content::change::{ApplyError, apply};
+use quillmark_content::diff;
 use quillmark_content::model::Content;
 use serde_json::Value as JsonValue;
 use std::collections::{HashMap, HashSet};
 
 use super::align::{Pairing, Slot, align};
-use super::anchors::AnchorSelector;
+use super::anchors::{AnchorSelector, content_of};
 use super::card_id::{is_card_id, reminted_warning, settle_reporting};
 use super::edit::EditError;
 use super::emit::{canonical_content, emit_payload_fields};
+use super::write::keeps_ext_islands;
 use super::{Card, Document, Parsed, Revising, dropped_constructs};
 use crate::error::{Diagnostic, ParseError, Severity};
 use crate::path::DocPath;
@@ -469,6 +471,55 @@ fn revise_value(
     }
 }
 
+/// Land each content value of `landing`, what `given` commits, over the one
+/// `stored` holds in its place, by key in an object and by
+/// [aligned](align_items) item in an array: one `given` spells as a string as
+/// [`Card::revise`] lands it, and one it spells as an object as
+/// [`Edit::Replace`](super::Edit::Replace) does.
+pub(crate) fn land_value(
+    stored: &JsonValue,
+    given: &JsonValue,
+    landing: &mut JsonValue,
+) -> Result<(), EditError> {
+    if let Some(mut before) = content_of(stored) {
+        let Some(after) = content_of(landing) else {
+            return Ok(());
+        };
+        before.codec = after.codec;
+        let landed = match given {
+            JsonValue::String(_) => diff::revise_read(&before, after, &[]).map(|r| r.content),
+            _ => diff::replace(&before, &after)
+                .map_err(ApplyError::from)
+                .and_then(|change| apply(&before, &change))
+                .map(|applied| applied.content),
+        }
+        .map_err(EditError::change)?;
+        keeps_ext_islands(&before, &landed)?;
+        *landing = landed.to_value();
+        return Ok(());
+    }
+    match (stored, landing) {
+        (JsonValue::Object(stored), JsonValue::Object(landing)) => {
+            for (key, landing) in landing {
+                if let (Some(stored), Some(given)) = (stored.get(key), given.get(key)) {
+                    land_value(stored, given, landing)?;
+                }
+            }
+        }
+        (JsonValue::Array(stored), JsonValue::Array(landing)) => {
+            let pairs = align_items(stored, landing);
+            for (j, (landing, pair)) in landing.iter_mut().zip(pairs).enumerate() {
+                let given = given.as_array().map_or(Some(given), |items| items.get(j));
+                if let (Some(i), Some(given)) = (pair, given) {
+                    land_value(&stored[i], given, landing)?;
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// For each item of `incoming`, the item of `stored` it revises, or `None` for
 /// an inserted one: aligned by text as cards are, so an item inserted or
 /// removed ahead of an edited one leaves it paired with its own stored item.
@@ -555,16 +606,6 @@ fn drop_value(
     moves: &Moves,
     out: &mut Vec<AnchorSelector>,
 ) {
-    let content_of = |value: &JsonValue| {
-        value
-            .is_object()
-            .then(|| {
-                ContentModel::from_value_lenient(value)
-                    .ok()
-                    .map(|read| read.content)
-            })
-            .flatten()
-    };
     if let Some(content) = content_of(stored) {
         if !anchor_contexts(&content).is_empty() {
             let revised = revised.and_then(content_of);

@@ -126,8 +126,8 @@ w.card(0).set("author", "Issa");
 
 | Call | What it does |
 |---|---|
-| `set(name, value)` | Writes one field and returns any warnings |
-| `setAll(fields)` | Writes several. If one is bad, none is written, and the error lists every bad one |
+| `set(name, value)` | Writes one field and keeps comment anchors on the text that survives. Returns `{ droppedAnchors, warnings }` |
+| `setAll(fields)` | Writes several and returns the same. If one is bad, none is written, and the error lists every bad one |
 | `revise(addr, text)` | Rewrites the body or a text field, keeping comment anchors on the text that survives |
 | `reviseDocument(markdown)` | Rewrites the whole document the same way |
 | `addCard(kind, fields, body, at)` | Adds a card at the end, or at index `at`, and returns its `id` and warnings |
