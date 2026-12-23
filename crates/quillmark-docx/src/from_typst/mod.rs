@@ -6,8 +6,8 @@
 //! of. It compiles the
 //! world's sources a second time with probes in the library, show and set
 //! rules that record what Typst lays out without tagging it. Their ink must
-//! equal the live compile's; when it does not, the live document is read
-//! instead, without probes, under `docx::probes_disabled`.
+//! equal the live compile's; when it does not, the world is compiled again
+//! with fewer of them, down to none, under `docx::probes_disabled`.
 //!
 //! [`HINTS_TYP`] is the Typst module a document imports to hint at Word
 //! structure Typst does not tag: lists, labels, roles and chrome.
@@ -34,6 +34,8 @@ use typst::syntax::{FileId, Source};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
 use typst_layout::PagedDocument;
+
+use probes::Probes;
 
 use crate::layout::LayoutDoc;
 use crate::notice::{Code, Notice};
@@ -77,11 +79,15 @@ impl World for WithLibrary<'_> {
     }
 }
 
-/// The compile of `world` with the probes in its library, or `None` when
+/// The compile of `world` with every probe in its library, or `None` when
 /// they fail to evaluate.
 #[doc(hidden)]
 pub fn compile_probed(world: &dyn World) -> Option<Warned<SourceResult<PagedDocument>>> {
-    let library = probes::with_probes(world, world.library())?;
+    compile_with(world, Probes::All)
+}
+
+fn compile_with(world: &dyn World, probes: Probes) -> Option<Warned<SourceResult<PagedDocument>>> {
+    let library = probes::with_probes(world, world.library(), probes)?;
     let world = WithLibrary {
         inner: world,
         library: LazyHash::new(library),
@@ -92,32 +98,52 @@ pub fn compile_probed(world: &dyn World) -> Option<Warned<SourceResult<PagedDocu
 /// The probed compile of `world` when its ink equals `live`'s, else `None`.
 #[doc(hidden)]
 pub fn probed(live: &PagedDocument, world: &dyn World) -> Option<PagedDocument> {
-    compile_probed(world)?
+    probed_with(&ink_hashes(live), world, Probes::All)
+}
+
+fn probed_with(live: &[u128], world: &dyn World, probes: Probes) -> Option<PagedDocument> {
+    compile_with(world, probes)?
         .output
         .ok()
-        .filter(|doc| ink_hashes(doc) == ink_hashes(live))
+        .filter(|doc| ink_hashes(doc) == live)
 }
 
 /// The notice that the probes moved the document's ink and were dropped.
 #[doc(hidden)]
 pub fn probes_disabled() -> Notice {
+    disabled("them")
+}
+
+/// [`probes_disabled`] where the probes `dropped` names were.
+fn disabled(dropped: &str) -> Notice {
     let code = Code::ProbesDisabled;
     Notice {
         code: code.as_str().to_string(),
-        message: code.message("", 1, &[]),
+        message: code.message(dropped, 1, &[]),
         hint: code.hint().map(str::to_string),
         count: 1,
         pages: Vec::new(),
     }
 }
 
-/// The Layout IR of `live`, read from its probed compile, and whether the
-/// probes had to be dropped.
-fn layout(live: &PagedDocument, world: &dyn World, options: &Options) -> (LayoutDoc, bool) {
-    match probed(live, world) {
-        Some(doc) => (read::read(&doc, world, options), false),
-        None => (read::read(live, world, options), true),
+/// The Layout IR of `live`, read from the compile with the most probes that
+/// draws as it does, and the notice of the ones dropped.
+fn layout(
+    live: &PagedDocument,
+    world: &dyn World,
+    options: &Options,
+) -> (LayoutDoc, Option<Notice>) {
+    let ink = ink_hashes(live);
+    for (probes, dropped) in [
+        (Probes::All, None),
+        (Probes::Unwrapped, Some("the ones around blocks")),
+        (Probes::Page, Some("all but the page's")),
+    ] {
+        if let Some(doc) = probed_with(&ink, world, probes) {
+            return (read::read(&doc, world, options), dropped.map(disabled));
+        }
     }
+    (read::read(live, world, options), Some(probes_disabled()))
 }
 
 /// `live` as a Word file, with the notices the export raises.
@@ -125,14 +151,11 @@ fn layout(live: &PagedDocument, world: &dyn World, options: &Options) -> (Layout
 /// `world` is the one `live` was compiled from: the export compiles its
 /// sources again, so a world whose sources have changed since yields a Word
 /// file of the live document with less structure, under
-/// `docx::probes_disabled`. The second compile fills Typst's `comemo` cache
-/// as any compile does; evicting it is the caller's.
+/// `docx::probes_disabled`. Each compile fills Typst's `comemo` cache as any
+/// compile does; evicting it is the caller's.
 pub fn export(live: &PagedDocument, world: &dyn World, options: &Options) -> Export {
-    let (doc, unprobed) = layout(live, world, options);
-    let mut notices = Vec::new();
-    if unprobed {
-        notices.push(probes_disabled());
-    }
+    let (doc, dropped) = layout(live, world, options);
+    let mut notices = Vec::from_iter(dropped);
     let (word, lowered) = crate::lower::lower(&doc);
     notices.extend(lowered);
     Export {

@@ -1471,9 +1471,11 @@ impl Reader<'_> {
         }
         if let Some(m) = elem.to_packed::<PdfMarkerTag>() {
             if matches!(m.kind, PdfMarkerTagKind::Label)
-                && self
-                    .top()
-                    .is_some_and(|n| matches!(self.out.nodes[n].kind, NodeKind::Footnote))
+                && self.top().is_some_and(|n| {
+                    self.out
+                        .ancestor(n, |k| matches!(k, NodeKind::Footnote))
+                        .is_some()
+                })
             {
                 let node = self.add_node(NodeKind::ListLabel);
                 self.push(Key::Elem(loc), Some(node), false);
