@@ -27,6 +27,29 @@ fn a_list_starts_at_its_first_items_number_and_one_out_of_sequence_is_printed() 
     assert!(w.has("docx::list_marker_replaced"), "{:?}", w.codes);
 }
 
+/// Past `aa` the two letter counts part: Typst's next is `ab`, Word's `bb`.
+#[test]
+fn a_lettered_list_word_would_count_otherwise_is_printed() {
+    let list = |items: usize| {
+        let items = "+ item\n".repeat(items);
+        render(&format!("{PAGE}#set enum(numbering: \"a)\")\n{items}"))
+    };
+    let counted = list(27);
+    assert!(
+        !counted.has("docx::list_marker_replaced"),
+        "{:?}",
+        counted.codes
+    );
+    let printed = list(28);
+    assert!(
+        printed.has("docx::list_marker_replaced"),
+        "{:?}",
+        printed.codes
+    );
+    let last = printed.texts().pop().expect("an item");
+    assert!(last.starts_with("ab)"), "{last}");
+}
+
 /// What Word numbers a paragraph with: its `w:num`, level, the level's
 /// definition and the num's start override.
 #[derive(Debug)]
@@ -966,6 +989,23 @@ fn a_reference_links_to_a_bookmark_on_what_it_names() {
 }
 
 #[test]
+fn every_target_in_a_paragraph_has_its_bookmark() {
+    let w = render(&format!(
+        "{PAGE}Start #metadata(1)<m1>alpha #metadata(2)<m2>beta #metadata(3)<m3>gamma.\n\n\
+         #link(<m3>)[M3] #link(<m1>)[M1] #link(<m2>)[M2]\n"
+    ));
+    let to = |text: &str| (text.to_string(), "Start alpha beta gamma.".to_string());
+    assert_eq!(cross_references(&w), [to("M3"), to("M1"), to("M2")]);
+    let xml = w.xml("word/document.xml");
+    let names: Vec<&str> = xml
+        .split("w:name=\"_Ref")
+        .skip(1)
+        .filter_map(|s| s.split('"').next())
+        .collect();
+    assert_eq!(names, ["3", "2", "1"], "the same on every export");
+}
+
+#[test]
 fn a_face_word_does_not_have_is_embedded_obfuscated() {
     let w = render(&format!("{PAGE}Plain *bold* _italic_.\n"));
     assert!(!w.has("docx::font_not_embedded"), "{:?}", w.codes);
@@ -1701,7 +1741,81 @@ fn a_footnote_marked_in_a_header_keeps_its_number_as_printed_text() {
     let header = &w.sections()[0].headers[0].1;
     assert_eq!(printed(&w.part_paragraphs(header)), ["Head1"]);
     let notes = word::texts(&w.part_paragraphs("word/footnotes.xml"));
-    assert!(notes.iter().any(|t| t.trim() == "Body note."), "{notes:?}");
+    assert!(
+        notes.iter().any(|t| t.trim() == "2 Body note."),
+        "{notes:?}"
+    );
+}
+
+/// The number format and restart Word counts footnotes by, and each reference
+/// of the body with the mark it takes in place of its number.
+fn footnote_marks(w: &word::Word) -> (Vec<(String, String)>, Vec<Option<String>>) {
+    let count = |part: &str| -> Vec<(String, String)> {
+        let xml = w.xml(part);
+        let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+        doc.descendants()
+            .filter(|n| n.has_tag_name("footnotePr"))
+            .flat_map(|n| n.children())
+            .filter_map(|n| Some((n.tag_name().name().to_string(), attr(n, "val")?)))
+            .collect()
+    };
+    let body = count("word/document.xml");
+    assert_eq!(
+        body,
+        count("word/settings.xml"),
+        "the section and the document agree"
+    );
+    let xml = w.xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("well-formed");
+    let marks = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("footnoteReference"))
+        .map(|n| {
+            attr(n, "customMarkFollows")?;
+            n.next_sibling()?.text().map(str::to_string)
+        })
+        .collect();
+    (body, marks)
+}
+
+#[test]
+fn footnotes_count_in_word_as_they_print_or_keep_their_marks() {
+    let value = |name: &str, val: &str| (name.to_string(), val.to_string());
+
+    let stars = render(&format!(
+        "{PAGE}#set footnote(numbering: \"*\")\nA#footnote[One.] B#footnote[Two.]\n"
+    ));
+    assert_eq!(
+        footnote_marks(&stars),
+        (vec![value("numFmt", "chicago")], vec![None, None])
+    );
+    assert!(!stars.has("docx::footnote_frozen"), "{:?}", stars.codes);
+
+    let paged = render(&format!(
+        "{PAGE}#set page(header: counter(footnote).update(0))\n\
+         A#footnote[One.]\n#pagebreak()\nB#footnote[Two.] C#footnote[Three.]\n"
+    ));
+    assert_eq!(
+        footnote_marks(&paged),
+        (vec![value("numRestart", "eachPage")], vec![None; 3])
+    );
+
+    let mixed = render(&format!(
+        "{PAGE}#[#set footnote(numbering: \"*\")\nAuthor#footnote[Fund.]]\n\
+         #counter(footnote).update(0)\n\nA#footnote[One.] B#footnote[Two.]\n"
+    ));
+    assert_eq!(
+        footnote_marks(&mixed),
+        (vec![], vec![Some("*".into()), None, None])
+    );
+    assert!(mixed.has("docx::footnote_frozen"), "{:?}", mixed.codes);
+    let notes = word::texts(&mixed.part_paragraphs("word/footnotes.xml"));
+    let notes: Vec<&str> = notes
+        .iter()
+        .map(|t| t.trim())
+        .filter(|t| !t.is_empty())
+        .collect();
+    assert_eq!(notes, ["* Fund.", "One.", "Two."]);
 }
 
 /// The lines of the header each page of a two-page render shows.

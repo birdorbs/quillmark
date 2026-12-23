@@ -45,7 +45,7 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
     let mut parts: Vec<(String, Vec<u8>)> = Vec::new();
     let mut rels_parts = Vec::new();
 
-    let mut ctx = PartCtx::new(&mut ids, &doc.media);
+    let mut ctx = PartCtx::new(&mut ids, doc);
     ctx.main_story = true;
     let body = document_xml(doc, &mut ctx);
     let doc_rels = ctx.rels;
@@ -54,7 +54,7 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
     let mut hf = Vec::new();
     for (kind, list) in [("header", &doc.headers), ("footer", &doc.footers)] {
         for (i, blocks) in list.iter().enumerate() {
-            let mut ctx = PartCtx::new(&mut ids, &doc.media);
+            let mut ctx = PartCtx::new(&mut ids, doc);
             let root = if kind == "header" { "w:hdr" } else { "w:ftr" };
             let mut x = Xml::new();
             x.open(root, BODY_NS);
@@ -69,7 +69,7 @@ pub fn write_docx(doc: &Document) -> Vec<u8> {
     }
 
     let footnotes = (!doc.footnotes.is_empty()).then(|| {
-        let mut ctx = PartCtx::new(&mut ids, &doc.media);
+        let mut ctx = PartCtx::new(&mut ids, doc);
         let xml = footnotes_xml(doc, &mut ctx);
         if !ctx.rels.is_empty() {
             rels_parts.push((
@@ -251,19 +251,27 @@ fn uri(url: &str) -> String {
 /// the only story Word lets hold a footnote reference.
 struct PartCtx<'a> {
     ids: &'a mut u32,
-    media: &'a [Media],
+    doc: &'a Document,
     rels: Rels,
     main_story: bool,
+    /// The footnote whose body is being written.
+    note: Option<usize>,
 }
 
 impl<'a> PartCtx<'a> {
-    fn new(ids: &'a mut u32, media: &'a [Media]) -> Self {
+    fn new(ids: &'a mut u32, doc: &'a Document) -> Self {
         Self {
             ids,
-            media,
+            doc,
             rels: Rels::default(),
             main_story: false,
+            note: None,
         }
+    }
+
+    /// The mark footnote `i` prints in place of its number.
+    fn mark(&self, i: usize) -> Option<&'a str> {
+        self.doc.footnotes.get(i)?.mark.as_deref()
     }
 
     fn next_id(&mut self) -> u32 {
@@ -296,10 +304,10 @@ fn document_xml(doc: &Document, ctx: &mut PartCtx) -> Vec<u8> {
         write_paragraph(&mut x, &section.body.last, props, ctx);
     }
     if let Some(last) = doc.sections.last() {
-        write_sect_pr(&mut x, &last.props);
+        write_sect_pr(&mut x, &last.props, doc.footnote_count);
     } else {
         x.empty("w:p", &[]);
-        write_sect_pr(&mut x, &SectionProps::default());
+        write_sect_pr(&mut x, &SectionProps::default(), doc.footnote_count);
     }
     x.close("w:body");
     x.close("w:document");
@@ -387,7 +395,7 @@ fn anchored_only(inline: &Inline) -> bool {
 
 fn write_paragraph(x: &mut Xml, p: &Paragraph, sect: Option<&SectionProps>, ctx: &mut PartCtx) {
     x.open("w:p", &[]);
-    write_par_props(x, &p.props, sect);
+    write_par_props(x, &p.props, sect.map(|s| (s, ctx.doc.footnote_count)));
     for inline in &p.content {
         write_inline(x, inline, ctx);
     }
@@ -412,14 +420,14 @@ fn par_props_empty(p: &ParProps) -> bool {
     *p == ParProps::default()
 }
 
-fn write_par_props(x: &mut Xml, p: &ParProps, sect: Option<&SectionProps>) {
+fn write_par_props(x: &mut Xml, p: &ParProps, sect: Option<(&SectionProps, FootnoteCount)>) {
     if par_props_empty(p) && sect.is_none() {
         return;
     }
     x.open("w:pPr", &[]);
     write_par_props_body(x, p, false);
-    if let Some(s) = sect {
-        write_sect_pr(x, s);
+    if let Some((s, notes)) = sect {
+        write_sect_pr(x, s, notes);
     }
     x.close("w:pPr");
 }
@@ -789,11 +797,21 @@ fn write_run(x: &mut Xml, r: &Run, ctx: &mut PartCtx) {
                     ctx.main_story,
                     "a footnote reference outside the main story"
                 );
-                if ctx.main_story {
-                    x.empty("w:footnoteReference", &[("w:id", &(i + 1).to_string())]);
+                let id = (i + 1).to_string();
+                match ctx.mark(*i) {
+                    _ if !ctx.main_story => {}
+                    Some(mark) => {
+                        let own = [("w:customMarkFollows", "1"), ("w:id", id.as_str())];
+                        x.empty("w:footnoteReference", &own);
+                        x.leaf("w:t", &[], mark);
+                    }
+                    None => x.empty("w:footnoteReference", &[("w:id", &id)]),
                 }
             }
-            RunContent::FootnoteMark => x.empty("w:footnoteRef", &[]),
+            RunContent::FootnoteMark => match ctx.note.and_then(|i| ctx.mark(i)) {
+                Some(mark) => x.leaf("w:t", &[], mark),
+                None => x.empty("w:footnoteRef", &[]),
+            },
         }
     }
     x.close("w:r");
@@ -902,7 +920,7 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
             x.open("pic:blipFill", &[]);
             let embed = format!("rIdImg{}", m + 1);
             let blip = [("r:embed", embed.as_str())];
-            if ctx.media[*m].svg.is_some() {
+            if ctx.doc.media[*m].svg.is_some() {
                 x.open("a:blip", &blip);
                 x.open("a:extLst", &[]);
                 x.open("a:ext", &[("uri", SVG_BLIP_EXT)]);
@@ -1008,7 +1026,7 @@ fn write_drawing(x: &mut Xml, d: &Drawing, ctx: &mut PartCtx) {
                 x.close("a:gradFill");
             } else if let Some(t) = &s.texture {
                 ctx.rels.media.insert(t.media);
-                let [sx, sy] = tile_scale(&ctx.media[t.media].bytes, t.size);
+                let [sx, sy] = tile_scale(&ctx.doc.media[t.media].bytes, t.size);
                 x.open("a:blipFill", &[("rotWithShape", "1")]);
                 x.empty("a:blip", &[("r:embed", &format!("rIdImg{}", t.media + 1))]);
                 x.empty("a:srcRect", &[]);
@@ -1304,12 +1322,23 @@ fn num_fmt(f: NumFormat) -> &'static str {
         NumFormat::UpperLetter => "upperLetter",
         NumFormat::LowerRoman => "lowerRoman",
         NumFormat::UpperRoman => "upperRoman",
+        NumFormat::Chicago => "chicago",
         NumFormat::Bullet => "bullet",
         NumFormat::None => "none",
     }
 }
 
-fn write_sect_pr(x: &mut Xml, s: &SectionProps) {
+fn write_footnote_count(x: &mut Xml, count: FootnoteCount) {
+    let plain = FootnoteCount::default();
+    if count.format != plain.format {
+        x.val("w:numFmt", num_fmt(count.format));
+    }
+    if count.per_page {
+        x.val("w:numRestart", "eachPage");
+    }
+}
+
+fn write_sect_pr(x: &mut Xml, s: &SectionProps, notes: FootnoteCount) {
     x.open("w:sectPr", &[]);
     let refs = |x: &mut Xml, tag: &str, prefix: &str, r: &HeaderRefs| {
         for (kind, idx) in [("default", r.default), ("first", r.first), ("even", r.even)] {
@@ -1323,6 +1352,11 @@ fn write_sect_pr(x: &mut Xml, s: &SectionProps) {
     };
     refs(x, "w:headerReference", "rIdHdr", &s.header);
     refs(x, "w:footerReference", "rIdFtr", &s.footer);
+    if notes != FootnoteCount::default() {
+        x.open("w:footnotePr", &[]);
+        write_footnote_count(x, notes);
+        x.close("w:footnotePr");
+    }
     let start = match s.start {
         SectionStart::NextPage => "nextPage",
         SectionStart::OddPage => "oddPage",
@@ -1524,6 +1558,7 @@ fn settings_xml(doc: &Document) -> Vec<u8> {
     x.val("w:characterSpacingControl", "doNotCompress");
     if !doc.footnotes.is_empty() {
         x.open("w:footnotePr", &[]);
+        write_footnote_count(&mut x, doc.footnote_count);
         x.empty("w:footnote", &[("w:id", "-1")]);
         x.empty("w:footnote", &[("w:id", "0")]);
         x.close("w:footnotePr");
@@ -1657,6 +1692,7 @@ fn footnotes_xml(doc: &Document, ctx: &mut PartCtx) -> Vec<u8> {
     }
     for (i, f) in doc.footnotes.iter().enumerate() {
         x.open("w:footnote", &[("w:id", &(i + 1).to_string())]);
+        ctx.note = Some(i);
         write_blocks(&mut x, &f.body, ctx);
         x.close("w:footnote");
     }

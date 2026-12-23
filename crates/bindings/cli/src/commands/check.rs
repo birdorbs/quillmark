@@ -1,10 +1,11 @@
+use crate::commands::render::{dir_of, read_attachments};
 use crate::commands::{Refused, load_quill, render_date};
 use crate::errors::{CliError, Result};
 use crate::output::print_report;
 use clap::Parser;
 use quillmark::{
-    Checked, CheckedRegions, DOCUMENT_FILE, Diagnostic, Document, Engine, FieldCoverage, Quill,
-    RenderOptions, Report, Severity,
+    Attachments, Checked, CheckedRegions, DOCUMENT_FILE, Diagnostic, Document, Engine,
+    FieldCoverage, Quill, RenderOptions, Report, Scalars, Severity,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -56,7 +57,9 @@ pub fn execute(args: CheckArgs) -> Result<()> {
         let mut regions = None;
         let clean = !diagnostics.iter().any(|d| d.severity == Severity::Error);
         if let (true, true, Some(document)) = (args.regions, clean, document) {
-            match coverage(&quill, &document) {
+            let keys = quill.references(&document);
+            let images = read_attachments(&dir_of(path), &keys, &mut Vec::new())?;
+            match coverage(&quill, &document, images) {
                 Ok((coverage, rendered)) => {
                     let found = CheckedRegions::of(&coverage);
                     if !args.json {
@@ -171,17 +174,18 @@ fn check_document(quill: &Quill, path: &Path) -> (Vec<Diagnostic>, Option<Docume
     (diagnostics, document)
 }
 
-/// `document`'s coverage over the regions a one-shot render reports, with each
+/// `document`'s coverage over the regions a render with `images` reports, with each
 /// address spelled as a `DocPath`, beside the render's warnings. The render's
 /// failure is the document's.
 fn coverage(
     quill: &Quill,
     document: &Document,
+    images: Attachments,
 ) -> std::result::Result<(Vec<FieldCoverage>, Vec<Diagnostic>), Vec<Diagnostic>> {
     let today = super::render_date(None);
     let options = RenderOptions::default().with_regions(true);
     let rendered = Engine::new()
-        .render(quill, document, today, &options)
+        .render_with(quill, document, today, images, &options, Scalars)
         .map_err(|e| e.into_diagnostics())?;
     let data = quill
         .compile_checked(document, today)

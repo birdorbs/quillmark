@@ -20,6 +20,7 @@ pub struct Document {
     pub headers: Vec<Blocks>,
     pub footers: Vec<Blocks>,
     pub footnotes: Vec<Footnote>,
+    pub footnote_count: FootnoteCount,
     pub styles: Styles,
     pub numbering: Numbering,
     pub fonts: Vec<FontDecl>,
@@ -708,6 +709,26 @@ impl MediaKind {
 pub struct Footnote {
     /// At least one paragraph; the first carries the [`RunContent::FootnoteMark`].
     pub body: Blocks,
+    /// The mark the note prints in place of its number, where Word's count
+    /// passes it over.
+    pub mark: Option<String>,
+}
+
+/// How Word counts the footnotes that carry no mark of their own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FootnoteCount {
+    pub format: NumFormat,
+    /// Whether the count restarts on each page.
+    pub per_page: bool,
+}
+
+impl Default for FootnoteCount {
+    fn default() -> Self {
+        Self {
+            format: NumFormat::Decimal,
+            per_page: false,
+        }
+    }
 }
 
 /// A table: its grid, rows and cells.
@@ -929,6 +950,8 @@ pub enum NumFormat {
     UpperLetter,
     LowerRoman,
     UpperRoman,
+    /// `*`, `†`, `‡`, `§`, then each of them twice.
+    Chicago,
     Bullet,
     None,
 }
