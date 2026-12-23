@@ -123,3 +123,17 @@ fn a_level_past_the_numbering_formats_restarts_under_a_new_parent() {
     assert_eq!(lefts.len(), 2, "both deepest items ink");
     assert!((lefts[0] - lefts[1]).abs() < 0.01, "{lefts:?}");
 }
+
+/// `show par` sees neither block, so each is collected by its own rule.
+#[test]
+fn a_display_equation_and_a_code_block_reach_the_page() {
+    let tops: Vec<f32> = body_regions("one\n\n$$x$$\n\n```\ncode\n```\n\ntwo\n\n- a\n\n  $$y$$")
+        .into_iter()
+        .map(|(_, top)| top)
+        .collect();
+    assert_eq!(tops.len(), 6, "{tops:?}");
+    assert!(
+        tops.is_sorted_by(|a, b| a > b),
+        "in order down the page: {tops:?}"
+    );
+}

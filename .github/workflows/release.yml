@@ -178,7 +178,7 @@ jobs:
           # is true for a whitespace-only file and would publish blank notes.
           grep -q '[^[:space:]]' notes.md || echo "Release ${TAG}" > notes.md
 
-      # "Latest" stays Quillmark's: the CLI install and the site link to it.
+      # "Latest" stays Quillmark's.
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -258,7 +258,7 @@ jobs:
       #
       # `cargo package` (verifying, unlike the `--no-verify` publish below)
       # builds every crate from its own archive, so a file the build needs but
-      # `include` omits fails here instead of on docs.rs. The four
+      # `include` omits fails here instead of on docs.rs. The five
       # `publish = false` crates are excluded because `--workspace` would
       # package them too, and quillmark-docx-cli because verify-docx packages
       # it on its own line. The wasm binding deliberately carries a
@@ -268,6 +268,7 @@ jobs:
         run: |
           cargo package --workspace --locked \
             --exclude quillmark-docx-cli \
+            --exclude quillmark-cli \
             --exclude quillmark-wasm \
             --exclude quillmark-python \
             --exclude quillmark-fixtures \
@@ -554,16 +555,16 @@ jobs:
   # ──────────────────────────────────────────────
   # Publish: CLI binaries → GitHub Release assets
   # ──────────────────────────────────────────────
-  # Each line's command: `qmcli` (quillmark-cli) on Quillmark's, `qmdocx`
-  # (quillmark-docx-cli) on the docx line's. Every target links its C runtime
+  # `qmdocx` (quillmark-docx-cli), on the docx line. Every target links its C runtime
   # statically: musl on Linux, +crt-static on Windows, so a host without the
   # VC++ redistributable still runs it. The archive layout is the one
-  # `[package.metadata.binstall]` in each crate's Cargo.toml declares, so
+  # `[package.metadata.binstall]` in the crate's Cargo.toml declares, so
   # `cargo binstall` resolves these assets. The builds run dependency build
   # scripts and so hold no write token; `upload-cli` alone writes to the
   # Release.
   build-cli:
     needs: [prepare]
+    if: ${{ needs.prepare.outputs.line == 'quillmark-docx' }}
     strategy:
       fail-fast: false
       matrix:
@@ -581,9 +582,9 @@ jobs:
     env:
       CC_x86_64_unknown_linux_musl: musl-gcc
       CC_aarch64_unknown_linux_musl: musl-gcc
-      PKG: ${{ needs.prepare.outputs.line == 'quillmark' && 'quillmark-cli' || 'quillmark-docx-cli' }}
-      BIN: ${{ needs.prepare.outputs.line == 'quillmark' && 'qmcli' || 'qmdocx' }}
-      README: ${{ needs.prepare.outputs.line == 'quillmark' && 'crates/bindings/cli/README.md' || 'crates/quillmark-docx-cli/README.md' }}
+      PKG: quillmark-docx-cli
+      BIN: qmdocx
+      README: crates/quillmark-docx-cli/README.md
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -609,15 +610,9 @@ jobs:
         run: |
           bin="target/${{ matrix.target }}/release/${BIN}"
           "$bin" --version
-          if [ "$BIN" = qmcli ]; then
-            "$bin" render crates/fixtures/resources/quills/sample_memo/0.2.0 \
-              --today 2026-01-01 -o smoke.pdf
-            test -s smoke.pdf
-          else
-            printf '#import "hints.typ"\n= Smoke\n\n$ x^2 $\n' > smoke.typ
-            "$bin" smoke.typ smoke.docx --ignore-system-fonts
-            test -s smoke.docx
-          fi
+          printf '#import "hints.typ"\n= Smoke\n\n$ x^2 $\n' > smoke.typ
+          "$bin" smoke.typ smoke.docx --ignore-system-fonts
+          test -s smoke.docx
 
       - name: Package
         env:
@@ -647,7 +642,7 @@ jobs:
 
   upload-cli:
     needs: [prepare, build-cli]
-    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.line == 'quillmark-docx' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -691,7 +686,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.prepare.outputs.version }}
-          PKG: ${{ needs.prepare.outputs.line == 'quillmark' && 'quillmark-cli' || 'quillmark-docx-cli' }}
+          PKG: quillmark-docx-cli
         run: |
           set -euo pipefail
           built=$(gh api --paginate \
@@ -711,7 +706,7 @@ jobs:
   # are on the docx line's Release.
   dist-docx-cli:
     needs: [prepare, upload-cli]
-    if: ${{ !cancelled() && needs.upload-cli.result == 'success' && needs.prepare.outputs.line == 'quillmark-docx' }}
+    if: ${{ !cancelled() && needs.upload-cli.result == 'success' }}
     permissions:
       contents: write
     uses: ./.github/workflows/qmdocx-dist.yml
