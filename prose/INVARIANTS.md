@@ -124,7 +124,9 @@ Rejected:
 - making the one WASM session asynchronous, which breaks every host for the few that need it, and Node, where a session has no thread to spare a keystroke from;
 - WASM threads, whose shared memory asks the page for cross-origin isolation.
 
-**What a `WorkerEngine` carries crosses as data.** A handle, a function or a canvas stays on the page. So a paint answers pixels, which the page draws, and a registered backend's loader, a function, has no way in: a backend that is to run in a Worker is one a Worker can load by address.
+**What a `WorkerEngine` carries crosses as data.** A handle, a function or a canvas stays on the page. So a paint answers pixels, which the page draws, and a backend that is to run in a Worker is one a Worker can load by address.
+
+**`Engine` takes no backend and no address for its render build.** A backend added on npm is to name its own files and formats as data, the built-in build among them, so an option for the built-in file alone would be a second way to say it. Rejected: `backends: { id: { load, formats } }`, whose loader is a function no Worker takes, whose formats a host retypes and can get wrong, and whose key is a backend where the unit loaded is a build holding two.
 
 **Exactly one copy of the WASM package per process.** Two copies are two linear memories and two `Document` classes, and every seam taking a handle refuses one from the other copy.
 

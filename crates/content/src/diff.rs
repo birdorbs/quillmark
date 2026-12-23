@@ -14,8 +14,8 @@ use crate::ids::{Minter, prefix};
 use crate::markdown::{ImportError, ImportWarning};
 use crate::model::IslandType;
 use crate::model::{
-    Block, BlockKind, Codec, Container, ContainerKind, Content, ISLAND_SLOT, Invariant, Island,
-    Mark, MarkKind, Scalar,
+    Block, BlockKind, Codec, Container, ContainerKind, Content, HARD_BREAK, ISLAND_SLOT, Invariant,
+    Island, Mark, MarkKind, Scalar,
 };
 use crate::table::{self, Table};
 use std::collections::{HashMap, HashSet};
@@ -1110,13 +1110,18 @@ fn holding(before: &Content, want: &Content, top: bool) -> Content {
 }
 
 /// Give each paragraph matched to a stray caption that kind back where it is
-/// stray in `after` too: Markdown spells one as the paragraph it reads as.
+/// stray in `after` too and holds no hard break, which a caption may not:
+/// Markdown spells one as the paragraph it reads as.
 fn keep_stray_captions(before: &Content, after: &mut Content, matched: &[(usize, usize)]) {
     let strays = before.stray_captions();
+    let text: Vec<char> = after.text.chars().collect();
+    let ranges = after.block_ranges();
     let mut kept: Vec<usize> = matched
         .iter()
         .filter(|&&(x, y)| {
-            strays.binary_search(&x).is_ok() && after.blocks[y].kind == BlockKind::Para
+            strays.binary_search(&x).is_ok()
+                && after.blocks[y].kind == BlockKind::Para
+                && !text[ranges[y].0..ranges[y].1].contains(&HARD_BREAK)
         })
         .map(|&(_, y)| y)
         .collect();

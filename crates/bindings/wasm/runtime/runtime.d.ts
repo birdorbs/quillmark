@@ -503,32 +503,8 @@ export interface TypstWorkspace {
 	warnings: Diagnostic[];
 }
 
-/**
- * A backend registry entry. `load` is the lazy thunk returning the
- * dynamically-imported backend build module, which is this package's own render
- * build: its exports are the package's, hence `unknown`. Overriding `load`
- * changes where the build loads from, never what loads. `formats` is the
- * required static capability manifest, which is what makes
- * `Engine.supportedFormats` free: it answers from it without loading a backend
- * binary or cloning a quill. A malformed descriptor throws at `new Engine(...)`.
- */
-export interface BackendDescriptor {
-	load: () => Promise<unknown>;
-	formats: OutputFormat[];
-}
-
-/** Options for `new Engine(...)`, as a plain object. A key other than `backends` or `fonts` throws. */
+/** Options for `new Engine(...)`, as a plain object. A key other than `fonts` throws. */
 export interface EngineOptions {
-	/**
-	 * Extra or overriding backend descriptors, merged over the built-ins. Keys are
-	 * backend ids (as declared by `Quill.yaml`'s `backend:` and reported by
-	 * `Quill.backendId`). Each value is a `BackendDescriptor`: `formats` is
-	 * required, so the format probe is ALWAYS free (no binary load, no quill
-	 * clone). Malformed entries throw at construction. The default registry maps
-	 * `"typst"` and `"acroform"` to the bundled render build.
-	 */
-	backends?: Record<string, BackendDescriptor>;
-
 	/**
 	 * The host's font library: each a `.ttf`, `.otf`, `.ttc` or `.otc` file,
 	 * whose faces set only text a `font_family` mark sets. The bytes are
@@ -556,12 +532,12 @@ export interface FontFace {
 }
 
 /**
- * Render dispatcher over the canonical `Quill`/`Document`. Routes on
- * `quill.backendId`, lazily loads that backend build, clones the quill and
- * document into the backend's WASM memory on demand, renders, and frees the
- * clones. The cross-memory crossing is invisible to callers.
+ * Render dispatcher over the canonical `Quill`/`Document`. Lazily
+ * loads the render build, clones the quill and document into its WASM memory on
+ * demand, renders, and frees the clones. The cross-memory crossing is invisible to callers.
  *
- * A `quill.backendId` outside the registry rejects with
+ * It runs the built-in backends, `typst` and `acroform`, which share that
+ * build. Any other `quill.backendId` rejects with
  * `engine::backend_not_found`, the capability probes included. The diagnostic's
  * `hint` names the registered ids.
  */
@@ -638,7 +614,7 @@ export declare class Engine {
 
 	/**
 	 * Output formats `quill`'s backend can emit. An always-free pre-render probe:
-	 * it answers from the descriptor's `formats` manifest without loading the
+	 * it answers from a static manifest without loading the
 	 * backend binary or cloning the quill. Async for API stability.
 	 */
 	supportedFormats(quill: Quill): Promise<OutputFormat[]>;
