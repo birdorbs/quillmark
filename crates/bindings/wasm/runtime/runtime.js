@@ -25,7 +25,6 @@ import { isInline, isLines, isPlain, isAttachmentKey } from '../core/wasm.js';
 import { parseDocPath, formatDocPath, formatDiagnostic } from '../core/wasm.js';
 import {
 	BUILT_IN_FORMATS,
-	backendLoad,
 	backendNotFound,
 	backendTrap,
 	quillmarkError,
@@ -33,6 +32,7 @@ import {
 	requireUntrapped,
 	withDocClone
 } from './shared.js';
+import { renderBuild } from './render-build.js';
 import { requireLocalBind, requireLocalDoc, requireLocalQuill } from './handles.js';
 
 export { WorkerEngine, WorkerSession } from './worker-engine.js';
@@ -112,7 +112,7 @@ export function init(source) {
 	coreInit = instantiateCore(source).then(
 		() => CORE_SURFACE,
 		(err) => {
-			// Self-heal, as `#resolveBackend` does: one transient failure (a 404, an
+			// Self-heal, as `backendLoad` does: one transient failure (a 404, an
 			// offline fetch) must not poison every later attempt.
 			coreInit = undefined;
 			coreInitSource = undefined;
@@ -172,40 +172,6 @@ export function isQuillmarkError(e) {
 	return e instanceof Error && Array.isArray(/** @type {any} */ (e).diagnostics);
 }
 
-// The render build is NEVER statically imported here: that would pull a
-// multi-MB binary into the eager graph and defeat lazy loading. Both built-in
-// backends ship in it, so they share one `load`.
-const RENDER_BUILD = backendLoad(
-	'render',
-	() => import('../render/wasm.js'),
-	() => new URL('../render/wasm_bg.wasm', import.meta.url)
-);
-const DEFAULT_BACKENDS = Object.fromEntries(
-	Object.entries(BUILT_IN_FORMATS).map(([id, formats]) => [id, { load: RENDER_BUILD, formats }])
-);
-
-/**
- * Validate a backend registry descriptor, naming the backend id on any
- * malformed entry. Failing at construction rather than deep inside a render is
- * what lets `supportedFormats` answer from the manifest unconditionally.
- * @param {string} id
- * @param {unknown} entry
- * @returns {{ load: () => Promise<unknown>, formats: string[] }}
- */
-function validateBackend(id, entry) {
-	if (!entry || typeof entry !== 'object') {
-		throw new Error(`Engine: backend '${id}' must be a descriptor { load, formats }.`);
-	}
-	const { load, formats } = /** @type {any} */ (entry);
-	if (typeof load !== 'function') {
-		throw new Error(`Engine: backend '${id}' descriptor needs a callable 'load'.`);
-	}
-	if (!Array.isArray(formats)) {
-		throw new Error(`Engine: backend '${id}' descriptor needs a 'formats' array.`);
-	}
-	return { load, formats };
-}
-
 /**
  * `copy` of an argument a build reads after it loads, which its caller may
  * have changed by then. What is no object, or throws when read, passes as
@@ -254,158 +220,99 @@ const attachmentsNow = (attachments) =>
 let workspaceOf;
 
 export class Engine {
+	/** Resolves to the instantiated render build, memoized for every `Engine`. */
+	#load = renderBuild.load;
 	/**
-	 * The three caches below key on a descriptor's `load` thunk, the build's
-	 * identity: two backend ids sharing one build (the built-ins) share one
-	 * module, one engine and one clone cache, and a consumer's override build
-	 * gets its own.
+	 * `{ engine }`, the build's engine instance (the WASM backend registry), or
+	 * `{ refused }`, the error its construction threw. A refusal is the font
+	 * library's, which every retry would parse and refuse again.
+	 * @type {{ engine: any } | { refused: unknown } | undefined}
 	 */
-	/** load → Promise<build module>, memoized so each build loads once. */
-	#modules = new Map();
+	#built;
 	/**
-	 * load → `{ engine }`, that build's engine instance (the WASM backend
-	 * registry), or `{ refused }`, the error its construction threw. A refusal
-	 * is the font library's, which every retry would parse and refuse again.
-	 */
-	#engines = new Map();
-	/** backendId → descriptor `{ load, formats }`. */
-	#loaders;
-	/**
-	 * The host's font library, copied at construction and handed to each
-	 * build's engine as it loads; `null` once every build has had it.
+	 * The host's font library, copied at construction and handed to the
+	 * build's engine as it loads; `null` from then on.
 	 * @type {Uint8Array[] | null}
 	 */
 	#fonts;
-	/** How many distinct builds the loaders name. */
-	#builds;
 	/**
-	 * load → WeakMap<canonical Quill, build-memory clone>, caching the
-	 * expensive materialization. WeakMap so dropping the canonical quill makes
-	 * its clone collectable, and wasm-bindgen weak-refs then free the handle.
-	 * @type {Map<() => Promise<unknown>, WeakMap<object, any>>}
+	 * Canonical `Quill` → its build-memory clone, caching the expensive
+	 * materialization. WeakMap so dropping the canonical quill makes its clone
+	 * collectable, and wasm-bindgen weak-refs then free the handle.
+	 * @type {WeakMap<object, any>}
 	 */
-	#quillClones = new Map();
+	#quillClones = new WeakMap();
 
-	/**
-	 * `load` must resolve to a READY module: a registrant shipping its own
-	 * `--target web` build instantiates inside the thunk, and more than one
-	 * `Engine` may call it, so memoize (the built-ins do, at module scope).
-	 * @param {{ backends?: Record<string, { load: () => Promise<unknown>, formats: string[] }>, fonts?: Uint8Array[] }} [options]
-	 */
+	/** @param {{ fonts?: Uint8Array[] }} [options] */
 	constructor(options) {
-		rejectUnknownKeys(options, ['backends', 'fonts'], 'Engine options');
+		rejectUnknownKeys(options, ['fonts'], 'Engine options');
 		const fonts = options?.fonts ?? [];
 		if (!Array.isArray(fonts) || !fonts.every((font) => font instanceof Uint8Array)) {
 			throw new Error('Engine: `fonts` must be an array of Uint8Array.');
 		}
 		this.#fonts = fonts.map((font) => new Uint8Array(font));
-		const merged = { ...DEFAULT_BACKENDS, ...(options?.backends ?? {}) };
-		/** @type {Record<string, { load: () => Promise<unknown>, formats: string[] }>} */
-		const loaders = {};
-		for (const [id, entry] of Object.entries(merged)) {
-			loaders[id] = validateBackend(id, entry);
-		}
-		this.#loaders = loaders;
-		this.#builds = new Set(Object.values(loaders).map((descriptor) => descriptor.load)).size;
 	}
 
 	/**
-	 * The registered descriptor for `backendId`, or the
-	 * `engine::backend_not_found` throw core raises for the same condition.
-	 * Touches no binary.
-	 * @param {string} backendId
-	 * @returns {{ load: () => Promise<unknown>, formats: string[] }}
-	 */
-	#descriptorFor(backendId) {
-		const descriptor = this.#loaders[backendId];
-		if (!descriptor) {
-			throw backendNotFound(backendId, Object.keys(this.#loaders));
-		}
-		return descriptor;
-	}
-
-	/**
-	 * `quill`'s backend id, after checking the handle. The ONE way an `Engine`
-	 * verb reaches `backendId`, so "no verb touches a foreign quill" is
-	 * structural rather than four remembered calls.
+	 * The formats of `quill`'s backend, after checking the handle, or the
+	 * `engine::backend_not_found` throw core raises for an id the build does not
+	 * hold. Touches no binary. The ONE way an `Engine` verb reaches `backendId`,
+	 * so "no verb touches a foreign quill" is structural rather than remembered
+	 * calls.
 	 * @param {Quill} quill
 	 * @param {string} method the caller's name, for the rejection message
-	 * @returns {string}
 	 */
-	#backendOf(quill, method) {
+	#formatsOf(quill, method) {
 		requireLocalQuill(quill, method);
-		return quill.backendId;
+		const { backendId } = quill;
+		if (!Object.hasOwn(BUILT_IN_FORMATS, backendId)) {
+			throw backendNotFound(backendId, Object.keys(BUILT_IN_FORMATS));
+		}
+		return BUILT_IN_FORMATS[backendId];
 	}
 
 	/**
-	 * Resolve (and lazily load) the build module + its engine for `backendId`.
-	 * @param {string} backendId
+	 * Load the render build and construct its engine, once.
 	 * @returns {Promise<{ mod: any, engine: any }>}
 	 */
-	async #resolveBackend(backendId) {
-		const { load } = this.#descriptorFor(backendId);
-
-		let modPromise = this.#modules.get(load);
-		if (!modPromise) {
-			// Set the promise synchronously (before any await) so concurrent first
-			// renders share ONE import. Self-heal on failure so a transient load
-			// error doesn't poison every later attempt.
-			modPromise = Promise.resolve()
-				.then(load)
-				.catch((err) => {
-					this.#modules.delete(load);
-					throw err;
-				});
-			this.#modules.set(load, modPromise);
-		}
-		const mod = await modPromise;
+	async #resolveBuild() {
+		const mod = await this.#load();
 		requireUntrapped(mod);
-
-		let built = this.#engines.get(load);
-		if (!built) {
+		if (!this.#built) {
 			try {
-				built = { engine: new mod.Engine(this.#fonts) };
+				this.#built = { engine: new mod.Engine(this.#fonts) };
 			} catch (refused) {
 				const trap = backendTrap(refused, mod);
 				if (trap !== refused) throw trap;
-				built = { refused };
+				this.#built = { refused };
 			}
-			this.#engines.set(load, built);
-			if (this.#engines.size === this.#builds) this.#fonts = null;
+			this.#fonts = null;
 		}
-		if ('refused' in built) throw built.refused;
-		return { mod, engine: built.engine };
+		if ('refused' in this.#built) throw this.#built.refused;
+		return { mod, engine: this.#built.engine };
 	}
 
 	/**
-	 * Get (or materialize-and-cache) the build-memory `Quill` clone for `quill`
-	 * under `backendId`'s build. On a miss the clone is built from `tree`, the
-	 * caller's pre-await snapshot, since the canonical handle may be freed by now.
+	 * Get (or materialize-and-cache) the build-memory clone of `quill`. On a miss
+	 * the clone is built from `tree`, the caller's pre-await snapshot, since the
+	 * canonical handle may be freed by now.
 	 * @param {any} mod the build module
-	 * @param {string} backendId
 	 * @param {object} quill the canonical instance (cache key only)
 	 * @param {Map<string, Uint8Array> | null} tree pre-await snapshot; `null` on a cache hit
 	 * @returns {any} the build-memory quill clone
 	 */
-	#cachedQuillClone(mod, backendId, quill, tree) {
-		const { load } = this.#descriptorFor(backendId);
-		let perQuill = this.#quillClones.get(load);
-		if (!perQuill) {
-			perQuill = new WeakMap();
-			this.#quillClones.set(load, perQuill);
+	#cachedQuillClone(mod, quill, tree) {
+		let clone = this.#quillClones.get(quill);
+		if (!clone) {
+			clone = mod.Quill.fromTree(tree);
+			this.#quillClones.set(quill, clone);
 		}
-		let backendQuill = perQuill.get(quill);
-		if (!backendQuill) {
-			backendQuill = mod.Quill.fromTree(tree);
-			perQuill.set(quill, backendQuill);
-		}
-		return backendQuill;
+		return clone;
 	}
 
 	/**
-	 * Materialize the backend-memory clones for `quill` + `doc` in `backendId`'s
-	 * memory and run `fn` against the backend. Only `render`/`open` call
-	 * this, so `doc` is always present.
+	 * Materialize the backend-memory clones for `quill` + `doc` and run `fn`
+	 * against the backend. Every verb that takes a document calls this.
 	 *
 	 * OWNERSHIP WINDOW: both caller handles are snapshotted (`doc.toStored()`,
 	 * and `quill.toTree()` on a clone-cache miss) BEFORE the first await. The backend load below is a real suspension point, so reading the
@@ -424,17 +331,15 @@ export class Engine {
 	 * @param {(ctx: { mod: any, engine: any, quill: any, doc: any }) => any} fn
 	 */
 	async #withClones(method, quill, doc, fn) {
-		const backendId = this.#backendOf(quill, method);
+		this.#formatsOf(quill, method);
 		requireLocalDoc(doc, method);
 		const docJson = doc.toStored();
-		const quillTree = this.#quillClones.get(this.#descriptorFor(backendId).load)?.has(quill)
-			? null
-			: quill.toTree();
-		const { mod, engine } = await this.#resolveBackend(backendId);
+		const quillTree = this.#quillClones.has(quill) ? null : quill.toTree();
+		const { mod, engine } = await this.#resolveBuild();
 		// The cached quill clone is intentionally not freed. `fn` MUST be
 		// synchronous: an async one would run against a freed doc clone.
 		try {
-			const backendQuill = this.#cachedQuillClone(mod, backendId, quill, quillTree);
+			const backendQuill = this.#cachedQuillClone(mod, quill, quillTree);
 			return withDocClone(mod, docJson, (backendDoc) =>
 				fn({ mod, engine, quill: backendQuill, doc: backendDoc })
 			);
@@ -488,13 +393,11 @@ export class Engine {
 	 * @param {(ctx: { engine: any, quill: any }) => any} fn
 	 */
 	async #withQuill(method, quill, fn) {
-		const backendId = this.#backendOf(quill, method);
-		const quillTree = this.#quillClones.get(this.#descriptorFor(backendId).load)?.has(quill)
-			? null
-			: quill.toTree();
-		const { mod, engine } = await this.#resolveBackend(backendId);
+		this.#formatsOf(quill, method);
+		const quillTree = this.#quillClones.has(quill) ? null : quill.toTree();
+		const { mod, engine } = await this.#resolveBuild();
 		try {
-			return fn({ engine, quill: this.#cachedQuillClone(mod, backendId, quill, quillTree) });
+			return fn({ engine, quill: this.#cachedQuillClone(mod, quill, quillTree) });
 		} catch (err) {
 			throw backendTrap(err, mod);
 		}
@@ -506,7 +409,7 @@ export class Engine {
 	 */
 	async fontFaces(quill) {
 		return this.#withQuill('engine.fontFaces(quill)', quill, ({ engine, quill: q }) =>
-			typeof engine.fontFaces === 'function' ? engine.fontFaces(q) : []
+			engine.fontFaces(q)
 		);
 	}
 
@@ -540,7 +443,8 @@ export class Engine {
 	 * @returns {Promise<void>}
 	 */
 	async load(quill) {
-		await this.#resolveBackend(this.#backendOf(quill, 'engine.load(quill)'));
+		this.#formatsOf(quill, 'engine.load(quill)');
+		await this.#resolveBuild();
 	}
 
 	/**
@@ -548,9 +452,8 @@ export class Engine {
 	 * @returns {Promise<import('./runtime.js').OutputFormat[]>}
 	 */
 	async supportedFormats(quill) {
-		const descriptor = this.#descriptorFor(this.#backendOf(quill, 'engine.supportedFormats(quill)'));
 		// Defensive copy so callers can't mutate the shared manifest.
-		return descriptor.formats.slice();
+		return this.#formatsOf(quill, 'engine.supportedFormats(quill)').slice();
 	}
 }
 

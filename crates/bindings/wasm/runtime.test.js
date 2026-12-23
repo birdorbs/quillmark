@@ -18,6 +18,8 @@ import {
   isQuillmarkError,
   init,
 } from '@quillmark-wasm/runtime'
+import { renderBuild } from '../../../pkg/runtime/render-build.js'
+import { backendLoad } from '../../../pkg/runtime/shared.js'
 // The namespace too: the bind set below is derived from the exports rather than
 // listed, so a fourth writer/reader class joins it by existing.
 import * as runtime from '@quillmark-wasm/runtime'
@@ -40,6 +42,23 @@ function makeRuntimeQuill() {
 }
 
 const PKG_DIR = path.resolve(import.meta.dirname, '..', '..', '..', 'pkg')
+
+const importRender = () => import('../../../pkg/render/wasm.js')
+
+/** An `Engine` over the build module `importBuild` answers, loaded as the package loads its own. */
+function engineOver(importBuild, options) {
+  const { load } = renderBuild
+  renderBuild.load = backendLoad(
+    'render',
+    importBuild,
+    () => new URL('../../../pkg/render/wasm_bg.wasm', import.meta.url)
+  )
+  try {
+    return new Engine(options)
+  } finally {
+    renderBuild.load = load
+  }
+}
 
 /** Read a field value from a card's payloadItems list by key. */
 const fieldOf = (card, key) =>
@@ -759,19 +778,12 @@ describe('@quillmark/wasm: Engine (hidden core→backend crossing)', () => {
     expect(doc.warnings.map((d) => d.code)).toEqual(loadCodes)
   })
 
-  // A counting descriptor loader for the lazy-load / coalescing invariants below.
+  // An engine that counts its build's imports, for the lazy-load / coalescing invariants below.
   function countingEngine() {
     let loaded = 0
-    const engine = new Engine({
-      backends: {
-        typst: {
-          load: () => {
-            loaded++
-            return import('../../../pkg/render/wasm.js')
-          },
-          formats: ['pdf', 'svg', 'png']
-        }
-      }
+    const engine = engineOver(() => {
+      loaded++
+      return importRender()
     })
     return { engine, loaded: () => loaded }
   }
@@ -793,7 +805,7 @@ describe('@quillmark/wasm: Engine (hidden core→backend crossing)', () => {
 
   it('no backend manifest drifts from the loaded backend', async () => {
     const engine = new Engine()
-    const mod = await import('../../../pkg/render/wasm.js')
+    const mod = await importRender()
     for (const quill of [makeRuntimeQuill(), Quill.fromTree(makeSampleFormQuill())]) {
       const manifestFormats = await engine.supportedFormats(quill)
       const backendQuill = mod.Quill.fromTree(quill.toTree())
@@ -804,23 +816,6 @@ describe('@quillmark/wasm: Engine (hidden core→backend crossing)', () => {
         backendQuill.free()
       }
     }
-  })
-
-  it('throws at construction for a malformed backend descriptor (names the id)', () => {
-    // A backend entry must be a descriptor `{ load, formats }`; a bare thunk is rejected.
-    expect(() => new Engine({ backends: { typst: () => import('../../../pkg/render/wasm.js') } })).toThrow(
-      /typst/
-    )
-    // Missing/invalid manifest fields also fail fast at construction.
-    expect(
-      () => new Engine({ backends: { mybackend: { load: () => Promise.resolve({}) } } })
-    ).toThrow(/mybackend/)
-    expect(
-      () =>
-        new Engine({
-          backends: { mybackend: { load: () => Promise.resolve({}), formats: 'pdf' } }
-        })
-    ).toThrow(/mybackend/)
   })
 
   it('an options object is a plain object, every own key of it counts, and every key it reads is accepted', async () => {
@@ -844,12 +839,12 @@ describe('@quillmark/wasm: Engine (hidden core→backend crossing)', () => {
       expect(message(await render(options).catch((e) => e))).toContain(refusal)
     }
     for (const [options, refusal] of [
-      [Object.create({ backends: {} }), 'Engine options must be a plain object'],
-      [Object.defineProperty({}, 'backend', { value: {} }), 'unknown key `backend`'],
-      [new Map([['backends', {}]]), 'not a `Map`'],
-      [new (class { backends = {} })(), 'Engine options must be a plain object'],
-      [{ backends: {}, backend: undefined }, 'unknown key `backend`'],
-      [Object.create(Object.assign(Object.create(null), { backend: {} })), 'unknown key `backend`'],
+      [Object.create({ fonts: [] }), 'Engine options must be a plain object'],
+      [Object.defineProperty({}, 'font', { value: [] }), 'unknown key `font`'],
+      [new Map([['fonts', []]]), 'not a `Map`'],
+      [new (class { fonts = [] })(), 'Engine options must be a plain object'],
+      [{ fonts: [], font: undefined }, 'unknown key `font`'],
+      [Object.create(Object.assign(Object.create(null), { font: [] })), 'unknown key `font`'],
     ]) {
       expect(message(caughtFrom(() => new Engine(options)))).toContain(refusal)
     }
@@ -861,7 +856,7 @@ describe('@quillmark/wasm: Engine (hidden core→backend crossing)', () => {
     ]
     for (const plain of plains) {
       expect((await render(Object.assign(plain(), { format: 'svg' }))).outputFormat).toBe('svg')
-      expect(() => new Engine(Object.assign(plain(), { backends: {} }))).not.toThrow()
+      expect(() => new Engine(Object.assign(plain(), { fonts: [] }))).not.toThrow()
     }
 
     const session = await engine.open(quill, doc)
@@ -908,34 +903,26 @@ describe('@quillmark/wasm: Engine (hidden core→backend crossing)', () => {
   // canonical instance instead of per render/open call.
   function fromTreeCountingEngine(options) {
     let fromTreeCalls = 0
-    const engine = new Engine({
-      ...options,
-      backends: {
-        typst: {
-          load: async () => {
-            const real = await import('../../../pkg/render/wasm.js')
-            const wrappedQuill = new Proxy(real.Quill, {
-              get(target, prop, receiver) {
-                if (prop === 'fromTree') {
-                  return (...args) => {
-                    fromTreeCalls++
-                    return target.fromTree(...args)
-                  }
-                }
-                return Reflect.get(target, prop, receiver)
-              }
-            })
-            return new Proxy(real, {
-              get(target, prop, receiver) {
-                if (prop === 'Quill') return wrappedQuill
-                return Reflect.get(target, prop, receiver)
-              }
-            })
-          },
-          formats: ['pdf', 'svg', 'png']
+    const engine = engineOver(async () => {
+      const real = await importRender()
+      const wrappedQuill = new Proxy(real.Quill, {
+        get(target, prop, receiver) {
+          if (prop === 'fromTree') {
+            return (...args) => {
+              fromTreeCalls++
+              return target.fromTree(...args)
+            }
+          }
+          return Reflect.get(target, prop, receiver)
         }
-      }
-    })
+      })
+      return new Proxy(real, {
+        get(target, prop, receiver) {
+          if (prop === 'Quill') return wrappedQuill
+          return Reflect.get(target, prop, receiver)
+        }
+      })
+    }, options)
     return { engine, fromTreeCalls: () => fromTreeCalls }
   }
 
@@ -1129,17 +1116,9 @@ schema:
 
   it('a failed backend load rejects and the next call retries', async () => {
     let attempts = 0
-    const engine = new Engine({
-      backends: {
-        typst: {
-          load: () =>
-            ++attempts === 1
-              ? Promise.reject(new Error('transient'))
-              : import('../../../pkg/render/wasm.js'),
-          formats: ['pdf', 'svg', 'png'],
-        },
-      },
-    })
+    const engine = engineOver(() =>
+      ++attempts === 1 ? Promise.reject(new Error('transient')) : importRender()
+    )
     const quill = makeRuntimeQuill()
     await expect(engine.load(quill)).rejects.toThrow('transient')
     await engine.load(quill)
@@ -1219,43 +1198,36 @@ schema:
   it('a trapped render rejects as runtime::backend_trapped, not as the borrowed clone', async () => {
     // A trap leaves the doc clone borrowed, so its `free()` throws; the
     // rejection must still be the trap.
-    const engine = new Engine({
-      backends: {
-        typst: {
-          load: async () => {
-            const real = await import('../../../pkg/render/wasm.js')
-            const borrowedDocument = new Proxy(real.Document, {
-              get(target, prop, receiver) {
-                if (prop === 'fromStored') {
-                  return (json) => {
-                    const doc = target.fromStored(json)
-                    const free = doc.free.bind(doc)
-                    doc.free = () => {
-                      free()
-                      throw new Error('attempted to take ownership of Rust value while it was borrowed')
-                    }
-                    return doc
-                  }
-                }
-                return Reflect.get(target, prop, receiver)
-              },
-            })
-            class TrappingEngine {
-              render() {
-                throw new WebAssembly.RuntimeError('unreachable')
+    const engine = engineOver(async () => {
+      const real = await importRender()
+      const borrowedDocument = new Proxy(real.Document, {
+        get(target, prop, receiver) {
+          if (prop === 'fromStored') {
+            return (json) => {
+              const doc = target.fromStored(json)
+              const free = doc.free.bind(doc)
+              doc.free = () => {
+                free()
+                throw new Error('attempted to take ownership of Rust value while it was borrowed')
               }
+              return doc
             }
-            return new Proxy(real, {
-              get(target, prop, receiver) {
-                if (prop === 'Document') return borrowedDocument
-                if (prop === 'Engine') return TrappingEngine
-                return Reflect.get(target, prop, receiver)
-              },
-            })
-          },
-          formats: ['pdf', 'svg', 'png'],
+          }
+          return Reflect.get(target, prop, receiver)
         },
-      },
+      })
+      class TrappingEngine {
+        render() {
+          throw new WebAssembly.RuntimeError('unreachable')
+        }
+      }
+      return new Proxy(real, {
+        get(target, prop, receiver) {
+          if (prop === 'Document') return borrowedDocument
+          if (prop === 'Engine') return TrappingEngine
+          return Reflect.get(target, prop, receiver)
+        },
+      })
     })
     const err = await engine
       .render(makeRuntimeQuill(), Document.parse(TEST_MARKDOWN))
@@ -1269,7 +1241,7 @@ schema:
     let build
     const load = async () => {
       if (build) return build
-      const real = await import('../../../pkg/render/wasm.js')
+      const real = await importRender()
       class TrappingEngine {
         render() {
           renders++
@@ -1284,7 +1256,7 @@ schema:
       })
       return build
     }
-    const engine = () => new Engine({ backends: { typst: { load, formats: ['pdf', 'svg', 'png'] } } })
+    const engine = () => engineOver(load)
     const render = (e) => e.render(makeRuntimeQuill(), Document.parse(TEST_MARKDOWN)).catch((err) => err)
 
     const trap = await render(engine())
@@ -1299,7 +1271,7 @@ schema:
     let build
     const load = async () => {
       if (build) return build
-      const real = await import('../../../pkg/render/wasm.js')
+      const real = await importRender()
       class Session {
         get pageCount() {
           reads++
@@ -1331,7 +1303,7 @@ schema:
       })
       return build
     }
-    const engine = new Engine({ backends: { typst: { load, formats: ['pdf', 'svg', 'png'] } } })
+    const engine = engineOver(load)
     const quill = makeRuntimeQuill()
     const first = await engine.open(quill, Document.parse(TEST_MARKDOWN))
     const second = await engine.open(quill, Document.parse(TEST_MARKDOWN))
@@ -1356,7 +1328,7 @@ schema:
     let build
     const load = async () => {
       if (build) return build
-      const real = await import('../../../pkg/render/wasm.js')
+      const real = await importRender()
       class TrappingEngine {
         constructor() {
           constructs++
@@ -1371,7 +1343,7 @@ schema:
       })
       return build
     }
-    const engine = () => new Engine({ backends: { typst: { load, formats: ['pdf', 'svg', 'png'] } } })
+    const engine = () => engineOver(load)
     const render = (e) => e.render(makeRuntimeQuill(), Document.parse(TEST_MARKDOWN)).catch((err) => err)
 
     const trap = await render(engine())
@@ -1383,26 +1355,19 @@ schema:
 
   it('a RangeError or InternalError for stack exhaustion rejects as runtime::backend_trapped, any other as itself', async () => {
     const throwingEngine = (err) =>
-      new Engine({
-        backends: {
-          typst: {
-            load: async () => {
-              const real = await import('../../../pkg/render/wasm.js')
-              class ThrowingEngine {
-                render() {
-                  throw err
-                }
-              }
-              return new Proxy(real, {
-                get(target, prop, receiver) {
-                  if (prop === 'Engine') return ThrowingEngine
-                  return Reflect.get(target, prop, receiver)
-                },
-              })
-            },
-            formats: ['pdf', 'svg', 'png'],
+      engineOver(async () => {
+        const real = await importRender()
+        class ThrowingEngine {
+          render() {
+            throw err
+          }
+        }
+        return new Proxy(real, {
+          get(target, prop, receiver) {
+            if (prop === 'Engine') return ThrowingEngine
+            return Reflect.get(target, prop, receiver)
           },
-        },
+        })
       })
     const rendered = (err) =>
       throwingEngine(err)
@@ -1428,36 +1393,29 @@ schema:
     // only the per-call doc clone is freed in the `finally`. Cache and leak
     // state are not observable from JS, so the assertion is the error itself.
     //
-    // The failure is injected through the backend REGISTRY, not through a
-    // stand-in Document: both caller handles are checked before the clone runs
+    // The failure is injected through the build, not through a stand-in
+    // Document: both caller handles are checked before the clone runs
     // (see "handles from another copy" below), so they have to be real. Same
     // Proxy-over-the-real-module shape as fromTreeCountingEngine, so the quill
     // clone left cached is a real backend quill and only `fromStored` misbehaves.
-    const engine = new Engine({
-      backends: {
-        typst: {
-          load: async () => {
-            const real = await import('../../../pkg/render/wasm.js')
-            const refusingDocument = new Proxy(real.Document, {
-              get(target, prop, receiver) {
-                if (prop === 'fromStored') {
-                  return () => {
-                    throw new Error('doc clone refused')
-                  }
-                }
-                return Reflect.get(target, prop, receiver)
-              },
-            })
-            return new Proxy(real, {
-              get(target, prop, receiver) {
-                if (prop === 'Document') return refusingDocument
-                return Reflect.get(target, prop, receiver)
-              },
-            })
-          },
-          formats: ['pdf', 'svg', 'png'],
+    const engine = engineOver(async () => {
+      const real = await importRender()
+      const refusingDocument = new Proxy(real.Document, {
+        get(target, prop, receiver) {
+          if (prop === 'fromStored') {
+            return () => {
+              throw new Error('doc clone refused')
+            }
+          }
+          return Reflect.get(target, prop, receiver)
         },
-      },
+      })
+      return new Proxy(real, {
+        get(target, prop, receiver) {
+          if (prop === 'Document') return refusingDocument
+          return Reflect.get(target, prop, receiver)
+        },
+      })
     })
     const quill = makeRuntimeQuill()
     const doc = Document.parse(TEST_MARKDOWN)
