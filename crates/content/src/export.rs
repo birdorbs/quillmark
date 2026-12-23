@@ -74,7 +74,7 @@ pub(crate) fn to_markdown(c: &Content) -> String {
 /// [`to_markdown`] read back through [`crate::markdown::from_markdown`] and
 /// compared with `c`: each mark the markdown writes over other text or not at
 /// all, each island that reads back otherwise, and [`Loss::Text`] first where
-/// the text or its blocks do. Anchors and `x-` marks are not compared, the
+/// the text or its blocks do, or a figure container [reads as none](Content::figures). Anchors and `x-` marks are not compared, the
 /// projection carrying neither.
 pub(crate) fn to_markdown_checked(c: &Content) -> (String, Vec<Loss>) {
     let markdown = to_markdown(c);
@@ -85,7 +85,11 @@ pub(crate) fn to_markdown_checked(c: &Content) -> (String, Vec<Loss>) {
     let (rt, read) = (View::of(c), View::of(&back));
     let mut losses = Vec::new();
     let same_text = read.text == rt.text;
-    if !same_text || read.lines != rt.lines {
+    let figures = c.figures();
+    let unread = |k: &crate::model::Container| {
+        matches!(k.kind, crate::model::ContainerKind::Figure(_)) && !figures.contains(k.id.as_str())
+    };
+    if !same_text || read.lines != rt.lines || c.containers.iter().any(unread) {
         losses.push(Loss::Text);
     }
     let to_stored = (!same_text).then(|| crate::delta::diff(&read.text, &rt.text));
@@ -545,10 +549,7 @@ fn emit_block(ctx: &Ctx, range: std::ops::Range<usize>, depth: usize, out: &mut 
                 let prose_head = lead.containers.len() == done.depth
                     && lead.kind == LineKind::Para
                     && block_island(ctx, head).is_none();
-                match is_captioned_block(ctx, &done) {
-                    true => parent.buf.push_str(done.buf.trim_end_matches('\n')),
-                    false => close_container(key, &done.buf, prose_head, &mut parent.buf),
-                }
+                close_container(key, &done.buf, prose_head, &mut parent.buf);
                 if let Level::Figure { attrs, .. } = key {
                     emit_caption(ctx, done.caption, attrs, &mut parent.buf);
                 }
@@ -558,59 +559,14 @@ fn emit_block(ctx: &Ctx, range: std::ops::Range<usize>, depth: usize, out: &mut 
     }
 }
 
-/// Whether the block opening at line `i` is one a `: ` line under it
-/// captions: a lone image, a table or a code block.
-fn is_lone_block(ctx: &Ctx, i: usize) -> bool {
-    match &ctx.rt.lines[i].kind {
-        LineKind::Code { .. } => true,
-        LineKind::Para => {
-            let island = ctx.rt.islands.get(ctx.segments[i].slots_before);
-            seg_str(ctx, i).chars().eq([ISLAND_SLOT])
-                && island.is_some_and(|isl| {
-                    matches!(isl.island_type, IslandType::Image | IslandType::Table)
-                })
-        }
-        _ => false,
-    }
-}
-
-/// Whether `figure` writes as the one block it holds and a `: ` line under it
-/// rather than as a tag pair.
-fn is_captioned_block(ctx: &Ctx, figure: &Frame) -> bool {
-    let Some(Level::Figure { attrs, .. }) = figure.container else {
-        return false;
-    };
-    let lines = &ctx.rt.lines;
-    let mut held = figure.range.clone().filter(|&i| Some(i) != figure.caption);
-    (figure.caption.is_some() || is_described(attrs))
-        && attrs.columns.is_none()
-        && held
-            .next()
-            .is_some_and(|i| lines[i].containers.len() == figure.depth && is_lone_block(ctx, i))
-        && held.all(|i| lines[i].continues)
-}
-
-/// Whether a figure holds an attribute its caption's braces spell.
-fn is_described(attrs: &crate::attrs::FigureAttrs) -> bool {
-    let columns = attrs.columns;
-    *attrs
-        != crate::attrs::FigureAttrs {
-            columns,
-            ..Default::default()
-        }
-}
-
 /// The `: ` line under a figure: its caption at line `caption`, and
-/// ` {#label .kind …}` where any is set. Nothing where it has neither.
+/// ` {#label placement=…}` where any is set.
 fn emit_caption(
     ctx: &Ctx,
     caption: Option<usize>,
     attrs: &crate::attrs::FigureAttrs,
     out: &mut String,
 ) {
-    if caption.is_none() && !is_described(attrs) {
-        return;
-    }
     out.push_str("\n\n:");
     if let Some(i) = caption {
         let text = render_inline(ctx, i, true, block_escapes_dollar(ctx, i..i + 1));
@@ -621,7 +577,6 @@ fn emit_caption(
     }
     let mut parts = Vec::new();
     parts.extend(attrs.label.iter().map(|l| format!("#{l}")));
-    parts.extend(attrs.kind.iter().map(|k| format!(".{k}")));
     parts.extend(attrs.placement.map(|p| format!("placement={}", p.as_str())));
     if attrs.span_page {
         parts.push("span=page".into());
@@ -730,18 +685,7 @@ fn close_container(key: &Level, inner: &str, prose_head: bool, out: &mut String)
             // one quote on re-import.
             prefix_quote(inner, out);
         }
-        Level::Figure { attrs, .. } => {
-            let columns = attrs
-                .columns
-                .map_or_else(String::new, |n| format!(" columns=\"{n}\""));
-            out.push_str(&format!("<qm-figure{columns}>\n\n"));
-            let inner = inner.trim_end_matches('\n');
-            if !inner.is_empty() {
-                out.push_str(inner);
-                out.push_str("\n\n");
-            }
-            out.push_str("</qm-figure>");
-        }
+        Level::Figure { .. } => out.push_str(inner.trim_end_matches('\n')),
     }
 }
 

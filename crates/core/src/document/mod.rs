@@ -282,19 +282,6 @@ fn dropped_message(construct: &DroppedConstruct, n: usize) -> (String, String) {
                 ),
             )
         }
-        DroppedConstruct::ElementAttr { element, attr }
-            if element == quillmark_content::markdown::carrier::FIGURE =>
-        {
-            attr_dropped(
-                &DroppedConstruct::Element(element.clone()).to_string(),
-                attr,
-                format!(
-                    "The tag takes `columns`, 2 to {}. The rest goes in braces ending the `: ` line under the \
-                     closing tag: `: Caption {{#fig:x placement=top}}`.",
-                    quillmark_content::attrs::MAX_FIGURE_COLUMNS
-                ),
-            )
-        }
         DroppedConstruct::ElementAttr { element, attr } => attr_dropped(
             &DroppedConstruct::Element(element.clone()).to_string(),
             attr,
@@ -333,18 +320,6 @@ fn dropped_message(construct: &DroppedConstruct, n: usize) -> (String, String) {
                 "A `<{tag}>` token stands for an island of the stored value an annotated read was taken from, \
                  in prose: only a revise of that value reads it. A plain import, a table cell, a footnote and \
                  an image's alt text drop it."
-            ),
-        ),
-        DroppedConstruct::Element(name)
-            if name == quillmark_content::markdown::carrier::FIGURE =>
-        (
-            format!(
-                "markdown import dropped {} in this field",
-                some(&format!("`<{tag}>` tag"), &format!("`<{tag}>` tags"))
-            ),
-            format!(
-                "A `<{tag}>` tag stands alone on its line, and closes with a `</{tag}>` on a later line of \
-                 the same block."
             ),
         ),
         DroppedConstruct::Element(_) => (

@@ -125,7 +125,7 @@ The Typst backend draws the usual LaTeX math: scripts, fractions, roots, Greek l
 
 ## Figures
 
-A paragraph starting `: ` under an image, a table or a code block captions it, with a blank line between them. The quill numbers the figure and places the caption.
+A paragraph starting `: ` under an image, a table or a code block captions it, with a blank line between them. The quill numbers the figure and places the caption, counting figures, tables and code listings apart.
 
 ```markdown
 ![A yellow disc](sun.png){width=60%}
@@ -139,30 +139,9 @@ As @fig:sun shows, it is round.
 
 | Part | Meaning |
 |---|---|
-| `#fig:sun` | The label a reference names. `: {#fig:sun}` alone numbers a figure with no caption. |
-| `.algorithm` | The kind: `figure`, `table`, `listing` or a word of your own, each numbered apart. Without it, the block decides. |
+| `#fig:sun` | The label a reference names. A figure with a label and no caption, `: {#fig:sun}`, counts but prints no number, with a warning. |
 | `placement=top` | Floats to the `top` or `bottom` of a page, or to the nearer with `auto`. Leave it off a table longer than a page: a floated figure does not continue on the next page, and the rows that do not fit are lost with no warning. |
 | `span=page` | Spans every column of a multi-column quill. |
-
-To make one figure of several blocks, put them between `<qm-figure>` tags, each tag on its own line:
-
-```markdown
-<qm-figure columns="2">
-
-![The Sun low in the east](dawn.png)
-
-: Dawn. {#fig:dawn}
-
-![The Sun low in the west](dusk.png)
-
-: Dusk. {#fig:dusk}
-
-</qm-figure>
-
-: The Sun twice. {#fig:sky}
-```
-
-`columns`, 2 to 12, sets the blocks side by side; without it they stack. Each captioned block inside is a lettered part, so `@fig:dawn` prints as Figure 1(a).
 
 ## References and citations
 
@@ -182,10 +161,9 @@ A label is ASCII letters and digits, with single `:`, `-`, `_` or `.` between th
 |---|---|
 | `@fig:sun` | A label starting `sec:`, `fig:`, `tbl:`, `tab:`, `eq:`, `lst:` or `alg:` |
 | `[@key]` | Any other label, or an entry of the quill's [bibliography field](../quills/quill-yaml-reference.md#bibliography) |
-| `[@key, p. 7]`, `[see @key]` | A page or other words around it |
+| `[@key, p. 7]` | A page or other words after it. Words before it go outside: `see [@key]` |
 | `[@a; @b, ch. 2]` | Several at once |
 | `@{key}`, `@{key} [p. 7]` | An author in the sentence: Smith (2020), Smith (2020, p. 7) |
-| `[-@fig:sun]` | The number alone: `1` for `Figure 1` |
 
 The quill decides how each prints. A key that names nothing prints as typed, with a warning, so an unfinished paper still renders. Handles such as `@nibs` and addresses such as `a@b.org` stay text.
 
@@ -258,4 +236,4 @@ In a heading, a table cell, a footnote or a one-line field, a newline is a space
 
 ## What a body cannot hold
 
-A body has no theorem or proof environments, no drawings such as TikZ or SVG, and no list of figures. A document that needs them stays a Typst project ([When to wrap](../quills/wrapping-typst-templates.md#when-to-wrap-and-when-not-to)).
+A body has no theorem or proof environments, no drawings such as TikZ or SVG, no figures side by side or with lettered parts, and no list of figures. A document that needs them stays a Typst project ([When to wrap](../quills/wrapping-typst-templates.md#when-to-wrap-and-when-not-to)).

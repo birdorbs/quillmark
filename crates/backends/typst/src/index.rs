@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use quillmark_content::attrs::{RefForm, Reference, has_prefix, is_ref_key, math_label};
+use quillmark_content::attrs::{Reference, has_prefix, is_ref_key, math_label};
 use quillmark_content::model::{
     BlockKind, Codec, ContainerKind, Content, HARD_BREAK, ISLAND_SLOT, Island, IslandType, MarkKind,
 };
@@ -45,7 +45,7 @@ impl DocIndex {
     /// Index the plate JSON `data` of a quill of `config`, with a warning for
     /// each label and entry a second one repeats, each entry and field that
     /// does not read, each reference that names nothing or two things, each
-    /// citation asked for without its author, and each text that spells a label,
+    /// labelled figure with no caption, and each text that spells a label,
     /// a reference or a caption and is none.
     pub fn read(config: &QuillConfig, data: &serde_json::Value) -> (Self, Vec<Diagnostic>) {
         let mut index = DocIndex::default();
@@ -68,7 +68,6 @@ impl DocIndex {
             index.bibliographies.push((at.clone(), read.source));
         });
         let mut refs: Vec<(DocPath, String)> = Vec::new();
-        let mut bare: Vec<(DocPath, String)> = Vec::new();
         config.each_plate_content(data, &mut |at, content| {
             each_label(content, &mut |label| match index.labels.get(label) {
                 Some(first) => diags.push(duplicate_label(at, label, first)),
@@ -76,13 +75,11 @@ impl DocIndex {
                     index.labels.insert(label.to_string(), at.clone());
                 }
             });
-            let (mut met, mut met_bare) = (HashSet::new(), HashSet::new());
-            each_key(content, &mut |key, form| {
+            each_uncaptioned(content, &mut |label| diags.push(uncaptioned(at, label)));
+            let mut met = HashSet::new();
+            each_key(content, &mut |key| {
                 if met.insert(key.to_string()) {
                     refs.push((at.clone(), key.to_string()));
-                }
-                if form == Some(RefForm::Bare) && met_bare.insert(key.to_string()) {
-                    bare.push((at.clone(), key.to_string()));
                 }
             });
         });
@@ -113,11 +110,6 @@ impl DocIndex {
                     .with_hint(hint.to_string()),
             );
         }
-        for (at, key) in &bare {
-            if index.names(key) == Named::Entry {
-                diags.push(bare_citation(at, key));
-            }
-        }
         config.each_plate_content(data, &mut |at, content| {
             each_unread(content, &index, &mut |unread| {
                 diags.push(unread_diagnostic(at, unread));
@@ -146,9 +138,11 @@ impl DocIndex {
 /// Call `each` on every label of `content` in the order its text runs, a
 /// container's ahead of what it holds.
 fn each_label(content: &Content, each: &mut dyn FnMut(&str)) {
+    let read = content.figures();
     let mut figures: HashMap<&str, &str> = content
         .containers
         .iter()
+        .filter(|c| read.contains(c.id.as_str()))
         .filter_map(|c| match &c.kind {
             ContainerKind::Figure(attrs) => Some((c.id.as_str(), attrs.label.as_deref()?)),
             _ => None,
@@ -177,6 +171,31 @@ fn each_label(content: &Content, each: &mut dyn FnMut(&str)) {
                 each_label(slot, each);
             }
         }
+    }
+}
+
+/// Call `each` on the label of every figure of `content`, its cells' and notes'
+/// too, whose caption is missing or blank.
+fn each_uncaptioned(content: &Content, each: &mut dyn FnMut(&str)) {
+    let mut bare = content.figures();
+    for (block, text) in content.blocks.iter().zip(content.text.split('\n')) {
+        if block.kind == BlockKind::Caption
+            && !text.trim().is_empty()
+            && let Some(id) = block.path.last()
+        {
+            bare.remove(id.as_str());
+        }
+    }
+    for container in content.containers.iter() {
+        if let ContainerKind::Figure(attrs) = &container.kind
+            && let Some(label) = &attrs.label
+            && bare.contains(container.id.as_str())
+        {
+            each(label);
+        }
+    }
+    for slot in content.islands.iter().flat_map(|i| i.slots.values()) {
+        each_uncaptioned(slot, each);
     }
 }
 
@@ -315,7 +334,8 @@ fn unread_diagnostic(at: &DocPath, unread: Unread) -> Diagnostic {
             let hint = if entry {
                 format!(
                     "Write `[@{key}]`, `[@{key}, p. 7]` with a comma before the page, or `@{{{key}}}` or \
-                     `@{{{key}}} [p. 7]` in a sentence. Several take semicolons: `[@{key}; @other]`."
+                     `@{{{key}}} [p. 7]` in a sentence. Several take semicolons: `[@{key}; @other]`. \
+                     Words such as \"see\" go before the bracket."
                 )
             } else {
                 format!("Write `[@{key}]`.")
@@ -339,16 +359,15 @@ fn unread_diagnostic(at: &DocPath, unread: Unread) -> Diagnostic {
         .with_hint(hint)
 }
 
-/// Call `each` on every key `content` refers to and the form it is asked for
-/// in, its cells' and notes' too.
-fn each_key(content: &Content, each: &mut dyn FnMut(&str, Option<RefForm>)) {
-    fn held(islands: &[Island], each: &mut dyn FnMut(&str, Option<RefForm>)) {
+/// Call `each` on every key `content` refers to, its cells' and notes' too.
+fn each_key(content: &Content, each: &mut dyn FnMut(&str)) {
+    fn held(islands: &[Island], each: &mut dyn FnMut(&str)) {
         for island in islands {
             if island.island_type == IslandType::Ref
                 && let Some(reference) = Reference::read(&island.props)
             {
                 let items = reference.items.iter();
-                items.for_each(|item| each(&item.key, reference.form));
+                items.for_each(|item| each(&item.key));
             }
             for slot in island.slots.values() {
                 held(&slot.islands, each);
@@ -358,17 +377,17 @@ fn each_key(content: &Content, each: &mut dyn FnMut(&str, Option<RefForm>)) {
     held(&content.islands, each);
 }
 
-fn bare_citation(at: &DocPath, key: &str) -> Diagnostic {
+fn uncaptioned(at: &DocPath, label: &str) -> Diagnostic {
     Diagnostic::new(
         Severity::Warning,
-        format!("`[-@{key}]` cites `{key}`, and a citation has no form without its author, so it prints whole"),
+        format!(
+            "the figure `{label}` has no caption, so its number prints only where it is referred to"
+        ),
     )
-    .with_code("ref::bare_citation".to_string())
+    .with_code("caption::missing".to_string())
     .with_path(at.to_string())
-    .with_arg("key", key.into())
-    .with_hint(format!(
-        "Write `[@{key}]`, or `@{{{key}}}` for the author in the sentence."
-    ))
+    .with_arg("label", label.into())
+    .with_hint(format!("Write one: `: Caption {{#{label}}}`."))
 }
 
 fn duplicate_label(at: &DocPath, label: &str, first: &DocPath) -> Diagnostic {
@@ -538,11 +557,11 @@ mod tests {
     }
 
     #[test]
-    fn a_citation_without_its_author_warns_and_a_label_without_its_name_does_not() {
-        let body = format!("{FIGURE}\n[-@fig:a], [-@smith, p. 2], [-@smith]");
+    fn a_labelled_figure_with_no_caption_warns() {
+        let body = "```\na\n```\n\n: {#fig:a}\n\n```\nb\n```\n\n: {placement=top}\n\n@fig:a";
         assert_eq!(
-            warnings("@book{smith, title={A}}", &body),
-            vec![at("ref::bare_citation", "main.body", "smith")]
+            warnings("", body),
+            vec![at("caption::missing", "main.body", "fig:a")]
         );
     }
 

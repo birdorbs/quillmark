@@ -59,8 +59,7 @@ import meets. The columns:
 | `container.quote.instance`: two adjacent quotes | spells | spells | spells | honors | silent: honored | none |
 | `container.figure`: a table with a caption and a label | spells | spells | spells | honors | silent: honored | none |
 | `container.figure.html_table`: an HTML table with a caption and a label | spells | spells | spells | honors | silent: honored | none |
-| `container.figure.attrs`: a figure's `kind`, `placement` and `span` | spells | spells | spells | honors | silent: honored | none |
-| `container.figure.columns`: a `qm-figure` pair laying a captioned part and another block side by side | spells | spells | spells | honors | silent: honored | none |
+| `container.figure.attrs`: a figure's `label`, `placement` and `span` | spells | spells | spells | honors | silent: honored | none |
 
 Two adjacent bullet lists lower to items a blank line parts, which Typst reads
 as one wide list: the boundary between the two does not reach the page.
@@ -143,7 +142,7 @@ Roboto.
 | `island.math.in_cell`: an equation in a table cell | spells | spells | spells | honors | silent: honored | none |
 | `island.math.in_note`: an equation in a footnote's note | spells | spells | spells | honors | silent: honored | none |
 | `island.math.unsupported`: a TeX command the lowering does not know | spells | spells | spells | declines with a signal | drops silently | `typst::unsupported_tex` |
-| `island.ref`: a reference in the sentence, by number alone, and to several keys around text | spells | spells | spells | honors | silent: honored | none |
+| `island.ref`: a reference in the sentence, and to several keys, one with text after it | spells | spells | spells | honors | silent: honored | none |
 | `island.ref.unresolved`: a reference to a key nothing holds, drawn as typed | spells | spells | spells | declines with a signal | drops silently | `ref::unresolved` |
 
 A table re-imports from its spelling, so `to_markdown` and a revise of it mint
@@ -176,7 +175,7 @@ writes `$tex$` or `$$tex$$`, escaping each `$` of the text around it wherever
 another `$` could pair with one, and the Typst lowering translates the TeX to
 Typst math.
 
-A `ref` island holds the keys it names, each with the plain text around it. A key
+A `ref` island holds the keys it names, each with the plain text after it. A key
 resolves when the document renders, to a label or a bibliography entry, so
 `validate` says nothing of one that names nothing, and the render draws it as
 typed.
@@ -210,8 +209,6 @@ above, or markup the content does not store.
 | `carrier.element.dropped`: a `qm-*` tag pair outside `qm-span` and `qm-anchor`, what it wraps kept | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `qm-keep` |
 | `carrier.font.value`: a `qm-span` attribute other than `family`, the family kept | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `qm-span[color]` |
 | `carrier.font.unclosed`: a `qm-span` still open where its text ends | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `qm-span` |
-| `carrier.figure.unclosed`: a `qm-figure` left open, what follows it kept | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `qm-figure` |
-| `carrier.figure.value`: a `qm-figure` attribute outside its set, the rest kept | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `qm-figure[columns]` |
 | `carrier.anchor`: an echoed `qm-anchor` | silent: honored | n/a | n/a | n/a | n/a | none |
 | `markdown.link_title`: a link's title | drops silently | n/a | n/a | n/a | n/a | none |
 | `markdown.cell_image`: an image in a table cell, kept as its alt text | declines with a signal | n/a | n/a | n/a | n/a | `parse::dropped_construct`, `image` |

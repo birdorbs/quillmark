@@ -1,11 +1,11 @@
 //! The spellings a paper's constructs take in markdown text: a reference
 //! (`[@a, p. 7; @b]`, `@fig:x`, `@{a} [p. 7]`) and an attribute block
-//! (`{#fig:x .unnumbered width=60%}`). The import reads both off a run of
+//! (`{#fig:x placement=top}`). The import reads both off a run of
 //! text, and the export reads the same grammar to know what to escape.
 
 use crate::attrs::{
-    FigureAttrs, Placement, RefForm, RefItem, Reference, is_figure_columns, is_image_width,
-    is_kind_name, is_label, is_label_char, is_ref_key, label_len, ref_key_len, settle_affix,
+    FigureAttrs, Placement, RefForm, RefItem, Reference, is_image_width, is_label, is_label_char,
+    is_ref_key, label_len, ref_key_len, settle_suffix,
 };
 
 /// The label prefixes a bare `@` reads as a reference before, with a colon.
@@ -36,7 +36,8 @@ pub(crate) fn text(chars: &[Ch]) -> String {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct AttrBlock {
     label: Option<String>,
-    classes: Vec<String>,
+    /// Whether it holds `.unnumbered`, the one class there is.
+    unnumbered: bool,
     keys: Vec<(String, String)>,
 }
 
@@ -53,10 +54,10 @@ impl AttrBlock {
                 }
                 out.label = Some(label.to_string());
             } else if let Some(class) = part.strip_prefix('.') {
-                if class != UNNUMBERED && !is_kind_name(class) {
+                if class != UNNUMBERED {
                     return None;
                 }
-                out.classes.push(class.to_string());
+                out.unnumbered = true;
             } else {
                 let (key, value) = part.split_once('=')?;
                 let word = |s: &str| {
@@ -75,30 +76,25 @@ impl AttrBlock {
 
     /// A heading's or a display equation's: a label and `.unnumbered`.
     pub fn named(&self) -> Option<(Option<String>, bool)> {
-        let plain = self.keys.is_empty() && self.classes.iter().all(|c| c == UNNUMBERED);
-        plain.then(|| (self.label.clone(), !self.classes.is_empty()))
+        let plain = self.keys.is_empty();
+        plain.then(|| (self.label.clone(), self.unnumbered))
     }
 
     /// An image's: a width alone.
     pub fn image(&self) -> Option<u64> {
-        let ([(key, value)], None, true) = (&self.keys[..], &self.label, self.classes.is_empty())
-        else {
+        let ([(key, value)], None, true) = (&self.keys[..], &self.label, !self.unnumbered) else {
             return None;
         };
         let width = value.strip_suffix('%')?.parse().ok()?;
         (key == "width" && is_image_width(width)).then_some(width)
     }
 
-    /// A caption's, whose figure it describes: all but the `columns` a tag
-    /// lays out.
+    /// A caption's, whose figure it describes.
     pub fn figure(&self) -> Option<FigureAttrs> {
-        let kind = match &self.classes[..] {
-            [] => None,
-            [kind] if is_kind_name(kind) => Some(kind.clone()),
-            _ => return None,
-        };
+        if self.unnumbered {
+            return None;
+        }
         let mut out = FigureAttrs {
-            kind,
             label: self.label.clone(),
             ..FigureAttrs::default()
         };
@@ -111,21 +107,6 @@ impl AttrBlock {
         }
         Some(out)
     }
-}
-
-/// A `qm-figure` tag's attributes, and the names it does not read.
-pub(crate) fn figure_tag<'a>(
-    attrs: impl Iterator<Item = (&'a String, &'a String)>,
-) -> (FigureAttrs, Vec<String>) {
-    let (mut out, mut refused) = (FigureAttrs::default(), Vec::new());
-    for (key, value) in attrs {
-        let columns = value.parse().ok().filter(|&n| is_figure_columns(n));
-        match columns.filter(|_| key == "columns") {
-            Some(n) => out.columns = Some(n),
-            None => refused.push(key.clone()),
-        }
-    }
-    (out, refused)
 }
 
 /// A stretch of a run: text, or a reference.
@@ -245,11 +226,7 @@ fn prose(run: &[Ch]) -> Option<(Reference, usize)> {
         return None;
     }
     let (suffix, len) = locator(&run[end + 1..]).unzip();
-    let item = RefItem {
-        key,
-        prefix: None,
-        suffix,
-    };
+    let item = RefItem { key, suffix };
     let reference = Reference {
         items: vec![item],
         form: Some(RefForm::Prose),
@@ -266,35 +243,25 @@ fn locator(after: &[Ch]) -> Option<(String, usize)> {
         .iter()
         .position(|ch| ['[', ']', '@', ';'].into_iter().any(|c| ch.is(c)))
         .filter(|&n| inner[n].is(']'))?;
-    Some((settle_affix(&text(&inner[..len]))?, open + len + 2))
+    Some((settle_suffix(&text(&inner[..len]))?, open + len + 2))
 }
 
-/// `[see @a, p. 7; @b]`, each item one key, and each or none of them `-@`.
+/// `[@a, p. 7; @b]`, each item one key.
 fn group(run: &[Ch]) -> Option<(Reference, usize)> {
     let end = 1 + run[1..]
         .iter()
         .position(|ch| ch.is(']') || ch.is('['))
         .filter(|&n| run[1 + n].is(']'))?;
     let mut items = Vec::new();
-    let mut bare = None;
     for item in run[1..end].split(|ch| ch.is(';')) {
         let at = item.iter().position(|ch| ch.is('@'))?;
-        let dash = at > 0 && item[at - 1].is('-');
-        let before = &item[..at - usize::from(dash)];
-        if before.last().is_some_and(|ch| !ch.c.is_whitespace())
-            || *bare.get_or_insert(dash) != dash
-        {
+        if item[..at].iter().any(|ch| !ch.c.is_whitespace()) {
             return None;
         }
         let (key, suffix) = keyed(&item[at + 1..])?;
-        items.push(RefItem {
-            key,
-            prefix: settle_affix(&text(before)),
-            suffix,
-        });
+        items.push(RefItem { key, suffix });
     }
-    let form = (bare == Some(true)).then_some(RefForm::Bare);
-    Some((Reference { items, form }, end + 1))
+    Some((Reference { items, form: None }, end + 1))
 }
 
 /// A key, and the suffix a comma parts from it.
@@ -310,7 +277,7 @@ fn keyed(chars: &[Ch]) -> Option<(String, Option<String>)> {
     let rest = &chars[key.chars().count()..];
     let suffix = match rest.iter().position(|ch| !ch.c.is_whitespace()) {
         None => None,
-        Some(0) if rest[0].is(',') => settle_affix(&text(&rest[1..])),
+        Some(0) if rest[0].is(',') => settle_suffix(&text(&rest[1..])),
         Some(_) => return None,
     };
     Some((key.to_string(), suffix))
@@ -336,8 +303,8 @@ mod tests {
         for (s, want) in [
             ("[@a]", vec!["<[@a]>"]),
             ("x [@a, p. 7]. y", vec!["x ", "<[@a, p. 7]>", ". y"]),
-            ("[see @a; @b, ch. 2]", vec!["<[see @a; @b, ch. 2]>"]),
-            ("[-@a; -@b]", vec!["<[-@a; -@b]>"]),
+            ("[@a; @b, ch. 2]", vec!["<[@a; @b, ch. 2]>"]),
+            ("[-@fig:x]", vec!["[-", "<[@fig:x]>", "]"]),
             ("@{smith2020} says", vec!["<@{smith2020}>", " says"]),
             ("@{a} [p. 7] says", vec!["<@{a} [p. 7]>", " says"]),
             ("@{a}[p. 7]", vec!["<@{a} [p. 7]>"]),
@@ -367,7 +334,9 @@ mod tests {
             "a@fig:x",
             "@fig:",
             "@fig:sunü",
-            "[-@a; @b]",
+            "[-@a]",
+            "[see @a]",
+            "[@a; see @b]",
             "[@a p. 7]",
             "[@a; b]",
             "[a@b]",
@@ -385,13 +354,11 @@ mod tests {
     fn an_attribute_block_reads_whole_or_not_at_all() {
         let figure = |s| AttrBlock::parse(s).and_then(|b| b.figure());
         assert_eq!(
-            figure("{#fig:x .table placement=top span=page}"),
+            figure("{#fig:x placement=top span=page}"),
             Some(FigureAttrs {
-                kind: Some("table".into()),
                 label: Some("fig:x".into()),
                 placement: Some(Placement::Top),
                 span_page: true,
-                columns: None,
             })
         );
         for s in [
@@ -399,10 +366,9 @@ mod tests {
             "{x}",
             "{#fig:x y}",
             "{#a #b}",
-            "{.a .b}",
+            "{.table}",
             "{#a--b}",
             "{#a .unnumbered}",
-            "{.qm-a}",
             "{columns=2}",
             "{placement=left}",
             "{#}",
@@ -418,6 +384,5 @@ mod tests {
             AttrBlock::parse("{.unnumbered}").unwrap().named(),
             Some((None, true))
         );
-        assert_eq!(AttrBlock::parse("{.wide}").unwrap().named(), None);
     }
 }

@@ -407,16 +407,6 @@ impl EmitError {
     }
 }
 
-/// What a block directly inside a figure is to its layout.
-#[derive(Clone, Copy, PartialEq)]
-enum Part {
-    Caption,
-    /// Set from the start edge, as text in the flow is.
-    Prose,
-    /// Set as the figure sets it.
-    Object,
-}
-
 impl From<EmitError> for quillmark_core::error::RenderError {
     fn from(e: EmitError) -> Self {
         Self::coded(e.code(), e.to_string())
@@ -498,8 +488,6 @@ struct Emit<'a> {
     /// Each footnote's note markup emitted so far, and the label its first
     /// footnote carries.
     notes: Vec<(String, String)>,
-    /// Whether a numbered figure stands around what is emitted.
-    in_figure: bool,
     draw: Option<Draw<'a>>,
 }
 
@@ -530,7 +518,6 @@ impl<'a> Emit<'a> {
             mark_cursor: 0,
             scope,
             notes: Vec::new(),
-            in_figure: false,
             draw,
         }
     }
@@ -763,26 +750,6 @@ impl<'a> Emit<'a> {
         }
     }
 
-    /// The ends of a container's direct children from `range.start`: each
-    /// container run and each leaf.
-    fn children(&self, range: Range<usize>, depth: usize) -> Vec<Range<usize>> {
-        let mut out = Vec::new();
-        let mut i = range.start;
-        while i < range.end {
-            let j = match self.rt.lines[i].containers.get(depth) {
-                Some(_) => {
-                    quillmark_content::view::run(&self.rt.lines, i..range.end, depth)
-                        .1
-                        .end
-                }
-                None => self.segment_end(range.clone(), depth, i),
-            };
-            out.push(i..j);
-            i = j;
-        }
-        out
-    }
-
     /// Whether `line` is a caption with text in it, directly at `depth`.
     fn is_caption(&self, line: usize, depth: usize) -> bool {
         let (lo, hi) = self.line_usv[line];
@@ -803,66 +770,57 @@ impl<'a> Emit<'a> {
         lone.then(|| self.island_at(lo).map(|isl| &isl.island_type))?
     }
 
-    /// What `child`, a direct child of a figure at `depth`, is in its layout.
-    fn figure_part(&self, child: &Range<usize>, depth: usize) -> Part {
-        let line = &self.rt.lines[child.start];
-        match line.containers.get(depth) {
-            Some(Container::Figure { .. }) => Part::Object,
-            Some(_) => Part::Prose,
-            None => match (&line.kind, self.lone_island(child.start, depth)) {
-                (_, Some(IslandType::Image | IslandType::Table)) => Part::Object,
-                (LineKind::Code { .. } | LineKind::Rule, _) => Part::Object,
-                _ => Part::Prose,
-            },
+    /// `#_qm-figure(kind, …)[…][…]`: its object and its caption, in the order
+    /// they stand.
+    fn emit_figure(&mut self, range: Range<usize>, depth: usize, attrs: &FigureAttrs) {
+        let label = self.claim(attrs.label.as_deref());
+        let inside = depth + 1;
+        let mut parts = Vec::new();
+        let mut i = range.start;
+        while i < range.end {
+            let j = self.segment_end(range.clone(), inside, i);
+            parts.push(i..j);
+            i = j;
         }
-    }
-
-    /// A figure's content as the content blocks closing its call, written up to
-    /// its last option: the place of its caption among them, then `)` and each
-    /// block. In a `grid` each is a cell of its own, and elsewhere all but the
-    /// caption join what of their part they stand beside.
-    fn emit_figure_blocks(&mut self, children: Vec<Range<usize>>, depth: usize, grid: bool) {
-        let mut blocks: Vec<(Part, Range<usize>)> = Vec::new();
-        for child in children {
-            let line = &self.rt.lines[child.start];
-            let caption = line.containers.len() == depth && line.kind == LineKind::Caption;
-            if caption && !self.is_caption(child.start, depth) {
-                continue;
-            }
-            let part = match caption {
-                true => Part::Caption,
-                false => self.figure_part(&child, depth),
-            };
-            match blocks.last_mut() {
-                Some((last, held)) if !grid && *last == part && held.end == child.start => {
-                    held.end = child.end
-                }
-                _ => blocks.push((part, child)),
-            }
+        let is_object = |i: usize| self.rt.lines[i].kind != LineKind::Caption;
+        let object = parts.iter().map(|p| p.start).find(|&i| is_object(i));
+        let kind = object.map_or("figure", |i| self.kind_of(i, inside));
+        parts.retain(|p| is_object(p.start) || self.is_caption(p.start, inside));
+        let caption = parts.iter().position(|p| !is_object(p.start));
+        self.open_line();
+        self.out.push_str(&format!("#_qm-figure(\"{kind}\", "));
+        self.push_label(label);
+        if attrs.label.is_none() && caption.is_none() {
+            self.out.push_str("plain: true, ");
         }
-        match blocks.iter().position(|(part, _)| *part == Part::Caption) {
+        // Typst refuses a figure across the columns that stays in the flow.
+        let placement = attrs
+            .placement
+            .map(|p| p.as_str())
+            .or(attrs.span_page.then_some("auto"));
+        if let Some(placement) = placement {
+            self.out.push_str(&format!("placement: {placement}, "));
+        }
+        if attrs.span_page {
+            self.out.push_str("scope: \"parent\", ");
+        }
+        match caption {
             Some(at) => self.out.push_str(&format!("at: {at})")),
             None => self.out.push_str("at: none)"),
         }
-        for (part, held) in blocks {
+        for (at, part) in parts.into_iter().enumerate() {
             self.out.push('[');
-            if part == Part::Caption {
-                self.emit_segment(held);
+            if caption == Some(at) {
+                self.emit_segment(part);
             } else {
-                if part == Part::Prose {
-                    self.out.push_str("#align(start)[");
-                }
                 self.out.push('\n');
                 self.end_newline = true;
-                self.emit_block_level(held, depth);
+                self.emit_block_level(part, inside);
                 // A break at its end would make a paragraph of a lone line,
                 // which the body of a figure written in Typst is not.
                 self.out.truncate(self.out.trim_end_matches('\n').len());
                 self.end_newline = false;
                 self.open_line();
-                if part == Part::Prose {
-                    self.out.push(']');
-                }
             }
             self.out.push(']');
         }
@@ -870,61 +828,11 @@ impl<'a> Emit<'a> {
         self.end_newline = true;
     }
 
-    /// `#_qm-figure(kind, …)[…]`. A figure with no caption and no label is a
-    /// plain group, and one inside a numbered figure a part of it.
-    fn emit_figure(&mut self, range: Range<usize>, depth: usize, attrs: &FigureAttrs) {
-        let label = self.claim(attrs.label.as_deref());
-        let children = self.children(range, depth + 1);
-        let kind = match attrs.kind.as_deref() {
-            Some(kind) => kind,
-            None => self.kind_of(&children, depth + 1),
-        };
-        let named =
-            attrs.label.is_some() || children.iter().any(|c| self.is_caption(c.start, depth + 1));
-        self.open_line();
-        self.out.push_str(&format!("#_qm-figure(\"{kind}\", "));
-        self.push_label(label);
-        let part = named && self.in_figure;
-        if part {
-            self.out.push_str("part: true, ");
-        } else if !named {
-            self.out.push_str("plain: true, ");
-        }
-        if !self.in_figure {
-            // Typst refuses a figure across the columns that stays in the flow.
-            let placement = attrs
-                .placement
-                .map(|p| p.as_str())
-                .or(attrs.span_page.then_some("auto"));
-            if let Some(placement) = placement {
-                self.out.push_str(&format!("placement: {placement}, "));
-            }
-            if attrs.span_page {
-                self.out.push_str("scope: \"parent\", ");
-            }
-        }
-        if let Some(columns) = attrs.columns {
-            self.out.push_str(&format!("columns: {columns}, "));
-        }
-        let around = self.in_figure;
-        self.in_figure |= named;
-        self.emit_figure_blocks(children, depth + 1, attrs.columns.is_some());
-        self.in_figure = around;
-    }
-
-    /// What a figure holding `children` is a figure of where it does not say:
-    /// its first child but its caption decides.
-    fn kind_of(&self, children: &[Range<usize>], depth: usize) -> &'static str {
-        let lines = &self.rt.lines;
-        let first = children
-            .iter()
-            .find(|c| lines[c.start].kind != LineKind::Caption);
-        let Some(first) = first.filter(|c| lines[c.start].containers.len() == depth) else {
-            return "figure";
-        };
-        match lines[first.start].kind {
+    /// What a figure whose object opens at `line` is a figure of.
+    fn kind_of(&self, line: usize, depth: usize) -> &'static str {
+        match self.rt.lines[line].kind {
             LineKind::Code { .. } => "listing",
-            _ if self.lone_island(first.start, depth) == Some(&IslandType::Table) => "table",
+            _ if self.lone_island(line, depth) == Some(&IslandType::Table) => "table",
             _ => "figure",
         }
     }
@@ -1670,10 +1578,10 @@ fn reference(isl: &Island, next: Option<&Island>, draw: Option<Draw<'_>>) -> Str
         format!("[{}]", escape_markup(&spelled))
     };
     let named = |key: &str| draw.map_or(Named::Nothing, |d| d.index.names(key));
-    // Citations a prefix does not part print together, and as typed together
-    // where the plate draws no bibliography.
+    // Citations side by side print together, and as typed together where the
+    // plate draws no bibliography.
     let cited = |i: usize| named(&whole.items[i].key) == Named::Entry;
-    let joins = |i: usize| i > 0 && cited(i) && cited(i - 1) && whole.items[i].prefix.is_none();
+    let joins = |i: usize| i > 0 && cited(i) && cited(i - 1);
     let nothing = whole.items.iter().all(|i| named(&i.key) == Named::Nothing);
     if nothing {
         return format!("#{}", typed(&whole.items));
@@ -1682,7 +1590,7 @@ fn reference(isl: &Island, next: Option<&Island>, draw: Option<Draw<'_>>) -> Str
     let text = |s: &str| format!("#[{}]", escape_markup(s));
     for (i, item) in whole.items.iter().enumerate() {
         if i > 0 && !joins(i) {
-            let parted = item.prefix.is_some() || whole.items[i - 1].suffix.is_some();
+            let parted = whole.items[i - 1].suffix.is_some();
             out.push_str(&text(if parted { "; " } else { ", " }));
         }
         let name = named(&item.key);
@@ -1690,29 +1598,24 @@ fn reference(isl: &Island, next: Option<&Island>, draw: Option<Draw<'_>>) -> Str
             out.push_str(&format!("#{}", typed(std::slice::from_ref(item))));
             continue;
         }
-        // What is typed holds its own prefix and suffix, so a call prints
-        // these only beside what it resolves.
-        let before = match &item.prefix {
-            Some(prefix) => format!("before: [{} ], ", escape_markup(prefix)),
-            None => String::new(),
-        };
         let key = escape_string(&item.key);
         if name == Named::Label {
             let entry = draw.is_some_and(|d| d.index.entry(&item.key).is_some());
-            let bare = whole.form == Some(RefForm::Bare);
             let typed = typed(std::slice::from_ref(item));
+            // What is typed holds its own suffix, so a call prints this only
+            // beside what it resolves.
             let after = match &item.suffix {
                 Some(suffix) => format!("after: [, {}], ", escape_markup(suffix)),
                 None => String::new(),
             };
             out.push_str(&format!(
-                "#_qm-xref(\"{key}\", bare: {bare}, shared: {entry}, {before}{after}{typed})"
+                "#_qm-xref(\"{key}\", shared: {entry}, {after}{typed})"
             ));
             continue;
         }
         let form = match whole.form {
             Some(RefForm::Prose) => "prose",
-            None | Some(RefForm::Bare) => "normal",
+            None => "normal",
         };
         let suffix = match &item.suffix {
             Some(suffix) => format!("[{}]", escape_markup(suffix)),
@@ -1728,7 +1631,7 @@ fn reference(isl: &Island, next: Option<&Island>, draw: Option<Draw<'_>>) -> Str
         };
         let bib = draw.and_then(|d| d.index.entry(&item.key)).unwrap_or(0);
         out.push_str(&format!(
-            "#_qm-cite(\"{key}\", \"{form}\", {suffix}, {bib}, {before}{typed})"
+            "#_qm-cite(\"{key}\", \"{form}\", {suffix}, {bib}, {typed})"
         ));
     }
     if apart {

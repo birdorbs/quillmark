@@ -52,9 +52,7 @@ fn block() -> impl Strategy<Value = String> {
             .prop_map(|(a, b, c, d)| format!("| {a} | {b} $x$ |\n| - | - |\n| {c} | {d} |")),
         1 => "[a-z]{1,6}".prop_map(|c| format!("```rust\n{c}\n```")),
         1 => (line(), line()).prop_map(|(a, b)| format!("![s](a.png)\n\n: {a} @fig:{b} {{#fig:x}}")),
-        1 => (line(), line(), line()).prop_map(|(a, b, c)| format!(
-            "<qm-figure>\n\n![s](a.png)\n\n: {a}\n\n{b}\n\n</qm-figure>\n\n: {c} [@k] {{#fig:z}}"
-        )),
+        1 => (line(), line()).prop_map(|(a, b)| format!("```\n{a}\n```\n\n: {b} [@k] {{#fig:z}}")),
     ]
 }
 
@@ -433,7 +431,7 @@ fn step_for(c: &Content, (op, x, y, z): Op, k: usize) -> Option<Step> {
                 ContainerKind::Quote => return None,
                 ContainerKind::Figure(ref held) => ContainerKind::Figure(FigureAttrs {
                     label: [None, Some("fig:y".to_string())][y % 2].clone(),
-                    columns: [None, Some(2)][usize::from(z % 2)],
+                    span_page: z % 2 == 0,
                     ..held.clone()
                 }),
             };
