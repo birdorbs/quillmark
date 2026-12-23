@@ -4,6 +4,7 @@
 
 use indexmap::IndexMap;
 
+use super::formats::{DATE_PATTERN, DATETIME_PATTERN};
 use super::{CardSchema, FieldSchema, FieldType, QuillConfig, Shape, VARIANT_DISCRIMINANT_KEY};
 use crate::value::QuillValue;
 
@@ -101,7 +102,7 @@ pub enum SchemaCodec {
     /// document. Every cell admits
     /// `null` (null ≡ absent), every declared object refuses an undeclared
     /// key, a variant-bearing enum is a `oneOf` over its
-    /// worlds, and a slot carries its `title`, `description`, `default` and
+    /// worlds, a date is the `pattern` its field takes, and a slot carries its `title`, `description`, `default` and
     /// `example` as JSON Schema annotations.
     Text,
 }
@@ -567,11 +568,17 @@ fn declared_schema(field: &FieldSchema, codec: SchemaCodec) -> serde_json::Value
         // per-type lowering (3-component vs 6-component `datetime(..)`).
         FieldType::Date => {
             schema.insert("type".to_string(), "string".into());
-            schema.insert("format".to_string(), "date".into());
+            match codec {
+                SchemaCodec::Content => schema.insert("format".to_string(), "date".into()),
+                SchemaCodec::Text => schema.insert("pattern".to_string(), DATE_PATTERN.into()),
+            };
         }
         FieldType::DateTime => {
             schema.insert("type".to_string(), "string".into());
-            schema.insert("format".to_string(), "date-time".into());
+            match codec {
+                SchemaCodec::Content => schema.insert("format".to_string(), "date-time".into()),
+                SchemaCodec::Text => schema.insert("pattern".to_string(), DATETIME_PATTERN.into()),
+            };
         }
     }
     serde_json::Value::Object(schema)

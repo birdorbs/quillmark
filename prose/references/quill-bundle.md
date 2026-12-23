@@ -45,8 +45,10 @@ A reader spends a budget on the sizes the central directory declares, before it 
 | Entries in the central directory, directory entries included | 2048 |
 | One file, unpacked | 32 MiB |
 | All files, unpacked | 64 MiB |
+| One entry name | 255 bytes |
+| One entry name's depth | 16 segments |
 
-The entry that trips a bound is refused. The limits are constants of the format, not options a reader raises: deflate tops out near 1032:1, so a megabyte of archive can declare a gigabyte, and the budget is what keeps a reader from allocating it. A writer spends the same budget, so a bundle no reader would take is refused where it is written.
+The entry that trips a bound is refused. A name's bounds keep a reader that walks the tree by recursion from running out of stack. The limits are constants of the format, not options a reader raises: deflate tops out near 1032:1, so a megabyte of archive can declare a gigabyte, and the budget is what keeps a reader from allocating it. A writer spends the same budget, so a bundle no reader would take is refused where it is written.
 
 ## 5. Writing
 
@@ -66,8 +68,8 @@ A bundle outside this specification is refused with one diagnostic:
 | --- | --- |
 | `quill::bundle_invalid` | Bytes that are not a readable ZIP archive: no end record, a truncated or malformed structure, an entry that fails its size or CRC-32 |
 | `quill::bundle_unsupported` | A ZIP feature §2 leaves out: ZIP64, multiple disks, encryption, another compression method, a symbolic link |
-| `quill::bundle_path` | An entry name §3 refuses |
-| `quill::bundle_too_large` | A bound of §4 |
+| `quill::bundle_path` | An entry name §3 refuses, or one past a bound of §4 |
+| `quill::bundle_too_large` | A count or a size past a bound of §4 |
 
 A tree that reads and does not load fails as the in-memory constructor fails, `quill::missing_file` among its codes.
 

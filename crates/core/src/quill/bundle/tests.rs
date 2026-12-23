@@ -208,6 +208,16 @@ fn refuses_an_archive_outside_the_format_by_code() {
         ),
         ("drive", with(raw("C:/a.typ", b"x")), "quill::bundle_path"),
         (
+            "too deep",
+            with(raw(&["d"; 17].join("/"), b"x")),
+            "quill::bundle_path",
+        ),
+        (
+            "too long",
+            with(raw(&"a/".repeat(32_000), b"")),
+            "quill::bundle_path",
+        ),
+        (
             "empty segment",
             with(raw("assets//a.typ", b"x")),
             "quill::bundle_path",

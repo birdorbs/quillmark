@@ -431,6 +431,19 @@ fn test_quill_config_rejects_non_snake_case_identifiers() {
             with_header("schema:\n  profile:\n    fields:\n      DisplayName: { type: text }\n"),
             "quill::invalid_field_name",
         ),
+        // A key at any depth, since an address joins them all with `.`.
+        (
+            with_header(
+                "schema:\n  main:\n    fields:\n      o: { type: object, properties: { a.b: { type: text } } }\n",
+            ),
+            "quill::invalid_field_name",
+        ),
+        (
+            with_header(
+                "schema:\n  main:\n    fields:\n      m: { type: matrix, members: { a: A }, properties: { $path: { type: text } } }\n",
+            ),
+            "quill::invalid_field_name",
+        ),
     ] {
         let errs = QuillConfig::from_yaml_with_warnings(&yaml).expect_err(code);
         assert!(has_code(&errs, code), "{code}: {errs:?}");

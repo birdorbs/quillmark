@@ -13,6 +13,11 @@ pub const MAX_BUNDLE_ENTRIES: usize = 2048;
 pub const MAX_BUNDLE_FILE_BYTES: u64 = 32 * 1024 * 1024;
 /// The most bytes a bundle's files may unpack to together.
 pub const MAX_BUNDLE_BYTES: u64 = 64 * 1024 * 1024;
+/// The most bytes an entry name may hold.
+pub const MAX_BUNDLE_PATH_BYTES: usize = 255;
+/// The most segments an entry name may hold. The tree a bundle loads as recurses
+/// once a directory.
+pub const MAX_BUNDLE_PATH_SEGMENTS: usize = 16;
 
 const LOCAL_SIG: u32 = 0x0403_4b50;
 const CENTRAL_SIG: u32 = 0x0201_4b50;
@@ -109,6 +114,22 @@ impl Budget {
 fn check_path(path: &str) -> Result<(), Diagnostic> {
     if path.is_empty() {
         return Err(bad_path(path, "has an empty name"));
+    }
+    if path.len() > MAX_BUNDLE_PATH_BYTES {
+        let shown: String = path.chars().take(40).collect();
+        return Err(bad_path(
+            &format!("{shown}…"),
+            &format!(
+                "is {} bytes long, over the {MAX_BUNDLE_PATH_BYTES} one may be",
+                path.len()
+            ),
+        ));
+    }
+    if path.split('/').count() > MAX_BUNDLE_PATH_SEGMENTS {
+        return Err(bad_path(
+            path,
+            &format!("is over {MAX_BUNDLE_PATH_SEGMENTS} segments deep"),
+        ));
     }
     if path.starts_with('/') {
         return Err(bad_path(
