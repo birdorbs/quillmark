@@ -1,6 +1,6 @@
 //! A DOCX render end to end: one package that carries the document's text.
 
-use quillmark_core::backend::Backend;
+use quillmark_core::session::LiveSession;
 use quillmark_core::types::{OutputFormat, RenderOptions};
 use quillmark_typst::TypstBackend;
 use serde_json::json;
@@ -16,19 +16,19 @@ fn docx_parts(plate: &str, data: serde_json::Value) -> Vec<(String, Vec<u8>)> {
         ),
         plate,
     );
-    let session = TypstBackend::default()
-        .open(
-            &quill,
-            &data,
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("open");
+    let session = LiveSession::open(
+        &TypstBackend::default(),
+        &quill,
+        &data,
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("open");
     let result = session
-        .render(&RenderOptions::default().with_output_format(OutputFormat::Docx))
+        .render(&RenderOptions::default().with_output_format(OutputFormat::DOCX))
         .expect("render");
     assert_eq!(result.artifacts.len(), 1, "a DOCX render is one artifact");
-    assert_eq!(result.artifacts[0].output_format, OutputFormat::Docx);
+    assert_eq!(result.artifacts[0].output_format, OutputFormat::DOCX);
     word::unzip(&result.artifacts[0].bytes)
 }
 
@@ -65,16 +65,16 @@ fn part(parts: &[(String, Vec<u8>)], name: &str) -> String {
 fn render(plate: &str) -> (Vec<(String, Vec<u8>)>, Vec<String>) {
     let plate = format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}");
     let quill = common::quill_with_plate(&common::yaml(""), &plate);
-    let session = TypstBackend::default()
-        .open(
-            &quill,
-            &json!({}),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("open");
+    let session = LiveSession::open(
+        &TypstBackend::default(),
+        &quill,
+        &json!({}),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("open");
     let result = session
-        .render(&RenderOptions::default().with_output_format(OutputFormat::Docx))
+        .render(&RenderOptions::default().with_output_format(OutputFormat::DOCX))
         .expect("render");
     let codes = result
         .warnings
@@ -293,16 +293,16 @@ fn a_stacks_spaced_lines_keep_a_line_pitch_and_room_for_an_overflowing_word() {
 #[test]
 fn every_fixture_exports_with_all_its_text_placed() {
     for (name, quill, data) in common::typst_fixture_documents() {
-        let session = TypstBackend::default()
-            .open(
-                &quill,
-                &data,
-                common::test_date(),
-                quillmark_core::attachment::Attachments::new(),
-            )
-            .expect("open");
+        let session = LiveSession::open(
+            &TypstBackend::default(),
+            &quill,
+            &data,
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
+        .expect("open");
         let result = session
-            .render(&RenderOptions::default().with_output_format(OutputFormat::Docx))
+            .render(&RenderOptions::default().with_output_format(OutputFormat::DOCX))
             .unwrap_or_else(|e| panic!("{name}: {e:?}"));
         let codes: Vec<_> = result
             .warnings
@@ -505,16 +505,16 @@ fn fixture_parts(name: &str) -> (Vec<(String, Vec<u8>)>, Vec<String>) {
     let data = quill
         .compile_checked(&doc, common::test_date())
         .expect("data");
-    let result = TypstBackend::default()
-        .open(
-            &quill,
-            &data,
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("open")
-        .render(&RenderOptions::default().with_output_format(OutputFormat::Docx))
-        .expect("render");
+    let result = LiveSession::open(
+        &TypstBackend::default(),
+        &quill,
+        &data,
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("open")
+    .render(&RenderOptions::default().with_output_format(OutputFormat::DOCX))
+    .expect("render");
     let codes = result
         .warnings
         .iter()
@@ -720,16 +720,16 @@ fn a_misspelt_or_mistyped_hint_fails_the_compile_with_its_message() {
     ] {
         let plate = format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{HINTS}{hint}\n");
         let quill = common::quill_with_plate(&common::yaml(""), &plate);
-        let err = TypstBackend::default()
-            .open(
-                &quill,
-                &json!({}),
-                common::test_date(),
-                quillmark_core::attachment::Attachments::new(),
-            )
-            .and_then(|s| s.render(&RenderOptions::default().with_output_format(OutputFormat::Pdf)))
-            .err()
-            .expect("a compile error");
+        let err = LiveSession::open(
+            &TypstBackend::default(),
+            &quill,
+            &json!({}),
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
+        .and_then(|s| s.render(&RenderOptions::default().with_output_format(OutputFormat::PDF)))
+        .err()
+        .expect("a compile error");
         assert!(format!("{err:?}").contains(message), "{hint}: {err:?}");
     }
 }

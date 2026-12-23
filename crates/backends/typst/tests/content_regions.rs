@@ -2,7 +2,6 @@
 //! ink, the `form-field` `field:` binding — and the forward
 //! `field_at`/`position_at`/`locate` navigation over them.
 
-use quillmark_core::backend::Backend;
 use quillmark_core::region::HitGranularity;
 use quillmark_core::session::LiveSession;
 use quillmark_typst::TypstBackend;
@@ -11,14 +10,14 @@ mod common;
 use common::{body_session, content, quill_with_plate as quill, yaml};
 
 fn open(schema: &str, plate: &str, data: serde_json::Value) -> LiveSession {
-    TypstBackend::default()
-        .open(
-            &quill(&yaml(schema), plate),
-            &data,
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("open")
+    LiveSession::open(
+        &TypstBackend::default(),
+        &quill(&yaml(schema), plate),
+        &data,
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("open")
 }
 
 fn centre(rect: [f32; 4]) -> (f32, f32) {
@@ -203,14 +202,14 @@ fn a_scalar_printed_in_an_imported_module_surfaces_a_region() {
             ),
         ],
     );
-    let session = TypstBackend::default()
-        .open(
-            &q,
-            &serde_json::json!({ "count": 1042 }),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("open");
+    let session = LiveSession::open(
+        &TypstBackend::default(),
+        &q,
+        &serde_json::json!({ "count": 1042 }),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("open");
     let regions = session.regions();
     let count = regions
         .iter()
@@ -502,15 +501,15 @@ fn form_field_path_rejected_when_address_tables_are_empty() {
 #import "@local/quillmark-helper:0.2.0" as qm
 #qm.form-field("S", type: "text", value: "x", field: "subject")
 "#;
-    let err = TypstBackend::default()
-        .open(
-            &quill(&yaml("schema:\n  main: {}\n"), PLATE),
-            &serde_json::json!({}),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .err()
-        .expect("an address must still fail when the tables are empty, not absent");
+    let err = LiveSession::open(
+        &TypstBackend::default(),
+        &quill(&yaml("schema:\n  main: {}\n"), PLATE),
+        &serde_json::json!({}),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .err()
+    .expect("an address must still fail when the tables are empty, not absent");
     let msg = format!("{err:?}");
     assert!(
         msg.contains("subject"),
@@ -545,8 +544,7 @@ fn adversarial_codegen_inputs_still_compile() {
         ],
         ..Content::empty()
     };
-    TypstBackend::default()
-        .open(
+    LiveSession::open(&TypstBackend::default(),
             &quill(
                 &yaml("schema:\n  main:\n    fields:\n      prose: { type: richtext, shape: blocks }\n      overlap: { type: richtext, shape: blocks }\n"),
                 PLATE,

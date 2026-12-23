@@ -35,8 +35,8 @@ use quillmark_core::{
     backend::{Backend, CompileInput, Compiled, Compiler, FontFace, Pages},
     error::{Diagnostic, RenderError, RenderResult, Severity},
     quill::{
-        CalendarDate, QUILLMARK_IMAGE_KEY, QUILLMARK_ROSTER_KEY, Quill, QuillConfig,
-        build_transform_schema,
+        BlockConstruct, CalendarDate, QUILLMARK_IMAGE_KEY, QUILLMARK_ROSTER_KEY, Quill,
+        QuillConfig, build_transform_schema,
     },
     region::{ContentHit, RenderedRegion},
     types::{OutputFormat, RenderOptions},
@@ -57,10 +57,10 @@ impl TypstBackend {
 }
 
 const SUPPORTED_FORMATS: &[OutputFormat] = &[
-    OutputFormat::Pdf,
-    OutputFormat::Svg,
-    OutputFormat::Png,
-    OutputFormat::Docx,
+    OutputFormat::PDF,
+    OutputFormat::SVG,
+    OutputFormat::PNG,
+    OutputFormat::DOCX,
 ];
 
 /// Persisting the world keeps fonts, packages, and assets parsed once per
@@ -123,8 +123,12 @@ fn compile_plate(
     schema_meta: &SchemaMeta,
 ) -> Result<CompiledPlate, RenderError> {
     let CompileInput {
-        data, attachments, ..
+        data,
+        attachments,
+        today,
+        ..
     } = input;
+    world.set_today(today);
     let mut refs = Vec::new();
     config.each_plate_image(data, &mut |at, key| {
         refs.push((at.clone(), key.to_string()))
@@ -262,9 +266,14 @@ pub(crate) fn page_hashes(document: &typst_layout::PagedDocument) -> Vec<u128> {
 }
 
 impl Compiled for CompiledPlate {
-    fn render(&self, opts: &RenderOptions) -> Result<RenderResult, RenderError> {
+    fn render(
+        &self,
+        format: OutputFormat,
+        opts: &RenderOptions,
+    ) -> Result<RenderResult, RenderError> {
         compile::render_document_pages(
             &self.document,
+            format,
             opts,
             &self.field_specs,
             &self.fallback_title,
@@ -438,24 +447,23 @@ fn helper_source(world: &world::QuillWorld) -> Result<typst::syntax::Source, Ren
 }
 
 impl Backend for TypstBackend {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> &str {
         "typst"
     }
 
-    fn supported_formats(&self) -> &'static [OutputFormat] {
+    fn supported_formats(&self) -> &[OutputFormat] {
         SUPPORTED_FORMATS
     }
 
-    fn compiler(
-        &self,
-        source: &Quill,
-        today: CalendarDate,
-    ) -> Result<Box<dyn Compiler>, RenderError> {
+    fn declines(&self) -> &[BlockConstruct] {
+        quillmark_core::backend::declines(self.id())
+    }
+
+    fn compiler(&self, source: &Quill) -> Result<Box<dyn Compiler>, RenderError> {
         let plate = read_plate(source)?;
         let config = source.config().clone();
-        let mut world = quill_world(source, &plate, &self.library)?;
+        let world = quill_world(source, &plate, &self.library)?;
         check_helper_imports(&world)?;
-        world.set_today(today);
         Ok(Box::new(PlateCompiler {
             world,
             schema_meta: SchemaMeta::from_config(&config),

@@ -275,7 +275,7 @@ fn surfaces(entry: &Value, engine: &Engine, quill: &Quill, doc: &Document) -> Ve
         quill,
         doc,
         common::test_date(),
-        &RenderOptions::default().with_output_format(OutputFormat::Svg),
+        &RenderOptions::default().with_output_format(OutputFormat::SVG),
     ) {
         Ok(result) => {
             let codes: Value = result

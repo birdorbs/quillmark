@@ -55,10 +55,10 @@ py_enum! {
 impl From<PyOutputFormat> for OutputFormat {
     fn from(val: PyOutputFormat) -> Self {
         match val {
-            PyOutputFormat::PDF => OutputFormat::Pdf,
-            PyOutputFormat::SVG => OutputFormat::Svg,
-            PyOutputFormat::PNG => OutputFormat::Png,
-            PyOutputFormat::DOCX => OutputFormat::Docx,
+            PyOutputFormat::PDF => OutputFormat::PDF,
+            PyOutputFormat::SVG => OutputFormat::SVG,
+            PyOutputFormat::PNG => OutputFormat::PNG,
+            PyOutputFormat::DOCX => OutputFormat::DOCX,
         }
     }
 }
@@ -66,10 +66,11 @@ impl From<PyOutputFormat> for OutputFormat {
 impl From<OutputFormat> for PyOutputFormat {
     fn from(val: OutputFormat) -> Self {
         match val {
-            OutputFormat::Pdf => PyOutputFormat::PDF,
-            OutputFormat::Svg => PyOutputFormat::SVG,
-            OutputFormat::Png => PyOutputFormat::PNG,
-            OutputFormat::Docx => PyOutputFormat::DOCX,
+            OutputFormat::PDF => PyOutputFormat::PDF,
+            OutputFormat::SVG => PyOutputFormat::SVG,
+            OutputFormat::PNG => PyOutputFormat::PNG,
+            OutputFormat::DOCX => PyOutputFormat::DOCX,
+            other => unreachable!("no backend this package registers renders to {other}"),
         }
     }
 }

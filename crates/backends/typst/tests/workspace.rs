@@ -142,7 +142,7 @@ fn a_manifest_cannot_escape_the_workspace_or_replace_the_helper() {
 /// The workspace warns of what the quill's load skipped as a render does.
 #[test]
 fn a_workspace_carries_the_load_warnings_a_render_does() {
-    use quillmark_core::{backend::Backend, quill::CalendarDate};
+    use quillmark_core::quill::CalendarDate;
 
     let q = quill(
         "quill:\n  name: t\n  version: 0.1.0\n  backend: typst\n  description: t\n\
@@ -160,14 +160,14 @@ fn a_workspace_carries_the_load_warnings_a_render_does() {
     )
     .expect("workspace");
     let today = CalendarDate::new(2026, 3, 14).expect("a calendar day");
-    let session = quillmark_typst::TypstBackend::default()
-        .open(
-            &q,
-            &serde_json::json!({}),
-            today,
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("the plate renders");
+    let session = quillmark_core::session::LiveSession::open(
+        &quillmark_typst::TypstBackend::default(),
+        &q,
+        &serde_json::json!({}),
+        today,
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("the plate renders");
     assert_eq!(ws.warnings, session.warnings());
     let codes: Vec<_> = ws.warnings.iter().map(|d| d.code.as_deref()).collect();
     assert_eq!(codes, [Some("typst::package_manifest")]);

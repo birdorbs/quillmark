@@ -208,7 +208,7 @@ pub fn execute(args: RenderArgs) -> Result<()> {
     }
     // A format that writes one file never numbers a page.
     let others = match output_format {
-        OutputFormat::Svg | OutputFormat::Png => other_pages(&output_path, pages),
+        OutputFormat::SVG | OutputFormat::PNG => other_pages(&output_path, pages),
         _ => Vec::new(),
     };
 
@@ -350,6 +350,6 @@ fn resolve_format(flag: Option<&str>, output: Option<&Path>) -> Result<OutputFor
         ))),
         (flag, named) => Ok(flag
             .or(named.map(|(format, _)| format))
-            .unwrap_or(OutputFormat::Pdf)),
+            .unwrap_or(OutputFormat::PDF)),
     }
 }

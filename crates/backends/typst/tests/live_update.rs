@@ -2,8 +2,8 @@
 //! reports the dirty page set. Commit is transactional: a failed recompile
 //! leaves every read serving the last-good compile.
 
+use quillmark_core::session::LiveSession;
 use quillmark_core::{
-    backend::Backend,
     quill::Quill,
     types::{OutputFormat, RenderOptions},
 };
@@ -44,14 +44,14 @@ fn update_commits_and_dirties_only_the_touched_suffix() {
     let q = quill();
     let n = 60;
 
-    let mut session = backend
-        .open(
-            &q,
-            &json!({ "msg": msg(n, None, "") }),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("open");
+    let mut session = LiveSession::open(
+        &backend,
+        &q,
+        &json!({ "msg": msg(n, None, "") }),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("open");
     let pages = session.page_count();
     assert!(pages >= 3, "fixture must span several pages, got {pages}");
 
@@ -121,14 +121,14 @@ fn update_with_reordered_fields_same_content_is_clean() {
     )
     .unwrap();
 
-    let mut session = backend
-        .open(
-            &q,
-            &opened,
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("open");
+    let mut session = LiveSession::open(
+        &backend,
+        &q,
+        &opened,
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("open");
     let cs = session.update_data(&reordered).expect("update reordered");
     assert!(
         cs.dirty_pages.is_empty(),
@@ -147,14 +147,14 @@ fn update_is_transactional_on_compile_failure() {
     let backend = TypstBackend::default();
     let q = quill();
 
-    let mut session = backend
-        .open(
-            &q,
-            &json!({ "msg": "last good" }),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("open");
+    let mut session = LiveSession::open(
+        &backend,
+        &q,
+        &json!({ "msg": "last good" }),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("open");
     let pages = session.page_count();
 
     // No `msg` key → the plate's `data.at("msg")` fails at eval.
@@ -165,7 +165,7 @@ fn update_is_transactional_on_compile_failure() {
 
     assert_eq!(session.page_count(), pages);
     session
-        .render(&RenderOptions::default().with_output_format(OutputFormat::Pdf))
+        .render(&RenderOptions::default().with_output_format(OutputFormat::PDF))
         .expect("render serves last-good");
 
     let cs = session
@@ -179,14 +179,14 @@ fn update_tracks_page_count_growth_and_shrink() {
     let backend = TypstBackend::default();
     let q = quill();
 
-    let mut session = backend
-        .open(
-            &q,
-            &json!({ "msg": msg(4, None, "") }),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("open");
+    let mut session = LiveSession::open(
+        &backend,
+        &q,
+        &json!({ "msg": msg(4, None, "") }),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("open");
     let small = session.page_count();
 
     let cs = session

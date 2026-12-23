@@ -3,7 +3,7 @@
 //! and the ink a claim takes on a laid-out page. Which addresses a claim
 //! admits is stated in `quillmark/tests/address_grammar.rs`.
 
-use quillmark_core::backend::Backend;
+use quillmark_core::session::LiveSession;
 use quillmark_typst::TypstBackend;
 
 mod common;
@@ -17,7 +17,8 @@ fn compile(
         ),
         plate,
     );
-    TypstBackend::default().open(
+    LiveSession::open(
+        &TypstBackend::default(),
         &source,
         &serde_json::json!({ "classification": "SECRET", "subject": "Widgets" }),
         common::test_date(),
@@ -193,14 +194,14 @@ fn a_claim_around_a_content_field_moves_none_of_its_regions() {
                  #set strike(stroke: 12pt)\n{print}\n"
             ),
         );
-        TypstBackend::default()
-            .open(
-                &source,
-                &serde_json::json!({ "subject": "Widgets", "prose": body }),
-                common::test_date(),
-                quillmark_core::attachment::Attachments::new(),
-            )
-            .expect("open")
+        LiveSession::open(
+            &TypstBackend::default(),
+            &source,
+            &serde_json::json!({ "subject": "Widgets", "prose": body }),
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
+        .expect("open")
     };
     let of = |session: &LiveSession| -> Vec<_> {
         session

@@ -7,7 +7,7 @@
 //! what only a whole session answers: the region a print surfaces and the click
 //! it takes.
 
-use quillmark_core::backend::Backend;
+use quillmark_core::session::LiveSession;
 use quillmark_typst::TypstBackend;
 
 mod common;
@@ -89,14 +89,14 @@ fn data() -> serde_json::Value {
 }
 
 fn open(plate: &str) -> quillmark_core::session::LiveSession {
-    TypstBackend::default()
-        .open(
-            &common::quill_with_plate(YAML, plate),
-            &data(),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("open")
+    LiveSession::open(
+        &TypstBackend::default(),
+        &common::quill_with_plate(YAML, plate),
+        &data(),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("open")
 }
 
 /// An ink print, one through a bound dictionary, a widget and a claim each
@@ -267,16 +267,16 @@ schema:
   qm.region(card.at("$path") + "origin.office")[#card.origin.office]
 }
 "#;
-    let session = TypstBackend::default()
-        .open(
-            &common::quill_with_plate(CARD_YAML, plate),
-            &serde_json::json!({
-                "$cards": [ { "$kind": "endorsement", "origin": { "office": "SAF/AA" } } ]
-            }),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("open");
+    let session = LiveSession::open(
+        &TypstBackend::default(),
+        &common::quill_with_plate(CARD_YAML, plate),
+        &serde_json::json!({
+            "$cards": [ { "$kind": "endorsement", "origin": { "office": "SAF/AA" } } ]
+        }),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("open");
     let regions = session.regions();
     assert!(
         regions
@@ -297,14 +297,14 @@ fn a_blank_date_still_projects_none() {
 "#;
     let mut blank = data();
     blank["classification"]["reply_by"] = serde_json::Value::String(String::new());
-    TypstBackend::default()
-        .open(
-            &common::quill_with_plate(YAML, plate),
-            &blank,
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("a blank date compiles");
+    LiveSession::open(
+        &TypstBackend::default(),
+        &common::quill_with_plate(YAML, plate),
+        &blank,
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("a blank date compiles");
 }
 
 /// Spreading a typed dictionary into a function passes its `$path` as a named
@@ -317,7 +317,8 @@ fn spreading_a_typed_dictionary_hints_its_path_key() {
 #line(..qm.data.address)
 "#;
     let quill = common::quill_with_plate(YAML, plate);
-    let diags = match TypstBackend::default().open(
+    let diags = match LiveSession::open(
+        &TypstBackend::default(),
         &quill,
         &data(),
         common::test_date(),
@@ -334,12 +335,12 @@ fn spreading_a_typed_dictionary_hints_its_path_key() {
     assert!(hint.contains("..rest"), "{hint}");
 
     let sunk = plate.replace("street: none)", "street: none, ..rest)");
-    TypstBackend::default()
-        .open(
-            &common::quill_with_plate(YAML, &sunk),
-            &data(),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("the hinted sink takes `$path`");
+    LiveSession::open(
+        &TypstBackend::default(),
+        &common::quill_with_plate(YAML, &sunk),
+        &data(),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("the hinted sink takes `$path`");
 }

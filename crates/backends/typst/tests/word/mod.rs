@@ -4,7 +4,7 @@
 
 #![allow(dead_code)]
 
-use quillmark_core::backend::Backend;
+use quillmark_core::session::LiveSession;
 use quillmark_core::types::{OutputFormat, RenderOptions};
 use quillmark_typst::TypstBackend;
 use serde_json::json;
@@ -195,16 +195,16 @@ pub fn typst_line(quill: &quillmark_core::quill::Quill, text: &str) -> (u32, f64
 }
 
 pub fn render_quill(quill: &quillmark_core::quill::Quill) -> Word {
-    let session = TypstBackend::default()
-        .open(
-            quill,
-            &json!({}),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("open");
+    let session = LiveSession::open(
+        &TypstBackend::default(),
+        quill,
+        &json!({}),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("open");
     let result = session
-        .render(&RenderOptions::default().with_output_format(OutputFormat::Docx))
+        .render(&RenderOptions::default().with_output_format(OutputFormat::DOCX))
         .expect("render");
     Word {
         parts: unzip(&result.artifacts[0].bytes),

@@ -1808,7 +1808,6 @@ fn an_em_column_with_no_block_around_it_resolves_at_the_text_size() {
 
 #[test]
 fn a_failed_update_leaves_the_word_export_of_the_served_document() {
-    use quillmark_core::backend::Backend;
     use quillmark_core::types::{OutputFormat, RenderOptions};
     let quill = common::quill_with_plate(
         &common::yaml("schema:\n  main:\n    fields:\n      title: { type: text }\n"),
@@ -1817,15 +1816,15 @@ fn a_failed_update_leaves_the_word_export_of_the_served_document() {
          #if qm.data.title == \"boom\" { panic(\"boom\") }\n\
          #block[Title #qm.data.title]\n#block[Second block.]\n",
     );
-    let mut session = quillmark_typst::TypstBackend::default()
-        .open(
-            &quill,
-            &serde_json::json!({ "title": "ok" }),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("open");
-    let docx = RenderOptions::default().with_output_format(OutputFormat::Docx);
+    let mut session = quillmark_core::session::LiveSession::open(
+        &quillmark_typst::TypstBackend::default(),
+        &quill,
+        &serde_json::json!({ "title": "ok" }),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("open");
+    let docx = RenderOptions::default().with_output_format(OutputFormat::DOCX);
     let before = session.render(&docx).expect("render");
     assert!(
         session

@@ -10,7 +10,8 @@
 
 #![cfg(all(feature = "typst", feature = "acroform"))]
 
-use quillmark::{Backend, Quill};
+use quillmark::Quill;
+use quillmark_core::session::LiveSession;
 use quillmark_typst::TypstBackend;
 
 mod common;
@@ -295,14 +296,14 @@ fn bound(call: &str, address: &str) -> String {
 }
 
 fn compile(plate: &str) -> Result<quillmark::LiveSession, String> {
-    TypstBackend::default()
-        .open(
-            &quill(plate),
-            &data(),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .map_err(|e| format!("{e}"))
+    LiveSession::open(
+        &TypstBackend::default(),
+        &quill(plate),
+        &data(),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .map_err(|e| format!("{e}"))
 }
 
 #[test]

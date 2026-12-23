@@ -151,6 +151,7 @@ impl Location {
 /// Structured diagnostic information.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Diagnostic {
     pub severity: Severity,
     /// Stable error code, e.g. `"parse::empty_input"` or `"typst::type_error"`.
@@ -621,6 +622,7 @@ impl From<ParseError> for RenderError {
 }
 
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct RenderResult {
     pub artifacts: Vec<crate::types::Artifact>,
     pub warnings: Vec<Diagnostic>,

@@ -4,58 +4,47 @@ use crate::attachment::Attachments;
 use crate::error::{Diagnostic, RenderError, RenderResult};
 use crate::quill::{BlockConstruct, CalendarDate, Quill};
 use crate::region::{ContentHit, RenderedRegion};
+use crate::types::{OutputFormat, RenderOptions};
 use crate::widget::{TextFit, Widget};
-use crate::{
-    session::LiveSession,
-    types::{OutputFormat, RenderOptions},
-};
 
 /// An output backend: what turns a quill's plate data into a document.
 ///
 /// A backend answers with values. [`compiler`](Self::compiler) reads the quill
 /// once, [`Compiler::compile`] turns one set of plate data into a [`Compiled`],
-/// and [`LiveSession`] owns everything between compiles: which compile is
+/// and [`LiveSession`](crate::session::LiveSession) owns everything between compiles: which compile is
 /// served, the attachments, and what an edit changed. So a backend holds no
 /// session state and cannot get it wrong.
+/// [`LiveSession::open`](crate::session::LiveSession::open) puts one to work.
 ///
-/// The engine registers the built-in backends alone.
+/// An engine starts with the built-in backends, and a host adds others.
 pub trait Backend: Send + Sync + std::fmt::Debug {
-    /// The backend identifier, e.g. `"typst"`.
-    fn id(&self) -> &'static str;
+    /// The backend identifier, e.g. `"typst"`: what a quill's `backend:` names,
+    /// so one a quill can spell, a `snake_case` word.
+    fn id(&self) -> &str;
 
-    fn supported_formats(&self) -> &'static [OutputFormat];
+    /// The formats a compile renders to, never none: the first is what a render
+    /// naming no format gets.
+    fn supported_formats(&self) -> &[OutputFormat];
+
+    /// The content constructs the backend typesets nothing for, empty when it
+    /// draws them all. The session warns of each one a document holds, under
+    /// [`DECLINED_CONSTRUCT`], so name every one the output will lack.
+    ///
+    /// [`Quill::validate`] runs with no backend at hand and reads the built-in
+    /// backends' [`declines`] alone, so another backend's declines are told by a
+    /// session and a render, not by a validation.
+    fn declines(&self) -> &[BlockConstruct];
 
     /// Read what every compile of `source` shares, compiling nothing.
     ///
     /// The backend pulls whatever static inputs it needs straight from
     /// `source`. There is no universal "template" input: a plate is one
-    /// backend's private notion, read by that backend from its own files.
+    /// backend's private notion, read by that backend from its own files. What
+    /// a host supplies, such as fonts, the backend takes at its construction.
     ///
-    /// `today` is the render date every compile's data is built with. A backend
-    /// whose plates can ask for the date answers with it.
-    fn compiler(
-        &self,
-        source: &Quill,
-        today: CalendarDate,
-    ) -> Result<Box<dyn Compiler>, RenderError>;
-
-    /// Open a live render session on `json_data`, the plate data of a document
-    /// of `source`. `attachments` holds the bytes its image references name.
-    fn open(
-        &self,
-        source: &Quill,
-        json_data: &serde_json::Value,
-        today: CalendarDate,
-        attachments: Attachments,
-    ) -> Result<LiveSession, RenderError> {
-        LiveSession::new(
-            self.compiler(source, today)?,
-            source.config().clone(),
-            today,
-            json_data,
-            attachments,
-        )
-    }
+    /// Loading checks the keys of a built-in backend's `Quill.yaml` section
+    /// alone, so another backend refuses here a key it does not read.
+    fn compiler(&self, source: &Quill) -> Result<Box<dyn Compiler>, RenderError>;
 
     /// The text faces a `font_family` mark may set in a session of
     /// `source`: the host library's. None for a backend that reads no fonts.
@@ -75,11 +64,22 @@ pub struct CompileInput<'a> {
     /// The bytes the data's image references name. A backend that draws no
     /// images ignores them.
     pub attachments: &'a Attachments,
+    /// The render date, which `data` was built with. A backend whose plates can
+    /// ask for the date answers with it.
+    pub today: CalendarDate,
 }
 
 impl<'a> CompileInput<'a> {
-    pub fn new(data: &'a serde_json::Value, attachments: &'a Attachments) -> Self {
-        Self { data, attachments }
+    pub fn new(
+        data: &'a serde_json::Value,
+        attachments: &'a Attachments,
+        today: CalendarDate,
+    ) -> Self {
+        Self {
+            data,
+            attachments,
+            today,
+        }
     }
 }
 
@@ -88,6 +88,9 @@ impl<'a> CompileInput<'a> {
 /// `&mut` is for what makes the next compile cheap, such as parsed fonts or a
 /// previous raster. It never shows: the same input compiles to the same
 /// [`Compiled`] whatever came before it, failures included.
+///
+/// A compile is synchronous and reads its input alone: it fetches nothing and
+/// calls back to no host.
 pub trait Compiler: Send + Sync + 'static {
     fn compile(&mut self, input: CompileInput<'_>) -> Result<Box<dyn Compiled>, RenderError>;
 
@@ -102,10 +105,15 @@ pub trait Compiler: Send + Sync + 'static {
 /// One compile of one document, immutable: a later compile, or a failed one,
 /// changes nothing it answers.
 pub trait Compiled: Send + Sync + 'static {
-    /// The document as `opts.output_format`, or as the backend's first format.
+    /// The document as `format`, one of [`Backend::supported_formats`]: the
+    /// session has settled `opts.output_format`, its default and its refusal.
     /// Regions and [`warnings`](Self::warnings) are the session's to add; a
     /// backend returns the warnings of this export alone.
-    fn render(&self, opts: &RenderOptions) -> Result<RenderResult, RenderError>;
+    fn render(
+        &self,
+        format: OutputFormat,
+        opts: &RenderOptions,
+    ) -> Result<RenderResult, RenderError>;
 
     /// The compile's non-fatal diagnostics.
     fn warnings(&self) -> &[Diagnostic] {
@@ -128,7 +136,7 @@ pub trait Compiled: Send + Sync + 'static {
 /// `/MediaBox`) answers relative to that corner.
 ///
 /// The members past [`rgba`](Self::rgba) place schema fields. Each defaults to
-/// placing none.
+/// placing none, and one added later will too.
 pub trait Pages {
     fn count(&self) -> usize;
 
@@ -244,10 +252,10 @@ pub struct FontFace {
     pub data: std::sync::Arc<[u8]>,
 }
 
-/// The refusal every backend owes a format outside its
+/// The refusal of a format outside a backend's
 /// [`Backend::supported_formats`], under `backend::format_not_supported`.
 /// `backend` names the backend in the message; `supported` becomes the hint.
-pub fn unsupported_format(
+pub(crate) fn unsupported_format(
     format: OutputFormat,
     backend: &str,
     supported: &[OutputFormat],
@@ -269,9 +277,9 @@ pub fn unsupported_format(
 /// The diagnostic code a backend's own declined construct rides.
 pub const DECLINED_CONSTRUCT: &str = "backend::declined_construct";
 
-/// The constructs the backend `id` typesets nothing for: the one table a
-/// backend's render and [`Quill::validate`] both read, so the two cannot
-/// disagree. An id the table does not name declines nothing.
+/// The constructs the built-in backend `id` typesets nothing for: the one table
+/// its [`Backend::declines`] and [`Quill::validate`] both read, so the two
+/// cannot disagree. An id the table does not name declines nothing.
 pub fn declines(id: &str) -> &'static [BlockConstruct] {
     match id {
         "typst" => &[],
@@ -589,7 +597,10 @@ pub fn selected_pages(
 pub fn page_selection_not_supported(format: OutputFormat) -> RenderError {
     RenderError::coded_hint(
         "backend::page_selection_not_supported",
-        format!("{format:?} output does not support page selection"),
+        format!(
+            "{} output does not support page selection",
+            format.as_str().to_uppercase()
+        ),
         "Drop the page selection to render the whole document, or ask for a per-page format.",
     )
 }

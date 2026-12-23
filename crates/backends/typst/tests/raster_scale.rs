@@ -6,7 +6,7 @@
 //! that check, and every page it counts paints at the size the check counts.
 
 use quillmark_core::{
-    backend::{Backend, raster_size},
+    backend::raster_size,
     error::RenderError,
     session::LiveSession,
     types::{OutputFormat, RenderOptions},
@@ -19,17 +19,17 @@ use common::{quill_with_plate as quill, yaml};
 const PLATE: &str = "#set page(width: 200pt, height: 120pt, margin: 12pt)\nink\n";
 
 fn open() -> LiveSession {
-    TypstBackend::default()
-        .open(
-            &quill(
-                &yaml("schema:\n  main:\n    body:\n    fields: {}\n"),
-                PLATE,
-            ),
-            &serde_json::json!({}),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("open")
+    LiveSession::open(
+        &TypstBackend::default(),
+        &quill(
+            &yaml("schema:\n  main:\n    body:\n    fields: {}\n"),
+            PLATE,
+        ),
+        &serde_json::json!({}),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("open")
 }
 
 fn code(err: RenderError) -> String {
@@ -45,7 +45,7 @@ fn both_raster_knobs_reach_the_check_and_every_counted_page_paints() {
 
     let png = |ppi: f32| {
         RenderOptions::default()
-            .with_output_format(OutputFormat::Png)
+            .with_output_format(OutputFormat::PNG)
             .with_ppi(ppi)
     };
     assert_eq!(
@@ -103,20 +103,20 @@ fn both_raster_knobs_reach_the_check_and_every_counted_page_paints() {
 #[test]
 fn the_ppi_a_refusal_names_renders_every_selected_page() {
     let plate = "#page(width: 100pt, height: 9000pt)[A]\n#page(width: 100pt, height: 12000pt)[B]\n";
-    let session = TypstBackend::default()
-        .open(
-            &quill(
-                &yaml("schema:\n  main:\n    body:\n    fields: {}\n"),
-                plate,
-            ),
-            &serde_json::json!({}),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("open");
+    let session = LiveSession::open(
+        &TypstBackend::default(),
+        &quill(
+            &yaml("schema:\n  main:\n    body:\n    fields: {}\n"),
+            plate,
+        ),
+        &serde_json::json!({}),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("open");
     let png = |ppi: f32| {
         RenderOptions::default()
-            .with_output_format(OutputFormat::Png)
+            .with_output_format(OutputFormat::PNG)
             .with_ppi(ppi)
     };
 

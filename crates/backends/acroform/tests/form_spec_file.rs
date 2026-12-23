@@ -118,7 +118,7 @@ fn render_with_fields(extra: &[serde_json::Value]) -> lopdf::Document {
             &quill,
             &doc,
             common::test_date(),
-            &RenderOptions::default().with_output_format(OutputFormat::Pdf),
+            &RenderOptions::default().with_output_format(OutputFormat::PDF),
         )
         .expect("render ok");
     lopdf::Document::load_mem(&result.artifacts[0].bytes).expect("reparse")

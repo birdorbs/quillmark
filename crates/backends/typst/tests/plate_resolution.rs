@@ -1,7 +1,7 @@
 //! The Typst backend resolves its own plate at `open`: `plate.typ` by name, or
 //! the file `typst.plate_file` names.
 
-use quillmark_core::backend::Backend;
+use quillmark_core::session::LiveSession;
 use quillmark_typst::TypstBackend;
 
 mod common;
@@ -21,14 +21,14 @@ fn the_plate_is_plate_typ_by_name_unless_plate_file_names_another() {
         quillmark_typst::plate_file(&by_name).expect("plate.typ loads"),
         "plate.typ"
     );
-    TypstBackend::default()
-        .open(
-            &by_name,
-            &serde_json::json!({}),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("plate.typ renders");
+    LiveSession::open(
+        &TypstBackend::default(),
+        &by_name,
+        &serde_json::json!({}),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("plate.typ renders");
 
     let declared = tree_quill(&[
         (
@@ -42,14 +42,14 @@ fn the_plate_is_plate_typ_by_name_unless_plate_file_names_another() {
         quillmark_typst::plate_file(&declared).expect("the plate loads"),
         "tpl/main.typ"
     );
-    TypstBackend::default()
-        .open(
-            &declared,
-            &serde_json::json!({}),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("the declared plate renders, and plate.typ is not compiled");
+    LiveSession::open(
+        &TypstBackend::default(),
+        &declared,
+        &serde_json::json!({}),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("the declared plate renders, and plate.typ is not compiled");
 }
 
 /// A quill holding no `plate.typ` and declaring no `plate_file` has no plate:
@@ -113,16 +113,16 @@ fn a_plate_file_drops_its_dot_and_empty_steps() {
             quillmark_typst::plate_file(&q).expect("the plate loads"),
             file
         );
-        let session = TypstBackend::default()
-            .open(
-                &q,
-                &serde_json::json!({}),
-                common::test_date(),
-                quillmark_core::attachment::Attachments::new(),
-            )
-            .expect("the plate loads");
+        let session = LiveSession::open(
+            &TypstBackend::default(),
+            &q,
+            &serde_json::json!({}),
+            common::test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
+        .expect("the plate loads");
         let pdf = session
-            .render(&RenderOptions::default().with_output_format(OutputFormat::Pdf))
+            .render(&RenderOptions::default().with_output_format(OutputFormat::PDF))
             .expect("the plate renders");
         assert!(!pdf.artifacts[0].bytes.is_empty());
         let located: Vec<_> = session
@@ -362,7 +362,8 @@ fn every_helper_import_but_the_module_form_fails_at_open() {
         assert_eq!((at.file.as_str(), at.line), (file, line), "{import}");
     }
 
-    let session = TypstBackend::default().open(
+    let session = LiveSession::open(
+        &TypstBackend::default(),
         &tree_quill(&[
             ("Quill.yaml", YAML),
             (
@@ -378,7 +379,8 @@ fn every_helper_import_but_the_module_form_fails_at_open() {
 }
 
 fn open_err(files: &[(&str, &str)]) -> Vec<quillmark_core::error::Diagnostic> {
-    match TypstBackend::default().open(
+    match LiveSession::open(
+        &TypstBackend::default(),
         &tree_quill(files),
         &serde_json::json!({}),
         common::test_date(),

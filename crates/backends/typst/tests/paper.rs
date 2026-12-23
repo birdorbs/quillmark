@@ -2,9 +2,9 @@
 //! the Typst element a plate styles, and a reference that resolves to nothing
 //! draws as it was typed rather than failing the compile.
 
-use quillmark_core::backend::Backend;
 use quillmark_core::error::Diagnostic;
 use quillmark_core::quill::Quill;
+use quillmark_core::session::LiveSession;
 use quillmark_core::types::{OutputFormat, RenderOptions};
 use quillmark_typst::TypstBackend;
 
@@ -31,16 +31,16 @@ fn quill(checks: &str) -> Quill {
 
 fn render(quill: &Quill, markdown: &str, refs: &str) -> (String, Vec<Diagnostic>) {
     let data = serde_json::json!({ "$body": common::content(markdown), "references": refs });
-    let session = TypstBackend::default()
-        .open(
-            quill,
-            &data,
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .unwrap_or_else(|e| panic!("{markdown:?} compiles: {e}"));
+    let session = LiveSession::open(
+        &TypstBackend::default(),
+        quill,
+        &data,
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .unwrap_or_else(|e| panic!("{markdown:?} compiles: {e}"));
     let result = session
-        .render(&RenderOptions::default().with_output_format(OutputFormat::Svg))
+        .render(&RenderOptions::default().with_output_format(OutputFormat::SVG))
         .expect("render");
     let svg = String::from_utf8(result.artifacts[0].bytes.clone()).expect("utf8");
     (svg, result.warnings)

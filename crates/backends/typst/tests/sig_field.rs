@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use quillmark_core::backend::Backend;
+use quillmark_core::session::LiveSession;
 use quillmark_typst::TypstBackend;
 
 mod common;
@@ -183,8 +183,7 @@ fn form_field_regions_key_on_bound_schema_field() {
         ),
         plate,
     );
-    let session = TypstBackend::default()
-        .open(
+    let session = LiveSession::open(&TypstBackend::default(),
             &source,
             &serde_json::json!({ "f_txt": common::content("FIRST M. LAST"), "f_sig": common::content("") }),
             common::test_date(),

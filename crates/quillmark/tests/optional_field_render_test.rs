@@ -39,7 +39,7 @@ fn render(plate: &str, fields: &str) -> Result<(), String> {
     Engine::new()
         .open(&quill, &parsed, common::test_date())
         .and_then(|session| {
-            session.render(&RenderOptions::default().with_output_format(OutputFormat::Svg))
+            session.render(&RenderOptions::default().with_output_format(OutputFormat::SVG))
         })
         .map(|_| ())
         .map_err(|e| format!("{e:?}"))

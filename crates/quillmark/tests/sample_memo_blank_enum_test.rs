@@ -59,7 +59,7 @@ fn every_enum_authored_blank_still_renders() {
             quill,
             &parsed,
             common::test_date(),
-            &RenderOptions::default().with_output_format(OutputFormat::Pdf),
+            &RenderOptions::default().with_output_format(OutputFormat::PDF),
         )
         .expect("a memo with every enum blank should render");
     assert!(
@@ -82,7 +82,7 @@ fn a_blank_seal_omits_the_seal_rather_than_choosing_one() {
                 quill,
                 &doc,
                 common::test_date(),
-                &RenderOptions::default().with_output_format(OutputFormat::Svg),
+                &RenderOptions::default().with_output_format(OutputFormat::SVG),
             )
             .expect("render")
             .artifacts[0]

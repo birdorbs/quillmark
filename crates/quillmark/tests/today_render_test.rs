@@ -35,7 +35,7 @@ fn doc(fields: &str) -> Document {
 }
 
 fn svg() -> RenderOptions {
-    RenderOptions::default().with_output_format(OutputFormat::Svg)
+    RenderOptions::default().with_output_format(OutputFormat::SVG)
 }
 
 #[test]

@@ -1,45 +1,45 @@
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-pub enum OutputFormat {
-    Svg,
-    Pdf,
-    Png,
-    /// A Word document (`.docx`).
-    Docx,
+use std::borrow::Cow;
+
+/// A format a backend renders to: the id a host asks for it by, and its MIME
+/// type. The constants are the built-in backends' formats; another backend
+/// declares its own with [`new`](Self::new).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct OutputFormat {
+    id: &'static str,
+    mime_type: &'static str,
 }
 
 impl OutputFormat {
-    /// Every output format, in a stable order.
-    ///
-    /// A slice, not an array: an array's length is part of its type, so a
-    /// fourth format would break every caller that names this type.
-    pub const ALL: &'static [OutputFormat] = &[
-        OutputFormat::Pdf,
-        OutputFormat::Svg,
-        OutputFormat::Png,
-        OutputFormat::Docx,
-    ];
+    pub const PDF: Self = Self::new("pdf", "application/pdf");
+    pub const SVG: Self = Self::new("svg", "image/svg+xml");
+    pub const PNG: Self = Self::new("png", "image/png");
+    /// A Word document.
+    pub const DOCX: Self = Self::new(
+        "docx",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    );
 
-    /// The lowercase string id (`"pdf"`, `"svg"`, `"png"`, `"docx"`): the format ↔ string
-    /// mapping every binding and the CLI share.
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            OutputFormat::Pdf => "pdf",
-            OutputFormat::Svg => "svg",
-            OutputFormat::Png => "png",
-            OutputFormat::Docx => "docx",
-        }
+    /// The built-in backends' formats, in a stable order: what a string parses
+    /// to. A format of another backend is found by its id in
+    /// [`Backend::supported_formats`](crate::backend::Backend::supported_formats).
+    ///
+    /// A slice, not an array: an array's length is part of its type, so one more
+    /// format would break every caller that names this type.
+    pub const BUILT_IN: &'static [Self] = &[Self::PDF, Self::SVG, Self::PNG, Self::DOCX];
+
+    /// `id` is lowercase, and for a format of one file is its extension.
+    pub const fn new(id: &'static str, mime_type: &'static str) -> Self {
+        Self { id, mime_type }
     }
 
-    /// The IANA MIME type for this format.
-    pub fn mime_type(&self) -> &'static str {
-        match self {
-            OutputFormat::Pdf => "application/pdf",
-            OutputFormat::Svg => "image/svg+xml",
-            OutputFormat::Png => "image/png",
-            OutputFormat::Docx => {
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            }
-        }
+    /// The id: the format ↔ string mapping every binding and the CLI share.
+    pub const fn as_str(&self) -> &'static str {
+        self.id
+    }
+
+    /// The IANA MIME type.
+    pub const fn mime_type(&self) -> &'static str {
+        self.mime_type
     }
 }
 
@@ -49,8 +49,8 @@ impl std::fmt::Display for OutputFormat {
     }
 }
 
-/// Error returned when a string does not name an [`OutputFormat`]. The field
-/// is the input as parsed, lowercased.
+/// Error returned when a string names none of [`OutputFormat::BUILT_IN`]. The
+/// field is the input as parsed, lowercased.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseOutputFormatError(pub String);
 
@@ -62,7 +62,10 @@ impl ParseOutputFormatError {
 
 impl std::fmt::Display for ParseOutputFormatError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let choices: Vec<&str> = OutputFormat::ALL.iter().map(|fmt| fmt.as_str()).collect();
+        let choices: Vec<&str> = OutputFormat::BUILT_IN
+            .iter()
+            .map(|fmt| fmt.as_str())
+            .collect();
         write!(
             f,
             "Invalid output format: {}. Must be one of: {}",
@@ -78,13 +81,12 @@ impl std::str::FromStr for OutputFormat {
     type Err = ParseOutputFormatError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s.to_lowercase().as_str() {
-            "pdf" => Ok(OutputFormat::Pdf),
-            "svg" => Ok(OutputFormat::Svg),
-            "png" => Ok(OutputFormat::Png),
-            "docx" => Ok(OutputFormat::Docx),
-            other => Err(ParseOutputFormatError::new(other)),
-        }
+        let id = s.to_lowercase();
+        OutputFormat::BUILT_IN
+            .iter()
+            .copied()
+            .find(|format| format.id == id)
+            .ok_or(ParseOutputFormatError(id))
     }
 }
 
@@ -95,7 +97,7 @@ mod tests {
 
     #[test]
     fn output_format_str_round_trips() {
-        for &fmt in OutputFormat::ALL {
+        for &fmt in OutputFormat::BUILT_IN {
             assert_eq!(OutputFormat::from_str(fmt.as_str()), Ok(fmt));
             assert_eq!(fmt.to_string(), fmt.as_str());
             assert_eq!(
@@ -114,20 +116,68 @@ mod tests {
     }
 }
 
-/// An artifact produced by rendering.
+/// One file a render produced.
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct Artifact {
     pub bytes: Vec<u8>,
+    /// The format the render was asked for, the same on each of its files.
     pub output_format: OutputFormat,
+    /// What `bytes` are: the format's own MIME type, or a file's of a set.
+    pub mime_type: Cow<'static, str>,
+    /// Where the file goes among the render's, for a format whose files name
+    /// each other, such as a web page and its stylesheet. `None` for a file
+    /// that stands alone, a whole document or one page of it, which the host
+    /// names.
+    ///
+    /// Either every file of a render has a path or none does, each path
+    /// satisfies [`is_artifact_path`], no two differ by case alone, and the
+    /// first file is the one to open. The session refuses a render that breaks
+    /// this.
+    pub path: Option<String>,
 }
 
 impl Artifact {
+    /// A file that stands alone.
     pub fn new(bytes: Vec<u8>, output_format: OutputFormat) -> Self {
         Self {
             bytes,
             output_format,
+            mime_type: Cow::Borrowed(output_format.mime_type()),
+            path: None,
         }
     }
+
+    /// The file as one of a set, at `path` and of `mime_type`.
+    pub fn at(mut self, path: impl Into<String>, mime_type: impl Into<Cow<'static, str>>) -> Self {
+        self.path = Some(path.into());
+        self.mime_type = mime_type.into();
+        self
+    }
+}
+
+/// The longest artifact path, in bytes.
+pub const ARTIFACT_PATH_MAX_LEN: usize = 1024;
+
+/// Whether `s` can be an [`Artifact::path`]: segments of ASCII letters, digits,
+/// `.`, `-` and `_`, joined by `/`, none empty or ending in `.`, at most
+/// [`ARTIFACT_PATH_MAX_LEN`] bytes. Every other string is reserved, so the
+/// grammar can loosen and never tighten.
+///
+/// An attachment key can break this, by ending a segment in `.`, and two keys can
+/// differ by case alone, so a backend naming files after keys maps them.
+///
+/// A host writing files joins a path under a directory of its own. Some
+/// systems refuse a name this admits, as Windows does `aux.tex`.
+pub fn is_artifact_path(s: &str) -> bool {
+    s.len() <= ARTIFACT_PATH_MAX_LEN
+        && s.split('/').all(|seg| {
+            !seg.is_empty()
+                && !seg.ends_with('.')
+                && seg
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+        })
 }
 
 /// Options for one render.
@@ -138,11 +188,14 @@ impl Artifact {
 /// use quillmark_core::types::{OutputFormat, RenderOptions};
 ///
 /// let opts = RenderOptions::default()
-///     .with_output_format(OutputFormat::Png)
+///     .with_output_format(OutputFormat::PNG)
 ///     .with_ppi(300.0);
 /// ```
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct RenderOptions {
+    /// `None` is the backend's first format. Backends' formats are told apart
+    /// by id.
     pub output_format: Option<OutputFormat>,
     /// Pixels per inch for raster output formats (e.g., PNG).
     /// Ignored for vector/document formats (PDF, SVG, DOCX).

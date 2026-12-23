@@ -16,7 +16,7 @@ use quillmark_core::quill::{FileTreeNode, QuillConfig};
 use quillmark_core::{
     backend::{Backend, CompileInput, Compiled, Compiler, Pages},
     error::{Diagnostic, RenderError, RenderResult, Severity},
-    quill::{CalendarDate, Quill},
+    quill::{BlockConstruct, Quill},
     region::{RenderedRegion, plate_addr_to_doc_path},
     types::{Artifact, OutputFormat, RenderOptions},
     widget::{TextFit, Widget},
@@ -39,26 +39,26 @@ const FORM_PDF: &str = "form.pdf";
 /// auto-sized value that shrinks below it to fit warns as one that does not.
 const READABLE_SIZE: f32 = 6.0;
 
-const SUPPORTED_FORMATS: &[OutputFormat] = &[OutputFormat::Pdf];
+const SUPPORTED_FORMATS: &[OutputFormat] = &[OutputFormat::PDF];
 
 /// The acroform backend, which fills an existing PDF form.
 #[derive(Debug, Default)]
 pub struct AcroformBackend;
 
 impl Backend for AcroformBackend {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> &str {
         "acroform"
     }
 
-    fn supported_formats(&self) -> &'static [OutputFormat] {
+    fn supported_formats(&self) -> &[OutputFormat] {
         SUPPORTED_FORMATS
     }
 
-    fn compiler(
-        &self,
-        source: &Quill,
-        _today: CalendarDate,
-    ) -> Result<Box<dyn Compiler>, RenderError> {
+    fn declines(&self) -> &[BlockConstruct] {
+        quillmark_core::backend::declines(self.id())
+    }
+
+    fn compiler(&self, source: &Quill) -> Result<Box<dyn Compiler>, RenderError> {
         Ok(Box::new(FormCompiler {
             form: Arc::new(read_form(source)?),
             last: None,
@@ -302,16 +302,11 @@ struct FilledForm {
 }
 
 impl Compiled for FilledForm {
-    fn render(&self, opts: &RenderOptions) -> Result<RenderResult, RenderError> {
-        let format = opts.output_format.unwrap_or(OutputFormat::Pdf);
-        if !SUPPORTED_FORMATS.contains(&format) {
-            return Err(quillmark_core::backend::unsupported_format(
-                format,
-                "acroform",
-                SUPPORTED_FORMATS,
-            ));
-        }
-
+    fn render(
+        &self,
+        format: OutputFormat,
+        opts: &RenderOptions,
+    ) -> Result<RenderResult, RenderError> {
         if opts.pages.is_some() {
             return Err(quillmark_core::backend::page_selection_not_supported(
                 format,
@@ -323,10 +318,7 @@ impl Compiled for FilledForm {
             &self.field_specs,
             &StampOptions::default(),
         )?;
-        let mut result = RenderResult::new(
-            vec![Artifact::new(stamped.pdf, OutputFormat::Pdf)],
-            OutputFormat::Pdf,
-        );
+        let mut result = RenderResult::new(vec![Artifact::new(stamped.pdf, format)], format);
         result.warnings = stamped.warnings;
         Ok(result)
     }

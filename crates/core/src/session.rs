@@ -1,18 +1,19 @@
 use crate::attachment::Attachments;
-use crate::backend::{CompileInput, Compiled, Compiler, Pages};
-use crate::quill::{CalendarDate, QuillConfig};
+use crate::backend::{Backend, CompileInput, Compiled, Compiler, Pages, unsupported_format};
+use crate::quill::{BlockConstruct, CalendarDate, Quill, QuillConfig};
 use crate::widget::{TextFit, Widget};
 use crate::{
     document::Document,
     error::{Diagnostic, RenderError, RenderResult},
     region::{ContentHit, FieldCoverage, RenderedRegion},
-    types::RenderOptions,
+    types::{Artifact, OutputFormat, RenderOptions, is_artifact_path},
 };
 use quillmark_content::units::{self, Units};
 use std::sync::OnceLock;
 
 /// What a committed [`LiveSession::update`] changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ChangeSet {
     /// Page count after the edit.
     pub page_count: usize,
@@ -43,6 +44,11 @@ impl ChangeSet {
 /// no positions forward; a consumer re-reads geometry after each committed
 /// [`update`](Self::update).
 pub struct LiveSession {
+    /// The backend's id, which a refused format names.
+    backend: String,
+    /// The backend's formats and [`Backend::declines`], as it answered at open.
+    formats: Vec<OutputFormat>,
+    declines: Vec<BlockConstruct>,
     compiler: Box<dyn Compiler>,
     /// The compile every read serves, swapped whole and only for one that
     /// succeeded.
@@ -71,28 +77,36 @@ pub struct LiveSession {
 }
 
 impl LiveSession {
-    /// Compile `json_data` and serve it. Born bound: a session cannot exist
-    /// without the schema it renders, so every [`update`](Self::update) compiles
-    /// its document's plate by *this* config, which `compiler` was built from.
-    pub(crate) fn new(
-        mut compiler: Box<dyn Compiler>,
-        config: QuillConfig,
-        today: CalendarDate,
+    /// Compile `json_data`, the plate data of a document of `source`, with
+    /// `backend` and serve it. `attachments` holds the bytes its image
+    /// references name.
+    ///
+    /// Born bound: a session cannot exist without the schema it renders, so
+    /// every [`update`](Self::update) compiles its document's plate by
+    /// `source`'s config.
+    pub fn open(
+        backend: &dyn Backend,
+        source: &Quill,
         json_data: &serde_json::Value,
+        today: CalendarDate,
         attachments: Attachments,
     ) -> Result<Self, RenderError> {
+        let mut compiler = backend.compiler(source)?;
         let live = compiler
-            .compile(CompileInput::new(json_data, &attachments))
+            .compile(CompileInput::new(json_data, &attachments, today))
             .map_err(|e| {
                 let mut diags = e.into_diagnostics();
                 diags.extend_from_slice(compiler.warnings());
                 RenderError::new(diags)
             })?;
         let mut session = Self {
+            backend: backend.id().to_string(),
+            formats: backend.supported_formats().to_vec(),
+            declines: backend.declines().to_vec(),
             compiler,
             digests: Vec::new(),
             live,
-            config,
+            config: source.config().clone(),
             today,
             regions: OnceLock::new(),
             warnings: Vec::new(),
@@ -125,7 +139,7 @@ impl LiveSession {
         self.regions.take();
         self.warnings = [self.compiler.warnings(), self.live.warnings()].concat();
         self.warnings
-            .extend(self.config.declined_in_plate(json_data));
+            .extend(self.config.declined_in_plate(json_data, &self.declines));
         self.data = json_data.clone();
     }
 
@@ -332,8 +346,34 @@ impl LiveSession {
         &self.warnings
     }
 
+    /// The formats [`render`](Self::render) answers with, the default first.
+    pub fn supported_formats(&self) -> &[OutputFormat] {
+        &self.formats
+    }
+
+    /// The current compile as `opts.output_format`, or as the backend's first
+    /// format where that is unset. One the backend does not render to is refused
+    /// under `backend::format_not_supported`.
+    ///
+    /// A backend whose files break the promises of [`Artifact::path`] is refused
+    /// under `backend::invalid_artifact_path`, so a host can write each file at
+    /// its path.
     pub fn render(&self, opts: &RenderOptions) -> Result<RenderResult, RenderError> {
-        let mut result = self.live.render(opts)?;
+        let format = match opts.output_format {
+            Some(asked) => self
+                .formats
+                .iter()
+                .find(|format| format.as_str() == asked.as_str())
+                .ok_or_else(|| unsupported_format(asked, &self.backend, &self.formats))?,
+            None => self.formats.first().ok_or_else(|| {
+                RenderError::coded(
+                    "backend::format_not_supported",
+                    format!("the {} backend renders to no format", self.backend),
+                )
+            })?,
+        };
+        let mut result = self.live.render(*format, opts)?;
+        check_paths(&self.backend, &result.artifacts)?;
         result.warnings.extend(self.warnings.iter().cloned());
         if opts.regions {
             result.regions = self.regions();
@@ -360,9 +400,9 @@ impl LiveSession {
     /// demand, with data the schema would refuse.
     #[doc(hidden)]
     pub fn update_data(&mut self, json_data: &serde_json::Value) -> Result<ChangeSet, RenderError> {
-        let live = self
-            .compiler
-            .compile(CompileInput::new(json_data, &self.attachments))?;
+        let live =
+            self.compiler
+                .compile(CompileInput::new(json_data, &self.attachments, self.today))?;
         Ok(self.serve(live, json_data))
     }
 
@@ -388,10 +428,39 @@ impl LiveSession {
 
     fn recompile_attached(&mut self, next: Attachments) -> Result<ChangeSet, RenderError> {
         let data = self.data.clone();
-        let live = self.compiler.compile(CompileInput::new(&data, &next))?;
+        let live = self
+            .compiler
+            .compile(CompileInput::new(&data, &next, self.today))?;
         self.attachments = next;
         Ok(self.serve(live, &data))
     }
+}
+
+/// Refuse `artifacts` that break what [`Artifact::path`] promises a host.
+fn check_paths(backend: &str, artifacts: &[Artifact]) -> Result<(), RenderError> {
+    let refuse = |why: String| {
+        Err(RenderError::coded_hint(
+            "backend::invalid_artifact_path",
+            format!("the {backend} backend rendered {why}"),
+            "This is a defect of the backend, not of the document.",
+        ))
+    };
+    if artifacts.iter().all(|a| a.path.is_none()) {
+        return Ok(());
+    }
+    let mut seen = std::collections::HashSet::new();
+    for artifact in artifacts {
+        let Some(path) = &artifact.path else {
+            return refuse("a file with no path beside files with one".to_string());
+        };
+        if !is_artifact_path(path) {
+            return refuse(format!("a file at '{path}', which is no artifact path"));
+        }
+        if !seen.insert(path.to_ascii_lowercase()) {
+            return refuse(format!("two files at '{path}'"));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -399,11 +468,12 @@ mod tests {
     use super::*;
     use crate::error::Severity;
     use crate::quill::{blank_doc as doc, test_date};
+    use std::sync::Mutex;
 
     const QUILL_YAML: &str = "\
 quill:
   name: memo
-  backend: typst
+  backend: scripted
   version: 1.0.0
   description: Session test quill
 schema:
@@ -413,10 +483,6 @@ schema:
         type: text
         shape: lines
 ";
-
-    fn config() -> QuillConfig {
-        QuillConfig::from_yaml(QUILL_YAML).expect("valid quill")
-    }
 
     /// A compile whose pages are its `digests`, blank letter paper.
     #[derive(Default)]
@@ -445,11 +511,12 @@ schema:
     }
 
     impl Compiled for Page {
-        fn render(&self, _: &RenderOptions) -> Result<RenderResult, RenderError> {
-            Ok(RenderResult::new(
-                Vec::new(),
-                crate::types::OutputFormat::Pdf,
-            ))
+        fn render(
+            &self,
+            format: OutputFormat,
+            _: &RenderOptions,
+        ) -> Result<RenderResult, RenderError> {
+            Ok(RenderResult::new(Vec::new(), format))
         }
         fn warnings(&self) -> &[Diagnostic] {
             &self.warnings
@@ -489,7 +556,7 @@ schema:
     /// Output with no pages.
     struct Pageless;
     impl Compiled for Pageless {
-        fn render(&self, _: &RenderOptions) -> Result<RenderResult, RenderError> {
+        fn render(&self, _: OutputFormat, _: &RenderOptions) -> Result<RenderResult, RenderError> {
             unimplemented!("render is not exercised by the pageless test")
         }
     }
@@ -507,15 +574,40 @@ schema:
         compiles: Vec<Result<C, RenderError>>,
         data: &serde_json::Value,
     ) -> LiveSession {
-        LiveSession::new(
-            Box::new(Script(compiles.into_iter())),
-            config(),
-            test_date(),
+        LiveSession::open(
+            &Scripted(Mutex::new(Some(Box::new(Script(compiles.into_iter()))))),
+            &crate::quill::quill_from_yaml(QUILL_YAML),
             data,
+            test_date(),
             Attachments::new(),
         )
         .expect("the first compile succeeds")
     }
+
+    /// Hands out one compiler, once.
+    struct Scripted(Mutex<Option<Box<dyn Compiler>>>);
+    impl std::fmt::Debug for Scripted {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("Scripted")
+        }
+    }
+    impl Backend for Scripted {
+        fn id(&self) -> &str {
+            "scripted"
+        }
+        fn supported_formats(&self) -> &[OutputFormat] {
+            &[WEB, OutputFormat::PDF]
+        }
+        fn declines(&self) -> &[BlockConstruct] {
+            &[]
+        }
+        fn compiler(&self, _: &Quill) -> Result<Box<dyn Compiler>, RenderError> {
+            Ok(self.0.lock().unwrap().take().expect("one session"))
+        }
+    }
+
+    /// A format no built-in backend has.
+    const WEB: OutputFormat = OutputFormat::new("web", "text/html");
 
     fn refused() -> RenderError {
         RenderError::from_diag(Diagnostic::new(Severity::Error, "refused".to_string()))
@@ -539,6 +631,62 @@ schema:
         assert_eq!(result.warnings[0].message, "second");
 
         assert_eq!(session.update(&doc()).unwrap(), ChangeSet::new(3, vec![2]));
+    }
+
+    #[test]
+    fn a_render_defaults_to_the_backends_first_format_and_refuses_one_it_lacks() {
+        let session = open(vec![Ok(Page::default())], &serde_json::Value::Null);
+        let render = |opts: RenderOptions| session.render(&opts).map(|r| r.output_format);
+
+        assert_eq!(render(RenderOptions::default()).unwrap(), WEB);
+        let asked = RenderOptions::default().with_output_format(OutputFormat::PDF);
+        assert_eq!(render(asked).unwrap(), OutputFormat::PDF);
+
+        let other = RenderOptions::default().with_output_format(OutputFormat::PNG);
+        let err = render(other).unwrap_err();
+        assert_eq!(
+            err.diagnostics()[0].code.as_deref(),
+            Some("backend::format_not_supported")
+        );
+    }
+
+    #[test]
+    fn files_that_name_each_other_carry_paths_a_host_can_write() {
+        let check = |paths: &[Option<&str>]| {
+            let files: Vec<_> = paths
+                .iter()
+                .map(|path| {
+                    let file = Artifact::new(Vec::new(), WEB);
+                    match path {
+                        Some(path) => file.at(*path, "text/css"),
+                        None => file,
+                    }
+                })
+                .collect();
+            check_paths("scripted", &files).map_err(|e| e.diagnostics()[0].code.clone().unwrap())
+        };
+        assert_eq!(check(&[None, None]), Ok(()));
+        assert_eq!(check(&[Some("index.html"), Some("css/a-b_1.css")]), Ok(()));
+
+        let long = "a".repeat(crate::types::ARTIFACT_PATH_MAX_LEN + 1);
+        for paths in [
+            &[Some("index.html"), None][..],
+            &[Some("a.css"), Some("A.css")],
+            &[Some("")],
+            &[Some("/etc/passwd")],
+            &[Some("../up")],
+            &[Some("a/./b")],
+            &[Some("a//b")],
+            &[Some("a.css.")],
+            &[Some("c:\\up")],
+            &[Some(&long)],
+        ] {
+            assert_eq!(
+                check(paths),
+                Err("backend::invalid_artifact_path".to_string()),
+                "{paths:?}"
+            );
+        }
     }
 
     #[test]

@@ -2,7 +2,7 @@
 //! shared content path with no backend-side case and surfaces geometry as any
 //! content field does. Its literal codec keeps markdown delimiters verbatim.
 //!
-//! Engine altitude, not `Backend::open`: the sharing spans two links, and the
+//! Engine altitude, not `LiveSession::open`: the sharing spans two links, and the
 //! render floor coerces the resting literal string to a content object before
 //! the backend classifies it.
 
@@ -246,7 +246,7 @@ fn a_one_line_text_written_as_a_block_scalar_renders() {
         quill.validate(&doc)
     );
     let options =
-        quillmark::RenderOptions::default().with_output_format(quillmark::OutputFormat::Pdf);
+        quillmark::RenderOptions::default().with_output_format(quillmark::OutputFormat::PDF);
     Engine::new()
         .render(&quill, &doc, common::test_date(), &options)
         .expect("renders");
