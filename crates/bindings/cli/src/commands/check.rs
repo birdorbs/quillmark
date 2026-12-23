@@ -2,11 +2,13 @@ use crate::commands::render::{dir_of, read_attachments};
 use crate::commands::{Refused, load_quill, render_date};
 use crate::errors::{CliError, Result};
 use crate::output::print_report;
+use crate::report::{Checked, CheckedRegions, Report};
 use clap::Parser;
 use quillmark::{
-    Attachments, Checked, CheckedRegions, DOCUMENT_FILE, Diagnostic, Document, Engine,
-    FieldCoverage, Quill, RenderOptions, Report, Scalars, Severity,
+    Attachments, Diagnostic, Document, Engine, Quill, RenderOptions, Severity,
+    plate_addr_to_doc_path,
 };
+use quillmark_core::{error::DOCUMENT_FILE, region::FieldCoverage};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -185,16 +187,15 @@ fn coverage(
     let today = super::render_date(None);
     let options = RenderOptions::default().with_regions(true);
     let rendered = Engine::new()
-        .render_with(quill, document, today, images, &options, Scalars)
+        .render_with(quill, document, today, images, &options)
         .map_err(|e| e.into_diagnostics())?;
     let data = quill
         .compile_checked(document, today)
         .map_err(|e| e.into_diagnostics())?;
     let card_kinds: Vec<Option<&str>> = document.cards().iter().map(|card| card.kind()).collect();
-    let doc_path = |addr: String| {
-        quillmark::plate_addr_to_doc_path(&addr, &card_kinds).map_or(addr, |p| p.to_string())
-    };
-    let coverage = quillmark::coverage(quill.config(), &data, &rendered.regions)
+    let doc_path =
+        |addr: String| plate_addr_to_doc_path(&addr, &card_kinds).map_or(addr, |p| p.to_string());
+    let coverage = quillmark_core::region::coverage(quill.config(), &data, &rendered.regions)
         .into_iter()
         .map(|c| FieldCoverage {
             field: doc_path(c.field),

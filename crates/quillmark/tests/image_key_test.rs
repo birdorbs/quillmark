@@ -4,7 +4,7 @@
 
 #![cfg(feature = "typst")]
 
-use quillmark::{Attachments, Engine, RenderOptions, Scalars};
+use quillmark::{Attachments, Engine, RenderOptions};
 
 mod common;
 
@@ -29,7 +29,6 @@ fn a_string_that_is_no_key_renders_nothing_and_warns_where_it_is_named() {
             common::test_date(),
             Attachments::new(),
             &RenderOptions::default(),
-            Scalars,
         )
         .expect("a string that is no key leaves the render succeeding");
     let warned: Vec<_> = result

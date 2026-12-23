@@ -5,9 +5,7 @@ use pyo3::prelude::*;
 use pyo3::pycell::{PyRef, PyRefMut};
 use pyo3::types::{PyBytes, PyDate, PyDict, PyList, PyString};
 
-use quillmark::{
-    Diagnostic, Document, Engine, Location, OutputFormat, Quill, RenderResult, quill_from_path,
-};
+use quillmark::{Diagnostic, Document, Engine, OutputFormat, Quill, RenderResult, quill_from_path};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -134,16 +132,7 @@ impl PyEngine {
         drop(doc);
         let (engine, quill) = (&self.inner, &quill.inner);
         let mut result = py
-            .detach(|| {
-                engine.render_with(
-                    quill,
-                    &document,
-                    today,
-                    files,
-                    &opts,
-                    quillmark_content::units::Scalars,
-                )
-            })
+            .detach(|| engine.render_with(quill, &document, today, files, &opts))
             .map_err(convert_render_error)?;
         let kinds: Vec<Option<&str>> = document.cards().iter().map(|c| c.kind()).collect();
         result.regions = quillmark_core::region::regions_to_doc_path(result.regions, &kinds);
@@ -1908,7 +1897,7 @@ impl PyDiagnostic {
 #[pyclass(name = "Location", from_py_object)]
 #[derive(Clone)]
 pub struct PyLocation {
-    pub(crate) inner: Location,
+    pub(crate) inner: quillmark_core::error::Location,
 }
 
 #[pymethods]
@@ -1943,7 +1932,10 @@ fn quillvalue_to_py<'py>(
 /// A bare `str` or `bytes` is refused as the path itself for the same reason:
 /// both iterate, so `path="motto"` would read `motto.m.o.t.t.o` and say
 /// nothing. `["motto"]` is the one-key path.
-fn path_from_py(path: &Bound<'_, PyAny>, ctx: &str) -> PyResult<Vec<quillmark::PathSegment>> {
+fn path_from_py(
+    path: &Bound<'_, PyAny>,
+    ctx: &str,
+) -> PyResult<Vec<quillmark_core::value::PathSegment>> {
     if path.is_instance_of::<PyString>() || path.is_instance_of::<PyBytes>() {
         return Err(PyValueError::new_err(format!(
             "{ctx}: `path` must be a sequence of str keys and non-negative int indices, \
@@ -1960,10 +1952,10 @@ fn path_from_py(path: &Bound<'_, PyAny>, ctx: &str) -> PyResult<Vec<quillmark::P
         .map(|(i, step)| {
             let step = step?;
             if let Ok(key) = step.extract::<String>() {
-                return Ok(quillmark::PathSegment::Key(key));
+                return Ok(quillmark_core::value::PathSegment::Key(key));
             }
             match step.extract::<usize>() {
-                Ok(index) => Ok(quillmark::PathSegment::Index(index)),
+                Ok(index) => Ok(quillmark_core::value::PathSegment::Index(index)),
                 Err(_) => Err(PyValueError::new_err(format!(
                     "{ctx}: `path[{i}]` must be a str key or a non-negative int index"
                 ))),

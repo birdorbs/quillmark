@@ -18,6 +18,8 @@ test = false
 [dependencies]
 clap = { version = "~4.6", features = ["derive"] }
 quillmark = { workspace = true }
+quillmark-core = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }
 time = { workspace = true, features = ["local-offset"] }
 

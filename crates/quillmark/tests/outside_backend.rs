@@ -2,12 +2,11 @@
 //! same verbs as a built-in one, with formats and files of its own.
 
 use quillmark::{
-    Backend, CalendarDate, Document, Engine, OutputFormat, Quill, RenderError, RenderOptions,
+    Artifact, CalendarDate, Document, Engine, OutputFormat, Quill, RenderError, RenderOptions,
     RenderResult,
 };
-use quillmark_core::backend::{CompileInput, Compiled, Compiler};
+use quillmark_core::backend::{Backend, CompileInput, Compiled, Compiler};
 use quillmark_core::quill::BlockConstruct;
-use quillmark_core::types::Artifact;
 
 mod common;
 

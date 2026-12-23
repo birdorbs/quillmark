@@ -135,25 +135,25 @@ impl Engine {
         today: CalendarDate,
         opts: &RenderOptions,
     ) -> Result<RenderResult, RenderError> {
-        self.render_in(quill, doc, today, opts, Scalars)
+        self.render_with(quill, doc, today, Attachments::new(), opts)
     }
 
-    /// [`render`](Self::render) with each region's `span` in `u`
-    /// ([`LiveSession::render_in`]).
-    pub fn render_in(
+    /// [`render`](Self::render) with `attachments`, as
+    /// [`open_with`](Self::open_with) takes them.
+    pub fn render_with(
         &self,
         quill: &Quill,
         doc: &Document,
         today: CalendarDate,
+        attachments: Attachments,
         opts: &RenderOptions,
-        u: impl Units,
     ) -> Result<RenderResult, RenderError> {
-        self.render_with(quill, doc, today, Attachments::new(), opts, u)
+        self.render_in(quill, doc, today, attachments, opts, Scalars)
     }
 
-    /// [`render_in`](Self::render_in) with `attachments`, as
-    /// [`open_with`](Self::open_with) takes them.
-    pub fn render_with(
+    /// [`render_with`](Self::render_with) with each region's `span` in `u`
+    /// ([`LiveSession::render_in`]).
+    pub fn render_in(
         &self,
         quill: &Quill,
         doc: &Document,

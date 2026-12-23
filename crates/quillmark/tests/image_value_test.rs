@@ -4,7 +4,7 @@
 
 #![cfg(feature = "typst")]
 
-use quillmark::{Attachments, Engine, RenderOptions, Scalars};
+use quillmark::{Attachments, Engine, RenderOptions};
 
 mod common;
 
@@ -39,7 +39,6 @@ fn an_image_holding_an_unread_key_renders_and_warns_at_it() {
             common::test_date(),
             attachments,
             &RenderOptions::default(),
-            Scalars,
         )
         .expect("an unread key leaves the image rendering");
     let warned: Vec<_> = result

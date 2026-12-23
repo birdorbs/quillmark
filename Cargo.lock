@@ -2552,7 +2552,9 @@ version = "0.153.0"
 dependencies = [
  "clap",
  "quillmark",
+ "quillmark-core",
  "quillmark-fixtures",
+ "serde",
  "serde_json",
  "tempfile",
  "time",

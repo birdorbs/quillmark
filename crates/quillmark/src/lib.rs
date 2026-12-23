@@ -30,60 +30,39 @@
 //! let mut writer = quill.writer(&mut doc);
 //! writer.set("title", "Hello").unwrap();
 //! ```
+//!
+//! A type these answer that is not named here is in `quillmark-core`, which an
+//! app that needs to name one, or a crate that implements a backend, depends on
+//! at the same version.
 
-// A verb's return type belongs here whenever the verb does. `quillmark-cli`
-// compiles against this crate alone, so a re-export dropped here breaks its
-// build; `tests/facade_surface.rs` covers the lanes the CLI does not reach.
-// The python and wasm bindings sit lower, on core's wire and addressing seam,
-// and name `quillmark-core` directly.
+// The surface an application writes against. A name is here because an app
+// constructs it, matches on it, or holds it across a function; a type it only
+// reads fields off stays in `quillmark-core`, as does what a backend, a binding
+// or a schema walker names. Adding a name later breaks nobody and removing one
+// is a major release, so a name waits for a use. `tests/facade_surface.rs` is
+// such an app.
 pub use quillmark_core::{
-    Content,
-    attachment::{
-        Attachments, ImageFormat, ImageHeader, ImageLimits, InvalidKey, KEY_MAX_LEN, Resolution,
-        is_key, read_header,
-    },
-    backend::{Backend, FontFace},
-    document::{
-        AnchorRead, AnchorSelector, Annotated, AnnotatedMarkdown, Card, CardMut, Document,
-        DocumentAnchor, DocumentRevised, Edit, EditError, ImportError, Located, Parsed, Reattached,
-        Receipt, StaleBase, Target, Unchecked, WriteOptions,
-    },
-    error::{DOCUMENT_FILE, Diagnostic, Location, ParseError, RenderError, RenderResult, Severity},
-    path::DocPath,
-    quill::{
-        BUNDLE_EXTENSION, BoundParseError, CalendarDate, CardSchema, FieldSchema, FieldType,
-        FileTreeNode, OUT_DIR, ParseDateError, Quill, QuillConfig, QuillExclude, ValidationError,
-    },
-    reader::{CardReader, TypedReader},
-    region::{
-        ContentHit, FieldCoverage, HitGranularity, RenderedRegion, coverage, plate_addr_to_doc_path,
-    },
+    attachment::Attachments,
+    document::{AnchorSelector, Document, EditError, Receipt, Target},
+    error::{Diagnostic, ParseError, RenderError, RenderResult, Severity},
+    path::{DocPath, DocSeg},
+    quill::{BoundParseError, CalendarDate, FileTreeNode, Quill},
+    region::{ContentHit, HitGranularity, RenderedRegion, plate_addr_to_doc_path},
     session::{ChangeSet, LiveSession},
     types::{Artifact, OutputFormat, RenderOptions},
-    value::{PathSegment, QuillValue},
-    version::QuillReference,
-    writer::{CardAdded, FieldsSet, TypedWriter},
+    value::QuillValue,
+    writer::TypedWriter,
 };
-
-pub use quillmark_content::change::{Change, Dropped, MoveReason, Moved};
-pub use quillmark_content::units::{Scalars, Units};
 
 mod check;
 mod engine;
 mod load;
-mod report;
 #[cfg(feature = "typst")]
 pub mod typst;
 
 pub use check::QuillCheck;
 pub use engine::Engine;
 pub use load::{quill_from_path, tree_from_path};
-pub use report::{Checked, CheckedRegions, CoarseField, Report, ReportDiagnostic};
 
 #[cfg(feature = "typst")]
-pub use quillmark_typst::{
-    FontLibrary, plate_file as typst_plate_file, typst_version, workspace as typst_workspace,
-};
-
-#[cfg(feature = "acroform")]
-pub use quillmark_acroform::check_form as acroform_check_form;
+pub use quillmark_typst::typst_version;

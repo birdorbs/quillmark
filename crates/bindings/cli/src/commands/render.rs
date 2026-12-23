@@ -1,10 +1,11 @@
 use crate::commands::{Refused, load_quill, read_fonts, render_date};
 use crate::errors::{CliError, Result};
 use crate::output::{other_pages, page_output_path, print_report, write_file, write_stdout};
+use crate::report::Report;
 use clap::Parser;
 use quillmark::{
     Attachments, CalendarDate, Diagnostic, Document, Engine, OutputFormat, RenderError,
-    RenderOptions, Report, Scalars, Severity,
+    RenderOptions, Severity,
 };
 use std::path::{Path, PathBuf};
 
@@ -122,8 +123,7 @@ pub fn execute(args: RenderArgs) -> Result<()> {
         None => Attachments::new(),
     };
     let hinted = |d: Diagnostic| attachment_hint(d, images.as_deref());
-    let result = match engine.render_with(&quill, &document, today, attachments, &options, Scalars)
-    {
+    let result = match engine.render_with(&quill, &document, today, attachments, &options) {
         Ok(result) => result,
         Err(e) => {
             // Only a result carries `validate`'s warnings, and a failed render
@@ -249,7 +249,7 @@ fn into_out(default: PathBuf, quill: &Path) -> PathBuf {
     if !dir.starts_with(&quill) {
         return default;
     }
-    let out = quill.join(quillmark::OUT_DIR).join(name);
+    let out = quill.join(quillmark_core::quill::OUT_DIR).join(name);
     let Ok(cwd) = std::env::current_dir().and_then(|d| d.canonicalize()) else {
         return out;
     };
