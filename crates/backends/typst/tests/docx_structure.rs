@@ -1750,6 +1750,25 @@ fn a_footnote_marked_in_a_footnote_keeps_its_number_and_follows_the_note() {
     assert_eq!(notes, ["Outer2", "2 Inner."]);
 }
 
+#[test]
+fn a_footnote_of_more_than_one_paragraph_prints_its_number_once() {
+    for (note, texts) in [
+        ("First.\n\nSecond.", vec!["First.", "Second."]),
+        ("First.\n\n- Item", vec!["First.", "Item"]),
+        ("- Item\n\nLast.", vec!["Item", "Last."]),
+        ("First.\n\n#table[Cell]", vec!["First.", "Cell"]),
+    ] {
+        let w = render(&format!("{PAGE}Body#footnote[{note}].\n"));
+        assert!(!w.has("docx::ink_dropped"), "{note}: {:?}", w.codes);
+        let xml = w.xml("word/footnotes.xml");
+        assert_eq!(xml.matches("<w:footnoteRef/>").count(), 1, "{note}: {xml}");
+        let found = word::texts(&w.part_paragraphs("word/footnotes.xml"));
+        let found: Vec<&str> = found.iter().map(|t| t.trim()).collect();
+        let found: Vec<&str> = found.into_iter().filter(|t| !t.is_empty()).collect();
+        assert_eq!(found, texts, "{note}");
+    }
+}
+
 /// The `w:gridCol` widths of the document's first table, in twips.
 fn grid_columns(w: &word::Word) -> Vec<i64> {
     let xml = w.xml("word/document.xml");
