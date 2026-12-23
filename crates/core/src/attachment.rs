@@ -114,6 +114,8 @@ fn png_profile(mut chunks: &[u8]) -> Option<&[u8]> {
 /// passed [`ImageLimits::CEILING`]'s one image. Holds a window of them at a
 /// time.
 fn inflated_len(zlib: &[u8]) -> u64 {
+    #[cfg(test)]
+    tests::INFLATES.with(|n| n.set(n.get() + 1));
     let mut state = InflateState::new_boxed(DataFormat::Zlib);
     let mut window = vec![0; 1 << 15];
     let (mut read, mut len) = (0, 0);
@@ -240,8 +242,16 @@ impl InvalidKey {
 /// The bytes a host supplies a session under keys.
 #[derive(Debug, Clone, Default)]
 pub struct Attachments {
-    files: BTreeMap<String, Arc<[u8]>>,
+    files: BTreeMap<String, File>,
     limits: ImageLimits,
+}
+
+/// Bytes with the header read once at insert, since a compile judges every
+/// reference again and a PNG's profile may inflate to the ceiling.
+#[derive(Debug, Clone)]
+struct File {
+    bytes: Arc<[u8]>,
+    header: Option<ImageHeader>,
 }
 
 impl Attachments {
@@ -266,11 +276,16 @@ impl Attachments {
         if !is_key(&key) {
             return Err(InvalidKey(key));
         }
-        Ok(self.files.insert(key, bytes.into()))
+        let bytes = bytes.into();
+        let header = read_header(&bytes);
+        Ok(self
+            .files
+            .insert(key, File { bytes, header })
+            .map(|file| file.bytes))
     }
 
     pub fn get(&self, key: &str) -> Option<&Arc<[u8]>> {
-        self.files.get(key)
+        self.files.get(key).map(|file| &file.bytes)
     }
 
     pub fn keys(&self) -> impl Iterator<Item = &str> {
@@ -307,7 +322,7 @@ impl Attachments {
                 let Some(file) = self.files.get(key) else {
                     return Verdict::Missing;
                 };
-                let Some(header) = read_header(file) else {
+                let Some(header) = file.header else {
                     return Verdict::Unsupported;
                 };
                 let bytes = header.decoded_bytes();
@@ -317,7 +332,7 @@ impl Attachments {
                 if spent + bytes > self.limits.session_bytes {
                     return Verdict::OverBudget(spent + bytes);
                 }
-                if !decodes(key, file, header.format) {
+                if !decodes(key, &file.bytes, header.format) {
                     return Verdict::Damaged;
                 }
                 spent += bytes;
@@ -465,6 +480,10 @@ pub(crate) fn distinct<'a>(keys: impl IntoIterator<Item = &'a str>) -> Vec<Strin
 mod tests {
     use super::*;
 
+    thread_local! {
+        pub(super) static INFLATES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    }
+
     pub(super) fn png(width: u32, height: u32) -> Vec<u8> {
         png_deep(width, height, 8)
     }
@@ -571,24 +590,44 @@ mod tests {
         assert_eq!(over["limit"], 6_000);
     }
 
+    fn png_with_profile(len: usize) -> Vec<u8> {
+        let zlib = miniz_oxide::deflate::compress_to_vec_zlib(&vec![0; len], 1);
+        let body = [b"icc\0\0", zlib.as_slice()].concat();
+        let mut out = png(1, 1);
+        out.extend([0; 4]);
+        out.extend((body.len() as u32).to_be_bytes());
+        out.extend(b"iCCP");
+        out.extend(body);
+        out
+    }
+
     /// A profile compresses a thousandfold, so a small file of few pixels can
     /// hold one past any limit.
     #[test]
     fn a_png_costs_its_colour_profile_inflated_and_no_more_than_one_image() {
         let with_profile = |len: usize| {
-            let zlib = miniz_oxide::deflate::compress_to_vec_zlib(&vec![0; len], 1);
-            let body = [b"icc\0\0", zlib.as_slice()].concat();
-            let mut out = png(1, 1);
-            out.extend([0; 4]);
-            out.extend((body.len() as u32).to_be_bytes());
-            out.extend(b"iCCP");
-            out.extend(body);
-            read_header(&out).expect("a PNG").decoded_bytes()
+            read_header(&png_with_profile(len))
+                .expect("a PNG")
+                .decoded_bytes()
         };
         assert_eq!(with_profile(100_000), 100_004);
         let ceiling = ImageLimits::CEILING.image_bytes;
         let bomb = with_profile(ceiling as usize + (1 << 20));
         assert!(bomb > ceiling && bomb < ceiling + (1 << 20), "{bomb}");
+    }
+
+    /// A live session resolves on every edit, so a profile inflates once, at
+    /// insert, however many compiles read it.
+    #[test]
+    fn a_profile_inflates_once_per_insert_not_per_compile() {
+        let mut files = Attachments::new();
+        files.insert("p", png_with_profile(1_000)).unwrap();
+        let before = INFLATES.with(|n| n.get());
+        for _ in 0..3 {
+            let resolution = files.resolve(refs(&[("a", "p"), ("b", "p")]), |_, _, _| true);
+            assert_eq!(resolution.drawable("p"), Some((0, ImageFormat::Png)));
+        }
+        assert_eq!(INFLATES.with(|n| n.get()), before);
     }
 
     #[test]
