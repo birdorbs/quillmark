@@ -298,9 +298,11 @@ const TARGET: [(&str, f64); 3] = [("revise", 300.0), ("replace", 300.0), ("repai
 /// checked at this multiple of itself.
 const HEADROOM: f64 = 2.0;
 
-/// The most import or decode may grow from 10000 items to 20000: twice, and
-/// the allocator's and caches' share past it, under the 4 of a quadratic pass.
-const LINEAR: f64 = 3.0;
+/// The most a linear pass may grow over two doublings: four times, and the
+/// allocator's and caches' share past it, under the 16 of a quadratic pass.
+/// Over one, a runner's noise and the step where a text outgrows a cache read
+/// as growth.
+const LINEAR: f64 = 9.0;
 
 fn plain_list(n: usize) -> (String, Content) {
     let md: Vec<String> = (0..n)
@@ -337,7 +339,7 @@ fn the_interactive_target_holds_its_budgets_and_grows_linearly() {
             over.push(format!("{what} {t:.1} ms > {limit} ms x {HEADROOM}"));
         }
     }
-    let (md_small, small) = long_value(10000);
+    let (md_small, small) = long_value(5000);
     let (md_large, large) = long_value(20000);
     let (v_small, v_large) = (small.to_value(), large.to_value());
     let growth = [
@@ -353,7 +355,7 @@ fn the_interactive_target_holds_its_budgets_and_grows_linearly() {
         ),
     ];
     for (what, ratio) in growth {
-        println!("{what:>8} x{ratio:.2} from 10000 items to 20000");
+        println!("{what:>8} x{ratio:.2} from 5000 items to 20000");
         if ratio > LINEAR {
             over.push(format!("{what} grows x{ratio:.2} > x{LINEAR}"));
         }
@@ -394,17 +396,14 @@ fn no_shape_makes_import_or_repair_quadratic() {
     }
     let took = |n| time(|| repair(orphans(n))).as_secs_f64();
     growth.push(("a repair of orphans", took(80_000) / took(20_000)));
-    // Over two doublings, so that the step where a text outgrows a cache does
-    // not read as growth of its own: a quadratic pass is x16.
-    let limit = LINEAR * LINEAR;
     let mut over = Vec::new();
     for (what, ratio) in growth {
         println!("{what}: x{ratio:.2} from 20000 to 80000");
-        if ratio > limit {
+        if ratio > LINEAR {
             over.push(what);
         }
     }
-    assert!(over.is_empty(), "past x{limit}: {}", over.join(", "));
+    assert!(over.is_empty(), "past x{LINEAR}: {}", over.join(", "));
 }
 
 /// Two tables each under the cell limit pass the import's budget for a
