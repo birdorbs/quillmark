@@ -329,7 +329,9 @@ fn read_document(quill: &quillmark::Quill, path: &Path) -> Result<(Document, Vec
             path.display()
         )));
     }
-    let output = quill.parse(&std::fs::read_to_string(path)?)?;
+    let markdown = std::fs::read_to_string(path)
+        .map_err(|e| std::io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
+    let output = quill.parse(&markdown)?;
     Ok((output.document, output.warnings))
 }
 
