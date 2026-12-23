@@ -1,46 +1,230 @@
-//! Backend trait for output backends.
+//! The seam between core and an output backend.
 
 use crate::attachment::Attachments;
-use crate::error::RenderError;
+use crate::error::{Diagnostic, RenderError, RenderResult};
 use crate::quill::{BlockConstruct, CalendarDate, Quill};
-use crate::{session::LiveSession, types::OutputFormat};
+use crate::region::{ContentHit, RenderedRegion};
+use crate::widget::{TextFit, Widget};
+use crate::{
+    session::LiveSession,
+    types::{OutputFormat, RenderOptions},
+};
 
-/// Backend trait for rendering different output formats.
+/// An output backend: what turns a quill's plate data into a document.
 ///
-/// Implementing it outside the workspace is unsupported: [`Backend::open`]
-/// returns a [`LiveSession`], which only a `#[doc(hidden)]` `SessionHandle`
-/// implementation can build.
+/// A backend answers with values. [`compiler`](Self::compiler) reads the quill
+/// once, [`Compiler::compile`] turns one set of plate data into a [`Compiled`],
+/// and [`LiveSession`] owns everything between compiles: which compile is
+/// served, the attachments, and what an edit changed. So a backend holds no
+/// session state and cannot get it wrong.
+///
+/// The engine registers the built-in backends alone.
 pub trait Backend: Send + Sync + std::fmt::Debug {
     /// The backend identifier, e.g. `"typst"`.
     fn id(&self) -> &'static str;
 
     fn supported_formats(&self) -> &'static [OutputFormat];
 
-    /// Open a live render session from a quill and compiled JSON data.
+    /// Read what every compile of `source` shares, compiling nothing.
     ///
     /// The backend pulls whatever static inputs it needs straight from
     /// `source`. There is no universal "template" input: a plate is one
     /// backend's private notion, read by that backend from its own files.
     ///
-    /// `today` is the render date `json_data` was compiled with. A backend
-    /// whose plates can ask for the date answers with it, and the session keeps
-    /// it for every [`update`](LiveSession::update).
-    ///
-    /// `attachments` is the document's other input: the bytes its image
-    /// references name. A backend that draws no images ignores it.
+    /// `today` is the render date every compile's data is built with. A backend
+    /// whose plates can ask for the date answers with it.
+    fn compiler(
+        &self,
+        source: &Quill,
+        today: CalendarDate,
+    ) -> Result<Box<dyn Compiler>, RenderError>;
+
+    /// Open a live render session on `json_data`, the plate data of a document
+    /// of `source`. `attachments` holds the bytes its image references name.
     fn open(
         &self,
         source: &Quill,
         json_data: &serde_json::Value,
         today: CalendarDate,
         attachments: Attachments,
-    ) -> Result<LiveSession, RenderError>;
+    ) -> Result<LiveSession, RenderError> {
+        LiveSession::new(
+            self.compiler(source, today)?,
+            source.config().clone(),
+            today,
+            json_data,
+            attachments,
+        )
+    }
 
     /// The text faces a `font_family` mark may set in a session of
     /// `source`: the host library's. None for a backend that reads no fonts.
     fn font_faces(&self, source: &Quill) -> Vec<FontFace> {
         let _ = source;
         Vec::new()
+    }
+}
+
+/// What one compile reads: the document's half of the input, whole every time.
+#[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
+pub struct CompileInput<'a> {
+    /// The plate data, as [`QuillConfig::compile_data`](crate::quill::QuillConfig::compile_data)
+    /// builds it.
+    pub data: &'a serde_json::Value,
+    /// The bytes the data's image references name. A backend that draws no
+    /// images ignores them.
+    pub attachments: &'a Attachments,
+}
+
+impl<'a> CompileInput<'a> {
+    pub fn new(data: &'a serde_json::Value, attachments: &'a Attachments) -> Self {
+        Self { data, attachments }
+    }
+}
+
+/// One quill, ready to compile documents of it.
+///
+/// `&mut` is for what makes the next compile cheap, such as parsed fonts or a
+/// previous raster. It never shows: the same input compiles to the same
+/// [`Compiled`] whatever came before it, failures included.
+pub trait Compiler: Send + Sync + 'static {
+    fn compile(&mut self, input: CompileInput<'_>) -> Result<Box<dyn Compiled>, RenderError>;
+
+    /// The non-fatal diagnostics of reading the quill, which hold for every
+    /// compile. The session lists them ahead of each compile's own, and on the
+    /// error of a first compile, which leaves no session to serve them.
+    fn warnings(&self) -> &[Diagnostic] {
+        &[]
+    }
+}
+
+/// One compile of one document, immutable: a later compile, or a failed one,
+/// changes nothing it answers.
+pub trait Compiled: Send + Sync + 'static {
+    /// The document as `opts.output_format`, or as the backend's first format.
+    /// Regions and [`warnings`](Self::warnings) are the session's to add; a
+    /// backend returns the warnings of this export alone.
+    fn render(&self, opts: &RenderOptions) -> Result<RenderResult, RenderError>;
+
+    /// The compile's non-fatal diagnostics.
+    fn warnings(&self) -> &[Diagnostic] {
+        &[]
+    }
+
+    /// The compile laid out as pages, or `None` for a backend whose output has
+    /// none: a session over it counts no pages, paints nothing and places no
+    /// fields.
+    fn pages(&self) -> Option<&dyn Pages> {
+        None
+    }
+}
+
+/// A compile's pages: what a preview paints, and where its fields landed.
+///
+/// One coordinate space serves every member: PDF points, 1/72", from the page's
+/// **bottom-left** corner. A backend drawing on a page whose own coordinates
+/// start elsewhere (a PDF background with a `/CropBox` or a translated
+/// `/MediaBox`) answers relative to that corner.
+///
+/// The members past [`rgba`](Self::rgba) place schema fields. Each defaults to
+/// placing none.
+pub trait Pages {
+    fn count(&self) -> usize;
+
+    /// A fingerprint of `page`'s visible content: equal to the same page's in
+    /// another compile of this [`Compiler`] when the two draw alike, and
+    /// different when they do not. The session diffs it into
+    /// [`ChangeSet::dirty_pages`](crate::session::ChangeSet::dirty_pages), so
+    /// hashing what draws no ink repaints pages for nothing. `page` is below
+    /// [`count`](Self::count).
+    fn digest(&self, page: usize) -> u128;
+
+    /// Page dimensions, `Some` for every `page` below [`count`](Self::count).
+    fn size_pt(&self, page: usize) -> Option<(f32, f32)>;
+
+    /// Render `page` to a non-premultiplied RGBA8 buffer at `scale`× the natural
+    /// 72-ppi size, returning `(width_px, height_px, rgba)` (row-major, `w*h*4`
+    /// bytes). `Some` for every `page` below [`count`](Self::count).
+    ///
+    /// A `Some` result is a **complete** raster: every piece of page content is
+    /// already in the pixels, and [`regions`](Self::regions) is overlay, never a
+    /// compositing input.
+    ///
+    /// A scale the page cannot be rasterized at is the `Err`: run it through
+    /// [`check_raster`], which every raster path shares, and allocate the raster
+    /// at [`raster_size`], the size that check counts.
+    fn rgba(&self, page: usize, scale: f32) -> Result<Option<(u32, u32, Vec<u8>)>, RenderError>;
+
+    /// Schema-field geometry: [`RenderedRegion`]s keyed on the quill schema
+    /// address each field carries, computed with no rasterization and no byte
+    /// artifact.
+    ///
+    /// Emit each piece of generated ink's **first placement** (one region per
+    /// page it touches, a content field's per segment), each marker claim's
+    /// extent, and one region per bound widget, so `field` is not unique in the
+    /// result. Order deterministically: widget regions first, then the rest in
+    /// (page, field, placement) order.
+    fn regions(&self) -> Vec<RenderedRegion> {
+        Vec::new()
+    }
+
+    /// The schema field whose content is under a point, or within `tol` points
+    /// of one: the forward (click → field) direction of the region system.
+    /// Unlike [`regions`](Self::regions), *every* placement should answer: one
+    /// concrete point identifies one drawn item.
+    ///
+    /// `tol` is the slack a pointer misses the ink by, derived by the caller from
+    /// the scale it drew the page at; the nearest placement within it answers, so
+    /// zero is exact containment and widening never unseats a resolved answer.
+    ///
+    /// The default hit-tests [`regions`](Self::regions), which is complete only
+    /// for a backend whose regions enumerate every placement. A backend that
+    /// emits first-placement-only content must override this with a real
+    /// document hit-test, or clicks on unenumerated placements dead-end.
+    ///
+    /// A tie goes to the last of [`regions`](Self::regions), the later-painted
+    /// placement. That order lists widgets before content, so a backend placing
+    /// both lanes overrides this to hand a widget the tie, as the Typst backend
+    /// does.
+    fn field_at(&self, page: usize, x: f32, y: f32, tol: f32) -> Option<String> {
+        let regions = self.regions();
+        crate::region::nearest_region(&regions, page, x, y, tol).map(|(_, r)| r.field.clone())
+    }
+
+    /// A point → **content position** in a content field: the fine-grained
+    /// twin of [`field_at`](Self::field_at) (which answers with the field
+    /// alone). Returns the field plus a scalar offset into its `Content`,
+    /// cluster-exact and degrading to the containing segment's start on
+    /// origin-less ink (see [`ContentHit`]). `None` past `tol` from all content
+    /// ink, or on a scalar/widget (no content address).
+    fn position_at(&self, _page: usize, _x: f32, _y: f32, _tol: f32) -> Option<ContentHit> {
+        None
+    }
+
+    /// A content position → **caret rect** in a content field: the reverse of
+    /// [`position_at`](Self::position_at). `pos` is a scalar offset into `field`'s
+    /// `Content`; the returned [`RenderedRegion`] is the box of the glyph the
+    /// caret sits at, page-indexed, with `span` collapsed to `[pos, pos]`.
+    /// `None` when `field` places no tracked content or `pos` maps to no drawn
+    /// glyph.
+    fn locate(&self, _field: &str, _pos: usize) -> Option<RenderedRegion> {
+        None
+    }
+
+    /// Every form widget, bound or not, `field` in plate space as
+    /// [`regions`](Self::regions) keys it. The order is stable across compiles
+    /// of one [`Compiler`] and is what [`fit`](Self::fit) indexes. A backend
+    /// whose raster draws its widgets' values overrides this.
+    fn widgets(&self) -> Vec<Widget> {
+        Vec::new()
+    }
+
+    /// How widget `index` of [`widgets`](Self::widgets) would set `text`, by
+    /// the layout that draws its appearance. `None` for an index out of range
+    /// and for a widget that draws no text.
+    fn fit(&self, _index: usize, _text: &str) -> Option<TextFit> {
+        None
     }
 }
 

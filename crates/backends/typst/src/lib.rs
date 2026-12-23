@@ -32,15 +32,13 @@ use std::sync::Arc;
 
 pub use library::FontLibrary;
 use quillmark_core::{
-    attachment::{Attachments, Resolution},
-    backend::{Backend, FontFace},
+    backend::{Backend, CompileInput, Compiled, Compiler, FontFace, Pages},
     error::{Diagnostic, RenderError, RenderResult, Severity},
     quill::{
         CalendarDate, QUILLMARK_IMAGE_KEY, QUILLMARK_ROSTER_KEY, Quill, QuillConfig,
         build_transform_schema,
     },
     region::{ContentHit, RenderedRegion},
-    session::{ChangeSet, LiveSession, SessionHandle},
     types::{OutputFormat, RenderOptions},
 };
 use typst::syntax::VirtualPath;
@@ -68,29 +66,37 @@ const SUPPORTED_FORMATS: &[OutputFormat] = &[
 /// Persisting the world keeps fonts, packages, and assets parsed once per
 /// session rather than once per compile: the substrate for incremental
 /// recompiles.
-struct TypstSession {
+struct PlateCompiler {
     world: world::QuillWorld,
-    /// Built once at `open`: the schema never changes for a session's lifetime,
-    /// and codegen plus date validation read only these tables.
+    config: QuillConfig,
+    /// Built once: the schema never changes for a session's lifetime, and
+    /// codegen plus date validation read only these tables.
     schema_meta: SchemaMeta,
-    /// `quill.description`, the PDF title when neither the render nor the
-    /// plate names one.
-    fallback_title: String,
-    /// Swapped whole, and only once [`recompile`] has succeeded, so on `Err`
-    /// every read keeps serving the last-good compile.
-    live: Compiled,
 }
 
-/// The attachments a compile read, and its verdict on each reference.
-struct Images {
-    attachments: Attachments,
-    resolution: Resolution,
+impl Compiler for PlateCompiler {
+    fn compile(&mut self, input: CompileInput<'_>) -> Result<Box<dyn Compiled>, RenderError> {
+        compile_plate(&mut self.world, input, &self.config, &self.schema_meta)
+            .map(|compiled| Box::new(compiled) as Box<dyn Compiled>)
+    }
+
+    /// A package they name as skipped otherwise fails only as an unresolved
+    /// import.
+    fn warnings(&self) -> &[Diagnostic] {
+        self.world.load_warnings()
+    }
 }
 
 /// One compile plus everything derived from it. Derived here rather than per
 /// query: a point hit or a region scan is a read of these tables.
-struct Compiled {
+struct CompiledPlate {
     document: typst_layout::PagedDocument,
+    /// The world `document` was compiled from: what an export reads and the
+    /// Word export compiles a second time.
+    world: world::QuillWorld,
+    /// `quill.description`, the PDF title when neither the render nor the
+    /// plate names one.
+    fallback_title: String,
     /// This compile's form fields in the spine's coordinates: what a PDF render
     /// stamps.
     field_specs: Vec<quillmark_pdf::FieldSpec>,
@@ -98,46 +104,40 @@ struct Compiled {
     /// The span scan's classification table: every generated ink window in the
     /// helper, in byte order.
     windows: Vec<overlay::FieldWindow>,
-    /// Span resolution goes through this snapshot, not the world: a failed
-    /// `update` leaves the *next* injection's text in the world while every read
-    /// keeps serving this compile.
+    /// The helper's `lib.typ`, which the document's spans resolve against.
     helper_source: typst::syntax::Source,
-    /// Diffed against the next compile's to produce `ChangeSet::dirty_pages`.
+    /// [`page_hashes`] of `document`.
     page_hashes: Vec<u128>,
-    /// What [`session_warnings`] built for this compile. The compile half swaps
-    /// on each committed `update`; the load half rides along unchanged.
     warnings: Vec<Diagnostic>,
     /// [`overlay::unclosed_claims`] for this document, suppressed by every
     /// region and point query. Computed with the compile rather than per query:
     /// `field_at` cannot derive it from the page prefix it walks.
     unclosed_claims: Vec<usize>,
-    /// What every later compile of this session reads unless an attach
-    /// replaces it, and what the Word export's second compile draws.
-    images: Images,
 }
 
-/// Inject the data, compile, and derive every table a query reads. Nothing a
-/// session serves is touched on the way, so a caller commits the result in one
-/// move or keeps what it had.
-fn recompile(
+/// Inject the data, compile, and derive every table a query reads.
+fn compile_plate(
     world: &mut world::QuillWorld,
-    data: &serde_json::Value,
+    input: CompileInput<'_>,
     config: &QuillConfig,
     schema_meta: &SchemaMeta,
-    attachments: &Attachments,
-) -> Result<Compiled, RenderError> {
+) -> Result<CompiledPlate, RenderError> {
+    let CompileInput {
+        data, attachments, ..
+    } = input;
     let mut refs = Vec::new();
     config.each_plate_image(data, &mut |at, key| {
         refs.push((at.clone(), key.to_string()))
     });
     let resolution = world.resolve_attachments(attachments, &refs);
-    world.set_attachments(attachments, resolution.clone());
+    let image_warnings = resolution.warnings.clone();
+    world.set_attachments(attachments, resolution);
     let (index, reference_warnings) = DocIndex::read(config, data);
     world.set_index(index);
     let windows = world.inject_helper_package(data, schema_meta)?;
 
     let (document, mut compile_warnings) = compile::compile_document(world)?;
-    compile_warnings.splice(0..0, resolution.warnings.iter().cloned());
+    compile_warnings.splice(0..0, image_warnings);
     compile_warnings.extend(reference_warnings);
     compile_warnings.extend(images::alt_warnings(&document, data));
     let helper_source = helper_source(world)?;
@@ -148,27 +148,21 @@ fn recompile(
     let unclosed = overlay::unclosed_claims(&document);
     let hashes = page_hashes(&document);
     let (unsupported_tex, unknown_families) = content_warnings(config, data, world.families());
-    let warnings = session_warnings(
-        world,
-        compile_warnings,
-        &unclosed,
-        unsupported_tex,
-        unknown_families,
-        glyphs::missing(&document),
-    );
-    Ok(Compiled {
+    compile_warnings.extend(unclosed.iter().map(|(_, field)| unclosed_warning(field)));
+    compile_warnings.extend(unsupported_tex);
+    compile_warnings.extend(unknown_families);
+    compile_warnings.extend(glyphs::missing(&document));
+    Ok(CompiledPlate {
         document,
+        world: world.clone(),
+        fallback_title: config.description.clone(),
         field_specs,
         widget_regions,
         windows,
         helper_source,
         page_hashes: hashes,
-        warnings,
+        warnings: compile_warnings,
         unclosed_claims: unclosed.into_iter().map(|(claim, _)| claim).collect(),
-        images: Images {
-            attachments: attachments.clone(),
-            resolution,
-        },
     })
 }
 
@@ -188,34 +182,17 @@ fn content_warnings(
     (unsupported_tex, unknown_families)
 }
 
-/// One order, built in one place, so an `update` that swaps only what it
-/// recompiled keeps the quill's load warnings ahead of its own.
-fn session_warnings(
-    world: &world::QuillWorld,
-    compile: Vec<Diagnostic>,
-    unclosed: &[(usize, String)],
-    unsupported_tex: Vec<Diagnostic>,
-    unknown_families: Vec<Diagnostic>,
-    missing_glyphs: Option<Diagnostic>,
-) -> Vec<Diagnostic> {
-    let mut all = world.load_warnings().to_vec();
-    all.extend(compile);
-    all.extend(unclosed.iter().map(|(_, field)| {
-        Diagnostic::new(
-            Severity::Warning,
-            format!("`region(\"{field}\", ..)` never closed; its claim was dropped"),
-        )
-        .with_code("typst::unclosed_region".to_string())
-        .with_hint(
-            "both markers must reach the frame together, so emit the call's \
-             return value whole rather than in parts"
-                .to_string(),
-        )
-    }));
-    all.extend(unsupported_tex);
-    all.extend(unknown_families);
-    all.extend(missing_glyphs);
-    all
+fn unclosed_warning(field: &str) -> Diagnostic {
+    Diagnostic::new(
+        Severity::Warning,
+        format!("`region(\"{field}\", ..)` never closed; its claim was dropped"),
+    )
+    .with_code("typst::unclosed_region".to_string())
+    .with_hint(
+        "both markers must reach the frame together, so emit the call's \
+         return value whole rather than in parts"
+            .to_string(),
+    )
 }
 
 /// Per-page fingerprints of *visible* content, diffed across compiles for
@@ -284,78 +261,44 @@ pub(crate) fn page_hashes(document: &typst_layout::PagedDocument) -> Vec<u128> {
         .collect()
 }
 
-impl SessionHandle for TypstSession {
+impl Compiled for CompiledPlate {
     fn render(&self, opts: &RenderOptions) -> Result<RenderResult, RenderError> {
-        let world = match opts.output_format {
-            Some(OutputFormat::Docx) => &self.world.with_helper(
-                &self.live.helper_source,
-                &self.live.images.attachments,
-                &self.live.images.resolution,
-            ),
-            _ => &self.world,
-        };
         compile::render_document_pages(
-            &self.live.document,
+            &self.document,
             opts,
-            &self.live.field_specs,
+            &self.field_specs,
             &self.fallback_title,
-            world,
+            &self.world,
         )
     }
 
-    fn page_count(&self) -> usize {
-        self.live.document.pages().len()
-    }
-
-    fn update(
-        &mut self,
-        config: &QuillConfig,
-        json_data: &serde_json::Value,
-    ) -> Result<ChangeSet, RenderError> {
-        let attachments = self.live.images.attachments.clone();
-        let compiled = recompile(
-            &mut self.world,
-            json_data,
-            config,
-            &self.schema_meta,
-            &attachments,
-        )?;
-        Ok(self.commit(compiled))
-    }
-
-    fn attach(
-        &mut self,
-        config: &QuillConfig,
-        json_data: &serde_json::Value,
-        attachments: &Attachments,
-    ) -> Result<ChangeSet, RenderError> {
-        let compiled = recompile(
-            &mut self.world,
-            json_data,
-            config,
-            &self.schema_meta,
-            attachments,
-        )?;
-        Ok(self.commit(compiled))
-    }
-
     fn warnings(&self) -> &[Diagnostic] {
-        &self.live.warnings
+        &self.warnings
+    }
+
+    fn pages(&self) -> Option<&dyn Pages> {
+        Some(self)
+    }
+}
+
+impl Pages for CompiledPlate {
+    fn count(&self) -> usize {
+        self.document.pages().len()
+    }
+
+    fn digest(&self, page: usize) -> u128 {
+        self.page_hashes[page]
     }
 
     /// Typst points: 1 pt = 1/72 inch.
-    fn page_size_pt(&self, page: usize) -> Option<(f32, f32)> {
-        let frame = &self.live.document.pages().get(page)?.frame;
+    fn size_pt(&self, page: usize) -> Option<(f32, f32)> {
+        let frame = &self.document.pages().get(page)?.frame;
         let size = frame.size();
         Some((size.x.to_pt() as f32, size.y.to_pt() as f32))
     }
 
-    fn render_rgba(
-        &self,
-        page: usize,
-        scale: f32,
-    ) -> Result<Option<(u32, u32, Vec<u8>)>, RenderError> {
-        let Some(p) = self.live.document.pages().get(page) else {
+    fn rgba(&self, page: usize, scale: f32) -> Result<Option<(u32, u32, Vec<u8>)>, RenderError> {
+        let Some(p) = self.document.pages().get(page) else {
             return Ok(None);
         };
         let size = p.frame.size();
@@ -364,7 +307,7 @@ impl SessionHandle for TypstSession {
     }
 
     fn regions(&self) -> Vec<quillmark_core::region::RenderedRegion> {
-        let mut regions = self.live.widget_regions.clone();
+        let mut regions = self.widget_regions.clone();
         regions.extend(self.scan().regions());
         regions
     }
@@ -399,30 +342,20 @@ impl SessionHandle for TypstSession {
     }
 }
 
-impl TypstSession {
-    /// Serve `compiled` from here on, reporting the pages it changed.
-    fn commit(&mut self, compiled: Compiled) -> ChangeSet {
-        let page_count = compiled.page_hashes.len();
-        let dirty_pages = (0..page_count)
-            .filter(|&i| self.live.page_hashes.get(i) != Some(&compiled.page_hashes[i]))
-            .collect();
-        self.live = compiled;
-        ChangeSet::new(page_count, dirty_pages)
-    }
-
+impl CompiledPlate {
     /// The nearest widget within `tol` and its gap, later-painted on a tie.
     fn widget_at(&self, page: usize, x: f32, y: f32, tol: f32) -> Option<(f32, String)> {
-        quillmark_core::region::nearest_region(&self.live.widget_regions, page, x, y, tol)
+        quillmark_core::region::nearest_region(&self.widget_regions, page, x, y, tol)
             .map(|(d, r)| (d, r.field.clone()))
     }
 
-    /// The live compile's tables, as the one context every content query takes.
+    /// The compile's tables, as the one context every content query takes.
     fn scan(&self) -> overlay::Scan<'_> {
         overlay::Scan {
-            doc: &self.live.document,
-            helper: &self.live.helper_source,
-            windows: &self.live.windows,
-            unclosed: &self.live.unclosed_claims,
+            doc: &self.document,
+            helper: &self.helper_source,
+            windows: &self.windows,
+            unclosed: &self.unclosed_claims,
         }
     }
 }
@@ -513,44 +446,21 @@ impl Backend for TypstBackend {
         SUPPORTED_FORMATS
     }
 
-    fn open(
+    fn compiler(
         &self,
         source: &Quill,
-        json_data: &serde_json::Value,
         today: CalendarDate,
-        attachments: Attachments,
-    ) -> Result<LiveSession, RenderError> {
+    ) -> Result<Box<dyn Compiler>, RenderError> {
         let plate = read_plate(source)?;
-
-        let config = source.config();
-        let schema_meta = SchemaMeta::from_config(config);
-        // Built in two steps rather than through `new_with_data` so codegen's own
-        // diagnostic code survives: boxing it into the world-creation error would
-        // relabel a bad date `typst::world_creation`.
+        let config = source.config().clone();
         let mut world = quill_world(source, &plate, &self.library)?;
         check_helper_imports(&world)?;
         world.set_today(today);
-        // No session survives to serve the load warnings, and a package they
-        // name as skipped otherwise fails only as an unresolved import.
-        let live =
-            recompile(&mut world, json_data, config, &schema_meta, &attachments).map_err(|e| {
-                let mut diags = e.into_diagnostics();
-                diags.extend(world.load_warnings().iter().cloned());
-                RenderError::new(diags)
-            })?;
-        let session = TypstSession {
+        Ok(Box::new(PlateCompiler {
             world,
-            schema_meta,
-            fallback_title: config.description.clone(),
-            live,
-        };
-        Ok(LiveSession::new(
-            Box::new(session),
-            config.clone(),
-            today,
-            json_data,
-            attachments,
-        ))
+            schema_meta: SchemaMeta::from_config(&config),
+            config,
+        }))
     }
 
     /// The library's faces that set running text, as `world::sets_text` reads
