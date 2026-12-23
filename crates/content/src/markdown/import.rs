@@ -293,7 +293,6 @@ fn import(markdown: &str, tags: Tags) -> Result<(Walked, Vec<ImportWarning>), Im
         b.refs = crate::markdown::html_table::refs(events.reference_definitions());
         b.run(MarkdownFixer::new(text, events.into_iter(), cells))
     })?;
-    b.leave_open();
     let (content, mut dropped) = b.finish();
     let mut at = 0;
     for c in markdown.chars() {
@@ -910,7 +909,7 @@ struct Builder {
     broke_at: Option<usize>,
     islands: Vec<Island>,
     /// Each figure read, by the index a [`Level::Figure`] holds.
-    figures: Vec<Figure>,
+    figures: Vec<FigureAttrs>,
     /// The figure the open caption line is of.
     captioned: Option<usize>,
     containers: Vec<Level>,
@@ -1053,19 +1052,6 @@ struct Note {
     at: usize,
     used: bool,
     dropped: Drops,
-}
-
-/// A figure the walk opened, by a tag pair or by a `: ` line under the block it
-/// captions.
-#[derive(Default)]
-struct Figure {
-    attrs: FigureAttrs,
-    /// Its open tag's byte offset; unused for one a `: ` line formed.
-    at: usize,
-    captioned: bool,
-    /// Whether no close tag met its open tag, so what follows the tag stands in
-    /// the container around it.
-    left_open: bool,
 }
 
 #[derive(Clone)]
@@ -1275,7 +1261,7 @@ impl Builder {
                     if tag.block && self.note.is_none() {
                         self.retract_empty_line();
                     }
-                    self.carrier_tag(tag)?;
+                    self.carrier_tag(tag);
                     continue;
                 }
                 Fixed::Underline(tag) => {
@@ -1565,12 +1551,10 @@ impl Builder {
                 self.rearm_item();
             }
             TagEnd::Item => {
-                self.leave_open();
                 let mark = self.container_marks.pop().unwrap_or(0);
                 self.close_container(mark);
             }
             TagEnd::BlockQuote(_) => {
-                self.leave_open();
                 let mark = self.container_marks.pop().unwrap_or(0);
                 self.close_container(mark);
                 self.rearm_item();
@@ -1586,102 +1570,31 @@ impl Builder {
         }
     }
 
-    /// Read one carrier tag. A `qm-figure` on a tag line in prose opens or
-    /// closes its container. Any other drops: an open tag reports `qm-<name>`,
-    /// a close tag drops silently, and what lies between them imports as
-    /// written.
-    fn carrier_tag(&mut self, tag: CarrierTag) -> Result<(), ImportError> {
-        let CarrierTag {
-            name,
-            attrs,
-            at,
-            block,
-        } = tag;
-        if name == carrier::FIGURE && block && self.note.is_none() {
-            match &attrs {
-                Some(attrs) => return self.open_figure(attrs, at),
-                None if self.close_figure() => return Ok(()),
-                None => {}
-            }
-        }
+    /// Drop one carrier tag: an open tag reports `qm-<name>`, a close tag
+    /// drops silently, and what lies between them imports as written.
+    fn carrier_tag(&mut self, tag: CarrierTag) {
+        let CarrierTag { name, open, at, .. } = tag;
         let (opened, dropped) = match self.note.as_mut() {
             Some(note) => (&mut note.opened, &mut note.dropped),
             None => (&mut self.opened, &mut self.dropped),
         };
-        let open = opened.entry(name.clone()).or_default();
-        if attrs.is_none() {
-            *open = open.saturating_sub(1);
-            return Ok(());
+        let depth = opened.entry(name.clone()).or_default();
+        if !open {
+            *depth = depth.saturating_sub(1);
+            return;
         }
-        *open += 1;
+        *depth += 1;
         dropped.add(DroppedConstruct::Element(name), at);
-        Ok(())
     }
 
-    /// Open the figure a tag spells, each attribute it does not read reported.
-    fn open_figure(&mut self, attrs: &carrier::Attrs, at: usize) -> Result<(), ImportError> {
-        let (read, unread) = paper::figure_tag(attrs.values.iter());
-        for attr in unread.into_iter().chain(attrs.refused.iter().cloned()) {
-            let element = carrier::FIGURE.to_string();
-            self.dropped
-                .add(DroppedConstruct::ElementAttr { element, attr }, at);
-        }
-        self.pending = None;
-        self.container_marks.push(self.emitted());
-        self.containers.push(Level::Figure(self.figures.len()));
-        self.figures.push(Figure {
-            attrs: read,
-            at,
-            ..Figure::default()
-        });
-        self.check_depth()
-    }
-
-    /// The innermost figure open with no list item or quote inside it.
-    fn innermost_figure(&self) -> Option<usize> {
-        match self.containers.last() {
-            Some(Level::Figure(f)) => Some(*f),
-            _ => None,
-        }
-    }
-
-    /// Close the innermost figure open here; false where none is.
-    fn close_figure(&mut self) -> bool {
-        if self.innermost_figure().is_none() {
-            return false;
-        }
-        let mark = self.container_marks.pop().unwrap_or(0);
-        self.close_container(mark);
-        self.rearm_item();
-        true
-    }
-
-    /// Leave each figure open here, which no close tag met.
-    fn leave_open(&mut self) {
-        while let Some(f) = self.innermost_figure() {
-            self.containers.pop();
-            self.container_marks.pop();
-            self.figures[f].left_open = true;
-            let name = carrier::FIGURE.to_string();
-            self.dropped
-                .add(DroppedConstruct::Element(name), self.figures[f].at);
-        }
-    }
-
-    /// The figure a `: ` line here captions: the one directly above, or one
-    /// formed around the lone image, table or code block there. `None` where
-    /// anything else stands above.
+    /// The figure a `: ` line here captions, formed around the lone image,
+    /// table or code block directly above. `None` where anything else stands
+    /// there.
     fn figure_above(&mut self) -> Option<usize> {
         let depth = self.containers.len();
         let last = self.cur.as_ref()?;
-        if !last.containers.starts_with(&self.containers) {
+        if last.containers != self.containers {
             return None;
-        }
-        if let Some(level) = last.containers.get(depth) {
-            return match level {
-                Level::Figure(f) if !self.figures[*f].captioned => Some(*f),
-                _ => None,
-            };
         }
         let lone = match last.kind {
             BlockKind::Code { .. } => true,
@@ -1703,7 +1616,7 @@ impl Builder {
             false => self.lines.len(),
         };
         let formed = self.figures.len();
-        self.figures.push(Figure::default());
+        self.figures.push(FigureAttrs::default());
         for line in self.lines[first..].iter_mut().chain(self.cur.as_mut()) {
             line.containers.insert(depth, Level::Figure(formed));
         }
@@ -1719,7 +1632,6 @@ impl Builder {
         let Some(of) = self.figure_above() else {
             return self.push_inline(source);
         };
-        self.figures[of].captioned = true;
         self.pending = None;
         self.containers.push(Level::Figure(of));
         self.open_line(BlockKind::Caption, false);
@@ -1753,8 +1665,7 @@ impl Builder {
                     if let Some(f) = captioned
                         && let Some(read) = block.figure()
                     {
-                        let columns = self.figures[f].attrs.columns;
-                        self.figures[f].attrs = FigureAttrs { columns, ..read };
+                        self.figures[f] = read;
                         return;
                     }
                 }
@@ -2470,19 +2381,13 @@ impl Builder {
             });
         }
         self.inline.close_marks();
-        if self.figures.iter().any(|f| f.left_open) {
-            for line in &mut self.lines {
-                line.containers
-                    .retain(|l| !matches!(l, Level::Figure(f) if self.figures[*f].left_open));
-            }
-        }
         let walked = Walked {
             text: self.inline.text,
             lines: self.lines,
             marks: self.inline.marks,
             pins: self.inline.pins,
             islands: self.islands,
-            figures: self.figures.into_iter().map(|f| f.attrs).collect(),
+            figures: self.figures,
         };
         (walked, self.dropped)
     }
@@ -2725,8 +2630,8 @@ enum SpanTag {
 struct CarrierTag {
     /// The [wrapper](carrier::wrapper) name.
     name: String,
-    /// The open tag's attributes; `None` for a close tag.
-    attrs: Option<carrier::Attrs>,
+    /// Whether it is an open tag rather than a close tag.
+    open: bool,
     /// Whether it stands on a tag line rather than inside a line of text.
     block: bool,
     /// The tag's byte offset, or its HTML block's.
@@ -2737,7 +2642,7 @@ impl CarrierTag {
     fn of(tag: &html::Tag, block: bool, at: usize) -> Option<Self> {
         Some(CarrierTag {
             name: carrier::wrapper(tag.name).filter(|_| !tag.self_closing)?,
-            attrs: (!tag.closing).then(|| carrier::decode_attrs(&tag.attrs)),
+            open: !tag.closing,
             block,
             at,
         })

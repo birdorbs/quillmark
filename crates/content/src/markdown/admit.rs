@@ -184,16 +184,13 @@ fn label_end(line: &str) -> Option<usize> {
 
 /// Whether `line` opens an HTML block: a table, or markup the import drops
 /// with the text after it read as blocks. A carrier tag alone on its line
-/// passes, unless it opens or closes a figure, and so does any other tag
-/// alone on a line that continues a paragraph, which it cannot interrupt.
+/// passes, and so does any other tag alone on a line that continues a
+/// paragraph, which it cannot interrupt.
 fn opens_html(line: &str, continues: bool) -> bool {
     match (html::block_start(line), html::tag_at(line, 0)) {
         (None, _) => false,
         (Some(html::BlockKind::Open), Some(tag)) if !html::is_block_name(tag.name) => {
-            match carrier::element(tag.name) {
-                Some(name) => name == carrier::FIGURE,
-                None => !continues,
-            }
+            !continues && carrier::element(tag.name).is_none()
         }
         (Some(_), _) => true,
     }
@@ -293,18 +290,6 @@ mod tests {
                     "{typed:?} {admit:?}"
                 );
             }
-        }
-    }
-
-    #[test]
-    fn a_figure_tag_is_its_characters() {
-        for typed in [
-            "<qm-figure>\na\n</qm-figure>",
-            "a\n<qm-figure columns=\"2\">",
-        ] {
-            let content = lines(typed);
-            assert!(content.is_lines(), "{typed:?}");
-            assert_eq!(plaintext(&content), typed);
         }
     }
 

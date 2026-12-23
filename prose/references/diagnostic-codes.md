@@ -237,11 +237,11 @@ Warnings of a Typst render about labels, references, captions and bibliography f
 - `bibliography::duplicate_key`
 - `bibliography::invalid_entry`
 - `bibliography::invalid_field`
+- `caption::missing`
 - `caption::unread`
 - `label::duplicate`
 - `label::unread`
 - `ref::ambiguous`
-- `ref::bare_citation`
 - `ref::unread`
 - `ref::unresolved`
 
