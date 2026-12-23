@@ -1,17 +1,8 @@
 # qmcli
 
-`qmcli` renders and checks [Quillmark](https://quillmark.dev/) documents from one native binary, with no Node. It takes a quill, a document template, and a Markdown document that fills in its fields, and writes a PDF, Word, PNG or SVG file.
+`qmcli` is the native `render` and `check` that this repository's CI and conformance suite run. It is not published: [`npx quillmark`](https://www.npmjs.com/package/quillmark) is Quillmark's command line, and takes the same `render` and `check` with the same report and exit codes. `tests/conformance.json` holds both to one grammar. Where Node is not available, render from [Python, Rust or over HTTP](https://quillmark.dev/integration/).
 
-Most people want [`npx quillmark`](https://www.npmjs.com/package/quillmark) instead. It takes the same `render` and `check` commands with the same report, and also makes quills and runs their form as a web app.
-
-## Install
-
-Each [release](https://github.com/birdorbs/quillmark/releases) carries binaries for Linux (x86_64, aarch64), macOS (Apple silicon) and Windows (x86_64). Cargo installs it too:
-
-```bash
-cargo binstall quillmark-cli          # the prebuilt binary
-cargo install quillmark-cli --locked  # from source
-```
+`cargo build -p quillmark-cli` writes `target/debug/qmcli`.
 
 ## Use
 
@@ -56,14 +47,8 @@ Under `--json` either command prints one object on stdout and nothing else, a re
 
 `check` adds `checked`, with one entry per document, or one for the quill alone. Each entry has its own `ok` and `diagnostics`.
 
-A release may add a key, so ignore one you do not know.
-
 ## Exit codes
 
 - `0`: done.
 - `1`: the quill or the document is wrong, a quill or font path does not exist, or a render or check failed.
 - `2`: the command is wrong: an unknown flag, a missing argument, a value it refuses, or a document given to `render` that does not exist.
-
----
-
-Pre-1.0: any release can change the API. [What that means](https://quillmark.dev/getting-started/why/#stability). Apache-2.0. Source, changelog and issues: [birdorbs/quillmark](https://github.com/birdorbs/quillmark).

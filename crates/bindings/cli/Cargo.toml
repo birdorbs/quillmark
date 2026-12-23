@@ -2,28 +2,18 @@
 name = "quillmark-cli"
 version.workspace = true
 edition.workspace = true
-description = "qmcli: render and check Quillmark documents with one native binary. `npx quillmark` is the full tool."
+description = "The native render and check commands Quillmark's CI and conformance suite run"
 license.workspace = true
 include.workspace = true
 readme = "README.md"
 homepage.workspace = true
 repository = "https://github.com/birdorbs/quillmark"
-keywords = ["markdown", "pdf", "typst", "template", "cli"]
-categories = ["command-line-utilities", "text-processing"]
-publish = true
+publish = false
 
 [[bin]]
 name = "qmcli"
 path = "src/main.rs"
 test = false
-
-[package.metadata.binstall]
-pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }-v{ version }{ archive-suffix }"
-bin-dir = "{ name }-{ target }-v{ version }/{ bin }{ binary-ext }"
-pkg-fmt = "tgz"
-
-[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
-pkg-fmt = "zip"
 
 [dependencies]
 clap = { version = "~4.6", features = ["derive"] }
@@ -31,8 +21,6 @@ quillmark = { workspace = true }
 serde_json = { workspace = true }
 time = { workspace = true, features = ["local-offset"] }
 
-# `quillmark-fixtures` is path-only, so cargo strips it from the published
-# manifest; `include` leaves `tests/` out of the archive besides.
 [dev-dependencies]
 quillmark-fixtures = { workspace = true }
 tempfile = { workspace = true }
