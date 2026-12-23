@@ -79,6 +79,8 @@ pub enum Code {
     FootnoteNested,
     /// `docx::footnote_frozen`: a footnote is marked in a header, footer or placed object, so its mark is its number as printed text.
     FootnoteBoxed,
+    /// `docx::footnote_frozen`: a footnote's mark is not one Word would count for it, so it stays as printed text and Word numbers the other notes past it.
+    FootnoteMarked,
 }
 
 impl Code {
@@ -107,7 +109,9 @@ impl Code {
             Code::InkDropped => "docx::ink_dropped",
             Code::ProbesDisabled => "docx::probes_disabled",
             Code::FormFieldDeclined => "docx::form_field_declined",
-            Code::FootnoteNested | Code::FootnoteBoxed => "docx::footnote_frozen",
+            Code::FootnoteNested | Code::FootnoteBoxed | Code::FootnoteMarked => {
+                "docx::footnote_frozen"
+            }
         }
     }
 
@@ -232,6 +236,10 @@ impl Code {
             Code::FootnoteBoxed => format!(
                 "{n} footnote(s) marked in a header, footer or placed object keep their number \
                  as printed text, and the text Typst sets for them ends their section"
+            ),
+            Code::FootnoteMarked => format!(
+                "{n} footnote(s) keep their mark as printed text, since Word would count another \
+                 for them"
             ),
         }
     }

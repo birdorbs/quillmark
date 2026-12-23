@@ -35,7 +35,7 @@ pub(super) struct Printed {
 }
 
 /// The formats Word counts a page in as Typst does.
-const FORMATS: [NumFormat; 5] = [
+pub(super) const FORMATS: [NumFormat; 5] = [
     NumFormat::Decimal,
     NumFormat::LowerRoman,
     NumFormat::UpperRoman,
@@ -68,8 +68,8 @@ pub(super) fn printed_number(page: &Page) -> Option<Printed> {
         .max_by_key(|p| text.len() - p.after.len())
 }
 
-/// `n` in one of Word's page number formats, where Word counts it the way
-/// Typst does.
+/// `n` in one of Word's number formats, where Word counts it the way Typst
+/// does.
 pub(super) fn word_number(n: u64, format: NumFormat) -> Option<String> {
     let letter = |base: u8| {
         (1..=26)
@@ -82,6 +82,12 @@ pub(super) fn word_number(n: u64, format: NumFormat) -> Option<String> {
         NumFormat::UpperRoman => roman(n),
         NumFormat::LowerLetter => letter(b'a'),
         NumFormat::UpperLetter => letter(b'A'),
+        NumFormat::Chicago => {
+            let symbols = ["*", "\u{2020}", "\u{2021}", "\u{a7}"];
+            symbols
+                .get(n.checked_sub(1)? as usize)
+                .map(|s| s.to_string())
+        }
         _ => None,
     }
 }
