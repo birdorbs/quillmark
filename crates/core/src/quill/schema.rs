@@ -399,6 +399,17 @@ fn close(schema: &mut serde_json::Map<String, serde_json::Value>, codec: SchemaC
     }
 }
 
+/// A number's bounds as JSON Schema's asserting keywords: a value outside them
+/// is refused, where a `max:` on a count only warns.
+fn insert_range(schema: &mut serde_json::Map<String, serde_json::Value>, field: &FieldSchema) {
+    let Some(range) = &field.range else { return };
+    for (keyword, bound) in [("minimum", &range.min), ("maximum", &range.max)] {
+        if let Some(bound) = bound {
+            schema.insert(keyword.to_string(), bound.clone().into());
+        }
+    }
+}
+
 fn declared_schema(field: &FieldSchema, codec: SchemaCodec) -> serde_json::Value {
     let mut schema = serde_json::Map::new();
     if let Some(variants) = &field.variants {
@@ -465,9 +476,11 @@ fn declared_schema(field: &FieldSchema, codec: SchemaCodec) -> serde_json::Value
         }
         FieldType::Number => {
             schema.insert("type".to_string(), "number".into());
+            insert_range(&mut schema, field);
         }
         FieldType::Integer => {
             schema.insert("type".to_string(), "integer".into());
+            insert_range(&mut schema, field);
         }
         FieldType::Boolean => {
             schema.insert("type".to_string(), "boolean".into());
@@ -635,6 +648,40 @@ schema:
         type: enum
         values: [approve, disapprove]
 "#;
+
+    /// A bound refuses, so it crosses as the asserting keyword, and an optional
+    /// or authored `null` passes it.
+    #[test]
+    fn a_numbers_bounds_cross_as_the_asserting_keywords() {
+        let config = QuillConfig::from_yaml(
+            r#"
+quill:
+  name: x
+  version: 1.0.0
+  backend: typst
+  description: x
+schema:
+  main:
+    fields:
+      rate: { type: number, min: 0, max: 99.5 }
+      rows:
+        type: array
+        items: { type: integer?, min: 1 }
+"#,
+        )
+        .expect("yaml parses");
+        for codec in [SchemaCodec::Content, SchemaCodec::Text] {
+            let json = build_transform_schema(&config, codec).as_json().clone();
+            let fields = match codec {
+                SchemaCodec::Content => &json["properties"],
+                SchemaCodec::Text => &json["properties"]["fields"]["properties"],
+            };
+            assert_eq!(fields["rate"]["minimum"], 0);
+            assert_eq!(fields["rate"]["maximum"], 99.5);
+            assert_eq!(fields["rows"]["items"]["minimum"], 1);
+            assert!(fields["rows"]["items"].get("maximum").is_none());
+        }
+    }
 
     /// One `max:` in Quill.yaml, two keywords on the wire: the unit a reader
     /// of the declaration takes from the sibling `type:` is in the keyword's

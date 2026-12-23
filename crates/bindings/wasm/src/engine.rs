@@ -103,11 +103,16 @@ export interface QuillFieldSchema {
     ui?: QuillFieldUi;
     properties?: Record<string, QuillFieldSchema>;
     items?: QuillFieldSchema;
-    /** An `array`'s element cap, or a `text` or `richtext` field's
-     *  character cap (Unicode scalar values of its plain text, trailing line
-     *  breaks aside). Valid only on those types. Never gates render: a
-     *  document over the cap warns `validation::cardinality` or
-     *  `validation::over_length` and renders. */
+    /** A `number` or `integer` field's least value. Valid only on those
+     *  types: a value below it refuses with `validation::out_of_range` and
+     *  does not render. */
+    min?: number;
+    /** On a `number` or `integer`, the greatest value, refused past it as
+     *  `min` is. On an `array` the element cap, and on a `text` or `richtext`
+     *  field the character cap (Unicode scalar values of its plain text,
+     *  trailing line breaks aside): a document over a cap warns
+     *  `validation::cardinality` or `validation::over_length` and renders.
+     *  Valid only on those types. */
     max?: number;
     /** How much a `text` or `richtext` value holds, valid nowhere else.
      *  Absent, the field is one line, with no break, container or island.

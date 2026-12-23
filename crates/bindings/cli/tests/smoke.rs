@@ -393,10 +393,9 @@ fn chatter_does_not_contaminate_the_stdout_artifact() {
     );
 }
 
-/// No unnumbered file sits beside the numbered pages, claiming to be the whole
-/// document, a shorter render to the same `-o` leaves none of the earlier
-/// pages, a PDF render removes nothing, and `-o -` refuses loudly rather than writing page one as the
-/// document.
+/// A render numbers every page of several, deletes no file, naming the ones
+/// beside its pages that it did not write, and refuses `-o -` rather than
+/// writing page one as the document.
 #[test]
 fn multi_page_svg_writes_one_file_per_page_and_refuses_stdout() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -425,18 +424,18 @@ fn multi_page_svg_writes_one_file_per_page_and_refuses_stdout() {
         assert!(svg.contains("<svg"), "page {page} is not SVG");
     }
 
-    ok(&["render", quill, "-f", "svg", "-o", out.to_str().unwrap()]);
+    let short = run(&["render", quill, "-f", "svg", "-o", out.to_str().unwrap()]);
+    assert!(short.status.success());
+    let said = String::from_utf8_lossy(&short.stderr);
     assert!(out.exists(), "a one-page render wrote no out.svg");
     for page in 1..=2 {
         let path = dir.path().join(format!("out-{page}.svg"));
-        assert!(!path.exists(), "page {page} of the earlier render remains");
+        assert!(path.exists(), "the render deleted {}", path.display());
     }
-
-    let pdf = dir.path().join("out.pdf");
-    let beside = dir.path().join("out-1.pdf");
-    std::fs::write(&beside, "").unwrap();
-    ok(&["render", quill, "-o", pdf.to_str().unwrap()]);
-    assert!(beside.exists(), "a PDF render removed a file beside it");
+    assert!(
+        said.contains(dir.path().join("out-1.svg").to_str().unwrap()),
+        "{said}"
+    );
 
     let out = run(&["render", quill, &doc, "-f", "svg", "-o", "-"]);
     assert_eq!(
@@ -449,6 +448,30 @@ fn multi_page_svg_writes_one_file_per_page_and_refuses_stdout() {
         "a refused -o - still wrote {} bytes",
         out.stdout.len()
     );
+}
+
+/// A page's number can spell the name of an image the document draws.
+#[test]
+fn an_output_over_a_file_the_render_reads_is_refused_before_any_is_written() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let doc = long_doc(&dir);
+    let mut body = std::fs::read_to_string(&doc).unwrap();
+    body.push_str("![A chart](long-2.svg)\n");
+    std::fs::write(&doc, body).unwrap();
+    let chart = dir.path().join("long-2.svg");
+    std::fs::write(&chart, "mine").unwrap();
+
+    let out = run(&[
+        "render",
+        taro().to_str().unwrap(),
+        doc.to_str().unwrap(),
+        "-f",
+        "svg",
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("long-2.svg"));
+    assert_eq!(std::fs::read_to_string(&chart).unwrap(), "mine");
+    assert!(!dir.path().join("long-1.svg").exists());
 }
 
 /// A page 9000 pt long passes the 16384 px raster ceiling at the default

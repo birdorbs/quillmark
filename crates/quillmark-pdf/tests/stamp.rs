@@ -268,6 +268,26 @@ fn insert_after(pdf: &[u8], needle: &[u8], insertion: &[u8]) -> Vec<u8> {
     out
 }
 
+/// An attached PDF that does not compress is a stream holding that file as it
+/// is, whose own `endstream` and object headers are not the base's.
+#[test]
+fn an_attached_pdfs_objects_are_not_the_bases() {
+    let attached = "<< /Length 1 >>\nstream\nx\nendstream\nendobj\n\
+                    3 0 obj\n<< /Type /Font >>\nendobj\n";
+    let base = BasePdf::letter(1)
+        .raw_object(format!(
+            "<< /Length {} >>\nstream\n{attached}\nendstream",
+            attached.len()
+        ))
+        .build();
+    let field = text_field("Name", "name", 0, [10.0, 10.0, 90.0, 30.0], "Ada");
+    let out = stamp(base, &[field], &StampOptions::default()).expect("stamp ok");
+    let doc = lopdf::Document::load_mem(&out.pdf).expect("lopdf reparse");
+    let page = doc.get_object((3, 0)).unwrap().as_dict().unwrap();
+    assert_eq!(page.get(b"Type").unwrap().as_name().unwrap(), b"Page");
+    assert!(page.get(b"Contents").is_ok());
+}
+
 /// `base` with `insertion` spliced in before the page object's closing `>>`,
 /// `startxref` re-pointed past it.
 fn with_page_insertion(base: &[u8], insertion: &[u8]) -> Vec<u8> {

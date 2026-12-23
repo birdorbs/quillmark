@@ -177,6 +177,7 @@ schema:
 
       font_size:
         type: number
+        min: 1
         default: 12
         ui:
           compact: true

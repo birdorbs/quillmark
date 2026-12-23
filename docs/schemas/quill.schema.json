@@ -385,11 +385,13 @@
             "blocks"
           ]
         },
+        "min": {
+          "description": "A number or integer field's least value.",
+          "type": "number"
+        },
         "max": {
-          "description": "An array's element cap, or a text or richtext field's character cap.",
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 4294967295
+          "description": "A number or integer field's greatest value, an array's element cap, or a text or richtext field's character cap.",
+          "type": "number"
         },
         "members": {
           "description": "A matrix's roster, `id: Title` in order.",
@@ -628,6 +630,10 @@
               "properties": {
                 "type": {
                   "enum": [
+                    "number",
+                    "number?",
+                    "integer",
+                    "integer?",
                     "array",
                     "array?",
                     "text",
@@ -645,6 +651,83 @@
           "then": {
             "properties": {
               "max": false
+            }
+          }
+        },
+        {
+          "if": {
+            "not": {
+              "properties": {
+                "type": {
+                  "enum": [
+                    "number",
+                    "number?",
+                    "integer",
+                    "integer?"
+                  ]
+                }
+              },
+              "required": [
+                "type"
+              ]
+            }
+          },
+          "then": {
+            "properties": {
+              "min": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "array",
+                  "array?",
+                  "text",
+                  "text?",
+                  "richtext",
+                  "richtext?"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "max": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "integer",
+                  "integer?"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "min": {
+                "type": "integer"
+              },
+              "max": {
+                "type": "integer"
+              }
             }
           }
         },

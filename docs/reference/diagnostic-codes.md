@@ -99,6 +99,7 @@ A document checked against its quill's schema.
 - `validation::not_single_line`
 - `validation::not_lines`
 - `validation::not_plain`
+- `validation::out_of_range`
 - `validation::out_of_variant`
 - `validation::over_length`
 - `validation::seed_overlay_shape`
@@ -114,6 +115,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 
 - `quill::array_missing_items`
 - `quill::array_properties_not_supported`
+- `quill::blank_out_of_range`
 - `quill::bodiless_card_kind`
 - `quill::body_unsupported`
 - `quill::bundle_invalid`
@@ -125,6 +127,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::default_held_stored`
 - `quill::default_not_in_enum`
 - `quill::default_on_namespace`
+- `quill::default_out_of_range`
 - `quill::default_over_length`
 - `quill::default_over_max`
 - `quill::default_type_mismatch`
@@ -137,6 +140,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::example_held_stored`
 - `quill::example_not_in_enum`
 - `quill::example_on_namespace`
+- `quill::example_out_of_range`
 - `quill::example_over_length`
 - `quill::example_over_max`
 - `quill::example_type_mismatch`
@@ -190,6 +194,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::seed_not_lines`
 - `quill::seed_not_plain`
 - `quill::seed_not_single_line`
+- `quill::seed_out_of_range`
 - `quill::seed_out_of_variant`
 - `quill::seed_over_length`
 - `quill::seed_overlay_shape`
@@ -309,6 +314,7 @@ Opening a Typst quill and compiling its plate.
 
 An image reference the render draws nothing for, or draws without what it owes a reader. Each warns on the referring field's path, and the render succeeds. `image::invalid_key` is also the error a host verb returns when handed bytes under a string that is no attachment key.
 
+- `image::damaged`: the file is cut short or broken, or in a variant of its format no render reads, such as a lossless or 12-bit JPEG.
 - `image::invalid_key`
 - `image::missing`
 - `image::no_alt`
@@ -435,6 +441,9 @@ The `@quillmark/wasm` JavaScript runtime.
 - `runtime::init_failed`
 - `runtime::not_a_document`
 - `runtime::not_a_quill`
+- `runtime::session_freed`
+- `runtime::worker_failed`
+- `runtime::worker_terminated`
 
 ## Args
 
@@ -457,6 +466,7 @@ A code missing from the table carries no args, and a consumer falls back on it. 
 |---|---|---|
 | `validation::type_mismatch` | `expected`, `actual`, `sourceToken`, `default`? | structured |
 | `validation::enum_violation` | `value`, `allowed`, `open`? | structured |
+| `validation::out_of_range` | `value`, `min`?, `max`? | structured |
 | `validation::held_stored` | — | code-determined |
 | `validation::format_violation` | `format` | structured |
 | `validation::unknown_card` | `allowed`, `card` | structured |
@@ -519,6 +529,7 @@ A code missing from the table carries no args, and a consumer falls back on it. 
 | `parse::missing_quill` | — | fallback |
 | `parse::body_import` | — | fallback |
 | `backend::declined_construct` | `backend`, `construct`, `count` | structured |
+| `image::damaged` | `key` | structured |
 | `image::invalid_key` | `key`, `scheme`? | structured |
 | `image::missing` | `key` | structured |
 | `image::unsupported` | `key` | structured |

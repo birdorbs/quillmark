@@ -604,9 +604,10 @@ export declare class Engine {
 	 * `attachments` holds the bytes under each key `quill.references(doc)`
 	 * names, a writer-supplied image's. A PNG or JPEG that decodes within the
 	 * engine's ceiling (200 MB an image, 800 MB a session) draws; any other reference draws nothing and warns on its field
-	 * (`image::missing`, `image::unsupported`, `image::too_large`,
-	 * `image::over_budget`). The session copies them and keeps them across
-	 * `update`; {@link LiveSession.attach} adds or replaces one.
+	 * (`image::missing`, `image::unsupported`, `image::damaged`,
+	 * `image::too_large`, `image::over_budget`). The session copies them and
+	 * keeps them across `update`; {@link LiveSession.attach} adds or replaces
+	 * one.
 	 */
 	open(quill: Quill, doc: Document, today?: string, attachments?: Attachments): Promise<LiveSession>;
 
@@ -802,6 +803,115 @@ export declare class LiveSession {
 		page: number,
 		scale: number
 	): void;
+	free(): void;
+}
+
+/** Options for `new WorkerEngine(...)`, as a plain object. Any other key throws. */
+export interface WorkerEngineOptions {
+	/** The host's font library, as {@link EngineOptions.fonts}. */
+	fonts?: Uint8Array[];
+	/**
+	 * Start the Worker, for a host that serves its script itself: a bundler that
+	 * does not follow `new Worker(new URL(..))`, or a page on another origin than
+	 * the package. The script is the package's `runtime/worker.js`, a module.
+	 * Called again whenever the last Worker has ended.
+	 */
+	worker?: () => Worker;
+}
+
+/**
+ * {@link Engine} with the render build in a Web Worker, so no compile, paint or
+ * render holds the page's thread: the page keeps the core build and its handles,
+ * and each call posts the quill's files, once, and the document's stored form.
+ * It runs the built-in backends, in a browser alone.
+ *
+ * Every verb is {@link Engine}'s, save that `open` answers a
+ * {@link WorkerSession}. The Worker starts at the first call that needs it and
+ * runs calls one at a time, in the order made, for every session of the engine.
+ *
+ * A trap (`runtime::backend_trapped`) ends the Worker rather than the page: every
+ * call in flight and every session of the engine rejects with it, and the next
+ * call on the engine starts another Worker. So does one that fails to start, or
+ * dies (`runtime::worker_failed`).
+ */
+export declare class WorkerEngine {
+	constructor(options?: WorkerEngineOptions);
+	/** {@link Engine.render}. */
+	render(
+		quill: Quill,
+		doc: Document,
+		options?: RenderOptions,
+		today?: string,
+		attachments?: Attachments
+	): Promise<RenderResult>;
+	/** {@link Engine.open}, answering a session that lives in the Worker. */
+	open(
+		quill: Quill,
+		doc: Document,
+		today?: string,
+		attachments?: Attachments
+	): Promise<WorkerSession>;
+	/** {@link Engine.load}: starts the Worker and instantiates the build in it. */
+	load(quill: Quill): Promise<void>;
+	/** {@link Engine.supportedFormats}: starts no Worker. */
+	supportedFormats(quill: Quill): Promise<OutputFormat[]>;
+	/** {@link Engine.fontFaces}. */
+	fontFaces(quill: Quill): Promise<FontFace[]>;
+	/** {@link Engine.check}. */
+	check(quill: Quill, today?: string): Promise<QuillCheck>;
+	/**
+	 * Stop the Worker now, whatever it is running, and give back its memory. Calls
+	 * in flight and sessions reject with `runtime::worker_terminated`; a later call
+	 * on the engine starts another Worker.
+	 */
+	terminate(): void;
+}
+
+/**
+ * {@link LiveSession} in a {@link WorkerEngine}'s Worker. What a page reads of a
+ * compile to lay it out (`pageCount`, `pageSize`, `warnings`, `regions`,
+ * `fieldBoxes`, `widgets`) comes back with the compile and reads synchronously;
+ * a call that asks about a point, a position or a string, or that runs the
+ * backend, resolves once the Worker answers.
+ *
+ * The synchronous reads move to a compile as its `update` or `attach` resolves.
+ * An asynchronous one is answered by the compile current when the Worker reaches
+ * it, which with an update in flight is that update's.
+ */
+export declare class WorkerSession {
+	private constructor();
+	readonly pageCount: number;
+	readonly warnings: Diagnostic[];
+	/**
+	 * {@link LiveSession.update}. `doc` is read before this returns. An update
+	 * made while another compiles waits for it, and a later one takes its place, so
+	 * edits made during a compile cost one compile: each settles as that one does,
+	 * with one `ChangeSet`.
+	 */
+	update(doc: Document): Promise<ChangeSet>;
+	/** {@link LiveSession.attach}, after the updates made before it. */
+	attach(key: string, bytes: Uint8Array): Promise<ChangeSet>;
+	/** {@link LiveSession.render}, of the last update made before it. */
+	render(options?: RenderOptions): Promise<RenderResult>;
+	regions(): FieldRegion[];
+	widgets(): Widget[];
+	fieldBoxes(field: string): FieldRegion[];
+	pageSize(page: number): PageSize;
+	coverage(): Promise<FieldCoverage[]>;
+	fit(index: number, text: string): Promise<TextFit | undefined>;
+	fieldAt(page: number, x: number, y: number, tolPt?: number): Promise<string | undefined>;
+	positionAt(page: number, x: number, y: number, tolPt?: number): Promise<ContentHit | undefined>;
+	locate(field: string, pos: number): Promise<FieldRegion | undefined>;
+	/**
+	 * {@link LiveSession.paint}: the Worker rasterizes, and the canvas is sized and
+	 * drawn in one step as this resolves, so it shows its last raster until then.
+	 */
+	paint(
+		ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+		page: number,
+		scale: number
+	): Promise<void>;
+	/** Free the session in the Worker. A later call, and an update still waiting, rejects with `runtime::session_freed`. */
 	free(): void;
 }
 

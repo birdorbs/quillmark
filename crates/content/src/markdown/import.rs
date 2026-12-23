@@ -45,7 +45,8 @@
 //!   two notes, and where the definition sits, before or after them, is not
 //!   kept.
 //! - `$…$` and `$$…$$` are an inline `math` island holding the TeX between the
-//!   delimiters, `display` for `$$`. In an image's alt text,
+//!   delimiters, `display` for `$$`. Two amounts, a digit after each `$` as
+//!   in `$5-$10`, are text. In an image's alt text,
 //!   where no island can sit, and where the TeX, its edge whitespace dropped, is not what its delimiters write back, as `$ $`
 //!   around a Unicode space is empty, the markup stays as its text, reported.
 //! - A definition list is not read: `Term` and `: description` lines are
@@ -66,7 +67,7 @@ use crate::carry::Pin;
 use crate::ids::prefix;
 use crate::markdown::carrier;
 use crate::markdown::html;
-use crate::markdown::normalize::parse_markdown;
+use crate::markdown::normalize::{is_amounts, parse_markdown, repaired};
 use crate::markdown::paper::{self, AttrBlock, Ch, Piece};
 use crate::model::{
     Anchor, Block, BlockKind, Codec, Container, ContainerKind, Content, HARD_BREAK, ISLAND_SLOT,
@@ -1079,6 +1080,9 @@ struct TableAcc {
     rows: Vec<Vec<Cell>>,
     cur_row: Vec<Cell>,
     in_head: bool,
+    /// Whether HTML spells the table, whose tags close a cell wherever they
+    /// stand, an equation's TeX included.
+    html: bool,
     /// The cell currently open, a pipe table's between `Tag::TableCell` start
     /// and end or an HTML table's through its content, building its inline
     /// text + marks with the same [`Inline`] machinery prose uses.
@@ -2040,7 +2044,10 @@ impl Builder {
         self.pending = None;
         self.open_line(BlockKind::Para, false);
         self.inline.push_raw(ISLAND_SLOT);
-        self.table = Some(TableAcc::default());
+        self.table = Some(TableAcc {
+            html: true,
+            ..TableAcc::default()
+        });
         let mut grid = Vec::with_capacity(table.rows.len());
         for row in table.rows {
             let mut cells = Vec::with_capacity(row.len());
@@ -2132,6 +2139,7 @@ impl Builder {
         let src = crate::markdown::html_table::cell_source(
             &crate::markdown::html_table::cell_paragraphs(content),
         );
+        let src = repaired(src, options());
         let (events, paired) = crate::markdown::html_table::cell_events(&src, &self.refs);
         self.run(
             MarkdownFixer::new(&src, events.into_iter(), crate::MAX_TABLE_CELLS)
@@ -2297,7 +2305,10 @@ impl Builder {
             true => json!({ "tex": tex, "display": true }),
             false => json!({ "tex": tex }),
         };
-        let writable = crate::export::tex_is_writable(&crate::model::settle_tex(tex), display);
+        let html = self.table.as_ref().is_some_and(|acc| acc.html);
+        let cut = html && crate::markdown::html_table::tag_spans(tex).next().is_some();
+        let writable =
+            !cut && crate::export::tex_is_writable(&crate::model::settle_tex(tex), display);
         if let Some(note) = self.note.as_mut() {
             note.fill();
             if writable && note.img_depth == 0 {
@@ -3255,6 +3266,10 @@ where
                 at: range.start,
             },
             event @ Event::Start(Tag::Image { .. }) => Fixed::Image(event, range.start),
+            // Past the rounds the repair takes, the source stays as its text.
+            Event::InlineMath(_) if is_amounts(self.src, &range) => {
+                Fixed::Event(Event::Text(self.src[range].into()))
+            }
             Event::InlineMath(tex) => Fixed::Math {
                 tex,
                 display: false,

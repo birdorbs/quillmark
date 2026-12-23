@@ -441,10 +441,18 @@ impl Parser {
                 Some(Tok::Cmd(c)) if c == "limits" || c == "nolimits" => {
                     let name = if c == "limits" { "limits" } else { "scripts" };
                     self.at += 1;
-                    if let Some(base) = nodes.pop() {
-                        nodes.push(Node::Call(name, vec![vec![base]]));
-                    }
-                    self.scripts(&mut nodes);
+                    // One node however many are written: the last wins, over
+                    // the scripts already read.
+                    let (base, b, t) = match nodes.pop() {
+                        Some(Node::Attach { base, b, t }) => (*base, b, t),
+                        Some(base) => (base, None, None),
+                        None => continue,
+                    };
+                    nodes.push(match base {
+                        Node::Call("limits" | "scripts", base) => Node::Call(name, base),
+                        base => Node::Call(name, vec![vec![base]]),
+                    });
+                    self.scripts_after(&mut nodes, b, t);
                 }
                 Some(Tok::Sup | Tok::Sub | Tok::Prime) => {
                     if nodes.is_empty() || matches!(nodes.last(), Some(Node::Align | Node::Break)) {
@@ -468,6 +476,10 @@ impl Parser {
                 }
                 _ => {
                     let node = self.atom_node();
+                    // A script on what drew nothing has no base of its own.
+                    if node.is_empty() && self.at_script() {
+                        nodes.push(Node::Atom(String::new()));
+                    }
                     nodes.extend(node);
                     self.scripts(&mut nodes);
                 }
@@ -476,9 +488,22 @@ impl Parser {
         nodes
     }
 
+    fn at_script(&self) -> bool {
+        matches!(self.peek(), Some(Tok::Sup | Tok::Sub | Tok::Prime))
+    }
+
     /// The `^`, `_` and `'` after the last node, attached to it.
     fn scripts(&mut self, nodes: &mut Vec<Node>) {
-        let (mut b, mut t): (Option<Vec<Node>>, Option<Vec<Node>>) = (None, None);
+        self.scripts_after(nodes, None, None);
+    }
+
+    /// [`Self::scripts`], after the `b` and `t` the node already has.
+    fn scripts_after(
+        &mut self,
+        nodes: &mut Vec<Node>,
+        mut b: Option<Vec<Node>>,
+        mut t: Option<Vec<Node>>,
+    ) {
         let mut primes = 0;
         loop {
             match self.peek() {
@@ -1644,6 +1669,20 @@ mod tests {
             assert!(errors.is_empty(), "{}: {errors:?}", &tex[..12]);
         }
         assert!(!lower(r"\frac{\sqrt{x^{2}}}{y}").deep);
+    }
+
+    #[test]
+    fn a_run_of_limits_or_of_scripts_on_nothing_nests_no_deeper() {
+        assert_eq!(
+            typst(r"\sum\nolimits_a\limits^b"),
+            "attach(limits(∑), b: a, t: b)"
+        );
+        for tex in [r"\limits", r"\limits_a", r"\nolimits\limits'"] {
+            let markup = typst(&format!("x{}", tex.repeat(5000)));
+            assert_eq!(markup.matches("limits(").count(), 1, "{tex}");
+        }
+        let markup = typst(&r"\notag_a".repeat(5000));
+        assert!(!markup.contains("attach(attach("));
     }
 
     #[test]

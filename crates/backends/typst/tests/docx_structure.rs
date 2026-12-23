@@ -668,9 +668,9 @@ fn paragraphs_in_aligned_inline_boxes_keep_their_text_and_right_edge() {
         r#"{PAGE}
 #show heading.where(level: 2): it => it.body
 #block[Meeting #box(width: 1fr)[#align(right)[#par[January]]]]
-#block[#heading(level: 2, outlined: false)[Role] #box(width: 1fr)[#align(right)[#par[Harbor]]]]
+#block[#heading(level: 2, outlined: false)[Role]#box(width: 1fr)[#align(right)[#par[Harbor]]]]
 #block[#heading(level: 2, outlined: false)[Prior]#linebreak()#box(width: 1fr)[#align(right)[#par[Separate]]]]
-#block[#heading(level: 2)[Listed] #box(width: 1fr)[#align(right)[#par[Details]]]]
+#block[#heading(level: 2)[Listed]#box(width: 1fr)[#align(right)[#par[Details]]]]
 #block[Position #box(width: 1fr)[#align(right)[#par[First#h(36pt)Second]]]]
 "#,
     ));
@@ -4426,7 +4426,7 @@ fn an_aligned_paragraph_boxed_beside_a_boxed_heading_stays_on_its_line() {
     let doc = roxmltree::Document::parse(&xml).expect("well-formed");
     let row = par(
         &doc,
-        "Thread\u{a0}PoolMay\u{a0}2021\u{a0}\u{2011}\u{a0}Present",
+        "Thread\u{a0}Pool May\u{a0}2021\u{a0}\u{2011}\u{a0}Present",
     );
     assert!(
         row.descendants()

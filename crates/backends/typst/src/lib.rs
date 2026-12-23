@@ -130,7 +130,7 @@ fn recompile(
     config.each_plate_image(data, &mut |at, key| {
         refs.push((at.clone(), key.to_string()))
     });
-    let resolution = attachments.resolve(refs.iter().map(|(at, key)| (at.clone(), key.as_str())));
+    let resolution = world.resolve_attachments(attachments, &refs);
     world.set_attachments(attachments, resolution.clone());
     let (index, reference_warnings) = DocIndex::read(config, data);
     world.set_index(index);

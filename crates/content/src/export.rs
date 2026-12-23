@@ -1734,6 +1734,18 @@ fn render_marked_core(
             }
             if pos < n {
                 let c = chars[pos];
+                // `$2x$5` reads as two amounts, so an empty comment parts the
+                // equation from the digit.
+                if c.is_ascii_digit()
+                    && pos > 0
+                    && chars[pos - 1] == ISLAND_SLOT
+                    && out.ends_with('$')
+                    && island_markup_at(pos - 1)
+                        .and_then(|m| m.strip_prefix('$')?.chars().next())
+                        .is_some_and(|c| c.is_ascii_digit())
+                {
+                    out.push_str("<!---->");
+                }
                 if c == ISLAND_SLOT {
                     if let Some(slot) = island_markup_at(pos) {
                         let before = out.chars().next_back();

@@ -10,7 +10,7 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **Core is single-writer.** A write that names a base, the hash its writer read, lands only while the value still hashes to it; otherwise it is refused with `edit::stale_base`, carrying the current hash, and writes nothing. Core never merges. Concurrent editing, writers that answer late, sessions and history are `@quillmark/collab`'s, over Yjs. Rejected: a merge in core, which would need a history core does not keep and would fork the model collab already owns.
 
-**Writer-supplied bytes pass a header check and a decoded-size budget before any compile reads them.** An attachment is the one input a writer supplies as bytes, so its PNG or JPEG header is read and the bytes its decode allocates, from its pixels and its bits per channel, are spent against a per-image and a per-session limit before a backend sees it. The limits are the engine's own, the same on every host. Rejected: SVG, which runs a parser and font lookup over writer markup; leaning on a decoder's own limits, which a decompression bomb meets only after allocating; and a budget in pixels, which a 16-bit image overspends twofold.
+**Writer-supplied bytes pass a header check and a decoded-size budget before any compile reads them.** An attachment is the one input a writer supplies as bytes, so its PNG or JPEG header is read and the bytes its decode allocates, from its pixels, its bits per channel and a PNG's compressed colour profile, are spent against a per-image and a per-session limit before a backend sees it. The limits are the engine's own, the same on every host. Rejected: SVG, which runs a parser and font lookup over writer markup; leaning on a decoder's own limits, which a decompression bomb meets only after allocating; and a budget in pixels, which a 16-bit image overspends twofold.
 
 **Core reads no clock and no filesystem.** The render date is a required input every host supplies, and a session keeps the date it opened with. Disk walking lives in `quillmark`; core builds a quill from an in-memory tree or a `.quill` bundle. Both keep core deterministic and portable to WASM.
 
@@ -32,7 +32,12 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **A blank is a property of the field, not a member of its domain.** An enum's blank is `""` and is never in `values:` (a load error), because a blank inside the domain is a real choice nobody made, and a cosmetic reorder of `values:` would change what an unanswered document renders. At `integer`, `number` and `boolean` the blank reads as an answer, so a field whose plate must see "unanswered" declares itself optional, `t?`, which renders `none`. Rejected: a uniform `none` blank, which Typst arithmetic and comparison reject, costing every plate the totality the blank exists to buy.
 
-**A render fails only where Quillmark would have to invent what the author wrote.** Malformed input, a value that will not read as its type or markup the grammar cannot read, is fatal. Unanswered input blank-fills. Unclaimed input, an undeclared key or a card of an unknown kind, renders and warns, and stays in the document for a later schema to read. A line break in a one-line `text` folds to a space and warns. Malformed is fatal because the plate is total: every substitute (the blank, the default, a guessed coercion) asserts something the author did not write.
+**A render fails only where Quillmark would have to invent what the author wrote.** Malformed input, a value that will not read as its type, one outside the domain its field declares, or markup the grammar cannot read, is fatal. Unanswered input blank-fills. Unclaimed input, an undeclared key or a card of an unknown kind, renders and warns, and stays in the document for a later schema to read. A line break in a one-line `text` folds to a space and warns. Malformed is fatal because the plate is total: every substitute (the blank, the default, a guessed coercion) asserts something the author did not write.
+
+**A number's bounds are its domain; a cap on a count is not.** A plate is written for the domain its field declares: it branches on an enum's `values:` and computes with a number inside its `min:` and `max:`, so a value outside either is refused, on `validate` and the render alike.
+
+- Bounds that leave out `0`, a number's blank, need a `default:` or `t?`, or the quill fails to load: no plate reads a number its field refuses.
+- A `max:` that counts elements or characters is what the page holds, so passing it warns and the plate decides what happens to the surplus.
 
 **A reference or a bibliography entry that cannot be read warns, and never fails a render.** A paper is rendered while it is being written, so a reference to a figure not yet added is a normal state. The reference draws as it was typed, which invents nothing. A bibliography is read entry by entry for the same reason: one bad entry in a library exported from a reference manager drops with a warning, and the rest are cited. Where one field is at fault, only the field drops, and nothing Typst would read is dropped. Rejected: handing the field to Typst whole, where one bad entry fails the document.
 
@@ -105,6 +110,16 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 **The `init` gate is the only way into WASM.** The core surface is reachable only from what `init` resolves to, so a call before instantiation is unwritable rather than a convention. The package builds with `--target web`. Rejected: `--target bundler`, whose fix rewrites the wasm import to a top-level await that lands on every consumer's static module graph.
 
 **The render build's allocator is its memory bound.** It counts live bytes and refuses an allocation past 2 GiB, which traps the module as running out of linear memory does. Typst cannot fail a render cleanly on memory, so the bound is a trap, not a diagnostic. Another allocator in that build must keep the count, or the bound is gone.
+
+**A worker session is the live session, awaited.** `WorkerEngine` runs the same render build in a Web Worker, for a page that must not wait on a compile. Its session has the live session's members and answers. What a page lays itself out by comes back with each compile and reads at once; the rest is a promise. No backend and no core type knows a Worker exists: a session stays synchronous in Rust, and the binding puts the thread between them.
+
+Rejected:
+
+- an asynchronous session in core, which every backend would implement for one host's event loop;
+- making the one WASM session asynchronous, which breaks every host for the few that need it, and Node, where a session has no thread to spare a keystroke from;
+- WASM threads, whose shared memory asks the page for cross-origin isolation.
+
+**What a `WorkerEngine` carries crosses as data.** A handle, a function or a canvas stays on the page. So a paint answers pixels, which the page draws, and a registered backend's loader, a function, has no way in: a backend that is to run in a Worker is one a Worker can load by address.
 
 **Exactly one copy of the WASM package per process.** Two copies are two linear memories and two `Document` classes, and every seam taking a handle refuses one from the other copy.
 

@@ -614,6 +614,29 @@ pub type VariantFields = IndexMap<String, Box<FieldSchema>>;
 /// (`quill::variant_reserved_field_name`).
 pub const VARIANT_DISCRIMINANT_KEY: &str = "value";
 
+/// The inclusive bounds of a `number` or `integer` field, at least one of them
+/// declared.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NumberRange {
+    pub min: Option<serde_json::Number>,
+    pub max: Option<serde_json::Number>,
+}
+
+impl NumberRange {
+    pub fn contains(&self, value: &serde_json::Number) -> bool {
+        !self.min.as_ref().is_some_and(|min| less(value, min))
+            && !self.max.as_ref().is_some_and(|max| less(max, value))
+    }
+}
+
+/// Exact between two `i64`s, which an `f64` rounds past 2^53.
+fn less(a: &serde_json::Number, b: &serde_json::Number) -> bool {
+    match (a.as_i64(), b.as_i64()) {
+        (Some(a), Some(b)) => a < b,
+        _ => a.as_f64() < b.as_f64(),
+    }
+}
+
 /// Schema definition for a template field.
 ///
 /// The text types' line shape and an `enum`'s domain each have **one**
@@ -674,6 +697,11 @@ pub struct FieldSchema {
     /// `validation::over_length`) rather than gating the render. Valid only on
     /// those three types.
     pub max: Option<u32>,
+    /// The bounds a `number` or `integer` declares under `min:` and `max:`,
+    /// part of its domain as an enum's `values:` are: a value outside them is
+    /// refused (`validation::out_of_range`). `None` where neither is declared,
+    /// and on every other type.
+    pub range: Option<NumberRange>,
     /// The object schema every held roster member of a `matrix` composes under:
     /// its `properties:` (the columns). Derived at parse from those columns,
     /// which stay the authored carrier, so it is not serialized.
@@ -713,9 +741,13 @@ struct FieldSchemaDef {
     /// A `text` or `richtext` field's [`Shape`]. Lands in the
     /// [`FieldType::Text`] / [`FieldType::RichText`] payload.
     pub shape: Option<String>,
-    /// An `array`'s element cap or a text field's character cap. Lands in
-    /// [`FieldSchema::max`].
-    pub max: Option<u32>,
+    /// A `number` or `integer` field's least value. Lands in
+    /// [`FieldSchema::range`].
+    pub min: Option<serde_json::Value>,
+    /// An `array`'s element cap or a text field's character cap, landing in
+    /// [`FieldSchema::max`], or a number's greatest value, landing in
+    /// [`FieldSchema::range`].
+    pub max: Option<serde_json::Value>,
     /// The roster of a `type: matrix` field, and the only spelling of one.
     /// Lands in the [`FieldType::Matrix`] payload.
     pub members: Option<IndexMap<String, String>>,
@@ -739,6 +771,7 @@ impl FieldSchema {
             properties: None,
             items: None,
             max: None,
+            range: None,
             member: None,
             added_item: None,
             default_content: None,
@@ -814,7 +847,7 @@ impl FieldSchema {
         let r#type = Self::resolve_text_shape(def.r#type.r#type, def.shape)?;
         let r#type = Self::resolve_enum_domain(r#type, def.values)?;
         let r#type = Self::resolve_matrix_roster(r#type, def.members, def.open)?;
-        let max = Self::resolve_max(&r#type, def.max)?;
+        let (max, range) = Self::resolve_bounds(&r#type, def.min, def.max)?;
         let schema = Self {
             name: key.clone(),
             r#type,
@@ -868,6 +901,7 @@ impl FieldSchema {
                 None
             },
             max,
+            range,
             member: None,
             added_item: None,
             // Filled by the loader's post-pass, which alone imports and
@@ -1148,17 +1182,67 @@ impl FieldSchema {
         }
     }
 
-    /// Fold the sibling `max:` key: a count of what the field holds, which
-    /// only an `array` (elements) and a text field (characters) have.
-    fn resolve_max(r#type: &FieldType, max: Option<u32>) -> Result<Option<u32>, String> {
-        match (r#type, max) {
-            (FieldType::Array | FieldType::Text { .. } | FieldType::RichText { .. }, max) => {
-                Ok(max)
+    /// Fold the sibling `min:` and `max:` keys, whose meaning the type gives: on
+    /// a `number` or `integer` they bound the value, and on an `array`
+    /// (elements) and a text field (characters) `max:` caps a count. Every other
+    /// type rejects both, here and nowhere else.
+    fn resolve_bounds(
+        r#type: &FieldType,
+        min: Option<serde_json::Value>,
+        max: Option<serde_json::Value>,
+    ) -> Result<(Option<u32>, Option<NumberRange>), String> {
+        match (r#type, min, max) {
+            (_, None, None) => Ok((None, None)),
+            (FieldType::Number | FieldType::Integer, min, max) => {
+                let bound = |key: &str, value: Option<serde_json::Value>| match value {
+                    None => Ok(None),
+                    Some(serde_json::Value::Number(n))
+                        if n.is_i64() || matches!(r#type, FieldType::Number) =>
+                    {
+                        Ok(Some(n))
+                    }
+                    Some(other) => Err(format!(
+                        "{key}: bounds a field of type: {ty}, so it is {what}, not {other}",
+                        ty = r#type.as_str(),
+                        what = match r#type {
+                            FieldType::Integer => "a whole number within 64 bits",
+                            _ => "a number",
+                        },
+                    )),
+                };
+                let (min, max) = (bound("min", min)?, bound("max", max)?);
+                if let (Some(min), Some(max)) = (&min, &max) {
+                    if less(max, min) {
+                        return Err(format!("min: {min} is greater than max: {max}"));
+                    }
+                }
+                Ok((None, Some(NumberRange { min, max })))
             }
-            (_, None) => Ok(None),
-            (other, Some(_)) => Err(format!(
-                "max: caps an array's element count or a text field's character count, \
-                 and is only valid on type: array, text or richtext, not on type: {}",
+            (
+                FieldType::Array | FieldType::Text { .. } | FieldType::RichText { .. },
+                None,
+                Some(max),
+            ) => max
+                .as_u64()
+                .and_then(|max| u32::try_from(max).ok())
+                .map(|max| (Some(max), None))
+                .ok_or_else(|| {
+                    format!(
+                        "max: caps a count on type: {}, so it is a whole number from 0 to {}, \
+                         not {max}",
+                        r#type.as_str(),
+                        u32::MAX
+                    )
+                }),
+            (other, Some(_), _) => Err(format!(
+                "min: is a number's least value, and is only valid on type: number or integer, \
+                 not on type: {}",
+                other.as_str()
+            )),
+            (other, None, Some(_)) => Err(format!(
+                "max: is a number's greatest value, an array's element count or a text field's \
+                 character count, and is only valid on type: number, integer, array, text or \
+                 richtext, not on type: {}",
                 other.as_str()
             )),
         }
@@ -1207,6 +1291,9 @@ impl Serialize for FieldSchema {
             _ => None,
         };
         let open = self.r#type.is_open_matrix().then_some(true);
+        let range = self.range.as_ref();
+        let min = range.and_then(|r| r.min.as_ref());
+        let greatest = range.and_then(|r| r.max.as_ref());
         let len = 1
             + shape.is_some() as usize
             + self.title.is_some() as usize
@@ -1220,7 +1307,9 @@ impl Serialize for FieldSchema {
             + self.variants.is_some() as usize
             + self.properties.is_some() as usize
             + self.items.is_some() as usize
-            + self.max.is_some() as usize;
+            + self.max.is_some() as usize
+            + min.is_some() as usize
+            + greatest.is_some() as usize;
         // Key order is part of `QuillConfig::schema`'s ordering contract:
         // `values` between `ui` and `variants`, `shape` trailing the block,
         // both read off the type payload.
@@ -1263,7 +1352,13 @@ impl Serialize for FieldSchema {
         if let Some(v) = &self.items {
             map.serialize_entry("items", v)?;
         }
+        if let Some(v) = min {
+            map.serialize_entry("min", v)?;
+        }
         if let Some(v) = &self.max {
+            map.serialize_entry("max", v)?;
+        }
+        if let Some(v) = greatest {
             map.serialize_entry("max", v)?;
         }
         if let Some(v) = shape {

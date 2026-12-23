@@ -499,14 +499,14 @@ impl Codegen<'_> {
             return ("none".to_string(), None);
         };
         let data = format!("(alt: \"{}\")", escape_string(&image.alt));
-        let Some(format) = self.images.drawable(&image.src) else {
+        let Some((slot, format)) = self.images.drawable(&image.src) else {
             self.ink.push((
                 path.to_string(),
                 Frag::from("(decorative: false, ..args) => none"),
             ));
             return (data, None);
         };
-        let file = escape_string(&attachment_file(&image.src));
+        let file = attachment_file(slot);
         let alt = match image.alt.as_str() {
             "" => "none".to_string(),
             alt => format!("\"{}\"", escape_string(alt)),
@@ -537,11 +537,12 @@ impl Codegen<'_> {
     }
 }
 
-/// The helper-package path `key`'s bytes are served at: a digest of the key,
-/// so no key spells a path and no plate can reach it, since a plate reads no
-/// package file by path.
-pub(crate) fn attachment_file(key: &str) -> String {
-    format!("attachments/{:032x}", typst::utils::hash128(key))
+/// The helper-package path the image at `slot` of its [`Resolution`] is served
+/// at, which no plate can reach, since a plate reads no package file by path.
+/// Typst keeps every path it is asked for until the process ends and panics
+/// past 65,535 of them, so a path names a slot and never a writer's key.
+pub(crate) fn attachment_file(slot: usize) -> String {
+    format!("attachments/{slot}")
 }
 
 /// Whether a field declared by `node` has ink: every declared type a plate

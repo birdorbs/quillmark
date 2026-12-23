@@ -1147,7 +1147,7 @@ impl<'a> Emit<'a> {
         };
         let prop = |key: &str| isl.props.get(key).and_then(|v| v.as_str());
         let url = prop(quillmark_content::model::IMAGE_SRC).unwrap_or("");
-        let Some(format) = draw.images.drawable(url) else {
+        let Some((slot, format)) = draw.images.drawable(url) else {
             return String::new();
         };
         let alt = match prop("alt").filter(|a| !a.is_empty()) {
@@ -1159,7 +1159,7 @@ impl<'a> Emit<'a> {
         let mark = format!(
             "_qm-image-mark(false, \"{}\", {alt}, std.image(\"{}\", format: \"{}\", alt: {alt}{}))",
             escape_string(draw.field),
-            escape_string(&crate::helper::attachment_file(url)),
+            crate::helper::attachment_file(slot),
             format.as_str(),
             match (alone, width) {
                 (true, None) => String::new(),
@@ -1446,12 +1446,15 @@ fn font_runs(
 }
 
 /// Whether `url` is a target no export carries as a link
-/// ([`quillmark_docx::link::carried`]), or holds a character XML 1.0 cannot
-/// carry (a C0 control but tab, LF and CR; U+FFFE; U+FFFF). Such a link renders
-/// as its text alone, since SVG output keeps a link target as a live `href`.
+/// ([`quillmark_docx::link::carried`]), holds a character XML 1.0 cannot carry
+/// (a C0 control but tab, LF and CR; U+FFFE; U+FFFF), or is one Typst fails a
+/// compile over, for being empty or too long. Such a link renders as its text
+/// alone, since SVG output keeps a link target as a live `href`.
 fn unsafe_link(url: &str) -> bool {
     let unencodable = |c: char| matches!(c, '\0'..='\u{8}' | '\u{B}' | '\u{C}' | '\u{E}'..='\u{1F}' | '\u{FFFE}' | '\u{FFFF}');
-    url.contains(unencodable) || !quillmark_docx::link::carried(url)
+    url.contains(unencodable)
+        || !quillmark_docx::link::carried(url)
+        || typst::model::Url::new(url).is_err()
 }
 
 /// One run of a mark sweep: the atomic `#raw(..)` code span starting at `pos`,
@@ -2709,12 +2712,14 @@ mod tests {
     }
 
     #[test]
-    fn links_no_export_carries_render_as_text() {
+    fn links_no_export_carries_and_ones_typst_refuses_render_as_text() {
         for url in [
             "javascript:alert(1)",
             "file:///etc/passwd",
             "search-ms:query=x",
             "ms-word:ofe|u|http://evil/x.docx",
+            "",
+            &format!("https://e.com/{}", "a".repeat(8000)),
         ] {
             let out = emit_marked(
                 "abc",

@@ -62,7 +62,7 @@ qmcli render [OPTIONS] <QUILL_PATH> [MARKDOWN_FILE]
 
 Options:
 
-- `-o`, `--output <FILE>`: the file to write; `-` writes to stdout. By default the file lands beside the document with the format's extension (`input.md` → `input.pdf`), else as `<quill name>.<format>` in the working directory. A default inside the quill's directory lands in the quill's `out/`, which is never part of the quill. `-o` names a file, not a directory.
+- `-o`, `--output <FILE>`: the file to write; `-` writes to stdout. By default the file lands beside the document with the format's extension (`input.md` → `input.pdf`), else as `<quill name>.<format>` in the working directory. A default inside the quill's directory lands in the quill's `out/`, which is never part of the quill. `-o` names a file, not a directory. An output that is a file the render reads (the document, one of its images, a `--font`, the `.quill`) is refused.
 - `-f`, `--format <FORMAT>`: `pdf`, `svg`, `png` or `docx`. The default is the `-o` extension when it names one of these, else `pdf`. A `-f` that disagrees with that extension is refused; an `-o` naming no format (`-o out`) needs `-f`.
 - `--blank`: render the blank form, one card per kind with every field at its `default:` or blank. Refused beside a document.
 - `--font <FONT_FILE>`: a `.ttf`, `.otf`, `.ttc` or `.otc` font to add, repeatable. The quill's own fonts come first.
@@ -76,7 +76,7 @@ Each file written prints as its path on stdout, one per line. Warnings and error
 
 `render` fetches no package. An import of a `@preview` package the quill does not carry fails, and its hint names `npx quillmark adopt`, which fetches it into the quill's `packages/`.
 
-`svg` and `png` write one file per page: `out.svg` becomes `out-1.svg`, `out-2.svg`, and so on. A render to the same `-o` removes the files an earlier one wrote that it did not. `-o -` refuses a multi-page render.
+`svg` and `png` write one file per page: `out.svg` becomes `out-1.svg`, `out-2.svg`, and so on. A render deletes nothing: pages an earlier, longer one left beside its own stay, and stderr names them. `-o -` refuses a multi-page render.
 
 A `png` page is at most 16384 px a side. A page past that at the asked `--ppi` is refused, and the hint names a ppi that fits.
 
