@@ -545,6 +545,13 @@ export class LiveSession {
 	}
 
 	/**
+	 * @returns {import('./runtime.d.ts').PageLink[]}
+	 */
+	links() {
+		return this.#guarded(() => this.#inner.links());
+	}
+
+	/**
 	 * @returns {import('./runtime.d.ts').Widget[]}
 	 */
 	widgets() {

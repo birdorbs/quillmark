@@ -15,15 +15,18 @@
 //! `typst_layout::introspect::discover_frame`, transforming all four corners of
 //! each item box (the stack may rotate or scale).
 
+use std::cell::LazyCell;
 use std::collections::HashMap;
 use std::ops::Range;
 
 use typst::foundations::{Content, Value};
-use typst::introspection::{Location, Tag};
-use typst::layout::{Frame, FrameItem, Point, Transform};
+use typst::introspection::{Location, PagedPosition, Tag};
+use typst::layout::{Frame, FrameItem, PlaceElem, Point, Transform};
+use typst::model::{Destination, FigureElem};
 use typst::syntax::{DiagSpan, DiagSpanKind, Source, Span};
 use typst_layout::{PagedDocument, PagedIntrospector};
 
+use quillmark_core::link::{LinkTarget, PageLink};
 use quillmark_core::region::{ContentHit, HitGranularity, RenderedRegion};
 
 use crate::emit::{EscapeCtx, SegmentMap};
@@ -431,6 +434,7 @@ fn collect_page_hits(
         &mut |page, item| match item {
             Item::Marker { path, close } => markers.edge(&path, close),
             Item::Artifact { loc, end } => markers.barrier(loc, end),
+            Item::Link { .. } => {}
             Item::Parent { loc, end } => {
                 if relocated(flow, loc) {
                     markers.barrier(loc, end);
@@ -512,6 +516,11 @@ enum Item<'a> {
         loc: Location,
         end: bool,
     },
+    /// The box of a link, over the ink it covers.
+    Link {
+        dest: &'a Destination,
+        aabb: &'a dyn Fn() -> Aabb,
+    },
     /// Entering or leaving a group with a logical parent.
     Parent {
         loc: Location,
@@ -589,6 +598,17 @@ fn walk_items(frame: &Frame, ts: Transform, page: usize, visit: &mut ItemVisitor
                     },
                 );
             }
+            FrameItem::Link(dest, size) => {
+                let sz = size.to_point();
+                let p = *pos;
+                visit(
+                    page,
+                    Item::Link {
+                        dest,
+                        aabb: &|| item_aabb(p, Point::zero(), sz, ts),
+                    },
+                );
+            }
             FrameItem::Tag(tag) => {
                 if let Tag::Start(elem, _) = tag {
                     if let Some((path, close)) = region_marker(elem) {
@@ -599,7 +619,6 @@ fn walk_items(frame: &Frame, ts: Transform, page: usize, visit: &mut ItemVisitor
                     visit(page, Item::Artifact { loc, end });
                 }
             }
-            _ => {}
         }
     }
 }
@@ -615,6 +634,106 @@ fn item_aabb(pos: Point, lo: Point, hi: Point, ts: Transform) -> Aabb {
         ],
         ts,
     )
+}
+
+/// Where the document's floats stand. Typst's own position for a floated figure, and so an exported
+/// PDF's link to one, is the point in the text it floated away from.
+#[derive(Default)]
+struct Floats {
+    /// The figures the walk is inside.
+    open: Vec<Location>,
+    /// The `place` each figure is laid out by.
+    placed: HashMap<Location, Location>,
+    /// The page and corner of each relocated group, by its anchor.
+    at: HashMap<Location, (usize, Point)>,
+}
+
+impl Floats {
+    fn of(doc: &PagedDocument) -> Self {
+        let mut floats = Self::default();
+        for (page, p) in doc.pages().iter().enumerate() {
+            floats.walk(&p.frame, Transform::identity(), page, doc.introspector());
+        }
+        floats
+    }
+
+    fn walk(&mut self, frame: &Frame, ts: Transform, page: usize, flow: &PagedIntrospector) {
+        for (pos, item) in frame.items() {
+            match item {
+                FrameItem::Group(group) => {
+                    let ts = ts
+                        .pre_concat(Transform::translate(pos.x, pos.y))
+                        .pre_concat(group.transform);
+                    if let Some(parent) = group.parent.filter(|p| relocated(flow, p.location)) {
+                        let corner = Point::zero().transform(ts);
+                        self.at.entry(parent.location).or_insert((page, corner));
+                    }
+                    self.walk(&group.frame, ts, page, flow);
+                }
+                FrameItem::Tag(Tag::Start(elem, _)) => {
+                    let Some(loc) = elem.location() else { continue };
+                    if elem.is::<FigureElem>() {
+                        self.open.push(loc);
+                    } else if elem.is::<PlaceElem>() {
+                        if let Some(&figure) = self.open.last() {
+                            self.placed.entry(figure).or_insert(loc);
+                        }
+                    }
+                }
+                FrameItem::Tag(Tag::End(loc, ..)) => {
+                    if self.open.last() == Some(loc) {
+                        self.open.pop();
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn position(&self, figure: Location) -> Option<(usize, Point)> {
+        self.at.get(self.placed.get(&figure)?).copied()
+    }
+}
+
+/// Every link of `doc`: [`Pages::links`](quillmark_core::backend::Pages::links).
+pub(crate) fn links(doc: &PagedDocument) -> Vec<PageLink> {
+    let height = |page: usize| Some(doc.pages().get(page)?.frame.size().y.to_pt());
+    let place = |(page, point): (usize, Point)| {
+        Some(LinkTarget::Place {
+            page,
+            x: point.x.to_pt() as f32,
+            y: (height(page)? - point.y.to_pt()) as f32,
+        })
+    };
+    let paged = |at: PagedPosition| (at.page.get() - 1, at.point);
+    let floats = LazyCell::new(|| Floats::of(doc));
+    let mut out = Vec::new();
+    for (page, p) in doc.pages().iter().enumerate() {
+        let page_h = p.frame.size().y.to_pt();
+        walk_items(&p.frame, Transform::identity(), page, &mut |page, item| {
+            let Item::Link { dest, aabb } = item else {
+                return;
+            };
+            let target = match dest {
+                Destination::Url(url) => Some(LinkTarget::Url {
+                    url: url.as_str().to_string(),
+                }),
+                Destination::Position(at) => place(paged(*at)),
+                Destination::Location(loc) => floats
+                    .position(*loc)
+                    .or_else(|| doc.introspector().position(*loc).map(paged))
+                    .and_then(place),
+            };
+            if let Some(target) = target {
+                out.push(PageLink {
+                    page,
+                    rect: pdf_rect(&aabb(), page_h),
+                    target,
+                });
+            }
+        });
+    }
+    out
 }
 
 /// Out-of-run states only: at most one window accrues at a time, tracked by

@@ -1,5 +1,6 @@
 use crate::attachment::Attachments;
 use crate::backend::{Backend, CompileInput, Compiled, Compiler, Pages, unsupported_format};
+use crate::link::PageLink;
 use crate::quill::{BlockConstruct, CalendarDate, Quill, QuillConfig};
 use crate::widget::{TextFit, Widget};
 use crate::{
@@ -189,6 +190,11 @@ impl LiveSession {
     /// [`update`](Self::update).
     pub fn regions(&self) -> Vec<RenderedRegion> {
         self.cached_regions().to_vec()
+    }
+
+    /// See [`Pages::links`].
+    pub fn links(&self) -> Vec<PageLink> {
+        self.pages().map(Pages::links).unwrap_or_default()
     }
 
     /// See [`Pages::widgets`].

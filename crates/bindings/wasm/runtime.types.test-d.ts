@@ -19,6 +19,7 @@ import type {
 	WorkerSession,
 	ContentHit as CanonicalContentHit,
 	FieldCoverage as CanonicalFieldCoverage,
+	PageLink as CanonicalPageLink,
 	Widget as CanonicalWidget,
 	TextFit as CanonicalTextFit
   // The BUILT copy (synced from `runtime/runtime.d.ts` by build-wasm.sh / the
@@ -36,6 +37,7 @@ import type {
 	ChangeSet as TypstChangeSet,
 	ContentHit as TypstContentHit,
 	FieldCoverage as TypstFieldCoverage,
+	PageLink as TypstPageLink,
 	Widget as TypstWidget,
 	TextFit as TypstTextFit
 } from '../../../pkg/render/wasm';
@@ -102,6 +104,11 @@ const fieldCoverageB: TypstFieldCoverage = {} as CanonicalFieldCoverage;
 void fieldCoverageA;
 void fieldCoverageB;
 
+const pageLinkA: CanonicalPageLink = {} as TypstPageLink;
+const pageLinkB: TypstPageLink = {} as CanonicalPageLink;
+void pageLinkA;
+void pageLinkB;
+
 const widgetA: CanonicalWidget = {} as TypstWidget;
 const widgetB: TypstWidget = {} as CanonicalWidget;
 void widgetA;
@@ -120,8 +127,10 @@ const fieldRegionKeys: KeysEqual<CanonicalFieldRegion, TypstFieldRegion> = true;
 const changeSetKeys: KeysEqual<CanonicalChangeSet, TypstChangeSet> = true;
 const contentHitKeys: KeysEqual<CanonicalContentHit, TypstContentHit> = true;
 const fieldCoverageKeys: KeysEqual<CanonicalFieldCoverage, TypstFieldCoverage> = true;
+const pageLinkKeys: KeysEqual<CanonicalPageLink, TypstPageLink> = true;
 const widgetKeys: KeysEqual<CanonicalWidget, TypstWidget> = true;
 const textFitKeys: KeysEqual<CanonicalTextFit, TypstTextFit> = true;
+void pageLinkKeys;
 void widgetKeys;
 void textFitKeys;
 void renderResultKeys;

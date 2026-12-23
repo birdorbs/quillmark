@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.154.1 - 2026-12-23
+
+A preview can make a page's links work. Nothing to change on upgrade.
+
+- feat(core): `LiveSession.links()` lists each link a page draws, with its box and either the address it opens or the place in the document it leads to. In the Typst backend a contents entry, a reference, a citation and a footnote's mark are links too, and one to a floated figure leads to where the figure stands (#3014)
+
 ## v0.154.0 - 2026-12-23
 
 Upgrade path: [0.153 → 0.154](docs/migrations/0.153-to-0.154.md). A body holds what a paper needs: captioned figures, labels, cross-references and citations of a `bibliography` field, and an equation stands in a one-line field, a table cell and a footnote. Stored documents move to `quillmark/document@0.154.0`, so upgrade every reader of a store before any writer. A render reports every invalid value at once, a `Quill.yaml` key left blank fails the load, and a page can render in a Web Worker. Word export comes from quillmark-docx 1.1.0, released on [its own line](crates/quillmark-docx/CHANGELOG.md).

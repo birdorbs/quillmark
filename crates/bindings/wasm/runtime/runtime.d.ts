@@ -365,6 +365,24 @@ export interface VacantSlot {
 	field: string;
 }
 
+/**
+ * One box a link covers on a page. A link broken over lines or pages covers one
+ * per piece.
+ */
+export interface PageLink {
+	/** 0-based page index. */
+	page: number;
+	/** `[x0, y0, x1, y1]` in PDF points, bottom-left origin, as {@link FieldRegion.rect}. */
+	rect: [number, number, number, number];
+	/**
+	 * Where it leads. A `url` is as the document or the quill spells it, so it can
+	 * be relative or a bare fragment, which names nothing in this compile. A
+	 * `place` is a point of this compile, in the coordinates of {@link rect}: what
+	 * a reference, a citation, a footnote's mark or a contents entry leads to.
+	 */
+	target: { kind: 'url'; url: string } | { kind: 'place'; page: number; x: number; y: number };
+}
+
 /** The standard face a widget sets its value in. */
 export type WidgetFace = 'helvetica' | 'times' | 'courier';
 
@@ -705,6 +723,13 @@ export declare class LiveSession {
 	 */
 	regions(): FieldRegion[];
 	/**
+	 * Every link the current compile draws, in page order, each page's in paint
+	 * order. Read it again after each {@link update}: a {@link PageLink.target}
+	 * in the document can move without its page being dirty. Empty for the
+	 * AcroForm backend.
+	 */
+	links(): PageLink[];
+	/**
 	 * Every form widget of the current compile, bound or not, in an order that
 	 * holds across this session's compiles and that {@link fit} indexes. Empty
 	 * for a backend whose preview does not draw its widgets' values, which the
@@ -862,7 +887,7 @@ export declare class WorkerEngine {
 /**
  * {@link LiveSession} in a {@link WorkerEngine}'s Worker. What a page reads of a
  * compile to lay it out (`pageCount`, `pageSize`, `warnings`, `regions`,
- * `fieldBoxes`, `widgets`) comes back with the compile and reads synchronously;
+ * `fieldBoxes`, `links`, `widgets`) comes back with the compile and reads synchronously;
  * a call that asks about a point, a position or a string, or that runs the
  * backend, resolves once the Worker answers.
  *
@@ -886,6 +911,7 @@ export declare class WorkerSession {
 	/** {@link LiveSession.render}, of the last update made before it. */
 	render(options?: RenderOptions): Promise<RenderResult>;
 	regions(): FieldRegion[];
+	links(): PageLink[];
 	widgets(): Widget[];
 	fieldBoxes(field: string): FieldRegion[];
 	pageSize(page: number): PageSize;
