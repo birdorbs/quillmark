@@ -942,6 +942,7 @@ Before CommonMark parsing, each body region is normalized:
 2. **Bidi control stripping.** Remove U+061C, U+200E, U+200F,
    U+202A–U+202E, U+2066–U+2069. These invisible characters can
    desynchronize delimiter runs when copy-pasted from bidi-aware sources.
+   Remove U+FFFC, which the content holds an island's place with.
 3. **Line-separator spacing.** Replace U+000B (LINE TABULATION), U+000C
    (FORM FEED), U+0085 (NEXT LINE), U+2028 (LINE SEPARATOR) and U+2029
    (PARAGRAPH SEPARATOR) with a single U+0020 space. CommonMark reads none

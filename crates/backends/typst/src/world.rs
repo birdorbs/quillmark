@@ -1,18 +1,19 @@
 use std::collections::HashMap;
+use std::ops::Range;
 use std::path::Path;
 use typst::diag::{FileError, FileResult, PackageError};
 use typst::foundations::{Bytes, Content, Datetime, Duration, StyleChain};
 use typst::model::{ListElem, ListMarker};
 use typst::syntax::{
-    FileId, RootedPath, Source, VirtualPath, VirtualRoot,
+    DiagSpan, FileId, RootedPath, Source, VirtualPath, VirtualRoot,
     package::{PackageSpec, PackageVersion},
 };
 use typst::text::{Coverage, Font, FontBook, FontFlags, FontInfo, FontVariant};
 use typst::utils::LazyHash;
-use typst::{Library, World};
+use typst::{Library, World, WorldExt};
 
 use crate::families::Families;
-use crate::images::Decoded;
+use crate::images::{Decoded, card_kinds};
 use crate::index::DocIndex;
 use crate::{FontLibrary, Plate, helper};
 use quillmark_core::{
@@ -20,6 +21,7 @@ use quillmark_core::{
     error::{Diagnostic, Severity},
     path::DocPath,
     quill::{CalendarDate, Quill, QuillExclude},
+    region::plate_addr_to_doc_path,
 };
 
 /// One shape for assets and package files alike, so a consumer routing on the
@@ -260,6 +262,9 @@ pub(crate) struct QuillWorld {
     images: Resolution,
     index: DocIndex,
     decoded: Decoded,
+    /// The bytes of the helper's `lib.typ` each field's ink is generated in, in
+    /// byte order, by the field's document path.
+    field_ranges: Vec<(Range<usize>, String)>,
 }
 
 impl QuillWorld {
@@ -329,6 +334,7 @@ impl QuillWorld {
             images: Resolution::default(),
             index: DocIndex::default(),
             decoded: Decoded::default(),
+            field_ranges: Vec::new(),
         };
         if let Some(library) =
             crate::families::with_run_rule(&world, &world.library, &world.families)
@@ -475,6 +481,14 @@ impl QuillWorld {
         let (src, windows) =
             helper::generate_lib_typ(data, meta, &self.families, &self.images, &self.index)?;
         self.set_source(Self::helper_fid("lib.typ"), &src);
+        let kinds = card_kinds(data);
+        self.field_ranges = windows
+            .iter()
+            .filter_map(|w| {
+                let path = plate_addr_to_doc_path(&w.path, &kinds)?;
+                Some((w.block.clone(), path.to_string()))
+            })
+            .collect();
         Ok(windows
             .into_iter()
             .map(|w| crate::overlay::FieldWindow {
@@ -483,6 +497,19 @@ impl QuillWorld {
                 segments: w.segments,
             })
             .collect())
+    }
+
+    /// The document path of the field whose ink `span` was generated for.
+    pub(crate) fn field_at(&self, span: DiagSpan) -> Option<&str> {
+        if span.id()? != Self::helper_fid("lib.typ") {
+            return None;
+        }
+        let at = self.range(span)?;
+        let after = self
+            .field_ranges
+            .partition_point(|(range, _)| range.start <= at.start);
+        let (range, path) = self.field_ranges.get(after.checked_sub(1)?)?;
+        (at.end <= range.end).then_some(path)
     }
 
     /// Every file outside `packages/` but the `.typ` sources, at its path from
