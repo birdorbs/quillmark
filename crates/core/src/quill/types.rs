@@ -629,11 +629,33 @@ impl NumberRange {
     }
 }
 
-/// Exact between two `i64`s, which an `f64` rounds past 2^53.
+/// Exact wherever an integer is in play, since an `f64` rounds past 2^53.
 fn less(a: &serde_json::Number, b: &serde_json::Number) -> bool {
-    match (a.as_i64(), b.as_i64()) {
-        (Some(a), Some(b)) => a < b,
+    use std::cmp::Ordering::{Greater, Less};
+    let int = |n: &serde_json::Number| {
+        n.as_i64()
+            .map(i128::from)
+            .or_else(|| n.as_u64().map(i128::from))
+    };
+    match (int(a), int(b), a.as_f64(), b.as_f64()) {
+        (Some(a), Some(b), _, _) => a < b,
+        (Some(a), None, _, Some(b)) => int_against_float(a, b) == Less,
+        (None, Some(b), Some(a), _) => int_against_float(b, a) == Greater,
         _ => a.as_f64() < b.as_f64(),
+    }
+}
+
+/// How `int` orders against `float`, exactly.
+fn int_against_float(int: i128, float: f64) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    const BOUND: f64 = i128::MAX as f64;
+    if float >= BOUND {
+        Ordering::Less
+    } else if float < -BOUND {
+        Ordering::Greater
+    } else {
+        int.cmp(&(float.trunc() as i128))
+            .then_with(|| 0.0.partial_cmp(&float.fract()).unwrap_or(Ordering::Equal))
     }
 }
 
