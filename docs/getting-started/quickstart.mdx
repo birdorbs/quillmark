@@ -12,9 +12,9 @@ npx quillmark@latest init letter
 cd letter
 ```
 
-A **quill** is a document format, and `init` wrote a working one as two files:
+A **quill** is a document template, and `init` wrote a working one as two files:
 
-- `Quill.yaml` declares the fields a letter has: a sender, a recipient, a date, a subject.
+- `Quill.yaml` declares the fields a letter has: a sender, a recipient and a date.
 - `plate.typ` lays those fields out on the page, in [Typst](https://typst.app).
 
 ## 2. Run it
@@ -27,27 +27,23 @@ This is **Quillmark App**: the letter's form beside its rendered page. Type in a
 
 `--watch` is for you, the quill's author. Leave it running, open `Quill.yaml` in an editor, change a field's `description:` and save: the page repaints with the new help text. [Creating Quills](../quills/creating-quills.md) changes this letter one step at a time.
 
-## 3. Serve it
-
-Without `--watch`, `npx quillmark serve` is the app as the people who fill the letter in get it. [Run the app](../app/index.md) takes it from here to a link you can send them.
+## 3. Call it from code
 
 The app also answers code. From a second terminal, one request returns the same PDF:
 
 ```sh
 curl -X POST localhost:4175/api/render -H 'content-type: application/json' \
-  -d '{"quill": "letter", "document": {"fields": {"subject": "Hello"}}}' -o letter.pdf
+  -d '{"quill": "letter", "document": {"fields": {"sender": "Ada Lovelace"}}}' -o letter.pdf
 ```
 
 ## Next
 
-`npx quillmark docs` lists the pages of the guide to building a quill and running the app, and prints each one offline, matched to the version you have installed.
-
 | To | Read |
 |---|---|
-| Put your own document in front of your team | [Run the app](../app/index.md) |
-| Render from a script or a service over HTTP | [The HTTP API](../app/api.md) |
-| Render inside your own Python, JavaScript or Rust | [Render from Code](../integration/index.mdx) |
+| Turn your own document into a quill and send people the form | [Run the app](../app/index.md) |
+| Edit this letter into a quill of your own | [Creating Quills](../quills/creating-quills.md) |
+| Render from Python, JavaScript, Rust or HTTP | [Render from Code](../integration/index.mdx) |
 | Have a language model fill documents | [Fill Documents from an LLM](../integration/llm.md) |
 | Put the form and the live page inside your own app | [Editor and Preview](/embed/editor/) |
-| Design a format of your own | [Creating Quills](../quills/creating-quills.md) |
-| Learn the vocabulary | [Concepts](concepts.md) |
+
+`npx quillmark docs` lists the guides to quills and the app, and `npx quillmark docs <page>` prints one offline, matched to the version you have installed.

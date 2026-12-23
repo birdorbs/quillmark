@@ -24,13 +24,13 @@ cd quillmark
 cargo test --workspace
 ```
 
-`cargo test --workspace` is the working loop. The Python and WASM bindings take minutes to build and PR CI builds both; their local loops are in [`CLAUDE.md` § Tests](CLAUDE.md#tests). CI also gates on `RUSTDOCFLAGS=-Dwarnings cargo doc --no-deps --workspace` and `node scripts/check-prose.mjs`.
+The Python and WASM bindings take minutes to build and PR CI builds both; their local loops are in [`CLAUDE.md` § Tests](CLAUDE.md#tests). CI also gates on `RUSTDOCFLAGS=-Dwarnings cargo doc --no-deps --workspace` and `node scripts/check-prose.mjs`.
 
 ### The Python binding
 
 `maturin develop` builds the extension in the debug profile. Stay in the activated venv: `uv sync`, `uv run`, and `pip install -e` each sync the project through maturin's PEP 517 backend, a release build that replaces the debug `.so`.
 
-`python/quillmark/_quillmark.pyi` is hand-written and must track `src/`, and [`docs/integration/python.md`](docs/integration/python.md), the API reference, must track it. No CI job gates it, so after changing the surface run the stub against the built module yourself, from `crates/bindings/python`:
+`python/quillmark/_quillmark.pyi` is hand-written, is the package's API reference, and must track `src/`. No CI job gates it, so after changing the surface run the stub against the built module yourself, from `crates/bindings/python`:
 
 ```bash
 uv pip install mypy
@@ -41,7 +41,7 @@ python -m mypy.stubtest --ignore-disjoint-bases quillmark
 
 `scripts/build-wasm.sh` builds two variants into `pkg/`, the core with no backend and the render build with both, each with `--target web` and `--weak-refs`. It fails when either carries a `.wasm` ESM import or a top-level await, which would break a consumer's static `import`.
 
-[`docs/integration/javascript.md`](docs/integration/javascript.md), the API reference, must track `runtime/runtime.d.ts` and the generated `core/wasm.d.ts`. No CI job gates it.
+The API reference is the comments in `runtime/runtime.d.ts`, which is hand-written, and in the generated `core/wasm.d.ts`, whose comments come from `src/`.
 
 ## Pull requests
 
@@ -70,7 +70,7 @@ The changelog is seeded from commit subjects, so `!` is where a break is first r
 - `!` marks an observable-contract shift, not only a type change. A region address, a wire token, a diagnostic code, a rendered value — anything a working consumer reads that stops meaning what it meant. A break a type checker cannot report is the one that most needs the marker.
 - A release carrying a `!` ships `docs/migrations/<prev>-to-<next>.md` and a row in `docs/migrations/index.md`. The guides are read on GitHub and the site carries none of them. Lead the guide with the breaks no type checker reports; the changelog is organized by feature, which is the wrong index for an upgrade.
 - `quillmark-docx`'s contract is `from_typst::export`, `Options`, `Export`, `notice::Notice`, its diagnostic codes and the hints of `from_typst::HINTS_TYP`, so a break to one is a `!`, as is rendered output it changes. The rest of its Rust API is hidden from its documentation and is the interface between the reader and the writer, so a change to those types is no `!` by itself. The crate is released on its own version and follows semver: a `!` to its Rust contract or its hints asks for a major release, cut with Prepare Release's `version_override`, and a note under "Moving from" in [its changelog](crates/quillmark-docx/CHANGELOG.md); a change to hidden items asks for a minor, never a patch, since the workspace takes the patches of one docx minor. A Quillmark release waits until the docx at `main` is released: Prepare Release, crate `quillmark-docx`.
-- A Typst minor bump is a `!`, since a plate is Typst source and a Typst minor release can change what a plate compiles to. For `quillmark-docx` it is a major release, since `export` takes Typst's types, and a row in its README's version table. The release's guide names the new Typst version, and so does `docs/quills/typst-backend.md` § "Typst Version". A Typst patch bump is not a `!`.
+- A Typst minor bump is a `!`, since a plate is Typst source and a Typst minor release can change what a plate compiles to. For `quillmark-docx` it is a major release, since `export` takes Typst's types, and a row in its README's version table. The release's guide names the new Typst version, and so does `docs/quills/typst-backend.md` § "Typst version". A Typst patch bump is not a `!`.
 
 ## License
 

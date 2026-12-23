@@ -404,7 +404,7 @@ mod tests {
             diag.args.get("package"),
             Some(&serde_json::json!("@preview/cetz:0.4.2"))
         );
-        let row = include_str!("../../../../docs/reference/diagnostic-codes.md")
+        let row = include_str!("../../../../prose/references/diagnostic-codes.md")
             .lines()
             .find(|l| l.starts_with("| `typst::package_not_found` |"))
             .expect("an args row for typst::package_not_found");

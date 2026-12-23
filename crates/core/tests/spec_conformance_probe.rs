@@ -77,9 +77,8 @@ fn card_count_cap_is_per_card() {
     );
 }
 
-/// `docs/integration/operations.md` tells an integrator to read the caps rather
-/// than copy the numbers, so this pins the paths, not the values — from
-/// out-of-crate, as a consumer reads them.
+/// An integrator reads the caps rather than copying the numbers, so this pins the
+/// paths, not the values, from out-of-crate, as a consumer reads them.
 #[test]
 fn spec_caps_are_reachable_at_their_documented_paths() {
     use quillmark_core::error::{MAX_INPUT_SIZE, MAX_YAML_SIZE};

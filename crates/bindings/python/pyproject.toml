@@ -30,7 +30,7 @@ keywords = ["pdf", "docx", "word", "pdf-generation", "document-generation", "tem
 
 [project.urls]
 Homepage = "https://quillmark.dev/"
-Documentation = "https://quillmark.dev/integration/python/"
+Documentation = "https://quillmark.dev/integration/"
 Repository = "https://github.com/birdorbs/quillmark"
 Changelog = "https://github.com/birdorbs/quillmark/blob/main/CHANGELOG.md"
 

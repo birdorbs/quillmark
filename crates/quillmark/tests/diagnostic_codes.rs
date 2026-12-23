@@ -1,4 +1,4 @@
-//! Holds `docs/reference/diagnostic-codes.md` and the minted codes to each
+//! Holds `prose/references/diagnostic-codes.md` and the minted codes to each
 //! other: a rename edits the page in the same commit, where a reviewer sees it.
 
 use std::collections::BTreeSet;
@@ -81,8 +81,9 @@ fn minted() -> (BTreeSet<String>, BTreeSet<String>) {
 }
 
 fn listed() -> BTreeSet<String> {
-    let page = std::fs::read_to_string(Path::new(ROOT).join("docs/reference/diagnostic-codes.md"))
-        .expect("diagnostic-codes.md reads");
+    let page =
+        std::fs::read_to_string(Path::new(ROOT).join("prose/references/diagnostic-codes.md"))
+            .expect("diagnostic-codes.md reads");
     page.lines()
         .filter_map(|line| line.strip_prefix("- `")?.split_once('`'))
         .map(|(code, _)| code)
@@ -117,7 +118,7 @@ fn every_minted_code_is_listed_and_every_listed_code_is_minted() {
     let unlisted: Vec<_> = all.difference(&listed).collect();
     assert!(
         unlisted.is_empty(),
-        "minted but missing from docs/reference/diagnostic-codes.md: {unlisted:?}"
+        "minted but missing from prose/references/diagnostic-codes.md: {unlisted:?}"
     );
 
     let stale: Vec<_> = listed
@@ -126,7 +127,7 @@ fn every_minted_code_is_listed_and_every_listed_code_is_minted() {
         .collect();
     assert!(
         stale.is_empty(),
-        "listed in docs/reference/diagnostic-codes.md but minted by no non-test source: {stale:?}; \
+        "listed in prose/references/diagnostic-codes.md but minted by no non-test source: {stale:?}; \
          a removed or renamed code leaves the page in the release whose migration guide names it"
     );
 }

@@ -14,7 +14,12 @@ use quillmark_core::{
 };
 use std::collections::BTreeMap;
 
-create_exception!(_quillmark, QuillmarkError, PyException);
+create_exception!(
+    _quillmark,
+    QuillmarkError,
+    PyException,
+    "What every refusal raises. `diagnostics` is a list of `Diagnostic`, never empty, and its first entry is an error.\n\nA value with no JSON form, such as `nan`, and a malformed quill reference raise `ValueError` instead, but `set_all` lists such a value among its diagnostics."
+);
 
 /// Resolve a card index the caller passed, refusing a negative one whatever
 /// `len` is; a non-negative index past the end is the calling verb's own to

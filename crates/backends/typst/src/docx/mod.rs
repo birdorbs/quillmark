@@ -104,7 +104,7 @@ mod tests {
 
     /// The `docx::` rows of `diagnostic-codes.md` § Args.
     fn declared() -> BTreeMap<String, Vec<String>> {
-        include_str!("../../../../../docs/reference/diagnostic-codes.md")
+        include_str!("../../../../../prose/references/diagnostic-codes.md")
             .lines()
             .skip_while(|l| !l.starts_with("| Code | Args | Outcome |"))
             .skip(2)

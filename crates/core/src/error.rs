@@ -173,7 +173,7 @@ pub struct Diagnostic {
     /// diagnostic in its own language.
     ///
     /// One code carries one key set, tabulated in
-    /// `docs/reference/diagnostic-codes.md` § Args and tested against it. Values keep their JSON
+    /// `prose/references/diagnostic-codes.md` § Args and tested against it. Values keep their JSON
     /// shape, so joining and pluralizing stay the consumer's locale decisions.
     /// Quillmark prose never rides under a key.
     #[serde(skip_serializing_if = "BTreeMap::is_empty", default)]
@@ -421,7 +421,7 @@ pub const DOCUMENT_FILE: &str = "input.md";
 impl ParseError {
     /// The namespaced diagnostic `code` (e.g. `"parse::empty_input"`), one per
     /// variant and the variant's only stable discriminator. Consumers route on
-    /// this, not on message text. Every code: `docs/reference/diagnostic-codes.md`.
+    /// this, not on message text. Every code: `prose/references/diagnostic-codes.md`.
     pub fn code(&self) -> &'static str {
         match self {
             ParseError::InputTooLarge { .. } => "parse::input_too_large",
@@ -719,7 +719,7 @@ mod tests {
     }
 }
 
-/// The args table in `docs/reference/diagnostic-codes.md` § Args is a consumer
+/// The args table in `prose/references/diagnostic-codes.md` § Args is a consumer
 /// contract, so it is tested rather than maintained by hand.
 #[cfg(test)]
 mod args_reference {
@@ -1063,7 +1063,7 @@ schema:
     /// The reference table's rows. `—` is no keys; a trailing `?` marks a
     /// conditional key, which [`minted`]'s sample supplies.
     fn declared() -> BTreeMap<String, Vec<String>> {
-        let reference = include_str!("../../../docs/reference/diagnostic-codes.md");
+        let reference = include_str!("../../../prose/references/diagnostic-codes.md");
         let mut rows = reference
             .lines()
             .skip_while(|l| !l.starts_with("| Code | Args | Outcome |"))
