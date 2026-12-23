@@ -45,7 +45,8 @@ impl DocIndex {
     /// Index the plate JSON `data` of a quill of `config`, with a warning for
     /// each label and entry a second one repeats, each entry and field that
     /// does not read, each reference that names nothing or two things, each
-    /// citation asked for without its author, and each text that spells a label, a reference or a caption and is none.
+    /// citation asked for without its author, and each text that spells a label,
+    /// a reference or a caption and is none.
     pub fn read(config: &QuillConfig, data: &serde_json::Value) -> (Self, Vec<Diagnostic>) {
         let mut index = DocIndex::default();
         let mut diags = Vec::new();
