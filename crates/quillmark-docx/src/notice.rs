@@ -67,8 +67,6 @@ pub enum Code {
     HintMisused,
     /// `docx::font_not_embedded`: a font with no metric-compatible Word face and no `font` hint is named without being embedded, so Word substitutes another where it is not installed.
     FontNotEmbedded,
-    /// `docx::font_weight_flattened`: a font is drawn in more weights than the two Word holds of it, so some are shown as another.
-    FontWeightFlattened,
     /// `docx::shape_dropped`: a drawn line or box that no table border, text decoration or footnote rule explains is left out.
     ShapeDropped,
     /// `docx::ink_dropped`: text or an image that no paragraph, table, text box or picture holds is left out.
@@ -83,6 +81,8 @@ pub enum Code {
     FootnoteBoxed,
     /// `docx::footnote_frozen`: a footnote's mark is not one Word would count for it, so it stays as printed text and Word numbers the other notes past it.
     FootnoteMarked,
+    /// `docx::font_weight_flattened`: a font is drawn in more weights than the two Word holds of it, so some are shown as another.
+    FontWeightFlattened,
 }
 
 impl Code {
