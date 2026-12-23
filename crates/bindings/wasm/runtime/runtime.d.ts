@@ -569,9 +569,10 @@ export declare class Engine {
 	constructor(options?: EngineOptions);
 
 	/**
-	 * Render `doc` against `quill` in one shot. Both handles are read
-	 * synchronously before the first await, so the caller may `free()` them as
-	 * soon as this call returns. Rejects when `doc` names another quill
+	 * Render `doc` against `quill` in one shot. Every argument is read
+	 * synchronously before the first await, so the caller may `free()` both
+	 * handles, and change `options` or `attachments`, as soon as this call
+	 * returns. Rejects when `doc` names another quill
 	 * (`quill::name_mismatch`) or a version this one does not satisfy
 	 * (`quill::version_mismatch`), as `open` does.
 	 *
@@ -603,9 +604,9 @@ export declare class Engine {
 
 	/**
 	 * Open a live render session (canvas preview / per-page paint / `update`).
-	 * The `quill` and `doc` handles are read synchronously before the first
-	 * await, so the caller may `free()` them as soon as this call returns; the
-	 * caller owns the returned session. It is freed when it is garbage collected;
+	 * Every argument is read as {@link render} reads it, so the caller may
+	 * `free()` both handles as soon as this call returns; the caller owns the
+	 * returned session. It is freed when it is garbage collected;
 	 * `.free()` gives its memory back at once.
 	 *
 	 * `today` (`YYYY-MM-DD`, default the local date) is the render date: a

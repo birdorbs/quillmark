@@ -2102,6 +2102,7 @@ impl Addr {
         reject_unknown_keys(value, &["card", "field"], "addr", |k| {
             format!("addr has unknown key `{k}`; an address takes only `card` and `field`")
         })?;
+        reject_unreadable(value, "addr")?;
         let addr: AddrJs = serde_wasm_bindgen::from_value(value.clone()).map_err(|e| {
             WasmError::from(format!("addr must be an Addr object: {e}")).to_js_value()
         })?;
@@ -2234,7 +2235,12 @@ fn base_hash(opts: JsValue, verb: &str) -> Result<Option<String>, JsValue> {
     if !opts.is_object() {
         return Err(invalid("options must be an object".into()));
     }
-    let keys = js_sys::Object::keys(opts.unchecked_ref::<js_sys::Object>());
+    let keys = keys_of(&opts).map_err(|e| {
+        invalid(format!(
+            "reading the options throws: {}",
+            thrown_message(&e)
+        ))
+    })?;
     for key in keys.iter() {
         let key = key.as_string().unwrap_or_default();
         if key != "baseHash" {
@@ -2682,13 +2688,16 @@ fn path_from_js(
     value: &JsValue,
     ctx: &str,
 ) -> Result<Vec<quillmark_core::value::PathSegment>, JsValue> {
-    if !Array::is_array(value) {
-        return Err(WasmError::from(format!(
+    let steps = match is_array(value) {
+        Ok(true) => items_of(value).ok(),
+        _ => None,
+    };
+    let steps = steps.ok_or_else(|| {
+        js_err(format!(
             "{ctx}: `path` must be an array of string keys and non-negative integer indices"
         ))
-        .to_js_value());
-    }
-    Array::from(value)
+    })?;
+    steps
         .iter()
         .enumerate()
         .map(|(i, step)| {
@@ -2707,31 +2716,74 @@ fn path_from_js(
 }
 
 fn js_value_to_json(value: JsValue, ctx: &str) -> Result<serde_json::Value, JsValue> {
-    reject_deep_js_value(&value, ctx)?;
+    reject_unreadable(&value, ctx)?;
     serde_wasm_bindgen::from_value(value)
         .map_err(|e| WasmError::from(format!("{}: invalid value: {}", ctx, e)).to_js_value())
 }
 
-/// Refuse a JS value nesting past [`MAX_JSON_DEPTH`](quillmark_content::MAX_JSON_DEPTH) **before**
-/// `serde_wasm_bindgen` builds it: `from_value` recurses one frame per level, so
-/// a deep enough input overflows the 1 MB wasm32 stack during conversion, and
-/// that trap takes the module down rather than surfacing as a catchable error.
+/// The reads of a caller's value that can run its code, a getter's or a
+/// `Proxy` trap's, or throw on a revoked `Proxy`. The `js_sys` bindings of the
+/// same functions carry no `catch`, so a throw unwinds through the verb.
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(catch, js_namespace = Array, js_name = isArray)]
+    fn is_array(value: &JsValue) -> Result<bool, JsValue>;
+    #[wasm_bindgen(catch, js_namespace = Array, js_name = from)]
+    fn items_of(value: &JsValue) -> Result<Array, JsValue>;
+    #[wasm_bindgen(catch, js_namespace = Object, js_name = keys)]
+    fn keys_of(value: &JsValue) -> Result<Array, JsValue>;
+    #[wasm_bindgen(catch, js_namespace = Object, js_name = values)]
+    fn values_of(value: &JsValue) -> Result<Array, JsValue>;
+    #[wasm_bindgen(catch, js_namespace = Object, js_name = entries)]
+    fn entries_of(value: &JsValue) -> Result<Array, JsValue>;
+}
+
+/// What a caught throw says.
+fn thrown_message(err: &JsValue) -> String {
+    match err.dyn_ref::<js_sys::Error>() {
+        Some(e) => String::from(e.message()),
+        None => err.as_string().unwrap_or_else(|| format!("{err:?}")),
+    }
+}
+
+/// Refuse a JS value `serde_wasm_bindgen` cannot build safely, before it tries:
+///
+/// - one whose read throws, since the throw would unwind through the verb and
+///   leave its handle borrowed;
+/// - one nesting past [`MAX_JSON_DEPTH`](quillmark_content::MAX_JSON_DEPTH):
+///   `from_value` recurses one frame per level, so a deep enough input
+///   overflows the 1 MB wasm32 stack, and that trap takes the module down
+///   rather than surfacing as a catchable error;
+/// - one holding a number JSON cannot, which would read as `null`.
+///
 /// Iterative and early-exiting, so it neither overflows on the input it detects
 /// nor walks past the limit. Arrays, plain objects, and `Map`s are the three
 /// containers `serde_wasm_bindgen` descends into; each is charged one level.
-fn reject_deep_js_value(value: &JsValue, ctx: &str) -> Result<(), JsValue> {
+fn reject_unreadable(value: &JsValue, ctx: &str) -> Result<(), JsValue> {
     const MAX: usize = quillmark_content::MAX_JSON_DEPTH;
+    let unreadable = |err: JsValue| {
+        let cause = thrown_message(&err);
+        WasmError::from(format!("{ctx}: reading the value throws: {cause}")).to_js_value()
+    };
     let mut stack: Vec<(JsValue, usize)> = vec![(value.clone(), 0)];
     while let Some((v, depth)) = stack.pop() {
-        let children = if Array::is_array(&v) {
-            Array::from(&v)
-        } else if v.is_instance_of::<js_sys::Map>() {
-            js_sys::Array::from(&v.unchecked_into::<js_sys::Map>().values())
-        } else if v.is_object() && !v.is_null() {
-            js_sys::Object::values(&v.unchecked_into::<js_sys::Object>())
-        } else {
+        if let Some(n) = v.as_f64() {
+            if !n.is_finite() {
+                return Err(not_finite(n, ctx));
+            }
             continue;
-        };
+        }
+        if !v.is_object() || v.is_null() {
+            continue;
+        }
+        let children = if is_array(&v).map_err(unreadable)? {
+            items_of(&v)
+        } else if v.is_instance_of::<js_sys::Map>() {
+            items_of(&v).map(|pairs| pairs.iter().map(|p| Array::from(&p).get(1)).collect())
+        } else {
+            values_of(&v)
+        }
+        .map_err(unreadable)?;
         if depth + 1 > MAX {
             return Err(
                 WasmError::from(format!("{ctx}: value nests deeper than {MAX} levels"))
@@ -2741,6 +2793,17 @@ fn reject_deep_js_value(value: &JsValue, ctx: &str) -> Result<(), JsValue> {
         stack.extend(children.iter().map(|c| (c, depth + 1)));
     }
     Ok(())
+}
+
+fn not_finite(n: f64, ctx: &str) -> JsValue {
+    js_err(vec![
+        quillmark_core::error::Diagnostic::new(
+            quillmark_core::error::Severity::Error,
+            format!("{ctx}: {n} is not a number a document can hold"),
+        )
+        .with_code("runtime::not_finite".to_string())
+        .with_hint("Pass a finite number, or `null` for no value.".to_string()),
+    ])
 }
 
 /// Refuse an object that is not plain, naming it `what`, and a key outside
@@ -2767,10 +2830,7 @@ fn reject_unknown_keys(
     // A `Proxy` trap's throw returns rather than unwinding through the verb,
     // which would leave its handle borrowed.
     let unreadable = |err: JsValue| {
-        let cause = match err.dyn_ref::<js_sys::Error>() {
-            Some(e) => String::from(e.message()),
-            None => err.as_string().unwrap_or_else(|| format!("{err:?}")),
-        };
+        let cause = thrown_message(&err);
         WasmError::from(format!(
             "{what} must be a plain object, not one whose read throws: {cause}"
         ))
@@ -2908,6 +2968,7 @@ fn render_options_or_throw(
                     ),
                 },
             )?;
+            reject_unreadable(&ts.js_value(), "render options")?;
             from_ts_or_throw(&ts)?
         }
         None => RenderOptions::default(),
@@ -2951,7 +3012,7 @@ fn js_to_card(value: &JsValue) -> Result<quillmark_core::document::Card, JsValue
              a payload item {{ type: 'field', key, value }}"
         )
     })?;
-    reject_deep_js_value(value, "insertCard")?;
+    reject_unreadable(value, "insertCard")?;
     let mut wire: quillmark_core::document::CardWire =
         serde_wasm_bindgen::from_value(value.clone()).map_err(|e| {
             WasmError::from(format!("card must be a Card object: {e}")).to_js_value()
@@ -2995,32 +3056,30 @@ fn attachments_from_js(
         return Ok(attachments);
     }
     for (key, bytes) in js_tree_entries(value, "attachments")? {
-        if !bytes.is_instance_of::<Uint8Array>() {
-            return Err(
-                WasmError::from(format!("attachment '{key}' is not a Uint8Array")).to_js_value(),
-            );
-        }
+        let bytes = attachment_bytes(&key, bytes)?;
         attachments
-            .insert(key, bytes.unchecked_into::<Uint8Array>().to_vec())
+            .insert(key, bytes)
             .map_err(|e| WasmError::from(vec![e.to_diagnostic()]).to_js_value())?;
     }
     Ok(attachments)
 }
 
-fn js_tree_entries(tree: &JsValue, what: &str) -> Result<Vec<(String, JsValue)>, JsValue> {
-    if tree.is_instance_of::<js_sys::Map>() {
-        let map = tree.clone().unchecked_into::<js_sys::Map>();
-        let iter = js_sys::try_iter(&map.entries())
-            .map_err(|e| {
-                WasmError::from(format!("Failed to iterate Map entries: {:?}", e)).to_js_value()
-            })?
-            .ok_or_else(|| WasmError::from("Map entries are not iterable").to_js_value())?;
+#[cfg(feature = "render")]
+fn attachment_bytes(key: &str, bytes: JsValue) -> Result<Vec<u8>, JsValue> {
+    match bytes.dyn_into::<Uint8Array>() {
+        Ok(bytes) => Ok(bytes.to_vec()),
+        Err(_) => Err(js_err(format!("attachment '{key}' is not a Uint8Array"))),
+    }
+}
 
+fn js_tree_entries(tree: &JsValue, what: &str) -> Result<Vec<(String, JsValue)>, JsValue> {
+    let unreadable = |err: JsValue| {
+        let cause = thrown_message(&err);
+        WasmError::from(format!("reading the {what} throws: {cause}")).to_js_value()
+    };
+    if tree.is_instance_of::<js_sys::Map>() {
         let mut entries: Vec<(String, JsValue)> = Vec::new();
-        for entry in iter {
-            let pair = entry.map_err(|e| {
-                WasmError::from(format!("Failed to read Map entry: {:?}", e)).to_js_value()
-            })?;
+        for pair in items_of(tree).map_err(unreadable)?.iter() {
             let pair = Array::from(&pair);
             let path = pair.get(0).as_string().ok_or_else(|| {
                 WasmError::from(format!("{what} Map key must be a string")).to_js_value()
@@ -3032,8 +3091,7 @@ fn js_tree_entries(tree: &JsValue, what: &str) -> Result<Vec<(String, JsValue)>,
     }
 
     if tree.is_object() && !tree.is_null() {
-        let obj = tree.clone().unchecked_into::<js_sys::Object>();
-        let pairs = js_sys::Object::entries(&obj);
+        let pairs = entries_of(tree).map_err(unreadable)?;
         let mut entries: Vec<(String, JsValue)> = Vec::with_capacity(pairs.length() as usize);
         for i in 0..pairs.length() {
             let pair = Array::from(&pairs.get(i));
@@ -3177,8 +3235,13 @@ impl LiveSession {
     /// already under `key` are replaced; a key that is not an attachment key
     /// throws `image::invalid_key`.
     #[wasm_bindgen(js_name = attach)]
-    pub fn attach(&mut self, key: String, bytes: Uint8Array) -> Result<Ts<ChangeSet>, JsValue> {
-        let cs = self.inner.attach(key, bytes.to_vec()).map_err(js_err)?;
+    pub fn attach(
+        &mut self,
+        key: String,
+        #[wasm_bindgen(unchecked_param_type = "Uint8Array")] bytes: JsValue,
+    ) -> Result<Ts<ChangeSet>, JsValue> {
+        let bytes = attachment_bytes(&key, bytes)?;
+        let cs = self.inner.attach(key, bytes).map_err(js_err)?;
         to_ts_or_throw(&ChangeSet {
             page_count: cs.page_count,
             dirty_pages: cs.dirty_pages,

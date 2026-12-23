@@ -414,6 +414,7 @@ The `@quillmark/wasm` JavaScript runtime.
 - `runtime::not_a_quill`
 - `runtime::not_a_string`: an argument that takes a string was given something else, such as a `Date` for the render date.
 - `runtime::not_an_index`: a card was named by neither its index nor its `$id`, or a position is not a whole number.
+- `runtime::not_finite`: a value holds `NaN` or an infinity, which JSON cannot. Python raises `ValueError`.
 - `runtime::session_freed`
 - `runtime::worker_failed`
 - `runtime::worker_terminated`

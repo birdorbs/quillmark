@@ -299,6 +299,39 @@ describe('Document editor surface: addresses', () => {
     doc._uncheckedStoreField('title', 'y')
     expect(field(doc.main, 'title')).toBe('y')
   })
+
+  it('a value whose read throws is refused, and the document stays readable and writable', () => {
+    const doc = Document.parse(TEST_MARKDOWN)
+    const revoked = Proxy.revocable({}, {})
+    revoked.revoke()
+    const getter = { get a() { throw new Error('getter threw') } }
+    for (const bad of [revoked.proxy, getter]) {
+      for (const verb of [
+        () => doc._uncheckedStoreField('title', bad),
+        () => doc._uncheckedStoreField('title', { deep: [bad] }),
+        () => doc._uncheckedInsertCard(makeCard('note', { x: bad })),
+        () => doc.storeExt({}, bad),
+        () => doc.replace({}, bad),
+        () => doc.apply({}, { steps: [bad] }),
+        () => doc.applyBlocks({}, [bad]),
+      ]) {
+        expect(verb).toThrow(/throws: .*(revoked|getter threw)/)
+      }
+    }
+    expect(() => doc.read({ get card() { throw new Error('getter threw') } })).toThrow(/throws: getter threw/)
+    doc._uncheckedStoreField('title', 'y')
+    expect(field(doc.main, 'title')).toBe('y')
+  })
+
+  it('a number JSON cannot hold is refused, where it would read back as null', () => {
+    const doc = Document.parse(TEST_MARKDOWN)
+    for (const n of [NaN, Infinity, -Infinity]) {
+      expectEditCode(() => doc._uncheckedStoreField('title', { n: [n] }), 'runtime::not_finite')
+      expectEditCode(() => doc._uncheckedInsertCard(makeCard('note', { n })), 'runtime::not_finite')
+    }
+    expect(field(doc.main, 'title')).toBe('Test Document')
+    expect(doc.cards).toEqual([])
+  })
 })
 
 describe('Document editor surface: setQuillRef / replace / revise', () => {
@@ -764,6 +797,13 @@ describe('Document apply: the write primitive', () => {
     expect(() => doc.apply({}, { steps: [] }, { baseMarkdown: 'Body.' })).toThrow(/unknown key `baseMarkdown`/)
 
     doc.apply({}, invert(receipt.applied, before), { base: receipt.hash })
+    expect(doc.read({})).toEqual(before)
+
+    // The change as written, its new block under a placeholder, inverts too.
+    const written = { steps: [{ splice: { at: 4, delete: '', insert: '\n', blocks: [{ id: '?0', kind: 'para' }] } }] }
+    doc.apply({}, written)
+    expect(doc.read({}).blocks).toHaveLength(2)
+    doc.apply({}, invert(written, before))
     expect(doc.read({})).toEqual(before)
   })
 

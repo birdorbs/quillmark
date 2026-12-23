@@ -328,6 +328,9 @@ schema:
       'cards.note[0].body'
     )
     expect(exportMarkdown(doc.cards[0].body)).toBe('Card body md.')
+    expect(() => ed.card(0).revise({ feild: 'prose' }, 'x')).toThrow(/unknown key `feild`/)
+    expect(() => ed.card(0).hashAt({ card: 1, field: 'prose' })).toThrow(/unknown key `card`/)
+    expect(exportMarkdown(doc.cards[0].body)).toBe('Card body md.')
     const { applied } = ed.card(0).revise('prose', 'Revised **field**.')
     expect(exportMarkdown(fieldOf(doc.cards[0], 'prose'))).toBe('Revised **field**.')
     expect(Array.isArray(applied.steps)).toBe(true)
@@ -1829,6 +1832,9 @@ schema:
     const session = await engine.open(quill, doc, '2026-03-14', new Map([['logo.png', PNG]]))
     try {
       expect(codes(session.warnings)).toEqual([['image::missing', 'main.body']])
+      for (const slip of [undefined, PNG.buffer, 'x']) {
+        expect(() => session.attach('dot.png', slip)).toThrow("attachment 'dot.png' is not a Uint8Array")
+      }
       expect(session.attach('dot.png', PNG).pageCount).toBe(1)
       expect(session.warnings).toEqual([])
     } finally {
@@ -1840,6 +1846,18 @@ schema:
       'dot.png': PNG,
     })
     expect(result.warnings).toEqual([])
+
+    // Both are read at the call, so a caller that reuses its own afterwards
+    // changes nothing.
+    const options = { format: 'svg', pages: [0] }
+    const attachments = new Map([['logo.png', PNG.slice()], ['dot.png', PNG.slice()]])
+    const rendering = engine.render(quill, doc, options, '2026-03-14', attachments)
+    options.format = 'pdf'
+    options.pages.push(9)
+    attachments.get('dot.png').fill(0)
+    attachments.clear()
+    const rendered = await rendering
+    expect([rendered.outputFormat, rendered.warnings]).toEqual(['svg', []])
     const refused = await engine
       .render(quill, doc, {}, '2026-03-14', { 'dot.png': 'bytes' })
       .catch((err) => err)

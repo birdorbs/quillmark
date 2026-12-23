@@ -206,6 +206,50 @@ function validateBackend(id, entry) {
 	return { load, formats };
 }
 
+/**
+ * `copy` of an argument a build reads after it loads, which its caller may
+ * have changed by then. What is no object, or throws when read, passes as
+ * given, for the build to refuse.
+ * @param {any} given
+ * @param {(given: any) => any} copy
+ * @returns {any}
+ */
+function copied(given, copy) {
+	if (given === null || typeof given !== 'object') return given ?? undefined;
+	try {
+		return copy(given);
+	} catch {
+		return given;
+	}
+}
+
+/**
+ * Render options as they read now, with the prototype and every own key, whose
+ * refusal is the build's.
+ * @param {any} options
+ */
+const optionsNow = (options) =>
+	copied(options, () => {
+		const own = Object.getOwnPropertyDescriptors(options);
+		if (Array.isArray(own.pages?.value)) own.pages.value = own.pages.value.slice();
+		return Object.create(Object.getPrototypeOf(options), own);
+	});
+
+/**
+ * Attachments and their bytes as they read now.
+ * @param {any} attachments
+ */
+const attachmentsNow = (attachments) =>
+	copied(attachments, () => {
+		const entries = attachments instanceof Map ? [...attachments] : Object.entries(attachments);
+		return new Map(
+			entries.map(([key, bytes]) => [
+				key,
+				bytes instanceof Uint8Array ? new Uint8Array(bytes) : bytes
+			])
+		);
+	});
+
 /** `typstWorkspace`'s body, set by `Engine`'s static block, which alone reaches its clones. */
 let workspaceOf;
 
@@ -254,7 +298,7 @@ export class Engine {
 		if (!Array.isArray(fonts) || !fonts.every((font) => font instanceof Uint8Array)) {
 			throw new Error('Engine: `fonts` must be an array of Uint8Array.');
 		}
-		this.#fonts = fonts.map((font) => font.slice());
+		this.#fonts = fonts.map((font) => new Uint8Array(font));
 		const merged = { ...DEFAULT_BACKENDS, ...(options?.backends ?? {}) };
 		/** @type {Record<string, { load: () => Promise<unknown>, formats: string[] }>} */
 		const loaders = {};
@@ -366,7 +410,8 @@ export class Engine {
 	 * OWNERSHIP WINDOW: both caller handles are snapshotted (`doc.toStored()`,
 	 * and `quill.toTree()` on a clone-cache miss) BEFORE the first await. The backend load below is a real suspension point, so reading the
 	 * handles after it would race a caller that `free()`s them as soon as this
-	 * call returns its promise ("null pointer passed to rust").
+	 * call returns its promise ("null pointer passed to rust"). Each verb
+	 * snapshots the options and attachments `fn` passes for the same reason.
 	 *
 	 * Clone lifetimes differ by design: the `doc` clone is TRANSIENT, freed in
 	 * the `finally` of every call, while the `quill` clone is CACHED and is not
@@ -407,12 +452,13 @@ export class Engine {
 	 * @returns {Promise<import('./runtime.js').RenderResult>}
 	 */
 	async render(quill, doc, options, today, attachments) {
+		const [given, bytes] = [optionsNow(options), attachmentsNow(attachments)];
 		return this.#withClones(
 			'engine.render(quill, doc)',
 			quill,
 			doc,
 			({ engine, quill: q, doc: d }) =>
-				engine.render(q, d, options ?? undefined, today, attachments ?? undefined)
+				engine.render(q, d, given, today, bytes)
 		);
 	}
 
@@ -424,12 +470,13 @@ export class Engine {
 	 * @returns {Promise<LiveSession>}
 	 */
 	async open(quill, doc, today, attachments) {
+		const bytes = attachmentsNow(attachments);
 		return this.#withClones(
 			'engine.open(quill, doc)',
 			quill,
 			doc,
 			({ mod, engine, quill: q, doc: d }) =>
-				new LiveSession(engine.open(q, d, today, attachments ?? undefined), mod)
+				new LiveSession(engine.open(q, d, today, bytes), mod)
 		);
 	}
 
@@ -475,21 +522,17 @@ export class Engine {
 	}
 
 	static {
-		workspaceOf = (engine, quill, doc, options, today) =>
-			engine.#withClones(
+		workspaceOf = (engine, quill, doc, options, today) => {
+			const standalone = options?.standalone ?? undefined;
+			const bytes = attachmentsNow(options?.attachments);
+			return engine.#withClones(
 				'typstWorkspace(engine, quill, doc)',
 				quill,
 				doc,
 				({ mod, engine: e, quill: q, doc: d }) =>
-					mod.typstWorkspace(
-						e,
-						q,
-						d,
-						options?.standalone ?? undefined,
-						today,
-						options?.attachments
-					)
+					mod.typstWorkspace(e, q, d, standalone, today, bytes)
 			);
+		};
 	}
 
 	/**
@@ -807,7 +850,9 @@ export class DocumentWriter {
  * @returns {string | undefined}
  */
 function cardField(addr) {
-	return typeof addr === 'string' ? addr : addr?.field;
+	if (typeof addr === 'string') return addr;
+	rejectUnknownKeys(addr, ['field'], 'card-relative addresses');
+	return addr?.field;
 }
 
 export class CardWriter {
