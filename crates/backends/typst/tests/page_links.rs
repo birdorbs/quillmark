@@ -17,11 +17,15 @@ const PLATE: &str = r#"
 "#;
 
 fn open(markdown: &str) -> LiveSession {
+    open_plate(PLATE, markdown)
+}
+
+fn open_plate(plate: &str, markdown: &str) -> LiveSession {
     LiveSession::open(
         &TypstBackend::default(),
         &common::quill_with_plate(
             &common::yaml("schema:\n  main:\n    body:\n    fields: {}\n"),
-            PLATE,
+            plate,
         ),
         &serde_json::json!({ "$body": common::content(markdown) }),
         common::test_date(),
@@ -101,4 +105,39 @@ fn a_reference_leads_to_its_target_after_an_edit_that_moves_it_alone() {
     let (from, further, _) = place(&session);
     assert!(further > page);
     assert!(!change.dirty_pages.contains(&from), "{change:?}");
+}
+
+#[test]
+fn a_reference_to_a_floated_figure_leads_to_where_it_floated() {
+    let plate = |placement: &str| {
+        format!(
+            r#"
+#import "@local/quillmark-helper:0.2.0" as qm
+#set page(width: 300pt, height: 200pt, margin: 20pt)
+#set text(size: 10pt)
+See @held.
+
+Before.
+#figure(placement: {placement}, caption: [Held])[Body] <held>
+After.
+"#
+        )
+    };
+    let y = |placement: &str| {
+        let session = open_plate(&plate(placement), "");
+        let links = session.links();
+        let [
+            PageLink {
+                target: LinkTarget::Place { page: 0, y, .. },
+                ..
+            },
+        ] = links[..]
+        else {
+            panic!("{links:?}");
+        };
+        y
+    };
+    let (_, height) = open("").page_size_pt(0).expect("a page");
+    assert!(y("top") > height - 21.0, "the top margin: {}", y("top"));
+    assert!(y("bottom") < y("none"));
 }
