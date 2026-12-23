@@ -314,3 +314,13 @@ fn a_bracketed_reference_after_a_footnote_reference_round_trips() {
         assert!(c.text.chars().all(|ch| ch != '['), "{md}: {:?}", c.text);
     }
 }
+
+/// White space the source spells as text, an entity or a line break, stays
+/// at the end of a heading or caption before its label.
+#[test]
+fn a_label_after_spelled_white_space_keeps_it() {
+    for md in ["# A<br> {#sec:x}", "# A&#32; {#sec:x}"] {
+        let (c, _) = outline(md);
+        assert!(c.text.starts_with("A "), "{md}: {:?}", c.text);
+    }
+}
