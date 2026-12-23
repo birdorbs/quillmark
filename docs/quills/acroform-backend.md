@@ -19,11 +19,10 @@ my-form/
 
 Quillmark writes the fields fresh from `Form.yaml` over the background, and every field uses one style: a standard font in auto-sized black text.
 
-You need not write these by hand. [Claude Code](claude-code.md) makes all three from a fillable PDF, and so does the script it uses, on its own. It works out the box positions and removes the form's own fields:
+You need not write these by hand. `adopt` makes all three from a fillable or XFA PDF, and [Claude Code](claude-code.md) does the same and then names the fields with you. It works out the box positions and removes the form's own fields:
 
 ```sh
-npm install --save-dev quillmark
-node node_modules/quillmark/skill/scripts/form-to-quill.mjs form.pdf quills/my_form
+npx quillmark adopt form.pdf -o my_form
 ```
 
 If you prepare `form.pdf` with another tool and Quillmark refuses its cross-reference streams, `qpdf --object-streams=disable in.pdf form.pdf` rewrites it.
