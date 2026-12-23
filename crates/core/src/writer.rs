@@ -28,10 +28,14 @@
 //! the value authored under a `conform::*` warning.
 
 use indexmap::IndexMap;
+use std::collections::{HashMap, HashSet};
 
+use crate::document::anchors::value_anchors;
 use crate::document::edit::{overflow_errors, resolve_field_write};
+use crate::document::revise::land_value;
 use crate::document::{
-    Card, Document, DocumentRevised, EditError, Receipt, Revising, StaleBase, Target,
+    AnchorSelector, Card, Document, DocumentRevised, EditError, Receipt, Revising, StaleBase,
+    Target,
 };
 use crate::error::Diagnostic;
 use crate::path::DocPath;
@@ -46,6 +50,19 @@ use crate::value::{PathSegment, QuillValue};
 #[non_exhaustive]
 pub struct CardAdded {
     pub id: String,
+    pub warnings: Vec<Diagnostic>,
+}
+
+/// The receipt of a typed field write, [`TypedWriter::set`] and
+/// [`set_all`](TypedWriter::set_all).
+#[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
+pub struct FieldsSet {
+    /// Every anchor the written fields held that none of them holds now, each
+    /// as the selector [`Document::reattach`] takes, read off the stored value.
+    pub dropped_anchors: Vec<AnchorSelector>,
+    /// One `parse::dropped_construct` per construct a `richtext` markdown
+    /// string dropped, at the string's path, in the order written.
     pub warnings: Vec<Diagnostic>,
 }
 
@@ -70,21 +87,21 @@ impl<'a> TypedWriter<'a> {
     /// [`Unchecked::store_field`](crate::document::Unchecked::store_field). Other errors
     /// are those of `Card::commit_field`.
     ///
-    /// Returns a `parse::dropped_construct` warning per construct a `richtext`
-    /// markdown string in the value dropped, at the string's path.
+    /// Content written over content, at any depth of the value, lands a string
+    /// as [`revise`](Self::revise) does and an object as
+    /// [`Edit::Replace`](crate::document::Edit::Replace) does: an anchor whose
+    /// text survives stays, whether or not the value names it, and a value
+    /// without a stored `x-` island is refused as
+    /// [`EditError::DropsExtIsland`]. The [`FieldsSet`] names each anchor
+    /// dropped. `null` clears the field and all it held.
     pub fn set(
         &mut self,
         name: &str,
         value: impl Into<QuillValue>,
-    ) -> Result<Vec<Diagnostic>, EditError> {
+    ) -> Result<FieldsSet, EditError> {
         let schema = Some(&self.config.main.fields);
-        commit_impl(
-            self.doc.main_card_mut(),
-            schema,
-            name,
-            value,
-            &DocPath::main(),
-        )
+        let card = self.doc.main_card_mut();
+        set_impl(card, schema, name, value, &DocPath::main())
     }
 
     /// Write several main-card fields atomically. A merge:
@@ -93,12 +110,10 @@ impl<'a> TypedWriter<'a> {
     /// offending field comes back as a `(name, error)` pair, so a caller
     /// submitting a whole form sees every typo in one pass. The §8 field count
     /// is charged over the whole batch, so a batch that would take the card
-    /// past it reports every name in the overflowing tail. Returns
-    /// [`set`](Self::set)'s warnings for every field, in batch order.
-    pub fn set_all<K, V, I>(
-        &mut self,
-        fields: I,
-    ) -> Result<Vec<Diagnostic>, Vec<(String, EditError)>>
+    /// past it reports every name in the overflowing tail. Answers one
+    /// [`FieldsSet`] for the batch, where an anchor one field gives up and
+    /// another takes is not dropped.
+    pub fn set_all<K, V, I>(&mut self, fields: I) -> Result<FieldsSet, Vec<(String, EditError)>>
     where
         K: Into<String>,
         V: Into<QuillValue>,
@@ -213,7 +228,7 @@ impl<'a> TypedWriter<'a> {
     /// The card's `$id` mints as [`Unchecked::insert_card`](crate::document::Unchecked::insert_card)
     /// mints one. Returns that id and the
     /// fields' `parse::dropped_construct` warnings, as [`set_all`](Self::set_all)
-    /// returns them, then the body import's, all anchored under the placed
+    /// answers them, then the body import's, all anchored under the placed
     /// card.
     pub fn add_card<K, V, I>(
         &mut self,
@@ -230,7 +245,7 @@ impl<'a> TypedWriter<'a> {
         let mut card = Card::new(kind).map_err(|e| vec![("$kind".to_string(), e)])?;
         let schema = self.config.card_kind(kind).map(|s| &s.fields);
         let base = DocPath::card(Some(kind), at.unwrap_or(self.doc.cards().len()));
-        let mut warnings = set_all_impl(&mut card, schema, fields, &base)?;
+        let mut warnings = set_all_impl(&mut card, schema, fields, &base)?.warnings;
         if let Some(md) = body {
             warnings.extend(
                 card.revise_body(md)
@@ -313,16 +328,16 @@ impl<'a> CardWriter<'a> {
     /// Write a field on this card, strict-committed against the card's
     /// [`CardSchema`](crate::quill::CardSchema). An undeclared field (or any
     /// field when the card kind is unknown) fails with
-    /// [`EditError::UnknownField`] rather than storing opaquely. Returns
-    /// [`TypedWriter::set`]'s warnings, under this card.
+    /// [`EditError::UnknownField`] rather than storing opaquely. Otherwise as
+    /// [`TypedWriter::set`], its paths under this card.
     pub fn set(
         &mut self,
         name: &str,
         value: impl Into<QuillValue>,
-    ) -> Result<Vec<Diagnostic>, EditError> {
+    ) -> Result<FieldsSet, EditError> {
         let schema = self.fields_schema();
         let base = self.base();
-        commit_impl(self.card_mut(), schema, name, value, &base)
+        set_impl(self.card_mut(), schema, name, value, &base)
     }
 
     /// The card twin of [`TypedWriter::revise`], resolved against the card's
@@ -345,10 +360,7 @@ impl<'a> CardWriter<'a> {
     /// Write several fields on this card atomically; see
     /// [`TypedWriter::set_all`]; an undeclared name aborts the whole batch with
     /// [`EditError::UnknownField`].
-    pub fn set_all<K, V, I>(
-        &mut self,
-        fields: I,
-    ) -> Result<Vec<Diagnostic>, Vec<(String, EditError)>>
+    pub fn set_all<K, V, I>(&mut self, fields: I) -> Result<FieldsSet, Vec<(String, EditError)>>
     where
         K: Into<String>,
         V: Into<QuillValue>,
@@ -360,23 +372,16 @@ impl<'a> CardWriter<'a> {
     }
 }
 
-/// Typed single-field commit shared by [`TypedWriter::set`] and
-/// [`CardWriter::set`]. A `None` schema is an unknown card kind: every name on
-/// it is undeclared. `base` is the card's root, where the import's warnings
-/// anchor under the field.
-fn commit_impl(
+/// [`set_all_impl`] of one field, failing with its one error.
+fn set_impl(
     card: &mut Card,
     fields_schema: Option<&IndexMap<String, FieldSchema>>,
     name: &str,
     value: impl Into<QuillValue>,
     base: &DocPath,
-) -> Result<Vec<Diagnostic>, EditError> {
-    let Some(schema) = fields_schema.and_then(|m| m.get(name)) else {
-        return Err(EditError::unknown_field(name));
-    };
-    let value = value.into();
-    check_members(card, name, &value, schema)?;
-    card.commit_field_at(name, &value, schema, base)
+) -> Result<FieldsSet, EditError> {
+    set_all_impl(card, fields_schema, [(name, value)], base)
+        .map_err(|mut errors| errors.remove(0).1)
 }
 
 /// [`EditError::UnknownField`] at the first member of `value` that its typed
@@ -462,8 +467,7 @@ fn undeclared_member(
     false
 }
 
-/// The anchor-preserving twin of [`commit_impl`], shared by the writers'
-/// `revise`.
+/// The markdown revise shared by the writers' `revise`.
 fn revise_impl(
     card: &mut Card,
     fields_schema: Option<&IndexMap<String, FieldSchema>>,
@@ -507,12 +511,13 @@ fn hash_impl(
 /// All-or-nothing batched write shared by [`TypedWriter::set_all`] and
 /// [`CardWriter::set_all`]: resolve every field first, collecting every error.
 /// A `None` schema is an unknown card kind: every name on it is undeclared.
+/// `base` is the card's root, which the receipt's paths start at.
 fn set_all_impl<K, V, I>(
     card: &mut Card,
     fields_schema: Option<&IndexMap<String, FieldSchema>>,
     fields: I,
     base: &DocPath,
-) -> Result<Vec<Diagnostic>, Vec<(String, EditError)>>
+) -> Result<FieldsSet, Vec<(String, EditError)>>
 where
     K: Into<String>,
     V: Into<QuillValue>,
@@ -528,12 +533,10 @@ where
     let mut warnings = Vec::new();
     for (name, value) in fields {
         match fields_schema.and_then(|m| m.get(&name)) {
-            Some(schema) => match check_members(card, &name, &value, schema)
-                .and_then(|()| resolve_field_write(&name, &value, schema, base))
-            {
-                Ok((stored, drops)) => {
+            Some(schema) => match resolve_over_stored(card, &name, &value, schema, base) {
+                Ok((landing, drops)) => {
                     warnings.extend(drops);
-                    resolved.push((name, stored));
+                    resolved.push((name, landing));
                 }
                 Err(e) => errors.push((name, e)),
             },
@@ -549,12 +552,68 @@ where
     ) {
         return Err(errors);
     }
-    for (name, stored) in resolved {
+    let dropped_anchors = dropped_anchors(card, &resolved, base);
+    for (name, landing) in resolved {
         card.payload_mut()
-            .insert(name, stored)
+            .insert(name, landing)
             .expect("the batch's overflow was refused above");
     }
-    Ok(warnings)
+    Ok(FieldsSet {
+        dropped_anchors,
+        warnings,
+    })
+}
+
+/// The value a write of `value` to `name` lands over the stored one, and its
+/// import's warnings.
+fn resolve_over_stored(
+    card: &Card,
+    name: &str,
+    value: &QuillValue,
+    schema: &FieldSchema,
+    base: &DocPath,
+) -> Result<(QuillValue, Vec<Diagnostic>), EditError> {
+    check_members(card, name, value, schema)?;
+    let (landing, warnings) = resolve_field_write(name, value, schema, base)?;
+    let mut landing = landing.into_json();
+    if let Some(stored) = card.payload().get(name) {
+        land_value(stored.as_json(), value.as_json(), &mut landing)?;
+    }
+    Ok((QuillValue::from_json(landing), warnings))
+}
+
+/// Every anchor `card` holds in a field `landing` writes that no field it
+/// writes will hold, in [`Document::anchor_contexts`] order.
+fn dropped_anchors(
+    card: &Card,
+    landing: &[(String, QuillValue)],
+    base: &DocPath,
+) -> Vec<AnchorSelector> {
+    let landing: HashMap<&str, &QuillValue> = landing
+        .iter()
+        .map(|(name, value)| (name.as_str(), value))
+        .collect();
+    let anchors =
+        |name: &str, value: &QuillValue| value_anchors(value.as_json(), &base.field(name));
+    let mut dropped: Vec<AnchorSelector> = card
+        .payload()
+        .iter()
+        .filter(|(name, _)| landing.contains_key(name.as_str()))
+        .flat_map(|(name, stored)| anchors(name, stored))
+        .collect();
+    if dropped.is_empty() {
+        return dropped;
+    }
+    let held: HashSet<String> = landing
+        .into_iter()
+        .flat_map(|(name, value)| anchors(name, value))
+        .map(|anchor| anchor.id)
+        .collect();
+    dropped.retain(|anchor| !held.contains(&anchor.id));
+    for anchor in &mut dropped {
+        anchor.card_id = card.id().map(str::to_string);
+    }
+    dropped
 }
 
 #[cfg(test)]
@@ -563,6 +622,9 @@ mod tests {
     use crate::document::Card;
     use crate::document::Codec;
     use crate::quill::{CardSchema, FieldType, blank_doc};
+    use quillmark_content::change::{Change, IslandStep, Step, apply};
+    use quillmark_content::markdown::from_markdown;
+    use quillmark_content::model::{Anchor, Island, IslandType};
 
     const QUILL_YAML: &str = "\
 quill:
@@ -1088,13 +1150,13 @@ schema:
             .unwrap();
         assert_eq!(anchors(&added.warnings), dropped("cards.note[0].body"));
         let set = ed.set("subject", "<kbd>x</kbd>").unwrap();
-        assert_eq!(anchors(&set), dropped("main.subject"));
+        assert_eq!(anchors(&set.warnings), dropped("main.subject"));
         let set = ed
             .card(1)
             .unwrap()
             .set_all([("blurb", "<kbd>x</kbd>")])
             .unwrap();
-        assert_eq!(anchors(&set), dropped("cards.note[1].blurb"));
+        assert_eq!(anchors(&set.warnings), dropped("cards.note[1].blurb"));
         let added = ed
             .add_card("note", [("blurb", "<em>z</em>")], None, None)
             .unwrap();
@@ -1300,5 +1362,186 @@ schema:
             unknown_at(&err),
             ("signer", &[PathSegment::Key("grade".into())][..])
         );
+    }
+
+    /// The canonical value of `md` with a comment on each `(id, quote)`.
+    fn commented(md: &str, comments: &[(&str, &str)]) -> serde_json::Value {
+        let mut content = from_markdown(md).unwrap().content;
+        for (id, quote) in comments {
+            let start = content.text[..content.text.find(quote).unwrap()]
+                .chars()
+                .count();
+            let end = start + quote.chars().count();
+            content.anchors.push(Anchor::new(*id, start, end));
+        }
+        content.normalize();
+        content.to_value()
+    }
+
+    const SUBJECT: &str = "Budget **review**\n\n| a | b |\n| --- | --- |\n| 10 | 20 |";
+
+    fn commented_config() -> QuillConfig {
+        QuillConfig::from_yaml(
+            "\
+quill:
+  name: memo
+  backend: typst
+  version: 1.0.0
+  description: Commented fields
+schema:
+  main:
+    fields:
+      subject:
+        type: richtext
+        shape: blocks
+      note:
+        type: text
+      points:
+        type: array
+        items:
+          type: richtext
+      signer:
+        type: object
+        properties:
+          line:
+            type: richtext
+  card:
+    fields:
+      line:
+        type: richtext
+",
+        )
+        .expect("valid quill")
+    }
+
+    fn dropped(set: &FieldsSet) -> Vec<(&str, String)> {
+        set.dropped_anchors
+            .iter()
+            .map(|a| (a.id.as_str(), a.path.to_string()))
+            .collect()
+    }
+
+    /// The form that saves every field on submit, and then the edit: a string
+    /// written over a commented value at any depth, a table's cell included,
+    /// keeps the comment while its text is there, and the receipt names it,
+    /// ready to place again, once it is not.
+    #[test]
+    fn a_string_set_over_a_commented_value_keeps_the_comment() {
+        let config = commented_config();
+        let mut doc = blank_doc();
+        let mut plain = commented("a literal line", &[("c2", "line")]);
+        plain["codec"] = "plain".into();
+        let mut subject = commented(SUBJECT, &[("c1", "review")]);
+        let table = &mut subject["islands"][0];
+        table["id"] = "isl-7".into();
+        let cell = table["slots"].as_object_mut().unwrap().values_mut().last();
+        cell.unwrap()["anchors"] = serde_json::json!([{ "id": "c6", "start": 0, "end": 2 }]);
+        let mut w = TypedWriter::new(&config, &mut doc);
+        let landed = w
+            .set_all([
+                ("subject", subject),
+                ("note", plain),
+                (
+                    "points",
+                    serde_json::json!([
+                        commented("first point", &[("c3", "first")]),
+                        commented("second point", &[("c4", "second")]),
+                    ]),
+                ),
+                (
+                    "signer",
+                    serde_json::json!({ "line": commented("Ada, chair", &[("c5", "chair")]) }),
+                ),
+            ])
+            .unwrap();
+        assert_eq!(landed, FieldsSet::default());
+
+        let submitted = [
+            ("subject", serde_json::json!(SUBJECT)),
+            ("note", serde_json::json!("a literal line")),
+            ("points", serde_json::json!(["first point", "second point"])),
+            ("signer", serde_json::json!({ "line": "Ada, chair" })),
+        ];
+        let before = w.doc.clone();
+        assert_eq!(w.set_all(submitted).unwrap(), FieldsSet::default());
+        assert_eq!(*w.doc, before);
+
+        let set = w
+            .set_all([
+                ("subject", serde_json::json!(format!("New.\n\n{SUBJECT}"))),
+                ("note", serde_json::json!("a line")),
+                ("points", serde_json::json!(["new", "the second point"])),
+                ("signer", serde_json::json!({ "line": "Ada" })),
+            ])
+            .unwrap();
+        assert_eq!(
+            dropped(&set),
+            [
+                ("c3", "main.points[0]".to_string()),
+                ("c5", "main.signer.line".to_string())
+            ]
+        );
+        w.set("signer", serde_json::json!({ "line": "Ada, chair" }))
+            .unwrap();
+        let placed = w.doc.reattach(&set.dropped_anchors, &Default::default());
+        assert_eq!(
+            placed.reattached.iter().map(|a| &*a.id).collect::<Vec<_>>(),
+            ["c5"]
+        );
+    }
+
+    /// An editor that writes a commented value back without the comments it
+    /// cannot show loses none of them, and an anchor the batch moves to
+    /// another field is not dropped. One that goes is named under its card.
+    #[test]
+    fn a_content_object_set_over_a_commented_value_keeps_the_comment() {
+        let config = commented_config();
+        let mut doc = blank_doc();
+        let mut w = TypedWriter::new(&config, &mut doc);
+        let stored = commented("one two", &[("c1", "two")]);
+        let id = w
+            .add_card("card", [("line", stored)], None, None)
+            .unwrap()
+            .id;
+        let mut card = w.card(0).unwrap();
+        let set = card.set("line", commented("one two three", &[])).unwrap();
+        assert_eq!(set, FieldsSet::default());
+        let line = card.card().payload().get("line").unwrap().as_json();
+        assert_eq!(*line, commented("one two three", &[("c1", "two")]));
+        let set = card.set("line", commented("one", &[])).unwrap();
+        assert_eq!(dropped(&set), [("c1", "cards.card[0].line".to_string())]);
+        assert_eq!(set.dropped_anchors[0].card_id.as_deref(), Some(&*id));
+
+        let moved = commented("moved", &[("c2", "moved")]);
+        w.set("subject", moved.clone()).unwrap();
+        let moved = [
+            ("subject", commented("", &[])),
+            ("points", serde_json::json!([moved])),
+        ];
+        assert!(w.set_all(moved).unwrap().dropped_anchors.is_empty());
+    }
+
+    /// A writer that leaves out an `x-` island may never have seen it.
+    #[test]
+    fn a_value_set_without_a_stored_ext_island_is_refused() {
+        let config = commented_config();
+        let mut doc = blank_doc();
+        let mut stored = from_markdown("before").unwrap().content;
+        let island = Island::new("isl-x", IslandType::Ext("x-chart".into()));
+        let insert = Change::new(vec![Step::Island(IslandStep::Insert {
+            at: 6,
+            island,
+            block: None,
+        })]);
+        stored = apply(&stored, &insert).unwrap().content;
+        let mut w = TypedWriter::new(&config, &mut doc);
+        w.set("subject", stored.to_value()).unwrap();
+        let before = w.doc.clone();
+        for value in ["before".into(), commented("before", &[])] {
+            let refused = w.set("subject", value).unwrap_err();
+            assert_eq!(refused.code(), "edit::drops_ext_island");
+        }
+        assert_eq!(*w.doc, before);
+        w.set("subject", serde_json::Value::Null).unwrap();
     }
 }

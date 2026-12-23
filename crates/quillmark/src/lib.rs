@@ -62,7 +62,7 @@ pub use quillmark_core::{
     types::{Artifact, OutputFormat, RenderOptions},
     value::{PathSegment, QuillValue},
     version::QuillReference,
-    writer::{CardAdded, TypedWriter},
+    writer::{CardAdded, FieldsSet, TypedWriter},
 };
 
 pub use quillmark_content::change::{Change, Dropped, MoveReason, Moved};

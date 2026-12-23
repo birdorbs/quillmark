@@ -995,25 +995,37 @@ pub fn revise(before: &Content, markdown: &str) -> Result<Revision, ReviseError>
             Vec::new(),
         ),
     };
-    let (imported, _) = carry_pinned(before, imported, &pins);
+    let revision = revise_read(before, imported, &pins).map_err(ReviseError::Refused)?;
+    Ok(Revision {
+        warnings,
+        ..revision
+    })
+}
+
+/// [`revise`] by what the markdown read as: `imported`, which holds no anchor
+/// of its own, with each anchor a pin names placed at it.
+pub fn revise_read(
+    before: &Content,
+    imported: Content,
+    pins: &[crate::carry::Pin],
+) -> Result<Revision, ApplyError> {
+    let (imported, _) = carry_pinned(before, imported, pins);
     let mut content = holding(before, &align(before, imported), true);
     content.codec = before.codec;
     // A pinned anchor stands where its tag does; every other rides the diff's
     // splices, as a replace's do.
-    let pinned: HashSet<String> = pins.into_iter().map(|p| p.id).collect();
+    let pinned: HashSet<String> = pins.iter().map(|p| p.id.clone()).collect();
     content.anchors.retain(|a| pinned.contains(&a.id));
     if content == *before {
         return Ok(Revision {
             change: Change::default(),
             content,
-            warnings,
+            warnings: Vec::new(),
         });
     }
     let change = diff_with(before, &content, Some(&pinned));
-    let content = apply(before, &change)
-        .map_err(ReviseError::Refused)?
-        .content;
-    Ok(relocating(before, change, content, warnings))
+    let content = apply(before, &change)?.content;
+    Ok(relocating(before, change, content))
 }
 
 /// The revision `change` makes of `before`, landing on `after`, with a
@@ -1022,12 +1034,7 @@ pub fn revise(before: &Content, markdown: &str) -> Result<Revision, ReviseError>
 /// paragraph moved whole keeps its anchor. A quote shorter than
 /// [`MIN_MOVE`](crate::delta::MIN_MOVE) characters is too weak to
 /// follow, and drops.
-fn relocating(
-    before: &Content,
-    change: Change,
-    after: Content,
-    warnings: Vec<ImportWarning>,
-) -> Revision {
+fn relocating(before: &Content, change: Change, after: Content) -> Revision {
     let held: HashSet<&str> = after.anchors.iter().map(|a| a.id.as_str()).collect();
     let inserted = crate::change::inserted_spans(&change, &after.text, crate::units::Scalars);
     let places: Vec<Step> = before
@@ -1050,7 +1057,7 @@ fn relocating(
         return Revision {
             change,
             content: after,
-            warnings,
+            warnings: Vec::new(),
         };
     }
     let mut steps = change.steps.clone();
@@ -1060,12 +1067,12 @@ fn relocating(
         Ok(done) => Revision {
             change: relocated,
             content: done.content,
-            warnings,
+            warnings: Vec::new(),
         },
         Err(_) => Revision {
             change,
             content: after,
-            warnings,
+            warnings: Vec::new(),
         },
     }
 }

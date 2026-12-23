@@ -832,13 +832,7 @@ impl PyDocument {
     /// Each card's fields come before its body. A table cell's or a note's
     /// anchor is read too, its context cut at the cell's edges.
     fn anchor_contexts<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let selectors = self
-            .inner
-            .anchor_contexts()
-            .into_iter()
-            .map(selector_json)
-            .collect();
-        json_to_py(py, &serde_json::Value::Array(selectors))
+        selectors_to_py(py, self.inner.anchor_contexts())
     }
 
     /// The context of the anchor `id`, as `anchor_contexts` reads it, or
@@ -1068,6 +1062,24 @@ impl PyDocument {
             Some(i) => &self.inner.cards()[i],
         }
     }
+}
+
+fn selectors_to_py<'py>(
+    py: Python<'py>,
+    selectors: Vec<quillmark_core::document::AnchorSelector>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let selectors = selectors.into_iter().map(selector_json).collect();
+    json_to_py(py, &serde_json::Value::Array(selectors))
+}
+
+fn fields_set(
+    py: Python<'_>,
+    set: quillmark_core::writer::FieldsSet,
+) -> PyResult<Bound<'_, PyDict>> {
+    let receipt = PyDict::new(py);
+    receipt.set_item("dropped_anchors", selectors_to_py(py, set.dropped_anchors)?)?;
+    receipt.set_item("warnings", py_diagnostics(set.warnings))?;
+    Ok(receipt)
 }
 
 /// An `AnchorSelector` as it crosses: a flat dict, its `path` a `DocPath`
@@ -1336,58 +1348,68 @@ impl PyWriter {
 
     /// Typed-commit one field (strict coerce, mismatch raises now), resolving
     /// its type from the addressed card's schema. Raises `edit::unknown_field`
-    /// for a name that schema does not declare. Returns a
-    /// `parse::dropped_construct` warning per construct a `richtext` markdown
-    /// string in the value dropped, at the string's path.
+    /// for a name that schema does not declare.
+    ///
+    /// Content written over content, at any depth of the value, lands a string
+    /// as `revise` does and a content dict as `Document.replace` does: an
+    /// anchor whose text survives stays, whether or not the value names it, and a value
+    /// without a stored `x-` island raises `edit::drops_ext_island`. `None`
+    /// clears the field and all it held.
+    ///
+    /// Returns the receipt as a dict: `dropped_anchors`, each anchor the write
+    /// dropped as the selector `reattach` takes, read off the stored value;
+    /// `warnings`, a `parse::dropped_construct` per construct a `richtext`
+    /// markdown string dropped, at the string's path.
     #[pyo3(signature = (name, value, card=None))]
-    fn set(
+    fn set<'py>(
         &self,
-        py: Python<'_>,
+        py: Python<'py>,
         name: &str,
-        value: Bound<'_, PyAny>,
+        value: Bound<'py, PyAny>,
         card: Option<CardSel>,
-    ) -> PyResult<Vec<PyDiagnostic>> {
+    ) -> PyResult<Bound<'py, PyDict>> {
         let qv = py_to_quillvalue(&value)?;
         let quill = self.quill.borrow(py);
         let mut doc = self.doc.borrow_mut(py);
         let target = Self::target(&doc, card)?;
         let mut writer = quill.inner.writer(&mut doc.inner);
-        match target.index {
+        let set = match target.index {
             None => writer.set(name, qv),
             Some(i) => writer
                 .card(i)
                 .map_err(|e| convert_edit_error(e, &target.base))?
                 .set(name, qv),
         }
-        .map(py_diagnostics)
-        .map_err(|e| convert_edit_error(e, &target.base))
+        .map_err(|e| convert_edit_error(e, &target.base))?;
+        fields_set(py, set)
     }
 
     /// Typed-commit several fields atomically: nothing is applied on error, and
     /// the raised `QuillmarkError` carries one diagnostic per offending field
-    /// (an `edit::unknown_field` per undeclared name). Returns `set`'s warnings
-    /// for every field, in batch order.
+    /// (an `edit::unknown_field` per undeclared name). Returns one receipt for
+    /// the batch, as `set` does, where an anchor one field gives up and another
+    /// takes is not dropped.
     #[pyo3(signature = (fields, card=None))]
-    fn set_all(
+    fn set_all<'py>(
         &self,
-        py: Python<'_>,
-        fields: Bound<'_, PyDict>,
+        py: Python<'py>,
+        fields: Bound<'py, PyDict>,
         card: Option<CardSel>,
-    ) -> PyResult<Vec<PyDiagnostic>> {
+    ) -> PyResult<Bound<'py, PyDict>> {
         let batch = pydict_to_field_batch(&fields)?;
         let quill = self.quill.borrow(py);
         let mut doc = self.doc.borrow_mut(py);
         let target = Self::target(&doc, card)?;
         let mut writer = quill.inner.writer(&mut doc.inner);
-        match target.index {
+        let set = match target.index {
             None => writer.set_all(batch),
             Some(i) => writer
                 .card(i)
                 .map_err(|e| convert_edit_error(e, &target.base))?
                 .set_all(batch),
         }
-        .map(py_diagnostics)
-        .map_err(|errs| convert_edit_errors(errs, &target.base))
+        .map_err(|errs| convert_edit_errors(errs, &target.base))?;
+        fields_set(py, set)
     }
 
     /// Revise the body (`field=None`) or the content field `field` on `card`
@@ -1474,15 +1496,10 @@ impl PyWriter {
         }
         .map_err(|e| raise_summarized(e.to_diagnostics()))?;
         doc.parse_warnings.clear();
-        let dropped: Vec<_> = revised
-            .dropped_anchors
-            .into_iter()
-            .map(selector_json)
-            .collect();
         let receipt = PyDict::new(py);
         receipt.set_item(
             "dropped_anchors",
-            json_to_py(py, &serde_json::Value::Array(dropped))?,
+            selectors_to_py(py, revised.dropped_anchors)?,
         )?;
         receipt.set_item("warnings", py_diagnostics(revised.warnings))?;
         receipt.set_item("from", revised.from)?;
