@@ -3142,9 +3142,9 @@ impl QuillConfig {
             Self::validate_title_literal(card.title.as_deref(), label, &mut errors);
         }
 
-        // An acroform quill is filled on its page alone: every box from the
-        // main card, and every value as typed text, so no answer needs a
-        // control the page has none for.
+        // An acroform quill prints into a fixed set of boxes: every box from
+        // the main card, and every value as typed text, so no answer is one
+        // the form cannot show.
         if backend == "acroform" {
             if let Some(card) = card_kinds.first() {
                 errors.push(

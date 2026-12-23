@@ -2425,8 +2425,8 @@ fn every_listed_field_type_name_parses_to_itself() {
     }
 }
 
-/// An acroform quill is filled on its page alone, so it declares nothing a box's
-/// typed text cannot answer: no card kind, no body, no prose or time of day, and
+/// An acroform quill prints into a fixed set of boxes, so it declares nothing a
+/// box's typed text cannot hold: no card kind, no body, no prose or time of day, and
 /// no list of anything but one-line text. A list of records is typed a cell at a
 /// time.
 #[test]

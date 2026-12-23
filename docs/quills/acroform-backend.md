@@ -120,7 +120,7 @@ A bound field's widget comes from its schema field, and its value from the docum
 - A text box is multi-line when the schema field's `shape` is `lines`, when it binds an array, or when its value holds a line break.
 - A `max:` on a `text` field caps what a person can type in a viewer.
 - An unanswered `integer` renders `0`. A number box that should rest empty until answered declares its type optional, `integer?` or `number?`.
-- A schema field no box binds has nowhere on the page to be answered, so `npx quillmark check` warns `acroform::field_without_box`. Leave the warning for a field an app fills and the page never shows.
+- A schema field no box binds shows in the form editor and prints nowhere on the form, so `npx quillmark check` warns `acroform::field_without_box`. Leave the warning for a field an app fills and the page never shows.
 
 The output has only the pages `form.pdf` has. Quillmark adds no continuation page.
 
