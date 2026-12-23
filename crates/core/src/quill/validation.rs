@@ -500,10 +500,19 @@ enum ValueContext {
     /// A value parsed from an authored document. Treats present-null as absent
     /// and reports the field's `default:` token alongside a type mismatch.
     Document,
+    /// A part of a document value whose container the render floor built, so
+    /// this part is in the floor's form and its drops are reported.
+    Built,
     /// A `default:` literal declared in Quill.yaml. Partial
     /// objects are allowed (absent properties are not errors) and the
     /// document-only null/default semantics do not apply.
     SchemaLiteral,
+}
+
+impl ValueContext {
+    fn is_document(self) -> bool {
+        self != ValueContext::SchemaLiteral
+    }
 }
 
 /// Shared conformance core: validate a single `value` against `field` at
@@ -512,8 +521,9 @@ enum ValueContext {
 /// document-only behaviors (see [`ValueContext`]).
 ///
 /// A document value is judged in the form the render floor builds from it, not
-/// as authored: `conform_value` at `Leniency::Render` runs first, per node
-/// rather than per field. A schema literal is judged as written. Both rules:
+/// as authored: `conform_value` at `Leniency::Render` runs first, once over
+/// the outermost value it takes, and again on each part of a container it
+/// refuses. A schema literal is judged as written. Both rules:
 /// `prose/INVARIANTS.md` § "The schema and the render".
 fn validate_value(
     field: &FieldSchema,
@@ -524,7 +534,7 @@ fn validate_value(
 ) -> Vec<ValidationError> {
     // Null ≡ absent: a present-null value in a document is treated as omitted
     // (no type error).
-    if ctx == ValueContext::Document && value.as_json().is_null() {
+    if ctx.is_document() && value.as_json().is_null() {
         return vec![];
     }
 
@@ -557,7 +567,11 @@ fn validate_value(
             }
             Some(conformed)
         }
-        ValueContext::SchemaLiteral => None,
+        ValueContext::Built | ValueContext::SchemaLiteral => None,
+    };
+    let ctx = match conformed {
+        Some(Ok(_)) => ValueContext::Built,
+        _ => ctx,
     };
     // A container's refusal belongs to the element or property that caused it,
     // which the recursion below reaches at its own path; a leaf's refusal is
@@ -781,13 +795,11 @@ fn validate_value(
             // The `default:` token is a document-authoring aid ("omit the line
             // and the default fills in"): meaningless when validating the
             // schema's own literals.
-            default: match ctx {
-                ValueContext::Document => field
-                    .default
-                    .as_ref()
-                    .map(|d| verbatim_yaml_scalar(d.as_json())),
-                ValueContext::SchemaLiteral => None,
-            },
+            default: field
+                .default
+                .as_ref()
+                .filter(|_| ctx.is_document())
+                .map(|d| verbatim_yaml_scalar(d.as_json())),
         });
     }
 
@@ -851,7 +863,7 @@ fn validate_variant(
             // The floor's leniency, which a document value passes through. A
             // schema literal is judged as written, and every reader of a
             // `default:` takes it through `as_str`.
-            ValueContext::Document => super::config::scalar_as_string(json),
+            ValueContext::Document | ValueContext::Built => super::config::scalar_as_string(json),
             ValueContext::SchemaLiteral => None,
         });
         match scalar {
@@ -861,13 +873,11 @@ fn validate_variant(
                 expected: "enum".to_string(),
                 actual: yaml_scalar_type(json).to_string(),
                 source_token: verbatim_yaml_scalar(json),
-                default: match ctx {
-                    ValueContext::Document => field
-                        .default
-                        .as_ref()
-                        .map(|d| verbatim_yaml_scalar(d.as_json())),
-                    ValueContext::SchemaLiteral => None,
-                },
+                default: field
+                    .default
+                    .as_ref()
+                    .filter(|_| ctx.is_document())
+                    .map(|d| verbatim_yaml_scalar(d.as_json())),
             }),
         }
         return errors;
