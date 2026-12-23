@@ -445,6 +445,25 @@ fn a_no_break_space_ending_the_last_value_stays() {
     assert_eq!(held("b"), held("a"));
 }
 
+/// A line holding only white space before the closing fence is no value, so
+/// it ends the block as a blank line does, a no-break space included.
+#[test]
+fn a_last_line_of_only_white_space_ends_the_block() {
+    let doc = Document::parse(
+        "~~~\n$quill: q\ntitle: Hi\n\u{a0}\n~~~\n\n~~~\n$kind: note\nname: a\u{a0}\n\u{a0} \n\u{3000}\n~~~\n",
+    )
+    .unwrap()
+    .document;
+    assert_eq!(
+        doc.main().payload().get("title").unwrap().as_str(),
+        Some("Hi")
+    );
+    assert_eq!(
+        doc.cards()[0].payload().get("name").unwrap().as_str(),
+        Some("a\u{a0}")
+    );
+}
+
 /// A comment read from a stored row or the wire holds no whitespace ending it
 /// either, so a document built from one round-trips through `to_markdown`.
 #[test]

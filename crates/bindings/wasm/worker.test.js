@@ -304,4 +304,42 @@ describe('WorkerEngine', () => {
     expect(await codeOf(engine.load(quill))).toBe('engine::font_unsupported')
     expect(await codeOf(engine.render(quill, parse()))).toBe('engine::font_unsupported')
   })
+
+  it('reads render options as an Engine reads them, and refuses what no message carries', async () => {
+    const { engine } = engineOver()
+    const local = new Engine()
+    const quill = typstQuill()
+    const doc = parse()
+    const answer = (render) =>
+      render.then(
+        (result) => result.outputFormat,
+        (err) => (isQuillmarkError(err) ? err.diagnostics[0].message : err)
+      )
+    const session = await engine.open(quill, doc)
+    const live = await local.open(quill, doc)
+    try {
+      for (const options of [
+        () => Object.create(Object.assign(Object.create(null), { format: 'svg' })),
+        () => Object.create({ format: 'svg' }),
+        () => new (class { format = 'svg' })(),
+        () => Object.defineProperty({}, 'today', { value: '2026-03-14' }),
+        () => new Map([['format', 'svg']]),
+      ]) {
+        const expected = await answer(local.render(quill, doc, options()))
+        expect(await answer(engine.render(quill, doc, options()))).toEqual(expected)
+        expect(await answer(session.render(options()))).toEqual(
+          await answer(Promise.resolve().then(() => live.render(options())))
+        )
+      }
+      for (const render of [
+        engine.render(quill, doc, { format: 'svg', title: () => 'Title' }),
+        session.render({ format: 'svg', title: () => 'Title' }),
+      ]) {
+        const err = await render.catch((e) => e)
+        expect(isQuillmarkError(err), String(err)).toBe(true)
+      }
+    } finally {
+      live.free()
+    }
+  })
 })

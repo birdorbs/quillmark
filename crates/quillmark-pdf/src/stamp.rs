@@ -231,7 +231,8 @@ pub fn stamp(
         if idx.value(catalog, "AcroForm").is_some() {
             return Err(PdfError::new(
                 CODE_EXISTING_ACROFORM,
-                "base PDF already carries an /AcroForm; strip its form before stamping",
+                "base PDF already carries an /AcroForm; strip its form before stamping, or run \
+                 `npx quillmark adopt <form.pdf>` to make a quill of it",
             ));
         }
 
@@ -243,7 +244,8 @@ pub fn stamp(
                     CODE_EXISTING_ACROFORM,
                     format!(
                         "page {} of the base PDF holds a widget annotation in its /Annots; \
-                         strip the base's widgets from every page's /Annots before stamping",
+                         strip the base's widgets from every page's /Annots before stamping, or run \
+                         `npx quillmark adopt <form.pdf>` to make a quill of it",
                         at + 1
                     ),
                 ));

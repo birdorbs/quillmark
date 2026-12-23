@@ -3252,12 +3252,13 @@ where
     }
 }
 
-/// Where the whitespace before `at` in `run` starts.
+/// Where the source's own whitespace before `at` in `run` starts: whitespace
+/// an entity or a line break spells is text.
 fn spaces_before(run: &[Ch], at: usize) -> usize {
     at - run[..at]
         .iter()
         .rev()
-        .take_while(|ch| ch.c.is_whitespace())
+        .take_while(|ch| ch.c.is_whitespace() && !ch.lit)
         .count()
 }
 

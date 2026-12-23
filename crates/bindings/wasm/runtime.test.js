@@ -307,7 +307,7 @@ schema:
       expectEditCode(() => doc.unchecked.insertCard({ kind: 'note' }, slip), 'runtime::not_an_index')
       expectEditCode(() => doc.moveCard(0, slip), 'runtime::not_an_index')
     }
-    for (const slip of [undefined, null]) expectEditCode(() => ed.card(slip), 'runtime::not_an_index')
+    for (const slip of slips) expectEditCode(() => ed.card(slip), 'runtime::not_an_index')
     expect(order()).toEqual([a, b, c])
 
     doc.moveCard(c, 0)

@@ -156,7 +156,21 @@ pages.addEventListener("click", (e) => {
 
 ### In a worker
 
-A render holds the page's thread. From 0.154, `new WorkerEngine()` in place of `new Engine()` renders in a Web Worker instead, and a session's `update` and `paint` then return promises.
+A render holds the page's thread. From 0.154, `new WorkerEngine()` in place of `new Engine()` renders in a Web Worker instead. A session's `pageCount`, `warnings`, `pageSize`, `regions`, `widgets` and `fieldBoxes` still answer at once; its `update`, `attach`, `render`, `paint`, `fieldAt`, `positionAt`, `locate`, `coverage` and `fit` return promises, so the preview above awaits them:
+
+```js
+draw((await session.update(doc)).dirtyPages);
+
+pages.addEventListener("click", async (e) => {
+  const n = [...pages.children].indexOf(e.target);
+  if (n < 0) return;
+  const { widthPt, heightPt } = session.pageSize(n);
+  const k = e.target.clientWidth / widthPt;
+  console.log(await session.fieldAt(n, e.offsetX / k, heightPt - e.offsetY / k, 4 / k));
+});
+```
+
+A host that serves the Worker's script itself passes `worker`, a function returning the `Worker`; the script is `@quillmark/wasm/worker`.
 
 ## Next
 

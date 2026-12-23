@@ -1766,7 +1766,18 @@ fn render_marked_core(
                         let before = out.chars().next_back();
                         let after = &chars[pos + 1..];
                         let bare = crate::markdown::paper::unbracketed(&slot, before, after);
-                        out.push_str(bare.unwrap_or(&slot));
+                        let markup = bare.unwrap_or(&slot);
+                        // `[^1][@a]` reads as a reference link and loses the note.
+                        if markup.starts_with('[')
+                            && !markup.starts_with("[^")
+                            && pos > 0
+                            && chars[pos - 1] == ISLAND_SLOT
+                            && out.ends_with(']')
+                            && island_markup_at(pos - 1).is_some_and(|m| m.starts_with("[^"))
+                        {
+                            out.push_str(PARTING);
+                        }
+                        out.push_str(markup);
                     }
                 } else if escapes[pos] {
                     out.push('\\');
