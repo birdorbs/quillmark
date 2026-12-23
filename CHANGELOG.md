@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.154.0 - 2026-12-23
 
 Upgrade path: [0.153 → 0.154](docs/migrations/0.153-to-0.154.md). A body holds what a paper needs: captioned figures, labels, cross-references and citations of a `bibliography` field, and an equation stands in a one-line field, a table cell and a footnote. Stored documents move to `quillmark/document@0.154.0`, so upgrade every reader of a store before any writer. A render reports every invalid value at once, a `Quill.yaml` key left blank fails the load, and a page can render in a Web Worker. Word export comes from quillmark-docx 1.1.0, released on [its own line](crates/quillmark-docx/CHANGELOG.md).
 
@@ -57,6 +57,119 @@ Upgrade path: [0.153 → 0.154](docs/migrations/0.153-to-0.154.md). A body holds
 - fix(cli)!: a render deletes no file and writes over none it reads (#2977)
 - chore(cli)!: `qmcli` is no longer published; `npx quillmark` takes the same `render` and `check` (#2989)
 - docs: quillmark.dev and the package pages are written for a first-time visitor, with the API left to each package's types; the gallery gives way to play.quillmark.dev (#2971, #2972, #2984, #2990, #2996)
+
+### Commits since v0.153.0
+
+- chore(release): quillmark-docx v1.1.0 (#3012)
+- docs(pdf): name `quillmark adopt` where a PDF still carries its form (#3011)
+- docs: the 0.154 changelog, and what its migration guide left out
+- docs(changelog): the docx changes since quillmark-docx v1.0.5
+- fix(docx): a document with no footnotes keeps Word's own footnote count
+- fix(python): the wheels ship the current third-party licenses
+- ci(release): a Quillmark release waits until crates.io holds the docx it requires
+- docs(wasm): the README names every WorkerSession member that returns a promise
+- fix(wasm): the package exports its Worker script as @quillmark/wasm/worker
+- fix(core): a number's bounds compare exactly past 2^53
+- fix(content): white space spelled before a heading's label survives a round trip
+- fix(wasm): WorkerEngine reads render options as Engine reads them
+- fix(wasm): writer.card throws runtime::not_an_index for what is neither an index nor an id
+- fix(content): a bracketed reference after a footnote reference round trips
+- fix(core): an attachment's header is read once, at insert, not on every compile
+- fix(core): a fence whose last line holds only a no-break space parses
+- fix(content): a caption outside a figure that takes a line break reads as a paragraph
+- docs(migrations): the blank-key break is in the 0.154 guide
+- docs(migrations): the `quillmark` crate's trimmed exports ship in 0.154
+- docs(migrations): the `backends` removal ships in 0.154
+- feat(wasm)!: `new Engine({ backends })` is gone, with nothing in its place
+- refactor(quillmark)!: the crate exports the names an application writes
+- feat(core)!: a `Quill.yaml` key left blank fails the load
+- test(content): the import and decode growth gate reads two doublings
+- ci(release): npm and PyPI wait on the crate check, and a re-run skips a published npm version
+- fix(cli): a document or argument that is not UTF-8 is reported by name
+- fix(python): the type stub matches the module
+- docs(core): a diagnostic's column counts characters
+- fix(core)!: a refused write's diagnostic names the value it refused
+- fix(acroform)!: a form field with an empty name fails the load
+- fix(typst): a plate's syntax error is coded as one
+- fix(pdf): a check mark sits in the middle of its box
+- fix(content): rare values read, repair and compose as they were written
+- fix(core)!: a card a write adds takes no removed card's id
+- fix(content)!: each `<br>` in a table cell or a note is its own line break
+- fix(core)!: nested field keys, bundle paths and authored dates are held to one rule
+- fix(typst): a byte-order mark before a plate opens no page
+- docs: keep the site's link preview, and shorten the web.documents row
+- docs: mark what needs 0.154, and match the app docs to the playground
+- feat!: a figure is one image, table or code block with its caption, and a body holds no lettered parts, figure kinds, `[-@key]` or words before a citation
+- fix(wasm)!: a value that cannot be read is refused, and `applyBlocks` reports what it did
+- fix(python)!: a `datetime.datetime` is written as a `datetime` field reads it
+- fix(cli): `check --regions` renders with the document's images
+- fix(docx): links and footnote marks in the Word file are the document's own
+- fix(web): the converter page downloads a package again after a failed try
+- docs(app): document web.documents
+- fix(typst): a form field warns when its box cuts off or cannot draw its value
+- fix(acroform)!: a form field bound to an enum with variants is refused, not left blank
+- perf(typst): a paragraph's marks emit in linear time
+- fix(typst): a caret in code lands on the character it is at
+- fix(typst): a footnote cited twice prints in a field a plate places twice
+- feat(typst): `qm.warn` lets a plate warn at a field, and `sample_memo` prints display equations and code blocks
+- test(content): the growth gate reads two doublings
+- chore(web): run the site's live demos on engine 0.153
+- docs(web): remove the gallery, which play.quillmark.dev replaces
+- chore(cli)!: stop publishing qmcli, which npx quillmark replaces
+- fix(core): three document reads say and keep what the author wrote
+- perf(core): long lists of equal items align, and nested cells validate, in linear time
+- fix(core)!: a typed revise refuses a field that holds no text
+- fix(typst): a warning on a field's content names the field, not the helper's source
+- docs: name what needs engine 0.154, and fix what the final review found
+- fix(content): markdown import reads every line it is given, in linear time
+- fix(content): a comment moved between the text and a cell undoes
+- docs: trim Why Quillmark below its length before the table
+- docs: keep Why Quillmark no longer for saying what it takes
+- docs: say what skills Quillmark takes, role by role
+- docs: serve first-time visitors and agents, and leave the API to the source
+- feat(core)!: a backend of another crate registers, with formats and files of its own
+- docs(wasm): name the trait the canvas painter dispatches through
+- fix(wasm)!: a wrong card, a Date or a wide integer no longer does lasting damage
+- refactor(core)!: a backend compiles to a value, and the session owns the state
+- fix(docx): content aligned in a cell no longer costs the Word file its structure
+- fix(docx): a footnote of more than one paragraph prints its number once
+- docs(migrations): an export writes an empty comment beside a mark that needs one
+- fix(core)!: a field set over a commented value keeps the comments and names each one lost
+- fix(core): a field map with a `text` and a `blocks` of the writer's own loads as saved
+- fix(content): a table or footnote added above a commented one no longer refuses the revise
+- fix(content): bold, italic and strike beside punctuation survive a save and a read
+- docs(typst): wrap the index's doc comment
+- fix(typst): a tall captioned table breaks across pages, and a citation keeps its page and its brackets
+- fix(core)!: a damaged image warns on its field instead of failing the render
+- fix(pdf): an attached PDF no longer blanks the pages of the one carrying it
+- fix(content): TeX holding a table tag stays text in an HTML table's cell (#2975)
+- fix(cli)!: a render deletes no file and writes over none it reads
+- fix(docx-cli): `qmdocx a.typ b.typ` no longer overwrites b.typ
+- fix(typst): text no font covers draws its boxes where a plate names no font
+- fix(typst): a process draws any number of attachment keys
+- fix(typst): a link with no address, or one past 8,000 bytes, renders as its text
+- fix(typst): a long run of `\limits` no longer crashes the process
+- feat(core): `min` and `max` bound a number or integer field (#2967)
+- feat(wasm): WorkerEngine compiles, paints and renders in a Web Worker (#2968)
+- feat(content): an in-sentence citation takes its page in brackets, `@{key} [p. 7]`
+- feat(core)!: a quill's backend id is one snake_case word that names no section (#2964)
+- docs(content): rewrap two comments
+- docs(wasm): the API reference is a page on quillmark.dev (#2974)
+- docs(wasm): the npm page introduces Quillmark to a first-time visitor (#2972)
+- docs(python): the API reference is a page on quillmark.dev (#2973)
+- docs(python): the PyPI page introduces Quillmark to a first-time visitor (#2971)
+- fix(content)!: only two dollar amounts are text, so `$\pm$3` is an equation
+- fix(content)!: a price range is text: a `$` a digit follows closes no inline equation
+- docs: figures, references and bibliographies, for writers and quill authors, and the 0.153 to 0.154 guide
+- test(fixtures): the charged-ieee template, unmodified, as the `ieee_paper` quill
+- feat!: a body holds figures, labels, cross-references and citations, and a quill declares a `bibliography` field
+- feat(cli)!: the `--json` report carries `path`, `args` and `checked`, and spells `col` as `column`
+- fix(check): the example's heading counts the diagnostics listed under it
+- fix(core)!: a render that refuses a value reports every invalid value, as `validate` does
+- fix(typst): matrix rows, brackets, frames and cell-scoped switches in TeX
+- feat(core)!: storage writes `quillmark/document@0.154.0`, whose slots hold equations a 0.153 build refuses
+- feat(content)!: a one-line field, a table cell and a footnote's note hold equations
+- fix(typst): `\phantom` renders, and the TeX a paper writes lowers: labelled arrows, `\boxed`, `\cancel`, `\substack`, `\tag`, `\over`, `IEEEeqnarray` and more
 
 ## v0.153.0 - 2026-12-21
 
