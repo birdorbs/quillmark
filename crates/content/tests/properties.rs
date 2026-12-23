@@ -6,9 +6,7 @@ mod generate;
 
 use generate::{decode_json, delimiter_run, document, fixture_body, grid_props};
 use proptest::prelude::*;
-use quillmark_content::markdown::{
-    Loss, from_markdown, to_markdown, to_markdown_annotated, to_markdown_checked,
-};
+use quillmark_content::markdown::{from_markdown, to_markdown, to_markdown_annotated};
 use quillmark_content::model::{Anchor, Content, HARD_BREAK, Island, IslandType, Mark, MarkKind};
 use quillmark_content::table::Table;
 use quillmark_content::view::{self, Cell};
@@ -364,9 +362,8 @@ proptest! {
 
     /// Editor marks over a cell holding `\n`: the shapes import never mints, a
     /// mark edge on a break and a code span across one, read as the content
-    /// model holds the cell: its marks parted at each break, and a cell it
-    /// holds otherwise left out. The text and the row survive whatever the
-    /// marks, and a break costs no mark.
+    /// model holds the cell, its marks parted at each break. The text and the
+    /// row survive whatever the marks, and a break costs no mark.
     #[test]
     fn editor_marks_over_a_cell_break_are_text_safe(
         chars in prop::collection::vec(
@@ -390,10 +387,8 @@ proptest! {
         prop_assert_eq!(&renormalized(&rt), &rt, "the table mint is not a fixed point");
 
         let held = body_cell(&rt);
-        prop_assume!(held.text == text);
-        let checked = to_markdown_checked(&rt);
-        prop_assume!(!checked.losses.iter().any(|l| matches!(l, Loss::SlotBreaks { .. })));
-        let md = checked.markdown;
+        prop_assert_eq!(&held.text, &text);
+        let md = to_markdown(&rt);
         let rt2 = from_markdown(&md).unwrap().content;
         let rows = rt2.islands.first().and_then(|i| Table::read(&i.props)).map(|t| t.rows.len());
         prop_assert_eq!(rows, Some(2), "the row split: {:?}", md);

@@ -248,9 +248,8 @@ fn island_props(isl: &Island) -> String {
 }
 
 /// Each slot of `isl` by its id as its cell holds it: a line break markdown
-/// does not write a space, a hard break at a note's edge gone, and in a
-/// table's cell or a note two hard breaks in a row, or a paragraph break,
-/// read as markdown reads their `<br>`s.
+/// does not write a space, a hard break at a note's edge gone, and in an
+/// `x-` island's slot two hard breaks in a row a paragraph break.
 pub(crate) fn held_slots(isl: &Island) -> Vec<(String, Content)> {
     let empty = Content::default();
     let held = |id: &str, note: bool| {

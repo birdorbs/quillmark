@@ -70,9 +70,10 @@ pub enum Loss {
     Island { id: String },
     /// The text or its blocks read back otherwise.
     Text,
-    /// A slot whose text the line form spells otherwise: a hard break where
-    /// markdown reads a paragraph break (two in a row, or one ending a
-    /// paragraph another follows), or one at the slot's edge.
+    /// A slot whose text the line form spells otherwise: a hard break at a
+    /// note's edge, or in an `x-` island's slot one where the line form reads
+    /// a paragraph break (two in a row, or one ending a paragraph another
+    /// follows).
     SlotBreaks { island: String, slot: String },
     /// An `x-` block, which markdown writes as a paragraph.
     ExtBlock { id: String, name: String },
@@ -301,14 +302,14 @@ mod tests {
 
     /// A table cell is one paragraph: a paragraph break in one reads as a hard
     /// break from either table spelling, a value holding one is refused at a
-    /// write, joined on a stored read and by repair. A footnote's note is one
-    /// paragraph the same way.
+    /// write, joined on a stored read and by repair. Two breaks in a row stay
+    /// two. A footnote's note is one paragraph the same way.
     #[test]
     fn a_table_cell_is_one_paragraph() {
         use crate::model::Invariant;
         use crate::repair::{Raw, Repair, repair};
         use crate::wire::ParseError;
-        let pipe = from_markdown("| h |\n| - |\n| one<br><br>two |")
+        let pipe = from_markdown("| h |\n| - |\n| one<br>two |")
             .unwrap()
             .content;
         let html = from_markdown(
@@ -359,7 +360,7 @@ mod tests {
         let mut noted = note.to_value();
         assert_eq!(note.islands[0].slots[NOTE_SLOT].text, joined);
         for md in [
-            "a[^1]\n\n[^1]: one<br><br>two",
+            "a[^1]\n\n[^1]: one<br>two",
             "a[^1]\n\n[^1]: one<br>\n\n    two",
         ] {
             let c = from_markdown(md).unwrap().content;
@@ -385,15 +386,24 @@ mod tests {
         assert_eq!(repaired, note);
         assert!(matches!(repairs.as_slice(), [Repair::Invalid(inv)] if *inv == refused));
 
-        let mut c = pipe;
-        let cell = c.islands[0].slots.get_mut("s1").unwrap();
-        cell.text = format!("d{HARD_BREAK}{HARD_BREAK}e");
-        let out = to_markdown_checked(&c);
+        let doubled = format!("d{HARD_BREAK}{HARD_BREAK}e");
+        for (mut c, slot) in [
+            (pipe, "s1"),
+            (html.content, "s1"),
+            (note.clone(), NOTE_SLOT),
+        ] {
+            c.islands[0].slots.get_mut(slot).unwrap().text = doubled.clone();
+            let out = to_markdown_checked(&c);
+            assert_eq!(out.losses, [], "{}", out.markdown);
+            assert_eq!(from_markdown(&out.markdown).unwrap().content, c);
+        }
+        let mut edged = note;
+        edged.islands[0].slots.get_mut(NOTE_SLOT).unwrap().text = format!("d{HARD_BREAK}");
         assert_eq!(
-            out.losses,
+            to_markdown_checked(&edged).losses,
             [Loss::SlotBreaks {
                 island: "isl-0".into(),
-                slot: "s1".into()
+                slot: NOTE_SLOT.into()
             }]
         );
     }

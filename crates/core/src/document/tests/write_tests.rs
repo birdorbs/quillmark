@@ -260,8 +260,7 @@ fn paras(text: &str) -> serde_json::Value {
 /// Valid values whose markdown read spells less than they hold: an editor's
 /// empty paragraph (between blocks, at either end, holding a break, ending a
 /// note, between two lists), formatting inside link text, a lone or trailing
-/// hard break, a cell holding two breaks in a row, a strong mark inside
-/// a code mark, a point anchor at either edge.
+/// hard break, a strong mark inside a code mark, a point anchor at either edge.
 fn unspelled() -> Vec<(&'static str, quillmark_content::model::Content)> {
     use serde_json::json;
     let list = |id: &str, item: &str, ordered: bool| {
@@ -304,15 +303,6 @@ fn unspelled() -> Vec<(&'static str, quillmark_content::model::Content)> {
             content(json!({
                 "text": "see the code docs", "blocks": [{"id": "b0", "kind": "para"}],
                 "marks": [{"start": 4, "end": 17, "type": "link", "attrs": {"url": "https://x.io"}}, {"start": 8, "end": 12, "type": "code"}],
-            })),
-        ),
-        (
-            "cell: two breaks",
-            content(json!({
-                "text": "\u{FFFC}", "blocks": [{"id": "b0", "kind": "para"}],
-                "islands": [{"id": "t0", "type": "table",
-                    "props": {"columns": ["k0"], "rows": [{"id": "r0", "cells": {"k0": "s0"}}, {"id": "r1", "cells": {"k0": "s1"}}]},
-                    "slots": {"s0": paras("H"), "s1": paras("a\u{2028}\u{2028}b")}}],
             })),
         ),
         (
@@ -391,17 +381,6 @@ fn a_revise_over_what_its_read_could_not_spell_lands_as_written() {
         "{:?}",
         body.marks
     );
-
-    let mut doc = parse(SOURCE);
-    doc.main_mut()
-        .replace(Target::Body, &shape("cell: two breaks"), None)
-        .unwrap();
-    let read = quillmark_content::markdown::to_markdown_annotated(doc.main().body()).markdown;
-    doc.main_mut()
-        .revise(Target::Body, &read.replace("a<br><br>b", "z"), None)
-        .unwrap();
-    let cell = &doc.main().body().islands[0].slots["s1"];
-    assert_eq!(cell.text, "z", "{read:?}");
 }
 
 fn anchored(body: &str, anchors: &[(&str, &str)]) -> crate::document::Document {
