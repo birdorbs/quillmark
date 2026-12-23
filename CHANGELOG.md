@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.154.0 - 2026-12-23
 
 Upgrade path: [0.153 → 0.154](docs/migrations/0.153-to-0.154.md). A body holds what a paper needs: captioned figures, labels, cross-references and citations of a `bibliography` field, and an equation stands in a one-line field, a table cell and a footnote. Stored documents move to `quillmark/document@0.154.0`, so upgrade every reader of a store before any writer. A render reports every invalid value at once, a `Quill.yaml` key left blank fails the load, and a page can render in a Web Worker. Word export comes from quillmark-docx 1.1.0, released on [its own line](crates/quillmark-docx/CHANGELOG.md).
 
@@ -40,6 +40,8 @@ Upgrade path: [0.153 → 0.154](docs/migrations/0.153-to-0.154.md). A body holds
 - fix(typst)!: a click in code answers the character under it, a field placed twice may cite one footnote twice, and a Typst form field warns where its value is cut off or its font lacks a character (#2993)
 - fix(acroform)!: a box bound to an `enum` with `variants:` by its own name fails the load, as a field with an empty `name` does, and a full box keeps its last line's descenders (#2993, #3000)
 - fix(typst)!: a syntax error in a plate is `typst::compile` (#3000)
+- fix(typst): a plate saved with a byte-order mark opens no blank page, and a tall captioned table breaks across pages (#2969, #2998)
+- fix(pdf): a check mark sits in the middle of its box, and a PDF that still carries a form is refused by an error that names `quillmark adopt` (#3000, #3011)
 
 **JavaScript, Python and Rust**
 
@@ -55,6 +57,7 @@ Upgrade path: [0.153 → 0.154](docs/migrations/0.153-to-0.154.md). A body holds
 
 - feat!: the `--json` report names each diagnostic's field as `path`, its values as `args` and its `column`, and `check` lists what it judged under `checked` (#2966)
 - fix(cli)!: a render deletes no file and writes over none it reads (#2977)
+- fix(cli): `check --regions` renders a document with its images, and a document or argument that is not UTF-8 is reported by name (#2995, #3001)
 - chore(cli)!: `qmcli` is no longer published; `npx quillmark` takes the same `render` and `check` (#2989)
 - docs: quillmark.dev and the package pages are written for a first-time visitor, with the API left to each package's types; the gallery gives way to play.quillmark.dev (#2971, #2972, #2984, #2990, #2996)
 
