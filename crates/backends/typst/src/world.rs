@@ -13,8 +13,9 @@ use typst::utils::LazyHash;
 use typst::{Library, World, WorldExt};
 
 use crate::families::Families;
-use crate::images::{Decoded, card_kinds};
+use crate::images::Decoded;
 use crate::index::DocIndex;
+use crate::plate_warnings::card_kinds;
 use crate::{FontLibrary, Plate, helper};
 use quillmark_core::{
     attachment::{Attachments, Resolution},

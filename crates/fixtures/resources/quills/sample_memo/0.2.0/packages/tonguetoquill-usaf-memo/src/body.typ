@@ -147,6 +147,30 @@
       })
       t
     }
+    // Collect display equations and code blocks, which no `show par` sees: a
+    // `show par` wraps the paragraphs around them and drops them. Nothing is
+    // emitted here, so an equation is counted where it prints alone.
+    let collect-block(it) = context {
+      let nest_level = NEST_DOWN.get().at(0) - NEST_UP.get().at(0)
+      // Typst's own type and alignment for the block, which an element printed
+      // a second time no longer takes.
+      let (font, size, weight, alignment) = (text.font, text.size, text.weight, align.alignment)
+      let set-block = {
+        set text(font: font, size: size, weight: weight)
+        set align(alignment)
+        block(width: 100%, it)
+      }
+      PAR_BUFFER.update(pars => {
+        pars.push((
+          content: set-block,
+          nest_level: nest_level,
+          kind: "block",
+        ))
+        pars
+      })
+    }
+    show math.equation.where(block: true): collect-block
+    show raw.where(block: true): collect-block
     {
       show heading: h => {
         IS_HEADING.update(true)
@@ -183,7 +207,7 @@
         show underline: it => {
           [#it#sym.zws]
         }
-        show raw: it => {
+        show raw.where(block: false): it => {
           [#it#sym.zws]
         }
         [#content#parbreak()]
@@ -198,15 +222,15 @@
   // PAR_BUFFER item dictionary layout:
   //   item.content    — the paragraph body or table element
   //   item.nest_level — nesting depth (−1 for tables)
-  //   item.kind       — "par", "heading", "table", or "continuation"
+  //   item.kind       — "par", "heading", "table", "block", or "continuation"
   context {
     let heading_buffer = none
     let heading_level = 0
     // Filter out zero-width paragraphs so that an empty body (e.g. empty
     // string from a KIND with no text) emits nothing and collapses to zero
-    // vertical space. Tables are always kept regardless of measured width.
+    // vertical space. Tables and blocks are always kept regardless of measured width.
     let items = PAR_BUFFER.get().filter(item =>
-      item.kind == "table" or measure(item.content).width > 0pt
+      item.kind in ("table", "block") or measure(item.content).width > 0pt
     )
     if items.len() == 0 { return }
     // Only top-level paragraphs count for AFH 33-337 §2 numbering purposes
@@ -239,6 +263,7 @@
       if heading_buffer != none {
         let runs_in = (
           kind != "heading"
+            and kind != "block"
             and item.nest_level == heading_level
             and (heading_level == 0 or kind == "continuation")
         )
@@ -271,6 +296,18 @@
       let final_par = {
         if kind == "table" {
           render-memo-table(item_content)
+        } else if kind == "block" {
+          // Under a list item, the block stands at the item's text.
+          if nest_level > 0 {
+            let number = numbering(
+              get-paragraph-numbering-format(nest_level),
+              level-counts.at(str(nest_level), default: 1),
+            )
+            let indent = indent-fn(nest_level, level-counts) + measure([#number#"  "]).width
+            pad(left: indent, item_content)
+          } else {
+            item_content
+          }
         } else if kind == "continuation" {
           // Continuation block within a multi-block list item:
           // indent to align with preceding numbered paragraph's text, no new number.
