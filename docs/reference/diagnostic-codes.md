@@ -428,7 +428,7 @@ Backend dispatch and the host's font library.
 
 ## `cli::`
 
-The native command line's own failures, as its `--json` report names them.
+The command line's own failures, as its `--json` report names them.
 
 - `cli::io`
 - `cli::usage`

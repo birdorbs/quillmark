@@ -1,26 +1,10 @@
-# Quillmark CLI
+# qmcli
 
-`qmcli`, the command-line interface to [Quillmark](https://github.com/birdorbs/quillmark): renders Markdown with card-yaml blocks through a quill into PDF, SVG, PNG, or Word.
+`qmcli` is the native `render` and `check` that this repository's CI and conformance suite run. It is not published: [`npx quillmark`](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli) is Quillmark's command line, and accepts every invocation below with the same exit code, report and files. Where Node is not available, render from [Python, Rust or over HTTP](https://quillmark.dev/integration/).
 
-Maintained by [birdorbs](https://github.com/birdorbs).
+This page is the specification of the grammar the two share. `tests/conformance.json` holds both to it.
 
-Quillmark's [stability statement](https://github.com/birdorbs/quillmark#status) says what any release can change and what every release keeps.
-
-## Installation
-
-Each [GitHub Release](https://github.com/birdorbs/quillmark/releases) carries prebuilt binaries for Linux (x86_64, aarch64), macOS (Apple silicon) and Windows (x86_64). With [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), the same binaries install by crate name:
-
-```bash
-cargo binstall quillmark-cli
-```
-
-From source, which needs a Rust toolchain:
-
-```bash
-cargo install quillmark-cli --locked
-```
-
-Either route installs the `qmcli` command. `qmcli --version` prints the CLI's version and, in parentheses, the Typst release plates compile against.
+Build it with `cargo build -p quillmark-cli`, which writes `target/debug/qmcli`.
 
 ## Quick start
 
@@ -43,7 +27,7 @@ qmcli render my_quill document.md -o - | lpr
 
 `my_quill` is a quill directory, the one holding `Quill.yaml`. The [Quickstart](https://quillmark.dev/getting-started/quickstart/) builds one.
 
-[quillmark](https://github.com/birdorbs/quillmark-js/tree/main/packages/cli) (`npx quillmark`) is the full CLI: it accepts every `qmcli` invocation with the same exit code, report and files, and adds the verbs that make a quill and run Quillmark App over it: `init`, `adopt`, `pack`, `docs`, `serve` and `build`.
+`npx quillmark` adds the verbs that make a quill and run Quillmark App over it: `init`, `adopt`, `pack`, `docs`, `serve` and `build`.
 
 ## Commands
 
