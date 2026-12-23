@@ -1,0 +1,4 @@
+# Names the stub defines for annotations alone.
+quillmark._quillmark.Change
+quillmark._quillmark.Content
+quillmark._quillmark.DocumentRevised

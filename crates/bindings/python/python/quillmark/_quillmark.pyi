@@ -11,7 +11,7 @@ A card is a plain dict and a field's value is whatever JSON maps to, so both are
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
-from typing import Any, Literal, TypedDict, final, overload
+from typing import Any, Literal, TypedDict, final, overload, type_check_only
 
 __all__ = [
     "Artifact",
@@ -25,9 +25,17 @@ __all__ = [
     "Reader",
     "RenderResult",
     "Severity",
+    "Unchecked",
     "Writer",
     "diff",
+    "export_markdown",
+    "import_markdown",
     "invert",
+    "is_inline",
+    "is_lines",
+    "is_plain",
+    "normalize",
+    "repair",
 ]
 
 @final
@@ -297,6 +305,7 @@ Content = dict[str, Any]
 # An edit: `{"steps": [...]}`, each step a dict of one key naming it.
 Change = dict[str, Any]
 
+@type_check_only
 class MovedAnchor(TypedDict):
     id: str
     before: str
@@ -307,10 +316,12 @@ class MovedAnchor(TypedDict):
     # either side read otherwise).
     reason: Literal["position", "block", "context"]
 
+@type_check_only
 class ReceiptDroppedAnchor(AnchorContext, total=False):
     island: str
     slot: str
 
+@type_check_only
 class Receipt(TypedDict):
     """What a content write changed. `hash` is the next write's `base`."""
 
@@ -328,24 +339,29 @@ def invert(change: Change, before: Content) -> Change:
 def diff(before: Content, after: Content) -> Change:
     """Return the change that takes one content value to another."""
 
+@type_check_only
 class Imported(TypedDict):
     content: Content
     warnings: list[Diagnostic]
 
+@type_check_only
 class AnchorLine(TypedDict):
     id: str
     # The text of the line the anchor's start sits on, island slots removed,
     # or of the cell or note holding it.
     line: str
 
+@type_check_only
 class AnnotatedExport(TypedDict):
     markdown: str
     anchors: list[AnchorLine]
 
+@type_check_only
 class DocumentAnchorLine(AnchorLine):
     path: str
     card_id: str | None
 
+@type_check_only
 class AnnotatedMarkdown(TypedDict):
     markdown: str
     anchors: list[DocumentAnchorLine]
@@ -368,6 +384,7 @@ def is_lines(content: Content) -> bool:
 def is_plain(content: Content) -> bool:
     """Whether the content is paragraphs with no formatting."""
 
+@type_check_only
 class Repaired(TypedDict):
     content: Content
     repairs: list[dict[str, Any]]
@@ -377,6 +394,7 @@ class Repaired(TypedDict):
 
 def repair(raw: dict[str, Any]) -> Repaired:
     """Mend a value merged from several editors."""
+@type_check_only
 class AnchorContext(TypedDict):
     """Where a comment anchor sits: the text it marks, and up to 32 characters either side."""
 
@@ -387,16 +405,19 @@ class AnchorContext(TypedDict):
     prefix: str
     suffix: str
 
+@type_check_only
 class Reattached(TypedDict):
     reattached: list[AnchorContext]
     orphaned: list[AnchorContext]
 
+@type_check_only
 class CardAdded(TypedDict):
     """The new card's `$id`, and what its Markdown could not hold."""
 
     id: str
     warnings: list[Diagnostic]
 
+@type_check_only
 class FieldsSet(TypedDict):
     """The comment anchors a write dropped, and the Markdown a field could not hold."""
 
@@ -565,6 +586,7 @@ class Reader:
     ) -> dict[str, Any] | None:
         """The same inside an array or object field, at a path such as `["items", 0]`."""
 
+@type_check_only
 class FontFace(TypedDict):
     """A font face a writer can pick, and its file's bytes."""
 
@@ -578,7 +600,7 @@ class FontFace(TypedDict):
 class Engine:
     """The renderer. One serves a whole process, from any thread."""
 
-    def __init__(self, fonts: list[bytes] | None = None) -> None:
+    def __new__(cls, fonts: list[bytes] | None = None) -> Engine:
         """`fonts` are font files a writer can pick from in the text."""
     def render(
         self,

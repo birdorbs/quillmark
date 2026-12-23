@@ -34,7 +34,7 @@ The Python and WASM bindings take minutes to build and PR CI builds both; their 
 
 ```bash
 uv pip install mypy
-python -m mypy.stubtest --ignore-disjoint-bases quillmark
+python -m mypy.stubtest --ignore-disjoint-bases --allowlist stubtest-allowlist.txt quillmark
 ```
 
 ### The WASM binding
