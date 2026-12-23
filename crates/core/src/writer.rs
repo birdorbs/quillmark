@@ -639,6 +639,17 @@ schema:
         type: richtext
       qty:
         type: integer
+      tags:
+        type: array
+        items:
+          type: richtext
+      sender:
+        type: object
+        properties:
+          name:
+            type: text
+      about:
+        type: text
   note:
     fields:
       prose:
@@ -892,6 +903,16 @@ schema:
                 .code(),
             "edit::unknown_field"
         );
+        // A type that holds no content is refused, and nothing is written.
+        for field in ["tags", "sender", "qty"] {
+            assert_eq!(
+                ed.revise(crate::document::Target::from(field), "x", None)
+                    .unwrap_err()
+                    .code(),
+                "edit::field_not_content",
+                "{field}"
+            );
+        }
         // A one-line `richtext` rejects a multi-block result.
         let err = ed
             .revise(crate::document::Target::from("subject"), "a\n\nb", None)
@@ -904,6 +925,21 @@ schema:
                 .unwrap(),
             "Hello"
         );
+        assert!(doc.main().payload().get("tags").is_none());
+        assert!(doc.main().payload().get("sender").is_none());
+    }
+
+    /// An absent `text` field hashes alike off the document, which holds no
+    /// schema, and off the writer.
+    #[test]
+    fn a_base_read_off_the_document_revises_an_absent_text_field() {
+        let config = config();
+        let mut doc = blank_doc();
+        let about = crate::document::Target::from("about");
+        let base = doc.main().hash_of(about).unwrap();
+        TypedWriter::new(&config, &mut doc)
+            .revise(about, "new", Some(&base))
+            .unwrap();
     }
 
     /// A `richtext` of lines keeps each newline as a line and reads the

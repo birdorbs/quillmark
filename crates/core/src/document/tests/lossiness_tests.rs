@@ -434,6 +434,17 @@ fn a_comment_ending_in_whitespace_reads_back_the_same() {
     }
 }
 
+/// A no-break space ending a value is text wherever the field sits.
+#[test]
+fn a_no_break_space_ending_the_last_value_stays() {
+    let doc = Document::parse("~~~\n$quill: q\na: foo\u{a0}\nb: foo\u{a0} \n~~~\n")
+        .unwrap()
+        .document;
+    let held = |name| doc.main().payload().get(name).unwrap().as_str();
+    assert_eq!(held("a"), Some("foo\u{a0}"));
+    assert_eq!(held("b"), held("a"));
+}
+
 /// A comment read from a stored row or the wire holds no whitespace ending it
 /// either, so a document built from one round-trips through `to_markdown`.
 #[test]

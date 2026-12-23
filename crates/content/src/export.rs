@@ -53,6 +53,7 @@ use crate::table::Table;
 use crate::view::{
     CellParts, Level, LineKind, Segment, View, cell, cells, item, line_segments, segment,
 };
+use std::collections::HashMap;
 
 /// The markdown of `c`.
 pub(crate) fn to_markdown(c: &Content) -> String {
@@ -100,10 +101,14 @@ pub(crate) fn to_markdown_checked(c: &Content) -> (String, Vec<Loss>) {
             None => (m.start, m.end, &m.kind),
         })
         .collect();
+    let mut at: HashMap<(Scalar, Scalar), Vec<&MarkKind>> = HashMap::with_capacity(held.len());
+    for &(s, e, k) in &held {
+        at.entry((s, e)).or_default().push(k);
+    }
     for m in &rt.marks {
-        if held
-            .iter()
-            .any(|&(s, e, k)| (s, e) == (m.start, m.end) && *k == m.kind)
+        if at
+            .get(&(m.start, m.end))
+            .is_some_and(|kinds| kinds.contains(&&m.kind))
         {
             continue;
         }

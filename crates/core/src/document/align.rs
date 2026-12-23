@@ -22,6 +22,12 @@ const MAX_DIFF_WORK: usize = 50_000_000;
 /// its common leading and trailing words rather than a word diff.
 const MAX_DIFFED_WORDS: usize = 2_000;
 
+/// Above this many pairs of cards or items the text pairs leave, similarity is
+/// not measured: equal ones pair from each end, and the rest by position. As
+/// many as two documents of [`MAX_CARD_COUNT`](crate::error::MAX_CARD_COUNT)
+/// cards give.
+const MAX_PAIRS: usize = 1_000_000;
+
 /// The similarity, in thousandths, a pair needs to align by text. Below it two
 /// cards pair only by position, between the cards that aligned by text.
 const MIN_PAIR_PERMILLE: u64 = (MIN_WORD_SIMILARITY * 1000.0) as u64;
@@ -97,7 +103,8 @@ pub(crate) fn align(stored: &[Slot<'_>], incoming: &[Slot<'_>]) -> Vec<Option<(u
 
 /// [`align`] for cards that pair by no `$id`. A card whose `(kind, text)`
 /// occurs exactly once on each side pairs with its twin wherever either sits,
-/// so a reorder of unchanged cards keeps every pairing. The rest align as a diff over the kind
+/// so a reorder of unchanged cards keeps every pairing. The rest pair with
+/// their twins while both sides start alike, then align as a diff over the kind
 /// sequence that maximizes how far each pair's similarity clears
 /// [`MIN_PAIR_PERMILLE`], so a deleted card and an inserted one never outweigh
 /// one edited card. Cards left unpaired in each gap, between two consecutive
@@ -111,13 +118,42 @@ fn align_by_text(stored: &[Slot<'_>], incoming: &[Slot<'_>]) -> Vec<Option<(usiz
         taken[i] = true;
     }
 
-    let rest_stored: Vec<usize> = (0..stored.len()).filter(|&i| !taken[i]).collect();
-    let rest_incoming: Vec<usize> = (0..incoming.len()).filter(|&j| out[j].is_none()).collect();
+    let mut rest_stored: Vec<usize> = (0..stored.len()).filter(|&i| !taken[i]).collect();
+    let mut rest_incoming: Vec<usize> = (0..incoming.len()).filter(|&j| out[j].is_none()).collect();
+    let twins = |&(&i, &j): &(&usize, &usize)| {
+        (stored[i].kind, stored[i].text) == (incoming[j].kind, incoming[j].text)
+    };
+    let sides = rest_stored.iter().zip(&rest_incoming);
+    let lead = sides.take_while(twins).count();
+    for (i, j) in rest_stored.drain(..lead).zip(rest_incoming.drain(..lead)) {
+        out[j] = Some((i, Pairing::Text));
+    }
+    let many = |a: &[usize], b: &[usize]| a.len().saturating_mul(b.len()) > MAX_PAIRS;
+    if many(&rest_stored, &rest_incoming) {
+        let sides = rest_stored.iter().rev().zip(rest_incoming.iter().rev());
+        let trail = sides.take_while(twins).count();
+        let (n, m) = (rest_stored.len() - trail, rest_incoming.len() - trail);
+        for (i, j) in rest_stored.drain(n..).zip(rest_incoming.drain(m..)) {
+            out[j] = Some((i, Pairing::Text));
+        }
+    }
+    let same_kind =
+        |a: usize, b: usize| stored[rest_stored[a]].kind == incoming[rest_incoming[b]].kind;
+    if many(&rest_stored, &rest_incoming) {
+        pair_by_position(
+            (0, 0),
+            (rest_stored.len(), rest_incoming.len()),
+            &same_kind,
+            &rest_stored,
+            &rest_incoming,
+            &mut out,
+        );
+        return out;
+    }
+
     let stored_words = words(stored, &rest_stored);
     let incoming_words = words(incoming, &rest_incoming);
     let (n, m) = (rest_stored.len(), rest_incoming.len());
-    let same_kind =
-        |a: usize, b: usize| stored[rest_stored[a]].kind == incoming[rest_incoming[b]].kind;
 
     let mut work = 0usize;
     for a in 0..n {
@@ -288,6 +324,27 @@ mod tests {
     fn identical_sequences_align_positionally() {
         let cards = [("a", "one"), ("b", "two"), ("a", "one")];
         assert_eq!(run(&cards, &cards), vec![Some(0), Some(1), Some(2)]);
+    }
+
+    /// Past [`MAX_PAIRS`] equal texts still pair around an edit, an insert and
+    /// a removal, and a list holding nothing its twin holds pairs in order.
+    #[test]
+    fn a_long_list_of_equal_items_pairs_around_what_changed() {
+        let row = ("", "same row");
+        let stored = vec![row; 8000];
+        let mut incoming = stored.clone();
+        incoming[3000].1 = "same row, edited";
+        incoming.insert(3000, ("", "inserted"));
+        let pairs = run(&stored, &incoming);
+        assert_eq!(pairs[2999], Some(2999));
+        assert_eq!(pairs[3002], Some(3001));
+        assert_eq!(pairs[8000], Some(7999));
+        assert_eq!(run(&stored, &stored[1..]).last(), Some(&Some(7998)));
+        let other = vec![("", "another"); 8000];
+        assert_eq!(
+            run(&stored, &other),
+            (0..8000).map(Some).collect::<Vec<_>>()
+        );
     }
 
     #[test]

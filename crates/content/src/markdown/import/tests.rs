@@ -566,6 +566,33 @@ fn code_block_lines() {
         }));
 }
 
+/// CommonMark's spec examples 5 to 7, whose indent takes part of a tab, and a
+/// note's code, which pulldown hands over line by line.
+#[test]
+fn a_code_line_keeps_the_spaces_left_of_a_split_tab() {
+    for (md, text) in [
+        ("- foo\n\n\t\tbar", "foo\n  bar"),
+        (
+            "1. Run:\n\n\t\tmake all\n\t\tmake test",
+            "Run:\n make all\n make test",
+        ),
+        (">\t\tfoo", "  foo"),
+        ("-\t\tfoo\n\n\t\tbar", "  foo\n\n  bar"),
+    ] {
+        let rt = imp(md);
+        assert_eq!(rt.text, text, "{md:?}");
+        assert!(
+            rt.lines
+                .iter()
+                .skip(1)
+                .all(|l| matches!(l.kind, LineKind::Code { .. }))
+        );
+    }
+    let noted = crate::markdown::from_markdown("x[^a]\n\n[^a]:\n\n\t\tone\n\t\ttwo").unwrap();
+    let note = noted.content.islands[0].slots.values().next().unwrap();
+    assert_eq!(note.text, "one\u{2028}two");
+}
+
 #[test]
 fn code_block_drops_a_stray_slot_and_breaks_on_a_bare_cr() {
     let rt = imp("```\na\u{FFFC}b\nc\rd\n```");
@@ -590,6 +617,9 @@ fn prose_drops_a_stray_slot_before_flanking_is_read() {
     let rt = imp("x\u{FFFC}y");
     assert_eq!(rt.text, "xy");
     assert!(rt.islands.is_empty());
+
+    // A line of the slot alone is a blank one.
+    assert_eq!(imp("line one\n\u{FFFC}").text, "line one");
 
     // The flanking move itself: literal in, emphasized out, settled after.
     let once = imp("*a\u{FFFC}*");

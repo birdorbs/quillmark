@@ -7,6 +7,7 @@
 //! 20000-item case fails past [`VALUE_BUDGET`]. The interactive target, a
 //! field of 20000 blocks or 500000 characters, holds [`TARGET`]: a plain
 //! list's revise, replace and repair in time, and import and decode linear.
+//! Import and repair stay linear on each of [`SHAPES`].
 //! A value whose tables pass the import's cell budget together, too large for
 //! a debug build, revises keeping every row.
 
@@ -358,6 +359,49 @@ fn the_interactive_target_holds_its_budgets_and_grows_linearly() {
         }
     }
     assert!(over.is_empty(), "past budget: {}", over.join(", "));
+}
+
+/// Markdown whose shape makes a pass over the whole text per construct a
+/// quadratic one, each of `n` constructs.
+const SHAPES: [(&str, fn(usize) -> String); 4] = [
+    ("paragraphs of nothing", |n| "*a*\n\n[](x)\n\n".repeat(n)),
+    ("a cell's `<p>`s", |n| {
+        let (tags, space) = ("a<p>".repeat(n), " ".repeat(4 * n));
+        format!("<table><td>{tags}{space}</td></table>")
+    }),
+    ("tables on a line", |n| {
+        format!("{}{}", "<table></table>".repeat(n), " ".repeat(8 * n))
+    }),
+    ("references to a note that drops", |n| {
+        format!("{}\n\n[^b]: x\n\n    > [^a]: y\n", "[^a]".repeat(n))
+    }),
+];
+
+#[test]
+#[ignore = "a release-build timing, run on its own"]
+fn no_shape_makes_import_or_repair_quadratic() {
+    let orphans = |n| Raw {
+        text: "a\u{FFFC}b\r".repeat(n),
+        ..Raw::from(&Content::empty())
+    };
+    let mut growth: Vec<(&str, f64)> = Vec::new();
+    for (what, shape) in SHAPES {
+        let took = |n| {
+            let md = shape(n);
+            time(|| from_markdown(&md).unwrap()).as_secs_f64()
+        };
+        growth.push((what, took(80_000) / took(40_000)));
+    }
+    let took = |n| time(|| repair(orphans(n))).as_secs_f64();
+    growth.push(("a repair of orphans", took(80_000) / took(40_000)));
+    let mut over = Vec::new();
+    for (what, ratio) in growth {
+        println!("{what}: x{ratio:.2} from 40000 to 80000");
+        if ratio > LINEAR {
+            over.push(what);
+        }
+    }
+    assert!(over.is_empty(), "past x{LINEAR}: {}", over.join(", "));
 }
 
 /// Two tables each under the cell limit pass the import's budget for a
