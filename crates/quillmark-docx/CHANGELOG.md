@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.1.0 - 2026-12-23
 
 - **Footnotes count in Word as the document prints them.** A note set with `footnote(numbering: "*")` is counted in Word's `*`, `†`, `‡`, `§` format, and notes whose count restarts on each page restart in Word too, so a note added in Word takes the next mark. A note whose mark Word would not count for it, as one numbered apart from the rest, keeps its mark as printed text, Word numbers the others past it, and `docx::footnote_frozen` reports it. A document with no footnotes keeps Word's own count (#2995).
 - **A footnote of more than one paragraph prints its number once**, where its first paragraph also carried the number as text beside Word's (#2980).
