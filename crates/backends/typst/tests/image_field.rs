@@ -3,7 +3,6 @@
 
 use quillmark_core::{
     attachment::Attachments,
-    backend::Backend,
     error::Diagnostic,
     session::LiveSession,
     types::{OutputFormat, RenderOptions},
@@ -18,9 +17,14 @@ const SCHEMA: &str =
 
 fn open(plate: &str, data: serde_json::Value, attachments: Attachments) -> LiveSession {
     let quill = common::quill_with_plate(&common::yaml(SCHEMA), plate);
-    TypstBackend::default()
-        .open(&quill, &data, common::test_date(), attachments)
-        .expect("open")
+    LiveSession::open(
+        &TypstBackend::default(),
+        &quill,
+        &data,
+        common::test_date(),
+        attachments,
+    )
+    .expect("open")
 }
 
 const PLATE: &str = r#"#import "@local/quillmark-helper:0.2.0" as qm
@@ -39,7 +43,7 @@ fn codes(warnings: &[Diagnostic]) -> Vec<(String, String)> {
 
 fn images_in_pdf(session: &LiveSession) -> usize {
     let pdf = session
-        .render(&RenderOptions::default().with_output_format(OutputFormat::Pdf))
+        .render(&RenderOptions::default().with_output_format(OutputFormat::PDF))
         .expect("render")
         .artifacts
         .remove(0)
@@ -136,15 +140,15 @@ fn an_image_cut_short_draws_nothing_and_warns_until_a_whole_one_replaces_it() {
 fn an_address_that_is_no_image_field_is_a_compile_error() {
     let plate = "#import \"@local/quillmark-helper:0.2.0\" as qm\n#qm.image(qm.data, \"nope\")\n";
     let quill = common::quill_with_plate(&common::yaml(SCHEMA), plate);
-    let err = TypstBackend::default()
-        .open(
-            &quill,
-            &serde_json::json!({}),
-            common::test_date(),
-            Attachments::new(),
-        )
-        .err()
-        .expect("an unknown address fails the compile");
+    let err = LiveSession::open(
+        &TypstBackend::default(),
+        &quill,
+        &serde_json::json!({}),
+        common::test_date(),
+        Attachments::new(),
+    )
+    .err()
+    .expect("an unknown address fails the compile");
     assert!(
         err.diagnostics()[0]
             .message
@@ -164,7 +168,7 @@ fn a_decorative_image_claims_pdf_ua_and_stays_a_picture_in_word() {
     attachments.insert("a.png", common::png(4, 4)).unwrap();
     let session = open(PLATE, data, attachments);
     let pdf = session
-        .render(&RenderOptions::default().with_output_format(OutputFormat::Pdf))
+        .render(&RenderOptions::default().with_output_format(OutputFormat::PDF))
         .expect("render");
     assert!(
         pdf.warnings
@@ -180,7 +184,7 @@ fn a_decorative_image_claims_pdf_ua_and_stays_a_picture_in_word() {
             .any(|w| w == b"pdfuaid:part")
     );
     let docx = session
-        .render(&RenderOptions::default().with_output_format(OutputFormat::Docx))
+        .render(&RenderOptions::default().with_output_format(OutputFormat::DOCX))
         .expect("docx");
     let parts = word::unzip(&docx.artifacts[0].bytes);
     let (_, xml) = parts

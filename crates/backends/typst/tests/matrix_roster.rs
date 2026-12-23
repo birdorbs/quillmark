@@ -1,7 +1,7 @@
 //! `qm.roster(dict, key)` through a real compile: the rows a matrix prints, from
 //! data, a card and a table row, and the regions a plate claims with them.
 
-use quillmark_core::backend::Backend;
+use quillmark_core::session::LiveSession;
 use quillmark_typst::TypstBackend;
 
 mod common;
@@ -50,14 +50,14 @@ fn open(body: &str) -> Result<quillmark_core::session::LiveSession, String> {
         "#import \"@local/quillmark-helper:0.2.0\" as qm\n\
          #set page(width: 400pt, height: 400pt, margin: 20pt)\n{body}\n"
     );
-    TypstBackend::default()
-        .open(
-            &common::quill_with_plate(&common::yaml(SCHEMA), &plate),
-            &data(),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .map_err(|e| format!("{e:?}"))
+    LiveSession::open(
+        &TypstBackend::default(),
+        &common::quill_with_plate(&common::yaml(SCHEMA), &plate),
+        &data(),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .map_err(|e| format!("{e:?}"))
 }
 
 /// Every roster member in roster order, held or not, then each added item in

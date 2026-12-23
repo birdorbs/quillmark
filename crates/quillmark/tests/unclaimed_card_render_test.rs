@@ -26,7 +26,7 @@ fn unclaimed_cards_render_and_warn() {
             &quill,
             &doc,
             common::test_date(),
-            &RenderOptions::default().with_output_format(OutputFormat::Svg),
+            &RenderOptions::default().with_output_format(OutputFormat::SVG),
         )
         .unwrap_or_else(|e| panic!("unclaimed cards must render: {e:?}"))
         .warnings;

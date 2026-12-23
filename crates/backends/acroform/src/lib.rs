@@ -13,14 +13,11 @@ mod resolve;
 use bind::BoundWidget;
 use form::{FORM_YAML, FormSpec};
 use quillmark_core::quill::{FileTreeNode, QuillConfig};
-use quillmark_core::session::SessionHandle;
 use quillmark_core::{
-    attachment::Attachments,
-    backend::Backend,
+    backend::{Backend, CompileInput, Compiled, Compiler, Pages},
     error::{Diagnostic, RenderError, RenderResult, Severity},
-    quill::{CalendarDate, Quill},
+    quill::{BlockConstruct, Quill},
     region::{RenderedRegion, plate_addr_to_doc_path},
-    session::{ChangeSet, LiveSession},
     types::{Artifact, OutputFormat, RenderOptions},
     widget::{TextFit, Widget},
 };
@@ -33,6 +30,7 @@ use hayro::hayro_syntax::Pdf as HayroPdf;
 use hayro::vello_cpu::Pixmap;
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::{RenderCache, RenderSettings, render};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 const FORM_PDF: &str = "form.pdf";
@@ -41,51 +39,30 @@ const FORM_PDF: &str = "form.pdf";
 /// auto-sized value that shrinks below it to fit warns as one that does not.
 const READABLE_SIZE: f32 = 6.0;
 
-const SUPPORTED_FORMATS: &[OutputFormat] = &[OutputFormat::Pdf];
+const SUPPORTED_FORMATS: &[OutputFormat] = &[OutputFormat::PDF];
 
 /// The acroform backend, which fills an existing PDF form.
 #[derive(Debug, Default)]
 pub struct AcroformBackend;
 
 impl Backend for AcroformBackend {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> &str {
         "acroform"
     }
 
-    fn supported_formats(&self) -> &'static [OutputFormat] {
+    fn supported_formats(&self) -> &[OutputFormat] {
         SUPPORTED_FORMATS
     }
 
-    fn open(
-        &self,
-        source: &Quill,
-        json_data: &serde_json::Value,
-        today: CalendarDate,
-        attachments: Attachments,
-    ) -> Result<LiveSession, RenderError> {
-        let Form {
-            base_pdf,
-            canvas_boxes,
-            bound,
-        } = read_form(source)?;
-        let field_specs = resolve_field_specs(&bound, json_data);
-        let raster = stamp_raster(&base_pdf, &field_specs)?;
-        let warnings = value_warnings(&field_specs);
+    fn declines(&self) -> &[BlockConstruct] {
+        quillmark_core::backend::declines(self.id())
+    }
 
-        Ok(LiveSession::new(
-            Box::new(AcroformSession {
-                base_pdf,
-                bound,
-                field_specs,
-                canvas_boxes,
-                raster,
-                warnings,
-            }),
-            source.config().clone(),
-            today,
-            json_data,
-            attachments,
-        ))
+    fn compiler(&self, source: &Quill) -> Result<Box<dyn Compiler>, RenderError> {
+        Ok(Box::new(FormCompiler {
+            form: Arc::new(read_form(source)?),
+            last: None,
+        }))
     }
 }
 
@@ -129,6 +106,9 @@ pub fn boxless_fields(source: &Quill) -> Vec<Diagnostic> {
 
 struct Form {
     base_pdf: Vec<u8>,
+    /// Per page, `/CropBox` ∩ `/MediaBox`: the box hayro rasterizes, whose
+    /// lower-left corner is the canvas origin. Cached so a page's size need not
+    /// reparse.
     canvas_boxes: Vec<[f32; 4]>,
     bound: Vec<BoundWidget>,
 }
@@ -284,32 +264,49 @@ fn stamp_raster(base_pdf: &[u8], field_specs: &[FieldSpec]) -> Result<HayroPdf, 
     })
 }
 
-struct AcroformSession {
-    base_pdf: Vec<u8>,
-    bound: Vec<BoundWidget>,
-    field_specs: Vec<FieldSpec>,
-    /// Per page, `/CropBox` ∩ `/MediaBox`: the box hayro rasterizes, whose
-    /// lower-left corner is the canvas origin. Cached so `page_size_pt` need not
-    /// reparse.
-    canvas_boxes: Vec<[f32; 4]>,
+struct FormCompiler {
+    form: Arc<Form>,
+    /// The last compile's specs and their raster. The background never changes,
+    /// so equal specs keep the raster they would stamp again.
+    last: Option<(Arc<Vec<FieldSpec>>, Arc<HayroPdf>)>,
+}
+
+impl Compiler for FormCompiler {
+    fn compile(&mut self, input: CompileInput<'_>) -> Result<Box<dyn Compiled>, RenderError> {
+        let field_specs = resolve_field_specs(&self.form.bound, input.data);
+        let (field_specs, raster) = match &self.last {
+            Some((specs, raster)) if **specs == field_specs => (specs.clone(), raster.clone()),
+            _ => {
+                let raster = stamp_raster(&self.form.base_pdf, &field_specs)?;
+                (Arc::new(field_specs), Arc::new(raster))
+            }
+        };
+        self.last = Some((field_specs.clone(), raster.clone()));
+        Ok(Box::new(FilledForm {
+            form: self.form.clone(),
+            warnings: value_warnings(&field_specs),
+            field_specs,
+            raster,
+        }))
+    }
+}
+
+struct FilledForm {
+    form: Arc<Form>,
+    field_specs: Arc<Vec<FieldSpec>>,
     /// [`stamp_raster`] of `field_specs`: the canvas path holds pages rather
     /// than bytes to reparse per paint.
-    raster: HayroPdf,
+    raster: Arc<HayroPdf>,
     /// [`value_warnings`] of `field_specs`.
     warnings: Vec<Diagnostic>,
 }
 
-impl SessionHandle for AcroformSession {
-    fn render(&self, opts: &RenderOptions) -> Result<RenderResult, RenderError> {
-        let format = opts.output_format.unwrap_or(OutputFormat::Pdf);
-        if !SUPPORTED_FORMATS.contains(&format) {
-            return Err(quillmark_core::backend::unsupported_format(
-                format,
-                "acroform",
-                SUPPORTED_FORMATS,
-            ));
-        }
-
+impl Compiled for FilledForm {
+    fn render(
+        &self,
+        format: OutputFormat,
+        opts: &RenderOptions,
+    ) -> Result<RenderResult, RenderError> {
         if opts.pages.is_some() {
             return Err(quillmark_core::backend::page_selection_not_supported(
                 format,
@@ -317,32 +314,44 @@ impl SessionHandle for AcroformSession {
         }
 
         let stamped = stamp(
-            self.base_pdf.clone(),
+            self.form.base_pdf.clone(),
             &self.field_specs,
             &StampOptions::default(),
         )?;
-        let mut result = RenderResult::new(
-            vec![Artifact::new(stamped.pdf, OutputFormat::Pdf)],
-            OutputFormat::Pdf,
-        );
+        let mut result = RenderResult::new(vec![Artifact::new(stamped.pdf, format)], format);
         result.warnings = stamped.warnings;
         Ok(result)
     }
 
-    fn page_count(&self) -> usize {
-        self.canvas_boxes.len()
+    fn warnings(&self) -> &[Diagnostic] {
+        &self.warnings
     }
 
-    fn page_size_pt(&self, page: usize) -> Option<(f32, f32)> {
-        let [x0, y0, x1, y1] = *self.canvas_boxes.get(page)?;
+    fn pages(&self) -> Option<&dyn Pages> {
+        Some(self)
+    }
+}
+
+impl Pages for FilledForm {
+    fn count(&self) -> usize {
+        self.form.canvas_boxes.len()
+    }
+
+    /// The background never changes, so a page differs only by its fields.
+    fn digest(&self, page: usize) -> u128 {
+        let mut hasher = DefaultHasher::new();
+        for spec in self.field_specs.iter().filter(|spec| spec.page == page) {
+            format!("{spec:?}").hash(&mut hasher);
+        }
+        hasher.finish().into()
+    }
+
+    fn size_pt(&self, page: usize) -> Option<(f32, f32)> {
+        let [x0, y0, x1, y1] = *self.form.canvas_boxes.get(page)?;
         Some((x1 - x0, y1 - y0))
     }
 
-    fn render_rgba(
-        &self,
-        page: usize,
-        scale: f32,
-    ) -> Result<Option<(u32, u32, Vec<u8>)>, RenderError> {
+    fn rgba(&self, page: usize, scale: f32) -> Result<Option<(u32, u32, Vec<u8>)>, RenderError> {
         let Some(mut pixmap) = self.raster(page, scale)? else {
             return Ok(None);
         };
@@ -371,50 +380,14 @@ impl SessionHandle for AcroformSession {
     fn fit(&self, index: usize, text: &str) -> Option<TextFit> {
         quillmark_pdf::fit(self.field_specs.get(index)?, text)
     }
-
-    /// Specs and raster swap together only after both succeed. The background
-    /// never changes, so field deltas are the only visible delta, and equal
-    /// specs keep the raster they would stamp again.
-    fn update(
-        &mut self,
-        _config: &QuillConfig,
-        json_data: &serde_json::Value,
-    ) -> Result<ChangeSet, RenderError> {
-        let field_specs = resolve_field_specs(&self.bound, json_data);
-        if field_specs == self.field_specs {
-            self.warnings = value_warnings(&field_specs);
-            return Ok(ChangeSet::new(self.canvas_boxes.len(), Vec::new()));
-        }
-        let raster = stamp_raster(&self.base_pdf, &field_specs)?;
-        self.warnings = value_warnings(&field_specs);
-
-        let mut dirty_pages: Vec<usize> = self
-            .field_specs
-            .iter()
-            .zip(&field_specs)
-            .filter(|(old, new)| old != new)
-            .map(|(_, new)| new.page)
-            .collect();
-        dirty_pages.sort_unstable();
-        dirty_pages.dedup();
-
-        self.field_specs = field_specs;
-        self.raster = raster;
-
-        Ok(ChangeSet::new(self.canvas_boxes.len(), dirty_pages))
-    }
-
-    fn warnings(&self) -> &[Diagnostic] {
-        &self.warnings
-    }
 }
 
-impl AcroformSession {
+impl FilledForm {
     /// A widget's `/Rect` is user space, which starts at the canvas box's
     /// lower-left corner rather than at `(0, 0)`; the raster puts that corner at
     /// the origin, so page geometry measures from it.
     fn on_canvas(&self, page: usize, rect: [f32; 4]) -> [f32; 4] {
-        let Some([x0, y0, ..]) = self.canvas_boxes.get(page) else {
+        let Some([x0, y0, ..]) = self.form.canvas_boxes.get(page) else {
             return rect;
         };
         let [rx0, ry0, rx1, ry1] = rect;

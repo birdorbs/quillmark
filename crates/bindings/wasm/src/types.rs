@@ -23,10 +23,10 @@ pub enum OutputFormat {
 impl From<OutputFormat> for quillmark_core::types::OutputFormat {
     fn from(format: OutputFormat) -> Self {
         match format {
-            OutputFormat::Pdf => quillmark_core::types::OutputFormat::Pdf,
-            OutputFormat::Svg => quillmark_core::types::OutputFormat::Svg,
-            OutputFormat::Png => quillmark_core::types::OutputFormat::Png,
-            OutputFormat::Docx => quillmark_core::types::OutputFormat::Docx,
+            OutputFormat::Pdf => quillmark_core::types::OutputFormat::PDF,
+            OutputFormat::Svg => quillmark_core::types::OutputFormat::SVG,
+            OutputFormat::Png => quillmark_core::types::OutputFormat::PNG,
+            OutputFormat::Docx => quillmark_core::types::OutputFormat::DOCX,
         }
     }
 }
@@ -35,10 +35,11 @@ impl From<OutputFormat> for quillmark_core::types::OutputFormat {
 impl From<quillmark_core::types::OutputFormat> for OutputFormat {
     fn from(format: quillmark_core::types::OutputFormat) -> Self {
         match format {
-            quillmark_core::types::OutputFormat::Pdf => OutputFormat::Pdf,
-            quillmark_core::types::OutputFormat::Svg => OutputFormat::Svg,
-            quillmark_core::types::OutputFormat::Png => OutputFormat::Png,
-            quillmark_core::types::OutputFormat::Docx => OutputFormat::Docx,
+            quillmark_core::types::OutputFormat::PDF => OutputFormat::Pdf,
+            quillmark_core::types::OutputFormat::SVG => OutputFormat::Svg,
+            quillmark_core::types::OutputFormat::PNG => OutputFormat::Png,
+            quillmark_core::types::OutputFormat::DOCX => OutputFormat::Docx,
+            other => unreachable!("no backend this package registers renders to {other}"),
         }
     }
 }
@@ -141,7 +142,7 @@ impl From<quillmark_core::types::Artifact> for Artifact {
     fn from(artifact: quillmark_core::types::Artifact) -> Self {
         Artifact {
             format: artifact.output_format.into(),
-            mime_type: artifact.output_format.mime_type().to_string(),
+            mime_type: artifact.mime_type.into_owned(),
             bytes: artifact.bytes,
         }
     }

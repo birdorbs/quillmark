@@ -4,7 +4,7 @@
 //! the widget's box, measured rather than restated from the same metadata the
 //! region comes from.
 
-use quillmark_core::{backend::Backend, region::RenderedRegion, session::LiveSession};
+use quillmark_core::{region::RenderedRegion, session::LiveSession};
 use quillmark_typst::TypstBackend;
 
 mod common;
@@ -31,8 +31,7 @@ Wide #box(width: 40pt, height: 12pt, fill: black) text.
 const SCALE: f32 = 4.0;
 
 fn open() -> LiveSession {
-    TypstBackend::default()
-        .open(&quill(
+    LiveSession::open(&TypstBackend::default(), &quill(
             &yaml("schema:\n  main:\n    fields:\n      inline_field: { type: text }\n      centered_field: { type: text }\n"),
             PLATE,
         ), &serde_json::json!({}), common::test_date(), quillmark_core::attachment::Attachments::new())

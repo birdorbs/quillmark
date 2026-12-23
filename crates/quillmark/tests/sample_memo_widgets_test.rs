@@ -22,7 +22,7 @@ static PDF: LazyLock<Vec<u8>> = LazyLock::new(|| {
             quill,
             &parsed,
             common::test_date(),
-            &RenderOptions::default().with_output_format(OutputFormat::Pdf),
+            &RenderOptions::default().with_output_format(OutputFormat::PDF),
         )
         .expect("sample_memo should render to PDF")
         .artifacts[0]

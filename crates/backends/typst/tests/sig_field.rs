@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use quillmark_core::backend::Backend;
+use quillmark_core::session::LiveSession;
 use quillmark_typst::TypstBackend;
 
 mod common;
@@ -166,7 +166,7 @@ fn form_field_maps_each_type_and_binds_values_from_data() {
 
 /// A widget binding no schema field has only a `/T` name, not a schema address,
 /// so it surfaces no region. A field bound to a widget *and* read as content
-/// surfaces both, widget first — `SessionHandle::regions`' order contract.
+/// surfaces both, widget first — `Pages::regions`' order contract.
 #[test]
 fn form_field_regions_key_on_bound_schema_field() {
     let plate = r#"
@@ -183,8 +183,7 @@ fn form_field_regions_key_on_bound_schema_field() {
         ),
         plate,
     );
-    let session = TypstBackend::default()
-        .open(
+    let session = LiveSession::open(&TypstBackend::default(),
             &source,
             &serde_json::json!({ "f_txt": common::content("FIRST M. LAST"), "f_sig": common::content("") }),
             common::test_date(),

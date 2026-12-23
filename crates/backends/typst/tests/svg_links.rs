@@ -1,10 +1,8 @@
 //! A link's URL reaches SVG output as a well-formed `href` that decodes back
 //! to the URL.
 
-use quillmark_core::{
-    backend::Backend,
-    types::{OutputFormat, RenderOptions},
-};
+use quillmark_core::session::LiveSession;
+use quillmark_core::types::{OutputFormat, RenderOptions};
 use quillmark_typst::TypstBackend;
 
 mod common;
@@ -23,16 +21,16 @@ fn link_hrefs_parse_as_xml_and_decode_to_the_url() {
         &common::yaml("schema:\n  main:\n    body:\n    fields: {}\n"),
         &plate,
     );
-    let session = TypstBackend::default()
-        .open(
-            &quill,
-            &serde_json::json!({}),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("compiles");
+    let session = LiveSession::open(
+        &TypstBackend::default(),
+        &quill,
+        &serde_json::json!({}),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("compiles");
     let result = session
-        .render(&RenderOptions::default().with_output_format(OutputFormat::Svg))
+        .render(&RenderOptions::default().with_output_format(OutputFormat::SVG))
         .expect("render");
     let svg = String::from_utf8(result.artifacts[0].bytes.clone()).expect("svg is text");
 
@@ -74,14 +72,14 @@ fn a_link_the_quill_builds_to_a_refused_target_is_its_text_alone() {
         &common::yaml("schema:\n  main:\n    body:\n    fields: {}\n"),
         &plate,
     );
-    let session = TypstBackend::default()
-        .open(
-            &quill,
-            &serde_json::json!({}),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("compiles");
+    let session = LiveSession::open(
+        &TypstBackend::default(),
+        &quill,
+        &serde_json::json!({}),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("compiles");
     let render = |format| {
         session
             .render(&RenderOptions::default().with_output_format(format))
@@ -91,7 +89,7 @@ fn a_link_the_quill_builds_to_a_refused_target_is_its_text_alone() {
             .clone()
     };
 
-    let svg = String::from_utf8(render(OutputFormat::Svg)).expect("svg is text");
+    let svg = String::from_utf8(render(OutputFormat::SVG)).expect("svg is text");
     let doc = roxmltree::Document::parse(&svg).unwrap_or_else(|e| panic!("{e}: {svg}"));
     let hrefs: Vec<_> = doc
         .descendants()
@@ -100,7 +98,7 @@ fn a_link_the_quill_builds_to_a_refused_target_is_its_text_alone() {
         .collect();
     assert_eq!(hrefs, carried);
 
-    let pdf = render(OutputFormat::Pdf);
+    let pdf = render(OutputFormat::PDF);
     let holds = |needle: &str| pdf.windows(needle.len()).any(|w| w == needle.as_bytes());
     assert!(holds("https://example.com"));
     for needle in ["alert", "passwd", "evil"] {

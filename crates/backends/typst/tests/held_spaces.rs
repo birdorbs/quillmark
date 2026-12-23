@@ -2,7 +2,7 @@
 //! leading spaces indent it, and a run of spaces inside a line is as wide as
 //! the spaces in it.
 
-use quillmark_core::backend::Backend;
+use quillmark_core::session::LiveSession;
 use quillmark_typst::TypstBackend;
 
 mod common;
@@ -52,18 +52,18 @@ fn collapsible_spaces_keep_their_width() {
 
 #[test]
 fn a_text_value_inks_no_space_it_does_not_hold() {
-    TypstBackend::default()
-        .open(
-            &quill(
-                &yaml("schema:\n  main:\n    fields:\n      name: { type: text }\n"),
-                r#"
+    LiveSession::open(
+        &TypstBackend::default(),
+        &quill(
+            &yaml("schema:\n  main:\n    fields:\n      name: { type: text }\n"),
+            r#"
 #import "@local/quillmark-helper:0.2.0" as qm
 #context assert.eq(measure[Dear #qm.ink(qm.data, "name"),], measure[Dear Mr. Babbage,])
 "#,
-            ),
-            &serde_json::json!({ "name": content("Mr. Babbage") }),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("the ink sits flush against the text around it");
+        ),
+        &serde_json::json!({ "name": content("Mr. Babbage") }),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("the ink sits flush against the text around it");
 }

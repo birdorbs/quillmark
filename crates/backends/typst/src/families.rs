@@ -298,16 +298,15 @@ mod tests {
     /// A family entering on `update` is checked as one present at `open` is.
     #[test]
     fn an_update_checks_the_families_it_brings() {
-        use quillmark_core::backend::Backend;
         let today = quillmark_core::quill::CalendarDate::new(2026, 1, 1).expect("a calendar day");
-        let mut session = crate::TypstBackend::default()
-            .open(
-                &quill(""),
-                &data("plain"),
-                today,
-                quillmark_core::attachment::Attachments::new(),
-            )
-            .expect("open");
+        let mut session = quillmark_core::session::LiveSession::open(
+            &crate::TypstBackend::default(),
+            &quill(""),
+            &data("plain"),
+            today,
+            quillmark_core::attachment::Attachments::new(),
+        )
+        .expect("open");
         let unknown = |warnings: &[quillmark_core::error::Diagnostic]| {
             warnings
                 .iter()

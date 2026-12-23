@@ -212,8 +212,8 @@ fn line_and_column(text: &str, offset: usize) -> (usize, usize) {
 mod tests {
     use super::*;
     use crate::TypstBackend;
+    use quillmark_core::session::LiveSession;
     use quillmark_core::{
-        backend::Backend,
         quill::{CalendarDate, FileTreeNode, Quill},
         types::{OutputFormat, RenderOptions},
     };
@@ -254,14 +254,15 @@ mod tests {
         source: &Quill,
         expectation: &str,
     ) -> Vec<quillmark_core::error::Diagnostic> {
-        match TypstBackend::default().open(
+        match LiveSession::open(
+            &TypstBackend::default(),
             source,
             &serde_json::json!({}),
             test_date(),
             quillmark_core::attachment::Attachments::new(),
         ) {
             Ok(session) => session
-                .render(&RenderOptions::default().with_output_format(OutputFormat::Pdf))
+                .render(&RenderOptions::default().with_output_format(OutputFormat::PDF))
                 .expect_err(expectation)
                 .into_diagnostics(),
             Err(err) => err.into_diagnostics(),
@@ -444,14 +445,14 @@ mod tests {
     #[test]
     fn an_unknown_font_family_names_the_families_the_plate_can() {
         let source = source_with_plate("#text(font: \"No Such Family\")[x]\n");
-        let session = TypstBackend::default()
-            .open(
-                &source,
-                &serde_json::json!({}),
-                test_date(),
-                quillmark_core::attachment::Attachments::new(),
-            )
-            .expect("the plate compiles");
+        let session = LiveSession::open(
+            &TypstBackend::default(),
+            &source,
+            &serde_json::json!({}),
+            test_date(),
+            quillmark_core::attachment::Attachments::new(),
+        )
+        .expect("the plate compiles");
         let diag = session
             .warnings()
             .iter()

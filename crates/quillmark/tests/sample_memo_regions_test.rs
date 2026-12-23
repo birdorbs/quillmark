@@ -100,7 +100,7 @@ fn sample_memo_regions_cover_body_signature_and_cards() {
             &parsed,
             common::test_date(),
             &RenderOptions::default()
-                .with_output_format(OutputFormat::Pdf)
+                .with_output_format(OutputFormat::PDF)
                 .with_regions(true),
         )
         .expect("sample_memo should render to PDF");
@@ -114,7 +114,7 @@ fn sample_memo_regions_cover_body_signature_and_cards() {
             quill,
             &parsed,
             common::test_date(),
-            &RenderOptions::default().with_output_format(OutputFormat::Pdf),
+            &RenderOptions::default().with_output_format(OutputFormat::PDF),
         )
         .expect("sample_memo should render to PDF");
     assert!(

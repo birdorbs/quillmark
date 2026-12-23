@@ -341,21 +341,6 @@ impl QuillWorld {
         Ok(world)
     }
 
-    /// This world with the helper `lib.typ` as `source` holds it and the
-    /// attachments `images` drew: the inputs a served compile was built from,
-    /// which a failed update leaves behind.
-    pub(crate) fn with_helper(
-        &self,
-        source: &Source,
-        attachments: &Attachments,
-        images: &Resolution,
-    ) -> Self {
-        let mut world = self.clone();
-        world.set_source(Self::helper_fid("lib.typ"), source.text());
-        world.set_attachments(attachments, images.clone());
-        world
-    }
-
     /// Serve each key `images` may draw from `attachments` inside the helper
     /// package, and nothing else: the files the next helper injection's
     /// `image` calls read.
@@ -426,7 +411,7 @@ impl QuillWorld {
         }
     }
 
-    /// Test-only: boxing collapses codegen's own error, so `open` runs
+    /// Test-only: boxing collapses codegen's own error, so the backend runs
     /// [`new`](Self::new) and
     /// [`inject_helper_package`](Self::inject_helper_package) itself to keep a
     /// bad date's diagnostic code.

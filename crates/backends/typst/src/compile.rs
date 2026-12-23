@@ -167,34 +167,34 @@ fn not_ua(refusals: Vec<Diagnostic>) -> Option<Diagnostic> {
 /// DOCX paths.
 pub(crate) fn render_document_pages(
     document: &PagedDocument,
+    format: OutputFormat,
     opts: &quillmark_core::types::RenderOptions,
     field_specs: &[FieldSpec],
     fallback_title: &str,
     world: &QuillWorld,
 ) -> Result<RenderResult, RenderError> {
     let pages = opts.pages.as_deref();
-    let format = opts.output_format.unwrap_or(OutputFormat::Pdf);
     let ppi = opts.ppi_or_default();
     let title = opts.title.as_deref();
-    if matches!(format, OutputFormat::Pdf | OutputFormat::Docx) && pages.is_some() {
+    if matches!(format, OutputFormat::PDF | OutputFormat::DOCX) && pages.is_some() {
         return Err(page_selection_not_supported(format));
     }
 
     let selected_indices = selected_pages(pages, document.pages().len())?;
 
     match format {
-        OutputFormat::Svg => {
+        OutputFormat::SVG => {
             let artifacts = selected_indices
                 .into_iter()
                 .map(|idx| {
                     let page = &document.pages()[idx];
                     let svg = typst_svg::svg(page, &SvgOptions::default());
-                    Artifact::new(escape_link_hrefs(svg, page).into_bytes(), OutputFormat::Svg)
+                    Artifact::new(escape_link_hrefs(svg, page).into_bytes(), OutputFormat::SVG)
                 })
                 .collect();
-            Ok(RenderResult::new(artifacts, OutputFormat::Svg))
+            Ok(RenderResult::new(artifacts, OutputFormat::SVG))
         }
-        OutputFormat::Png => {
+        OutputFormat::PNG => {
             let scale = quillmark_core::backend::raster_scale(ppi)?;
             // The longest page passing clears every page, and the ppi its
             // refusal names fits them all.
@@ -215,11 +215,11 @@ pub(crate) fn render_document_pages(
                             format!("PNG encoding failed: {e}"),
                         )
                     })?;
-                artifacts.push(Artifact::new(png_data, OutputFormat::Png));
+                artifacts.push(Artifact::new(png_data, OutputFormat::PNG));
             }
-            Ok(RenderResult::new(artifacts, OutputFormat::Png))
+            Ok(RenderResult::new(artifacts, OutputFormat::PNG))
         }
-        OutputFormat::Docx => {
+        OutputFormat::DOCX => {
             let title = titled(document, title, fallback_title)
                 .info()
                 .title
@@ -227,24 +227,25 @@ pub(crate) fn render_document_pages(
                 .map(|t| t.to_string());
             let (bytes, warnings) = crate::docx::export(document, world, title, field_specs);
             let mut result = RenderResult::new(
-                vec![Artifact::new(bytes, OutputFormat::Docx)],
-                OutputFormat::Docx,
+                vec![Artifact::new(bytes, OutputFormat::DOCX)],
+                OutputFormat::DOCX,
             );
             result.warnings = warnings;
             Ok(result)
         }
-        OutputFormat::Pdf => {
+        OutputFormat::PDF => {
             let document = &titled(document, title, fallback_title);
             let (pdf, warnings) = export_pdf(document, world, !field_specs.is_empty())?;
             let stamped = stamp(pdf, field_specs, &StampOptions::default())?;
             let mut result = RenderResult::new(
-                vec![Artifact::new(stamped.pdf, OutputFormat::Pdf)],
-                OutputFormat::Pdf,
+                vec![Artifact::new(stamped.pdf, OutputFormat::PDF)],
+                OutputFormat::PDF,
             );
             result.warnings = warnings;
             result.warnings.extend(stamped.warnings);
             Ok(result)
         }
+        other => unreachable!("a session refuses {other}, which the backend does not declare"),
     }
 }
 

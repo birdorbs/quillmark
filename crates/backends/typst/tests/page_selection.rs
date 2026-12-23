@@ -4,7 +4,6 @@
 //! selection reaching this backend *does* is here.
 
 use quillmark_core::{
-    backend::Backend,
     session::LiveSession,
     types::{OutputFormat, RenderOptions},
 };
@@ -22,14 +21,14 @@ second
 
 fn session() -> LiveSession {
     let yaml = "quill:\n  name: pages\n  version: 0.1.0\n  backend: typst\n  description: page-selection acceptance quill\n\ntypst:\n  plate_file: plate.typ\n\nschema:\n  main:\n    fields:\n      msg:\n        description: message\n        type: text\n";
-    TypstBackend::default()
-        .open(
-            &common::quill_with_plate(yaml, PLATE),
-            &json!({ "msg": "first" }),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("open")
+    LiveSession::open(
+        &TypstBackend::default(),
+        &common::quill_with_plate(yaml, PLATE),
+        &json!({ "msg": "first" }),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("open")
 }
 
 fn refusal_code(format: OutputFormat, pages: Vec<usize>) -> String {
@@ -53,7 +52,7 @@ fn page_selection_narrows_svg_to_the_named_page() {
         "the plate breaks onto a second page"
     );
 
-    let mut opts = RenderOptions::default().with_output_format(OutputFormat::Svg);
+    let mut opts = RenderOptions::default().with_output_format(OutputFormat::SVG);
     opts.pages = Some(vec![1]);
     let selected = session.render(&opts).expect("render page 1");
     assert_eq!(selected.artifacts.len(), 1);
@@ -67,7 +66,7 @@ fn page_selection_narrows_svg_to_the_named_page() {
 
 #[test]
 fn a_whole_document_format_refuses_a_page_selection() {
-    for format in [OutputFormat::Pdf, OutputFormat::Docx] {
+    for format in [OutputFormat::PDF, OutputFormat::DOCX] {
         assert_eq!(
             refusal_code(format, vec![0]),
             "backend::page_selection_not_supported"

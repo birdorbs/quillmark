@@ -1,17 +1,19 @@
 use crate::attachment::Attachments;
-use crate::quill::{CalendarDate, QuillConfig};
+use crate::backend::{Backend, CompileInput, Compiled, Compiler, Pages, unsupported_format};
+use crate::quill::{BlockConstruct, CalendarDate, Quill, QuillConfig};
 use crate::widget::{TextFit, Widget};
 use crate::{
     document::Document,
     error::{Diagnostic, RenderError, RenderResult},
     region::{ContentHit, FieldCoverage, RenderedRegion},
-    types::RenderOptions,
+    types::{Artifact, OutputFormat, RenderOptions, is_artifact_path},
 };
 use quillmark_content::units::{self, Units};
 use std::sync::OnceLock;
 
 /// What a committed [`LiveSession::update`] changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ChangeSet {
     /// Page count after the edit.
     pub page_count: usize,
@@ -30,159 +32,6 @@ impl ChangeSet {
     }
 }
 
-/// Backend-specific session implementation. The `'static` bound prevents
-/// borrowing source data: own anything the session must keep alive.
-#[doc(hidden)]
-pub trait SessionHandle: Send + Sync + 'static {
-    fn render(&self, opts: &RenderOptions) -> Result<RenderResult, RenderError>;
-    fn page_count(&self) -> usize;
-
-    /// Recompile the session against new document data.
-    ///
-    /// Transactional: on `Err` the previous compile stays live and every read
-    /// keeps serving it. The returned [`ChangeSet`] reports the pages the edit
-    /// visibly changed.
-    ///
-    /// `config` is the schema the session was opened against.
-    fn update(
-        &mut self,
-        config: &QuillConfig,
-        json_data: &serde_json::Value,
-    ) -> Result<ChangeSet, RenderError>;
-
-    /// Recompile the current document data against `attachments`, which
-    /// replace the session's own. Transactional as [`update`](Self::update):
-    /// on `Err` the session keeps its last good compile and its attachments.
-    ///
-    /// The default draws no images and so changes nothing.
-    fn attach(
-        &mut self,
-        config: &QuillConfig,
-        json_data: &serde_json::Value,
-        attachments: &Attachments,
-    ) -> Result<ChangeSet, RenderError> {
-        let _ = (config, json_data, attachments);
-        Ok(ChangeSet::new(self.page_count(), Vec::new()))
-    }
-
-    /// Page dimensions in points (1 pt = 1/72"). `Some` for every `page` below
-    /// [`page_count`](Self::page_count); a `None` is an out-of-range page.
-    ///
-    /// One coordinate space serves the three canvas reads: the page's lower-left
-    /// corner is the origin of this extent, of [`regions`](Self::regions), and of
-    /// the [`render_rgba`](Self::render_rgba) raster, whose size is this extent
-    /// times its `scale`. A backend drawing on a page whose own coordinates start
-    /// elsewhere (a PDF background with a `/CropBox` or a translated
-    /// `/MediaBox`) reports geometry relative to that corner.
-    fn page_size_pt(&self, page: usize) -> Option<(f32, f32)>;
-
-    /// Render `page` to a non-premultiplied RGBA8 buffer at `scale`× the natural
-    /// 72-ppi size, returning `(width_px, height_px, rgba)` (row-major, `w*h*4`
-    /// bytes). `Some` for every `page` below [`page_count`](Self::page_count), as
-    /// [`page_size_pt`](Self::page_size_pt) is; a `None` is an out-of-range page.
-    ///
-    /// A `Some` result is a **complete** raster: every piece of page content is
-    /// already in the pixels, and [`regions`](Self::regions) is overlay, never a
-    /// compositing input.
-    ///
-    /// A scale the page cannot be rasterized at is the `Err`: run it through
-    /// [`check_raster`](crate::backend::check_raster), which every raster path
-    /// shares, and allocate the raster at
-    /// [`raster_size`](crate::backend::raster_size), the size that check counts.
-    fn render_rgba(
-        &self,
-        page: usize,
-        scale: f32,
-    ) -> Result<Option<(u32, u32, Vec<u8>)>, RenderError>;
-
-    /// Schema-field geometry for the compiled session: [`RenderedRegion`]s
-    /// keyed on the quill schema address each field carries.
-    ///
-    /// A session-level query, not a render output: computed from resolved
-    /// field placements with no rasterization and no byte artifact. Default
-    /// empty; a backend that places schema fields overrides this.
-    ///
-    /// Emit each piece of generated ink's **first placement** (one region per
-    /// page it touches, a content field's per segment), each marker claim's
-    /// extent, and one region per bound widget, so `field` is not unique in the
-    /// result. Order deterministically: widget regions first, then the rest in
-    /// (page, field, placement) order.
-    fn regions(&self) -> Vec<RenderedRegion> {
-        Vec::new()
-    }
-
-    /// The schema field whose content is under a point, or within `tol` points
-    /// of one: the forward (click → field) direction of the region system.
-    /// `x`/`y`/`tol` are PDF points and the origin is **bottom-left** on `page`,
-    /// the same convention as [`RenderedRegion::rect`]. Unlike
-    /// [`regions`](Self::regions), *every* placement should answer: one concrete
-    /// point identifies one drawn item.
-    ///
-    /// `tol` is the slack a pointer misses the ink by, derived by the caller from
-    /// the scale it drew the page at; the nearest placement within it answers, so
-    /// zero is exact containment and widening never unseats a resolved answer.
-    ///
-    /// The default hit-tests [`regions`](Self::regions), which is complete only
-    /// for a backend whose regions enumerate every placement. A backend that
-    /// emits first-placement-only content must override this with a real
-    /// document hit-test, or clicks on unenumerated placements dead-end.
-    ///
-    /// A tie goes to the last of [`regions`](Self::regions), the later-painted
-    /// placement. That order lists widgets before content, so a backend placing
-    /// both lanes overrides this to hand a widget the tie, as the Typst backend
-    /// does.
-    fn field_at(&self, page: usize, x: f32, y: f32, tol: f32) -> Option<String> {
-        let regions = self.regions();
-        crate::region::nearest_region(&regions, page, x, y, tol).map(|(_, r)| r.field.clone())
-    }
-
-    /// A point → **content position** in a content field: the fine-grained
-    /// twin of [`field_at`](Self::field_at) (which answers with the field
-    /// alone). `x`/`y` are PDF points, bottom-left origin on `page`. Returns
-    /// the field plus a scalar offset into its `Content`, cluster-exact and
-    /// degrading to the containing segment's start on origin-less ink (see
-    /// [`ContentHit`]). `tol` reads as it does on [`field_at`](Self::field_at).
-    /// `None` past `tol` from all content ink, on a scalar/widget (no content
-    /// address), or when the backend maps no content. Default `None`: a backend
-    /// that carries a per-segment source map overrides this.
-    fn position_at(&self, _page: usize, _x: f32, _y: f32, _tol: f32) -> Option<ContentHit> {
-        None
-    }
-
-    /// A content position → **caret rect** in a content field: the reverse of
-    /// [`position_at`](Self::position_at). `pos` is a scalar offset into `field`'s
-    /// `Content`; the returned [`RenderedRegion`] is the box of the glyph the
-    /// caret sits at, page-indexed, with `span` collapsed to `[pos, pos]`.
-    /// `None` when `field` places no tracked content or `pos` maps to no drawn
-    /// glyph. Default `None`: overridden by a backend with a source map.
-    fn locate(&self, _field: &str, _pos: usize) -> Option<RenderedRegion> {
-        None
-    }
-
-    /// Every form widget of the current compile, bound or not, `field` in
-    /// plate space as [`regions`](Self::regions) keys it. The order is stable
-    /// across compiles of one session and is what [`fit`](Self::fit) indexes.
-    /// Default empty; a backend whose raster draws its widgets' values
-    /// overrides this.
-    fn widgets(&self) -> Vec<Widget> {
-        Vec::new()
-    }
-
-    /// How widget `index` of [`widgets`](Self::widgets) would set `text`, by
-    /// the layout that draws its appearance. `None` for an index out of range
-    /// and for a widget that draws no text.
-    fn fit(&self, _index: usize, _text: &str) -> Option<TextFit> {
-        None
-    }
-
-    /// Non-fatal diagnostics of the **current compile**. They swap with the
-    /// compile on each committed [`update`](Self::update), so a failed update
-    /// keeps the last-good compile's warnings alongside its document.
-    fn warnings(&self) -> &[Diagnostic] {
-        &[]
-    }
-}
-
 /// Opaque, backend-backed live render session: a persistent compiler that
 /// serves reads (`render`, `paint` seams, `regions`) from its current compile
 /// and takes edits via [`update`](LiveSession::update). Reads between edits see
@@ -195,7 +44,17 @@ pub trait SessionHandle: Send + Sync + 'static {
 /// no positions forward; a consumer re-reads geometry after each committed
 /// [`update`](Self::update).
 pub struct LiveSession {
-    inner: Box<dyn SessionHandle>,
+    /// The backend's id, which a refused format names.
+    backend: String,
+    /// The backend's formats and [`Backend::declines`], as it answered at open.
+    formats: Vec<OutputFormat>,
+    declines: Vec<BlockConstruct>,
+    compiler: Box<dyn Compiler>,
+    /// The compile every read serves, swapped whole and only for one that
+    /// succeeded.
+    live: Box<dyn Compiled>,
+    /// `live`'s [`Pages::digest`]s, which the next compile's are diffed against.
+    digests: Vec<u128>,
     /// Held as the config rather than the whole [`Quill`](crate::quill::Quill)
     /// because the compile is a pure config read; the font and package bytes
     /// stay with the backend that needed them.
@@ -203,10 +62,11 @@ pub struct LiveSession {
     /// The render date the session was opened with, which every
     /// [`update`](Self::update) compiles against.
     today: CalendarDate,
-    /// The current compile's geometry, rebuilt by the backend at most once per
-    /// compile: invariant between commits, so the commit points clear it.
+    /// The current compile's geometry, asked of the backend at most once per
+    /// compile: invariant between commits, so [`serve`](Self::serve) clears it.
     regions: OnceLock<Vec<RenderedRegion>>,
-    /// The backend's warnings for the current compile, then its
+    /// The backend's warnings for the quill, then for the current compile, then
+    /// the session's own
     /// `backend::declined_construct` ones.
     warnings: Vec<Diagnostic>,
     /// The plate data the current compile read, for [`coverage`](Self::coverage).
@@ -217,55 +77,90 @@ pub struct LiveSession {
 }
 
 impl LiveSession {
-    /// Born bound: a session cannot exist without the schema it renders. The
-    /// backend has the [`Quill`](crate::quill::Quill) in hand inside
-    /// [`Backend::open`](crate::backend::Backend::open), so binding costs it a
-    /// `source.config().clone()` and buys [`update`](Self::update) a document
-    /// verb whose plate is always compiled by *this* config: the pairing is
-    /// structural, not an obligation on the caller.
+    /// Compile `json_data`, the plate data of a document of `source`, with
+    /// `backend` and serve it. `attachments` holds the bytes its image
+    /// references name.
     ///
-    /// `json_data` is the plate data `inner` compiled.
-    #[doc(hidden)]
-    pub fn new(
-        inner: Box<dyn SessionHandle>,
-        config: QuillConfig,
-        today: CalendarDate,
+    /// Born bound: a session cannot exist without the schema it renders, so
+    /// every [`update`](Self::update) compiles its document's plate by
+    /// `source`'s config.
+    pub fn open(
+        backend: &dyn Backend,
+        source: &Quill,
         json_data: &serde_json::Value,
+        today: CalendarDate,
         attachments: Attachments,
-    ) -> Self {
+    ) -> Result<Self, RenderError> {
+        let mut compiler = backend.compiler(source)?;
+        let live = compiler
+            .compile(CompileInput::new(json_data, &attachments, today))
+            .map_err(|e| {
+                let mut diags = e.into_diagnostics();
+                diags.extend_from_slice(compiler.warnings());
+                RenderError::new(diags)
+            })?;
         let mut session = Self {
-            inner,
-            config,
+            backend: backend.id().to_string(),
+            formats: backend.supported_formats().to_vec(),
+            declines: backend.declines().to_vec(),
+            compiler,
+            digests: Vec::new(),
+            live,
+            config: source.config().clone(),
             today,
             regions: OnceLock::new(),
             warnings: Vec::new(),
             data: serde_json::Value::Null,
             attachments,
         };
-        session.commit(json_data);
-        session
+        session.read_live(json_data);
+        Ok(session)
     }
 
-    fn commit(&mut self, json_data: &serde_json::Value) {
+    /// Serve `live`, the compile of `json_data`, from here on, reporting the
+    /// pages it changed.
+    fn serve(&mut self, live: Box<dyn Compiled>, json_data: &serde_json::Value) -> ChangeSet {
+        let before = std::mem::take(&mut self.digests);
+        self.live = live;
+        self.read_live(json_data);
+        let dirty = (0..self.digests.len())
+            .filter(|&page| before.get(page) != Some(&self.digests[page]))
+            .collect();
+        ChangeSet::new(self.digests.len(), dirty)
+    }
+
+    /// Derive what the session keeps of the live compile, that of `json_data`.
+    fn read_live(&mut self, json_data: &serde_json::Value) {
+        self.digests = self
+            .live
+            .pages()
+            .map(|pages| (0..pages.count()).map(|page| pages.digest(page)).collect())
+            .unwrap_or_default();
         self.regions.take();
-        self.warnings = self.inner.warnings().to_vec();
+        self.warnings = [self.compiler.warnings(), self.live.warnings()].concat();
         self.warnings
-            .extend(self.config.declined_in_plate(json_data));
+            .extend(self.config.declined_in_plate(json_data, &self.declines));
         self.data = json_data.clone();
     }
 
+    fn pages(&self) -> Option<&dyn Pages> {
+        self.live.pages()
+    }
+
+    /// The current compile's page count, 0 for a backend whose output has no
+    /// pages.
     pub fn page_count(&self) -> usize {
-        self.inner.page_count()
+        self.digests.len()
     }
 
     /// Page dimensions in points, or `None` if `page` is out of range; see
-    /// [`SessionHandle::page_size_pt`] for the coordinate space it measures in.
+    /// [`Pages`] for the coordinate space it measures in.
     pub fn page_size_pt(&self, page: usize) -> Option<(f32, f32)> {
-        self.inner.page_size_pt(page)
+        self.pages()?.size_pt(page)
     }
 
     /// Rasterize `page` to non-premultiplied RGBA8 at `scale`× 72 ppi, or
-    /// `Ok(None)` if `page` is out of range. See [`SessionHandle::render_rgba`]
+    /// `Ok(None)` if `page` is out of range. See [`Pages::rgba`]
     /// for the raster's contract.
     ///
     /// `scale` is device pixels per point, and must be finite, positive, and
@@ -277,7 +172,8 @@ impl LiveSession {
         page: usize,
         scale: f32,
     ) -> Result<Option<(u32, u32, Vec<u8>)>, RenderError> {
-        self.inner.render_rgba(page, scale)
+        self.pages()
+            .map_or(Ok(None), |pages| pages.rgba(page, scale))
     }
 
     /// Schema-field geometry for the compiled session: each piece of generated
@@ -295,18 +191,19 @@ impl LiveSession {
         self.cached_regions().to_vec()
     }
 
-    /// See [`SessionHandle::widgets`].
+    /// See [`Pages::widgets`].
     pub fn widgets(&self) -> Vec<Widget> {
-        self.inner.widgets()
+        self.pages().map(Pages::widgets).unwrap_or_default()
     }
 
-    /// See [`SessionHandle::fit`].
+    /// See [`Pages::fit`].
     pub fn fit(&self, index: usize, text: &str) -> Option<TextFit> {
-        self.inner.fit(index, text)
+        self.pages()?.fit(index, text)
     }
 
     fn cached_regions(&self) -> &[RenderedRegion] {
-        self.regions.get_or_init(|| self.inner.regions())
+        self.regions
+            .get_or_init(|| self.pages().map(Pages::regions).unwrap_or_default())
     }
 
     /// The whole-field highlight boxes for `field`: one union rect per page,
@@ -329,9 +226,9 @@ impl LiveSession {
     /// origin, as [`RenderedRegion::rect`]. Every placement answers, not just
     /// the first surfaced by [`regions`](Self::regions). `None` past `tol` from
     /// any field's ink, out of range, or for backends that place no schema
-    /// fields. `tol` reads as on [`SessionHandle::field_at`].
+    /// fields. `tol` reads as on [`Pages::field_at`].
     pub fn field_at(&self, page: usize, x: f32, y: f32, tol: f32) -> Option<String> {
-        self.inner.field_at(page, x, y, tol)
+        self.pages()?.field_at(page, x, y, tol)
     }
 
     /// A point → **content position**: the field *and* a scalar offset into its
@@ -343,7 +240,7 @@ impl LiveSession {
     /// Resolves against the current compile; the editor anchors the caret it
     /// places across later edits itself.
     pub fn position_at(&self, page: usize, x: f32, y: f32, tol: f32) -> Option<ContentHit> {
-        self.inner.position_at(page, x, y, tol)
+        self.pages()?.position_at(page, x, y, tol)
     }
 
     /// A content position → **caret rect**, the reverse of
@@ -352,7 +249,7 @@ impl LiveSession {
     /// when the field places no tracked content or the offset maps to no drawn
     /// glyph. Resolves against the current compile.
     pub fn locate(&self, field: &str, pos: usize) -> Option<RenderedRegion> {
-        self.inner.locate(field, pos)
+        self.pages()?.locate(field, pos)
     }
 
     /// [`regions`](Self::regions) with each `span` in `u`, counted into the
@@ -449,11 +346,35 @@ impl LiveSession {
         &self.warnings
     }
 
+    /// The formats [`render`](Self::render) answers with, the default first.
+    pub fn supported_formats(&self) -> &[OutputFormat] {
+        &self.formats
+    }
+
+    /// The current compile as `opts.output_format`, or as the backend's first
+    /// format where that is unset. One the backend does not render to is refused
+    /// under `backend::format_not_supported`.
+    ///
+    /// A backend whose files break the promises of [`Artifact::path`] is refused
+    /// under `backend::invalid_artifact_path`, so a host can write each file at
+    /// its path.
     pub fn render(&self, opts: &RenderOptions) -> Result<RenderResult, RenderError> {
-        let mut result = self.inner.render(opts)?;
+        let format = match opts.output_format {
+            Some(asked) => self
+                .formats
+                .iter()
+                .find(|format| format.as_str() == asked.as_str())
+                .ok_or_else(|| unsupported_format(asked, &self.backend, &self.formats))?,
+            None => self.formats.first().ok_or_else(|| {
+                RenderError::coded(
+                    "backend::format_not_supported",
+                    format!("the {} backend renders to no format", self.backend),
+                )
+            })?,
+        };
+        let mut result = self.live.render(*format, opts)?;
+        check_paths(&self.backend, &result.artifacts)?;
         result.warnings.extend(self.warnings.iter().cloned());
-        // Attached at the wrapper, so a backend needs nothing beyond the
-        // `regions` accessor it already has.
         if opts.regions {
             result.regions = self.regions();
         }
@@ -479,9 +400,10 @@ impl LiveSession {
     /// demand, with data the schema would refuse.
     #[doc(hidden)]
     pub fn update_data(&mut self, json_data: &serde_json::Value) -> Result<ChangeSet, RenderError> {
-        let changes = self.inner.update(&self.config, json_data)?;
-        self.commit(json_data);
-        Ok(changes)
+        let live =
+            self.compiler
+                .compile(CompileInput::new(json_data, &self.attachments, self.today))?;
+        Ok(self.serve(live, json_data))
     }
 
     /// Supply `bytes` under `key` and recompile, so every reference to `key`
@@ -506,11 +428,39 @@ impl LiveSession {
 
     fn recompile_attached(&mut self, next: Attachments) -> Result<ChangeSet, RenderError> {
         let data = self.data.clone();
-        let changes = self.inner.attach(&self.config, &data, &next)?;
+        let live = self
+            .compiler
+            .compile(CompileInput::new(&data, &next, self.today))?;
         self.attachments = next;
-        self.commit(&data);
-        Ok(changes)
+        Ok(self.serve(live, &data))
     }
+}
+
+/// Refuse `artifacts` that break what [`Artifact::path`] promises a host.
+fn check_paths(backend: &str, artifacts: &[Artifact]) -> Result<(), RenderError> {
+    let refuse = |why: String| {
+        Err(RenderError::coded_hint(
+            "backend::invalid_artifact_path",
+            format!("the {backend} backend rendered {why}"),
+            "This is a defect of the backend, not of the document.",
+        ))
+    };
+    if artifacts.iter().all(|a| a.path.is_none()) {
+        return Ok(());
+    }
+    let mut seen = std::collections::HashSet::new();
+    for artifact in artifacts {
+        let Some(path) = &artifact.path else {
+            return refuse("a file with no path beside files with one".to_string());
+        };
+        if !is_artifact_path(path) {
+            return refuse(format!("a file at '{path}', which is no artifact path"));
+        }
+        if !seen.insert(path.to_ascii_lowercase()) {
+            return refuse(format!("two files at '{path}'"));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -518,11 +468,12 @@ mod tests {
     use super::*;
     use crate::error::Severity;
     use crate::quill::{blank_doc as doc, test_date};
+    use std::sync::Mutex;
 
     const QUILL_YAML: &str = "\
 quill:
   name: memo
-  backend: typst
+  backend: scripted
   version: 1.0.0
   description: Session test quill
 schema:
@@ -533,163 +484,242 @@ schema:
         shape: lines
 ";
 
-    fn config() -> QuillConfig {
-        QuillConfig::from_yaml(QUILL_YAML).expect("valid quill")
+    /// A compile whose pages are its `digests`, blank letter paper.
+    #[derive(Default)]
+    struct Page {
+        digests: Vec<u128>,
+        regions: Vec<RenderedRegion>,
+        warnings: Vec<Diagnostic>,
     }
 
-    /// The canvas contract for a double whose subject is not canvas: one letter
-    /// page per counted page.
-    fn letter_page(page: usize, pages: usize) -> Option<(f32, f32)> {
-        (page < pages).then_some((612.0, 792.0))
-    }
-
-    fn blank_raster(
-        page: usize,
-        pages: usize,
-        scale: f32,
-    ) -> Result<Option<(u32, u32, Vec<u8>)>, RenderError> {
-        let Some((w, h)) = letter_page(page, pages) else {
-            return Ok(None);
-        };
-        crate::backend::check_raster(scale, w, h)?;
-        let (pw, ph) = crate::backend::raster_size(scale, w, h);
-        Ok(Some((pw, ph, vec![255; (pw as usize) * (ph as usize) * 4])))
-    }
-
-    /// One warning per committed update.
-    struct WarningHandle {
-        current: Vec<Diagnostic>,
-        applies: usize,
-    }
-    impl SessionHandle for WarningHandle {
-        fn render(&self, _: &RenderOptions) -> Result<RenderResult, RenderError> {
-            Ok(RenderResult::new(
-                Vec::new(),
-                crate::types::OutputFormat::Pdf,
-            ))
+    impl Page {
+        fn warning(message: &str, digests: impl Into<Vec<u128>>) -> Self {
+            Self {
+                digests: digests.into(),
+                warnings: vec![Diagnostic::new(Severity::Warning, message.to_string())],
+                ..Self::default()
+            }
         }
-        fn page_count(&self) -> usize {
-            1
+
+        fn with_regions(regions: impl Into<Vec<RenderedRegion>>) -> Self {
+            Self {
+                digests: vec![0],
+                regions: regions.into(),
+                ..Self::default()
+            }
         }
-        fn update(
-            &mut self,
-            _: &QuillConfig,
-            _: &serde_json::Value,
-        ) -> Result<ChangeSet, RenderError> {
-            self.applies += 1;
-            self.current = vec![Diagnostic::new(
-                Severity::Warning,
-                format!("warning of compile {}", self.applies),
-            )];
-            Ok(ChangeSet {
-                page_count: 1,
-                dirty_pages: vec![],
-            })
+    }
+
+    impl Compiled for Page {
+        fn render(
+            &self,
+            format: OutputFormat,
+            _: &RenderOptions,
+        ) -> Result<RenderResult, RenderError> {
+            Ok(RenderResult::new(Vec::new(), format))
         }
         fn warnings(&self) -> &[Diagnostic] {
-            &self.current
+            &self.warnings
         }
-        fn page_size_pt(&self, page: usize) -> Option<(f32, f32)> {
-            letter_page(page, self.page_count())
+        fn pages(&self) -> Option<&dyn Pages> {
+            Some(self)
         }
-        fn render_rgba(
+    }
+
+    impl Pages for Page {
+        fn count(&self) -> usize {
+            self.digests.len()
+        }
+        fn digest(&self, page: usize) -> u128 {
+            self.digests[page]
+        }
+        fn size_pt(&self, page: usize) -> Option<(f32, f32)> {
+            (page < self.count()).then_some((612.0, 792.0))
+        }
+        fn rgba(
             &self,
             page: usize,
             scale: f32,
         ) -> Result<Option<(u32, u32, Vec<u8>)>, RenderError> {
-            blank_raster(page, self.page_count(), scale)
+            let Some((w, h)) = self.size_pt(page) else {
+                return Ok(None);
+            };
+            crate::backend::check_raster(scale, w, h)?;
+            let (pw, ph) = crate::backend::raster_size(scale, w, h);
+            Ok(Some((pw, ph, vec![255; (pw as usize) * (ph as usize) * 4])))
+        }
+        fn regions(&self) -> Vec<RenderedRegion> {
+            self.regions.clone()
+        }
+    }
+
+    /// Output with no pages.
+    struct Pageless;
+    impl Compiled for Pageless {
+        fn render(&self, _: OutputFormat, _: &RenderOptions) -> Result<RenderResult, RenderError> {
+            unimplemented!("render is not exercised by the pageless test")
+        }
+    }
+
+    /// Answers each compile with the next of a list.
+    struct Script<C>(std::vec::IntoIter<Result<C, RenderError>>);
+    impl<C: Compiled> Compiler for Script<C> {
+        fn compile(&mut self, _: CompileInput<'_>) -> Result<Box<dyn Compiled>, RenderError> {
+            let next = self.0.next().expect("a compile the test scripted");
+            next.map(|compiled| Box::new(compiled) as Box<dyn Compiled>)
+        }
+    }
+
+    fn open<C: Compiled>(
+        compiles: Vec<Result<C, RenderError>>,
+        data: &serde_json::Value,
+    ) -> LiveSession {
+        LiveSession::open(
+            &Scripted(Mutex::new(Some(Box::new(Script(compiles.into_iter()))))),
+            &crate::quill::quill_from_yaml(QUILL_YAML),
+            data,
+            test_date(),
+            Attachments::new(),
+        )
+        .expect("the first compile succeeds")
+    }
+
+    /// Hands out one compiler, once.
+    struct Scripted(Mutex<Option<Box<dyn Compiler>>>);
+    impl std::fmt::Debug for Scripted {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("Scripted")
+        }
+    }
+    impl Backend for Scripted {
+        fn id(&self) -> &str {
+            "scripted"
+        }
+        fn supported_formats(&self) -> &[OutputFormat] {
+            &[WEB, OutputFormat::PDF]
+        }
+        fn declines(&self) -> &[BlockConstruct] {
+            &[]
+        }
+        fn compiler(&self, _: &Quill) -> Result<Box<dyn Compiler>, RenderError> {
+            Ok(self.0.lock().unwrap().take().expect("one session"))
+        }
+    }
+
+    /// A format no built-in backend has.
+    const WEB: OutputFormat = OutputFormat::new("web", "text/html");
+
+    fn refused() -> RenderError {
+        RenderError::from_diag(Diagnostic::new(Severity::Error, "refused".to_string()))
+    }
+
+    #[test]
+    fn an_update_serves_the_next_compile_and_reports_the_pages_that_differ() {
+        let mut session = open(
+            vec![
+                Ok(Page::warning("first", [1, 2, 3])),
+                Ok(Page::warning("second", [1, 9])),
+                Ok(Page::warning("third", [1, 9, 4])),
+            ],
+            &serde_json::Value::Null,
+        );
+        assert_eq!(session.warnings()[0].message, "first");
+
+        assert_eq!(session.update(&doc()).unwrap(), ChangeSet::new(2, vec![1]));
+        assert_eq!(session.page_count(), 2);
+        let result = session.render(&RenderOptions::default()).unwrap();
+        assert_eq!(result.warnings[0].message, "second");
+
+        assert_eq!(session.update(&doc()).unwrap(), ChangeSet::new(3, vec![2]));
+    }
+
+    #[test]
+    fn a_render_defaults_to_the_backends_first_format_and_refuses_one_it_lacks() {
+        let session = open(vec![Ok(Page::default())], &serde_json::Value::Null);
+        let render = |opts: RenderOptions| session.render(&opts).map(|r| r.output_format);
+
+        assert_eq!(render(RenderOptions::default()).unwrap(), WEB);
+        let asked = RenderOptions::default().with_output_format(OutputFormat::PDF);
+        assert_eq!(render(asked).unwrap(), OutputFormat::PDF);
+
+        let other = RenderOptions::default().with_output_format(OutputFormat::PNG);
+        let err = render(other).unwrap_err();
+        assert_eq!(
+            err.diagnostics()[0].code.as_deref(),
+            Some("backend::format_not_supported")
+        );
+    }
+
+    #[test]
+    fn files_that_name_each_other_carry_paths_a_host_can_write() {
+        let check = |paths: &[Option<&str>]| {
+            let files: Vec<_> = paths
+                .iter()
+                .map(|path| {
+                    let file = Artifact::new(Vec::new(), WEB);
+                    match path {
+                        Some(path) => file.at(*path, "text/css"),
+                        None => file,
+                    }
+                })
+                .collect();
+            check_paths("scripted", &files).map_err(|e| e.diagnostics()[0].code.clone().unwrap())
+        };
+        assert_eq!(check(&[None, None]), Ok(()));
+        assert_eq!(check(&[Some("index.html"), Some("css/a-b_1.css")]), Ok(()));
+
+        let long = "a".repeat(crate::types::ARTIFACT_PATH_MAX_LEN + 1);
+        for paths in [
+            &[Some("index.html"), None][..],
+            &[Some("a.css"), Some("A.css")],
+            &[Some("")],
+            &[Some("/etc/passwd")],
+            &[Some("../up")],
+            &[Some("a/./b")],
+            &[Some("a//b")],
+            &[Some("a.css.")],
+            &[Some("c:\\up")],
+            &[Some(&long)],
+        ] {
+            assert_eq!(
+                check(paths),
+                Err("backend::invalid_artifact_path".to_string()),
+                "{paths:?}"
+            );
         }
     }
 
     #[test]
-    fn warnings_track_current_compile() {
-        let open_warning = vec![Diagnostic::new(Severity::Warning, "open-time".to_string())];
-        let mut session = LiveSession::new(
-            Box::new(WarningHandle {
-                current: open_warning,
-                applies: 0,
-            }),
-            config(),
-            test_date(),
-            &serde_json::Value::Null,
-            Attachments::new(),
+    fn a_failed_compile_leaves_the_session_as_it_was() {
+        let mut session = open(
+            vec![
+                Ok(Page::warning("good", [1])),
+                Err(refused()),
+                Err(refused()),
+                Ok(Page::warning("next", [1])),
+            ],
+            &serde_json::json!({ "subject": "kept" }),
         );
-        assert_eq!(session.warnings()[0].message, "open-time");
+        session
+            .update_data(&serde_json::json!({ "subject": "dropped" }))
+            .unwrap_err();
+        session.attach("seal", [0u8; 4]).unwrap_err();
 
-        session.update(&doc()).unwrap();
-        assert_eq!(session.warnings()[0].message, "warning of compile 1");
-
-        let result = session.render(&RenderOptions::default()).unwrap();
-        assert_eq!(result.warnings[0].message, "warning of compile 1");
+        assert_eq!(session.warnings()[0].message, "good");
+        assert_eq!(session.data["subject"], "kept");
+        assert_eq!(session.attachment_keys().count(), 0);
+        assert_eq!(session.update(&doc()).unwrap(), ChangeSet::new(1, vec![]));
     }
 
-    struct RegionHandle;
-    impl SessionHandle for RegionHandle {
-        fn render(&self, _: &RenderOptions) -> Result<RenderResult, RenderError> {
-            unimplemented!("render is not exercised by geometry tests")
-        }
-        fn page_count(&self) -> usize {
-            1
-        }
-        fn update(
-            &mut self,
-            _: &QuillConfig,
-            _: &serde_json::Value,
-        ) -> Result<ChangeSet, RenderError> {
-            unimplemented!("update is not exercised by geometry tests")
-        }
-        fn regions(&self) -> Vec<RenderedRegion> {
-            vec![RenderedRegion {
-                field: "subject".to_string(),
-                page: 0,
-                rect: [1.0, 2.0, 3.0, 4.0],
-                span: Some([0, 3]),
-            }]
-        }
-        fn page_size_pt(&self, page: usize) -> Option<(f32, f32)> {
-            letter_page(page, self.page_count())
-        }
-        fn render_rgba(
-            &self,
-            page: usize,
-            scale: f32,
-        ) -> Result<Option<(u32, u32, Vec<u8>)>, RenderError> {
-            blank_raster(page, self.page_count(), scale)
-        }
-    }
-
-    /// A span at the end of each of three fields, a card's body among them.
-    struct SpanHandle;
-    impl SessionHandle for SpanHandle {
-        fn render(&self, _: &RenderOptions) -> Result<RenderResult, RenderError> {
-            unimplemented!("render is not exercised by geometry tests")
-        }
-        fn page_count(&self) -> usize {
-            1
-        }
-        fn update(
-            &mut self,
-            _: &QuillConfig,
-            _: &serde_json::Value,
-        ) -> Result<ChangeSet, RenderError> {
-            unimplemented!("update is not exercised by geometry tests")
-        }
-        fn regions(&self) -> Vec<RenderedRegion> {
-            ["refs.1", "$cards.note.1.$body", "$body", "subject"]
-                .into_iter()
-                .map(|field| RenderedRegion::new(field.to_string(), 0, [0.0; 4]).with_span([0, 2]))
-                .collect()
-        }
-        fn page_size_pt(&self, page: usize) -> Option<(f32, f32)> {
-            letter_page(page, self.page_count())
-        }
-        fn render_rgba(
-            &self,
-            page: usize,
-            scale: f32,
-        ) -> Result<Option<(u32, u32, Vec<u8>)>, RenderError> {
-            blank_raster(page, self.page_count(), scale)
-        }
+    #[test]
+    fn a_compile_with_no_pages_paints_nothing_and_places_nothing() {
+        let session = open(vec![Ok(Pageless)], &serde_json::Value::Null);
+        assert_eq!(session.page_count(), 0);
+        assert_eq!(session.page_size_pt(0), None);
+        assert!(session.render_rgba(0, 1.0).unwrap().is_none());
+        assert!(session.regions().is_empty());
+        assert!(session.widgets().is_empty());
+        assert_eq!(session.field_at(0, 1.0, 1.0, 1.0), None);
     }
 
     #[test]
@@ -705,12 +735,13 @@ schema:
                 { "$kind": "note", "$body": text("😀😀") },
             ],
         });
-        let session = LiveSession::new(
-            Box::new(SpanHandle),
-            config(),
-            test_date(),
+        let session = open(
+            vec![Ok(Page::with_regions(
+                ["refs.1", "$cards.note.1.$body", "$body", "subject"].map(|field| {
+                    RenderedRegion::new(field.to_string(), 0, [0.0; 4]).with_span([0, 2])
+                }),
+            ))],
             &data,
-            Attachments::new(),
         );
         let spans: Vec<_> = session
             .regions_in(quillmark_content::units::Utf16)
@@ -726,48 +757,13 @@ schema:
         assert_eq!(spans, want.map(|(f, s)| (f.to_string(), Some(s))));
     }
 
-    /// Two regions on one rect, so every hit inside it is a tie.
-    struct TiedRegionHandle;
-    impl SessionHandle for TiedRegionHandle {
-        fn render(&self, _: &RenderOptions) -> Result<RenderResult, RenderError> {
-            unimplemented!("render is not exercised by geometry tests")
-        }
-        fn page_count(&self) -> usize {
-            1
-        }
-        fn update(
-            &mut self,
-            _: &QuillConfig,
-            _: &serde_json::Value,
-        ) -> Result<ChangeSet, RenderError> {
-            unimplemented!("update is not exercised by geometry tests")
-        }
-        fn regions(&self) -> Vec<RenderedRegion> {
-            ["under", "over"]
-                .into_iter()
-                .map(|field| RenderedRegion::new(field.to_string(), 0, [0.0, 0.0, 10.0, 10.0]))
-                .collect()
-        }
-        fn page_size_pt(&self, page: usize) -> Option<(f32, f32)> {
-            letter_page(page, self.page_count())
-        }
-        fn render_rgba(
-            &self,
-            page: usize,
-            scale: f32,
-        ) -> Result<Option<(u32, u32, Vec<u8>)>, RenderError> {
-            blank_raster(page, self.page_count(), scale)
-        }
-    }
-
     #[test]
     fn field_at_tie_takes_the_later_region() {
-        let session = LiveSession::new(
-            Box::new(TiedRegionHandle),
-            config(),
-            test_date(),
+        let session = open(
+            vec![Ok(Page::with_regions(["under", "over"].map(|field| {
+                RenderedRegion::new(field.to_string(), 0, [0.0, 0.0, 10.0, 10.0])
+            })))],
             &serde_json::Value::Null,
-            Attachments::new(),
         );
         assert_eq!(session.field_at(0, 5.0, 5.0, 0.0).as_deref(), Some("over"));
         // Outside both rects by the same gap: the tolerant path ties too.
@@ -776,12 +772,10 @@ schema:
 
     #[test]
     fn field_boxes_derives_off_regions() {
-        let session = LiveSession::new(
-            Box::new(RegionHandle),
-            config(),
-            test_date(),
+        let region = RenderedRegion::new("subject".to_string(), 0, [1.0, 2.0, 3.0, 4.0]);
+        let session = open(
+            vec![Ok(Page::with_regions([region.with_span([0, 3])]))],
             &serde_json::Value::Null,
-            Attachments::new(),
         );
         let boxes = session.field_boxes("subject");
         assert_eq!(boxes.len(), 1, "one span-bearing region → one box");

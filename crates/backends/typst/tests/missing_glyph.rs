@@ -1,7 +1,7 @@
 //! Laid-out text no loaded font covers warns `typst::missing_glyph`, naming each
 //! character once.
 
-use quillmark_core::backend::Backend;
+use quillmark_core::session::LiveSession;
 use quillmark_typst::TypstBackend;
 
 mod common;
@@ -15,14 +15,14 @@ fn warnings(preamble: &str, a: &str, code: &str) -> Vec<String> {
         &common::yaml("schema:\n  main:\n    fields:\n      a:\n        type: text\n"),
         &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{preamble}\n#qm.data.a\n"),
     );
-    let session = TypstBackend::default()
-        .open(
-            &quill,
-            &serde_json::json!({ "a": a }),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("the plate compiles");
+    let session = LiveSession::open(
+        &TypstBackend::default(),
+        &quill,
+        &serde_json::json!({ "a": a }),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("the plate compiles");
     session
         .warnings()
         .iter()
@@ -84,14 +84,14 @@ fn text_the_page_never_draws_warns_nothing() {
         &common::yaml("schema:\n  main:\n    fields:\n      a:\n        type: text\n"),
         "#set text(font: \"Roboto\")\n#link(\"https://例え.jp/パス\")[idn]\n",
     );
-    let session = TypstBackend::default()
-        .open(
-            &quill,
-            &serde_json::json!({ "a": "中文" }),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("the plate compiles");
+    let session = LiveSession::open(
+        &TypstBackend::default(),
+        &quill,
+        &serde_json::json!({ "a": "中文" }),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("the plate compiles");
     assert!(
         session
             .warnings()

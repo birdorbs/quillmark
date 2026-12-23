@@ -46,7 +46,7 @@ fn every_quill_renders_an_empty_document() {
                 quill,
                 &empty,
                 common::test_date(),
-                &RenderOptions::default().with_output_format(OutputFormat::Pdf),
+                &RenderOptions::default().with_output_format(OutputFormat::PDF),
             )
             .unwrap_or_else(|e| {
                 panic!(
@@ -163,7 +163,7 @@ fn every_quill_example_renders_clean() {
                 quill,
                 &example,
                 common::test_date(),
-                &RenderOptions::default().with_output_format(OutputFormat::Pdf),
+                &RenderOptions::default().with_output_format(OutputFormat::PDF),
             )
             .unwrap_or_else(|e| panic!("{name}'s example failed to render: {e:?}"));
         diagnostics.extend(rendered.warnings);

@@ -46,7 +46,7 @@ fn render(markdown: &str) -> (PdfDoc, lopdf::Dictionary) {
             &quill(),
             &doc,
             common::test_date(),
-            &RenderOptions::default().with_output_format(OutputFormat::Pdf),
+            &RenderOptions::default().with_output_format(OutputFormat::PDF),
         )
         .expect("render ok");
     acroform(&result)
@@ -218,7 +218,7 @@ fn apply_rebinds_values_and_reports_dirty_pages() {
 
     let (pdf, af) = acroform(
         &session
-            .render(&RenderOptions::default().with_output_format(OutputFormat::Pdf))
+            .render(&RenderOptions::default().with_output_format(OutputFormat::PDF))
             .expect("render ok"),
     );
     let name = widget(&pdf, &af, "FullName");

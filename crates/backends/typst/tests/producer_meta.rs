@@ -2,10 +2,8 @@
 //! `/Producer` stamp and `/Title`.
 
 use lopdf::Object;
-use quillmark_core::{
-    backend::Backend,
-    types::{OutputFormat, RenderOptions},
-};
+use quillmark_core::session::LiveSession;
+use quillmark_core::types::{OutputFormat, RenderOptions};
 use quillmark_typst::TypstBackend;
 
 mod common;
@@ -19,15 +17,15 @@ fn render_pdf(plate: &str) -> Vec<u8> {
 
 fn render_titled(plate: &str, title: Option<&str>) -> Vec<u8> {
     let source = source_with_plate(plate);
-    let session = TypstBackend::default()
-        .open(
-            &source,
-            &serde_json::json!({}),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("open session");
-    let opts = RenderOptions::default().with_output_format(OutputFormat::Pdf);
+    let session = LiveSession::open(
+        &TypstBackend::default(),
+        &source,
+        &serde_json::json!({}),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("open session");
+    let opts = RenderOptions::default().with_output_format(OutputFormat::PDF);
     let result = session
         .render(&match title {
             Some(title) => opts.with_title(title),

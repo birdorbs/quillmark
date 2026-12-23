@@ -42,20 +42,20 @@ fn pdf_is_the_only_output_format() {
         engine
             .supported_formats(&sample_form())
             .expect("the acroform backend resolves"),
-        [OutputFormat::Pdf]
+        [OutputFormat::PDF]
     );
 
-    let artifacts = render(&RenderOptions::default().with_output_format(OutputFormat::Pdf))
+    let artifacts = render(&RenderOptions::default().with_output_format(OutputFormat::PDF))
         .expect("render PDF")
         .artifacts;
     assert_eq!(artifacts.len(), 1, "the AcroForm is emitted whole");
-    assert_eq!(artifacts[0].output_format, OutputFormat::Pdf);
+    assert_eq!(artifacts[0].output_format, OutputFormat::PDF);
     assert!(artifacts[0].bytes.starts_with(b"%PDF-"));
 }
 
 #[test]
 fn a_visual_page_format_is_refused() {
-    for format in [OutputFormat::Svg, OutputFormat::Png] {
+    for format in [OutputFormat::SVG, OutputFormat::PNG] {
         assert_eq!(
             refusal_code(&RenderOptions::default().with_output_format(format)),
             "backend::format_not_supported",
@@ -66,7 +66,7 @@ fn a_visual_page_format_is_refused() {
 
 #[test]
 fn pdf_refuses_a_page_selection() {
-    let mut opts = RenderOptions::default().with_output_format(OutputFormat::Pdf);
+    let mut opts = RenderOptions::default().with_output_format(OutputFormat::PDF);
     opts.pages = Some(vec![0]);
     assert_eq!(refusal_code(&opts), "backend::page_selection_not_supported");
 }

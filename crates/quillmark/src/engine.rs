@@ -62,8 +62,11 @@ impl Engine {
         Ok(engine)
     }
 
-    #[cfg(any(feature = "typst", feature = "acroform"))]
-    fn register_backend(&mut self, backend: Box<dyn Backend>) {
+    /// Add `backend`, for the quills whose `backend:` names its id. One already
+    /// registered under that id is replaced, a built-in one included, though
+    /// loading and [`Quill::validate`], which know no engine, still judge a
+    /// quill naming a built-in id by the built-in backend.
+    pub fn register_backend(&mut self, backend: Box<dyn Backend>) {
         let id = backend.id().to_string();
         self.backends.insert(id, Arc::from(backend));
     }
@@ -116,7 +119,7 @@ impl Engine {
     ) -> Result<LiveSession, RenderError> {
         let backend = self.resolve_backend(quill)?;
         let json_data = quill.compile_checked(doc, today)?;
-        backend.open(quill, &json_data, today, attachments)
+        LiveSession::open(backend.as_ref(), quill, &json_data, today, attachments)
     }
 
     /// Render `doc` against `quill` in one shot: [`open`](Self::open) +
@@ -159,17 +162,8 @@ impl Engine {
         opts: &RenderOptions,
         u: impl Units,
     ) -> Result<RenderResult, RenderError> {
-        let default_format = self
-            .resolve_backend(quill)?
-            .supported_formats()
-            .first()
-            .copied();
         let session = self.open_with(quill, doc, today, attachments)?;
-        // Clone-and-narrow so a new RenderOptions field is carried through by
-        // default; only `output_format` gets the backend-default fallback.
-        let mut resolved = opts.clone();
-        resolved.output_format = opts.output_format.or(default_format);
-        let mut result = session.render_in(&resolved, u)?;
+        let mut result = session.render_in(opts, u)?;
         let unclaimed = quill
             .advisories(doc)
             .into_iter()
@@ -179,7 +173,7 @@ impl Engine {
     }
 
     /// The output formats `quill`'s backend can emit; compiles nothing.
-    pub fn supported_formats(&self, quill: &Quill) -> Result<&'static [OutputFormat], RenderError> {
+    pub fn supported_formats(&self, quill: &Quill) -> Result<&[OutputFormat], RenderError> {
         Ok(self.resolve_backend(quill)?.supported_formats())
     }
 

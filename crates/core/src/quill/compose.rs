@@ -1213,14 +1213,15 @@ pub(crate) fn body_disabled_warning(path: &DocPath, card: &str) -> Diagnostic {
 /// plate a render compiles, defaults and coercion applied. A document that
 /// does not compile draws none.
 fn validate_declined(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
-    if crate::backend::declines(&config.backend).is_empty() {
+    let declined = crate::backend::declines(&config.backend);
+    if declined.is_empty() {
         return Vec::new();
     }
     let any_day = CalendarDate::new(2000, 1, 1).expect("a calendar date");
     let Ok(plate) = config.compile_data(doc, any_day) else {
         return Vec::new();
     };
-    config.declined_in_plate(&plate)
+    config.declined_in_plate(&plate, declined)
 }
 
 /// Call `f` on every content leaf `json` holds under `field`, with its path,
@@ -1261,13 +1262,16 @@ fn each_bibliography(
 
 impl QuillConfig {
     /// One [`backend::declined_construct`](crate::backend::declined_construct)
-    /// per content field and construct that this config's backend
-    /// [`declines`](crate::backend::declines) in `data`, the plate JSON
+    /// per content field and construct of `declined`, what this config's backend
+    /// typesets nothing for, in `data`, the plate JSON
     /// [`compile_data`](Self::compile_data) built from this config.
-    pub fn declined_in_plate(&self, data: &serde_json::Value) -> Vec<Diagnostic> {
+    pub fn declined_in_plate(
+        &self,
+        data: &serde_json::Value,
+        declined: &[super::BlockConstruct],
+    ) -> Vec<Diagnostic> {
         let backend = self.backend.as_str();
         let mut diags = Vec::new();
-        let declined = crate::backend::declines(backend);
         if declined.is_empty() {
             return diags;
         }

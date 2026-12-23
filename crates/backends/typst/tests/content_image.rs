@@ -4,7 +4,6 @@
 
 use quillmark_core::{
     attachment::Attachments,
-    backend::Backend,
     error::Diagnostic,
     quill::Quill,
     session::LiveSession,
@@ -64,9 +63,14 @@ fn quill() -> Quill {
 }
 
 fn open(data: serde_json::Value, attachments: Attachments) -> LiveSession {
-    TypstBackend::default()
-        .open(&quill(), &data, common::test_date(), attachments)
-        .expect("open")
+    LiveSession::open(
+        &TypstBackend::default(),
+        &quill(),
+        &data,
+        common::test_date(),
+        attachments,
+    )
+    .expect("open")
 }
 
 fn codes(warnings: &[Diagnostic]) -> Vec<(String, String)> {
@@ -83,7 +87,7 @@ fn codes(warnings: &[Diagnostic]) -> Vec<(String, String)> {
 
 fn document_xml(session: &LiveSession) -> String {
     let docx = session
-        .render(&RenderOptions::default().with_output_format(OutputFormat::Docx))
+        .render(&RenderOptions::default().with_output_format(OutputFormat::DOCX))
         .expect("docx");
     let parts = word::unzip(&docx.artifacts[0].bytes);
     let (_, xml) = parts

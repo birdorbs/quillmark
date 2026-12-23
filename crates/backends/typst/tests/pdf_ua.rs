@@ -3,24 +3,24 @@
 //! `typst::pdf_ua` warning however many refusals it names; one with form
 //! fields exports plain and silently.
 
-use quillmark_core::backend::Backend;
 use quillmark_core::error::{Diagnostic, Severity};
+use quillmark_core::session::LiveSession;
 use quillmark_core::types::{OutputFormat, RenderOptions};
 use quillmark_typst::TypstBackend;
 
 mod common;
 
 fn render(plate: &str) -> (Vec<u8>, Vec<Diagnostic>) {
-    let session = TypstBackend::default()
-        .open(
-            &common::host_with_plate(plate),
-            &serde_json::json!({}),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("open");
+    let session = LiveSession::open(
+        &TypstBackend::default(),
+        &common::host_with_plate(plate),
+        &serde_json::json!({}),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("open");
     let result = session
-        .render(&RenderOptions::default().with_output_format(OutputFormat::Pdf))
+        .render(&RenderOptions::default().with_output_format(OutputFormat::PDF))
         .expect("render");
     (result.artifacts[0].bytes.clone(), result.warnings)
 }
@@ -103,7 +103,7 @@ fn a_markdown_equation_carries_its_tex_as_alt_text() {
         "Inline $x^2 + \\frac{a}{b}$ math.\n\n$$\\sum_{i=1}^n i$$\n",
     ));
     let result = session
-        .render(&RenderOptions::default().with_output_format(OutputFormat::Pdf))
+        .render(&RenderOptions::default().with_output_format(OutputFormat::PDF))
         .expect("render");
     assert!(
         ua_warnings(&result.warnings).is_empty(),

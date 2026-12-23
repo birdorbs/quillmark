@@ -109,7 +109,7 @@ fn update_rechecks_the_reference_against_the_sessions_quill() {
     // the compile `open` produced.
     assert_eq!(session.page_count(), pages);
     session
-        .render(&RenderOptions::default().with_output_format(OutputFormat::Pdf))
+        .render(&RenderOptions::default().with_output_format(OutputFormat::PDF))
         .expect("reads still serve the last-good compile");
     session
         .update(&doc("test_quill@3.0"))

@@ -7,7 +7,8 @@ use quillmark_content::{
     markdown::{ImportError, from_markdown, to_markdown},
     view::View,
 };
-use quillmark_core::{backend::Backend, types::RenderOptions};
+use quillmark_core::session::LiveSession;
+use quillmark_core::types::RenderOptions;
 use quillmark_typst::TypstBackend;
 
 mod common;
@@ -78,14 +79,14 @@ fn marked_content_nested_to_the_bound_renders_and_round_trips() {
                 );
             }
             let data = serde_json::json!({ "$body": content.to_value() });
-            let session = TypstBackend::default()
-                .open(
-                    &quill,
-                    &data,
-                    common::test_date(),
-                    quillmark_core::attachment::Attachments::new(),
-                )
-                .unwrap_or_else(|e| panic!("{markdown:?} opens: {e}"));
+            let session = LiveSession::open(
+                &TypstBackend::default(),
+                &quill,
+                &data,
+                common::test_date(),
+                quillmark_core::attachment::Attachments::new(),
+            )
+            .unwrap_or_else(|e| panic!("{markdown:?} opens: {e}"));
             assert!(
                 session.warnings().is_empty(),
                 "{markdown:?}: {:?}",
