@@ -103,6 +103,22 @@ fn sanitize_message(raw: &str) -> String {
         .join("\n")
 }
 
+/// `message` without the position the parser opens it with and the header its
+/// snippet repeats it in.
+pub(crate) fn without_position(message: &str) -> String {
+    let mut lines: Vec<&str> = message
+        .split('\n')
+        .filter(|line| !line.trim_start().starts_with("--> <input>:"))
+        .collect();
+    let opening = lines[0]
+        .strip_prefix("error: line ")
+        .and_then(|rest| rest.split_once(": "));
+    if let Some((_, said)) = opening {
+        lines[0] = said;
+    }
+    lines.join("\n")
+}
+
 /// Derive an actionable hint for `message`, given the YAML `content`. Only the
 /// message's first line is read: the snippet below it quotes `content`, whose
 /// words would otherwise pick the hint. `message` numbers lines from the top of
