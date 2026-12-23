@@ -1,5 +1,63 @@
 # Changelog
 
+## Unreleased
+
+Upgrade path: [0.153 → 0.154](docs/migrations/0.153-to-0.154.md). A body holds what a paper needs: captioned figures, labels, cross-references and citations of a `bibliography` field, and an equation stands in a one-line field, a table cell and a footnote. Stored documents move to `quillmark/document@0.154.0`, so upgrade every reader of a store before any writer. A render reports every invalid value at once, a `Quill.yaml` key left blank fails the load, and a page can render in a Web Worker. Word export comes from quillmark-docx 1.1.0, released on [its own line](crates/quillmark-docx/CHANGELOG.md).
+
+**Documents and content**
+
+- feat!: a body holds figures, labels, cross-references and citations, headings and equations without a number, an image's width, superscripts and subscripts; a quill declares a `bibliography` field, which takes BibTeX. A figure is one image, table or code block with its caption, and a label with no caption warns as `caption::missing` (#2969, #2997)
+- feat(content)!: `$…$` in a one-line field, a table cell or a footnote is an equation, `isInline` and `isLines` answer true for one, and most of the TeX papers use now draws (#2963)
+- feat(core)!: a save writes `quillmark/document@0.154.0`, which a 0.153 build refuses, and `Document::hash` moves with the tag; every row 0.153 reads still loads (#2963)
+- fix(content)!: a price range such as `$20k-$30k` is text, not an equation (#2970)
+- fix(content)!: a Markdown export keeps bold, italic and strikethrough beside punctuation, with an empty comment at the edge where Markdown needs one (#2979)
+- fix(content)!: each `<br>` in a table cell or a footnote is its own line break (#2999)
+- fix(core)!: a new card takes no removed card's `$id` (#2999)
+- fix(core)!: setting a field keeps the comments on text that survives, and `set` and `setAll` answer `{ droppedAnchors, warnings }` (#2979)
+- fix(core)!: `writer.revise` refuses a field that holds no text as `edit::field_not_content`, and revising a long list takes linear time (#2987)
+- fix(core)!: a refused `apply`, `revise`, `replace`, `set` or block verb names the value's address as its `path` (#3001)
+- fix(content): an edit above a commented table or footnote is taken, a map with a `text` and a `blocks` of its own loads as saved, and undoing a comment's move into a cell is not refused (#2979, #2985)
+- fix(content): tab-indented code, an invisible character before `1.` or `#`, and a line of white space before a card's closing fence import correctly, and a 1 MB body of any shape imports in linear time (#2985, #3008)
+- fix(content): a reference straight after a footnote mark, and white space spelled before a label, survive a round trip (#3008)
+- fix(content): TeX holding a table tag stays text in an HTML table's cell, two links laid over shared text compose as they apply, and the densest Markdown imports to a value that loads (#2975, #3000)
+
+**Quills**
+
+- feat(core): `min` and `max` bound a `number` or `integer` field, and a value outside them is refused as `validation::out_of_range`, compared exactly past 2^53 (#2967, #3008)
+- feat(core)!: a `Quill.yaml` key left blank fails the load as `quill::blank_key`, and a `quill.author` that is no string as `quill::invalid_author` (#3005)
+- feat(core)!: a quill's backend id is one `snake_case` word that names no section (#2964)
+- fix(core)!: a nested field key is `snake_case`, a `.quill` entry name is at most 255 bytes and 16 segments, and the authoring schema gives a date field a `pattern` (#2998)
+- feat(typst): `qm.warn(field, message)` lets a plate warn at a field, as `typst::plate_warning` (#2992)
+
+**Rendering**
+
+- feat!: a render that refuses a value reports every invalid value in the document, each with the code and `path` `validate` gives it (#2966)
+- feat(core)!: a backend is one small contract a crate of its own can implement, and declares its own formats and named files (#2981)
+- fix(core)!: a form PDF with another PDF attached no longer prints blank, a damaged image draws nothing and warns as `image::damaged`, and a PNG's colour profile counts against the image budget (#2978)
+- fix(core): an image's header is read once, when it is added, and not on every compile (#3008)
+- fix(typst): text no font covers prints with a box and warns, an empty or overlong link prints as its text, and long runs of `\limits` no longer end the process (#2976)
+- fix(typst): a warning on a field's content names the field, not a file inside the helper (#2986)
+- fix(typst)!: a click in code answers the character under it, a field placed twice may cite one footnote twice, and a Typst form field warns where its value is cut off or its font lacks a character (#2993)
+- fix(acroform)!: a box bound to an `enum` with `variants:` by its own name fails the load, as a field with an empty `name` does, and a full box keeps its last line's descenders (#2993, #3000)
+- fix(typst)!: a syntax error in a plate is `typst::compile` (#3000)
+
+**JavaScript, Python and Rust**
+
+- feat(wasm): `WorkerEngine` compiles, paints and renders in a Web Worker, whose script is `@quillmark/wasm/worker` (#2968, #3009)
+- feat(wasm)!: `new Engine({ backends })` is gone, with nothing in its place (#3003)
+- fix(wasm)!: a card verb takes an index or an `$id` and refuses anything else, a string argument that is no string is refused before it reaches the build, and an integer past 2^53 reads as a `bigint` (#2982, #3009)
+- fix(wasm)!: `NaN` and the infinities are refused, a value whose read throws leaves the document usable, and `applyBlocks` checks its base first (#2995)
+- fix(python)!: a `datetime.datetime` is written as its field reads it, and one with a `tzinfo` is refused (#2995)
+- fix(python): the type stub matches the module, and the wheels carry the current third-party licenses (#3001, #3009)
+- refactor(quillmark)!: the `quillmark` crate exports the names an application writes, and the rest come from `quillmark-core` and `quillmark-content` (#3004)
+
+**Command line and docs**
+
+- feat!: the `--json` report names each diagnostic's field as `path`, its values as `args` and its `column`, and `check` lists what it judged under `checked` (#2966)
+- fix(cli)!: a render deletes no file and writes over none it reads (#2977)
+- chore(cli)!: `qmcli` is no longer published; `npx quillmark` takes the same `render` and `check` (#2989)
+- docs: quillmark.dev and the package pages are written for a first-time visitor, with the API left to each package's types; the gallery gives way to play.quillmark.dev (#2971, #2972, #2984, #2990, #2996)
+
 ## v0.153.0 - 2026-12-21
 
 Upgrade path: [0.152 → 0.153](docs/migrations/0.152-to-0.153.md). An image names its attachment by `src`, stored documents move to `quillmark/document@0.153.0`, the image budget counts decoded bytes, and an acroform quill declares only what a box on its form can take as typed text. Upgrade every reader of a store before any writer.
