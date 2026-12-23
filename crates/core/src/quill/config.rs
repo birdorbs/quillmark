@@ -221,13 +221,28 @@ fn present<'de, D: serde::Deserializer<'de>>(
 
 #[derive(Debug, Clone, thiserror::Error, PartialEq, Eq)]
 pub enum CoercionError {
-    #[error("`{path}` does not read as `{target}`: {reason}")]
+    #[error("{}", uncoercible_message(.path, .value, .target, .reason))]
     Uncoercible {
         path: String,
         value: String,
         target: String,
+        /// What is wrong with the value: the predicate of "is", such as `not an
+        /// integer`, or at a `richtext` or `text` target a clause of its own.
         reason: String,
     },
+}
+
+/// A content target's `value` is a placeholder, so its message quotes none.
+fn uncoercible_message(path: &str, value: &str, target: &str, reason: &str) -> String {
+    match target {
+        crate::document::edit::CODEC_RICHTEXT | crate::document::edit::CODEC_TEXT => {
+            format!("`{path}` is not valid {target}: {reason}.")
+        }
+        TEXT_SINGLE_LINE_TARGET | RICHTEXT_SINGLE_LINE_TARGET | RICHTEXT_LINES_TARGET => {
+            format!("`{path}` is {reason}.")
+        }
+        _ => format!("`{path}` is `{value}`, which is {reason}."),
+    }
 }
 
 impl CoercionError {
@@ -668,8 +683,8 @@ impl QuillConfig {
                             path,
                             "<text>",
                             "text",
-                            "text carries no marks, islands, or block \
-                                 formatting (lists, quotes, headings)",
+                            "it holds marks, islands, or block formatting (lists, quotes, \
+                                 headings)",
                         ));
                     }
                     if multiline {
@@ -685,7 +700,7 @@ impl QuillConfig {
                             path,
                             "<text>",
                             TEXT_SINGLE_LINE_TARGET,
-                            "text requires a single line; declare shape: lines to admit more",
+                            "not a single line: declare `shape: lines` in the schema to allow more",
                         ));
                     }
                     Ok(rt)
@@ -702,12 +717,7 @@ impl QuillConfig {
                     let rt = quillmark_content::model::Content::from_value_lenient(json_value)
                         .map(|read| read.content)
                         .map_err(|e| {
-                            CoercionError::uncoercible(
-                                path,
-                                "<object>",
-                                "text",
-                                format!("not a valid content object: {e}"),
-                            )
+                            CoercionError::uncoercible(path, "<object>", "text", e.to_string())
                         })?;
                     return Ok(commit(Some(json_value), &plain_check(rt)?));
                 }
@@ -718,7 +728,7 @@ impl QuillConfig {
                             path,
                             json_value,
                             "text",
-                            "value is not a text string or content",
+                            "expected a string or a content object",
                         )),
                     };
                 };
@@ -737,9 +747,8 @@ impl QuillConfig {
                         path,
                         "<richtext>",
                         RICHTEXT_SINGLE_LINE_TARGET,
-                        "richtext requires a single paragraph line with no list/quote \
-                             container, and no island but an inline equation; declare \
-                             shape: lines or shape: blocks to admit more",
+                        "not a single line of a paragraph: declare `shape: lines` or \
+                             `shape: blocks` in the schema to allow more",
                     )
                 };
                 let lines_err = || {
@@ -747,7 +756,8 @@ impl QuillConfig {
                         path,
                         "<richtext>",
                         RICHTEXT_LINES_TARGET,
-                        RICHTEXT_LINES_REASON,
+                        "not paragraphs and line breaks alone: declare `shape: blocks` in the \
+                             schema to allow more",
                     )
                 };
                 let inline_check =
@@ -787,12 +797,7 @@ impl QuillConfig {
                 if json_value.is_object() {
                     let mut rt = quillmark_content::model::Content::from_value(json_value)
                         .map_err(|e| {
-                            CoercionError::uncoercible(
-                                path,
-                                "<object>",
-                                "richtext",
-                                format!("not a valid richtext content: {e}"),
-                            )
+                            CoercionError::uncoercible(path, "<object>", "richtext", e.to_string())
                         })?;
                     inline_check(&rt)?;
                     rt.codec = quillmark_content::model::Codec::Rich;
