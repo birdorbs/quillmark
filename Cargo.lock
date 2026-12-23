@@ -2599,7 +2599,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-docx"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "crc32fast",
  "miniz_oxide 0.8.9",
@@ -2619,7 +2619,7 @@ dependencies = [
 
 [[package]]
 name = "quillmark-docx-cli"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "clap",
  "fontdb 0.24.0",
