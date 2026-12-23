@@ -1,13 +1,16 @@
 //! The interactive target's keystroke: one splice through `Card::write` on a
 //! body of 100000 characters lands within [`BUDGET`] milliseconds, and a card
 //! block of sixty nested long keys over a long flow list parses within
-//! [`PARSE_BUDGET`], each checked at [`HEADROOM`] times that for a CI runner.
+//! [`PARSE_BUDGET`], and five hundred rows of cells sixteen levels deep
+//! validate within [`VALIDATE_BUDGET`], each checked at [`HEADROOM`] times
+//! that for a CI runner.
 //! Release-build timings, run by the `speed` job with `--ignored`.
 
 use std::time::{Duration, Instant};
 
 use quillmark_content::change::{Change, Splice, Step};
 use quillmark_core::document::{Document, Target};
+use quillmark_core::quill::{FileTreeNode, Quill};
 
 const BUDGET: f64 = 5.0;
 
@@ -70,5 +73,41 @@ fn sixty_long_keys_deep_over_a_long_flow_list_parse_in_time() {
     assert!(
         ms <= PARSE_BUDGET * HEADROOM,
         "{ms:.0} ms > {PARSE_BUDGET} ms x {HEADROOM}"
+    );
+}
+
+const VALIDATE_BUDGET: f64 = 200.0;
+
+#[test]
+#[ignore = "a release-build timing, run on its own"]
+fn cells_sixteen_levels_deep_validate_in_time() {
+    let mut items = "{ type: text }".to_string();
+    let mut row = "x".to_string();
+    for _ in 0..16 {
+        items = format!("{{ type: object, properties: {{ a: {{ type: text }}, k: {items} }} }}");
+        row = format!("{{ a: y, k: {row} }}");
+    }
+    let yaml = format!(
+        "quill: {{ name: q, version: 0.1.0, backend: typst, description: d }}\n\
+         schema:\n  main:\n    fields:\n      rows: {{ type: array, items: {items} }}\n"
+    );
+    let contents = yaml.into_bytes();
+    let files = [("Quill.yaml".to_string(), FileTreeNode::File { contents })].into();
+    let quill = Quill::from_tree(FileTreeNode::Directory { files }).unwrap();
+    let rows = format!("  - {row}\n").repeat(500);
+    let doc = Document::parse(&format!("~~~\n$quill: q\nrows:\n{rows}~~~\n"))
+        .unwrap()
+        .document;
+    let mut best = Duration::MAX;
+    for _ in 0..3 {
+        let t = Instant::now();
+        assert!(quill.validate(&doc).is_empty());
+        best = best.min(t.elapsed());
+    }
+    let ms = best.as_secs_f64() * 1000.0;
+    println!("  validate {ms:.0} ms (target {VALIDATE_BUDGET} ms)");
+    assert!(
+        ms <= VALIDATE_BUDGET * HEADROOM,
+        "{ms:.0} ms > {VALIDATE_BUDGET} ms x {HEADROOM}"
     );
 }

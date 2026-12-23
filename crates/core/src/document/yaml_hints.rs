@@ -216,8 +216,18 @@ fn derive_hint(message: &str, content: &str, line_offset: usize) -> Option<Strin
         );
     }
 
-    // A `!!int` tag on text that is no integer a number holds.
+    // A `!!int` tag on text that is no integer a number holds, or a plain
+    // integer past 64 bits.
     if m.ends_with("invalid integer") {
+        let line = flagged_line_number(&m).and_then(|n| content.lines().nth(n.checked_sub(1)?));
+        if !line.is_some_and(|line| line.contains("!!")) {
+            return Some(
+                "A number holds an integer from -9223372036854775808 to \
+                 18446744073709551615. Quote it to keep the digits as text, e.g. \
+                 `field: \"99999999999999999999\"`."
+                    .to_string(),
+            );
+        }
         return Some(
             "A `!!int` tag takes a whole number from -9223372036854775808 to \
              18446744073709551615. Drop the tag and quote the value to keep it as text, \
@@ -592,6 +602,7 @@ mod tests {
             ("a: !!int x\n", "u128", "`!!int`"),
             ("a: !!int 99999999999999999999\n", "JSON number", "`!!int`"),
             ("a: !!int -x\n", "i128", "`!!int`"),
+            ("a: 99999999999999999999\n", "JSON number", "Quote it"),
         ] {
             let source = format!("~~~\n$quill: q\n{yaml}~~~\n\nBody.\n");
             let err = crate::document::Document::parse(&source).expect_err("refused");
