@@ -13,8 +13,8 @@ use std::sync::Arc;
 
 use crate::enums::{PyOutputFormat, PySeverity};
 use crate::errors::{
-    card_index, convert_edit_error, convert_edit_errors, convert_render_error, convert_wire_error,
-    page_indices, raise_summarized, raise_with_diagnostics,
+    card_index, convert_edit_error, convert_edit_errors, convert_render_error, convert_value_error,
+    convert_wire_error, page_indices, raise_summarized, raise_with_diagnostics,
 };
 
 /// The engine: a backend registry and render dispatcher. Renders a `Document`
@@ -1256,7 +1256,7 @@ impl PyUnchecked {
         doc.inner
             .unchecked()
             .store_field(index, name, qv)
-            .map_err(|e| convert_edit_error(e, &base))
+            .map_err(|e| convert_value_error(e, &base, Some(name)))
     }
 
     /// Place a composable card and return its `$id`. `at` picks the position:
@@ -1399,7 +1399,7 @@ impl PyWriter {
                 .map_err(|e| convert_edit_error(e, &target.base))?
                 .set(name, qv),
         }
-        .map_err(|e| convert_edit_error(e, &target.base))?;
+        .map_err(|e| convert_value_error(e, &target.base, Some(name)))?;
         fields_set(py, set)
     }
 
@@ -1470,7 +1470,7 @@ impl PyWriter {
                 .map_err(|e| convert_edit_error(e, &target.base))?
                 .revise(field, text, read),
         }
-        .map_err(|e| convert_edit_error(e, &target.base))
+        .map_err(|e| convert_value_error(e, &target.base, field))
         .and_then(|receipt| {
             let at = match field {
                 None => target.base.body(),

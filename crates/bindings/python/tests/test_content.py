@@ -29,8 +29,9 @@ def test_a_refused_change_writes_nothing():
     doc = Document.parse(MD)
     before = doc.read()
     change = {"steps": [{"mark": {"start": 0, "end": 5, "type": "strong", "add": True}}, {"splice": {"at": 99, "insert": "x"}}]}
-    with raises_edit_code("edit::content_apply"):
+    with raises_edit_code("edit::content_apply") as err:
         doc.apply(change)
+    assert err.value.diagnostics[0].path == "main.body"
     assert doc.read() == before
     with pytest.raises(ValueError):
         doc.apply({"steps": "nope"})

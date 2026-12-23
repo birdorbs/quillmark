@@ -67,6 +67,18 @@ pub fn convert_edit_error(err: EditError, base: &quillmark_core::path::DocPath) 
     raise_with_diagnostics(vec![diagnostic], message)
 }
 
+/// [`convert_edit_error`] for a write of one value of the card at `base`, the
+/// body where `field` is `None`: a refusal of the value anchors at it.
+pub fn convert_value_error(
+    err: EditError,
+    base: &quillmark_core::path::DocPath,
+    field: Option<&str>,
+) -> PyErr {
+    let diagnostic = err.to_diagnostic(err.value_path(base, field));
+    let message = diagnostic.message.clone();
+    raise_with_diagnostics(vec![diagnostic], message)
+}
+
 /// A card the wire refuses, under the code the addressed mutator onto the same
 /// violation mints. The card is not placed, so the diagnostic carries no `path`.
 pub fn convert_wire_error(err: quillmark_core::document::WireError) -> PyErr {

@@ -4,7 +4,7 @@
 
 use super::{
     Addr, Document, edit_error_to_js, index_out_of_range, js_value_to_json, reject_unknown_keys,
-    serialize_or_throw,
+    serialize_or_throw, value_error_to_js,
 };
 use crate::error::WasmError;
 use crate::types::Diagnostic;
@@ -578,7 +578,7 @@ fn write(
 ) -> Result<ReceiptJs, JsValue> {
     let card_base = card_base(doc, addr);
     let path = value_path(&card_base, addr);
-    let to_js = |e: EditError| edit_error_to_js(&e, &card_base);
+    let to_js = |e: EditError| value_error_to_js(&e, &card_base, addr.field.as_deref());
     let mut card = card_mut_of(doc, addr)?;
     let receipt: Receipt = card
         .write_in(target(addr), edit, opts, Utf16)
@@ -921,11 +921,11 @@ impl Document {
             if read != current {
                 let field = addr.field.clone();
                 let stale = EditError::StaleBase(StaleBase { current, field });
-                return Err(edit_error_to_js(&stale, &base));
+                return Err(value_error_to_js(&stale, &base, addr.field.as_deref()));
             }
         }
         let at_op = |n: usize, e: EditError| {
-            let mut diagnostic = e.to_diagnostic(e.doc_path(&base));
+            let mut diagnostic = e.to_diagnostic(e.value_path(&base, addr.field.as_deref()));
             diagnostic.message = format!("op {n}: {}", diagnostic.message);
             super::js_err(vec![diagnostic])
         };

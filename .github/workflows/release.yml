@@ -292,8 +292,8 @@ jobs:
           exit $status
 
   # `--no-verify` builds nothing, so no dependency code runs beside the token.
-  # Every registry's publish waits on both test jobs, so a failure in either
-  # publishes nothing anywhere: a crates.io version is permanent.
+  # Every registry's publish waits on the crate check and both test jobs, so a
+  # failure in any publishes nothing anywhere: a crates.io version is permanent.
   publish-crates:
     needs: [prepare, verify-crates, test-wasm, test-python]
     runs-on: ubuntu-latest
@@ -512,7 +512,7 @@ jobs:
   # Publish: WASM → npm
   # ──────────────────────────────────────────────
   publish-wasm:
-    needs: [prepare, test-wasm, test-python]
+    needs: [prepare, verify-crates, test-wasm, test-python]
     runs-on: ubuntu-latest
     environment: publish
     permissions:
@@ -545,6 +545,11 @@ jobs:
             echo "$TARBALL not found, refusing to publish:" >&2
             ls dist >&2
             exit 1
+          fi
+          # npm refuses a version it holds, which would fail a re-run.
+          if [ -n "$(npm view "@quillmark/wasm@${VERSION}" version 2>/dev/null)" ]; then
+            echo "@quillmark/wasm@${VERSION} is on npm already."
+            exit 0
           fi
           if [[ "$VERSION" == *-* ]]; then
             npm publish "$TARBALL" --access public --provenance --tag next
@@ -869,7 +874,7 @@ jobs:
           "$py" -m pytest -q
 
   publish-python:
-    needs: [prepare, build-python-sdist, test-python, test-wasm]
+    needs: [prepare, verify-crates, build-python-sdist, test-python, test-wasm]
     runs-on: ubuntu-latest
     environment: publish
     permissions:

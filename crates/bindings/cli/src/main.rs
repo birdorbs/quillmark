@@ -54,7 +54,9 @@ const GONE: &[(&str, &str)] = &[
 ];
 
 fn main() {
-    let argv: Vec<String> = std::env::args().collect();
+    let argv: Vec<String> = std::env::args_os()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
     let json = argv.iter().any(|arg| arg == "--json");
     if let Some((verb, instead)) = argv
         .get(1)
