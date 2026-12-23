@@ -1,4 +1,3 @@
-import sitemap from '@astrojs/sitemap';
 import starlight from '@astrojs/starlight';
 import svelte from '@astrojs/svelte';
 import { readdirSync } from 'node:fs';
@@ -24,7 +23,7 @@ export default defineConfig({
 		'/quills/seeding': '/quills/quill-yaml-reference/#card-level-seed',
 		'/quills/quillmark': '/quills/claude-code/',
 		'/quills/quillkit': '/quills/claude-code/',
-		'/cli/reference': 'https://github.com/birdorbs/quillmark/blob/main/crates/bindings/cli/README.md',
+		'/cli/reference': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/cli/README.md',
 		'/quills/quillkit-reference': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/cli/README.md',
 		'/integration/programmatic': '/integration/',
 		'/integration/python': '/integration/#where-the-full-api-is',
@@ -46,8 +45,6 @@ export default defineConfig({
 		...guides
 	},
 	integrations: [
-		// Replaces Starlight's own sitemap, which it adds only when none is configured, to list the gallery `npm run gallery` builds outside Astro.
-		sitemap({ customPages: ['https://quillmark.dev/gallery/'] }),
 		starlight({
 			title: 'Quillmark',
 			description:

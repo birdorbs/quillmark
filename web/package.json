@@ -14,13 +14,11 @@
 		"dev": "astro dev",
 		"prebuild": "npm run sync",
 		"build": "astro build",
-		"postbuild": "node scripts/llms.mjs && npm run gallery",
+		"postbuild": "node scripts/llms.mjs",
 		"preview": "astro preview",
-		"gallery": "npx --yes quillmark@0.204.0 check ../gallery && npx --yes quillmark@0.204.0 build --config ../gallery/app.yaml -o dist/gallery",
 		"converter": "converter/build.sh"
 	},
 	"devDependencies": {
-		"@astrojs/sitemap": "^3.7.8",
 		"@astrojs/starlight": "^0.43.3",
 		"@astrojs/svelte": "^9.1.7",
 		"@fontsource-variable/inter": "^5.3.1",
@@ -33,8 +31,8 @@
 	},
 	"dependencies": {
 		"@quillmark/fonts": "^0.6.1",
-		"@quillmark/svelte": "^0.51.0",
-		"@quillmark/wasm": "^0.150.0",
+		"@quillmark/svelte": "^0.56.0",
+		"@quillmark/wasm": "^0.153.0",
 		"brotli-dec-wasm": "^2.3.2"
 	}
 }

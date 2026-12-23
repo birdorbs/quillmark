@@ -10,7 +10,7 @@ body:
         - Rust crate
         - Python (quillmark on PyPI)
         - JavaScript (@quillmark/wasm)
-        - CLI (qmcli)
+        - CLI (npx quillmark)
         - Other (docs site, a bundled quill, not sure)
     validations:
       required: true
@@ -18,7 +18,7 @@ body:
     id: version
     attributes:
       label: Quillmark version
-      description: "`qmcli --version`, `quillmark.__version__`, or the version in your lockfile."
+      description: "`npx quillmark --version`, `quillmark.__version__`, or the version in your lockfile."
     validations:
       required: true
   - type: input
