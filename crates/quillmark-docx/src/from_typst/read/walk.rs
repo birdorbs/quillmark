@@ -886,6 +886,12 @@ impl Reader<'_> {
                     if self.top().is_none() || self.hidden() {
                         continue;
                     }
+                    if !self.edges.is_empty() {
+                        self.resolve_edges(text);
+                    }
+                    if self.in_raster > 0 {
+                        continue;
+                    }
                     let info = text.font.info();
                     let axis = |tag| {
                         text.font
@@ -932,11 +938,8 @@ impl Reader<'_> {
                     }
                     let weights = &mut self.out.fonts[font].weights;
                     let weight = weight.round() as u16;
-                    if weights.is_empty() || self.in_raster == 0 && !weights.contains(&weight) {
+                    if !weights.contains(&weight) {
                         weights.push(weight);
-                    }
-                    if !self.edges.is_empty() {
-                        self.resolve_edges(text);
                     }
                     let scale = ts.sy.get().abs();
                     let size = text.size.to_pt() * scale;
