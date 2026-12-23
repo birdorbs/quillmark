@@ -330,6 +330,10 @@ impl Pages for CompiledPlate {
         regions
     }
 
+    fn links(&self) -> Vec<quillmark_core::link::PageLink> {
+        overlay::links(&self.document)
+    }
+
     /// The nearest of the widget and content lanes, a widget taking a tie: a
     /// widget is a deliberate click target drawing no spanned ink of its own, so
     /// ink beneath one must not swallow a click that lands on it. Among
