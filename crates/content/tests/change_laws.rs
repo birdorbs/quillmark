@@ -9,6 +9,7 @@ use quillmark_content::change::{
     AnchorStep, ApplyError, Assoc, Change, ContainerStep, IslandStep, MapResult, Mapping, MarkStep,
     SetBlock, Splice, Step, apply, compose, compose_in, invert, map_pos, map_pos_in,
 };
+use quillmark_content::diff::diff;
 use quillmark_content::markdown::from_markdown;
 use quillmark_content::model::IslandType;
 use quillmark_content::model::{
@@ -1154,6 +1155,28 @@ fn a_wholly_deleted_range_anchor_is_dropped_and_a_point_collapses() {
     );
     assert_eq!(done.content.anchor("pt"), Some(&Anchor::new("pt", 5, 5)));
     assert_eq!(done.content.anchor("cut"), Some(&Anchor::new("cut", 3, 5)));
+}
+
+#[test]
+fn an_anchor_moves_between_the_text_and_a_cell_and_back() {
+    let bare = from_markdown("Fuel is dear.\n\n| Item |\n| --- |\n| Fuel |")
+        .unwrap()
+        .content;
+    let slot = bare.islands[0].slot_order()[1].clone();
+    let anchor = Anchor::new("c-1", 0, 4);
+    let mut prose = bare.clone();
+    prose.anchors.push(anchor.clone());
+    let mut cell = bare.clone();
+    let held = cell.islands[0].slots.get_mut(&slot).unwrap();
+    held.anchors.push(anchor);
+    for (from, to) in [(&prose, &cell), (&cell, &prose)] {
+        let change = diff(from, to).unwrap();
+        let done = apply(from, &change).unwrap();
+        assert_eq!(&done.content, to);
+        assert!(done.dropped.is_empty(), "{:?}", done.dropped);
+        let undo = invert(&change, from).unwrap();
+        assert_eq!(&apply(to, &undo).unwrap().content, from);
+    }
 }
 
 #[test]
@@ -2679,9 +2702,7 @@ fn a_placement_refuses_a_held_id_and_a_move_a_missing_one() {
     );
     assert_eq!(
         apply(&d, &one(in_cell(place("c-1", 0, 1)))).map(|_| ()),
-        Err(ApplyError::Invalid(Invariant::DuplicateId {
-            id: "c-1".into()
-        }))
+        Err(ApplyError::AnchorHeld { id: "c-1".into() })
     );
     assert_eq!(
         apply(&d, &one(shift("c-9", 6, 11))).map(|_| ()),

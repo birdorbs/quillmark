@@ -104,9 +104,11 @@ pub enum MarkStep {
 /// `quote` is as a mark step's.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AnchorStep {
-    /// Places an anchor under an id neither its text nor a slot in it holds:
-    /// one held is [`ApplyError::AnchorHeld`], so two hosts minting one id
-    /// collide loudly rather than one moving the other's anchor.
+    /// Places an anchor under an id its text does not hold, and nothing else
+    /// in the value holds once the change ends: one held is
+    /// [`ApplyError::AnchorHeld`], so two hosts minting one id collide loudly
+    /// rather than one moving the other's anchor. A change that moves an
+    /// anchor between the text and a slot may place it before it removes it.
     Place {
         anchor: Anchor,
         quote: Option<String>,
@@ -174,7 +176,8 @@ pub enum ApplyError {
     UnknownAnchor {
         id: String,
     },
-    /// An anchor placement of an id the text or a slot in it already holds.
+    /// An anchor id placed where its text holds it, or held by two of the
+    /// text and its slots at the change's end.
     AnchorHeld {
         id: String,
     },
@@ -378,6 +381,9 @@ fn applying(
         }
     }
     content.order_containers(true);
+    if let Err(Invariant::DuplicateId { id }) = content.check_anchor_ids(&mut HashSet::new()) {
+        return Err(ApplyError::AnchorHeld { id });
+    }
     content.validate()?;
     let dropped = match run.lost {
         true => {
@@ -959,16 +965,8 @@ impl Run {
                 let prior = d.c.anchors.iter().position(|h| h.id == a.id);
                 let place = matches!(s, AnchorStep::Place { .. });
                 let prior = match (place, prior) {
-                    (true, None)
-                        if !d
-                            .c
-                            .islands
-                            .iter()
-                            .any(|i| i.slots.values().any(|slot| slot.holds_anchor(&a.id))) =>
-                    {
-                        None
-                    }
-                    (true, _) => return Err(ApplyError::AnchorHeld { id: a.id.clone() }),
+                    (true, None) => None,
+                    (true, Some(_)) => return Err(ApplyError::AnchorHeld { id: a.id.clone() }),
                     (false, Some(k)) => Some(d.c.anchors.remove(k)),
                     (false, None) => return Err(ApplyError::UnknownAnchor { id: a.id.clone() }),
                 };
