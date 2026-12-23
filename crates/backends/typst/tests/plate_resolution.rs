@@ -52,6 +52,42 @@ fn the_plate_is_plate_typ_by_name_unless_plate_file_names_another() {
     .expect("the declared plate renders, and plate.typ is not compiled");
 }
 
+/// Typst reads a byte-order mark as text, so one before `#set page` sets a
+/// page of its own.
+#[test]
+fn a_byte_order_mark_opens_no_page() {
+    let quill = tree_quill(&[
+        ("Quill.yaml", BARE),
+        (
+            "plate.typ",
+            "\u{feff}#set page(width: 5cm)\n#include \"part.typ\"\n\
+             #import \"@local/named:0.1.0\": it\n#it\n",
+        ),
+        ("part.typ", "\u{feff}#set page(height: 5cm)\npart\n"),
+        (
+            "packages/named/typst.toml",
+            "\u{feff}[package]\nname = \"named\"\nversion = \"0.1.0\"\nentrypoint = \"lib.typ\"\n",
+        ),
+        ("packages/named/lib.typ", "\u{feff}#let it = [it]\n"),
+    ]);
+    let session = LiveSession::open(
+        &TypstBackend::default(),
+        &quill,
+        &serde_json::json!({}),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("the plate renders");
+    let widths: Vec<f64> = (0..session.page_count())
+        .filter_map(|page| {
+            session
+                .page_size_pt(page)
+                .map(|(width, _)| f64::from(width))
+        })
+        .collect();
+    assert!(widths.iter().all(|w| (w - 141.7).abs() < 0.1), "{widths:?}");
+}
+
 /// A quill holding no `plate.typ` and declaring no `plate_file` has no plate:
 /// `open` refuses it, hinting both.
 #[test]
