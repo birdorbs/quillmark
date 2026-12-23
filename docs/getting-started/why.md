@@ -1,6 +1,6 @@
 ---
 title: "Why Quillmark"
-description: "What Quillmark is for, what it gives you over a Typst template, a Word template, HTML to PDF or a PDF library, when it is the wrong tool, and how stable it is."
+description: "What Quillmark is for, what it gives you over a Typst template, a Word template, HTML to PDF or a PDF library, what skills it takes, when it is the wrong tool, and how stable it is."
 ---
 
 Quillmark is for documents with a set format and many writers: memos, letters, invoices, certificates, government forms. A quill, a document template, holds the format. Each document holds only content.
@@ -22,6 +22,19 @@ Quillmark is for documents with a set format and many writers: memos, letters, i
 | A Word template or mail merge | Documents are text files that diff, validate and render with no Word installed. A quill with a Typst layout also exports a Word file, for someone who has to edit there. Edits made in Word do not come back into the document. |
 | HTML to PDF | Pages are typeset, with real page breaks, footnotes and tagged PDF, and there is no browser to run. |
 | A PDF library | Layout lives in a template and content in a document, where a PDF library puts both in code. |
+
+## What it takes
+
+| To | You need |
+|---|---|
+| Fill in a document | A browser. No code and no account |
+| Make a template, or change its wording or layout | Someone who edits text files: YAML for the fields, [Typst](https://typst.app) for the page. There is no drag-and-drop designer. [Claude Code](../quills/claude-code.md) can build one from example PDFs |
+| Fill in a PDF form you already have | YAML and no Typst. [A script](../quills/acroform-backend.md) makes the first version from a fillable PDF |
+| Give a team the form | Node.js 22 to build it, and [any host that serves files](../app/deploy.mdx). Sign-in is your own proxy's job |
+| Render from code | [Python, JavaScript or Rust](../integration/index.mdx), or any language over HTTP from a Node.js server you run |
+| Put the form in your own app | A Svelte 5 developer. In another framework, you build the form yourself |
+
+There is no licence fee.
 
 ## When it is the wrong tool
 
