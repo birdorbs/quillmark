@@ -136,14 +136,17 @@ fn not_ua(refusals: Vec<Diagnostic>) -> Option<Diagnostic> {
         ),
     };
     let anchor = first.location.as_ref();
-    let others: Vec<String> = refusals[1..]
+    let mut others: Vec<String> = refusals[1..]
         .iter()
-        .filter_map(|d| d.location.as_ref())
-        .map(|loc| match anchor {
-            Some(a) if a.file == loc.file => format!("{}:{}", loc.line, loc.column),
-            _ => format!("{}:{}:{}", loc.file, loc.line, loc.column),
+        .filter_map(|d| match (&d.location, anchor) {
+            (Some(loc), Some(a)) if a.file == loc.file => {
+                Some(format!("{}:{}", loc.line, loc.column))
+            }
+            (Some(loc), _) => Some(format!("{}:{}:{}", loc.file, loc.line, loc.column)),
+            (None, _) => d.path.clone().filter(|_| d.path != first.path),
         })
         .collect();
+    others.dedup();
     if !others.is_empty() {
         let mut also = format!(
             "also at {}",
@@ -158,6 +161,7 @@ fn not_ua(refusals: Vec<Diagnostic>) -> Option<Diagnostic> {
     let mut warning = Diagnostic::new(Severity::Warning, message);
     warning.code = Some(CODE_NOT_UA.to_string());
     warning.location = first.location.clone();
+    warning.path = first.path.clone();
     warning.hint = Some(hints.join("; ")).filter(|h| !h.is_empty());
     Some(warning)
 }

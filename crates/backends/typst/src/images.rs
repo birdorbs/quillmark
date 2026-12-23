@@ -49,6 +49,16 @@ impl Decoded {
 /// not as decoration.
 pub(crate) const NO_ALT: &str = "__qm_alt__";
 
+/// The kind of each card of the plate JSON `data`, which a card's address names.
+pub(crate) fn card_kinds(data: &serde_json::Value) -> Vec<Option<&str>> {
+    data.get("$cards")
+        .and_then(|c| c.as_array())
+        .into_iter()
+        .flatten()
+        .map(|card| card.get("$kind").and_then(|k| k.as_str()))
+        .collect()
+}
+
 /// One `image::no_alt` warning per image address the plate drew with no alt
 /// text and did not mark decorative, at the address's document path. The
 /// helper raises it rather than the PDF/UA-1 attempt, which runs at PDF export
@@ -57,13 +67,7 @@ pub(crate) fn alt_warnings(doc: &PagedDocument, data: &serde_json::Value) -> Vec
     let Some(label) = Label::new(PicoStr::intern(NO_ALT)) else {
         return Vec::new();
     };
-    let kinds: Vec<Option<&str>> = data
-        .get("$cards")
-        .and_then(|c| c.as_array())
-        .into_iter()
-        .flatten()
-        .map(|card| card.get("$kind").and_then(|k| k.as_str()))
-        .collect();
+    let kinds = card_kinds(data);
     let mut seen = std::collections::BTreeSet::new();
     let mut out = Vec::new();
     for elem in doc.introspector().query(&Selector::Label(label)).iter() {
