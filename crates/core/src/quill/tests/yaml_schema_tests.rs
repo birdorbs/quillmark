@@ -321,3 +321,110 @@ fn the_schema_refuses_the_shape_errors_the_loader_refuses() {
         );
     }
 }
+
+/// The loader and the schema read a key left blank alike wherever the schema
+/// declares one, and the loader refuses it once, by name.
+#[test]
+fn the_loader_refuses_a_blank_key_wherever_the_schema_does() {
+    let quill = instance(&format!(
+        "{HEADER}  ui: {{ groups: {{ letterhead: {{}} }} }}
+typst: {{}}
+schema:
+  main:
+    ui: {{ groups: {{ letterhead: {{}} }} }}
+    body: {{}}
+    fields:
+      subject: {{ type: text, ui: {{}} }}
+      copies: {{ type: array, items: {{ type: text, ui: {{}} }} }}
+      signer:
+        type: object
+        properties:
+          rank: {{ type: text, ui: {{}} }}
+      marking:
+        type: enum
+        values: [cui]
+        variants:
+          cui:
+            controlled_by: {{ type: text, ui: {{}} }}
+      training: {{ type: matrix, members: {{ body: Body armor }} }}
+  note:
+    ui: {{ groups: {{ letterhead: {{}} }} }}
+    body: {{}}
+    fields:
+      remark: {{ type: text, ui: {{}} }}
+"
+    ));
+    let schema = schema();
+    let (fields, text) = ("/definitions/fields", "/definitions/field");
+    let (card_ui, field_ui) = ("/definitions/card_ui", "/definitions/field_ui");
+    let members = "/definitions/field/properties/members";
+    let group = "/definitions/card_ui/properties/groups/oneOf/1/additionalProperties";
+    let blocks = [
+        ("", ""),
+        ("/properties/typst", "/typst"),
+        ("/definitions/quill", "/quill"),
+        (card_ui, "/quill/ui"),
+        (group, "/quill/ui/groups/letterhead"),
+        ("/definitions/main", "/schema/main"),
+        (card_ui, "/schema/main/ui"),
+        (group, "/schema/main/ui/groups/letterhead"),
+        ("/definitions/body", "/schema/main/body"),
+        (fields, "/schema/main/fields"),
+        (text, "/schema/main/fields/subject"),
+        (field_ui, "/schema/main/fields/subject/ui"),
+        (text, "/schema/main/fields/copies/items"),
+        (field_ui, "/schema/main/fields/copies/items/ui"),
+        (text, "/schema/main/fields/copies"),
+        (text, "/schema/main/fields/signer"),
+        (text, "/schema/main/fields/marking"),
+        (text, "/schema/main/fields/training"),
+        (members, "/schema/main/fields/training/members"),
+        (fields, "/schema/main/fields/signer/properties"),
+        (text, "/schema/main/fields/signer/properties/rank"),
+        (field_ui, "/schema/main/fields/signer/properties/rank/ui"),
+        (fields, "/schema/main/fields/marking/variants/cui"),
+        (
+            text,
+            "/schema/main/fields/marking/variants/cui/controlled_by",
+        ),
+        ("/definitions/card_kind", "/schema/note"),
+        (card_ui, "/schema/note/ui"),
+        (group, "/schema/note/ui/groups/letterhead"),
+        ("/definitions/body", "/schema/note/body"),
+        (text, "/schema/note/fields/remark"),
+        (field_ui, "/schema/note/fields/remark/ui"),
+    ];
+    let validator = validator();
+    for (definition, block) in blocks {
+        let declared = schema
+            .pointer(definition)
+            .expect("the schema has the block");
+        let written = quill.pointer(block).expect("the quill has the block");
+        let keys: BTreeSet<&String> = [&declared["properties"], written]
+            .into_iter()
+            .filter_map(|keys| keys.as_object())
+            .flat_map(|keys| keys.keys())
+            .collect();
+        for key in keys {
+            let mut blank = quill.clone();
+            blank.pointer_mut(block).unwrap()[key] = serde_json::Value::Null;
+            let loaded = QuillConfig::from_yaml_with_warnings(&blank.to_string());
+            assert_eq!(
+                loaded.is_ok(),
+                validator.is_valid(&blank),
+                "the loader and the schema agree on a blank `{block}/{key}`: {loaded:?}"
+            );
+            // A blank `quill:` is reported as each key it owes.
+            if let Err(errors) = loaded
+                && key != "quill"
+            {
+                let naming = errors.iter().filter(|e| e.message.contains(key.as_str()));
+                assert_eq!(
+                    naming.count(),
+                    1,
+                    "one error names a blank `{block}/{key}`: {errors:?}"
+                );
+            }
+        }
+    }
+}

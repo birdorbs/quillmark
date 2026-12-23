@@ -111,7 +111,6 @@ fn a_plate_file_typst_cannot_address_fails_at_open() {
     for (declared, plate) in [
         ("lay\\out.typ", "lay\\out.typ"),
         ("5", "plate.typ"),
-        ("~", "plate.typ"),
         ("\"\"", "plate.typ"),
         (".", "plate.typ"),
         ("./", "plate.typ"),

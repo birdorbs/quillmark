@@ -1,5 +1,6 @@
-//! `quill.license` and `quill.homepage`: package metadata a quill declares
-//! about itself. Both are optional, and a value present is held to its shape.
+//! `quill.author`, `quill.license` and `quill.homepage`: package metadata a
+//! quill declares about itself. Each is optional, and a value present is held
+//! to its shape.
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::ops::Range;
@@ -24,6 +25,27 @@ const LICENSE_HINT: &str = "Write an SPDX license expression from https://spdx.o
 const EXCEPTION_HINT: &str = "Write an exception id from \
                               https://spdx.org/licenses/exceptions-index.html after WITH, such \
                               as 'LLVM-exception'.";
+
+/// `quill.author`: `Unknown` when absent, else a string stored as written.
+pub(super) fn parse_author(
+    quill_section: &serde_json::Value,
+    errors: &mut Vec<Diagnostic>,
+) -> String {
+    let unknown = || "Unknown".to_string();
+    let Some(value) = quill_section.get("author") else {
+        return unknown();
+    };
+    value.as_str().map(str::to_string).unwrap_or_else(|| {
+        errors.push(invalid_quill_value(
+            "author",
+            value,
+            "not a string",
+            "quill::invalid_author",
+            "Write a name, quoted if it reads as a number, or remove the key.".to_string(),
+        ));
+        unknown()
+    })
+}
 
 /// `quill.license`: `None` when absent, else one line holding an SPDX license
 /// expression, stored trimmed. A deprecated id loads with
