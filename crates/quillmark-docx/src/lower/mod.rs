@@ -1553,13 +1553,14 @@ impl<'a> Lower<'a> {
             };
             printed.iter().map(stands).collect()
         };
-        let mut best = (FootnoteCount::default(), Vec::new());
+        let plain = FootnoteCount::default();
+        let mut best = (plain, counted(plain));
         let of = |stands: &[bool]| stands.iter().filter(|&&s| s).count();
         for per_page in [false, true] {
             for format in sections::FORMATS.into_iter().chain([NumFormat::Chicago]) {
                 let count = FootnoteCount { format, per_page };
                 let stands = counted(count);
-                if best.1.is_empty() || of(&stands) > of(&best.1) {
+                if of(&stands) > of(&best.1) {
                     best = (count, stands);
                 }
             }
