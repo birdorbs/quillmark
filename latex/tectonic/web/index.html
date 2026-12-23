@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>LaTeX quill</title>
+<style>
+	body { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem; font: 14px system-ui; }
+	textarea { height: 85vh; font: 13px ui-monospace, monospace; }
+	img { width: 100%; border: 1px solid #ccc; }
+	pre { white-space: pre-wrap; }
+</style>
+<textarea aria-label="Document" spellcheck="false"></textarea>
+<main><pre role="status">Loading…</pre><div></div></main>
+<script type="module">
+	const [text, status, pages] = ['textarea', 'pre', 'main div'].map((s) => document.querySelector(s))
+	const load = async (path) => {
+		const response = await fetch(path)
+		if (!response.ok) throw new Error(`${path}: ${response.status}`)
+		return new Uint8Array(await response.arrayBuffer())
+	}
+	const worker = new Worker('worker.js', { type: 'module' })
+	const ask = (message) =>
+		new Promise((resolve, reject) => {
+			worker.onmessage = ({ data }) => (data.error ? reject(new Error(data.error)) : resolve(data))
+			worker.onerror = (event) => reject(new Error(event.message))
+			worker.postMessage(message)
+		})
+	const quill = {}
+	for (const path of ['Quill.yaml', 'plate.tex']) quill[path] = await load(`quill/${path}`)
+	text.value = new TextDecoder().decode(await load('quill.md'))
+
+	let busy
+	async function draw() {
+		if (busy) return void (busy = 'again')
+		busy = 'once'
+		try {
+			const drawn = await ask({ markdown: text.value, today: '2026-12-23' })
+			window.last = drawn
+			pages.replaceChildren(
+				...drawn.pages.map((png) =>
+					Object.assign(new Image(), { src: URL.createObjectURL(new Blob([png], { type: 'image/png' })) }),
+				),
+			)
+			status.textContent = [`Typeset in ${Math.round(drawn.ms.typeset)} ms`, ...drawn.warnings.map((w) => w.message)].join('\n')
+		} catch (error) {
+			status.textContent = error.message
+			window.last = { error: error.message }
+		}
+		const again = busy === 'again'
+		busy = undefined
+		if (again) draw()
+	}
+	await ask({ quill, bundle: new URL('bundle/', location.href).href, module: new URL('tectonic.wasm', location.href).href })
+	await draw()
+	text.addEventListener('input', draw)
+	window.draw = draw
+</script>

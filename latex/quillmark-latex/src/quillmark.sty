@@ -1,0 +1,74 @@
+% The commands a LaTeX plate reads a document with. The backend writes this
+% file and `quillmark-data.tex` into every job.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{quillmark}[2026/12/23 Quillmark document data]
+\RequirePackage{amsmath,amssymb,array,multirow,graphicx,capt-of}
+\RequirePackage[normalem]{ulem}
+\RequirePackage{enumitem}
+\RequirePackage[hidelinks,unicode]{hyperref}
+
+% Content nests to 12 levels, where LaTeX stops at 6 and at 4 of a kind.
+\setlistdepth{15}
+\newlist{qmitemize}{itemize}{12}
+\setlist[qmitemize]{label=\textbullet}
+\newlist{qmenumerate}{enumerate}{12}
+\setlist[qmenumerate]{label=\arabic*.,ref=\arabic*}
+
+% What document structure prints as. A plate restyles one with \renewcommand.
+\newcommand{\qmheading}[2]{%
+  \ifcase#1\relax\or\section*{#2}\or\subsection*{#2}\or\subsubsection*{#2}%
+  \or\paragraph*{#2}\else\subparagraph*{#2}\fi}
+\newcommand{\qmrule}{\par\noindent\rule{\linewidth}{0.4pt}\par}
+\newcommand{\qmtaskopen}{\(\square\)}
+\newcommand{\qmtaskdone}{\(\boxtimes\)}
+\newcommand{\qmtablehead}[1]{\textbf{#1}}
+\newenvironment{qmcode}{\par\medskip\noindent\ttfamily\raggedright}{\par\medskip}
+\newenvironment{qmfigure}{\par\medskip\begin{center}}{\end{center}\medskip}
+\newsavebox{\qm@box}
+\newcommand{\qmimage}[1]{\sbox{\qm@box}{\includegraphics{#1}}%
+  \ifdim\wd\qm@box>\linewidth\includegraphics[width=\linewidth]{#1}\else\usebox{\qm@box}\fi}
+
+% Data, by address: a field is `title`, a member `sender.name`, an array's
+% element `items.0`, a card's field `$cards.milestone.0.title`, and a body `$body`.
+\newcommand{\qm@set}[3]{%
+  \expandafter\long\expandafter\def\csname qm@v@#1\endcsname{#3}%
+  \expandafter\def\csname qm@b@#1\endcsname{#2}}
+\newcommand{\qm@known}[1]{\ifcsname qm@b@#1\endcsname\else
+  \PackageError{quillmark}{Unknown field `#1'}{The schema declares no such field.}\fi}
+
+% \qm{<field>} prints a field.
+\newcommand{\qm}[1]{\qm@known{#1}\csname qm@v@#1\endcsname}
+% \qmifblank{<field>}{<then>}{<else>}
+\newcommand{\qmifblank}[1]{\qm@known{#1}%
+  \expandafter\ifx\csname qm@b@#1\endcsname\qm@blank
+    \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi}
+\def\qm@blank{1}
+% \qmifeq{<field>}{<value>}{<then>}{<else>} compares an enum, a number or a
+% boolean with the value as it is stored.
+\newcommand{\qmifeq}[2]{\qm@known{#1.raw}%
+  \edef\qm@want{\detokenize{#2}}%
+  \expandafter\ifx\csname qm@v@#1.raw\endcsname\qm@want
+    \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi}
+\newcommand{\qm@setraw}[2]{%
+  \expandafter\edef\csname qm@v@#1.raw\endcsname{\detokenize{#2}}%
+  \expandafter\def\csname qm@b@#1.raw\endcsname{0}}
+
+% \qmdate{<field>} prints a date as day month year, and `<field>.year`,
+% `.month` and `.day` are its parts.
+\newcommand{\qmdate}[1]{\qm{#1.day} \qmmonth{#1} \qm{#1.year}}
+\newcommand{\qmmonth}[1]{\ifcase\qm{#1.month}\or January\or February\or
+  March\or April\or May\or June\or July\or August\or September\or October\or
+  November\or December\fi}
+
+% \qmeach{<array>}{<body>} runs the body per element, with \qmthis its address.
+\newcommand{\qmeach}[2]{\qm@known{#1.count}\qm@each{#1}{0}{#2}}
+\newcommand{\qm@each}[3]{\ifnum#2<\csname qm@v@#1.count\endcsname\relax
+  \begingroup\def\qmthis{#1.#2}#3\endgroup
+  \edef\qm@next{\the\numexpr#2+1\relax}%
+  \expandafter\qm@again\expandafter{\qm@next}{#1}{#3}\fi}
+\newcommand{\qm@again}[3]{\fi\qm@each{#2}{#1}{#3}\iftrue}
+% \qmeachcard{<kind>}{<body>} runs the body per card of a kind.
+\newcommand{\qmeachcard}[2]{\qmeach{$cards.#1}{#2}}
+
+\input{quillmark-data}
+\endinput

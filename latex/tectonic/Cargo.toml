@@ -1,0 +1,32 @@
+[package]
+name = "quillmark-latex-tectonic"
+description = "Prototype: Quillmark's LaTeX backend over the Tectonic engine"
+# The engine this loads is built from GPL-2.0-or-later code. See README.md.
+license = "GPL-3.0-or-later"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+quillmark.workspace = true
+quillmark-core.workspace = true
+quillmark-latex.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tempfile = "3"
+# 52 needs a newer Rust than the workspace builds with.
+wasmtime = "51"
+wasmtime-wasi = "51"
+
+[dev-dependencies]
+quillmark-content.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+serde_json.workspace = true
+# The CLI that writes the JS glue must be this version.
+wasm-bindgen = "=0.2.130"
