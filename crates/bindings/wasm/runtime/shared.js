@@ -194,15 +194,16 @@ function unknownKeyRefusal(options, known, what) {
  * @param {string} id the build's name, for the failure message
  * @param {() => Promise<any>} importThunk the dynamic `import()`
  * @param {() => URL} wasmUrl the build's binary, resolved at call time
+ * @param {Record<string, string>} [assets] the addresses of what else the build reads
  * @returns {() => Promise<any>} resolves to a ready-to-use module
  */
-export function backendLoad(id, importThunk, wasmUrl) {
+export function backendLoad(id, importThunk, wasmUrl, assets) {
 	/** @type {Promise<any> | undefined} */
 	let loaded;
 	return () =>
 		(loaded ??= (async () => {
 			const mod = await importThunk();
-			await mod.default({ module_or_path: await toModuleSource(wasmUrl()) });
+			await mod.default({ module_or_path: await toModuleSource(wasmUrl()), ...(assets && { assets }) });
 			return mod;
 		})().catch((cause) => {
 			// Self-heal, as core's `init` does.

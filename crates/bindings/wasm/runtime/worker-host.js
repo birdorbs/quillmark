@@ -1,4 +1,5 @@
-// The Worker's half of `WorkerEngine`: it holds the render build, its engine, the
+// The Worker's half of `WorkerEngine`, and what a backend outside this package
+// runs in a Worker of its own: it holds one build, its engine, the
 // quill clones and the live sessions, and answers `worker-engine.js`'s messages
 // in the order they were posted.
 import { backendLoad, backendTrap, requireUntrapped, withDocClone } from './shared.js';
@@ -30,7 +31,8 @@ const movable = (/** @type {Uint8Array[]} */ arrays) => [
 
 /**
  * @param {{ onmessage: ((event: { data: any }) => void) | null, postMessage(message: any, transfer: any[]): void }} port
- * @param {any} build the render build's module, not yet instantiated
+ * @param {any} build the build's module, not yet instantiated. Its `default` instantiates it,
+ *   taking a backend's `assets` beside `module_or_path`
  */
 export function serve(port, build) {
 	/** @type {() => Promise<any>} */
@@ -124,9 +126,10 @@ export function serve(port, build) {
 		start: (message) => {
 			fonts = message.fonts;
 			load = backendLoad(
-				'render',
+				message.name,
 				async () => build,
-				() => new URL(message.wasm)
+				() => new URL(message.wasm),
+				message.assets
 			);
 		},
 		quill: ({ quill, tree }) => void quills.set(quill, { tree }),

@@ -1,16 +1,14 @@
 use crate::error::{WasmError, js_err};
 use crate::types::Diagnostic;
-#[cfg(feature = "render")]
-use crate::types::{
-    ChangeSet, ContentHit, FieldRegion, QuillCheck, RenderOptions, RenderResult, TypstWorkspace,
-};
+#[cfg(feature = "engine")]
+use crate::types::{ChangeSet, ContentHit, FieldRegion, QuillCheck, RenderOptions, RenderResult};
 use js_sys::{Array, Uint8Array};
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 use quillmark_content::units::Utf16;
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 use serde::Serialize;
 use std::collections::HashMap;
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 use tsify::Ts;
 use wasm_bindgen::prelude::*;
 
@@ -443,9 +441,9 @@ export interface Imported {
 
 "#;
 
-/// `Engine`: a backend registry and render dispatcher. Render build only:
-/// the core build constructs and validates quills without it.
-#[cfg(feature = "render")]
+/// `Engine`: a backend registry and render dispatcher. The core build
+/// constructs and validates quills without it.
+#[cfg(feature = "engine")]
 #[wasm_bindgen]
 pub struct Engine {
     inner: quillmark::Engine,
@@ -487,7 +485,7 @@ impl QuillExclude {
 /// A zero-page document yields a valid session (`pageCount === 0`) whose
 /// `paint(ctx, 0)` and `pageSize(0)` throw as any out-of-range page does; branch
 /// on `pageCount === 0` rather than catching.
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 #[wasm_bindgen]
 pub struct LiveSession {
     inner: quillmark_core::session::LiveSession,
@@ -497,7 +495,7 @@ pub struct LiveSession {
     card_kinds: Vec<Option<String>>,
 }
 
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 fn card_kinds_of(doc: &quillmark_core::document::Document) -> Vec<Option<String>> {
     doc.cards()
         .iter()
@@ -511,7 +509,7 @@ pub struct Document {
     parse_warnings: Vec<quillmark_core::error::Diagnostic>,
 }
 
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 #[wasm_bindgen(typescript_custom_section)]
 const FONT_FACE_TS: &'static str = r#"
 /** One face a session sets text in, with what an editor needs for an
@@ -526,17 +524,26 @@ export interface FontFace {
 }
 "#;
 
+/// An engine whose backends its caller registered, for a build of a backend
+/// outside this package: it links this crate with the `engine` feature.
+#[cfg(feature = "engine")]
+impl From<quillmark::Engine> for Engine {
+    fn from(inner: quillmark::Engine) -> Self {
+        Engine { inner }
+    }
+}
+
 /// `bytes` copied once, straight into the buffer the font library keeps:
 /// linear memory never shrinks, so a staging copy would stay its high-water
 /// mark.
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 fn arc_of(bytes: &Uint8Array) -> std::sync::Arc<[u8]> {
     let mut out: std::sync::Arc<[u8]> = std::iter::repeat_n(0, bytes.length() as usize).collect();
     bytes.copy_to(std::sync::Arc::get_mut(&mut out).expect("a fresh buffer is unshared"));
     out
 }
 
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 #[wasm_bindgen]
 impl Engine {
     /// An engine whose sessions also set text in `fonts`, the host's font
@@ -2905,12 +2912,12 @@ fn serialize_or_throw<T: serde::Serialize + ?Sized>(
 
 /// [`serialize_or_throw`] for a value crossing as its own declared TypeScript
 /// type, under that type's `tsify` serialization config.
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 fn to_ts_or_throw<T: tsify::Tsify + Serialize>(value: &T) -> Result<Ts<T>, JsValue> {
     Ts::from_rust(value).map_err(|e| js_err(e.to_string()))
 }
 
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 fn render_result_to_ts(
     result: quillmark_core::error::RenderResult,
     kinds: &[Option<&str>],
@@ -2927,7 +2934,7 @@ fn render_result_to_ts(
 }
 
 /// The read direction of [`to_ts_or_throw`].
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 fn from_ts_or_throw<T: tsify::Tsify + serde::de::DeserializeOwned>(
     value: &Ts<T>,
 ) -> Result<T, JsValue>
@@ -2962,7 +2969,7 @@ fn render_date(today: Option<String>) -> Result<quillmark_core::quill::CalendarD
 /// The render verbs' shared argument read: an absent `options` is the default,
 /// and a key outside [`RenderOptions::KEYS`] throws. `date_at` names where the
 /// verb takes its render date, for a caller who put `today` among the options.
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 fn render_options_or_throw(
     opts: Option<Ts<RenderOptions>>,
     date_at: &str,
@@ -3060,7 +3067,7 @@ fn file_tree_from_js_tree(tree: &JsValue) -> Result<quillmark_core::quill::FileT
 }
 
 /// The attachments a host passes beside a document: none when absent.
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 fn attachments_from_js(
     value: &JsValue,
 ) -> Result<quillmark_core::attachment::Attachments, JsValue> {
@@ -3077,7 +3084,7 @@ fn attachments_from_js(
     Ok(attachments)
 }
 
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 fn attachment_bytes(key: &str, bytes: JsValue) -> Result<Vec<u8>, JsValue> {
     match bytes.dyn_into::<Uint8Array>() {
         Ok(bytes) => Ok(bytes.to_vec()),
@@ -3135,7 +3142,7 @@ fn js_bytes_for_tree_entry(path: &str, value: JsValue) -> Result<Vec<u8>, JsValu
     Ok(bytes.to_vec())
 }
 
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 #[wasm_bindgen(typescript_custom_section)]
 const CANVAS_PREVIEW_TS: &'static str = r#"
 /**
@@ -3192,7 +3199,7 @@ export interface TextFit {
 
 /// A backend plate-space geometry address → its `DocPath` string, keeping the
 /// original when it does not fit the geometry grammar.
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 fn plate_to_docpath(addr: &str, kinds: &[Option<&str>]) -> String {
     quillmark_core::region::plate_addr_to_doc_path(addr, kinds)
         .map(|p| p.to_string())
@@ -3201,7 +3208,7 @@ fn plate_to_docpath(addr: &str, kinds: &[Option<&str>]) -> String {
 
 /// A `DocPath` address (from a consumer) → its plate-space form for the backend,
 /// keeping the original when it does not parse or place.
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 fn docpath_to_plate(addr: &str, kinds: &[Option<&str>]) -> String {
     addr.parse::<quillmark_core::path::DocPath>()
         .ok()
@@ -3209,7 +3216,7 @@ fn docpath_to_plate(addr: &str, kinds: &[Option<&str>]) -> String {
         .unwrap_or_else(|| addr.to_string())
 }
 
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 impl LiveSession {
     /// Built once per query, never per region.
     fn kinds(&self) -> Vec<Option<&str>> {
@@ -3217,7 +3224,7 @@ impl LiveSession {
     }
 }
 
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 #[wasm_bindgen]
 impl LiveSession {
     #[wasm_bindgen(getter, js_name = pageCount)]
@@ -3516,7 +3523,7 @@ impl LiveSession {
     }
 }
 
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 impl LiveSession {
     fn page_oob_error(&self, op: &str, page: usize) -> JsValue {
         WasmError::from(format!(
@@ -3527,13 +3534,13 @@ impl LiveSession {
     }
 }
 
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 enum CanvasCtx<'a> {
     OnScreen(&'a web_sys::CanvasRenderingContext2d),
     OffScreen(&'a web_sys::OffscreenCanvasRenderingContext2d),
 }
 
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 impl<'a> CanvasCtx<'a> {
     fn from_js(ctx: &'a JsValue) -> Result<Self, JsValue> {
         if let Some(c) = ctx.dyn_ref::<web_sys::CanvasRenderingContext2d>() {
@@ -3575,7 +3582,7 @@ impl<'a> CanvasCtx<'a> {
     }
 }
 
-#[cfg(feature = "render")]
+#[cfg(feature = "engine")]
 #[derive(Serialize)]
 struct PageSize {
     #[serde(rename = "widthPt")]
@@ -3605,7 +3612,7 @@ pub fn typst_workspace(
         unchecked_optional_param_type = "Map<string, Uint8Array> | Record<string, Uint8Array>"
     )]
     attachments: JsValue,
-) -> Result<Ts<TypstWorkspace>, JsValue> {
+) -> Result<Ts<crate::types::TypstWorkspace>, JsValue> {
     let attachments = attachments_from_js(&attachments)?;
     let workspace = quillmark::typst::workspace(
         &engine.inner,
@@ -3616,7 +3623,7 @@ pub fn typst_workspace(
         standalone.unwrap_or(false),
     )
     .map_err(js_err)?;
-    to_ts_or_throw(&TypstWorkspace {
+    to_ts_or_throw(&crate::types::TypstWorkspace {
         files: workspace
             .files
             .into_iter()

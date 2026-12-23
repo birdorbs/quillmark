@@ -295,8 +295,52 @@ describe('WorkerEngine', () => {
     expect(workers).toHaveLength(2)
   })
 
+  it('runs a quill in the Worker of the backend it names, and each backend in its own', async () => {
+    let started
+    // The render build under another id: what is tested is which Worker a call reaches.
+    const own = {
+      ...build,
+      default: async (options) => void (started = options),
+      Quill: { fromTree: (tree) => build.Quill.fromTree(tree) },
+    }
+    const workers = []
+    const worker = () => {
+      workers.push(workerOver(own))
+      return workers.at(-1)
+    }
+    const backend = { id: 'other', formats: ['pdf'], worker, wasm: 'https://host/other.wasm', assets: { tex: 'https://host/tex/' } }
+    const builtIn = []
+    const engine = new WorkerEngine({
+      worker: () => {
+        builtIn.push(workerOver())
+        return builtIn.at(-1)
+      },
+      backends: [backend],
+    })
+    const other = Quill.fromTree(
+      makeQuill({ plate: PLATE, quillYaml: QUILL_YAML.replace('backend: typst', 'backend: other').replace('typst:', 'other:') })
+    )
+    expect(await engine.supportedFormats(other)).toEqual(['pdf'])
+    expect(workers).toHaveLength(0)
+
+    await engine.load(other).catch(() => {})
+    expect(workers[0].posted).toEqual(['start', 'load'])
+    expect(builtIn).toHaveLength(0)
+
+    const typst = await engine.render(typstQuill(), parse(), { format: 'pdf' })
+    expect(typst.artifacts).toHaveLength(1)
+    expect(builtIn).toHaveLength(1)
+    expect(workers[0].posted).toEqual(['start', 'load'])
+
+    engine.terminate()
+    expect([workers[0].stopped, builtIn[0].stopped]).toEqual([true, true])
+    expect(() => new WorkerEngine({ backends: [{ ...backend, id: 'typst' }] })).toThrow(/two backends/)
+    expect(() => new WorkerEngine({ backends: [{ ...backend, load: worker }] })).toThrow(/unknown key/)
+    expect(() => new WorkerEngine({ backends: [{ id: 'other' }] })).toThrow(/a backend is/)
+  })
+
   it('refuses options it does not know, and a font no build reads', async () => {
-    expect(() => new WorkerEngine({ backends: {} })).toThrow(/unknown key/)
+    expect(() => new WorkerEngine({ backend: {} })).toThrow(/unknown key/)
     const engine = new WorkerEngine({
       fonts: [new Uint8Array([1, 2, 3, 4])],
       worker: () => workerOver(),
