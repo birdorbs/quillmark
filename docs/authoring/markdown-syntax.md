@@ -93,6 +93,8 @@ A body is [CommonMark](https://spec.commonmark.org/0.31.2/) with these additions
 | [Table](#tables) | Pipe tables, and `<table>` for widths and merged cells |
 | [Font](#font-family) | `<qm-span family="Carlito">text</qm-span>` |
 
+Figures, references, citations, superscript, subscript, and math in a table cell, a footnote or a one-line field need engine 0.154 or later.
+
 An image's address is a file name such as `images/logo.png`, never a web address. The command line reads it from the document's folder, and an app supplies it as an attachment ([Writer-supplied images](../quills/typst-backend.md#writer-supplied-images)). Give every image alt text: `![The logo](images/logo.png)`.
 
 A construct the quill's backend cannot draw is left out with a warning.
@@ -139,7 +141,7 @@ As @fig:sun shows, it is round.
 |---|---|
 | `#fig:sun` | The label a reference names. `: {#fig:sun}` alone numbers a figure with no caption. |
 | `.algorithm` | The kind: `figure`, `table`, `listing` or a word of your own, each numbered apart. Without it, the block decides. |
-| `placement=top` | Floats to the `top` or `bottom` of a page, or to the nearer with `auto`. Leave it off a table longer than a page. |
+| `placement=top` | Floats to the `top` or `bottom` of a page, or to the nearer with `auto`. Leave it off a table longer than a page: a floated figure does not continue on the next page, and the rows that do not fit are lost with no warning. |
 | `span=page` | Spans every column of a multi-column quill. |
 
 To make one figure of several blocks, put them between `<qm-figure>` tags, each tag on its own line:

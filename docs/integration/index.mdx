@@ -233,8 +233,9 @@ with open("people.csv", newline="") as f:
 
 Store a document as `doc.to_stored()` returns it, not as Markdown, and load it with `Document.from_stored(blob)`. JavaScript spells them `toStored` and `fromStored`. The stored form is versioned JSON, which a later release migrates as it loads it. Markdown drops comments attached to text.
 
-The stored form is the document alone. To print the same page again years later, keep three more things:
+The stored form is the document alone. To print the same page again years later, keep four more things:
 
+- **The render date**, since a field left at `today` prints the date of each render. Pass the same date again, or write the date into the field before you store the document.
 - **The quill**, as `quill.to_bundle()` or its directory. Make the document from `quill.quill_ref`, not a bare name, so it says which version it needs.
 - **The bytes of each image**, since the document holds only their keys.
 - **The version of the Quillmark package** you rendered with, since a later release can lay out the same page differently.
@@ -245,7 +246,7 @@ Before 1.0, a release may change the stored format or stop reading an old versio
 
 ## Errors
 
-Every failure raises one error type, `QuillmarkError` in Python and an `Error` that `isQuillmarkError` recognizes in JavaScript. Its `diagnostics` list is never empty.
+A refusal raises one error type, `QuillmarkError` in Python and an `Error` that `isQuillmarkError` recognizes in JavaScript. Its `diagnostics` list is never empty. In Python, a value JSON cannot hold, such as `nan`, and a malformed quill name raise `ValueError` instead.
 
 <Tabs syncKey="surface">
 <TabItem label="Python">

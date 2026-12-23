@@ -146,17 +146,17 @@ pages.addEventListener("click", (e) => {
   if (n < 0) return;
   const { widthPt, heightPt } = session.pageSize(n);
   const k = e.target.clientWidth / widthPt;
-  console.log(session.fieldAt(n, e.offsetX / k, heightPt - e.offsetY / k, 4 / k)); // "main.name"
+  console.log(session.fieldAt(n, e.offsetX / k, heightPt - e.offsetY / k, 4 / k)); // "main.name", "main.tags[0]", "main.body"
 });
 ```
 
 ### A form of your own
 
-`quill.schema` describes every field, with its type, title, description and choices, for a form to draw. Write what someone enters with `quill.writer(doc).set(name, value)`, clear it back to the default with `doc.removeField(name)`, and show what `quill.validate(doc)` returns beside the field each `path` names.
+`quill.schema` describes every field, with its type, title, description and choices, for a form to draw. Read a value with `quill.reader(doc).get(name)`, write one with `quill.writer(doc).set(name, value)`, and clear one back to its default with `doc.removeField(name)`. The body has the address `{}`: read it with `get({})` and write it with `revise({}, markdown)`. Then show what `quill.validate(doc)` returns beside the field each `path` names.
 
 ### In a worker
 
-A render holds the page's thread. `new WorkerEngine()` in place of `new Engine()` renders in a Web Worker instead, and a session's `update` and `paint` then return promises.
+A render holds the page's thread. From 0.154, `new WorkerEngine()` in place of `new Engine()` renders in a Web Worker instead, and a session's `update` and `paint` then return promises.
 
 ## Next
 

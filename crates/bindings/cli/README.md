@@ -2,7 +2,7 @@
 
 `qmcli` renders and checks [Quillmark](https://quillmark.dev/) documents from one native binary, with no Node. It takes a quill, a document template, and a Markdown document that fills in its fields, and writes a PDF, Word, PNG or SVG file.
 
-Most people want [`npx quillmark`](https://www.npmjs.com/package/quillmark) instead. It takes the same `render` and `check` commands with the same exit codes and report, and also makes quills and runs their form as a web app.
+Most people want [`npx quillmark`](https://www.npmjs.com/package/quillmark) instead. It takes the same `render` and `check` commands with the same report, and also makes quills and runs their form as a web app.
 
 ## Install
 
@@ -61,8 +61,8 @@ A release may add a key, so ignore one you do not know.
 ## Exit codes
 
 - `0`: done.
-- `1`: the quill or the document is wrong, or a render or check failed.
-- `2`: the command is wrong: an unknown flag, a missing argument, a value it refuses, or a path to `render` that does not exist.
+- `1`: the quill or the document is wrong, a quill or font path does not exist, or a render or check failed.
+- `2`: the command is wrong: an unknown flag, a missing argument, a value it refuses, or a document given to `render` that does not exist.
 
 ---
 

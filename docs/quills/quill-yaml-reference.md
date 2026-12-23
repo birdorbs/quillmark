@@ -22,6 +22,7 @@ schema:
     body:
       description: The memo's paragraphs.
   indorsement:              # a card kind
+    body:
     fields:
       from: { type: text }
 
@@ -159,7 +160,7 @@ A name, a URL or a reference key is `text`. Then pick the [shape](#the-shape-of-
 
 | `shape` | Holds | A newline |
 |---|---|---|
-| `line` (default) | One line | A space in `richtext`; refused in `text` |
+| `line` (default) | One line | A space. In `text` it also draws a warning, and a write from code refuses it |
 | `lines` | Lines and paragraphs: an address, a signature block | A line break; a blank line is a paragraph break |
 | `blocks` (`richtext` only) | Also headings, lists, quotes, code and tables | As `lines` |
 
@@ -182,7 +183,7 @@ A written value is kept: `0`, `false`, `""` and `[]` are answers. On an `enum?`,
 
 ### Number bounds: `min` and `max`
 
-A `number` or `integer` takes `min:`, `max:` or both. Each bound is itself allowed, and a value outside its bounds is an error.
+From engine 0.154, a `number` or `integer` takes `min:`, `max:` or both. Each bound is itself allowed, and a value outside its bounds is an error.
 
 ```yaml
 tax_rate:
@@ -199,7 +200,7 @@ An `image` field holds `{src, alt}`. `src` is a relative path such as `images/lo
 
 ### Bibliography
 
-A `bibliography` field holds BibTeX, the contents of a `.bib` file, and its entries' keys are what the document [cites](../authoring/markdown-syntax.md#references-and-citations):
+From engine 0.154, a `bibliography` field holds BibTeX, the contents of a `.bib` file, and its entries' keys are what the document [cites](../authoring/markdown-syntax.md#references-and-citations):
 
 ```yaml
 references: |

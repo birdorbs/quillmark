@@ -19,7 +19,7 @@ my-form/
 
 Quillmark writes the fields fresh from `Form.yaml` over the background, and every field uses one style: a standard font in auto-sized black text.
 
-You need not write these by hand. [Claude Code](claude-code.md) makes all three from a fillable PDF, and so does the script it uses, on its own:
+You need not write these by hand. [Claude Code](claude-code.md) makes all three from a fillable PDF, and so does the script it uses, on its own. It works out the box positions and removes the form's own fields:
 
 ```sh
 npm install --save-dev quillmark

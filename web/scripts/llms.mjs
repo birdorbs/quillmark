@@ -139,7 +139,7 @@ const index = [
 	'',
 	`A quill is a document template: a directory with \`Quill.yaml\`, which declares typed fields, and a layout in Typst or over an existing PDF form. A document fills those fields in. Quillmark is Apache-2.0 and pre-1.0, and you run it yourself: there is no hosted service and no API key.`,
 	'',
-	`- To make a quill or run the web form and HTTP API: \`npx quillmark\`, on Node 22 or later. \`npx quillmark docs\` prints these guides offline, matched to the installed version.`,
+	`- To make a quill or run the web form and HTTP API: \`npx quillmark\`, on Node 22 or later. \`npx quillmark docs\` lists the quill and app guides, and \`npx quillmark docs <page>\` prints one offline, matched to the installed version.`,
 	`- To render from code: \`pip install quillmark\`, \`npm install @quillmark/wasm\` or \`cargo add quillmark\`. The packages carry their API reference as types and docstrings.`,
 	`- To convert Typst to Word: \`qmdocx paper.typ\`.`,
 	`- Source: https://github.com/birdorbs/quillmark (engine, Python, WASM) and https://github.com/birdorbs/quillmark-js (\`npx quillmark\`, Svelte).`,

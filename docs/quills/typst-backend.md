@@ -161,7 +161,7 @@ Each row is `(id, title, held, value, path)`, in roster order, then any items an
 
 ### Papers
 
-Footnotes, equations, tables, figures, references and citations in a body are Typst's own elements, so the plate's `set` and `show` rules and its `numbering` reach them. A plate that draws a paper needs only to draw the bibliography:
+Figures, references and citations need engine 0.154 or later. These, and a body's footnotes, equations and tables, are Typst's own elements, so the plate's `set` and `show` rules and its `numbering` reach them. A plate that draws a paper needs only to draw the bibliography:
 
 ```typst
 #set heading(numbering: "1.1")
@@ -203,7 +203,7 @@ A card's `$path` ends in a separator, so appending a field name or `$body` spell
 
 A footnote, float or `#place` is never claimed from outside. Put the `qm.region` inside it: `#footnote[#qm.region("citation")[...]]`.
 
-`npx quillmark check --regions <quill> doc.md` lists every filled field no click reaches. A quill rendered only to files can skip claims.
+`npx quillmark check --regions <quill> doc.md` lists every filled field no click reaches. It reports them and does not fail the check. A quill rendered only to files can skip claims.
 
 ## Page setup
 
@@ -288,7 +288,7 @@ The first argument is the widget's name in the PDF, unique in the document. Pass
 
 PDF and Word render as one file. SVG and PNG render one file per page, and only they take a page selection. A PNG renders at 144 ppi unless the render's `ppi` option says otherwise; 300 suits print.
 
-Every PDF render aims for PDF/UA-1, the standard Section 508 checkers use. Where the document falls short, such as an image with no alt text, the render succeeds as a plain tagged PDF and warns with each reason. A document with form fields is always a plain tagged PDF.
+Every PDF render aims for PDF/UA-1, the standard Section 508 checkers use. Where the document falls short, such as an image with no alt text or a first heading below level 1, the render succeeds as a plain tagged PDF and warns with each reason. A document with form fields is always a plain tagged PDF.
 
 ### Word
 
