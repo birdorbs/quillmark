@@ -389,18 +389,17 @@ fn deletions(
             _ => runs.push((k, k + 1)),
         }
     }
-    let slot_index = |k: Scalar| text[..k].iter().filter(|&&c| c == ISLAND_SLOT).count();
-    runs.into_iter()
-        .rev()
+    let slots = |a: Scalar, b: Scalar| text[a..b].iter().filter(|&&c| c == ISLAND_SLOT).count();
+    let (mut read, mut slot) = (0, 0);
+    let mut steps: Vec<Step> = runs
+        .into_iter()
         .map(|(a, b)| {
             let delete: String = text[a..b].iter().collect();
-            let first = slot_index(a);
-            let islands: Vec<Island> = (a..b)
-                .filter(|&k| text[k] == ISLAND_SLOT)
-                .enumerate()
-                .map(|(n, _)| {
-                    island(first + n)
-                        .unwrap_or_else(|| Island::new("", IslandType::Ext("x-orphan".into())))
+            let first = slot + slots(read, a);
+            (read, slot) = (b, first + slots(a, b));
+            let islands: Vec<Island> = (first..slot)
+                .map(|n| {
+                    island(n).unwrap_or_else(|| Island::new("", IslandType::Ext("x-orphan".into())))
                 })
                 .collect();
             let removed = (!islands.is_empty()).then(|| Gone {
@@ -412,7 +411,9 @@ fn deletions(
                 ..Splice::new(a, delete, "")
             })
         })
-        .collect()
+        .collect();
+    steps.reverse();
+    steps
 }
 
 /// Mints ids no part of a scope holds.

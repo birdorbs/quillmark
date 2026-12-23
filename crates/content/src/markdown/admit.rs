@@ -3,15 +3,17 @@
 //! characters, so `1. 123 OG/CC` in an address is that text and no list.
 //!
 //! [`admitting`] rewrites the markdown ahead of the import, which reads one
-//! grammar: each line that would open a block takes a backslash escape, a
-//! line inside a code span joins the one before it, an indent drops, and a
-//! one-line value's newlines are spaces.
+//! grammar: the characters and line ends the import would replace are replaced,
+//! each line that would open a block takes a backslash escape, a line inside a
+//! code span joins the one before it, an indent drops, and a one-line value's
+//! newlines are spaces.
 
 use std::borrow::Cow;
 
 use pulldown_cmark::{Event, Parser};
 
 use super::import::options;
+use super::normalize::{admitted, fence_opener};
 use super::{carrier, html};
 
 /// What a value admits beyond marked text.
@@ -31,8 +33,8 @@ pub fn admitting(markdown: &str, admit: Admit) -> Cow<'_, str> {
         return Cow::Borrowed(markdown);
     }
     let mut lines: Vec<String> = Vec::new();
+    let markdown = admitted(markdown);
     for line in markdown.split('\n') {
-        let line = line.strip_suffix('\r').unwrap_or(line);
         let text = line.trim_start_matches([' ', '\t']);
         match lines.last_mut() {
             Some(last) if admit == Admit::Line && !text.is_empty() && joins(last) => {
@@ -156,8 +158,7 @@ fn opens_block(line: &str) -> bool {
     line.starts_with('>')
         || ((1..=6).contains(&hashes) && ends_marker(&line[hashes..]))
         || (line.starts_with(['-', '+', '*']) && ends_marker(&line[1..]))
-        || line.starts_with("```")
-        || line.starts_with("~~~")
+        || fence_opener(line).is_some()
         || line.starts_with("$$")
         // A thematic break or a setext underline.
         || only(&['*', ' ', '\t'])
@@ -166,7 +167,19 @@ fn opens_block(line: &str) -> bool {
         // A setext underline, a thematic break or a table's delimiter row.
         || (line.contains('-') && only(&['-', '|', ':', ' ', '\t']))
         // A link reference or footnote definition, which reads as no text.
-        || (line.starts_with('[') && line.contains("]:"))
+        || label_end(line).is_some_and(|end| line[end..].starts_with("]:"))
+}
+
+/// The offset of the bracket closing the label `line` opens with, the first
+/// no backslash escapes.
+fn label_end(line: &str) -> Option<usize> {
+    let mut escaped = false;
+    line.strip_prefix('[')?;
+    line.bytes().position(|b| {
+        let closes = b == b']' && !escaped;
+        escaped = b == b'\\' && !escaped;
+        closes
+    })
 }
 
 /// Whether `line` opens an HTML block: a table, or markup the import drops
@@ -309,6 +322,12 @@ mod tests {
         let content = lines("*ACC*/A6\n**123 OG**/CC");
         assert_eq!(plaintext(&content), "ACC/A6\n123 OG/CC");
         assert_eq!(content.marks.len(), 2);
+        for (typed, read) in [
+            ("```make``` builds it", "make builds it"),
+            ("[a](u)]: x", "a]: x"),
+        ] {
+            assert_eq!(plaintext(&lines(typed)), read, "{typed:?}");
+        }
     }
 
     #[test]
