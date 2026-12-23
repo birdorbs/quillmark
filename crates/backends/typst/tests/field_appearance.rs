@@ -127,3 +127,58 @@ fn a_dial_the_widget_cannot_honour_is_rejected() {
         );
     }
 }
+
+/// A live session names each field whose value the stamped appearance loses
+/// part of, a card's among them.
+#[test]
+fn a_value_the_stamped_form_cannot_show_warns_at_its_field() {
+    const PLATE: &str = r#"
+#import "@local/quillmark-helper:0.2.0" as qm
+#set page(width: 600pt, height: 400pt, margin: 50pt)
+#let box(name, value, ..args) = qm.form-field(name, type: "text", width: 100pt, value: value, ..args)
+#let long = "Sample name " * 20
+#box("subject", long, field: "subject")
+#for (i, card) in qm.data.at("$cards").enumerate() {
+  box("card" + str(i), "→ here", field: card.at("$path") + "subject")
+}
+#box("loose", long, size: 10pt)
+#box("short", "Ada")
+#box("low", "Ada", height: 9pt)
+"#;
+    const SCHEMA: &str = "\
+schema:
+  main:
+    fields:
+      subject: { type: text }
+  aside:
+    fields:
+      subject: { type: text }
+  note:
+    fields:
+      subject: { type: text }
+";
+    let session = quillmark_core::session::LiveSession::open(
+        &quillmark_typst::TypstBackend::default(),
+        &common::quill_with_plate(&common::yaml(SCHEMA), PLATE),
+        &serde_json::json!({ "$cards": [{ "$kind": "aside" }, { "$kind": "note" }] }),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .expect("open");
+    let warned: Vec<_> = session
+        .warnings()
+        .iter()
+        .map(|d| (d.code.as_deref().unwrap_or(""), d.path.as_deref()))
+        .collect();
+    assert_eq!(
+        warned,
+        [
+            ("typst::text_overflow", Some("main.subject")),
+            ("typst::unencodable_text", Some("cards.aside[0].subject")),
+            ("typst::unencodable_text", Some("cards.note[1].subject")),
+            ("typst::text_overflow", None),
+        ]
+    );
+    let loose = &session.warnings()[3].message;
+    assert!(loose.starts_with("form field `loose`"), "{loose}");
+}

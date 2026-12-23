@@ -35,6 +35,10 @@ const TEXT_TOP_INSET: f32 = 1.0;
 /// when it centres a one-line value in its box.
 const ONE_LINE_RISE: f32 = 0.65;
 
+/// How far a face's descenders reach below the baseline, as a fraction of its
+/// size: the deepest of the three, Times'.
+const DESCENT: f32 = 0.217;
+
 /// Line height = point size × this.
 const LINE_SPACING: f32 = 1.2;
 
@@ -87,28 +91,28 @@ fn wrapped(spec: &FieldSpec, value: &str, room: f32, h: f32) -> (f32, Vec<Vec<u8
     }
 }
 
+/// From the box's top edge to the foot of the last line's descenders.
 fn lines_height(size: f32, lines: usize) -> f32 {
-    TEXT_TOP_INSET + size + (lines.max(1) - 1) as f32 * size * LINE_SPACING
+    TEXT_TOP_INSET + size * (1.0 + (lines.max(1) - 1) as f32 * LINE_SPACING + DESCENT)
 }
 
 /// Whether the baked appearance cuts off some of `spec`'s value: a line wider
 /// than the box, or wrapped lines taller than it, at the size it draws them,
 /// which an auto-sized value reaches only at its smallest, 4 pt.
-pub fn overflows(spec: &FieldSpec) -> bool {
+pub(crate) fn overflows(spec: &FieldSpec) -> bool {
     spec.value
         .as_deref()
         .and_then(|value| layout(spec, value))
         .is_some_and(|layout| layout.overflows)
 }
 
-/// The size the baked appearance draws an auto-sized value at, once it has
-/// shrunk to fit its box. `None` where the widget carries its own size or
-/// draws no text.
-pub fn auto_size(spec: &FieldSpec) -> Option<f32> {
-    if explicit_size(spec).is_some() {
-        return None;
-    }
-    layout(spec, spec.value.as_deref()?).map(|layout| layout.size)
+/// The size the baked appearance shrinks an auto-sized value to for it to fit
+/// its box. `None` where the value is set at the size the box gives any, or at
+/// the widget's own, or draws no text.
+pub(crate) fn fitted(spec: &FieldSpec) -> Option<f32> {
+    let [_, y0, _, y1] = spec.rect;
+    let layout = layout(spec, spec.value.as_deref()?)?;
+    Some(layout.size).filter(|size| *size < text_size(spec, y1 - y0))
 }
 
 /// How the baked appearance would set `text` in `spec`'s box, whatever value
@@ -153,7 +157,8 @@ fn layout(spec: &FieldSpec, value: &str) -> Option<Layout> {
         } else {
             h - size - TEXT_TOP_INSET
         };
-        let overflows = lines.iter().any(|line| spec.font.width(line, size) > room);
+        let overflows = lines.iter().any(|line| spec.font.width(line, size) > room)
+            || (lines.len() > 1 && lines_height(size, lines.len()) > h);
         (size, y, lines, overflows)
     };
     let (size, y, lines, overflows) = match &spec.field_type {
@@ -180,9 +185,9 @@ fn layout(spec: &FieldSpec, value: &str) -> Option<Layout> {
     })
 }
 
-/// `value` broken where a line would pass `room` at `size`: at a space, after
-/// a hyphen inside a word, and inside a piece wider than `room` on its own. A
-/// newline always breaks, and a space a break falls on is not drawn.
+/// `value` broken where a line would pass `room` at `size`: at a space or a tab,
+/// after a hyphen inside a word, and inside a piece wider than `room` on its
+/// own. A newline always breaks, and a space a break falls on is not drawn.
 ///
 /// The hyphen break is a browser's: a surface typing over the box in the same
 /// face wraps with the browser's line breaker, and the value must rest on the
@@ -194,7 +199,7 @@ fn wrap(font: FormFont, value: &str, room: f32, size: f32) -> Vec<Vec<u8>> {
         let mut line: Vec<u8> = Vec::new();
         let mut line_width = 0.0;
         let mut first = true;
-        for word in paragraph.split(' ') {
+        for word in paragraph.split([' ', '\t']) {
             let word = winansi_encode(word);
             for (j, piece) in hyphen_pieces(&word).enumerate() {
                 let glue = if j == 0 && !first { space } else { 0.0 };
@@ -546,6 +551,8 @@ mod tests {
         assert_eq!(shown(&spec).1, ["aaaa well-", "known"]);
         paragraph(&mut spec, "aaaa 555-0100", [0.0, 0.0, room, 400.0]);
         assert_eq!(shown(&spec).1, ["aaaa", "555-0100"]);
+        paragraph(&mut spec, "a\ta aaaa\taaaa", [0.0, 0.0, room, 400.0]);
+        assert_eq!(shown(&spec).1, ["a a aaaa", "aaaa"], "a tab is a space");
         for (value, lines) in [
             ("ooo caf\u{e9}-known", ["ooo caf\u{e9}-", "known"]),
             ("ooo 19\u{2013}20", ["ooo 19\u{2013}", "20"]),
@@ -604,8 +611,8 @@ mod tests {
         let (size, lines) = shown(&spec);
         assert!(size < 12.0, "{size}");
         assert!(
-            TEXT_TOP_INSET + size + (lines.len() - 1) as f32 * size * LINE_SPACING <= 60.0,
-            "{} lines at {size}pt overflow the box",
+            TEXT_TOP_INSET + size * (1.0 + (lines.len() - 1) as f32 * LINE_SPACING + 0.21) <= 60.0,
+            "{} lines at {size}pt overflow the box, the last one's descenders counted",
             lines.len()
         );
 
@@ -661,6 +668,8 @@ mod tests {
         line.value = Some("Sample ".repeat(6));
         line.font_size = Some(12.0);
         assert!(overflows(&line), "a widget's own size does not shrink");
+        line.value = Some("Ada\nGrace".into());
+        assert!(overflows(&line), "a second line falls under the box");
 
         let mut box_ = text(None);
         paragraph(
@@ -681,25 +690,18 @@ mod tests {
     fn an_auto_sized_value_reports_the_size_it_shrinks_to() {
         let mut line = text(Some("Ada"));
         line.rect = [0.0, 0.0, 150.0, 20.0];
-        let short = auto_size(&line).expect("an auto-sized line");
-        line.value = Some("Sample ".repeat(10));
-        let long = auto_size(&line).expect("an auto-sized line");
-        assert!(
-            long < short,
-            "a long line shrinks from {short}pt to {long}pt"
-        );
+        assert_eq!(fitted(&line), None, "a short line does not shrink");
+        line.rect[3] = 9.0;
+        assert_eq!(fitted(&line), None, "nor in a box that is itself short");
+        line.rect[3] = 20.0;
         line.value = Some("Sample ".repeat(30));
         assert_eq!(
-            auto_size(&line),
+            fitted(&line),
             Some(MIN_SIZE),
             "a cut-off line is at its smallest"
         );
         line.font_size = Some(12.0);
-        assert_eq!(
-            auto_size(&line),
-            None,
-            "a widget's own size is not an auto-size"
-        );
+        assert_eq!(fitted(&line), None, "a widget's own size does not shrink");
 
         let mut box_ = text(None);
         paragraph(
@@ -707,7 +709,7 @@ mod tests {
             &"Sample text. ".repeat(40),
             [0.0, 0.0, 200.0, 60.0],
         );
-        let size = auto_size(&box_).expect("an auto-sized paragraph");
+        let size = fitted(&box_).expect("an auto-sized paragraph");
         assert!(
             size > MIN_SIZE && size < MAX_SIZE,
             "a paragraph shrinks to {size}pt to fit"

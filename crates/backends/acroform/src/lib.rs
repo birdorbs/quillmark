@@ -17,12 +17,13 @@ use quillmark_core::{
     backend::{Backend, CompileInput, Compiled, Compiler, Pages},
     error::{Diagnostic, RenderError, RenderResult, Severity},
     quill::{BlockConstruct, Quill},
-    region::{RenderedRegion, plate_addr_to_doc_path},
+    region::RenderedRegion,
     types::{Artifact, OutputFormat, RenderOptions},
     widget::{TextFit, Widget},
 };
 use quillmark_pdf::{
-    AppearanceStates, FieldSpec, FieldType, StampOptions, regions_of, stamp, widgets_of,
+    AppearanceStates, FieldSpec, StampOptions, ValueCodes, regions_of, stamp, value_warnings,
+    widgets_of,
 };
 
 use hayro::hayro_interpret::{InterpreterSettings, font::FontQuery};
@@ -35,9 +36,10 @@ use std::sync::Arc;
 
 const FORM_PDF: &str = "form.pdf";
 
-/// The smallest size, in points, a printed form's text stays readable at. An
-/// auto-sized value that shrinks below it to fit warns as one that does not.
-const READABLE_SIZE: f32 = 6.0;
+const VALUE_CODES: ValueCodes = ValueCodes {
+    unencodable: "acroform::unencodable_text",
+    overflow: "acroform::text_overflow",
+};
 
 const SUPPORTED_FORMATS: &[OutputFormat] = &[OutputFormat::PDF];
 
@@ -161,81 +163,6 @@ pub fn resolves_schema_address(config: &QuillConfig, path: &str) -> bool {
     bind::bind(config, "", path).is_ok()
 }
 
-/// The warnings on what the baked appearance draws of each field's value, one
-/// of each code per field, anchored at the field: `acroform::unencodable_text`
-/// where it draws characters as `?`, and `acroform::text_overflow` where it
-/// cuts the value off or shrinks it below [`READABLE_SIZE`].
-fn value_warnings(field_specs: &[FieldSpec]) -> Vec<Diagnostic> {
-    let mut warned = std::collections::BTreeSet::new();
-    let mut warnings = Vec::new();
-    for spec in field_specs {
-        let (Some(field), Some(value)) = (spec.schema_field.as_deref(), spec.value.as_deref())
-        else {
-            continue;
-        };
-        if !matches!(
-            spec.field_type,
-            FieldType::Text { .. } | FieldType::Choice { .. }
-        ) {
-            continue;
-        }
-        let path = || {
-            plate_addr_to_doc_path(field, &[])
-                .map_or_else(|| field.to_string(), |path| path.to_string())
-        };
-        let count = quillmark_pdf::unencodable_chars(value);
-        if count > 0 && warned.insert((field, "acroform::unencodable_text")) {
-            warnings.push(
-                Diagnostic::new(
-                    Severity::Warning,
-                    format!(
-                        "{count} character(s) in this field are outside the form's font and \
-                         draw as `?` in the preview and wherever the form's own appearance shows"
-                    ),
-                )
-                .with_code("acroform::unencodable_text".to_string())
-                .with_path(path())
-                .with_hint(
-                    "The filled field keeps the full text, and a viewer that redraws the field \
-                     (Acrobat, Chrome, pdf.js) shows it."
-                        .to_string(),
-                ),
-            );
-        }
-        let small = quillmark_pdf::auto_size(spec).filter(|size| *size < READABLE_SIZE);
-        let overflow = if quillmark_pdf::overflows(spec) {
-            Some((
-                "this field's text does not fit its box even at the smallest size, so the \
-                 preview cuts it off"
-                    .to_string(),
-                "The filled field keeps the full text; shorten it to show all of it on the \
-                 printed form.",
-            ))
-        } else {
-            small.map(|size| {
-                (
-                    format!(
-                        "this field's text fits its box only at {size:.1} pt, too small to read \
-                         on the printed form"
-                    ),
-                    "A viewer shrinks it the same way; shorten it to print at a readable size.",
-                )
-            })
-        };
-        if let Some((message, hint)) = overflow
-            && warned.insert((field, "acroform::text_overflow"))
-        {
-            warnings.push(
-                Diagnostic::new(Severity::Warning, message)
-                    .with_code("acroform::text_overflow".to_string())
-                    .with_path(path())
-                    .with_hint(hint.to_string()),
-            );
-        }
-    }
-    warnings
-}
-
 fn resolve_field_specs(bound: &[BoundWidget], json_data: &serde_json::Value) -> Vec<FieldSpec> {
     bound
         .iter()
@@ -284,7 +211,7 @@ impl Compiler for FormCompiler {
         self.last = Some((field_specs.clone(), raster.clone()));
         Ok(Box::new(FilledForm {
             form: self.form.clone(),
-            warnings: value_warnings(&field_specs),
+            warnings: value_warnings(&field_specs, &[], &VALUE_CODES),
             field_specs,
             raster,
         }))

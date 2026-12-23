@@ -176,8 +176,11 @@ pub(crate) fn apply_producer_stamp(
 fn winansi_byte(c: char) -> Option<u8> {
     let cp = c as u32;
     match cp {
+        // No face has a glyph for a tab, which a viewer sets as a gap, nor for
+        // a line break inside a line.
+        0x09 | 0x0A | 0x0D => Some(b' '),
         // ASCII and the upper Latin-1 range are identity-mapped in WinAnsi.
-        0x00..=0x7F | 0xA0..=0xFF => Some(cp as u8),
+        0x20..=0x7E | 0xA0..=0xFF => Some(cp as u8),
         // The CP1252 `0x80..=0x9F` block holds typographic punctuation at code
         // points elsewhere in Unicode.
         _ => match c {
@@ -215,7 +218,7 @@ fn winansi_byte(c: char) -> Option<u8> {
 
 /// How many characters of `s` a baked appearance draws as `?`: those WinAnsi
 /// (CP1252) cannot represent.
-pub fn unencodable_chars(s: &str) -> usize {
+pub(crate) fn unencodable_chars(s: &str) -> usize {
     s.chars().filter(|&c| winansi_byte(c).is_none()).count()
 }
 
@@ -274,6 +277,8 @@ mod tests {
     fn winansi_unmappable_becomes_question_mark() {
         assert_eq!(winansi_encode("日本語"), b"???");
         assert_eq!(winansi_encode("a😀b"), b"a?b");
+        assert_eq!(winansi_encode("a\u{1}\tb\u{7F}"), b"a? b?");
+        assert_eq!(unencodable_chars("a\u{1}\tb\u{7F}\r\n"), 2);
     }
 
     #[test]

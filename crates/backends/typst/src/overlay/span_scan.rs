@@ -26,7 +26,7 @@ use typst_layout::{PagedDocument, PagedIntrospector};
 
 use quillmark_core::region::{ContentHit, HitGranularity, RenderedRegion};
 
-use crate::emit::SegmentMap;
+use crate::emit::{EscapeCtx, SegmentMap};
 use quillmark_docx::from_typst::tags::{artifact_edge, marker, relocated};
 
 /// A tracked byte window in the helper `lib.typ`: the schema field whose ink
@@ -498,6 +498,8 @@ enum Item<'a> {
         offset: u16,
         /// A glyph rather than a `Shape` or `Image`.
         glyph: bool,
+        /// The first glyph of its text item.
+        starts: bool,
         aabb: &'a dyn Fn() -> Aabb,
     },
     Marker {
@@ -538,7 +540,7 @@ fn walk_items(frame: &Frame, ts: Transform, page: usize, visit: &mut ItemVisitor
             FrameItem::Text(text) => {
                 let bb = text.bbox();
                 let mut cursor = Point::zero();
-                for glyph in &text.glyphs {
+                for (n, glyph) in text.glyphs.iter().enumerate() {
                     let advance =
                         Point::new(glyph.x_advance.at(text.size), glyph.y_advance.at(text.size));
                     let offset =
@@ -552,6 +554,7 @@ fn walk_items(frame: &Frame, ts: Transform, page: usize, visit: &mut ItemVisitor
                             span: glyph.span.0,
                             offset: glyph.span.1,
                             glyph: true,
+                            starts: n == 0,
                             aabb: &|| item_aabb(p, lo, hi, ts),
                         },
                     );
@@ -567,6 +570,7 @@ fn walk_items(frame: &Frame, ts: Transform, page: usize, visit: &mut ItemVisitor
                         span: *span,
                         offset: 0,
                         glyph: false,
+                        starts: false,
                         aabb: &|| item_aabb(p, bb.min, bb.max, ts),
                     },
                 );
@@ -580,6 +584,7 @@ fn walk_items(frame: &Frame, ts: Transform, page: usize, visit: &mut ItemVisitor
                         span: *span,
                         offset: 0,
                         glyph: false,
+                        starts: false,
                         aabb: &|| item_aabb(p, Point::zero(), sz, ts),
                     },
                 );
@@ -735,8 +740,8 @@ impl<'a> Scan<'a> {
 
     /// A point (PDF bottom-left points) → content position in a content field,
     /// resolving to the nearest glyph within `tol` points. Degrades to the
-    /// segment's content start when the resolved node nests inside no single
-    /// run (a multi-line `#raw` block, or structural ink).
+    /// segment's content start on structural ink, and on code whose lines
+    /// [`code_positions`] cannot tell apart.
     pub(crate) fn position_at(&self, page: usize, x: f32, y: f32, tol: f32) -> Option<ContentHit> {
         if self.windows.is_empty() {
             return None;
@@ -761,12 +766,42 @@ impl<'a> Scan<'a> {
         )?;
         let window = &self.windows[hit.window];
         let segmap = &window.segments[hit.seg?];
-        let (pos, granularity) = invert_hit(self.helper, segmap, &hit.node, hit.offset);
+        let code = code_runs(segmap, &hit.node);
+        let (pos, granularity) = if code.is_empty() {
+            invert_hit(self.helper, segmap, &hit.node, hit.offset)
+        } else {
+            let of_node =
+                |g: &&GlyphHit| (g.window, g.seg, &g.node) == (hit.window, hit.seg, &hit.node);
+            let nth = hits
+                .iter()
+                .filter(of_node)
+                .position(|g| std::ptr::eq(g, hit));
+            let all = self.segment_glyphs(hit.window, hit.seg?);
+            let glyphs: Vec<&GlyphHit> = all.iter().filter(of_node).collect();
+            let before = glyphs.iter().filter(|g| g.page < page).count();
+            match (code_positions(self.helper, &code, &glyphs), nth) {
+                (Some(at), Some(nth)) => (at[before + nth], HitGranularity::Cluster),
+                _ => (segmap.content.start, HitGranularity::Segment),
+            }
+        };
         Some(ContentHit::new(window.path.clone(), pos).with_granularity(granularity))
     }
 
+    /// The glyphs of one segment on every page, in walk order.
+    fn segment_glyphs(&self, window: usize, seg: usize) -> Vec<GlyphHit> {
+        let mut cls = self.classifier();
+        let mut hits = Vec::new();
+        for (page, p) in self.doc.pages().iter().enumerate() {
+            let only = Some((window, Some(seg)));
+            walk_glyphs(&p.frame, page, &mut cls, only, &mut hits);
+        }
+        hits
+    }
+
     /// A content position → caret rect: the box of the frame glyph whose
-    /// resolved node covers `pos`, with `span` collapsed to `[pos, pos]`.
+    /// resolved node covers `pos`, with `span` collapsed to `[pos, pos]`. Code
+    /// whose lines [`code_positions`] cannot tell apart answers its whole box
+    /// on the first page it stands on.
     pub(crate) fn locate(&self, field: &str, pos: usize) -> Option<RenderedRegion> {
         if self.windows.is_empty() {
             return None;
@@ -780,19 +815,38 @@ impl<'a> Scan<'a> {
             .segments
             .iter()
             .position(|s| s.content.start <= pos && pos <= s.content.end)?;
-        let target_gen = forward_pos(self.helper, &window.segments[seg_idx], pos);
-
-        let mut cls = self.classifier();
-        let mut hits = Vec::new();
-        for (page, p) in self.doc.pages().iter().enumerate() {
-            walk_glyphs(
-                &p.frame,
-                page,
-                &mut cls,
-                Some((wi, Some(seg_idx))),
-                &mut hits,
-            );
+        let segmap = &window.segments[seg_idx];
+        let hits = self.segment_glyphs(wi, seg_idx);
+        let caret = |page: usize, rect: &Aabb| {
+            let page_h = self.doc.pages().get(page)?.frame.size().y.to_pt();
+            Some(
+                RenderedRegion::new(field.to_string(), page, pdf_rect(rect, page_h))
+                    .with_span([pos, pos]),
+            )
+        };
+        let run = run_at(segmap, pos);
+        if let Some((_, gen_r, EscapeCtx::StringLit)) = run {
+            let of_node = |g: &&GlyphHit| g.node.start <= gen_r.start && gen_r.end <= g.node.end;
+            let glyphs: Vec<&GlyphHit> = hits.iter().filter(of_node).collect();
+            let first = glyphs.first()?;
+            let code = code_runs(segmap, &first.node);
+            if let Some(at) = code_positions(self.helper, &code, &glyphs) {
+                let (_, g) = at
+                    .iter()
+                    .zip(&glyphs)
+                    .min_by_key(|&(&at, _)| (at > pos, at.abs_diff(pos)))?;
+                return caret(g.page, &g.rect);
+            }
+            let mut rect = first.rect;
+            for g in glyphs.iter().filter(|g| g.page == first.page) {
+                rect.union(g.rect);
+            }
+            return caret(first.page, &rect);
         }
+        let target_gen = match run {
+            Some(run) => forward_pos(self.helper, run, pos),
+            None => segmap.generated.start,
+        };
 
         // A covering glyph always beats a non-covering one, so a caret near a
         // run edge still resolves; `min_by_key` keeps the first on ties.
@@ -805,11 +859,7 @@ impl<'a> Scan<'a> {
                 (caret as isize - target_gen as isize).unsigned_abs(),
             )
         })?;
-        let page_h = self.doc.pages().get(g.page)?.frame.size().y.to_pt();
-        Some(
-            RenderedRegion::new(field.to_string(), g.page, pdf_rect(&g.rect, page_h))
-                .with_span([pos, pos]),
-        )
+        caret(g.page, &g.rect)
     }
 }
 
@@ -902,6 +952,9 @@ struct GlyphHit {
     /// than 64 KiB saturates it: the caret floors to the cluster boundary
     /// instead of the exact glyph. No emitted node approaches that bound.
     offset: u16,
+    /// The text item it is of, counted over the page walked; `None` for a
+    /// drawing.
+    item: Option<usize>,
     window: usize,
     seg: Option<usize>,
 }
@@ -920,13 +973,19 @@ fn walk_glyphs(
     only: Option<(usize, Option<usize>)>,
     out: &mut Vec<GlyphHit>,
 ) {
+    let mut items = 0;
     walk_items(frame, Transform::identity(), page, &mut |page, item| {
         let Item::Ink {
-            span, offset, aabb, ..
+            span,
+            offset,
+            glyph,
+            starts,
+            aabb,
         } = item
         else {
             return;
         };
+        items += usize::from(starts);
         let Some((w, seg)) = cls.classify_seg(span) else {
             return;
         };
@@ -939,6 +998,7 @@ fn walk_glyphs(
                 rect: aabb(),
                 node,
                 offset,
+                item: glyph.then_some(items),
                 window: w,
                 seg,
             });
@@ -946,10 +1006,51 @@ fn walk_glyphs(
     });
 }
 
-/// The content scalar offset a glyph's generated position maps to. With no owning
-/// run (the `#raw` multi-line case, where every line shares one node wider than
-/// any run) the safe degrade is the segment's content start, not a node-start
-/// computation that could land outside every line's own text.
+type MapRun<'m> = &'m (Range<usize>, Range<usize>, EscapeCtx);
+
+/// The lines of code `node` prints: the runs of string literal inside it.
+fn code_runs<'m>(segmap: &'m SegmentMap, node: &Range<usize>) -> Vec<MapRun<'m>> {
+    segmap
+        .runs
+        .iter()
+        .filter(|(_, g, ctx)| {
+            *ctx == EscapeCtx::StringLit && node.start <= g.start && g.end <= node.end
+        })
+        .collect()
+}
+
+/// The content position of each of `glyphs`, all the glyphs of the node that
+/// prints `code`, in walk order. Every line of a `raw` element carries the
+/// element's span, and a glyph's offset counts from its line's start, so the
+/// text item holding offset 0 opens the next line that prints any. `None` where
+/// the lines opened are not those of `code`, once for each place a plate
+/// prints it, as where its rules set line numbers in the code's own ink.
+fn code_positions(
+    helper: &Source,
+    code: &[MapRun<'_>],
+    glyphs: &[&GlyphHit],
+) -> Option<Vec<usize>> {
+    let lines: Vec<MapRun<'_>> = code
+        .iter()
+        .copied()
+        .filter(|(c, ..)| !c.is_empty())
+        .collect();
+    let mut opened = 0usize;
+    let mut out = Vec::with_capacity(glyphs.len());
+    for item in glyphs.chunk_by(|a, b| (a.page, a.item) == (b.page, b.item)) {
+        opened += usize::from(item[0].item.is_some() && item.iter().any(|g| g.offset == 0));
+        let line = opened.checked_sub(1)?;
+        let (content, generated, _) = lines[line % lines.len()];
+        let text = &helper.text()[generated.clone()];
+        out.extend(item.iter().map(|g| {
+            content.start + crate::emit::code_offset(text, g.offset as usize).min(content.len())
+        }));
+    }
+    (opened % lines.len() == 0).then_some(out)
+}
+
+/// The content scalar offset a glyph's generated position maps to. With no
+/// owning run the safe degrade is the segment's content start.
 fn invert_hit(
     helper: &Source,
     segmap: &SegmentMap,
@@ -973,26 +1074,22 @@ fn invert_hit(
     (pos, HitGranularity::Cluster)
 }
 
-/// The generated byte `pos` maps to: the run containing it, else the nearest
-/// preceding run. A position in a structural gap — one past a hard break, or
-/// one past the segment's last content character, where a caret sits while
-/// typing — lands on that run's generated end, which
-/// [`forward_content_offset`](crate::emit::forward_content_offset) saturates to.
-/// The segment's generated window start is the floor only when no run precedes
-/// `pos`.
-fn forward_pos(helper: &Source, segmap: &SegmentMap, pos: usize) -> usize {
-    let run = segmap
+/// The run containing `pos`, else the nearest preceding one: a position in a
+/// structural gap, one past a hard break, or one past the segment's last
+/// content character, where a caret sits while typing, is that run's end.
+fn run_at(segmap: &SegmentMap, pos: usize) -> Option<MapRun<'_>> {
+    segmap
         .runs
         .iter()
         .find(|(c, _, _)| c.start <= pos && pos < c.end)
-        .or_else(|| segmap.runs.iter().rev().find(|(c, _, _)| c.end <= pos));
-    match run {
-        Some((content_r, gen_r, ctx)) => {
-            let gen_text = &helper.text()[gen_r.clone()];
-            gen_r.start + crate::emit::forward_content_offset(gen_text, *ctx, pos - content_r.start)
-        }
-        None => segmap.generated.start,
-    }
+        .or_else(|| segmap.runs.iter().rev().find(|(c, _, _)| c.end <= pos))
+}
+
+/// The generated byte `pos` maps to in its `run`, one past the run's end
+/// [saturating](crate::emit::forward_content_offset) there.
+fn forward_pos(helper: &Source, (content_r, gen_r, ctx): MapRun<'_>, pos: usize) -> usize {
+    let gen_text = &helper.text()[gen_r.clone()];
+    gen_r.start + crate::emit::forward_content_offset(gen_text, *ctx, pos - content_r.start)
 }
 
 #[cfg(test)]

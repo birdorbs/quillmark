@@ -488,9 +488,9 @@ pub enum HitGranularity {
     /// `pos` is the first content char of the grapheme cluster under the point.
     /// A caret UI can place the caret there directly.
     Cluster,
-    /// The point landed on origin-less ink (list markers, numbering, a code
-    /// fence's interior), so `pos` degraded to the containing segment's content
-    /// start. A caret UI should read it as a segment selection.
+    /// The point landed on origin-less ink (list markers, numbering, code
+    /// whose lines the plate hides), so `pos` degraded to the containing
+    /// segment's content start. A caret UI should read it as a segment selection.
     Segment,
 }
 
