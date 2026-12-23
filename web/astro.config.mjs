@@ -65,7 +65,7 @@ export default defineConfig({
 					tag: 'meta',
 					attrs: {
 						property: 'og:image:alt',
-						content: 'The Quillmark wordmark beside a memorandum page rendered from Markdown.'
+						content: 'An invoice as a form and as its finished page, beside the words: Turn a document into a form people fill in.'
 					}
 				},
 				{ tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } }

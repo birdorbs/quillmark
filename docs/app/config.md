@@ -57,7 +57,7 @@ limits:
 | `web.enabled` | `true` | Whether the web page is served. `false` serves only the API |
 | `web.theme` | `app.css` beside the file | The theme file |
 | `web.links` | None | Links in the page's head, as labels mapped to `https://` addresses |
-| `web.documents` | `true` | Whether the app keeps what a visitor edits, in their browser. `false` suits a public demo or a shared computer: the page has no **Documents** drawer and no **Save as file**, offers the forms in its head, and starts over on a reload |
+| `web.documents` | `true` | Whether the app keeps what a visitor edits, in their browser. `false` suits a public demo or a shared computer: the page has no **Documents** drawer, document names, **Save as file** or **Open file…**, offers the forms in its head, and starts over on a reload. **Copy link** and the downloads stay |
 | `web.author_controls` | `false` | Whether the page shows the author's controls, such as the document's source |
 
 ### The API
