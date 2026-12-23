@@ -1,13 +1,12 @@
-//! Compile gate on the re-exports `quillmark-cli` does not reach. This file
-//! names only `quillmark::` and annotates every binding explicitly, so a type
-//! dropping out of `crates/quillmark/src/lib.rs` stops it compiling.
+//! Compile gate on the facade: an app that names only `quillmark::` and
+//! annotates what it holds, so a name dropped from `crates/quillmark/src/lib.rs`
+//! that an app writes stops this compiling.
 
 use std::collections::HashMap;
 
 use quillmark::{
-    AnchorRead, AnchorSelector, Annotated, AnnotatedMarkdown, CalendarDate, CardReader, Content,
-    DocPath, Document, DocumentAnchor, DocumentRevised, EditError, ImportError, ParseDateError,
-    Parsed, Quill, QuillReference, QuillValue, Reattached, Receipt, TypedReader, TypedWriter,
+    AnchorSelector, Attachments, BoundParseError, CalendarDate, Diagnostic, DocPath, DocSeg,
+    Document, EditError, ParseError, Quill, QuillValue, Receipt, Target, TypedWriter,
 };
 
 mod common;
@@ -36,116 +35,117 @@ fn quill() -> Quill {
     common::quill_from_files(&[("Quill.yaml", QUILL)])
 }
 
-#[test]
-fn typed_write_and_read_spell_through_the_facade() {
-    let quill = quill();
-    let reference: QuillReference = "facade_surface".parse().expect("reference parses");
-    let mut doc = Document::new(reference);
-    {
-        let mut writer: TypedWriter = quill.writer(&mut doc);
-        writer.set("subject", "Hello **world**").expect("richtext");
-        writer
-            .add_card("note", [("prose", "a *card*")], None, None)
-            .expect("note is a declared card kind");
+/// One refusal type over every verb, as an HTTP handler has.
+#[derive(Debug)]
+struct Refused(Vec<Diagnostic>);
+
+impl From<ParseError> for Refused {
+    fn from(e: ParseError) -> Self {
+        Self(vec![e.to_diagnostic()])
     }
+}
 
-    let reader: TypedReader = quill.reader(&doc);
+impl From<BoundParseError> for Refused {
+    fn from(e: BoundParseError) -> Self {
+        Self(e.to_diagnostics())
+    }
+}
 
-    let subject: Option<QuillValue> = reader.get("subject").expect("subject is declared");
-    assert_eq!(
-        subject.as_ref().and_then(|v| v.as_str()),
-        Some("Hello **world**")
-    );
+impl From<EditError> for Refused {
+    fn from(e: EditError) -> Self {
+        Self(vec![e.to_diagnostic(e.doc_path(&DocPath::main()))])
+    }
+}
 
-    let typo: Result<Option<QuillValue>, EditError> = reader.get("nope");
-    assert!(
-        matches!(typo, Err(EditError::UnknownField { .. })),
-        "{typo:?}"
-    );
-
-    let card: CardReader = reader.card(0).expect("the note card resolves its schema");
-    assert_eq!(card.kind(), Some("note"));
-    let prose: Option<QuillValue> = card.get("prose").expect("prose is declared on `note`");
-    assert_eq!(prose.as_ref().and_then(|v| v.as_str()), Some("a *card*"));
+fn fill(w: &mut TypedWriter<'_>, name: &str, value: QuillValue) -> Result<(), Refused> {
+    w.set(name, value)?;
+    Ok(())
 }
 
 #[test]
-fn content_lane_spells_through_the_facade() {
+fn an_app_fills_a_document_and_routes_each_refusal() {
     let quill = quill();
-    let md = "~~~\n$quill: facade_surface\n$kind: main\nsubject: Hello **world**\n~~~\n\n# Body\n";
-    let parsed: Parsed = quill.parse(md).expect("document matches the quill");
-    let mut doc = parsed.document;
+    let mut doc: Document = quill.empty_document();
+    let mut writer = quill.writer(&mut doc);
+    fill(&mut writer, "subject", "Hello **world**".into()).expect("richtext");
+    writer
+        .add_card("note", [("prose", "a *card*")], None, None)
+        .expect("note is a declared card kind");
+    let Refused(typo) = fill(&mut writer, "nope", "x".into()).expect_err("undeclared");
+    assert_eq!(typo[0].path.as_deref(), Some("main.nope"));
 
-    let _: &Content = doc.main().body();
-    let reader: TypedReader = quill.reader(&doc);
-    let _: Option<Content> = reader.get_content("subject").expect("subject is declared");
-    let _: Annotated = doc
-        .main()
-        .annotated(quillmark::Target::Body)
-        .expect("the body reads");
-
-    let revised: Result<Receipt, EditError> =
-        doc.main_mut()
-            .revise(quillmark::Target::Body, "# Body", None);
-    let Receipt {
-        applied,
-        dropped_anchors,
-        ..
-    } = revised.expect("a heading imports");
-    let _: quillmark::Change = applied;
-    let _: Vec<quillmark::Dropped> = dropped_anchors;
-    let _: fn(ImportError) -> EditError = EditError::Import;
-
-    let read: AnnotatedMarkdown = doc.to_markdown_annotated();
-    let _: &[DocumentAnchor] = &read.anchors;
-
-    let markdown = doc.to_markdown();
-    let revised: DocumentRevised = quill
-        .writer(&mut doc)
-        .revise_document(&markdown)
-        .expect("the document's own markdown revises");
-    let _: &[AnchorSelector] = &revised.dropped_anchors;
-    let _: &[Option<usize>] = &revised.from;
-
-    let selectors: Vec<AnchorSelector> = doc.anchor_contexts();
-    let _: Option<AnchorSelector> = doc.anchor_context("c1");
-    let changes: HashMap<DocPath, quillmark::Change> = HashMap::new();
-    let Reattached {
-        reattached,
-        orphaned,
-        ..
-    } = doc.reattach(&selectors, &changes);
-    let _: Option<AnchorRead> = None;
-    let _: (Vec<AnchorSelector>, Vec<AnchorSelector>) = (reattached, orphaned);
+    let read = |quill: &Quill, md: &str| -> Result<Document, Refused> {
+        Document::parse(md)?;
+        Ok(quill.parse(md)?.document)
+    };
+    assert_eq!(read(&quill, &doc.to_markdown()).expect("reads"), doc);
+    assert!(read(&quill, "no block").is_err());
 }
 
 #[test]
-fn a_render_date_refusal_spells_through_the_facade() {
-    let refused: Result<CalendarDate, ParseDateError> = "2026-02-30".parse();
-    assert!(refused.is_err(), "February has no 30th");
+fn an_editor_guards_a_write_and_keeps_its_comments() {
+    let quill = quill();
+    let mut doc = quill.empty_document();
+    let base = doc.main().hash_of("subject").expect("a content field");
+    let mut write = |text: &str| -> Result<Receipt, EditError> {
+        quill
+            .writer(&mut doc)
+            .revise(Target::Field("subject"), text, Some(&base))
+    };
+    let receipt = write("Hello").expect("the base is current");
+    assert_ne!(receipt.hash, base);
+    assert!(matches!(write("Bye"), Err(EditError::StaleBase(_))));
+
+    let comments: Vec<AnchorSelector> = doc.anchor_contexts();
+    assert!(doc.reattach(&comments, &HashMap::new()).orphaned.is_empty());
 }
 
 #[cfg(feature = "typst")]
 #[test]
-fn preview_regions_spell_through_the_facade() {
+fn a_preview_routes_a_click_to_its_card() {
     use quillmark::{
-        ContentHit, Engine, FieldCoverage, HitGranularity, LiveSession, RenderedRegion,
+        ChangeSet, ContentHit, Engine, HitGranularity, LiveSession, RenderedRegion,
+        plate_addr_to_doc_path,
     };
 
     let engine = Engine::new();
     let quill = quillmark::quill_from_path(quillmark_fixtures::quills_path("sample_memo"))
         .expect("sample_memo should load");
-    let doc = quill.seed_document();
+    let mut doc = quill.seed_document();
     let today: CalendarDate = "2026-03-14".parse().expect("a date");
-    let session: LiveSession = engine.open(&quill, &doc, today).expect("open a session");
+    let mut session: LiveSession = engine
+        .open_with(&quill, &doc, today, Attachments::new())
+        .expect("open a session");
 
-    let _: Vec<RenderedRegion> = session.regions();
-    let _: Vec<RenderedRegion> = session.field_boxes("body");
-    let _: Option<String> = session.field_at(0, 0.0, 0.0, 0.0);
-    let hit: Option<ContentHit> = session.position_at(0, 0.0, 0.0, 0.0);
-    let _: Option<Option<HitGranularity>> = hit.map(|h| h.granularity);
-    let _: Option<RenderedRegion> = session.locate("body", 0);
-    let _: Vec<FieldCoverage> = session.coverage();
+    quill
+        .writer(&mut doc)
+        .card(0)
+        .expect("the seeded card")
+        .revise(Target::Body, "A card body.", None)
+        .expect("markdown");
+    let change: ChangeSet = session.update(&doc).expect("compiles");
+    assert!(!change.dirty_pages.is_empty());
+
+    let regions: Vec<RenderedRegion> = session.regions();
+    let region = regions
+        .iter()
+        .find(|r| r.field.starts_with("$cards.") && r.field.ends_with("$body"))
+        .expect("the card's body draws");
+    let [x0, y0, x1, y1] = region.rect;
+    let hit: ContentHit = session
+        .position_at(region.page, (x0 + x1) / 2.0, (y0 + y1) / 2.0, 0.0)
+        .expect("a click inside the body");
+    assert!(matches!(
+        hit.granularity,
+        Some(HitGranularity::Cluster | HitGranularity::Segment)
+    ));
+
+    let kinds: Vec<Option<&str>> = doc.cards().iter().map(|c| c.kind()).collect();
+    let path: DocPath = plate_addr_to_doc_path(&hit.field, &kinds).expect("a document path");
+    assert!(matches!(
+        path.segs(),
+        [DocSeg::Card { index: 0, .. }, DocSeg::Body]
+    ));
 }
 
 /// A server holds one `Engine` and renders on many threads.

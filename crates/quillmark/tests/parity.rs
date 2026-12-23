@@ -470,7 +470,7 @@ fn lowering(quill: &Quill, doc: &Document) -> Result<String, String> {
     let data = quill
         .compile_checked(doc, common::test_date())
         .map_err(|e| format!("compile fails: {e:?}"))?;
-    let workspace = quillmark::typst_workspace::workspace(
+    let workspace = quillmark_typst::workspace::workspace(
         quill,
         &data,
         &Default::default(),
