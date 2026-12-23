@@ -21,6 +21,43 @@ import { requireLocalDoc, requireLocalQuill } from './handles.js';
  * }} Snapshot
  */
 
+/** @param {string} message */
+const refused = (message) =>
+	Object.assign(new Error(message), { diagnostics: [{ severity: 'error', message }] });
+
+const OBJECT_KEYS = new Set(Object.getOwnPropertyNames(Object.prototype));
+
+/**
+ * Render options as the build reads them, as a value a message can carry. A
+ * clone keeps no prototype, so an options object crosses as its own keys and
+ * those of its prototype, a prototype of its own being the build's refusal.
+ * @param {any} options
+ */
+function postedOptions(options) {
+	let posted = options ?? undefined;
+	if (typeof posted === 'object' && !(posted instanceof Map)) {
+		const names = (/** @type {object} */ o) => Reflect.ownKeys(o).filter((k) => typeof k === 'string');
+		let keys;
+		try {
+			const proto = Object.getPrototypeOf(posted);
+			if (proto === null || Object.getPrototypeOf(proto) === null) {
+				keys = [...names(posted), ...(proto ? names(proto).filter((k) => !OBJECT_KEYS.has(k)) : [])];
+				posted = Object.fromEntries(keys.map((key) => [key, posted[key]]));
+			}
+		} catch (cause) {
+			throw refused(
+				`render options must be a plain object, not one whose read throws: ${/** @type {any} */ (cause)?.message ?? cause}`
+			);
+		}
+		if (!keys) throw refused('render options must be a plain object, not one inheriting from another object');
+	}
+	try {
+		return structuredClone(posted);
+	} catch (cause) {
+		throw refused(`render options: ${/** @type {any} */ (cause)?.message ?? cause}`);
+	}
+}
+
 /** The failures after which a Worker is of no use, so the next call starts another. */
 const FATAL = new Set(['runtime::backend_trapped', 'runtime::backend_load_failed']);
 
@@ -206,12 +243,13 @@ export class WorkerEngine {
 	async render(quill, doc, options, today, attachments) {
 		this.#formatsOf(quill, 'engine.render(quill, doc)');
 		requireLocalDoc(doc, 'engine.render(quill, doc)');
+		const posted = postedOptions(options);
 		const connection = this.#connected();
 		return connection.call({
 			op: 'render',
 			quill: connection.quill(quill),
 			doc: doc.toStored(),
-			options: options ?? undefined,
+			options: posted,
 			today,
 			attachments: attachments ?? undefined
 		});
@@ -363,8 +401,9 @@ export class WorkerSession {
 
 	/** @param {object} [options] */
 	async render(options) {
+		const posted = postedOptions(options);
 		this.#release();
-		return this.#call({ op: 'renderSession', options: options ?? undefined });
+		return this.#call({ op: 'renderSession', options: posted });
 	}
 
 	get pageCount() {
@@ -388,7 +427,7 @@ export class WorkerSession {
 		const size = this.#snapshot.pages[page];
 		if (!size) {
 			const message = `pageSize: page index ${page} out of range (pageCount=${this.pageCount})`;
-			throw Object.assign(new Error(message), { diagnostics: [{ severity: 'error', message }] });
+			throw refused(message);
 		}
 		return { ...size };
 	}
