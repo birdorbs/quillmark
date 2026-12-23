@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.154.2 - 2026-12-23
+
+- chore(release): quillmark-docx v1.2.0 (#3020)
+- fix(docx): the new notice code follows the ones already released (#3019)
+- fix: messages say one thing once, and the docs say each thing in one place (#3015)
+- ci: a tagged release can publish without its macOS wheel (#3017)
+
 ## v0.154.1 - 2026-12-23
 
 A preview can make a page's links work. Nothing to change on upgrade.
