@@ -158,8 +158,9 @@ pub(crate) fn scan(
 /// The offset just past each `</table>` closing a table in an HTML block's
 /// `text` that anything but whitespace follows.
 pub(crate) fn tails(text: &str) -> Vec<usize> {
+    let held = text.trim_end().len();
     let mut ends = run(text, |i| i, 0).ends;
-    ends.retain(|&end| !text[end..].trim().is_empty());
+    ends.retain(|&end| end < held);
     ends
 }
 
@@ -758,6 +759,8 @@ pub(crate) fn cell_paragraphs(content: &str) -> std::borrow::Cow<'_, str> {
         return content.into();
     }
     let blank = |s: &str| s.trim_matches(WHITESPACE).is_empty();
+    let first = content.len() - content.trim_start_matches(WHITESPACE).len();
+    let last = content.trim_end_matches(WHITESPACE).len();
     let mut out = String::with_capacity(content.len() + 1);
     let (mut taken, mut k) = (0, 0);
     while k < tags.len() {
@@ -775,7 +778,7 @@ pub(crate) fn cell_paragraphs(content: &str) -> std::borrow::Cow<'_, str> {
         let end = content.len() - content[end..].trim_start_matches(WHITESPACE).len();
         out.push_str(&content[taken..start]);
         let n = end - start;
-        if blank(&content[..start]) || blank(&content[end..]) {
+        if start <= first || end >= last {
             out.extend(std::iter::repeat_n(' ', n));
         } else {
             out.push_str("<br");

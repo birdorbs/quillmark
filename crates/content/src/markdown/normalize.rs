@@ -5,16 +5,23 @@
 use crate::markdown::carrier;
 use crate::markdown::html::{self, BlockKind};
 use crate::markdown::html_table;
-use crate::model::admit_char;
+use crate::model::{ISLAND_SLOT, admit_char};
 use pulldown_cmark::{Event, LinkType, OffsetIter, Options, Parser, Tag as PTag, TagEnd};
 use std::ops::Range;
 
 fn admit_chars(s: &str) -> String {
-    if !s.chars().any(|c| admit_char(c) != Some(c)) {
+    let admit = |c| admit_char(c).filter(|&c| c != ISLAND_SLOT);
+    if !s.chars().any(|c| admit(c) != Some(c)) {
         return s.to_string();
     }
 
-    s.chars().filter_map(admit_char).collect()
+    s.chars().filter_map(admit).collect()
+}
+
+/// `markdown` with its line ends `\n` and the characters the content cannot
+/// hold replaced or gone.
+pub(crate) fn admitted(markdown: &str) -> String {
+    admit_chars(&normalize_line_endings(markdown))
 }
 
 /// `markdown` under every normalization in order (spec §7), CRLF → LF, bidi
@@ -32,7 +39,7 @@ pub(crate) fn parse_markdown<R>(
     options: Options,
     f: impl FnOnce(&str, OffsetIter<'_>) -> R,
 ) -> R {
-    let text = repaired(admit_chars(&normalize_line_endings(markdown)), options);
+    let text = repaired(admitted(markdown), options);
     f(&text, Parser::new_ext(&text, options).into_offset_iter())
 }
 
@@ -435,13 +442,14 @@ fn table_tail_edit(src: &str, lines: &[SrcLine]) -> Option<Edit> {
             ));
         }
         apart = false;
+        let body = content.trim_end();
         for (j, &cut) in cuts.iter().enumerate() {
             let piece = content[cut..cuts.get(j + 1).copied().unwrap_or(content.len())].trim();
             if piece.is_empty() {
                 apart = true;
-            } else if !stopped && fenced(k, content[cut..].trim()) {
+            } else if !stopped && fenced(k, body[cut..].trim_start()) {
                 out.push(blank_of(line.prefix));
-                out.push(format!("{lead}{}", content[cut..].trim()));
+                out.push(format!("{lead}{}", body[cut..].trim_start()));
                 stopped = true;
                 break;
             } else if stopped || runs_on(piece) {

@@ -715,16 +715,17 @@ impl Inline {
     }
 
     /// Take back the last char pushed, a mark at its end moving to its start.
-    fn unpush(&mut self) {
+    /// The first `settled` marks landed before that char.
+    fn unpush(&mut self, settled: usize) {
         self.text.pop();
         self.pos -= 1;
         let pos = self.pos;
-        for m in &mut self.marks {
+        for m in &mut self.marks[settled..] {
             m.start = m.start.min(pos);
             m.end = m.end.min(pos);
         }
-        for pin in &mut self.pins {
-            pin.at = pin.at.min(pos);
+        for pin in self.pins.iter_mut().rev().take_while(|pin| pin.at > pos) {
+            pin.at = pos;
         }
         for (_, start) in &mut self.open {
             *start = (*start).min(pos);
@@ -734,7 +735,7 @@ impl Inline {
         }
         for span in self.fonts.iter_mut().flatten() {
             span.from = span.from.min(pos);
-            for (start, end) in &mut span.done {
+            for (start, end) in span.done.iter_mut().rev().take_while(|(_, end)| *end > pos) {
                 *start = (*start).min(pos);
                 *end = (*end).min(pos);
             }
@@ -904,7 +905,7 @@ struct Builder {
     pending: Option<(BlockKind, bool)>,
     /// The text position after the boundary of the line a mark or `<u>` opened
     /// [early](Self::open_early), while nothing has landed in it.
-    early: Option<usize>,
+    early: Option<Early>,
     /// The text position after a line break: a second break there is nothing.
     broke_at: Option<usize>,
     islands: Vec<Island>,
@@ -926,6 +927,9 @@ struct Builder {
     code_lang: Option<String>,
     in_code: bool,
     code_opened: bool, // whether the current code block has opened its first line
+    /// Whether the code block's next text starts a line: pulldown hands the
+    /// spaces left of a tab the indent used part of as a text of their own.
+    code_breaks: bool,
     /// Open-image nesting. An image's alt collects into `image_alt`, or, a
     /// table cell having no island slot, into the cell as plain text, its url
     /// dropping.
@@ -954,6 +958,13 @@ struct Builder {
     /// The document's link reference definitions, which an HTML table's
     /// cells, read by parses of their own, resolve against.
     refs: crate::markdown::html_table::Refs,
+}
+
+/// The paragraph line [`Builder::open_early`] opened: the text position it
+/// starts at, and the marks landed before it.
+struct Early {
+    pos: Scalar,
+    marks: usize,
 }
 
 /// How an import reads the `qm-anchor` tags and `qm-island` tokens of an
@@ -1005,6 +1016,8 @@ struct NoteAcc {
     broken: bool,
     img_depth: usize,
     in_code: bool,
+    /// Whether the code block's last text ended its line.
+    code_breaks: bool,
     /// Whether the table row being read has a cell already.
     in_row: bool,
     /// Definitions opened inside this one, which drop.
@@ -1188,10 +1201,13 @@ impl Builder {
     /// must follow the line boundary. A line opened here that nothing fills is
     /// an empty paragraph, which [`Self::retract_empty_line`] takes back.
     fn open_early(&mut self) {
-        let emitted = self.emitted();
+        let (emitted, marks) = (self.emitted(), self.inline.marks.len());
         self.ensure_open(BlockKind::Para);
         if self.emitted() > emitted {
-            self.early = Some(self.inline.pos);
+            self.early = Some(Early {
+                pos: self.inline.pos,
+                marks,
+            });
         }
     }
 
@@ -1199,14 +1215,15 @@ impl Builder {
     /// landed in it, everything it would hold having dropped. A heading keeps
     /// its line.
     fn retract_empty_line(&mut self) {
-        if self.early.take() != Some(self.inline.pos)
-            || !self.cur.as_ref().is_some_and(|l| l.kind == BlockKind::Para)
-        {
+        let Some(early) = self.early.take().filter(|e| e.pos == self.inline.pos) else {
+            return;
+        };
+        if !self.cur.as_ref().is_some_and(|l| l.kind == BlockKind::Para) {
             return;
         }
         self.cur = self.lines.pop();
         if self.cur.is_some() {
-            self.inline.unpush();
+            self.inline.unpush(early.marks);
         }
         self.broke_at = None;
     }
@@ -1460,6 +1477,7 @@ impl Builder {
                 // The first code line opens on the first content chunk; an empty
                 // block gets its line at `TagEnd::CodeBlock`.
                 self.code_opened = false;
+                self.code_breaks = true;
             }
             Tag::List(start) => {
                 self.pending = None; // nested list content sets its own
@@ -1951,20 +1969,26 @@ impl Builder {
     fn push_code_content(&mut self, content: &str) {
         // pulldown appends a trailing newline as the last line's terminator, not
         // content; drop exactly one so an N-line block yields N lines.
-        let content = content.strip_suffix('\n').unwrap_or(content);
-        for seg in content.split('\n') {
-            // First line of the block starts it (continues = false); every later
-            // line is a within-block continuation, so the fence stays one block.
-            let continues = self.code_opened;
-            self.open_line(
-                BlockKind::Code {
-                    lang: self.code_lang.clone(),
-                },
-                continues,
-            );
-            self.code_opened = true;
+        let (content, ends) = match content.strip_suffix('\n') {
+            Some(content) => (content, true),
+            None => (content, false),
+        };
+        for (n, seg) in content.split('\n').enumerate() {
+            if n > 0 || self.code_breaks {
+                // First line of the block starts it (continues = false); every later
+                // line is a within-block continuation, so the fence stays one block.
+                let continues = self.code_opened;
+                self.open_line(
+                    BlockKind::Code {
+                        lang: self.code_lang.clone(),
+                    },
+                    continues,
+                );
+                self.code_opened = true;
+            }
             self.inline.push_text(seg);
         }
+        self.code_breaks = ends;
     }
 
     /// Route one table event: structural events shape the accumulator, inline
@@ -2204,6 +2228,7 @@ impl Builder {
             Event::Start(Tag::CodeBlock(_)) => {
                 note.block();
                 note.in_code = true;
+                note.code_breaks = false;
             }
             Event::End(TagEnd::CodeBlock) => note.in_code = false,
             Event::Rule => note.block(),
@@ -2214,14 +2239,15 @@ impl Builder {
                 }
             }
             Event::Text(t) if note.in_code => {
-                let t = t.strip_suffix('\n').unwrap_or(&t);
-                for (k, line) in t.split('\n').enumerate() {
+                let text = t.strip_suffix('\n').unwrap_or(&t);
+                for (k, line) in text.split('\n').enumerate() {
                     note.fill();
-                    if k > 0 {
+                    if k > 0 || note.code_breaks {
                         note.inline.push_raw('\n');
                     }
                     note.inline.push_code(line);
                 }
+                note.code_breaks = text.len() < t.len();
             }
             Event::Start(Tag::Image { .. }) => {
                 note.fill();
@@ -2337,40 +2363,53 @@ impl Builder {
         self.mint_island(IslandType::Math, props, BTreeMap::new());
     }
 
-    /// Put `text` where island `index`'s slot sits, the island gone.
-    fn unslot(&mut self, index: usize, text: &str) {
-        let Some((at, (byte, _))) = self
-            .inline
-            .text
-            .char_indices()
-            .enumerate()
-            .filter(|(_, (_, c))| *c == ISLAND_SLOT)
-            .nth(index)
-        else {
+    /// Put each text of `texts` where the slot of the island of its index
+    /// sits, the island gone.
+    fn unslot(&mut self, texts: &HashMap<usize, String>) {
+        if texts.is_empty() {
             return;
+        }
+        let mut out = String::with_capacity(self.inline.text.len());
+        // Each slot replaced and how much longer the text is past it.
+        let mut grown: Vec<(Scalar, usize)> = Vec::with_capacity(texts.len());
+        let mut index = 0;
+        for (at, c) in self.inline.text.chars().enumerate() {
+            if c != ISLAND_SLOT {
+                out.push(c);
+                continue;
+            }
+            match texts.get(&index) {
+                Some(text) => {
+                    let before = grown.last().map_or(0, |&(_, by)| by);
+                    grown.push((at, before + text.chars().count() - 1));
+                    out.push_str(text);
+                }
+                None => out.push(c),
+            }
+            index += 1;
+        }
+        self.inline.text = out;
+        let moved = |p: Scalar| match grown.partition_point(|&(at, _)| at < p) {
+            0 => p,
+            n => p + grown[n - 1].1,
         };
-        self.inline
-            .text
-            .replace_range(byte..byte + ISLAND_SLOT.len_utf8(), text);
-        let grown = text.chars().count() - 1;
+        self.inline.pos = moved(self.inline.pos);
         for m in &mut self.inline.marks {
-            if m.start > at {
-                m.start += grown;
-            }
-            if m.end > at {
-                m.end += grown;
-            }
+            (m.start, m.end) = (moved(m.start), moved(m.end));
         }
         for pin in &mut self.inline.pins {
-            if pin.at > at {
-                pin.at += grown;
-            }
+            pin.at = moved(pin.at);
         }
-        self.islands.remove(index);
+        let mut index = 0;
+        self.islands.retain(|_| {
+            index += 1;
+            !texts.contains_key(&(index - 1))
+        });
     }
 
     fn finish(mut self) -> (Walked, Drops) {
         self.close_note();
+        self.retract_empty_line();
         // A reference whose definition dropped, nested in another, reads
         // back as the text it is, as one naming no definition does, and so
         // does one past the budget its note's copies share.
@@ -2388,6 +2427,7 @@ impl Builder {
                 _ => false,
             })
             .collect();
+        let mut texts = HashMap::new();
         for ((index, label, at), copied) in std::mem::take(&mut self.note_refs)
             .into_iter()
             .zip(copies)
@@ -2403,10 +2443,11 @@ impl Builder {
                     if held.is_some() {
                         self.dropped.add(DroppedConstruct::FootnoteSize, at);
                     }
-                    self.unslot(index, &format!("[^{}]", label.into_inner()));
+                    texts.insert(index, format!("[^{}]", label.into_inner()));
                 }
             }
         }
+        self.unslot(&texts);
         for (n, island) in self.islands.iter_mut().enumerate() {
             island.id = format!("isl-{n}");
         }
@@ -2417,7 +2458,6 @@ impl Builder {
             }
         }
         self.inline.drop_open(&mut self.dropped);
-        self.retract_empty_line();
         if let Some(last) = self.cur.take() {
             self.lines.push(last);
         }
