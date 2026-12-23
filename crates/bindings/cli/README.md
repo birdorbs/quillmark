@@ -16,7 +16,7 @@ qmcli check my_quill                             # does the quill render?
 qmcli check --strict my_quill documents/*.md     # do these documents fit it?
 ```
 
-`my_quill` is a quill's directory, the one holding `Quill.yaml`, or a `.quill` file. The first `~~~` block of a document names its quill ([Writing a Document](https://quillmark.dev/authoring/markdown-syntax/)). `qmcli render --help` and `qmcli check --help` list every option.
+`my_quill` is a quill's directory, the one holding `Quill.yaml`, or a `.quill` file. The first `~~~` block of a document names its quill ([Write a document](https://quillmark.dev/authoring/markdown-syntax/)). `qmcli render --help` and `qmcli check --help` list every option.
 
 - Each file written prints as its path on stdout. Warnings and errors go to stderr.
 - `svg` and `png` write one file per page, as `out-1.svg`, `out-2.svg`. A render deletes nothing, so pages from an earlier, longer one stay.

@@ -1,11 +1,11 @@
 ---
-title: "app.yaml and app.css Reference"
+title: "app.yaml and app.css reference"
 description: "Every key of app.yaml and every property of app.css, the two optional files that name, configure and theme Quillmark App."
 sidebar:
   label: "app.yaml & app.css"
 ---
 
-Two optional files configure [Quillmark App](index.md). `app.yaml` names it and sets which quills, or document templates, it serves, and `app.css` themes it. Both sit beside `quills/`, and `npx quillmark check` validates both.
+Two optional files configure [Quillmark App](index.md). `app.yaml` names it and sets which quills it serves, and `app.css` themes it. Both sit beside `quills/`, and `npx quillmark check` validates both.
 
 ## app.yaml
 
@@ -35,8 +35,8 @@ limits:
 
 | Key | Default | Sets |
 |---|---|---|
-| `name` | The directory's name | The site's name, in the page's head and the browser tab |
-| `description` | None | The site's description |
+| `name` | The directory's name | The app's name, in its header and the browser tab |
+| `description` | None | The app's description |
 | `quills` | The directory you run in | What is served: a directory holding `quills/`, a quill's own directory, or a `.quill` file. A relative path starts from the file's directory |
 | `drafts` | `false` | Whether [drafts](../quills/versioning.md#drafts), versions below `0.1.0`, are served |
 
@@ -56,9 +56,9 @@ limits:
 |---|---|---|
 | `web.enabled` | `true` | Whether the web page is served. `false` serves only the API |
 | `web.theme` | `app.css` beside the file | The theme file |
-| `web.links` | None | Links in the page's head, as labels mapped to `https://` addresses |
-| `web.documents` | `true` | Whether the app keeps what a visitor edits, in their browser. `false` suits a public demo or a shared computer: the page has no **Documents** drawer, document names, **Save as file** or **Open file…**, offers the forms in its head, and starts over on a reload |
-| `web.author_controls` | `false` | Whether the page shows the author's controls, such as the document's source |
+| `web.links` | None | Links in the app's header, as labels mapped to `https://` addresses |
+| `web.documents` | `true` | Whether the app keeps documents in the visitor's browser. Turn it off for a public demo or a shared computer |
+| `web.author_controls` | `false` | Whether the app shows the author's controls, such as the document's source |
 
 ### The API
 
@@ -120,6 +120,6 @@ limits:
 | `--qm-radius` | The corner radius of cards, with controls at half of it |
 | `--qm-space` | The spacing base, which gaps and insets are multiples of |
 | `--qm-tail` | The room left to scroll below the form's last field |
-| `color-scheme` | Whether the page offers light, dark or both |
+| `color-scheme` | Whether the app offers light, dark or both |
 
 A theme reaches the web page only. The fonts and colours of the rendered document belong to its quill.

@@ -1,12 +1,12 @@
 ---
-title: Editor and Preview
+title: Embed the editor and preview
 description: 'Mount the Quillmark form editor and live page preview in a Svelte app with @quillmark/svelte.'
 ---
 
 import LiveQuill from '../../../components/LiveQuill.svelte';
 import { files, markdown } from '../../../demo/invoice';
 
-`@quillmark/svelte` gives an app the form a quill declares and the page it prints, side by side. The invoice quill from the [home page](/) runs below. Type in the form, or click a word on the page. [Quillmark App](/app/) is this editor already assembled into a page, for when a form to fill in is all the app needs.
+`@quillmark/svelte` gives an app the form a quill declares and the page it prints, side by side. The invoice quill from the [home page](/) runs below. [Quillmark App](/app/) is this editor already assembled into a page, for when a form to fill in is all the app needs.
 
 <LiveQuill client:only="svelte" files={files} markdown={markdown} />
 
@@ -30,49 +30,9 @@ export default defineConfig({
 
 ## Mount it
 
-`createWorkspace` opens the session, recompiles as the writer types and links the form to the page. The demo is this, plus loading states:
+`createWorkspace` opens the session, recompiles as the writer types and links the form to the page. `VisualEditor` and `Preview` draw the two.
 
-```svelte
-<script lang="ts">
-	import { Engine } from '@quillmark/wasm';
-	import { loadSuite } from '@quillmark/fonts';
-	import { createWorkspace, init, Preview, VisualEditor } from '@quillmark/svelte';
-
-	const { files, markdown } = $props();
-
-	let editor = $state.raw();
-	let preview = $state.raw();
-	let quill = $state.raw();
-	let doc = $state.raw();
-	let ws = $state.raw();
-	let now = $state.raw();
-
-	const engine = loadSuite().then((fonts) => new Engine({ fonts }));
-
-	init().then(({ Quill }) => {
-		quill = Quill.fromTree(files); // Map<string, Uint8Array> of the quill directory
-		doc = quill.parse(markdown);
-		ws = createWorkspace({
-			engine,
-			quill,
-			doc,
-			editor: () => editor,
-			preview: () => preview,
-			onState: (next) => (now = next)
-		});
-		now = ws.state;
-	});
-</script>
-
-{#if ws && now}
-	<VisualEditor bind:this={editor} {doc} {quill} diagnostics={now.diagnostics} {...ws.editor} />
-	{#if now.session}
-		<Preview bind:this={preview} session={now.session} {...ws.preview} />
-	{/if}
-{/if}
-```
-
-A real component also saves the document, and frees the workspace, the document and the quill when it unmounts. The [`@quillmark/svelte` README](https://github.com/birdorbs/quillmark-js/blob/main/packages/svelte/README.md) has that component whole.
+The [`@quillmark/svelte` README](https://github.com/birdorbs/quillmark-js/blob/main/packages/svelte/README.md#a-shell-on-the-workspace) has a whole component to copy, with saving and a PDF download.
 
 ## Without Svelte
 

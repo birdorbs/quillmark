@@ -44,7 +44,7 @@ That opens a letter's form beside its page. The [Quickstart](https://quillmark.d
 
 Rendering runs where you call it, the browser included: there is no hosted service. The `quillmark` tool and the Svelte packages are developed in [birdorbs/quillmark-js](https://github.com/birdorbs/quillmark-js). To export Word from your own Typst program, use [`quillmark-docx`](https://docs.rs/quillmark-docx). The other crates here are internal.
 
-The guides are at [quillmark.dev](https://quillmark.dev/), and [llms.txt](https://quillmark.dev/llms.txt) indexes them for agents. [Render from Code](https://quillmark.dev/integration/) has a first render in each language.
+The guides are at [quillmark.dev](https://quillmark.dev/), and [llms.txt](https://quillmark.dev/llms.txt) indexes them for agents. [Render from code](https://quillmark.dev/integration/) has a first render in each language.
 
 ## Used by
 
@@ -52,11 +52,7 @@ The guides are at [quillmark.dev](https://quillmark.dev/), and [llms.txt](https:
 
 ## Status
 
-Quillmark is pre-1.0: `Quill.yaml`, the document Markdown and every API can change in any release. `quillmark-docx` is versioned on its own and is past 1.0.
-
-- A breaking release ships a [migration guide](https://github.com/birdorbs/quillmark/blob/main/docs/migrations/index.md), and the [changelog](CHANGELOG.md) lists every change.
-- A document stored as [versioned JSON](https://quillmark.dev/integration/#store-documents) migrates forward on read. The format is guaranteed only from 1.0.
-- A released quill version never changes, and a document pinned to `1.2` keeps rendering on every `1.2.x` patch ([Quill Versioning](https://quillmark.dev/quills/versioning/)).
+Quillmark is pre-1.0: any release can change the API, and [Stability](https://quillmark.dev/getting-started/why/#stability) says what holds. `quillmark-docx` is versioned on its own and is past 1.0. The [changelog](CHANGELOG.md) lists every change.
 
 ## Contributing and license
 

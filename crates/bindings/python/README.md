@@ -96,11 +96,11 @@ QuillmarkError: field 'hours' could not be coerced to its schema type: string is
 
 | To | Read |
 |---|---|
-| Render from a CSV, add images, store documents, or handle errors | [Render from Code](https://quillmark.dev/integration/) |
+| Render from a CSV, add images, store documents, or handle errors | [Render from code](https://quillmark.dev/integration/) |
 | Look up a class or method | `python -m pydoc quillmark`, or the [type stubs](https://github.com/birdorbs/quillmark/blob/main/crates/bindings/python/python/quillmark/_quillmark.pyi) |
-| Design a quill of your own beside a live preview | [Creating Quills](https://quillmark.dev/quills/creating-quills/) |
-| Have a language model fill documents | [Fill Documents from an LLM](https://quillmark.dev/integration/llm/) |
-| Run renders in a service | [Running in Production](https://quillmark.dev/integration/operations/) |
+| Design a quill of your own beside a live preview | [Create a quill](https://quillmark.dev/quills/creating-quills/) |
+| Have a language model fill documents | [Fill documents from an LLM](https://quillmark.dev/integration/llm/) |
+| Run renders in a service | [Run in production](https://quillmark.dev/integration/operations/) |
 
 ## Status
 

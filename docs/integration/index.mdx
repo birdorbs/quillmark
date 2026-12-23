@@ -1,11 +1,11 @@
 ---
-title: "Render from Code"
+title: "Render from code"
 description: "Turn your data into PDF or Word files from Python, JavaScript, Rust, HTTP or the command line: fill in a quill's fields, render, store the document, handle errors."
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Your code fills in the fields of a quill, a document template, and Quillmark renders the pages.
+Your code fills in the fields of a [quill](../getting-started/concepts.md), and Quillmark renders the pages.
 
 | Use | When |
 |---|---|
@@ -15,7 +15,7 @@ Your code fills in the fields of a quill, a document template, and Quillmark ren
 | Rust | You embed the engine in a Rust program |
 | Command line | You render files from a shell or CI |
 
-To put an editing form in your own web app, use [Editor and Preview](/embed/editor/).
+To put an editing form in your own web app, use [Embed the editor and preview](/embed/editor/).
 
 ## A first render
 
@@ -117,7 +117,7 @@ curl -X POST localhost:4175/api/render -H 'content-type: application/json' -o le
 </TabItem>
 <TabItem label="Command line">
 
-A document on disk is Markdown under a `~~~` block of fields ([Writing a Document](../authoring/markdown-syntax.md)). Save this as `document.md`:
+A document on disk is Markdown under a `~~~` block of fields ([Write a document](../authoring/markdown-syntax.md)). Save this as `document.md`:
 
 ```markdown
 ~~~
@@ -287,6 +287,6 @@ Branch on `code`, which is stable, and not on `message`. `path` names the field,
 | Python | `python -m pydoc quillmark`, or the [type stubs](https://github.com/birdorbs/quillmark/blob/main/crates/bindings/python/python/quillmark/_quillmark.pyi) your editor reads |
 | JavaScript | The commented types in the package, `runtime/runtime.d.ts` and `core/wasm.d.ts` in `node_modules/@quillmark/wasm` |
 | Rust | [docs.rs/quillmark](https://docs.rs/quillmark) |
-| HTTP | [The HTTP API](../app/api.md), and `/api/openapi.json` on a running app |
+| HTTP | [Call the HTTP API](../app/api.md), and `/api/openapi.json` on a running app |
 
-Before you put it in a service, read [Running in Production](operations.md). To have a language model write the data, see [Fill Documents from an LLM](llm.md).
+Before you put it in a service, read [Run in production](operations.md). To have a language model write the data, see [Fill documents from an LLM](llm.md).

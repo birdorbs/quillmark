@@ -1,5 +1,5 @@
 ---
-title: "Running in Production"
+title: "Run in production"
 description: "Run Quillmark in a long-lived service: bound each render, keep a server or a page responsive, and know what is safe to share and whom to trust."
 ---
 
@@ -11,7 +11,7 @@ A plate is a program, so a render's cost depends on the quill as much as on the 
 
 - **On a server**, render untrusted documents in a separate process, under a wall-clock timeout and a memory cap, and kill a process that passes either. A thread cannot be stopped: it keeps its core and memory until the render ends.
 - **Under Node**, a render blocks the event loop until it ends, even behind a promise. Render in a [worker thread](https://nodejs.org/api/worker_threads.html) or a child process. Cap its memory with a cgroup or the container's limit: `ulimit -v` stops the package from loading.
-- **In a browser**, use `WorkerEngine` in place of `Engine`, from engine 0.154. It renders in a Web Worker, so the page stays responsive, and `engine.terminate()` stops a render that takes too long. Call `engine.load(quill)` early: the renderer is a download of about 12 MB.
+- **In a browser**, use `WorkerEngine` in place of `Engine`. It renders in a Web Worker, so the page stays responsive, and `engine.terminate()` stops a render that takes too long. Call `engine.load(quill)` early: the renderer is a download of about 12 MB.
 - **Cap the input** at the size your slowest quill renders within your timeout. Quillmark App's default cap, 1 MiB a document, is a start. A 10 MiB document can take 25 seconds and 3 GB, which is past what WebAssembly allows.
 
 ## Share across threads

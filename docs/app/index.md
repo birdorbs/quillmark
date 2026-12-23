@@ -5,7 +5,7 @@ sidebar:
   label: "Run the app"
 ---
 
-Quillmark App turns a quill, a document template, into a web page people fill in. A visitor fills in the form, watches the page repaint beside it, and downloads a PDF or a Word file.
+Quillmark App turns a [quill](../getting-started/concepts.md) into a web page people fill in. A visitor fills in the form beside the page it prints, and downloads a PDF or a Word file.
 
 ![Quillmark App: a letter's form on the left and its rendered page on the right, with a Download PDF button](../assets/app/letter.png)
 
@@ -22,9 +22,9 @@ The [Quickstart](../getting-started/quickstart.mdx) opens the app on a starter l
 | You have | Start from |
 |---|---|
 | The document as a PDF, a picture, or a Word file saved as PDF | [Build a quill with Claude Code](../quills/claude-code.md), Anthropic's coding assistant, which compares its page with yours until they match |
-| A PDF form with fillable fields | [PDF Form Quills](../quills/acroform-backend.md), which print onto the form's own pages and give PDF only |
-| A Typst project or template | [Wrap a Typst Template](../quills/wrapping-typst-templates.md) |
-| Nothing yet | [Creating Quills](../quills/creating-quills.md), a tutorial from the starter letter |
+| A PDF form with fillable fields | [Fill a PDF form](../quills/acroform-backend.md): the quill prints onto the PDF form's own pages and gives PDF only |
+| A Typst project or template | [Wrap a Typst template](../quills/wrapping-typst-templates.md) |
+| Nothing yet | [Create a quill](../quills/creating-quills.md), a tutorial from the starter letter |
 
 ### 2. Check it
 
@@ -46,11 +46,7 @@ npx quillmark build
 
 A visitor opens the link, fills in the form and downloads the PDF. The form first shows the quill's made-up example values, for the visitor to replace or clear. To open one quill among several, add its name to the address, as in `?quill=letter`, or its name and version, as in `?quill=letter@1.0`.
 
-A visitor keeps or passes on a draft in three ways:
-
-- **Documents** lists what they have edited, stored in that browser, which may clear it.
-- **Save as file** writes a `.quillmark.json` that **Open file…** opens again.
-- **Copy link** gives a link that carries the whole document in the part after `#`, which a browser does not send to the server. Anyone who has the link can read the document.
+**Copy link** carries the whole document after `#`, so anyone with the link can read it.
 
 ## More than one quill
 
@@ -65,10 +61,10 @@ my-forms/
   app.css              optional
 ```
 
-Each directory's name and version match what its `Quill.yaml` declares. [Quill Versioning](../quills/versioning.md) says when a change needs a new version.
+Each directory's name and version match what its `Quill.yaml` declares. [Version a quill](../quills/versioning.md) says when a change needs a new version.
 
 `app.yaml` names the app and `app.css` sets its colours and type. The [reference](config.md) lists every key and property.
 
 ## For code as well as people
 
-`npx quillmark serve` runs the same page beside an [HTTP API](api.md) that validates and renders documents, so a script or a service in any language gets the same pages. `build` writes the web page alone.
+`npx quillmark serve` runs the same app beside an [HTTP API](api.md) that validates and renders documents, so a script or a service in any language gets the same pages. `build` writes the app without the API.

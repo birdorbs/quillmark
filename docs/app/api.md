@@ -1,11 +1,11 @@
 ---
-title: "The HTTP API"
+title: "Call the HTTP API"
 description: "Validate and render Quillmark documents over HTTP from any language: Quillmark App's HTTP API lists quills, returns each one's JSON Schema, and renders PDF, Word, PNG or SVG."
 sidebar:
-  label: "The HTTP API"
+  label: "Call the HTTP API"
 ---
 
-Quillmark App answers an HTTP API under `/api`, so code in any language fills in a quill, a document template, and gets a PDF back. `npx quillmark serve` starts it beside the web page ([Run the app](index.md)).
+Quillmark App answers an HTTP API under `/api`, so code in any language fills in a quill and gets a PDF back. `npx quillmark serve` starts it beside the web page ([Run the app](index.md)).
 
 ```sh
 curl -X POST localhost:4175/api/render -H 'content-type: application/json' \
@@ -20,7 +20,7 @@ curl -X POST localhost:4175/api/render -H 'content-type: application/json' \
 | `GET /api/quills/{ref}` | One quill: the JSON Schema of its document, its blank form and its example |
 | `POST /api/validate` | Checks a document against its quill and returns the diagnostics |
 | `POST /api/render` | Renders a document to PDF, Word, PNG or SVG |
-| `POST /api/link` | Makes a link that opens a document in the web page |
+| `POST /api/link` | Makes a link that opens a document in the app |
 | `GET /healthz` | Whether the render workers are ready |
 
 ## A document
@@ -63,7 +63,7 @@ Attachments can also ride as multipart, with the JSON in a `request` part and on
 
 ## Hand a document to a person
 
-`POST /api/link` takes a document and answers a `url` that opens it in the web page, for a person to review, finish and download:
+`POST /api/link` takes a document and answers a `url` that opens it in the app, for a person to review, finish and download:
 
 ```sh
 curl -X POST localhost:4175/api/link -H 'content-type: application/json' \

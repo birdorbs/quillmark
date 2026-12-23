@@ -16,9 +16,9 @@ let sample_memo = quillmark_fixtures::quills_path("sample_memo");
 - **Quill templates** under `resources/quills/<name>/<version>/`, each with a `Quill.yaml` naming its backend and either a Typst `plate.typ` or a PDF-form template. `quills_path` resolves the latest version, and `quill_names` walks the directory for the sweeps in `quiver_test.rs`, so a quill added here is rendered without being named anywhere.
 
 - **Sample markdown** under `resources/`
-  - `sample.md` - markdown constructs only, no card-yaml block
-  - `card_yaml_demo.md` - a card-yaml document
-  - `extended_metadata_demo.md` - composable cards under one main card
+  - `sample.md` - Markdown constructs only, with no fields
+  - `card_yaml_demo.md` - fields and a body, with no cards after the first
+  - `extended_metadata_demo.md` - a document with cards after the first
 
 - **The v1 corpus**, `resources/v1/content.json`: content values in the line form, each as the last build that wrote that form stored it, beside the markdown it was imported from. No build writes the line form, so the file is fixed: `crates/content/tests/line_form.rs` holds the v1 decode to it.
 

@@ -9,7 +9,7 @@ Quillmark is for documents with a set format and many writers: memos, letters, i
 
 - **Writers never touch layout.** A document is a few named fields and a body. The quill owns the fonts, the margins and the standard wording.
 - **One set of fields does three jobs.** The fields a quill declares check a document, draw the form and feed the page.
-- **A form beside a live page.** [Quillmark App](../app/index.md) repaints the page as someone types, and a click on a word in the page lands in its field. [`@quillmark/svelte`](/embed/editor/) puts the same editor inside your own app.
+- **A form beside a live page.** [Quillmark App](../app/index.md) repaints the page as someone types. [`@quillmark/svelte`](/embed/editor/) puts the same editor inside your own app.
 - **The same page everywhere.** One engine renders in Rust, Python, JavaScript and the command line, in the browser or on a server. A quill carries its own fonts, and a render uses no network and no installed font.
 - **Your existing PDF forms.** A quill can fill in a [PDF form you already have](../quills/acroform-backend.md). Such a quill produces PDF only, and holds no formatted text.
 
@@ -41,7 +41,7 @@ Quillmark is for documents with a set format and many writers: memos, letters, i
 Quillmark is pre-1.0: `Quill.yaml`, the document Markdown and every API can change in any release.
 
 - A breaking release ships a [migration guide](https://github.com/birdorbs/quillmark/blob/main/docs/migrations/index.md).
-- A released quill version never changes, and a document pinned to `letter@1.2` keeps rendering on every `1.2.x` patch ([Quill Versioning](../quills/versioning.md)).
+- A released quill version never changes, and a document pinned to `letter@1.2` keeps rendering on every `1.2.x` patch ([Version a quill](../quills/versioning.md)).
 - Documents stored as [versioned JSON](../integration/index.mdx#store-documents) migrate forward on read. That format is guaranteed only from 1.0.
 
 ## In production

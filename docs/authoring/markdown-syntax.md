@@ -1,9 +1,9 @@
 ---
-title: "Writing a Document"
+title: "Write a document"
 description: "Write a Quillmark document by hand: YAML fields and cards between ~~~ lines, a Markdown body, and the syntax for tables, math, figures, footnotes and citations."
 ---
 
-A Quillmark document is a text file: YAML fields between two `~~~` lines, then a Markdown body. It names a quill, a document template, which decides what fields there are and how the page looks. This one names a quill for project reports and holds one card, a part the document can repeat:
+A Quillmark document is a text file: YAML fields between two `~~~` lines, then a Markdown body. It names a quill, which decides what fields there are and how the page looks. This one names a quill for project reports and holds one card, a part the document can repeat:
 
 ```
 ~~~
@@ -47,7 +47,7 @@ The quill declares the fields and the card kinds. A field you leave out prints i
 
 | Key | Holds |
 |---|---|
-| `$quill` | The quill, required in the first block. `status_report` takes any version, `status_report@2.1` any `2.1.x` and `status_report@2.1.0` that one ([Quill Versioning](../quills/versioning.md#how-writers-select-a-version)). An app may prefix a collection, as in `borb.status_report@2.1`. |
+| `$quill` | The quill, required in the first block. `status_report` takes any version, `status_report@2.1` any `2.1.x` and `status_report@2.1.0` that one ([Version a quill](../quills/versioning.md#how-writers-select-a-version)). An app may prefix a collection, as in `borb.status_report@2.1`. |
 | `$kind` | The card's kind, required in every later block. |
 | `$id` | A card's identity across edits. Leave it out of a new card, since Quillmark adds one, and keep the line a card already has. |
 | `$seed` | Starting values for new cards, by kind, in the first block only ([Card-level `seed`](../quills/quill-yaml-reference.md#card-level-seed)). |
@@ -92,8 +92,6 @@ A body is [CommonMark](https://spec.commonmark.org/0.31.2/) with these additions
 | [Reference, citation](#references-and-citations) | `@fig:x`, `[@key, p. 7]` |
 | [Table](#tables) | Pipe tables, and `<table>` for widths and merged cells |
 | [Font](#font-family) | `<qm-span family="Carlito">text</qm-span>` |
-
-Figures, references, citations, superscript, subscript, and math in a table cell, a footnote or a one-line field need engine 0.154 or later.
 
 An image's address is a file name such as `images/logo.png`, never a web address. The command line reads it from the document's folder, and an app supplies it as an attachment ([Writer-supplied images](../quills/typst-backend.md#writer-supplied-images)). Give every image alt text: `![The logo](images/logo.png)`.
 
