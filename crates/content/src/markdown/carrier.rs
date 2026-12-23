@@ -21,9 +21,6 @@ pub const ANCHOR: &str = "anchor";
 /// The island token's element name.
 pub const ISLAND: &str = "island";
 
-/// The element name of the tag lines around a figure.
-pub const FIGURE: &str = "figure";
-
 /// Element names no stored element carries: [`ANCHOR`] and [`ISLAND`].
 pub const RESERVED: [&str; 2] = [ANCHOR, ISLAND];
 

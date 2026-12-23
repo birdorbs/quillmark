@@ -85,14 +85,16 @@ export type ContentBlockKind =
     | { kind: "rule" }
     | { kind: `x-${string}`; attrs?: Record<string, unknown> };
 
-/** A list, a list item, a quote or a figure. An item's number is computed, never stored. */
+/** A list, a list item, a quote or a figure. An item's number is computed, never stored.
+ *  A figure holds one image alone in its paragraph, one table or one code block, and at
+ *  most one `caption`. One holding anything else, or with neither a caption nor an
+ *  attribute, is kept and reads as the blocks inside it, its caption as a paragraph. */
 export type ContentContainer = { id: string } & (
     | { kind: "list"; attrs: { ordered: boolean; start: number } }
     | { kind: "item"; attrs?: { checked?: boolean } }
     | { kind: "quote" }
     | { kind: "figure"; attrs?: {
-        kind?: string; label?: string;
-        placement?: "top" | "bottom" | "auto"; span?: "page"; columns?: number;
+        label?: string; placement?: "top" | "bottom" | "auto"; span?: "page";
     } }
 );
 
@@ -142,7 +144,7 @@ export type ContentIsland = { id: string; slots?: Record<string, Content> } & (
     | { type: "footnote"; props: Record<string, never> }
     | { type: "math"; props: { tex: string; display?: true; label?: string; numbered?: false } }
     | { type: "ref"; props: {
-        items: { key: string; prefix?: string; suffix?: string }[]; form?: "prose" | "bare";
+        items: { key: string; suffix?: string }[]; form?: "prose";
     } }
     | { type: `x-${string}`; props: Record<string, unknown> }
 );

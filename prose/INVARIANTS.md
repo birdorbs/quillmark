@@ -72,7 +72,7 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **The change laws hold for every change.** Apply then invert is the identity; compose agrees with applying in sequence; position mapping agrees with apply; parse and serialize round trip; every change yields a valid value or fails and changes nothing; repair is total and deterministic. They are property tests, and a change that breaks one is wrong.
 
-**A caption outside a figure is stored and reads as a paragraph.** Repair does not rewrite it, though it is not a shape markdown can spell. Rejected: demoting it in `normalize`, which made the result of two changes depend on whether the caption was alone between them, and broke the compose law.
+**A figure is one image, table or code block and at most one caption, and any other shape is stored and reads as its blocks.** A change can delete the image or split the caption, so a figure container around anything else is admitted, and so is a caption outside a figure, which reads as a paragraph. Repair rewrites neither. Rejected: refusing them, which loses the edit, and unwrapping them in `normalize`, which made the result of two changes depend on the shape between them, and broke the compose law.
 
 **Markdown is a projection, not storage.** A round trip loses anchors, ids, constructs markdown cannot spell and the author's exact spelling. A write that must keep them goes through `apply`, or through the annotated read, whose tags a revise reads back. A revise, a replace or a writer's `set` over the value that would remove an `x-` island refuses, since markdown cannot spell one and its writer may never have seen it.
 
@@ -139,11 +139,11 @@ Rejected:
 
 **Every Typst figure a content figure lowers to has a number.** Journal templates write one `show figure` rule and call `numbering` in it, so a figure with `numbering: none` fails their render. A figure with neither caption nor label lowers to a plain block. Rejected: an unnumbered figure with a caption, which no spelling gives.
 
-**A citation is never printed as its year alone.** Typst's `year` form drops the page a writer gives with it, and in a numbered style it prints a year that matches nothing in the bibliography. `[-@key]` on a citation prints it whole and warns. Rejected: the year in parentheses, as Pandoc prints it, since the engine cannot tell an author and year style from a numbered one.
+**A citation is never printed as its year alone.** Typst's `year` form drops the page a writer gives with it, and in a numbered style it prints a year that matches nothing in the bibliography. Rejected: `[-@key]` as the year in parentheses, as Pandoc prints it, since the engine cannot tell an author and year style from a numbered one.
 
-**A `: ` line captions the block directly above it, a closed group included.** What it captions never depends on what else a group holds. Rejected: a group's caption inside its tags, which needed a rule for whose line it was, and attributes on both the tag and the caption, which could disagree.
+**A body holds only paper constructs whose design is settled.** Every later version has to read what a document stores, so adding one later is cheap and removing one is not. Left out for now: figures side by side with lettered parts, figures of several blocks, a figure kind the writer names, a reference by its number alone, and words before a citation inside its brackets, which Typst has no option for.
 
-**Paper constructs lower to Typst's own `figure`, `ref` and `cite`, and a plate changes their look with Typst's rules.** A published template then works unmodified. Rejected: helper settings for a figure kind's name or a reference's look, a second way to say what `set` and `show` rules say.
+**Paper constructs lower to Typst's own `figure`, `ref` and `cite`, and a plate changes their look with Typst's rules.** A published template then works unmodified. Rejected: helper settings for a figure's name or a reference's look, a second way to say what `set` and `show` rules say.
 
 **BibTeX and labels are read in the Typst backend, not the core.** The parser would add about a tenth to the core WASM module every editor downloads, to answer what only a render asks. So `Quill::validate` does not report an unresolved reference; a session's warnings do.
 

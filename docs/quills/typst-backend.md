@@ -172,7 +172,7 @@ Figures, references and citations need engine 0.154 or later. These, and a body'
 ```
 
 - A [`bibliography` field](quill-yaml-reference.md#bibliography) arrives as `bytes`, or `none` where no entry reads. A citation whose bibliography the plate never draws prints as typed.
-- A figure holding a table is `kind: table`, a code block `kind: raw`, and anything else `kind: image`. A kind the writer names is a string, and a figure's parts are `kind: "quillmark-part"`. Restyle one with `#show figure.where(kind: "algorithm"): set figure(supplement: [Alg.])`.
+- A figure holding a table is `kind: table`, a code block `kind: raw`, and an image `kind: image`. Restyle one with `#show figure.where(kind: raw): set figure(supplement: [Code])`.
 - Equations draw in the built-in Noto Sans Math. For another math font, bundle it and write `#show math.equation: set text(font: "Libertinus Math")`.
 
 ## Tying composed content to a field

@@ -31,34 +31,14 @@ schema:
 
         : Average Distance from the Sun {#tbl:planets placement=top}
 
-        The distances in @tbl:planets were calculated with @eq:gamma from @sec:methods, and @alg:search finds them in @fig:runs, @fig:first first.
-
-        <qm-figure columns="2">
+        The distances in @tbl:planets were calculated with @eq:gamma from @sec:methods, and @lst:search finds the farthest.
 
         ```
-        1 of 2
+        for planet in planets:
+            farthest = max(farthest, planet)
         ```
 
-        : The first run. {#fig:first}
-
-        ```
-        2 of 2
-        ```
-
-        : The second run.
-
-        </qm-figure>
-
-        : Two runs of the search. {#fig:runs}
-
-        <qm-figure>
-
-        1. Look at each planet.
-        2. Keep the farthest.
-
-        </qm-figure>
-
-        : The search. {#alg:search .algorithm}
+        : Search for the farthest planet. {#lst:search}
     fields:
       title:
         type: richtext
