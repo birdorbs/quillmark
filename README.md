@@ -42,7 +42,7 @@ That opens a letter's form beside its page. The [Quickstart](https://quillmark.d
 | Put the form and live page in a Svelte app | [`@quillmark/svelte`](https://quillmark.dev/embed/editor/) |
 | Convert a Typst document to Word | [`qmdocx`](https://quillmark.dev/typst-to-word/) |
 
-Rendering runs where you call it, the browser included: there is no hosted service. The `quillmark` tool and the Svelte packages are developed in [birdorbs/quillmark-js](https://github.com/birdorbs/quillmark-js). To render from a terminal without Node, use [`qmcli`](crates/bindings/cli). To export Word from your own Typst program, use [`quillmark-docx`](https://docs.rs/quillmark-docx). The other crates here are internal.
+Rendering runs where you call it, the browser included: there is no hosted service. The `quillmark` tool and the Svelte packages are developed in [birdorbs/quillmark-js](https://github.com/birdorbs/quillmark-js). To export Word from your own Typst program, use [`quillmark-docx`](https://docs.rs/quillmark-docx). The other crates here are internal.
 
 The guides are at [quillmark.dev](https://quillmark.dev/), and [llms.txt](https://quillmark.dev/llms.txt) indexes them for agents. [Render from Code](https://quillmark.dev/integration/) has a first render in each language.
 

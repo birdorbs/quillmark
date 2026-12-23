@@ -23,6 +23,7 @@ mod helper;
 mod images;
 mod index;
 mod overlay;
+mod plate_warnings;
 pub mod workspace;
 mod world;
 
@@ -144,6 +145,7 @@ fn compile_plate(
     compile_warnings.splice(0..0, image_warnings);
     compile_warnings.extend(reference_warnings);
     compile_warnings.extend(images::alt_warnings(&document, data));
+    compile_warnings.extend(plate_warnings::raised(&document, data));
     let helper_source = helper_source(world)?;
     let placements = overlay::extract(&document)?;
     let field_specs = overlay::build_field_specs(&document, &placements, config)?;
