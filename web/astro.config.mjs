@@ -24,7 +24,7 @@ export default defineConfig({
 		'/quills/seeding': '/quills/quill-yaml-reference/#card-level-seed',
 		'/quills/quillmark': '/quills/claude-code/',
 		'/quills/quillkit': '/quills/claude-code/',
-		'/cli/reference': 'https://github.com/birdorbs/quillmark/blob/main/crates/bindings/cli/README.md',
+		'/cli/reference': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/cli/README.md',
 		'/quills/quillkit-reference': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/cli/README.md',
 		'/integration/programmatic': '/integration/',
 		'/integration/python': '/integration/#where-the-full-api-is',
