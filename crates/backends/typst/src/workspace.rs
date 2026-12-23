@@ -131,7 +131,7 @@ pub fn workspace(
         let Some(spec) = source
             .files()
             .get_file(package_dir.join("typst.toml"))
-            .and_then(|toml| world::parse_package_toml(&String::from_utf8_lossy(toml)).ok())
+            .and_then(|toml| world::parse_package_toml(&world::source_text(toml)).ok())
             .and_then(|info| {
                 format!("@{}/{}:{}", info.namespace, info.name, info.version)
                     .parse::<PackageSpec>()

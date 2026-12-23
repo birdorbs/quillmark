@@ -563,8 +563,7 @@ impl QuillWorld {
                 }
             };
             if id != main {
-                let text = String::from_utf8_lossy(contents).into_owned();
-                sources.insert(id, Source::new(id, text));
+                sources.insert(id, Source::new(id, source_text(contents)));
             }
         }
     }
@@ -598,7 +597,7 @@ impl QuillWorld {
 
             let toml_path = package_dir.join("typst.toml");
             if let Some(toml_contents) = source.files().get_file(&toml_path) {
-                let toml_content = String::from_utf8_lossy(toml_contents);
+                let toml_content = source_text(toml_contents);
                 match parse_package_toml(&toml_content) {
                     Ok(package_info) => {
                         let Ok(version) = package_info.version.parse::<PackageVersion>() else {
@@ -692,8 +691,7 @@ impl QuillWorld {
 
                 if let Some(ext) = file_path.extension() {
                     if ext == "typ" {
-                        let source_content = String::from_utf8_lossy(contents);
-                        let source = Source::new(id, source_content.to_string());
+                        let source = Source::new(id, source_text(contents));
                         sources.insert(id, source);
                     } else {
                         binaries.insert(id, Bytes::new(contents.to_vec()));
@@ -799,6 +797,16 @@ pub(crate) struct PackageInfo {
     pub(crate) name: String,
     pub(crate) version: String,
     pub(crate) entrypoint: String,
+}
+
+/// `bytes` without the byte-order mark a Windows editor may have written, which
+/// Typst reads as text on the page.
+pub(crate) fn without_bom(bytes: &[u8]) -> &[u8] {
+    bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes)
+}
+
+pub(crate) fn source_text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(without_bom(bytes)).into_owned()
 }
 
 pub(crate) fn parse_package_toml(

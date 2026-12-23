@@ -105,7 +105,7 @@ fn a_content_leaf_is_its_codecs_text_and_every_cell_admits_null() {
     assert_eq!(fields["count"]["type"], json!(["integer", "null"]));
     assert_eq!(
         fields["when"],
-        json!({ "type": ["string", "null"], "format": "date" })
+        json!({ "type": ["string", "null"], "pattern": formats::DATE_PATTERN })
     );
     assert_eq!(fields["refs"]["items"]["type"], json!(["string", "null"]));
     assert_eq!(
@@ -113,6 +113,37 @@ fn a_content_leaf_is_its_codecs_text_and_every_cell_admits_null() {
         json!(["string", "null"])
     );
     assert!(!schema.to_string().contains(CONTENT_MEDIA_TYPE), "{schema}");
+}
+
+#[test]
+fn a_date_pattern_takes_what_the_field_takes() {
+    let quill = quill_from_yaml(&with_header(
+        "schema:\n  main:\n    fields:\n      day: { type: date }\n      at: { type: datetime }\n",
+    ));
+    let schema = quill.config().authoring_schema();
+    for (field, value) in [
+        ("day", "2026-06-01"),
+        ("day", "today"),
+        ("day", ""),
+        ("day", "June 1"),
+        ("day", "2026-06-01T14:30"),
+        ("at", "2026-06-01T14:30"),
+        ("at", "2026-06-01T14:30:00"),
+        ("at", ""),
+        ("at", "2026-06-01T14:30:00Z"),
+        ("at", "2026-06-01 14:30:00"),
+        ("at", "2026-06-01"),
+        ("at", "today"),
+    ] {
+        let authored = json!({ "fields": { field: value } });
+        let doc = quill.from_authoring(&authored);
+        let taken = doc.is_ok_and(|read| {
+            let found = quill.validate(&read.document);
+            !found.iter().any(|d| d.severity == Severity::Error)
+        });
+        let admitted = jsonschema::is_valid(&schema, &authored);
+        assert_eq!(admitted, taken, "{field}: {value:?}");
+    }
 }
 
 #[test]

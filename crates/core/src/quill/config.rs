@@ -1298,16 +1298,8 @@ impl QuillConfig {
                             ),
                         );
                     }
-                    if !Self::is_snake_case_identifier(name) {
-                        return err(
-                            "quill::invalid_field_name",
-                            format!(
-                                "Invalid variant field key '{name}' on '{member_owner}': \
-                                 field keys must be snake_case (lowercase letters, digits, \
-                                 and underscores only), and capitalized field keys are \
-                                 reserved."
-                            ),
-                        );
+                    if let Some(refused) = Self::nested_key_refusal(name, &member_owner) {
+                        return Some(refused);
                     }
                     // A cell inherits the discriminant's `ui.group`.
                     if let Some(diag) = Self::validate_field_schema_shape(
@@ -1361,11 +1353,13 @@ impl QuillConfig {
                     );
                 }
                 props.iter().find_map(|(name, prop)| {
-                    Self::validate_field_schema_shape(
-                        prop,
-                        &format!("{owner}.{name}"),
-                        position.property(),
-                    )
+                    Self::nested_key_refusal(name, owner).or_else(|| {
+                        Self::validate_field_schema_shape(
+                            prop,
+                            &format!("{owner}.{name}"),
+                            position.property(),
+                        )
+                    })
                 })
             }
             FieldType::Array => {
@@ -1438,11 +1432,13 @@ impl QuillConfig {
                         );
                     }
                     return props.iter().find_map(|(name, prop)| {
-                        Self::validate_field_schema_shape(
-                            prop,
-                            &format!("{owner}.{name}"),
-                            FieldPosition::Column,
-                        )
+                        Self::nested_key_refusal(name, owner).or_else(|| {
+                            Self::validate_field_schema_shape(
+                                prop,
+                                &format!("{owner}.{name}"),
+                                FieldPosition::Column,
+                            )
+                        })
                     });
                 }
                 None
@@ -1450,6 +1446,23 @@ impl QuillConfig {
             // Scalars are leaves; nothing further to validate.
             _ => None,
         }
+    }
+
+    /// The refusal of a key under `owner` that is no field name. An address
+    /// joins keys with `.` and escapes none, so one holding a `.` names two
+    /// fields and a `$` one shadows the helper's own.
+    fn nested_key_refusal(name: &str, owner: &str) -> Option<Diagnostic> {
+        (!Self::is_snake_case_identifier(name)).then(|| {
+            Diagnostic::new(
+                Severity::Error,
+                format!(
+                    "Invalid field key '{name}' on '{owner}': field keys must be snake_case \
+                     (lowercase letters, digits, and underscores only), and capitalized \
+                     field keys are reserved."
+                ),
+            )
+            .with_code("quill::invalid_field_name".to_string())
+        })
     }
 
     /// Reject a `{field}` token in a `title`: a label is a literal, and nothing

@@ -22,6 +22,15 @@ static DATETIME_FMTS: LazyLock<[FormatDescriptionV3<'static>; 2]> = LazyLock::ne
     ]
 });
 
+/// What a `type: date` field takes, as a JSON Schema `pattern`: a date,
+/// [`TODAY`] or the blank. JSON Schema's own `date` format refuses the last two.
+pub const DATE_PATTERN: &str = "^(today|[0-9]{4}-[0-9]{2}-[0-9]{2})?$";
+
+/// What a `type: datetime` field takes, as a JSON Schema `pattern`. JSON
+/// Schema's own `date-time` format requires the offset [`parse_datetime`]
+/// refuses.
+pub const DATETIME_PATTERN: &str = "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?)?$";
+
 /// The `type: date` keyword standing for the render date. It stores as written;
 /// the compile replaces it with the date its host supplies.
 pub const TODAY: &str = "today";

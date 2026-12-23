@@ -711,7 +711,7 @@ fn read_plate(source: &Quill) -> Result<Plate, RenderError> {
         )
     })?;
 
-    let text = String::from_utf8(bytes.to_vec()).map_err(|e| {
+    let text = String::from_utf8(world::without_bom(bytes).to_vec()).map_err(|e| {
         RenderError::coded(
             "typst::invalid_utf8",
             format!("plate file '{plate_file}' is not valid UTF-8: {e}"),
