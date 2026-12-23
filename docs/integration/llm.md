@@ -47,7 +47,7 @@ A diagnostic names the field and says what to change:
 
 ```json
 {"severity": "error", "code": "validation::format_violation", "path": "main.due",
- "message": "field `main.due` does not match expected format `date`. A date is `YYYY-MM-DD` or `today`.",
+ "message": "`main.due` is not a date.",
  "hint": "A date is `YYYY-MM-DD` or `today`.", "args": {"format": "date"}}
 ```
 

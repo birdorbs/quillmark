@@ -96,7 +96,7 @@ It writes `Ada Lovelace.pdf` and `Alan Turing.pdf`:
 For Word files, use `format: "docx"` and a `.docx` name. An `hours` of `"twelve"` stops the script before that certificate renders:
 
 ```text
-Error: field 'hours' could not be coerced to its schema type: string is not a valid integer
+Error: `hours` is not an integer
 ```
 
 `fromTree` takes a quill's files by path: include every image and font it uses.

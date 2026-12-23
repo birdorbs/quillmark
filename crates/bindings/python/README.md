@@ -89,7 +89,7 @@ It writes `Ada Lovelace.pdf` and `Alan Turing.pdf`:
 For Word files, use `OutputFormat.DOCX` and a `.docx` name. An `hours` of `"twelve"` stops the script before that certificate renders:
 
 ```text
-QuillmarkError: field 'hours' could not be coerced to its schema type: string is not a valid integer
+QuillmarkError: `hours` is not an integer
 ```
 
 ## Next

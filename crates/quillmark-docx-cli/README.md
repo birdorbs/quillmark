@@ -6,7 +6,7 @@ Typst to Word. A Typst file goes in, and a `.docx` that Word edits as its own co
 qmdocx paper.typ
 ```
 
-It compiles the file with Typst, writes `paper.docx` beside it, and prints a notice for each thing the Word file carries less of than the PDF. The export is the [`quillmark-docx`](https://docs.rs/quillmark-docx) crate, and this crate is released with it, at the same version.
+It compiles the file with Typst, writes `paper.docx` beside it, and prints a warning for each thing the Word file carries less of than the PDF. The export is the [`quillmark-docx`](https://docs.rs/quillmark-docx) crate, and this crate is released with it, at the same version.
 
 ## Installation
 
@@ -53,7 +53,7 @@ Where Typst tags nothing, as for a list a template draws itself, the document ma
 
 ## Exit codes
 
-`0` when the Word file is written, notices or not. `1` when the document does not compile or the file cannot be written. `2` when the invocation is wrong, an input that is not `.typ` included.
+`0` when the Word file is written, warnings or not. `1` when the document does not compile or the file cannot be written. `2` when the invocation is wrong, an input that is not `.typ` included.
 
 ## Versions
 
