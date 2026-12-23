@@ -11,7 +11,7 @@
 [![CI](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-lightgray.svg)](LICENSE)
 
-Quillmark turns a document template into a form people fill in, and renders what they enter as a PDF or Word file. The template is a **quill**: the fields a document has, and a layout that prints them, written in [Typst](https://typst.app) or laid over an existing PDF form. A document fills in the fields, from the form, from Markdown or from your code.
+Quillmark turns a document template into a form people fill in that gers rendered to a PDF or Word file. The template is a **quill**: the fields a document has, and a layout that prints them, written in [Typst](https://typst.app) or laid over an existing PDF form. A document fills in the fields, from the form, from Markdown or from your code.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-dark.png">
