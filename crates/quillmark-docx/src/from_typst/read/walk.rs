@@ -1319,13 +1319,10 @@ impl Reader<'_> {
     /// Opens the reference whose link marker is at `loc`, leading to the
     /// element at `target`.
     fn reference(&mut self, target: Location, loc: Location) {
-        let next = self.refs.len();
-        let (bookmark, uses) = self
-            .refs
-            .entry(target)
-            .or_insert_with(|| (format!("_Ref{}", next + 1), 0));
+        let next = self.refs.len() + 1;
+        let (place, uses) = self.refs.entry(target).or_insert((next, 0));
         *uses += 1;
-        let bookmark = bookmark.clone();
+        let bookmark = super::bookmark_name(*place);
         let node = self.add_node(NodeKind::Ref { bookmark });
         self.push(Key::Elem(loc), Some(node), false);
     }

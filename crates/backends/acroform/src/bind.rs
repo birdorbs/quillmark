@@ -41,6 +41,9 @@ pub enum BindError {
         path: String,
         ty: String,
     },
+    /// A `schema_field` stops at an enum's variant container, whose value is
+    /// its discriminant and cells together.
+    VariantContainer { name: String, path: String },
     PageOutOfRange {
         name: String,
         page: usize,
@@ -70,7 +73,9 @@ impl BindError {
     pub fn code(&self) -> &'static str {
         match self {
             BindError::Dangling { .. } => "acroform::dangling_binding",
-            BindError::Unbindable { .. } => "acroform::unbindable_field",
+            BindError::Unbindable { .. } | BindError::VariantContainer { .. } => {
+                "acroform::unbindable_field"
+            }
             BindError::PageOutOfRange { .. } => "acroform::field_page_out_of_range",
             BindError::BadRect { .. } => "acroform::invalid_field_rect",
             BindError::BadOption { .. } | BindError::OffOption { .. } => "acroform::invalid_option",
@@ -95,6 +100,12 @@ impl std::fmt::Display for BindError {
                 "Form.yaml field {name:?} binds schema_field {path:?}, which resolves to schema \
                  type `{ty}`: no widget can render it; bind a scalar, enum, boolean, or an array \
                  of those instead"
+            ),
+            BindError::VariantContainer { name, path } => write!(
+                f,
+                "Form.yaml field {name:?} binds schema_field {path:?}, an `enum` with variants, \
+                 which holds its choice and that choice's fields together; bind \
+                 \"{path}.{VARIANT_DISCRIMINANT_KEY}\" for the choice"
             ),
             BindError::PageOutOfRange {
                 name,
@@ -182,11 +193,8 @@ fn bind_field(
                 option: option.clone(),
                 values: values.to_vec(),
             };
-            let discriminant = field
-                .schema_field
-                .ends_with(&format!(".{VARIANT_DISCRIMINANT_KEY}"));
             match &schema.r#type {
-                SchemaType::Enum { .. } if schema.is_variant_bearing() && !discriminant => {
+                SchemaType::Enum { .. } if is_container(schema, &field.schema_field) => {
                     return Err(bad(&[]));
                 }
                 SchemaType::Enum { values } if values.contains(option) && option == "Off" => {
@@ -287,9 +295,8 @@ fn flip_rect(r: Rect, canvas_box: [f32; 4]) -> [f32; 4] {
 }
 
 /// Resolve a `schema_field` path to the leaf [`FieldSchema`] it addresses,
-/// through [`QuillConfig::field_at`]. The container of a variant resolves but
-/// binds nothing, since its value is the container object, which no widget
-/// coerces; a plate wanting the level binds `.value`.
+/// through [`QuillConfig::field_at`]. The container of a variant resolves too;
+/// [`project_kind`] is what refuses it.
 pub fn bind<'a>(
     config: &'a QuillConfig,
     name: &str,
@@ -304,8 +311,15 @@ pub fn bind<'a>(
         })
 }
 
+/// Whether `path`, which addresses `field`, stops at a variant container: the
+/// discriminant inside one resolves to the same schema.
+fn is_container(field: &FieldSchema, path: &str) -> bool {
+    field.is_variant_bearing() && !path.ends_with(&format!(".{VARIANT_DISCRIMINANT_KEY}"))
+}
+
 /// Project a resolved [`FieldSchema`] to its widget kind: an `enum` is a
-/// dropdown over its domain, and an `object` has no widget shape at all.
+/// dropdown over its domain, and an `object` has no widget shape at all, nor
+/// has a variant container, whose value is an object.
 pub fn project_kind(field: &FieldSchema, name: &str, path: &str) -> Result<WidgetType, BindError> {
     let unbindable = || BindError::Unbindable {
         name: name.to_string(),
@@ -327,6 +341,12 @@ pub fn project_kind(field: &FieldSchema, name: &str, path: &str) -> Result<Widge
             }) => WidgetType::Text { multiline: true },
             _ => return Err(unbindable()),
         },
+        SchemaType::Enum { .. } if is_container(field, path) => {
+            return Err(BindError::VariantContainer {
+                name: name.to_string(),
+                path: path.to_string(),
+            });
+        }
         SchemaType::Enum { values } => WidgetType::Choice {
             options: blank_first(values),
         },
@@ -646,6 +666,12 @@ schema:
             WidgetType::Text { multiline: false }
         );
         assert_eq!(kind("classification.urgent").unwrap(), WidgetType::Checkbox);
+        for path in ["classification", "header.marking"] {
+            let err = kind(path).expect_err(path);
+            assert_eq!(err.code(), "acroform::unbindable_field");
+            let hint = format!("bind \"{path}.value\"");
+            assert!(err.to_string().contains(&hint), "{err}");
+        }
     }
 
     /// A world a typed dictionary holds binds the same way, one step further

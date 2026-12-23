@@ -256,6 +256,19 @@
   }
 }
 
+/// The mark of the footnote labelled `at`, cited again. Where a plate prints the
+/// content more than once the label names a note of each print, and Typst's own
+/// `footnote` refuses it, so the mark is the last such note's before it.
+#let _qm-note(at) = context {
+  let notes = query(at)
+  if notes.len() < 2 { return footnote(at) }
+  let before = query(selector(at).before(here()))
+  let note = if before.len() > 0 { before.last() } else { notes.first() }
+  let place = note.location()
+  h(0pt, weak: true)
+  link(place, super(numbering(note.numbering, ..counter(footnote).at(place))))
+}
+
 /// `body` under the label `key`.
 #let _qm-label(key, body) = if key == none { body } else { [#body#label(key)] }
 

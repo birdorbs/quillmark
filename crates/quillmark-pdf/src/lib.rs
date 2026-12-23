@@ -16,15 +16,16 @@ mod reader;
 mod stamp;
 mod tag;
 mod update;
+mod warnings;
 mod writer;
 
-pub use appearance::{auto_size, fit, overflows};
+pub use appearance::fit;
 pub use error::PdfError;
 pub use stamp::{
     AppearanceStates, CHECK_FONT, CHECK_FONT_RESOURCE, CHECKBOX_ON_STATE, StampOptions, Stamped,
     regions_of, stamp,
 };
-pub use writer::unencodable_chars;
+pub use warnings::{ValueCodes, value_warnings};
 
 const CODE_BAD_RECT: &str = "pdf::bad_rect";
 

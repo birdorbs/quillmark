@@ -124,6 +124,14 @@ impl Reader<'_> {
             }
             _ => Marker::Printed,
         };
+        // Word counts `z, aa, bb` where Typst counts `z, aa, ab`.
+        let lettered = matches!(&marker, Marker::Numbered { counters, .. }
+            if matches!(counters.last(), Some((_, NumberFormat::LowerLetter | NumberFormat::UpperLetter))));
+        let marker = if lettered && start + numbers.len() as u64 > 28 {
+            Marker::Printed
+        } else {
+            marker
+        };
         if marker == Marker::Printed {
             self.tally.raise(Code::NumbersPrinted, "");
         }

@@ -47,6 +47,30 @@ fn two_references_to_one_note_print_it_once() {
     );
 }
 
+/// A plate may print a field twice, each print's references then numbered as
+/// its own note.
+#[test]
+fn a_note_cited_again_is_of_the_print_it_stands_in() {
+    let twice = PAGE.to_string() + r#"#qm.data.at("$body")"#;
+    let marks = |plate: &str| {
+        let marked = plate.replace(
+            "#set page",
+            "#set footnote(numbering: n => \"x\" * n)\n#set page",
+        );
+        let quill = |plate: &str| {
+            let yaml = common::yaml("schema:\n  main:\n    body:\n    fields: {}\n");
+            common::quill_with_plate(&yaml, plate)
+        };
+        let markdown = "Text.[^1] More.[^1]\n\n[^1]: The note.";
+        let (page, warnings) = render(&quill(&marked), markdown);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        glyphs(&page)
+    };
+    let text = "Text.More.Thenote.".len();
+    assert_eq!(marks(PAGE), text + 3);
+    assert_eq!(marks(&twice), 2 * text + 3 + 3 * 2);
+}
+
 const EQUATIONS: &[&str] = &[
     r"x^2 + y_i^{n+1} - \frac{a}{b}",
     r"\sqrt{2} \sqrt[3]{x} \binom{n}{k}",

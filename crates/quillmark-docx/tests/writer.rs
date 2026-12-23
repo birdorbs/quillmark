@@ -301,7 +301,9 @@ fn kitchen() -> Document {
         sections: vec![first, second],
         headers: vec![Blocks::from_paragraphs(vec![par("h")]), header_with_picture],
         footers: vec![Blocks::from_paragraphs(vec![par("f")])],
+        footnote_count: FootnoteCount::default(),
         footnotes: vec![Footnote {
+            mark: None,
             body: Blocks::from_paragraphs(vec![Paragraph {
                 props: ParProps::default(),
                 content: vec![Inline::Run(Run {
@@ -870,6 +872,7 @@ fn validate_names_each_reference_a_document_misplaces() {
         DrawingContent::Picture(pictures, None),
     ))));
     doc.footnotes.push(Footnote {
+        mark: None,
         body: holding(text_box(holding(text_box(holding(RunContent::Tab))))),
     });
     assert_eq!(

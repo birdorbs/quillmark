@@ -8,14 +8,17 @@ use super::{
 };
 use crate::error::WasmError;
 use crate::types::Diagnostic;
+use quillmark_content::blocks::BlockOp;
 use quillmark_content::change::{self, Assoc, Change};
+use quillmark_content::markdown::ImportWarning;
+use quillmark_content::mint;
 use quillmark_content::model::Content;
 use quillmark_content::structural::{self, StructuralEdit, Wrap};
 use quillmark_content::units::{self, Utf16};
 use quillmark_content::wire::ParseError;
 use quillmark_core::document::{
-    Card, CardMut, Edit, EditError, Receipt, Target, WriteOptions, check_change,
-    check_content_value,
+    Card, CardMut, Edit, EditError, Receipt, StaleBase, Target, WriteOptions, check_change,
+    check_content_value, dropped_constructs,
 };
 use quillmark_core::path::DocPath;
 use serde_json::Value;
@@ -211,8 +214,8 @@ export type Step =
  * that holds: `position`, an anchor step put it other than where the write's
  * text edits carry it; `block`, its start sits in another block; `context`,
  * its text or the eight characters either side read otherwise.
- * `warnings` holds a `parse::dropped_construct` per construct a revise's
- * markdown dropped.
+ * `warnings` holds a `parse::dropped_construct` per construct the markdown of
+ * a revise or of `applyBlocks`'s ops dropped.
  * `minted` maps each
  * placeholder the change gave a record it put to the id the write minted for
  * it; a structural edit's own are `"?0"`, `"?1"` and on, in the order it puts them.
@@ -892,8 +895,10 @@ impl Document {
     /// Apply `ops`, each naming a block by id, in order and as one write:
     /// `replace` and `insertAfter` take `markdown`, `delete` none. Answers the
     /// `Receipt` with `opened`, per op the ids of the blocks it opened, and
-    /// `renamed`, each block whose text moved under another id. An op naming
-    /// a block no longer held throws `edit::content_apply` and writes nothing.
+    /// `renamed`, each block whose text moved under another id. A value that
+    /// changed since `base` throws `edit::stale_base` before an op is read,
+    /// and an op naming a block no longer held `edit::content_apply`; either
+    /// writes nothing.
     #[wasm_bindgen(js_name = applyBlocks, unchecked_return_type = "BlocksReceipt")]
     pub fn apply_blocks(
         &mut self,
@@ -901,41 +906,39 @@ impl Document {
         #[wasm_bindgen(unchecked_param_type = "BlockOp[]")] ops: JsValue,
         #[wasm_bindgen(unchecked_optional_param_type = "WriteOptions")] opts: JsValue,
     ) -> Result<JsValue, JsValue> {
-        use quillmark_content::blocks::{BlockOp, batch};
         let fail = |e: String| WasmError::from(format!("applyBlocks: {e}")).to_js_value();
-        let raw = js_value_to_json(ops, "applyBlocks")?;
-        let list = raw
-            .as_array()
-            .ok_or_else(|| fail("ops must be an array".into()))?;
-        let mut parsed = Vec::with_capacity(list.len());
-        for (n, op) in list.iter().enumerate() {
-            let s = |k: &str| op.get(k).and_then(Value::as_str).map(str::to_string);
-            let id = s("id").ok_or_else(|| fail(format!("op {n} needs a string `id`")))?;
-            let with = || -> Result<Content, JsValue> {
-                let md = s("markdown").ok_or_else(|| fail(format!("op {n} needs `markdown`")))?;
-                quillmark_content::markdown::from_markdown(&md)
-                    .map(|i| i.content)
-                    .map_err(|e| fail(format!("op {n}: {e}")))
-            };
-            parsed.push(match s("op").as_deref() {
-                Some("replace") => BlockOp::Replace { id, with: with()? },
-                Some("insertAfter") => BlockOp::InsertAfter { id, with: with()? },
-                Some("delete") => BlockOp::Delete { id },
-                _ => {
-                    return Err(fail(format!(
-                        "op {n}: `op` is replace, insertAfter or delete"
-                    )));
-                }
-            });
-        }
         let opts = WriteOpts::from_js(&opts, "applyBlocks", &[])?;
-        let content = self.content_at(&addr)?;
-        let done = batch(&content, &parsed)
-            .map_err(|(n, e)| WasmError::from(format!("applyBlocks: op {n}: {e}")).to_js_value())?;
+        let addr = Addr::for_write(&addr, &self.inner, "applyBlocks")?;
+        let base = card_base(&self.inner, &addr);
+        let card = card_of(&self.inner, &addr)?;
+        let content = card
+            .read(target(&addr))
+            .map_err(|e| edit_error_to_js(&e, &base))?;
+        if let Some(read) = opts.base.as_deref() {
+            let current = card
+                .hash_of(target(&addr))
+                .map_err(|e| edit_error_to_js(&e, &base))?;
+            if read != current {
+                let field = addr.field.clone();
+                let stale = EditError::StaleBase(StaleBase { current, field });
+                return Err(edit_error_to_js(&stale, &base));
+            }
+        }
+        let at_op = |n: usize, e: EditError| {
+            let mut diagnostic = e.to_diagnostic(e.doc_path(&base));
+            diagnostic.message = format!("op {n}: {}", diagnostic.message);
+            super::js_err(vec![diagnostic])
+        };
+        let (ops, warnings) = block_ops(ops, &at_op)?;
+        let done = quillmark_content::blocks::batch(&content, &ops)
+            .map_err(|(n, e)| at_op(n, EditError::change(e)))?;
         let change = units::change_from_scalars(&done.change, &content, Utf16)
             .map_err(|e| fail(e.to_string()))?;
-        let addr = Addr::for_write(&addr, &self.inner, "applyBlocks")?;
-        let receipt = write(&mut self.inner, &addr, Edit::Apply(change), opts.as_ref())?;
+        let mut receipt = write(&mut self.inner, &addr, Edit::Apply(change), opts.as_ref())?;
+        receipt.warnings = super::diags(dropped_constructs(
+            warnings,
+            Some(&value_path(&base, &addr)),
+        ));
         let mut out = serde_json::to_value(&receipt).map_err(|e| fail(e.to_string()))?;
         out["opened"] = serde_json::json!(done.opened);
         out["renamed"] = serde_json::json!(done.renamed);
@@ -992,6 +995,59 @@ impl Document {
     }
 }
 
+/// The ops `applyBlocks` takes, and what importing their markdown dropped,
+/// one warning a construct. `at_op` words an error of the op at an index.
+fn block_ops(
+    ops: JsValue,
+    at_op: &impl Fn(usize, EditError) -> JsValue,
+) -> Result<(Vec<BlockOp>, Vec<ImportWarning>), JsValue> {
+    let fail = |e: String| WasmError::from(format!("applyBlocks: {e}")).to_js_value();
+    let raw = js_value_to_json(ops.clone(), "applyBlocks")?;
+    let list = raw
+        .as_array()
+        .ok_or_else(|| fail("ops must be an array".into()))?;
+    let given = js_sys::Array::from(&ops);
+    let mut out = Vec::with_capacity(list.len());
+    let mut dropped: Vec<ImportWarning> = Vec::new();
+    for (n, op) in list.iter().enumerate() {
+        let string = |key: &str| op.get(key).and_then(Value::as_str).map(str::to_string);
+        let verb = string("op").unwrap_or_default();
+        let known: &[&str] = match verb.as_str() {
+            "replace" | "insertAfter" => &["op", "id", "markdown"],
+            "delete" => &["op", "id"],
+            _ => {
+                return Err(fail(format!(
+                    "op {n}: `op` is replace, insertAfter or delete"
+                )));
+            }
+        };
+        reject_unknown_keys(&given.get(n as u32), known, "an op", |key| {
+            format!("applyBlocks: op {n}: `{verb}` takes no `{key}`")
+        })?;
+        let id = string("id").ok_or_else(|| fail(format!("op {n} needs a string `id`")))?;
+        if verb == "delete" {
+            out.push(BlockOp::Delete { id });
+            continue;
+        }
+        let markdown =
+            string("markdown").ok_or_else(|| fail(format!("op {n} needs a string `markdown`")))?;
+        let read = quillmark_content::markdown::from_markdown(&markdown)
+            .map_err(|e| at_op(n, EditError::import(e)))?;
+        for w in read.warnings {
+            match dropped.iter_mut().find(|d| d.construct == w.construct) {
+                Some(held) => held.count += w.count,
+                None => dropped.push(w),
+            }
+        }
+        let with = read.content;
+        out.push(match verb.as_str() {
+            "replace" => BlockOp::Replace { id, with },
+            _ => BlockOp::InsertAfter { id, with },
+        });
+    }
+    Ok((out, dropped))
+}
+
 /// A string `key` of `opts`, absent where `opts` or the key is.
 fn string_opt(opts: &JsValue, key: &str, verb: &str) -> Result<Option<String>, JsValue> {
     if opts.is_undefined()
@@ -1009,16 +1065,17 @@ fn string_opt(opts: &JsValue, key: &str, verb: &str) -> Result<Option<String>, J
     })
 }
 
-/// The change that undoes `change` on `before`. Throws `edit::content_apply`
-/// where `change` does not apply to `before`.
+/// The change that undoes `change` on `before`, a placeholder in `change`
+/// read as the id a write of it to `before` mints. Throws
+/// `edit::content_apply` where `change` does not apply to `before`.
 #[wasm_bindgen(js_name = invert, unchecked_return_type = "Change")]
 pub fn invert(
     #[wasm_bindgen(unchecked_param_type = "Change")] change: JsValue,
     #[wasm_bindgen(unchecked_param_type = "Content")] before: JsValue,
 ) -> Result<JsValue, JsValue> {
     let before = content_in(before, "invert")?;
-    let change = units::change_to_scalars(&change_in(change, "invert")?, &before, Utf16)
-        .map_err(apply_error)?;
+    let change = mint::fill(&change_in(change, "invert")?, &[&before]).map_err(apply_error)?;
+    let change = units::change_to_scalars(&change.change, &before, Utf16).map_err(apply_error)?;
     let after = change::apply(&before, &change)
         .map_err(apply_error)?
         .content;

@@ -228,9 +228,9 @@ struct Reader<'a> {
     depth: u32,
     /// The depth each box opens at.
     boxes: HashMap<NodeId, u32>,
-    /// Each element a reference leads to, with its bookmark's name and how
+    /// Each element a reference leads to, with its place among them and how
     /// many references lead to it.
-    refs: HashMap<Location, (String, usize)>,
+    refs: HashMap<Location, (usize, usize)>,
     /// The node open where each element that opens none of its own starts.
     within: HashMap<Location, NodeId>,
     /// Display equations a show rule sets as equations of their own, which
@@ -371,12 +371,14 @@ pub fn read(document: &PagedDocument, world: &dyn World, options: &Options) -> L
         }
     }
     r.flush_cut();
-    for (target, (bookmark, uses)) in std::mem::take(&mut r.refs) {
+    let mut refs: Vec<_> = std::mem::take(&mut r.refs).into_iter().collect();
+    refs.sort_unstable_by_key(|&(_, (place, _))| place);
+    for (target, (place, uses)) in refs {
         let within = r.within.get(&target).filter(|&&n| n != 0);
         match r.by_loc.get(&target).or(within) {
             Some(&n) => {
                 let n = r.ahead.get(&n).copied().unwrap_or(n);
-                r.out.nodes[n].bookmark = Some(bookmark);
+                r.out.nodes[n].bookmarks.push(bookmark_name(place));
             }
             None => r.tally.count(Code::LinkInternal, "", uses),
         }
@@ -389,6 +391,11 @@ pub fn read(document: &PagedDocument, world: &dyn World, options: &Options) -> L
     normalize(&mut out, &Typst);
     measure_tables(&mut out, &origins, &sizings, &extents);
     out
+}
+
+/// The bookmark on the element the `place`th reference target is.
+fn bookmark_name(place: usize) -> String {
+    format!("_Ref{place}")
 }
 
 /// Whether every number the headers and footers of `pages` print is that
