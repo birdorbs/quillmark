@@ -297,7 +297,91 @@ fn a_tag_after_a_tables_token_pins_the_prose_after_it() {
     assert_eq!(anchor_of(&next, "w"), Some((9, 14)));
 }
 
+/// Up to four paragraphs and tables over few words, so that they repeat.
+fn sections() -> impl Strategy<Value = Vec<String>> {
+    let word = || prop::sample::select(vec!["Fuel", "Crew", "Range"]);
+    let table = (1..3usize, prop::collection::vec(word(), 6)).prop_map(|(columns, words)| {
+        let mut rows: Vec<String> = words
+            .chunks_exact(columns)
+            .map(|row| format!("| {} |", row.join(" | ")))
+            .collect();
+        rows.insert(1, format!("|{}", " --- |".repeat(columns)));
+        rows.join("\n")
+    });
+    prop::collection::vec(prop_oneof![table, word().prop_map(String::from)], 1..5)
+}
+
+/// `md` with an anchor over each cell and note reading `text`, and the texts
+/// under those anchors once revised to `to`.
+fn cell_anchors(md: &str, text: &str, to: &str) -> Vec<String> {
+    let mut base = content(md);
+    for slot in base.islands.iter_mut().flat_map(|i| i.slots.values_mut()) {
+        if slot.text == text {
+            slot.anchors
+                .push(Anchor::new("c1", 0, text.chars().count()));
+        }
+    }
+    let (new, _) = revised(&base, to);
+    assert_eq!(new.text, content(to).text);
+    new.islands
+        .iter()
+        .flat_map(|i| i.slots.values())
+        .filter(|s| s.anchor("c1").is_some())
+        .map(|s| s.text.clone())
+        .collect()
+}
+
+/// A table or a footnote written ahead of a commented one of its shape is the
+/// new one, and a column written beside a comment moves no cell from its place.
+#[test]
+fn a_comment_stays_on_its_cell_as_islands_and_columns_arrive() {
+    let table = |cost: &str| format!("| Item | Cost |\n| --- | --- |\n| Fuel | {cost} |");
+    for (md, text, to) in [
+        (
+            table("100"),
+            "Fuel",
+            format!(
+                "Revised.\n\n{}\n\n{}\n\nNew end.",
+                table("90"),
+                table("100")
+            ),
+        ),
+        (
+            "Alpha.[^1]\n\n[^1]: one".into(),
+            "one",
+            "Alpha.[^2][^1]\n\n[^1]: one\n\n[^2]: two".into(),
+        ),
+        (
+            table("100"),
+            "Fuel",
+            "| Item | Cost | Due |\n| --- | --- | --- |\n| Fuel | 100 | May |".into(),
+        ),
+    ] {
+        assert_eq!(cell_anchors(&md, text, &to), [text], "{to}");
+    }
+}
+
 proptest! {
+    /// However tables and paragraphs are edited, moved, added and removed
+    /// around comments in cells, the revise lands the text.
+    #[test]
+    fn a_revise_around_commented_cells_lands(
+        before in sections(),
+        after in sections(),
+        order in prop::collection::vec(0..8usize, 1..6),
+    ) {
+        let mut base = content(&before.join("\n\n"));
+        for (n, slot) in base.islands.iter_mut().flat_map(|i| i.slots.values_mut()).enumerate() {
+            slot.anchors.push(Anchor::new(format!("c{n}"), 0, slot.len_scalars()));
+        }
+        let pool: Vec<&String> = before.iter().chain(&after).collect();
+        let to: Vec<&str> = order.iter().map(|n| pool[n % pool.len()].as_str()).collect();
+        let to = to.join("\n\n");
+        let new = revise(&base, &to);
+        prop_assert!(new.is_ok(), "{:?}\n{}", new, to);
+        prop_assert_eq!(new.unwrap().content.text, content(&to).text);
+    }
+
     /// An anchor over text a rewrite keeps is carried onto it.
     #[test]
     fn an_anchor_over_surviving_text_is_carried(a in "[a-z]{3,8}", b in "[a-z]{3,8}") {
