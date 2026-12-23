@@ -890,16 +890,18 @@ fn an_outline_whose_page_numbers_carry_a_prefix_is_locked() {
 }
 
 #[test]
-fn a_document_the_probes_would_move_is_read_without_them_and_keeps_its_text() {
+fn a_document_the_probes_would_move_keeps_its_text_and_its_pages_setup() {
     let w = word::render(
-        "#set page(width: 300pt, height: 300pt, margin: 30pt)\n\
+        "#set page(width: 300pt, height: 300pt, margin: 30pt, columns: 2)\n\
          = Heading\n\
          One two three four five #linebreak(justify: true) six seven.\n\n\
          A second paragraph.\n",
     );
     assert!(w.has("docx::probes_disabled"), "{:?}", w.codes);
-    assert!(w.has("docx::margins_assumed"), "{:?}", w.codes);
+    assert!(!w.has("docx::margins_assumed"), "{:?}", w.codes);
     assert!(!w.has("docx::ink_dropped"), "{:?}", w.codes);
+    let page = &w.sections()[0];
+    assert_eq!((page.margin_left, page.columns), (600, Some(2)));
     let body = w.body();
     assert_eq!(body.len(), 3, "{:?}", word::texts(&body));
     assert_eq!(body[0].style.as_deref(), Some("Heading1"));
@@ -1075,7 +1077,7 @@ fn a_small_line_under_a_large_one_in_a_block_keeps_its_own_line_height() {
 }
 
 #[test]
-fn a_page_number_in_the_header_of_a_document_read_without_probes_is_a_page_field() {
+fn a_page_number_in_the_header_of_a_document_the_probes_would_move_is_a_page_field() {
     let w = word::render(
         "#set page(width: 300pt, height: 300pt, margin: 30pt, header: context if here().page() > 1 [Title #h(1fr) #counter(page).display()])\n\
          = Heading\n\
@@ -1094,14 +1096,13 @@ fn a_page_number_in_the_header_of_a_document_read_without_probes_is_a_page_field
 }
 
 #[test]
-fn a_header_number_that_is_not_each_pages_count_stays_text_where_probes_are_disabled() {
+fn a_header_number_that_is_not_each_pages_count_stays_text_where_its_page_carries_no_probe() {
     let w = word::render(
-        "#set page(width: 300pt, height: 300pt, margin: 30pt, header: context if here().page() > 1 [Title #h(1fr) 3])\n\
-         = Heading\n\
-         One two three four five #linebreak(justify: true) six seven.\n\n\
-         #pagebreak()\nSecond.\n#pagebreak()\nThird.\n",
+        "#set page(width: 300pt, height: 300pt, margin: 30pt, header: context if here().page() > 1 [Title #h(1fr) 3], \
+         foreground: [], background: [])\n\
+         = Heading\n#pagebreak()\nSecond.\n#pagebreak()\nThird.\n",
     );
-    assert!(w.has("docx::probes_disabled"), "{:?}", w.codes);
+    assert!(w.has("docx::margins_assumed"), "{:?}", w.codes);
     let headers: Vec<String> = w
         .parts
         .iter()

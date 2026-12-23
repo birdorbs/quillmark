@@ -1769,6 +1769,19 @@ fn a_footnote_of_more_than_one_paragraph_prints_its_number_once() {
     }
 }
 
+#[test]
+fn a_cell_aligned_by_its_content_keeps_the_documents_structure() {
+    let w = render(
+        "#set page(width: 400pt, height: 300pt, margin: 20pt, columns: 2)\n\
+         = Heading\n#align(center)[Centred.]\n\
+         #table(columns: 2, [#align(horizon)[Label]], [Line one \\ line two])\n",
+    );
+    assert_eq!(w.codes, [""; 0]);
+    let page = &w.sections()[0];
+    assert_eq!((page.margin_left, page.columns), (400, Some(2)));
+    assert_eq!(w.par("Centred.").jc.as_deref(), Some("center"));
+}
+
 /// The `w:gridCol` widths of the document's first table, in twips.
 fn grid_columns(w: &word::Word) -> Vec<i64> {
     let xml = w.xml("word/document.xml");
