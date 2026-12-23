@@ -540,7 +540,7 @@ fn write_merged_widget(
     wid: Ref,
     page_ref: Ref,
     normal: Option<NormalRef>,
-    struct_parent: Option<i64>,
+    struct_parent: Option<i32>,
 ) -> Result<Vec<u8>, PdfError> {
     let mut chunk = Chunk::new();
     {
@@ -567,7 +567,7 @@ fn write_kid_widget(
     parent: Ref,
     page_ref: Ref,
     normal: Option<NormalRef>,
-    struct_parent: Option<i64>,
+    struct_parent: Option<i32>,
 ) -> Result<Vec<u8>, PdfError> {
     let mut chunk = Chunk::new();
     {
@@ -668,10 +668,10 @@ fn write_widget_entries(
     spec: &FieldSpec,
     page_ref: Ref,
     normal: Option<NormalRef>,
-    struct_parent: Option<i64>,
+    struct_parent: Option<i32>,
 ) -> Result<(), PdfError> {
     if let Some(key) = struct_parent {
-        ann.pair(Name(b"StructParent"), key as i32);
+        ann.pair(Name(b"StructParent"), key);
     }
     ann.rect(Rect::new(
         spec.rect[0],

@@ -42,7 +42,12 @@ fn map_single_diagnostic(error: &SourceDiagnostic, world: &QuillWorld) -> Diagno
         .or_else(|| field.and_then(|_| in_paragraph_hint(&error.message)));
 
     let mut diag = Diagnostic::new(severity, error.message.to_string());
-    diag.code = Some(classify(&error.message).to_string());
+    let code = if is_syntax_error(error, world) {
+        "typst::compile"
+    } else {
+        classify(&error.message)
+    };
+    diag.code = Some(code.to_string());
     diag.location = location;
     diag.path = field.map(str::to_string);
     diag.hint = hint;
@@ -152,8 +157,6 @@ fn font_family_hint(message: &str, world: &QuillWorld) -> Option<String> {
     })
 }
 
-/// Typst renders a type mismatch two ways: the cast machinery's
-/// `expected <a>, found <b>`, and the operand families of its `ops` module.
 /// Typst drops a block set inside a paragraph, and warns on the block rather
 /// than on the plate line that wrapped it.
 fn in_paragraph_hint(message: &str) -> Option<String> {
@@ -167,6 +170,23 @@ fn in_paragraph_hint(message: &str) -> Option<String> {
         })
 }
 
+/// Whether the parser raised `error`: it spells an unexpected token
+/// `expected <a>, found <b>`, as [`is_type_error`]'s casts do.
+fn is_syntax_error(error: &SourceDiagnostic, world: &QuillWorld) -> bool {
+    let Some(source) = error.span.id().and_then(|id| world.source(id).ok()) else {
+        return false;
+    };
+    source.root().diagnosis().errors
+        && source
+            .root()
+            .errors_and_warnings()
+            .0
+            .iter()
+            .any(|e| e.span == error.span && e.message == error.message)
+}
+
+/// Typst renders a type mismatch two ways: the cast machinery's
+/// `expected <a>, found <b>`, and the operand families of its `ops` module.
 fn is_type_error(message: &str) -> bool {
     const OPERAND_MISMATCH: &[&str] = &[
         "cannot add ",
@@ -386,6 +406,15 @@ mod tests {
             "the searched path stays in the message: {}",
             diag.message
         );
+    }
+
+    /// The parser's message has the shape of a cast's.
+    #[test]
+    fn a_syntax_error_is_not_coded_as_a_type_error() {
+        let diags = failure_diagnostics(&source_with_plate("#let 5 = 3\n"), "a syntax error");
+        let diag = &diags[0];
+        assert!(is_type_error(&diag.message), "{}", diag.message);
+        assert_eq!(diag.code.as_deref(), Some("typst::compile"));
     }
 
     /// Typst reads a package's manifest before any of its files, so without

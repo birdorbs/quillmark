@@ -104,6 +104,8 @@ pub enum FormParseError {
     /// Two fields/widgets share a `name`. AcroForm top-level field names must be
     /// unique per form; colliding `/T`s render as one malformed field.
     DuplicateField(String),
+    /// A field or widget whose `name` is empty: its `/T` would name nothing.
+    UnnamedField,
 }
 
 impl std::fmt::Display for FormParseError {
@@ -118,6 +120,10 @@ impl std::fmt::Display for FormParseError {
             FormParseError::DuplicateField(name) => write!(
                 f,
                 "{FORM_YAML} declares field name {name:?} more than once; field names must be unique"
+            ),
+            FormParseError::UnnamedField => write!(
+                f,
+                "{FORM_YAML} declares a field with an empty `name`; every field needs one"
             ),
         }
     }
@@ -155,14 +161,17 @@ impl FormSpec {
         check_version(&tag.schema)?;
         let spec: FormSpec =
             quillmark_core::value::from_yaml_str(text).map_err(FormParseError::Yaml)?;
-        spec.check_unique_names()?;
+        spec.check_names()?;
         Ok(spec)
     }
 
-    /// AcroForm `/T` names must be unique across *both* populations.
-    fn check_unique_names(&self) -> Result<(), FormParseError> {
+    /// An AcroForm `/T` names something, and once across *both* populations.
+    fn check_names(&self) -> Result<(), FormParseError> {
         let mut seen = std::collections::HashSet::new();
         for name in self.field_names() {
+            if name.trim().is_empty() {
+                return Err(FormParseError::UnnamedField);
+            }
             if !seen.insert(name) {
                 return Err(FormParseError::DuplicateField(name.to_string()));
             }
@@ -268,6 +277,15 @@ mod tests {
             Err(FormParseError::DuplicateField(name)) => assert_eq!(name, "Dup"),
             other => panic!("expected DuplicateField, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_field_with_an_empty_name_is_refused() {
+        let yaml = "schema: quillmark/form@0.2\nwidgets:\n  - { name: ' ', type: checkbox, page: 0, rect: { x: 0, y: 0, w: 1, h: 1 } }\n";
+        assert!(matches!(
+            FormSpec::parse(yaml.as_bytes()),
+            Err(FormParseError::UnnamedField)
+        ));
     }
 
     #[test]

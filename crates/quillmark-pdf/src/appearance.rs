@@ -42,9 +42,11 @@ const DESCENT: f32 = 0.217;
 /// Line height = point size × this.
 const LINE_SPACING: f32 = 1.2;
 
-/// Approximate advance width of the [`CHECK_GLYPH`] as a fraction of its point
-/// size, used to horizontally centre it in the box.
-const CHECK_GLYPH_WIDTH_FACTOR: f32 = 0.6;
+/// The [`CHECK_GLYPH`]'s advance width, and how far above its baseline the
+/// middle of its ink sits, as fractions of its point size: ZapfDingbats' own
+/// metrics, `WX 846` and `B 36 -14 810 705`.
+const CHECK_GLYPH_ADVANCE: f32 = 0.846;
+const CHECK_GLYPH_MIDDLE: f32 = 0.3455;
 
 /// The size a widget's value text is drawn at: its own when it carries one,
 /// else the `0 Tf` auto-size a synthesizing viewer would pick for the box.
@@ -325,8 +327,8 @@ pub(crate) fn of(spec: &FieldSpec) -> Option<Normal> {
 fn check_states(bbox: [f32; 2]) -> Normal {
     let [w, h] = bbox;
     let size = check_size(h);
-    let x = (w - size * CHECK_GLYPH_WIDTH_FACTOR) * 0.5;
-    let y = (h - size) * 0.5;
+    let x = (w - size * CHECK_GLYPH_ADVANCE) * 0.5;
+    let y = h * 0.5 - size * CHECK_GLYPH_MIDDLE;
     Normal::States {
         on: Appearance {
             resource: Some(CHECK_FONT_RESOURCE),
@@ -749,8 +751,8 @@ mod tests {
         let drawn = String::from_utf8_lossy(&on.content).into_owned();
         assert!(drawn.contains("/ZaDb 12 Tf"), "{drawn}");
         assert!(
-            drawn.contains("\n5.4 3 Td\n"),
-            "centred in the box: {drawn}"
+            drawn.contains("\n3.92 4.85 Td\n"),
+            "its ink centred in the box: {drawn}"
         );
     }
 

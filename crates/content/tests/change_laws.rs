@@ -918,6 +918,22 @@ fn a_typed_run_composes_into_one_splice() {
     );
 }
 
+/// Two links a splice lays over shared text compose as they apply, though the
+/// text typed into them parts both.
+#[test]
+fn overlapping_links_compose_as_applied() {
+    let link = |start, end, url: &str| Mark::new(start, end, MarkKind::Link { url: url.into() });
+    let d = Content::empty();
+    let linked = Change::new(vec![Step::Splice(Splice {
+        marks: vec![link(0, 3, "a"), link(1, 10, "b")],
+        ..Splice::new(0, "", "abcdefghij")
+    })]);
+    let typed = Change::new(vec![Step::Splice(Splice::new(2, "", "X"))]);
+    let in_turn = apply(&apply(&d, &linked).unwrap().content, &typed).unwrap();
+    let composed = apply(&d, &compose(&linked, &typed)).unwrap();
+    assert_eq!(composed.content.marks, in_turn.content.marks);
+}
+
 /// Each block's text and id, in order, a heading marked `#`.
 fn segments(c: &Content) -> Vec<String> {
     c.text

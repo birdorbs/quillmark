@@ -15,7 +15,7 @@ pub(crate) enum Tagging {
     /// The base carries no `/StructTreeRoot`, and stays untagged.
     BaseUntagged,
     /// Each widget's `/StructParent` key, by position.
-    Tagged { struct_parents: Vec<i64> },
+    Tagged { struct_parents: Vec<i32> },
     /// The base is tagged in a shape this writer leaves as written: a
     /// `/ParentTree` of `/Kids`, or a `/K` array held in an object of its
     /// own where the widgets would join it. The widgets stay out of the tree.
@@ -114,14 +114,20 @@ pub(crate) fn tag_widgets(
             .parse::<i64>()
             .ok()
     });
-    let first_key = declared_next.unwrap_or(0).max(max_key.map_or(0, |k| k + 1));
+    let first_key = declared_next
+        .unwrap_or(0)
+        .max(max_key.map_or(0, |k| k.saturating_add(1)));
+    let next_key = i32::try_from(widgets.len())
+        .ok()
+        .and_then(|n| i32::try_from(first_key).ok()?.checked_add(n))
+        .ok_or_else(|| err("the next /ParentTree key is past what a PDF integer holds"))?;
+    let keys = next_key - widgets.len() as i32..next_key;
 
     let mut form_ids = Vec::with_capacity(widgets.len());
     let mut struct_parents = Vec::with_capacity(widgets.len());
     let mut new_nums: Vec<u8> = nums.join(&b' ');
-    for (at, &(wid, page_id, alt)) in widgets.iter().enumerate() {
+    for (key, &(wid, page_id, alt)) in keys.zip(widgets) {
         let form_id = alloc_id(next_id)?;
-        let key = first_key + at as i64;
         let mut elem = format!(
             "/Type /StructElem /S /Form /P {parent_id} 0 R /Pg {page_id} 0 R \
              /K << /Type /OBJR /Obj {wid} 0 R /Pg {page_id} 0 R >>"
@@ -153,7 +159,6 @@ pub(crate) fn tag_widgets(
         (false, Some(id)) => objects.push(dict_object(id, &tree.as_bytes()[2..tree.len() - 2])),
         _ => new_root = set_dict_value(&new_root, "ParentTree", tree.as_bytes()),
     }
-    let next_key = first_key + widgets.len() as i64;
     new_root = set_dict_value(
         &new_root,
         "ParentTreeNextKey",

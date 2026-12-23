@@ -1144,7 +1144,8 @@ impl Content {
 
     /// The canonical form: marks cut at each `\n` and [`HARD_BREAK`], merged
     /// and sorted; anchors sorted; containers in first-use order, unused ones
-    /// dropped; island props key-sorted and normalized; slots likewise.
+    /// dropped; island props key-sorted and normalized; slots likewise, each
+    /// [`Codec::Rich`].
     pub fn normalize(&mut self) {
         self.normalize_marks();
         self.sort_anchors();
@@ -1153,6 +1154,7 @@ impl Content {
             canonical_image_props(&island.island_type, &mut island.props);
             crate::table::normalize_island(island);
             for slot in island.slots.values_mut() {
+                slot.codec = Codec::Rich;
                 slot.normalize();
             }
         }
@@ -1526,6 +1528,9 @@ impl Content {
                 }
             }
             for slot in island.slots.values() {
+                if slot.codec != Codec::Rich {
+                    return not("slot codecs");
+                }
                 slot.check_canonical()?;
             }
         }
@@ -1671,7 +1676,7 @@ fn check_path<'a>(
 
 /// A kind or type this build does not know: an `x-` name, its attributes
 /// within the JSON depth.
-fn check_ext(
+pub(crate) fn check_ext(
     name: &str,
     attrs: &JsonMap<String, JsonValue>,
     what: &'static str,

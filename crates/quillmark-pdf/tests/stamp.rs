@@ -350,12 +350,17 @@ fn an_out_of_contract_input_is_refused_under_its_code() {
             vec![],
             "pdf::encrypted",
         ),
-        // A non-`xref` byte run at the startxref offset reads as an xref stream.
         (
             "xref stream",
-            replaced(&[(b"xref\n0", b"1 0 \n0")]),
+            replaced(&[(b"xref\n0 5", b"1 0 obj\n")]),
             vec![],
             "pdf::xref_stream",
+        ),
+        (
+            "a startxref naming no section",
+            replaced(&[(b"xref\n0 ", b"\n\n\n\n\n0 ")]),
+            vec![],
+            "pdf::parse",
         ),
         // Two `/AcroForm` keys are undefined per spec.
         (
@@ -1174,6 +1179,17 @@ fn kids_of(doc: &lopdf::Document, id: lopdf::ObjectId) -> Vec<lopdf::Object> {
         .as_array()
         .unwrap()
         .clone()
+}
+
+#[test]
+fn a_next_key_past_a_pdf_integer_is_refused() {
+    let base = reshaped_tagged_base(|doc, root, _, _| {
+        doc.get_dictionary_mut(root)
+            .unwrap()
+            .set("ParentTreeNextKey", 4_294_967_295_i64);
+    });
+    let e = stamp(base, &all_four_fields(), &StampOptions::default()).expect_err("refused");
+    assert_eq!(e.code, "pdf::struct_tree");
 }
 
 #[test]

@@ -138,9 +138,9 @@ impl Content {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Lenient {
     pub content: Content,
-    /// Whether the value read was spelled otherwise than `content`: its
-    /// canonical bytes differ from the ones read, and its hash moves once it
-    /// is stored again.
+    /// Whether the value read was another than `content`, so its hash moves
+    /// once it is stored again. One that spells an empty list or a `null` where
+    /// `content` has no key is the same value.
     pub rewritten: bool,
 }
 
@@ -1120,6 +1120,23 @@ mod tests {
         );
     }
 
+    /// Every kind of mark on one character, and on the next the two whose
+    /// values keep them apart: what markdown imports is a value that loads.
+    #[test]
+    fn the_densest_import_is_within_the_mark_bound() {
+        let md: String = (0..200)
+            .map(|i| {
+                format!(
+                    "<qm-span family=\"A\"><u><sup><sub>~~***[`a`]({i})***~~</sub></sup></u></qm-span>\
+                     <qm-span family=\"B\">[b](x{i})</qm-span>"
+                )
+            })
+            .collect();
+        let c = crate::markdown::from_markdown(&md).unwrap().content;
+        assert!(c.marks.len() > 5 * c.len_scalars(), "{}", c.marks.len());
+        assert_eq!(Content::from_value(&c.to_value()), Ok(c));
+    }
+
     /// Marks of distinct attributes over many blocks, each cut at every
     /// break, refuse before they are cut: at decode, and at the step of a
     /// change that would pass the bound. A repair keeps those within it.
@@ -1299,6 +1316,11 @@ mod tests {
                 Box::new(|v| {
                     v["islands"][0]["slots"]["s1"]["marks"] = json!([{"start": 3, "end": 7, "type": "emph"}, {"start": 0, "end": 3, "type": "emph"}]);
                 }),
+            ),
+            (
+                "a cell's codec",
+                not("slot codecs"),
+                Box::new(|v| v["islands"][0]["slots"]["s1"]["codec"] = json!("plain")),
             ),
         ];
         for (name, refused, edit) in cases {

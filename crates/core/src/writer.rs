@@ -23,9 +23,10 @@
 //! per call from the quill handle.
 //!
 //! [`Quill::conform`](crate::quill::Quill::conform) is this same strict commit
-//! driven by the schema rather than by a caller, so what an ingestion lands and
-//! what a write lands are the same bytes. Where a write refuses, conform leaves
-//! the value authored under a `conform::*` warning.
+//! driven by the schema rather than by a caller, so a content field an
+//! ingestion lands and one a write lands are the same bytes; conform leaves any
+//! other scalar as it was spelled. Where a write refuses, conform leaves the
+//! value authored under a `conform::*` warning.
 
 use indexmap::IndexMap;
 use std::collections::{HashMap, HashSet};

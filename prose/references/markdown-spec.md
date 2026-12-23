@@ -2,7 +2,7 @@
 
 > **Status**: Authoritative specification
 > **Base**: [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/)
-> **Implementation**: `crates/core/src/document/`
+> **Implementation**: `crates/content/src/markdown/`, and `crates/core/src/document/` for card-yaml
 
 Quillmark Markdown is a **superset of CommonMark** with three declared
 deviations (§6.2). It layers a structured-data system (the **card-yaml**
