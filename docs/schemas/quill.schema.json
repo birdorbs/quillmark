@@ -346,10 +346,24 @@
           "type": "string"
         },
         "default": {
-          "description": "The value an unanswered field renders. Never persisted."
+          "description": "The value an unanswered field renders. Never persisted.",
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "array",
+            "object"
+          ]
         },
         "example": {
-          "description": "A made-up value of the field's type, committed by the example document."
+          "description": "A made-up value of the field's type, committed by the example document.",
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "array",
+            "object"
+          ]
         },
         "ui": {
           "$ref": "#/definitions/field_ui"
