@@ -390,18 +390,21 @@ fn no_shape_makes_import_or_repair_quadratic() {
             let md = shape(n);
             time(|| from_markdown(&md).unwrap()).as_secs_f64()
         };
-        growth.push((what, took(80_000) / took(40_000)));
+        growth.push((what, took(80_000) / took(20_000)));
     }
     let took = |n| time(|| repair(orphans(n))).as_secs_f64();
-    growth.push(("a repair of orphans", took(80_000) / took(40_000)));
+    growth.push(("a repair of orphans", took(80_000) / took(20_000)));
+    // Over two doublings, so that the step where a text outgrows a cache does
+    // not read as growth of its own: a quadratic pass is x16.
+    let limit = LINEAR * LINEAR;
     let mut over = Vec::new();
     for (what, ratio) in growth {
-        println!("{what}: x{ratio:.2} from 40000 to 80000");
-        if ratio > LINEAR {
+        println!("{what}: x{ratio:.2} from 20000 to 80000");
+        if ratio > limit {
             over.push(what);
         }
     }
-    assert!(over.is_empty(), "past x{LINEAR}: {}", over.join(", "));
+    assert!(over.is_empty(), "past x{limit}: {}", over.join(", "));
 }
 
 /// Two tables each under the cell limit pass the import's budget for a
