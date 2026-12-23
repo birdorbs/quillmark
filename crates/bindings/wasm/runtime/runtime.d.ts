@@ -288,8 +288,8 @@ export interface RenderOptions {
  *
  * - `'cluster'`: `pos` is the first content char of the cluster under the point.
  *   Place the caret there directly.
- * - `'segment'`: the point hit origin-less ink (list markers, numbering, a code
- *   fence's interior), so `pos` is the containing segment's start, not a caret.
+ * - `'segment'`: the point hit origin-less ink (list markers, numbering, code
+ *   whose lines the plate hides), so `pos` is the containing segment's start, not a caret.
  */
 export type HitGranularity = 'cluster' | 'segment';
 

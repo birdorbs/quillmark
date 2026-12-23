@@ -314,6 +314,43 @@ pub(crate) fn forward_content_offset(generated: &str, ctx: EscapeCtx, content_of
     byte
 }
 
+/// The columns Typst sets a tab of code to multiples of, unless a plate sets
+/// `raw(tab-size: ..)`.
+const CODE_TAB: usize = 2;
+
+/// The content scalar offset of the character at byte `target` of the line of
+/// code a [`EscapeCtx::StringLit`] run spells, a tab counting as the spaces
+/// Typst sets in its place.
+pub(crate) fn code_offset(generated: &str, target: usize) -> usize {
+    let (mut byte, mut content) = (0usize, 0usize);
+    let (mut end, mut column) = (0usize, 0usize);
+    while byte < generated.len() {
+        let (chars, len) = gen_cluster(generated, byte, EscapeCtx::StringLit);
+        let spelled = &generated[byte..byte + len];
+        let spaces = CODE_TAB - column % CODE_TAB;
+        let (width, columns) = match spelled.strip_prefix('\\') {
+            None => (len, 1),
+            Some("t") => (spaces, spaces),
+            Some(escape) => {
+                let hex = escape.trim_start_matches("u{").trim_end_matches('}');
+                let control = escape
+                    .starts_with("u{")
+                    .then(|| u32::from_str_radix(hex, 16));
+                let control = control.and_then(Result::ok).and_then(char::from_u32);
+                (control.map_or(1, char::len_utf8), 1)
+            }
+        };
+        end += width;
+        if target < end {
+            break;
+        }
+        column += columns;
+        byte += len;
+        content += chars;
+    }
+    content
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SegmentMap {
     /// Unicode scalar value range.

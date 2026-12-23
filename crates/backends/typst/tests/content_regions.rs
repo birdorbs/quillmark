@@ -772,50 +772,62 @@ fn locate_past_a_trailing_hard_break_holds_the_preceding_run() {
     );
 }
 
+/// Every line of a fence carries the fence's own span, so a caret in one is the
+/// line a glyph is on and the column it is at.
 #[test]
-fn position_at_on_a_raw_block_degrades_to_the_segment_start() {
-    let session = body_session(content(
-        "Intro prose here.\n\n```\nfirst code line\nsecond code line\nthird code line\n```",
-    ));
-    let body: Vec<_> = session
-        .regions()
-        .into_iter()
-        .filter(|r| r.field == "prose")
-        .collect();
-    assert_eq!(
-        body.len(),
-        2,
-        "one prose segment, one code segment: {body:?}"
+fn a_caret_in_a_code_fence_lands_on_the_character_it_is_at() {
+    let long = "let wrapped = \"over several lines of the page\"; ".repeat(3);
+    let many = "  n;\n".repeat(60);
+    let code = format!(
+        "fn main() {{\n\tlet a\t= \"\\\\\";\n\n   \n  // caf\u{e9} \u{4f60}\u{597d}\n\n{long}\n{many}}}"
     );
-    let (prose, code) = (&body[0], &body[1]);
-
-    // Probe a few x offsets so a click lands on a glyph.
-    let hit_at = |y: f32| {
-        [2.0f32, 6.0, 12.0, 24.0, 48.0]
-            .iter()
-            .find_map(|dx| session.position_at(code.page, code.rect[0] + dx, y, 0.0))
-    };
-    let top = hit_at(code.rect[3] - 3.0).expect("a click on the first fence line resolves");
-    let bottom = hit_at(code.rect[1] + 3.0).expect("a click on the last fence line resolves");
-    assert_eq!(top.field, "prose");
-    assert_eq!(
-        top.pos, bottom.pos,
-        "different fence lines both degrade to the one code-segment start: {top:?} {bottom:?}"
-    );
-    for hit in [&top, &bottom] {
-        assert_eq!(
-            hit.granularity,
-            Some(HitGranularity::Segment),
-            "a multi-line fence hit floors to the segment: {hit:?}"
-        );
+    for lang in ["", "rust"] {
+        let md = format!("Before `it`.\n\n```{lang}\n{code}\n```\n\nAfter.");
+        let content = content(&md);
+        let text = content["text"].as_str().expect("text").to_string();
+        let session = body_session(content);
+        let mut pages = std::collections::BTreeSet::new();
+        for (pos, c) in text.chars().enumerate() {
+            if c.is_whitespace() {
+                continue;
+            }
+            let caret = session.locate("prose", pos).expect("a caret");
+            pages.insert(caret.page);
+            let (x, y) = centre(caret.rect);
+            let hit = session.position_at(caret.page, x, y, 0.0).expect("a hit");
+            assert_eq!(
+                (hit.pos, hit.granularity),
+                (pos, Some(HitGranularity::Cluster)),
+                "{c:?} at {pos}, fence {lang:?}"
+            );
+        }
+        assert!(pages.len() > 1, "the fence runs onto a second page");
     }
-    let prose_hit = session
-        .position_at(prose.page, prose.rect[0] + 5.0, prose.rect[3] - 3.0, 0.0)
-        .expect("a click in the prose paragraph resolves");
-    assert_ne!(
-        prose_hit.pos, top.pos,
-        "prose and the code fence are different segments: {prose_hit:?} {top:?}"
+}
+
+/// A plate that hides a line leaves no telling which line a glyph is of.
+#[test]
+fn a_caret_in_a_fence_with_a_line_hidden_is_the_whole_fence() {
+    const PLATE: &str = r#"
+#import "@local/quillmark-helper:0.2.0" as qm
+#show raw.line.where(number: 2): none
+#qm.data.prose
+"#;
+    let session = open(
+        "schema:\n  main:\n    fields:\n      prose: { type: richtext, shape: blocks }\n",
+        PLATE,
+        serde_json::json!({ "prose": content("```\none\ntwo\nthree\n```") }),
     );
+    let fence = &session.regions()[0];
+    let hit = session
+        .position_at(fence.page, fence.rect[0] + 2.0, fence.rect[1] + 3.0, 0.0)
+        .expect("a hit");
+    assert_eq!(
+        (hit.pos, hit.granularity),
+        (0, Some(HitGranularity::Segment))
+    );
+    let caret = session.locate("prose", 9).expect("a caret");
+    assert_eq!(caret.rect, fence.rect);
 }
 
 #[test]
