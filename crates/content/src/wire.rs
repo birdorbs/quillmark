@@ -599,23 +599,22 @@ fn only_attrs(v: &Value, name: &str, at: &'static str, defined: &[&str]) -> Resu
     }
 }
 
+/// The keys a content value defines.
+pub const CONTENT_KEYS: [&str; 7] = [
+    "text",
+    "blocks",
+    "containers",
+    "marks",
+    "anchors",
+    "islands",
+    "codec",
+];
+
 /// Refuses a key the value's shape does not define, at every depth but the
 /// opaque bags (`props`, an `x-` member's `attrs`): the decoder reads only the
 /// keys it names, so a key a newer build adds would otherwise drop on a read.
 pub(crate) fn check_keys(v: &Value) -> Result<(), ParseError> {
-    only(
-        v,
-        "a content value",
-        &[
-            "text",
-            "blocks",
-            "containers",
-            "marks",
-            "anchors",
-            "islands",
-            "codec",
-        ],
-    )?;
+    only(v, "a content value", &CONTENT_KEYS)?;
     for b in array(v, "blocks")? {
         check_block_keys(b)?;
     }

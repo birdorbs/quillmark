@@ -1146,9 +1146,11 @@ fn a_field_write_holds_its_content_as_a_body_write_does() {
         &serde_json::to_string(&canonical).unwrap(),
         &serde_json::to_string(&bad).unwrap(),
     );
-    assert!(
-        Document::from_stored(&row).is_err(),
-        "a load refuses a field it would refuse as a body"
+    let read = Document::from_stored(&row).unwrap().document;
+    assert_eq!(
+        read.main().payload().get("f").unwrap().as_json(),
+        &bad,
+        "a load, which knows no field's type, keeps the value for conform to report"
     );
 }
 
