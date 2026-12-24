@@ -3,14 +3,14 @@ section 0, next page
     cell 0,0
       T
         cell 0,0
-          P "LP" before=16 after=- line=330
+          P "BD" before=16 after=- line=330
             shape
         cell 0,1
-          P "Lumen & Pine Studio" before=0 after=- line=416
+          P "Birdorbs Design Studio" before=0 after=- line=416
         cell 1,0
           P "" before=0 after=0 line=20
         cell 1,1
-          P "214 Wharf Street, Suite 3\nPortland, ME 0" before=0 after=- line=221
+          P "214 Baseline Street, Suite 3\nSerifton, P" before=0 after=- line=221
       P "" before=0 after=0 line=20
     cell 0,1
       P "Invoice" before=0 after=- line=748
@@ -118,10 +118,10 @@ section 0, next page
     cell 0,2
       P "QUESTIONS" before=0 after=- line=212 keep_next
     cell 1,0
-      P "Lumen & Pine Studio LLC\nFirst Harbor Ban" before=5 after=- line=234
+      P "Birdorbs Design Studio\nFirst Birdorbs Sa" before=5 after=- line=234
     cell 1,1
       P "Net 30\nSettled in full" before=5 after=- line=234
     cell 1,2
-      P "hello@lumenandpine.example" before=0 after=- line=240
+      P "hello@design.birdorbs.example" before=0 after=- line=240
   P "" before=0 after=0 line=1
 notices: docx::rasterized docx::spacing_dropped docx::font_weight_flattened

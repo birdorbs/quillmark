@@ -23,15 +23,16 @@ items:
     rate: 160
 tax_rate: 8.875
 pay_to: |
-  Lumen & Pine Studio LLC
-  First Harbor Bank · ACH routing 000000000
+  Birdorbs Design Studio
+  First Birdorbs Savings & Loan
+  ACH routing 000000000
   Account 0000 0000 1234
 from:
-  name: Lumen & Pine Studio
+  name: Birdorbs Design Studio
   address: |
-    214 Wharf Street, Suite 3
-    Portland, ME 04101
-  email: hello@lumenandpine.example
+    214 Baseline Street, Suite 3
+    Serifton, PA
+  email: hello@design.birdorbs.example
 bill_to:
   name: Birdorbs Paper Company
   attention: Kerning Malone, Accounting

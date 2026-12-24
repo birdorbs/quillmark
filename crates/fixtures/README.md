@@ -35,21 +35,9 @@ let invoice = quillmark_fixtures::quills_path("invoice"); // the latest version'
 
 ## The cast
 
-<img src="resources/birdorbs/logo.svg" alt="Birdorbs Paper Company, Serifton Branch" width="360">
+<img src="resources/birdorbs/paper-company.svg" alt="Birdorbs Paper Company" width="240">
 
-Example content is the paperwork of one invented business, Birdorbs Paper Company, 12 Kestrel Business Park, Serifton, PA. `ieee_paper` keeps the example of the template it wraps.
-
-| Who | Part |
-|---|---|
-| Mark Downscott | Branch Manager |
-| Dwight Space | Assistant to the Branch Manager |
-| Jim Helvetica | Sales |
-| Pam Bézier | Reception, and the point of contact for the supply closet |
-| Kerning Malone | Accounting |
-| Ms. Ligature | Head office |
-| Lumen & Pine Studio | The design studio that bills the branch for its rebrand |
-
-The logo is [`resources/birdorbs/logo.svg`](resources/birdorbs/logo.svg), and the seal is `sample_memo`'s `birdorbs_seal.svg`. Email addresses end in `.example`.
+Example content is the paperwork of one invented family of companies. Take every company, person and logo from [`resources/birdorbs/`](resources/birdorbs/README.md). `ieee_paper` keeps the example of the template it wraps.
 
 ## License
 

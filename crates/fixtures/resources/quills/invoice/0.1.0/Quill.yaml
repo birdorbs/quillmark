@@ -113,8 +113,9 @@ schema:
         title: Payment details
         description: How to pay, one line each.
         example: |
-          Lumen & Pine Studio LLC
-          First Harbor Bank · ACH routing 000000000
+          Birdorbs Design Studio
+          First Birdorbs Savings & Loan
+          ACH routing 000000000
           Account 0000 0000 1234
 
       from:
@@ -124,17 +125,17 @@ schema:
         properties:
           name:
             type: text
-            example: Lumen & Pine Studio
+            example: Birdorbs Design Studio
             description: Also draws the monogram from its initials.
           address:
             type: text
             shape: lines
             example: |
-              214 Wharf Street, Suite 3
-              Portland, ME 04101
+              214 Baseline Street, Suite 3
+              Serifton, PA
           email:
             type: text
-            example: hello@lumenandpine.example
+            example: hello@design.birdorbs.example
 
       bill_to:
         type: object

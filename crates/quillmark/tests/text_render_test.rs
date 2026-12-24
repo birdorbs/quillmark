@@ -238,7 +238,7 @@ schema:
 fn a_one_line_text_written_as_a_block_scalar_renders() {
     let quill = quillmark::quill_from_path(quillmark_fixtures::quills_path("status_report"))
         .expect("load status_report");
-    let md = "~~~\n$quill: status_report\nproject: |\n  Harbor Migration\nstate: at_risk\n~~~\n\nBody.\n";
+    let md = "~~~\n$quill: status_report\nproject: |\n  Printer Replacement\nstate: at_risk\n~~~\n\nBody.\n";
     let mut doc = Document::parse(md).expect("parse").document;
     assert!(
         quill.validate(&doc).is_empty(),
@@ -252,7 +252,7 @@ fn a_one_line_text_written_as_a_block_scalar_renders() {
         .expect("renders");
     quill.conform(&mut doc).expect("conforms");
     assert!(
-        doc.to_markdown().contains("\nproject: Harbor Migration\n"),
+        doc.to_markdown().contains("\nproject: Printer Replacement\n"),
         "{}",
         doc.to_markdown()
     );
