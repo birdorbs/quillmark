@@ -4,17 +4,11 @@ Everyone taking part in Quillmark's issues, discussions and pull requests follow
 
 ## Questions, bugs, and ideas
 
-- A question, or an idea not yet a proposal: a blank issue.
+- A question, or an idea not yet a proposal: [Discussions](https://github.com/birdorbs/quillmark/discussions).
 - A bug: an issue from the bug form, with the smallest document that reproduces it.
 - Something your quill needed that `Quill.yaml` cannot declare: an issue from the Quill.yaml form, with what you tried and your workaround.
 - A change larger than a fix: open an issue before the pull request. Before 1.0 most releases change the API, so agree on the shape before building it.
 - A Typst file that comes out wrong in Word: comment in [the Word export discussion](https://github.com/birdorbs/quillmark/discussions/2651), or use the [Word export form](https://github.com/birdorbs/quillmark/issues/new?template=word-export.yml) with the `.typ` files and what `render` printed.
-
-## Word export
-
-The known gaps are issues labelled [`docx`](https://github.com/birdorbs/quillmark/labels/docx); [`good first issue`](https://github.com/birdorbs/quillmark/labels/good%20first%20issue) and [`help wanted`](https://github.com/birdorbs/quillmark/labels/help%20wanted) mark the ones open to a contributor. A fix keeps one rule: Word structure comes only from tags. A paragraph, heading, list, table or link target in the Word file is what an element tag Typst leaves in the frames, a probe the backend adds, or a hint the quill emits says it is; positions only fill in numbers. A fix that guesses structure from where ink sits or how a package spells it is declined. The rule and the designs it rejected are in [`prose/INVARIANTS.md` § Word export](prose/INVARIANTS.md#word-export).
-
-The export is the [`quillmark-docx`](crates/quillmark-docx) crate, which reads a compiled Typst document and knows no Quillmark. A test of the writer, from layout values built in Rust, goes in its `tests/`. A test of the reader goes in `crates/backends/typst/tests/docx_*.rs`, which render the fixture quills, since that is where a document is compiled with its packages and fonts. To see one file through the export, `cargo run -p quillmark-docx-cli -- paper.typ`. CI also opens each fixture's Word file in LibreOffice: `scripts/check-docx.sh`.
 
 ## Setup
 
@@ -48,6 +42,12 @@ The API reference is the comments in `runtime/runtime.d.ts`, which is hand-writt
 - Every commit lands on `main` and seeds the changelog, so each subject reads `type(scope): summary`, or `type(scope)!: summary` for a break. `type` is one of `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `ci`, `chore`; the scope is optional.
 - Comments and docs follow the rules in [`CLAUDE.md`](CLAUDE.md). The rules a change must keep, and why, are [`prose/INVARIANTS.md`](prose/INVARIANTS.md).
 
+## Word export
+
+The known gaps are issues labelled [`docx`](https://github.com/birdorbs/quillmark/labels/docx); [`good first issue`](https://github.com/birdorbs/quillmark/labels/good%20first%20issue) and [`help wanted`](https://github.com/birdorbs/quillmark/labels/help%20wanted) mark the ones open to a contributor. A fix keeps one rule: Word structure comes only from tags. A paragraph, heading, list, table or link target in the Word file is what an element tag Typst leaves in the frames, a probe the backend adds, or a hint the quill emits says it is; positions only fill in numbers. A fix that guesses structure from where ink sits or how a package spells it is declined. The rule and the designs it rejected are in [`prose/INVARIANTS.md` § Word export](prose/INVARIANTS.md#word-export).
+
+The export is the [`quillmark-docx`](crates/quillmark-docx) crate, which reads a compiled Typst document and knows no Quillmark. A test of the writer, from layout values built in Rust, goes in its `tests/`. A test of the reader goes in `crates/backends/typst/tests/docx_*.rs`, which render the fixture quills, since that is where a document is compiled with its packages and fonts. To see one file through the export, `cargo run -p quillmark-docx-cli -- paper.typ`. CI also opens each fixture's Word file in LibreOffice: `scripts/check-docx.sh`.
+
 ## AI-assisted work
 
 Most of Quillmark's code is written by AI coding agents working for the maintainer. Each change lands through a pull request, CI, and the maintainer's review. [`CLAUDE.md`](CLAUDE.md) is the instructions those agents follow, and it binds human contributors the same way.
@@ -68,8 +68,9 @@ Exercising logic that can break: parsing, assembly, emission, diffing, resolutio
 The changelog is seeded from commit subjects, so `!` is where a break is first recorded and the last place to catch a missing one.
 
 - `!` marks an observable-contract shift, not only a type change. A region address, a wire token, a diagnostic code, a rendered value — anything a working consumer reads that stops meaning what it meant. A break a type checker cannot report is the one that most needs the marker.
-- A release carrying a `!` ships `docs/migrations/<prev>-to-<next>.md` and a row in `docs/migrations/index.md`. The guides are read on GitHub and the site carries none of them. Lead the guide with the breaks no type checker reports; the changelog is organized by feature, which is the wrong index for an upgrade.
-- `quillmark-docx`'s contract is `from_typst::export`, `Options`, `Export`, `notice::Notice`, its diagnostic codes and the hints of `from_typst::HINTS_TYP`, so a break to one is a `!`, as is rendered output it changes. The rest of its Rust API is hidden from its documentation and is the interface between the reader and the writer, so a change to those types is no `!` by itself. The crate is released on its own version and follows semver: a `!` to its Rust contract or its hints asks for a major release, cut with Prepare Release's `version_override`, and a note under "Moving from" in [its changelog](crates/quillmark-docx/CHANGELOG.md); a change to hidden items asks for a minor, never a patch, since the workspace takes the patches of one docx minor. A Quillmark release waits until the docx at `main` is released: Prepare Release, crate `quillmark-docx`.
+- A release carrying a `!` ships `docs/migrations/<prev>-to-<next>.md` and a row in `docs/migrations/index.md`. Lead the guide with the breaks no type checker reports; the changelog is organized by feature, which is the wrong index for an upgrade.
+- `quillmark-docx`'s contract is `from_typst::export`, `Options`, `Export`, `notice::Notice`, its diagnostic codes and the hints of `from_typst::HINTS_TYP`, so a break to one is a `!`, as is rendered output it changes. The rest of its Rust API is hidden from its documentation and is the interface between the reader and the writer, so a change to those types is no `!` by itself.
+- `quillmark-docx` is released on its own version and follows semver: a `!` to its Rust contract or its hints asks for a major release, cut with Prepare Release's `version_override`, and a note under "Moving from" in [its changelog](crates/quillmark-docx/CHANGELOG.md); a change to hidden items asks for a minor, never a patch, since the workspace takes the patches of one docx minor. A Quillmark release waits until the docx at `main` is released: Prepare Release, crate `quillmark-docx`.
 - A Typst minor bump is a `!`, since a plate is Typst source and a Typst minor release can change what a plate compiles to. For `quillmark-docx` it is a major release, since `export` takes Typst's types, and a row in its README's version table. The release's guide names the new Typst version, and so does `docs/quills/typst-backend.md` § "Typst version". A Typst patch bump is not a `!`.
 
 ## License

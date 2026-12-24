@@ -3,7 +3,7 @@ title: "Wrap a Typst template"
 description: "Turn a Typst template you already have into a Quillmark quill without rewriting it: adopt the template, declare its arguments as fields, and call it from the plate."
 ---
 
-Turn a Typst template you already have into a quill without rewriting it. Quillmark runs the template as its author wrote it; you add a schema of its arguments and a plate that passes a document's fields to it. Writers who never write Typst then get an editor beside a live page.
+Turn a Typst template you already have into a quill without rewriting it. Quillmark runs the template as its author wrote it; you add a schema of its arguments and a plate that passes a document's fields to it. The `quillmark` plugin for Claude Code can [take these steps for you](claude-code.md#from-a-typst-template).
 
 ## When to wrap, and when not to
 
@@ -189,7 +189,3 @@ Both pages come from the same template, so they match line for line, and a diffe
 Render a document to `.docx` too, and read its [`docx::` warnings](typst-backend.md#word). None is a reason to edit the template.
 
 Then run `npx quillmark serve --watch --open`, clear the form and look at the blank page. The template decides what a blank page prints, a label with nothing under it included. Where that matters, guard the label in the template's copy under `packages/`, with the smallest edit that works and a note beside it.
-
-## With Claude Code
-
-The `quillmark` plugin for Claude Code takes these steps when you run `/quillmark:wrap-typst`: see [Build a quill with Claude Code](claude-code.md).
