@@ -44,12 +44,12 @@ schema:
 #import "@local/quillmark-helper:0.2.0" as qm
 #let field(..args) = qm.ink(qm.data, ..args)
 
-#set page(width: 8in, height: 4.5in, margin: 0.4in, fill: rgb("#f3efe6"))
-#set text(fill: rgb("#1c2522"))
+#set page(width: 8in, height: 4.5in, margin: 0.4in, fill: rgb("#111111"))
+#set text(fill: rgb("#111111"))
 
-#rect(width: 100%, height: 100%, stroke: 1.5pt + rgb("#2c5845"))[
+#rect(width: 100%, height: 100%, fill: white)[
   #set align(center + horizon)
-  #text(13pt, fill: rgb("#2c5845"), smallcaps[Certificate of Completion])
+  #text(13pt, smallcaps[Certificate of Completion])
 
   #text(36pt, field("name"))
 
@@ -57,7 +57,7 @@ schema:
 
   #field("awarded", "[month repr:long] [day padding:none], [year]")
 
-  #text(9pt, fill: rgb("#2c5845"))[Birdorbs Paper Company]
+  #text(9pt)[Birdorbs Paper Company]
 ]
 ```
 
@@ -83,7 +83,7 @@ for person in people:
 
 It writes `Dwight Space.pdf` and `Jim Helvetica.pdf`:
 
-![The certificate made for Dwight Space: 12 hours of Forklift Safety, dated March 14, 2026, from Birdorbs Paper Company, on cream paper inside a green border.](https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/certificate.png)
+![The certificate made for Dwight Space: 12 hours of Forklift Safety, dated March 14, 2026, from Birdorbs Paper Company, on white paper inside a wide black border.](https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/certificate.png)
 
 For Word files, use `OutputFormat.DOCX` and a `.docx` name. An `hours` of `"twelve"` stops the script before that certificate renders:
 
