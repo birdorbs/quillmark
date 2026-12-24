@@ -2,7 +2,7 @@
 //! quill ships two assets: `form.pdf`, the stripped background (the normalized
 //! form with its `/AcroForm`, widget annotations, and page `/Annots` removed),
 //! and `Form.yaml`, the value-free field spec. The backend binds document
-//! values against `compile_data` and writes a fresh AcroForm onto the
+//! values against the typed plate data and writes a fresh AcroForm onto the
 //! background via the `quillmark-pdf` stamping spine; it never reads or
 //! reconciles a foreign AcroForm.
 
@@ -16,7 +16,8 @@ use quillmark_core::quill::{FileTreeNode, QuillConfig};
 use quillmark_core::{
     backend::{Backend, CompileInput, Compiled, Compiler, Pages},
     error::{Diagnostic, RenderError, RenderResult, Severity},
-    quill::{BlockConstruct, Quill},
+    plate::PlateData,
+    quill::{BlockConstruct, FieldSchema, Quill},
     region::RenderedRegion,
     types::{Artifact, OutputFormat, RenderOptions},
     widget::{TextFit, Widget},
@@ -58,6 +59,10 @@ impl Backend for AcroformBackend {
 
     fn declines(&self) -> &[BlockConstruct] {
         quillmark_core::backend::declines(self.id())
+    }
+
+    fn refuses(&self, field: &FieldSchema) -> Option<&'static str> {
+        quillmark_core::backend::refuses(self.id(), field)
     }
 
     fn compiler(&self, source: &Quill) -> Result<Box<dyn Compiler>, RenderError> {
@@ -163,10 +168,10 @@ pub fn resolves_schema_address(config: &QuillConfig, path: &str) -> bool {
     bind::bind(config, "", path).is_ok()
 }
 
-fn resolve_field_specs(bound: &[BoundWidget], json_data: &serde_json::Value) -> Vec<FieldSpec> {
+fn resolve_field_specs(bound: &[BoundWidget], data: &PlateData<'_>) -> Vec<FieldSpec> {
     bound
         .iter()
-        .map(|widget| resolve::field_spec(widget, json_data))
+        .map(|widget| resolve::field_spec(widget, data))
         .collect()
 }
 

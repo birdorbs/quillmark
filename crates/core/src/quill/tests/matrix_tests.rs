@@ -478,7 +478,7 @@ fn a_malformed_matrix_declaration_is_refused_by_code() {
         (
             "acroform",
             "    record:\n      type: object\n      properties:\n        m: { type: matrix, open: true, members: { a: A } }\n",
-            "quill::open_matrix_unsupported",
+            "quill::field_unsupported",
         ),
     ] {
         assert!(

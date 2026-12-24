@@ -67,6 +67,63 @@ impl CalendarDate {
     }
 }
 
+/// A calendar date and a time of day, with no offset: a `type: datetime` value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CalendarDateTime {
+    pub date: CalendarDate,
+    pub hour: u8,
+    pub minute: u8,
+    pub second: u8,
+}
+
+impl std::str::FromStr for CalendarDateTime {
+    type Err = ParseDateTimeError;
+
+    /// The `type: datetime` grammar, [`parse_datetime`].
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        parse_datetime(s)
+            .and_then(|(year, month, day, hour, minute, second)| {
+                Some(Self {
+                    date: CalendarDate::new(year, month, day)?,
+                    hour,
+                    minute,
+                    second,
+                })
+            })
+            .ok_or_else(|| ParseDateTimeError(s.to_string()))
+    }
+}
+
+/// `YYYY-MM-DDThh:mm:ss`.
+impl std::fmt::Display for CalendarDateTime {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self {
+            date,
+            hour,
+            minute,
+            second,
+        } = self;
+        write!(f, "{date}T{hour:02}:{minute:02}:{second:02}")
+    }
+}
+
+/// A string that is not a [`CalendarDateTime`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParseDateTimeError(String);
+
+impl std::fmt::Display for ParseDateTimeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "expected {}, got {:?}",
+            format_grammar("datetime"),
+            self.0
+        )
+    }
+}
+
+impl std::error::Error for ParseDateTimeError {}
+
 impl std::str::FromStr for CalendarDate {
     type Err = ParseDateError;
 

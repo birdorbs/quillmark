@@ -17,7 +17,7 @@ pub fn workspace(
     attachments: &Attachments,
     standalone: bool,
 ) -> Result<quillmark_typst::workspace::Workspace, RenderError> {
-    let data = quill.compile_checked(doc, today)?;
+    let data = quill.plate_data(doc, today)?;
     let library = engine.font_library();
     if standalone {
         quillmark_typst::workspace::standalone(quill, &data, library, attachments)

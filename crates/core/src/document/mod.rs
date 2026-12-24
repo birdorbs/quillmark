@@ -787,7 +787,7 @@ impl Card {
 
     /// Opaque `$ext` map for out-of-band extension data (UI editor state,
     /// agent annotations, …). Carried through Markdown and storage DTO
-    /// round-trips; never emitted into the plate JSON backends consume.
+    /// round-trips; never emitted into the plate JSON.
     pub fn ext(&self) -> Option<&serde_json::Map<String, serde_json::Value>> {
         self.payload.ext()
     }

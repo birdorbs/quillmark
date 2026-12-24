@@ -6,7 +6,7 @@ use quillmark::{
     RenderResult,
 };
 use quillmark_core::backend::{Backend, CompileInput, Compiled, Compiler};
-use quillmark_core::quill::BlockConstruct;
+use quillmark_core::quill::{BlockConstruct, FieldSchema, FieldType};
 
 mod common;
 
@@ -44,6 +44,9 @@ impl Backend for WebBackend {
     fn declines(&self) -> &[BlockConstruct] {
         &[BlockConstruct::Math]
     }
+    fn refuses(&self, field: &FieldSchema) -> Option<&'static str> {
+        matches!(field.r#type, FieldType::Bibliography).then_some("it cites nothing")
+    }
     fn compiler(&self, source: &Quill) -> Result<Box<dyn Compiler>, RenderError> {
         let lang = source.config().backend_config["lang"].as_str();
         Ok(Box::new(WebCompiler {
@@ -54,7 +57,8 @@ impl Backend for WebBackend {
 
 impl Compiler for WebCompiler {
     fn compile(&mut self, input: CompileInput<'_>) -> Result<Box<dyn Compiled>, RenderError> {
-        let text = input.data["$body"]["text"].as_str().unwrap_or_default();
+        let body = input.data.main.body.as_ref().expect("main declares one");
+        let text = &body.content.text;
         Ok(Box::new(WebPage(format!(
             "<html lang={}><p>{text}",
             self.lang
@@ -123,4 +127,24 @@ fn a_registered_backends_declined_construct_is_warned_of_by_a_render() {
         .filter_map(|d| d.code.as_deref())
         .collect();
     assert_eq!(codes, ["backend::declined_construct"]);
+}
+
+#[test]
+fn a_registered_backend_refuses_a_quill_declaring_a_type_it_renders_nothing_for() {
+    let (engine, _) = setup();
+    let field = "    fields:\n      rows:\n        type: array\n        items:\n          \
+                 type: object\n          properties:\n            refs: { type: bibliography }\n";
+    let quill = common::quill_from_files(&[("Quill.yaml", &format!("{QUILL}{field}"))]);
+    let err = engine
+        .render(
+            &quill,
+            &parse(&quill, "Bonjour"),
+            today(),
+            &RenderOptions::default(),
+        )
+        .expect_err("the backend cites nothing");
+    let refusal = &err.diagnostics()[0];
+    assert_eq!(refusal.code.as_deref(), Some("quill::field_unsupported"));
+    assert_eq!(refusal.args["field"], "rows[].refs");
+    assert_eq!(refusal.args["type"], "bibliography");
 }

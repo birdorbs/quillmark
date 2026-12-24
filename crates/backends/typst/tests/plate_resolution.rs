@@ -21,7 +21,7 @@ fn the_plate_is_plate_typ_by_name_unless_plate_file_names_another() {
         quillmark_typst::plate_file(&by_name).expect("plate.typ loads"),
         "plate.typ"
     );
-    LiveSession::open(
+    LiveSession::open_data(
         &TypstBackend::default(),
         &by_name,
         &serde_json::json!({}),
@@ -42,7 +42,7 @@ fn the_plate_is_plate_typ_by_name_unless_plate_file_names_another() {
         quillmark_typst::plate_file(&declared).expect("the plate loads"),
         "tpl/main.typ"
     );
-    LiveSession::open(
+    LiveSession::open_data(
         &TypstBackend::default(),
         &declared,
         &serde_json::json!({}),
@@ -70,7 +70,7 @@ fn a_byte_order_mark_opens_no_page() {
         ),
         ("packages/named/lib.typ", "\u{feff}#let it = [it]\n"),
     ]);
-    let session = LiveSession::open(
+    let session = LiveSession::open_data(
         &TypstBackend::default(),
         &quill,
         &serde_json::json!({}),
@@ -148,7 +148,7 @@ fn a_plate_file_drops_its_dot_and_empty_steps() {
             quillmark_typst::plate_file(&q).expect("the plate loads"),
             file
         );
-        let session = LiveSession::open(
+        let session = LiveSession::open_data(
             &TypstBackend::default(),
             &q,
             &serde_json::json!({}),
@@ -397,7 +397,7 @@ fn every_helper_import_but_the_module_form_fails_at_open() {
         assert_eq!((at.file.as_str(), at.line), (file, line), "{import}");
     }
 
-    let session = LiveSession::open(
+    let session = LiveSession::open_data(
         &TypstBackend::default(),
         &tree_quill(&[
             ("Quill.yaml", YAML),
@@ -414,7 +414,7 @@ fn every_helper_import_but_the_module_form_fails_at_open() {
 }
 
 fn open_err(files: &[(&str, &str)]) -> Vec<quillmark_core::error::Diagnostic> {
-    match LiveSession::open(
+    match LiveSession::open_data(
         &TypstBackend::default(),
         &tree_quill(files),
         &serde_json::json!({}),

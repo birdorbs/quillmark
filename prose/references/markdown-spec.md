@@ -190,9 +190,8 @@ author wrote the line.
   out-of-band extension data (UI editor state, agent annotations, …).
   Required to be a YAML mapping (object); scalars and sequences are
   rejected. Contents are carried verbatim through Markdown and storage
-  DTO round-trips, and **never** appear in the plate JSON consumed by
-  backends. Bespoke consumers namespace their state inside the
-  map; e.g. `$ext.editor.title`, the canonical slot for a per-card
+  DTO round-trips, and **never** reach a backend. Bespoke consumers namespace
+  their state inside the map; e.g. `$ext.editor.title`, the canonical slot for a per-card
   display name (an editor-side rename).
   An empty `$ext: {}` is preserved as a distinct, explicit declaration.
 - **`$seed: <mapping>`**: an optional **mapping keyed by composable
@@ -202,8 +201,8 @@ author wrote the line.
   newly-added card of that kind starts with (`overlay › absent`, the body
   `overlay › empty`). Required to be a YAML
   mapping; scalars and sequences are rejected. Like `$ext` it carries verbatim
-  through Markdown and storage DTO round-trips and **never** appears in the
-  plate JSON consumed by backends; unlike `$ext` the seeding layer interprets
+  through Markdown and storage DTO round-trips and **never** reaches a
+  backend; unlike `$ext` the seeding layer interprets
   it. Overlays are validated advisorily by
   `Quill::validate` and never gate render. An empty `$seed: {}` is preserved.
 
@@ -377,8 +376,7 @@ collide, because field names exclude the `$` sigil.
 - Body text is preserved verbatim: whitespace, line endings, and inline
   CommonMark are untouched by the splitter.
 
-How Quillmark serialises this model onto the wire for backends (the plate JSON)
-lies outside this markdown standard.
+How Quillmark hands this model to a backend lies outside this markdown standard.
 
 ## 6. Markdown Content
 

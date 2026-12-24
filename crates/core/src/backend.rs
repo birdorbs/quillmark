@@ -1,9 +1,12 @@
 //! The seam between core and an output backend.
 
 use crate::attachment::Attachments;
-use crate::error::{Diagnostic, RenderError, RenderResult};
+use crate::error::{Diagnostic, RenderError, RenderResult, Severity};
 use crate::link::PageLink;
-use crate::quill::{BlockConstruct, CalendarDate, Quill};
+use crate::plate::PlateData;
+use crate::quill::{
+    BlockConstruct, CalendarDate, CardSchema, FieldSchema, FieldType, Quill, Shape,
+};
 use crate::region::{ContentHit, RenderedRegion};
 use crate::types::{OutputFormat, RenderOptions};
 use crate::widget::{TextFit, Widget};
@@ -36,6 +39,21 @@ pub trait Backend: Send + Sync + std::fmt::Debug {
     /// session and a render, not by a validation.
     fn declines(&self) -> &[BlockConstruct];
 
+    /// Why the backend renders no value of `field`, or `None` where it renders
+    /// them: a clause such as "it draws no pictures", which the refusal of the
+    /// quill quotes. Asked of every declared field, the ones inside a container
+    /// included, so answer for `field` itself and leave its cells to their own
+    /// turn.
+    ///
+    /// Match [`FieldType`] with no wildcard, so that a
+    /// type added later is one this backend answers for.
+    ///
+    /// A quill declaring a refused field fails under
+    /// `quill::field_unsupported`: at load for a built-in backend, whose answer
+    /// is [`refuses`], and when a session opens for any other, since a quill
+    /// loads with no backend at hand.
+    fn refuses(&self, field: &FieldSchema) -> Option<&'static str>;
+
     /// Read what every compile of `source` shares, compiling nothing.
     ///
     /// The backend pulls whatever static inputs it needs straight from
@@ -59,9 +77,8 @@ pub trait Backend: Send + Sync + std::fmt::Debug {
 #[derive(Debug, Clone, Copy)]
 #[non_exhaustive]
 pub struct CompileInput<'a> {
-    /// The plate data, as [`QuillConfig::compile_data`](crate::quill::QuillConfig::compile_data)
-    /// builds it.
-    pub data: &'a serde_json::Value,
+    /// The document as the quill's schema reads it.
+    pub data: &'a PlateData<'a>,
     /// The bytes the data's image references name. A backend that draws no
     /// images ignores them.
     pub attachments: &'a Attachments,
@@ -71,11 +88,7 @@ pub struct CompileInput<'a> {
 }
 
 impl<'a> CompileInput<'a> {
-    pub fn new(
-        data: &'a serde_json::Value,
-        attachments: &'a Attachments,
-        today: CalendarDate,
-    ) -> Self {
+    pub fn new(data: &'a PlateData<'a>, attachments: &'a Attachments, today: CalendarDate) -> Self {
         Self {
             data,
             attachments,
@@ -90,8 +103,10 @@ impl<'a> CompileInput<'a> {
 /// previous raster. It never shows: the same input compiles to the same
 /// [`Compiled`] whatever came before it, failures included.
 ///
-/// A compile is synchronous and reads its input alone: it fetches nothing and
-/// calls back to no host.
+/// A compile is synchronous, and what it answers depends on its input, the quill
+/// and the files the backend ships, and on nothing else. A backend may load its
+/// own files as a compile first asks for them, where each has one content for a
+/// release of the backend.
 pub trait Compiler: Send + Sync + 'static {
     fn compile(&mut self, input: CompileInput<'_>) -> Result<Box<dyn Compiled>, RenderError>;
 
@@ -293,6 +308,97 @@ pub fn declines(id: &str) -> &'static [BlockConstruct] {
         "acroform" => BlockConstruct::ALL,
         _ => &[],
     }
+}
+
+/// Why the built-in backend `id` renders no value of `field`: the one table its
+/// [`Backend::refuses`] and quill loading both read. `None` for an id the table
+/// does not name, whose backend answers when a session opens.
+pub fn refuses(id: &str, field: &FieldSchema) -> Option<&'static str> {
+    if id != "acroform" {
+        return None;
+    }
+    // A box holds typed text, and a widget binds an address the schema declares.
+    match &field.r#type {
+        FieldType::RichText { .. } => Some("a box holds typed text, which has no formatting"),
+        FieldType::DateTime => Some("a box types a `date` with no time of day"),
+        FieldType::Image => Some("a form draws no pictures"),
+        FieldType::Bibliography => Some("a form prints no bibliography"),
+        FieldType::Matrix { open: true, .. } => {
+            Some("a form has no box for an item a document adds, so drop `open: true`")
+        }
+        FieldType::Array => match field.items.as_deref().map(|items| &items.r#type) {
+            Some(FieldType::Text { shape: Shape::Line } | FieldType::Object) => None,
+            _ => Some("a box lists only one-line `text`"),
+        },
+        FieldType::Text { .. }
+        | FieldType::Number
+        | FieldType::Integer
+        | FieldType::Boolean
+        | FieldType::Date
+        | FieldType::Enum { .. }
+        | FieldType::Object
+        | FieldType::Matrix { open: false, .. } => None,
+    }
+}
+
+/// The error for each field `cards` declares that `refuses` answers for, each
+/// card beside the label a message names it by. A refused container is one
+/// error, not one per cell.
+pub(crate) fn refused_fields<'a>(
+    backend: &str,
+    cards: impl Iterator<Item = (&'a str, &'a CardSchema)>,
+    refuses: &dyn Fn(&FieldSchema) -> Option<&'static str>,
+) -> Vec<Diagnostic> {
+    fn walk(
+        field: &FieldSchema,
+        owner: String,
+        refused: &mut dyn FnMut(&FieldSchema, &str) -> bool,
+    ) {
+        if refused(field, &owner) {
+            return;
+        }
+        let variants = field.variants.iter().flat_map(|v| v.values()).flatten();
+        for (name, child) in field.properties.iter().flatten().chain(variants) {
+            walk(child, format!("{owner}.{name}"), refused);
+        }
+        // An added item's columns are a member's, and its `title` is one line of text.
+        for child in [&field.items, &field.member].into_iter().flatten() {
+            walk(child, format!("{owner}[]"), refused);
+        }
+    }
+    let mut diags = Vec::new();
+    for (label, card) in cards {
+        for (name, field) in &card.fields {
+            walk(field, name.clone(), &mut |field, owner| {
+                let Some(why) = refuses(field) else {
+                    return false;
+                };
+                let ty = field.r#type.as_str();
+                diags.push(
+                    Diagnostic::new(
+                        Severity::Error,
+                        format!(
+                            "Field '{owner}' on '{label}' declares `type: {ty}`, which the \
+                             {backend} backend does not render as declared: {why}."
+                        ),
+                    )
+                    .with_code("quill::field_unsupported".to_string())
+                    .with_args(crate::error::diag_args! {
+                        "backend" => backend,
+                        "field" => owner,
+                        "type" => ty,
+                    })
+                    .with_hint(
+                        "Declare the field as a type the backend renders, or render the quill \
+                         with another backend."
+                            .to_string(),
+                    ),
+                );
+                true
+            });
+        }
+    }
+    diags
 }
 
 /// The keys the backend `id` reads from its own `Quill.yaml` section, the

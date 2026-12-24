@@ -468,7 +468,7 @@ fn dropped_constructs(warnings: &[Diagnostic]) -> Value {
 /// and has no block.
 fn lowering(quill: &Quill, doc: &Document) -> Result<String, String> {
     let data = quill
-        .compile_checked(doc, common::test_date())
+        .plate_data(doc, common::test_date())
         .map_err(|e| format!("compile fails: {e:?}"))?;
     let workspace = quillmark_typst::workspace::workspace(
         quill,

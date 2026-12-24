@@ -17,7 +17,7 @@ fn compile(
         ),
         plate,
     );
-    LiveSession::open(
+    LiveSession::open_data(
         &TypstBackend::default(),
         &source,
         &serde_json::json!({ "classification": "SECRET", "subject": "Widgets" }),
@@ -194,7 +194,7 @@ fn a_claim_around_a_content_field_moves_none_of_its_regions() {
                  #set strike(stroke: 12pt)\n{print}\n"
             ),
         );
-        LiveSession::open(
+        LiveSession::open_data(
             &TypstBackend::default(),
             &source,
             &serde_json::json!({ "subject": "Widgets", "prose": body }),

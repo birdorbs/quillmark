@@ -25,7 +25,7 @@ const PLATE: &str = r#"
 "#;
 
 fn open_with(schema: &str, plate: &str, data: &serde_json::Value) -> LiveSession {
-    LiveSession::open(
+    LiveSession::open_data(
         &TypstBackend::default(),
         &quill(&yaml(schema), plate),
         data,

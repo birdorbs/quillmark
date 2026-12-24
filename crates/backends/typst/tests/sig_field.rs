@@ -144,10 +144,22 @@ fn form_field_maps_each_type_and_binds_values_from_data() {
 #qm.form-field("name", type: "text", value: qm.data.full_name)
 #qm.form-field("count", type: "text", value: str(qm.data.count))
 "#;
-    let (_, af, w) = acroform(
+    let source = common::quill_with_plate(
+        &common::yaml(
+            "schema:\n  main:\n    fields:\n      full_name: { type: enum, values: [Ada Lovelace] }\n      count: { type: integer }\n",
+        ),
         plate,
-        &serde_json::json!({ "full_name": "Ada Lovelace", "count": 7 }),
     );
+    let pdf = LiveSession::open_data(
+        &TypstBackend::default(),
+        &source,
+        &serde_json::json!({ "full_name": "Ada Lovelace", "count": 7 }),
+        common::test_date(),
+        quillmark_core::attachment::Attachments::new(),
+    )
+    .and_then(|session| session.render(&Default::default()))
+    .expect("compile ok");
+    let (_, af, w) = quillmark_fixtures::acroform::parse(&pdf.artifacts[0].bytes);
 
     let ft = |name: &str| w[name].get(b"FT").unwrap().as_name().unwrap().to_vec();
     let v = |name: &str| w[name].get(b"V").unwrap().as_str().unwrap().to_vec();
@@ -183,7 +195,7 @@ fn form_field_regions_key_on_bound_schema_field() {
         ),
         plate,
     );
-    let session = LiveSession::open(&TypstBackend::default(),
+    let session = LiveSession::open_data(&TypstBackend::default(),
             &source,
             &serde_json::json!({ "f_txt": common::content("FIRST M. LAST"), "f_sig": common::content("") }),
             common::test_date(),

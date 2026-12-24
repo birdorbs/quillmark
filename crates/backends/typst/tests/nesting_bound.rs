@@ -79,7 +79,7 @@ fn marked_content_nested_to_the_bound_renders_and_round_trips() {
                 );
             }
             let data = serde_json::json!({ "$body": content.to_value() });
-            let session = LiveSession::open(
+            let session = LiveSession::open_data(
                 &TypstBackend::default(),
                 &quill,
                 &data,

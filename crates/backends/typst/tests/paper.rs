@@ -31,7 +31,7 @@ fn quill(checks: &str) -> Quill {
 
 fn render(quill: &Quill, markdown: &str, refs: &str) -> (String, Vec<Diagnostic>) {
     let data = serde_json::json!({ "$body": common::content(markdown), "references": refs });
-    let session = LiveSession::open(
+    let session = LiveSession::open_data(
         &TypstBackend::default(),
         quill,
         &data,

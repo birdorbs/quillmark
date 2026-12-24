@@ -63,7 +63,7 @@ fn quill() -> Quill {
 }
 
 fn open(data: serde_json::Value, attachments: Attachments) -> LiveSession {
-    LiveSession::open(
+    LiveSession::open_data(
         &TypstBackend::default(),
         &quill(),
         &data,

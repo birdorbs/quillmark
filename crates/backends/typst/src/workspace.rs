@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use quillmark_core::{
     attachment::Attachments,
     error::{Diagnostic, RenderError},
+    plate::PlateData,
     quill::Quill,
 };
 
@@ -50,8 +51,8 @@ pub struct Workspace {
     pub warnings: Vec<Diagnostic>,
 }
 
-/// The workspace for `source` rendering `json_data`, the plate JSON
-/// [`Quill::compile_checked`] returns, drawing `attachments` as a render
+/// The workspace for `source` rendering `data`, what [`Quill::plate_data`]
+/// answers for the document, drawing `attachments` as a render
 /// handed them draws them.
 ///
 /// The generated helper package lands under `packages/` beside every vendored
@@ -66,7 +67,7 @@ pub struct Workspace {
 /// each plate refusal a render's `open` raises.
 pub fn workspace(
     source: &Quill,
-    json_data: &serde_json::Value,
+    data: &PlateData<'_>,
     library: &FontLibrary,
     attachments: &Attachments,
 ) -> Result<Workspace, RenderError> {
@@ -84,25 +85,21 @@ pub fn workspace(
     let world = crate::quill_world(source, &plate, library)?;
     crate::check_helper_imports(&world)?;
     let mut warnings = world.load_warnings().to_vec();
-    let mut refs = Vec::new();
-    source.config().each_plate_image(json_data, &mut |at, key| {
-        refs.push((at.clone(), key.to_string()))
-    });
     let mut decoded = Decoded::default();
     let resolution = attachments.resolve(
-        refs.iter().map(|(at, key)| (at.clone(), key.as_str())),
+        data.images().into_iter().map(|(at, key)| (at.clone(), key)),
         |key, file, format| decoded.of(key, file, format).1,
     );
     warnings.extend(resolution.warnings.iter().cloned());
 
     let meta = SchemaMeta::from_config(source.config());
-    let (index, reference_warnings) = DocIndex::read(source.config(), json_data);
+    let (index, reference_warnings) = DocIndex::read(data);
     warnings.extend(reference_warnings);
     let mut families = world.families().clone();
     for (family, alias) in &mut families.offered {
         alias.clone_from(family);
     }
-    let (lib_typ, _) = helper::generate_lib_typ(json_data, &meta, &families, &resolution, &index)?;
+    let (lib_typ, _) = helper::generate_lib_typ(data, &meta, &families, &resolution, &index)?;
     let helper_dir = PathBuf::from(PACKAGES_DIR)
         .join(HELPER_DIR)
         .join(HELPER_VERSION);
@@ -189,11 +186,11 @@ pub fn workspace(
 /// writes stays out too, so the generated file is the one Typst reads.
 pub fn standalone(
     source: &Quill,
-    json_data: &serde_json::Value,
+    data: &PlateData<'_>,
     library: &FontLibrary,
     attachments: &Attachments,
 ) -> Result<Workspace, RenderError> {
-    let mut ws = workspace(source, json_data, library, attachments)?;
+    let mut ws = workspace(source, data, library, attachments)?;
     let generated = ws.files.len();
     for (path, contents) in source.files().flatten() {
         let path = PathBuf::from(path);

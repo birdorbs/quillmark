@@ -17,7 +17,7 @@ const SCHEMA: &str =
 
 fn open(plate: &str, data: serde_json::Value, attachments: Attachments) -> LiveSession {
     let quill = common::quill_with_plate(&common::yaml(SCHEMA), plate);
-    LiveSession::open(
+    LiveSession::open_data(
         &TypstBackend::default(),
         &quill,
         &data,
@@ -140,7 +140,7 @@ fn an_image_cut_short_draws_nothing_and_warns_until_a_whole_one_replaces_it() {
 fn an_address_that_is_no_image_field_is_a_compile_error() {
     let plate = "#import \"@local/quillmark-helper:0.2.0\" as qm\n#qm.image(qm.data, \"nope\")\n";
     let quill = common::quill_with_plate(&common::yaml(SCHEMA), plate);
-    let err = LiveSession::open(
+    let err = LiveSession::open_data(
         &TypstBackend::default(),
         &quill,
         &serde_json::json!({}),

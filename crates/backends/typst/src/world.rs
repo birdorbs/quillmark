@@ -15,8 +15,8 @@ use typst::{Library, World, WorldExt};
 use crate::families::Families;
 use crate::images::Decoded;
 use crate::index::DocIndex;
-use crate::plate_warnings::card_kinds;
 use crate::{FontLibrary, Plate, helper};
+use quillmark_core::plate::PlateData;
 use quillmark_core::{
     attachment::{Attachments, Resolution},
     error::{Diagnostic, Severity},
@@ -379,11 +379,11 @@ impl QuillWorld {
     pub(crate) fn resolve_attachments(
         &mut self,
         attachments: &Attachments,
-        refs: &[(DocPath, String)],
+        refs: &[(&DocPath, &str)],
     ) -> Resolution {
         self.decoded.retain(|key| attachments.get(key).is_some());
         attachments.resolve(
-            refs.iter().map(|(at, key)| (at.clone(), key.as_str())),
+            refs.iter().map(|&(at, key)| (at.clone(), key)),
             |key, file, format| self.decoded.of(key, file, format).1,
         )
     }
@@ -418,10 +418,7 @@ impl QuillWorld {
         }
     }
 
-    /// Test-only: boxing collapses codegen's own error, so the backend runs
-    /// [`new`](Self::new) and
-    /// [`inject_helper_package`](Self::inject_helper_package) itself to keep a
-    /// bad date's diagnostic code.
+    /// The world of `source` over the plate JSON `data`.
     #[cfg(test)]
     pub fn new_with_data(
         source: &Quill,
@@ -432,7 +429,8 @@ impl QuillWorld {
     {
         let mut world = Self::new(source, plate, &FontLibrary::default())?;
 
-        let windows = world.inject_helper_package(data, meta)?;
+        let windows =
+            world.inject_helper_package(&source.config().plate_data_from_json(data)?, meta)?;
 
         Ok((world, windows))
     }
@@ -468,21 +466,21 @@ impl QuillWorld {
         }
     }
 
-    /// Inject the quillmark-helper package generated from the transformed
-    /// document data plus the schema meta (see `helper::generate_lib_typ`).
+    /// Inject the quillmark-helper package generated from the document's data
+    /// plus the schema meta (see `helper::generate_lib_typ`).
     /// `set_source` on the helper `lib.typ` makes a repeat injection (a session
     /// edit) an incremental reparse rather than a fresh parse. The helper's
     /// `typst.toml` is constant and set once at construction. Returns each
     /// generated ink window: the span scan's classification table.
     pub(crate) fn inject_helper_package(
         &mut self,
-        data: &serde_json::Value,
+        data: &PlateData<'_>,
         meta: &crate::SchemaMeta,
     ) -> Result<Vec<crate::overlay::FieldWindow>, crate::emit::EmitError> {
         let (src, windows) =
             helper::generate_lib_typ(data, meta, &self.families, &self.images, &self.index)?;
         self.set_source(Self::helper_fid("lib.typ"), &src);
-        let kinds = card_kinds(data);
+        let kinds = data.card_kinds();
         self.field_ranges = windows
             .iter()
             .filter_map(|w| {
@@ -876,7 +874,8 @@ mod tests {
             let key = format!("{n}.png");
             let mut attachments = Attachments::new();
             attachments.insert(&key, dot.clone()).expect("insert");
-            let images = world.resolve_attachments(&attachments, &[(DocPath::default(), key)]);
+            let images =
+                world.resolve_attachments(&attachments, &[(&DocPath::default(), key.as_str())]);
             world.set_attachments(&attachments, images);
         }
         assert_eq!(world.images.keys().count(), 1);

@@ -2459,23 +2459,31 @@ fn an_acroform_quill_declares_only_what_a_box_types() {
         ),
         (
             "  main:\n    fields:\n      a: { type: richtext }\n",
-            "quill::untypable_field",
+            "quill::field_unsupported",
+        ),
+        (
+            "  main:\n    fields:\n      a: { type: image }\n",
+            "quill::field_unsupported",
+        ),
+        (
+            "  main:\n    fields:\n      a: { type: bibliography }\n",
+            "quill::field_unsupported",
         ),
         (
             "  main:\n    fields:\n      a: { type: datetime }\n",
-            "quill::untypable_field",
+            "quill::field_unsupported",
         ),
         (
             "  main:\n    fields:\n      a: { type: array, items: { type: number } }\n",
-            "quill::untypable_field",
+            "quill::field_unsupported",
         ),
         (
             "  main:\n    fields:\n      a: { type: array, items: { type: text, shape: lines } }\n",
-            "quill::untypable_field",
+            "quill::field_unsupported",
         ),
         (
             "  main:\n    fields:\n      a:\n        type: array\n        items:\n          type: object\n          properties:\n            when: { type: datetime }\n",
-            "quill::untypable_field",
+            "quill::field_unsupported",
         ),
     ] {
         assert!(

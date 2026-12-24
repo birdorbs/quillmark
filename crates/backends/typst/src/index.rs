@@ -10,11 +10,11 @@ use quillmark_content::model::{
 
 use quillmark_core::error::{Diagnostic, Severity};
 use quillmark_core::path::DocPath;
-use quillmark_core::quill::QuillConfig;
+use quillmark_core::plate::{PlateContent, PlateData};
 
 use crate::bibliography::{Bibliography, DropReason};
 
-/// What the plate JSON of one render holds for a reference to name.
+/// What the plate data of one render holds for a reference to name.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DocIndex {
     /// The content field holding the first thing in document order each label
@@ -42,20 +42,20 @@ impl DocIndex {
         }
     }
 
-    /// Index the plate JSON `data` of a quill of `config`, with a warning for
+    /// Index `data`, with a warning for
     /// each label and entry a second one repeats, each entry and field that
     /// does not read, each reference that names nothing or two things, each
     /// labelled figure with no caption, and each text that spells a label,
     /// a reference or a caption and is none.
-    pub fn read(config: &QuillConfig, data: &serde_json::Value) -> (Self, Vec<Diagnostic>) {
+    pub fn read(data: &PlateData<'_>) -> (Self, Vec<Diagnostic>) {
         let mut index = DocIndex::default();
         let mut diags = Vec::new();
-        config.each_plate_bibliography(data, &mut |at, source| {
+        for (at, source) in data.bibliographies() {
             let read = Bibliography::read(source);
             diags.extend(read.dropped.iter().map(|d| dropped_entry(at, d)));
             diags.extend(read.fields.iter().map(|f| dropped_field(at, f)));
             if read.keys.is_empty() {
-                return;
+                continue;
             }
             let place = index.bibliographies.len();
             for key in read.keys {
@@ -66,9 +66,13 @@ impl DocIndex {
                 }
             }
             index.bibliographies.push((at.clone(), read.source));
-        });
+        }
         let mut refs: Vec<(DocPath, String)> = Vec::new();
-        config.each_plate_content(data, &mut |at, content| {
+        let contents = data.contents();
+        for PlateContent {
+            path: at, content, ..
+        } in contents.iter().copied()
+        {
             each_label(content, &mut |label| match index.labels.get(label) {
                 Some(first) => diags.push(duplicate_label(at, label, first)),
                 None => {
@@ -82,7 +86,7 @@ impl DocIndex {
                     refs.push((at.clone(), key.to_string()));
                 }
             });
-        });
+        }
         for (at, key) in &refs {
             let labelled = index.labels.contains_key(key);
             let (code, message, hint) = match (labelled, index.keys.contains_key(key)) {
@@ -110,11 +114,11 @@ impl DocIndex {
                     .with_hint(hint.to_string()),
             );
         }
-        config.each_plate_content(data, &mut |at, content| {
-            each_unread(content, &index, &mut |unread| {
-                diags.push(unread_diagnostic(at, unread));
+        for held in contents {
+            each_unread(held.content, &index, &mut |unread| {
+                diags.push(unread_diagnostic(held.path, unread));
             });
-        });
+        }
         (index, diags)
     }
 
@@ -486,8 +490,8 @@ mod tests {
     fn read(quill: &Quill, md: &str) -> Vec<Diagnostic> {
         let doc = Document::parse(md).expect("parse").document;
         let today = CalendarDate::new(2026, 1, 1).unwrap();
-        let data = quill.config().compile_data(&doc, today).expect("compile");
-        DocIndex::read(quill.config(), &data).1
+        let data = quill.plate_data(&doc, today).expect("compile");
+        DocIndex::read(&data).1
     }
 
     /// Each warning a document of `body` and `references` draws, as its code,

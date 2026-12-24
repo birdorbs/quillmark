@@ -21,7 +21,7 @@ fn link_hrefs_parse_as_xml_and_decode_to_the_url() {
         &common::yaml("schema:\n  main:\n    body:\n    fields: {}\n"),
         &plate,
     );
-    let session = LiveSession::open(
+    let session = LiveSession::open_data(
         &TypstBackend::default(),
         &quill,
         &serde_json::json!({}),
@@ -72,7 +72,7 @@ fn a_link_the_quill_builds_to_a_refused_target_is_its_text_alone() {
         &common::yaml("schema:\n  main:\n    body:\n    fields: {}\n"),
         &plate,
     );
-    let session = LiveSession::open(
+    let session = LiveSession::open_data(
         &TypstBackend::default(),
         &quill,
         &serde_json::json!({}),

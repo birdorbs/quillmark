@@ -195,7 +195,7 @@ pub fn typst_line(quill: &quillmark_core::quill::Quill, text: &str) -> (u32, f64
 }
 
 pub fn render_quill(quill: &quillmark_core::quill::Quill) -> Word {
-    let session = LiveSession::open(
+    let session = LiveSession::open_data(
         &TypstBackend::default(),
         quill,
         &json!({}),

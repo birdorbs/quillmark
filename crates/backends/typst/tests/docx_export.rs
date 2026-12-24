@@ -16,7 +16,7 @@ fn docx_parts(plate: &str, data: serde_json::Value) -> Vec<(String, Vec<u8>)> {
         ),
         plate,
     );
-    let session = LiveSession::open(
+    let session = LiveSession::open_data(
         &TypstBackend::default(),
         &quill,
         &data,
@@ -65,7 +65,7 @@ fn part(parts: &[(String, Vec<u8>)], name: &str) -> String {
 fn render(plate: &str) -> (Vec<(String, Vec<u8>)>, Vec<String>) {
     let plate = format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}");
     let quill = common::quill_with_plate(&common::yaml(""), &plate);
-    let session = LiveSession::open(
+    let session = LiveSession::open_data(
         &TypstBackend::default(),
         &quill,
         &json!({}),
@@ -293,7 +293,7 @@ fn a_stacks_spaced_lines_keep_a_line_pitch_and_room_for_an_overflowing_word() {
 #[test]
 fn every_fixture_exports_with_all_its_text_placed() {
     for (name, quill, data) in common::typst_fixture_documents() {
-        let session = LiveSession::open(
+        let session = LiveSession::open_data(
             &TypstBackend::default(),
             &quill,
             &data,
@@ -518,7 +518,7 @@ fn fixture_parts(name: &str) -> (Vec<(String, Vec<u8>)>, Vec<String>) {
     let data = quill
         .compile_checked(&doc, common::test_date())
         .expect("data");
-    let result = LiveSession::open(
+    let result = LiveSession::open_data(
         &TypstBackend::default(),
         &quill,
         &data,
@@ -733,7 +733,7 @@ fn a_misspelt_or_mistyped_hint_fails_the_compile_with_its_message() {
     ] {
         let plate = format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{HINTS}{hint}\n");
         let quill = common::quill_with_plate(&common::yaml(""), &plate);
-        let err = LiveSession::open(
+        let err = LiveSession::open_data(
             &TypstBackend::default(),
             &quill,
             &json!({}),

@@ -31,7 +31,7 @@ Wide #box(width: 40pt, height: 12pt, fill: black) text.
 const SCALE: f32 = 4.0;
 
 fn open() -> LiveSession {
-    LiveSession::open(&TypstBackend::default(), &quill(
+    LiveSession::open_data(&TypstBackend::default(), &quill(
             &yaml("schema:\n  main:\n    fields:\n      inline_field: { type: text }\n      centered_field: { type: text }\n"),
             PLATE,
         ), &serde_json::json!({}), common::test_date(), quillmark_core::attachment::Attachments::new())

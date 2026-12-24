@@ -296,7 +296,7 @@ fn bound(call: &str, address: &str) -> String {
 }
 
 fn compile(plate: &str) -> Result<quillmark::LiveSession, String> {
-    LiveSession::open(
+    LiveSession::open_data(
         &TypstBackend::default(),
         &quill(plate),
         &data(),

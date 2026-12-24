@@ -73,7 +73,7 @@ fn tooltip_overrides_the_description_it_otherwise_inherits() {
         "classification": { "value": "CUI", "poc": common::content("Capt B") },
         "$cards": [ { "$kind": "endorsement", "office": common::content("SAF/AA") } ],
     });
-    let session = LiveSession::open(
+    let session = LiveSession::open_data(
         &TypstBackend::default(),
         &quill,
         &data,
@@ -121,7 +121,7 @@ fn a_non_string_tooltip_is_an_assert() {
 #qm.form-field("A", tooltip: [content])
 "#;
     let quill = common::quill_with_plate(&common::yaml(SCHEMA), plate);
-    let err = match LiveSession::open(
+    let err = match LiveSession::open_data(
         &TypstBackend::default(),
         &quill,
         &serde_json::json!({}),

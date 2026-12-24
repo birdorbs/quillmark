@@ -1,5 +1,6 @@
 //! The workspace Typst's own tooling compiles a plate from.
 
+use quillmark_core::plate::PlateData;
 use quillmark_core::quill::{FileTreeNode, Quill};
 use quillmark_typst::workspace::{standalone, workspace};
 
@@ -22,6 +23,10 @@ fn quill(yaml: &str, files: &[(&str, &[u8])]) -> Quill {
     Quill::from_tree(root).expect("load quill")
 }
 
+fn typed(quill: &Quill, data: serde_json::Value) -> PlateData<'_> {
+    quill.config().plate_data_from_json(&data).expect("typed")
+}
+
 /// A vendored package lands at the spec its manifest names, not its directory
 /// name, and a quill shipping no fonts exports the faces it renders in.
 #[test]
@@ -41,7 +46,7 @@ fn a_workspace_lays_out_packages_by_spec_and_carries_the_fallback_fonts() {
     );
     let ws = workspace(
         &q,
-        &serde_json::json!({ "title": "Quarterly Findings" }),
+        &typed(&q, serde_json::json!({ "title": "Quarterly Findings" })),
         &Default::default(),
         &Default::default(),
     )
@@ -75,7 +80,7 @@ fn a_quill_of_another_backend_has_no_workspace() {
     );
     let Err(err) = workspace(
         &q,
-        &serde_json::json!({}),
+        &typed(&q, serde_json::json!({})),
         &Default::default(),
         &Default::default(),
     ) else {
@@ -118,7 +123,7 @@ fn a_manifest_cannot_escape_the_workspace_or_replace_the_helper() {
     );
     let ws = workspace(
         &q,
-        &serde_json::json!({}),
+        &typed(&q, serde_json::json!({})),
         &Default::default(),
         &Default::default(),
     )
@@ -154,13 +159,13 @@ fn a_workspace_carries_the_load_warnings_a_render_does() {
     );
     let ws = workspace(
         &q,
-        &serde_json::json!({}),
+        &typed(&q, serde_json::json!({})),
         &Default::default(),
         &Default::default(),
     )
     .expect("workspace");
     let today = CalendarDate::new(2026, 3, 14).expect("a calendar day");
-    let session = quillmark_core::session::LiveSession::open(
+    let session = quillmark_core::session::LiveSession::open_data(
         &quillmark_typst::TypstBackend::default(),
         &q,
         &serde_json::json!({}),
@@ -183,8 +188,13 @@ fn a_workspace_carries_the_library_font_files() {
     );
     let roboto = include_bytes!("../src/fonts/Roboto.ttf").to_vec();
     let library = quillmark_typst::FontLibrary::new(vec![roboto]).expect("library");
-    let ws =
-        workspace(&q, &serde_json::json!({}), &library, &Default::default()).expect("workspace");
+    let ws = workspace(
+        &q,
+        &typed(&q, serde_json::json!({})),
+        &library,
+        &Default::default(),
+    )
+    .expect("workspace");
     let fonts: Vec<_> = ws
         .files
         .iter()
@@ -211,7 +221,7 @@ fn a_standalone_export_carries_the_quill_beside_the_workspace() {
     );
     let ws = standalone(
         &q,
-        &serde_json::json!({}),
+        &typed(&q, serde_json::json!({})),
         &Default::default(),
         &Default::default(),
     )
@@ -249,7 +259,7 @@ fn a_workspace_carries_each_package_file_below_its_directory() {
     );
     let ws = workspace(
         &q,
-        &serde_json::json!({}),
+        &typed(&q, serde_json::json!({})),
         &Default::default(),
         &Default::default(),
     )
@@ -292,7 +302,7 @@ fn a_workspace_carries_the_attachments_a_render_draws() {
     let mut attachments = quillmark_core::attachment::Attachments::new();
     attachments.insert("site.png", common::png(2, 2)).unwrap();
     let data = serde_json::json!({ "photo": { "src": "site.png" }, "logo": { "src": "gone.png" } });
-    let ws = workspace(&q, &data, &Default::default(), &attachments).expect("workspace");
+    let ws = workspace(&q, &typed(&q, data), &Default::default(), &attachments).expect("workspace");
 
     let helper = std::path::Path::new("packages/local/quillmark-helper/0.2.0");
     let lib = ws
