@@ -1,35 +1,55 @@
-# Notice to the Serifton Branch
+~~~
+$quill: office_notice
+title: The Supply Closet
+author: Dwight Space
+date: 2026-01-12
+version: 1.0
+tags: [closet, warning]
+summary: >
+  A folded value,
+  on two lines.
+~~~
 
-The supply closet is **closed** until *further notice* and ~~Friday~~ Monday.
+# The closet is closed
 
-Head office sells [paper](https://birdorbs.example/) and would like some left to sell. Requests go to `closet@birdorbs.example`.
+It stays **closed** until *further notice* and ~~Friday~~ Monday. Head office sells [paper](https://birdorbs.example/) and would like some left to sell.
 
 ## What is in it
 
-What we counted:
 - Copy paper
 - Envelopes with **windows**
   - Long ones
   - Short ones, *mostly* used
 - A box marked `MISC`
 
-What happens next:
+## What happens next
+
 1. Sign the sheet
-2. Read the [handbook](https://birdorbs.example/)
+2. Read the handbook
    1. The part on closets
    2. The part on ~~napping~~ resting
-3. Take one ream
+3. Take **one** ream, *gently*
 
-## What is not
+```yaml
+label_maker: missing   # answers to LABEL MAKER
+```
 
-The label maker was *here*, is **not** here, and answers to `LABEL MAKER`.
+---
 
-The [sign-out sheet](https://birdorbs.example/) has the last known reader.
+*Posted at eye level.*
 
-### Exceptions
+~~~
+$kind: person
+name: Pam Bézier
+role: Reception
+~~~
 
-There are none.
+Has the key. Did **not** ask to have the key.
 
-This paragraph has `several` pieces of `code` and **bold text** mixed with *italic text*.
+~~~
+$kind: room
+name: Supply closet
+seats: 0
+~~~
 
-Two ~~wrong~~ ~~crossed out~~ words sit in one paragraph.
+Not a room. Two ~~wrong~~ ~~crossed out~~ words sit in this one, and `several` pieces of `code`.

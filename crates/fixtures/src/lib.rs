@@ -60,22 +60,3 @@ pub fn quill_names() -> Vec<String> {
     assert!(!names.is_empty(), "no quill fixtures found");
     names
 }
-
-/// Path to this crate's `output/` directory, where examples write their artifacts.
-pub fn example_output_dir() -> PathBuf {
-    let manifest_dir = env!("CARGO_MANIFEST_DIR");
-    Path::new(manifest_dir).join("output")
-}
-
-/// Write `content` to [`example_output_dir`]`/<name>`, creating the directory if absent.
-pub fn write_example_output(name: &str, content: &[u8]) -> Result<(), std::io::Error> {
-    use std::fs;
-
-    let output_dir = example_output_dir();
-    fs::create_dir_all(&output_dir)?;
-
-    let output_path = output_dir.join(name);
-    fs::write(output_path, content)?;
-
-    Ok(())
-}
