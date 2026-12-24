@@ -219,7 +219,7 @@ A box of fixed size can shrink or cut off what it holds, and only the plate know
 }
 ```
 
-Write the message for the person filling the form. A document held to one page can warn the same way, from the end of the plate:
+Write the message for the person writing the document. A document held to one page can warn the same way, from the end of the plate:
 
 ```typst
 #context if here().page() > 1 {
