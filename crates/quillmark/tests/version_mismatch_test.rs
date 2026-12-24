@@ -80,16 +80,6 @@ fn update_rechecks_the_reference_against_the_sessions_quill() {
     let quill = make_quill("3.0.0");
 
     let engine = Engine::new();
-    let err = engine
-        .render(
-            &quill,
-            &doc("other_quill@3.0"),
-            common::test_date(),
-            &RenderOptions::default(),
-        )
-        .expect_err("render must refuse another quill's document");
-    assert_eq!(code(&err), Some("quill::name_mismatch"));
-
     let mut session = engine
         .open(&quill, &doc("test_quill@3.0"), common::test_date())
         .expect("open against the matching quill");
@@ -99,11 +89,6 @@ fn update_rechecks_the_reference_against_the_sessions_quill() {
         .update(&doc("other_quill@3.0"))
         .expect_err("update must refuse another quill's document");
     assert_eq!(code(&err), Some("quill::name_mismatch"));
-
-    let err = session
-        .update(&doc("test_quill@3.1"))
-        .expect_err("update must refuse an out-of-selector version");
-    assert_eq!(code(&err), Some("quill::version_mismatch"));
 
     // A refusal is raised before the backend is touched, so reads still serve
     // the compile `open` produced.

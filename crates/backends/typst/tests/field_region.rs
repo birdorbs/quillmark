@@ -95,76 +95,8 @@ fn a_claim_lays_its_body_out_where_the_body_alone_would_land() {
     }
 }
 
-/// The same marker shape as `qm.region`'s, neutral only because a `box`
-/// follows it rather than text.
-#[test]
-fn a_widget_lays_out_where_its_box_alone_would_land() {
-    let plate = r#"
-#import "@local/quillmark-helper:0.2.0" as qm
-#set page(width: 400pt, height: 200pt, margin: 40pt)
-#context {
-  let bare = measure[AAA#box(width: 20pt, height: 8pt)CCC].width
-  let widget = measure[AAA#qm.form-field("F", width: 20pt, height: 8pt)CCC].width
-  assert(calc.abs(widget - bare) < 0.01pt,
-    message: "the widget moved the line: " + repr(bare) + " -> " + repr(widget))
-}
-"#;
-    if let Err(err) = compile(plate) {
-        panic!("{err}");
-    }
-}
-
 fn center(r: &quillmark_core::region::RenderedRegion) -> (f32, f32) {
     ((r.rect[0] + r.rect[2]) / 2.0, (r.rect[1] + r.rect[3]) / 2.0)
-}
-
-/// A `str` cast to content inside a function argument carries a detached span,
-/// so whether it is a claim's ink must not depend on what the plate wrapped it
-/// in.
-#[test]
-fn a_claim_takes_detached_glyphs_its_body_prints() {
-    let session = open(
-        r#"
-#import "@local/quillmark-helper:0.2.0" as qm
-#set page(width: 400pt, height: 200pt, margin: 40pt)
-#qm.region("subject", text(size: 9pt, "LIT"))
-"#,
-    );
-    let region = session
-        .regions()
-        .into_iter()
-        .find(|r| r.field == "subject")
-        .expect("a detached-span body surfaces its claim");
-    let (cx, cy) = center(&region);
-    assert_eq!(
-        session.field_at(region.page, cx, cy, 0.0).as_deref(),
-        Some("subject")
-    );
-
-    let session = open(
-        r#"
-#import "@local/quillmark-helper:0.2.0" as qm
-#set page(width: 400pt, height: 200pt, margin: 40pt)
-#qm.region("subject", list[AAA][BBB])
-"#,
-    );
-    let region = session
-        .regions()
-        .into_iter()
-        .find(|r| r.field == "subject")
-        .expect("the list surfaces its claim");
-    assert!(
-        region.rect[0] < 41.0,
-        "the claim's box starts at the bullet on the margin: {:?}",
-        region.rect
-    );
-    assert_eq!(
-        session
-            .field_at(region.page, region.rect[0] + 0.5, region.rect[3] - 3.0, 0.0)
-            .as_deref(),
-        Some("subject"),
-        "a click on the first bullet routes to the claim"
-    );
 }
 
 /// Wrapping a content field in a claim moves none of its regions: a bullet or

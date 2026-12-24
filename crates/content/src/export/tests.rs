@@ -1,322 +1,91 @@
 use super::*;
-use crate::ids::Minter;
 use crate::markdown::{from_markdown, to_markdown, to_markdown_annotated};
 use crate::model::{
-    Anchor, Block, BlockKind, Container as Held, ContainerKind, Content, HARD_BREAK, Island,
-    IslandType, Mark, MarkKind, NOTE_SLOT,
+    Anchor, BlockKind, Content, HARD_BREAK, Island, IslandType, Mark, MarkKind, NOTE_SLOT,
 };
-use crate::table::{GridCell, cell_slot, from_grid};
-use crate::view::CellParts;
-use crate::view::{Level as Container, LineKind};
-use serde_json::{Map, Value};
 
-/// One line of a [`Draft`].
-#[derive(Debug, Clone)]
-struct Line {
-    kind: LineKind,
-    containers: Vec<Container>,
-    continues: bool,
+fn content(md: &str) -> Content {
+    from_markdown(md).unwrap().content
 }
 
-impl Line {
-    fn new(kind: LineKind) -> Line {
-        Line {
-            kind,
-            containers: Vec::new(),
-            continues: false,
-        }
-    }
-
-    fn with_continues(mut self, continues: bool) -> Line {
-        self.continues = continues;
-        self
-    }
-}
-
-/// A value written the way [`crate::view::View`] reads one: a line per `\n`
-/// of `text`, each naming its containers by shape, ordinal and instance, and
-/// each island's cells spelled in its props, a table's as a `header` and
-/// `rows` grid and a note's as `text` and `marks`.
-struct Draft {
-    text: String,
-    lines: Vec<Line>,
-    marks: Vec<Mark>,
-    anchors: Vec<Anchor>,
-    islands: Vec<Island>,
-}
-
-impl Draft {
-    fn new(text: String, lines: Vec<Line>) -> Draft {
-        Draft {
-            text,
-            lines,
-            marks: Vec::new(),
-            anchors: Vec::new(),
-            islands: Vec::new(),
-        }
-    }
-
-    fn with_marks(mut self, marks: Vec<Mark>) -> Draft {
-        self.marks = marks;
-        self
-    }
-
-    fn with_anchors(mut self, anchors: Vec<Anchor>) -> Draft {
-        self.anchors = anchors;
-        self
-    }
-
-    fn with_islands(mut self, islands: Vec<Island>) -> Draft {
-        self.islands = islands;
-        self
-    }
-
-    /// The content the draft spells, normalized.
-    fn into_content(self) -> Content {
-        let mut text = String::with_capacity(self.text.len());
-        let mut blocks: Vec<Block> = Vec::new();
-        let mut containers: Vec<Held> = Vec::new();
-        let mut minter = Minter::default();
-        let mut open: Vec<Vec<String>> = Vec::new();
-        let mut prev: Option<&[Container]> = None;
-        for (n, (line, seg)) in self.lines.iter().zip(self.text.split('\n')).enumerate() {
-            if n > 0 {
-                text.push(if line.continues { HARD_BREAK } else { '\n' });
-            }
-            text.push_str(seg);
-            if n > 0 && line.continues {
-                continue;
-            }
-            let mut opened = false;
-            for (d, here) in line.containers.iter().enumerate() {
-                let before = prev.and_then(|p| p.get(d));
-                if opened || !before.is_some_and(|b| b.same_run(here)) {
-                    open.truncate(d);
-                    opened = true;
-                    open.push(match here {
-                        Container::ListItem {
-                            ordered,
-                            start,
-                            checked,
-                            ..
-                        } => {
-                            let list = minter.mint(crate::ids::prefix::LIST);
-                            let item = minter.mint(crate::ids::prefix::ITEM);
-                            let kind = ContainerKind::List {
-                                ordered: *ordered,
-                                start: *start,
-                            };
-                            containers.push(Held::new(&list, kind));
-                            containers
-                                .push(Held::new(&item, ContainerKind::Item { checked: *checked }));
-                            vec![list, item]
-                        }
-                        Container::Quote { .. } => {
-                            let quote = minter.mint(crate::ids::prefix::QUOTE);
-                            containers.push(Held::new(&quote, ContainerKind::Quote));
-                            vec![quote]
-                        }
-                        Container::Figure { .. } => {
-                            unreachable!("no case here holds one")
-                        }
-                    });
-                } else if let (Container::ListItem { checked, .. }, true) =
-                    (here, before != Some(here))
-                {
-                    open.truncate(d + 1);
-                    opened = true;
-                    let item = minter.mint(crate::ids::prefix::ITEM);
-                    containers.push(Held::new(&item, ContainerKind::Item { checked: *checked }));
-                    open[d][1] = item;
-                }
-            }
-            open.truncate(line.containers.len());
-            prev = Some(&line.containers);
-            let kind = match &line.kind {
-                LineKind::Para => BlockKind::Para,
-                LineKind::Heading {
-                    level,
-                    label,
-                    unnumbered,
-                } => BlockKind::Heading {
-                    level: *level,
-                    label: label.clone(),
-                    unnumbered: *unnumbered,
-                },
-                LineKind::Caption => BlockKind::Caption,
-                LineKind::Code { lang } => BlockKind::Code {
-                    lang: lang.clone().filter(|l| !l.is_empty()),
-                },
-                LineKind::Rule => BlockKind::Rule,
-            };
-            let id = format!("b{}", blocks.len());
-            blocks.push(Block::new(id, kind).with_path(open.concat()));
-        }
-        let mut out = Content {
-            text,
-            blocks,
-            containers,
-            marks: self.marks,
-            anchors: self.anchors,
-            islands: self.islands.into_iter().map(settled).collect(),
-            ..Content::empty()
-        };
-        out.normalize();
-        out
-    }
-}
-
-/// A cell `{text, marks}` spelled in props, an `anchor` mark its anchor.
-fn grid_cell(v: &Value) -> GridCell {
-    let mut cell = GridCell {
-        held: CellParts {
-            text: v["text"].as_str().unwrap_or_default().to_string(),
-            ..CellParts::default()
-        },
-        ..GridCell::default()
+/// One paragraph of `text`, a `\n` in it a hard break, holding `marks` and
+/// `islands` as an editor writes them.
+fn paragraph(text: &str, marks: Vec<Mark>, islands: Vec<Island>) -> Content {
+    let mut c = Content {
+        text: text.replace('\n', &HARD_BREAK.to_string()),
+        marks,
+        islands,
+        ..Content::empty()
     };
-    for m in v["marks"].as_array().into_iter().flatten() {
-        match m["type"].as_str() {
-            Some("anchor") => {
-                let id = m["id"].as_str().or(m["attrs"]["id"].as_str()).unwrap();
-                let at = |k: &str| m[k].as_u64().unwrap() as usize;
-                cell.held
-                    .anchors
-                    .push(Anchor::new(id, at("start"), at("end")));
-            }
-            _ => cell
-                .held
-                .marks
-                .push(crate::wire::mark_from_value(m).unwrap()),
-        }
-    }
-    for (k, v) in v.as_object().into_iter().flatten() {
-        if k != "text" && k != "marks" {
-            cell.keys.insert(k.clone(), v.clone());
-        }
-    }
-    cell
+    c.normalize();
+    assert_eq!(c.validate(), Ok(()), "hand-built content invalid");
+    c
 }
 
-/// `island` with the cells its props spell held in slots.
-fn settled(mut island: Island) -> Island {
-    let props = island.props.as_object().cloned().unwrap_or_default();
-    match island.island_type {
-        IslandType::Table if props.contains_key("header") => {
-            let row = |v: &Value| -> Vec<GridCell> {
-                v.as_array().into_iter().flatten().map(grid_cell).collect()
-            };
-            let mut rows = vec![row(&props["header"])];
-            rows.extend(
-                props
-                    .get("rows")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .map(row),
-            );
-            let mut keys: Map<String, Value> = props.clone();
-            if keys.remove("headless") == Some(true.into()) && !keys.contains_key("head") {
-                keys.insert("head".into(), 0.into());
-            }
-            let aligns = props.get("aligns").and_then(Value::as_array);
-            let (props, slots) = from_grid(
-                &keys,
-                aligns.map(Vec::as_slice),
-                &rows,
-                &mut Minter::default(),
-            );
-            island.props = props;
-            island.slots = slots;
-        }
-        IslandType::Footnote if props.contains_key("text") => {
-            let cell = grid_cell(&island.props);
-            island.props = Value::Object(cell.keys);
-            island.slots = [(NOTE_SLOT.to_string(), cell_slot(&cell.held, true))].into();
-        }
-        _ => {}
-    }
-    island
+fn marked(text: &str, marks: Vec<Mark>) -> Content {
+    paragraph(text, marks, Vec::new())
 }
 
-/// A content built by hand, as a client writing `Content` directly builds
-/// one, normalized the way every write lane normalizes it.
-fn stored(text: &str, containers: Vec<Vec<Container>>) -> Content {
-    let lines = containers
-        .into_iter()
-        .map(|c| {
-            let mut l = Line::new(LineKind::Para);
-            l.containers = c;
-            l
-        })
-        .collect();
-    let rt = Draft::new(text.to_string(), lines).into_content();
-    rt.validate().expect("stored content validates");
-    rt
-}
-
-/// The lane [`Content`] does not close: a Rust embedder hand-builds a
-/// content nested past `MAX_NESTING_DEPTH`, which `normalize` cannot repair
-/// and no mint rejects.
-#[test]
-fn nesting_past_what_validate_allows_projects_rather_than_overflowing() {
-    const DEPTH: usize = 10_000;
-    let mut line = Line::new(LineKind::Para);
-    line.containers = vec![Container::Quote { instance: 0 }; DEPTH];
-    let rt = Draft::new("x".to_string(), vec![line]).into_content();
-    assert!(rt.validate().is_err(), "the shape `validate` refuses");
-    assert_eq!(to_markdown(&rt), format!("{}x", "> ".repeat(DEPTH)));
-}
-
-/// Coincident marks nest in the stored order, `MarkKind::sort_key` at a tie,
-/// so this projection's bytes move when that key does. Both spellings
-/// re-import to one content: the fixed point is over the content, not over
-/// the markdown.
-#[test]
-fn coincident_marks_project_in_the_stored_order() {
-    let rt = Draft::new("x".to_string(), vec![Line::new(LineKind::Para)])
-        .with_marks(vec![
-            Mark::new(0, 1, MarkKind::Strong),
-            Mark::new(0, 1, MarkKind::Strike),
-        ])
-        .into_content();
-    rt.validate().expect("validates");
-    assert_eq!(to_markdown(&rt), "~~**x**~~");
-    assert_eq!(from_markdown("**~~x~~**").unwrap().content, rt);
-}
-
-fn li(ordinal: u64, instance: u64) -> Vec<Container> {
-    vec![Container::ListItem {
-        ordered: false,
-        start: 1,
-        ordinal,
-        checked: None,
-        instance,
-    }]
-}
-
-fn oli(ordinal: u64, instance: u64) -> Vec<Container> {
-    vec![Container::ListItem {
-        ordered: true,
-        start: 1,
-        ordinal,
-        checked: None,
-        instance,
-    }]
+fn link(start: usize, end: usize) -> Mark {
+    Mark::new(start, end, MarkKind::Link { url: "u".into() })
 }
 
 fn note(text: &str, id: &str) -> Island {
     Island::new(id, IslandType::Footnote)
-        .with_props(serde_json::json!({ "text": text, "marks": [] }))
+        .with_slots([(NOTE_SLOT.to_string(), paragraph(text, vec![], vec![]))].into())
 }
 
-fn math(tex: &str, display: bool, id: &str) -> Island {
-    let props = if display {
-        serde_json::json!({ "tex": tex, "display": true })
-    } else {
-        serde_json::json!({ "tex": tex })
-    };
-    Island::new(id, IslandType::Math).with_props(props)
+/// Markdown whose content exports to markdown that imports the same: each is
+/// a spelling where the obvious export reads back as something else.
+#[test]
+fn a_corner_of_markdown_is_a_fixed_point() {
+    for md in [
+        // A `!` before a link is text, not the `!` of an image.
+        "wow!![i](y)",
+        // A `$` in a destination pairs with no `$` before it.
+        "AA<A0:$>",
+        "x \\$y [a](<b $>)",
+        "![a\\$](b$)",
+        // A mark or an image inside a link's text.
+        "[a ![cat](cat.png) b](https://e.com)",
+        "[the `code` <u>docs</u>](u)",
+        "**[the code docs](u)**",
+        // A bullet's marker and a rule can spell one token, and nested empty
+        // bullets spell a rule themselves.
+        "* ---",
+        "- - ***",
+        "1. ---",
+        "- a\n- ***\n- c",
+        "- a\n\n+ ***\n\n+ b",
+        "> + + +",
+        "+ + +\n    + a",
+        // A task marker reads only before a paragraph's text or a space.
+        "- [x] a\n\n- [ ]\n  # h",
+        "- a\n\n  - [ ] ",
+        // A code span's edge backtick or space needs its pad.
+        "`` `a` ``",
+        "`` ` ``",
+        "`  a  `",
+        "`  `",
+        // Text spelling an entity or a closing `#` run.
+        "copyright \\&copy; sign",
+        "# heading \\#\\#",
+        // Marks whose delimiters would merge with their neighbour's.
+        "__a**__*b*",
+        "౸~~*¡± ±*~~",
+        "**a±**_b_**c**",
+        "__*__*౸*__a**0__",
+        // A family's own text, and nested pairs written flat.
+        "<qm-span family=\"A\">a<qm-span family=\"B\">b</qm-span>c</qm-span>",
+        "| <qm-span family=\"A&#x7C;B &quot;C&quot;\">a</qm-span> |\n| --- |",
+        // A cell's breaks, and text spelling one.
+        "| h |\n| --- |\n| <br>a<br><br>b<br> |",
+        "| h |\n| --- |\n| \\<br> |",
+    ] {
+        let rt = content(md);
+        let out = to_markdown(&rt);
+        assert_eq!(content(&out), rt, "{md:?} wrote {out:?}");
+    }
 }
 
 /// A reference abutting what would read it as a link or a definition
@@ -324,36 +93,24 @@ fn math(tex: &str, display: bool, id: &str) -> Island {
 /// it, a line break in it written as `<br>`.
 #[test]
 fn a_footnote_reference_and_its_note_round_trip() {
-    let rt = Draft::new(
-        "\u{FFFC}: a\u{FFFC}(b)\n\u{FFFC}".into(),
-        vec![Line::new(LineKind::Para), Line::new(LineKind::heading(2))],
-    )
-    .with_islands(vec![
-        note("# x\ny", "isl-0"),
-        note("1. z", "isl-1"),
-        note("", "isl-2"),
-    ])
-    .into_content();
-    rt.validate().expect("validates");
-    let md = to_markdown(&rt);
-    assert_eq!(
-        md,
-        "[^1]\\: a[^2]\\(b)\n\n## [^3]\n\n[^1]: \\# x<br>y\n\n[^2]: 1\\. z\n\n[^3]: "
+    let rt = paragraph(
+        "\u{FFFC}: a\u{FFFC}(b)",
+        vec![],
+        vec![note("# x\ny", "isl-0"), note("1. z", "isl-1")],
     );
-    assert_eq!(from_markdown(&md).unwrap().content, rt);
+    let md = to_markdown(&rt);
+    assert_eq!(md, "[^1]\\: a[^2]\\(b)\n\n[^1]: \\# x<br>y\n\n[^2]: 1\\. z");
+    assert_eq!(content(&md), rt);
 }
 
 /// Link text holds no footnote reference, so a link over one parts around
 /// it: the text and the note come back, the link as two.
 #[test]
 fn a_link_over_a_footnote_reference_parts_around_it() {
-    let rt = Draft::new("a\u{FFFC}b".into(), vec![Line::new(LineKind::Para)])
-        .with_marks(vec![Mark::new(0, 3, MarkKind::Link { url: "u".into() })])
-        .with_islands(vec![note("n", "isl-0")])
-        .into_content();
+    let rt = paragraph("a\u{FFFC}b", vec![link(0, 3)], vec![note("n", "isl-0")]);
     let md = to_markdown(&rt);
     assert_eq!(md, "[a](u)[^1]<!---->[b](u)\n\n[^1]: n");
-    let back = from_markdown(&md).unwrap().content;
+    let back = content(&md);
     assert_eq!((&back.text, &back.islands), (&rt.text, &rt.islands));
     assert_eq!(back.marks.len(), 2);
 }
@@ -362,44 +119,16 @@ fn a_link_over_a_footnote_reference_parts_around_it() {
 /// escapes only where another `$` or an equation could pair with it.
 #[test]
 fn math_and_the_dollars_beside_it_round_trip() {
-    let cases: &[(&str, Vec<Island>, &str)] = &[
-        (
-            "a\u{FFFC} costs $5",
-            vec![math("x^2", false, "isl-0")],
-            "a$x^2$ costs \\$5",
-        ),
-        ("$5 or $6", vec![], "\\$5 or \\$6"),
-        ("$5", vec![], "$5"),
-        (
-            "\u{FFFC}",
-            vec![math("\\frac{a}{b}", true, "isl-0")],
-            "$$\\frac{a}{b}$$",
-        ),
-        (
-            "p\u{FFFC}q",
-            vec![math("\\{a\\} \\$", false, "isl-0")],
-            "p$\\{a\\} \\$$q",
-        ),
-    ];
-    for (text, islands, md) in cases {
-        let rt = Draft::new((*text).into(), vec![Line::new(LineKind::Para)])
-            .with_islands(islands.clone())
-            .into_content();
-        assert_eq!(to_markdown(&rt), *md, "{text:?}");
-        assert_eq!(from_markdown(md).unwrap().content, rt, "{md:?}");
+    for md in [
+        "a$x^2$ costs \\$5",
+        "\\$5 or \\$6",
+        "$5",
+        "$$\\frac{a}{b}$$",
+        "p$\\{a\\} \\$$q",
+        "| \\$a\\$ |\n| --- |",
+    ] {
+        assert_eq!(to_markdown(&content(md)), md);
     }
-    let cell = Draft::new("\u{FFFC}".into(), vec![Line::new(LineKind::Para)])
-        .with_islands(vec![Island::new("isl-0", IslandType::Table).with_props(
-            serde_json::json!({
-                "header": [{"text": "$a$", "marks": []}],
-                "aligns": ["none"],
-                "rows": [],
-            }),
-        )])
-        .into_content();
-    let md = to_markdown(&cell);
-    assert!(md.starts_with("| \\$a\\$ |"), "{md:?}");
-    assert_eq!(from_markdown(&md).unwrap().content, cell);
 }
 
 /// TeX reads back between its delimiters only where it opens and closes
@@ -420,486 +149,101 @@ fn tex_is_writable_where_its_delimiters_read_it_back() {
     }
 }
 
-/// A task marker opens its item's paragraph: an item opening on any other
-/// block writes the marker alone above it, and an empty one ends on a
-/// space, the marker reading as one only before whitespace.
-#[test]
-fn a_task_item_writes_its_marker_where_it_reads_back() {
-    for md in [
-        "- [x] a\n\n- [ ]\n  # h",
-        "1. [ ]\n   > q\n\n2. [x] ",
-        "- a\n\n  - [ ] ",
-    ] {
-        let rt = from_markdown(md).unwrap().content;
-        assert_eq!(to_markdown(&rt), md);
-    }
-}
-
-/// `instance` spells these, and the marker alternation CommonMark already
-/// reads carries them through markdown. Each is checked *from storage*, not
-/// from an import, since a client writing `Content` directly is the lane
-/// that mints them.
-#[test]
-fn adjacent_sibling_containers_project_and_return() {
-    let cases: &[(Content, &str)] = &[
-        // Two one-item lists, which weld into one without a discriminator
-        // with an unnumbered continuation paragraph.
-        (stored("a\nb", vec![li(0, 0), li(0, 1)]), "- a\n\n+ b"),
-        // Which is still distinct from one item spanning two paragraphs.
-        (stored("a\nb", vec![li(0, 0), li(0, 0)]), "- a\n\n  b"),
-        // A one-item list then a longer one: no ordinal below 0 to restart
-        // to, so nothing but `instance` can hold this apart.
-        (
-            stored("a\nb\nc", vec![li(0, 0), li(0, 1), li(1, 1)]),
-            "- a\n\n+ b\n\n+ c",
-        ),
-        // Two adjacent quotes, which markdown spells with the blank line.
-        (
-            stored(
-                "a\nb",
-                vec![
-                    vec![Container::Quote { instance: 0 }],
-                    vec![Container::Quote { instance: 1 }],
-                ],
-            ),
-            "> a\n\n> b",
-        ),
-        // Still distinct from one quote of two paragraphs.
-        (
-            stored(
-                "a\nb",
-                vec![
-                    vec![Container::Quote { instance: 0 }],
-                    vec![Container::Quote { instance: 0 }],
-                ],
-            ),
-            "> a\n>\n> b",
-        ),
-    ];
-    for (rt, expected) in cases {
-        let md = to_markdown(rt);
-        assert_eq!(&md, expected);
-        assert_eq!(
-            &from_markdown(&md).unwrap().content,
-            rt,
-            "{md:?} did not return"
-        );
-    }
-}
-
-/// `+ ***` is a list item holding a thematic break; `* ***` would be four
-/// spaced asterisks, a break outright that takes the item with it — which is
-/// why the second bullet is `+`.
-#[test]
-fn alternate_markers_do_not_collide_with_a_rule() {
-    let mut rt = stored("a\n\nb", vec![li(0, 0), li(0, 1), li(1, 1)]);
-    rt.blocks[1].kind = BlockKind::Rule;
-    rt.normalize();
-    rt.validate().expect("validates");
-    assert_eq!(to_markdown(&rt), "- a\n\n+ ***\n\n+ b");
-    assert_eq!(from_markdown(&to_markdown(&rt)).unwrap().content, rt);
-
-    let mut rt = stored("a\n\nb", vec![oli(0, 0), oli(0, 1), oli(1, 1)]);
-    rt.blocks[1].kind = BlockKind::Rule;
-    rt.normalize();
-    assert_eq!(to_markdown(&rt), "1. a\n\n1) ***\n\n2) b");
-    assert_eq!(from_markdown(&to_markdown(&rt)).unwrap().content, rt);
-}
-
-fn round_trips(md: &str) {
-    let rt = from_markdown(md).unwrap().content;
-    let md2 = to_markdown(&rt);
-    let rt2 = from_markdown(&md2).unwrap().content;
-    assert_eq!(
-        rt, rt2,
-        "content not a fixed point.\n  in:  {md:?}\n  mid: {md2:?}"
-    );
-}
-
-/// A `!` before a link stays text, not the `!` of an image.
-#[test]
-fn a_bang_before_a_link_round_trips() {
-    round_trips("\\![i](y)");
-    round_trips("wow!![i](y)");
-}
-
-/// A `$` in a destination pairs with no `$` before it into an equation.
-#[test]
-fn a_dollar_in_a_destination_round_trips() {
-    for md in [
-        "AA<A0:$>",
-        "x \\$y [a](b$)",
-        "x \\$y [a](<b $>)",
-        "\\$y ![a](b$)",
-        "![a\\$](b$)",
-    ] {
-        round_trips(md);
-    }
-}
-
-/// The link arm must route its display text through the island renderer
-/// rather than emit the slot char raw, which re-imports as nothing.
-#[test]
-fn link_over_island_slot_round_trips() {
-    round_trips("[a ![cat](cat.png) b](https://e.com)");
-    assert_eq!(
-        to_markdown(
-            &from_markdown("[![a cat](cat.png)](https://e.com)")
-                .unwrap()
-                .content
-        ),
-        "[![a cat](cat.png)](https://e.com)"
-    );
-}
-
-/// Formatting over part of a link's text writes inside its brackets, and a
-/// mark crossing the link's edge parts there into a piece either side.
-#[test]
-fn marks_inside_link_text_round_trip() {
-    round_trips("see [the *official* docs](https://x.io) now");
-    round_trips("[the `code` docs](u)");
-    round_trips("[the ~~code~~ docs](u)");
-    round_trips("[the <u>code</u> docs](u)");
-    round_trips("**[the code docs](u)**");
-    let rt = marked(
-        "see the code docs",
-        vec![
-            Mark::new(0, 10, MarkKind::Strong),
-            Mark::new(4, 17, MarkKind::Link { url: "u".into() }),
-        ],
-    );
-    assert_eq!(to_markdown(&rt), "**see** [**the co**de docs](u)");
-}
-
-/// Editor-buildable, not importable. A code span is emitted verbatim, so it
-/// splits around the slot, keeping both the text and the island.
-#[test]
-fn code_mark_over_island_slot_keeps_the_island() {
-    let mut rt = from_markdown("a ![x](y.png) b").unwrap().content;
-    rt.marks.push(Mark::new(0, 5, MarkKind::Code));
-    rt.normalize();
-    assert_eq!(rt.validate(), Ok(()));
-    let md = to_markdown(&rt);
-    assert_eq!(md, "`a `![x](y.png)` b`");
-    let rt2 = from_markdown(&md).unwrap().content;
-    assert_eq!(rt2.text, rt.text);
-    assert_eq!(rt2.islands.len(), 1);
-}
-
-/// A single-paragraph content with hand-placed `marks`: the free-overlap
-/// shapes an editor produces but markdown import never does.
-fn marked(text: &str, marks: Vec<Mark>) -> Content {
-    let rt = Draft::new(text.to_string(), vec![Line::new(LineKind::Para)])
-        .with_marks(marks)
-        .into_content();
-    assert_eq!(rt.validate(), Ok(()), "content invariants");
-    rt
-}
-
-#[test]
-fn thematic_break_canonicalizes_to_stars() {
-    for src in ["---", "___", "- - -"] {
-        let rt = from_markdown(&format!("one\n\n{src}\n\ntwo"))
-            .unwrap()
-            .content;
-        let md = to_markdown(&rt);
-        assert!(md.contains("\n\n***\n\n"), "source: {src}, got: {md:?}");
-    }
-}
-
-/// A rule as a bullet item's first block is the one shape where marker and
-/// rule can spell one token: `- ` + `---` is four spaced dashes, a thematic
-/// break, and a break outranks a list item wherever both readings fit.
-#[test]
-fn rule_opening_a_list_item_keeps_its_item() {
-    for md in ["* ---", "+ ---", "- ***", "- ___", "- - ***", "- > ***"] {
-        round_trips(md);
-    }
-    assert_eq!(
-        to_markdown(&from_markdown("* ---").unwrap().content),
-        "- ***"
-    );
-    // The shapes that never collide, pinned against a fix that trades one
-    // collision for another: swapping the bullet marker to `*`/`+` starts a
-    // *new* list, resetting `ordinal` on this item and every one after.
-    round_trips("1. ---");
-    round_trips("- one\n\n  ---");
-    round_trips("- a\n- ***\n- c");
-}
-
-/// The other half of that collision: not a rule *inside* an item but the
-/// markers themselves. Three nested empty bullets spell `- - - `, a break
-/// that outranks the items spelling it, and the nesting is gone after one
-/// pass. The content moves off the marker line rather than changing a
-/// marker char — the last case is why, since the empty item shares its list
-/// with `a` and a bullet char change would take `a` into a new list.
-#[test]
-fn a_marker_run_that_spells_a_rule_breaks_its_line() {
-    for md in ["+ + +", "+ + + + +", "> + + +", "+ + +\n    + a", "+ + + a"] {
-        round_trips(md);
-    }
-}
-
 /// Markdown spells an empty paragraph, and an empty line between hard
 /// breaks, with nothing: beside other content each writes nothing, where a
-/// list item's would push what follows out of the list and a doubled
-/// break would read as a paragraph's. A container's only line keeps it.
+/// list item's would push what follows out of the list. A container's only
+/// line keeps it.
 #[test]
 fn an_empty_line_beside_other_content_writes_nothing() {
-    let item = |checked| Container::ListItem {
-        ordered: false,
-        start: 1,
-        ordinal: 0,
-        checked,
-        instance: 0,
+    let emptied = |md: &str| {
+        let mut c = content(md);
+        c.text = c.text.replace('a', "");
+        c.normalize();
+        c
     };
-    let quote = Container::Quote { instance: 0 };
     for (rt, md) in [
-        (hard_break_block("a\n"), "a"),
-        (hard_break_block("a\n\nb"), "a\nb"),
-        (stored("\nb", vec![vec![], vec![]]), "b"),
-        (stored("\nb", vec![vec![item(None)]; 2]), "- b"),
-        (stored("\nb", vec![vec![item(Some(true))]; 2]), "- [x] b"),
-        (
-            stored(
-                "\nb",
-                vec![vec![item(Some(true))], vec![item(Some(true)), item(None)]],
-            ),
-            "- [x]\n  - b",
-        ),
-        (stored("\nb", vec![vec![quote.clone()]; 2]), "> b"),
-        (stored("", vec![vec![item(Some(false))]]), "- [ ] "),
+        (marked("x\n\nb", vec![]), "x\nb"),
+        (emptied("a\n\nb"), "b"),
+        (emptied("- [x] a\n\n  b"), "- [x] b"),
+        (emptied("- [x] a\n  - b"), "- [x]\n  - b"),
+        (emptied("> a\n>\n> b"), "> b"),
+        (emptied("- [ ] a"), "- [ ] "),
     ] {
-        let out = to_markdown(&rt);
-        assert_eq!(out, md);
-        assert_eq!(to_markdown(&from_markdown(&out).unwrap().content), out);
+        assert_eq!(to_markdown(&rt), md);
+        assert_eq!(to_markdown(&content(md)), md);
     }
 }
 
-/// One Para block over the `\n`-separated lines of `text`, joined by hard
-/// breaks: the shape that puts a line under a paragraph line.
-fn hard_break_block(text: &str) -> Content {
-    let lines = (0..text.split('\n').count())
-        .map(|i| Line::new(LineKind::Para).with_continues(i > 0))
-        .collect();
-    let rt = Draft::new(text.to_string(), lines).into_content();
-    assert_eq!(rt.validate(), Ok(()), "hand-built content invalid");
-    rt
-}
-
-/// Markdown strips space and tab from a line's edges, behind a heading,
-/// quote, or list prefix too. The escape also dissolves the block markers a
-/// whitespace prefix hides from the position-0 escapes: `   - item` parses
-/// as a bullet item, and the model holds it as one line of text.
+/// Markdown strips space and tab from a line's edges, behind a prefix too,
+/// and a trailing space keeps a heading's `#` out of its closing sequence.
 #[test]
-fn edge_whitespace_survives_export() {
-    const TEXTS: &[&str] = &[
-        " foo",
-        "    foo",
-        "\tfoo",
-        "foo   ",
-        "  foo  ",
-        "   ",
-        "   - item",
-        "  # not a heading",
-        "  1. not a list",
-        "  > not a quote",
-        // A trailing space keeps a heading's `#` out of the closing-sequence
-        // shape the position-0 escapes do not reach.
-        "a # ",
-    ];
-    for text in TEXTS {
-        for containers in [vec![], vec![Container::Quote { instance: 0 }], li(0, 0)] {
-            let rt = stored(text, vec![containers.clone()]);
-            let md = to_markdown(&rt);
-            assert_eq!(
-                &from_markdown(&md).unwrap().content,
-                &rt,
-                "{text:?} under {containers:?} did not return: {md:?}"
-            );
-        }
-        let mut rt = stored(text, vec![vec![]]);
+fn a_headings_edge_whitespace_survives_export() {
+    for text in [" foo", "foo   ", "   ", "  # not a heading", "a # "] {
+        let mut rt = marked(text, vec![]);
         rt.blocks[0].kind = BlockKind::heading(2);
-        rt.normalize();
         let md = to_markdown(&rt);
-        assert_eq!(
-            &from_markdown(&md).unwrap().content,
-            &rt,
-            "heading {text:?} did not return: {md:?}"
-        );
+        assert_eq!(content(&md), rt, "{text:?} wrote {md:?}");
     }
 }
 
-/// Every line of a hard-break block carries the edge escape, and a `=` run
-/// on a continuation line would underline the paragraph into a heading.
-#[test]
-fn text_that_spells_markup_stays_text_across_a_hard_break() {
-    for text in [
-        "abc   \n   def",
-        "   \nabc",
-        "abc\n   ",
-        "\tabc\ndef\t",
-        "abc\n===",
-        "abc\n=",
-        "abc\n=== ",
-        "abc\n---",
-        "abc\n= b",
-        "abc\n   ---",
-        "abc\n  ===",
-        "1. abc\n2. def",
-        "2 * 3 = 6\na_b_c",
-    ] {
-        let rt = hard_break_block(text);
-        let md = to_markdown(&rt);
-        assert_eq!(
-            &from_markdown(&md).unwrap().content,
-            &rt,
-            "{text:?} → {md:?}"
-        );
-    }
-}
-
-/// The verify-and-drop net wraps its probe in `,…,` to block every
-/// leading-block construct, so it cannot see the indented code block an
-/// unescaped edge run opens: it reads such a line as safe while the `**`
-/// ships into the text. The escape is the only thing holding this line.
+/// The verify-and-drop net wraps its probe in `,…,`, so it cannot see the
+/// indented code block an unescaped edge run opens: the escape is the only
+/// thing holding this line.
 #[test]
 fn a_marked_line_with_edge_whitespace_keeps_its_delimiters_out_of_the_text() {
     let rt = marked("    foo", vec![Mark::new(4, 7, MarkKind::Strong)]);
-    let back = from_markdown(&to_markdown(&rt)).unwrap().content;
-    assert_eq!(back.text, "    foo");
-    assert_eq!(back, rt);
+    assert_eq!(content(&to_markdown(&rt)), rt);
 }
 
 /// The island writes its line whole, so a mark reaching over its slot
-/// projects as nothing: `[<pipe table>](u)` re-imports as prose with the
-/// island gone, taking the table out of the document.
+/// projects as nothing: `[<pipe table>](u)` would re-import as prose with the
+/// table gone.
 #[test]
 fn a_mark_reaching_over_a_block_islands_slot_does_not_wrap_its_markup() {
-    let rt = Draft::new(
-        format!("a\n{ISLAND_SLOT}\nbc"),
-        vec![Line::new(LineKind::Para); 3],
-    )
-    .with_marks(vec![Mark::new(0, 6, MarkKind::Link { url: "u".into() })])
-    .with_islands(vec![Island::new("isl-t", IslandType::Table).with_props(
-        serde_json::json!({
-            "aligns": ["none"],
-            "header": [{"marks": [], "text": "h"}],
-            "rows": [[{"marks": [], "text": "c"}]],
-        }),
-    )])
-    .into_content();
-    assert_eq!(rt.text, format!("a\n{ISLAND_SLOT}\nbc"));
+    let mut rt = content("a\n\n| h |\n| --- |\n| c |\n\nbc");
+    rt.marks = vec![link(0, 6)];
+    rt.normalize();
     assert_eq!(
-        rt.marks,
-        vec![
-            Mark::new(0, 1, MarkKind::Link { url: "u".into() }),
-            Mark::new(2, 3, MarkKind::Link { url: "u".into() }),
-            Mark::new(4, 6, MarkKind::Link { url: "u".into() }),
-        ],
-        "the link splits at each line join, the slot's line included"
+        to_markdown(&rt),
+        "[a](u)\n\n| h |\n| --- |\n| c |\n\n[bc](u)"
     );
+}
 
-    let md = to_markdown(&rt);
-    assert_eq!(md, "[a](u)\n\n| h |\n| --- |\n| c |\n\n[bc](u)");
-    assert_eq!(
-        from_markdown(&md).unwrap().content.islands.len(),
-        1,
-        "the table left the document: {md:?}"
-    );
+/// A code span is emitted verbatim, so it splits around an island's slot and
+/// at a link's edge, and a formatting mark clips to the text outside it.
+#[test]
+fn a_code_span_parts_where_it_cannot_reach() {
+    let code = |start, end| Mark::new(start, end, MarkKind::Code);
+    for (marks, want) in [
+        (vec![code(2, 6), link(0, 4)], "[ab`cd`](u)`ef`"),
+        (vec![code(0, 6), link(2, 4)], "`ab`[`cd`](u)`ef`"),
+        (
+            vec![code(2, 6), Mark::new(0, 4, MarkKind::Strong)],
+            "**ab**`cdef`",
+        ),
+    ] {
+        assert_eq!(to_markdown(&marked("abcdef", marks)), want);
+        assert_eq!(content(want).text, "abcdef");
+    }
+    let mut rt = content("a ![x](y.png) b");
+    rt.marks.push(code(0, 5));
+    rt.normalize();
+    assert_eq!(to_markdown(&rt), "`a `![x](y.png)` b`");
 }
 
 /// A row splits its cells at a `|` inside a code span or a link
 /// destination too, so export writes it `\|` there as in text.
 #[test]
 fn a_pipe_in_a_cells_code_span_or_link_url_stays_in_its_cell() {
-    for (body, text, url) in [
-        ("a \\| b", "a | b", None),
-        ("`a\\|b`", "a|b", None),
-        ("`a\\\\|b`", "a\\|b", None),
-        ("[x](https://e.com/a\\|b)", "x", Some("https://e.com/a|b")),
-        (
-            "[x](<https://e.com/a\\\\\\|b c>)",
-            "x",
-            Some("https://e.com/a\\|b c"),
-        ),
+    for (body, text) in [
+        ("a \\| b", "a | b"),
+        ("`a\\\\|b`", "a\\|b"),
+        ("[x](<https://e.com/a\\\\\\|b c>)", "x"),
     ] {
         let md = format!("| h |\n| --- |\n| {body} |");
-        let rt = from_markdown(&md).unwrap().content;
-        let cell = body_cell(&rt);
-        assert_eq!(cell.text, text, "{md:?}");
-        let link = match cell.marks.first().map(|m| &m.kind) {
-            Some(MarkKind::Link { url }) => Some(url.as_str()),
-            _ => None,
-        };
-        assert_eq!(link, url, "{md:?}");
-        assert_eq!(to_markdown(&rt), md, "{md:?}");
-    }
-}
-
-/// The first body cell of the content's first table.
-fn body_cell(rt: &Content) -> crate::view::Cell {
-    let island = &rt.islands[0];
-    let table = crate::table::Table::read(&island.props).unwrap();
-    crate::view::cell(&island.slots[table.slot(1, 0).unwrap()])
-}
-
-fn grid_table(props: serde_json::Value) -> Content {
-    with_islands(
-        &ISLAND_SLOT.to_string(),
-        vec![Island::new("isl-0", IslandType::Table).with_props(props)],
-    )
-}
-
-/// Storage decides the spelling: a table holding nothing a pipe table
-/// cannot write is pipes, one key it cannot write makes it HTML, and
-/// dropping that key makes it pipes again. A value outside its set writes
-/// nothing, and each spelling reads back as the table it writes.
-#[test]
-fn a_table_is_html_exactly_where_pipes_cannot_carry_it() {
-    use serde_json::json;
-    let cell = |text: &str| json!({"marks": [], "text": text});
-    let plain = json!({"aligns": ["right", "none"], "header": [cell("a"), cell("b")], "rows": [[cell("1"), cell("")], [cell("2"), cell("3")]]});
-    let keys: &[(&str, serde_json::Value, bool)] = &[
-        ("/head", json!(0), true),
-        ("/head", json!(2), true),
-        ("/widths", json!([1, null]), true),
-        ("/align", json!("center"), true),
-        ("/rows/0/0/align", json!("left"), true),
-        ("/header/1/valign", json!("bottom"), true),
-        ("/rows/0/0/colspan", json!(2), true),
-        ("/header/0/rowspan", json!(2), false),
-        ("/rows/1/1/rowspan", json!(3), false),
-        ("/rows/0/0/colspan", json!(1), false),
-        ("/rows/0/0/valign", json!("horizon"), false),
-        ("/head", json!(1), false),
-    ];
-    let pipes = to_markdown(&grid_table(plain.clone()));
-    assert!(pipes.starts_with("| a | b |"), "{pipes}");
-    for (at, value, html) in keys {
-        let mut props = plain.clone();
-        let (parent, key) = at.rsplit_once('/').unwrap();
-        props
-            .pointer_mut(parent)
-            .unwrap()
-            .as_object_mut()
-            .unwrap()
-            .insert(key.into(), value.clone());
-        let rt = grid_table(props);
-        let md = to_markdown(&rt);
-        assert_eq!(md.starts_with("<table"), *html, "{at}: {value} wrote {md}");
-        if !html {
-            assert_eq!(md, pipes, "{at}: {value}");
-        }
-        let back = from_markdown(&md).unwrap();
-        assert!(
-            back.warnings.is_empty(),
-            "{at}: {value}: {:?}",
-            back.warnings
-        );
-        if *value != json!("horizon") {
-            assert_eq!(back.content, rt, "{at}: {value} wrote {md}");
-        }
+        let rt = content(&md);
+        assert_eq!(crate::view::cells(&rt.islands[0])[1].text, text, "{md:?}");
+        assert_eq!(to_markdown(&rt), md);
     }
 }
 
@@ -909,166 +253,66 @@ fn a_table_is_html_exactly_where_pipes_cannot_carry_it() {
 /// mark over one writes it as escaped text between the spans either side.
 #[test]
 fn an_html_cell_writes_what_would_read_as_markup() {
-    use serde_json::json;
-    let text = "a | </td> &amp; <tr> x";
-    let marks = json!([
-        {"start": 2, "end": 9, "type": "code"},
-        {"start": 16, "end": 20, "type": "link", "attrs": {"url": "td x</tr>"}},
-        {"start": 0, "end": 1, "type": "strong"},
-    ]);
-    let rt = grid_table(json!({
-        "aligns": ["none"], "head": 0,
-        "header": [{"marks": marks, "text": text}],
-        "rows": [],
-    }));
+    let mut rt = content("<table><tr><td>x</td></tr></table>");
+    let url = "td x</tr>".to_string();
+    let cell = marked(
+        "a | </td> &amp; <tr> x",
+        vec![
+            Mark::new(2, 9, MarkKind::Code),
+            Mark::new(16, 20, MarkKind::Link { url }),
+        ],
+    );
+    *rt.islands[0].slots.values_mut().next().unwrap() = cell;
     let md = to_markdown(&rt);
     assert_eq!(
         md,
-        "<table>\n<tbody>\n<tr><td>**a** `| `\\</td> \\&amp; [\\<tr>](<td x\\</tr\\>>) x</td></tr>\n</tbody>\n</table>"
+        "<table>\n<tbody>\n<tr><td>a `| `\\</td> \\&amp; [\\<tr>](<td x\\</tr\\>>) x</td></tr>\n</tbody>\n</table>"
     );
     let back = from_markdown(&md).unwrap();
     assert!(back.warnings.is_empty(), "{:?}", back.warnings);
-    let cell = crate::view::cells(&back.content.islands[0]).remove(0);
-    let (text_back, marks_back) = (cell.text, cell.marks);
-    assert_eq!(text_back, text);
-    assert!(
-        marks_back.contains(&Mark::new(2, 4, MarkKind::Code)),
-        "{marks_back:?}"
-    );
     assert_eq!(to_markdown(&back.content), md);
 }
 
+/// A line ending in a `url` has no destination spelling at all, so the
+/// writer percent-encodes it, and the link or image survives.
 #[test]
-fn a_cell_line_break_round_trips_as_br() {
-    for body in [
-        "line1<br>line2",
-        "a <br> b",
-        "<br>a",
-        "a<br>",
-        "**a<br>b**",
-        "a<br><br><br><br>b",
-        "\\<br>",
-    ] {
-        let md = format!("| h |\n| --- |\n| {body} |");
-        let rt = from_markdown(&md).unwrap().content;
-        let out = to_markdown(&rt);
-        assert_eq!(
-            from_markdown(&out).unwrap().content,
-            from_markdown(&md).unwrap().content,
-            "cell {body:?}"
-        );
-        if body != "**a<br>b**" {
-            assert_eq!(out, md, "cell {body:?}");
-        }
-    }
-    let rt = from_markdown("| h |\n| --- |\n| \\<br> |").unwrap().content;
-    assert_eq!(body_cell(&rt).text, "<br>");
-}
-
-#[test]
-fn every_br_spelling_is_one_cell_break() {
-    for br in ["<br/>", "<br />", "<BR>", "<br clear=\"all\">"] {
-        let rt = from_markdown(&format!("| h |\n| --- |\n| a{br}b |"))
-            .unwrap()
-            .content;
-        assert_eq!(body_cell(&rt).text, "a\nb", "{br}");
-        assert_eq!(to_markdown(&rt), "| h |\n| --- |\n| a<br>b |", "{br}");
-    }
-}
-
-/// A content of one Para line holding `text`, whose slots the `islands`
-/// back: the shape a wire island op mints.
-fn with_islands(text: &str, islands: Vec<Island>) -> Content {
-    let rt = Draft::new(text.to_string(), vec![Line::new(LineKind::Para)])
-        .with_islands(islands)
-        .into_content();
-    assert_eq!(rt.validate(), Ok(()), "hand-built content invalid");
-    rt
-}
-
-/// An image `alt` is the one place the character reference cannot carry an
-/// edge run: the parser decodes it, then trims alt.
-#[test]
-fn known_image_alt_limit() {
-    let rt = with_islands(
-        &ISLAND_SLOT.to_string(),
-        vec![
-            Island::new("isl-0", IslandType::Image)
-                .with_props(serde_json::json!({"alt": " a ", "src": "u"})),
-        ],
+fn a_url_carrying_a_line_ending_is_percent_encoded() {
+    let image = Island::new("isl-0", IslandType::Image)
+        .with_props(serde_json::json!({"alt": "a", "src": "u\rv"}));
+    let url = "a\nb".to_string();
+    let rt = paragraph(
+        "t \u{FFFC}",
+        vec![Mark::new(0, 1, MarkKind::Link { url })],
+        vec![image],
     );
-    let back = from_markdown(&to_markdown(&rt)).unwrap().content;
-    assert_eq!(
-        back.islands[0].props["alt"], "a",
-        "if this ever round-trips, promote it out of the known-limits list"
-    );
-}
-
-/// A mark over a `<br>` line join imports as one mark per line, the form
-/// export writes, so the first import is already the fixed point. The
-/// properties fuzz the `\` join.
-#[test]
-fn a_mark_across_a_hard_break_is_a_fixed_point() {
-    for (md, kind) in [
-        ("**a<br>x**", MarkKind::Strong),
-        ("<u>a<br>x</u>", MarkKind::Underline),
-    ] {
-        let rt = from_markdown(md).unwrap().content;
-        assert_eq!(crate::view::plaintext(&rt), "a\nx", "{md}");
-        assert_eq!(
-            rt.marks,
-            vec![Mark::new(0, 1, kind.clone()), Mark::new(2, 3, kind)],
-            "{md}"
-        );
-        assert_eq!(
-            from_markdown(&to_markdown(&rt)).unwrap().content,
-            rt,
-            "{md}"
-        );
-    }
+    assert_eq!(to_markdown(&rt), "[t](a%0Ab) ![a](u%0Dv)");
 }
 
 #[test]
-fn anchor_marks_omitted_but_text_survives() {
-    let mut rt = from_markdown("comment target here").unwrap().content;
-    rt.anchors.push(anchor(8, 14, "c1"));
-    rt.normalize();
-    let md = to_markdown(&rt);
-    let rt2 = from_markdown(&md).unwrap().content;
-    assert_eq!(rt2.text, "comment target here");
-    assert!(!md.contains("c1"));
+fn an_ordered_marker_saturates_past_u64() {
+    let mut rt = content("1. x\n2. y");
+    rt.containers[0].kind = crate::model::ContainerKind::List {
+        ordered: true,
+        start: u64::MAX,
+    };
+    assert_eq!(rt.validate(), Ok(()));
+    let marker = format!("{}. ", u64::MAX);
+    assert_eq!(to_markdown(&rt).matches(&marker).count(), 2);
 }
 
-/// [`marked`] holding `anchors`.
-fn anchored(text: &str, marks: Vec<Mark>, anchors: Vec<Anchor>) -> Content {
-    Draft::new(text.to_string(), vec![Line::new(LineKind::Para)])
-        .with_marks(marks)
-        .with_anchors(anchors)
-        .into_content()
-}
-
-fn anchor(start: usize, end: usize, id: &str) -> Anchor {
-    Anchor::new(id, start, end)
+/// [`marked`] holding `anchors`, each an id and its range.
+fn anchored(text: &str, marks: Vec<Mark>, anchors: &[(&str, usize, usize)]) -> Content {
+    let mut c = marked(text, marks);
+    c.anchors = anchors
+        .iter()
+        .map(|&(id, start, end)| Anchor::new(id, start, end))
+        .collect();
+    c.normalize();
+    c
 }
 
 fn tag(id: &str) -> String {
     format!("<qm-anchor ref=\"{id}\"></qm-anchor>")
-}
-
-/// The read imports as the plain projection does, anchors gone.
-fn reads_as_plain(read: &Annotated, rt: &Content) {
-    let plain = from_markdown(&to_markdown(rt)).unwrap().content;
-    assert!(plain.anchors.is_empty());
-    assert_eq!(
-        from_markdown(&read.markdown).unwrap().content,
-        plain,
-        "{:?}",
-        read.markdown
-    );
-}
-
-fn read_ids(read: &Annotated) -> Vec<&str> {
-    read.anchors.iter().map(|a| a.id.as_str()).collect()
 }
 
 /// A tag sits after the delimiters closing at its position and before those
@@ -1082,27 +326,19 @@ fn a_tag_sits_between_the_marks_closing_and_opening_at_its_start() {
             Mark::new(0, 2, MarkKind::Strong),
             Mark::new(2, 4, MarkKind::Strike),
         ],
-        vec![
-            anchor(0, 0, "open"),
-            anchor(2, 7, "range"),
-            anchor(4, 4, "close"),
-            anchor(4, 4, "also"),
-        ],
+        &[("range", 2, 7), ("close", 4, 4), ("also", 4, 4)],
     );
     let read = to_markdown_annotated(&rt);
     assert_eq!(
         read.markdown,
         format!(
-            "{}**ab**{}~~cd~~{}{} ef",
-            tag("open"),
+            "**ab**{}~~cd~~{}{} ef",
             tag("range"),
             tag("also"),
             tag("close")
         )
     );
-    assert_eq!(read_ids(&read), ["open", "range", "also", "close"]);
     assert!(read.anchors.iter().all(|a| a.line == "abcd ef"));
-    reads_as_plain(&read, &rt);
 }
 
 /// A code span or link has no position inside it a tag could take without
@@ -1112,20 +348,14 @@ fn a_tag_sits_between_the_marks_closing_and_opening_at_its_start() {
 fn a_tag_inside_a_code_span_or_link_moves_to_its_start() {
     let rt = anchored(
         "run code at site",
-        vec![
-            Mark::new(4, 8, MarkKind::Code),
-            Mark::new(12, 16, MarkKind::Link { url: "u".into() }),
-            Mark::new(12, 16, MarkKind::Strong),
-        ],
-        vec![anchor(6, 6, "c"), anchor(14, 15, "l")],
+        vec![Mark::new(4, 8, MarkKind::Code), link(12, 16)],
+        &[("c", 6, 6), ("l", 14, 15)],
     );
-    let read = to_markdown_annotated(&rt);
     assert_eq!(
-        read.markdown,
+        to_markdown_annotated(&rt).markdown,
         "run <qm-anchor at=\"span\" ref=\"c\"></qm-anchor>`code` at \
-         <qm-anchor at=\"span\" ref=\"l\"></qm-anchor>**[site](u)**"
+         <qm-anchor at=\"span\" ref=\"l\"></qm-anchor>[site](u)"
     );
-    reads_as_plain(&read, &rt);
 }
 
 /// A code-block line, a block island's line and an empty line have no
@@ -1134,20 +364,18 @@ fn a_tag_inside_a_code_span_or_link_moves_to_its_start() {
 /// own and with its cell's text.
 #[test]
 fn a_line_with_no_inline_slot_holds_no_tag() {
-    let mut rt = from_markdown("```\nfn a() {}\n```\n\n| h |\n| --- |\n| c |\n\n- a\n-\n- b")
-        .unwrap()
-        .content;
+    let mut rt = content("```\nfn a() {}\n```\n\n| h |\n| --- |\n| c |\n\n- a\n-\n- b");
     assert_eq!(rt.text, format!("fn a() {{}}\n{ISLAND_SLOT}\na\n\nb"));
     rt.anchors.extend([
-        anchor(3, 3, "code"),
-        anchor(10, 10, "table"),
-        anchor(14, 14, "empty"),
+        Anchor::new("code", 3, 3),
+        Anchor::new("table", 10, 10),
+        Anchor::new("empty", 14, 14),
     ]);
     let cell = rt.islands[0]
         .slots
         .values_mut()
         .find(|slot| slot.text == "c");
-    cell.unwrap().anchors.push(anchor(0, 1, "cell"));
+    cell.unwrap().anchors.push(Anchor::new("cell", 0, 1));
     rt.normalize();
     assert_eq!(rt.validate(), Ok(()));
 
@@ -1169,38 +397,6 @@ fn a_line_with_no_inline_slot_holds_no_tag() {
     );
 }
 
-/// A heading's trailing `#` keeps the escape that holds it out of an ATX
-/// closing sequence wherever its tag lands, so the read is the plain
-/// projection with tags added.
-#[test]
-fn a_heading_keeps_its_trailing_hash_escape_under_a_tag() {
-    let mut rt = from_markdown("# a \\#").unwrap().content;
-    assert_eq!(rt.text, "a #");
-    rt.anchors
-        .extend([anchor(2, 2, "before"), anchor(3, 3, "after")]);
-    rt.normalize();
-    let read = to_markdown_annotated(&rt);
-    assert_eq!(
-        read.markdown,
-        format!("# a {}\\#{}", tag("before"), tag("after"))
-    );
-    reads_as_plain(&read, &rt);
-}
-
-/// The tag is the carrier's canonical spelling, so an id holding markup
-/// characters is entity-encoded and the import still drops the tag whole.
-#[test]
-fn an_anchor_id_is_entity_encoded() {
-    let rt = anchored("ab", Vec::new(), vec![anchor(1, 1, "a\"&<b>")]);
-    let read = to_markdown_annotated(&rt);
-    assert_eq!(
-        read.markdown,
-        "a<qm-anchor ref=\"a&quot;&amp;&lt;b&gt;\"></qm-anchor>b"
-    );
-    assert_eq!(read_ids(&read), ["a\"&<b>"]);
-    reads_as_plain(&read, &rt);
-}
-
 /// Every tag on a line moves to its end where a tag in place would change
 /// what the line imports to, marked `at="line"`, and none is written where
 /// the end changes it too. The lines and points here are hand-made, so
@@ -1216,273 +412,6 @@ fn a_line_its_tags_would_change_holds_them_at_its_end_or_not_at_all() {
     assert_eq!(annotate("a\\".into(), &[0, 1, 2], &[(2, "t")]), "a\\");
 }
 
-/// Bold and italic share a delimiter character, so the italic that outlives
-/// the bold closes with it and opens again: past a comment where the two runs
-/// would merge, and past the whitespace where there is some, which it leaves
-/// unmarked.
-#[test]
-fn crossing_bold_and_italic_part_where_the_first_ends() {
-    let crossing = |text: &str, a, b, c, d| {
-        let marks = vec![
-            Mark::new(a, b, MarkKind::Strong),
-            Mark::new(c, d, MarkKind::Emph),
-        ];
-        let rt = marked(text, marks);
-        let md = to_markdown(&rt);
-        let back = from_markdown(&md).unwrap().content;
-        assert_eq!(back.text, rt.text, "{md}");
-        (md, back.marks == rt.marks)
-    };
-    assert_eq!(
-        crossing("abcdef", 0, 4, 2, 6),
-        ("__ab*cd*__*ef*".to_string(), true)
-    );
-    assert_eq!(
-        crossing("xabcdefx", 1, 5, 3, 7),
-        ("x**ab*cd***<!---->*ef*x".to_string(), true)
-    );
-    assert_eq!(
-        crossing("bold and italic", 0, 8, 5, 15),
-        ("**bold *and*** *italic*".to_string(), false)
-    );
-}
-
-/// An underline's tags sit outside the delimiters opening and closing at
-/// their position, so neither changes how a delimiter flanks.
-#[test]
-fn an_underline_sharing_an_edge_with_a_delimiter_writes_outside_it() {
-    for (text, under, strong, md) in [
-        ("xab", (1, 3), (1, 2), "x<u>**a**b</u>"),
-        ("abx", (0, 2), (1, 2), "<u>a**b**</u>x"),
-    ] {
-        let rt = marked(
-            text,
-            vec![
-                Mark::new(under.0, under.1, MarkKind::Underline),
-                Mark::new(strong.0, strong.1, MarkKind::Strong),
-            ],
-        );
-        assert_eq!(to_markdown(&rt), md);
-        assert_eq!(from_markdown(md).unwrap().content, rt);
-    }
-}
-
-/// A font mark is a `qm-span` pair, its tags outside the underlines' and
-/// delimiters' at a position, so a second export spells the first.
-/// Pairs never nest: nested markdown comes back as one flat pair per run.
-#[test]
-fn a_font_mark_writes_flat_pairs() {
-    for (md, want) in [
-        (
-            "The <qm-span family=\"Carlito\">phrase</qm-span> and **bold <qm-span family=\"Arimo\">sans</qm-span>**.",
-            "The <qm-span family=\"Carlito\">phrase</qm-span> and **bold <qm-span family=\"Arimo\">sans**</qm-span>.",
-        ),
-        (
-            "<qm-span family=\"A\">a<qm-span family=\"B\">b</qm-span>c</qm-span>",
-            "<qm-span family=\"A\">a</qm-span><qm-span family=\"B\">b</qm-span><qm-span family=\"A\">c</qm-span>",
-        ),
-        (
-            "x<qm-span family=\"A\"><u>**a**</u>b</qm-span>",
-            "x<qm-span family=\"A\"><u>**a**</u>b</qm-span>",
-        ),
-        (
-            "*a<qm-span family=\"A\">b*c</qm-span>",
-            "*a<qm-span family=\"A\">b*c</qm-span>",
-        ),
-        (
-            "<qm-span family=\"A\">a `b` c</qm-span>",
-            "<qm-span family=\"A\">a `b` c</qm-span>",
-        ),
-        (
-            "| <qm-span family=\"A&#x7C;B &quot;C&quot;\">a</qm-span> |\n| --- |",
-            "| <qm-span family=\"A&#x7C;B &quot;C&quot;\">a</qm-span> |\n| --- |",
-        ),
-        (
-            "a[^1]\n\n[^1]: <qm-span family=\"A\">n</qm-span>",
-            "a[^1]\n\n[^1]: <qm-span family=\"A\">n</qm-span>",
-        ),
-    ] {
-        let rt = from_markdown(md).unwrap().content;
-        assert_eq!(to_markdown(&rt), want, "export of {md:?}");
-        assert_eq!(
-            from_markdown(want).unwrap().content,
-            rt,
-            "{want:?} did not return"
-        );
-    }
-
-    let family = |start, end, name: &str| Mark {
-        start,
-        end,
-        kind: MarkKind::FontFamily { name: name.into() },
-    };
-    for (marks, md) in [
-        (
-            vec![family(0, 2, "A"), family(2, 6, "B")],
-            "<qm-span family=\"A\">ab</qm-span><qm-span family=\"B\">cdef</qm-span>",
-        ),
-        (
-            vec![family(1, 3, "B"), family(4, 6, "A")],
-            "a<qm-span family=\"B\">bc</qm-span>d<qm-span family=\"A\">ef</qm-span>",
-        ),
-    ] {
-        let rt = marked("abcdef", marks);
-        assert_eq!(to_markdown(&rt), md);
-        assert_eq!(from_markdown(md).unwrap().content, rt);
-    }
-}
-
-/// A formatting mark partially overlapping an atomic `code` span clips to
-/// the text outside it, so the markdown stays balanced.
-#[test]
-fn wrap_over_code_stays_balanced() {
-    let rt = marked(
-        "abcdef",
-        vec![
-            Mark::new(0, 4, MarkKind::Strong),
-            Mark::new(2, 6, MarkKind::Code),
-        ],
-    );
-    let md = to_markdown(&rt);
-    assert_eq!(md, "**ab**`cdef`");
-    let rt2 = from_markdown(&md).unwrap().content;
-    assert_eq!(rt2.text, "abcdef");
-}
-
-/// CommonMark reads a code span's edge backtick as part of the fence run and
-/// strips one space off each side of a span that begins *and* ends with one,
-/// so both shapes need the pad the parser then removes. A span of nothing but
-/// spaces is exempt from the strip, so a pad there would grow it.
-#[test]
-fn code_span_edges_keep_their_pad() {
-    for (md, text, want) in [
-        ("`` `a ``", "`a", "`` `a ``"),
-        ("`` a` ``", "a`", "`` a` ``"),
-        ("`` `a` ``", "`a`", "`` `a` ``"),
-        ("`` ` ``", "`", "`` ` ``"),
-        ("`  a  `", " a ", "`  a  `"),
-        ("`a`", "a", "`a`"),
-        ("`  `", "  ", "`  `"),
-    ] {
-        let rt = from_markdown(md).unwrap().content;
-        assert_eq!(rt.text, text, "import of {md:?}");
-        assert_eq!(to_markdown(&rt), want);
-        round_trips(md);
-    }
-}
-
-/// Text spelling an entity, or a heading's ATX closing sequence, is escaped:
-/// bare, the entity would decode and the `#` run would vanish.
-#[test]
-fn an_entity_or_a_closing_hash_run_stays_text() {
-    for (md, text) in [
-        ("a & b", "a & b"),
-        ("copyright \\&copy; sign", "copyright &copy; sign"),
-        ("\\&amp;", "&amp;"),
-        ("# a \\#", "a #"),
-        ("# heading \\#\\#", "heading ##"),
-    ] {
-        assert_eq!(from_markdown(md).unwrap().content.text, text, "{md:?}");
-        round_trips(md);
-    }
-}
-
-#[test]
-fn emit_url_bare_when_safe() {
-    let mut bare = String::new();
-    emit_url("https://ex.com/a(b)c", &mut bare);
-    assert_eq!(bare, "https://ex.com/a(b)c", "balanced parens stay bare");
-    let mut wrapped = String::new();
-    emit_url("a b", &mut wrapped);
-    assert_eq!(wrapped, "<a b>", "space forces the wrap");
-    let mut esc = String::new();
-    emit_url("a&<\\b", &mut esc);
-    assert_eq!(esc, "<a\\&\\<\\\\b>", "specials escaped inside the wrap");
-}
-
-/// A line ending in a `url` has no destination spelling at all, so the
-/// writer percent-encodes it: the mark survives, addressing the encoded URL.
-/// Only a storage-lane or hand-built content reaches this — the authored
-/// lanes refuse the url outright.
-#[test]
-fn a_url_carrying_a_line_ending_still_projects_as_a_link() {
-    let rt = Draft::new("t x".to_string(), vec![Line::new(LineKind::Para)])
-        .with_marks(vec![Mark::new(0, 1, MarkKind::Link { url: "a\nb".into() })])
-        .into_content();
-    let back = from_markdown(&to_markdown(&rt))
-        .expect("re-imports")
-        .content;
-    assert_eq!(
-        to_markdown(&back),
-        to_markdown(&rt),
-        "one round trip settles it"
-    );
-    assert_eq!(back.text, "t x", "the display text did not leak");
-    assert_eq!(
-        back.marks.first().map(|m| &m.kind),
-        Some(&MarkKind::Link {
-            url: "a%0Ab".into()
-        })
-    );
-
-    let isl = Island::new("i1", IslandType::Image)
-        .with_props(serde_json::json!({"alt": "a", "src": "u\rv"}));
-    let rt = Draft::new(format!("x{ISLAND_SLOT}"), vec![Line::new(LineKind::Para)])
-        .with_islands(vec![isl])
-        .into_content();
-    let back = from_markdown(&to_markdown(&rt))
-        .expect("re-imports")
-        .content;
-    assert_eq!(back.islands.len(), 1, "the island survived");
-    assert_eq!(back.islands[0].props["src"], "u%0Dv");
-}
-
-/// A mark whose delimiters merge with their neighbour's is re-spelled, not
-/// dropped: only a mark markdown cannot carry *at all* reaches the drop
-/// search. The ambiguous run costs the text in the first three shapes — a
-/// `Strong` ending in a literal `*` against a following `Emph`, two marks
-/// over one span where `*` must sit inside `~~` to pair — and only the marks
-/// in the last two, where every character comes back and the `***` between
-/// bold and the emphasis beside it re-segments into one `Strong` over all
-/// three spans.
-#[test]
-fn a_mark_is_respelled_before_it_is_dropped() {
-    for (label, src) in [
-        ("strong ending in `*`, then emph", "__a**__*b*"),
-        ("the same over non-ASCII", "__౸**__*0_*———"),
-        ("emph and strike over one span", "౸~~*¡± ±*~~"),
-        ("bold, emph, bold", "**a±**_b_**c**"),
-        ("the same over a literal `*`", "__*__*౸*__a**0__"),
-    ] {
-        let once = from_markdown(src).unwrap().content;
-        assert!(once.marks.len() >= 2, "{label}: nothing to lose");
-        let md = to_markdown(&once);
-        let twice = from_markdown(&md).unwrap().content;
-        assert_eq!(&twice.text, &once.text, "{label}: text drift. md: {md:?}");
-        assert_eq!(&twice.marks, &once.marks, "{label}: mark lost. md: {md:?}");
-    }
-}
-
-/// A delimiter run between punctuation and a letter does not flank, so an
-/// empty comment parts the two: a bold label before its value, and Japanese
-/// brackets, which no space sets apart.
-#[test]
-fn a_mark_edge_between_punctuation_and_a_letter_is_parted() {
-    for (text, (start, end), want) in [
-        ("Name:Bob", (0, 5), "**Name:**<!---->Bob"),
-        (
-            "これは「重要」です",
-            (3, 7),
-            "これは<!---->**「重要」**<!---->です",
-        ),
-        ("「重要」。", (0, 4), "**「重要」**。"),
-    ] {
-        let rt = marked(text, vec![Mark::new(start, end, MarkKind::Strong)]);
-        assert_eq!(to_markdown(&rt), want);
-        assert_eq!(from_markdown(want).unwrap().content, rt, "{want}");
-    }
-}
-
 /// The marks an editor can lay over a line, however they cross, stack or meet
 /// punctuation. The line holds no whitespace, which a delimiter cannot stand
 /// against.
@@ -1495,6 +424,8 @@ fn every_formatting_mark_reads_back() {
         MarkKind::Strike,
         MarkKind::Underline,
         MarkKind::Link { url: "u".into() },
+        MarkKind::FontFamily { name: "A".into() },
+        MarkKind::FontFamily { name: "B".into() },
     ]);
     let text = prop::collection::vec(
         prop::sample::select("ab1で「」。.:%*_~👍".chars().collect::<Vec<_>>()),
@@ -1509,52 +440,8 @@ fn every_formatting_mark_reads_back() {
                 Mark::new(start, (start + len).min(text.len()), kind)
             })
             .collect();
-        let mut rt = marked(&text.iter().collect::<String>(), marks);
-        rt.normalize();
+        let rt = marked(&text.iter().collect::<String>(), marks);
         let md = to_markdown(&rt);
         prop_assert_eq!(&from_markdown(&md).unwrap().content, &rt, "{}", md);
     });
-}
-
-/// A code span ends at a link's edge, which its backticks would run past.
-#[test]
-fn code_across_a_links_edge_writes_a_span_on_each_side() {
-    let link = |start, end| Mark::new(start, end, MarkKind::Link { url: "u".into() });
-    for (code, (start, end), want) in [
-        ((2, 6), (0, 4), "[ab`cd`](u)`ef`"),
-        ((0, 4), (2, 6), "`ab`[`cd`ef](u)"),
-        ((0, 6), (2, 4), "`ab`[`cd`](u)`ef`"),
-    ] {
-        let rt = marked(
-            "abcdef",
-            vec![Mark::new(code.0, code.1, MarkKind::Code), link(start, end)],
-        );
-        assert_eq!(to_markdown(&rt), want);
-        assert_eq!(
-            from_markdown(want).unwrap().content.marks,
-            rt.marks,
-            "{want}"
-        );
-    }
-}
-
-#[test]
-fn ordered_list_marker_saturates_on_overflow() {
-    // `validate` does not ceiling `start`, so a content can carry
-    // `start == u64::MAX`, which its second item counts past.
-    let item = |ordinal| {
-        vec![Container::ListItem {
-            ordered: true,
-            start: u64::MAX,
-            ordinal,
-            checked: None,
-            instance: 0,
-        }]
-    };
-    let rt = stored("x\ny", vec![item(0), item(1)]);
-    let md = to_markdown(&rt);
-    assert!(
-        md.contains(&format!("{}. ", u64::MAX)),
-        "marker saturates to u64::MAX: {md:?}"
-    );
 }

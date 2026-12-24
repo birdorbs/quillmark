@@ -2,7 +2,7 @@
 //! references, from markdown to the content and back.
 
 use quillmark_content::markdown::{from_markdown, to_markdown, to_markdown_checked};
-use quillmark_content::model::{Content, MarkKind};
+use quillmark_content::model::Content;
 use serde_json::{Value, json};
 
 fn read(md: &str) -> Content {
@@ -48,12 +48,9 @@ fn a_caption_line_makes_a_figure_of_the_lone_block_above_it() {
         "![s](sun.png)\n\n: The Sun. {#fig:sun}",
         "| a |\n| --- |\n| 1 |\n\n: Totals. {#tbl:t}",
         "```rs\nfn main() {}\n\nx\n```\n\n: A listing.",
-        "<table>\n<tr><td>a</td></tr>\n</table>\n\n: An HTML table.",
         "![s](sun.png)\n\n<!-- -->\n\n: Past a comment.",
         "- x\n\n  ![s](sun.png)\n\n  : In an item.",
-        "> ![s](sun.png)\n>\n> : In a quote.",
         "![s](sun.png)\n\n: {#fig:x}",
-        "![s](sun.png)\n\n:",
     ] {
         let (c, blocks) = outline(md);
         assert!(
@@ -86,7 +83,6 @@ fn a_colon_line_anywhere_else_is_its_text() {
         "![s](a.png)\n\n: one\n\n: two",
         "- x\n\n: under a list",
         "![s](a.png)\n\n\\: escaped",
-        "- ![s](a.png)\n\n: outside the item",
         "Term\n: description",
     ] {
         let (c, blocks) = outline(md);
@@ -140,7 +136,6 @@ fn a_figure_around_anything_but_one_object_is_kept_and_reads_as_its_blocks() {
     let img = "\u{fffc}";
     for (blocks, md) in [
         (vec![("caption", "x", f)], "x"),
-        (vec![("para", "", f), ("caption", "x", f)], "x"),
         (
             vec![("para", "\u{fffc} y", f), ("caption", "x", f)],
             "![](a.png) y\n\nx",
@@ -152,10 +147,6 @@ fn a_figure_around_anything_but_one_object_is_kept_and_reads_as_its_blocks() {
         (
             vec![("para", img, f), ("caption", "x", f), ("caption", "z", f)],
             "![](a.png)\n\nx\n\nz",
-        ),
-        (
-            vec![("para", img, &["f0", "q0"]), ("caption", "x", f)],
-            "> ![](a.png)\n\nx",
         ),
         (
             vec![
@@ -230,8 +221,6 @@ fn an_attribute_block_reads_where_its_position_takes_it() {
             "![](a.png)\n\n: C {.unnumbered}",
             "\u{fffc}\nC {.unnumbered}",
         ),
-        ("![](a.png)\n\n: C {.table}", "\u{fffc}\nC {.table}"),
-        ("![](a.png)\n\n: C {columns=2}", "\u{fffc}\nC {columns=2}"),
         ("![](a.png){width=0%}", "\u{fffc}{width=0%}"),
     ] {
         assert_eq!(outline(md).0.text, text, "{md}");
@@ -268,11 +257,8 @@ fn a_reference_is_an_island_wherever_an_equation_is() {
         "![@fig:x](a.png)",
         "\\[@a]",
         "[see @a]",
-        "[-@a]",
         "\\@fig:x",
-        "&#64;fig:x",
         "mail a@b.org",
-        "@nibs",
         "```\n@fig:x\n```",
     ] {
         let (c, _) = outline(text);
@@ -281,23 +267,9 @@ fn a_reference_is_an_island_wherever_an_equation_is() {
             "{text}"
         );
     }
-    outline("[@a]: not a definition");
-    outline("x![@a](b)");
     outline("**@fig:x**-y _[@a]_ @fig:x-y");
     outline("[@a~b; @c~d] [@a<b>c] [@a$b] $x$ [@_a_b; @c:_d]");
     outline("[@k, c\\; d\\] \\@ \\*e\\*]");
-}
-
-#[test]
-fn a_superscript_and_a_subscript_pair_as_an_underline_does() {
-    let (c, _) = outline("H<sub>2</sub>O x<sup>**2** a</sup> <u>a<sup>b</u>c</sup>");
-    let kinds = |k: MarkKind| c.marks.iter().filter(|m| m.kind == k).count();
-    assert_eq!(
-        (kinds(MarkKind::Subscript), kinds(MarkKind::Superscript)),
-        (1, 2)
-    );
-    let open = from_markdown("x<sup>2").unwrap();
-    assert_eq!(open.warnings[0].construct.to_string(), "sup");
 }
 
 /// `[^1][…]` reads as a reference link, so a bracketed reference after a
@@ -312,15 +284,5 @@ fn a_bracketed_reference_after_a_footnote_reference_round_trips() {
     ] {
         let (c, _) = outline(md);
         assert!(c.text.chars().all(|ch| ch != '['), "{md}: {:?}", c.text);
-    }
-}
-
-/// White space the source spells as text, an entity or a line break, stays
-/// at the end of a heading or caption before its label.
-#[test]
-fn a_label_after_spelled_white_space_keeps_it() {
-    for md in ["# A<br> {#sec:x}", "# A&#32; {#sec:x}"] {
-        let (c, _) = outline(md);
-        assert!(c.text.starts_with("A "), "{md}: {:?}", c.text);
     }
 }

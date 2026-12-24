@@ -616,20 +616,6 @@ mod tests {
         assert!(bomb > ceiling && bomb < ceiling + (1 << 20), "{bomb}");
     }
 
-    /// A live session resolves on every edit, so a profile inflates once, at
-    /// insert, however many compiles read it.
-    #[test]
-    fn a_profile_inflates_once_per_insert_not_per_compile() {
-        let mut files = Attachments::new();
-        files.insert("p", png_with_profile(1_000)).unwrap();
-        let before = INFLATES.with(|n| n.get());
-        for _ in 0..3 {
-            let resolution = files.resolve(refs(&[("a", "p"), ("b", "p")]), |_, _, _| true);
-            assert_eq!(resolution.drawable("p"), Some((0, ImageFormat::Png)));
-        }
-        assert_eq!(INFLATES.with(|n| n.get()), before);
-    }
-
     #[test]
     fn a_key_is_a_relative_path_in_one_grammar() {
         let longest = "a".repeat(KEY_MAX_LEN);

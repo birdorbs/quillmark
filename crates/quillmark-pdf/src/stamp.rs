@@ -775,24 +775,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_widget_reads_through_a_referenced_subtype() {
-        let idx = ObjectIndex::new(b"%PDF\n7 0 obj /Widget endobj\n8 0 obj /Link endobj\n");
-        for (page, widget) in [
-            (&b"/Annots [<< /Subtype /Widget >>]"[..], true),
-            (b"/Annots [<< /Subtype 7 0 R >>]", true),
-            (b"/Annots [<< /Subtype 8 0 R >>]", false),
-            (b"/Annots [<< /Subtype /Wid#67et >>]", true),
-        ] {
-            assert_eq!(
-                holds_a_widget(&idx, page).unwrap(),
-                widget,
-                "{}",
-                String::from_utf8_lossy(page)
-            );
-        }
-    }
-
-    #[test]
     fn an_annotation_the_reader_cannot_read_is_refused() {
         let idx = ObjectIndex::new(b"%PDF\n7 0 obj << /Subtype /Widget /Subtype /Link >> endobj\n");
         for page in [

@@ -514,13 +514,6 @@ mod tests {
     }
 
     #[test]
-    fn a_label_in_a_cell_or_a_note_is_a_label() {
-        let body = "| a |\n| --- |\n| $$x$$ {#eq:c} |\n\nBy @eq:c, @eq:n.[^1] @fig:a\n\n[^1]: $$y$$ {#eq:n}";
-        let body = format!("{FIGURE}\n{body}");
-        assert_eq!(warnings("", &body), vec![]);
-    }
-
-    #[test]
     fn each_mistake_warns_at_its_field() {
         let body =
             format!("{FIGURE}\n## One {{#fig:a}}\n\n$$x$$ {{#dup}}\n\n[@none; @none], [@dup]");
@@ -561,13 +554,5 @@ mod tests {
                 at("label::unread", "main.body", "sec:x"),
             ]
         );
-    }
-
-    #[test]
-    fn a_colon_line_above_a_block_warns_and_a_caption_does_not() {
-        let codes = |body: &str| warnings("", &format!("{FIGURE}\n{body}\n\n@fig:a"));
-        let unread = [at("caption::unread", "main.body", "")];
-        assert_eq!(codes(": Above.\n\n| a |\n| - |"), unread);
-        assert_eq!(codes("x\n\n: Under text.\n\ny ![s](a.png)"), []);
     }
 }

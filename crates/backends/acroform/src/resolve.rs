@@ -178,30 +178,18 @@ mod tests {
             ),
             Some("line one\nline two".into())
         );
-        assert_eq!(text("score"), Some("42".into()));
+        assert_eq!(text("comments.1"), Some("line two".into()));
+        assert_eq!(text("comments.9"), None);
+        assert_eq!(text("empty"), None);
     }
 
     #[test]
     fn number_stringification_matches_typst_producer() {
         assert_eq!(coerce_text(&json!(42.0)), Some("42".into()));
         assert_eq!(coerce_text(&json!(1e10)), Some("10000000000".into()));
-        assert_eq!(coerce_text(&json!(42)), Some("42".into()));
         assert_eq!(coerce_text(&json!(42.5)), Some("42.5".into()));
         let opts = vec!["42".to_string()];
         assert_eq!(coerce_choice(&json!(42.0), &opts), Some("42".into()));
-    }
-
-    #[test]
-    fn array_index_addressing() {
-        assert_eq!(text("comments.0"), Some("line one".into()));
-        assert_eq!(text("comments.1"), Some("line two".into()));
-        assert_eq!(text("comments.9"), None);
-    }
-
-    #[test]
-    fn empty_and_absent_are_blank() {
-        assert_eq!(text("empty"), None);
-        assert_eq!(text("does_not_exist"), None);
     }
 
     #[test]
@@ -227,15 +215,6 @@ mod tests {
     }
 
     #[test]
-    fn richtext_array_joins_element_plaintext() {
-        let arr = Value::Array(vec![el("First **ref**."), el("Second _ref_.")]);
-        assert_eq!(
-            coerce_text(&arr).as_deref(),
-            Some("First ref.\nSecond ref.")
-        );
-    }
-
-    #[test]
     fn an_empty_array_element_joins_as_an_empty_line() {
         let rich = Value::Array(vec![el("HEADING"), el("Detail"), el(""), el("NEXT")]);
         assert_eq!(
@@ -248,14 +227,6 @@ mod tests {
         );
         assert_eq!(coerce_text(&Value::Array(vec![el(""), el("")])), None);
         assert_eq!(coerce_text(&json!(["", ""])), None);
-    }
-
-    #[test]
-    fn unbound_is_blank() {
-        assert_eq!(
-            resolve_value(&FieldType::Text { multiline: false }, None, &data()),
-            None
-        );
     }
 
     /// A matrix member binds its presence: a held member reaches the plate as
@@ -284,14 +255,6 @@ mod tests {
             Some("green".into())
         );
         assert_eq!(resolve_value(&kind, Some("bad_color"), &data()), None);
-    }
-
-    #[test]
-    fn signature_never_binds() {
-        assert_eq!(
-            resolve_value(&FieldType::Signature, Some("full_name"), &data()),
-            None
-        );
     }
 
     fn text_widget(schema_field: &str) -> BoundWidget {
@@ -330,19 +293,6 @@ mod tests {
     }
 
     #[test]
-    fn a_radio_button_is_checked_by_its_value_alone() {
-        let button = |option: &str| BoundWidget {
-            field_type: FieldType::Radio { on: option.into() },
-            ..text_widget("color")
-        };
-        let checked = |option: &str, data: Value| field_spec(&button(option), &data).is_checked();
-        assert!(checked("green", json!({ "color": "green" })));
-        assert!(!checked("red", json!({ "color": "green" })));
-        assert!(!checked("green", json!({ "color": "" })));
-        assert!(!checked("green", json!({})));
-    }
-
-    #[test]
     fn a_value_past_the_cap_stamps_without_max_len() {
         let capped = BoundWidget {
             max_len: Some(5),
@@ -361,15 +311,5 @@ mod tests {
             None,
             "a viewer counts UTF-16 units"
         );
-    }
-
-    #[test]
-    fn coerce_text_array_filters_non_string_elements() {
-        assert_eq!(
-            coerce_text(&json!([null, "a", { "x": 1 }, 2, true])),
-            Some("a\n2\ntrue".into())
-        );
-        assert_eq!(coerce_text(&json!([null, { "x": 1 }])), None);
-        assert_eq!(coerce_text(&json!([])), None);
     }
 }

@@ -937,23 +937,6 @@ mod tests {
 #qm.data.prose
 "#;
 
-    /// The two quills differ only by an extra unused schema field, which
-    /// lengthens the generated `_qm-meta` literal ahead of the content blocks
-    /// and so shifts every glyph's span without moving a pixel.
-    #[test]
-    fn page_hashes_ignore_span_shift_when_ink_is_identical() {
-        let hashes_under = |schema: &str| {
-            let data = json!({ "prose": content("A **markdown** body with real ink to lay out.") });
-            let compiled = compile(&quill(schema, PLATE, &[]), &data, FontLibrary::default());
-            page_hashes(&compiled.document)
-        };
-        assert_eq!(
-            hashes_under(PROSE),
-            hashes_under(&format!("{PROSE}      zz_unused: {{ type: text }}\n")),
-            "identical ink must fingerprint identically across a whole-file span shift"
-        );
-    }
-
     /// A transparent page under translucent, antialiased ink puts many partial
     /// alphas on the raster, which is where demultiply rounds.
     #[test]

@@ -5,11 +5,10 @@ on:
     types: [closed]
     branches: [main]
   # Publishes a tagged Quillmark release without its macOS wheel, for when GitHub
-  # has no macOS runner to give: every other job gates it as usual. PyPI takes no
-  # sdist from it either. pip skips a version with no file it can install, so a
-  # Mac stays on the last release that has a wheel, where an sdist would have it
-  # compile the binding. The release's own run adds both when its macOS jobs are
-  # re-run, and each publish passes over what a registry already holds.
+  # has no macOS runner to give. PyPI takes no sdist from it: pip skips a version
+  # with no file it can install, so a Mac stays on the last release with a wheel
+  # instead of compiling the binding. Re-running the release's own macOS jobs adds
+  # both.
   workflow_dispatch:
     inputs:
       version:
@@ -17,15 +16,10 @@ on:
         required: true
         type: string
 
-# One release at a time per HEAD BRANCH, which is every closed PR's own branch:
-# this workflow starts a run for each of them and the `if:` below is what sorts
-# them out, so a group any wider than the branch puts ordinary merges in the
-# release's queue. A group holds one pending run, and the arrival of a third
-# cancels the second before its first step, so a shared group would let an
-# unrelated merge evict a queued release, which then publishes nothing and
-# notifies nobody. Per branch, a re-run of one release supersedes its own
-# predecessor and nothing else reaches it. `cancel-in-progress: false` because a
-# release cancelled partway through has published some crates and not others.
+# Per head branch, since every closed PR starts a run here and the `if:` below sorts
+# them out. A group holds one pending run and a third arrival cancels the second, so
+# a shared group would let an ordinary merge evict a queued release. Never cancelled
+# in progress: that would leave some crates published and others not.
 concurrency:
   group: release-${{ github.event.pull_request.head.ref || format('without-macos-{0}', inputs.version) }}
   cancel-in-progress: false
@@ -40,12 +34,9 @@ env:
   RUST_BACKTRACE: short
 
 jobs:
-  # ──────────────────────────────────────────────
-  # Prepare: tag the release commit and cut a GitHub Release
-  # Only runs when a release PR is merged to main: `release/vX.Y.Z` for
-  # Quillmark, whose jobs follow, or `release/quillmark-docx-vX.Y.Z` for the
-  # Word writer, whose two jobs close the file. `line` says which.
-  # ──────────────────────────────────────────────
+  # Prepare: tag the release commit and cut a GitHub Release. `line` says which release
+  # line the merged branch names: `release/vX.Y.Z` is Quillmark's,
+  # `release/quillmark-docx-vX.Y.Z` the Word writer's.
   prepare:
     # The head repository check keeps a fork's branch named `release/v…` from
     # cutting a release when it merges.
@@ -57,9 +48,8 @@ jobs:
         startsWith(github.event.pull_request.head.ref, 'release/quillmark-docx-v')))
     runs-on: ubuntu-latest
     permissions:
-      # The tag and the GitHub Release, and the whole of what either needs. A tag
-      # ruleset that restricts creations has to admit github-actions[bot], or the
-      # tag push below is rejected.
+      # The tag and the GitHub Release. A tag ruleset that restricts creations has to
+      # admit github-actions[bot].
       contents: write
       # The CI conclusion the gate below reads, and the Docs dispatch at the end.
       actions: write
@@ -68,22 +58,11 @@ jobs:
       line: ${{ steps.version.outputs.line }}
       tag: ${{ steps.version.outputs.tag }}
     steps:
-      # The gate the whole workflow hangs off. Branch protection answers a
-      # different question: its checks are the pull request head's, while ci.yml
-      # runs again on the push to main that the merge is, and that second run is
-      # the only verdict on the bytes tagged below. A job green on the head can
-      # redden on the merge result.
-      #
-      # Any CI run at this commit counts, however it started, because the gate is
-      # keyed on the SHA and nothing else. When the run that should answer is
-      # missing or unusable, re-run *that run* — `gh run rerun <id>`, or "Re-run
-      # all jobs" — which starts a new attempt on the same run and so keeps its
-      # `head_sha`; this gate reads the attempt's conclusion on its next poll.
-      # Dispatching ci.yml is not the way through: `workflow_dispatch` takes a
-      # ref, and a ref that still pointed at this commit would have had no reason
-      # to lose its run. Missing, unfinished at the deadline, or concluded
-      # anything but success each stop the release, since a gate that passes when
-      # it cannot find a conclusion is not a gate.
+      # Branch protection checked the pull request's head; ci.yml's run on the push to main
+      # is the only verdict on the bytes tagged below. The gate is keyed on the SHA, and a
+      # missing, unfinished or failed run stops the release. To get past it, re-run that CI
+      # run (`gh run rerun <id>`), which keeps its `head_sha`; a dispatch of ci.yml takes a
+      # ref, not this commit.
       - name: CI is green on the release commit
         if: ${{ github.event_name == 'pull_request' }}
         env:
@@ -130,10 +109,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          # The merge commit this event names rather than `main`, which is whatever
-          # landed while this run queued. One commit gates, is tagged, is built and
-          # is published, so the tag names the bytes.
-          # A dispatch names a tag, which this job made past the gate above.
+          # The merge commit rather than `main`, which is whatever landed while this run queued:
+          # one commit is gated, tagged, built and published. A dispatch names a tag already
+          # made past the gate.
           ref: ${{ github.event.pull_request.merge_commit_sha || format('refs/tags/v{0}', inputs.version) }}
 
       - name: Read the release line and version
@@ -160,9 +138,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Releasing ${LINE} ${NEXT}"
 
-      # Quillmark's crates publish against the docx crates.io holds, so the one
-      # at this commit has to be a released one. Before the tag, so a refusal
-      # leaves nothing behind.
+      # Before the tag, so a refusal leaves nothing behind.
       - name: The Word writer at this commit is released
         if: ${{ steps.version.outputs.line == 'quillmark' }}
         run: ./scripts/docx-released.sh
@@ -184,15 +160,11 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
           CHANGELOG: ${{ steps.version.outputs.changelog }}
         run: |
-          # Pull the section for this version out of the line's changelog:
-          # everything between its "## v<version>" heading and the next "## "
-          # heading.
+          # From this version's "## v<version>" heading to the next "## " one.
           awk -v v="## v${VERSION}" \
             '$0 ~ "^"v {f=1; next} /^## / && f {exit} f {print}' \
             "$CHANGELOG" > notes.md || true
-          # Fall back to a generic note if the section is missing or made of
-          # only whitespace (e.g. an RC with no curated changelog), `-s` alone
-          # is true for a whitespace-only file and would publish blank notes.
+          # `-s` would pass a whitespace-only section and publish blank notes.
           grep -q '[^[:space:]]' notes.md || echo "Release ${TAG}" > notes.md
 
       # "Latest" stays Quillmark's.
@@ -223,16 +195,9 @@ jobs:
               "$LATEST"
           fi
 
-      # docs.yml deploys GitHub Pages on `release: published`, and a release cut
-      # by GITHUB_TOKEN above raises no event that starts a workflow run.
-      # `workflow_dispatch` is the one event exempt from that rule, so the deploy
-      # is dispatched here, at the tag, the way release-prepare.yml dispatches
-      # ci.yml for the same reason. A prerelease is skipped, as the event path is.
-      #
-      # Every publish job needs this one, and the tag and the Release already
-      # exist by here, so a failed dispatch warns rather than taking crates.io,
-      # npm and PyPI down with it. Docs.yml takes the same dispatch from the
-      # Actions tab, which is the recovery.
+      # A release cut by GITHUB_TOKEN starts no workflow run, so the deploy is dispatched.
+      # Every publish job needs this one and the tag exists by here, so a failed dispatch
+      # only warns; dispatching Docs from the Actions tab recovers.
       - name: Deploy the docs for this release
         if: ${{ github.event_name == 'pull_request' && steps.version.outputs.line == 'quillmark' && !contains(steps.version.outputs.next, '-') }}
         env:
@@ -242,13 +207,10 @@ jobs:
           gh workflow run docs.yml --ref "$TAG" \
             || echo "::warning::could not dispatch Docs for ${TAG}; the site stays at the previous release until Docs is dispatched from the Actions tab."
 
-  # ──────────────────────────────────────────────
-  # Verify, then publish: Rust crates → crates.io
-  # ──────────────────────────────────────────────
-  # The verifying package build runs every dependency's build script and proc
-  # macro, so it runs here, where no OIDC token can be minted: every Trusted
-  # Publisher in this workflow (crates.io, npm, PyPI) accepts any token from the
-  # `publish` environment.
+  # Rust crates → crates.io. The verifying package build runs every dependency's build
+  # script and proc macro, so it runs where no OIDC token can be minted: every Trusted
+  # Publisher here (crates.io, npm, PyPI) accepts any token from the `publish`
+  # environment.
   verify-crates:
     needs: [prepare]
     if: ${{ needs.prepare.outputs.line == 'quillmark' }}
@@ -269,19 +231,11 @@ jobs:
       - name: Rust cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      # Both checks answer a question only the tag can ask, at the last moment
-      # the answer is still free: a failure here leaves a tag with no upload
-      # behind it, where a failure after the first `cargo publish` leaves a
-      # crates.io version that can never be replaced.
-      #
-      # `cargo package` (verifying, unlike the `--no-verify` publish below)
-      # builds every crate from its own archive, so a file the build needs but
-      # `include` omits fails here instead of on docs.rs. The five
-      # `publish = false` crates are excluded because `--workspace` would
-      # package them too, and quillmark-docx-cli because verify-docx packages
-      # it on its own line. The wasm binding deliberately carries a
-      # version-less path dep on `quillmark` (so `default-features = false` is
-      # honoured), which `cargo package` rejects.
+      # Before any upload, since a crates.io version can never be replaced. `cargo package`
+      # builds each crate from its own archive, so a file `include` omits fails here. The
+      # `publish = false` crates are excluded because `--workspace` would package them too
+      # (the wasm binding's version-less path dep is one `cargo package` rejects), and
+      # quillmark-docx-cli because verify-docx packages it.
       - name: Package all publishable crates
         run: |
           cargo package --workspace --locked \
@@ -292,10 +246,8 @@ jobs:
             --exclude quillmark-fixtures \
             --exclude quillmark-site-converter
 
-      # `include` lists `LICENSE*` and `NOTICE`, which resolve against the
-      # package directory, not the workspace root; each published crate carries
-      # symlinks so the Apache-2.0 text and the NOTICE actually ship
-      # (Apache-2.0 §4(a), §4(d)).
+      # `include` resolves `LICENSE*` and `NOTICE` against the package directory, so each
+      # crate carries symlinks (Apache-2.0 §4(a), §4(d)).
       - name: Every published crate ships its license text and NOTICE
         run: |
           status=0
@@ -343,25 +295,15 @@ jobs:
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
 
       - name: Publish workspace crates
-        # --workspace: bare `cargo publish` operates on default-members, which
-        # exclude crates/content, the leaf every published crate depends on.
-        # publish = false members (fixtures, bindings) are skipped, and cargo
-        # orders the rest by dependency. quillmark-docx and its command are on
-        # their own release line: the prepare job's gate holds that crates.io
-        # already has the docx version the rest require.
+        # --workspace: a bare `cargo publish` covers default-members, which exclude
+        # crates/content. quillmark-docx and its command are on their own release line.
         #
-        # Cargo refuses a version already on the registry, so every attempt
-        # excludes the crates crates.io already holds at this version; that is
-        # what lets a later attempt, or a re-run, resume a partial upload. Cargo
-        # waits 60 seconds for each upload to reach the index before publishing
-        # its dependents (the setting that raises it is nightly-only), and a
-        # crates.io backlog outlasts that, so a failed attempt is retried after
-        # a pause.
+        # Cargo refuses a version already on the registry, so each attempt excludes the crates
+        # crates.io holds, which lets a retry or re-run resume a partial upload. Cargo waits 60
+        # seconds for an upload to reach the index, which a crates.io backlog outlasts.
         #
-        # Each published crate needs its own crates.io Trusted Publisher (this
-        # repo + this workflow + the `publish` environment). A crate missing one
-        # 403s ("access token is not valid for crate <name>") when the ordered
-        # publish reaches it, add the config on crates.io, then re-run.
+        # A crate with no Trusted Publisher (this repo + this workflow + the `publish`
+        # environment) 403s: add it on crates.io, then re-run.
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -399,13 +341,8 @@ jobs:
           echo "::error::crates still unpublished after ${attempt} attempts: ${pending[*]}"
           exit 1
 
-  # ──────────────────────────────────────────────
-  # Build: WASM → the npm tarball
-  # ──────────────────────────────────────────────
-  # Three jobs. No npm dependency runs where an OIDC token can be minted: every
-  # Trusted Publisher here (crates.io, npm, PyPI) accepts any token from this
-  # workflow in the `publish` environment. None runs before the tarball is
-  # uploaded, or in a job that saves a cache.
+  # WASM → npm, in three jobs. No npm dependency runs where an OIDC token can be minted,
+  # before the tarball is uploaded, or in a job that saves a cache.
   build-wasm:
     needs: [prepare]
     if: ${{ needs.prepare.outputs.line == 'quillmark' }}
@@ -428,12 +365,8 @@ jobs:
       - name: Restore WASM build cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          # Cache only the wasm cargo build dir, not pkg/. build-wasm.sh always
-          # regenerates pkg/ (and the version-assert below refuses to publish a
-          # mismatched stamp), so a partially-restored pkg/ can never ship. That
-          # removes the stale-pkg hazard the `restore-keys` prefix once carried.
-          # Namespaced under wasm-release- so a CI cache (wasm-ci-...) can never
-          # satisfy this restore, that would publish an unoptimized bundle.
+          # Not pkg/, which build-wasm.sh regenerates. Keyed apart from CI's wasm-ci-
+          # cache, whose build is unoptimized.
           path: target/wasm32-unknown-unknown/wasm-release
           key: wasm-release-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
@@ -450,9 +383,7 @@ jobs:
           tool: wasm-bindgen-cli@0.2.130
 
       - name: Build WASM packages
-        # --release-stamp: stamp the workspace version verbatim. This checkout
-        # is the bumped release tag, so the number is truthful here, and only
-        # here; every other build gets the script's default -dev.<sha> stamp.
+        # --release-stamp: the workspace version verbatim, which only this checkout can claim.
         run: ./scripts/build-wasm.sh --release-stamp
 
       # A dev-stamped or stale-cached pkg/ must never reach npm: the stamp has
@@ -534,9 +465,6 @@ jobs:
         working-directory: crates/bindings/wasm
         run: npx vitest run
 
-  # ──────────────────────────────────────────────
-  # Publish: WASM → npm
-  # ──────────────────────────────────────────────
   publish-wasm:
     needs: [prepare, verify-crates, test-wasm, test-python, test-python-macos]
     if: >-
@@ -589,16 +517,11 @@ jobs:
             npm publish "$TARBALL" --access public --provenance
           fi
 
-  # ──────────────────────────────────────────────
-  # Publish: CLI binaries → GitHub Release assets
-  # ──────────────────────────────────────────────
-  # `qmdocx` (quillmark-docx-cli), on the docx line. Every target links its C runtime
-  # statically: musl on Linux, +crt-static on Windows, so a host without the
-  # VC++ redistributable still runs it. The archive layout is the one
-  # `[package.metadata.binstall]` in the crate's Cargo.toml declares, so
-  # `cargo binstall` resolves these assets. The builds run dependency build
-  # scripts and so hold no write token; `upload-cli` alone writes to the
-  # Release.
+  # `qmdocx` (quillmark-docx-cli) binaries → the docx line's GitHub Release. Every target
+  # links its C runtime statically: musl on Linux, +crt-static on Windows. The archive
+  # layout is the one `[package.metadata.binstall]` in the crate's Cargo.toml declares.
+  # The builds run dependency build scripts and so hold no write token; `upload-cli`
+  # alone writes to the Release.
   build-cli:
     needs: [prepare]
     if: ${{ needs.prepare.outputs.line == 'quillmark-docx' }}
@@ -751,9 +674,7 @@ jobs:
       tag: ${{ needs.prepare.outputs.tag }}
     secrets: inherit
 
-  # ──────────────────────────────────────────────
-  # Publish: Python → PyPI
-  # ──────────────────────────────────────────────
+  # Python → PyPI
   build-python-linux:
     needs: [prepare]
     if: ${{ needs.prepare.outputs.line == 'quillmark' }}
@@ -857,9 +778,7 @@ jobs:
           name: wheels-sdist
           path: crates/bindings/python/dist/*.tar.gz
 
-  # Each shipped wheel imported and run against the binding's suite before any
-  # reaches PyPI. CI's python job tests a debug build on one Linux; this is the
-  # only run of the release-profile wheels and of the Windows and macOS builds.
+  # The only run of the release-profile wheels and of the Windows and macOS builds.
   test-python:
     needs: [prepare, build-python-linux, build-python-windows]
     runs-on: ${{ matrix.os }}
@@ -980,12 +899,8 @@ jobs:
         with:
           skip-existing: true
 
-  # ──────────────────────────────────────────────
-  # The Word writer's line: quillmark-docx → crates.io
-  # ──────────────────────────────────────────────
-  # The two crates.io jobs above, for the writer and its command: the verifying
-  # package build holds no token, and the publish builds nothing. Each crate's
-  # Trusted Publisher names this workflow and the `publish` environment.
+  # The Word writer's line: the two crates.io jobs above, for quillmark-docx and its
+  # command.
   verify-docx:
     needs: [prepare]
     if: ${{ needs.prepare.outputs.line == 'quillmark-docx' }}
@@ -1049,14 +964,9 @@ jobs:
         id: crates-auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
 
-      # The writer, then the command that requires it at exactly this version.
-      # A crate crates.io already holds at this version is skipped, so a re-run
-      # resumes a partial upload; a crates.io backlog that outlasts cargo's
-      # wait for the index is retried after a pause. crates.io takes a Trusted
-      # Publisher only for a crate it already holds, so a crate it answers 404
-      # for stops the job: a maintainer publishes its first version by hand and
-      # adds the Trusted Publisher, then re-runs the job. Any other answer from
-      # crates.io stops it too.
+      # As publish-crates: a version crates.io holds is skipped and a failed upload retried.
+      # crates.io takes a Trusted Publisher only for a crate it already holds, so a maintainer
+      # publishes a crate's first version by hand.
       - name: Publish quillmark-docx and quillmark-docx-cli
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}

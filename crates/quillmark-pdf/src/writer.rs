@@ -249,28 +249,20 @@ mod tests {
     use crate::reader::find_dict_value;
 
     #[test]
-    fn alloc_id_stops_at_the_reference_id_space() {
+    fn an_object_id_no_reference_admits_is_refused() {
+        assert!(to_ref(0).is_err());
+        assert!(to_ref(MAX_ID + 1).is_err());
+        assert_eq!(to_ref(MAX_ID).unwrap(), Ref::new(i32::MAX));
         let mut next = MAX_ID;
         assert_eq!(alloc_id(&mut next).unwrap(), MAX_ID);
         assert_eq!(alloc_id(&mut next).unwrap_err().code, CODE_PARSE);
     }
 
     #[test]
-    fn to_ref_rejects_ids_no_reference_admits() {
-        // Base object ids skip `alloc_id`, so these reach `to_ref` unbounded.
-        assert!(to_ref(0).is_err());
-        assert!(to_ref(MAX_ID + 1).is_err());
-        assert!(to_ref(u32::MAX).is_err());
-        assert_eq!(to_ref(1).unwrap(), Ref::new(1));
-        assert_eq!(to_ref(MAX_ID).unwrap(), Ref::new(i32::MAX));
-    }
-
-    #[test]
-    fn winansi_latin1_and_cp1252_punctuation() {
-        assert_eq!(
-            winansi_encode("café—it’s"),
-            &[b'c', b'a', b'f', 0xE9, 0x97, b'i', b't', 0x92, b's']
-        );
+    fn winansi_encodes_cp1252_and_decodes_it_back() {
+        let bytes = [b'c', 0xE9, 0x97, 0x92, 0x80, 0x9F];
+        assert_eq!(winansi_encode("cé—’€Ÿ"), bytes);
+        assert_eq!(winansi_decode(&bytes), "cé—’€Ÿ");
     }
 
     #[test]

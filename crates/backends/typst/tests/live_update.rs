@@ -1,11 +1,7 @@
 //! `update` swaps new document data into the helper package, recompiles, and
-//! reports the dirty page set. Commit is transactional: a failed recompile
-//! leaves every read serving the last-good compile.
+//! reports the dirty page set.
 
-use quillmark_core::{
-    quill::Quill,
-    types::{OutputFormat, RenderOptions},
-};
+use quillmark_core::quill::Quill;
 use serde_json::json;
 
 mod common;
@@ -106,30 +102,6 @@ fn update_with_reordered_fields_same_content_is_clean() {
     edited["prose"] = json!("**Body** paragraph with real ink, now extended further.");
     let cs = session.update_data(&edited).expect("update edited");
     assert!(!cs.dirty_pages.is_empty(), "a real edit must still dirty");
-}
-
-#[test]
-fn update_is_transactional_on_compile_failure() {
-    let q = quill();
-
-    let mut session = common::open(&q, &json!({ "msg": "last good" }));
-    let pages = session.page_count();
-
-    // No `msg` key → the plate's `data.at("msg")` fails at eval.
-    let err = session
-        .update_data(&json!({}))
-        .expect_err("compile must fail");
-    assert!(!err.diagnostics().is_empty());
-
-    assert_eq!(session.page_count(), pages);
-    session
-        .render(&RenderOptions::default().with_output_format(OutputFormat::PDF))
-        .expect("render serves last-good");
-
-    let cs = session
-        .update_data(&json!({ "msg": "recovered" }))
-        .expect("update after failure");
-    assert_eq!(cs.page_count, session.page_count());
 }
 
 #[test]

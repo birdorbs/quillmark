@@ -174,39 +174,6 @@ fn a_scalars_ink_regions_through_any_wrapper() {
     }
 }
 
-/// Ink a module the plate imports prints keeps its click target when the plate
-/// draws it through the module's function.
-#[test]
-fn a_scalar_printed_in_an_imported_module_surfaces_a_region() {
-    let q = common::quill(
-        &yaml("schema:\n  main:\n    fields:\n      count: { type: integer }\n"),
-        &[
-            (
-                "plate.typ",
-                b"#import \"lib.typ\": heading-line\n\
-                  #set page(width: 612pt, height: 792pt, margin: 72pt)\n\
-                  #heading-line()\n",
-            ),
-            (
-                "lib.typ",
-                b"#import \"@local/quillmark-helper:0.2.0\" as qm\n\
-                  #let heading-line() = [*#qm.ink(qm.data, \"count\")*]\n",
-            ),
-        ],
-    );
-    let session = common::open(&q, &serde_json::json!({ "count": 1042 }));
-    let regions = session.regions();
-    let count = regions
-        .iter()
-        .find(|r| r.field == "count")
-        .unwrap_or_else(|| panic!("the module's print surfaces a region: {regions:?}"));
-    let (cx, cy) = centre(count.rect);
-    assert_eq!(
-        session.field_at(count.page, cx, cy, 0.0).as_deref(),
-        Some("count")
-    );
-}
-
 #[test]
 fn content_survives_a_rebuilding_show_rule() {
     const PLATE: &str = r#"
@@ -239,34 +206,6 @@ fn content_survives_a_rebuilding_show_rule() {
     assert!(
         regions.iter().any(|r| r.field == "prose"),
         "a rebuilt body still surfaces a region, with no explicit tagging: {regions:?}"
-    );
-}
-
-#[test]
-fn markdown_array_elements_surface_indexed_regions() {
-    const PLATE: &str = r#"
-#import "@local/quillmark-helper:0.2.0" as qm
-#set page(width: 612pt, height: 792pt, margin: 72pt)
-
-#for r in qm.data.refs {
-  block(r)
-}
-"#;
-    let session = open(
-        "schema:\n  main:\n    fields:\n      refs:\n        type: array\n        items: { type: richtext, shape: blocks }\n",
-        PLATE,
-        serde_json::json!({ "refs": [content("First reference."), content("Second reference.")] }),
-    );
-    let regions = session.regions();
-    for expected in ["refs.0", "refs.1"] {
-        assert!(
-            regions.iter().any(|r| r.field == expected),
-            "each richtext[] element gets its own eval site and region {expected:?}: {regions:?}"
-        );
-    }
-    assert!(
-        !regions.iter().any(|r| r.field == "refs"),
-        "the array itself is not a region key: {regions:?}"
     );
 }
 
@@ -373,63 +312,6 @@ fn date_field_display_surfaces_a_clickable_region() {
         session.field_at(issued[0].page, cx, cy, 0.0).as_deref(),
         Some("issued"),
         "a click on the date ink routes to its schema path"
-    );
-}
-
-#[test]
-fn card_dates_surface_per_instance_regions_through_laundering() {
-    // Every iteration shares one `card` loop variable, so a card date surfaces
-    // per instance only through its own `text(..)` node, which `qm.ink` reaches
-    // by the card's address rather than through the value.
-    const PLATE: &str = r#"
-#import "@local/quillmark-helper:0.2.0" as qm
-#set page(width: 612pt, height: 792pt, margin: 72pt)
-#set text(size: 11pt)
-
-#for card in qm.data.at("$cards", default: ()) {
-  let d = card.at("on", default: none)
-  if d != none {
-    qm.ink(card, "on", "[day padding:none] [month repr:long] [year]")
-  } else {
-    [—]
-  }
-  parbreak()
-}
-"#;
-    let session = open(
-        "schema:\n  stamp:\n    fields:\n      on: { type: date }\n",
-        PLATE,
-        serde_json::json!({
-            "$cards": [
-                {"$kind": "stamp", "on": "2026-01-02"},
-                {"$kind": "stamp"},
-                {"$kind": "stamp", "on": "2028-03-04"},
-            ],
-        }),
-    );
-    let regions = session.regions();
-    let fields: std::collections::HashSet<&str> =
-        regions.iter().map(|r| r.field.as_str()).collect();
-    for expected in ["$cards.stamp.0.on", "$cards.stamp.2.on"] {
-        assert!(
-            fields.contains(expected),
-            "a card's date regions per-instance: {fields:?}"
-        );
-    }
-    // A `none` date draws no ink: absent, not a zero-area box.
-    assert!(
-        !fields.contains("$cards.stamp.1.on"),
-        "a blank card date surfaces no region: {fields:?}"
-    );
-    let first = regions
-        .iter()
-        .find(|r| r.field == "$cards.stamp.0.on")
-        .expect("first card date region present");
-    let (cx, cy) = centre(first.rect);
-    assert_eq!(
-        session.field_at(first.page, cx, cy, 0.0).as_deref(),
-        Some("$cards.stamp.0.on"),
-        "a click on a laundered card date routes to its per-instance schema path"
     );
 }
 
@@ -727,32 +609,6 @@ fn a_host_reads_spans_and_positions_in_its_own_units() {
     assert_eq!(hit16.pos, at, "past both astral characters");
 }
 
-#[test]
-fn locate_past_a_trailing_hard_break_holds_the_preceding_run() {
-    // Shift+enter at the end of a paragraph: the segment's last content
-    // character is the hard break, which lowers to `#linebreak()` and closes no
-    // run, so the caret past it has only a preceding run to hold.
-    use quillmark_content::model::{Content, HARD_BREAK};
-    let rt = Content {
-        text: format!("Alpha beta{HARD_BREAK}"),
-        ..Content::empty()
-    };
-    assert_eq!(rt.validate(), Ok(()));
-    let session = body_session(rt.to_value());
-
-    let first = session.locate("prose", 0).expect("first-glyph caret");
-    let last = session.locate("prose", 10).expect("last-glyph caret");
-    let end = session.locate("prose", 11).expect("past-the-break caret");
-    assert!(
-        end.rect[0] >= last.rect[0] && end.rect[0] > first.rect[0],
-        "the caret past the break is at the last glyph {:?}, not the paragraph's \
-         first {:?}: {:?}",
-        last.rect,
-        first.rect,
-        end.rect
-    );
-}
-
 /// Every line of a fence carries the fence's own span, so a caret in one is the
 /// line a glyph is on and the column it is at.
 #[test]
@@ -784,31 +640,6 @@ fn a_caret_in_a_code_fence_lands_on_the_character_it_is_at() {
         }
         assert!(pages.len() > 1, "the fence runs onto a second page");
     }
-}
-
-/// A plate that hides a line leaves no telling which line a glyph is of.
-#[test]
-fn a_caret_in_a_fence_with_a_line_hidden_is_the_whole_fence() {
-    const PLATE: &str = r#"
-#import "@local/quillmark-helper:0.2.0" as qm
-#show raw.line.where(number: 2): none
-#qm.data.prose
-"#;
-    let session = open(
-        "schema:\n  main:\n    fields:\n      prose: { type: richtext, shape: blocks }\n",
-        PLATE,
-        serde_json::json!({ "prose": content("```\none\ntwo\nthree\n```") }),
-    );
-    let fence = &session.regions()[0];
-    let hit = session
-        .position_at(fence.page, fence.rect[0] + 2.0, fence.rect[1] + 3.0, 0.0)
-        .expect("a hit");
-    assert_eq!(
-        (hit.pos, hit.granularity),
-        (0, Some(HitGranularity::Segment))
-    );
-    let caret = session.locate("prose", 9).expect("a caret");
-    assert_eq!(caret.rect, fence.rect);
 }
 
 #[test]

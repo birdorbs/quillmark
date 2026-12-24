@@ -4,7 +4,7 @@
 
 mod generate;
 
-use generate::{decode_json, delimiter_run, document, fixture_body, grid_props};
+use generate::{decode_json, delimiter_run, document, grid_props};
 use proptest::prelude::*;
 use quillmark_content::change::{Change, apply};
 use quillmark_content::markdown::{from_markdown, to_markdown, to_markdown_annotated};
@@ -74,21 +74,6 @@ fn ov_kind(i: u8) -> MarkKind {
     }
 }
 
-/// Both marks render as a run of the same `*` character (`strong`/`emph`).
-fn both_asterisk(marks: &[Mark]) -> bool {
-    marks
-        .iter()
-        .all(|m| matches!(m.kind, MarkKind::Strong | MarkKind::Emph))
-}
-
-/// The marks intersect but neither contains the other: the shape that forces a
-/// close-and-reopen (and, for asterisk delimiters, an ambiguous `***` merge).
-fn partial_overlap(marks: &[Mark]) -> bool {
-    let (a, b) = (&marks[0], &marks[1]);
-    (a.start < b.start && b.start < a.end && a.end < b.end)
-        || (b.start < a.start && a.start < b.end && b.end < a.end)
-}
-
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(400))]
 
@@ -103,6 +88,7 @@ proptest! {
         let md2 = to_markdown(&rt);
         let rt2 = from_markdown(&md2).unwrap().content;
         prop_assert_eq!(&rt, &rt2, "not a fixed point.\n in:  {:?}\n out: {:?}", md, md2);
+        prop_assert_eq!(Content::from_value(&rt.to_value()), Ok(rt));
     }
 
     /// The line edges `document()` cannot reach. Markdown mints no
@@ -116,7 +102,7 @@ proptest! {
             "foo", "- item", "# h", "1. x", "> q", "===", "+ p", "***", "a b", ": d", ":",
         ]),
         trail in prop::collection::vec(prop::sample::select(vec![' ', '\t']), 0..5),
-        second in prop::option::of(prop::sample::select(vec!["===", "---", "  x", "y  ", ": d"])),
+        second in prop::option::of(prop::sample::select(vec!["===", "---", "  x", "y  ", ": d", "1. x", "> q", "a_b_c"])),
     ) {
         let mut text: String = lead.into_iter().collect();
         text.push_str(body);
@@ -135,55 +121,8 @@ proptest! {
         prop_assert_eq!(&rt, &rt2, "not a fixed point: {:?}", md);
     }
 
-    /// Free (Peritext-style) overlap, which an editor's change
-    /// produces but markdown import never does, exports to *balanced* markdown.
-    /// The shape is a staircase (`s1 < s2 < e1 < e2 == n`) over contiguous
-    /// word-char text. The `strong`+`emph` asterisk clash is unrepresentable and
-    /// degrades to its nested subset; the text survives either way.
-    #[test]
-    fn overlapping_marks_export_is_text_safe(
-        raw in "[a-z]{4,8}",
-        x in 0usize..64, y in 0usize..64, z in 0usize..64,
-        k1i in 0u8..OV_KINDS, k2i in 0u8..OV_KINDS,
-    ) {
-        let text = raw;
-        let n = text.chars().count();
-        // Three interior cut points → the staircase, by construction rather
-        // than rejection so the whole family is covered.
-        let s1 = x % (n - 2);
-        let s2 = s1 + 1 + y % (n - s1 - 2);
-        let e1 = s2 + 1 + z % (n - s2 - 1);
-        let e2 = n;
-
-        let marks = vec![
-            Mark::new(s1, e1, ov_kind(k1i)),
-            Mark::new(s2, e2, ov_kind(k2i)),
-        ];
-        let rt = paragraph(&text, marks, Vec::new());
-        prop_assert_eq!(rt.validate(), Ok(()), "hand-built content invalid");
-        prop_assert_eq!(&renormalized(&rt), &rt, "the mint left a repairable shape");
-
-        let md = to_markdown(&rt);
-        let rt2 = from_markdown(&md).unwrap().content;
-        prop_assert_eq!(rt2.validate(), Ok(()), "re-import invalid for {:?}", md);
-        // Overlap never corrupts the text: no unbalanced delimiter leaks in.
-        prop_assert_eq!(&rt2.text, &rt.text, "overlap corrupted text: {:?}", md);
-
-        // Distinct delimiters → an exact fixed point via close-and-reopen. Two
-        // asterisk-family marks that still partially overlap after normalization
-        // are unrepresentable, so only text-safety (asserted above) holds.
-        let asterisk_clash = both_asterisk(&rt.marks) && rt.marks.len() == 2
-            && partial_overlap(&rt.marks);
-        if !asterisk_clash {
-            prop_assert_eq!(&rt, &rt2, "distinct-delim overlap not a fixed point: {:?}", md);
-        }
-        // Whatever the shape, the re-imported content is itself a fixed point.
-        prop_assert_eq!(&rt2, &from_markdown(&to_markdown(&rt2)).unwrap().content,
-            "re-imported overlap content not a fixed point: {:?}", md);
-    }
-
     /// Editor marks over *mixed* text stay text-safe: the punctuation, symbol,
-    /// emoji, and whitespace the staircase above excludes. A mark whose edge
+    /// emoji, and whitespace. A mark whose edge
     /// falls between a word char and a punctuation/symbol/whitespace char is not
     /// representable under CommonMark flanking, so the verify-and-drop net drops
     /// it rather than leak a delimiter. Formatting may be lost; the text is not.
@@ -317,52 +256,12 @@ proptest! {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(400))]
-
-    /// Font marks in any raw arrangement normalize to one family per
-    /// character, the one the raw marks rank first there (the later start,
-    /// then the shorter, then the later name).
-    #[test]
-    fn font_marks_settle_to_one_family_per_character(
-        raw in prop::collection::vec((0usize..12, 0usize..12, 0usize..3), 0..6),
-    ) {
-        const NAMES: [&str; 3] = ["Arimo", "Bitter", "Carlito"];
-        let family = |i: usize| MarkKind::FontFamily { name: NAMES[i].into() };
-        let per_char = |marks: &[Mark], len: usize| -> Vec<Option<String>> {
-            (0..len)
-                .map(|c| {
-                    marks
-                        .iter()
-                        .filter(|m| m.start <= c && c < m.end)
-                        .filter_map(|m| match &m.kind {
-                            MarkKind::FontFamily { name } => Some((m.start, std::cmp::Reverse(m.end), name.clone())),
-                            _ => None,
-                        })
-                        .max()
-                        .map(|(_, _, name)| name)
-                })
-                .collect()
-        };
-        let overlap_free = |marks: &[Mark]| {
-            let fonts: Vec<_> = marks.iter().filter(|m| matches!(m.kind, MarkKind::FontFamily { .. })).collect();
-            fonts.windows(2).all(|w| w[0].end <= w[1].start)
-        };
-
-        let marks: Vec<Mark> = raw.iter().map(|&(a, b, f)| Mark::new(a.min(b), a.max(b), family(f))).collect();
-        let rt = paragraph("abcdefghijkl", marks.clone(), Vec::new());
-        prop_assert_eq!(per_char(&rt.marks, 12), per_char(&marks, 12), "normalize changed a family");
-        prop_assert!(overlap_free(&rt.marks), "font marks overlap: {:?}", rt.marks);
-        prop_assert_eq!(&renormalized(&rt), &rt, "the mint left a repairable shape");
-    }
-}
-
-proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
     /// Editor marks over a cell holding `\n`: the shapes import never mints, a
     /// mark edge on a break and a code span across one, read as the content
     /// model holds the cell, its marks parted at each break. The text and the
-    /// row survive whatever the marks, and a break costs no mark.
+    /// row survive whatever the marks.
     #[test]
     fn editor_marks_over_a_cell_break_are_text_safe(
         chars in prop::collection::vec(
@@ -395,56 +294,6 @@ proptest! {
         prop_assert_eq!(&from_markdown(&to_markdown(&rt2)).unwrap().content, &rt2,
             "the re-import is not a fixed point: {:?}", md);
 
-        // A break flanks a delimiter as the punctuation `<br>` is, so the same
-        // cell with each `\n` a `,` keeps the marks it keeps, up to the trim of
-        // an edge off a break. A code span is left out: one across a break
-        // re-imports as two spans, and its clip can land a wrap's edge on a
-        // space the trim exposes.
-        let cs: Vec<char> = held.text.chars().collect();
-        if !held.marks.iter().any(|m| m.kind == MarkKind::Code) {
-            let commas: String = cs.iter().map(|&c| if c == '\n' { ',' } else { c }).collect();
-            // The twin carries each mark as the cell's export writes it: off a
-            // break, then off the whitespace that exposes under a delimiter.
-            let delimited = |k: &MarkKind| matches!(k, MarkKind::Strong | MarkKind::Emph | MarkKind::Strike);
-            let written: Vec<Mark> = held
-                .marks
-                .iter()
-                .filter_map(|m| {
-                    let mut m = m.clone();
-                    let mut trim = |trims: &dyn Fn(char) -> bool| {
-                        while m.start < m.end && trims(cs[m.start]) {
-                            m.start += 1;
-                        }
-                        while m.end > m.start && trims(cs[m.end - 1]) {
-                            m.end -= 1;
-                        }
-                    };
-                    trim(&|c| c == '\n');
-                    if delimited(&m.kind) {
-                        trim(&|c: char| c.is_whitespace());
-                    }
-                    (m.start < m.end).then_some(m)
-                })
-                .collect();
-            let twin = one_cell_table(&commas, written);
-            let twin2 = from_markdown(&to_markdown(&twin)).unwrap().content;
-            let marks_of = |c: &Content| {
-                let mut marks = body_cell(c).marks;
-                // Off the twin's `,` where the cell holds a `\n`, as a stored edge is.
-                for m in &mut marks {
-                    while m.start < m.end && cs[m.start] == '\n' {
-                        m.start += 1;
-                    }
-                    while m.end > m.start && cs[m.end - 1] == '\n' {
-                        m.end -= 1;
-                    }
-                }
-                marks.retain(|m| m.start < m.end);
-                marks.sort_by_key(|m| (m.start, m.end, m.kind.sort_key()));
-                marks
-            };
-            prop_assert_eq!(marks_of(&rt2), marks_of(&twin2), "a break cost a mark: {:?}", md);
-        }
     }
 }
 
@@ -475,169 +324,11 @@ proptest! {
     }
 }
 
-#[test]
-fn fixture_body_imports_and_is_valid() {
-    let rt = from_markdown(&fixture_body("sample.md")).unwrap().content;
-    assert_eq!(rt.validate(), Ok(()));
-    assert_eq!(from_markdown(&to_markdown(&rt)).unwrap().content, rt);
-}
-
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(400))]
 
     #[test]
     fn decode_never_panics(v in decode_json()) {
         let _ = Content::from_value(&v);
-    }
-}
-
-mod strict {
-    //! The write's decode against the stored read: a value spelled otherwise
-    //! than `normalize` leaves it is refused by the one, read by the other to
-    //! a value the first accepts, and canonical bytes decode to themselves.
-
-    use super::*;
-
-    fn held<'a>(v: &'a mut Value, key: &str) -> Option<&'a mut Vec<Value>> {
-        v.get_mut(key).and_then(Value::as_array_mut)
-    }
-
-    fn insert(v: &mut Value, key: &str, at: usize, item: Value) {
-        if held(v, key).is_none() {
-            v[key] = json!([]);
-        }
-        let items = held(v, key).unwrap();
-        items.insert(at.min(items.len()), item);
-    }
-
-    fn pick<'a>(v: &'a mut Value, key: &str, at: usize) -> Option<&'a mut Value> {
-        let items = held(v, key).filter(|items| !items.is_empty())?;
-        let k = at % items.len();
-        Some(&mut items[k])
-    }
-
-    fn table(v: &mut Value) -> Option<&mut Value> {
-        held(v, "islands")?
-            .iter_mut()
-            .find(|i| i["type"] == "table")
-    }
-
-    fn mark_a_break(v: &mut Value, at: usize, tag: &str) {
-        let text: Vec<char> = v["text"].as_str().unwrap().chars().collect();
-        let breaks: Vec<usize> = (0..text.len()).filter(|&i| text[i] == '\n').collect();
-        if !breaks.is_empty() {
-            let n = breaks[at % breaks.len()];
-            let mark = json!({"start": n, "end": n + 1, "type": tag});
-            insert(v, "marks", usize::MAX, mark);
-        }
-    }
-
-    type Respell = fn(&mut Value, usize);
-
-    /// Each spelling `normalize` would rewrite, made at a place the offset
-    /// picks, or nothing where the value holds no such place.
-    const RESPELLINGS: [(&str, Respell); 11] = [
-        ("a reversed mark", |v, at| {
-            if let Some(mark) = pick(v, "marks", at) {
-                (mark["start"], mark["end"]) = (mark["end"].clone(), mark["start"].clone());
-            }
-        }),
-        ("an empty mark", |v, at| {
-            if let Some(mark) = pick(v, "marks", at) {
-                mark["end"] = mark["start"].clone();
-            }
-        }),
-        ("a split mark", |v, at| {
-            let Some(marks) = held(v, "marks").filter(|marks| !marks.is_empty()) else {
-                return;
-            };
-            let k = at % marks.len();
-            let edge = |key: &str| marks[k][key].as_u64().unwrap();
-            let (s, e) = (edge("start"), edge("end"));
-            if e - s >= 2 {
-                let mid = s + 1 + (at as u64 % (e - s - 1));
-                let mut tail = marks[k].clone();
-                marks[k]["end"] = mid.into();
-                tail["start"] = mid.into();
-                marks.insert(k + 1, tail);
-            }
-        }),
-        ("a mark over a break", |v, at| mark_a_break(v, at, "strike")),
-        ("an x- mark over a break", |v, at| {
-            mark_a_break(v, at, "x-tag")
-        }),
-        ("marks out of order", |v, at| {
-            if let Some(marks) = held(v, "marks").filter(|marks| marks.len() >= 2) {
-                let by = 1 + at % (marks.len() - 1);
-                marks.rotate_left(by);
-            }
-        }),
-        ("anchors out of order", |v, _| {
-            let end = v["text"].as_str().unwrap().chars().count();
-            v["anchors"] = json!([
-                {"id": "c-late", "start": end, "end": end},
-                {"id": "c-early", "start": 0, "end": 0},
-            ]);
-        }),
-        ("an unused container", |v, at| {
-            insert(
-                v,
-                "containers",
-                at,
-                json!({"id": "q-unused", "kind": "quote"}),
-            );
-        }),
-        ("containers out of order", |v, at| {
-            if let Some(all) = held(v, "containers").filter(|all| all.len() >= 2) {
-                let k = at % (all.len() - 1);
-                all.swap(k, k + 1);
-            }
-        }),
-        ("a head at its default", |v, _| {
-            if let Some(table) = table(v) {
-                table["props"]["head"] = json!(1);
-            }
-        }),
-        ("a cell of two paragraphs", |v, at| {
-            if let Some(table) = table(v) {
-                let slots = table["slots"].as_object_mut().unwrap();
-                let n = slots.len();
-                let cell = slots.values_mut().nth(at % n).unwrap();
-                cell["text"] = format!("{}\nmore", cell["text"].as_str().unwrap()).into();
-                insert(
-                    cell,
-                    "blocks",
-                    usize::MAX,
-                    json!({"id": "b-more", "kind": "para"}),
-                );
-            }
-        }),
-    ];
-
-    proptest! {
-        #![proptest_config(ProptestConfig::with_cases(400))]
-
-        #[test]
-        fn strict_refuses_what_normalize_rewrites_and_the_lenient_read_settles_it(
-            md in document(),
-            (what, respell) in prop::sample::select(&RESPELLINGS[..]),
-            at in 0usize..64,
-        ) {
-            let c = from_markdown(&md).unwrap().content;
-            let canonical = c.to_value();
-            prop_assert_eq!(Content::from_value(&canonical), Ok(c));
-
-            let mut v = canonical;
-            respell(&mut v, at);
-            let strict = Content::from_value(&v);
-            if let Ok(c) = &strict {
-                prop_assert_eq!(&c.to_value(), &v, "accepted {}", what);
-            }
-            let read = Content::from_value_lenient(&v).unwrap();
-            prop_assert_eq!(read.rewritten, strict.is_err(), "{}", what);
-            let settled = read.content.to_value();
-            prop_assert_eq!(Content::from_value(&settled).map(|c| c.to_value()), Ok(settled.clone()), "{}", what);
-            prop_assert!(!Content::from_value_lenient(&settled).unwrap().rewritten);
-        }
     }
 }

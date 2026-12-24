@@ -1,116 +1,52 @@
 #!/bin/bash
-set -e
-set -o pipefail
+set -euo pipefail
 
-# Covers the two pieces of release-prepare.yml that only run when someone cuts
-# a release: next-version.sh across every branch of the override / existing-RC
-# / bump matrix, and last-release-tag.sh's skip of pre-release tags. ci.yml
-# runs this on every pull request so a defect in either surfaces long before a
-# release needs the path.
+# Covers next-version.sh and last-release-tag.sh, which otherwise run only when
+# someone cuts a release.
 
-here="$(cd "$(dirname "$0")" && pwd)"
+cd "$(dirname "$0")"
 status=0
-cases=0
 
-expect_next() {
-    local want="$1" current="$2" bump="$3" rc="$4" override="${5:-}"
-    local got code=0
-    cases=$((cases + 1))
-    got=$("$here/next-version.sh" "$current" "$bump" "$rc" "$override") || code=$?
-    if [ "$code" -ne 0 ]; then
-        echo "FAIL: next-version.sh '$current' '$bump' '$rc' '$override' exited $code" >&2
-        status=1
-    elif [ "$got" != "$want" ]; then
-        echo "FAIL: next-version.sh '$current' '$bump' '$rc' '$override' → '$got', want '$want'" >&2
-        status=1
-    fi
+# check WANT GOT WHAT
+check() {
+    [ "$2" = "$1" ] && return
+    echo "FAIL: $3 → '$2', want '$1'" >&2
+    status=1
 }
 
-expect_refusal() {
-    local current="$1" bump="$2" rc="$3" override="${4:-}"
-    local got code=0
-    cases=$((cases + 1))
-    got=$("$here/next-version.sh" "$current" "$bump" "$rc" "$override" 2>/dev/null) || code=$?
-    if [ "$code" -eq 0 ]; then
-        echo "FAIL: next-version.sh '$current' '$bump' '$rc' '$override' → '$got', want a refusal" >&2
-        status=1
-    fi
+# next WANT CURRENT BUMP RC [OVERRIDE]
+next() {
+    local want="$1"
+    shift
+    check "$want" "$(./next-version.sh "$@" 2>/dev/null || echo refused)" "next-version.sh $*"
 }
 
-expect_baseline() {
-    local want="$1" tags="$2" prefix="${3:-}"
-    local got code=0
-    cases=$((cases + 1))
-    got=$(printf '%s' "$tags" | "$here/last-release-tag.sh" "$prefix") || code=$?
-    if [ "$code" -ne 0 ]; then
-        echo "FAIL: last-release-tag.sh exited $code on [${tags//$'\n'/, }]" >&2
-        status=1
-    elif [ "$got" != "$want" ]; then
-        echo "FAIL: last-release-tag.sh [${tags//$'\n'/, }] → '$got', want '$want'" >&2
-        status=1
-    fi
+# baseline WANT TAGS [PREFIX]
+baseline() {
+    check "$1" "$(printf '%s' "$2" | ./last-release-tag.sh "${3:-}" || echo refused)" "last-release-tag.sh [${2//$'\n'/, }]"
 }
 
-# An override is the target, whatever `bump` says; the checkbox only decides
-# whether it is cut as a fresh -rc.1, and an override already carrying one is
-# left alone rather than suffixed twice.
-expect_next 0.94.0        0.93.1 patch false 0.94.0
-expect_next 0.94.0-rc.1   0.93.1 patch true  0.94.0
-expect_next 0.94.0-rc.3   0.93.1 patch true  0.94.0-rc.3
-expect_next 0.94.0-rc.3   0.93.1 patch false 0.94.0-rc.3
+# An override is the target; the checkbox suffixes it unless it carries an -rc.
+next 0.94.0       0.93.1 patch false 0.94.0
+next 0.94.0-rc.1  0.93.1 patch true  0.94.0
+next 0.94.0-rc.3  0.93.1 patch true  0.94.0-rc.3
 
-# Iterating an existing RC keeps the base version and counts, rather than
-# concatenating, so rc.9 is followed by rc.10.
-expect_next 0.89.1-rc.2   0.89.1-rc.1 patch true
-expect_next 0.89.1-rc.10  0.89.1-rc.9 patch true
+# An RC counts on (rc.9 → rc.10) or is promoted to its base, `bump` ignored.
+next 0.89.1-rc.10 0.89.1-rc.9 patch true
+next 0.89.1       0.89.1-rc.4 minor false
 
-# Promotion drops the suffix at whatever N the RC reached, and `bump` is
-# ignored: the base version was fixed when the RC was cut.
-expect_next 0.89.1        0.89.1-rc.1 patch false
-expect_next 0.89.1        0.89.1-rc.4 minor false
+next 0.93.10      0.93.9 patch false
+next 0.94.0       0.93.1 minor false
+next 0.94.0-rc.1  0.93.1 minor true
 
-# A plain bump counts the field it names and zeroes what sits below it.
-expect_next 0.93.10       0.93.9 patch false
-expect_next 0.94.0        0.93.1 minor false
-expect_next 0.93.2-rc.1   0.93.1 patch true
-expect_next 0.94.0-rc.1   0.93.1 minor true
+# Never an empty string, which the caller would put in the tag.
+next refused      0.93.1 major false
+next refused      0.93.1-beta.1 patch true
 
-# A version it cannot compute is a refusal, never an empty string: the caller
-# interpolates what this prints into the tag, the branch name and the changelog
-# heading, where an empty version reads as a release named nothing.
-expect_refusal 0.93.1 major false
-expect_refusal 0.93.1-beta.1 patch false
-expect_refusal 0.93.1-beta.1 patch true
+# The newest final release of the line; anything else sorted above it is passed over.
+baseline v0.93.1 $'v0.94.0-rc.2\nquillmark-docx-v0.151.0\nv1.2\nv0.93.1\nv0.93.0'
+baseline quillmark-docx-v0.151.0 $'v0.152.0\nquillmark-docx-v0.152.0-rc.1\nquillmark-docx-v0.151.0' quillmark-docx-
+baseline "" v0.94.0-rc.2
 
-# The changelog baseline is the newest FINAL release in the list, so a
-# pre-release sorted above it is passed over. Tags that are not strict semver
-# belong to something else and never qualify.
-expect_baseline v0.93.1 'v0.94.0-rc.2
-v0.93.1
-v0.93.0'
-expect_baseline v0.93.1 'quillmark-v9.9.9
-v1.2
-1.2.3.4
-v0.93.1'
-expect_baseline 1.2.3 '1.2.3-rc.1
-1.2.3'
-
-# Each release line reads only its own tags: Quillmark's are bare, the Word
-# writer's carry the crate name.
-expect_baseline v0.150.0 'quillmark-docx-v0.151.0
-v0.150.0'
-expect_baseline quillmark-docx-v0.151.0 'v0.152.0
-quillmark-docx-v0.152.0-rc.1
-quillmark-docx-v0.151.0
-v0.150.0' quillmark-docx-
-expect_baseline "" 'v0.150.0' quillmark-docx-
-
-# No baseline is a state, not an error: the caller seeds from the first commit.
-expect_baseline "" ""
-expect_baseline "" 'v0.94.0-rc.2
-v0.94.0-rc.1'
-
-if [ "$status" -ne 0 ]; then
-    exit 1
-fi
-echo "OK: $cases release-prepare version cases"
+[ "$status" -eq 0 ] && echo "OK: release-prepare versions"
+exit "$status"

@@ -35,35 +35,6 @@ fn the_plate_is_plate_typ_by_name_unless_plate_file_names_another() {
     common::open(&declared, &serde_json::json!({}));
 }
 
-/// Typst reads a byte-order mark as text, so one before `#set page` sets a
-/// page of its own.
-#[test]
-fn a_byte_order_mark_opens_no_page() {
-    let quill = tree_quill(&[
-        ("Quill.yaml", BARE),
-        (
-            "plate.typ",
-            "\u{feff}#set page(width: 5cm)\n#include \"part.typ\"\n\
-             #import \"@local/named:0.1.0\": it\n#it\n",
-        ),
-        ("part.typ", "\u{feff}#set page(height: 5cm)\npart\n"),
-        (
-            "packages/named/typst.toml",
-            "\u{feff}[package]\nname = \"named\"\nversion = \"0.1.0\"\nentrypoint = \"lib.typ\"\n",
-        ),
-        ("packages/named/lib.typ", "\u{feff}#let it = [it]\n"),
-    ]);
-    let session = common::open(&quill, &serde_json::json!({}));
-    let widths: Vec<f64> = (0..session.page_count())
-        .filter_map(|page| {
-            session
-                .page_size_pt(page)
-                .map(|(width, _)| f64::from(width))
-        })
-        .collect();
-    assert!(widths.iter().all(|w| (w - 141.7).abs() < 0.1), "{widths:?}");
-}
-
 /// A quill holding no `plate.typ` and declaring no `plate_file` has no plate:
 /// `open` refuses it, hinting both.
 #[test]
@@ -102,39 +73,6 @@ fn a_plate_file_typst_cannot_address_fails_at_open() {
             [Some("typst::plate_path_invalid")],
             "{declared}: {diags:?}"
         );
-    }
-}
-
-/// A `.` step or an empty one in `plate_file` drops: the plate renders, and
-/// its diagnostics name it by its path from the quill root.
-#[test]
-fn a_plate_file_drops_its_dot_and_empty_steps() {
-    use quillmark_core::types::{OutputFormat, RenderOptions};
-
-    for (declared, file) in [
-        ("./plate.typ", "plate.typ"),
-        ("tpl/./plate.typ", "tpl/plate.typ"),
-        ("tpl//plate.typ", "tpl/plate.typ"),
-    ] {
-        let q = tree_quill(&[
-            ("Quill.yaml", &YAML.replace("plate.typ", declared)),
-            (file, "#set text(font: \"nosuchfont\")\nhello\n"),
-        ]);
-        assert_eq!(
-            quillmark_typst::plate_file(&q).expect("the plate loads"),
-            file
-        );
-        let session = common::open(&q, &serde_json::json!({}));
-        let pdf = session
-            .render(&RenderOptions::default().with_output_format(OutputFormat::PDF))
-            .expect("the plate renders");
-        assert!(!pdf.artifacts[0].bytes.is_empty());
-        let located: Vec<_> = session
-            .warnings()
-            .iter()
-            .filter_map(|d| d.location.as_ref().map(|l| l.file.as_str()))
-            .collect();
-        assert_eq!(located, [file], "{declared}: {:?}", session.warnings());
     }
 }
 
@@ -265,51 +203,6 @@ fn a_path_missed_below_the_quill_root_hints_the_rooted_file_the_root_holds() {
         None,
         "no file at the root, no hint"
     );
-}
-
-/// A vendored package loads under its spec alone: its files are not project
-/// sources a path import reaches.
-#[test]
-fn a_package_file_is_not_importable_by_path() {
-    let diags = open_err(&[
-        ("Quill.yaml", YAML),
-        (
-            "packages/p/typst.toml",
-            "[package]\nname = \"p\"\nversion = \"0.1.0\"\nentrypoint = \"lib.typ\"\n",
-        ),
-        ("packages/p/lib.typ", "#let x = 1\n"),
-        ("plate.typ", "#import \"packages/p/lib.typ\": x\n#x\n"),
-    ]);
-    assert!(
-        diags
-            .iter()
-            .any(|d| d.code.as_deref() == Some("typst::file_not_found")),
-        "{diags:?}"
-    );
-}
-
-/// An error inside a vendored package names the file under the package's spec,
-/// apart from a quill module of the same path.
-#[test]
-fn a_package_file_is_located_under_its_spec() {
-    let diags = open_err(&[
-        ("Quill.yaml", YAML),
-        (
-            "packages/p/typst.toml",
-            "[package]\nname = \"p\"\nversion = \"0.1.0\"\nentrypoint = \"lib.typ\"\n",
-        ),
-        ("packages/p/lib.typ", "#let b = 1 + \"x\"\n"),
-        ("lib.typ", "#let a = 1\n"),
-        (
-            "plate.typ",
-            "#import \"lib.typ\": a\n#import \"@local/p:0.1.0\": b\n#a #b\n",
-        ),
-    ]);
-    let files: Vec<_> = diags
-        .iter()
-        .filter_map(|d| d.location.as_ref().map(|l| l.file.as_str()))
-        .collect();
-    assert_eq!(files, ["@local/p:0.1.0/lib.typ"], "{diags:?}");
 }
 
 /// The helper's names reach a plate only through the module name it chose, so

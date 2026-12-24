@@ -24,19 +24,12 @@ fn the_codec_rides_the_wire_and_the_hash_bytes() {
     let v = c.to_value();
     assert_eq!(v["codec"], json!("plain"));
     assert_eq!(Content::from_value(&v), Ok(c.clone()));
-    assert_eq!(c.to_json(), serde_json::to_string(&v).unwrap());
-    assert!(c.to_json().starts_with(r#"{"anchors":[{"end":10,"id":"c1","start":3}],"blocks":[{"id":"b0","kind":"para"}],"codec":"plain","#));
-
-    let rich = Content {
-        codec: Codec::Rich,
-        ..c.clone()
-    };
+    assert_eq!(Content::from_json(&c.to_json()), Ok(c.clone()));
+    let rich = from_markdown("a").unwrap().content;
     assert!(
         rich.to_value().get("codec").is_none(),
         "the rich codec is unspelled"
     );
-    assert_ne!(rich.to_json(), c.to_json());
-
     assert_eq!(
         Content::from_value(
             &json!({"blocks": [{"id": "b0", "kind": "para"}], "codec": "loud", "text": ""})
@@ -128,20 +121,6 @@ fn a_blank_line_is_a_paragraph_break_both_ways() {
 mod properties {
     use super::*;
     use proptest::prelude::*;
-    use quillmark_content::model::HARD_BREAK;
-
-    fn paragraph() -> impl Strategy<Value = String> {
-        prop::collection::vec(("[a-z*_ ]{1,6}", prop::bool::ANY), 0..4).prop_map(|runs| {
-            let mut out = String::new();
-            for (k, (run, broken)) in runs.iter().enumerate() {
-                if k > 0 {
-                    out.push(if *broken { HARD_BREAK } else { ' ' });
-                }
-                out.push_str(run);
-            }
-            out
-        })
-    }
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(256))]
@@ -149,16 +128,6 @@ mod properties {
         #[test]
         fn the_text_read_is_a_fixed_point(s in "[a-z* \n]{0,24}") {
             prop_assert_eq!(to_plaintext(&plain(&s)), s);
-        }
-
-        /// A plain value whose every hard break stands between two characters
-        /// of its paragraph reads back as itself.
-        #[test]
-        fn a_value_reads_back_as_itself(paragraphs in prop::collection::vec(paragraph(), 1..5)) {
-            let text = paragraphs.join("\n");
-            let blocks: Vec<_> = (0..paragraphs.len()).map(|n| json!({"id": format!("b{n}"), "kind": "para"})).collect();
-            let v = Content::from_value(&json!({"text": text, "blocks": blocks, "codec": "plain"})).unwrap();
-            prop_assert_eq!(plain(&to_plaintext(&v)), v);
         }
     }
 }

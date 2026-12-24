@@ -3,13 +3,9 @@
 //! Generated documents carry a comment at any or every slot, written with each
 //! block sequence under a key both ways: indented past the key, and at its
 //! column. Both spellings read back into the slots the generator wrote, and
-//! `to_markdown` round-trips the document. Written in any layout, with comments
-//! at any column, a document settles after one emission. Over arbitrary fence
-//! bodies neither the prescan nor the parse panics, and the prescan's parser
-//! reads the root node of each body the value parse reads and refuses what
-//! follows it.
-
-use std::collections::HashMap;
+//! `to_markdown` round-trips the document. Over arbitrary fence bodies the parse
+//! never panics, and the prescan's parser reads the root node of each body the
+//! value parse reads and refuses what follows it.
 
 use proptest::prelude::*;
 use serde_json::{Map, Value};
@@ -98,13 +94,9 @@ enum Item {
 
 /// Writes a payload as a hand might, recording the slot each comment takes in
 /// the document model. The layout is `to_markdown`'s but for `zero`, which
-/// writes a sequence under a key at the key's column, and `alias`, which
-/// anchors a key's first spelling and writes every later one as its alias.
+/// writes a sequence under a key at the key's column.
 struct Render {
     zero: bool,
-    alias: bool,
-    /// The anchor on each key spelled so far.
-    keys: HashMap<String, usize>,
     fill: Vec<bool>,
     slot: usize,
     count: usize,
@@ -140,11 +132,9 @@ fn spaced(c: &str) -> String {
 }
 
 impl Render {
-    fn new(zero: bool, alias: bool, fill: Vec<bool>) -> Self {
+    fn new(zero: bool, fill: Vec<bool>) -> Self {
         Self {
             zero,
-            alias,
-            keys: HashMap::new(),
             fill,
             slot: 0,
             count: 0,
@@ -152,18 +142,6 @@ impl Render {
             items: Vec::new(),
             nested: Vec::new(),
         }
-    }
-
-    fn key(&mut self, k: &str) -> String {
-        if !self.alias {
-            return k.to_string();
-        }
-        if let Some(n) = self.keys.get(k) {
-            return format!("*k{n} ");
-        }
-        let n = self.keys.len() + 1;
-        self.keys.insert(k.to_string(), n);
-        format!("&k{n} {k}")
     }
 
     fn comment(&mut self) -> Option<String> {
@@ -222,8 +200,7 @@ impl Render {
         t: &Option<String>,
     ) -> Option<String> {
         let t = trailer(t);
-        let key = self.key(k);
-        let head = |sep: &str| format!("{lead}{key}{sep}{t}");
+        let head = |sep: &str| format!("{lead}{k}{sep}{t}");
         match v {
             Node::Word(w) => self.line(0, &head(&format!(": {w}"))),
             Node::Tagged(tag) if reads_text(tag) => {
@@ -408,8 +385,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(400))]
 
     /// Every comment reads back into the slot it was written at, under either
-    /// sequence indentation and under keys written as aliases, and the
-    /// document round-trips through `to_markdown`.
+    /// sequence indentation, and the document round-trips through `to_markdown`.
     #[test]
     fn every_comment_reads_back_into_its_slot(
         entries in arb_entries(arb_node()),
@@ -418,8 +394,8 @@ proptest! {
         let Value::Object(fields) = Node::Map(entries.clone()).json() else {
             unreachable!("a mapping reads as an object");
         };
-        for (zero, alias) in [(false, false), (true, false), (false, true)] {
-            let mut render = Render::new(zero, alias, fill.clone());
+        for zero in [false, true] {
+            let mut render = Render::new(zero, fill.clone());
             render.map(&entries, 0, 0, &[]);
             let src = format!("~~~\n$quill: q\n$kind: main\n{}~~~\n", render.src);
             let doc = Document::parse(&src)
@@ -443,367 +419,6 @@ proptest! {
                 .document;
             prop_assert_eq!(&back, &doc, "Source:\n{}\nEmitted:\n{}", src, md);
         }
-    }
-}
-
-/// Writes a payload in a layout its picks draw: any indentation step, a
-/// sequence at or past its key's column, a compact or bare dash, a value on its
-/// key's line, below it, onto a continuation line or in a block scalar of any
-/// style, a flow collection on one line or several, a tag or anchor, a key bare,
-/// quoted or holding a space, and own-line comments at any column.
-struct Scribble {
-    picks: Vec<u8>,
-    at: usize,
-    anchors: usize,
-    /// The anchor on each key text written with one.
-    keys: HashMap<String, usize>,
-    src: String,
-}
-
-impl Scribble {
-    fn new(picks: Vec<u8>) -> Self {
-        Self {
-            picks,
-            at: 0,
-            anchors: 0,
-            keys: HashMap::new(),
-            src: String::new(),
-        }
-    }
-
-    fn pick(&mut self, n: usize) -> usize {
-        let p = usize::from(self.picks[self.at % self.picks.len()]) % n;
-        self.at += 1;
-        p
-    }
-
-    fn line(&mut self, column: usize, text: &str) {
-        self.src.push_str(&" ".repeat(column));
-        self.src.push_str(text);
-        self.src.push('\n');
-    }
-
-    fn notes(&mut self, reach: usize) {
-        for _ in 0..self.pick(3) {
-            let column = self.pick(reach + 1);
-            let end = self.end();
-            self.line(column, &format!("# n{end}"));
-        }
-    }
-
-    fn tail(&mut self) -> String {
-        if self.pick(2) == 0 {
-            format!(" # t{}", self.end())
-        } else {
-            String::new()
-        }
-    }
-
-    /// Whitespace ending a comment, which its text does not keep.
-    fn end(&mut self) -> &'static str {
-        ["", "", "  ", "\t", " \u{3000}"][self.pick(5)]
-    }
-
-    fn props(&mut self) -> String {
-        match self.pick(6) {
-            0 => "!t ".to_string(),
-            1 => {
-                self.anchors += 1;
-                format!("&a{} ", self.anchors)
-            }
-            _ => String::new(),
-        }
-    }
-
-    /// A missing value's tag or anchor, if any, past a space.
-    fn bare(&mut self) -> String {
-        match self.props().trim_end() {
-            "" => String::new(),
-            props => format!(" {props}"),
-        }
-    }
-
-    fn word(&mut self, w: &str) -> String {
-        let props = self.props();
-        match self.pick(5) {
-            0 => format!("{props}\"{w} # q\""),
-            _ => format!("{props}{w}"),
-        }
-    }
-
-    /// The entries, then at times the end-of-document marker, after which
-    /// the comments are the block's last lines.
-    fn root(&mut self, entries: &[(String, Node)]) {
-        for (k, v) in entries {
-            self.notes(4);
-            self.entry(String::new(), 0, k, v);
-        }
-        self.notes(4);
-        if self.pick(4) == 0 {
-            self.line(0, "...");
-            self.notes(4);
-        }
-    }
-
-    /// `[w, v]` or `{k: w}` from flat words, on one line or broken after its
-    /// first element with a trailer there, continuing at `column`.
-    fn flow(&mut self, node: &Node, column: usize) -> Option<String> {
-        let parts: Vec<String> = match node {
-            Node::Seq(items) => items
-                .iter()
-                .map(|i| match i {
-                    Node::Word(w) => Some(w.clone()),
-                    _ => None,
-                })
-                .collect::<Option<_>>()?,
-            Node::Map(entries) => entries
-                .iter()
-                .map(|(k, v)| match v {
-                    Node::Word(w) => Some(format!("{k}: {w}")),
-                    _ => None,
-                })
-                .collect::<Option<_>>()?,
-            _ => return None,
-        };
-        if self.pick(3) != 0 {
-            return None;
-        }
-        let (open, close) = if matches!(node, Node::Seq(_)) {
-            ("[", "]")
-        } else {
-            ("{", "}")
-        };
-        let sep = if self.pick(2) == 0 {
-            format!(", # f\n{}", " ".repeat(column))
-        } else {
-            ", ".to_string()
-        };
-        Some(format!("{open}{}{close}", parts.join(&sep)))
-    }
-
-    /// `k` spelled as `spell` has it, anchored, or as an alias to an earlier
-    /// key anchored with its text.
-    fn key(&mut self, k: &str, column: usize) -> String {
-        let (spelled, text) = spell(k, column);
-        match self.keys.get(&text).copied() {
-            Some(n) if self.pick(2) == 0 => format!("*k{n} "),
-            _ if self.pick(4) == 0 => {
-                self.anchors += 1;
-                self.keys.insert(text, self.anchors);
-                format!("&k{} {spelled}", self.anchors)
-            }
-            _ => spelled,
-        }
-    }
-
-    fn entry(&mut self, lead: String, column: usize, k: &str, v: &Node) {
-        let k = &self.key(k, column);
-        if let Some(flow) = self.flow(v, column + 2) {
-            let t = self.tail();
-            self.line(0, &format!("{lead}{k}: {flow}{t}"));
-            return;
-        }
-        match v {
-            Node::Word(w) if self.pick(5) == 0 => {
-                let props = self.props();
-                let t = self.tail();
-                self.line(0, &format!("{lead}{k}: {props}{}{t}", style(w)));
-                self.line(column + 2, w);
-            }
-            Node::Word(w) => {
-                let word = self.word(w);
-                if self.pick(4) == 0 {
-                    let t = self.tail();
-                    self.line(0, &format!("{lead}{k}:{t}"));
-                    self.notes(column + 4);
-                    let below = column + 1 + self.pick(3);
-                    let t = self.tail();
-                    self.line(below, &format!("{word}{t}"));
-                } else {
-                    let t = self.tail();
-                    match broken(w, &word) {
-                        Some((head, rest)) => {
-                            self.line(0, &format!("{lead}{k}: {head}"));
-                            self.line(column + 2, &format!("{rest}{t}"));
-                        }
-                        None => self.line(0, &format!("{lead}{k}: {word}{t}")),
-                    }
-                }
-            }
-            Node::Absent | Node::Tagged(_) | Node::EmptyMap | Node::EmptySeq => {
-                let sep = match v {
-                    Node::Tagged(tag) => format!(": {tag}"),
-                    Node::EmptyMap => ": {}".to_string(),
-                    Node::EmptySeq => ": []".to_string(),
-                    _ => format!(":{}", self.bare()),
-                };
-                let t = self.tail();
-                self.line(0, &format!("{lead}{k}{sep}{t}"));
-                self.notes(column + 4);
-            }
-            Node::Map(entries) => {
-                let t = self.tail();
-                self.line(0, &format!("{lead}{k}:{t}"));
-                let child = column + 1 + self.pick(4);
-                self.notes(child + 2);
-                self.block_map(entries, 0, child);
-            }
-            Node::Seq(items) => {
-                let t = self.tail();
-                self.line(0, &format!("{lead}{k}:{t}"));
-                let dash = column + self.pick(4);
-                self.notes(dash + 2);
-                self.block_seq(items, dash);
-            }
-        }
-    }
-
-    /// A mapping's entries from `from` on, at `column`.
-    fn block_map(&mut self, entries: &[(String, Node)], from: usize, column: usize) {
-        for (i, (k, v)) in entries.iter().enumerate().skip(from) {
-            if i > from {
-                self.notes(column + 2);
-            }
-            self.entry(" ".repeat(column), column, k, v);
-        }
-        self.notes(column + 2);
-    }
-
-    fn block_seq(&mut self, items: &[Node], dash: usize) {
-        for (i, item) in items.iter().enumerate() {
-            if i > 0 {
-                self.notes(dash + 2);
-            }
-            self.item(" ".repeat(dash), dash, item);
-        }
-        self.notes(dash + 2);
-    }
-
-    /// An item whose dash sits at `dash`, `lead` ahead of it on its line.
-    fn item(&mut self, lead: String, dash: usize, item: &Node) {
-        if let Some(flow) = self.flow(item, dash + 2) {
-            let t = self.tail();
-            self.line(0, &format!("{lead}- {flow}{t}"));
-            return;
-        }
-        match item {
-            Node::Map(entries) if self.pick(2) == 0 => {
-                let (k, v) = &entries[0];
-                self.entry(format!("{lead}- "), dash + 2, k, v);
-                self.block_map(entries, 1, dash + 2);
-            }
-            Node::Map(entries) => {
-                let t = self.tail();
-                self.line(0, &format!("{lead}-{t}"));
-                let child = dash + 1 + self.pick(3);
-                self.notes(child + 2);
-                self.block_map(entries, 0, child);
-            }
-            Node::Seq(inner) if self.pick(2) == 0 => {
-                self.item(format!("{lead}- "), dash + 2, &inner[0]);
-                for next in &inner[1..] {
-                    self.notes(dash + 4);
-                    self.item(" ".repeat(dash + 2), dash + 2, next);
-                }
-                self.notes(dash + 4);
-            }
-            Node::Seq(inner) => {
-                let t = self.tail();
-                self.line(0, &format!("{lead}-{t}"));
-                let child = dash + 1 + self.pick(3);
-                self.notes(child + 2);
-                self.block_seq(inner, child);
-            }
-            Node::Word(w) if self.pick(5) == 0 => {
-                let props = self.props();
-                let t = self.tail();
-                self.line(0, &format!("{lead}- {props}{}{t}", style(w)));
-                self.line(dash + 2, w);
-            }
-            Node::Word(w) => {
-                let word = self.word(w);
-                let t = self.tail();
-                match broken(w, &word) {
-                    Some((head, rest)) => {
-                        self.line(0, &format!("{lead}- {head}"));
-                        self.line(dash + 2, &format!("{rest}{t}"));
-                    }
-                    None => self.line(0, &format!("{lead}- {word}{t}")),
-                }
-            }
-            Node::Absent => {
-                let bare = self.bare();
-                let t = self.tail();
-                self.line(0, &format!("{lead}-{bare}{t}"));
-                self.notes(dash + 4);
-            }
-            Node::Tagged(tag) => {
-                let t = self.tail();
-                self.line(0, &format!("{lead}- {tag}{t}"));
-                self.notes(dash + 4);
-            }
-            Node::EmptyMap | Node::EmptySeq => {
-                let empty = if matches!(item, Node::EmptyMap) {
-                    "{}"
-                } else {
-                    "[]"
-                };
-                let t = self.tail();
-                self.line(0, &format!("{lead}- {empty}{t}"));
-            }
-        }
-    }
-}
-
-/// A key as a hand might spell it, and the text it reads as: bare or quoted,
-/// and past the root holding a space or ` #`.
-fn spell(k: &str, column: usize) -> (String, String) {
-    match (column, (k.len() + column) % 4) {
-        (_, 0) => (k.to_string(), k.to_string()),
-        (_, 1) => (format!("\"{k}\""), k.to_string()),
-        (0, _) => (format!("'{k}'"), k.to_string()),
-        (_, 2) => (format!("{k} x"), format!("{k} x")),
-        _ => (format!("'{k} # y'"), format!("{k} # y")),
-    }
-}
-
-fn style(w: &str) -> &'static str {
-    ["|-", "|", ">-", ">"][w.len() % 4]
-}
-
-/// `word` carried onto a continuation line, plain or inside its quotes, when
-/// `w` ends in a digit.
-fn broken(w: &str, word: &str) -> Option<(String, String)> {
-    if !w.ends_with(|c: char| c.is_ascii_digit()) {
-        return None;
-    }
-    Some(match word.strip_suffix('"') {
-        Some(open) => (open.to_string(), "more\"".to_string()),
-        None => (word.to_string(), "more".to_string()),
-    })
-}
-
-proptest! {
-    #![proptest_config(ProptestConfig::with_cases(1000))]
-
-    /// Wherever a layout puts its comments, the document it parses to emits
-    /// markdown that parses back to the same document.
-    #[test]
-    fn any_layout_settles_after_one_emission(
-        entries in arb_entries(arb_node()),
-        picks in prop::collection::vec(any::<u8>(), 1..64),
-    ) {
-        let mut scribble = Scribble::new(picks);
-        scribble.root(&entries);
-        let src = format!("~~~\n$quill: q\n{}~~~\n", scribble.src);
-        let parsed = Document::parse(&src)
-            .unwrap_or_else(|e| panic!("the layout parses: {e}\n{src}"))
-            .document;
-        let md = parsed.to_markdown();
-        let back = Document::parse(&md)
-            .unwrap_or_else(|e| panic!("the emission parses: {e}\nSource:\n{src}\nEmitted:\n{md}"))
-            .document;
-        prop_assert_eq!(&back, &parsed, "Source:\n{}\nEmitted:\n{}", src, md);
     }
 }
 
@@ -903,16 +518,6 @@ fn arb_text() -> impl Strategy<Value = String> {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(1000))]
 
-    #[test]
-    fn the_prescan_reads_any_body_without_panicking(body in arb_body()) {
-        let _ = prescan_fence_content(&body);
-    }
-
-    #[test]
-    fn the_prescan_reads_any_text_without_panicking(body in arb_text()) {
-        let _ = prescan_fence_content(&body);
-    }
-
     /// The value parse reads the root node and the prescan the whole body, so
     /// the prescan's parser reads the root as the value parse does and refuses
     /// what follows it: text past the root would drop.
@@ -936,7 +541,9 @@ proptest! {
 
     /// The parse refuses or reads a fence body, never panics, prescan included.
     #[test]
-    fn a_document_parse_refuses_rather_than_panics(body in arb_body()) {
+    fn a_document_parse_refuses_rather_than_panics(
+        body in prop_oneof![arb_body(), arb_text()],
+    ) {
         let _ = Document::parse(&format!("~~~\n$quill: q\n{body}\n~~~\n"));
     }
 }

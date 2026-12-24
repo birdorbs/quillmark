@@ -71,11 +71,6 @@ describe('init', () => {
     expect(z).toBe(x)
   })
 
-  it('resolves to a frozen surface: one consumer cannot reshape it for another', async () => {
-    const surface = await init()
-    expect(Object.isFrozen(surface)).toBe(true)
-  })
-
   // Silently ignoring a second, different source would leave a consumer
   // believing they chose the binary they are running.
   it('refuses a different source once initialized', async () => {

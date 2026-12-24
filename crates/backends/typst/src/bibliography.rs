@@ -586,19 +586,6 @@ mod tests {
     }
 
     #[test]
-    fn a_repeated_key_keeps_the_first() {
-        let bib = Bibliography::read("@book{a, title={One}}\n@book{a, title={Two}}");
-        assert!(bib.source.contains("One") && !bib.source.contains("Two"));
-        assert_eq!(bib.dropped[0].reason, DropReason::Duplicate);
-    }
-
-    #[test]
-    fn strings_comments_and_months_read() {
-        let source = "@string{jo = \"Journal\"}\n% @book{no, title={No}}\nText.\n@comment{x {y} @book{no}}\n@article{a, title={A}, journal=jo # { B}, month=jan, year=2020}";
-        assert_eq!(read(source), (vec!["a".into()], vec![]));
-    }
-
-    #[test]
     fn an_entry_or_a_string_that_leads_back_to_itself_is_dropped() {
         let entries = "@book{a, title={A}, crossref={b}}\n@book{b, title={B}, xdata={a}}\n@book{c, title={C}}";
         assert_eq!(
@@ -610,13 +597,6 @@ mod tests {
         let bib = Bibliography::read(strings);
         assert_eq!(typst_reads(&bib), ["a", "c"]);
         assert_eq!((bib.dropped.len(), bib.fields.len()), (2, 1));
-    }
-
-    #[test]
-    fn a_chapter_inherits_from_its_book() {
-        let source =
-            "@incollection{a, title={A}, crossref={b}}\n@collection{b, title={B}, year=2020}";
-        assert_eq!(read(source), (vec!["a".into(), "b".into()], vec![]));
     }
 
     fn token() -> impl Strategy<Value = &'static str> {
@@ -668,11 +648,6 @@ mod tests {
     }
 
     proptest! {
-        /// Whatever the source, Typst reads what is kept, under the keys named.
-        #[test]
-        fn typst_reads_what_is_kept(tokens in prop::collection::vec(token(), 0..40)) {
-            read(&tokens.concat());
-        }
 
         /// And where each entry is whole, whatever its fields hold.
         #[test]

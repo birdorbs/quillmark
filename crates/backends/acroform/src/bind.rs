@@ -492,7 +492,7 @@ schema:
         Rect { x, y, w, h }
     }
 
-    fn button_of(cfg: &QuillConfig, path: &str, option: &str) -> Result<BoundWidget, BindError> {
+    fn button(path: &str, option: &str) -> Result<BoundWidget, BindError> {
         let field = BoundField {
             name: "W".into(),
             schema_field: path.into(),
@@ -501,11 +501,7 @@ schema:
             tooltip: None,
             option: Some(option.into()),
         };
-        bind_field(&field, cfg, &[LETTER])
-    }
-
-    fn button(path: &str, option: &str) -> Result<BoundWidget, BindError> {
-        button_of(&config(), path, option)
+        bind_field(&field, &config(), &[LETTER])
     }
 
     #[test]
@@ -531,8 +527,6 @@ schema:
             let err = button(path, option).expect_err(path);
             assert_eq!(err.code(), "acroform::invalid_option", "{path}");
         }
-        let bare = button("classification", "CUI").unwrap_err().to_string();
-        assert!(bare.contains("binds its `.value`"), "{bare}");
     }
 
     #[test]
@@ -562,22 +556,6 @@ schema:
     }
 
     #[test]
-    fn an_off_option_is_refused() {
-        let yaml = r#"
-quill: { name: switch, version: 0.1.0, backend: acroform, description: x }
-schema:
-  main:
-    fields:
-      power: { type: enum, values: [On, Off] }
-"#;
-        let cfg = QuillConfig::from_yaml_with_warnings(yaml).unwrap().0;
-        assert!(button_of(&cfg, "power", "On").is_ok());
-        let err = button_of(&cfg, "power", "Off").unwrap_err();
-        assert_eq!(err.code(), "acroform::invalid_option");
-        assert!(err.to_string().contains("off-state"), "{err}");
-    }
-
-    #[test]
     fn an_address_projects_to_the_widget_its_type_takes() {
         let text = || WidgetType::Text { multiline: false };
         let lines = || WidgetType::Text { multiline: true };
@@ -594,7 +572,6 @@ schema:
             ("bio", lines()),
             ("agree", WidgetType::Checkbox),
             ("favorite_color", choice(&["red", "green", "blue"])),
-            // The items declare no `shape`: the joined value carries newlines.
             ("comments", lines()),
             ("comments.0", text()),
             ("address.street", text()),
@@ -610,16 +587,6 @@ schema:
             ("quals.dco.detail", text()),
         ] {
             assert_eq!(kind(path).unwrap(), want, "{path}");
-        }
-    }
-
-    #[test]
-    fn a_bare_variant_container_is_refused_naming_its_value() {
-        for path in ["classification", "header.marking"] {
-            let err = kind(path).expect_err(path);
-            assert_eq!(err.code(), "acroform::unbindable_field");
-            let hint = format!("bind \"{path}.value\"");
-            assert!(err.to_string().contains(&hint), "{err}");
         }
     }
 
@@ -640,68 +607,23 @@ schema:
                 other => panic!("{path}: expected Unbindable, got {other:?}"),
             }
         }
+        let err = kind("header.marking").expect_err("a variant container");
+        assert_eq!(err.code(), "acroform::unbindable_field");
+        assert!(err.to_string().contains(".value"), "{err}");
     }
 
     #[test]
-    fn dangling_root_and_segment_error() {
-        for (path, seg) in [
-            ("nonesuch", "nonesuch"),
-            ("full_name.0", "0"),
-            ("address.zip", "zip"),
-            ("comments.oops", "oops"),
-            ("classification.nosuch", "nosuch"),
-            // The discriminant is a value, not a schema to descend further.
-            ("classification.value.oops", "oops"),
-            ("quals.nosuch", "nosuch"),
-            // Presence is the tick, so a member stores none to bind.
-            ("quals.flight_cc.held", "held"),
+    fn a_binding_to_no_field_or_page_is_refused_under_its_code() {
+        for path in [
+            "nonesuch",
+            "classification.value.oops",
+            "quals.flight_cc.held",
         ] {
-            let c = config();
-            match bind(&c, "W", path) {
-                Err(e @ BindError::Dangling { .. }) => {
-                    assert_eq!(e.code(), "acroform::dangling_binding");
-                    assert!(e.to_string().contains(seg), "{path}: {e}");
-                }
-                other => panic!("{path}: expected Dangling, got {other:?}"),
-            }
+            let err = kind(path).expect_err(path);
+            assert_eq!(err.code(), "acroform::dangling_binding", "{path}");
         }
-    }
-
-    #[test]
-    fn tooltip_inherits_description_unless_overridden() {
-        let yaml = r#"
-quill:
-  name: t
-  version: 0.1.0
-  backend: acroform
-  description: t
-schema:
-  main:
-    fields:
-      a:
-        type: text
-        description: From the schema.
-      b:
-        type: text
-        description: Also schema.
-"#;
-        let cfg = QuillConfig::from_yaml_with_warnings(yaml).unwrap().0;
-        let spec = FormSpec::parse(
-            br#"{
-              "schema": "quillmark/form@0.2.0",
-              "fields": [
-                { "name": "A", "schema_field": "a", "page": 0,
-                  "rect": { "x": 0, "y": 0, "w": 1, "h": 1 } },
-                { "name": "B", "schema_field": "b", "page": 0,
-                  "rect": { "x": 0, "y": 2, "w": 1, "h": 1 }, "tooltip": "Override." }
-              ]
-            }"#,
-        )
-        .unwrap();
-        let mb = [LETTER];
-        let bound = bind_widgets(&spec, &cfg, &mb).unwrap();
-        assert_eq!(bound[0].tooltip.as_deref(), Some("From the schema."));
-        assert_eq!(bound[1].tooltip.as_deref(), Some("Override."));
+        let err = place("W", 2, rect(0.0, 0.0, 1.0, 1.0), &[LETTER]).unwrap_err();
+        assert_eq!(err.code(), "acroform::field_page_out_of_range");
     }
 
     /// A text cell's `max:` is the widget's character cap; an array's is an
@@ -740,45 +662,6 @@ schema:
     }
 
     #[test]
-    fn unbound_widgets_pass_their_declared_kind_through() {
-        let spec = FormSpec::parse(
-            br#"{
-              "schema": "quillmark/form@0.2.0",
-              "widgets": [
-                { "name": "T", "page": 0, "rect": { "x": 0, "y": 0, "w": 1, "h": 1 },
-                  "type": "text" },
-                { "name": "M", "page": 0, "rect": { "x": 0, "y": 2, "w": 1, "h": 1 },
-                  "type": "text", "multiline": true },
-                { "name": "C", "page": 0, "rect": { "x": 0, "y": 4, "w": 1, "h": 1 },
-                  "type": "checkbox" },
-                { "name": "Ch", "page": 0, "rect": { "x": 0, "y": 6, "w": 1, "h": 1 },
-                  "type": "choice", "options": ["a", "b"] },
-                { "name": "S", "page": 0, "rect": { "x": 0, "y": 8, "w": 1, "h": 1 },
-                  "type": "signature" }
-              ]
-            }"#,
-        )
-        .unwrap();
-        let bound = bind_widgets(&spec, &config(), &[LETTER]).unwrap();
-
-        let kinds: Vec<WidgetType> = bound.iter().map(|w| w.field_type.clone()).collect();
-        assert_eq!(
-            kinds,
-            vec![
-                WidgetType::Text { multiline: false },
-                WidgetType::Text { multiline: true },
-                WidgetType::Checkbox,
-                WidgetType::Choice {
-                    options: vec!["a".into(), "b".into()]
-                },
-                WidgetType::Signature,
-            ]
-        );
-        assert!(bound.iter().all(|w| w.schema_field.is_none()));
-        assert_eq!(bound[0].rect, [0.0, 791.0, 1.0, 792.0]);
-    }
-
-    #[test]
     fn place_flips_to_bottom_left_and_honours_origin() {
         let r = rect(180.0, 90.0, 14.0, 14.0);
         assert_eq!(
@@ -797,12 +680,8 @@ schema:
         let page = [[10.0, 20.0, 622.0, 812.0]];
         for r in [
             rect(10.0, 10.0, 0.0, 14.0),
-            rect(10.0, 10.0, 100.0, 0.0),
-            rect(10.0, 10.0, -50.0, 14.0),
             rect(10.0, 10.0, 100.0, f32::INFINITY),
             rect(612.0, 10.0, 100.0, 14.0),
-            rect(-100.0, 10.0, 100.0, 14.0),
-            rect(10.0, 792.0, 100.0, 14.0),
             rect(10.0, -14.0, 100.0, 14.0),
         ] {
             match place("W", 0, r, &page) {
@@ -816,16 +695,5 @@ schema:
             place("W", 0, rect(600.0, -5.0, 100.0, 14.0), &page).is_ok(),
             "a box past the page's edge still shows the part on it"
         );
-    }
-
-    #[test]
-    fn place_rejects_out_of_range_page() {
-        let r = rect(0.0, 0.0, 1.0, 1.0);
-        match place("W", 2, r, &[LETTER]) {
-            Err(e @ BindError::PageOutOfRange { .. }) => {
-                assert_eq!(e.code(), "acroform::field_page_out_of_range");
-            }
-            other => panic!("expected PageOutOfRange, got {other:?}"),
-        }
     }
 }

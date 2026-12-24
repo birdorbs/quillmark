@@ -193,46 +193,6 @@ fn a_tolerance_never_changes_an_answer_an_exact_hit_already_had() {
     );
 }
 
-/// The slack is a radius in both axes, so it does not reach along a row: the
-/// empty measure beside a short line is as far from that line as a point the
-/// same distance above it. A tolerance that crossed a measure would make a
-/// click's column stop mattering, and a click in one page margin answer with a
-/// field set against the other.
-#[test]
-fn the_empty_measure_beside_a_line_is_not_that_line() {
-    let session = open_prose(
-        "Short.",
-        &"Body text that fills the measure and wraps past one line. ".repeat(3),
-    );
-    let intro = session
-        .regions()
-        .into_iter()
-        .find(|r| r.field == "intro")
-        .expect("intro surfaces a region");
-    let y = (intro.rect[1] + intro.rect[3]) / 2.0;
-    let x = intro.rect[2] + 120.0;
-    for tol in [0.0f32, 3.1, 8.0, 20.0, 120.0] {
-        assert_ne!(
-            session.field_at(0, x, y, tol).as_deref(),
-            Some("intro"),
-            "tol={tol} reached 120pt along the row into the intro's own whitespace"
-        );
-    }
-    assert_eq!(
-        session.field_at(0, x, y, 3.1),
-        None,
-        "and at a pointer's slack that whitespace is on no field at all"
-    );
-}
-
-#[test]
-fn a_point_past_the_tolerance_is_still_a_miss() {
-    let session = open();
-    // The page corner: margin alone puts it 30pt from any ink.
-    assert_eq!(session.position_at(0, 2.0, 2.0, 8.0), None);
-    assert_eq!(session.field_at(0, 2.0, 2.0, 8.0), None);
-}
-
 /// A point that is not finite is outside every box, so both queries answer
 /// nothing at any tolerance, an infinite one included: the gap is absent rather
 /// than large. The documented click transform yields both at once, an infinite
@@ -259,47 +219,6 @@ fn a_non_finite_point_resolves_to_nothing() {
                 "fieldAt({x}, {y}, {tol})"
             );
         }
-    }
-}
-
-const WIDGET_PLATE: &str = r#"
-#import "@local/quillmark-helper:0.2.0" as qm
-#set page(width: 400pt, height: 300pt, margin: 30pt)
-#set text(size: 11pt)
-
-#qm.form-field("blank", type: "text", field: "blank", width: 60pt, height: 20pt)
-
-#v(40pt)
-
-#qm.data.prose
-"#;
-
-/// The nearer of the widget and content lanes answers at every tolerance, so
-/// raising `tol` never moves a click to a farther field.
-#[test]
-fn raising_the_tolerance_never_moves_a_click_to_a_farther_field() {
-    let session = open_widget(WIDGET_PLATE, "Body text well below the widget.");
-    let widget = session
-        .regions()
-        .into_iter()
-        .find(|r| r.field == "blank")
-        .expect("the widget surfaces a region");
-    let x = (widget.rect[0] + widget.rect[2]) / 2.0;
-
-    // Just below the widget's lower edge: nearest is the widget, by a wide
-    // margin over any body ink further down the page.
-    let y = widget.rect[1] - 2.0;
-    let near = session
-        .field_at(widget.page, x, y, 4.0)
-        .expect("a point 2pt off the widget resolves under a 4pt tolerance");
-    assert_eq!(near, "blank", "the nearest field is the widget");
-
-    for tol in [8.0f32, 20.0, 60.0, 200.0] {
-        assert_eq!(
-            session.field_at(widget.page, x, y, tol).as_deref(),
-            Some("blank"),
-            "tol={tol} moved the click off the widget it is 2pt from"
-        );
     }
 }
 

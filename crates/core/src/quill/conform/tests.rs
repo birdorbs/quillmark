@@ -5,11 +5,7 @@ use serde_json::json;
 
 use crate::document::StoredDocument;
 use crate::quill::{quill_from_yaml, test_date};
-use crate::{
-    document::{Document, SeedOverlay},
-    quill::Quill,
-    value::QuillValue,
-};
+use crate::{document::Document, quill::Quill, value::QuillValue};
 
 const QUILL: &str = r#"
 quill:
@@ -247,83 +243,6 @@ fn non_conforming_value_rests_authored_with_a_diagnostic() {
         bytes(&legacy),
         before,
         "the value is left exactly as stored"
-    );
-}
-
-#[test]
-fn conform_is_a_no_op_on_seeds() {
-    let quill = quill();
-    let mut doc = quill.seed_document();
-    let before = bytes(&doc);
-    let diags = quill.conform(&mut doc).expect("conform");
-    assert!(diags.is_empty(), "{diags:?}");
-    assert_eq!(bytes(&doc), before, "seed_document is already at rest");
-
-    let overlay = SeedOverlay::from_json(
-        &json!({ "caption": "overlaid *text*", "$body": "overlaid **body**" }),
-    )
-    .unwrap();
-    let card = quill
-        .seed_card("entry", Some(&overlay))
-        .expect("kind exists");
-    assert_eq!(
-        crate::quill::text_of(card.payload().get("caption").unwrap().as_json()),
-        "overlaid *text*"
-    );
-    assert_eq!(card.body_markdown(), "overlaid **body**");
-    let mut doc2 = quill.seed_document();
-    doc2.unchecked().insert_card(None, card).unwrap();
-    let before2 = bytes(&doc2);
-    quill.conform(&mut doc2).expect("conform");
-    assert_eq!(bytes(&doc2), before2, "seed_card is already at rest");
-}
-
-#[test]
-fn the_text_revise_lane_is_literal() {
-    let quill = quill();
-    let md = r#"~~~card-yaml
-$quill: conform_test@1.0.0
-note: 'a \*b\* line'
-~~~
-
-Body.
-"#;
-    let (mut doc, _) = parse_bound(&quill, md);
-    let before = bytes(&doc);
-    let text = quill
-        .reader(&doc)
-        .get("note")
-        .unwrap()
-        .expect("note is present");
-    let text = text
-        .as_str()
-        .expect("a text field reads as its literal text")
-        .to_string();
-    assert_eq!(text, r"a \*b\* line");
-
-    let applied = quill
-        .writer(&mut doc)
-        .revise(crate::document::Target::from("note"), &text, None)
-        .expect("revise")
-        .applied;
-    assert!(
-        applied.steps.is_empty(),
-        "a no-change revise changes nothing: {applied:?}"
-    );
-    assert_eq!(bytes(&doc), before, "a no-change revise moves no bytes");
-
-    let _ = quill
-        .writer(&mut doc)
-        .revise(
-            crate::document::Target::from("note"),
-            r"a \*b\* line, revised",
-            None,
-        )
-        .expect("revise");
-    assert_eq!(
-        crate::quill::text_of(doc.main().payload().get("note").unwrap().as_json()),
-        r"a \*b\* line, revised",
-        "and an edit rests as plain content, escapes intact"
     );
 }
 

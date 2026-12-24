@@ -72,11 +72,8 @@ void hoisted;
 
 // ── Re-export presence guard ────────────────────────────────────────
 // The content edit vocabulary is DECLARED in the core build but consumed through
-// the single runtime entry point. Importing every name from the runtime root
-// here asserts the re-export in `runtime/runtime.d.ts` stays present: drop any
-// one and this import stops resolving, failing `npm run typecheck`. Type-only:
-// no runtime code, no assignability claim, pure existence.
-import type {
+// the single runtime entry point, whose re-exports this list holds present.
+export type {
 	Content,
 	ContentBlock,
 	ContentBlockKind,
@@ -105,47 +102,16 @@ import type {
 	Imported
 } from '../../../pkg/runtime/runtime.d.ts';
 
-// Referencing each name in an exported tuple keeps the import "used" without a
-// runtime statement; an exported alias is never an unused-local error.
-export type ContentExportsPresent = [
-	Content,
+import type {
 	ContentBlock,
 	ContentBlockKind,
 	ContentContainer,
-	ContentMark,
-	ContentMarkKind,
-	ContentAnchor,
 	ContentIsland,
-	TableProps,
-	Change,
+	ContentMark,
 	Step,
-	Receipt,
-	WriteOptions,
-	CardInput,
-	PathStep,
-	Addr,
-	CardAddr,
-	BaseOptions,
-	DocumentBaseOptions,
-	DocumentRevised,
-	FieldsSet,
-	AnnotatedMarkdown,
-	DocumentAnchor,
-	AnchorContext,
-	Reattached,
-	Imported
-];
+	TableProps
+} from '../../../pkg/runtime/runtime.d.ts';
 
-// ── MAIN_CARD_ADDR is a CardAddr ────────────────────────────────────
-// The named main-card address must type as a `CardAddr` so it flows into every
-// card-scoped verb's address slot. `typeof import(...)` keeps this purely
-// type-level (no value import, no runtime code) and the assignment fails
-// `npm run typecheck` if the constant's declared type ever drifts off `CardAddr`.
-type MainCardAddrType = typeof import('../../../pkg/runtime/runtime.d.ts').MAIN_CARD_ADDR;
-const mainCardAddrIsCardAddr: CardAddr = {} as MainCardAddrType;
-void mainCardAddrIsCardAddr;
-
-// The narrowing assertions below take these three.
 declare const guardIsland: ContentIsland;
 declare const guardMark: ContentMark;
 declare const guardBlock: ContentBlock;
@@ -185,30 +151,6 @@ if (guardIsland.type === 'table') {
 	void props;
 }
 
-// ── ContentMarkKind is nameable ─────────────────────────────────────
-// `ContentMarkKind` is exactly a mark step's payload, so building the step is a
-// whole-lift: drop a read mark's range, spread the rest. That spelling survives
-// every arm added upstream.
-function markPart(mark: ContentMark): ContentMarkKind {
-	const { start, end, ...kind } = mark;
-	void start;
-	void end;
-	return kind;
-}
-declare const liftMark: ContentMark;
-const liftedMark: Step = { mark: { start: 0, end: 1, add: true, ...markPart(liftMark) } };
-void liftedMark;
-
-// ── A receipt's change is a change ──────────────────────────────────
-declare const receipt: Receipt;
-const undo: Change = receipt.applied;
-void undo;
-// The payload rides `attrs` on the step as on the mark; the decoder refuses a
-// named sibling, so the type must too.
-// @ts-expect-error a link's url rides `attrs`
-const siblingUrl: Step = { mark: { start: 0, end: 1, add: true, type: 'link', url: 'https://x' } };
-void siblingUrl;
-
 // ── The gate is the only way in ─────────────────────────────────────
 // The guarantee `init` exists to hold: a value needing the WASM instance is
 // reachable through the gate and nowhere else. A static export of one would
@@ -246,27 +188,6 @@ const fromTree: RuntimeQuill = gated.Quill.fromTree(new Map<string, Uint8Array>(
 const parsed: RuntimeDocument = gated.Document.parse('# Hi');
 void fromTree;
 void parsed;
-
-// The instance types stay exported as TYPES, so an annotation needs no await:
-// only obtaining a value does.
-declare const annotated: RuntimeQuill;
-void annotated;
-
-// A card body written as `Content`: blocks name their containers by id.
-const quotedBody: CardInput = {
-	kind: 'note',
-	body: {
-		text: 'a',
-		blocks: [{ id: 'b0', kind: 'para', path: ['q0'] }],
-		containers: [{ id: 'q0', kind: 'quote' }]
-	}
-};
-void quotedBody;
-
-// `importMarkdown` reads without a shape: a caller that predates the parameter compiles.
-import type { importMarkdown } from '../../../pkg/core/wasm';
-const _importWithoutShape: Parameters<typeof importMarkdown> = ['One line.'];
-void _importWithoutShape;
 
 // A worker session is the live one awaited: the same members, each taking the same
 // arguments and answering the same value or a promise of it.

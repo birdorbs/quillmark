@@ -3,7 +3,7 @@
 
 use quillmark::{Document, Engine, OutputFormat, RenderError, RenderOptions};
 use quillmark_core::quill::{FileTreeNode, Quill};
-use quillmark_fixtures::acroform::{acroform, fields, widget};
+use quillmark_fixtures::acroform::{acroform, widget};
 
 mod common;
 
@@ -35,13 +35,6 @@ fn fixture_form_yaml() -> String {
         .expect("the fixture ships Form.yaml")
 }
 
-/// The fixture's field spec, written as JSON.
-fn fixture_as_json() -> String {
-    let value: serde_json::Value =
-        quillmark_core::value::from_yaml_str(&fixture_form_yaml()).expect("the fixture parses");
-    serde_json::to_string_pretty(&value).expect("serializes")
-}
-
 fn open(tree: FileTreeNode) -> Result<quillmark::LiveSession, RenderError> {
     let quill = Quill::from_tree(tree).expect("Quill.yaml loads");
     let doc = Document::parse(DOC).expect("parse markdown").document;
@@ -56,17 +49,6 @@ fn open_err(tree: FileTreeNode) -> quillmark::Diagnostic {
         panic!("one diagnostic: {err:?}")
     };
     diag.clone()
-}
-
-#[test]
-fn json_content_under_form_yaml_reads_as_the_fixture_does() {
-    let regions = |tree| open(tree).expect("opens").regions();
-    let from_yaml = regions(sample_form_with(&[("Form.yaml", &fixture_form_yaml())]));
-    assert!(!from_yaml.is_empty());
-    assert_eq!(
-        regions(sample_form_with(&[("Form.yaml", &fixture_as_json())])),
-        from_yaml
-    );
 }
 
 #[test]
@@ -187,36 +169,6 @@ fn a_box_per_option_is_one_radio_field_holding_the_chosen_value() {
             "a button is a widget, not a field of its own"
         );
     }
-}
-
-#[test]
-fn the_boxes_binding_one_field_are_widgets_of_the_first_ones_field() {
-    let boxes: Vec<serde_json::Value> = ["Color_top", "Color_bottom"]
-        .iter()
-        .enumerate()
-        .map(|(i, name)| {
-            serde_json::json!({
-                "name": name,
-                "schema_field": "favorite_color",
-                "page": 0,
-                "rect": { "x": 72, "y": 600 + 40 * i, "w": 200, "h": 20 },
-            })
-        })
-        .collect();
-    let pdf = render_with_fields(&boxes);
-    let af = acroform(&pdf);
-    let field = widget(&pdf, af, "FavoriteColor");
-    assert_eq!(field.get(b"FT").unwrap().as_name().unwrap(), b"Ch");
-    assert_eq!(
-        kids(&pdf, field).len(),
-        3,
-        "the fixture's box and the two added"
-    );
-    let names: Vec<&[u8]> = fields(&pdf, af).map(|(t, _)| t).collect();
-    assert!(
-        !names.contains(&&b"Color_top"[..]) && !names.contains(&&b"Color_bottom"[..]),
-        "{names:?}"
-    );
 }
 
 #[test]

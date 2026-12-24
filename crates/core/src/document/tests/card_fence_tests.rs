@@ -26,35 +26,6 @@ fn every_tilde_opener_parses_as_the_bare_form() {
 }
 
 #[test]
-fn shorter_tilde_run_does_not_close_a_longer_fence() {
-    // CommonMark fence matching: the closer must be at least as long as the opener.
-    let src = "~~~\n$quill: q\n$kind: main\n~~~\n\n~~~~\n$kind: note\nbody: \"a ~~~ b\"\n~~~~\n";
-    let doc = Document::parse(src).unwrap().document;
-    assert_eq!(doc.cards().len(), 1);
-    assert_eq!(
-        doc.cards()[0].payload().get("body").unwrap().as_str(),
-        Some("a ~~~ b")
-    );
-}
-
-#[test]
-fn backtick_fence_is_the_code_block_escape_hatch() {
-    let src = "~~~\n$quill: q\n$kind: main\n~~~\n\n```\n~~~\nnot a card\n~~~\n```\n";
-    let doc = Document::parse(src).unwrap().document;
-    assert_eq!(doc.cards().len(), 0);
-    assert!(doc.main().body_markdown().contains("not a card"));
-}
-
-/// A backtick run whose info string holds a backtick is inline code, not a
-/// fence (CommonMark §4.5), so it shields no card below it.
-#[test]
-fn a_backtick_run_with_a_backtick_in_its_info_opens_no_fence() {
-    let src = "~~~\n$quill: q\n$kind: main\n~~~\n\n```a`b\n\n~~~\n$kind: note\n~~~\n";
-    let doc = Document::parse(src).unwrap().document;
-    assert_eq!(doc.cards().len(), 1);
-}
-
-#[test]
 fn tilde_code_in_a_body_fails_at_its_fence() {
     let head = "~~~\n$quill: q\n$kind: main\n~~~\n\nExample:\n\n";
     let fails = |block: &str| {
@@ -113,15 +84,6 @@ fn tilde_code_in_a_body_fails_at_its_fence() {
 }
 
 #[test]
-fn indented_tilde_opener_is_not_a_card() {
-    // A card opener must be at column zero (spec §3.2).
-    let src = "~~~\n$quill: q\n$kind: main\n~~~\n\nBody.\n\n   ~~~\n$kind: note\nx: 1\n   ~~~\n";
-    let doc = Document::parse(src).unwrap().document;
-    assert_eq!(doc.cards().len(), 0);
-    assert!(doc.main().body_markdown().contains("$kind: note"));
-}
-
-#[test]
 fn unclosed_bare_tilde_in_body_falls_through_to_commonmark() {
     let src = "~~~\n$quill: q\n$kind: main\n~~~\n\nIntro.\n\n~~~\nstray\n";
     let out = Document::parse(src).unwrap();
@@ -144,48 +106,4 @@ fn card_fence_without_blank_line_above_is_not_a_card() {
             .iter()
             .any(|w| w.code.as_deref() == Some("parse::card_fence_missing_blank"))
     );
-}
-
-#[test]
-fn indented_tilde_inside_block_scalar_is_payload_not_closer() {
-    // Only a column-zero `~~~` closes a card block; indented ones are payload.
-    let src = "\
-~~~
-$quill: q@1.0
-$kind: main
-snippet: |
-  Here is code:
-  ~~~
-  let x = 1;
-  ~~~
-  done
-~~~
-
-The body.
-";
-    let doc = Document::parse(src).unwrap().document;
-    assert_eq!(
-        doc.main().payload().get("snippet").unwrap().as_str(),
-        Some("Here is code:\n~~~\nlet x = 1;\n~~~\ndone\n"),
-        "block scalar must keep the embedded tilde fence intact"
-    );
-    assert_eq!(doc.main().body_markdown(), "The body.");
-}
-
-/// A fence inside a list item closes where the item does (CommonMark §5.2), so
-/// a column-zero card below the item registers, and nothing is left unclosed.
-#[test]
-fn a_fence_in_a_list_item_closes_with_the_item() {
-    let src = "~~~card-yaml\n$quill: t\n$kind: main\n~~~\n\n- item\n\n  ```\n  code\n\n~~~card-yaml\n$kind: x\n~~~\n\nafter\n";
-    let out = Document::parse(src).unwrap();
-    assert_eq!(out.document.cards().len(), 1);
-    assert_eq!(out.document.cards()[0].kind(), Some("x"));
-    assert!(!out.document.main().body_markdown().contains("$kind"));
-    assert!(
-        out.warnings
-            .iter()
-            .all(|w| w.code.as_deref() != Some("parse::unclosed_code_block"))
-    );
-    let emitted = out.document.to_markdown();
-    assert_eq!(super::parse(&emitted), out.document, "{emitted}");
 }

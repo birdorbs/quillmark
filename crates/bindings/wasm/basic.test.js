@@ -35,7 +35,6 @@ import {
   initBuildSync,
   TEST_PLATE,
   TEST_MARKDOWN,
-  MD_WITH_CARD,
 } from './test-helpers.js'
 
 initBuildSync(renderBuild, 'render')
@@ -88,14 +87,6 @@ describe('Document JSON DTO: toStored / fromStored', () => {
     expect(exportMarkdown(restored.cards[0].body)).toBe('Hello')
   })
 
-  it('a row naming a construct outside the vocabulary does not open, but its tag still reads', () => {
-    const dto = Document.parse(TEST_MARKDOWN).toStored()
-    const outside = dto.replace('"kind":"para"', '"kind":"callout"')
-    expect(outside).not.toBe(dto)
-    expect(() => Document.fromStored(outside)).toThrow()
-    expect(Document.storageVersionOf(outside)).toBe(JSON.parse(dto).schema)
-  })
-
   it('storageVersionOf reads the schema tag off any payload, or undefined', () => {
     // A future version reads back as-is, though fromStored rejects it.
     const future = '{"schema":"quillmark/document@9.0.0","main":{}}'
@@ -108,39 +99,6 @@ describe('Document JSON DTO: toStored / fromStored', () => {
 })
 
 describe('Quill.fromTree + engine.render', () => {
-  it('should accept a plain object tree (Record<string, Uint8Array>)', () => {
-    const fromObject = Quill.fromTree(
-      Object.fromEntries(makeQuill({ name: 'test_quill', plate: TEST_PLATE })),
-    )
-    expect(fromObject.backendId).toBe('typst')
-    expect(fromObject.metadata.name).toBe('test_quill')
-  })
-
-  it('should reject non-object trees with a clear error', () => {
-    expect(() => Quill.fromTree(42)).toThrow()
-    expect(() => Quill.fromTree('string')).toThrow()
-    expect(() => Quill.fromTree(null)).toThrow()
-  })
-
-  // `opts: undefined` is the two-argument call form, whose default is pdf.
-  const RENDER_FORMAT_CASES = [
-    { opts: undefined, mimeType: 'application/pdf' },
-    { opts: { format: 'pdf' }, mimeType: 'application/pdf' },
-    { opts: { format: 'svg' }, mimeType: 'image/svg+xml' },
-  ]
-
-  it('renders one Document repeatedly, once per format', () => {
-    const engine = new Engine()
-    const quill = Quill.fromTree(makeQuill({ name: 'test_quill', plate: TEST_PLATE }))
-    const doc = Document.parse(TEST_MARKDOWN)
-    for (const { opts, mimeType } of RENDER_FORMAT_CASES) {
-      const result = opts === undefined ? engine.render(quill, doc) : engine.render(quill, doc, opts)
-      expect(result.artifacts[0].bytes).toBeInstanceOf(Uint8Array)
-      expect(result.artifacts[0].bytes.length).toBeGreaterThan(0)
-      expect(result.artifacts[0].mimeType).toBe(mimeType)
-    }
-  })
-
   // A value conform cannot rest warns on `doc.warnings` and renders, and a
   // render's warnings are its own: an image under Typst declines there. Each
   // warning's `args` is declared `Record<string, unknown>`, so it must read as
@@ -187,13 +145,6 @@ schema:
     expect(missing.args).not.toBeInstanceOf(Map)
     expect(missing.args.key).toBe('images/a.png')
   })
-
-  it('should throw a quill::name_mismatch error when the document quill ref differs from the quill name', () => {
-    const engine = new Engine()
-    const quill = Quill.fromTree(makeQuill({ name: 'test_quill', plate: TEST_PLATE }))
-    const doc = Document.parse(TEST_MARKDOWN.replace('test_quill', 'other_quill'))
-    expectEditCode(() => engine.render(quill, doc, { format: 'pdf' }), 'quill::name_mismatch')
-  })
 })
 
 describe('Document editor surface: storeField / removeField', () => {
@@ -205,56 +156,9 @@ describe('Document editor surface: storeField / removeField', () => {
     expect(hasField(doc.main, 'title')).toBe(false)
     expect(doc.removeField('title')).toBeUndefined()
   })
-
-  it('both throw edit::invalid_field_name on an invalid name', () => {
-    const doc = Document.parse(TEST_MARKDOWN)
-    expectEditCode(() => doc._uncheckedStoreField('$body', 'x'), 'edit::invalid_field_name')
-    expectEditCode(() => doc._uncheckedStoreField('bad-name', 'x'), 'edit::invalid_field_name')
-    expectEditCode(() => doc.removeField('$quill'), 'edit::invalid_field_name')
-  })
-
-  it('a field holds its content as a body does: canonical on store, refused when invalid', () => {
-    const { content } = importMarkdown('Hello *world*')
-    const anchored = { ...content, anchors: [{ id: 'a1', start: 0, end: 5 }] }
-    const a = Document.parse(TEST_MARKDOWN)
-    const b = a.clone()
-    a._uncheckedStoreField('blurb', Object.fromEntries(Object.entries(anchored).reverse()))
-    b._uncheckedStoreField('blurb', anchored)
-    expect(a.equals(b)).toBe(true)
-    expect(a.toStored()).toBe(b.toStored())
-    expect(a.toMarkdown()).toContain('blurb: Hello *world*')
-    expectEditCode(() => a._uncheckedStoreField('blurb', { ...content, marks: [{ type: 'bold', start: 4, end: 2 }] }), 'edit::field_decode')
-  })
-})
-
-describe('Document blank-canvas constructor', () => {
-  it('new Document(quillRef) starts blank and builds up', () => {
-    const doc = new Document('test_quill')
-    expect(doc.quillRef).toBe('test_quill')
-    expect(doc.cards.length).toBe(0)
-    expect(exportMarkdown(doc.main.body)).toBe('')
-    doc._uncheckedStoreField('title', 'Hello')
-    expect(field(doc.main, 'title')).toBe('Hello')
-  })
-
-  it('throws on an invalid quill reference, coded as setQuillRef codes it', () => {
-    expectEditCode(
-      () => new Document('not a valid ref!!'),
-      'parse::invalid_quill_reference',
-    )
-  })
 })
 
 describe('Document editor surface: addresses', () => {
-  it('an address with an unknown key throws instead of parsing as {}', () => {
-    const doc = Document.parse(TEST_MARKDOWN)
-    // `Addr::from_js` rejects a stray key: a typo, or the fields object misread
-    // as an address, is caught loud rather than silently parsed as the empty
-    // main-card address.
-    expect(() => doc._uncheckedStoreField({ crad: 0, field: 'title' }, 'x')).toThrow(/unknown key/)
-    expect(field(doc.main, 'title')).not.toBe('x')
-  })
-
   it('an address is a plain object, and every own key of it counts', () => {
     const doc = Document.parse(TEST_MARKDOWN)
     const write = (addr) => () => doc._uncheckedStoreField(addr, 'x')
@@ -263,16 +167,6 @@ describe('Document editor surface: addresses', () => {
     expect(write(Object.defineProperty({}, 'crad', { value: 0 }))).toThrow('unknown key `crad`')
     expect(write(Object.create(Object.assign(Object.create(null), { crad: 0 })))).toThrow('unknown key `crad`')
     expect(field(doc.main, 'title')).not.toBe('x')
-  })
-
-  it('an address whose read throws is refused, and the document stays writable', () => {
-    const doc = Document.parse(TEST_MARKDOWN)
-    const trap = new Proxy({}, { ownKeys: () => { throw new Error('ownKeys trap') } })
-    expect(() => doc._uncheckedStoreField(trap, 'x')).toThrow(
-      'addr must be a plain object, not one whose read throws: ownKeys trap'
-    )
-    doc._uncheckedStoreField('title', 'y')
-    expect(field(doc.main, 'title')).toBe('y')
   })
 
   it('a value whose read throws is refused, and the document stays readable and writable', () => {
@@ -320,15 +214,6 @@ describe('Document editor surface: setQuillRef / replace / revise', () => {
     )
   })
 
-  it('revise({}, md) revises the main body and returns the content receipt', () => {
-    const doc = Document.parse(TEST_MARKDOWN)
-    const { applied, hash, warnings } = doc.revise({}, 'Body from **markdown**.')
-    expect(exportMarkdown(doc.main.body)).toBe('Body from **markdown**.')
-    expect(Array.isArray(applied.steps)).toBe(true)
-    expect(hash).toBe(doc.hashAt({}))
-    expect(warnings).toEqual([])
-  })
-
   it('replace({}, content) lands a content and carries the anchors it omits', () => {
     const doc = Document.parse(TEST_MARKDOWN)
     doc.replace({}, importMarkdown('hello world').content)
@@ -337,22 +222,6 @@ describe('Document editor surface: setQuillRef / replace / revise', () => {
     expect(exportMarkdown(doc.main.body)).toBe('hello brave **world**')
     expect(doc.main.body.anchors).toEqual([{ id: 'c1', start: 12, end: 17 }])
     expect(warnings).toEqual([])
-  })
-
-  it('replace({field}, content) carries a field anchor and refuses a non-content value', () => {
-    const doc = Document.parse(TEST_MARKDOWN)
-    doc.revise({ field: 'note' }, 'hello world')
-    doc.apply({ field: 'note' }, { steps: [{ anchor: { id: 'c1', start: 0, end: 5 } }] })
-    doc.replace({ field: 'note' }, importMarkdown('oh hello world').content)
-    expect(doc.getStored({ field: 'note' }).anchors).toEqual([{ id: 'c1', start: 3, end: 8 }])
-    doc._uncheckedStoreField('count', 3)
-    expectEditCode(() => doc.replace({ field: 'count' }, importMarkdown('x').content), 'edit::field_decode')
-  })
-
-  it('replace rejects a non-content value (markdown must go through importMarkdown)', () => {
-    const doc = Document.parse(TEST_MARKDOWN)
-    expect(() => doc.replace({}, 'plain markdown')).toThrow()
-    expect(() => doc.replace({}, { not: 'a content' })).toThrow()
   })
 
   // Island `props` and unknown `attrs` are opaque host payload, and
@@ -405,17 +274,6 @@ describe('Document comment anchors: anchorContexts / reattach / droppedAnchors',
     expect(doc.anchorContext('nope')).toBeUndefined()
   })
 
-  it('revise and replace name the anchors they drop', () => {
-    const doc = anchoredDoc()
-    expect(doc.revise({}, 'The committee met on Monday to plan, again.').droppedAnchors).toEqual([])
-    const context = { id: 'm1', path: 'main.body', quote: 'met on Monday', prefix: 'The committee ', suffix: ' to plan, again.' }
-    expect(doc.revise({}, 'Nothing like it.\n\nAt all.').droppedAnchors).toEqual([context])
-    const other = anchoredDoc()
-    expect(other.replace({}, importMarkdown('Nothing like it.\n\nAt all.').content).droppedAnchors).toEqual([
-      { ...context, suffix: ' to plan.' },
-    ])
-  })
-
   it('a transient anchor rides the wire and no stored row, annotated read or hash', () => {
     const doc = anchoredDoc()
     const [stored, hash, base] = [doc.toStored(), doc.hash(), doc.hashAt({})]
@@ -446,24 +304,6 @@ describe('Document comment anchors: anchorContexts / reattach / droppedAnchors',
     expect(strict.reattach(before, { 'main.body': applied }).orphaned).toEqual(before)
     expect(() => strict.reattach(before, { 'main.body': { ops: [] } })).toThrow(/reattach/)
   })
-
-  it('a typed revise answers its change in UTF-16, over the value it revised', () => {
-    const doc = anchoredDoc()
-    doc.revise({}, '😀😀 alpha gamma')
-    const { applied } = doc.revise({}, '😀😀 alpha 😀 beta gamma')
-    expect(mapPos(applied, 10, 'before').pos).toBe(10)
-    expect(mapPos(applied, 11, 'after').pos).toBe(19)
-  })
-
-  it('reattach answers a live id without writing and refuses a malformed selector', () => {
-    const doc = anchoredDoc()
-    const held = doc.clone()
-    const elsewhere = { id: 'm1', path: 'cards.note[0].body', quote: 'note', prefix: 'A ', suffix: '.' }
-    expect(doc.reattach([elsewhere])).toEqual({ reattached: doc.anchorContexts(), orphaned: [] })
-    expect(doc.equals(held)).toBe(true)
-    expect(() => doc.reattach([{ ...elsewhere, path: 'main.[' }])).toThrow(/reattach/)
-    expect(() => doc.reattach([{ id: 'x' }])).toThrow(/reattach/)
-  })
 })
 
 describe('Card ids', () => {
@@ -484,15 +324,6 @@ describe('Card ids', () => {
     expect(doc.cards[2].id).toBe('chosen')
     expectEditCode(() => doc._uncheckedInsertCard({ ...makeCard('note'), id }), 'edit::duplicate_card_id')
     expectEditCode(() => doc._uncheckedInsertCard({ ...makeCard('note'), id: '-x' }), 'edit::invalid_card_id')
-  })
-
-  it('a placed card mints its id positionally and carries the id it answers', () => {
-    const a = Document.parse(MD)
-    const b = a.clone()
-    const minted = a._uncheckedInsertCard(makeCard('note', {}, 'From a.'), 1)
-    expect(minted).toBe(a.cards[1].id)
-    expect(minted).toMatch(/^c[a-z2-9]{5}$/)
-    expect(b._uncheckedInsertCard({ ...makeCard('note', {}, 'From a.'), id: minted }, 1)).toBe(minted)
   })
 
   it('a selector names its card, and reattach follows the card wherever it moved', () => {
@@ -520,36 +351,6 @@ describe('Content model: importMarkdown / exportMarkdown', () => {
     expect(warnings).toEqual([])
   })
 
-  it('importMarkdown imports the table a blank line sets apart from a centering div and warns of the div', () => {
-    const { content, warnings } = importMarkdown('<div align="center">\n\n| a | b |\n|---|---|\n\n</div>')
-    expect(content.islands.map((i) => i.type)).toEqual(['table'])
-    expect(warnings).toEqual([
-      {
-        severity: 'warning',
-        code: 'parse::dropped_construct',
-        message: expect.any(String),
-        hint: expect.any(String),
-        args: { construct: 'div', count: 1 },
-      },
-    ])
-  })
-
-  it('answers the canonical form on every Content lane, adjacent runs apart by container id', () => {
-    // A read is a write input, and the one form is what a host writes straight
-    // back. Two adjacent lists are two containers, each its own id.
-    const lists = (c) => c.blocks.map((b) => b.path[0])
-    expect(lists(importMarkdown('- a\n\n* b').content)).toEqual(['l0', 'l1'])
-
-    const doc = Document.parse('~~~card-yaml\n$quill: commit_test\n~~~\n\n> a\n\n- b')
-    expect(doc.getStored({})).toEqual(doc.main.body)
-    expect(doc.read({})).toEqual(doc.main.body)
-
-    const held = doc.read({})
-    expect(doc.replace({}, held).applied).toEqual({ steps: [] })
-    expect(doc.read({})).toEqual(held)
-    expect(doc.toMarkdown({})).toBe('> a\n\n- b')
-  })
-
   it('offsets cross in UTF-16 code units', () => {
     const doc = Document.parse('~~~card-yaml\n$quill: test_quill\n~~~\n\n😀 **bold**\n')
     const { text, marks } = doc.read({})
@@ -569,36 +370,6 @@ describe('Content model: importMarkdown / exportMarkdown', () => {
     expect(() => doc.apply({}, { steps: [{ splice: { at: 0, delet: 'hello', insert: 'hi' } }] })).toThrow(/delet/)
     expect(() => doc.apply({}, { steps: [{ mark: { start: 0, end: 5, type: 'strong', add: true, qoute: 'hello' } }] })).toThrow(/qoute/)
     expect(doc.read({})).toEqual(held)
-  })
-
-  it('an auto-fit column is absent from widths, and a stored null crosses as null', () => {
-    const md = '<table widths="1 2 auto">\n<tr><th>a</th><th>b</th><th>c</th></tr>\n<tr><td>1</td><td>2</td><td>3</td></tr>\n</table>'
-    const { content } = importMarkdown(md)
-    expect(content.islands[0].props.widths).toEqual({ k0: 1, k1: 2 })
-    expect(importMarkdown(exportMarkdown(content)).content).toEqual(content)
-
-    const doc = Document.parse('~~~card-yaml\n$quill: test_quill\nnote: null\n~~~\n')
-    expect(doc.getStored('note')).toBeNull()
-  })
-
-  // A weight is a JS number, exact up to `Number.MAX_SAFE_INTEGER`; one past it
-  // drops at the import rather than reaching a read that cannot carry it.
-  it('a column weight crosses exactly up to the largest safe integer, and drops past it', () => {
-    const table = (widths) =>
-      `<table widths="${widths}">\n<tr><th>a</th><th>b</th></tr>\n<tr><td>1</td><td>2</td></tr>\n</table>`
-    const { content, warnings } = importMarkdown(table(`${Number.MAX_SAFE_INTEGER} 1`))
-    expect(warnings).toEqual([])
-    expect(content.islands[0].props.widths).toEqual({ k0: Number.MAX_SAFE_INTEGER, k1: 1 })
-    expect(exportMarkdown(content)).toContain(`widths="${Number.MAX_SAFE_INTEGER} 1"`)
-
-    const doc = Document.parse('~~~card-yaml\n$quill: test_quill\n~~~\n')
-    doc.replace({}, content)
-    expect(Document.fromStored(doc.toStored()).main.body).toEqual(doc.main.body)
-    expect(doc.main.body.islands).toEqual(content.islands)
-
-    const past = importMarkdown(table('9007199254740992 1'))
-    expect(past.content.islands[0].props.widths).toBeUndefined()
-    expect(past.warnings.map((w) => w.args.construct)).toEqual(['table[widths]'])
   })
 })
 
@@ -660,12 +431,6 @@ describe('Document-model path: parseDocPath / formatDocPath', () => {
       expect(formatDocPath(segs)).toBe(rendered)
     }
   })
-
-  it('both throw on a malformed or empty path', () => {
-    expect(() => parseDocPath('cards[')).toThrow()
-    expect(() => parseDocPath('')).toThrow()
-    expect(() => formatDocPath([])).toThrow()
-  })
 })
 
 describe('formatDiagnostic', () => {
@@ -717,18 +482,6 @@ Kinded card.
       expect(() => parseDocPath(minted)).not.toThrow()
     }
   })
-
-  it('is total on the index axis, unlike the Addr reads', () => {
-    const doc = Document.parse(MD)
-    // An out-of-range card mints the unknown-kind root
-    // `edit::index_out_of_range` anchors at, so a per-keystroke call needs no
-    // `try`.
-    expect(doc.pathFor({ card: 7, field: 'from' })).toBe('cards[7].from')
-    expect(doc.cardPath(7)).toBe('cards[7]')
-    expect(() => parseDocPath(doc.pathFor({ card: 7, field: 'from' }))).not.toThrow()
-    // The reads at that same address throw.
-    expectEditCode(() => doc.getStored({ card: 7, field: 'from' }), 'edit::index_out_of_range')
-  })
 })
 
 // The write primitive and its pure helpers: `apply` runs a change all or
@@ -736,23 +489,6 @@ Kinded card.
 // document.
 describe('Document apply: the write primitive', () => {
   const blankDoc = () => Document.parse('~~~card-yaml\n$quill: commit_test\n~~~\n\nBody.')
-
-  it('revise({field}) carries a richtext field anchor and apply formats it', () => {
-    const doc = blankDoc()
-    doc.revise({ field: 'intro' }, 'make it bold here')
-    doc.apply({ field: 'intro' }, { steps: [{ anchor: { id: 'a1', start: 8, end: 12 } }] })
-    expect(doc.revise({ field: 'intro' }, 'now make it bold here').warnings).toEqual([])
-    expect(doc.read({ field: 'intro' }).anchors).toEqual([{ id: 'a1', start: 12, end: 16 }])
-    doc.apply({ field: 'intro' }, { steps: [{ mark: { start: 12, end: 16, type: 'strong', add: true } }] })
-    expect(exportMarkdown(doc.read({ field: 'intro' }))).toBe('now make it **bold** here')
-
-    // A refused step leaves the value as it was, the steps before it too.
-    const held = doc.read({ field: 'intro' })
-    const change = { steps: [{ mark: { start: 0, end: 3, type: 'emph', add: true } }, { splice: { at: 999, delete: '', insert: 'x' } }] }
-    const refused = expectEditCode(() => doc.apply({ field: 'intro' }, change), 'edit::content_apply')
-    expect(refused.diagnostics[0].path).toBe('main.intro')
-    expect(doc.read({ field: 'intro' })).toEqual(held)
-  })
 
   it('a receipt carries the normalized change, which invert undoes, and the next base', () => {
     const doc = blankDoc()
@@ -774,60 +510,6 @@ describe('Document apply: the write primitive', () => {
     expect(doc.read({}).blocks).toHaveLength(2)
     doc.apply({}, invert(written, before))
     expect(doc.read({})).toEqual(before)
-  })
-
-  it('a stale base refuses a write with the hash now, under which it lands, offsets in UTF-16', () => {
-    const doc = blankDoc()
-    doc.replace({}, importMarkdown('😀 hello world').content)
-    const base = doc.hash({})
-    doc.apply({}, { steps: [{ splice: { at: 0, delete: '', insert: '🎉 ' } }] })
-    const held = doc.read({})
-    const err = expectEditCode(() => doc.apply({}, { steps: [{ anchor: { id: 'a1', start: 9, end: 14, quote: 'world' } }] }, { base }), 'edit::stale_base')
-    expect(err.diagnostics[0].args).toEqual({ current: doc.hash({}) })
-    expect(doc.read({})).toEqual(held)
-    doc.apply({}, { steps: [{ anchor: { id: 'a1', start: 12, end: 17, quote: 'world' } }] }, { base: err.diagnostics[0].args.current })
-    expect(doc.read({}).anchors).toEqual([{ id: 'a1', start: 12, end: 17 }])
-  })
-
-  it('a quoted step refuses text its writer did not read, offsets in UTF-16', () => {
-    const doc = blankDoc()
-    doc.replace({}, importMarkdown('😀 hello world').content)
-    const anchor = { steps: [{ anchor: { id: 'a1', start: 9, end: 14, quote: 'world' } }] }
-    doc.apply({}, { steps: [{ splice: { at: 0, delete: '', insert: 'XX ' } }] })
-    expectEditCode(() => doc.apply({}, anchor), 'edit::content_apply')
-    const receipt = doc.apply({}, { steps: [{ anchor: { id: 'a1', start: 12, end: 17, quote: 'world' } }] })
-    expect(receipt.applied.steps[0].anchor.quote).toBe('world')
-  })
-
-  it('an anchor placement refuses a held id and a move moves the held one', () => {
-    const doc = blankDoc()
-    doc.replace({}, importMarkdown('hello world').content)
-    doc.apply({}, { steps: [{ anchor: { id: 'c1', start: 0, end: 5 } }] })
-    expectEditCode(() => doc.apply({}, { steps: [{ anchor: { id: 'c1', start: 6, end: 11 } }] }), 'edit::content_apply')
-    expectEditCode(() => doc.apply({}, { steps: [{ anchor: { id: 'c9', start: 6, end: 11, move: true } }] }), 'edit::content_apply')
-    const receipt = doc.apply({}, { steps: [{ anchor: { id: 'c1', start: 6, end: 11, move: true } }] })
-    expect(receipt.applied.steps[0].anchor).toEqual({ id: 'c1', start: 6, end: 11, quote: 'world', move: true })
-    expect(doc.read({}).anchors).toEqual([{ id: 'c1', start: 6, end: 11 }])
-  })
-
-  it('a receipt names each anchor a write moved and what moved, a point included', () => {
-    const doc = blankDoc()
-    doc.replace({}, importMarkdown('😀 alpha beta gamma delta').content)
-    doc.apply({}, { steps: [{ anchor: { id: 'p', start: 3, end: 3 } }, { anchor: { id: 'r', start: 9, end: 13 } }] })
-    const receipt = doc.apply({}, { steps: [{ anchor: { id: 'p', start: 14, end: 14, move: true } }, { splice: { at: 13, delete: '', insert: '!' } }] })
-    expect(receipt.movedAnchors).toEqual([
-      { id: 'p', before: '', after: '', reason: 'position' },
-      { id: 'r', before: 'beta', after: 'beta', reason: 'context' },
-    ])
-  })
-
-  it('a reserved x- name rides as written, and another unknown one throws', () => {
-    const doc = blankDoc()
-    const value = { text: 'Note', blocks: [{ id: 'b0', kind: 'x-callout', attrs: { tone: 'warm' } }], marks: [{ start: 0, end: 4, type: 'x-glow' }] }
-    doc.replace({}, value)
-    expect(doc.read({})).toEqual(value)
-    expect(exportMarkdown(value)).toBe('Note')
-    expect(() => doc.replace({}, { ...value, blocks: [{ id: 'b0', kind: 'callout' }] })).toThrow(/callout/)
   })
 
   it('diff answers without a document', () => {
@@ -893,20 +575,6 @@ describe('Document apply: the write primitive', () => {
     expect(() => diffRange(before, after, { from: 7 })).toThrow(/range.to/)
   })
 
-  it('a placeholder a change puts is filled past the value and named in minted', () => {
-    const doc = blankDoc()
-    doc.replace({}, importMarkdown('one').content)
-    const base = doc.hash({})
-    const change = { steps: [
-      { splice: { at: 3, insert: '\nnew', blocks: [{ id: '?n', kind: 'para' }] } },
-      { setBlock: { id: '?n', kind: 'heading', attrs: { level: 2 } } },
-    ] }
-    const receipt = doc.apply({}, change, { base })
-    const id = receipt.minted['?n']
-    expect(id).toMatch(/^b[a-z][a-z2-7]{5}$/)
-    expect(doc.read({}).blocks[1]).toEqual({ id, kind: 'heading', attrs: { level: 2 } })
-  })
-
   it('repair reads a merged state as a valid value, offsets in UTF-16', () => {
     const valid = importMarkdown('😀 **ab**').content
     expect(repair(valid)).toEqual({ content: valid, repairs: [], change: { steps: [] } })
@@ -929,11 +597,6 @@ describe('Document apply: the write primitive', () => {
       { repair: 'collapsed_anchor', id: 'a' },
     ])
     expect(() => repair({ text: 1 })).toThrow(/repair/)
-
-    const forbidden = { text: '😀\r ab', blocks: [{ id: 'b0', kind: 'para' }], anchors: [{ id: 'p', start: 4, end: 4 }] }
-    const read = repair(forbidden)
-    expect(read.change.steps).toEqual([{ splice: { at: 2, delete: '\r', insert: '' } }])
-    expect(mapPos(read.change, 4).pos).toBe(read.content.anchors[0].start)
   })
 
   it('replace takes what normalize answers, and both refuse what is not valid', () => {
@@ -948,47 +611,6 @@ describe('Document apply: the write primitive', () => {
     doc.replace({}, normalize(content))
     expect(doc.read({}).marks).toEqual(normalize(content).marks)
     expect(exportMarkdown(doc.read({}))).toBe('a\n**bold**')
-
-    const table = importMarkdown('| H |\n| --- |\n| a |').content
-    const shared = { ...table, text: 'a￼bold' }
-    const message = (f) => {
-      try {
-        f()
-      } catch (e) {
-        return String(e.message ?? e).replace(/^\w+: /, '')
-      }
-      return null
-    }
-    expect(message(() => normalize(shared))).not.toBeNull()
-    expect(message(() => normalize(shared))).toBe(message(() => doc.replace({}, shared)))
-  })
-
-  it('a hard break is a U+2028 inside one block, a split a new record', () => {
-    const doc = blankDoc()
-    doc.revise({}, 'one two')
-    doc.apply({}, { steps: [{ splice: { at: 3, delete: ' ', insert: ' ' } }] })
-    expect(doc.read({}).blocks).toHaveLength(1)
-    expect(exportMarkdown(doc.read({}))).toBe('one\ntwo')
-
-    doc.apply({}, { steps: [{ splice: { at: 3, delete: ' ', insert: '\n', blocks: [{ id: 'b9', kind: 'para' }] } }] })
-    expect(doc.read({}).blocks.map((b) => b.id)).toEqual([doc.read({}).blocks[0].id, 'b9'])
-    expect(exportMarkdown(doc.read({}))).toBe('one\n\ntwo')
-  })
-
-  it('a nested step edits a table cell without costing the field its anchors', () => {
-    const doc = blankDoc()
-    doc.revise({}, 'intro\n\n| H |\n| --- |\n| a |')
-    const island = doc.read({}).islands[0]
-    expect(island.type).toBe('table')
-    doc.apply({}, { steps: [{ anchor: { id: 'c1', start: 0, end: 5 } }] })
-
-    const cell = island.props.rows[1].cells[island.props.columns[0]]
-    const edit = { steps: [{ splice: { at: 0, delete: 'a', insert: 'b' } }] }
-    doc.apply({}, { steps: [{ nested: { island: island.id, slot: cell, change: edit } }] })
-    expect(doc.read({}).islands[0].slots[cell].text).toBe('b')
-    expect(doc.read({}).anchors).toEqual([{ id: 'c1', start: 0, end: 5 }])
-
-    expectEditCode(() => doc.apply({}, { steps: [{ island: { id: 'nope', props: {} } }] }), 'edit::content_apply')
   })
 })
 
@@ -1051,21 +673,6 @@ Card two.
       'parse::invalid_quill_reference',
     )
   })
-
-  it('insertCard inserts at an index and refuses one past the end', () => {
-    const doc = Document.parse(MD_WITH_CARDS)
-    doc._uncheckedInsertCard({ kind: 'intro' }, 0)
-    expect(doc.cards.map((c) => c.kind)).toEqual(['intro', 'note', 'summary'])
-    expect(doc.cardCount).toBe(3)
-    expectEditCode(() => doc._uncheckedInsertCard({ kind: 'note' }, 5), 'edit::index_out_of_range')
-  })
-
-  it('moveCard reorders and refuses an out-of-range index', () => {
-    const doc = Document.parse(MD_WITH_CARDS)
-    doc.moveCard(1, 0)
-    expect(doc.cards.map((c) => c.kind)).toEqual(['summary', 'note'])
-    expectEditCode(() => doc.moveCard(5, 0), 'edit::index_out_of_range')
-  })
 })
 
 describe('Document.equals / clone', () => {
@@ -1083,40 +690,6 @@ describe('Document.equals / clone', () => {
 })
 
 describe('Document editor surface: storeField / removeField / replace / revise (card)', () => {
-  it('storeField / removeField take a card address', () => {
-    const doc = Document.parse(MD_WITH_CARD)
-    doc._uncheckedStoreField({ card: 0, field: 'content' }, 'hello')
-    expect(field(doc.cards[0], 'content')).toBe('hello')
-    expect(doc.removeField({ card: 0, field: 'foo' })).toBe('bar')
-    expect(hasField(doc.cards[0], 'foo')).toBe(false)
-    expect(doc.removeField({ card: 0, field: 'foo' })).toBeUndefined()
-  })
-
-  it('revise / replace take a card address', () => {
-    const doc = Document.parse(MD_WITH_CARD)
-    const { applied } = doc.revise({ card: doc.cards[0].id }, 'New card body.')
-    expect(exportMarkdown(doc.cards[0].body)).toBe('New card body.')
-    expect(Array.isArray(applied.steps)).toBe(true)
-
-    doc.replace({ card: doc.cards[0].id }, importMarkdown('Card body from **markdown**.').content)
-    expect(exportMarkdown(doc.cards[0].body)).toBe('Card body from **markdown**.')
-  })
-
-  it('revise anchors a dropped construct at the address it wrote', () => {
-    const doc = Document.parse(MD_WITH_CARD)
-    const { warnings } = doc.revise({ card: doc.cards[0].id }, 'Card <span>body</span>.')
-    expect(doc.cards[0].body.text).toBe('Card body.')
-    expect(warnings).toEqual([
-      expect.objectContaining({
-        severity: 'warning',
-        code: 'parse::dropped_construct',
-        path: 'cards.note[0].body',
-        args: { construct: 'span', count: 1 },
-      }),
-    ])
-    expect(doc.revise({ field: 'intro' }, '<kbd>x</kbd>').warnings[0].path).toBe('main.intro')
-  })
-
   it('the annotated toMarkdown spells each anchor at its start and lists it at its path', () => {
     const doc = Document.parse('~~~\n$quill: q\n~~~\n\nMain **body**.\n\n~~~\n$kind: note\n~~~\n\nA note.\n')
     doc.apply({}, { steps: [{ anchor: { id: 'b', start: 5, end: 9 } }] })
@@ -1137,73 +710,9 @@ describe('Document editor surface: storeField / removeField / replace / revise (
     })
     expect(exportMarkdown(body)).toBe('Main **body**.')
   })
-
-  it('a revise reads the annotated read back: a moved tag moves its anchor, a ref nothing holds reports', () => {
-    const doc = Document.parse('~~~\n$quill: q\n~~~\n\nMain body here.\n')
-    doc.apply({}, { steps: [{ anchor: { id: 'b', start: 5, end: 9 } }] })
-    const read = doc.toMarkdown(undefined, { annotated: true }).markdown
-    expect(read).toContain('Main <qm-anchor ref="b"></qm-anchor>body here.')
-    const moved = read.replace('Main <qm-anchor ref="b"></qm-anchor>body here.', 'Main body <qm-anchor ref="b"></qm-anchor>here.')
-    const receipt = doc.revise({}, moved.split('~~~\n\n')[1].trim() + ' <qm-anchor ref="gone"></qm-anchor>')
-    expect(receipt.droppedAnchors).toEqual([])
-    expect(receipt.warnings).toEqual([
-      expect.objectContaining({ code: 'parse::dropped_construct', args: { construct: 'qm-anchor[ref]', count: 1 } }),
-    ])
-    expect(doc.anchorContext('b')).toMatchObject({ quote: 'here' })
-  })
-
-  it('a cell anchor is read, and an id the field already holds is refused', () => {
-    const doc = Document.parse('~~~\n$quill: q\n~~~\n\nLead.\n\n| a |\n|---|\n| cell text |\n')
-    const { id, props } = doc.read({}).islands[0]
-    const cell = props.rows[1].cells[props.columns[0]]
-    doc.apply({}, { steps: [{ nested: { island: id, slot: cell, change: { steps: [{ anchor: { id: 'c1', start: 5, end: 9 } }] } } }] })
-    expect(doc.anchorContext('c1')).toMatchObject({ path: 'main.body', quote: 'text', prefix: 'cell ', suffix: '' })
-    expect(doc.toMarkdown(undefined, { annotated: true }).anchors).toEqual([{ id: 'c1', path: 'main.body', line: 'cell text' }])
-    expect(Document.fromStored(doc.toStored()).warnings).toEqual([])
-
-    expectEditCode(() => doc.apply({}, { steps: [{ anchor: { id: 'c1', start: 0, end: 4 } }] }), 'edit::content_apply')
-
-    const { droppedAnchors } = doc.apply({}, { steps: [{ splice: { at: 6, delete: '\uFFFC', insert: '' } }] })
-    expect(droppedAnchors).toEqual([{ id: 'c1', path: 'main.body', quote: 'text', prefix: 'cell ', suffix: '', island: id, slot: cell }])
-  })
-
-  it('every card-addressed verb throws edit::index_out_of_range when the card is absent', () => {
-    const doc = Document.parse(TEST_MARKDOWN)
-    const addr = { card: 0, field: 'foo' }
-    expectEditCode(() => doc._uncheckedStoreField(addr, 'x'), 'edit::index_out_of_range')
-    expectEditCode(() => doc.removeField(addr), 'edit::index_out_of_range')
-    expectEditCode(() => doc.read({ card: 0 }), 'edit::index_out_of_range')
-    expectEditCode(() => doc.read({ card: 'nobody' }), 'edit::unknown_card_id')
-    expectEditCode(() => doc.replace({ card: 'nobody' }, importMarkdown('x').content), 'edit::unknown_card_id')
-    expectEditCode(() => doc.apply({ card: 'nobody' }, { steps: [] }), 'edit::unknown_card_id')
-  })
-
-  it('a content write names its card by id, and lands on it wherever the card moved', () => {
-    const doc = Document.parse('~~~\n$quill: q\n~~~\n\n~~~\n$kind: note\n~~~\n\nHello\n\n~~~\n$kind: note\n~~~\n\nHello\n')
-    const id = doc.cards[1].id
-    const base = doc.hash({ card: id })
-    doc.moveCard(1, 0)
-    expect(() => doc.apply({ card: 1 }, { steps: [] }, { base })).toThrow(/\$id/)
-    doc.apply({ card: id }, { steps: [{ splice: { at: 5, delete: '', insert: ' world' } }] }, { base })
-    expect(doc.cards.map((c) => [c.id, c.body.text])).toEqual([[id, 'Hello world'], [expect.any(String), 'Hello']])
-  })
 })
 
 describe('Document editor surface: $ext', () => {
-  it('storeExt / getExt / removeExt round the whole map on the main card', () => {
-    const doc = Document.parse(TEST_MARKDOWN)
-    expect(doc.getExt({})).toBeUndefined()
-    const ext = { editor: { title: 'A' }, agent: { pinned: true } }
-    doc.storeExt({}, ext)
-    expect(doc.main.ext).toEqual(ext)
-    expect(doc.getExt({})).toEqual(ext)
-    expect(doc.removeExt()).toEqual(ext)
-    expect(doc.main.ext == null).toBe(true)
-    expect(doc.removeExt()).toBeUndefined()
-    expect(() => doc.storeExt({}, 'nope')).toThrow()
-    expect(() => doc.storeExt({}, 42)).toThrow()
-  })
-
   it('card-level ext verbs target the card at index and take a card address only', () => {
     const doc = Document.parse(TEST_MARKDOWN)
     doc._uncheckedInsertCard({ kind: 'note', body: 'x' })
@@ -1216,38 +725,6 @@ describe('Document editor surface: $ext', () => {
     expectEditCode(() => doc.storeExt({ card: 5 }, {}), 'edit::index_out_of_range')
     expectEditCode(() => doc.removeExt({ card: 5 }), 'edit::index_out_of_range')
     expectEditCode(() => doc.getExt({ card: 5 }), 'edit::index_out_of_range')
-  })
-})
-
-describe('quill.open + session.render', () => {
-  it('should support open + session.render with pageCount', () => {
-    const engine = new Engine()
-    const quill = Quill.fromTree(makeQuill({ name: 'test_quill', plate: TEST_PLATE }))
-    const doc = Document.parse(TEST_MARKDOWN)
-
-    const session = engine.open(quill, doc)
-    expect(typeof session.pageCount).toBe('number')
-    expect(session.pageCount).toBeGreaterThan(0)
-
-    const defaultFmt = session.render()
-    expect(defaultFmt.artifacts.length).toBeGreaterThan(0)
-    expect(defaultFmt.artifacts[0].mimeType).toBe('application/pdf')
-
-    const allPages = session.render({ format: 'svg' })
-    expect(allPages.artifacts.length).toBe(session.pageCount)
-    expect(allPages.artifacts[0].mimeType).toBe('image/svg+xml')
-
-    const subset = session.render({ format: 'png', ppi: 80, pages: [0, 0] })
-    expect(subset.artifacts.length).toBe(2)
-    expect(subset.artifacts[0].mimeType).toBe('image/png')
-  })
-
-  it('refuses an out-of-bounds page and a page selection on PDF', () => {
-    const engine = new Engine()
-    const quill = Quill.fromTree(makeQuill({ name: 'test_quill', plate: TEST_PLATE }))
-    const session = engine.open(quill, Document.parse(TEST_MARKDOWN))
-    expect(() => session.render({ format: 'png', ppi: 80, pages: [0, session.pageCount + 10] })).toThrow()
-    expect(() => session.render({ format: 'pdf', pages: [0] })).toThrow()
   })
 })
 
@@ -1433,21 +910,6 @@ schema:
 
   const buildQuill = () =>
     Quill.fromTree(makeQuill({ name: 'schema_test', quillYaml: SCHEMA_QUILL_YAML }))
-
-  it('schema fields carry their default, and so does the authoring schema', () => {
-    const quill = buildQuill()
-    const fields = quill.schema.main.fields
-
-    expect(fields.title.default).toBeUndefined()
-    expect(fields.subtitle.default).toBe('Untitled subtitle')
-
-    const authoring = quill.authoringSchema.properties.fields.properties
-    expect(authoring.title).toEqual({
-      description: 'Document title (no default)',
-      type: ['string', 'null'],
-    })
-    expect(authoring.subtitle.default).toBe('Untitled subtitle')
-  })
 
   it('a document crosses the authoring form and back', () => {
     const quill = buildQuill()

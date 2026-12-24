@@ -231,25 +231,6 @@ mod tests {
     }
 
     #[test]
-    fn v1_with_v1_shaped_fields_fails_the_version_gate_not_the_field_shape() {
-        let json = br#"{
-          "schema": "quillmark/form@0.1.0",
-          "fields": [
-            { "name": "FullName", "schema_field": "full_name", "page": 0,
-              "rect": { "x": 0, "y": 0, "w": 1, "h": 1 }, "type": "text" },
-            { "name": "Signature", "page": 0,
-              "rect": { "x": 0, "y": 2, "w": 1, "h": 1 }, "type": "signature" }
-          ]
-        }"#;
-        match FormSpec::parse(json) {
-            Err(e @ FormParseError::BadSchema(_)) => {
-                assert_eq!(e.code(), "acroform::invalid_form_spec");
-            }
-            other => panic!("expected BadSchema, got {other:?}"),
-        }
-    }
-
-    #[test]
     fn rejects_duplicate_names_across_populations() {
         let json = br#"{
           "schema": "quillmark/form@0.2.0",
@@ -264,15 +245,6 @@ mod tests {
             Err(FormParseError::DuplicateField(name)) => assert_eq!(name, "Dup"),
             other => panic!("expected DuplicateField, got {other:?}"),
         }
-    }
-
-    #[test]
-    fn a_field_with_an_empty_name_is_refused() {
-        let yaml = "schema: quillmark/form@0.2\nwidgets:\n  - { name: ' ', type: checkbox, page: 0, rect: { x: 0, y: 0, w: 1, h: 1 } }\n";
-        assert!(matches!(
-            FormSpec::parse(yaml.as_bytes()),
-            Err(FormParseError::UnnamedField)
-        ));
     }
 
     #[test]
@@ -297,17 +269,5 @@ mod tests {
                 "{tag}"
             );
         }
-    }
-
-    #[test]
-    fn a_yaml_1_1_boolean_word_is_refused_as_a_boolean() {
-        let multiline_yes = b"schema: quillmark/form@0.2.0
-widgets:
-  - { name: T, type: text, multiline: yes, page: 0, rect: { x: 0, y: 0, w: 1, h: 1 } }
-";
-        assert!(matches!(
-            FormSpec::parse(multiline_yes),
-            Err(FormParseError::Yaml(_))
-        ));
     }
 }

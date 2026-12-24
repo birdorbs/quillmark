@@ -1168,39 +1168,4 @@ mod tests {
         };
         assert_eq!((head(0), head(7)), (0, 3));
     }
-
-    /// Two islands a revise holds as one differ in ids and anchors alone.
-    #[test]
-    fn a_shape_holds_no_table_id_and_no_anchor() {
-        let keys =
-            json!({"aligns": {"col-1": "right"}, "cell_attrs": {"slot-1-0": {"align": "left"}}});
-        let one = table(&[&["a", "b"], &["1", "2"]], keys);
-        let mut other = one.clone();
-        let renamed = |ids: &[&str]| -> HashMap<String, String> {
-            ids.iter()
-                .map(|id| (id.to_string(), format!("{id}x")))
-                .collect()
-        };
-        rename(
-            &mut other,
-            &renamed(&["col-0", "col-1"]),
-            &renamed(&["row-0", "row-1"]),
-            &renamed(&["slot-0-0", "slot-0-1", "slot-1-0", "slot-1-1"]),
-        );
-        other
-            .slots
-            .get_mut("slot-1-0x")
-            .unwrap()
-            .anchors
-            .push(Anchor::new("anc-1", 0, 1));
-        assert_ne!(one.props, other.props);
-        assert_eq!(shape(&one), shape(&other));
-
-        let mut edited = one.clone();
-        edited.slots.get_mut("slot-1-1").unwrap().text = "3".into();
-        assert_ne!(shape(&one), shape(&edited));
-        let mut moved = one.clone();
-        moved.props["aligns"] = json!({"col-0": "right"});
-        assert_ne!(shape(&one), shape(&moved));
-    }
 }

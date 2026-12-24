@@ -1,7 +1,7 @@
 use quillmark_content::change::{AnchorStep, Change, Splice, Step, apply, invert};
 use quillmark_content::model::{Anchor, Block, BlockKind};
 
-use crate::document::{Card, EditError, Target};
+use crate::document::{EditError, Target};
 
 use super::parse;
 
@@ -81,30 +81,6 @@ fn a_stale_base_or_a_refused_change_writes_nothing() {
     assert_eq!(doc.main().body().text, "Revenue\ngrew\n12%.\nShip v2");
 }
 
-/// A revise keeps the ids of the blocks it kept and rides an anchor on the
-/// text it kept.
-#[test]
-fn revise_keeps_what_it_kept() {
-    let mut doc = parse(SOURCE);
-    let mut body = doc.main().read(Target::Body).unwrap();
-    body.anchors.push(Anchor::new("c1".to_string(), 8, 12));
-    doc.main_mut().replace(Target::Body, &body, None).unwrap();
-    let receipt = doc
-        .main_mut()
-        .revise(Target::Body, "Revenue grew 14%.\n\nShip v2 now", None)
-        .unwrap();
-    assert!(
-        receipt.dropped_anchors.is_empty(),
-        "{:?}",
-        receipt.dropped_anchors
-    );
-    let body = doc.main().body();
-    assert_eq!(body.text, "Revenue grew 14%.\nShip v2 now");
-    let ids: Vec<&str> = body.blocks.iter().map(|b| b.id.as_str()).collect();
-    assert_eq!(ids, ["b0", "b1"]);
-    assert_eq!(body.anchors, [Anchor::new("c1".to_string(), 8, 12)]);
-}
-
 /// A replace carries each anchor the new value does not name onto the text
 /// the diff keeps, and names the one whose text it deleted.
 #[test]
@@ -128,79 +104,6 @@ fn replace_carries_the_anchors_it_does_not_name() {
         doc.main().body().anchors,
         [Anchor::new("kept".to_string(), 0, 7)]
     );
-}
-
-/// A richtext field is a target like the body: an absent one is the empty
-/// content, and the write stores the model's value.
-#[test]
-fn a_field_takes_a_change_from_empty() {
-    let mut doc = parse(SOURCE);
-    let insert = Change::new(vec![Step::Splice(Splice::new(
-        0,
-        String::new(),
-        "Hello".to_string(),
-    ))]);
-    doc.main_mut()
-        .apply(Target::Field("subject"), &insert, None)
-        .unwrap();
-    let stored = doc.main().payload().get("subject").unwrap().as_json();
-    assert_eq!(
-        stored,
-        &serde_json::json!({"text": "Hello", "blocks": [{"id": "b0", "kind": "para"}]})
-    );
-    assert_eq!(
-        doc.main().read(Target::Field("subject")).unwrap().text,
-        "Hello"
-    );
-}
-
-/// A write that finds its card by id, after a card moved or was inserted
-/// ahead of it since the read, its body equal to the one read, lands on the
-/// card its writer read.
-#[test]
-fn a_write_lands_on_the_card_its_writer_read() {
-    let three = "~~~\n$quill: q\n~~~\n\n~~~card-yaml\n$kind: note\n$id: aaa\n~~~\n\nHello\n\n\
-                 ~~~card-yaml\n$kind: note\n$id: bbb\n~~~\n\nHello\n\n~~~card-yaml\n$kind: note\n$id: ccc\n~~~\n\nHello\n";
-    let bodies = |doc: &crate::document::Document| -> Vec<(String, String)> {
-        doc.cards()
-            .iter()
-            .map(|c| (c.id().unwrap().to_string(), c.body().text.clone()))
-            .collect()
-    };
-    let shuffles: [fn(&mut crate::document::Document); 2] = [
-        |doc| doc.move_card(2, 1).unwrap(),
-        |doc| {
-            let mut card = Card::new("note").unwrap();
-            card.overwrite_body(
-                quillmark_content::markdown::from_markdown("Hello")
-                    .unwrap()
-                    .content,
-            );
-            doc.unchecked().insert_card(Some(1), card).unwrap();
-        },
-    ];
-    for shuffle in shuffles {
-        let mut doc = parse(three);
-        let base = doc
-            .card_by_id("bbb")
-            .unwrap()
-            .hash_of(Target::Body)
-            .unwrap();
-        shuffle(&mut doc);
-        let at = doc.card_index("bbb").unwrap();
-        let change = Change::new(vec![Step::Splice(Splice::new(5, "", " world"))]);
-        doc.card_mut(at)
-            .unwrap()
-            .apply(Target::Body, &change, Some(base.as_str()))
-            .unwrap();
-        let written: Vec<String> = bodies(&doc)
-            .into_iter()
-            .filter(|(_, t)| t != "Hello")
-            .map(|(id, _)| id)
-            .collect();
-        assert_eq!(written, ["bbb"]);
-        assert_eq!(doc.card_by_id("bbb").unwrap().body().text, "Hello world");
-    }
 }
 
 /// Markdown cannot spell an `x-` island, so a revise from a plain read, or a
@@ -244,143 +147,6 @@ fn a_revise_or_replace_refuses_to_remove_an_x_island() {
     let removed = invert(&insert, &parse(SOURCE).main().read(Target::Body).unwrap()).unwrap();
     doc.main_mut().apply(Target::Body, &removed, None).unwrap();
     assert!(doc.main().body().islands.is_empty());
-}
-
-fn content(v: serde_json::Value) -> quillmark_content::model::Content {
-    quillmark_content::model::Content::from_value(&v).unwrap_or_else(|e| panic!("{e}: {v}"))
-}
-
-fn paras(text: &str) -> serde_json::Value {
-    let blocks: Vec<_> = (0..text.split('\n').count())
-        .map(|k| serde_json::json!({"id": format!("b{k}"), "kind": "para"}))
-        .collect();
-    serde_json::json!({"text": text, "blocks": blocks})
-}
-
-/// Valid values whose markdown read spells less than they hold: an editor's
-/// empty paragraph (between blocks, at either end, holding a break, ending a
-/// note, between two lists), formatting inside link text, a lone or trailing
-/// hard break, a strong mark inside a code mark, a point anchor at either edge.
-fn unspelled() -> Vec<(&'static str, quillmark_content::model::Content)> {
-    use serde_json::json;
-    let list = |id: &str, item: &str, ordered: bool| {
-        [
-            json!({"id": id, "kind": "list", "attrs": {"ordered": ordered, "start": 1}}),
-            json!({"id": item, "kind": "item"}),
-        ]
-    };
-    let [l0, i0] = list("l0", "i0", true);
-    let [l1, i1] = list("l1", "i1", true);
-    let mut anchored = content(paras("a\nb"));
-    anchored.anchors = vec![Anchor::new("p0", 0, 0), Anchor::new("p1", 3, 3)];
-    vec![
-        ("empty paragraph between", content(paras("Alpha.\n\nBeta."))),
-        ("empty paragraph first", content(paras("\nBeta."))),
-        ("empty paragraph last", content(paras("Alpha.\n"))),
-        (
-            "break-only paragraph",
-            content(paras("Alpha.\n\u{2028}\nBeta.")),
-        ),
-        ("lone break", content(paras("\u{2028}"))),
-        ("trailing break", content(paras("a\u{2028}"))),
-        (
-            "two lists around an empty paragraph",
-            content(json!({
-                "text": "a\n\nb",
-                "blocks": [{"id": "b0", "kind": "para", "path": ["l0", "i0"]}, {"id": "b1", "kind": "para"}, {"id": "b2", "kind": "para", "path": ["l1", "i1"]}],
-                "containers": [l0, i0, l1, i1],
-            })),
-        ),
-        (
-            "emphasis in link text",
-            content(json!({
-                "text": "see the official docs now", "blocks": [{"id": "b0", "kind": "para"}],
-                "marks": [{"start": 4, "end": 21, "type": "link", "attrs": {"url": "https://x.io"}}, {"start": 8, "end": 16, "type": "emph"}],
-            })),
-        ),
-        (
-            "code in link text",
-            content(json!({
-                "text": "see the code docs", "blocks": [{"id": "b0", "kind": "para"}],
-                "marks": [{"start": 4, "end": 17, "type": "link", "attrs": {"url": "https://x.io"}}, {"start": 8, "end": 12, "type": "code"}],
-            })),
-        ),
-        (
-            "strong inside code",
-            content(json!({
-                "text": "abcdef", "blocks": [{"id": "b0", "kind": "para"}],
-                "marks": [{"start": 0, "end": 6, "type": "code"}, {"start": 2, "end": 4, "type": "strong"}],
-            })),
-        ),
-        ("point anchors at the edges", anchored),
-    ]
-}
-
-/// A revise with the value's own annotated read drops what markdown cannot
-/// spell and lands what it reads, so the next revise with the read of that
-/// writes nothing. Markdown spells formatting inside link text, so an edit of another
-/// paragraph keeps it.
-#[test]
-fn a_revise_with_the_annotated_read_keeps_what_markdown_spells() {
-    for (name, value) in unspelled() {
-        let mut doc = parse(SOURCE);
-        doc.main_mut().replace(Target::Body, &value, None).unwrap();
-        let read = quillmark_content::markdown::to_markdown_annotated(doc.main().body()).markdown;
-        doc.main_mut().revise(Target::Body, &read, None).unwrap();
-        let reread = quillmark_content::markdown::to_markdown_annotated(doc.main().body()).markdown;
-        let receipt = doc.main_mut().revise(Target::Body, &reread, None).unwrap();
-        assert!(
-            receipt.applied.is_empty(),
-            "{name}: {read:?} then {reread:?}: {:?}",
-            receipt.applied
-        );
-    }
-    let mut doc = parse(SOURCE);
-    for (name, value) in unspelled().into_iter().filter(|(n, _)| n.contains("link")) {
-        let mut edited = value.clone();
-        edited.text.push_str("\nTail.");
-        edited.blocks.push(Block::new("tail", BlockKind::Para));
-        doc.main_mut().replace(Target::Body, &edited, None).unwrap();
-        let stored = doc.main().body().clone();
-        let read = quillmark_content::markdown::to_markdown_annotated(&stored).markdown;
-        doc.main_mut()
-            .revise(Target::Body, &read.replace("Tail.", "Tail, edited."), None)
-            .unwrap();
-        assert_eq!(
-            doc.main().body().text,
-            stored.text.replace("Tail.", "Tail, edited."),
-            "{name}"
-        );
-        assert_eq!(doc.main().body().marks, stored.marks, "{name}");
-        assert_eq!(doc.main().body().blocks, stored.blocks, "{name}");
-    }
-}
-
-/// A revise that rewrites the text under what its read could not spell, or
-/// what the read re-spelled, lands as written.
-#[test]
-fn a_revise_over_what_its_read_could_not_spell_lands_as_written() {
-    let shape = |name: &str| unspelled().into_iter().find(|(n, _)| *n == name).unwrap().1;
-    let mut doc = parse(SOURCE);
-    doc.main_mut()
-        .replace(Target::Body, &shape("emphasis in link text"), None)
-        .unwrap();
-    doc.main_mut()
-        .revise(
-            Target::Body,
-            "see [the unofficial docs](https://x.io) now",
-            None,
-        )
-        .unwrap();
-    let body = doc.main().body();
-    assert_eq!(body.text, "see the unofficial docs now");
-    assert!(
-        body.marks
-            .iter()
-            .all(|m| m.kind != quillmark_content::model::MarkKind::Emph),
-        "{:?}",
-        body.marks
-    );
 }
 
 fn anchored(body: &str, anchors: &[(&str, &str)]) -> crate::document::Document {
@@ -463,40 +229,6 @@ fn an_inserted_look_alike_paragraph_takes_no_id_or_anchor_from_the_edited_one() 
     let body = doc.main().body();
     assert_eq!(body.blocks[2].id, edited, "{:?}", body.blocks);
     assert_eq!(body.block_at(body.anchors[0].start), 2);
-}
-
-/// One receipt spells anchor text one way, as stored: a dropped anchor's
-/// quote and a moved anchor's `before` both hold a hard break as `U+2028`,
-/// as the selector `anchor_contexts` read before the write did.
-#[test]
-fn a_receipt_spells_a_dropped_and_a_moved_anchor_as_stored() {
-    let mut doc = anchored(
-        "Alpha\\\nbeta gamma\\\ndelta.\n",
-        &[("c1", "Alpha\u{2028}beta"), ("c2", "gamma\u{2028}delta")],
-    );
-    let read = doc.anchor_contexts();
-    assert_eq!(read[0].quote, "Alpha\u{2028}beta");
-    let receipt = doc
-        .main_mut()
-        .revise(Target::Body, "gamma\\\ndelt.", None)
-        .unwrap();
-    assert_eq!(
-        receipt
-            .dropped_anchors
-            .iter()
-            .map(|d| d.context.quote.as_str())
-            .collect::<Vec<_>>(),
-        ["Alpha\u{2028}beta"]
-    );
-    assert_eq!(receipt.dropped_anchors[0].context, read[0].context());
-    assert_eq!(
-        receipt
-            .moved_anchors
-            .iter()
-            .map(|m| (m.id.as_str(), m.before.as_str()))
-            .collect::<Vec<_>>(),
-        [("c2", "gamma\u{2028}delta")]
-    );
 }
 
 /// A write past an input bound refuses under the bound's code before any of

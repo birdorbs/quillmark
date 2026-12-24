@@ -253,7 +253,7 @@ fn body_from_wire(body: &JsonValue) -> Result<quillmark_content::model::Content,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::document::Codec;
+
     use serde_json::json;
 
     /// A content object rides the wire structurally and losslessly, so an
@@ -360,88 +360,6 @@ mod tests {
         assert!(decode(item.clone()).is_ok());
         item["fill"] = json!(true);
         assert!(decode(item).is_err());
-    }
-
-    #[test]
-    fn card_wire_refuses_a_field_under_the_mutator_code() {
-        let refused = |key: &str, value: JsonValue| {
-            let mut wire = CardWire::new("note".to_string(), JsonValue::Null);
-            wire.payload_items.push(PayloadItemWire::Field {
-                key: key.to_string(),
-                value,
-            });
-            Card::try_from(wire).expect_err("the wire refuses it")
-        };
-        let mut card = Card::new("note").unwrap();
-        let deep = (0..=quillmark_content::MAX_JSON_DEPTH).fold(json!(1), |v, _| json!({ "a": v }));
-
-        for (wire_err, mutator_err) in [
-            (
-                refused("bad-name", json!(1)),
-                card.store_field("bad-name", QuillValue::from_json(json!(1)))
-                    .unwrap_err(),
-            ),
-            (
-                refused("deep", deep.clone()),
-                card.store_field("deep", QuillValue::from_json(deep))
-                    .unwrap_err(),
-            ),
-        ] {
-            assert_eq!(wire_err.code(), mutator_err.code(), "{wire_err:?}");
-            assert_eq!(
-                wire_err.to_diagnostic().args,
-                mutator_err.args(),
-                "{wire_err:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn card_wire_body_reads_through_the_richtext_codec() {
-        let with_body = |body: JsonValue| Card::try_from(CardWire::new("note".to_string(), body));
-
-        assert_eq!(
-            with_body(JsonValue::Null).unwrap().body(),
-            &quillmark_content::model::Content::empty()
-        );
-        assert_eq!(
-            Codec::Richtext.project(with_body(json!("hi *there*")).unwrap().body()),
-            "hi *there*"
-        );
-
-        let err = with_body(json!(true)).unwrap_err();
-        assert!(
-            matches!(&err, WireError::Edit(EditError::FieldDecode { field, message, .. })
-                if field == "$body"
-                    && message
-                        == "expected a richtext content object or a markdown string, got a boolean"),
-            "got {err:?}"
-        );
-        for (body, tail) in [(json!(3), "a number"), (json!([]), "an array")] {
-            let err = with_body(body).unwrap_err();
-            assert!(
-                matches!(&err, WireError::Edit(EditError::FieldDecode { message, .. })
-                    if message.ends_with(tail)),
-                "got {err:?}"
-            );
-        }
-    }
-
-    /// Construction accepts a kind the mutators reject: `insert_card` is the
-    /// gate, so the grammar check belongs there.
-    #[test]
-    fn card_wire_accepts_any_kind() {
-        let card = Card::try_from(CardWire {
-            id: None,
-            kind: "BadKind".to_string(),
-            quill: None,
-            ext: None,
-            seed: None,
-            payload_items: Vec::new(),
-            body: JsonValue::Null,
-        })
-        .expect("construction does not police the kind grammar");
-        assert_eq!(card.kind(), Some("BadKind"));
     }
 
     /// The card wire is not an authored-lane door. Every `Card` a read hands

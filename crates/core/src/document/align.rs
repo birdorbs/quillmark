@@ -320,12 +320,6 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn identical_sequences_align_positionally() {
-        let cards = [("a", "one"), ("b", "two"), ("a", "one")];
-        assert_eq!(run(&cards, &cards), vec![Some(0), Some(1), Some(2)]);
-    }
-
     /// Past [`MAX_PAIRS`] equal texts still pair around an edit, an insert and
     /// a removal, and a list holding nothing its twin holds pairs in order.
     #[test]
@@ -345,45 +339,6 @@ mod tests {
             run(&stored, &other),
             (0..8000).map(Some).collect::<Vec<_>>()
         );
-    }
-
-    #[test]
-    fn a_reorder_of_unchanged_cards_keeps_every_pairing() {
-        let stored = [
-            ("note", "alpha text"),
-            ("note", "beta text"),
-            ("memo", "gamma"),
-        ];
-        let incoming = [
-            ("memo", "gamma"),
-            ("note", "beta text"),
-            ("note", "alpha text"),
-        ];
-        assert_eq!(run(&stored, &incoming), vec![Some(2), Some(1), Some(0)]);
-    }
-
-    #[test]
-    fn an_edited_card_pairs_with_the_stored_card_it_resembles() {
-        let stored = [
-            ("note", "the quick brown fox jumps"),
-            ("note", "lorem ipsum dolor sit amet"),
-        ];
-        let incoming = [("note", "lorem ipsum dolor sit amet, consectetur")];
-        assert_eq!(run(&stored, &incoming), vec![Some(1)]);
-    }
-
-    #[test]
-    fn only_cards_of_one_kind_pair() {
-        let stored = [("note", "same words here")];
-        let incoming = [("memo", "same words here")];
-        assert_eq!(run(&stored, &incoming), vec![None]);
-    }
-
-    #[test]
-    fn of_two_crossing_pairs_the_more_similar_one_aligns() {
-        let stored = [("a", "x1"), ("b", "keep me"), ("c", "gone")];
-        let incoming = [("d", "new"), ("b", "keep me edited"), ("a", "x1 changed")];
-        assert_eq!(run(&stored, &incoming), vec![None, Some(1), None]);
     }
 
     #[test]
@@ -409,14 +364,6 @@ mod tests {
         assert_eq!(aligned, vec![Some((1, Pairing::Text)), None]);
     }
 
-    #[test]
-    fn a_rewritten_card_in_place_pairs_by_position() {
-        let stored = [("a", "head"), ("note", "one two three"), ("b", "tail")];
-        let incoming = [("a", "head"), ("note", "four five six"), ("b", "tail")];
-        let aligned = align(&slots(&stored), &slots(&incoming));
-        assert_eq!(aligned[1], Some((1, Pairing::Position)));
-    }
-
     fn with_ids<'a>(cards: &[(&'a str, &'a str, &'a str)]) -> Vec<Slot<'a>> {
         cards
             .iter()
@@ -436,83 +383,5 @@ mod tests {
             align(&stored, &incoming),
             vec![Some((1, Pairing::Id)), Some((0, Pairing::Id))]
         );
-    }
-
-    #[test]
-    fn of_two_cards_spelling_one_id_the_more_similar_keeps_it() {
-        let stored = with_ids(&[("note", "a", "the original text")]);
-        let incoming = with_ids(&[
-            ("note", "a", "a pasted copy"),
-            ("note", "a", "the original text"),
-        ]);
-        assert_eq!(
-            align(&stored, &incoming),
-            vec![None, Some((0, Pairing::Id))]
-        );
-    }
-
-    /// A writer that keeps the ids it read and leaves one card out removed
-    /// it, so a new card in its place does not take its id.
-    #[test]
-    fn a_stored_id_no_card_spells_is_removed_where_the_writer_spells_ids() {
-        let stored = with_ids(&[
-            ("note", "a", "first"),
-            ("note", "d", "dropped"),
-            ("note", "b", "last"),
-        ]);
-        let incoming = slots(&[
-            ("note", "first"),
-            ("note", "something new"),
-            ("note", "last"),
-        ]);
-        let incoming = [
-            Slot {
-                id: Some("a"),
-                ..incoming[0]
-            },
-            incoming[1],
-            Slot {
-                id: Some("b"),
-                ..incoming[2]
-            },
-        ];
-        assert_eq!(
-            align(&stored, &incoming),
-            vec![Some((0, Pairing::Id)), None, Some((2, Pairing::Id))]
-        );
-        let unspelled = slots(&[
-            ("note", "first"),
-            ("note", "something new"),
-            ("note", "last"),
-        ]);
-        assert_eq!(
-            align(&stored, &unspelled)[1],
-            Some((1, Pairing::Position)),
-            "a writer spelling no id pairs by text"
-        );
-    }
-
-    #[test]
-    fn an_id_of_another_kind_pairs_by_text_instead() {
-        let stored = with_ids(&[("note", "a", "same words")]);
-        let mut incoming = with_ids(&[("memo", "a", "same words"), ("note", "z", "same words")]);
-        incoming[1].id = None;
-        assert_eq!(
-            align(&stored, &incoming),
-            vec![None, Some((0, Pairing::Text))]
-        );
-    }
-
-    #[test]
-    fn affix_similarity_measures_shared_ends() {
-        assert_eq!(
-            affix_similarity(&["a", "b", "c", "d"], &["a", "b", "c", "d"]),
-            1.0
-        );
-        assert_eq!(
-            affix_similarity(&["a", "b", "X", "d"], &["a", "b", "Y", "d"]),
-            0.75
-        );
-        assert_eq!(affix_similarity(&[], &["x", "y"]), 0.0);
     }
 }

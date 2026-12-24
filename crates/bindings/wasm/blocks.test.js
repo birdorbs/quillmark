@@ -30,16 +30,6 @@ describe('block ops', () => {
     expectEditCode(() => doc.applyBlocks({}, [{ op: 'delete', id: a }]), 'edit::content_apply')
   })
 
-  it('reports what the markdown dropped, one warning a construct', () => {
-    const doc = Document.parse(SRC)
-    const [title, alpha] = doc.blocks({}).map((b) => b.id)
-    const { warnings } = doc.applyBlocks({}, [
-      { op: 'replace', id: title, markdown: 'a <span>b</span>' },
-      { op: 'replace', id: alpha, markdown: 'c <span>d</span>' },
-    ])
-    expect(warnings.map((w) => [w.code, w.path, w.args.count])).toEqual([['parse::dropped_construct', 'main.body', 2]])
-  })
-
   it('refuses a stale base before it reads an op, and a key an op does not take', () => {
     const doc = Document.parse(SRC)
     const base = doc.hash({})

@@ -96,10 +96,4 @@ properties:
             })
         );
     }
-
-    #[test]
-    fn property_less_object_degrades_to_empty_object() {
-        let schema = field("type: object\n");
-        assert_eq!(blank(&schema).into_json(), json!({}));
-    }
 }

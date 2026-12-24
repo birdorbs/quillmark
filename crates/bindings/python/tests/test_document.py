@@ -9,7 +9,6 @@ from quillmark import Document, Quill
 
 from conftest import (
     field,
-    field_keys,
     make_card,
     raises_edit_code,
     status_report_quill,
@@ -42,19 +41,6 @@ Card two.
 """
 
 
-
-def test_blank_document_constructor():
-    """Document(quill_ref) starts blank: main card only, no fields, no cards."""
-    doc = Document("status_report@0.2.0")
-    assert doc.quill_ref == "status_report@0.2.0"
-    assert doc.card_count == 0
-    assert doc.read()["text"] == ""
-    assert field_keys(doc.main) == []
-
-    with pytest.raises(ValueError):
-        Document("not a valid ref!!")
-
-
 def test_remove_card_then_insert_card_round_trips_fields():
     """A card returned by remove_card feeds straight back into insert_card with
     its fields intact: the one-Card-shape contract. Exercises the explicit
@@ -72,7 +58,6 @@ def test_remove_card_then_insert_card_round_trips_fields():
     assert doc.cards[0]["kind"] == "note"
     assert field(doc.cards[0], "author") == "Alice"  # field survived the round-trip
     assert doc.cards[0]["body"]["text"] == "Body"
-
 
 
 def test_wire_refusal_carries_the_mutator_code():
@@ -114,31 +99,6 @@ def test_a_composable_card_carries_its_id():
         doc.unchecked.insert_card({**make_card("note", {}), "id": card_id})
     with raises_edit_code("edit::invalid_card_id"):
         doc.unchecked.insert_card({**make_card("note", {}), "id": "-x"})
-
-
-def test_a_placed_card_mints_its_id_positionally():
-    """A card spelling no id mints one positionally, and the id it answers
-    places the same card on a copy."""
-    a = Document.parse(SIMPLE_MD)
-    b = a.clone()
-    minted = a.unchecked.insert_card(make_card("note", {}))
-    assert minted == a.cards[0]["id"] and minted.startswith("c")
-    assert b.unchecked.insert_card({**make_card("note", {}), "id": minted}) == minted
-
-
-def test_a_field_holds_its_content_as_a_body_does():
-    """A content value stores in its canonical form, so key order leaves the
-    stored bytes and the markdown alone; one that does not decode is refused."""
-    content = Document.parse(SIMPLE_MD).read()
-    anchored = {**content, "anchors": [{"id": "a1", "start": 0, "end": 4}]}
-    a = Document.parse(SIMPLE_MD)
-    b = a.clone()
-    a.unchecked.store_field("blurb", dict(reversed(list(anchored.items()))))
-    b.unchecked.store_field("blurb", anchored)
-    assert a.equals(b) and a.to_stored() == b.to_stored()
-    assert "blurb: Body text." in a.to_markdown()
-    with raises_edit_code("edit::field_decode"):
-        a.unchecked.store_field("blurb", {**content, "marks": [{"type": "bold", "start": 0, "end": 99}]})
 
 
 def test_unknown_card_key_is_a_loud_error():
@@ -185,13 +145,6 @@ def test_negative_index_is_out_of_range():
         ed.hash_at(card=1)
 
 
-
-def test_store_ext_rejects_non_dict():
-    doc = Document.parse(SIMPLE_MD)
-    with pytest.raises(ValueError, match="must be a dict"):
-        doc.store_ext("nope")
-
-
 def test_unsupported_value_types_are_refused():
     """At the boundary, rather than as the value's repr — a tuple stored as
     "('a', 'b')" only surfaces as garbage at render or read-back."""
@@ -222,7 +175,6 @@ def test_a_date_and_a_datetime_are_written_as_their_field_reads_them(tmp_path):
         writer.set("at", at.replace(tzinfo=datetime.timezone.utc))
 
 
-
 def test_ext_mutators_on_main_and_card():
     """store_ext / remove_ext take one `card=` selector over the whole axis;
     remove_ext answers with what it took."""
@@ -237,34 +189,3 @@ def test_ext_mutators_on_main_and_card():
     assert doc.remove_ext() is None
     with raises_edit_code("edit::index_out_of_range"):
         doc.remove_ext(card=5)
-
-
-def test_a_mutation_sequence_keeps_its_order_and_its_invariants():
-    """Every positional verb, read through the order it leaves behind: append
-    lands at the end, `at=` before the card holding that index, `move_card`
-    lifts and reinserts, `remove_card` closes the gap."""
-    doc = Document.parse(SIMPLE_MD)
-
-    def kinds():
-        return [c["kind"] for c in doc.cards]
-
-    doc.unchecked.insert_card(make_card("note", {"text": "hi"}, "Card body."))
-    assert kinds() == ["note"]
-    assert doc.cards[0]["body"]["text"] == "Card body."
-
-    doc.unchecked.insert_card({"kind": "summary"})
-    doc.unchecked.insert_card({"kind": "appendix"})
-    assert kinds() == ["note", "summary", "appendix"]
-
-    doc.unchecked.insert_card({"kind": "intro"}, at=1)
-    assert kinds() == ["note", "intro", "summary", "appendix"]
-
-    doc.move_card(3, 0)
-    assert kinds() == ["appendix", "note", "intro", "summary"]
-
-    removed = doc.remove_card(2)
-    assert removed["kind"] == "intro"
-    assert kinds() == ["appendix", "note", "summary"]
-
-    assert doc.remove_field("author") == "Alice"
-

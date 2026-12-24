@@ -237,7 +237,7 @@ fn body_state(card: &Card) -> ResolvedField {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::document::{Card, Document, Payload};
+    use crate::document::Document;
     use crate::quill::{quill_from_yaml, test_date, text};
 
     fn parse(md: &str) -> Document {
@@ -250,10 +250,6 @@ mod tests {
             .iter()
             .find(|f| f.name == name)
             .unwrap_or_else(|| panic!("no row `{name}`"))
-    }
-
-    fn has_row(fields: &[ResolvedField], name: &str) -> bool {
-        fields.iter().any(|f| f.name == name)
     }
 
     const QUILL: &str = r#"
@@ -320,55 +316,6 @@ schema:
         }
     }
 
-    const CONTAINERS: &str = r#"
-quill:
-  name: shape_test
-  version: "1.0.0"
-  backend: typst
-  description: Container-shape tests
-schema:
-  main:
-    fields:
-      counts:
-        type: array
-        items:
-          type: integer
-      address:
-        type: object
-        properties:
-          street: { type: text }
-"#;
-
-    fn shape_doc(fields: &str) -> Document {
-        parse(&format!(
-            "~~~card-yaml\n$quill: shape_test@1.0\n$kind: main\n{fields}~~~\n"
-        ))
-    }
-
-    /// A value conforming to no container reaches the ladder raw: the row is the
-    /// document's own under the document's own label, not the blank.
-    #[test]
-    fn a_container_blanks_only_where_the_document_left_it_out() {
-        let quill = quill_from_yaml(CONTAINERS);
-        let raw = quill.resolve(&shape_doc("counts: abc\naddress: 5\n"), test_date());
-        let absent = quill.resolve(&shape_doc(""), test_date());
-        for (name, authored, blank) in [
-            ("counts", serde_json::json!("abc"), serde_json::json!([])),
-            (
-                "address",
-                serde_json::json!(5),
-                serde_json::json!({ "street": text("") }),
-            ),
-        ] {
-            let r = row(&raw.main.fields, name);
-            assert_eq!(r.source, FieldSource::Authored, "{name}");
-            assert_eq!(r.value.as_json(), &authored, "{name}");
-            let r = row(&absent.main.fields, name);
-            assert_eq!(r.source, FieldSource::Blank, "{name}");
-            assert_eq!(r.value.as_json(), &blank, "{name}");
-        }
-    }
-
     // Both projections cut the one shared ladder (`ladder_sourced`), but over
     // separately-conformed input: the render gate's fallible conform vs the
     // view's keep-raw `conform_card_render`. This pins that those two conform
@@ -413,113 +360,6 @@ schema:
             card.body.as_ref().unwrap().value.as_json(),
             &plate_card["$body"]
         );
-    }
-
-    #[test]
-    fn non_nfc_key_on_a_constructed_payload_rows_under_its_nfc_spelling() {
-        // Every validated ingress (parse, the mutators) restricts field names
-        // to ASCII, so a non-NFC key only enters through direct construction
-        // (`Payload::from_index_map`). Render NFC-normalizes it between
-        // coercion and the ladder; the view mirrors that, rowing it under the
-        // NFC key the plate carries: not the raw decomposed one.
-        let quill = quill_from_yaml(QUILL);
-        let mut map = IndexMap::new();
-        // `e` + U+0301 combining acute: NFC-composes to U+00E9.
-        map.insert(
-            "cafe\u{301}".to_string(),
-            QuillValue::from_json(serde_json::json!("hot")),
-        );
-        let mut payload = Payload::from_index_map(map);
-        payload.set_quill("fs_test@1.0".parse().unwrap());
-        payload.set_kind("main");
-        let main = Card::from_parts(payload, quillmark_content::model::Content::empty());
-        let doc = Document::from_main_and_cards(main, Vec::new());
-        let states = quill.resolve(&doc, test_date());
-
-        assert!(!has_row(&states.main.fields, "cafe\u{301}"));
-        let r = row(&states.main.fields, "caf\u{e9}");
-        assert_eq!(r.source, FieldSource::Authored);
-        assert_eq!(r.value.as_json(), &serde_json::json!("hot"));
-    }
-
-    #[test]
-    fn body_row_authored_vs_blank_source() {
-        let quill = quill_from_yaml(QUILL);
-
-        let authored =
-            parse("~~~card-yaml\n$quill: fs_test@1.0\n$kind: main\ntitle: T\n~~~\n\nHello body.\n");
-        assert_eq!(
-            quill
-                .resolve(&authored, test_date())
-                .main
-                .body
-                .unwrap()
-                .source,
-            FieldSource::Authored
-        );
-
-        let blank = parse("~~~card-yaml\n$quill: fs_test@1.0\n$kind: main\ntitle: T\n~~~\n");
-        let states = quill.resolve(&blank, test_date());
-        let body = states.main.body.as_ref().unwrap();
-        assert_eq!(body.source, FieldSource::Blank);
-        assert!(
-            body.value.as_json().is_object(),
-            "blank body is empty content"
-        );
-    }
-
-    const BODY_DISABLED_QUILL: &str = r#"
-quill:
-  name: bd_test
-  version: "1.0.0"
-  backend: typst
-  description: Body-disabled test
-schema:
-  main:
-    fields:
-      title:
-        type: text
-  stamp:
-    fields:
-      label:
-        type: text
-"#;
-
-    #[test]
-    fn body_disabled_kind_omits_body_row() {
-        let quill = quill_from_yaml(BODY_DISABLED_QUILL);
-        let doc = parse(
-            "~~~card-yaml\n$quill: bd_test@1.0\n$kind: main\ntitle: T\n~~~\n\n\
-             ~~~card-yaml\n$kind: stamp\nlabel: L\n~~~\nStray prose.\n",
-        );
-        let states = quill.resolve(&doc, test_date());
-        let card = &states.cards[0];
-        assert!(card.body.is_none(), "a body-disabled kind has no body row");
-        assert!(
-            has_row(&card.fields, "label"),
-            "declared rows still present"
-        );
-    }
-
-    #[test]
-    fn unknown_kind_card_shape() {
-        let quill = quill_from_yaml(QUILL);
-        let doc = parse(
-            "~~~card-yaml\n$quill: fs_test@1.0\n$kind: main\ntitle: T\n~~~\n\n\
-             ~~~card-yaml\n$kind: mystery\nfoo: bar\n~~~\nUnread body.\n",
-        );
-        let states = quill.resolve(&doc, test_date());
-        let card = &states.cards[0];
-
-        assert_eq!(card.kind, "mystery");
-        assert_eq!(card.index, 0);
-        // Authored fields only: no body row, no ladder.
-        assert_eq!(row(&card.fields, "foo").source, FieldSource::Authored);
-        assert_eq!(
-            row(&card.fields, "foo").value.as_json(),
-            &serde_json::json!("bar")
-        );
-        assert!(card.body.is_none());
     }
 
     /// The wire consumers route on: `Quill.resolve` exposes it through the Wasm

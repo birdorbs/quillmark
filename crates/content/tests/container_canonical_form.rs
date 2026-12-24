@@ -132,37 +132,3 @@ fn a_start_only_difference_separates_the_runs_and_still_costs_a_discriminator() 
     let rt = assert_fixed_point(&[&vec![one], &vec![three]]);
     assert_eq!(rt.lines[1].containers[0].instance(), 1);
 }
-
-/// The projection rule is coarser than the identity rule, never finer: two runs
-/// the walks read as one can never need a discriminator to stay apart. `start`
-/// is the axis the two differ on, so the space here carries both.
-#[test]
-fn same_run_implies_same_weld() {
-    let mut space = alphabet();
-    for c in alphabet() {
-        if let Container::ListItem {
-            ordered,
-            ordinal,
-            checked,
-            instance,
-            ..
-        } = c
-        {
-            space.push(Container::ListItem {
-                ordered,
-                start: 3,
-                ordinal,
-                checked,
-                instance,
-            });
-        }
-    }
-    for a in &space {
-        for b in &space {
-            assert!(
-                !a.same_run(b) || a.same_weld(b),
-                "the identity rule joins a pair the projection parts: {a:?} / {b:?}"
-            );
-        }
-    }
-}

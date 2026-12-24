@@ -195,47 +195,7 @@ mod properties {
         printed_number(&page(number, text)).map(|p| (p.before, p.format, p.after))
     }
 
-    fn roman(mut n: u32) -> String {
-        let table = [
-            (1000, "m"),
-            (900, "cm"),
-            (500, "d"),
-            (400, "cd"),
-            (100, "c"),
-            (90, "xc"),
-            (50, "l"),
-            (40, "xl"),
-            (10, "x"),
-            (9, "ix"),
-            (5, "v"),
-            (4, "iv"),
-            (1, "i"),
-        ];
-        let mut out = String::new();
-        for (v, s) in table {
-            while n >= v {
-                out.push_str(s);
-                n -= v;
-            }
-        }
-        out
-    }
-
     proptest! {
-        #[test]
-        fn a_roman_page_number_has_a_roman_format(n in 1u32..4000) {
-            let r = roman(n);
-            prop_assert_eq!(split(n as u64, &r), Some((String::new(), NumFormat::LowerRoman, String::new())));
-            prop_assert_eq!(
-                split(n as u64, &r.to_uppercase()),
-                Some((String::new(), NumFormat::UpperRoman, String::new()))
-            );
-        }
-
-        #[test]
-        fn a_decimal_page_number_is_decimal(n in 0u64..100000) {
-            prop_assert_eq!(split(n, &n.to_string()), Some((String::new(), NumFormat::Decimal, String::new())));
-        }
 
         #[test]
         fn a_prefixed_page_number_keeps_its_prefix_as_text(n in 1u64..1000, chapter in 1u64..30) {

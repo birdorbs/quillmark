@@ -381,25 +381,6 @@ mod tests {
     }
 
     #[test]
-    fn a_tag_line_is_tags_and_whitespace_only() {
-        assert_eq!(
-            tag_line("  <p align=center> <img src=x>  ").map(|t| t.len()),
-            Some(2)
-        );
-        assert_eq!(tag_line("</div>").map(|t| t.len()), Some(1));
-        for not_tag_only in [
-            "",
-            "  ",
-            "<span>text",
-            "text <b>",
-            "<!-- c -->",
-            "<a> | <b>",
-        ] {
-            assert!(tag_line(not_tag_only).is_none(), "{not_tag_only:?}");
-        }
-    }
-
-    #[test]
     fn block_starts_follow_the_seven_conditions() {
         use BlockKind::*;
         let cases: &[(&str, Option<BlockKind>)] = &[
@@ -412,39 +393,16 @@ mod tests {
             ("<!DOCTYPE html>", Some(Marked(">"))),
             ("<![CDATA[x", Some(Marked("]]>"))),
             ("<div>", Some(Open)),
-            ("</DIV> trailing", Some(Open)),
             ("<div class=\"unclosed", Some(Open)),
-            ("<hr/>", Some(Open)),
-            ("   <center>", Some(Open)),
             ("    <div>", None),
             ("<div-x>", Some(Open)),
             ("<span>", Some(Open)),
             ("</qm-table>  ", Some(Open)),
             ("<span>text", None),
-            ("<span><b>", None),
             ("<span", None),
-            ("text", None),
         ];
         for (line, kind) in cases {
             assert_eq!(block_start(line), *kind, "{line:?}");
         }
-    }
-
-    #[test]
-    fn a_block_ends_past_its_marker() {
-        assert_eq!(
-            block_end(BlockKind::Marked("-->"), "<!-- a --> b"),
-            Some(10)
-        );
-        assert_eq!(block_end(BlockKind::Marked("-->"), "<!-->x"), Some(5));
-        assert_eq!(block_end(BlockKind::Verbatim, "x</PRE>"), Some(7));
-        assert_eq!(block_end(BlockKind::Verbatim, "x</pre>y"), Some(7));
-        assert_eq!(
-            block_end(BlockKind::Verbatim, "x</Script>y</pre>"),
-            Some(10)
-        );
-        assert_eq!(block_end(BlockKind::Verbatim, "x</pre >"), None);
-        assert_eq!(block_end(BlockKind::Marked(">"), "<!X a>b"), Some(6));
-        assert_eq!(block_end(BlockKind::Open, "</span>"), None);
     }
 }

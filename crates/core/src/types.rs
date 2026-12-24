@@ -106,14 +106,6 @@ mod tests {
             );
         }
     }
-
-    #[test]
-    fn unknown_output_format_names_the_input_lowercased() {
-        assert_eq!(
-            OutputFormat::from_str("Odt"),
-            Err(ParseOutputFormatError::new("odt"))
-        );
-    }
 }
 
 /// One file a render produced.

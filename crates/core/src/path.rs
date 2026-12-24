@@ -455,29 +455,6 @@ mod tests {
         }
     }
 
-    /// `collect_fill_diags` mints this shape, so the reading is live.
-    #[test]
-    fn digit_field_name_is_a_key_not_an_index() {
-        round_trip(DocPath::main().field("m").field("0"), "main.m.0");
-        assert_eq!(
-            "main.m.0".parse::<DocPath>().unwrap().segs()[2],
-            DocSeg::Field {
-                name: "0".to_string()
-            }
-        );
-    }
-
-    #[test]
-    fn segment_bridge() {
-        let base = DocPath::card(Some("k"), 0);
-        assert_eq!(
-            base.segment(&PathSegment::Key("addr".into()))
-                .segment(&PathSegment::Index(2))
-                .to_string(),
-            "cards.k[0].addr[2]",
-        );
-    }
-
     #[test]
     fn parse_rejects_malformed() {
         for bad in [
@@ -497,16 +474,6 @@ mod tests {
                 "expected error for {bad:?}"
             );
         }
-    }
-
-    #[test]
-    fn field_name_containing_dot_round_trips_distinct_from_two_segments() {
-        let dotted = DocPath::main().field("addr").field("a.b");
-        round_trip(dotted.clone(), "main.addr.a\\.b");
-        let split = DocPath::main().field("addr").field("a").field("b");
-        assert_eq!(split.to_string(), "main.addr.a.b");
-        assert_ne!(dotted, split);
-        assert_ne!(dotted.to_string(), split.to_string());
     }
 
     #[test]

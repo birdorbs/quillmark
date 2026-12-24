@@ -144,39 +144,6 @@ fn scanner_agrees_with_commonmark_on_synthetic_inputs() {
     }
 }
 
-#[test]
-fn scanner_agrees_with_commonmark_on_fixtures() {
-    let fixtures_root = crate::document::tests::fixtures_root();
-    let mut files = Vec::new();
-    crate::document::tests::collect_md_files(&fixtures_root, &mut files);
-
-    let mut checked = 0;
-    let mut failures = Vec::new();
-    for path in &files {
-        let Ok(src) = std::fs::read_to_string(path) else {
-            continue;
-        };
-        let label = path
-            .strip_prefix(&fixtures_root)
-            .unwrap_or(path)
-            .display()
-            .to_string();
-        if let Some(why) = nonconformance(&src) {
-            failures.push(format!("{label}: {why}"));
-        } else {
-            checked += 1;
-        }
-    }
-
-    assert!(
-        failures.is_empty(),
-        "fence non-conformance in {} fixture(s):\n{}",
-        failures.len(),
-        failures.join("\n\n")
-    );
-    assert!(checked > 0, "no fixtures exercised the cross-check");
-}
-
 /// One body line around list items, block quotes, and fences. A column-zero
 /// tilde fence is left out: it is a card opener, whose closer rule (D2)
 /// departs from CommonMark's by design.

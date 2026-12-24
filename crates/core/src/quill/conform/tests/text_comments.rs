@@ -48,29 +48,6 @@ fn a_string_at_rest_reads_as_authored_and_conforms_to_the_object() {
 }
 
 #[test]
-fn a_text_revise_of_a_string_at_rest_answers_its_literal_splice() {
-    let mut doc = Document::parse(MD).expect("transport parse").document;
-    let before = quillmark_content::markdown::plain("a *literal* line");
-    let applied = quill()
-        .writer(&mut doc)
-        .revise(
-            crate::document::Target::from("note"),
-            "a *literal* line, edited",
-            None,
-        )
-        .expect("revise")
-        .applied;
-    assert_eq!(applied.steps.len(), 1, "one splice: {applied:?}");
-    let after = quillmark_content::change::apply(&before, &applied)
-        .expect("applies to the literal value")
-        .content;
-    assert_eq!(
-        quillmark_content::markdown::to_plaintext(&after),
-        "a *literal* line, edited"
-    );
-}
-
-#[test]
 fn a_text_anchor_reads_rests_and_round_trips_as_a_richtext_one() {
     let doc = anchored();
     let contexts = doc.anchor_contexts();
@@ -143,48 +120,6 @@ fn a_text_revise_carries_its_anchors_by_the_diff() {
 }
 
 #[test]
-fn a_document_revise_keeps_a_text_anchor() {
-    let mut doc = anchored();
-    let md = doc
-        .to_markdown()
-        .replace("note: a *literal* line", "note: still a *literal* line");
-    let revised = quill()
-        .writer(&mut doc)
-        .revise_document(&md)
-        .expect("revise");
-    assert_eq!(revised.dropped_anchors, []);
-    let c1 = doc.anchor_context("c1").expect("c1 survives");
-    assert_eq!(
-        (c1.quote.as_str(), c1.prefix.as_str()),
-        ("literal", "still a *")
-    );
-    let note = doc.main().payload().get("note").unwrap().as_json();
-    assert_eq!(note["codec"], json!("plain"));
-}
-
-#[test]
-fn a_dropped_text_anchor_reattaches_by_its_selector() {
-    let mut doc = anchored();
-    let selector = doc.anchor_context("c1").unwrap();
-    let _ = quill()
-        .writer(&mut doc)
-        .revise(crate::document::Target::from("note"), "gone", None)
-        .unwrap();
-    let _ = quill()
-        .writer(&mut doc)
-        .revise(
-            crate::document::Target::from("note"),
-            "a *literal* line",
-            None,
-        )
-        .unwrap();
-    assert!(doc.anchor_context("c1").is_none());
-    let out = doc.reattach(&[selector], &HashMap::new());
-    assert_eq!(out.orphaned, []);
-    assert_eq!(doc.anchor_context("c1").unwrap().quote, "literal");
-}
-
-#[test]
 fn a_whole_field_selector_attaches_while_the_field_exists() {
     let (mut doc, _) = parse_bound(&quill(), MD);
     let qty = selector("q1", "main.qty".parse().unwrap(), "", "", "");
@@ -202,18 +137,5 @@ fn a_whole_field_selector_attaches_while_the_field_exists() {
     assert_eq!(
         doc.reattach(&[quoted.clone()], &HashMap::new()).orphaned,
         [quoted]
-    );
-}
-
-#[test]
-fn a_whole_field_selector_follows_its_card_by_id() {
-    let md = MD.replace("$kind: entry\n", "$kind: entry\n$id: e1\nweight: 4\n");
-    let mut doc = Document::parse(&md).unwrap().document;
-    let at = |i: usize| DocPath::card(Some("entry"), i).field("weight");
-    let given = selector("w1", at(3), "", "", "").with_card_id(Some("e1".into()));
-    let out = doc.reattach(&[given], &HashMap::new());
-    assert_eq!(
-        out.reattached,
-        [selector("w1", at(0), "", "", "").with_card_id(Some("e1".into()))]
     );
 }

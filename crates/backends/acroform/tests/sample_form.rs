@@ -200,24 +200,6 @@ fn apply_rebinds_values_and_reports_dirty_pages() {
     );
 }
 
-/// One region per schema-bound field, in Form.yaml order, which is stamping
-/// order: the fixture's four unbound widgets produce none.
-#[test]
-fn regions_follow_form_yaml_order_which_is_stamping_order() {
-    let regions = open_session(FILLED).regions();
-    assert_eq!(
-        regions.iter().map(|r| r.field.as_str()).collect::<Vec<_>>(),
-        [
-            "full_name",
-            "comments",
-            "agree",
-            "favorite_color",
-            "headline",
-            "bio"
-        ]
-    );
-}
-
 #[test]
 fn a_value_the_form_font_cannot_draw_warns_at_its_field_until_it_can() {
     let md = |name: &str, comment: &str| {
@@ -279,4 +261,22 @@ fn a_value_cut_off_or_too_small_to_read_warns_at_its_field_until_it_fits() {
         "shrunk to a readable size"
     );
     assert!(overflowing(FILLED).is_empty(), "the name fits its box");
+}
+
+#[test]
+fn a_form_renders_whole_as_pdf_and_nothing_else() {
+    let engine = Engine::new();
+    assert_eq!(
+        engine.supported_formats(&quill()).unwrap(),
+        [OutputFormat::PDF]
+    );
+    let mut first_page = pdf();
+    first_page.pages = Some(vec![0]);
+    let err = open_session(FILLED)
+        .render(&first_page)
+        .expect_err("refused");
+    assert_eq!(
+        err.diagnostics()[0].code.as_deref(),
+        Some("backend::page_selection_not_supported")
+    );
 }

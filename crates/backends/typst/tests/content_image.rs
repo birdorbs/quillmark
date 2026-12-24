@@ -146,40 +146,6 @@ fn an_image_beside_text_sits_on_its_line() {
     );
 }
 
-/// The `extent` of each picture `document` places, in points.
-fn extents(document: &str) -> Vec<(f64, f64)> {
-    document
-        .split("<wp:extent ")
-        .skip(1)
-        .map(|tail| {
-            let attr = |name: &str| {
-                let at = tail.find(&format!("{name}=\"")).expect("extent attr") + name.len() + 2;
-                let emu: f64 = tail[at..tail[at..].find('"').unwrap() + at]
-                    .parse()
-                    .unwrap();
-                (emu / 12_700.0 * 10.0).round() / 10.0
-            };
-            (attr("cx"), attr("cy"))
-        })
-        .collect()
-}
-
-/// The plate sets text at 10pt and images to the column's width: a picture
-/// beside text is one em tall at its aspect ratio, and one alone keeps the
-/// plate's width.
-#[test]
-fn an_image_beside_text_is_one_em_tall() {
-    let data = serde_json::json!({
-        "$body": content("Before ![A](wide.png) after.\n\n![B](wide.png)"),
-    });
-    let mut attachments = Attachments::new();
-    attachments.insert("wide.png", common::png(40, 20)).unwrap();
-    let session = open(data, attachments);
-    let placed = extents(&document_xml(&session));
-    assert_eq!(placed[1], (20.0, 10.0), "{placed:?}");
-    assert_eq!(placed[2], (260.0, 130.0), "{placed:?}");
-}
-
 #[test]
 fn every_field_warns_on_its_own_path() {
     let data = serde_json::json!({

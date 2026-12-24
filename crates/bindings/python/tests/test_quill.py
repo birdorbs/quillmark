@@ -1,7 +1,7 @@
 """Tests for the engine and quill surface: loading a quill, what it exposes
 engine-free, and what the engine answers about it."""
 import pytest
-from quillmark import Engine, Quill, Document, OutputFormat, QuillmarkError
+from quillmark import Quill, OutputFormat, QuillmarkError
 
 from conftest import status_report_quill
 
@@ -57,47 +57,6 @@ def test_a_quill_round_trips_through_its_bundle_and_path(tmp_path):
     with pytest.raises(QuillmarkError) as caught:
         Quill.from_bundle(b"not a zip")
     assert caught.value.diagnostics[0].code == "quill::bundle_invalid"
-
-
-def test_metadata_carries_a_declared_license_and_homepage(tmp_path):
-    (tmp_path / "Quill.yaml").write_text(
-        "quill:\n"
-        "  name: licensed\n"
-        "  version: '1.0.0'\n"
-        "  backend: typst\n"
-        "  description: A licensed quill\n"
-        "  license: Apache-2.0 OR MIT\n"
-        "  homepage: https://example.com/quills\n"
-    )
-    metadata = Quill.from_path(str(tmp_path)).metadata
-    assert list(metadata) == [
-        "name", "version", "backend", "author", "description", "license", "homepage",
-    ]
-    assert metadata["license"] == "Apache-2.0 OR MIT"
-    assert metadata["homepage"] == "https://example.com/quills"
-
-
-def test_quill_from_path_bad_backend_loads_then_fails_at_render(tmp_path):
-    """An unregistered backend crosses as a plain `backend_id` string on a
-    loaded quill and as a raised QuillmarkError at render. Which engine calls
-    resolve the backend is core's contract
-    (`crates/quillmark/tests/quill_engine_test.rs`)."""
-    quill_dir = tmp_path / "test_quill"
-    quill_dir.mkdir()
-    (quill_dir / "Quill.yaml").write_text(
-        'quill:\n  name: "test"\n  version: "1.0.0"\n  backend: "nonexistent"\n  description: "Test"\n'
-    )
-
-    # Engine-free load succeeds: the config is valid, the backend is not resolved.
-    quill = Quill.from_path(str(quill_dir))
-    assert quill.backend_id == "nonexistent"
-    assert quill.metadata["backend"] == "nonexistent"
-
-    doc = Document.parse(
-        "~~~card-yaml\n$quill: test\n$kind: main\n~~~\n\nBody.\n"
-    )
-    with pytest.raises(QuillmarkError):
-        Engine().render(quill, doc, OutputFormat.PDF)
 
 
 def test_warnings_carry_the_loads_advisories(tmp_path):

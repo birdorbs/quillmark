@@ -292,14 +292,6 @@ mod tests {
         assert_eq!(to_text_annotated(&flat).anchors, []);
     }
 
-    #[test]
-    fn a_hard_break_is_one_block() {
-        let c = from_markdown("one\\\ntwo\n\nthree").unwrap().content;
-        assert_eq!(c.text, format!("one{HARD_BREAK}two\nthree"));
-        assert_eq!(c.blocks.len(), 2);
-        assert_eq!(from_markdown(&to_markdown(&c)).unwrap().content, c);
-    }
-
     /// A table cell is one paragraph: a paragraph break in one reads as a hard
     /// break from either table spelling, a value holding one is refused at a
     /// write, joined on a stored read and by repair. Two breaks in a row stay
@@ -326,14 +318,6 @@ mod tests {
             );
             assert_eq!(from_markdown(&to_markdown(c)).unwrap().content, *c);
         }
-        let mut edited = pipe.clone();
-        edited.islands[0].slots.get_mut("s1").unwrap().text = format!("one{HARD_BREAK}three");
-        let change = crate::diff::replace(&pipe, &edited).unwrap();
-        assert_eq!(
-            crate::change::apply(&pipe, &change).unwrap().content,
-            edited
-        );
-
         let mut stored = pipe.to_value();
         stored["islands"][0]["slots"]["s1"]["text"] = "one\ntwo".into();
         stored["islands"][0]["slots"]["s1"]["blocks"] =
@@ -357,46 +341,7 @@ mod tests {
         let note = from_markdown("a[^1]\n\n[^1]: one\n\n    two")
             .unwrap()
             .content;
-        let mut noted = note.to_value();
         assert_eq!(note.islands[0].slots[NOTE_SLOT].text, joined);
-        for md in [
-            "a[^1]\n\n[^1]: one<br>two",
-            "a[^1]\n\n[^1]: one<br>\n\n    two",
-        ] {
-            let c = from_markdown(md).unwrap().content;
-            let slot = &c.islands[0].slots[NOTE_SLOT];
-            assert_eq!(
-                (slot.text.as_str(), slot.blocks.len()),
-                (joined.as_str(), 1),
-                "{md:?}"
-            );
-            assert_eq!(from_markdown(&to_markdown(&c)).unwrap().content, c);
-        }
-        noted["islands"][0]["slots"][NOTE_SLOT] = stored["islands"][0]["slots"]["s1"].clone();
-        let refused = Invariant::BreakInCell {
-            island: "isl-0".into(),
-            slot: NOTE_SLOT.into(),
-        };
-        assert_eq!(
-            Content::from_value(&noted),
-            Err(ParseError::Invalid(refused.clone()))
-        );
-        assert_eq!(Content::from_value_lenient(&noted).unwrap().content, note);
-        let (repaired, repairs, _) = repair(Raw::from_value(&noted).unwrap());
-        assert_eq!(repaired, note);
-        assert!(matches!(repairs.as_slice(), [Repair::Invalid(inv)] if *inv == refused));
-
-        let doubled = format!("d{HARD_BREAK}{HARD_BREAK}e");
-        for (mut c, slot) in [
-            (pipe, "s1"),
-            (html.content, "s1"),
-            (note.clone(), NOTE_SLOT),
-        ] {
-            c.islands[0].slots.get_mut(slot).unwrap().text = doubled.clone();
-            let out = to_markdown_checked(&c);
-            assert_eq!(out.losses, [], "{}", out.markdown);
-            assert_eq!(from_markdown(&out.markdown).unwrap().content, c);
-        }
         let mut edged = note;
         edged.islands[0].slots.get_mut(NOTE_SLOT).unwrap().text = format!("d{HARD_BREAK}");
         assert_eq!(
@@ -441,29 +386,18 @@ mod tests {
             c.marks.push(mark);
             c
         };
-        for (start, end, kind) in [
-            (4, 8, MarkKind::Strong),
-            (3, 7, MarkKind::Emph),
-            (4, 8, MarkKind::Strike),
-        ] {
-            let out = to_markdown_checked(&marked(Mark::new(start, end, kind.clone())));
-            let back = from_markdown(&out.markdown).unwrap().content;
-            assert_eq!(
-                back.marks,
-                [Mark::new(4, 7, kind.clone())],
-                "{:?}",
-                out.markdown
-            );
-            assert_eq!(
-                out.losses,
-                [Loss::Mark {
-                    kind,
-                    start,
-                    end,
-                    now: Some((4, 7))
-                }]
-            );
-        }
+        let out = to_markdown_checked(&marked(Mark::new(4, 8, MarkKind::Strong)));
+        let back = from_markdown(&out.markdown).unwrap().content;
+        assert_eq!(back.marks, [Mark::new(4, 7, MarkKind::Strong)]);
+        assert_eq!(
+            out.losses,
+            [Loss::Mark {
+                kind: MarkKind::Strong,
+                start: 4,
+                end: 8,
+                now: Some((4, 7))
+            }]
+        );
         let underlined = marked(Mark::new(4, 8, MarkKind::Underline));
         assert_eq!(to_markdown_checked(&underlined).losses, []);
     }

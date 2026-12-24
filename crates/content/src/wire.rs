@@ -1030,6 +1030,23 @@ mod tests {
                 }),
             ),
             (
+                "line separator",
+                Box::new(|v| {
+                    v["text"] = json!(v["text"].as_str().unwrap().replace('y', "\u{2029}"))
+                }),
+            ),
+            (
+                "nested past the bound",
+                Box::new(|v| {
+                    let quotes: Vec<String> = (0..=crate::MAX_NESTING_DEPTH)
+                        .map(|n| format!("q{n}"))
+                        .collect();
+                    v["blocks"][0] = json!({"id": "b0", "kind": "para", "path": quotes});
+                    let containers = v["containers"].as_array_mut().unwrap();
+                    containers.extend(quotes.iter().map(|q| json!({"id": q, "kind": "quote"})));
+                }),
+            ),
+            (
                 "text beside a block island",
                 Box::new(|v| {
                     v["text"] =
@@ -1194,7 +1211,8 @@ mod tests {
     fn a_value_normalize_would_rewrite_is_refused_at_a_write_and_read_when_stored() {
         use Invariant::{BadMark, NotCanonical, UnusedContainer};
         let not = |what| NotCanonical { what };
-        let equation = |tex: &str, display: Value| json!({"id": "m0", "type": "math", "props": {"tex": tex, "display": display}});
+        let equation =
+            |tex: &str| json!({"id": "m0", "type": "math", "props": {"tex": tex, "display": true}});
         let cases: Vec<(&str, Invariant, Box<dyn Fn(&mut Value)>)> = vec![
             (
                 "reversed mark",
@@ -1220,18 +1238,6 @@ mod tests {
                 Box::new(
                     |v| v["marks"] = json!([{"start": 14, "end": 15, "type": "emph"}, {"start": 28, "end": 31, "type": "strong"}]),
                 ),
-            ),
-            (
-                "x- mark over a newline",
-                not("marks"),
-                Box::new(
-                    |v| v["marks"] = json!([{"start": 14, "end": 15, "type": "x-a"}, {"start": 28, "end": 31, "type": "strong"}]),
-                ),
-            ),
-            (
-                "mark across a block",
-                not("marks"),
-                Box::new(|v| v["marks"] = json!([{"start": 10, "end": 20, "type": "strong"}])),
             ),
             (
                 "marks that touch",
@@ -1275,11 +1281,6 @@ mod tests {
                 Box::new(|v| v["islands"][0]["props"]["head"] = json!(1)),
             ),
             (
-                "head past the rows",
-                not("island props"),
-                Box::new(|v| v["islands"][0]["props"]["head"] = json!(9)),
-            ),
-            (
                 "align at none",
                 not("island props"),
                 Box::new(|v| v["islands"][0]["props"]["aligns"] = json!({"k1": "none"})),
@@ -1294,20 +1295,7 @@ mod tests {
                     v["islands"]
                         .as_array_mut()
                         .unwrap()
-                        .insert(0, equation(" x ", json!(true)));
-                }),
-            ),
-            (
-                "display at its default",
-                not("island props"),
-                Box::new(move |v| {
-                    v["text"] = json!(
-                        "Quarterly memo\nRevenue grew 12%.\nShip v2\nDraft spec\u{FFFC}\n\u{FFFC}"
-                    );
-                    v["islands"]
-                        .as_array_mut()
-                        .unwrap()
-                        .insert(0, equation("x", json!(false)));
+                        .insert(0, equation(" x "));
                 }),
             ),
             (

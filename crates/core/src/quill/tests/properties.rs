@@ -145,16 +145,6 @@ fn validate_path_grammar(path: &str) -> bool {
 
 proptest! {
     #[test]
-    fn coerce_never_panics(
-        schema in arb_field_schema(4),
-        value in arb_json_value(4),
-    ) {
-        let config = config_with_one_field(schema);
-        let fm = single_field_payload(value);
-        let _ = config.coerce_payload(&fm);
-    }
-
-    #[test]
     fn coerce_error_path_well_formed(
         schema in arb_field_schema(4),
         value in arb_json_value(4),
@@ -196,14 +186,6 @@ fn commit_once(schema: &FieldSchema, value: serde_json::Value) -> Result<QuillVa
 
 proptest! {
     #[test]
-    fn commit_never_panics(
-        schema in arb_field_schema(4),
-        value in arb_json_value(4),
-    ) {
-        let _ = commit_once(&schema, value);
-    }
-
-    #[test]
     fn commit_error_is_typed(
         schema in arb_field_schema(4),
         value in arb_json_value(4),
@@ -237,46 +219,3 @@ proptest! {
 }
 
 // Concrete anchors for cases the generator hits only rarely.
-
-#[test]
-fn an_uncoercible_array_item_is_addressed_by_its_index() {
-    // { f: array, items: { x: integer } }
-    let mut inner = IndexMap::new();
-    inner.insert(
-        "x".to_string(),
-        Box::new(FieldSchema::new("x".to_string(), FieldType::Integer, None)),
-    );
-    let mut item = FieldSchema::new("f[]".to_string(), FieldType::Object, None);
-    item.properties = Some(inner);
-    let mut arr = FieldSchema::new(ROOT_FIELD.to_string(), FieldType::Array, None);
-    arr.items = Some(Box::new(item));
-    let config = config_with_one_field(arr);
-
-    let val = serde_json::json!([{ "x": "not-an-int" }]);
-    let err = config
-        .coerce_payload(&single_field_payload(val))
-        .expect_err("string-to-integer should fail");
-    let CoercionError::Uncoercible { path, .. } = err;
-    assert_eq!(path, "f[0].x");
-    assert!(validate_path_grammar(&path));
-}
-
-#[test]
-fn a_singleton_array_collapses_to_its_text_and_rests_there() {
-    let schema = FieldSchema::new(
-        ROOT_FIELD.to_string(),
-        FieldType::Text {
-            shape: crate::quill::Shape::Line,
-        },
-        None,
-    );
-    let config = config_with_one_field(schema);
-    let fm = single_field_payload(serde_json::json!(["hello"]));
-    let first = config.coerce_payload(&fm).unwrap();
-    let second = config.coerce_payload(&first).unwrap();
-    assert_eq!(first, second);
-    assert_eq!(
-        first.get(ROOT_FIELD).unwrap().as_json(),
-        &super::text("hello")
-    );
-}

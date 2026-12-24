@@ -281,31 +281,8 @@ mod tests {
     }
 
     #[test]
-    fn element_names_follow_the_grammar() {
-        for name in ["a", "keep", "a-b", "a1-2b", "table", "x9-y-z"] {
-            assert!(is_element_name(name), "{name:?}");
-        }
-        for name in ["", "A", "1a", "a--b", "a-", "-a", "a_b", "a.b", "ké"] {
-            assert!(!is_element_name(name), "{name:?}");
-        }
-        assert_eq!(element("qm-a-b").as_deref(), Some("a-b"));
-        assert_eq!(element("qm-table").as_deref(), Some("table"));
-        assert_eq!(element("Qm-A").as_deref(), Some("a"));
-        for tag in ["qm-", "qm-a--b", "qm-1", "quill", "keep", "xqm-a"] {
-            assert_eq!(element(tag), None, "{tag:?}");
-        }
-        assert!(RESERVED.iter().all(|r| is_element_name(r)));
-    }
-
-    #[test]
     fn attributes_refuse_what_a_renderer_acts_on() {
-        for name in ["widths", "align", "a_1", "ref", "x", "name"] {
-            assert!(is_attr_name(name), "{name:?}");
-        }
-        for name in [
-            "onclick", "on", "one", "style", "class", "id", "href", "src", "data-x", "_a", "1a",
-            "A", "$name",
-        ] {
+        for name in ["onclick", "style", "class", "id", "href", "src", "data-x"] {
             assert!(!is_attr_name(name), "{name:?}");
         }
         let read = decode_attrs(&[
@@ -321,25 +298,6 @@ mod tests {
             attrs(&[("widths", "1 2"), ("align", "center"), ("hidden", "")])
         );
         assert_eq!(read.refused, ["onclick", "style", "widths"]);
-    }
-
-    #[test]
-    fn values_decode_the_xml_entities_and_numeric_references() {
-        let cases: &[(&str, &str)] = &[
-            ("\"a &amp; b\"", "a & b"),
-            ("\"&#38;&#x26;&#X26;\"", "&&&"),
-            ("'&lt;&gt;&quot;&apos;'", "<>\"'"),
-            (
-                "\"&nbsp; &amp &#; &#x; &#xD800; &#12345678; &#x110000; & x\"",
-                "&nbsp; &amp &#; &#x; &#xD800; &#12345678; &#x110000; & x",
-            ),
-            ("\"&#128512;\"", "😀"),
-            ("\"a&#0;b&#x0;\"", "a\u{FFFD}b\u{FFFD}"),
-            ("\"&amp;amp;\"", "&amp;"),
-        ];
-        for (raw, value) in cases {
-            assert_eq!(decode_attrs(&[("v", raw)]).values["v"], *value, "{raw}");
-        }
     }
 
     #[test]

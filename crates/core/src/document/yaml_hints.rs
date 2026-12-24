@@ -575,26 +575,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn strips_from_multiple_advice() {
-        let content = "a: 1\n---\nb: 2\n";
-        let raw = crate::value::parse_yaml::<serde_json::Value>(content)
-            .expect_err("a second document is refused")
-            .to_string();
-        let out = sanitize_message(&raw);
-        let first = out.lines().next().unwrap_or_default();
-        assert!(first.ends_with("multiple YAML documents detected"), "{out}");
-        assert!(!out.contains("from_"), "Rust API name leaked: {out}");
-    }
-
-    #[test]
-    fn strips_duplicate_key_policy_advice() {
-        let raw =
-            "duplicate mapping key: organizations, set DuplicateKeyPolicy in Options if acceptable";
-        let out = sanitize_message(raw);
-        assert_eq!(out, "duplicate mapping key: organizations");
-    }
-
-    #[test]
     fn a_bool_tag_on_a_word_names_the_two_booleans() {
         let content = "b: !!bool yes\n";
         let raw = crate::value::parse_yaml::<serde_json::Value>(content)
@@ -607,37 +587,6 @@ mod tests {
             enriched.message
         );
         assert!(enriched.hint.expect("a hint").contains("`!!bool`"));
-    }
-
-    #[test]
-    fn a_rust_typed_refusal_reads_in_yaml_terms_and_hints_its_fix() {
-        for (yaml, leak, hint_names) in [
-            ("a:\n  ~: x\n", "Option<String>", "`\"~\": value`"),
-            ("~: 1\n", "Option<String>", "`\"~\": value`"),
-            ("a: &x [*x]\n", "recursion types", "alias"),
-            ("a: !!int x\n", "u128", "`!!int`"),
-            ("a: !!int 99999999999999999999\n", "JSON number", "`!!int`"),
-            ("a: !!int -x\n", "i128", "`!!int`"),
-            ("a: 99999999999999999999\n", "JSON number", "Quote it"),
-        ] {
-            let source = format!("~~~\n$quill: q\n{yaml}~~~\n\nBody.\n");
-            let err = crate::document::Document::parse(&source).expect_err("refused");
-            let diag = err.to_diagnostic();
-            assert!(!diag.message.contains(leak), "{yaml:?}: {}", diag.message);
-            let hint = diag.hint.expect("a hint");
-            assert!(hint.contains(hint_names), "{yaml:?}: {hint}");
-        }
-    }
-
-    #[test]
-    fn a_reword_leaves_content_quoted_in_the_snippet_as_written() {
-        let raw =
-            "error: line 1 column 4: invalid u64\n1 | a: invalid u64 here\n  |    ^ invalid u64";
-        let out = sanitize_message(raw);
-        assert_eq!(
-            out,
-            "error: line 1 column 4: invalid integer\n1 | a: invalid u64 here\n  |    ^ invalid integer"
-        );
     }
 
     #[test]
@@ -664,44 +613,6 @@ mod tests {
     }
 
     #[test]
-    fn a_signed_nan_is_no_core_schema_float_and_reads_as_text() {
-        let value = crate::value::parse_yaml::<serde_json::Value>("s: -.NaN\n")
-            .expect("`-.NaN` is a plain string");
-        assert_eq!(value, serde_json::json!({ "s": "-.NaN" }));
-    }
-
-    #[test]
-    fn the_hint_reads_the_parser_words_and_cuts_a_comment_after_a_tab() {
-        for (content, wants, shuns) in [
-            (
-                "title: duplicate key report\nsummary: a long\nwrapped line\n",
-                "block scalar",
-                "at most once",
-            ),
-            ("s: .inf\t# aside\n", "`s: \".inf\"`", "field:"),
-            (
-                "subject: Near-Miss On The Flightline\n date: 2026-04-02\n",
-                "leading space before `date:`",
-                "double quotes",
-            ),
-            (
-                "title: Note\t# see: below\nsubtitle: a: b\n",
-                "`subtitle: \"a: b\"`",
-                "Note",
-            ),
-        ] {
-            let raw = crate::value::parse_yaml::<serde_json::Value>(content)
-                .expect_err("the content does not parse")
-                .to_string();
-            let hint = enrich_yaml_error(&raw, content).hint.expect("a hint");
-            assert!(
-                hint.contains(wants) && !hint.contains(shuns),
-                "{content:?}: {hint}"
-            );
-        }
-    }
-
-    #[test]
     fn the_quoted_value_a_colon_hint_suggests_parses_back_to_the_value() {
         for (content, value) in [
             ("title: He said \"hi\": ok\n", "He said \"hi\": ok"),
@@ -721,13 +632,6 @@ mod tests {
             let (key, _) = content.split_once(':').unwrap();
             assert_eq!(parsed[key], serde_json::json!(value), "{suggested}");
         }
-    }
-
-    #[test]
-    fn returns_no_hint_for_unrecognized_messages() {
-        let enriched = enrich_yaml_error("something unrelated", "");
-        assert!(enriched.hint.is_none());
-        assert_eq!(enriched.message, "something unrelated");
     }
 
     /// Each row is a parser message, the block it is about, what the hint

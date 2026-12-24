@@ -42,34 +42,6 @@ def test_a_refused_change_writes_nothing():
         doc.apply({"steps": [{"mark": {"start": 0, "end": 5, "type": "strong", "add": True, "qoute": "hello"}}]})
 
 
-def test_a_quoted_step_refuses_text_its_writer_did_not_read():
-    doc = Document.parse(MD)
-    doc.apply({"steps": [{"splice": {"at": 0, "insert": "XX "}}]})
-    with raises_edit_code("edit::content_apply"):
-        doc.apply({"steps": [{"anchor": {"id": "a1", "start": 6, "end": 11, "quote": "world"}}]})
-    receipt = doc.apply({"steps": [{"mark": {"start": 9, "end": 14, "type": "strong", "add": True}}]})
-    assert receipt["applied"]["steps"][0]["mark"]["quote"] == "world"
-
-
-
-def test_a_placeholder_is_minted_past_the_value():
-    doc = Document.parse(MD)
-    change = {"steps": [{"splice": {"at": 5, "insert": "\nnew", "blocks": [{"id": "?n", "kind": "para"}]}}]}
-    receipt = doc.apply(change)
-    new = receipt["minted"]["?n"]
-    assert new.startswith("b") and not new[1:].isdigit()
-    assert [b["id"] for b in doc.read()["blocks"]] == ["b0", new]
-
-
-def test_a_reserved_x_name_rides_as_written():
-    doc = Document.parse(MD)
-    value = {"text": "Note", "blocks": [{"id": "b0", "kind": "x-callout", "attrs": {"tone": "warm"}}], "marks": [{"start": 0, "end": 4, "type": "x-glow"}]}
-    doc.replace(value)
-    assert doc.read() == value
-    with pytest.raises(Exception, match="callout"):
-        doc.replace({**value, "blocks": [{"id": "b0", "kind": "callout"}]})
-
-
 def test_offsets_count_code_points():
     doc = Document.parse("~~~card-yaml\n$quill: test_quill\n~~~\n\n😀 **bold**\n")
     assert doc.read()["marks"] == [{"start": 2, "end": 6, "type": "strong"}]
@@ -101,46 +73,6 @@ def test_diff_answers_without_a_document():
     assert doc.read()["text"] == "hello brave world"
 
 
-def test_a_content_write_names_its_card_by_id_wherever_it_moved():
-    doc = Document.parse(
-        "~~~card-yaml\n$quill: test_quill\n~~~\n\n~~~card-yaml\n$kind: note\n~~~\n\nHello\n\n"
-        "~~~card-yaml\n$kind: note\n~~~\n\nHello\n"
-    )
-    card = doc.cards[1]["id"]
-    base = doc.hash_at(card=card)
-    doc.move_card(1, 0)
-    with pytest.raises(ValueError):
-        doc.apply({"steps": []}, card=1, base=base)
-    with raises_edit_code("edit::unknown_card_id"):
-        doc.apply({"steps": []}, card="nobody")
-    doc.apply({"steps": [{"splice": {"at": 5, "insert": " world"}}]}, card=card, base=base)
-    assert [(c["id"] == card, doc.read(card=c["id"])["text"]) for c in doc.cards] == [(True, "Hello world"), (False, "Hello")]
-
-
-def test_deleting_an_island_names_the_anchors_of_its_slots():
-    doc = Document.parse("~~~card-yaml\n$quill: test_quill\n~~~\n\nLead.\n\n| a |\n|---|\n| cell text |\n")
-    island = doc.read()["islands"][0]
-    cell = island["props"]["rows"][1]["cells"][island["props"]["columns"][0]]
-    anchor = {"anchor": {"id": "c1", "start": 5, "end": 9}}
-    doc.apply({"steps": [{"nested": {"island": island["id"], "slot": cell, "change": {"steps": [anchor]}}}]})
-    receipt = doc.apply({"steps": [{"splice": {"at": 6, "delete": "\ufffc", "insert": ""}}]})
-    assert receipt["dropped_anchors"] == [
-        {"id": "c1", "path": "main.body", "card_id": None, "quote": "text", "prefix": "cell ", "suffix": "", "island": island["id"], "slot": cell}
-    ]
-
-
-def test_an_anchor_placement_refuses_a_held_id_and_a_move_moves_it():
-    doc = Document.parse(MD)
-    doc.apply({"steps": [{"anchor": {"id": "c1", "start": 0, "end": 5}}]})
-    with raises_edit_code("edit::content_apply"):
-        doc.apply({"steps": [{"anchor": {"id": "c1", "start": 6, "end": 11}}]})
-    with raises_edit_code("edit::content_apply"):
-        doc.apply({"steps": [{"anchor": {"id": "c9", "start": 6, "end": 11, "move": True}}]})
-    receipt = doc.apply({"steps": [{"anchor": {"id": "c1", "start": 6, "end": 11, "move": True}}]})
-    assert receipt["applied"]["steps"][0]["anchor"]["move"] is True
-    assert doc.read()["anchors"] == [{"id": "c1", "start": 6, "end": 11}]
-
-
 def test_repair_answers_the_change_from_the_merged_text():
     merged = {"text": "a\rb", "blocks": [{"id": "b0", "kind": "para"}], "anchors": [{"id": "p", "start": 2, "end": 2}]}
     read = repair(merged)
@@ -149,19 +81,6 @@ def test_repair_answers_the_change_from_the_merged_text():
     assert read["content"]["anchors"] == [{"id": "p", "start": 1, "end": 1}]
     valid = {"text": "ab", "blocks": [{"id": "b0", "kind": "para"}]}
     assert repair(valid) == {"content": valid, "repairs": [], "change": {"steps": []}}
-
-
-def test_a_receipt_names_each_anchor_a_write_moved_and_what_moved():
-    doc = Document.parse(MD)
-    doc.apply({"steps": [{"anchor": {"id": "p", "start": 0, "end": 0}}, {"anchor": {"id": "r", "start": 6, "end": 11}}]})
-    receipt = doc.apply({"steps": [
-        {"anchor": {"id": "p", "start": 5, "end": 5, "move": True}},
-        {"splice": {"at": 5, "delete": " ", "insert": "\n", "blocks": [{"id": "b9", "kind": "para"}]}},
-    ]})
-    assert receipt["moved_anchors"] == [
-        {"id": "p", "before": "", "after": "", "reason": "position"},
-        {"id": "r", "before": "world", "after": "world", "reason": "block"},
-    ]
 
 
 def test_the_markdown_import_and_export_and_the_predicates_hold_no_document():

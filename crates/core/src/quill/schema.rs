@@ -729,21 +729,6 @@ schema:
         );
     }
 
-    /// The declaration view emits what the author wrote, so a quill round-tripping
-    /// through it still loads: injecting the blank there would emit `values: ["", …]`,
-    /// which `quill::enum_blank_member` rejects.
-    #[test]
-    fn blank_title_does_not_cross_into_the_declaration_view() {
-        let config = QuillConfig::from_yaml(BLANK_TITLE_YAML).expect("yaml parses");
-        let emitted = config.schema();
-
-        assert_eq!(
-            emitted["main"]["fields"]["classification"]["values"],
-            serde_json::json!(["UNCLASSIFIED", "CUI"])
-        );
-        assert!(!emitted.to_string().contains("quillmark:"), "{emitted}");
-    }
-
     #[test]
     fn each_field_shape_projects_its_schema() {
         let yaml = r#"

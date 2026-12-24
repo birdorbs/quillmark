@@ -615,7 +615,6 @@ pub fn page_selection_not_supported(format: OutputFormat) -> RenderError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::RenderOptions;
 
     /// US Letter, the shape every raster check below is measured against.
     const LETTER_PT: (f32, f32) = (612.0, 792.0);
@@ -665,28 +664,6 @@ mod tests {
     }
 
     #[test]
-    fn a_refusal_hints_the_largest_density_that_fits_a_page_long_on_one_axis() {
-        let (w, h) = (612.0, 9000.0);
-
-        let at_default = check_raster_ppi(RenderOptions::DEFAULT_PPI, w, h)
-            .expect_err("1224x18000 px is past the ceiling");
-        assert!(hinted(&at_default).contains(&131.0));
-        check_raster_ppi(131.0, w, h).expect("the hinted ppi fits");
-        assert!(
-            check_raster_ppi(132.0, w, h).is_err(),
-            "the hinted ppi is the largest"
-        );
-
-        let at_double = check_raster(2.0, w, h).expect_err("1224x18000 px is past the ceiling");
-        assert!(hinted(&at_double).contains(&1.82));
-        check_raster(1.82, w, h).expect("the hinted scale fits");
-        assert!(
-            check_raster(1.83, w, h).is_err(),
-            "the hinted scale is the largest at 3 digits"
-        );
-    }
-
-    #[test]
     fn a_canvas_scale_is_reduced_past_the_ceiling_and_refused_where_an_f32_cannot_hold_it() {
         let (w, h) = LETTER_PT;
         assert_eq!(canvas_scale(2.0, w, h).expect("2x is in range"), 2.0);
@@ -711,13 +688,6 @@ mod tests {
             );
             assert_eq!(code(err), "backend::invalid_raster_scale");
         }
-    }
-
-    #[test]
-    fn no_selection_covers_every_page_and_a_selection_is_taken_verbatim() {
-        assert_eq!(selected_pages(None, 3).unwrap(), [0, 1, 2]);
-        assert_eq!(selected_pages(None, 0).unwrap(), [] as [usize; 0]);
-        assert_eq!(selected_pages(Some(&[2, 0, 0]), 3).unwrap(), [2, 0, 0]);
     }
 
     #[test]

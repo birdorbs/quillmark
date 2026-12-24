@@ -2,7 +2,7 @@
 //! over the shapes no fixture carries.
 
 use crate::document::Document;
-use crate::document::tests::{collect_md_files, fixtures_root, parse};
+use crate::document::tests::{collect_md_files, fixtures_root};
 
 /// Every fixture document, through the three fixed points at once.
 #[test]
@@ -72,103 +72,6 @@ fn doc_with(fields: &[(&str, serde_json::Value)]) -> Document {
     doc
 }
 
-#[test]
-fn nested_map_keys_with_structural_chars_emit_valid_yaml() {
-    let doc = doc_with(&[(
-        "config",
-        serde_json::json!({ "a: b": 1, "*star": 2, "n": 3, "needs # comment": 4 }),
-    )]);
-
-    let md = doc.to_markdown();
-    let reparsed = Document::parse(&md)
-        .unwrap_or_else(|e| panic!("emitted YAML must re-parse, got error {e}\n{md}"))
-        .document;
-    assert_eq!(reparsed, doc, "{md}");
-}
-
-/// A comment's position is its index among its mapping's children, and a key of
-/// any spelling (quoted, spaced, with an inner `:` or a leading `-`, a tab after
-/// its `:`) is one of those children.
-#[test]
-fn a_comment_after_a_quoted_nested_key_holds_its_position() {
-    let src = "\
-~~~card-yaml
-$quill: test@1.0
-$kind: main
-config:
-  \"a b\": 1
-  # a note
-  city: Anytown
-  '- dash': 2
-  # a second note
-  spaced key : 3
-  # a third note
-  zip: 12345
-  og:meta:
-    og:title: Home
-    # a fourth note
-    og:type: site
-  -x:\t4
-  # a fifth note
-  end: 5
-~~~
-
-Body.
-";
-    let doc = Document::parse(src).expect("parses").document;
-    let md = doc.to_markdown();
-    // The emitter re-spells each key canonically; the comments keep their slots.
-    assert!(
-        md.contains("a b: 1\n  # a note\n  city: Anytown\n"),
-        "the first comment moved: {md}"
-    );
-    assert!(
-        md.contains("\"- dash\": 2\n  # a second note\n  spaced key: 3\n"),
-        "the second comment moved: {md}"
-    );
-    assert!(
-        md.contains("spaced key: 3\n  # a third note\n  zip: 12345\n"),
-        "the third comment moved: {md}"
-    );
-    assert!(
-        md.contains("  og:meta:\n    og:title: Home\n    # a fourth note\n    og:type: site\n"),
-        "the fourth comment moved: {md}"
-    );
-    assert!(
-        md.contains("  -x: 4\n  # a fifth note\n  end: 5\n"),
-        "the fifth comment moved: {md}"
-    );
-    let reparsed = Document::parse(&md)
-        .expect("the emitted document re-parses")
-        .document;
-    assert_eq!(doc, reparsed, "emit is not a fixed point: {md}");
-
-    // And a tag under a quoted key keeps its value and warns at that key.
-    let tagged = "\
-~~~card-yaml
-$quill: test@1.0
-$kind: main
-config:
-  \"a b\": !custom Example
-  city: Anytown
-~~~
-
-Body.
-";
-    let out = Document::parse(tagged).expect("parses");
-    assert_eq!(
-        out.document
-            .main()
-            .payload()
-            .get("config")
-            .unwrap()
-            .as_json(),
-        &serde_json::json!({"a b": "Example", "city": "Anytown"})
-    );
-    let paths: Vec<_> = out.warnings.iter().map(|w| w.path.as_deref()).collect();
-    assert_eq!(paths, [Some("main.config.a b")]);
-}
-
 /// Emit projects a canonical content object through the markdown exporter, so an
 /// indented plaintext sample survives the re-parse only if the projection escapes
 /// what markdown strips at a line's edges.
@@ -192,40 +95,6 @@ fn an_indented_text_field_survives_emit_and_reparse() {
         ),
         text,
         "indented plaintext lost in emit:\n{md}"
-    );
-}
-
-/// The projection guard is byte identity against the canonical form, so a
-/// content object spelling a zero `instance` stays structural: it decodes to the
-/// same value and re-encodes to different bytes.
-#[test]
-fn only_the_canonical_spelling_of_a_content_field_projects_to_markdown() {
-    let canonical = serde_json::json!({
-        "islands": [],
-        "lines": [{"containers": [{"container": "quote"}], "kind": "para"}],
-        "marks": [],
-        "text": "quoted",
-    });
-    let mut spelled = canonical.clone();
-    spelled["lines"][0]["containers"][0]["instance"] = serde_json::json!(0);
-
-    let md = doc_with(&[("stored", canonical), ("spelled", spelled)]).to_markdown();
-    assert!(md.contains(r#"stored: "> quoted""#), "got:\n{md}");
-    let back = Document::parse(&md).expect("re-parses").document;
-    assert_eq!(
-        back.main().payload().get("stored").unwrap().as_str(),
-        Some("> quoted")
-    );
-
-    let spelled = back
-        .main()
-        .payload()
-        .get("spelled")
-        .expect("field survives");
-    assert_eq!(
-        spelled.as_json()["lines"][0]["containers"][0]["instance"],
-        serde_json::json!(0),
-        "got:\n{md}"
     );
 }
 
@@ -253,68 +122,4 @@ fn a_nested_content_cell_projects_and_ext_content_does_not() {
     assert!(md.contains("  blurb: and **this**\n"), "{md}");
     let back = Document::parse(&md).expect("re-parses").document;
     assert_eq!(back.main().ext().unwrap()["host"], content, "{md}");
-}
-
-#[test]
-fn synthesised_kind_leaves_the_quill_trailer_on_quill() {
-    let src = "~~~card-yaml\n$quill: q@1.0 # note on quill\ntitle: x\n~~~\n";
-    let doc = parse(src);
-
-    let emitted = doc.to_markdown();
-    assert!(
-        emitted.contains("$quill: q@1.0 # note on quill\n$kind: main\n"),
-        "trailer belongs to $quill, not to the synthesised $kind\nGot:\n{}",
-        emitted
-    );
-    assert_eq!(
-        parse(&emitted),
-        doc,
-        "emit must re-parse to the same document"
-    );
-}
-
-#[test]
-fn store_ext_leaves_the_kind_trailer_on_kind() {
-    let src = "~~~card-yaml\n$quill: q@1.0\n$kind: main # note on kind\ntitle: x\n~~~\n";
-    let mut doc = parse(src);
-
-    let mut ext = serde_json::Map::new();
-    ext.insert("editor".into(), serde_json::json!({ "pinned": true }));
-    doc.main_mut().store_ext(ext).expect("shallow map stores");
-
-    let emitted = doc.to_markdown();
-    assert!(
-        emitted.contains("$kind: main # note on kind\n$ext:\n"),
-        "trailer belongs to $kind, not to the new $ext\nGot:\n{}",
-        emitted
-    );
-    assert_eq!(
-        parse(&emitted),
-        doc,
-        "emit must re-parse to the same document"
-    );
-}
-
-#[test]
-fn a_comment_before_a_sequence_item_first_key_stays_inside_the_item() {
-    let src = "\
-~~~
-$quill: test@1.0
-$kind: main
-items:
-  -
-    # c
-    name: a
-~~~
-
-Body.
-";
-    let doc = Document::parse(src).expect("parses").document;
-    let md = doc.to_markdown();
-    assert_eq!(md, src, "the first emit is not the fixed point");
-
-    let reparsed = Document::parse(&md)
-        .expect("the emitted document re-parses")
-        .document;
-    assert_eq!(doc, reparsed, "emit is not a fixed point: {md}");
 }

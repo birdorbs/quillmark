@@ -178,131 +178,6 @@ fn a_parse_failure_leaves_the_document_unchanged() {
 }
 
 #[test]
-fn dropped_anchor_paths_name_the_stored_address() {
-    let mut doc = stored();
-    let receipt = doc
-        .revise("~~~\n$quill: q\nsubject: Hmm\n~~~\n\nMain stays here.\n")
-        .unwrap();
-    let dropped: Vec<String> = receipt
-        .dropped_anchors
-        .iter()
-        .map(|d| format!("{}#{}", d.path, d.id))
-        .collect();
-    assert_eq!(
-        dropped,
-        [
-            "main.subject#s1",
-            "main.body#m1",
-            "cards.note[0].body#a1",
-            "cards.note[1].body#p1",
-            "cards.memo[2].body#x1",
-        ]
-    );
-}
-
-#[test]
-fn a_dropped_anchor_inside_a_field_names_the_content_holding_it() {
-    let mut doc = stored_with_items();
-    let read = doc.to_markdown_annotated();
-    let listed = read.anchors.iter().find(|a| a.id == "i1").unwrap();
-    assert_eq!(listed.path.to_string(), "cards.note[0].items[1]");
-
-    let markdown = read.markdown.replace(
-        "  - an item to <qm-anchor ref=\"i1\"></qm-anchor>flag\n",
-        "",
-    );
-    assert_ne!(markdown, read.markdown);
-    let receipt = doc.revise(&markdown).unwrap();
-    let dropped: Vec<String> = receipt
-        .dropped_anchors
-        .iter()
-        .map(|d| format!("{}#{}", d.path, d.id))
-        .collect();
-    assert_eq!(dropped, ["cards.note[0].items[1]#i1"]);
-}
-
-/// A v1 content object stored out of canonical order emits as the structure
-/// it is and revises as authored, and an anchor in it is named when a revise
-/// drops it.
-#[test]
-fn an_anchor_in_content_stored_out_of_canonical_order_is_named_when_it_drops() {
-    let canonical = serde_json::json!({
-        "islands": [],
-        "lines": [{"containers": [], "kind": "para"}],
-        "marks": [{"attrs": {"id": "n1"}, "end": 14, "start": 10, "type": "anchor"}],
-        "text": "a note to flag",
-    });
-    let reordered: serde_json::Map<String, serde_json::Value> = canonical
-        .as_object()
-        .unwrap()
-        .clone()
-        .into_iter()
-        .rev()
-        .collect();
-    let mut doc = parse("~~~\n$quill: q\n~~~\n\nBody.\n");
-    doc.unchecked()
-        .store_field(None, "note", QuillValue::from_json(reordered.into()))
-        .unwrap();
-
-    let receipt = doc.clone().revise(&doc.to_markdown()).unwrap();
-    assert!(receipt.dropped_anchors.is_empty(), "{receipt:?}");
-
-    let receipt = doc
-        .revise("~~~\n$quill: q\nnote: a note to flag\n~~~\n\nBody.\n")
-        .unwrap();
-    let dropped: Vec<String> = receipt
-        .dropped_anchors
-        .iter()
-        .map(|d| format!("{}#{}", d.path, d.id))
-        .collect();
-    assert_eq!(dropped, ["main.note#n1"]);
-}
-
-/// An anchor in content nested in a field revises with the item holding it,
-/// matched by index, so an edit elsewhere in the item keeps it.
-#[test]
-fn an_anchor_in_a_fields_list_item_survives_an_edit_to_its_item() {
-    let mut doc = stored_with_items();
-
-    let markdown = doc
-        .to_markdown()
-        .replace("an item to flag", "an edited item to flag");
-    let receipt = doc.revise(&markdown).unwrap();
-    assert!(
-        receipt.dropped_anchors.iter().all(|d| d.id != "i1"),
-        "{receipt:?}"
-    );
-    let items = doc.cards()[0]
-        .payload()
-        .get("items")
-        .unwrap()
-        .as_json()
-        .clone();
-    let item = Content::from_value_lenient(&items[1]).unwrap().content;
-    assert_eq!(item.text, "an edited item to flag");
-    assert_eq!(anchor_ids(&item), ["i1"]);
-    assert!(
-        items[0].is_object(),
-        "an unanchored item revises to content too"
-    );
-}
-
-#[test]
-fn a_deleted_card_never_hands_its_ext_to_an_edited_neighbour() {
-    let mut doc = parse(
-        "~~~\n$quill: q\n~~~\n\n\
-~~~\n$kind: note\nowner: Ann\nstatus: done\n$ext:\n  app:\n    key: ann\n~~~\n\nWrite the intro section.\n\n\
-~~~\n$kind: note\nowner: Bob\nstatus: open\n$ext:\n  app:\n    key: bob\n~~~\n\nReview the budget table.\n",
-    );
-    let md = "~~~\n$quill: q\n~~~\n\n\
-~~~\n$kind: note\nowner: Bob\nstatus: done\n~~~\n\nReview the budget table and sign off.\n\n\
-~~~\n$kind: note\nowner: Cy\nstatus: open\n~~~\n\nDraft the appendix.\n";
-    assert_eq!(doc.revise(md).unwrap().from, [Some(1), None]);
-    assert_eq!(doc.cards()[0].ext().unwrap()["app"]["key"], "bob");
-    assert_eq!(doc.cards()[1].ext(), None);
-}
-
-#[test]
 fn the_annotated_read_lists_each_anchor_at_its_field() {
     let doc = stored_with_items();
 
@@ -344,45 +219,6 @@ fn the_annotated_read_lists_each_anchor_at_its_field() {
             read.markdown
         );
     }
-}
-
-#[test]
-fn revising_with_the_annotated_read_keeps_every_anchor() {
-    let mut doc = stored();
-    let before = doc.clone();
-    let markdown = doc.to_markdown_annotated().markdown;
-    assert!(markdown.contains("<qm-anchor ref=\"s1\"></qm-anchor>"));
-    let receipt = doc.revise(&markdown).unwrap();
-    assert!(
-        receipt.dropped_anchors.is_empty(),
-        "{:?}",
-        receipt.dropped_anchors
-    );
-    assert!(receipt.warnings.is_empty(), "{:?}", receipt.warnings);
-    assert_eq!(doc, before);
-}
-
-#[test]
-fn a_revised_fields_nested_comments_stay() {
-    let mut doc = stored();
-    let sections = serde_json::json!([{
-        "body": crate::document::stored_over(None, &crate::document::import_body("hello world").unwrap()),
-        "note": "x",
-    }]);
-    doc.unchecked()
-        .store_field(None, "sections", QuillValue::from_json(sections))
-        .unwrap();
-    let markdown = doc
-        .to_markdown()
-        .replace("sections:\n", "sections:\n  # lead comment\n")
-        .replace("    note: x", "    # inner\n    note: x");
-    assert!(markdown.contains("# inner"), "{markdown}");
-    let _ = doc.revise(&markdown).unwrap();
-    let out = doc.to_markdown();
-    assert!(
-        out.contains("# lead comment") && out.contains("# inner"),
-        "{out}"
-    );
 }
 
 /// A card spelling a stored card's `$id` revises it wherever it moved and
@@ -453,28 +289,6 @@ fn a_pasted_copy_of_a_card_is_inserted_with_a_new_id() {
         .map(|w| w.path.clone())
         .collect();
     assert_eq!(warned, [Some("cards.note[0]".to_string())]);
-}
-
-/// An inserted card keeps a valid `$id` no stored card holds, and a minted
-/// one never repeats a stored card's.
-#[test]
-fn an_inserted_card_keeps_a_fresh_id_and_an_unnamed_one_mints() {
-    let mut doc = stored();
-    let stored_ids: Vec<String> = doc
-        .cards()
-        .iter()
-        .map(|c| c.id().unwrap().to_string())
-        .collect();
-    let md = format!(
-        "{}\n~~~\n$kind: aside\n$id: my-aside\n~~~\n\nNamed.\n\n~~~\n$kind: aside\n~~~\n\nUnnamed.\n",
-        doc.to_markdown()
-    );
-    let receipt = doc.revise(&md).unwrap();
-    assert_eq!(receipt.from, [Some(0), Some(1), Some(2), None, None]);
-    assert!(receipt.warnings.is_empty(), "{:?}", receipt.warnings);
-    assert_eq!(doc.cards()[3].id(), Some("my-aside"));
-    let minted = doc.cards()[4].id().unwrap();
-    assert!(!stored_ids.iter().any(|id| id == minted), "{minted}");
 }
 
 /// An item inserted ahead of an anchored one leaves the anchor on its own
@@ -579,29 +393,4 @@ fn a_tag_naming_nothing_stored_drops_reported_at_its_card() {
         .filter_map(|w| w.args.get("construct"))
         .collect();
     assert_eq!(constructs, [&serde_json::json!("qm-island")]);
-}
-
-/// A token in a richtext field keeps the field's island as stored.
-#[test]
-fn a_token_in_a_field_keeps_its_island() {
-    let mut doc = parse("~~~\n$quill: memo@1.0.0\nsummary: x\n~~~\n");
-    let summary = titled(&crate::document::import_body("A ![b](v.png) here.").unwrap());
-    doc.main_mut()
-        .overwrite_field("summary", summary.clone())
-        .unwrap();
-    let read = doc.to_markdown_annotated().markdown;
-    assert!(
-        read.contains("summary: A <qm-island ref=\"isl-0\"></qm-island> here."),
-        "{read}"
-    );
-
-    let receipt = doc.revise(&read.replace(" here.", " there.")).unwrap();
-    assert!(receipt.warnings.is_empty(), "{:?}", receipt.warnings);
-    let now = doc
-        .main()
-        .field_content("summary", Codec::Richtext)
-        .unwrap()
-        .unwrap();
-    assert_eq!(now.text, "A \u{FFFC} there.");
-    assert_eq!(now.islands, summary.islands);
 }

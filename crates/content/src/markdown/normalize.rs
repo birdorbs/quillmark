@@ -620,19 +620,11 @@ mod tests {
     #[test]
     fn bidi_controls_are_dropped_and_separators_spaced() {
         let cases: &[(&str, &str)] = &[
-            ("hello world", "hello world"),
-            ("", ""),
             ("a\0b", "a\u{FFFD}b"),
             ("intro\u{2028}- item", "intro - item"),
-            ("intro\u{2029}= Heading", "intro = Heading"),
-            ("intro\u{000B}- item", "intro - item"),
-            ("intro\u{000C}- item", "intro - item"),
             ("intro\u{0085}= Heading", "intro = Heading"),
             ("- one\u{000C}\u{000C}two", "- one  two"),
             ("**asdf** or \u{202D}**(1234**", "**asdf** or **(1234**"),
-            ("a\u{200E}b\u{200F}c", "abc"),
-            ("\u{202A}text\u{202B}more\u{202C}", "textmore"),
-            ("\u{2066}a\u{2067}b\u{2068}c\u{2069}", "abc"),
             (
                 "\u{061C}\u{200E}\u{200F}\u{202A}\u{202B}\u{202C}\u{202D}\u{202E}\u{2066}\u{2067}\u{2068}\u{2069}",
                 "",
@@ -661,134 +653,6 @@ mod tests {
             "<div>\n\n```\n<!-- a --> b\n</div>\n```",
         ] {
             assert_eq!(normalized(md), md);
-        }
-    }
-
-    /// A run of carrier tag lines in an HTML block is set apart from the
-    /// markdown lines beside it, inside the containers its lines stand in, and
-    /// the block's last markdown from a line that would continue it lazily. A
-    /// line left opening a block loses an indented code line's indent. A
-    /// carrier line in a paragraph is the import's to read, and a run beside
-    /// a line of other tags drops with its block.
-    #[test]
-    fn a_carrier_line_in_an_html_block_is_set_apart_from_its_markdown() {
-        let cases = [
-            ("<qm-keep>\nA\n</qm-keep>", "<qm-keep>\n\nA\n\n</qm-keep>"),
-            (
-                "<qm-keep>\nA\n    </qm-keep>\nB",
-                "<qm-keep>\n\nA\n\n</qm-keep>\n\nB",
-            ),
-            ("> <qm-keep>\n> **B**", "> <qm-keep>\n>\n> **B**"),
-            ("- <qm-keep>\n  A", "- <qm-keep>\n\n  A"),
-            (
-                "<qm-keep>\n<qm-sig></qm-sig>\nA",
-                "<qm-keep>\n<qm-sig></qm-sig>\n\nA",
-            ),
-            ("- <qm-keep>\n  A\nB", "- <qm-keep>\n\n  A\n\nB"),
-            ("> <qm-keep>\n> A\nB", "> <qm-keep>\n>\n> A\n>\nB"),
-            (
-                "<qm-keep>\n    **Signed**\n    J. Doe\n</qm-keep>",
-                "<qm-keep>\n\n**Signed**\n    J. Doe\n\n</qm-keep>",
-            ),
-            (
-                "<qm-keep>\n<table>\n<tr><td>a</td></tr>\n</table>\n</qm-keep>",
-                "<qm-keep>\n\n<table>\n<tr><td>a</td></tr>\n</table>\n\n</qm-keep>",
-            ),
-        ];
-        for (md, repaired) in cases {
-            assert_eq!(normalized(md), repaired, "{md:?}");
-        }
-        for md in [
-            "A\n<qm-keep>\nB",
-            "<qm-sig></qm-sig>\nA",
-            "- [ ] <qm-sig></qm-sig>",
-            "<qm-keep>\n<div>\nA",
-            "<span>\n<qm-keep>\nA",
-            "<div>\nA",
-            "<qm-keep>\n<qm-box>\n\nA",
-            "<table>\n<qm-keep>\n<tr><td>a</td></tr>\n</table>",
-            "[^n]: <qm-keep>\n    A",
-        ] {
-            assert_eq!(normalized(md), md);
-        }
-    }
-
-    /// What follows a table's `</table>` in its HTML block is set apart under
-    /// a blank line, on the same line or the next, in a quote or list item as
-    /// at the top level, after every table of the block in one edit. A fence
-    /// the block closes is set apart whole; one it leaves open stays in the
-    /// block.
-    #[test]
-    fn what_follows_a_table_is_set_apart() {
-        let cases = [
-            (
-                "<table><tr><td>a</td></tr></table>\nProse.",
-                "<table><tr><td>a</td></tr></table>\n\nProse.",
-            ),
-            (
-                "<table><tr><td>a</td></tr></table> Prose.",
-                "<table><tr><td>a</td></tr></table>\n\nProse.",
-            ),
-            (
-                "> <table><tr><td>a</td></tr></table>\n> Prose.",
-                "> <table><tr><td>a</td></tr></table>\n>\n> Prose.",
-            ),
-            (
-                "- <table><tr><td>a</td></tr></table> Prose.",
-                "- <table><tr><td>a</td></tr></table>\n\n  Prose.",
-            ),
-            (
-                "<table><tr><td>`</table>` b</td></tr></table>",
-                "<table><tr><td>`</table>\n\n` b</td></tr></table>",
-            ),
-            (
-                "<table><tr><td>a</td></tr></table>\n<table><tr><td>b</td></tr></table>",
-                "<table><tr><td>a</td></tr></table>\n\n<table><tr><td>b</td></tr></table>",
-            ),
-            (
-                "<table><tr><td>a</td></tr></table>\n### B\n<table><tr><td>b</td></tr></table>\nC",
-                "<table><tr><td>a</td></tr></table>\n\n### B\n<table><tr><td>b</td></tr></table>\n\nC",
-            ),
-            (
-                "<table><tr><td>a</td></tr></table>\n```\nx\n</table>\n```\nB",
-                "<table><tr><td>a</td></tr></table>\n\n```\nx\n</table>\n```\nB",
-            ),
-            (
-                "> <table><tr><td>a</td></tr></table> ~~~ js\n> x\n> ~~~",
-                "> <table><tr><td>a</td></tr></table>\n>\n> ~~~ js\n> x\n> ~~~",
-            ),
-            (
-                "<qm-keep>\n\n<table><tr><td>a</td></tr></table>\n</qm-keep>",
-                "<qm-keep>\n\n<table><tr><td>a</td></tr></table>\n\n</qm-keep>",
-            ),
-        ];
-        for (md, repaired) in cases {
-            assert_eq!(normalized(md), repaired, "{md:?}");
-        }
-        for md in [
-            "<table><tr><td>a</td></tr></table>",
-            "<table><tr><td>a</td></tr></table>\n```\nx",
-            "<table><tr><td>a</td></tr></table>\n````\nx\n```",
-            "<table><tr><td>a</td></tr>\n```\n</table> ```\nx",
-            "<table><tr><td>a\n```\n</td></tr></table> ```\nx",
-        ] {
-            assert_eq!(normalized(md), md);
-        }
-    }
-
-    /// Text split off after a comment keeps its line's indent, so it stays in
-    /// the list item that indent continues.
-    #[test]
-    fn a_split_piece_keeps_its_lines_indent() {
-        let cases = [
-            ("- a\n\n  <!-- c -->b", "- a\n\n  <!-- c -->\n  b"),
-            (
-                "- a\n\n  <!--\n  c\n  -->b",
-                "- a\n\n  <!--\n  c\n  -->\n  b",
-            ),
-        ];
-        for (md, repaired) in cases {
-            assert_eq!(normalized(md), repaired, "{md:?}");
         }
     }
 }

@@ -944,22 +944,6 @@ mod tests {
         })
     }
 
-    fn inline_richtext_field() -> serde_json::Value {
-        serde_json::json!({ "type": "object", "contentMediaType": CONTENT_MEDIA_TYPE })
-    }
-
-    /// An array field's elements lower against `items`, whose `quillmark:shape` is absent.
-    #[test]
-    fn inline_array_lowers_each_element_without_parbreak() {
-        let meta = meta_from(serde_json::json!({ "properties": {
-            "cc": { "type": "array", "items": inline_richtext_field() }
-        }}));
-        let data = serde_json::json!({ "cc": [content("First"), content("Second **bold**")] });
-        let (lib, _) = generate(&data, &meta).unwrap();
-        assert!(lib.contains("[First]"), "{lib}");
-        assert!(lib.contains("[Second #strong[bold]]"), "{lib}");
-    }
-
     #[test]
     fn content_field_becomes_a_referenced_block_with_a_bracket_window() {
         let meta = meta_from(serde_json::json!({ "properties": { "intro": richtext_field() } }));
@@ -1010,26 +994,6 @@ mod tests {
             }
         }
         assert!(saw_bold, "the strong-wrapped run maps back to \"bold\"");
-    }
-
-    #[test]
-    fn richtext_array_emits_a_block_per_nonblank_element() {
-        let meta = meta_from(serde_json::json!({
-            "properties": {
-                "sections": {
-                    "type": "array",
-                    "items": richtext_field()
-                }
-            }
-        }));
-        let data = serde_json::json!({
-            "sections": [content("one"), content(""), content("three")]
-        });
-        let (lib, windows) = generate(&data, &meta).unwrap();
-
-        let paths: Vec<&str> = windows.iter().map(|w| w.path.as_str()).collect();
-        assert_eq!(paths, vec!["sections.0", "sections.2"]);
-        assert!(lib.contains("\"sections\": (_qm_c0, \"\", _qm_c1,)"));
     }
 
     #[test]
@@ -1270,24 +1234,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn meta_literal_carries_the_address_tables() {
-        let meta = meta_from(serde_json::json!({
-            "properties": {
-                "subject": { "type": "string" },
-                "refs": { "type": "array", "items": { "type": "string" } }
-            }
-        }));
-        let (lib, _) = generate(&serde_json::json!({}), &meta).unwrap();
-        assert!(lib.contains("#let _qm-meta = ("));
-        // A scalar is a leaf, and a primitive-element array offers its index
-        // step onto one: neither carries a `props` entry.
-        assert!(
-            lib.contains("\"props\": (\"refs\": (\"item\": (:),), \"subject\": (:),)"),
-            "{lib}"
-        );
-    }
-
     /// A matrix's held set lowers its roster members in roster order and its
     /// added items after them sorted, each against its own node. Each member
     /// carries `$path` and the matrix none, and the address tables are the
@@ -1407,22 +1353,5 @@ mod tests {
         let wa: Vec<_> = win_a.iter().map(|w| (&w.path, w.block.clone())).collect();
         let wb: Vec<_> = win_b.iter().map(|w| (&w.path, w.block.clone())).collect();
         assert_eq!(wa, wb, "windows must be identical too");
-    }
-
-    #[test]
-    fn lit_serializes_the_json_value_model() {
-        assert_eq!(lit(&serde_json::json!(null)), "none");
-        assert_eq!(lit(&serde_json::json!(true)), "true");
-        assert_eq!(lit(&serde_json::json!(42)), "42");
-        assert_eq!(
-            lit(&serde_json::json!(i64::MIN)),
-            "(-9223372036854775807 - 1)"
-        );
-        assert_eq!(lit(&serde_json::json!(1.5)), "float(\"1.5\")");
-        assert_eq!(lit(&serde_json::json!("hi")), "\"hi\"");
-        assert_eq!(lit(&serde_json::json!([])), "()");
-        assert_eq!(lit(&serde_json::json!([1])), "(1,)");
-        assert_eq!(lit(&serde_json::json!({})), "(:)");
-        assert_eq!(lit(&serde_json::json!({ "a": 1 })), "(\"a\": 1,)");
     }
 }

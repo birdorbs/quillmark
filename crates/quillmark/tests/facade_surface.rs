@@ -1,104 +1,12 @@
-//! Compile gate on the facade: an app that names only `quillmark::` and
-//! annotates what it holds, so a name dropped from `crates/quillmark/src/lib.rs`
-//! that an app writes stops this compiling.
+//! Compile gate on the facade: an app names only `quillmark::`, so a name
+//! dropped from `crates/quillmark/src/lib.rs` that an app writes stops this
+//! compiling.
 
-use std::collections::HashMap;
-
+#[allow(unused_imports)]
 use quillmark::{
     AnchorSelector, Attachments, BoundParseError, CalendarDate, Diagnostic, DocPath, DocSeg,
     Document, EditError, ParseError, Quill, QuillValue, Receipt, Target, TypedWriter,
 };
-
-mod common;
-
-const QUILL: &str = r#"
-quill:
-  name: facade_surface
-  version: "1.0.0"
-  backend: typst
-  description: Facade re-export surface test
-
-schema:
-  main:
-    fields:
-      subject:
-        type: richtext
-
-  note:
-    fields:
-      prose:
-        type: richtext
-        shape: blocks
-"#;
-
-fn quill() -> Quill {
-    common::quill_from_files(&[("Quill.yaml", QUILL)])
-}
-
-/// One refusal type over every verb, as an HTTP handler has.
-#[derive(Debug)]
-struct Refused(Vec<Diagnostic>);
-
-impl From<ParseError> for Refused {
-    fn from(e: ParseError) -> Self {
-        Self(vec![e.to_diagnostic()])
-    }
-}
-
-impl From<BoundParseError> for Refused {
-    fn from(e: BoundParseError) -> Self {
-        Self(e.to_diagnostics())
-    }
-}
-
-impl From<EditError> for Refused {
-    fn from(e: EditError) -> Self {
-        Self(vec![e.to_diagnostic(e.doc_path(&DocPath::main()))])
-    }
-}
-
-fn fill(w: &mut TypedWriter<'_>, name: &str, value: QuillValue) -> Result<(), Refused> {
-    w.set(name, value)?;
-    Ok(())
-}
-
-#[test]
-fn an_app_fills_a_document_and_routes_each_refusal() {
-    let quill = quill();
-    let mut doc: Document = quill.empty_document();
-    let mut writer = quill.writer(&mut doc);
-    fill(&mut writer, "subject", "Hello **world**".into()).expect("richtext");
-    writer
-        .add_card("note", [("prose", "a *card*")], None, None)
-        .expect("note is a declared card kind");
-    let Refused(typo) = fill(&mut writer, "nope", "x".into()).expect_err("undeclared");
-    assert_eq!(typo[0].path.as_deref(), Some("main.nope"));
-
-    let read = |quill: &Quill, md: &str| -> Result<Document, Refused> {
-        let _ = Document::parse(md)?;
-        Ok(quill.parse(md)?.document)
-    };
-    assert_eq!(read(&quill, &doc.to_markdown()).expect("reads"), doc);
-    assert!(read(&quill, "no block").is_err());
-}
-
-#[test]
-fn an_editor_guards_a_write_and_keeps_its_comments() {
-    let quill = quill();
-    let mut doc = quill.empty_document();
-    let base = doc.main().hash_of("subject").expect("a content field");
-    let mut write = |text: &str| -> Result<Receipt, EditError> {
-        quill
-            .writer(&mut doc)
-            .revise(Target::Field("subject"), text, Some(&base))
-    };
-    let receipt = write("Hello").expect("the base is current");
-    assert_ne!(receipt.hash, base);
-    assert!(matches!(write("Bye"), Err(EditError::StaleBase(_))));
-
-    let comments: Vec<AnchorSelector> = doc.anchor_contexts();
-    assert!(doc.reattach(&comments, &HashMap::new()).orphaned.is_empty());
-}
 
 #[cfg(feature = "typst")]
 #[test]

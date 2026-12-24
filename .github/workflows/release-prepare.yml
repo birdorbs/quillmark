@@ -1,18 +1,14 @@
-# Cut a release: bump the line's version, seed its changelog section, push the
-# release branch, and open the PR. Merging that PR is what tags and publishes
-# (release.yml).
+# Cut a release: bump the line's version, seed its changelog section, push the release
+# branch, and open the PR. Merging that PR tags and publishes (release.yml).
 #
-# Two release lines. `quillmark` is the workspace: every crate, the bindings and
-# the CLI at the workspace version, tagged `v<version>`, with CHANGELOG.md.
-# `quillmark-docx` is the Word writer and its `qmdocx` command
-# (`quillmark-docx-cli`), both at the writer's version, tagged
-# `quillmark-docx-v<version>`, with crates/quillmark-docx/CHANGELOG.md. A
-# Quillmark release needs the docx at HEAD released first (docx-released.sh).
+# Two release lines. `quillmark` is the workspace, tagged `v<version>`.
+# `quillmark-docx` is the Word writer and its `qmdocx` command, tagged
+# `quillmark-docx-v<version>`, with its own changelog. A Quillmark release needs the
+# docx at HEAD released first (docx-released.sh).
 #
-# Opening it needs Settings → Actions → "Allow GitHub Actions to create and approve
-# pull requests", which no `permissions:` block grants. A PR opened by `GITHUB_TOKEN`
-# gets no `pull_request` run, so the same step dispatches ci.yml at the branch: the
-# release PR is the one change that must not merge unchecked.
+# Opening the PR needs Settings → Actions → "Allow GitHub Actions to create and approve
+# pull requests". A PR opened by `GITHUB_TOKEN` gets no `pull_request` run, so the same
+# step dispatches ci.yml at the branch.
 name: Prepare Release
 
 on:

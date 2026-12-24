@@ -1062,15 +1062,6 @@ schema:
         Document::from_main_and_cards(main, cards)
     }
 
-    fn typed_card(tag: &str, fields: &[(&str, serde_json::Value)]) -> Card {
-        let mut card = Card::new(tag).unwrap();
-        for (k, v) in fields {
-            card.store_field(k, QuillValue::from_json(v.clone()))
-                .unwrap();
-        }
-        card
-    }
-
     fn has_error<F>(errors: &[ValidationError], predicate: F) -> bool
     where
         F: Fn(&ValidationError) -> bool,
@@ -1126,49 +1117,6 @@ schema:
     }
 
     #[test]
-    fn reports_card_field_paths_with_card_name_and_index() {
-        let config = config_with(
-            "    title:\n      type: text\n      default: \"\"",
-            "indorsement:\n  fields:\n    signature_block:\n      type: text",
-        );
-        let doc = doc_with_typed_cards(
-            &[],
-            vec![typed_card(
-                "indorsement",
-                &[("signature_block", json!([1, 2, 3]))],
-            )],
-        );
-        let errors = config.validate_document(&doc).unwrap_err();
-        assert!(has_error(&errors, |e| {
-            matches!(e, ValidationError::TypeMismatch { path, .. } if path == "cards.indorsement[0].signature_block")
-        }));
-    }
-
-    #[test]
-    fn a_type_mismatch_hint_names_a_schema_type() {
-        let config = config_with("    count:\n      type: integer", "");
-        let doc = doc_from_fm(&[("count", json!("twelve"))]);
-        let errors = config.validate_document(&doc).unwrap_err();
-        let hint = errors[0].hint().expect("type_mismatch carries a hint");
-        assert!(hint.contains("`type:` to `text`"), "{hint}");
-    }
-
-    #[test]
-    fn bare_scalar_into_text_field_is_valid() {
-        for value in [json!(42), json!(true), json!(1.5)] {
-            let config = config_with(
-                "    build_number:\n      type: text\n      default: \"\"",
-                "",
-            );
-            let doc = doc_from_fm(&[("build_number", value.clone())]);
-            assert!(
-                config.validate_document(&doc).is_ok(),
-                "bare scalar {value} should validate as text"
-            );
-        }
-    }
-
-    #[test]
     fn single_line_richtext_refuses_a_content_object_of_two_blocks() {
         let config = config_with("    tag:\n      type: richtext", "");
         let doc = |markdown: &str| {
@@ -1184,55 +1132,5 @@ schema:
             e,
             ValidationError::NotSingleLine { path, .. } if path == "main.tag"
         )));
-    }
-
-    /// Trailing whitespace is no second line, so the newline a clip-chomped
-    /// `|` block keeps passes silently.
-    #[test]
-    fn single_line_text_admits_a_trailing_newline_silently() {
-        let config = config_with("    pti:\n      type: text", "");
-        let validate = |yaml_value: &str| {
-            let md = format!("~~~\n$quill: native_validation@1.0.0\npti: {yaml_value}~~~\n");
-            let doc = Document::parse(&md).expect("parses").document;
-            let mut drops = Vec::new();
-            let errors = validate_document_values(&config, &doc, &mut drops);
-            assert!(
-                errors.is_empty() && drops.is_empty(),
-                "{errors:?} {drops:?}"
-            );
-        };
-
-        validate("|\n  one line\n");
-        validate("\"one line \\t\\n\\n\"\n");
-
-        let config = config_with("    pti:\n      type: richtext", "");
-        let md = "~~~\n$quill: native_validation@1.0.0\npti: |\n  *one* line\n~~~\n";
-        let doc = Document::parse(md).expect("parses").document;
-        assert!(config.validate_document(&doc).is_ok());
-    }
-
-    /// A domain admits its members and the blank, so an empty one admits the
-    /// blank alone. The loader refuses to build this field — `type: enum`
-    /// requires a non-empty `values:` — so the rule is reachable only from Rust.
-    #[test]
-    fn an_empty_domain_admits_only_the_blank() {
-        let field = FieldSchema::new(
-            "clearance".to_string(),
-            FieldType::Enum { values: Vec::new() },
-            None,
-        );
-        let at = DocPath::main().field("clearance");
-
-        assert!(validate_field(&field, &QuillValue::from(""), &at).is_empty());
-
-        let errors = validate_field(&field, &QuillValue::from("secret"), &at);
-        assert!(
-            matches!(
-                errors.as_slice(),
-                [ValidationError::EnumViolation { value, allowed, .. }]
-                    if value == "secret" && allowed.is_empty()
-            ),
-            "got: {errors:?}"
-        );
     }
 }

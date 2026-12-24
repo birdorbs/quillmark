@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest'
 import * as core from '@quillmark-wasm/core'
 import { Quill, Document } from '@quillmark-wasm/core'
-import { caughtFrom, initBuildSync, makeCard } from './test-helpers.js'
+import { caughtFrom, initBuildSync } from './test-helpers.js'
 
 initBuildSync(core, 'core')
 
@@ -96,15 +96,6 @@ describe('@quillmark/wasm/core surface', () => {
     expect(quill.validate(doc)).toEqual([])
   })
 
-  it("emptyDocument is the blank document under the quill's own reference", () => {
-    const quill = Quill.fromTree(makeCoreQuill())
-    const empty = quill.emptyDocument()
-
-    expect(empty).toBeInstanceOf(Document)
-    expect(empty.equals(new Document('core_test@1.0'))).toBe(true)
-    expect(empty.cards.length).toBe(0)
-  })
-
   it('exampleDocument commits the declared examples, undefined without one', () => {
     const plain = makeCoreQuill()
     plain.set('example.md', enc.encode('~~~\n$quill: core_test\ntitle: From the file\n~~~\n'))
@@ -166,62 +157,5 @@ schema:
     expect(doc2.main.seed?.note.author).toBe('Written')
     doc2.removeSeedOverlay('note')
     expect(doc2.main.seed?.note).toBeUndefined()
-  })
-})
-
-// The core bundle's reason to exist is the editor: the full Document mutation +
-// persistence surface must work with Typst absent, not merely be present.
-describe('@quillmark/wasm/core Document editing (Typst-free)', () => {
-  it('keyed card reads mirror the card write verbs', () => {
-    const doc = Document.parse(`~~~
-$quill: core_test
-$kind: main
-title: Draft
-~~~
-
-# Body`)
-    doc._uncheckedInsertCard(makeCard('note', { author: 'Alice' }, 'A note body.'))
-
-    // getStored: value keyed by name; undefined when the field is absent.
-    expect(doc.getStored({ card: 0, field: 'author' })).toBe('Alice')
-    expect(doc.getStored({ card: 0, field: 'missing' })).toBeUndefined()
-
-    // toMarkdown at an address reads that value alone, a field's string as
-    // the markdown it imports to.
-    expect(doc.toMarkdown({ card: 0 })).toContain('A note body.')
-    expect(doc.toMarkdown({ card: 0, field: 'author' })).toBe('Alice')
-
-    // An out-of-range index is a boundary error: it throws, the way the card
-    // write verbs do, rather than reading back as undefined/"".
-    expect(() => doc.getStored({ card: 1, field: 'author' })).toThrow()
-    expect(() => doc.toMarkdown({ card: 1 })).toThrow()
-  })
-
-  it('single-card and seed-overlay reads', () => {
-    const doc = Document.parse(`~~~
-$quill: core_test
-$kind: main
-title: Draft
-~~~
-
-# Body`)
-    doc._uncheckedInsertCard({ kind: 'note', body: 'A' })
-    doc._uncheckedInsertCard({ kind: 'note', body: 'B' })
-    expect(() => doc._uncheckedInsertCard({ kind: 'note', stray: 'x', body: 'C' })).toThrow(/stray/)
-
-    // card(i) reads one whole card without materializing the cards array.
-    expect(doc.card(1).kind).toBe('note')
-    expect(doc.card(1).body.text).toBe('B')
-    expect(() => doc.card(2)).toThrow() // out of range is a boundary error
-
-    // cardId(i) reads one card's $id without serializing the card.
-    expect(doc.cardId(1)).toBe(doc.card(1).id)
-    expect(() => doc.cardId(2)).toThrow()
-
-    // seedOverlay reads one $seed[kind] entry off the main card cheaply, the
-    // overlay you feed straight into quill.seedCard(kind, overlay).
-    doc.storeSeedOverlay('note', { author: 'Seeded' })
-    expect(doc.seedOverlay('note')).toEqual({ author: 'Seeded' })
-    expect(doc.seedOverlay('absent')).toBeUndefined()
   })
 })

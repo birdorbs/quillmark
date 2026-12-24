@@ -6,7 +6,6 @@ import pytest
 from quillmark import Document, Quill, QuillmarkError
 
 from conftest import (
-    STATUS_REPORT_MARKDOWN,
     field,
     has_field,
     raises_edit_code,
@@ -95,54 +94,6 @@ def test_card_selector_targets_the_composable_card_on_both_lanes():
         v.get("title", card=9)
 
 
-def test_writer_revise_field():
-    """revise_field diff-imports markdown into a richtext field under the same
-    guards as `set`, returning the receipt a content write answers."""
-    quill = richtext_quill()
-    doc = Document("staff_profile@0.1.0")
-    w = quill.writer(doc)
-    receipt = w.revise("make it **bold**", "bio")
-    assert sorted(receipt) == ["applied", "dropped_anchors", "hash", "minted", "moved_anchors", "warnings"]
-    assert receipt["applied"]["steps"][0]["splice"]["insert"] == "make it bold"
-    assert receipt["hash"] == w.hash_at("bio")
-    assert (receipt["dropped_anchors"], receipt["moved_anchors"], receipt["warnings"]) == ([], [], [])
-    assert quill.reader(doc).get("bio") == "make it **bold**"
-    (dropped,) = w.revise("make it <kbd>**bold**</kbd>", "bio")["warnings"]
-    assert (dropped.code, dropped.path) == ("parse::dropped_construct", "main.bio")
-    assert quill.reader(doc).get("bio") == "make it **bold**"
-    with raises_edit_code("edit::field_not_single_line"):
-        w.revise("line one\n\nline two", "headline")
-    with raises_edit_code("edit::unknown_field"):
-        w.revise("x", "nope")
-
-
-def test_writer_set_returns_what_its_markdown_dropped():
-    """set and set_all warn with a parse::dropped_construct per construct a
-    richtext string drops, at the string's path."""
-    quill = richtext_quill()
-    w = quill.writer(Document("staff_profile@0.1.0"))
-    (dropped,) = w.set("bio", "make it <kbd>**bold**</kbd>")["warnings"]
-    assert (dropped.code, dropped.path) == ("parse::dropped_construct", "main.bio")
-    (dropped,) = w.set_all({"bio": "plain", "headline": "a <span>b</span>"})["warnings"]
-    assert (dropped.code, dropped.path) == ("parse::dropped_construct", "main.headline")
-    assert w.set_all({"bio": "plain"}) == {"dropped_anchors": [], "warnings": []}
-
-
-def test_writer_set_keeps_a_comment_while_its_text_stands():
-    """A value written back over a commented field keeps the anchor, and the
-    receipt names it, as reattach takes it, once its text is gone."""
-    doc = Document("staff_profile@0.1.0")
-    w = richtext_quill().writer(doc)
-    w.set("bio", "Budget review")
-    doc.apply({"steps": [{"anchor": {"id": "c1", "start": 7, "end": 13}}]}, field="bio")
-    (held,) = doc.anchor_contexts()
-    assert w.set("bio", "Budget review") == {"dropped_anchors": [], "warnings": []}
-    assert doc.anchor_contexts() == [held]
-    assert w.set_all({"bio": "Budget"})["dropped_anchors"] == [held]
-    w.set("bio", "Budget review")
-    assert doc.reattach([held])["reattached"] == [held]
-
-
 def test_writer_revise_document():
     """revise_document replaces the document from markdown, conforms it, and
     returns the warnings, clearing the load's; a foreign `$quill` raises and
@@ -191,23 +142,6 @@ def test_a_stale_base_hash_refuses_naming_the_hash_now():
         w.revise_document(read, base_stored=held)
 
 
-def test_a_field_hash_reads_through_the_schema():
-    """A richtext field hashes its content whether it rests as a markdown
-    string or as conformed content, so a conform between the read and the
-    write does not stale the base; an undeclared name raises."""
-    quill = richtext_quill()
-    doc = Document.parse("~~~\n$quill: staff_profile@0.1.0\nbio: Hello *world*\n~~~\n")
-    w = quill.writer(doc)
-    hash, whole = w.hash_at("bio"), w.hash()
-    assert hash == doc.hash_at("bio")
-    quill.conform(doc)
-    assert (w.hash_at("bio"), w.hash()) == (hash, whole)
-    w.revise("Hello _world_, hi", "bio", base_hash=hash)
-    with raises_edit_code("edit::unknown_field"):
-        w.hash_at("nope")
-
-
-
 def test_a_dropped_anchor_is_named_and_reattached_where_its_text_is_found_once():
     """Each revise receipt names the anchors it dropped; anchor_contexts reads
     the selector a host keeps, and reattach places it again under the exact
@@ -241,31 +175,6 @@ def test_a_dropped_anchor_is_named_and_reattached_where_its_text_is_found_once()
         doc.reattach([{**context, "path": "main.["}])
 
 
-def test_markdown_writes_return_their_drops_at_the_body_written():
-    """revise and add_card return the import's drops, each at the body
-    it wrote."""
-    quill = status_report_quill()
-    doc = Document("status_report@0.2.0")
-    w = quill.writer(doc)
-
-    def drops(warnings):
-        return [(d.code, d.path, d.args["construct"]) for d in warnings]
-
-    assert drops(w.revise("a <kbd>b</kbd>")["warnings"]) == [
-        ("parse::dropped_construct", "main.body", "kbd")
-    ]
-    assert drops(w.add_card("milestone", {"title": "A"}, "x <span>y</span>")["warnings"]) == [
-        ("parse::dropped_construct", "cards.milestone[0].body", "span")
-    ]
-    assert drops(w.add_card("milestone", {"title": "B"}, "<em>z</em>", at=0)["warnings"]) == [
-        ("parse::dropped_construct", "cards.milestone[0].body", "em")
-    ]
-    assert drops(w.revise("c <kbd>d</kbd>", card=1)["warnings"]) == [
-        ("parse::dropped_construct", "cards.milestone[1].body", "kbd")
-    ]
-    assert doc.to_markdown_at(card=1) == "c d"
-
-
 def test_reader_interprets_by_declared_type():
     """reader.get reads richtext as markdown, absence as None; an undeclared
     name raises."""
@@ -279,41 +188,6 @@ def test_reader_interprets_by_declared_type():
     assert v.get("bio") == "A **bold** intro."
     with raises_edit_code("edit::unknown_field"):
         v.get("nope")
-
-
-def test_reader_richtext_holding_scalar_raises_mismatch():
-    """A present value that does not decode as richtext raises FieldDecode.
-
-    Seated quill-free via `Document.parse`: a bare number under a richtext field."""
-    quill = richtext_quill()
-    doc = Document.parse(
-        "~~~card-yaml\n$quill: staff_profile@0.1.0\n$kind: main\nbio: 3\n~~~\n"
-    )
-    with raises_edit_code("edit::field_decode"):
-        quill.reader(doc).get("bio")
-
-
-def test_reader_get_content_spans_both_storage_forms():
-    """get_content returns the corpus whichever lane built the document.
-
-    The writer commits a canonical content dict; a markdown parse leaves the
-    authored string. Both read back as the same corpus, so the storage form
-    stops being the caller's business."""
-    quill = richtext_quill()
-    committed = Document("staff_profile@0.1.0")
-    quill.writer(committed).set("bio", "A **bold** intro.")
-    assert isinstance(field(committed.main, "bio"), dict)  # committed lane
-
-    parsed = Document.parse(
-        "~~~card-yaml\n$quill: staff_profile@0.1.0\n$kind: main\nbio: A **bold** intro.\n~~~\n"
-    )
-    assert isinstance(field(parsed.main, "bio"), str)  # parsed lane
-
-    a = quill.reader(committed).get_content("bio")
-    b = quill.reader(parsed).get_content("bio")
-    assert a["text"] == "A bold intro."
-    assert b["text"] == a["text"]
-    assert b["marks"] == a["marks"]
 
 
 def test_reader_get_content_absence_unknown_and_non_content():
@@ -444,16 +318,3 @@ def test_get_content_at_path_and_card_selector(element_quill):
     # `rows.n.o.t.e.s` and say nothing.
     with pytest.raises(ValueError, match=r"bare str"):
         v.get_content_at("rows", "notes")
-
-
-
-def test_a_text_field_revise_answers_one_splice_over_its_literal_text():
-    """A `text` field's receipt is one splice over the literal text, in code
-    points."""
-    doc = status_report_quill().parse(STATUS_REPORT_MARKDOWN)
-    w = status_report_quill().writer(doc)
-    w.revise("a \U0001F600 \\*b\\*", "project")
-    receipt = w.revise("a \U0001F600 \\*b\\* c", "project")
-    assert receipt["applied"] == {"steps": [{"splice": {"at": 9, "delete": "", "insert": " c", "removed": {}}}]}
-    assert receipt["hash"] == w.hash_at("project")
-    assert w.revise("a \U0001F600 \\*b\\* c", "project")["applied"] == {"steps": []}

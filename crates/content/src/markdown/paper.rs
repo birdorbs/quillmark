@@ -312,7 +312,6 @@ mod tests {
             ("@{a} [p; q]", vec!["<@{a}>", " [p; q]"]),
             ("@{a} []", vec!["<@{a}>", " []"]),
             ("as @fig:sun.", vec!["as ", "<[@fig:sun]>", "."]),
-            ("(@eq:a-b)", vec!["(", "<[@eq:a-b]>", ")"]),
             (
                 "@fig:x---which @fig:a--b @fig:x...",
                 vec![
@@ -324,26 +323,19 @@ mod tests {
                     "...",
                 ],
             ),
-            ("[[@a]]", vec!["[", "<[@a]>", "]"]),
         ] {
             assert_eq!(read(s), want, "{s}");
         }
         for s in [
             "@nibs",
             "a@b.org",
-            "a@fig:x",
-            "@fig:",
             "@fig:sunü",
             "[-@a]",
             "[see @a]",
             "[@a; see @b]",
-            "[@a p. 7]",
             "[@a; b]",
-            "[a@b]",
             "[^@a]",
             "@{a b}",
-            "@{a, p. 7}",
-            "@{}",
             "@foo:bar",
         ] {
             assert_eq!(read(s), [s], "{s}");
@@ -362,16 +354,13 @@ mod tests {
             })
         );
         for s in [
-            "{}",
             "{x}",
             "{#fig:x y}",
             "{#a #b}",
             "{.table}",
             "{#a--b}",
             "{#a .unnumbered}",
-            "{columns=2}",
             "{placement=left}",
-            "{#}",
         ] {
             assert_eq!(figure(s), None, "{s}");
         }

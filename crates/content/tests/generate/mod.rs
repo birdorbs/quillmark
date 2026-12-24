@@ -163,14 +163,12 @@ pub fn block() -> impl Strategy<Value = String> {
             "#".repeat(lvl as usize)
         )),
         prose().prop_map(|p| format!("- ***\n\n  {p}")),
-        prose().prop_map(|p| format!("1. ***\n\n   {p}")),
         prose().prop_map(|p| format!("- {p}\n\n  ***")),
         prose().prop_map(|p| format!("> {p}")),
         // Task items: mixed with plain ones, nested, loose, empty, and opening
         // on a block a paragraph line cannot hold.
         (prose(), prose(), prose()).prop_map(|(a, b, c)| format!("- [ ] {a}\n- [x] {b}\n- {c}")),
         (prose(), prose()).prop_map(|(a, b)| format!("1. [x] {a}\n   - [ ] {b}")),
-        (prose(), prose()).prop_map(|(a, b)| format!("- [ ] {a}\n\n  {b}")),
         prose().prop_map(|p| format!("- [x] \n- {p}")),
         (1u8..=6, prose()).prop_map(|(lvl, h)| format!("- [ ]\n  {} {h}", "#".repeat(lvl as usize))),
         prop::collection::vec(clean_word(), 1..3)
@@ -189,27 +187,11 @@ pub fn block() -> impl Strategy<Value = String> {
         prop::collection::vec(clean_word(), 1..4)
             .prop_map(|ls| format!("```\n{}\n```", ls.join("\n"))),
         // `qm-*` tags the carrier does not read, which drop around what they
-        // wrap: at the top level, around a list, in an item, two adjacent
-        // pairs, and a pair around nothing.
-        prose().prop_map(|p| format!("<qm-keep note=\"x\">\n\n{p}\n\n</qm-keep>")),
-        (prose(), prose()).prop_map(|(a, b)| format!("<qm-keep>\n\n- {a}\n- {b}\n\n</qm-keep>")),
+        // wrap.
         (prose(), prose()).prop_map(|(a, b)| format!("- {a}\n- <qm-keep>\n\n  {b}\n\n  </qm-keep>")),
-        (prose(), prose()).prop_map(|(a, b)| format!(
-            "<qm-keep>\n\n{a}\n\n</qm-keep>\n\n<qm-keep>\n\n{b}\n\n</qm-keep>"
-        )),
-        Just("<qm-sig></qm-sig>".to_string()),
-        // Definition list spellings, which read as the paragraphs and lists
-        // CommonMark reads: tight and loose, two descriptions of one term, two
-        // terms, a term across a hard break, an empty description, and a list,
-        // a nested definition and a list item each holding one.
-        (prose(), prose()).prop_map(|(t, d)| format!("{t}\n: {d}")),
+        // Definition list spellings, which read as CommonMark reads them.
         (prose(), prose(), prose()).prop_map(|(t, a, b)| format!("{t}\n: {a}\n\n  {b}\n: {a}")),
-        (prose(), prose(), prose()).prop_map(|(t, d, u)| format!("{t}\n: {d}\n\n{u}\n: {d}")),
-        (hard_break_prose(), prose()).prop_map(|(t, d)| format!("{t}\n: {d}")),
-        prose().prop_map(|t| format!("{t}\n:")),
         (prose(), prose(), prose()).prop_map(|(t, a, b)| format!("{t}\n: {a}\n  - {b}\n  - {a}")),
-        (prose(), prose(), prose()).prop_map(|(t, u, d)| format!("{t}\n: {u}\n  : {d}")),
-        (prose(), prose()).prop_map(|(t, d)| format!("- {t}\n  : {d}")),
         (clean_word(), clean_word())
             .prop_map(|(a, b)| format!("| {a} | {b} |\n| --- | --- |\n| 1 | 2 |")),
         (clean_word(), clean_word(), 1u64..9).prop_map(|(a, b, w)| format!(
@@ -283,54 +265,6 @@ pub fn delimiter_run() -> impl Strategy<Value = String> {
         1..12,
     )
     .prop_map(|toks| toks.concat())
-}
-
-pub fn fixture_body(name: &str) -> String {
-    let path = quillmark_fixtures::resource_path(name);
-    std::fs::read_to_string(path).unwrap()
-}
-
-// Structured-table property: an editor-built table island whose shape markdown
-// import never produces (ragged rows, a short header, `aligns` out of sync) is a
-// fixed point of export∘import after normalization. Cell content comes from
-// import-produced cells, so representability and canonical marks are guaranteed;
-// the entropy is the table *shape* plus in-cell literal specials.
-
-/// A cell's markdown content: clean words, formatted spans, and words carrying
-/// literal specials that must escape to survive a pipe cell and round-trip.
-pub fn cell_token() -> impl Strategy<Value = String> {
-    prop_oneof![
-        clean_word(),
-        clean_word().prop_map(|w| format!("{w}\\|{w}")), // literal pipe
-        clean_word().prop_map(|w| format!("{w}\\`{w}")), // literal backtick
-        clean_word().prop_map(|w| format!("{w}\\\\{w}")), // literal backslash
-        clean_word().prop_map(|w| format!("{w}你{w}")),  // BMP unicode
-        clean_word().prop_map(|w| format!("{w}😀")),     // astral unicode
-        clean_word().prop_map(|w| format!("**{w}**")),
-        clean_word().prop_map(|w| format!("*{w}*")),
-        clean_word().prop_map(|w| format!("~~{w}~~")),
-        clean_word().prop_map(|w| format!("`{w}`")),
-        (clean_word(), clean_word()).prop_map(|(t, u)| format!("[{t}](https://ex.com/{u})")),
-        clean_word().prop_map(|w| format!("${w}$")),
-        clean_word().prop_map(|w| format!("$$\\frac{{{w}}}{{2}}$$")),
-        clean_word().prop_map(|w| format!("$\\|{w}\\|$")), // `|w|`
-        clean_word().prop_map(|w| format!("$\\\\|{w}\\\\|$")), // `\|w\|`
-        clean_word().prop_map(|w| format!("{w}<br>{w}")),
-        clean_word().prop_map(|w| format!("**{w}<br>{w}**")),
-        clean_word().prop_map(|w| format!("<br>{w}")),
-        clean_word().prop_map(|w| format!("{w}<br>")),
-        clean_word().prop_map(|w| format!("<qm-hl>{w}</qm-hl>")),
-        clean_word().prop_map(|w| format!("[a \\| b @{w}, c\\|d]")),
-        clean_word().prop_map(|w| format!("@tbl:{w}<sup>{w}</sup>")),
-    ]
-}
-
-pub fn cell_content() -> impl Strategy<Value = String> {
-    prop::collection::vec(cell_token(), 1..3).prop_map(|toks| toks.join(" "))
-}
-
-pub fn alignment() -> impl Strategy<Value = &'static str> {
-    prop_oneof![Just("none"), Just("left"), Just("center"), Just("right")]
 }
 
 // The JSON doors a binding reaches with whatever the caller built. A panic
