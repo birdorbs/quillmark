@@ -20,7 +20,7 @@
 	{#key open}
 		<DataToPage files={open.files} assets={open.assets} markdown={open.markdown} name={open.name} atText={open.atText} />
 	{/key}
-	<p class="more"><a href="https://play.quillmark.dev/">Open the playground</a> for the full app.</p>
+	<p class="more"><a href="https://play.quillmark.dev/">Open the playground</a></p>
 </div>
 
 <style>

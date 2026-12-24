@@ -17,88 +17,14 @@ head:
     content: '{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://quillmark.dev/#website","name":"Quillmark","url":"https://quillmark.dev/","publisher":{"@type":"Organization","@id":"https://birdorbs.com/#organization","name":"birdorbs","url":"https://birdorbs.com/","sameAs":["https://github.com/birdorbs"]}},{"@type":"SoftwareSourceCode","@id":"https://quillmark.dev/#software","name":"Quillmark","url":"https://quillmark.dev/","description":"Open-source framework for document templates people fill in: typed fields, a Typst layout or PDF form, an editor with live preview, and validated PDF, SVG, PNG or Word out.","codeRepository":"https://github.com/birdorbs/quillmark","sameAs":["https://github.com/birdorbs/quillmark","https://crates.io/crates/quillmark","https://docs.rs/quillmark","https://pypi.org/project/quillmark/","https://www.npmjs.com/package/@quillmark/wasm","https://www.npmjs.com/package/quillmark"],"programmingLanguage":"Rust","license":"https://www.apache.org/licenses/LICENSE-2.0","maintainer":{"@id":"https://birdorbs.com/#organization"},"author":{"@type":"Person","@id":"https://nibsbin.com/#person","name":"John Pan","url":"https://nibsbin.com","sameAs":["https://github.com/nibsbin","https://www.linkedin.com/in/nibsbin/"]}}]}'
 ---
 
-import { Code } from '@astrojs/starlight/components';
-import { plateExcerpt as plate, quillYamlExcerpt as quillYaml } from '../../demo/invoice';
+import { LinkCard } from '@astrojs/starlight/components';
 
-## A quill is two files
+## Use it
 
-A **quill** is a document template. `Quill.yaml` declares the fields, which set up the editor and check what comes in. `plate.typ` lays out the page in [Typst](https://typst.app). These two make the invoice:
-
-<div class="two-files">
-	<Code code={quillYaml} lang="yaml" title="Quill.yaml" />
-	<Code code={plate} lang="typst" title="plate.typ" />
+<div class="ways">
+	<LinkCard title="Give people the live editor" description="Run Quillmark App over your template and send your team a link." href="/app/" />
+	<LinkCard title="Embed it in your product" description="Add the editor and its page to a Svelte app. Documents render in the browser, with no server." href="/embed/editor/" />
+	<LinkCard title="Render from your own code" description="Over HTTP from any language, or in JavaScript or Rust." href="/integration/" />
 </div>
 
-Start from a [PDF you want to match](/quills/claude-code/), a [Typst template](/quills/wrapping-typst-templates/) or the [starter letter](/quills/creating-quills/).
-
-## Three ways to use it
-
-<div class="routes">
-<div class="route">
-<div>
-
-### In your product
-
-The live editor and its page are Svelte components. Documents render in the browser through WebAssembly, with no server.
-
-[Embed the editor](/embed/editor/)
-
-</div>
-<div>
-
-```svelte frame="none"
-<VisualEditor {quill} {doc} {...ws.editor} />
-<Preview {session} {...ws.preview} />
-```
-
-</div>
-</div>
-<div class="route">
-<div>
-
-### In your code
-
-Send it data from your database or [a language model](/integration/llm/). A wrong value fails with an error that names the field.
-
-[Render from code](/integration/)
-
-</div>
-<div>
-
-```js frame="none"
-const doc = quill.fromAuthoring({
-  fields: { sender: 'Mark Downscott' },
-  body: 'The thermostat is *not* my doing.'
-});
-const pdf = await engine.render(quill, doc);
-```
-
-</div>
-</div>
-<div class="route">
-<div>
-
-### As its own app
-
-Quillmark App puts the editor on a web page over your quills. Host it anywhere that serves files, and send people a link.
-
-[Run Quillmark App](/app/)
-
-</div>
-<div>
-
-```sh frame="none"
-npx quillmark@latest init letter
-cd letter
-npx quillmark serve --watch --open
-```
-
-</div>
-</div>
-</div>
-
-## Open source, and yours to run
-
-Quillmark is on [GitHub](https://github.com/birdorbs/quillmark) under Apache-2.0, with no account and no hosted service. [TongueToQuill](https://tonguetoquill.com) runs on it in production. It is pre-1.0, so [a release can change the API](/getting-started/why/#stability).
-
-Read [when it fits and when it doesn't](/getting-started/why/). Only need Word files from Typst? Use the [converter](/typst-to-word/).
+[Write your own template](/quills/creating-quills/), or [convert Typst to Word](/typst-to-word/) without one.
