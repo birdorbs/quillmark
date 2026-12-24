@@ -20,12 +20,12 @@ const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
 {home && (
 <div class="hero">
 	<h1 id="_top">Data in.<br />Pages out.</h1>
-	<p class="lede"><strong>Define a document’s fields and layout once.</strong> People fill it in with Markdown, JSON or a form, and get a PDF or Word file.</p>
+	<p class="lede"><strong>One document, many ways to fill it in.</strong> Define its fields and layout once. People, code and AI fill it in, and you get a PDF or Word file.</p>
 	<div class="actions">
 		<a class="primary" href="/getting-started/quickstart/">Get started</a>
 		<a href="https://play.quillmark.dev/">Open the playground</a>
 	</div>
-	<DataToPage client:only="svelte" files={files} markdown={markdown} name="invoice.md" />
+	<DataToPage client:only="svelte" files={files} markdown={markdown} />
 </div>
 )}
 
