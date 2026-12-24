@@ -120,7 +120,7 @@ pub fn typst_fixture_documents() -> impl Iterator<Item = (String, Quill, serde_j
 /// Each page's SVG for a body of `markdown`, and the render's warnings.
 pub fn body_svgs(quill: &Quill, markdown: &str) -> (Vec<String>, Vec<Diagnostic>) {
     let data = serde_json::json!({ "$body": content(markdown) });
-    let session = LiveSession::open(
+    let session = LiveSession::open_data(
         &TypstBackend::default(),
         quill,
         &data,
@@ -153,7 +153,7 @@ pub fn glyphs(svg: &str) -> usize {
 
 /// The PDF `plate` compiles to against the `sample_memo` host, given `data`.
 pub fn compile(plate: &str, data: &serde_json::Value) -> Result<Vec<u8>, RenderError> {
-    let session = LiveSession::open(
+    let session = LiveSession::open_data(
         &TypstBackend::default(),
         &host_with_plate(plate),
         data,
@@ -166,7 +166,7 @@ pub fn compile(plate: &str, data: &serde_json::Value) -> Result<Vec<u8>, RenderE
 
 /// A session over one richtext `prose` on a letter page.
 pub fn body_session(body: serde_json::Value) -> LiveSession {
-    LiveSession::open(
+    LiveSession::open_data(
         &TypstBackend::default(),
         &quill_with_plate(
             &yaml(

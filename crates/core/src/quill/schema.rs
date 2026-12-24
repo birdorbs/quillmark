@@ -28,8 +28,8 @@ pub const QUILLMARK_MAX_ITEMS_KEY: &str = "quillmark:maxItems";
 pub const QUILLMARK_MAX_LENGTH_KEY: &str = "quillmark:maxLength";
 
 /// Transform-schema keyword marking a `text` field: the literal-codec
-/// sibling of richtext. It rides the same [`CONTENT_MEDIA_TYPE`], so backends
-/// lower it identically; this annotation only tells editors to mount a
+/// sibling of richtext. It rides the same [`CONTENT_MEDIA_TYPE`];
+/// this annotation only tells editors to mount a
 /// formatting-free surface and to author/project through the literal codec.
 pub const QUILLMARK_PLAIN_KEY: &str = "quillmark:plain";
 
@@ -94,7 +94,7 @@ fn discriminant_schema(field: &FieldSchema) -> serde_json::Value {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SchemaCodec {
     /// Canonical Content-JSON objects marked [`CONTENT_MEDIA_TYPE`]: the plate
-    /// seam backends lower, with `$body` among a card's properties and each
+    /// JSON of `compile_data`, with `$body` among a card's properties and each
     /// kind under `$defs` as `<kind>_card`.
     Content,
     /// Each leaf as its codec's text, `richtext` Markdown marked

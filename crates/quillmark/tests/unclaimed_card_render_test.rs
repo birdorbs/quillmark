@@ -1,7 +1,6 @@
-//! A card no declared kind claims renders: it reaches the plate in `$cards` and
-//! the plate's `$kind` dispatch falls through on it. The signal is a
-//! `validation::*` warning at the card's bare index, on the render's own
-//! `warnings` ahead of the compile's.
+//! A document holding a card no declared kind claims renders without it. The
+//! signal is a `validation::*` warning at the card's bare index, on the
+//! render's own `warnings` ahead of the compile's.
 
 #![cfg(feature = "typst")]
 

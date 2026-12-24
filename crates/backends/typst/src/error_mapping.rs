@@ -299,7 +299,7 @@ mod tests {
         source: &Quill,
         expectation: &str,
     ) -> Vec<quillmark_core::error::Diagnostic> {
-        match LiveSession::open(
+        match LiveSession::open_data(
             &TypstBackend::default(),
             source,
             &serde_json::json!({}),
@@ -499,7 +499,7 @@ mod tests {
     #[test]
     fn an_unknown_font_family_names_the_families_the_plate_can() {
         let source = source_with_plate("#text(font: \"No Such Family\")[x]\n");
-        let session = LiveSession::open(
+        let session = LiveSession::open_data(
             &TypstBackend::default(),
             &source,
             &serde_json::json!({}),

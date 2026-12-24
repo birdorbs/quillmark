@@ -44,7 +44,7 @@ fn update_commits_and_dirties_only_the_touched_suffix() {
     let q = quill();
     let n = 60;
 
-    let mut session = LiveSession::open(
+    let mut session = LiveSession::open_data(
         &backend,
         &q,
         &json!({ "msg": msg(n, None, "") }),
@@ -121,7 +121,7 @@ fn update_with_reordered_fields_same_content_is_clean() {
     )
     .unwrap();
 
-    let mut session = LiveSession::open(
+    let mut session = LiveSession::open_data(
         &backend,
         &q,
         &opened,
@@ -147,7 +147,7 @@ fn update_is_transactional_on_compile_failure() {
     let backend = TypstBackend::default();
     let q = quill();
 
-    let mut session = LiveSession::open(
+    let mut session = LiveSession::open_data(
         &backend,
         &q,
         &json!({ "msg": "last good" }),
@@ -179,7 +179,7 @@ fn update_tracks_page_count_growth_and_shrink() {
     let backend = TypstBackend::default();
     let q = quill();
 
-    let mut session = LiveSession::open(
+    let mut session = LiveSession::open_data(
         &backend,
         &q,
         &json!({ "msg": msg(4, None, "") }),

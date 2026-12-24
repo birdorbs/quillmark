@@ -1,15 +1,14 @@
 //! The value step: turn a value-free [`BoundWidget`] plus the document's
-//! `compile_data` JSON into a stamp-spine [`FieldSpec`]. Kind, options, tooltip
-//! and geometry are already resolved by [`crate::bind`]; so is multiline, which
-//! the value can only widen.
+//! [`PlateData`] into a stamp-spine [`FieldSpec`]. Kind, options, tooltip and
+//! geometry are already resolved by [`crate::bind`]; so is multiline, which the
+//! value can only widen.
 //!
-//! Binding is against `compile_data` — the same validated, blank-filled object
-//! the Typst plate reads as `data.*` — so blank-fill, validation, defaults and
-//! scalar coercion are inherited rather than re-implemented. Addressing is a
-//! shallow path (`field`, `field.0`, `field.sub`); absent or null renders blank.
+//! A widget binds the field a plate address names (`field`, `field.0`,
+//! `field.sub`) or the tick a matrix member's address names. An address the
+//! document does not fill renders blank.
 
+use quillmark_core::plate::{PlateData, PlateValue};
 use quillmark_pdf::{CHECKBOX_ON_STATE, FieldSpec, FieldType};
-use serde_json::Value;
 
 use crate::bind::BoundWidget;
 
@@ -23,7 +22,7 @@ use crate::bind::BoundWidget;
 /// leave a viewer to cut the value the document holds; the count is the
 /// viewer's, UTF-16 units of the drawn string, since a non-ASCII `/V` is
 /// UTF-16BE.
-pub fn field_spec(widget: &BoundWidget, data: &Value) -> FieldSpec {
+pub fn field_spec(widget: &BoundWidget, data: &PlateData<'_>) -> FieldSpec {
     let mut spec = FieldSpec::new(
         widget.name.clone(),
         widget.page,
@@ -53,41 +52,38 @@ pub fn field_spec(widget: &BoundWidget, data: &Value) -> FieldSpec {
 fn resolve_value(
     field_type: &FieldType,
     schema_field: Option<&str>,
-    data: &Value,
+    data: &PlateData<'_>,
 ) -> Option<String> {
-    let raw = lookup(data, schema_field?)?;
+    let address = schema_field?;
+    let value = data.field(address).map(|field| &field.value);
     match field_type {
-        FieldType::Text { .. } => coerce_text(raw),
-        // A matrix member binds its presence, and a held member reaches the
-        // plate as its mapping of columns.
-        FieldType::Checkbox => matches!(raw, Value::Bool(true) | Value::Object(_))
-            .then(|| CHECKBOX_ON_STATE.to_string()),
-        FieldType::Radio { .. } => raw.as_str().filter(|s| !s.is_empty()).map(str::to_string),
-        FieldType::Choice { options } => coerce_choice(raw, options),
+        FieldType::Text { .. } => typed_text(value?),
+        FieldType::Checkbox => match value {
+            Some(value) => *value == PlateValue::Boolean(true),
+            None => member_held(address, data),
+        }
+        .then(|| CHECKBOX_ON_STATE.to_string()),
+        FieldType::Radio { .. } => typed_text(value?),
+        // A choice binds only a value that is one of its options.
+        FieldType::Choice { options } => {
+            element_text(value?).filter(|text| options.iter().any(|option| option == text))
+        }
         FieldType::Signature => None,
     }
 }
 
-fn lookup<'a>(data: &'a Value, path: &str) -> Option<&'a Value> {
-    let mut parts = path.split('.');
-    descend(data.get(parts.next()?)?, parts)
-}
-
-fn descend<'a, 'p, I>(start: &'a Value, parts: I) -> Option<&'a Value>
-where
-    I: Iterator<Item = &'p str>,
-{
-    let mut cur = start;
-    for seg in parts {
-        cur = match seg.parse::<usize>() {
-            Ok(idx) => cur.get(idx)?,
-            Err(_) => cur.get(seg)?,
-        };
+/// Whether `address` names a matrix member the document ticks.
+fn member_held(address: &str, data: &PlateData<'_>) -> bool {
+    let matrix = address
+        .rsplit_once('.')
+        .and_then(|(matrix, _)| data.field(matrix));
+    match matrix.map(|field| &field.value) {
+        Some(PlateValue::Matrix(members)) => members.iter().any(|m| m.held && m.address == address),
+        _ => false,
     }
-    Some(cur)
 }
 
-/// Stringify a JSON number as the Typst producer does, so both backends bind
+/// Stringify a number as the Typst producer does, so both backends bind
 /// identical text. `Number::to_string` keeps the JSON literal form (`42.0` →
 /// `"42.0"`), but Typst decodes to `Int`/`Float` and prints via Rust `Display`,
 /// dropping the trailing `.0`; float-backed numbers take that path here.
@@ -98,171 +94,152 @@ fn number_to_string(n: &serde_json::Number) -> String {
     }
 }
 
-/// Coerce a JSON value to display text. An empty array element joins as an
-/// empty line; a value with no text at all becomes `None`, so the widget
-/// carries no `/V`.
-fn coerce_text(v: &Value) -> Option<String> {
-    match v {
-        Value::Array(arr) => {
-            let lines: Vec<String> = arr.iter().filter_map(element_text).collect();
+/// The text a box shows for `value`. An empty array element joins as an empty
+/// line; a value with no text at all becomes `None`, so the widget carries no
+/// `/V`.
+fn typed_text(value: &PlateValue<'_>) -> Option<String> {
+    match value {
+        PlateValue::Array(elements) => {
+            let lines: Vec<String> = elements
+                .iter()
+                .filter_map(|element| element_text(&element.value))
+                .collect();
             lines
                 .iter()
                 .any(|l| !l.is_empty())
                 .then(|| lines.join("\n"))
         }
-        _ => element_text(v).filter(|s| !s.is_empty()),
+        _ => element_text(value).filter(|s| !s.is_empty()),
     }
 }
 
-/// Display text for one scalar or richtext object. An empty string survives
-/// here and is blanked by the caller, which also handles array elements.
-fn element_text(e: &Value) -> Option<String> {
-    match e {
-        Value::String(s) => Some(s.clone()),
-        Value::Number(n) => Some(number_to_string(n)),
-        Value::Bool(b) => Some(b.to_string()),
-        Value::Object(_) => richtext_plaintext(e),
-        _ => None,
+/// Display text for one scalar. An empty string survives here and is blanked by
+/// the caller, which also handles array elements.
+fn element_text(value: &PlateValue<'_>) -> Option<String> {
+    match value {
+        PlateValue::Content(content) => Some(quillmark_content::view::plaintext(content)),
+        PlateValue::Number(n) => Some(number_to_string(n)),
+        PlateValue::Boolean(b) => Some(b.to_string()),
+        PlateValue::Enum(member) => Some(member.clone()),
+        PlateValue::Date(date) => Some(date.map(|d| d.to_string()).unwrap_or_default()),
+        // A container's cells bind at their own addresses, and an acroform quill
+        // declares none of the other types.
+        PlateValue::Unanswered
+        | PlateValue::Array(_)
+        | PlateValue::Object(_)
+        | PlateValue::Variant { .. }
+        | PlateValue::Matrix(_)
+        | PlateValue::DateTime(_)
+        | PlateValue::Image(_)
+        | PlateValue::Bibliography(_) => None,
     }
-}
-
-/// A richtext content's plaintext, island slots stripped. Tables and images have
-/// no plaintext form, so a table-only content is empty text: blank as a whole
-/// value, an empty line as an array element, the session's
-/// `backend::declined_construct` warning naming the table.
-fn richtext_plaintext(v: &Value) -> Option<String> {
-    let read = quillmark_content::model::Content::from_value_lenient(v).ok()?;
-    Some(quillmark_content::view::plaintext(&read.content))
-}
-
-/// A choice value binds only if it matches one of the declared options exactly.
-fn coerce_choice(v: &Value, options: &[String]) -> Option<String> {
-    let s = match v {
-        Value::Object(_) => return None,
-        _ => element_text(v)?,
-    };
-    options.iter().any(|o| o == &s).then_some(s)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use quillmark_core::quill::QuillConfig;
+    use serde_json::{Value, json};
 
-    fn data() -> Value {
-        json!({
-            "full_name": "Ada Lovelace",
-            "comments": ["line one", "line two"],
-            "agree": true,
-            "decline": false,
-            "favorite_color": "green",
-            "bad_color": "purple",
-            "empty": "",
-            "score": 42,
-            "quals": { "flight_cc": { "detail": "x" }, "dco": {} }
-        })
+    const QUILL: &str = "\
+quill: { name: t, version: 0.1.0, backend: acroform, description: t }
+schema:
+  main:
+    fields:
+      full_name: { type: text }
+      address: { type: text, shape: lines }
+      comments: { type: array, items: { type: text } }
+      agree: { type: boolean }
+      decline: { type: boolean }
+      color: { type: enum, values: [red, green, purple] }
+      score: { type: number }
+      signed: { type: date }
+      quals:
+        type: matrix
+        members: { flight_cc: Flight CC, dco: DCO, cyber: Cyber }
+        properties: { detail: { type: text } }
+";
+
+    /// `read` over the data of a document answering `data`.
+    fn over<T>(data: Value, read: impl FnOnce(&PlateData<'_>) -> T) -> T {
+        let (config, _) = QuillConfig::from_yaml_with_warnings(QUILL).expect("loads");
+        read(&config.plate_data_from_json(&data).expect("typed"))
     }
 
-    fn text(field: &str) -> Option<String> {
-        resolve_value(&FieldType::Text { multiline: false }, Some(field), &data())
+    fn resolved(field_type: FieldType, field: &str, data: Value) -> Option<String> {
+        over(data, |data| resolve_value(&field_type, Some(field), data))
+    }
+
+    fn text(field: &str, data: Value) -> Option<String> {
+        resolved(FieldType::Text { multiline: false }, field, data)
     }
 
     #[test]
-    fn text_binds_scalar_and_joins_arrays() {
-        assert_eq!(text("full_name"), Some("Ada Lovelace".into()));
+    fn text_binds_a_scalar_an_element_and_the_lines_of_an_array() {
+        let comments = json!({ "comments": ["line one", "", "line two"] });
         assert_eq!(
-            resolve_value(
-                &FieldType::Text { multiline: true },
-                Some("comments"),
-                &data()
-            ),
-            Some("line one\nline two".into())
+            text("comments", comments.clone()).as_deref(),
+            Some("line one\n\nline two")
         );
-        assert_eq!(text("score"), Some("42".into()));
+        assert_eq!(
+            text("comments.2", comments.clone()).as_deref(),
+            Some("line two")
+        );
+        assert_eq!(text("comments.9", comments), None);
+        assert_eq!(
+            text("full_name", json!({ "full_name": "Ada" })).as_deref(),
+            Some("Ada")
+        );
+        assert_eq!(
+            text("signed", json!({ "signed": "2026-07-03" })).as_deref(),
+            Some("2026-07-03")
+        );
     }
 
     #[test]
     fn number_stringification_matches_typst_producer() {
-        assert_eq!(coerce_text(&json!(42.0)), Some("42".into()));
-        assert_eq!(coerce_text(&json!(1e10)), Some("10000000000".into()));
-        assert_eq!(coerce_text(&json!(42)), Some("42".into()));
-        assert_eq!(coerce_text(&json!(42.5)), Some("42.5".into()));
-        let opts = vec!["42".to_string()];
-        assert_eq!(coerce_choice(&json!(42.0), &opts), Some("42".into()));
-    }
-
-    #[test]
-    fn array_index_addressing() {
-        assert_eq!(text("comments.0"), Some("line one".into()));
-        assert_eq!(text("comments.1"), Some("line two".into()));
-        assert_eq!(text("comments.9"), None);
+        for (score, printed) in [
+            (json!(42), "42"),
+            (json!(42.0), "42"),
+            (json!(42.5), "42.5"),
+            (json!(1e10), "10000000000"),
+        ] {
+            assert_eq!(
+                text("score", json!({ "score": score })).as_deref(),
+                Some(printed)
+            );
+        }
     }
 
     #[test]
     fn empty_and_absent_are_blank() {
-        assert_eq!(text("empty"), None);
-        assert_eq!(text("does_not_exist"), None);
+        assert_eq!(text("full_name", json!({ "full_name": "" })), None);
+        assert_eq!(text("comments", json!({ "comments": ["", ""] })), None);
+        assert_eq!(text("comments", json!({ "comments": [] })), None);
+        assert_eq!(text("signed", json!({ "signed": "" })), None);
+        assert_eq!(text("full_name", json!({})), None);
     }
 
     #[test]
-    fn richtext_content_lowers_to_plaintext() {
-        let rt = quillmark_content::markdown::from_markdown("A **bold** claim.\n\nSecond line.")
-            .unwrap()
-            .content;
-        let content = rt.to_value();
+    fn unbound_and_signature_widgets_are_blank() {
+        let data = json!({ "full_name": "Ada" });
         assert_eq!(
-            coerce_text(&content).as_deref(),
-            Some("A bold claim.\nSecond line.")
-        );
-        let blank = quillmark_content::model::Content::empty().to_value();
-        assert_eq!(coerce_text(&blank), None);
-        assert_eq!(coerce_text(&json!({ "x": 1 })), None);
-    }
-
-    fn el(md: &str) -> Value {
-        quillmark_content::markdown::from_markdown(md)
-            .unwrap()
-            .content
-            .to_value()
-    }
-
-    #[test]
-    fn richtext_array_joins_element_plaintext() {
-        let arr = Value::Array(vec![el("First **ref**."), el("Second _ref_.")]);
-        assert_eq!(
-            coerce_text(&arr).as_deref(),
-            Some("First ref.\nSecond ref.")
-        );
-    }
-
-    #[test]
-    fn an_empty_array_element_joins_as_an_empty_line() {
-        let rich = Value::Array(vec![el("HEADING"), el("Detail"), el(""), el("NEXT")]);
-        assert_eq!(
-            coerce_text(&rich).as_deref(),
-            Some("HEADING\nDetail\n\nNEXT")
-        );
-        assert_eq!(
-            coerce_text(&json!(["a", "", "b"])).as_deref(),
-            Some("a\n\nb")
-        );
-        assert_eq!(coerce_text(&Value::Array(vec![el(""), el("")])), None);
-        assert_eq!(coerce_text(&json!(["", ""])), None);
-    }
-
-    #[test]
-    fn unbound_is_blank() {
-        assert_eq!(
-            resolve_value(&FieldType::Text { multiline: false }, None, &data()),
+            resolved(FieldType::Signature, "full_name", data.clone()),
             None
         );
+        over(data, |data| {
+            let unbound = FieldType::Text { multiline: false };
+            assert_eq!(resolve_value(&unbound, None, data), None);
+        });
     }
 
-    /// A matrix member binds its presence: a held member reaches the plate as
-    /// its mapping of columns, an unheld one not at all.
     #[test]
     fn checkbox_reads_a_bool_or_a_members_presence() {
-        let on = |f| resolve_value(&FieldType::Checkbox, Some(f), &data());
+        let data = json!({
+            "agree": true,
+            "decline": false,
+            "quals": { "flight_cc": { "detail": "x" }, "dco": {} },
+        });
         for (field, checked) in [
             ("agree", true),
             ("decline", false),
@@ -271,27 +248,23 @@ mod tests {
             ("quals.dco", true),
             ("quals.cyber", false),
         ] {
-            assert_eq!(on(field).is_some(), checked, "{field}");
+            let on = resolved(FieldType::Checkbox, field, data.clone());
+            assert_eq!(on.is_some(), checked, "{field}");
         }
     }
 
     #[test]
     fn choice_must_match_option() {
-        let opts = vec!["red".to_string(), "green".to_string(), "blue".to_string()];
-        let kind = FieldType::Choice { options: opts };
-        assert_eq!(
-            resolve_value(&kind, Some("favorite_color"), &data()),
-            Some("green".into())
-        );
-        assert_eq!(resolve_value(&kind, Some("bad_color"), &data()), None);
-    }
-
-    #[test]
-    fn signature_never_binds() {
-        assert_eq!(
-            resolve_value(&FieldType::Signature, Some("full_name"), &data()),
-            None
-        );
+        let pick = |color: &str| {
+            let options = vec!["red".to_string(), "green".to_string()];
+            resolved(
+                FieldType::Choice { options },
+                "color",
+                json!({ "color": color }),
+            )
+        };
+        assert_eq!(pick("green").as_deref(), Some("green"));
+        assert_eq!(pick("purple"), None);
     }
 
     fn text_widget(schema_field: &str) -> BoundWidget {
@@ -308,20 +281,14 @@ mod tests {
 
     #[test]
     fn a_value_carrying_a_newline_reaches_the_stamp_multiline() {
-        let two_paragraphs = quillmark_content::markdown::from_markdown("One.\n\nTwo.")
-            .unwrap()
-            .content
-            .to_value();
-        let data = json!({
-            "bio": two_paragraphs,
-            "address": "1 Main St\nSpringfield",
-            "full_name": "Ada Lovelace",
-        });
-        let multiline = |field: &str| match field_spec(&text_widget(field), &data).field_type {
-            FieldType::Text { multiline } => multiline,
-            other => panic!("{field}: {other:?}"),
+        let data = json!({ "address": "1 Main St\nSpringfield", "full_name": "Ada Lovelace" });
+        let multiline = |field: &str| {
+            let spec = over(data.clone(), |data| field_spec(&text_widget(field), data));
+            match spec.field_type {
+                FieldType::Text { multiline } => multiline,
+                other => panic!("{field}: {other:?}"),
+            }
         };
-        assert!(multiline("bio"), "richtext of two paragraphs");
         assert!(multiline("address"), "block scalar");
         assert!(
             !multiline("full_name"),
@@ -335,7 +302,9 @@ mod tests {
             field_type: FieldType::Radio { on: option.into() },
             ..text_widget("color")
         };
-        let checked = |option: &str, data: Value| field_spec(&button(option), &data).is_checked();
+        let checked = |option: &str, data: Value| {
+            over(data, |data| field_spec(&button(option), data).is_checked())
+        };
         assert!(checked("green", json!({ "color": "green" })));
         assert!(!checked("red", json!({ "color": "green" })));
         assert!(!checked("green", json!({ "color": "" })));
@@ -346,9 +315,13 @@ mod tests {
     fn a_value_past_the_cap_stamps_without_max_len() {
         let capped = BoundWidget {
             max_len: Some(5),
-            ..text_widget("name")
+            ..text_widget("full_name")
         };
-        let max_len = |name: &str| field_spec(&capped, &json!({ "name": name })).max_len;
+        let max_len = |name: &str| {
+            over(json!({ "full_name": name }), |data| {
+                field_spec(&capped, data).max_len
+            })
+        };
         assert_eq!(max_len("Ada"), Some(5));
         assert_eq!(max_len("Ada L"), Some(5), "at the cap");
         assert_eq!(
@@ -361,15 +334,5 @@ mod tests {
             None,
             "a viewer counts UTF-16 units"
         );
-    }
-
-    #[test]
-    fn coerce_text_array_filters_non_string_elements() {
-        assert_eq!(
-            coerce_text(&json!([null, "a", { "x": 1 }, 2, true])),
-            Some("a\n2\ntrue".into())
-        );
-        assert_eq!(coerce_text(&json!([null, { "x": 1 }])), None);
-        assert_eq!(coerce_text(&json!([])), None);
     }
 }

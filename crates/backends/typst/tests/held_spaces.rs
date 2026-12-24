@@ -52,7 +52,7 @@ fn collapsible_spaces_keep_their_width() {
 
 #[test]
 fn a_text_value_inks_no_space_it_does_not_hold() {
-    LiveSession::open(
+    LiveSession::open_data(
         &TypstBackend::default(),
         &quill(
             &yaml("schema:\n  main:\n    fields:\n      name: { type: text }\n"),

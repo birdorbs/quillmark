@@ -15,7 +15,7 @@ fn warnings(preamble: &str, a: &str, code: &str) -> Vec<String> {
         &common::yaml("schema:\n  main:\n    fields:\n      a:\n        type: text\n"),
         &format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{preamble}\n#qm.data.a\n"),
     );
-    let session = LiveSession::open(
+    let session = LiveSession::open_data(
         &TypstBackend::default(),
         &quill,
         &serde_json::json!({ "a": a }),
@@ -84,7 +84,7 @@ fn text_the_page_never_draws_warns_nothing() {
         &common::yaml("schema:\n  main:\n    fields:\n      a:\n        type: text\n"),
         "#set text(font: \"Roboto\")\n#link(\"https://例え.jp/パス\")[idn]\n",
     );
-    let session = LiveSession::open(
+    let session = LiveSession::open_data(
         &TypstBackend::default(),
         &quill,
         &serde_json::json!({ "a": "中文" }),

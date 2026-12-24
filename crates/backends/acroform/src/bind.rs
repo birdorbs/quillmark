@@ -354,7 +354,7 @@ pub fn project_kind(field: &FieldSchema, name: &str, path: &str) -> Result<Widge
         // inside them do, a member's tick among them, and each binds at its own
         // address.
         // A picture, prose, a bibliography and a date with a time have no
-        // widget, and an acroform quill declares none (`quill::untypable_field`).
+        // widget, and an acroform quill declares none (`quill::field_unsupported`).
         SchemaType::Object
         | SchemaType::Matrix { .. }
         | SchemaType::Image

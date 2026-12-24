@@ -182,7 +182,7 @@ fn every_head_row_repeats_with_the_header() {
         "<table>\n<thead>\n<tr><th rowspan=\"2\">first</th><th>head</th></tr>\n<tr><th>second</th></tr>\n</thead>\n{body}</table>"
     );
     let data = serde_json::json!({ "$body": content(&md) });
-    let session = LiveSession::open(
+    let session = LiveSession::open_data(
         &TypstBackend::default(),
         &quill,
         &data,
@@ -233,7 +233,7 @@ fn a_table_sharing_its_line_draws_as_the_broken_line_does() {
             "marks": [],
             "text": text,
         });
-        let session = LiveSession::open(
+        let session = LiveSession::open_data(
             &TypstBackend::default(),
             &quill,
             &serde_json::json!({ "$body": value }),

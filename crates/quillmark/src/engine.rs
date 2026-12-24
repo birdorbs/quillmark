@@ -118,8 +118,7 @@ impl Engine {
         attachments: Attachments,
     ) -> Result<LiveSession, RenderError> {
         let backend = self.resolve_backend(quill)?;
-        let json_data = quill.compile_checked(doc, today)?;
-        LiveSession::open(backend.as_ref(), quill, &json_data, today, attachments)
+        LiveSession::open(backend.as_ref(), quill, doc, today, attachments)
     }
 
     /// Render `doc` against `quill` in one shot: [`open`](Self::open) +

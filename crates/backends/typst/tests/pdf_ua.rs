@@ -11,7 +11,7 @@ use quillmark_typst::TypstBackend;
 mod common;
 
 fn render(plate: &str) -> (Vec<u8>, Vec<Diagnostic>) {
-    let session = LiveSession::open(
+    let session = LiveSession::open_data(
         &TypstBackend::default(),
         &common::host_with_plate(plate),
         &serde_json::json!({}),

@@ -13,9 +13,10 @@ use super::{
 };
 use crate::normalize::{normalize_document, normalize_field_name};
 use crate::path::DocPath;
+use crate::plate::{self, PlateData};
 use crate::quill::blank;
 use crate::{
-    document::{Card, Codec, Document, Payload, SeedOverlay},
+    document::{Card, Document, Payload, SeedOverlay},
     error::{Diagnostic, RenderError, Severity},
     value::QuillValue,
     version::Version,
@@ -38,6 +39,15 @@ impl Quill {
         today: CalendarDate,
     ) -> Result<serde_json::Value, RenderError> {
         self.config().compile_checked(doc, today)
+    }
+
+    /// [`QuillConfig::plate_data`] on this quill's config.
+    pub fn plate_data(
+        &self,
+        doc: &Document,
+        today: CalendarDate,
+    ) -> Result<PlateData<'_>, RenderError> {
+        self.config().plate_data(doc, today)
     }
 
     /// [`QuillConfig::dry_run`] on this quill's config.
@@ -122,6 +132,26 @@ impl QuillConfig {
     ) -> Result<serde_json::Value, RenderError> {
         self.check_quill_reference(doc)?;
         self.compile_data(doc, today)
+    }
+
+    /// What a backend reads of `doc`: [`compile_checked`](Self::compile_checked)
+    /// typed by this schema.
+    pub fn plate_data(
+        &self,
+        doc: &Document,
+        today: CalendarDate,
+    ) -> Result<PlateData<'_>, RenderError> {
+        plate::read(self, &self.compile_checked(doc, today)?)
+    }
+
+    /// [`plate_data`](Self::plate_data) of plate JSON no document compiled to:
+    /// a test seam, reaching a backend with values the schema would refuse.
+    #[doc(hidden)]
+    pub fn plate_data_from_json(
+        &self,
+        data: &serde_json::Value,
+    ) -> Result<PlateData<'_>, RenderError> {
+        plate::read(self, data)
     }
 
     /// Validate without backend compilation.
@@ -1218,116 +1248,13 @@ fn validate_declined(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
         return Vec::new();
     }
     let any_day = CalendarDate::new(2000, 1, 1).expect("a calendar date");
-    let Ok(plate) = config.compile_data(doc, any_day) else {
-        return Vec::new();
-    };
-    config.declined_in_plate(&plate, declined)
-}
-
-/// Call `f` on every content leaf `json` holds under `field`, with its path,
-/// codec and value as stored: the walk a render's content fields follow,
-/// through variants, matrices, objects and arrays.
-fn each_content_leaf(
-    field: &FieldSchema,
-    json: &serde_json::Value,
-    path: &DocPath,
-    f: &mut dyn FnMut(&DocPath, Codec, &serde_json::Value),
-) {
-    match field.r#type.codec() {
-        Some(codec) => f(path, codec, json),
-        None => field.each_child(json, path, &mut |child, value, at| {
-            each_content_leaf(child, value, at, f)
-        }),
-    }
-}
-
-fn each_bibliography(
-    field: &FieldSchema,
-    value: &serde_json::Value,
-    path: &DocPath,
-    each: &mut dyn FnMut(&DocPath, &str),
-) {
-    match field.r#type {
-        FieldType::Bibliography => {
-            if let Some(source) = value.as_str().filter(|s| !s.trim().is_empty()) {
-                each(path, source);
-            }
-        }
-        _ if field.r#type.is_leaf() => {}
-        _ => field.each_child(value, path, &mut |child, v, at| {
-            each_bibliography(child, v, at, each)
-        }),
-    }
+    config
+        .compile_data(doc, any_day)
+        .and_then(|data| Ok(plate::read(config, &data)?.declined(&config.backend, declined)))
+        .unwrap_or_default()
 }
 
 impl QuillConfig {
-    /// One [`backend::declined_construct`](crate::backend::declined_construct)
-    /// per content field and construct of `declined`, what this config's backend
-    /// typesets nothing for, in `data`, the plate JSON
-    /// [`compile_data`](Self::compile_data) built from this config.
-    pub fn declined_in_plate(
-        &self,
-        data: &serde_json::Value,
-        declined: &[super::BlockConstruct],
-    ) -> Vec<Diagnostic> {
-        let backend = self.backend.as_str();
-        let mut diags = Vec::new();
-        if declined.is_empty() {
-            return diags;
-        }
-        self.each_plate_content(
-            data,
-            &mut |at: &DocPath, content: &quillmark_content::model::Content| {
-                let counts = super::BlockConstruct::tally(content);
-                for &construct in declined {
-                    let count = counts[construct as usize];
-                    if count > 0 {
-                        diags.push(crate::backend::declined_construct(
-                            backend, construct, count, at,
-                        ));
-                    }
-                }
-            },
-        );
-        diags
-    }
-
-    /// Call `each` on every image reference of the plate JSON `data`, in
-    /// document order: an `image` field's `src` at the field's path, and a
-    /// content image's url at its content field's.
-    pub fn each_plate_image(&self, data: &serde_json::Value, each: &mut dyn FnMut(&DocPath, &str)) {
-        self.each_plate_card(data, &mut |schema, obj, path| {
-            each_card_image(
-                schema,
-                obj.iter().filter(|(k, _)| *k != "$body"),
-                obj.get("$body"),
-                path,
-                each,
-            )
-        });
-    }
-
-    /// Call `each` on the main card of the plate JSON `data` and then on each
-    /// card of a kind this quill declares, with its schema and its path.
-    pub(crate) fn each_plate_card(
-        &self,
-        data: &serde_json::Value,
-        each: &mut dyn FnMut(&CardSchema, &serde_json::Map<String, serde_json::Value>, &DocPath),
-    ) {
-        let Some(main) = data.as_object() else { return };
-        each(&self.main, main, &DocPath::main());
-        let cards = main.get("$cards").and_then(|c| c.as_array());
-        for (index, obj) in cards.into_iter().flatten().enumerate() {
-            let Some(obj) = obj.as_object() else { continue };
-            let Some(kind) = obj.get("$kind").and_then(|k| k.as_str()) else {
-                continue;
-            };
-            if let Some(schema) = self.card_kind(kind) {
-                each(schema, obj, &DocPath::card(Some(kind), index));
-            }
-        }
-    }
-
     /// Every attachment key `doc` names, each once, in document order: what a
     /// host fetches and supplies before it opens or updates a session. A
     /// default naming an image counts, as the render draws it; a string that
@@ -1340,100 +1267,11 @@ impl QuillConfig {
         let Ok(data) = self.compile_data(doc, epoch) else {
             return Vec::new();
         };
-        let mut keys = Vec::new();
-        self.each_plate_image(&data, &mut |_, key| {
-            if crate::attachment::is_key(key) {
-                keys.push(key.to_string());
-            }
-        });
-        crate::attachment::distinct(keys.iter().map(String::as_str))
-    }
-
-    /// Call `each` on every `bibliography` value of the plate JSON `data` that
-    /// is not blank, with its path, in document order.
-    pub fn each_plate_bibliography(
-        &self,
-        data: &serde_json::Value,
-        each: &mut dyn FnMut(&DocPath, &str),
-    ) {
-        self.each_plate_card(data, &mut |schema, obj, path| {
-            for (key, value) in obj {
-                if let Some(field) = schema.fields.get(key.as_str()) {
-                    each_bibliography(field, value, &path.field(key), each);
-                }
-            }
-        });
-    }
-
-    /// Call `each` on every content field and body of the plate JSON `data`, at
-    /// its path, a card's fields ahead of its body.
-    pub fn each_plate_content(
-        &self,
-        data: &serde_json::Value,
-        each: &mut dyn FnMut(&DocPath, &quillmark_content::model::Content),
-    ) {
-        self.each_plate_card(data, &mut |schema, obj, path| {
-            for (key, value) in obj {
-                if let Some(field) = schema.fields.get(key.as_str()) {
-                    each_content_leaf(field, value, &path.field(key), &mut |at, codec, leaf| {
-                        if let Some(Ok(imported)) = codec.decode_value(leaf) {
-                            each(at, &imported.content);
-                        }
-                    });
-                }
-            }
-            if let Some(body) = obj.get("$body")
-                && let Ok(read) = quillmark_content::model::Content::from_value_lenient(body)
-            {
-                each(&path.body(), &read.content);
-            }
-        });
-    }
-}
-
-/// The image references of one card: each declared field's, then the body's
-/// content images.
-fn each_card_image<'v>(
-    schema: &CardSchema,
-    fields: impl Iterator<Item = (&'v String, &'v serde_json::Value)>,
-    body: Option<&serde_json::Value>,
-    path: &DocPath,
-    each: &mut dyn FnMut(&DocPath, &str),
-) {
-    for (key, value) in fields {
-        let Some(field) = schema.fields.get(key.as_str()) else {
-            continue;
+        let Ok(plate) = plate::read(self, &data) else {
+            return Vec::new();
         };
-        let at = path.field(key);
-        super::image::each_field_image(field, value, &at, each);
-        each_content_leaf(field, value, &at, &mut |at, codec, leaf| {
-            if codec == Codec::Richtext {
-                content_images(leaf, at, each);
-            }
-        });
-    }
-    if let Some(body) = body.filter(|_| schema.body_enabled()) {
-        content_images(body, &path.body(), each);
-    }
-}
-
-/// Each content image's `src` in the content value `value`, at `path`.
-fn content_images(value: &serde_json::Value, path: &DocPath, each: &mut dyn FnMut(&DocPath, &str)) {
-    let Ok(read) = quillmark_content::model::Content::from_value_lenient(value) else {
-        return;
-    };
-    for island in &read.content.islands {
-        if island.island_type != quillmark_content::model::IslandType::Image {
-            continue;
-        }
-        if let Some(src) = island
-            .props
-            .get(quillmark_content::model::IMAGE_SRC)
-            .and_then(|u| u.as_str())
-            && !src.is_empty()
-        {
-            each(path, src);
-        }
+        let keys = plate.images().into_iter().map(|(_, key)| key);
+        crate::attachment::distinct(keys.filter(|key| crate::attachment::is_key(key)))
     }
 }
 

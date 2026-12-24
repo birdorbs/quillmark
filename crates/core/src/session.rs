@@ -70,7 +70,7 @@ pub struct LiveSession {
     /// the session's own
     /// `backend::declined_construct` ones.
     warnings: Vec<Diagnostic>,
-    /// The plate data the current compile read, for [`coverage`](Self::coverage).
+    /// The plate JSON the current compile's data was typed from, for [`coverage`](Self::coverage).
     data: serde_json::Value,
     /// The attachments the current compile read, which
     /// [`attach`](Self::attach) edits.
@@ -78,60 +78,98 @@ pub struct LiveSession {
 }
 
 impl LiveSession {
-    /// Compile `json_data`, the plate data of a document of `source`, with
-    /// `backend` and serve it. `attachments` holds the bytes its image
-    /// references name.
+    /// Compile `doc`, a document of `source`, with `backend` and serve it.
+    /// `attachments` holds the bytes its image references name.
     ///
     /// Born bound: a session cannot exist without the schema it renders, so
     /// every [`update`](Self::update) compiles its document's plate by
-    /// `source`'s config.
+    /// `source`'s config. A quill declaring a field `backend`
+    /// [refuses](Backend::refuses) opens none, under `quill::field_unsupported`.
     pub fn open(
+        backend: &dyn Backend,
+        source: &Quill,
+        doc: &Document,
+        today: CalendarDate,
+        attachments: Attachments,
+    ) -> Result<Self, RenderError> {
+        let json_data = source.compile_checked(doc, today)?;
+        Self::open_data(backend, source, &json_data, today, attachments)
+    }
+
+    /// [`open`](Self::open) with the schema layer cut away, as
+    /// [`update_data`](Self::update_data) is: a test seam.
+    #[doc(hidden)]
+    pub fn open_data(
         backend: &dyn Backend,
         source: &Quill,
         json_data: &serde_json::Value,
         today: CalendarDate,
         attachments: Attachments,
     ) -> Result<Self, RenderError> {
+        let config = source.config();
+        let refused = crate::backend::refused_fields(
+            backend.id(),
+            std::iter::once(&config.main)
+                .chain(&config.card_kinds)
+                .map(|card| (card.name.as_str(), card)),
+            &|field| backend.refuses(field),
+        );
+        if !refused.is_empty() {
+            return Err(RenderError::new(refused));
+        }
+        let data = config.plate_data_from_json(json_data)?;
         let mut compiler = backend.compiler(source)?;
         let live = compiler
-            .compile(CompileInput::new(json_data, &attachments, today))
+            .compile(CompileInput::new(&data, &attachments, today))
             .map_err(|e| {
                 let mut diags = e.into_diagnostics();
                 diags.extend_from_slice(compiler.warnings());
                 RenderError::new(diags)
             })?;
+        let declines = backend.declines().to_vec();
+        let declined = data.declined(&config.backend, &declines);
         let mut session = Self {
             backend: backend.id().to_string(),
             formats: backend.supported_formats().to_vec(),
-            declines: backend.declines().to_vec(),
+            declines,
             compiler,
             digests: Vec::new(),
             live,
-            config: source.config().clone(),
+            config: config.clone(),
             today,
             regions: OnceLock::new(),
             warnings: Vec::new(),
             data: serde_json::Value::Null,
             attachments,
         };
-        session.read_live(json_data);
+        session.read_live(json_data, declined);
         Ok(session)
     }
 
-    /// Serve `live`, the compile of `json_data`, from here on, reporting the
-    /// pages it changed.
-    fn serve(&mut self, live: Box<dyn Compiled>, json_data: &serde_json::Value) -> ChangeSet {
+    /// Compile `json_data` over `attachments` and serve it from here on,
+    /// reporting the pages it changed. On `Err` the session is as it was.
+    fn recompile(
+        &mut self,
+        json_data: &serde_json::Value,
+        attachments: Attachments,
+    ) -> Result<ChangeSet, RenderError> {
+        let data = self.config.plate_data_from_json(json_data)?;
+        self.live = self
+            .compiler
+            .compile(CompileInput::new(&data, &attachments, self.today))?;
+        self.attachments = attachments;
+        let declined = data.declined(&self.config.backend, &self.declines);
         let before = std::mem::take(&mut self.digests);
-        self.live = live;
-        self.read_live(json_data);
+        self.read_live(json_data, declined);
         let dirty = (0..self.digests.len())
             .filter(|&page| before.get(page) != Some(&self.digests[page]))
             .collect();
-        ChangeSet::new(self.digests.len(), dirty)
+        Ok(ChangeSet::new(self.digests.len(), dirty))
     }
 
-    /// Derive what the session keeps of the live compile, that of `json_data`.
-    fn read_live(&mut self, json_data: &serde_json::Value) {
+    /// Derive what the session keeps of the live compile, that of `json_data`,
+    /// `declined` being the constructs in it the backend typesets nothing for.
+    fn read_live(&mut self, json_data: &serde_json::Value, declined: Vec<Diagnostic>) {
         self.digests = self
             .live
             .pages()
@@ -139,8 +177,7 @@ impl LiveSession {
             .unwrap_or_default();
         self.regions.take();
         self.warnings = [self.compiler.warnings(), self.live.warnings()].concat();
-        self.warnings
-            .extend(self.config.declined_in_plate(json_data, &self.declines));
+        self.warnings.extend(declined);
         self.data = json_data.clone();
     }
 
@@ -406,10 +443,7 @@ impl LiveSession {
     /// demand, with data the schema would refuse.
     #[doc(hidden)]
     pub fn update_data(&mut self, json_data: &serde_json::Value) -> Result<ChangeSet, RenderError> {
-        let live =
-            self.compiler
-                .compile(CompileInput::new(json_data, &self.attachments, self.today))?;
-        Ok(self.serve(live, json_data))
+        self.recompile(json_data, self.attachments.clone())
     }
 
     /// Supply `bytes` under `key` and recompile, so every reference to `key`
@@ -424,21 +458,13 @@ impl LiveSession {
         let mut next = self.attachments.clone();
         next.insert(key, bytes)
             .map_err(|e| RenderError::from_diag(e.to_diagnostic()))?;
-        self.recompile_attached(next)
+        let data = self.data.clone();
+        self.recompile(&data, next)
     }
 
     /// The keys the session holds bytes under.
     pub fn attachment_keys(&self) -> impl Iterator<Item = &str> {
         self.attachments.keys()
-    }
-
-    fn recompile_attached(&mut self, next: Attachments) -> Result<ChangeSet, RenderError> {
-        let data = self.data.clone();
-        let live = self
-            .compiler
-            .compile(CompileInput::new(&data, &next, self.today))?;
-        self.attachments = next;
-        Ok(self.serve(live, &data))
     }
 }
 
@@ -473,7 +499,7 @@ fn check_paths(backend: &str, artifacts: &[Artifact]) -> Result<(), RenderError>
 mod tests {
     use super::*;
     use crate::error::Severity;
-    use crate::quill::{blank_doc as doc, test_date};
+    use crate::quill::{FieldSchema, blank_doc as doc, test_date};
     use std::sync::Mutex;
 
     const QUILL_YAML: &str = "\
@@ -580,7 +606,7 @@ schema:
         compiles: Vec<Result<C, RenderError>>,
         data: &serde_json::Value,
     ) -> LiveSession {
-        LiveSession::open(
+        LiveSession::open_data(
             &Scripted(Mutex::new(Some(Box::new(Script(compiles.into_iter()))))),
             &crate::quill::quill_from_yaml(QUILL_YAML),
             data,
@@ -606,6 +632,9 @@ schema:
         }
         fn declines(&self) -> &[BlockConstruct] {
             &[]
+        }
+        fn refuses(&self, _: &FieldSchema) -> Option<&'static str> {
+            None
         }
         fn compiler(&self, _: &Quill) -> Result<Box<dyn Compiler>, RenderError> {
             Ok(self.0.lock().unwrap().take().expect("one session"))

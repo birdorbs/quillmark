@@ -17,7 +17,7 @@ fn render_pdf(plate: &str) -> Vec<u8> {
 
 fn render_titled(plate: &str, title: Option<&str>) -> Vec<u8> {
     let source = source_with_plate(plate);
-    let session = LiveSession::open(
+    let session = LiveSession::open_data(
         &TypstBackend::default(),
         &source,
         &serde_json::json!({}),

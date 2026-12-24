@@ -21,7 +21,7 @@ fn open(markdown: &str) -> LiveSession {
 }
 
 fn open_plate(plate: &str, markdown: &str) -> LiveSession {
-    LiveSession::open(
+    LiveSession::open_data(
         &TypstBackend::default(),
         &common::quill_with_plate(
             &common::yaml("schema:\n  main:\n    body:\n    fields: {}\n"),

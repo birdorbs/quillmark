@@ -28,6 +28,7 @@ pub mod error;
 pub mod link;
 pub mod normalize;
 pub mod path;
+pub mod plate;
 pub mod quill;
 pub mod reader;
 pub mod region;

@@ -1,8 +1,7 @@
 //! Typst backend for Quillmark: markdown + card-YAML data → PDF, SVG, PNG,
 //! DOCX.
 //!
-//! Richtext fields cross the seam as canonical content JSON and are lowered to
-//! Typst markup by `emit` at codegen time; no code re-parses markdown at
+//! Content values are lowered to Typst markup by `emit` at codegen time; no code re-parses markdown at
 //! render time. Plates read fields through the `@local/quillmark-helper`
 //! virtual package. Form-field widgets become AcroForm widgets on PDF output
 //! only; SVG and PNG render an invisible placeholder.
@@ -35,9 +34,10 @@ pub use library::FontLibrary;
 use quillmark_core::{
     backend::{Backend, CompileInput, Compiled, Compiler, FontFace, Pages},
     error::{Diagnostic, RenderError, RenderResult, Severity},
+    plate::PlateData,
     quill::{
-        BlockConstruct, CalendarDate, QUILLMARK_IMAGE_KEY, QUILLMARK_ROSTER_KEY, Quill,
-        QuillConfig, build_transform_schema,
+        BlockConstruct, CalendarDate, FieldSchema, QUILLMARK_IMAGE_KEY, QUILLMARK_ROSTER_KEY,
+        Quill, QuillConfig, build_transform_schema,
     },
     region::{ContentHit, RenderedRegion},
     types::{OutputFormat, RenderOptions},
@@ -130,14 +130,10 @@ fn compile_plate(
         ..
     } = input;
     world.set_today(today);
-    let mut refs = Vec::new();
-    config.each_plate_image(data, &mut |at, key| {
-        refs.push((at.clone(), key.to_string()))
-    });
-    let resolution = world.resolve_attachments(attachments, &refs);
+    let resolution = world.resolve_attachments(attachments, &data.images());
     let image_warnings = resolution.warnings.clone();
     world.set_attachments(attachments, resolution);
-    let (index, reference_warnings) = DocIndex::read(config, data);
+    let (index, reference_warnings) = DocIndex::read(data);
     world.set_index(index);
     let windows = world.inject_helper_package(data, schema_meta)?;
 
@@ -150,7 +146,7 @@ fn compile_plate(
     let placements = overlay::extract(&document)?;
     let field_specs = overlay::build_field_specs(&document, &placements, config)?;
     let widget_regions = quillmark_pdf::regions_of(&field_specs);
-    let kinds = plate_warnings::card_kinds(data);
+    let kinds = data.card_kinds();
     let codes = quillmark_pdf::ValueCodes {
         unencodable: "typst::unencodable_text",
         overflow: "typst::text_overflow",
@@ -159,7 +155,7 @@ fn compile_plate(
 
     let unclosed = overlay::unclosed_claims(&document);
     let hashes = page_hashes(&document);
-    let (unsupported_tex, unknown_families) = content_warnings(config, data, world.families());
+    let (unsupported_tex, unknown_families) = content_warnings(data, world.families());
     compile_warnings.extend(unclosed.iter().map(|(_, field)| unclosed_warning(field)));
     compile_warnings.extend(unsupported_tex);
     compile_warnings.extend(unknown_families);
@@ -179,19 +175,18 @@ fn compile_plate(
     })
 }
 
-/// Both checks read each content field of the plate JSON `data` in one walk,
-/// since decoding the field is the walk's cost; each list keeps field order.
+/// Each content value's equations Typst has no symbol for and font families no
+/// face answers to, in document order.
 fn content_warnings(
-    config: &QuillConfig,
-    data: &serde_json::Value,
+    data: &PlateData<'_>,
     families: &families::Families,
 ) -> (Vec<Diagnostic>, Vec<Diagnostic>) {
     let mut unsupported_tex = Vec::new();
     let mut unknown_families = Vec::new();
-    config.each_plate_content(data, &mut |at, content| {
-        tex::unsupported(at, content, &mut unsupported_tex);
-        families::unknown(at, content, families, &mut unknown_families);
-    });
+    for held in data.contents() {
+        tex::unsupported(held.path, held.content, &mut unsupported_tex);
+        families::unknown(held.path, held.content, families, &mut unknown_families);
+    }
     (unsupported_tex, unknown_families)
 }
 
@@ -472,6 +467,10 @@ impl Backend for TypstBackend {
         quillmark_core::backend::declines(self.id())
     }
 
+    fn refuses(&self, field: &FieldSchema) -> Option<&'static str> {
+        quillmark_core::backend::refuses(self.id(), field)
+    }
+
     fn compiler(&self, source: &Quill) -> Result<Box<dyn Compiler>, RenderError> {
         let plate = read_plate(source)?;
         let config = source.config().clone();
@@ -532,8 +531,9 @@ pub mod testing {
         let meta = SchemaMeta::from_config(source.config());
         let mut world = quill_world(source, &plate, &FontLibrary::default())?;
         world.set_today(today);
-        world.set_index(DocIndex::read(source.config(), json_data).0);
-        world.inject_helper_package(json_data, &meta)?;
+        let data = source.config().plate_data_from_json(json_data)?;
+        world.set_index(DocIndex::read(&data).0);
+        world.inject_helper_package(&data, &meta)?;
         let (plain, plain_warnings) = compile::compile_document(&world)?;
         let typst::diag::Warned { output, warnings } =
             quillmark_docx::from_typst::compile_probed(&world).ok_or_else(|| {
@@ -572,8 +572,9 @@ pub mod testing {
         let meta = SchemaMeta::from_config(source.config());
         let mut world = quill_world(source, &plate, &FontLibrary::default())?;
         world.set_today(today);
-        world.set_index(DocIndex::read(source.config(), json_data).0);
-        world.inject_helper_package(json_data, &meta)?;
+        let data = source.config().plate_data_from_json(json_data)?;
+        world.set_index(DocIndex::read(&data).0);
+        world.inject_helper_package(&data, &meta)?;
         let (live, _) = compile::compile_document(&world)?;
         let doc = crate::docx::probed(&live, &world).map_err(RenderError::from_diag)?;
         Ok(quillmark_docx::from_typst::read::read(
@@ -832,14 +833,9 @@ impl AddressNode {
     }
 }
 
-/// The transform schema plus the address tree derived from it, kept apart
-/// because they answer different questions. Lowering reads the schema node
-/// (`helper::lowering`); the tree answers which *addresses* a plate may
-/// write, which is the same walk with everything but the steps pruned away.
+/// Which *addresses* a plate may write: the transform schema with everything but
+/// its steps pruned away.
 pub(crate) struct SchemaMeta {
-    /// The walk's cursor source: the same recursive projection
-    /// `build_transform_schema` produced, kept whole rather than flattened.
-    schema: serde_json::Value,
     /// The address trees [`address_json`](Self::address_json) serializes into
     /// [`meta_literal`](Self::meta_literal).
     root: AddressNode,
@@ -849,17 +845,11 @@ pub(crate) struct SchemaMeta {
     meta_literal: String,
 }
 
-impl Default for SchemaMeta {
-    fn default() -> Self {
-        Self::from_schema_json(&serde_json::Value::Null)
-    }
-}
-
 impl SchemaMeta {
-    /// A schema with no top-level `properties` yields an empty tree and a walk
-    /// that lowers every value literally: `build_transform_schema` always emits
-    /// `properties`, so that only arises for hand-built schemas in tests.
-    pub(crate) fn from_schema_json(schema_json: &serde_json::Value) -> Self {
+    /// The address tables of `config`'s transform schema.
+    pub(crate) fn from_config(config: &QuillConfig) -> Self {
+        let schema = build_transform_schema(config, quillmark_core::quill::SchemaCodec::Content);
+        let schema_json = schema.as_json();
         let mut cards = BTreeMap::new();
         if let Some(defs) = schema_json.get("$defs").and_then(|v| v.as_object()) {
             for (def_name, def_schema) in defs {
@@ -873,18 +863,10 @@ impl SchemaMeta {
         let mut meta = Self {
             root: AddressNode::from_schema(schema_json),
             cards,
-            schema: schema_json.clone(),
             meta_literal: String::new(),
         };
         meta.meta_literal = helper::lit(&meta.address_json());
         meta
-    }
-
-    /// The meta a session over `config` lowers by: its transform schema.
-    pub(crate) fn from_config(config: &QuillConfig) -> Self {
-        Self::from_schema_json(
-            build_transform_schema(config, quillmark_core::quill::SchemaCodec::Content).as_json(),
-        )
     }
 
     /// The address tables the helper's `_qm-node` walks.
@@ -905,29 +887,11 @@ impl SchemaMeta {
     pub(crate) fn meta_literal(&self) -> &str {
         &self.meta_literal
     }
-
-    /// The schema node declaring a top-level field.
-    pub(crate) fn field_node(&self, name: &str) -> Option<&serde_json::Value> {
-        self.schema.get("properties")?.get(name)
-    }
-
-    pub(crate) fn card_props(
-        &self,
-        kind: &str,
-    ) -> Option<&serde_json::Map<String, serde_json::Value>> {
-        self.schema
-            .get("$defs")?
-            .get(format!("{kind}_card"))?
-            .get("properties")?
-            .as_object()
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use quillmark_core::value::QuillValue;
-    use serde_json::json;
     use std::collections::HashMap;
 
     /// The shape the seam carries for a richtext field.
@@ -978,12 +942,9 @@ mod tests {
         let json = serde_json::json!({ "prose": content("A **markdown** body with real ink to lay out.") });
         let hashes_of = |quill: &Quill| {
             let plate_content = read_plate(quill).expect("plate");
-            let transform_schema =
-                build_transform_schema(quill.config(), quillmark_core::quill::SchemaCodec::Content);
-            let schema_meta = SchemaMeta::from_schema_json(transform_schema.as_json());
-            let data = &json;
+            let schema_meta = SchemaMeta::from_config(quill.config());
             let (world, _windows) =
-                world::QuillWorld::new_with_data(quill, &plate_content, data, &schema_meta)
+                world::QuillWorld::new_with_data(quill, &plate_content, &json, &schema_meta)
                     .expect("world");
             let (document, _warnings) = compile::compile_document(&world).expect("compile");
             page_hashes(&document)
@@ -1022,9 +983,7 @@ mod tests {
         let quill = Quill::from_tree(FileTreeNode::Directory { files }).expect("quill");
         let json = serde_json::json!({ "prose": content("Translucent ink over nothing.") });
         let plate_content = read_plate(&quill).expect("plate");
-        let transform_schema =
-            build_transform_schema(quill.config(), quillmark_core::quill::SchemaCodec::Content);
-        let schema_meta = SchemaMeta::from_schema_json(transform_schema.as_json());
+        let schema_meta = SchemaMeta::from_config(quill.config());
         let (world, _windows) =
             world::QuillWorld::new_with_data(&quill, &plate_content, &json, &schema_meta)
                 .expect("world");
@@ -1090,12 +1049,9 @@ mod tests {
             let json = serde_json::json!({ "prose": rt.to_value() });
             let q = quill();
             let plate_content = read_plate(&q).expect("plate");
-            let transform_schema =
-                build_transform_schema(q.config(), quillmark_core::quill::SchemaCodec::Content);
-            let schema_meta = SchemaMeta::from_schema_json(transform_schema.as_json());
-            let data = &json;
+            let schema_meta = SchemaMeta::from_config(q.config());
             let (world, _w) =
-                world::QuillWorld::new_with_data(&q, &plate_content, data, &schema_meta)
+                world::QuillWorld::new_with_data(&q, &plate_content, &json, &schema_meta)
                     .expect("world");
             let (document, _warn) = compile::compile_document(&world).expect("compile");
             let intro = document.introspector();
@@ -1180,12 +1136,9 @@ mod tests {
             let q = quill(inline);
             let json = serde_json::json!({ "subject": content("A subject line") });
             let plate_content = read_plate(&q).expect("plate");
-            let transform_schema =
-                build_transform_schema(q.config(), quillmark_core::quill::SchemaCodec::Content);
-            let schema_meta = SchemaMeta::from_schema_json(transform_schema.as_json());
-            let data = &json;
+            let schema_meta = SchemaMeta::from_config(q.config());
             let (world, _w) =
-                world::QuillWorld::new_with_data(&q, &plate_content, data, &schema_meta)
+                world::QuillWorld::new_with_data(&q, &plate_content, &json, &schema_meta)
                     .expect("world");
             let (_doc, warnings) = compile::compile_document(&world).expect("compile");
             warnings
@@ -1201,52 +1154,5 @@ mod tests {
             !has_parbreak(&warnings_for(true)),
             "inline richtext in par() must emit no parbreak warning"
         );
-    }
-
-    #[test]
-    fn schema_meta_serves_the_declaring_node_at_every_position() {
-        let schema = QuillValue::from_json(json!({
-            "type": "object",
-            "properties": {
-                "issued": { "type": "string", "format": "date" },
-                "contact": { "type": "object", "properties": {
-                    "reply_by": { "type": "string", "format": "date" }
-                }}
-            },
-            "$defs": {
-                "indorsement_card": {
-                    "type": "object",
-                    "properties": { "signed_on": { "type": "string", "format": "date" } }
-                }
-            }
-        }));
-        let meta = SchemaMeta::from_schema_json(schema.as_json());
-
-        let format_of = |node: Option<&serde_json::Value>| {
-            node.and_then(|n| n.get("format"))
-                .and_then(|v| v.as_str())
-                .map(str::to_string)
-        };
-        assert_eq!(
-            format_of(meta.field_node("issued")).as_deref(),
-            Some("date")
-        );
-        // A nested declaration is reachable, which is what the lowering walk
-        // reads and what a table of top-level names cannot express.
-        let contact = meta.field_node("contact").expect("contact declared");
-        assert_eq!(
-            format_of(contact.get("properties").and_then(|p| p.get("reply_by"))).as_deref(),
-            Some("date"),
-        );
-        assert_eq!(
-            format_of(
-                meta.card_props("indorsement")
-                    .and_then(|p| p.get("signed_on"))
-            )
-            .as_deref(),
-            Some("date"),
-        );
-        assert!(meta.field_node("nonexistent").is_none());
-        assert!(meta.card_props("nonexistent").is_none());
     }
 }

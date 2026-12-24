@@ -1263,17 +1263,15 @@ schema:
 "#;
         let q = quill(YAML, PLATE);
         let plate = crate::read_plate(&q).expect("plate");
-        let schema = quillmark_core::quill::build_transform_schema(
-            q.config(),
-            quillmark_core::quill::SchemaCodec::Content,
-        );
-        let meta = crate::SchemaMeta::from_schema_json(schema.as_json());
+        let meta = crate::SchemaMeta::from_config(q.config());
         let rt = quillmark_content::markdown::from_markdown("A probe paragraph, PROBETOKEN.")
             .expect("import")
             .content;
         let data = serde_json::json!({ "intro": rt.to_value() });
         let mut world = QuillWorld::new(&q, &plate, &crate::FontLibrary::default()).expect("world");
-        let windows = world.inject_helper_package(&data, &meta).expect("inject");
+        let windows = world
+            .inject_helper_package(&q.config().plate_data_from_json(&data).unwrap(), &meta)
+            .expect("inject");
         let (doc, _) = compile_document(&world).expect("compile");
         let helper = world
             .source(QuillWorld::helper_fid("lib.typ"))
@@ -1339,15 +1337,13 @@ schema:
             };
             let q = quill(YAML, PLATE);
             let plate = crate::read_plate(&q).expect("plate");
-            let schema = quillmark_core::quill::build_transform_schema(
-                q.config(),
-                quillmark_core::quill::SchemaCodec::Content,
-            );
-            let meta = crate::SchemaMeta::from_schema_json(schema.as_json());
+            let meta = crate::SchemaMeta::from_config(q.config());
             let data = serde_json::json!({ "prose": rt.to_value() });
             let mut world =
                 QuillWorld::new(&q, &plate, &crate::FontLibrary::default()).expect("world");
-            let windows = world.inject_helper_package(&data, &meta).expect("inject");
+            let windows = world
+                .inject_helper_package(&q.config().plate_data_from_json(&data).unwrap(), &meta)
+                .expect("inject");
             let (doc, _) = compile_document(&world).expect("compile");
             let helper = world
                 .source(QuillWorld::helper_fid("lib.typ"))
@@ -1420,17 +1416,15 @@ schema:
 "#;
         let q = quill(YAML, PLATE);
         let plate = crate::read_plate(&q).expect("plate");
-        let schema = quillmark_core::quill::build_transform_schema(
-            q.config(),
-            quillmark_core::quill::SchemaCodec::Content,
-        );
-        let meta = crate::SchemaMeta::from_schema_json(schema.as_json());
+        let meta = crate::SchemaMeta::from_config(q.config());
         let rt = quillmark_content::markdown::from_markdown("- Item ONE\n- Item TWO")
             .expect("import")
             .content;
         let data = serde_json::json!({ "prose": rt.to_value() });
         let mut world = QuillWorld::new(&q, &plate, &crate::FontLibrary::default()).expect("world");
-        let windows = world.inject_helper_package(&data, &meta).expect("inject");
+        let windows = world
+            .inject_helper_package(&q.config().plate_data_from_json(&data).unwrap(), &meta)
+            .expect("inject");
         let (doc, _) = compile_document(&world).expect("compile");
         let helper = world
             .source(QuillWorld::helper_fid("lib.typ"))
@@ -1508,14 +1502,12 @@ schema:
     fn probe(plate: &str, data: serde_json::Value) -> Probe {
         let q = quill(REGION_YAML, plate);
         let plate_src = crate::read_plate(&q).expect("plate");
-        let schema = quillmark_core::quill::build_transform_schema(
-            q.config(),
-            quillmark_core::quill::SchemaCodec::Content,
-        );
-        let meta = crate::SchemaMeta::from_schema_json(schema.as_json());
+        let meta = crate::SchemaMeta::from_config(q.config());
         let mut world =
             QuillWorld::new(&q, &plate_src, &crate::FontLibrary::default()).expect("world");
-        let windows = world.inject_helper_package(&data, &meta).expect("inject");
+        let windows = world
+            .inject_helper_package(&q.config().plate_data_from_json(&data).unwrap(), &meta)
+            .expect("inject");
         let (doc, _) = compile_document(&world).expect("compile");
         let helper = world
             .source(QuillWorld::helper_fid("lib.typ"))

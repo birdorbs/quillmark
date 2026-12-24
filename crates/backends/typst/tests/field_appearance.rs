@@ -157,7 +157,7 @@ schema:
     fields:
       subject: { type: text }
 ";
-    let session = quillmark_core::session::LiveSession::open(
+    let session = quillmark_core::session::LiveSession::open_data(
         &quillmark_typst::TypstBackend::default(),
         &common::quill_with_plate(&common::yaml(SCHEMA), PLATE),
         &serde_json::json!({ "$cards": [{ "$kind": "aside" }, { "$kind": "note" }] }),

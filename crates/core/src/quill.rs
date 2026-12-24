@@ -28,7 +28,10 @@ pub(crate) use config::{Leniency, RICHTEXT_SINGLE_LINE_TARGET, TEXT_SINGLE_LINE_
 pub use conform::BoundParseError;
 pub use exclude::{OUT_DIR, QuillExclude, RESERVED_ROOTS};
 pub use fill::blank;
-pub use formats::{CalendarDate, ParseDateError, TODAY, parse_date, parse_datetime};
+pub use formats::{
+    CalendarDate, CalendarDateTime, ParseDateError, ParseDateTimeError, TODAY, parse_date,
+    parse_datetime,
+};
 pub use image::{IMAGE_ALT_KEY, IMAGE_SRC_KEY, ImageRef, image_ref};
 pub(crate) use resolved::resolve_document;
 pub use resolved::{FieldSource, Resolved, ResolvedCard, ResolvedField, ResolvedMain};

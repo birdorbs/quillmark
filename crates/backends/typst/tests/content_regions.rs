@@ -10,7 +10,7 @@ mod common;
 use common::{body_session, content, quill_with_plate as quill, yaml};
 
 fn open(schema: &str, plate: &str, data: serde_json::Value) -> LiveSession {
-    LiveSession::open(
+    LiveSession::open_data(
         &TypstBackend::default(),
         &quill(&yaml(schema), plate),
         &data,
@@ -202,7 +202,7 @@ fn a_scalar_printed_in_an_imported_module_surfaces_a_region() {
             ),
         ],
     );
-    let session = LiveSession::open(
+    let session = LiveSession::open_data(
         &TypstBackend::default(),
         &q,
         &serde_json::json!({ "count": 1042 }),
@@ -501,7 +501,7 @@ fn form_field_path_rejected_when_address_tables_are_empty() {
 #import "@local/quillmark-helper:0.2.0" as qm
 #qm.form-field("S", type: "text", value: "x", field: "subject")
 "#;
-    let err = LiveSession::open(
+    let err = LiveSession::open_data(
         &TypstBackend::default(),
         &quill(&yaml("schema:\n  main: {}\n"), PLATE),
         &serde_json::json!({}),
@@ -544,9 +544,9 @@ fn adversarial_codegen_inputs_still_compile() {
         ],
         ..Content::empty()
     };
-    LiveSession::open(&TypstBackend::default(),
+    LiveSession::open_data(&TypstBackend::default(),
             &quill(
-                &yaml("schema:\n  main:\n    fields:\n      prose: { type: richtext, shape: blocks }\n      overlap: { type: richtext, shape: blocks }\n"),
+                &yaml("schema:\n  main:\n    fields:\n      prose: { type: richtext, shape: blocks }\n      overlap: { type: richtext, shape: blocks }\n      n: { type: integer }\n"),
                 PLATE,
             ),
             &serde_json::json!({

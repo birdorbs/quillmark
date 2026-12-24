@@ -635,8 +635,9 @@ fn render_warns_on_unclaimed_input() {
     );
 }
 
-/// A plate that reads every card as its one declared kind fails on a misspelled
-/// `$kind`, and the warning naming the card prints ahead of the plate's error.
+/// A plate that counts on a card fails on a document whose one card misspells
+/// its `$kind`, and the warning naming the card prints ahead of the plate's
+/// error.
 #[test]
 fn a_failed_render_still_names_unclaimed_input() {
     let dir = quill_with_config(
@@ -644,7 +645,7 @@ fn a_failed_render_still_names_unclaimed_input() {
   name: tasks
   version: 0.1.0
   backend: typst
-  description: A plate that reads every card as a task
+  description: A plate that prints its first task
 typst:
   plate_file: plate.typ
 schema:
@@ -659,7 +660,7 @@ schema:
     std::fs::write(
         dir.path().join("plate.typ"),
         "#import \"@local/quillmark-helper:0.2.0\" as qm\n\
-         #for card in qm.data.at(\"$cards\") [#qm.ink(card, \"title\")]\n",
+         #qm.ink(qm.data.at(\"$cards\").first(), \"title\")\n",
     )
     .expect("write plate.typ");
     let doc = dir.path().join("typo.md");

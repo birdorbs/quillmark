@@ -216,13 +216,8 @@ mod tests {
         Vec<quillmark_core::error::Diagnostic>,
     ) {
         let data = data(md);
-        let meta = SchemaMeta::from_schema_json(
-            quillmark_core::quill::build_transform_schema(
-                quill.config(),
-                quillmark_core::quill::SchemaCodec::Content,
-            )
-            .as_json(),
-        );
+        let data = quill.config().plate_data_from_json(&data).expect("typed");
+        let meta = SchemaMeta::from_config(quill.config());
         let mut world = world::QuillWorld::new(
             quill,
             &read_plate(quill).expect("plate"),
@@ -231,7 +226,7 @@ mod tests {
         .expect("world");
         world.inject_helper_package(&data, &meta).expect("inject");
         let (document, mut warnings) = compile::compile_document(&world).expect("compile");
-        warnings.extend(crate::content_warnings(quill.config(), &data, world.families()).1);
+        warnings.extend(crate::content_warnings(&data, world.families()).1);
 
         fn walk(frame: &Frame, out: &mut Vec<(String, String)>) {
             for (_, item) in frame.items() {
@@ -299,7 +294,7 @@ mod tests {
     #[test]
     fn an_update_checks_the_families_it_brings() {
         let today = quillmark_core::quill::CalendarDate::new(2026, 1, 1).expect("a calendar day");
-        let mut session = quillmark_core::session::LiveSession::open(
+        let mut session = quillmark_core::session::LiveSession::open_data(
             &crate::TypstBackend::default(),
             &quill(""),
             &data("plain"),

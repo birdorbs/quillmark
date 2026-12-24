@@ -89,7 +89,7 @@ fn data() -> serde_json::Value {
 }
 
 fn open(plate: &str) -> quillmark_core::session::LiveSession {
-    LiveSession::open(
+    LiveSession::open_data(
         &TypstBackend::default(),
         &common::quill_with_plate(YAML, plate),
         &data(),
@@ -267,7 +267,7 @@ schema:
   qm.region(card.at("$path") + "origin.office")[#card.origin.office]
 }
 "#;
-    let session = LiveSession::open(
+    let session = LiveSession::open_data(
         &TypstBackend::default(),
         &common::quill_with_plate(CARD_YAML, plate),
         &serde_json::json!({
@@ -297,7 +297,7 @@ fn a_blank_date_still_projects_none() {
 "#;
     let mut blank = data();
     blank["classification"]["reply_by"] = serde_json::Value::String(String::new());
-    LiveSession::open(
+    LiveSession::open_data(
         &TypstBackend::default(),
         &common::quill_with_plate(YAML, plate),
         &blank,
@@ -317,7 +317,7 @@ fn spreading_a_typed_dictionary_hints_its_path_key() {
 #line(..qm.data.address)
 "#;
     let quill = common::quill_with_plate(YAML, plate);
-    let diags = match LiveSession::open(
+    let diags = match LiveSession::open_data(
         &TypstBackend::default(),
         &quill,
         &data(),
@@ -335,7 +335,7 @@ fn spreading_a_typed_dictionary_hints_its_path_key() {
     assert!(hint.contains("..rest"), "{hint}");
 
     let sunk = plate.replace("street: none)", "street: none, ..rest)");
-    LiveSession::open(
+    LiveSession::open_data(
         &TypstBackend::default(),
         &common::quill_with_plate(YAML, &sunk),
         &data(),
