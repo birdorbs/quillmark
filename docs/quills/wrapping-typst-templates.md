@@ -82,7 +82,7 @@ Each argument the example file sets becomes a field in [`Quill.yaml`](quill-yaml
 | an `int`, a `float`, a `bool` | `integer`, `number`, `boolean` | the value |
 | an array of strings | `array` of `text` | the value, `.map(qm.str)` where computed |
 | an array of dictionaries | `array` of `object`, a table of rows | the value |
-| a dictionary | `object`, a group in the form | a dictionary built key by key |
+| a dictionary | `object`, a group in the editor | a dictionary built key by key |
 | `none` for "leave this out" | the type its example gives it | `if value != <blank> { .. }` |
 | the trailing body | the Markdown body, never a field | the body, printed only where it is not `""` |
 | an image, a colour, a length, a function | no field: it stays a literal in the plate | the literal |
@@ -195,4 +195,4 @@ Both pages come from the same template, so they match line for line, and a diffe
 
 Render a document to `.docx` too, and read its [`docx::` warnings](typst-backend.md#word). None is a reason to edit the template.
 
-Then run `npx quillmark serve --watch --open`, clear the form and look at the blank page. The template decides what a blank page prints, a label with nothing under it included. Where that matters, guard the label in the template's copy under `packages/`, with the smallest edit that works and a note beside it.
+Then run `npx quillmark serve --watch --open`, clear the editor and look at the blank page. The template decides what a blank page prints, a label with nothing under it included. Where that matters, guard the label in the template's copy under `packages/`, with the smallest edit that works and a note beside it.

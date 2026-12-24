@@ -97,7 +97,7 @@ At the end of `plate.typ`:
 #if qm.data.signer_title != "" { linebreak(); qm.ink(qm.data, "signer_title") }
 ```
 
-Save both files. The form shows the new field, and what you type in it prints under the signature.
+Save both files. The editor shows the new field, and what you type in it prints under the signature.
 
 ## 3. Add a choice
 
@@ -196,7 +196,7 @@ npx quillmark render --blank -f docx # the blank form, as a Word file
 A quill is ready for other people when three things hold:
 
 - **`npx quillmark check --strict` passes**, with no warning left.
-- **It survives real input.** Under `serve --watch`, clear the form and look at the blank page. Then paste a long paragraph into every field and add a few of each card: nothing should overlap or run off the page.
+- **It survives real input.** Under `serve --watch`, clear the editor and look at the blank page. Then paste a long paragraph into every field and add a few of each card: nothing should overlap or run off the page.
 - **Its version is the one people will pin.** `init` started it at `0.1.0`, and it can change in place until you hand it over. After that, bump it as [Version a quill](versioning.md) says. Settle each field's type first: changing one changes how every stored value reads.
 
 Then pack it into the one file an app loads:

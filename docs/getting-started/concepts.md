@@ -52,4 +52,4 @@ Quillmark checks each value against the quill's fields, then lays out the pages.
 | field | One named, typed value, declared in `Quill.yaml` |
 | card | One `~~~` block and the Markdown under it. A quill declares each kind of card it accepts |
 | body | The Markdown under a card's block |
-| Quillmark App | Your quills as a web page people fill in, with an HTTP API, run by `npx quillmark serve` |
+| Quillmark App | A live editor for your documents, as a web page with an HTTP API, run by `npx quillmark serve` |

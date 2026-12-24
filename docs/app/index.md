@@ -1,6 +1,6 @@
 ---
 title: "Run Quillmark App"
-description: "Turn a document template into a web page people fill in: run Quillmark App over your quills with one command, then send your team a link to the editor and its PDF."
+description: "Turn a document template into a live editor for your documents: run Quillmark App over your quills with one command, then send your team a link."
 sidebar:
   label: "Run the app"
 ---
@@ -49,7 +49,7 @@ A visitor shares what they wrote with **Copy link**. That link carries the whole
 Several quills, or several versions of one, sit in a `quills/` folder, and the app lists them all:
 
 ```
-my-forms/
+my-documents/
   quills/
     letter/1.0.0/      Quill.yaml, plate.typ
     memo/0.1.0/
