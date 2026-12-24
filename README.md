@@ -11,7 +11,7 @@
 [![CI](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-lightgray.svg)](LICENSE)
 
-**Data into documents.** Turn Markdown, JSON, or [live editing](https://play.quillmark.dev/) into polished PDF and Word files. Quillmark is a document framework: you define a document's fields and lay them out in [Typst](https://typst.app), and it checks what people and code fill in.
+**Turn data into documents.** Quillmark is a document framework that takes you from Markdown, JSON, or [live editing](https://play.quillmark.dev/) to polished PDF and Word files. You define a document's fields and lay them out in [Typst](https://typst.app), and it checks what people and code fill in.
 
 <p>
 <picture>
