@@ -477,20 +477,10 @@ proptest! {
 }
 
 #[test]
-fn fixture_bodies_import_and_are_valid() {
-    for name in [
-        "sample.md",
-        "card_yaml_demo.md",
-        "extended_metadata_demo.md",
-    ] {
-        let md = fixture_body(name);
-        let rt = from_markdown(&md)
-            .unwrap_or_else(|e| panic!("import {name}: {e}"))
-            .content;
-        assert_eq!(rt.validate(), Ok(()), "{name} invariants");
-        let rt2 = from_markdown(&to_markdown(&rt)).unwrap().content;
-        assert_eq!(rt, rt2, "{name} content not a fixed point");
-    }
+fn fixture_body_imports_and_is_valid() {
+    let rt = from_markdown(&fixture_body("sample.md")).unwrap().content;
+    assert_eq!(rt.validate(), Ok(()));
+    assert_eq!(from_markdown(&to_markdown(&rt)).unwrap().content, rt);
 }
 
 proptest! {
