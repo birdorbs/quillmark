@@ -64,7 +64,7 @@ function clean(text) {
 		if (/^import .* from '[^']*';?$/.test(t)) continue;
 		if (/^<\/?(Tabs|CardGrid|div|img)\b[^>]*>$/.test(t) || t === '</TabItem>') continue;
 		if (/^<EmbedDemo\b.*\/>$/.test(t)) {
-			out.push('(A live demo runs here: the invoice form beside its page.)');
+			out.push('(A live demo runs here: the invoice in the live editor, beside its page.)');
 			continue;
 		}
 		if (t.startsWith('<TabItem ')) {
