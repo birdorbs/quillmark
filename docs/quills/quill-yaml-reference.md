@@ -121,8 +121,8 @@ signer:
   items: { type: text }
   description: "Line 1: name as signed. Line 2: duty title."
   example:
-    - JANE Q. DOE, Capt, USAF
-    - Chief, Knowledge Operations
+    - MARK DOWNSCOTT
+    - Branch Manager
 ```
 
 The quill's example document shows it filled in. It is built from `Quill.yaml`: each field's `example` and each `body.example`. A field with no `example` is left out and renders its default. A quill that declares no example has no example document, and a file named `example.md` is an ordinary file.
@@ -304,8 +304,8 @@ A `matrix` is a fixed vocabulary printed in full, where the writer ticks what ap
 qualifications:
   type: matrix
   members:                      # ordered: id: Title
-    sq_cc_candidate: Sq/CC Candidate
-    flight_cc: Flight CC
+    fire_warden: Fire warden
+    forklift: Forklift
   properties:                   # columns; omit for a plain checklist
     detail: { type: text, default: "" }
 ```
@@ -314,17 +314,17 @@ Member ids are `snake_case`; the title is for display. A document ticks a member
 
 ```yaml
 qualifications:
-  flight_cc: true                 # held; columns take their defaults
-  sq_cc_candidate: { detail: "2024" }
+  forklift: true                  # held; columns take their defaults
+  fire_warden: { detail: "2024" }
 ```
 
-`qualifications.flight_cc` addresses the tick, and `qualifications.flight_cc.detail` its column. [Matrices](typst-backend.md#matrices) covers what the plate receives.
+`qualifications.forklift` addresses the tick, and `qualifications.forklift.detail` its column. [Matrices](typst-backend.md#matrices) covers what the plate receives.
 
 **`open: true`** lets a document add items beside the roster, each under a `snake_case` id with a `title`. An added item takes the same columns.
 
 ```yaml
 qualifications:
-  wing_ig: { title: Wing IG, detail: 81 TRW }   # an added item
+  ladder: { title: Ladder, detail: Second step only }   # an added item
 ```
 
 Name ids as their titles read (`joint_qualified_officer`, not `jqo`): the ids are all a model sees of the roster. The `acroform` backend does not support `open`.

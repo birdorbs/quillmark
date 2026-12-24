@@ -337,7 +337,7 @@ describe('LiveSession canvas preview (acroform backend)', () => {
     expect(call.height).toBe(ctx.canvas.height)
     expect(call.data.length).toBe(call.width * call.height * 4)
 
-    // COMPLETE-RASTER contract: "Ada Lovelace" et al. are baked into the
+    // COMPLETE-RASTER contract: "Dwight Space" et al. are baked into the
     // widgets' appearance streams, so the buffer must carry non-white opaque ink
     // (field values + form lines) AND opaque page background. A backend that
     // returned only a blank background (no values) would fail the ink check.
@@ -372,8 +372,8 @@ describe('LiveSession widgets (acroform backend)', () => {
     const text = widgets.findIndex((w) => w.kind === 'text' && !w.multiline)
     const [x0, y0, x1, y1] = widgets[text].rect
 
-    const short = session.fit(text, 'Ada')
-    expect(short.lines).toEqual(['Ada'])
+    const short = session.fit(text, 'Pam')
+    expect(short.lines).toEqual(['Pam'])
     expect(short.overflows).toBe(false)
     expect(short.baseline).toBeGreaterThan(0)
     expect(short.baseline).toBeLessThan(y1 - y0)

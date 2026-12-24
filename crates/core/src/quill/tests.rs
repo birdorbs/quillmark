@@ -1285,7 +1285,7 @@ fn a_title_that_is_not_a_literal_label_is_refused_by_code() {
 #[test]
 fn test_unknown_key_in_quill_section_errors() {
     let yaml_content = &with_header(
-        r#"  auther: Jane Doe
+        r#"  auther: Dwight Space
 "#,
     );
 

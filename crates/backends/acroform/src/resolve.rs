@@ -151,7 +151,7 @@ mod tests {
 
     fn data() -> Value {
         json!({
-            "full_name": "Ada Lovelace",
+            "full_name": "Dwight Space",
             "comments": ["line one", "line two"],
             "agree": true,
             "decline": false,
@@ -169,7 +169,7 @@ mod tests {
 
     #[test]
     fn text_binds_scalar_and_joins_arrays() {
-        assert_eq!(text("full_name"), Some("Ada Lovelace".into()));
+        assert_eq!(text("full_name"), Some("Dwight Space".into()));
         assert_eq!(
             resolve_value(
                 &FieldType::Text { multiline: true },
@@ -315,7 +315,7 @@ mod tests {
         let data = json!({
             "bio": two_paragraphs,
             "address": "1 Main St\nSpringfield",
-            "full_name": "Ada Lovelace",
+            "full_name": "Dwight Space",
         });
         let multiline = |field: &str| match field_spec(&text_widget(field), &data).field_type {
             FieldType::Text { multiline } => multiline,
@@ -349,10 +349,10 @@ mod tests {
             ..text_widget("name")
         };
         let max_len = |name: &str| field_spec(&capped, &json!({ "name": name })).max_len;
-        assert_eq!(max_len("Ada"), Some(5));
-        assert_eq!(max_len("Ada L"), Some(5), "at the cap");
+        assert_eq!(max_len("Pam"), Some(5));
+        assert_eq!(max_len("Pam B"), Some(5), "at the cap");
         assert_eq!(
-            max_len("Ada Lovelace"),
+            max_len("Dwight Space"),
             None,
             "a viewer would cut the value"
         );

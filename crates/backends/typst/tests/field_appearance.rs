@@ -142,8 +142,8 @@ fn a_value_the_stamped_form_cannot_show_warns_at_its_field() {
   box("card" + str(i), "→ here", field: card.at("$path") + "subject")
 }
 #box("loose", long, size: 10pt)
-#box("short", "Ada")
-#box("low", "Ada", height: 9pt)
+#box("short", "Pam")
+#box("low", "Pam", height: 9pt)
 "#;
     const SCHEMA: &str = "\
 schema:

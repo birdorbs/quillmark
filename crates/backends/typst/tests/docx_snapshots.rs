@@ -243,15 +243,14 @@ fn fixture(name: &str) {
     }
 }
 
-const FIXTURES: [&str; 9] = [
+const FIXTURES: [&str; 8] = [
     "ieee_paper",
     "invoice",
     "numbered_letter",
-    "prose_fields",
+    "staff_profile",
     "roster_form",
     "status_report",
     "table_demo",
-    "taro",
     "sample_memo",
 ];
 
@@ -283,8 +282,8 @@ fn fixture_numbered_letter() {
 }
 
 #[test]
-fn fixture_prose_fields() {
-    fixture("prose_fields");
+fn fixture_staff_profile() {
+    fixture("staff_profile");
 }
 
 #[test]
@@ -300,11 +299,6 @@ fn fixture_status_report() {
 #[test]
 fn fixture_table_demo() {
     fixture("table_demo");
-}
-
-#[test]
-fn fixture_taro() {
-    fixture("taro");
 }
 
 #[test]

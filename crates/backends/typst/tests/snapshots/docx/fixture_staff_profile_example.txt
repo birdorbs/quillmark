@@ -1,0 +1,7 @@
+section 0, next page
+  P "Pam Bézier" before=0 after=- line=370
+  P "Reception" before=0 after=- line=299
+  P "Keeps the branch mostly on the rails." before=52 after=- line=299
+  P "Pam answers the phone, draws the charts " before=121 after=- line=299
+  P "Requests for the supply closet go throug" before=121 after=- line=299
+notices: 

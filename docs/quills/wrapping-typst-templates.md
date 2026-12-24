@@ -23,13 +23,13 @@ This page wraps a small invoice template. It takes named arguments and a body, a
 #show: invoice.with(
   number: "2026-014",
   date: datetime(year: 2026, month: 3, day: 2),
-  seller: (name: "Okafor Studio", address: [12 Canal Street \ Leeds LS1 4AB]),
-  client: "Brightwater Ltd",
+  seller: (name: "Lumen & Pine Studio", address: [214 Wharf Street \ Portland, ME 04101]),
+  client: "Birdorbs Paper Company",
   items: (
     (description: "Brand guidelines", quantity: 1, price: 1800),
     (description: "Icon set", quantity: 24, price: 35.5),
   ),
-  tax-rate: 0.2,
+  tax-rate: 0.055,
   notes: [Payment by bank transfer. Thank you.],
 )
 
@@ -100,7 +100,7 @@ schema:
       client:
         type: text
         title: Bill to
-        example: Brightwater Ltd
+        example: Birdorbs Paper Company
         description: Who is billed.
       date:
         type: date
@@ -121,8 +121,8 @@ schema:
         description: One row for each thing billed.
       tax_rate:
         type: number
-        example: 0.2
-        description: "Tax as a fraction: 0.2 is 20%."
+        example: 0.055
+        description: "Tax as a fraction: 0.055 is 5.5%."
       notes:
         type: richtext
         example: Payment by bank transfer. Thank you.
@@ -131,11 +131,11 @@ schema:
         type: object
         title: From
         properties:
-          name: { type: text, example: Okafor Studio, description: Your trading name. }
+          name: { type: text, example: Lumen & Pine Studio, description: Your trading name. }
           address:
             type: text
             shape: lines
-            example: "12 Canal Street\nLeeds LS1 4AB"
+            example: "214 Wharf Street\nPortland, ME 04101"
             description: Your address, one line each.
 ```
 

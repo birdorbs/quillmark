@@ -7,7 +7,7 @@
 #let rows = qm.roster(qm.data, "qualifications")
 #assert.eq(
   rows.slice(0, 5).map(row => row.id),
-  ("sq_cc_candidate", "flight_cc", "dodin_ops", "dco", "cyber_200"),
+  ("fire_warden", "forklift", "paper_cutter", "pallet_jack", "first_aid"),
   message: "the roster reached the plate as " + repr(rows.map(row => row.id)),
 )
 
@@ -20,10 +20,10 @@
 #for row in rows {
   let title = if row.held and "title" in row.value { qm.ink(row.value, "title") } else { row.title }
   qm.region(row.path)[#(if row.held { "[x]" } else { "[ ]" }) #title]
-  if row.held [ #qm.ink(row.value, "detail")]
+  if row.held and row.value.detail != "" [ (#qm.ink(row.value, "detail"))]
   linebreak()
 }
 
 #for line in qm.ink(qm.data, "endorsements") [#line \ ]
 
-#for tour in qm.data.tours [#qm.ink(tour, "unit") — #qm.ink(tour, "duration") \ ]
+#for posting in qm.data.postings [#qm.ink(posting, "place") — #qm.ink(posting, "years") \ ]

@@ -36,7 +36,7 @@ fn all_four_fields() -> Vec<FieldSpec> {
         "full_name",
         0,
         [180.0, 700.0, 520.0, 720.0],
-        "Ada Lovelace",
+        "Dwight Space",
     );
     full.tooltip = Some("Full legal name".into());
 
@@ -110,7 +110,7 @@ fn stamped(
 fn a_text_cap_stamps_as_max_len() {
     let mut capped = text_field("Ssn", "ssn", 0, [72.0, 700.0, 300.0, 720.0], "123456789");
     capped.max_len = Some(9);
-    let uncapped = text_field("Name", "name", 0, [72.0, 660.0, 300.0, 680.0], "Ada");
+    let uncapped = text_field("Name", "name", 0, [72.0, 660.0, 300.0, 680.0], "Pam");
     let (_, _, by_name) = stamped(&[capped, uncapped]);
     assert_eq!(by_name["Ssn"].get(b"MaxLen").unwrap().as_i64().unwrap(), 9);
     assert!(by_name["Name"].get(b"MaxLen").is_err());
@@ -130,7 +130,7 @@ fn stamps_all_four_field_types_into_valid_acroform() {
 
     let full = &by_name["FullName"];
     assert_eq!(full.get(b"FT").unwrap().as_name().unwrap(), b"Tx");
-    assert_eq!(full.get(b"V").unwrap().as_str().unwrap(), b"Ada Lovelace");
+    assert_eq!(full.get(b"V").unwrap().as_str().unwrap(), b"Dwight Space");
     assert!(full.get(b"DA").is_ok(), "text field carries /DA");
     assert_eq!(
         full.get(b"TU").unwrap().as_str().unwrap(),
@@ -280,7 +280,7 @@ fn an_attached_pdfs_objects_are_not_the_bases() {
             attached.len()
         ))
         .build();
-    let field = text_field("Name", "name", 0, [10.0, 10.0, 90.0, 30.0], "Ada");
+    let field = text_field("Name", "name", 0, [10.0, 10.0, 90.0, 30.0], "Pam");
     let out = stamp(base, &[field], &StampOptions::default()).expect("stamp ok");
     let doc = lopdf::Document::load_mem(&out.pdf).expect("lopdf reparse");
     let page = doc.get_object((3, 0)).unwrap().as_dict().unwrap();
@@ -758,7 +758,7 @@ fn a_value_is_baked_into_the_widgets_own_appearance_stream() {
     // `/Rect` without a translation and clips the value to the box.
     assert_eq!(bbox(full), [0.0, 0.0, 340.0, 20.0]);
     let drawn = String::from_utf8_lossy(&full.content).into_owned();
-    assert!(drawn.contains("(Ada Lovelace) Tj"), "{drawn}");
+    assert!(drawn.contains("(Dwight Space) Tj"), "{drawn}");
 
     // The face the stream selects resolves in the appearance's own
     // `/Resources`, not the page's, and is the same object `/DR` registers.

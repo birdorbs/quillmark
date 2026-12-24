@@ -1487,7 +1487,7 @@ schema:
                 ),
                 (
                     "signer",
-                    serde_json::json!({ "line": commented("Ada, chair", &[("c5", "chair")]) }),
+                    serde_json::json!({ "line": commented("Pam, chair", &[("c5", "chair")]) }),
                 ),
             ])
             .unwrap();
@@ -1497,7 +1497,7 @@ schema:
             ("subject", serde_json::json!(SUBJECT)),
             ("note", serde_json::json!("a literal line")),
             ("points", serde_json::json!(["first point", "second point"])),
-            ("signer", serde_json::json!({ "line": "Ada, chair" })),
+            ("signer", serde_json::json!({ "line": "Pam, chair" })),
         ];
         let before = w.doc.clone();
         assert_eq!(w.set_all(submitted).unwrap(), FieldsSet::default());
@@ -1508,7 +1508,7 @@ schema:
                 ("subject", serde_json::json!(format!("New.\n\n{SUBJECT}"))),
                 ("note", serde_json::json!("a line")),
                 ("points", serde_json::json!(["new", "the second point"])),
-                ("signer", serde_json::json!({ "line": "Ada" })),
+                ("signer", serde_json::json!({ "line": "Pam" })),
             ])
             .unwrap();
         assert_eq!(
@@ -1518,7 +1518,7 @@ schema:
                 ("c5", "main.signer.line".to_string())
             ]
         );
-        w.set("signer", serde_json::json!({ "line": "Ada, chair" }))
+        w.set("signer", serde_json::json!({ "line": "Pam, chair" }))
             .unwrap();
         let placed = w.doc.reattach(&set.dropped_anchors, &Default::default());
         assert_eq!(

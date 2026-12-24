@@ -141,7 +141,7 @@ mod tests {
 
     fn figtree() -> Vec<u8> {
         std::fs::read(
-            quillmark_fixtures::quills_path("taro").join("assets/fonts/Figtree-Regular.ttf"),
+            quillmark_fixtures::quills_path("invoice").join("assets/fonts/Figtree-Regular.ttf"),
         )
         .expect("read Figtree")
     }

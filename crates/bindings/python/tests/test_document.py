@@ -12,7 +12,7 @@ from conftest import (
     field_keys,
     make_card,
     raises_edit_code,
-    taro_quill,
+    status_report_quill,
 )
 
 
@@ -50,8 +50,8 @@ def test_parsed_document_quill_ref():
 
 def test_blank_document_constructor():
     """Document(quill_ref) starts blank: main card only, no fields, no cards."""
-    doc = Document("taro@0.1.0")
-    assert doc.quill_ref == "taro@0.1.0"
+    doc = Document("status_report@0.2.0")
+    assert doc.quill_ref == "status_report@0.2.0"
     assert doc.card_count == 0
     assert doc.read()["text"] == ""
     assert field_keys(doc.main) == []
@@ -190,14 +190,14 @@ def test_negative_index_is_out_of_range():
     assert doc.remove_card(99) is None
     assert len(doc.cards) == 2
 
-    quill = taro_quill()
-    typed = Document("taro@0.1.0")
+    quill = status_report_quill()
+    typed = Document("status_report@0.2.0")
     ed = quill.writer(typed)
-    ed.add_card("quotes", {"author": "Basho"})
+    ed.add_card("milestone", {"title": "Door frame"})
     with raises_edit_code("edit::index_out_of_range"):
-        ed.set("author", "Issa", card=-1)
+        ed.set("title", "Rehearsal", card=-1)
     with raises_edit_code("edit::index_out_of_range"):
-        quill.reader(typed).get("author", card=-1)
+        quill.reader(typed).get("title", card=-1)
     with raises_edit_code("edit::index_out_of_range"):
         ed.hash_at(card=1)
 
@@ -308,16 +308,16 @@ def test_a_mutation_sequence_keeps_its_order_and_its_invariants():
 
 def test_to_markdown_general_round_trip():
     """A typed-writer mutation survives emit → re-parse with structure intact."""
-    quill = taro_quill()
-    doc = Document("taro@0.1.0")
+    quill = status_report_quill()
+    doc = Document("status_report@0.2.0")
 
     # Mutate: typed field + typed body + a quill-free card.
-    quill.writer(doc).set("title", "New Title")
+    quill.writer(doc).set("project", "New Project")
     doc.unchecked.insert_card(make_card("note", {"author": "Alice"}, "Hello"))
     quill.writer(doc).revise("Updated body")
 
     doc2 = Document.parse(doc.to_markdown())
-    assert field(doc2.main, "title") == "New Title"
+    assert field(doc2.main, "project") == "New Project"
     assert doc2.read()["text"].rstrip("\n") == "Updated body"
     assert len(doc2.cards) == 1
     assert doc2.cards[0]["kind"] == "note"

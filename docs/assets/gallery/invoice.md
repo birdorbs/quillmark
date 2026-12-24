@@ -11,14 +11,14 @@ items:
     detail: Strategy, naming and visual language
     rate: 8400
   - description: Logo suite
-    detail: Primary and secondary marks, favicon set
+    detail: Primary and secondary marks, all of them birds
     rate: 3200
-  - description: Packaging design
-    detail: Per SKU, six roasts
+  - description: Ream wrapper design
+    detail: Per paper weight, six weights
     quantity: 6
     rate: 450
   - description: Art direction
-    detail: Photography days, hours
+    detail: Photographing paper, hours
     quantity: 14.5
     rate: 160
 tax_rate: 8.875
@@ -31,13 +31,13 @@ from:
   address: |
     214 Wharf Street, Suite 3
     Portland, ME 04101
-  email: accounts@lumenandpine.studio
+  email: hello@lumenandpine.example
 bill_to:
-  name: Harbor Light Coffee Co.
-  attention: Dana Whitfield, Operations
+  name: Birdorbs Paper Company
+  attention: Kerning Malone, Accounting
   address: |
-    88 Commercial Street
-    Boston, MA 02109
+    12 Kestrel Business Park
+    Serifton, PA
 ~~~
 
-Thank you for trusting us with the *Harbor Light* rebrand. It was a pleasure to work through it with your team, and we can't wait to see the new bags on the shelf.
+Thank you for trusting us with the *Birdorbs* rebrand. We understand the branch learned of it from the new sign. We hope the birds grow on everyone, and we can't wait to see the new wrappers on the shelf.

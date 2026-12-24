@@ -1,0 +1,44 @@
+quill:
+  name: staff_profile
+  version: 0.1.0
+  backend: typst
+  description: "A staff profile: a name and department beside two richtext fields, a one-paragraph headline and a multiline bio"
+
+typst:
+  plate_file: plate.typ
+
+schema:
+  main:
+    fields:
+      full_name:
+        type: text
+        default: ""
+        example: Pam Bézier
+        description: Name as it goes on the door.
+
+      department:
+        type: enum
+        values:
+          - reception
+          - sales
+          - accounting
+          - warehouse
+        default: ""
+        example: reception
+        description: Where they sit.
+
+      headline:
+        type: richtext
+        default: ""
+        example: Keeps the branch *mostly* on the rails.
+        description: One paragraph, printed under the name.
+
+      bio:
+        type: richtext
+        shape: blocks
+        default: ""
+        example: |
+          Pam answers the phone, draws the charts and knows which printer is lying.
+
+          Requests for the **supply closet** go through her, in writing.
+        description: A few paragraphs about them.

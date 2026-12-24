@@ -2,7 +2,7 @@ quill:
   name: sample_form
   version: 0.1.0
   backend: acroform
-  description: "Demo PDF form filled by the Typst-free acroform backend, over every field type it binds."
+  description: "A new hire form: a PDF filled by the Typst-free acroform backend, over every field type it binds."
 
 schema:
   main:
@@ -10,7 +10,7 @@ schema:
       full_name:
         type: text
         default: ""
-        description: Full legal name of the applicant. Binds the FullName text field.
+        description: Full legal name of the new hire. Binds the FullName text field.
 
       comments:
         type: array
@@ -22,7 +22,7 @@ schema:
       agree:
         type: boolean
         default: false
-        description: Whether the applicant agrees to the terms. Binds the Agree checkbox.
+        description: Whether the new hire has read the handbook. Binds the Agree checkbox.
 
       favorite_color:
         type: enum
@@ -31,7 +31,7 @@ schema:
           - green
           - blue
         default: red
-        description: Favorite color. Binds the FavoriteColor dropdown.
+        description: Preferred paper color. Binds the FavoriteColor dropdown.
 
       headline:
         type: text

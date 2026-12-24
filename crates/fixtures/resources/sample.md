@@ -1,35 +1,35 @@
-# Sample Document
+# Notice to the Serifton Branch
 
-This is a **bold** statement with *emphasis* and ~~strikethrough~~ text.
+The supply closet is **closed** until *further notice* and ~~Friday~~ Monday.
 
-Here's a paragraph with a [link to Rust](https://www.rust-lang.org/) and some `inline code`.
+Head office sells [paper](https://birdorbs.example/) and would like some left to sell. Requests go to `closet@birdorbs.example`.
 
-## Lists
+## What is in it
 
-Bullet list:
-- First item
-- Second item with **bold text**
-  - Nested bullet item
-  - Another nested item with *emphasis*
-- Third item with `code`
+What we counted:
+- Copy paper
+- Envelopes with **windows**
+  - Long ones
+  - Short ones, *mostly* used
+- A box marked `MISC`
 
-Numbered list:
-1. First numbered item
-2. Second numbered item with [a link](https://github.com)
-   1. Nested numbered item
-   2. Another nested numbered item with ~~strikethrough~~
-3. Third numbered item
+What happens next:
+1. Sign the sheet
+2. Read the [handbook](https://birdorbs.example/)
+   1. The part on closets
+   2. The part on ~~napping~~ resting
+3. Take one ream
 
-## More Examples
+## What is not
 
-Another paragraph with mixed *emphasis* and **strong** and `code` formatting.
+The label maker was *here*, is **not** here, and answers to `LABEL MAKER`.
 
-Check out this [GitHub link](https://github.com) for more information.
+The [sign-out sheet](https://birdorbs.example/) has the last known reader.
 
-### Additional Features
+### Exceptions
 
-Testing paragraph breaks and line formatting.
+There are none.
 
-This paragraph has `multiple inline code` segments and **bold formatting** mixed with *italic text*.
+This paragraph has `several` pieces of `code` and **bold text** mixed with *italic text*.
 
-Testing ~~multiple~~ ~~strikethrough~~ elements in a single paragraph.
+Two ~~wrong~~ ~~crossed out~~ words sit in one paragraph.

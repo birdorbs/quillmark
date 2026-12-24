@@ -20,14 +20,14 @@
 
 #hints.list(levels, name: "Letter Paragraph")[
   #hints.role("Letter Body")[
-    #hints.label(1)[1.#h(1em)]The first paragraph is long enough that it wraps onto a second line, so its number has text after it on both lines of the page.
+    #hints.label(1)[1.#h(1em)]Head office reads every letter from the Serifton branch, and has asked that each paragraph carry a number so that we can say which one we mean.
 
-    #h(18pt)#hints.label(2)[a.#h(1em)]A sub-paragraph sits under its parent's text.
+    #h(18pt)#hints.label(2)[a.#h(1em)]A sub-paragraph sits under its parent, as the branch sits under us.
 
-    #hints.label(1)[2.#h(1em)]The second paragraph is the last one.
+    #hints.label(1)[2.#h(1em)]This is the last one.
   ]
 ]
 
 Respectfully,#hints.keep()
 
-#pad(left: 252pt)[SIGNER NAME]
+#pad(left: 252pt)[MS. LIGATURE]

@@ -9,7 +9,7 @@ use quillmark::{Document, Engine, OutputFormat, RenderOptions};
 const FILLED: &str = "~~~\n\
 $quill: sample_form\n\
 $kind: main\n\
-full_name: Ada Lovelace\n\
+full_name: Dwight Space\n\
 comments:\n\
   - First comment line.\n\
   - Second comment line.\n\
@@ -67,10 +67,10 @@ fn fixture_renders_structurally_valid_filled_pdf() {
     // The Form.yaml field carries no `tooltip`, so `/TU` is inherited from the
     // schema field's `description`.
     let full = widget(&doc, af, "FullName");
-    assert_eq!(full.get(b"V").unwrap().as_str().unwrap(), b"Ada Lovelace");
+    assert_eq!(full.get(b"V").unwrap().as_str().unwrap(), b"Dwight Space");
     assert_eq!(
         full.get(b"TU").unwrap().as_str().unwrap(),
-        b"Full legal name of the applicant. Binds the FullName text field."
+        b"Full legal name of the new hire. Binds the FullName text field."
     );
 
     let comments = widget(&doc, af, "Comments");
@@ -210,7 +210,7 @@ fn apply_rebinds_values_and_reports_dirty_pages() {
     assert_eq!(cs.page_count, session.page_count());
     assert!(cs.dirty_pages.is_empty(), "dirty: {:?}", cs.dirty_pages);
 
-    let doc2 = Document::parse(&FILLED.replace("Ada Lovelace", "Grace Hopper"))
+    let doc2 = Document::parse(&FILLED.replace("Dwight Space", "Jim Helvetica"))
         .expect("parse markdown")
         .document;
     let cs = session.update(&doc2).expect("update");
@@ -224,7 +224,7 @@ fn apply_rebinds_values_and_reports_dirty_pages() {
     let name = widget(&pdf, &af, "FullName");
     assert_eq!(
         decode_pdf_text(name.get(b"V").unwrap().as_str().unwrap()),
-        "Grace Hopper"
+        "Jim Helvetica"
     );
 }
 
@@ -250,7 +250,7 @@ fn regions_follow_form_yaml_order_which_is_stamping_order() {
 fn a_value_the_form_font_cannot_draw_warns_at_its_field_until_it_can() {
     let md = |name: &str, comment: &str| {
         FILLED
-            .replace("Ada Lovelace", name)
+            .replace("Dwight Space", name)
             .replace("Second comment line.", comment)
     };
     let unencodable = |session: &quillmark::LiveSession| -> Vec<(String, String)> {
@@ -294,7 +294,7 @@ fn a_value_cut_off_or_too_small_to_read_warns_at_its_field_until_it_fits() {
             .collect()
     };
     let named =
-        |repeats: usize| FILLED.replace("Ada Lovelace", "Sample name ".repeat(repeats).trim());
+        |repeats: usize| FILLED.replace("Dwight Space", "Sample name ".repeat(repeats).trim());
 
     assert_eq!(overflowing(&named(40)), ["main.full_name"], "cut off");
     assert_eq!(

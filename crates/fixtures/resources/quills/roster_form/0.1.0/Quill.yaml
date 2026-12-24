@@ -2,7 +2,7 @@ quill:
   name: roster_form
   version: 0.1.0
   backend: typst
-  description: Exercises an open matrix vocabulary, a capped array, and a table-layout typed table
+  description: A branch safety roster with an open matrix vocabulary, a capped array and a table-layout typed table
 
 typst:
   plate_file: plate.typ
@@ -12,23 +12,23 @@ schema:
     fields:
       title:
         type: text
-        default: Annual Roster
+        default: Branch Safety Roster
 
       qualifications:
         type: matrix
         open: true
         description: Tick each qualification held; annotate a tick with the date earned, and add one the roster lacks.
         example:
-          flight_cc: { detail: UMS Flt/CC }
-          cyber_200: true
-          wing_ig: { title: Wing IG, detail: 81 TRW }
-          aide_de_camp: { title: Aide-de-Camp }
+          forklift: { detail: "Renewed 12 January 2026" }
+          first_aid: true
+          ladder: { title: Ladder, detail: Second step only }
+          closet_guard: { title: Closet guard }
         members:
-          sq_cc_candidate: Sq/CC Candidate
-          flight_cc: Flight CC
-          dodin_ops: DODIN Ops
-          dco: DCO (Defensive)
-          cyber_200: Cyber 200
+          fire_warden: Fire warden
+          forklift: Forklift
+          paper_cutter: Paper cutter
+          pallet_jack: Pallet jack
+          first_aid: First aid
         properties:
           detail:
             type: text
@@ -38,26 +38,26 @@ schema:
       endorsements:
         type: array
         max: 3
-        description: Endorsing officials, in routing order.
+        description: Who signs the roster, in order.
         example:
-          - Col A. Smith
+          - Mark Downscott
         items:
           type: text
 
-      tours:
+      postings:
         type: array
         max: 2
-        description: Assignments, newest first.
+        description: Where they have worked and for how many years, newest first.
         example:
-          - { unit: 333 TRS, duration: 2 }
+          - { place: Serifton warehouse, years: 2 }
         ui:
           layout: table
         items:
           type: object
           properties:
-            unit:
+            place:
               type: text
               default: ""
-            duration:
+            years:
               type: integer
               default: 0

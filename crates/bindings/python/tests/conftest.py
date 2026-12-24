@@ -65,24 +65,24 @@ def _latest_version(quill_dir: Path) -> Path:
     return quill_dir
 
 
-def taro_quill():
-    """The taro fixture quill (main text fields; a `quotes` card kind)."""
-    return Quill.from_path(str(_latest_version(QUILLS_PATH / "taro")))
+def status_report_quill():
+    """The status_report fixture quill (main text, date and enum fields; a `milestone` card kind)."""
+    return Quill.from_path(str(_latest_version(QUILLS_PATH / "status_report")))
 
 
 def richtext_quill():
-    """The prose_fields fixture quill, reached for its richtext fields (headline:
+    """The staff_profile fixture quill, reached for its richtext fields (headline:
     one-paragraph richtext, bio: multiline richtext)."""
-    return Quill.from_path(str(_latest_version(QUILLS_PATH / "prose_fields")))
+    return Quill.from_path(str(_latest_version(QUILLS_PATH / "staff_profile")))
 
 
 @pytest.fixture
-def taro_quill_dir():
-    """Return the path to the taro fixture quill (latest version).
+def status_report_quill_dir():
+    """Return the path to the status_report fixture quill (latest version).
 
     Tests must not mutate it in place.
     """
-    fixture_path = _latest_version(QUILLS_PATH / "taro")
+    fixture_path = _latest_version(QUILLS_PATH / "status_report")
 
     assert fixture_path.exists(), f"Preferred fixture not found: {fixture_path}"
 
@@ -94,28 +94,28 @@ def engine():
     return Engine()
 
 
-TARO_MARKDOWN = '''~~~card-yaml
-$quill: taro@0.1
+STATUS_REPORT_MARKDOWN = '''~~~card-yaml
+$quill: status_report@0.2
 $kind: main
-author: Nibs
-ice_cream: Taro
-title: "My Favorite Ice Cream Flavor"
+project: Printer Replacement, Phase 3
+state: at_risk
+lead: Dwight Space
 ~~~
 
-I love Taro ice cream for its subtly sweet, nutty flavor and creamy, earthy undertones.
+The new printer does not fit through the supply room door.
 
 ~~~card-yaml
-$kind: quotes
-author: Albert Einstein
+$kind: milestone
+title: Installation rehearsal
 ~~~
-Without taro ice cream, life would be a mistake.
+To be held in the parking lot with a cardboard printer.
 '''
 
 
 @pytest.fixture
-def taro_md():
-    """Return a sample taro markdown document.
+def status_report_md():
+    """Return a sample status report markdown document.
 
     The test owns its input: it does not depend on a bundled fixture file.
     """
-    return TARO_MARKDOWN
+    return STATUS_REPORT_MARKDOWN

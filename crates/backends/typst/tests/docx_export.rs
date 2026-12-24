@@ -552,7 +552,7 @@ fn hints_number_paragraphs_live_and_name_their_roles_tabs_chrome_keep_and_font()
     let xml = part(&parts, "word/document.xml");
     let texts: Vec<String> = paragraphs(&xml).into_iter().map(|p| p.0).collect();
     assert!(
-        texts.contains(&"The second paragraph is the last one.".to_string()),
+        texts.contains(&"This is the last one.".to_string()),
         "{texts:?}"
     );
     assert!(
@@ -562,11 +562,15 @@ fn hints_number_paragraphs_live_and_name_their_roles_tabs_chrome_keep_and_font()
         "{texts:?}"
     );
     assert_eq!(
-        style_of(&xml, "The second paragraph is the last one.").as_deref(),
+        style_of(&xml, "This is the last one.").as_deref(),
         Some("LetterParagraph1")
     );
     assert_eq!(
-        style_of(&xml, "A sub-paragraph sits under its parent\u{2019}s text.").as_deref(),
+        style_of(
+            &xml,
+            "A sub-paragraph sits under its parent, as the branch sits under us."
+        )
+        .as_deref(),
         Some("LetterParagraph2")
     );
     let numbering = part(&parts, "word/numbering.xml");
@@ -583,10 +587,10 @@ fn hints_number_paragraphs_live_and_name_their_roles_tabs_chrome_keep_and_font()
 
     let from = paragraphs(&xml)
         .into_iter()
-        .find(|p| p.0 == "FROM:123 Example Office");
+        .find(|p| p.0 == "FROM:Birdorbs Head Office");
     assert!(from.is_some(), "the grid line is one paragraph: {texts:?}");
     assert_eq!(
-        style_of(&xml, "FROM:123 Example Office").as_deref(),
+        style_of(&xml, "FROM:Birdorbs Head Office").as_deref(),
         Some("LetterHeading")
     );
     assert!(!xml.contains("<w:tbl>"), "a tabbed grid is not a table");

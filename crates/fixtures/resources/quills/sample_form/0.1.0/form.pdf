@@ -1,110 +1,165 @@
-%PDF-1.7
-%€€€€
-
+%PDF-1.4
+%“Œ‹ž ReportLab Generated PDF document (opensource)
 1 0 obj
 <<
-  /Type /Catalog
-  /Pages 2 0 R
+/F1 2 0 R /F2 3 0 R
 >>
 endobj
-
 2 0 obj
 <<
-  /Type /Pages
-  /Kids [3 0 R]
-  /Count 1
-  /MediaBox [0 0 612 792]
+/BaseFont /Helvetica /Encoding /WinAnsiEncoding /Name /F1 /Subtype /Type1 /Type /Font
 >>
 endobj
-
 3 0 obj
 <<
-  /Type /Page
-  /Parent 2 0 R
-  /MediaBox [0 0 612 792]
-  /Contents 4 0 R
-  /Resources <<
-    /Font <<
-      /F1 5 0 R
-    >>
-  >>
+/BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding /Name /F2 /Subtype /Type1 /Type /Font
 >>
 endobj
-
-5 0 obj
-<<
-  /Type /Font
-  /Subtype /Type1
-  /BaseFont /Helvetica
->>
-endobj
-
 4 0 obj
 <<
-  /Length 420
+/Contents 8 0 R /MediaBox [ 0 0 612 792 ] /Parent 7 0 R /Resources <<
+/Font 1 0 R /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>> /Rotate 0 /Trans <<
+
+>> 
+  /Type /Page
+>>
+endobj
+5 0 obj
+<<
+/PageMode /UseNone /Pages 7 0 R /Type /Catalog
+>>
+endobj
+6 0 obj
+<<
+/Author (anonymous) /CreationDate (D:20000101000000+00'00') /Creator (anonymous) /Keywords () /ModDate (D:20000101000000+00'00') /Producer (ReportLab PDF Library - \(opensource\)) 
+  /Subject (unspecified) /Title (Birdorbs Paper Company new hire form) /Trapped /False
+>>
+endobj
+7 0 obj
+<<
+/Count 1 /Kids [ 4 0 R ] /Type /Pages
+>>
+endobj
+8 0 obj
+<<
+/Length 2610
 >>
 stream
-BT
-/F1 16 Tf
-72 728 Td
-(Quillmark Sample Form) Tj
-ET
-0.75 w
-180 672 340 20 re
-S
-BT
-/F1 11 Tf
-72 676 Td
-(Full legal name:) Tj
-ET
-0.75 w
-180 572 340 80 re
-S
-BT
-/F1 11 Tf
-72 576 Td
-(Additional notes:) Tj
-ET
-0.75 w
-180 538 14 14 re
-S
-BT
-/F1 11 Tf
-72 542 Td
-(Agree to terms:) Tj
-ET
-0.75 w
-180 492 340 20 re
-S
-BT
-/F1 11 Tf
-72 496 Td
-(Preferred color:) Tj
-ET
-0.75 w
-180 422 340 40 re
-S
-BT
-/F1 11 Tf
-72 426 Td
-(Signatory:) Tj
-ET
+1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
+.741176 .717647 .894118 rg
+n 82 740 m 82 757 l 73.75001 757 66.69086 751.0767 65.25827 742.952 c 63.82567 734.8274 68.4332 726.8469 76.18566 724.0252 c h
+f*
+.658824 .635294 .862745 rg
+n 82 740 m 66.02523 745.8143 l 62.81405 736.9917 67.36303 727.2364 76.18566 724.0252 c h
+f*
+.741176 .717647 .894118 rg
+n 82 740 m 76.18566 724.0252 l 85.00828 720.8141 94.7636 725.363 97.97477 734.1857 c h
+f*
+.427451 .384314 .709804 rg
+n
+87.7 740 m
+87.7 743.148 85.14802 745.7 82 745.7 c
+78.85198 745.7 76.3 743.148 76.3 740 c
+76.3 736.852 78.85198 734.3 82 734.3 c
+85.14802 734.3 87.7 736.852 87.7 740 c
+f*
+.14902 .117647 .196078 rg
+BT /F2 17 Tf 20.4 TL ET
+BT 1 0 0 1 110 742 Tm (New Hire Form) Tj T* ET
+.419608 .392157 .470588 rg
+BT /F1 9 Tf 10.8 TL ET
+BT 1 0 0 1 110 728 Tm (Birdorbs Paper Company, Serifton Branch) Tj T* ET
+.627451 .596078 .847059 RG
+1.5 w
+n 64 712 m 548 712 l S
+.14902 .117647 .196078 rg
+BT /F1 9.5 Tf 11.4 TL ET
+BT 1 0 0 1 64 678.5 Tm (Full legal name) Tj T* ET
+.14902 .117647 .196078 RG
+.75 w
+n 180 672 340 20 re S
+.14902 .117647 .196078 rg
+BT /F1 9.5 Tf 11.4 TL ET
+BT 1 0 0 1 64 638.5 Tm (Additional notes) Tj T* ET
+.14902 .117647 .196078 RG
+.75 w
+n 180 572 340 80 re S
+.14902 .117647 .196078 rg
+BT /F1 9.5 Tf 11.4 TL ET
+BT 1 0 0 1 64 541.5 Tm (Has read the handbook) Tj T* ET
+.14902 .117647 .196078 RG
+.75 w
+n 180 538 14 14 re S
+.14902 .117647 .196078 rg
+BT /F1 9.5 Tf 11.4 TL ET
+BT 1 0 0 1 64 498.5 Tm (Preferred paper color) Tj T* ET
+.14902 .117647 .196078 RG
+.75 w
+n 180 492 340 20 re S
+.14902 .117647 .196078 rg
+BT /F1 9.5 Tf 11.4 TL ET
+BT 1 0 0 1 64 448.5 Tm (Signature) Tj T* ET
+.14902 .117647 .196078 RG
+.75 w
+n 180 422 340 40 re S
+.14902 .117647 .196078 rg
+BT /F1 9.5 Tf 11.4 TL ET
+BT 1 0 0 1 64 388.5 Tm (Signer initials) Tj T* ET
+.14902 .117647 .196078 RG
+.75 w
+n 180 382 120 20 re S
+.14902 .117647 .196078 rg
+BT /F1 9.5 Tf 11.4 TL ET
+BT 1 0 0 1 64 351.5 Tm (Signer confirms) Tj T* ET
+.14902 .117647 .196078 RG
+.75 w
+n 180 348 14 14 re S
+.14902 .117647 .196078 rg
+BT /F1 9.5 Tf 11.4 TL ET
+BT 1 0 0 1 64 308.5 Tm (Signing as) Tj T* ET
+.14902 .117647 .196078 RG
+.75 w
+n 180 302 340 20 re S
+.14902 .117647 .196078 rg
+BT /F1 9.5 Tf 11.4 TL ET
+BT 1 0 0 1 64 258.5 Tm (One line about you) Tj T* ET
+.14902 .117647 .196078 RG
+.75 w
+n 180 252 340 20 re S
+.14902 .117647 .196078 rg
+BT /F1 9.5 Tf 11.4 TL ET
+BT 1 0 0 1 64 218.5 Tm (A few more lines) Tj T* ET
+.14902 .117647 .196078 RG
+.75 w
+n 180 152 340 80 re S
+.419608 .392157 .470588 rg
+BT /F1 8 Tf 9.6 TL ET
+BT 1 0 0 1 64 52 Tm (Return to Pam at reception. Do not leave it in the supply closet.) Tj T* ET
+ 
 endstream
 endobj
-
 xref
-0 6
-0000000000 65535 f
-0000000016 00000 n
-0000000070 00000 n
-0000000160 00000 n
-0000000390 00000 n
-0000000313 00000 n
+0 9
+0000000000 65535 f 
+0000000061 00000 n 
+0000000102 00000 n 
+0000000209 00000 n 
+0000000321 00000 n 
+0000000514 00000 n 
+0000000582 00000 n 
+0000000871 00000 n 
+0000000930 00000 n 
 trailer
 <<
-  /Size 6
-  /Root 1 0 R
+/ID 
+[<16cc37d8e6a9beb23395f0853b8528a6><16cc37d8e6a9beb23395f0853b8528a6>]
+% ReportLab generated PDF document -- digest (opensource)
+
+/Info 6 0 R
+/Root 5 0 R
+/Size 9
 >>
 startxref
-864
+3591
 %%EOF

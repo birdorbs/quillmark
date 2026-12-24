@@ -1,65 +1,47 @@
 ~~~
-$quill: test_quill
+$quill: office_notice
 $kind: main
-title: Quillmark Card-YAML Demo
-author: Quillmark Team
-date: 2024-01-01
+title: The Printer Is Not Broken
+author: Dwight Space
+date: 2026-01-12
 version: 1.0
 tags:
-  - demo
-  - card-yaml
-  - yaml
-  - markdown
+  - printer
+  - warning
 description: >
-  This document demonstrates Quillmark's ability to parse
-  card-yaml metadata blocks and separate them from markdown content.
+  A notice with fields and a body,
+  and no cards after the first.
 ~~~
 
-# Welcome to the Quillmark Card-YAML Demo
+# The Printer Is Not Broken
 
-This document demonstrates the card-yaml parsing capabilities of Quillmark.
+The printer is **resting**. Please stop asking it questions.
 
-## How It Works
+## How to print
 
-Quillmark parses a **`~~~` block** at the beginning of the document. The payload fields are extracted into a dictionary, while the markdown body is converted to the target format.
+A job goes in as a `~~~` block of fields and a Markdown body, and comes out as paper.
 
-### Key Features
+### What the fields hold
 
-- **YAML Parsing**: Supports standard YAML syntax in the payload
-- **Field Extraction**: All payload fields are available as dictionary entries
-- **Body Separation**: Only the markdown body (not the payload) gets converted
-- **System Metadata**: `$quill` and `$kind` are reserved `$`-prefixed keys, extracted from the YAML payload into typed metadata
-
-## Example Usage
-
-When you process this document with Quillmark:
-
-1. The **payload** is parsed into fields like `title`, `author`, `date`, etc.
-2. The **body** (this markdown content) is converted to the target format
-3. Backends can access both the payload dictionary and the converted body
-
-### Supported YAML Types
-
-- **Strings**: `title: "My Document"`
+- **Strings**: `title: "The Printer"`
 - **Numbers**: `version: 1.0`
-- **Arrays**: `tags: [demo, yaml]`
-- **Objects**: `author: {name: "John", email: "john@example.com"}`
-- **Multi-line**: Using `>` or `|` syntax
+- **Arrays**: `tags: [printer, warning]`
+- **Objects**: `author: {name: "Dwight", email: "dwight@birdorbs.example"}`
+- **Multi-line strings**: `>` or `|`
 
-## Implementation
+## If it jams
 
-The parsing logic is implemented in `quillmark-core`:
+1. The **tray** is opened
+2. The **paper** is removed, *gently*
+3. The **printer** is thanked
 
 ```rust
 use quillmark_core::document::Document;
 
 let doc = Document::parse(markdown_content)?.document;
 let title = doc.main().payload().get("title");
-let body_content = doc.main().body();
 ```
-
-This enables clean separation of concerns between document metadata and content.
 
 ---
 
-*This document was generated to demonstrate Quillmark's card-yaml capabilities.*
+*Posted above the printer, at eye level.*

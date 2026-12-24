@@ -25,6 +25,24 @@ let sample_memo = quillmark_fixtures::quills_path("sample_memo");
 - **The parity corpus**, `resources/parity/parity.json`: one entry per row of the matrix in [`resources/parity/README.md`](resources/parity/README.md), holding the row's markdown, its canonical stored content, substrings its Typst lowering contains and the signals it raises.
   `crates/quillmark/tests/parity.rs` asserts every entry and holds the matrix to the corpus, and each binding holds its crossing to it: the WASM binding's `parity.test.js` and the Python binding's `tests/test_parity.py`.
 
+## The cast
+
+<img src="resources/birdorbs/logo.svg" alt="Birdorbs Paper Company, Serifton Branch" width="360">
+
+Example content is the paperwork of one invented business, Birdorbs Paper Company, 12 Kestrel Business Park, Serifton, PA. `ieee_paper` keeps the example of the template it wraps.
+
+| Who | Part |
+|---|---|
+| Mark Downscott | Branch Manager |
+| Dwight Space | Assistant to the Branch Manager |
+| Jim Helvetica | Sales |
+| Pam Bézier | Reception, and the point of contact for the supply closet |
+| Kerning Malone | Accounting |
+| Ms. Ligature | Head office |
+| Lumen & Pine Studio | The design studio that bills the branch for its rebrand |
+
+The logo is [`resources/birdorbs/logo.svg`](resources/birdorbs/logo.svg), and the seal is `sample_memo`'s `birdorbs_seal.svg`. Email addresses end in `.example`.
+
 ## License
 
 Apache-2.0 ([LICENSE](../../LICENSE)), except the third-party files below, each under its own license:
@@ -34,7 +52,6 @@ Apache-2.0 ([LICENSE](../../LICENSE)), except the third-party files below, each 
 | `sample_memo/0.2.0/packages/tonguetoquill-usaf-memo/` | MIT ([LICENSE](resources/quills/sample_memo/0.2.0/packages/tonguetoquill-usaf-memo/LICENSE)) |
 | `…/tonguetoquill-usaf-memo/fonts/Cinzel/`, `CopperplateCC/`, `LiberationMono/` | SIL Open Font License 1.1, text beside each font |
 | `…/tonguetoquill-usaf-memo/fonts/TeXGyreTermes/` | GUST Font License, text beside the fonts |
-| `taro/0.1.0/assets/fonts/` (Figtree) | SIL Open Font License 1.1 ([OFL.txt](resources/quills/taro/0.1.0/assets/fonts/OFL.txt)) |
 | `invoice/0.1.0/assets/fonts/` (Figtree, Instrument Serif) | SIL Open Font License 1.1 ([OFL-Figtree.txt](resources/quills/invoice/0.1.0/assets/fonts/OFL-Figtree.txt), [OFL-InstrumentSerif.txt](resources/quills/invoice/0.1.0/assets/fonts/OFL-InstrumentSerif.txt)) |
 | `sample_memo/0.2.0/assets/dod_seal.png`, `dow_seal.png` | United States government insignia: not licensed, and their use is restricted by law |
 

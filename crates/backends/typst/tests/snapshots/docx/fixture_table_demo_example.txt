@@ -1,0 +1,29 @@
+section 0, next page
+  P "Supply Closet Inventory" before=0 after=111 line=299
+  T
+    cell 0,0
+      P "Item" before=0 after=- line=299 keep_next
+    cell 0,1
+      P "On the shelf" before=0 after=- line=299 keep_next
+    cell 0,2
+      P "Last seen with" before=0 after=- line=299 keep_next
+    cell 1,0
+      P "Copy paper, 20 lb" before=0 after=- line=299
+    cell 1,1
+      P "48" before=0 after=- line=299
+    cell 1,2
+      P "Everyone" before=0 after=- line=299
+    cell 2,0
+      P "Staples, box" before=0 after=- line=299
+    cell 2,1
+      P "0" before=0 after=- line=299
+    cell 2,2
+      P "Dwight Space" before=0 after=- line=299
+    cell 3,0
+      P "Paper trays" before=6 after=- line=299
+    cell 3,1
+      P "2" before=6 after=- line=299
+    cell 3,2
+      P "TRAY 2" before=0 after=- line=268
+  P "" before=0 after=0 line=1
+notices: 

@@ -111,7 +111,7 @@ describe('WorkerEngine', () => {
       [
         Quill.fromTree(makeSampleFormQuill()),
         parse(SAMPLE_FORM_MARKDOWN),
-        parse(SAMPLE_FORM_MARKDOWN.replace('Ada', 'Grace')),
+        parse(SAMPLE_FORM_MARKDOWN.replace('Dwight Space', 'Jim Helvetica')),
       ],
     ]) {
       const session = await engine.open(quill, doc)
@@ -132,7 +132,7 @@ describe('WorkerEngine', () => {
           expect(await session.locate(field, 1)).toEqual(live.locate(field, 1))
         }
         expect(await session.coverage()).toEqual(live.coverage())
-        expect(await session.fit(0, 'Ada')).toEqual(live.fit(0, 'Ada'))
+        expect(await session.fit(0, 'Pam')).toEqual(live.fit(0, 'Pam'))
         expect(await session.render({ format: 'pdf' })).toHaveProperty('outputFormat', 'pdf')
       }
       await agree()

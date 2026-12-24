@@ -7,7 +7,7 @@ use quillmark::{Engine, Severity};
 
 mod common;
 
-const QUILL: &str = "quill:\n  name: letter\n  version: 0.1.0\n  backend: typst\n  description: A letter\ntypst:\n  plate_file: plate.typ\nschema:\n  main:\n    fields:\n      to:\n        type: text\n        example: Ada\n        description: Who it is to\n";
+const QUILL: &str = "quill:\n  name: letter\n  version: 0.1.0\n  backend: typst\n  description: A letter\ntypst:\n  plate_file: plate.typ\nschema:\n  main:\n    fields:\n      to:\n        type: text\n        example: Pam\n        description: Who it is to\n";
 
 fn codes(check: &quillmark::QuillCheck) -> Vec<&str> {
     check

@@ -1843,11 +1843,11 @@ schema:
 "#,
         )
         .expect("valid quill");
-        let md = "~~~\n$quill: uk@1.0.0\n$kind: main\nsecretery: Grace Hopper\n\
-                  outcome: { value: motion, presenter: P, extra: Z }\nmoved_by: Ada\n\
+        let md = "~~~\n$quill: uk@1.0.0\n$kind: main\nsecretery: Jim Helvetica\n\
+                  outcome: { value: motion, presenter: P, extra: Z }\nmoved_by: Pam\n\
                   address: { stret: Main }\nrows:\n  - { nme: A }\n\
                   quals:\n  flight_cc: { detial: x }\n~~~\n\n\
-                  ~~~\n$kind: item\npresentr: Alan Turing\n~~~\n";
+                  ~~~\n$kind: item\npresentr: Kerning Malone\n~~~\n";
         let doc = Document::parse(md).expect("parse").document;
 
         assert!(

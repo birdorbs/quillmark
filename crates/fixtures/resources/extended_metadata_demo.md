@@ -1,63 +1,61 @@
 ~~~
-$quill: test_quill
+$quill: office_directory
 $kind: main
-title: Extended Metadata Demo
-author: Quillmark Team
+title: Serifton Branch Directory
+author: Pam Bézier
 version: 1.0
 ~~~
 
-This document demonstrates the **card-yaml metadata format** for Quillmark.
+Who does what at the **Serifton branch**, as of this morning.
 
-The format isolates structured metadata from markdown prose using `~~~` blocks throughout your document.
+Each person is a `~~~` block with a `$kind:`, and the text under it is theirs.
 
-## Features Demonstrated
-
-~~~
-$kind: features
-name: Tag Directives
-status: implemented
-~~~
-
-Use the `~~~` block syntax with a `$kind:` metadata key to create collections of related items. Each card block creates an entry in an array.
+## People
 
 ~~~
-$kind: features
-name: Structured Content
-status: implemented
+$kind: person
+name: Mark Downscott
+role: Branch Manager
 ~~~
 
-Break your document into logical sections with their own metadata. Suits catalogs, lists, and structured documents.
+Use the door. It is *always* open, which is part of the thermostat problem.
 
 ~~~
-$kind: features
-name: Stable Generation
-status: stable
+$kind: person
+name: Kerning Malone
+role: Accounting
 ~~~
 
-Isolating structured metadata from prose keeps LLM generation stable and prevents state corruption.
-
-## Use Cases
+Leaves exactly the right amount of space between things.
 
 ~~~
-$kind: use_cases
-category: Documentation
-example: Technical specifications with multiple sections
+$kind: person
+name: Jim Helvetica
+role: Sales
 ~~~
 
-Applies to API documentation, user manuals, and technical guides where each section carries its own metadata.
+Neutral on most subjects.
+
+## Rooms
 
 ~~~
-$kind: use_cases
-category: Content Management
-example: Product catalogs, blog posts, portfolios
+$kind: room
+name: Conference room
+seats: 10
 ~~~
 
-Applies to content-heavy sites where each item carries its own metadata (price, category, tags, etc.).
+Booked by **Mark** until 2027.
 
-## Technical Details
+~~~
+$kind: room
+name: Supply closet
+seats: 0
+~~~
 
-- **Card kind pattern**: `[a-z_][a-z0-9_]*`
-- **Blank lines**: Allowed within card-yaml blocks
-- **Card syntax**: a `~~~` block declaring `$kind: <kind>`, preceded by a blank line
-- **Field names**: must match `[A-Za-z_][A-Za-z0-9_]*`, only `$`-prefixed keys are rejected, so user payload can never shadow the `$`-prefixed plate-JSON metadata (`$quill`, `$body`, `$cards`, `$kind`); lowercase is canonical but uppercase is accepted and preserved verbatim
-- **Collections**: The same card kind creates an array of objects
+Not a room. See the memo.
+
+## House rules
+
+- **Mugs**: washed by whoever used them
+- **Card fields**: match `[A-Za-z_][A-Za-z0-9_]*`
+- **Order**: people first, rooms after
