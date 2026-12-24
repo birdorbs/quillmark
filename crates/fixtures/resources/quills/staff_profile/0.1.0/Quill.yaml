@@ -40,5 +40,5 @@ schema:
         example: |
           Pam answers the phone, draws the charts and knows which printer is lying.
 
-          She did not ask to be the point of contact for the **supply closet**.
+          Requests for the **supply closet** go through her, in writing.
         description: A few paragraphs about them.

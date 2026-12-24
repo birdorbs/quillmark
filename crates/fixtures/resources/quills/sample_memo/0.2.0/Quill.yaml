@@ -60,7 +60,7 @@ schema:
         type: text
         default: DEPARTMENT OF THE AIR FORCE
         example: BIRDORBS PAPER COMPANY
-        description: Change only for Joint Commands or DoW agencies.
+        description: Change only for a Joint Command, a DoW agency or, as in the example, an organization outside the DoW.
 
       letterhead_caption:
         type: array
@@ -80,7 +80,7 @@ schema:
         example: birdorbs
         ui:
           compact: true
-        description: "Seal shown in the letterhead: Department of War (DoW), Department of Defense (DoD), or Birdorbs Paper Company, the example's."
+        description: "Seal shown in the letterhead: Department of War (DoW), Department of Defense (DoD), or the example's made-up one."
 
       letterhead_seal_subtitle:
         type: text

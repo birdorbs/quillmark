@@ -111,7 +111,7 @@ describe('WorkerEngine', () => {
       [
         Quill.fromTree(makeSampleFormQuill()),
         parse(SAMPLE_FORM_MARKDOWN),
-        parse(SAMPLE_FORM_MARKDOWN.replace('Pam', 'Jim')),
+        parse(SAMPLE_FORM_MARKDOWN.replace('Dwight Space', 'Jim Helvetica')),
       ],
     ]) {
       const session = await engine.open(quill, doc)

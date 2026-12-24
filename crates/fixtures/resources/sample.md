@@ -2,7 +2,7 @@
 
 The supply closet is **closed** until *further notice* and ~~Friday~~ Monday.
 
-Head office sells [paper](https://birdorbs.com/) and would like some left to sell. Requests go to `closet@birdorbs.example`.
+Head office sells [paper](https://birdorbs.example/) and would like some left to sell. Requests go to `closet@birdorbs.example`.
 
 ## What is in it
 
@@ -15,7 +15,7 @@ What we counted:
 
 What happens next:
 1. Sign the sheet
-2. Read the [handbook](https://birdorbs.com/)
+2. Read the [handbook](https://birdorbs.example/)
    1. The part on closets
    2. The part on ~~napping~~ resting
 3. Take one ream
@@ -24,7 +24,7 @@ What happens next:
 
 The label maker was *here*, is **not** here, and answers to `LABEL MAKER`.
 
-The [sign-out sheet](https://birdorbs.com/) has the last known reader.
+The [sign-out sheet](https://birdorbs.example/) has the last known reader.
 
 ### Exceptions
 

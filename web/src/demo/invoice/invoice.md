@@ -7,7 +7,7 @@ bill_to: Serifton Public Library
 tax_rate: 8.5
 ~~~
 
-Payment is due within **30 days**. He will wait for a signature.
+Payment is due within **30 days**. Dwight will wait for a signature.
 
 ~~~
 $kind: line

@@ -20,10 +20,10 @@ section 0, next page
     cell 2,2
       P "Dwight Space" before=0 after=- line=299
     cell 3,0
-      P "Label maker" before=6 after=- line=299
+      P "Paper trays" before=6 after=- line=299
     cell 3,1
-      P "1" before=6 after=- line=299
+      P "2" before=6 after=- line=299
     cell 3,2
-      P "LABEL MAKER" before=0 after=- line=268
+      P "TRAY 2" before=0 after=- line=268
   P "" before=0 after=0 line=1
 notices: 

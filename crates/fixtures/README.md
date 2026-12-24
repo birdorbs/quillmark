@@ -27,6 +27,8 @@ let sample_memo = quillmark_fixtures::quills_path("sample_memo");
 
 ## The cast
 
+<img src="resources/birdorbs/logo.svg" alt="Birdorbs Paper Company, Serifton Branch" width="360">
+
 Example content is the paperwork of one invented business, Birdorbs Paper Company, 12 Kestrel Business Park, Serifton, PA. `ieee_paper` keeps the example of the template it wraps.
 
 | Who | Part |

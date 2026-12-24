@@ -96,9 +96,12 @@
   grid(
     columns: (auto, 1fr),
     column-gutter: 11pt,
+    row-gutter: 5pt,
     align: horizon,
     if monogram != "" { mark },
     text(font: serif, size: 21pt, qm.ink(d, "from.name")),
+    [],
+    text(size: 8.5pt, fill: muted, qm.ink(d, "from.address")),
   ),
   {
     block(below: 9pt, text(font: serif, style: "italic", size: 44pt, fill: accent, top-edge: "cap-height", bottom-edge: "baseline")[Invoice])
@@ -106,10 +109,7 @@
   },
 )
 
-#v(-4pt)
-#pad(left: if monogram != "" { 41pt } else { 0pt }, text(size: 8.5pt, fill: muted, qm.ink(d, "from.address")))
-
-#v(22pt)
+#v(26pt)
 #grid(
   columns: (1.5fr, 1fr, 1fr, 1.25fr),
   column-gutter: 16pt,
@@ -127,7 +127,7 @@
   ],
   stack(
     spacing: 7pt,
-    text(font: serif, size: 26pt, fill: accent, money(balance)),
+    pad(top: 4pt, text(font: serif, size: 26pt, fill: accent, money(balance))),
     ..if paid { (text(size: 8.5pt, fill: muted)[Paid in full],) },
   ),
 )

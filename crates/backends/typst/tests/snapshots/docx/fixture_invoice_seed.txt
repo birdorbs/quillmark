@@ -6,10 +6,14 @@ section 0, next page
           P "" before=0 after=0 line=20
         cell 0,1
           P "" before=0 after=0 line=20
+        cell 1,0
+          P "" before=0 after=0 line=20
+        cell 1,1
+          P "" before=0 after=0 line=20
       P "" before=0 after=0 line=20
     cell 0,1
       P "Invoice" before=0 after=- line=748
-  P "" before=0 after=0 line=634
+  P "" before=0 after=0 line=623
   T
     cell 0,0
       P "" before=0 after=0 line=20
@@ -26,8 +30,8 @@ section 0, next page
     cell 1,2
       P "April 13, 2026\nNet 30" before=0 after=- line=247
     cell 1,3
-      P "$0.00" before=48 after=- line=488
-  P "" before=0 after=0 line=1010
+      P "$0.00" before=128 after=- line=488
+  P "" before=0 after=0 line=1004
   T
     cell 0,0
       P "DESCRIPTION" before=0 after=- line=212 keep_next

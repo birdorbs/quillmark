@@ -29,7 +29,7 @@ This page wraps a small invoice template. It takes named arguments and a body, a
     (description: "Brand guidelines", quantity: 1, price: 1800),
     (description: "Icon set", quantity: 24, price: 35.5),
   ),
-  tax-rate: 0.2,
+  tax-rate: 0.055,
   notes: [Payment by bank transfer. Thank you.],
 )
 
@@ -121,8 +121,8 @@ schema:
         description: One row for each thing billed.
       tax_rate:
         type: number
-        example: 0.2
-        description: "Tax as a fraction: 0.2 is 20%."
+        example: 0.055
+        description: "Tax as a fraction: 0.055 is 5.5%."
       notes:
         type: richtext
         example: Payment by bank transfer. Thank you.

@@ -32,15 +32,16 @@
   box(fill: state.ink, inset: (x: 7pt, y: 4pt), outset: (y: 1pt), radius: 2pt, caps(fill: white, state.label))
 }
 
-// An enum's blank is a value no `values:` list holds: here, nobody has said
-// where the project stands. Guarding on it is what keeps an `else` over the
-// three declared states from rendering one nobody picked.
-//
-// A blank date is `none`. `qm.ink` places the date's ink, so the printed date
-// stays click-to-edit; `qm.data.issued` is the `datetime` itself, for
-// comparison, components, or a package that formats its own.
+// One label and value for each fact the document answers. A blank one is `none`
+// here, and `filter` drops it.
 #let facts = (
+  // An enum's blank is a value no `values:` list holds: here, nobody has said
+  // where the project stands. Guarding on it is what keeps an `else` over the
+  // three declared states from rendering one nobody picked.
   if qm.data.state != "" { ([State], qm.region("state")[#banner(qm.data.state)]) },
+  // A blank date is `none`. `qm.ink` places the date's ink, so the printed date
+  // stays click-to-edit; `qm.data.issued` is the `datetime` itself, for
+  // comparison, components, or a package that formats its own.
   if qm.data.issued != none { ([Issued], qm.ink(qm.data, "issued", "[day padding:none] [month repr:long] [year]")) },
   if qm.data.lead != "" { ([Lead], qm.ink(qm.data, "lead")) },
 ).filter(fact => fact != none)

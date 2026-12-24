@@ -47,7 +47,7 @@ schema:
 
 ```typst
 #import "@local/quillmark-helper:0.2.0" as qm
-#let field(name) = qm.ink(qm.data, name)
+#let field(..args) = qm.ink(qm.data, ..args)
 
 #set page(width: 8in, height: 4.5in, margin: 0.4in, fill: rgb("#f3efe6"))
 #set text(fill: rgb("#1c2522"))
@@ -60,7 +60,9 @@ schema:
 
   completed #field("hours") hours of *#field("course")*
 
-  #field("awarded")
+  #field("awarded", "[month repr:long] [day padding:none], [year]")
+
+  #text(9pt, fill: rgb("#2c5845"))[Birdorbs Paper Company]
 ]
 ```
 
@@ -91,7 +93,7 @@ for (const person of people) {
 
 It writes `Dwight Space.pdf` and `Jim Helvetica.pdf`:
 
-![The certificate made for Dwight Space: 12 hours of Forklift Safety, dated 2026-03-14, on cream paper inside a green border.](https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/certificate.png)
+![The certificate made for Dwight Space: 12 hours of Forklift Safety, dated March 14, 2026, from Birdorbs Paper Company, on cream paper inside a green border.](https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/certificate.png)
 
 For Word files, use `format: "docx"` and a `.docx` name. An `hours` of `"twelve"` stops the script before that certificate renders:
 
