@@ -8,7 +8,9 @@
 
 = Quarterly report
 
-Revenue grew in every region this quarter.#footnote[Figures are unaudited.]
+Revenue grew in every region this quarter.#footnote[Figures are unaudited.] The growth rate, an editable equation in Word, is
+
+$ g = (R_4 - R_3) / R_3 $
 
 == Highlights
 
@@ -21,8 +23,6 @@ Revenue grew in every region this quarter.#footnote[Figures are unaudited.]
   [North], [1.2M], [1.5M],
   [South], [0.9M], [1.1M],
 )
-
-The growth rate $g = (R_4 - R_3) / R_3$ is an editable equation in Word.
 `;
 
 	const FONT = /\.(ttf|otf|ttc|otc)$/i;

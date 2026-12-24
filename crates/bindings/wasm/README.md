@@ -1,6 +1,6 @@
 # Quillmark for JavaScript
 
-Quillmark makes PDF and Word documents from your JavaScript data, in Node and in the browser. A **quill** is a document template: the fields a document fills in, and how they flow into a layout in [Typst](https://typst.app). Your code fills in the fields, Quillmark checks them, and you get back a PDF, SVG, PNG, or Word file.
+**Data in. Pages out.** Quillmark makes PDF and Word documents from your JavaScript data, in Node and in the browser. A **quill** is a document template: the fields a document fills in, and how they flow into a layout in [Typst](https://typst.app). Your code fills in the fields, Quillmark checks them, and you get back a PDF, SVG, PNG, or Word file.
 
 ![An invoice template's typed fields, the values filled in, the error raised when a quantity is the word "six", and the finished invoice with its totals calculated.](https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-light.png)
 
@@ -151,6 +151,55 @@ pages.addEventListener("click", (e) => {
 ```
 
 ### A form of your own
+
+In React, Vue or no framework, draw the form from `quill.schema`. This page makes one input for each field of the certificate above, shows what is wrong as people type, and downloads the PDF. `npx quillmark pack certificate -o public/certificate.quill` writes the file it fetches.
+
+```html
+<form id="form"></form>
+<button id="download">Download PDF</button>
+<script type="module" src="/form.js"></script>
+```
+
+```js
+// form.js
+import { init, Engine } from "@quillmark/wasm";
+
+const { Quill, Document } = await init();
+const engine = new Engine();
+const file = await fetch("/certificate.quill");
+const quill = Quill.fromBundle(new Uint8Array(await file.arrayBuffer()));
+const doc = new Document("certificate");
+
+const form = document.querySelector("#form");
+const inputTypes = { integer: "number", number: "number", date: "date" };
+
+for (const [name, field] of Object.entries(quill.schema.main.fields)) {
+  const label = document.createElement("label");
+  const input = document.createElement("input");
+  const error = document.createElement("output");
+  input.type = inputTypes[field.type] ?? "text";
+  input.addEventListener("input", () => {
+    error.value = "";
+    try {
+      if (input.value === "") doc.removeField(name);
+      else quill.writer(doc).set(name, input.type === "number" ? input.valueAsNumber : input.value);
+    } catch (e) {
+      error.value = e.message;
+    }
+  });
+  label.append(field.title ?? name, input, error);
+  form.append(label);
+}
+
+document.querySelector("#download").addEventListener("click", async () => {
+  const { artifacts } = await engine.render(quill, doc, { format: "pdf" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([artifacts[0].bytes], { type: "application/pdf" }));
+  link.download = "certificate.pdf";
+  link.click();
+  URL.revokeObjectURL(link.href);
+});
+```
 
 `quill.schema` describes every field, with its type, title, description and choices, for a form to draw. Read a value with `quill.reader(doc).get(name)`, write one with `quill.writer(doc).set(name, value)`, and clear one back to its default with `doc.removeField(name)`. The body has the address `{}`: read it with `get({})` and write it with `revise({}, markdown)`. Then show what `quill.validate(doc)` returns beside the field each `path` names.
 

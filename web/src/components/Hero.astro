@@ -12,7 +12,7 @@ const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
 {converter && (
 <div class="hero">
 	<h1 id="_top" class="tool">Typst to Word</h1>
-	<p class="lede"><strong>qmdocx</strong> converts Typst to an editable Word document. The converter below runs in your browser, so your files are never uploaded.</p>
+	<p class="lede"><strong>qmdocx</strong> converts Typst to an editable Word document, equations, tables and footnotes included. The converter below runs in your browser, so your files are never uploaded.</p>
 	<p class="links"><a href="#install">Install qmdocx</a><a href="https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx-cli">GitHub</a></p>
 	<TypstToWord client:only="svelte" />
 </div>
@@ -20,7 +20,7 @@ const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
 {home && (
 <div class="hero">
 	<h1 id="_top">Data in.<br />Pages out.</h1>
-	<p class="lede"><strong>Turn a document into a form people fill in.</strong> Every field in the right place, as PDF or Word.</p>
+	<p class="lede"><strong>Define a document’s fields and layout once.</strong> People fill it in with Markdown, JSON or a form, and get a PDF or Word file.</p>
 	<div class="actions">
 		<a class="primary" href="/getting-started/quickstart/">Get started</a>
 		<a href="https://play.quillmark.dev/">Open the playground</a>
