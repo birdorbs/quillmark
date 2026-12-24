@@ -1028,7 +1028,9 @@ A single line of body ink.`
       expect(session.fieldBoxes('does_not_exist')).toEqual([])
 
       // coverage: each filled address and the region reaching it, by DocPath.
-      expect(session.coverage()).toEqual([{ field: 'main.body', coveredBy: 'main.body' }])
+      expect(session.coverage()).toEqual(
+        ['main.title', 'main.body'].map((field) => ({ field, coveredBy: field }))
+      )
 
       // positionAt: the fine-grained click direction, carrying the granularity
       // signal. A hit on the single line's ink is cluster-exact.
@@ -1043,12 +1045,12 @@ A single line of body ink.`
       // line's own ink misses, and the same point within a tolerance spanning
       // that clearance lands on the field it is nearest.
       const clear = (y1 - y0) * 2
-      expect(session.positionAt(body.page, (x0 + x1) / 2, y1 + clear)).toBeUndefined()
-      expect(session.positionAt(body.page, (x0 + x1) / 2, y1 + clear, clear * 2).field).toBe(
+      expect(session.positionAt(body.page, (x0 + x1) / 2, y0 - clear)).toBeUndefined()
+      expect(session.positionAt(body.page, (x0 + x1) / 2, y0 - clear, clear * 2).field).toBe(
         'main.body'
       )
-      expect(session.fieldAt(body.page, (x0 + x1) / 2, y1 + clear)).toBeUndefined()
-      expect(session.fieldAt(body.page, (x0 + x1) / 2, y1 + clear, clear * 2)).toBe('main.body')
+      expect(session.fieldAt(body.page, (x0 + x1) / 2, y0 - clear)).toBeUndefined()
+      expect(session.fieldAt(body.page, (x0 + x1) / 2, y0 - clear, clear * 2)).toBe('main.body')
 
       // paint.
       expect(typeof session.paint).toBe('function')
@@ -1732,7 +1734,7 @@ describe('quillmark: the check and the Typst export', () => {
   }, 120000)
 
   it('fails a quill whose plate does not render the empty document, by code', async () => {
-    const quill = makeRuntimeQuill()
+    const quill = Quill.fromTree(makeQuill({ plate: '#panic("no")' }))
     const verdict = await new Engine().check(quill)
     expect(verdict.covered).toEqual([])
     expect(verdict.diagnostics.map((d) => d.code)).toContain('check::document_failed')

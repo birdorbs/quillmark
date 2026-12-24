@@ -129,6 +129,9 @@ typst:
 schema:
   main:
     body:
+    fields:
+      title:
+        type: text
 `
   return new Map([
     ['Quill.yaml', enc.encode(yaml)],
