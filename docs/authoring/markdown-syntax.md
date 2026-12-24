@@ -172,12 +172,12 @@ A pipe table holds one header row and each column's alignment. For widths, merge
 ```markdown
 <table widths="1 2 2" aligns="left left right" align="center">
 <thead>
-<tr><th colspan="3">FLIGHT X PERSONNEL</th></tr>
-<tr><th>Date</th><th colspan="2">POC</th></tr>
+<tr><th colspan="3">CLOSET DUTY</th></tr>
+<tr><th>Date</th><th colspan="2">Guard</th></tr>
 </thead>
 <tbody>
-<tr><td rowspan="2" valign="middle">12 Nov</td><td>SSgt Doe</td><td>555-0101</td></tr>
-<tr><td>SrA Roe</td><td>555-0102</td></tr>
+<tr><td rowspan="2" valign="middle">12 Nov</td><td>Dwight Space</td><td>555-0101</td></tr>
+<tr><td>Pam Bézier</td><td>555-0102</td></tr>
 </tbody>
 </table>
 ```

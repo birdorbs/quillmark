@@ -23,15 +23,15 @@ schema:
         items:
           type: object
           properties:
-            org: { type: text, example: ACME }
+            org: { type: text, example: Birdorbs }
             role: { type: text }
       rows:
         type: array
-        example: [{ org: Initech }]
+        example: [{ org: Orbs }]
         items:
           type: object
           properties:
-            org: { type: text, example: ACME }
+            org: { type: text, example: Birdorbs }
       tags: { type: array, items: { type: text, example: urgent } }
       quals:
         type: matrix
@@ -79,8 +79,8 @@ fn the_example_document_commits_every_declared_example() {
     assert_eq!(field(main, "count"), json!(7));
     assert_eq!(field(main, "note"), json!(null));
     assert_eq!(field(main, "contact"), json!({ "city": "Springfield" }));
-    assert_eq!(field(main, "refs"), json!([{ "org": "ACME" }]));
-    assert_eq!(field(main, "rows"), json!([{ "org": "Initech" }]));
+    assert_eq!(field(main, "refs"), json!([{ "org": "Birdorbs" }]));
+    assert_eq!(field(main, "rows"), json!([{ "org": "Orbs" }]));
     assert_eq!(field(main, "tags"), json!(["urgent"]));
     assert_eq!(
         field(main, "quals"),

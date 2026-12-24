@@ -2,9 +2,9 @@
 $quill: ieee_paper
 title: Kepler's Third Law, From the Planets to the Moons of Jupiter
 authors:
-  - name: Mara Ellison
+  - name: Dolores Sitamet
     department: Department of Physics
-    organization: Harbor University
+    organization: University of Birdorbs
 abstract: We compare the distances and periods of five planets and four moons, and find that each family keeps Kepler's third law to within 0.2%.
 index_terms: [Orbits, Planets, Moons]
 bibliography: |-

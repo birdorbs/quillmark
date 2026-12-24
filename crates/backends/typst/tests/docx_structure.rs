@@ -322,7 +322,7 @@ fn paragraphs_in_aligned_inline_boxes_keep_their_text_and_right_edge() {
         r#"{PAGE}
 #show heading.where(level: 2): it => it.body
 #block[Meeting #box(width: 1fr)[#align(right)[#par[January]]]]
-#block[#heading(level: 2, outlined: false)[Role]#box(width: 1fr)[#align(right)[#par[Harbor]]]]
+#block[#heading(level: 2, outlined: false)[Role]#box(width: 1fr)[#align(right)[#par[Serifton]]]]
 #block[#heading(level: 2, outlined: false)[Prior]#linebreak()#box(width: 1fr)[#align(right)[#par[Separate]]]]
 #block[#heading(level: 2)[Listed]#box(width: 1fr)[#align(right)[#par[Details]]]]
 #block[Position #box(width: 1fr)[#align(right)[#par[First#h(36pt)Second]]]]
@@ -347,7 +347,7 @@ fn paragraphs_in_aligned_inline_boxes_keep_their_text_and_right_edge() {
     );
     let texts = w.texts();
     assert!(texts.iter().any(|t| t.trim() == "Role"), "{texts:?}");
-    assert_eq!(val(par(&doc, "Harbor"), "jc").as_deref(), Some("right"));
+    assert_eq!(val(par(&doc, "Serifton"), "jc").as_deref(), Some("right"));
     par(&doc, "Prior");
     par(&doc, "Separate");
     assert_eq!(
