@@ -1,5 +1,5 @@
 //! Compiles plates to PDF, reparses with lopdf, and asserts the `/Info`
-//! `/Producer` stamp and `/Title`.
+//! `/Producer` stamp and `/Title`, and the print scaling the catalog asks for.
 
 use lopdf::Object;
 use quillmark_core::session::LiveSession;
@@ -64,6 +64,17 @@ fn producer_is_quillmark_and_creator_stays_typst() {
         "expected Typst /Creator, got {:?}",
         String::from_utf8_lossy(&creator)
     );
+}
+
+/// Typst writes preferences of its own, `/DisplayDocTitle` among them.
+#[test]
+fn a_pdf_asks_to_print_at_actual_size() {
+    let doc = lopdf::Document::load_mem(&render_pdf(PLATE)).expect("reparse pdf");
+    let prefs = doc.catalog().unwrap().get(b"ViewerPreferences").unwrap();
+    let prefs = prefs.as_dict().unwrap();
+    let scaling = prefs.get(b"PrintScaling").unwrap();
+    assert_eq!(scaling.as_name().unwrap(), b"None");
+    assert!(prefs.has(b"DisplayDocTitle"));
 }
 
 const TITLED_PLATE: &str = "#set document(title: \"Plate Title\")\n= Hello\n";

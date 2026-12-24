@@ -312,6 +312,8 @@ PDF and Word render as one file. SVG and PNG render one file per page, and only 
 
 Every PDF render aims for PDF/UA-1, the standard Section 508 checkers use. Where the document falls short, such as an image with no alt text or a first heading below level 1, the render succeeds as a plain tagged PDF and warns with each reason. A document with form fields is always a plain tagged PDF.
 
+A PDF asks to print at actual size, so a card or an envelope keeps its measurements. Print dialogs that read the setting, such as Acrobat's, start there, and the reader can still pick another scale.
+
 ### Word
 
 Every Typst quill exports to Word unchanged: ask for `docx`. Headings, lists, tables, footnotes, links, headers and footers, and equations become Word's own, and a page number printed from the page counter becomes Word's page field. What Word cannot hold raises a [`docx::` warning](https://github.com/birdorbs/quillmark/blob/main/prose/references/diagnostic-codes.md).

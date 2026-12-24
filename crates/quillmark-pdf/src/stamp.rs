@@ -136,6 +136,10 @@ pub struct StampOptions {
     pub producer: String,
     /// What a checkbox's `/AP` `/N` holds.
     pub states: AppearanceStates,
+    /// Write the catalog's `/ViewerPreferences` `/PrintScaling /None`, so a
+    /// print dialog that reads it opens at actual size rather than fitting the
+    /// page to the paper. `false` leaves what the base says.
+    pub actual_size: bool,
 }
 
 impl Default for StampOptions {
@@ -143,6 +147,7 @@ impl Default for StampOptions {
         Self {
             producer: format!("Quillmark {}", env!("CARGO_PKG_VERSION")),
             states: AppearanceStates::default(),
+            actual_size: false,
         }
     }
 }
@@ -222,6 +227,7 @@ pub fn stamp(
     let idx = ObjectIndex::new(&pdf);
     let mut up = PdfUpdate::begin(&idx, &opts.producer)?;
     let mut warnings = Vec::new();
+    let mut catalog_entries: Vec<(&str, Vec<u8>)> = Vec::new();
 
     if !fields.is_empty() {
         // Before any allocation: a second `/AcroForm` on the catalog is a dict
@@ -392,13 +398,7 @@ pub fn stamp(
 
         // A widget is fillable only if reachable both ways: the catalog's
         // `/AcroForm /Fields` (added here) and the page's `/Annots` (below).
-        let cat_dict = idx.dict(up.catalog_id, CODE_PARSE, "catalog")?;
-        let cat_inner = set_dict_value(
-            cat_dict,
-            "AcroForm",
-            format!("{acroform_id} 0 R").as_bytes(),
-        );
-        up.objects.push(dict_object(up.catalog_id, &cat_inner));
+        catalog_entries.push(("AcroForm", format!("{acroform_id} 0 R").into_bytes()));
 
         for (page_idx, widget_refs) in widgets_by_page.iter().enumerate() {
             if widget_refs.is_empty() {
@@ -415,10 +415,37 @@ pub fn stamp(
         }
     }
 
+    if opts.actual_size {
+        let catalog = idx.dict(up.catalog_id, CODE_PARSE, "catalog")?;
+        catalog_entries.push(("ViewerPreferences", actual_size(&idx, catalog)?));
+    }
+
+    if !catalog_entries.is_empty() {
+        let mut catalog = idx.dict(up.catalog_id, CODE_PARSE, "catalog")?.to_vec();
+        for (key, value) in &catalog_entries {
+            catalog = set_dict_value(&catalog, key, value);
+        }
+        up.objects.push(dict_object(up.catalog_id, &catalog));
+    }
+
     Ok(Stamped {
         pdf: up.finish(pdf),
         warnings,
     })
+}
+
+/// The catalog's `/ViewerPreferences` as an inline dictionary asking for no
+/// print scaling, its other preferences kept.
+fn actual_size<'a>(idx: &ObjectIndex<'a>, catalog: &'a [u8]) -> Result<Vec<u8>, PdfError> {
+    let held = idx
+        .value(catalog, "ViewerPreferences")
+        .and_then(|value| idx.resolve(value));
+    let held = match held {
+        Some(value) => as_dict(value, CODE_PARSE, "/ViewerPreferences")?.unwrap_or_default(),
+        None => b"",
+    };
+    let inner = set_dict_value(held, "PrintScaling", b"/None");
+    Ok([b"<< ".as_slice(), &inner, b" >>"].concat())
 }
 
 /// Whether the page dict `page` holds a `/Subtype /Widget` annotation in its

@@ -880,6 +880,47 @@ fn a_non_winansi_value_draws_substituted_while_the_field_keeps_it_whole() {
     );
 }
 
+/// With fields or without, over a base that states no preferences, states some
+/// inline, or names them by reference.
+#[test]
+fn actual_size_asks_for_no_print_scaling_and_keeps_the_other_preferences() {
+    let held = "<< /DisplayDocTitle true /PrintScaling /AppDefault >>";
+    let by_ref = format!(" {} 0 R", quillmark_fixtures::pdf::RAW_OBJECT);
+    let bases = [
+        (BasePdf::letter(1), false),
+        (
+            BasePdf::letter(1).catalog_raw("ViewerPreferences", held),
+            true,
+        ),
+        (
+            BasePdf::letter(1)
+                .raw_object(held)
+                .catalog_raw("ViewerPreferences", by_ref),
+            true,
+        ),
+    ];
+    let opts = StampOptions {
+        actual_size: true,
+        ..StampOptions::default()
+    };
+    for (base, titled) in bases {
+        for fields in [vec![], all_four_fields()] {
+            let out = stamp(base.build(), &fields, &opts).expect("stamp ok").pdf;
+            let doc = lopdf::Document::load_mem(&out).expect("lopdf reparse");
+            let catalog = doc.catalog().unwrap();
+            let prefs = catalog
+                .get(b"ViewerPreferences")
+                .unwrap()
+                .as_dict()
+                .unwrap();
+            let scaling = prefs.get(b"PrintScaling").unwrap();
+            assert_eq!(scaling.as_name().unwrap(), b"None");
+            assert_eq!(prefs.get(b"DisplayDocTitle").is_ok(), titled);
+            assert_eq!(catalog.get(b"AcroForm").is_ok(), !fields.is_empty());
+        }
+    }
+}
+
 /// A base reference at or above `/Size` names no object, and still names none
 /// once the update writes its objects.
 #[test]
