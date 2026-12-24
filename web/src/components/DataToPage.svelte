@@ -144,7 +144,6 @@
 <div class="app not-content">
 	<header>
 		<div class="track" role="tablist" aria-label="Ways to fill in the invoice">
-			<span class="thumb" style:translate="{views.indexOf(view) * 100}% 0"></span>
 			{#each views as name (name)}
 				<button
 					bind:this={tabs[name]}
@@ -204,6 +203,7 @@
 		--app-track: color-mix(in oklab, var(--qd-panel), var(--qd-ink) 7%);
 		--app-thumb: var(--qd-panel);
 		--app-danger: #9e1518;
+		--app-control: 2.25rem;
 		container-type: inline-size;
 		overflow: hidden;
 		border: 1px solid var(--qd-rule);
@@ -239,29 +239,15 @@
 		outline-offset: 2px;
 	}
 	.track {
-		position: relative;
-		display: grid;
-		grid-template-columns: repeat(3, minmax(max-content, 1fr));
+		display: flex;
+		box-sizing: border-box;
+		height: var(--app-control);
 		padding: 2px;
 		border-radius: 8px;
 		background: var(--app-track);
 	}
-	.thumb {
-		position: absolute;
-		inset-block: 2px;
-		inset-inline-start: 2px;
-		width: calc((100% - 4px) / 3);
-		border-radius: 6px;
-		background: var(--app-thumb);
-		box-shadow:
-			0 1px 2px color-mix(in oklab, var(--qd-ink) 14%, transparent),
-			0 0 0 0.5px color-mix(in oklab, var(--qd-ink) 8%, transparent);
-		transition: translate 220ms cubic-bezier(0.2, 0.8, 0.3, 1);
-	}
 	.track button {
-		position: relative;
-		min-height: 2rem;
-		padding-inline: 0.875rem;
+		padding-inline: 1rem;
 		border-radius: 6px;
 		background: none;
 		color: var(--qd-quiet);
@@ -270,9 +256,15 @@
 	.track button[aria-selected='true'] {
 		color: var(--qd-ink);
 	}
+	.track button[aria-selected='true'] {
+		background: var(--app-thumb);
+		box-shadow:
+			0 1px 2px color-mix(in oklab, var(--qd-ink) 14%, transparent),
+			0 0 0 0.5px color-mix(in oklab, var(--qd-ink) 8%, transparent);
+	}
 	.download {
-		min-height: 2.25rem;
-		padding-inline: 0.75rem;
+		height: var(--app-control);
+		padding-inline: 0.875rem;
 		border-radius: 8px;
 		background: var(--qd-ink);
 		color: var(--qd-panel);
@@ -354,18 +346,19 @@
 		padding: 1rem;
 		color: var(--qd-quiet);
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.thumb {
-			transition: none;
-		}
-	}
 	@media (max-width: 50rem) {
-		.track button {
-			min-height: 2.5rem;
-			padding-inline: 0.5rem;
+		.app {
+			--app-control: 2.5rem;
 		}
 		header {
-			padding-inline: 0.75rem;
+			gap: 0.5rem;
+		}
+		.track {
+			flex: 0 1 15rem;
+		}
+		.track button {
+			flex: 1 0 auto;
+			padding-inline: 0.25rem;
 		}
 		.kind {
 			display: none;
@@ -377,6 +370,14 @@
 		.sheet {
 			border-inline-start: 0;
 			border-top: 1px solid var(--qd-rule);
+		}
+	}
+	@media (max-width: 22rem) {
+		header {
+			padding-inline: 0.5rem;
+		}
+		.download {
+			padding-inline: 0.5rem;
 		}
 	}
 </style>
