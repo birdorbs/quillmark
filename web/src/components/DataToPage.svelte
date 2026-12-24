@@ -216,13 +216,13 @@
 		</div>
 		<div class="picker">{@render picker()}</div>
 		<div class="downloads" class:off={!session || refusal !== ''} role="group" aria-label="Download">
-			<label for="download-pdf"
-				><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
-					><path d="M8 2.5v7.5m-3.25-3L8 10.25 11.25 7M3 13.5h10" /></svg
-				></label
+			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
+				><path d="M8 2.5v7.5m-3.25-3L8 10.25 11.25 7M3 13.5h10" /></svg
 			>
-			<button id="download-pdf" type="button" disabled={!session || refusal !== ''} onclick={() => download('pdf')} aria-label="Download PDF">PDF</button>
-			<button type="button" disabled={!session || refusal !== ''} onclick={() => download('docx')} aria-label="Download Word">Word</button>
+			<div class="formats">
+				<button type="button" disabled={!session || refusal !== ''} onclick={() => download('pdf')} aria-label="Download PDF">PDF</button>
+				<button type="button" disabled={!session || refusal !== ''} onclick={() => download('docx')} aria-label="Download Word">Word</button>
+			</div>
 		</div>
 	</header>
 	<div class="panes" class:paged={shown === 'Preview'}>
@@ -354,37 +354,39 @@
 		opacity: 0;
 	}
 	.downloads {
-		display: grid;
-		grid-template-columns: 2.25rem repeat(2, minmax(max-content, 1fr));
+		display: flex;
+		align-items: center;
 		justify-self: end;
+		gap: 0.625rem;
+		color: var(--qd-quiet);
+	}
+	.formats {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(max-content, 1fr));
 		overflow: hidden;
 		border: 1px solid color-mix(in oklab, var(--qd-ink) 22%, transparent);
 		border-radius: 8px;
 	}
-	.downloads label {
-		display: grid;
-		place-items: center;
-		background: var(--app-track);
-		cursor: pointer;
-	}
-	.downloads button {
+	.formats button {
 		min-height: 2.125rem;
 		padding-inline: 0.75rem;
-		border-inline-start: 1px solid color-mix(in oklab, var(--qd-ink) 22%, transparent);
 		background: none;
 		color: var(--qd-ink);
 	}
-	.downloads button:hover:not(:disabled) {
+	.formats button + button {
+		border-inline-start: 1px solid color-mix(in oklab, var(--qd-ink) 22%, transparent);
+	}
+	.formats button:hover:not(:disabled) {
 		background: var(--app-track);
 	}
-	.downloads button:focus-visible {
+	.formats button:focus-visible {
 		outline-offset: -3px;
 	}
-	.off > * {
-		opacity: 0.45;
-	}
-	.off > :is(label, button) {
+	.formats button:disabled {
 		cursor: default;
+	}
+	.off {
+		opacity: 0.45;
 	}
 	.panes {
 		display: grid;
@@ -478,7 +480,7 @@
 			grid-template-columns: repeat(var(--options), minmax(0, 1fr));
 			justify-self: stretch;
 		}
-		.downloads button {
+		.formats button {
 			min-height: 2.375rem;
 			padding-inline: 0.625rem;
 		}
