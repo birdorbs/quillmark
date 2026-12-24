@@ -13,10 +13,12 @@
 
 Quillmark is a document framework that maps content to layout. Just define the document's fields and how they flow into [Typst](https://typst.app). Your users fill it in with Markdown, JSON, or the [Svelte editor](https://play.quillmark.dev) and get back validated PDF, SVG, PNG, or Word files.
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-dark.png">
   <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-light.png" alt="Left: the invoice quill's Quill.yaml declaring typed line items, then the form it gives people, filled in, then the validation error a quantity of 'six' raises. Right: the rendered invoice, its line amounts, total, due date and PAID stamp computed by the layout.">
 </picture>
+</p>
 
 The form and the page both come from the [`invoice`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/invoice/0.1.0) **quill**. A quill is a document template: its fields and its layout. This one computes the amounts, tax, total and due date. A value of the wrong type fails with an error that names the field.
 
