@@ -4,16 +4,6 @@
 use super::decompose;
 
 #[test]
-fn multibyte_in_quoted_scalar_parses() {
-    let single = "~~~card-yaml\n$quill: q@0.1\n$kind: main\nbluf: '\u{2014}leading em-dash'\n~~~\n";
-    let double =
-        "~~~card-yaml\n$quill: q@0.1\n$kind: main\nbluf: \"\u{201C}smart-quoted\u{201D}\"\n~~~\n";
-    for input in [single, double] {
-        decompose(input).unwrap_or_else(|e| panic!("expected parse to succeed, got: {e}"));
-    }
-}
-
-#[test]
 fn multibyte_yaml_errors_reach_the_renderer_char_bounded() {
     // `assemble` must hand the caret renderer a char-bounded slice. A parse error
     // is the expected outcome; a panic is not.

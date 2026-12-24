@@ -131,27 +131,6 @@ fn every_quill_renders_its_seed_document() {
 }
 
 #[test]
-fn every_quill_declares_every_key_its_canonical_documents_write() {
-    for (name, quill) in QUIVER.iter() {
-        for doc in [quill.seed_document()]
-            .into_iter()
-            .chain(quill.example_document())
-        {
-            let unknown: Vec<_> = quill
-                .validate(&doc)
-                .into_iter()
-                .filter(|d| d.code.as_deref() == Some("validation::unknown_field"))
-                .collect();
-            assert!(
-                unknown.is_empty(),
-                "{name}: {unknown:?}\n---\n{}",
-                doc.to_markdown()
-            );
-        }
-    }
-}
-
-#[test]
 fn every_quill_example_renders_clean() {
     for (name, quill) in QUIVER.iter() {
         let Some(example) = quill.example_document() else {

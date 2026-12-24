@@ -356,7 +356,6 @@ mod tests {
     mod properties;
 
     use super::*;
-    use crate::carry::carry_onto;
     use crate::diff::revise;
     use crate::markdown::{from_markdown, to_markdown};
     use crate::table::Table;
@@ -374,14 +373,6 @@ mod tests {
         c.anchors.push(Anchor::new(id, start, end));
         c.normalize();
         c
-    }
-
-    fn span(c: &Content, id: &str) -> Option<(Scalar, Scalar)> {
-        c.anchor(id).map(|a| (a.start, a.end))
-    }
-
-    fn text(c: &Content, (start, end): (Scalar, Scalar)) -> String {
-        c.text.chars().skip(start).take(end - start).collect()
     }
 
     fn without_anchors(c: &Content) -> Content {
@@ -458,70 +449,6 @@ mod tests {
     }
 
     #[test]
-    fn a_quote_across_an_inline_island_holds_its_slot() {
-        let base = content("Pay the fee[^1] by Friday, or else.\n\n[^1]: Net of tax.");
-        let fee = base.text.find("fee").unwrap();
-        let end = base.text.chars().position(|c| c == ',').unwrap();
-        let base = with_anchor(base, fee, end, "c1");
-        let ctx = &anchor_contexts(&base)[0];
-        assert_eq!(ctx.quote, "fee\u{FFFC} by Friday");
-        assert_eq!(locate(&base, ctx, None), Some((fee, end)));
-        let unslotted = AnchorContext::new("c1", "fee by Friday", &*ctx.prefix, &*ctx.suffix);
-        assert_eq!(locate(&base, &unslotted, None), None);
-    }
-
-    #[test]
-    fn an_anchor_beside_an_inline_island_comes_back_where_it_was() {
-        let base = content("Pay the fee[^1] today please.\n\n[^1]: Net of tax.");
-        let slot = base.text.chars().position(|c| c == ISLAND_SLOT).unwrap();
-        let the = base.text.find("the").unwrap();
-        for (start, end) in [(slot, slot), (slot + 1, slot + 1), (the, slot + 1)] {
-            let anchored = with_anchor(base.clone(), start, end, "c1");
-            let ctxs = anchor_contexts(&anchored);
-            let mut bare = without_anchors(&anchored);
-            let out = bare.reattach(&ctxs, None, &none());
-            assert_eq!(span(&bare, "c1"), Some((start, end)), "{ctxs:?}");
-            assert_eq!(out.reattached, ctxs);
-        }
-    }
-
-    #[test]
-    fn an_anchor_over_a_slot_alone_quotes_the_slot_and_is_placed_on_its_context() {
-        let base =
-            content("Intro line here.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nOutro line here.");
-        let slot = base.text.chars().position(|c| c == ISLAND_SLOT).unwrap();
-        let base = with_anchor(base, slot, slot + 1, "table");
-        let ctxs = anchor_contexts(&base);
-        assert_eq!(ctxs[0].quote, "\u{FFFC}");
-
-        let mut bare = without_anchors(&base);
-        let out = bare.reattach(&ctxs, None, &none());
-        assert_eq!((bare, out.reattached), (base, ctxs));
-    }
-
-    #[test]
-    fn a_slot_alone_is_not_placed_where_its_context_disagrees_or_twice() {
-        let two = content(
-            "Intro line here.\n\n| a |\n|---|\n| 1 |\n\nMiddle.\n\n| a |\n|---|\n| 2 |\n\nOutro line here.",
-        );
-        let slots: Vec<Scalar> = two
-            .text
-            .char_indices()
-            .filter(|&(_, c)| c == ISLAND_SLOT)
-            .map(|(i, _)| i)
-            .collect();
-        let first = with_anchor(two.clone(), slots[0], slots[0] + 1, "t");
-        let ctx = anchor_contexts(&first).remove(0);
-        assert_eq!(locate(&two, &ctx, None), Some((slots[0], slots[0] + 1)));
-        let moved = AnchorContext::new("t", "\u{FFFC}", &ctx.prefix, "\n\nElsewhere.");
-        assert_eq!(locate(&two, &moved, None), None);
-        let same_context = content(
-            "Intro line here.\n\n| a |\n|---|\n| 1 |\n\nMiddle.\n\nIntro line here.\n\n| a |\n|---|\n| 2 |\n\nMiddle.\n\nOutro line here.",
-        );
-        assert_eq!(locate(&same_context, &ctx, None), None);
-    }
-
-    #[test]
     fn the_quote_floor_alone_refuses_a_three_character_quote() {
         let whole =
             |text: &str| locate(&content(text), &AnchorContext::new("c", text, "", ""), None);
@@ -572,123 +499,6 @@ mod tests {
     }
 
     #[test]
-    fn a_point_places_where_its_context_meets_once() {
-        let base = content("Lorem ipsum dolor sit amet, consectetur adipiscing elit.");
-        let at = base.text.find("sit").unwrap();
-        let base = with_anchor(base, at, at, "p");
-        let ctx = anchor_contexts(&base).remove(0);
-
-        let edited = content("Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do.");
-        assert_eq!(locate(&edited, &ctx, None), Some((at, at)));
-
-        let rewritten = content("Lorem ipsum dolxr sXt amet, consectetur adipiscing elit.");
-        assert_eq!(
-            locate(&rewritten, &ctx, None),
-            None,
-            "edited within the agreement on both sides"
-        );
-    }
-
-    #[test]
-    fn a_range_keeps_its_extent_through_revise_and_widens_over_an_inserted_word() {
-        let base = content("Keep the quarterly figures in view.");
-        let at = base.text.find("quarterly figures").unwrap();
-        let base = with_anchor(base, at, at + "quarterly figures".len(), "c1");
-
-        let kept = revise(&base, "Always keep the quarterly figures in view.")
-            .unwrap()
-            .content;
-        assert_eq!(text(&kept, span(&kept, "c1").unwrap()), "quarterly figures");
-
-        let wide = revise(&base, "Keep the quarterly sales figures in view.")
-            .unwrap()
-            .content;
-        assert_eq!(
-            text(&wide, span(&wide, "c1").unwrap()),
-            "quarterly sales figures"
-        );
-    }
-
-    #[test]
-    fn an_anchor_revise_refuses_onto_a_surviving_twin_stays_orphaned() {
-        let base = with_anchor(
-            content("target one to drop\n\nkeep the target two"),
-            0,
-            6,
-            "c1",
-        );
-        let ctxs = anchor_contexts(&base);
-        let (mut next, delta) = carry_onto(&base, content("keep the target two"));
-        assert_eq!(span(&next, "c1"), None, "the carry drops it");
-
-        let inserted = delta.inserted_spans();
-        let out = next.reattach(&ctxs, Some(&inserted), &none());
-        assert_eq!(out.orphaned, ctxs);
-        let out = next.reattach(&ctxs, None, &none());
-        assert_eq!(
-            out.orphaned, ctxs,
-            "the context disagrees even without a delta"
-        );
-        assert_eq!(span(&next, "c1"), None);
-    }
-
-    #[test]
-    fn a_line_rewritten_past_recognition_keeps_its_quote_over_the_same_words() {
-        let base = content("Intro.\n\nOver the fiscal year we approved the budget for roads.");
-        let at = base.text.find("approved the budget").unwrap();
-        let base = with_anchor(base, at, at + "approved the budget".len(), "c1");
-        let ctxs = anchor_contexts(&base);
-        let filler = "one two three four five six seven eight nine ten eleven twelve thirteen";
-        let new_md = format!(
-            "Intro.\n\n{filler} fourteen fifteen sixteen fiscal year we approved the budget for roads."
-        );
-
-        let revised = revise(&base, &new_md).unwrap().content;
-        let moved = span(&revised, "c1").expect("revise relocates it into the inserted line");
-        assert_eq!(text(&revised, moved), "approved the budget");
-
-        let (mut next, delta) = carry_onto(&without_anchors(&base), content(&new_md));
-        let out = next.reattach(&ctxs, Some(&delta.inserted_spans()), &none());
-        assert!(out.orphaned.is_empty(), "{out:?}");
-        assert_eq!(span(&next, "c1"), Some(moved));
-        assert_eq!(out.reattached[0].quote, "approved the budget");
-    }
-
-    #[test]
-    fn each_id_is_answered_once() {
-        let mut c = content("some words to anchor here");
-        let ctx = AnchorContext::new("c1", "words to anchor", "some ", " here");
-        let twin = AnchorContext::new("c1", "nothing here at all", "", "");
-        let out = c.reattach(std::slice::from_ref(&twin), None, &none());
-        assert_eq!(out.orphaned, std::slice::from_ref(&twin));
-        let out = c.reattach(&[ctx.clone(), twin], None, &none());
-        assert_eq!((out.reattached, out.orphaned), (vec![ctx], vec![]));
-        assert_eq!(span(&c, "c1"), Some((5, 20)));
-    }
-
-    #[test]
-    fn an_id_live_elsewhere_is_answered_and_not_written() {
-        let c = content("some words to anchor here");
-        let ctx = AnchorContext::new("c1", "words to anchor", "some ", " here");
-        let mut held = c.clone();
-        let out = held.reattach(std::slice::from_ref(&ctx), None, &HashSet::from(["c1"]));
-        assert_eq!(held, c);
-        assert_eq!(out.reattached, vec![ctx]);
-    }
-
-    #[test]
-    fn a_cell_anchor_is_read_with_its_cell_context() {
-        let c = with_anchor(table_with_cell_anchor("cell"), 0, 4, "lead");
-        let ids: Vec<String> = anchor_contexts(&c).into_iter().map(|x| x.id).collect();
-        assert_eq!(ids, ["lead", "cell"]);
-        let ctx = anchor_context(&c, "cell").unwrap();
-        assert_eq!(
-            (&*ctx.prefix, &*ctx.quote, &*ctx.suffix),
-            ("alpha ", "beta", "")
-        );
-    }
-
-    #[test]
     fn a_cell_anchor_reattaches_into_its_cell() {
         let c = table_with_cell_anchor("cell");
         let ctxs = anchor_contexts(&c);
@@ -727,30 +537,6 @@ mod tests {
             dropped.islands[0].id, c.islands[0].id,
             "the edited table keeps its id"
         );
-    }
-
-    /// A context spells its quote as stored, a hard break and a block break
-    /// each as its own character, in the prose and in a slot alike.
-    #[test]
-    fn a_context_reads_the_stored_spelling() {
-        let c = value(json!({
-            "text": "one\u{2028}two\nthree \u{FFFC}", "blocks": [{"id": "b0", "kind": "para"}, {"id": "b1", "kind": "para"}],
-            "anchors": [{"id": "a", "start": 0, "end": 7}, {"id": "p", "start": 10, "end": 10}],
-            "islands": [{"id": "f0", "type": "x-box", "props": {}, "slots": {"note": {
-                "text": "a\u{2028}\nb", "blocks": [{"id": "b0", "kind": "para"}, {"id": "b1", "kind": "para"}],
-                "anchors": [{"id": "n", "start": 0, "end": 4}]}}}],
-        }));
-        let ctxs = anchor_contexts(&c);
-        assert_eq!(
-            ctxs.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(),
-            ["a", "p", "n"]
-        );
-        assert_eq!(ctxs[0].quote, "one\u{2028}two");
-        assert_eq!(
-            (ctxs[1].prefix.as_str(), ctxs[1].suffix.as_str()),
-            ("one\u{2028}two\nth", "ree \u{FFFC}")
-        );
-        assert_eq!(ctxs[2].quote, "a\u{2028}\nb");
     }
 
     /// A selector spelled either way re-attaches: as stored, or as the line

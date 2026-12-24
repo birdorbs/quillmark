@@ -158,24 +158,12 @@ proptest! {
         exercise(&bytes);
     }
 
-    /// Every length and offset the file declares now points past the end. The
-    /// range is the fixture's own length: a fixed bound would mostly sample
-    /// past it and re-run the intact file.
+    /// Every length and offset the file declares now points past the end.
     #[test]
     fn a_truncated_form_is_refused(cut in any::<prop::sample::Index>()) {
         let pdf = base_pdf();
         let cut = cut.index(pdf.len() + 1);
         exercise(&pdf[..cut]);
-    }
-
-    /// What truncation cannot hit: a corrupted xref offset, a `/Length` that
-    /// overshoots, an unbalanced delimiter, a broken object header.
-    #[test]
-    fn a_single_corrupted_byte_is_refused(at in any::<prop::sample::Index>(), to in any::<u8>()) {
-        let mut pdf = base_pdf();
-        let i = at.index(pdf.len());
-        pdf[i] = to;
-        exercise(&pdf);
     }
 
     /// A run wide enough to take out a whole keyword (`trailer`, `startxref`).

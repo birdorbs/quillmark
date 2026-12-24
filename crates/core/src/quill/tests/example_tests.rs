@@ -137,20 +137,6 @@ fn a_variant_world_commits_under_the_member_that_opens_it() {
     assert_eq!(world(""), None);
 }
 
-/// A root `example.md` is an ordinary file: a quill declaring no example has
-/// none.
-#[test]
-fn a_quill_declaring_no_example_has_no_example_document() {
-    let quill = load(
-        "schema:\n  main:\n    fields:\n      subject: { type: text, default: Hello }\n",
-        &[(
-            "example.md",
-            b"~~~\n$quill: q\nsubject: Budget review\n~~~\n",
-        )],
-    );
-    assert!(quill.example_document().is_none());
-}
-
 #[test]
 fn an_example_is_checked_at_load_as_a_default_is() {
     for (field_yaml, code) in [

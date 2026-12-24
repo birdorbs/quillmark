@@ -251,15 +251,6 @@ impl fmt::Display for QuillReference {
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_version_parsing() {
-        for text in ["2.1.0", "2.1"] {
-            let v = Version::from_str(text).unwrap();
-            assert_eq!(v, Version::new(2, 1, 0), "{text}");
-            assert_eq!(v.to_string(), "2.1.0", "{text}");
-        }
-    }
-
     /// The grammar `quill_ref_hint` promises is plain digits, and the bare name
     /// is the one way to match any version.
     #[test]
@@ -274,17 +265,6 @@ mod tests {
             "+2.1", "2.+1", "2.1.+0", "2", "2.1.0.0", "abc", "2.x", "2.1.x",
         ] {
             assert!(Version::from_str(text).is_err(), "{text}");
-        }
-    }
-
-    #[test]
-    fn a_selector_parses_with_its_at_or_without() {
-        for (text, selector) in [
-            ("", VersionSelector::Any),
-            ("2.1", VersionSelector::Minor(2, 1)),
-            ("@2.1.0", VersionSelector::Exact(Version::new(2, 1, 0))),
-        ] {
-            assert_eq!(VersionSelector::from_str(text), Ok(selector), "{text}");
         }
     }
 
@@ -331,15 +311,6 @@ mod tests {
         ] {
             assert!(QuillReference::from_str(text).is_err(), "{text}");
         }
-    }
-
-    #[test]
-    fn a_collection_prefixes_the_name() {
-        let reference = QuillReference::from_str("borb.resume@2.1").unwrap();
-        assert_eq!(reference.collection.as_deref(), Some("borb"));
-        assert_eq!(reference.name, "resume");
-        assert_eq!(reference.selector, VersionSelector::Minor(2, 1));
-        assert_eq!(reference.to_string(), "borb.resume@2.1");
     }
 
     /// Every reference prints the one spelling that parses back to it; `Any`

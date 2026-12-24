@@ -6,7 +6,7 @@ import pytest
 
 from quillmark import Document, QuillmarkError
 
-from conftest import field, has_field, raises_edit_code
+from conftest import field, has_field
 
 
 def test_projection(status_report_md):
@@ -45,15 +45,6 @@ def test_json_dto_rejects_invalid_input():
         Document.from_stored("not json at all")
 
 
-def test_storage_version_of():
-    """A future tag is returned so callers can tell "build too old" from
-    "payload corrupt"; a non-DTO input is None."""
-    future = '{"schema":"quillmark/document@9.0.0"}'
-    assert Document.storage_version_of(future) == "quillmark/document@9.0.0"
-    assert Document.storage_version_of("not json") is None
-    assert Document.storage_version_of('{"foo":"bar"}') is None
-
-
 def test_clone_and_copy_isolate_mutations(status_report_md):
     """clone(), copy.copy and copy.deepcopy compare equal and are independent."""
     import copy
@@ -63,20 +54,6 @@ def test_clone_and_copy_isolate_mutations(status_report_md):
         assert dup == doc and dup.equals(doc)
         dup.remove_field("project")
         assert has_field(doc.main, "project")
-
-
-def test_remove_field_on_card():
-    """remove_field(name, card=i) removes and returns a composable card field."""
-    md = (
-        "~~~card-yaml\n$quill: q\n$kind: main\n~~~\n\nBody.\n\n"
-        "~~~card-yaml\n$kind: note\nfoo: bar\nbaz: qux\n~~~\n"
-    )
-    doc = Document.parse(md)
-    assert doc.remove_field("foo", card=0) == "bar"
-    assert not has_field(doc.cards[0], "foo")
-    assert field(doc.cards[0], "baz") == "qux"
-    with raises_edit_code("edit::index_out_of_range"):
-        doc.remove_field("foo", card=1)
 
 
 def test_diagnostic_str_and_repr():

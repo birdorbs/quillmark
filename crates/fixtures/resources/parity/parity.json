@@ -1082,7 +1082,6 @@
   {
     "name": "mark.anchor",
     "markdown": null,
-    "annotated": "<qm-anchor ref=\"c1\"></qm-anchor>Hi there",
     "content": {
       "anchors": [
         {
@@ -2142,7 +2141,6 @@
   {
     "name": "island.table.props.unnamed",
     "markdown": null,
-    "annotated": "<qm-island ref=\"isl-0\"></qm-island>",
     "content": {
       "blocks": [
         {
@@ -2263,7 +2261,6 @@
   {
     "name": "island.table.cell.unnamed",
     "markdown": null,
-    "annotated": "<qm-island ref=\"isl-0\"></qm-island>",
     "content": {
       "blocks": [
         {
@@ -2388,7 +2385,6 @@
   {
     "name": "island.table.cell.value",
     "markdown": null,
-    "annotated": "<qm-island ref=\"isl-0\"></qm-island>",
     "content": {
       "blocks": [
         {
@@ -2555,7 +2551,6 @@
   {
     "name": "island.table.props.value",
     "markdown": null,
-    "annotated": "<qm-island ref=\"isl-0\"></qm-island>",
     "content": {
       "blocks": [
         {

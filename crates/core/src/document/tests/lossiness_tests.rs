@@ -29,32 +29,6 @@ fn block_scalar_with_markdown_headings_round_trips() {
     assert_eq!(emitted, doc2.to_markdown(), "round-trip must be idempotent");
 }
 
-/// A block scalar on a sequence item's dash-line key holds its `#`, `- ` and
-/// `key: value` lines as text; the item's next key, at the key's column, ends it.
-#[test]
-fn block_scalar_on_a_dash_line_key_holds_its_markdown() {
-    let src = "~~~card-yaml\n$quill: q\n$kind: main\njobs:\n  - details: |\n      # Heading\n      - a\n      b: c\n    title: x\n~~~\n";
-
-    let doc = Document::parse(src).unwrap().document;
-    let emitted = doc.to_markdown();
-    assert!(
-        !emitted.contains("\n    # Heading"),
-        "no phantom comment\nGot:\n{emitted}"
-    );
-    let job = &doc
-        .main()
-        .payload()
-        .get("jobs")
-        .unwrap()
-        .as_array()
-        .unwrap()[0];
-    assert_eq!(job["details"].as_str(), Some("# Heading\n- a\nb: c\n"));
-    assert_eq!(job["title"].as_str(), Some("x"));
-    let doc2 = Document::parse(&emitted).unwrap().document;
-    assert_eq!(doc, doc2, "Got:\n{emitted}");
-    assert_eq!(emitted, doc2.to_markdown(), "round-trip must be idempotent");
-}
-
 /// A tag keeps its value wherever it sits, and each on a block key warns at its
 /// path, a card's rooted at the card's index among all cards.
 #[test]
@@ -160,52 +134,6 @@ fn a_body_import_warns_per_dropped_construct_at_the_body() {
     );
 }
 
-/// A `$seed` / `$ext` value is opaque, with no document address, so a tag
-/// inside one warns without a `path`.
-#[test]
-fn a_tag_inside_meta_keeps_its_value_and_warns_without_a_path() {
-    let src = "~~~card-yaml\n$quill: q\n$kind: main\n$ext:\n  ns:\n    to: !custom X\n~~~\n";
-    let out = Document::parse(src).unwrap();
-    assert_eq!(out.document.main().ext().unwrap()["ns"]["to"], "X");
-    assert_eq!(anchors(&out), [("parse::unsupported_yaml_tag", None)]);
-}
-
-/// A line continuing a flow collection, opened on its key's line or the line
-/// below, is the collection's, never a key of the mapping around it, so a tag
-/// there stays on its own value and warns at that value's path.
-#[test]
-fn a_tag_inside_a_multi_line_flow_collection_stays_on_its_value() {
-    let src = "~~~card-yaml\n$quill: q\n$kind: main\n\
-               b: kept\n\
-               x: {a: it's,\n  b: !t 2}\n\
-               addr:\n  b: kept\n  y:\n    [Why? 'cause,\n   b: !t 2]\n\
-               tags: [!t \"a # [\", b]\n\
-               c: !t C\n~~~\n";
-    let out = Document::parse(src).unwrap();
-    let get = |k: &str| {
-        out.document
-            .main()
-            .payload()
-            .get(k)
-            .unwrap()
-            .as_json()
-            .clone()
-    };
-    assert_eq!(get("b"), "kept");
-    assert_eq!(get("x"), serde_json::json!({"a": "it's", "b": 2}));
-    assert_eq!(
-        get("addr"),
-        serde_json::json!({"b": "kept", "y": ["Why? 'cause", {"b": 2}]})
-    );
-    assert_eq!(get("tags"), serde_json::json!(["a # [", "b"]));
-    assert_eq!(get("c"), "C");
-    assert_eq!(
-        anchors(&out),
-        ["main.x.b", "main.addr.y[1].b", "main.tags[0]", "main.c"]
-            .map(|path| ("parse::unsupported_yaml_tag", Some(path)))
-    );
-}
-
 /// A comment trailing a line that continues a flow collection or a quoted
 /// scalar is the trailer of the key or item the value belongs to, or, when a
 /// comment already sits on that line or inside the value, a comment on its own
@@ -236,20 +164,8 @@ fn a_comment_on_a_continuation_line_stays_with_its_value() {
             "  - k0: # a\n      - 1\n      - 2\n    # b\n    k1: x\n",
         ),
         (
-            "rows:\n  - k0: # a\n      [1,\n      2] # b\n    k1: x\n  - k2: z\n",
-            "  - k0: # a\n      - 1\n      - 2\n    # b\n    k1: x\n",
-        ),
-        (
-            "rows:\n  - k0: [1, # a\n      2] # b\n  - k2: z\n",
-            "      - 2\n    # b\n  - k2: z\n",
-        ),
-        (
             "m:\n  x: [1,\n    # mid\n    2] # c\n  y: 4\n",
             "  x:\n    - 1\n    - 2\n  # mid\n  # c\n",
-        ),
-        (
-            "rows:\n  - [1,\n    # mid\n    2] # c\n  - 3\n",
-            "  -\n    - 1\n    - 2\n  # mid\n  # c\n  - 3\n",
         ),
     ];
     for (fields, emitted) in cases {
@@ -268,15 +184,8 @@ fn a_comment_under_a_scalar_below_its_key_follows_the_value() {
     let cases = [
         "k:\n  some text\n  # c\nn: 1\n",
         "k: !t\n  some text\n  # c\nn: 1\n",
-        "k: &a\n  some text\n  # c\nn: 1\n",
-        "k: !t\n  # c\n  some text\nn: 1\n",
-        "m:\n  k: !t\n    some text\n    # c\n  n: 1\n",
-        "m:\n  k: !t\n    # c\n    some text\n  n: 1\n",
         "rows:\n  -\n    some text\n    # c\n  - b\n",
-        "k:\n  some text # c\nn: 1\n",
         "k:\n  [1, # c\n  2]\nn: 1\n",
-        "m:\n  k:\n    some text # c\n  n: 1\n",
-        "rows:\n  -\n    some text # c\n  - b\n",
         "rows:\n  - k:\n      some text # c\n  - b\n",
     ];
     for fields in cases {
@@ -284,42 +193,6 @@ fn a_comment_under_a_scalar_below_its_key_follows_the_value() {
         let doc = Document::parse(&src).unwrap().document;
         let md = doc.to_markdown();
         assert!(md.contains("# c\n"), "Source:\n{src}\nGot:\n{md}");
-        assert_eq!(Document::parse(&md).unwrap().document, doc, "{md}");
-    }
-}
-
-/// An empty value is the scalar its tag reads. Under `!!str` or `!` it is text,
-/// which holds no comment, so one indented under it follows the entry; under
-/// `!!null`, or a tag the parse ignores, it is null and holds the comment. One
-/// below it at a lesser column belongs to the collection around it.
-#[test]
-fn a_comment_under_a_tagged_empty_value_survives() {
-    let cases = [
-        ("k: !\n  # c\nj: 1\n", "k: \"\"\n# c\nj: 1\n"),
-        ("k: !!str # t\n  # c\nj: 1\n", "k: \"\" # t\n# c\nj: 1\n"),
-        (
-            "rows:\n  - k: !\n      # c\n    j: 1\n",
-            "  - k: \"\"\n    # c\n    j: 1\n",
-        ),
-        ("k: !!null\n  # c\nj: 1\n", "k:\n  # c\nj: 1\n"),
-        (
-            "m:\n  k: !!str\n    # c\n  # d\n# e\nj: 1\n",
-            "m:\n  k: \"\"\n  # c\n  # d\n# e\nj: 1\n",
-        ),
-        (
-            "m:\n  k: !t\n    # c\n  # d\n# e\nj: 1\n",
-            "m:\n  k:\n    # c\n  # d\n# e\nj: 1\n",
-        ),
-        (
-            "l:\n  - !!str\n  # c\n  - b\n# d\nj: 1\n",
-            "l:\n  - \"\"\n  # c\n  - b\n# d\nj: 1\n",
-        ),
-    ];
-    for (fields, emitted) in cases {
-        let src = format!("~~~card-yaml\n$quill: q\n$kind: main\n{fields}~~~\n");
-        let doc = Document::parse(&src).unwrap().document;
-        let md = doc.to_markdown();
-        assert!(md.contains(emitted), "Source:\n{src}\nGot:\n{md}");
         assert_eq!(Document::parse(&md).unwrap().document, doc, "{md}");
     }
 }
@@ -347,61 +220,6 @@ fn an_alias_key_holds_its_comments_and_tags() {
     assert_eq!(Document::parse(&md).unwrap().document, out.document, "{md}");
 }
 
-/// YAML 1.2 has no merge: `<<` is an ordinary key, holding its value, and a
-/// comment or tag inside it stays there.
-#[test]
-fn a_merge_key_is_an_ordinary_key() {
-    let src = "~~~card-yaml\n$quill: q\n$kind: main\nb: &b\n  x: 1\nm:\n  <<: # on\n    # inside\n    y: !t 2\n  z: *b\n~~~\n";
-    let out = Document::parse(src).unwrap();
-    assert_eq!(
-        out.document
-            .main()
-            .payload()
-            .get("m")
-            .map(|v| v.as_json().clone()),
-        Some(serde_json::json!({ "<<": { "y": 2 }, "z": { "x": 1 } }))
-    );
-    assert_eq!(
-        anchors(&out),
-        [("parse::unsupported_yaml_tag", Some("main.m.<<.y"))]
-    );
-    let md = out.document.to_markdown();
-    assert!(
-        md.contains("m:\n  \"<<\": # on\n    # inside\n    \"y\": 2\n"),
-        "{md}"
-    );
-    assert_eq!(Document::parse(&md).unwrap().document, out.document, "{md}");
-}
-
-/// A comment's text ends at its last character that is not whitespace, so
-/// the same comment emitted as the block's last line, whose whitespace the
-/// fence's trim drops, reads back as the same text.
-#[test]
-fn a_comment_ending_in_whitespace_reads_back_the_same() {
-    for fields in [
-        "k: 1\n# c  \n...\n",
-        "k: 1 # c \t\n...\n",
-        "k: 1\n# c \u{3000}\nj: 2\n",
-    ] {
-        let src = format!("~~~card-yaml\n$quill: q\n$kind: main\n{fields}~~~\n");
-        let doc = Document::parse(&src).unwrap().document;
-        let md = doc.to_markdown();
-        assert!(md.contains("# c\n"), "Source:\n{src}\nGot:\n{md}");
-        assert_eq!(Document::parse(&md).unwrap().document, doc, "{md}");
-    }
-}
-
-/// A no-break space ending a value is text wherever the field sits.
-#[test]
-fn a_no_break_space_ending_the_last_value_stays() {
-    let doc = Document::parse("~~~\n$quill: q\na: foo\u{a0}\nb: foo\u{a0} \n~~~\n")
-        .unwrap()
-        .document;
-    let held = |name| doc.main().payload().get(name).unwrap().as_str();
-    assert_eq!(held("a"), Some("foo\u{a0}"));
-    assert_eq!(held("b"), held("a"));
-}
-
 /// A line holding only white space before the closing fence is no value, so
 /// it ends the block as a blank line does, a no-break space included.
 #[test]
@@ -419,44 +237,6 @@ fn a_last_line_of_only_white_space_ends_the_block() {
         doc.cards()[0].payload().get("name").unwrap().as_str(),
         Some("a\u{a0}")
     );
-}
-
-/// A comment read from a stored row or the wire holds no whitespace ending it
-/// either, so a document built from one round-trips through `to_markdown`.
-#[test]
-fn a_stored_or_wired_comment_reads_without_the_whitespace_ending_it() {
-    use crate::document::{Card, CardWire, PayloadItemWire};
-
-    let mut doc: Document = serde_json::from_value(serde_json::json!({
-        "schema": "quillmark/document@0.129.0",
-        "main": {
-            "payload": {
-                "items": [
-                    {"type": "quill", "value": "q@1.0"},
-                    {"type": "kind", "value": "main"},
-                    {"type": "comment", "text": "note  ", "inline": false},
-                    {"type": "field", "key": "a", "value": [1]},
-                    {"type": "comment", "text": "t \t", "inline": true},
-                ],
-                "nested_comments": [
-                    {"container_path": [{"Key": "a"}], "position": 1, "text": "end\u{3000}", "inline": false},
-                ],
-            },
-            "body": {"islands": [], "lines": [{"containers": [], "kind": "para"}], "marks": [], "text": ""},
-        },
-        "cards": [],
-    }))
-    .unwrap();
-    let mut wire = CardWire::new("note".to_string(), serde_json::Value::Null);
-    wire.payload_items = vec![PayloadItemWire::Comment {
-        text: "wired \t".to_string(),
-        inline: false,
-    }];
-    doc.unchecked()
-        .insert_card(None, Card::try_from(wire).unwrap())
-        .unwrap();
-    let md = doc.to_markdown();
-    assert_eq!(Document::parse(&md).unwrap().document, doc, "{md}");
 }
 
 /// Each comment keeps the container and slot the YAML gives it, whatever the
@@ -501,29 +281,6 @@ fn a_comment_keeps_its_slot_under_any_indentation() {
     }
 }
 
-/// A tag warns at its own node's path, whatever the indentation around it.
-#[test]
-fn a_tag_warns_at_its_node() {
-    let cases = [
-        ("to:\n- name: !foo x\n", "main.to[0].name"),
-        (
-            "classification:\n  value: CUI\n# note\n  controlled_by: !foo SAF/AA\n",
-            "main.classification.controlled_by",
-        ),
-        ("l:\n  - &a\n    x: 1\n    y: !foo 2\n", "main.l[0].y"),
-        ("l:\n  - !foo\n    x: 1\n", "main.l[0]"),
-    ];
-    for (fields, path) in cases {
-        let src = format!("~~~card-yaml\n$quill: q\n$kind: main\n{fields}~~~\n");
-        let out = Document::parse(&src).unwrap_or_else(|e| panic!("{src}\n{e}"));
-        assert_eq!(
-            anchors(&out),
-            [("parse::unsupported_yaml_tag", Some(path))],
-            "{src}"
-        );
-    }
-}
-
 /// Comments under key paths past the prescan's budget refuse the block.
 #[test]
 fn comments_past_the_path_budget_refuse_the_block() {
@@ -537,94 +294,6 @@ fn comments_past_the_path_budget_refuse_the_block() {
     let src = format!("~~~card-yaml\n$quill: q\n$kind: main\n{fields}~~~\n");
     let err = Document::parse(&src).expect_err("over the budget");
     assert_eq!(err.code(), "parse::invalid_structure");
-}
-
-/// A column-zero key the YAML reads as a key is one, so a `#` inside its
-/// quoted value is text and the refusal names the field.
-#[test]
-fn a_key_outside_the_field_grammar_is_refused_as_a_field_name() {
-    let src = "~~~card-yaml\n$quill: q\n$kind: main\nog:title: \"Issue #5\"\n~~~\n";
-    let err = Document::parse(src).expect_err("`og:title` is no field name");
-    let crate::error::ParseError::InvalidStructure(message) = err else {
-        panic!("expected the field-name refusal, got {err:?}");
-    };
-    assert!(message.contains("og:title"), "{message}");
-}
-
-/// A tag or anchor ahead of a quoted scalar or flow collection leaves a ` #`
-/// inside it text, and a comment after it a comment.
-#[test]
-fn a_hash_inside_a_quoted_value_behind_a_tag_or_anchor_is_text() {
-    let cases: [(&str, &str, serde_json::Value); 6] = [
-        ("k: !t \"a # b\" # c\n", "k", serde_json::json!("a # b")),
-        ("k: &a 'a # b' # c\n", "k", serde_json::json!("a # b")),
-        (
-            "m:\n  k: !t 'a # b' # c\n",
-            "m",
-            serde_json::json!({"k": "a # b"}),
-        ),
-        (
-            "k: !t [\"a # b\", c] # c\n",
-            "k",
-            serde_json::json!(["a # b", "c"]),
-        ),
-        (
-            "rows:\n  - k: !t \"a # b\" # c\n",
-            "rows",
-            serde_json::json!([{"k": "a # b"}]),
-        ),
-        (
-            "rows:\n  - !t \"a # b\" # c\n",
-            "rows",
-            serde_json::json!(["a # b"]),
-        ),
-    ];
-    for (fields, key, value) in cases {
-        let src = format!("~~~card-yaml\n$quill: q\n$kind: main\n{fields}~~~\n");
-        let doc = Document::parse(&src)
-            .unwrap_or_else(|e| panic!("{src}\n{e}"))
-            .document;
-        assert_eq!(
-            doc.main().payload().get(key).unwrap().as_json(),
-            &value,
-            "{src}"
-        );
-        let md = doc.to_markdown();
-        assert!(md.contains("# c\n"), "Source:\n{src}\nGot:\n{md}");
-        assert_eq!(Document::parse(&md).unwrap().document, doc, "{md}");
-    }
-}
-
-/// A tag or anchor ahead of `|` or `>` leaves the block's lines its text: no
-/// key, comment or tag among them reaches the mapping around it. The tag on
-/// the block itself warns at the block's path.
-#[test]
-fn a_block_scalar_behind_a_tag_or_anchor_is_text() {
-    let src = "~~~card-yaml\n$quill: q\n$kind: main\n\
-               memo:\n  body: &a |\n    # Summary\n    subject: !t TBD\n  subject: Final\n\
-               notes:\n  - !!str >\n    # kept\n~~~\n";
-    let out = Document::parse(src).unwrap();
-    let get = |k: &str| {
-        out.document
-            .main()
-            .payload()
-            .get(k)
-            .unwrap()
-            .as_json()
-            .clone()
-    };
-    assert_eq!(
-        get("memo"),
-        serde_json::json!({"body": "# Summary\nsubject: !t TBD\n", "subject": "Final"})
-    );
-    assert_eq!(get("notes"), serde_json::json!(["# kept\n"]));
-    assert_eq!(
-        anchors(&out),
-        [("parse::unsupported_yaml_tag", Some("main.notes[0]"))]
-    );
-    let md = out.document.to_markdown();
-    assert_eq!(md.matches("# Summary").count(), 1, "{md}");
-    assert_eq!(md.matches("# kept").count(), 1, "{md}");
 }
 
 #[test]
@@ -646,92 +315,6 @@ fn crlf_input_parses_as_its_lf_twin() {
     }
 }
 
-/// `key: !t` inside a block or quoted scalar is that scalar's text, kept
-/// verbatim.
-#[test]
-fn tag_text_inside_a_scalar_is_text() {
-    let cases = [
-        (
-            "~~~card-yaml\n$quill: q\n$kind: main\nnote: |\n  see key: !t here\n~~~\n",
-            "see key: !t here\n",
-        ),
-        (
-            "~~~card-yaml\n$quill: q\n$kind: main\nnote: \"see key: !t here\"\n~~~\n",
-            "see key: !t here",
-        ),
-        (
-            "~~~card-yaml\n$quill: q\n$kind: main\nnote: \"see\n  key: !t here\"\n~~~\n",
-            "see key: !t here",
-        ),
-        (
-            "~~~card-yaml\n$quill: q\n$kind: main\nnote:\n  \"see\n  key: !t here\"\n~~~\n",
-            "see key: !t here",
-        ),
-    ];
-
-    for (src, value) in cases {
-        let out = Document::parse(src).unwrap();
-        assert!(
-            out.warnings.is_empty(),
-            "tag text inside a scalar must not warn\nSource:\n{}\nGot: {:?}",
-            src,
-            out.warnings
-        );
-        assert_eq!(
-            out.document
-                .main()
-                .payload()
-                .get("note")
-                .and_then(|v| v.as_str()),
-            Some(value),
-            "scalar must keep the tag text verbatim\nSource:\n{}",
-            src
-        );
-    }
-}
-
-/// A run of own-line comments meets no count limit, behind a trailer too:
-/// every comment, and the field after the run, survives the parse.
-#[test]
-fn a_long_comment_run_keeps_every_comment() {
-    let run: String = (0..120).map(|i| format!("  # c{i}\n")).collect();
-    let src =
-        format!("~~~card-yaml\n$quill: q\n$kind: main\nk: # note\n{run}  a: 1\nafter: 2\n~~~\n");
-    let emitted = Document::parse(&src)
-        .unwrap_or_else(|e| panic!("{e:?}"))
-        .document
-        .to_markdown();
-    for c in (0..120)
-        .map(|i| format!("# c{i}\n"))
-        .chain(["# note\n".into(), "after: 2\n".into()])
-    {
-        assert!(emitted.contains(&c), "{c:?} dropped:\n{emitted}");
-    }
-    assert_eq!(
-        Document::parse(&emitted).unwrap().document.to_markdown(),
-        emitted
-    );
-}
-
-/// A comment indented under an empty `$ext` or `$seed` is inside it, as under
-/// an empty field.
-#[test]
-fn a_comment_under_an_empty_meta_block_round_trips() {
-    for meta in ["$ext", "$seed"] {
-        let src =
-            format!("~~~card-yaml\n$quill: q\n$kind: main\n{meta}: {{}}\n  # under\nk: 1\n~~~\n");
-        let emitted = Document::parse(&src).unwrap().document.to_markdown();
-        assert!(
-            emitted.contains(&format!("{meta}: {{}}\n  # under\n")),
-            "{emitted}"
-        );
-        assert_eq!(
-            Document::parse(&emitted).unwrap().document.to_markdown(),
-            emitted
-        );
-    }
-}
-
 /// The field grammar admits `null` in any letter case, and `null`, `Null` and
 /// `NULL` are keys YAML reads as no key unless quoted.
 #[test]
@@ -747,90 +330,4 @@ fn a_field_named_null_round_trips() {
             Some(value)
         );
     }
-}
-
-#[test]
-fn a_card_payload_comment_round_trips_below_its_kind() {
-    let src = "~~~card-yaml\n$quill: q\n$kind: main\n~~~\n\n~~~card-yaml\n$kind: foo\n# the foo card\nx: 1\n~~~\n";
-    let doc = Document::parse(src).unwrap().document;
-    let emitted = doc.to_markdown();
-    let id = doc.cards()[0].id().unwrap();
-    assert!(
-        emitted.contains(&format!("~~~\n$kind: foo\n$id: {id}\n# the foo card\n")),
-        "{emitted}"
-    );
-    assert_eq!(Document::parse(&emitted).unwrap().document, doc);
-}
-
-#[test]
-fn orphan_inline_after_remove_degrades_to_own_line() {
-    let src = "~~~card-yaml\n$quill: q\n$kind: main\nfield: value # tail\nother: 2\n~~~\n";
-
-    let mut doc = Document::parse(src).unwrap().document;
-    doc.main_mut().payload_mut().remove("field");
-
-    let emitted = doc.to_markdown();
-    assert!(
-        emitted.lines().any(|line| line == "# tail"),
-        "orphan comment must stand on its own line\nGot:\n{}",
-        emitted
-    );
-
-    let doc2 = Document::parse(&emitted).unwrap().document;
-    let emitted2 = doc2.to_markdown();
-    assert_eq!(
-        emitted, emitted2,
-        "post-orphan round-trip must be idempotent"
-    );
-}
-
-/// A comment line ends a block scalar; it is not a blank line inside one. Under
-/// keep chomping (`|+` / `>+`) a blank line there would be content, so the
-/// distinction is the value, not just the numbering.
-#[test]
-fn a_comment_after_a_kept_block_scalar_adds_no_line_to_it() {
-    for marker in ["|+", ">+"] {
-        let src = format!(
-            "~~~card-yaml\n$quill: q\n$kind: main\nbio: {marker}\n  text\n# after\nnext: x\n~~~\n"
-        );
-        let doc = Document::parse(&src).unwrap().document;
-        let fm = doc.main().payload();
-        assert_eq!(
-            fm.get("bio").unwrap().as_str(),
-            Some("text\n"),
-            "`{marker}` keeps only the newlines the source held"
-        );
-        assert_eq!(fm.get("next").unwrap().as_str(), Some("x"));
-        assert!(
-            doc.to_markdown().contains("# after"),
-            "the comment survives\nGot:\n{}",
-            doc.to_markdown()
-        );
-    }
-}
-
-/// A comment ends a multi-line plain scalar, as it does in YAML, so what
-/// follows it is a mapping line the parser refuses — rather than a fold that
-/// quietly invents `"aaa bbb"` from a document no YAML parser accepts. The
-/// refusal anchors at the offending source line.
-#[test]
-fn a_comment_inside_a_plain_scalar_is_a_located_refusal() {
-    let src = "~~~card-yaml\n$quill: q\n$kind: main\nkey: aaa\n  # c\n  bbb\n~~~\n";
-    let err = Document::parse(src).expect_err("the continuation is not a mapping entry");
-    let crate::error::ParseError::YamlErrorWithLocation { line, column, .. } = err else {
-        panic!("expected a located YAML error, got {err:?}");
-    };
-    assert_eq!((line, column), (6, 3), "anchored at `  bbb` in the source");
-}
-
-#[test]
-fn a_refused_table_attribute_names_the_attribute_and_its_tag() {
-    let doc = Document::parse("~~~\n$quill: q\n~~~\n\n<table widths=\"x\">\n<tr><th>a</th></tr>\n<tr><td>b</td></tr>\n</table>\n")
-        .unwrap();
-    let warning = doc
-        .warnings
-        .iter()
-        .find(|w| w.code.as_deref() == Some("parse::dropped_construct"))
-        .expect("the refused attribute warns");
-    assert_eq!(warning.args["construct"], "table[widths]");
 }

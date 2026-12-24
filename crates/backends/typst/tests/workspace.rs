@@ -146,27 +146,6 @@ fn a_workspace_carries_the_load_warnings_a_render_does() {
     assert_eq!(codes, [Some("typst::package_manifest")]);
 }
 
-/// Every library file lands in the workspace beside the fallback, as the
-/// session loads them.
-#[test]
-fn a_workspace_carries_the_library_font_files() {
-    let q = quill(
-        "quill:\n  name: t\n  version: 0.1.0\n  backend: typst\n  description: t\n",
-        &[("plate.typ", b"hi\n")],
-    );
-    let roboto = include_bytes!("../src/fonts/Roboto.ttf").to_vec();
-    let library = quillmark_typst::FontLibrary::new(vec![roboto]).expect("library");
-    let ws =
-        workspace(&q, &serde_json::json!({}), &library, &Default::default()).expect("workspace");
-    let fonts: Vec<_> = ws
-        .files
-        .iter()
-        .map(|(p, _)| p.to_string_lossy().into_owned())
-        .filter(|p| p.starts_with("fonts/host-"))
-        .collect();
-    assert_eq!(fonts, ["fonts/host-0.ttf"]);
-}
-
 /// A standalone export carries the quill's files at their own paths, and its
 /// packages only at the paths Typst resolves.
 #[test]

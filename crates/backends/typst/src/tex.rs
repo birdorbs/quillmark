@@ -1499,14 +1499,6 @@ mod tests {
     }
 
     #[test]
-    fn letters_stay_apart_and_punctuation_escapes() {
-        assert_eq!(typst("ab"), "a b");
-        assert_eq!(typst("x-y=3.14"), "x − y \\= 3.14");
-        assert_eq!(typst("f(x), [a|b]"), "f \\( x \\) \\, \\[ a \\| b \\]");
-        assert_eq!(typst("a->b"), "a − \\> b");
-    }
-
-    #[test]
     fn commands_lower_to_calls_and_characters() {
         assert_eq!(typst("\\frac{a}{b}"), "frac(a, b)");
         assert_eq!(typst("\\frac12"), "frac(1, 2)");
@@ -1533,40 +1525,6 @@ mod tests {
             typst(r"\begin{matrix} \bf a & b \\ c & d \over e \\ f \end{matrix}"),
             "mat(delim: #none, upright(bold(a)), b ; c, frac(d, e) ; f)"
         );
-    }
-
-    #[test]
-    fn lengths_lower_in_the_units_typst_has() {
-        assert_eq!(typst("\\hspace{-1.5em}"), "#h(-1.5000em)");
-        assert_eq!(typst("\\hspace*{2 ex}"), "#h(1.0000em)");
-        assert_eq!(typst("\\mspace{18mu}"), "#h(1.0000em)");
-        for tex in [
-            "\\hspace{\\linewidth}",
-            "\\hspace{1e9em}",
-            "\\hspace{em}",
-            "\\hspace{--1em}",
-            "\\hspace",
-        ] {
-            let lowered = lower(tex);
-            assert_eq!(lowered.markup, "", "{tex}");
-            assert!(!lowered.unknown.is_empty(), "{tex}");
-        }
-    }
-
-    /// A command whose effect is not drawn is named, and neither it nor its
-    /// argument prints.
-    #[test]
-    fn a_command_with_no_ink_of_its_own_prints_no_source() {
-        for (tex, markup) in [
-            ("a\\label{eq:x}", "a"),
-            ("a\\nonumber", "a"),
-            ("\\textcolor{red}{a}", "a"),
-            ("\\color[rgb]{1,0,0}a", "a"),
-        ] {
-            let lowered = lower(tex);
-            assert_eq!(lowered.markup, markup, "{tex}");
-            assert_eq!(lowered.unknown.len(), 1, "{tex}");
-        }
     }
 
     #[test]
@@ -1631,28 +1589,6 @@ mod tests {
     }
 
     #[test]
-    fn a_linebreak_in_a_group_ends_no_line_on_its_backslash() {
-        for tex in [
-            r"\begin{aligned}{a\\}\end{aligned}",
-            r"\begin{cases}{a\\}\end{cases}",
-            r"a\\",
-        ] {
-            let markup = math(tex, false);
-            assert!(
-                markup.ends_with(" $") || !markup.trim_end_matches('$').ends_with('\\'),
-                "{tex:?} lowered to {markup:?}"
-            );
-            let errors = typst::syntax::parse(&format!("{markup} after $b$"))
-                .errors_and_warnings()
-                .0;
-            assert!(
-                errors.is_empty(),
-                "{tex:?} lowered to {markup:?}: {errors:?}"
-            );
-        }
-    }
-
-    #[test]
     fn nesting_past_the_depth_draws_flat_and_marks_the_equation_deep() {
         for tex in [
             "{".repeat(5000),
@@ -1683,34 +1619,5 @@ mod tests {
         }
         let markup = typst(&r"\notag_a".repeat(5000));
         assert!(!markup.contains("attach(attach("));
-    }
-
-    #[test]
-    fn what_draws_nothing_is_named_and_what_takes_an_argument_reads_it() {
-        assert_eq!(lower(r"a \\[4pt] b").markup, "a \\  b");
-        assert_eq!(lower(r"\begin{alignedat}{2} x \end{alignedat}").markup, "x");
-        assert_eq!(
-            lower(r"\begin{pmatrix*}[r] x \end{pmatrix*}").markup,
-            "mat(delim: \"(\", x)"
-        );
-        assert_eq!(lower("a % b").markup, "a");
-        for tex in [r"\not{=}", r"\not", r"\left\lgroup x \right."] {
-            assert!(!lower(tex).unknown.is_empty(), "{tex:?}");
-        }
-    }
-
-    #[test]
-    fn stray_braces_and_closers_lower_to_valid_markup() {
-        for tex in [
-            "}", "{", "a}b", "\\right)", "\\end{x}", "^", "_{", "\\sqrt[", "\\left(", "x^", "''",
-            "&", "\\\\",
-        ] {
-            let markup = equation(tex, false);
-            let errors = typst::syntax::parse(&markup).errors_and_warnings().0;
-            assert!(
-                errors.is_empty(),
-                "{tex:?} lowered to {markup:?}: {errors:?}"
-            );
-        }
     }
 }

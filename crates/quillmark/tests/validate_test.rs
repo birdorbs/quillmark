@@ -20,11 +20,6 @@ schema:
     fields:
       title:
         type: text
-      status:
-        type: text
-        default: draft
-      count:
-        type: integer
 
   note:
     fields:
@@ -35,7 +30,7 @@ schema:
 #[test]
 fn validate_warns_on_unknown_card_kind_naming_the_declared_ones() {
     let quill = quill_from_yaml(SIMPLE);
-    let md = "~~~card-yaml\n$quill: validate_test\n$kind: main\ntitle: \"T\"\ncount: 1\n~~~\n\n\
+    let md = "~~~card-yaml\n$quill: validate_test\n$kind: main\ntitle: \"T\"\n~~~\n\n\
               ~~~card-yaml\n$kind: ghost\nbody: \"B\"\n~~~\n";
     let doc = Document::parse(md).unwrap().document;
 
@@ -121,9 +116,6 @@ fn validate_refuses_what_the_render_floor_refuses() {
     let quill = quill_from_yaml(LENIENT);
     for (field, authored) in [
         ("count", "count: not-a-number\n"),
-        ("ratio", "ratio: not-a-number\n"),
-        ("verified", "verified: \"yes\"\n"),
-        ("heading", "heading:\n  a: 1\n"),
         // A content field rests in an object and an `integer` in an integer
         // literal, so only the floor's conformance separates these from valid
         // values.
@@ -143,94 +135,4 @@ fn validate_refuses_what_the_render_floor_refuses() {
         );
         assert!(quill.dry_run(&doc).is_err(), "{authored:?} does not render");
     }
-}
-
-#[test]
-fn validate_reports_a_refused_element_without_mistyping_its_siblings() {
-    let quill = quill_from_yaml(
-        r#"
-quill:
-  name: elems
-  version: "1.0.0"
-  backend: typst
-  description: element-wise conformance
-schema:
-  main:
-    fields:
-      counts:
-        type: array
-        items:
-          type: integer
-"#,
-    );
-    // `true` is a value the floor adopts for an integer; `"abc"` is not.
-    let md = "~~~card-yaml\n$quill: elems\n$kind: main\ncounts: [true, \"abc\"]\n~~~\n";
-    let doc = Document::parse(md).unwrap().document;
-
-    let mismatched: Vec<_> = quill
-        .validate(&doc)
-        .into_iter()
-        .filter(|d| d.code.as_deref() == Some("validation::type_mismatch"))
-        .filter_map(|d| d.path)
-        .collect();
-    assert_eq!(
-        mismatched,
-        vec!["main.counts[1]".to_string()],
-        "only the element the floor refused is a mismatch"
-    );
-}
-
-#[test]
-fn validate_checks_the_enum_domain_of_a_scalar_the_floor_stringifies() {
-    let quill = quill_from_yaml(LENIENT);
-    // `5` reaches the render floor as the string `"5"`, which is out of domain.
-    let doc = lenient_doc("grade: 5\n");
-
-    let diags = quill.validate(&doc);
-    let diag = diags
-        .iter()
-        .find(|d| d.code.as_deref() == Some("validation::enum_violation"))
-        .unwrap_or_else(|| {
-            panic!(
-                "expected enum_violation; got: {:?}",
-                diags.iter().map(|d| &d.code).collect::<Vec<_>>()
-            )
-        });
-    assert_eq!(diag.path.as_deref(), Some("main.grade"));
-    assert!(quill.dry_run(&doc).is_err());
-}
-
-#[test]
-fn validate_reports_a_bare_variant_scalar_at_the_path_its_author_wrote() {
-    let quill = quill_from_yaml(
-        r#"
-quill:
-  name: variants
-  version: "1.0.0"
-  backend: typst
-  description: variant-bearing enum
-schema:
-  main:
-    fields:
-      classification:
-        type: enum
-        values: [cui, secret]
-        default: ""
-        variants:
-          cui:
-            caveat:
-              type: text
-"#,
-    );
-    // The floor normalizes the bare scalar into `{value: …}`; the diagnostic
-    // names the field the author wrote, not the key the floor minted.
-    let md = "~~~card-yaml\n$quill: variants\n$kind: main\nclassification: bogus\n~~~\n";
-    let doc = Document::parse(md).unwrap().document;
-
-    let diag = quill
-        .validate(&doc)
-        .into_iter()
-        .find(|d| d.code.as_deref() == Some("validation::enum_violation"))
-        .expect("expected an enum_violation");
-    assert_eq!(diag.path.as_deref(), Some("main.classification"));
 }

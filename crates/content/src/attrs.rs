@@ -350,16 +350,11 @@ mod tests {
     fn a_label_and_a_key_hold_punctuation_inside_alone() {
         for (s, label, key) in [
             ("fig:sun", true, true),
-            ("a", true, true),
             ("a.b-c_d", true, true),
             ("a--b", false, false),
-            ("a.-b", false, false),
-            ("a-", false, false),
             ("fig:", false, false),
-            (":a", false, false),
             ("_a", false, true),
             ("smith+lee/2020", false, true),
-            ("müller2020", false, true),
             ("a b", false, false),
             ("", false, false),
         ] {

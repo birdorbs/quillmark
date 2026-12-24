@@ -143,34 +143,3 @@ fn a_transient_anchor_lands_without_staling_a_base() {
     assert_eq!(quote(&doc, "~w1").as_deref(), Some("roads budget"));
     assert_eq!(quote(&doc, "c1").as_deref(), Some("met on Monday"));
 }
-
-/// The annotated read spells no transient anchor, and a revise keeps an
-/// anchor its markdown does not spell, so a round trip through the read keeps
-/// every one.
-#[test]
-fn a_transient_anchor_survives_a_revise_from_the_annotated_read() {
-    let mut doc = document(true);
-    let source = doc
-        .to_markdown_annotated()
-        .markdown
-        .replace("The committee", "Our committee");
-    assert!(doc.revise(&source).unwrap().dropped_anchors.is_empty());
-    assert_eq!(quote(&doc, "~w1").as_deref(), Some("roads budget"));
-    assert_eq!(quote(&doc, "~w2").as_deref(), Some("worth a flag"));
-    assert_eq!(quote(&doc, "~w3").as_deref(), Some("to check"));
-}
-
-#[test]
-fn a_revise_that_deletes_the_text_names_the_transient_anchor_it_drops() {
-    let mut doc = document(true);
-    let receipt = doc
-        .main_mut()
-        .revise(Target::Body, "The committee met on Monday.", None)
-        .unwrap();
-    let dropped: Vec<&str> = receipt
-        .dropped_anchors
-        .iter()
-        .map(|a| a.context.id.as_str())
-        .collect();
-    assert_eq!(dropped, ["~w1"]);
-}

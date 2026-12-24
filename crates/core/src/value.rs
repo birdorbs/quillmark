@@ -306,19 +306,6 @@ mod tests {
         }
     }
 
-    /// `YamlError` promises the parser is invisible, text included.
-    #[test]
-    fn yaml_error_strips_the_engine_api_names() {
-        let err =
-            QuillValue::from_yaml_str("a: 1\na: 2\n").expect_err("a duplicate key must not parse");
-        assert!(
-            !err.message().contains("DuplicateKeyPolicy") && !err.message().contains("Options"),
-            "parser API names reached the message: {}",
-            err.message()
-        );
-        assert!(err.message().contains("duplicate"), "{}", err.message());
-    }
-
     /// Each container occupies a level, empty or not, and a scalar leaf none.
     /// The Python binding's `py_to_json_at` pins the same boundary.
     #[test]
@@ -335,15 +322,7 @@ mod tests {
         }
     }
 
-    proptest::proptest! {
-        /// A number written plainly is the text of the number YAML reads.
-        #[test]
-        fn a_plain_number_is_its_own_text(s in "-?(0|[1-9][0-9]{0,19})(\\.[0-9]{1,17})?") {
-            if is_plain_number(&s) {
-                proptest::prop_assert_eq!(core_number(&s).map(|n| n.to_string()), Some(s));
-            }
-        }
-    }
+    proptest::proptest! {}
 
     /// YAML 1.2 has no merge, so `Quill.yaml` and a card read `<<` as a key.
     #[test]

@@ -55,22 +55,6 @@ author: Test Author
 
 This is a test document.`
 
-/** A `test_quill` document with one `note` card. */
-export const MD_WITH_CARD = `~~~card-yaml
-$quill: test_quill
-$kind: main
-~~~
-
-Body.
-
-~~~card-yaml
-$kind: note
-foo: bar
-~~~
-
-Card body.
-`
-
 /** An ES class, not a plain function. */
 export const isClass = (v) => typeof v === 'function' && /^class[\s{]/.test(String(v))
 

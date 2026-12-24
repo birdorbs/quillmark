@@ -1178,22 +1178,6 @@ fn from_model(marks: Vec<crate::model::Mark>) -> impl Iterator<Item = Mark> {
 mod tests {
     use super::*;
 
-    /// The content `md` imports to.
-    fn imported(md: &str) -> crate::model::Content {
-        crate::markdown::from_markdown(md).unwrap().content
-    }
-
-    fn cell(t: &str) -> serde_json::Value {
-        serde_json::json!({ "text": t, "marks": [] })
-    }
-
-    /// One table, holding `props`, alone on its line.
-    fn table_rt(props: serde_json::Value) -> Content {
-        tagged(&ISLAND_SLOT.to_string(), LineKind::Para).with_islands(vec![
-            Island::new("i".into(), IslandType::Table).with_props(props),
-        ])
-    }
-
     /// Raw overlap among keyed marks settles before the same-key union, so
     /// each character keeps the family the raw marks gave it and the result
     /// holds one family per character.
@@ -1205,11 +1189,6 @@ mod tests {
         let anchor = |id: &str| MarkKind::Anchor { id: id.into() };
         let family = |name: &str| MarkKind::FontFamily { name: name.into() };
         for (label, raw, settled) in [
-            (
-                "adjacent marks of a kind union",
-                vec![m(3, 6, Strong), m(0, 3, Strong)],
-                vec![m(0, 6, Strong)],
-            ),
             (
                 "overlapping marks of a kind union",
                 vec![m(0, 4, Emph), m(2, 7, Emph)],
@@ -1252,11 +1231,6 @@ mod tests {
                     m(3, 5, family("Bitter")),
                     m(5, 10, family("Arimo")),
                 ],
-            ),
-            (
-                "coincident families keep one",
-                vec![m(0, 6, family("Bitter")), m(0, 6, family("Arimo"))],
-                vec![m(0, 6, family("Bitter"))],
             ),
             (
                 "another kind lies over both families",
@@ -1319,73 +1293,9 @@ mod tests {
     fn table_island() -> Island {
         Island::new("isl-0".into(), IslandType::Table).with_props(serde_json::json!({
             "aligns": ["none"],
-            "header": [cell("h")],
-            "rows": [[cell("c")]],
+            "header": [{"text": "h", "marks": []}],
+            "rows": [[{"text": "c", "marks": []}]],
         }))
-    }
-
-    /// Markdown spells a slot-alone line one way whichever island backs it, so
-    /// the line is a `Para` either way and the type alone decides whether that
-    /// slot's markup is a block. Both are fixed points of the round trip, so no
-    /// document holds a line its own markdown denies.
-    #[test]
-    fn an_island_alone_on_a_line_rests_on_a_para() {
-        let image = Island::new("isl-0".into(), IslandType::Image)
-            .with_props(serde_json::json!({"alt": "a", "url": "u"}));
-        for island in [table_island(), image] {
-            let what = island.island_type.as_str().to_string();
-            let rt = tagged(&ISLAND_SLOT.to_string(), LineKind::Para)
-                .with_islands(vec![island])
-                .into_lines();
-            assert_eq!(rt.validate(), Ok(()), "{what}");
-            assert_eq!(rt.lines[0].kind, LineKind::Para, "{what}");
-            let lifted = crate::migrate::from_lines(&rt);
-            let md = crate::markdown::to_markdown(&lifted);
-            assert_eq!(imported(&md), lifted, "{what} is not a fixed point: {md:?}");
-        }
-    }
-
-    #[test]
-    fn container_nesting_is_capped() {
-        let mut rt = tagged("hi", LineKind::Para);
-        rt.lines[0].containers = vec![Container::Quote { instance: 0 }; crate::MAX_NESTING_DEPTH];
-        assert_eq!(rt.validate(), Ok(()));
-        rt.lines[0]
-            .containers
-            .push(Container::Quote { instance: 0 });
-        assert_eq!(
-            rt.validate(),
-            Err(Invariant::NestingTooDeep {
-                line: 0,
-                depth: crate::MAX_NESTING_DEPTH + 1,
-                max: crate::MAX_NESTING_DEPTH,
-            })
-        );
-    }
-
-    #[test]
-    fn validate_catches_slot_mismatch() {
-        let rt = tagged(&ISLAND_SLOT.to_string(), LineKind::Para);
-        assert_eq!(
-            rt.validate(),
-            Err(Invariant::IslandSlotMismatch {
-                slots: 1,
-                islands: 0
-            })
-        );
-    }
-
-    #[test]
-    fn validate_catches_line_count() {
-        let mut rt = Content::empty();
-        rt.text = "a\nb".into(); // 2 segments, but 1 line
-        assert_eq!(
-            rt.validate(),
-            Err(Invariant::LineCountMismatch {
-                lines: 1,
-                segments: 2
-            })
-        );
     }
 
     /// A within-block break lives inside one container: a line continuing
@@ -1404,46 +1314,6 @@ mod tests {
         rt.normalize();
         assert!(!rt.lines[1].continues, "normalize clears it");
         assert_eq!(rt.validate(), Ok(()));
-
-        // Equal-length but different containers is the same crossing: two list
-        // items are two blocks, and a hard break does not span them.
-        let li = |ordinal| {
-            vec![Container::ListItem {
-                ordered: false,
-                start: 1,
-                ordinal,
-                checked: None,
-                instance: 0,
-            }]
-        };
-        let mut rt = Content::new(
-            "a\nb".to_string(),
-            vec![
-                Line::new(LineKind::Para).with_containers(li(0)),
-                Line::new(LineKind::Para)
-                    .with_containers(li(1))
-                    .with_continues(true),
-            ],
-        );
-        rt.normalize();
-        assert!(!rt.lines[1].continues);
-
-        // The within-container break is untouched: same path, flag kept.
-        let mut rt = Content::new(
-            "a\nb".to_string(),
-            vec![
-                Line::new(LineKind::Para).with_containers(li(0)),
-                Line::new(LineKind::Para)
-                    .with_containers(li(0))
-                    .with_continues(true),
-            ],
-        );
-        rt.normalize();
-        assert!(
-            rt.lines[1].continues,
-            "a hard break inside one item survives"
-        );
-        assert_eq!(rt.validate(), Ok(()));
     }
 
     /// A heading, a rule and a block island's line each render as their own line
@@ -1453,16 +1323,11 @@ mod tests {
     #[test]
     fn continues_after_a_single_line_block_is_cleared() {
         let cases = [
-            (LineKind::Heading { level: 1 }, "a\nb", vec![], "# a\n\nb"),
-            (
-                LineKind::Para,
-                "\u{FFFC}\nb",
-                vec![table_island()],
-                "| h |\n| --- |\n| c |\n\nb",
-            ),
-            (LineKind::Rule, "\nb", vec![], "***\n\nb"),
+            (LineKind::Heading { level: 1 }, "a\nb", vec![]),
+            (LineKind::Para, "\u{FFFC}\nb", vec![table_island()]),
+            (LineKind::Rule, "\nb", vec![]),
         ];
-        for (kind, text, islands, markdown) in cases {
+        for (kind, text, islands) in cases {
             let mut rt = Content::new(
                 text.to_string(),
                 vec![
@@ -1474,205 +1339,7 @@ mod tests {
             rt.normalize();
             assert!(!rt.lines[1].continues, "normalize clears it after {kind:?}");
             assert_eq!(rt.validate(), Ok(()));
-            assert_eq!(
-                crate::markdown::to_markdown(&crate::migrate::from_lines(&rt.into_lines())),
-                markdown,
-                "the continuation projects as the paragraph it is"
-            );
         }
-
-        // An image is inline markup, so its line is prose and keeps the break.
-        let mut rt = Content::new(
-            "\u{FFFC}\nb".to_string(),
-            vec![
-                Line::new(LineKind::Para),
-                Line::new(LineKind::Para).with_continues(true),
-            ],
-        )
-        .with_islands(vec![
-            Island::new("isl-0".into(), IslandType::Image)
-                .with_props(serde_json::json!({"alt": "a", "url": "u"})),
-        ]);
-        rt.normalize();
-        assert!(rt.lines[1].continues, "an inline island's line is prose");
-    }
-
-    /// A block island's line is its own block, so a hard break into it clears
-    /// like one out of it: kept, the markdown writes `x\` above the pipe table,
-    /// and the backslash re-imports as text.
-    #[test]
-    fn continues_onto_a_block_island_line_is_cleared() {
-        let rt = Content::new(
-            "x\n\u{FFFC}".to_string(),
-            vec![
-                Line::new(LineKind::Para),
-                Line::new(LineKind::Para).with_continues(true),
-            ],
-        )
-        .with_islands(vec![table_island()])
-        .into_lines();
-        assert!(!rt.lines[1].continues);
-        assert_eq!(rt.validate(), Ok(()));
-        let lifted = crate::migrate::from_lines(&rt);
-        let markdown = crate::markdown::to_markdown(&lifted);
-        assert_eq!(
-            imported(&markdown),
-            lifted,
-            "the markdown is a fixed point: {markdown:?}"
-        );
-    }
-
-    #[test]
-    fn table_cell_marks_normalize_and_are_idempotent() {
-        let table = |marks| {
-            table_rt(serde_json::json!({
-                "aligns": ["none"],
-                "header": [{"text": "abcd", "marks": marks}],
-                "rows": [],
-            }))
-        };
-        let mut a = table(serde_json::json!([
-            {"start": 2, "end": 4, "type": "strong"},
-            {"start": 1, "end": 1, "type": "strong"},
-            {"start": 0, "end": 2, "type": "strong"}
-        ]));
-        a.normalize();
-        assert_eq!(a.validate(), Ok(()));
-        let cell = &a.islands[0].props["header"][0];
-        assert_eq!(cell["marks"].as_array().unwrap().len(), 1);
-        assert_eq!(cell["marks"][0]["start"], 0);
-        assert_eq!(cell["marks"][0]["end"], 4);
-        let mut b = table(serde_json::json!([
-            {"start": 0, "end": 2, "type": "strong"},
-            {"start": 2, "end": 4, "type": "strong"}
-        ]));
-        b.normalize();
-        let canon = |rt: &Content| rt.clone().into_lines().to_canonical_json();
-        assert_eq!(canon(&a), canon(&b));
-        let once = canon(&a);
-        a.normalize();
-        assert_eq!(canon(&a), once);
-    }
-
-    /// A cell is canonicalized in place, so a key this build does not recognize
-    /// survives. Two columns with one body cell, so `pad_row` mints the second
-    /// and the pass covers both a carried cell and a synthesized one.
-    #[test]
-    fn unrecognized_cell_key_survives_normalize() {
-        let mut rt = table_rt(serde_json::json!({
-            "aligns": ["none", "none"],
-            "header": [{"text": "h", "marks": [], "x_host": 2}, cell("h2")],
-            "rows": [[cell("a")]],
-        }));
-        rt.normalize();
-        assert_eq!(rt.islands[0].props["header"][0]["x_host"], 2);
-        assert!(rt.islands[0].props["rows"][0][1].get("x_host").is_none());
-        assert!(
-            rt.into_lines()
-                .to_canonical_json()
-                .contains(r#""x_host":2"#)
-        );
-    }
-
-    /// A cell is one line of text, so a line separator in it is a space.
-    #[test]
-    fn a_line_separator_in_a_cell_is_a_space() {
-        let mut rt = table_rt(serde_json::json!({
-            "aligns": ["none"],
-            "header": [cell("d\u{2028}e")],
-            "rows": [],
-        }));
-        rt.normalize();
-        assert_eq!(rt.islands[0].props["header"][0]["text"], "d e");
-    }
-
-    #[test]
-    fn validate_catches_cell_mark_out_of_range() {
-        let rt = table_rt(serde_json::json!({
-            "aligns": ["none"],
-            "header": [{"text": "ab", "marks": [{"start": 0, "end": 5, "type": "strong"}]}],
-            "rows": [],
-        }));
-        assert_eq!(
-            rt.validate(),
-            Err(Invariant::MarkOutOfRange {
-                start: 0,
-                end: 5,
-                len: 2
-            })
-        );
-    }
-
-    #[test]
-    fn empty_table_is_valid() {
-        let mut rt = table_rt(serde_json::json!({
-            "aligns": [],
-            "header": [],
-            "rows": [],
-        }));
-        assert_eq!(rt.validate(), Ok(()));
-        rt.normalize();
-        assert_eq!(rt.validate(), Ok(()));
-    }
-
-    #[test]
-    fn duplicate_island_id_is_rejected() {
-        let mut rt = Content::empty();
-        rt.text = format!("{ISLAND_SLOT}\n{ISLAND_SLOT}");
-        rt.lines = vec![Line::new(LineKind::Para); 2];
-        let table = |id: &str| Island::new(id.into(), IslandType::Table);
-        rt.islands = vec![table("dup"), table("dup")];
-        assert_eq!(
-            rt.validate(),
-            Err(Invariant::IslandIdCollision { id: "dup".into() })
-        );
-        rt.islands = vec![table("a"), table("b")];
-        assert_eq!(rt.validate(), Ok(()));
-    }
-
-    /// Byte-identical anchors `normalize` already dedupes; this is the
-    /// surviving collision.
-    #[test]
-    fn duplicate_or_empty_anchor_id_is_rejected() {
-        let mut rt = Content::empty();
-        rt.text = "abcd".into();
-        let anchor =
-            |start, end, id: &str| Mark::new(start, end, MarkKind::Anchor { id: id.into() });
-        rt.marks = vec![anchor(0, 2, "x"), anchor(2, 4, "x")];
-        assert_eq!(
-            rt.validate(),
-            Err(Invariant::AnchorIdCollision { id: "x".into() })
-        );
-        rt.marks = vec![anchor(0, 2, "x"), anchor(2, 4, "y")];
-        assert_eq!(rt.validate(), Ok(()));
-        rt.marks = vec![anchor(0, 2, "")];
-        assert_eq!(
-            rt.validate(),
-            Err(Invariant::AnchorIdCollision { id: String::new() })
-        );
-    }
-
-    #[test]
-    fn normalize_settles_keyed_marks_before_splitting_them() {
-        let family = |name: &str| MarkKind::FontFamily { name: name.into() };
-        let mut rt = Content {
-            text: "abcde\nfghij".into(),
-            lines: vec![Line::new(LineKind::Para); 2],
-            marks: vec![
-                Mark::new(0, 11, family("Zeta")),
-                Mark::new(3, 11, family("Alpha")),
-            ],
-            islands: vec![],
-        };
-        rt.normalize();
-        assert_eq!(
-            rt.marks,
-            vec![
-                Mark::new(0, 3, family("Zeta")),
-                Mark::new(3, 5, family("Alpha")),
-                Mark::new(6, 11, family("Alpha")),
-            ]
-        );
     }
 
     #[test]

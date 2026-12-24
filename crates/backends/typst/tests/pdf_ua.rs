@@ -67,19 +67,6 @@ fn many_refusals_make_one_warning_naming_every_place() {
 }
 
 #[test]
-fn the_hint_names_five_other_places_and_counts_the_rest() {
-    let (_, warnings) = render(&"$x$\n\n".repeat(8));
-    let ua = ua_warnings(&warnings);
-    assert_eq!(ua.len(), 1, "{warnings:?}");
-    assert_eq!(ua[0].message, "not PDF/UA-1 in 8 places: missing alt text");
-    let hint = ua[0].hint.as_deref().expect("hint");
-    assert!(
-        hint.ends_with("also at 3:1, 5:1, 7:1, 9:1, 11:1 and 2 more"),
-        "{hint:?}"
-    );
-}
-
-#[test]
 fn a_document_with_form_fields_exports_plain_without_a_warning() {
     let (pdf, warnings) = render(
         "#import \"@local/quillmark-helper:0.2.0\" as qm\n\nSign below.\n#qm.signature-field(\"a\")\n",

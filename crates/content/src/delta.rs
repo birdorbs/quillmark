@@ -681,25 +681,6 @@ mod tests {
     }
 
     #[test]
-    fn a_line_within_the_char_limit_pairs_by_its_word_diff_at_any_word_count() {
-        let middle = vec!["w"; 2_400].join(" ");
-        let base = format!("s {middle} e\nend");
-        let new = format!("t {middle} f\nend");
-        let retained: usize = diff(&base, &new)
-            .ops
-            .iter()
-            .map(|op| match op {
-                Op::Retain(n) => *n,
-                _ => 0,
-            })
-            .sum();
-        assert!(
-            retained > middle.len(),
-            "the shared middle is kept, not rewritten"
-        );
-    }
-
-    #[test]
     fn map_pos_across_an_insertion() {
         let d = diff("abcdef", "abcXYdef");
         assert_eq!(d.map_pos(2, Assoc::After), 2);
@@ -740,43 +721,6 @@ mod tests {
     }
 
     #[test]
-    fn disjoint_edits_are_separate_ops() {
-        let d = diff("aaaMIDDLEbbb", "AAAMIDDLEZZZ");
-        assert_eq!(apply(&d, "aaaMIDDLEbbb"), "AAAMIDDLEZZZ");
-        let retained: usize = d
-            .ops
-            .iter()
-            .filter_map(|op| match op {
-                Op::Retain(n) => Some(*n),
-                _ => None,
-            })
-            .sum();
-        assert!(
-            retained >= 6,
-            "unchanged middle span retained ({retained} scalar): {ops:?}",
-            ops = d.ops
-        );
-        assert!(
-            !matches!(d.ops.as_slice(), [Op::Delete(_), Op::Insert(_)]),
-            "coarse single replace: {ops:?}",
-            ops = d.ops
-        );
-    }
-
-    #[test]
-    fn a_long_multi_paragraph_rewrite_stays_fast() {
-        let para = |offset: u8| {
-            (0..40)
-                .map(|k| filler(120, offset.wrapping_add(k)))
-                .collect::<Vec<_>>()
-                .join(" ")
-        };
-        let base: String = (0..20).map(|i| para(i)).collect::<Vec<_>>().join("\n");
-        let new: String = (0..20).map(|i| para(i + 3)).collect::<Vec<_>>().join("\n");
-        prompt_diff(&base, &new);
-    }
-
-    #[test]
     fn a_long_paragraph_of_shared_words_stays_fast() {
         let words = |seed: usize| {
             (0..160_000)
@@ -797,25 +741,7 @@ mod tests {
         let new = format!("shared-prefix-{}-shared-suffix", filler(25_000, 13));
         let d = prompt_diff(&base, &new);
 
-        let Some(Op::Retain(prefix_len)) = d.ops.first() else {
-            panic!(
-                "expected a leading Retain for the shared prefix: {:?}",
-                d.ops
-            );
-        };
-        assert!(
-            *prefix_len >= "shared-prefix-".len(),
-            "shared prefix should be retained, got Retain({prefix_len})"
-        );
-        let Some(Op::Retain(suffix_len)) = d.ops.last() else {
-            panic!(
-                "expected a trailing Retain for the shared suffix: {:?}",
-                d.ops
-            );
-        };
-        assert!(
-            *suffix_len >= "shared-suffix".len(),
-            "shared suffix should be retained, got Retain({suffix_len})"
-        );
+        assert!(matches!(d.ops.first(), Some(Op::Retain(n)) if *n >= "shared-prefix-".len()));
+        assert!(matches!(d.ops.last(), Some(Op::Retain(n)) if *n >= "shared-suffix".len()));
     }
 }

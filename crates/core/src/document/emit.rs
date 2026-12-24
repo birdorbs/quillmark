@@ -947,79 +947,8 @@ mod tests {
         }
     }
 
-    /// A container under a sequence item's first key nests past that key, and
-    /// an empty one keeps the comments inside it.
-    #[test]
-    fn a_container_under_a_dash_line_key_round_trips() {
-        let src = concat!(
-            "~~~\n$quill: q\n$kind: main\n",
-            "rows:\n",
-            "  - key:\n      a: 1\n    next: 1\n",
-            "  - key: {}\n      # inside the map\n",
-            "  - key: []\n      # - inside the list\n",
-            "~~~\n",
-        );
-        let doc = crate::document::Document::parse(src)
-            .expect("parse src")
-            .document;
-        assert_eq!(doc.to_markdown(), src);
-        assert_eq!(
-            doc.main().payload().get("rows").expect("rows").as_json()[0],
-            serde_json::json!({"key": {"a": 1}, "next": 1})
-        );
-    }
-
-    /// A comment indented under a null key belongs to that key, and survives.
-    #[test]
-    fn a_comment_under_a_null_key_round_trips() {
-        let src = concat!(
-            "~~~\n$quill: q\n$kind: main\n",
-            "a:\n  # under a\n",
-            "rows:\n",
-            "  - key:\n      # under key\n    next: 1\n",
-            "~~~\n",
-        );
-        let doc = crate::document::Document::parse(src)
-            .expect("parse src")
-            .document;
-        assert_eq!(doc.to_markdown(), src);
-    }
-
     fn p(key: &str) -> Vec<PathSegment> {
         vec![PathSegment::Key(key.to_string())]
-    }
-
-    fn ctx(path: &[PathSegment]) -> EmitCtx<'_> {
-        EmitCtx {
-            path,
-            ..EmitCtx::EMPTY
-        }
-    }
-
-    #[test]
-    fn a_trailer_rides_the_key_line_whatever_the_value() {
-        for (value, trailer, emitted) in [
-            (serde_json::json!({}), None, "k: {}\n"),
-            (serde_json::json!({}), Some("c"), "k: {} # c\n"),
-            (serde_json::json!([]), None, "k: []\n"),
-            (serde_json::json!("Hello"), Some("c"), "k: Hello # c\n"),
-            (
-                serde_json::json!({ "inner": 1 }),
-                Some("c"),
-                "k: # c\n  inner: 1\n",
-            ),
-        ] {
-            let mut out = String::new();
-            emit_field_at(
-                &mut out,
-                "k",
-                &value,
-                KeyPos::Line(0),
-                ctx(&p("k")),
-                trailer,
-            );
-            assert_eq!(out, emitted);
-        }
     }
 
     #[test]

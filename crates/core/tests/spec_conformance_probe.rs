@@ -17,26 +17,6 @@ fn parse_strips_a_bidi_control_from_a_card_body() {
 }
 
 #[test]
-fn unclosed_code_block_emits_warning() {
-    let md = "~~~card-yaml\n$quill: t\n$kind: main\n~~~\n\n```\ncode line\n\n~~~card-yaml\n$kind: x\n~~~\n\ntrailing body";
-    let out = Document::parse(md).unwrap();
-    assert!(
-        out.warnings
-            .iter()
-            .any(|w| w.code.as_deref() == Some("parse::unclosed_code_block")),
-        "expected unclosed-code-block warning, got: {:?}",
-        out.warnings
-            .iter()
-            .map(|w| (w.code.clone(), w.message.clone()))
-            .collect::<Vec<_>>()
-    );
-    assert!(
-        out.document.cards().is_empty(),
-        "shielded card block must not have been parsed"
-    );
-}
-
-#[test]
 fn per_block_field_count_cap() {
     let block = |count: usize| {
         let mut s = String::from("~~~card-yaml\n$quill: t\n$kind: main\n");

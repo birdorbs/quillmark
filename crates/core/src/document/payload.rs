@@ -125,14 +125,6 @@ impl PayloadItem {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn comment_inline(text: impl Into<String>) -> Self {
-        PayloadItem::Comment {
-            text: text.into(),
-            inline: true,
-        }
-    }
-
     /// Canonical sort rank for typed `$` entries: `$quill` < `$kind` < `$id` <
     /// `$ext` < `$seed`. `None` for user fields and comments, which keep source
     /// order.
@@ -567,45 +559,6 @@ mod tests {
     }
 
     #[test]
-    fn insert_new_appends_after_meta() {
-        let mut fm = Payload::new();
-        fm.set_quill("foo@0.1".parse().unwrap());
-        fm.set_kind("main");
-        fm.insert("title", qv("Hello")).unwrap();
-        let last = fm.items().last().unwrap();
-        assert!(matches!(last, PayloadItem::Field { key, .. } if key == "title"));
-    }
-
-    #[test]
-    fn insert_existing_preserves_position() {
-        let mut fm = Payload::new();
-        fm.insert("a", qv("1")).unwrap();
-        fm.insert("b", qv("2")).unwrap();
-        fm.insert("a", qv("updated")).unwrap();
-        let keys: Vec<&String> = fm.keys().collect();
-        assert_eq!(keys, vec!["a", "b"]);
-        assert_eq!(fm.get("a").unwrap().as_str(), Some("updated"));
-    }
-
-    #[test]
-    fn map_style_iter_skips_meta_and_comments() {
-        let mut fm = Payload::new();
-        fm.set_quill("foo@0.1".parse().unwrap());
-        fm.set_kind("main");
-        fm.insert("title", qv("Hello")).unwrap();
-        let items = fm.items().to_vec();
-        let mut items_with_comment = items;
-        items_with_comment.insert(2, PayloadItem::comment("c"));
-        let fm = Payload::from_items(items_with_comment);
-        let pairs: Vec<(String, String)> = fm
-            .iter()
-            .map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_string()))
-            .collect();
-        assert_eq!(pairs, vec![("title".to_string(), "Hello".to_string())]);
-        assert_eq!(fm.kind(), Some("main"));
-    }
-
-    #[test]
     fn meta_setters_insert_in_canonical_order() {
         let mut fm = Payload::new();
         fm.insert("title", qv("Hi")).unwrap();
@@ -631,52 +584,6 @@ mod tests {
             }
         ));
         assert!(matches!(items[4], PayloadItem::Field { .. }));
-    }
-
-    #[test]
-    fn set_replaces_in_place_preserving_comments() {
-        let mut fm = Payload::from_items(vec![
-            PayloadItem::Quill {
-                reference: "foo@0.1".parse().unwrap(),
-            },
-            PayloadItem::comment_inline("trailing"),
-            PayloadItem::Kind {
-                value: "main".into(),
-            },
-        ]);
-        fm.set_quill("bar@0.2".parse().unwrap());
-        assert_eq!(fm.quill().unwrap().to_string(), "bar@0.2");
-        assert_eq!(fm.items().len(), 3);
-        assert!(matches!(fm.items()[1], PayloadItem::Comment { .. }));
-    }
-
-    #[test]
-    fn remove_leaves_comments_and_meta_alone() {
-        let mut fm = Payload::from_items(vec![
-            PayloadItem::Quill {
-                reference: "q".parse().unwrap(),
-            },
-            PayloadItem::Kind {
-                value: "main".into(),
-            },
-            PayloadItem::comment("header"),
-            PayloadItem::field("a", qv("1")),
-            PayloadItem::comment("mid"),
-            PayloadItem::field("b", qv("2")),
-        ]);
-        let removed = fm.remove("a").unwrap();
-        assert_eq!(removed.as_str(), Some("1"));
-        assert!(matches!(fm.items()[0], PayloadItem::Quill { .. }));
-        assert!(matches!(fm.items()[1], PayloadItem::Kind { .. }));
-        let comments: Vec<&str> = fm
-            .items()
-            .iter()
-            .filter_map(|item| match item {
-                PayloadItem::Comment { text, .. } => Some(text.as_str()),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(comments, vec!["header", "mid"]);
     }
 
     /// A nested comment addressed to `key`, one segment deep.

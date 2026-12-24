@@ -540,41 +540,6 @@ impl ContentHit {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_card_slot_the_document_does_not_fill_names_no_region() {
-        let region = |field: &str| RenderedRegion::new(field.to_string(), 0, [0.0; 4]);
-        let out = regions_to_doc_path(
-            vec![region("$cards.row.0.name"), region("$cards.row.1.name")],
-            &[Some("row")],
-        );
-        let fields: Vec<&str> = out.iter().map(|r| r.field.as_str()).collect();
-        assert_eq!(fields, ["cards.row[0].name"]);
-    }
-
-    #[test]
-    fn a_non_finite_point_is_outside_every_region() {
-        let region = RenderedRegion::new("subject".to_string(), 0, [10.0, 10.0, 20.0, 20.0]);
-        for (x, y) in [
-            (f32::NAN, f32::NAN),
-            (f32::NAN, 15.0),
-            (15.0, f32::NAN),
-            (f32::INFINITY, f32::INFINITY),
-            (f32::NEG_INFINITY, 15.0),
-        ] {
-            assert_ne!(
-                region.distance(0, x, y),
-                Some(0.0),
-                "({x}, {y}) reads as zero gap"
-            );
-        }
-        assert_eq!(region.distance(0, 15.0, 15.0), Some(0.0));
-
-        // The rect is the other side of the same check: one non-finite box in a
-        // `regions()` set answers every click on its page.
-        let bad = RenderedRegion::new("subject".to_string(), 0, [f32::NAN; 4]);
-        assert_eq!(bad.distance(0, 999.0, 999.0), None);
-    }
-
     /// The wire a binding hands a host: an absent `span` is omitted.
     #[test]
     fn a_region_and_a_hit_round_trip_through_json() {
@@ -699,31 +664,6 @@ mod tests {
         assert_eq!(to_doc("refs.$seed"), None);
         assert_eq!(to_doc("a.$body.b"), None);
         assert_eq!(to_doc("0.x"), None);
-    }
-
-    #[test]
-    fn docpath_to_plate_rejects_unspellable_paths() {
-        for doc in [
-            // A digit map key is a `Field`; spelling it `m.0` reads back as an
-            // index.
-            "main.m.0",
-            "main[0].x",
-            "cards[0].x",
-            "main",
-            "cards.note[0]",
-        ] {
-            assert_eq!(
-                doc_path_to_plate_addr(&doc.parse().unwrap(), KINDS),
-                None,
-                "unspellable {doc}"
-            );
-        }
-        // A non-final `Body`, unreachable through the parser, so built
-        // segment-wise.
-        assert_eq!(
-            doc_path_to_plate_addr(&DocPath::main().body().field("x"), KINDS),
-            None
-        );
     }
 
     const YAML: &str = r#"

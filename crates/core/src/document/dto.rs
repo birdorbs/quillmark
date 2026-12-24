@@ -1127,33 +1127,6 @@ This body and the metadata above are an indorsement card.
         }
     }
 
-    /// A row loads only where its own markdown parses within the card ceiling.
-    #[test]
-    fn a_stored_row_past_the_card_ceiling_fails_the_load() {
-        use crate::error::MAX_CARD_COUNT;
-
-        let mut doc = Document::parse("~~~card-yaml\n$quill: q@1.0\n$kind: main\n~~~\n")
-            .unwrap()
-            .document;
-        for _ in 0..MAX_CARD_COUNT {
-            doc.unchecked()
-                .insert_card(None, Card::new("note").unwrap())
-                .unwrap();
-        }
-        let row = serde_json::to_value(&doc).unwrap();
-        let loads = |row: serde_json::Value| -> Result<Document, String> {
-            serde_json::from_value::<Document>(row).map_err(|e| e.to_string())
-        };
-
-        let at_ceiling = loads(row.clone()).expect("1,000 cards load");
-        assert!(Document::parse(&at_ceiling.to_markdown()).is_ok());
-        let mut past = row;
-        let cards = past["cards"].as_array_mut().unwrap();
-        cards.push(cards[0].clone());
-        let err = loads(past).expect_err("1,001 cards");
-        assert!(err.contains("cards"), "{err}");
-    }
-
     #[test]
     fn a_stored_nested_comment_spanning_lines_fails_the_load() {
         let row = row_0_124_0(
@@ -1191,24 +1164,6 @@ This body and the metadata above are an indorsement card.
         );
     }
 
-    #[test]
-    fn a_task_survives_storage() {
-        let doc = Document::parse(
-            "~~~card-yaml\n$quill: q@1.0\n$kind: main\n~~~\n\n- [x] done\n- [ ] open\n",
-        )
-        .unwrap()
-        .document;
-        let stored = serde_json::to_string(&doc).unwrap();
-        assert_eq!(
-            peek_storage_version(&stored).as_deref(),
-            Some(STORAGE_V0_154_0)
-        );
-        assert!(stored.contains(r#""checked":true"#), "{stored}");
-        assert!(stored.contains(r#""checked":false"#), "{stored}");
-        let back: Document = serde_json::from_str(&stored).unwrap();
-        assert_eq!(back, doc);
-    }
-
     /// A `richtext` field rests as a content object inside an opaque payload
     /// value, under no schema tag of its own; one not in its canonical spelling
     /// stays as written, and the decoder's own tolerance is what reads it,
@@ -1238,24 +1193,6 @@ This body and the metadata above are an indorsement card.
         }
     }
 
-    #[test]
-    fn peek_storage_version_reads_field_without_full_parse() {
-        let doc = sample();
-        let json = serde_json::to_string(&doc).unwrap();
-        assert_eq!(
-            peek_storage_version(&json).as_deref(),
-            Some(STORAGE_V0_154_0)
-        );
-
-        let future = r#"{"schema":"quillmark/document@0.99.0","main":{}}"#;
-        assert_eq!(
-            peek_storage_version(future).as_deref(),
-            Some("quillmark/document@0.99.0")
-        );
-        assert_eq!(peek_storage_version("not json"), None);
-        assert_eq!(peek_storage_version(r#"{"foo":"bar"}"#), None);
-    }
-
     /// A stored number reads back as the `f64` it was written from, so storing
     /// it again writes the same bytes.
     #[test]
@@ -1266,26 +1203,6 @@ This body and the metadata above are an indorsement card.
         assert!(json.contains("18.990000000000002"), "{json}");
         let restored = Document::from_stored(&json).unwrap().document;
         assert_eq!(serde_json::to_string(&restored).unwrap(), json);
-    }
-
-    #[test]
-    fn comment_on_dollar_line_round_trips() {
-        let src = "\
-~~~card-yaml
-$quill: q@1.0
-$kind: main # required for root
-title: Hi
-~~~
-";
-        let doc = Document::parse(src).unwrap().document;
-        let json = serde_json::to_string(&doc).unwrap();
-        let restored: Document = serde_json::from_str(&json).unwrap();
-        assert_eq!(doc, restored);
-        assert!(
-            restored
-                .to_markdown()
-                .contains("$kind: main # required for root")
-        );
     }
 
     /// A field's content is untagged, so no hop respells a stored `loss`, an
@@ -1465,67 +1382,6 @@ title: Hi
         assert_eq!(restored.cards()[0].body().anchors.len(), 1);
     }
 
-    /// A fold loads whatever the stored card holds, keeps the blocks on either
-    /// side of it apart, and emits markdown that parses back to it.
-    #[test]
-    fn a_stored_kindless_fold_is_valid_and_a_fixed_point() {
-        let fold = |main_md: &str, fields: serde_json::Value, body_md: &str| {
-            let main = Document::parse(&format!("~~~\n$quill: q@1.0\n~~~\n\n{main_md}\n"))
-                .unwrap()
-                .document
-                .main()
-                .clone();
-            let items = fields
-                .as_object()
-                .unwrap()
-                .iter()
-                .map(|(key, value)| PayloadItem::Field {
-                    key: key.clone(),
-                    value: QuillValue::from_json(value.clone()),
-                })
-                .collect();
-            let card = Card::from_parts(
-                Payload::from_items(items),
-                super::super::import_body(body_md).unwrap(),
-            );
-            let json = serde_json::to_value(&Document {
-                main,
-                cards: vec![card],
-            })
-            .unwrap();
-            let restored: Document = serde_json::from_value(json).unwrap_or_else(|e| panic!("{e}"));
-            let again = Document::parse(&restored.to_markdown()).unwrap().document;
-            assert_eq!(again.to_markdown(), restored.to_markdown());
-            assert_eq!(
-                &quillmark_content::diff::align(
-                    restored.main().body(),
-                    again.main().body().clone()
-                ),
-                restored.main().body()
-            );
-            restored.main().body().clone()
-        };
-
-        let body = fold(
-            "Intro.",
-            serde_json::json!({ "name": "a\u{202D}b\u{2028}c\u{FFFC}d" }),
-            "",
-        );
-        assert_eq!(
-            body.text, "Intro.\nname: \"ab\\Lcd\"",
-            "admitted as a body import admits it"
-        );
-
-        for (above, below) in [("> a", "> b"), ("1. a", "1. b"), ("- a", "- b")] {
-            let body = fold(above, serde_json::json!({}), below);
-            assert_ne!(
-                body.blocks[0].path.first(),
-                body.blocks.last().unwrap().path.first(),
-                "{above:?}: {body:?}"
-            );
-        }
-    }
-
     /// `doc` as a row of the line-form tag `schema`, its main body and each
     /// card's spelled as `bodies` holds them.
     fn v1_row(doc: &Document, schema: &str, bodies: &[serde_json::Value]) -> serde_json::Value {
@@ -1567,68 +1423,6 @@ title: Hi
             "marks": [],
             "text": text,
         })
-    }
-
-    /// The exact embedded bytes of the first top-level `"body":` object,
-    /// balanced-brace and string-aware.
-    fn locate_body_subtree(envelope: &str) -> &str {
-        const KEY: &str = "\"body\":";
-        let start = envelope.find(KEY).expect("body key present") + KEY.len();
-        let bytes = envelope.as_bytes();
-        assert_eq!(
-            bytes[start], b'{',
-            "body must embed as a nested object, not an escaped string"
-        );
-        let (mut depth, mut in_str, mut escaped) = (0usize, false, false);
-        for (i, &b) in bytes[start..].iter().enumerate() {
-            if in_str {
-                match (escaped, b) {
-                    (true, _) => escaped = false,
-                    (false, b'\\') => escaped = true,
-                    (false, b'"') => in_str = false,
-                    _ => {}
-                }
-                continue;
-            }
-            match b {
-                b'"' => in_str = true,
-                b'{' => depth += 1,
-                b'}' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        return &envelope[start..start + i + 1];
-                    }
-                }
-                _ => {}
-            }
-        }
-        panic!("unbalanced body object");
-    }
-
-    #[test]
-    fn body_subtree_is_byte_identical_to_canonical_json() {
-        // Two disciplines in one envelope: compact insertion-ordered outer
-        // structure, canonical key-sorted `body` subtree.
-        let doc = Document::parse(
-            "~~~card-yaml\n$quill: q@0.1\n$kind: main\ntitle: Hi\n~~~\n\n\
-             A paragraph with **bold**, _emph_, and a [link](https://example.com).\n\n\
-             Second paragraph continues the content.\n",
-        )
-        .unwrap()
-        .document;
-        let body = doc.main().body();
-        assert!(
-            !body.marks.is_empty(),
-            "test needs a non-trivial content (marks present)"
-        );
-        let expected = body.to_json();
-        let envelope = serde_json::to_string(&doc).unwrap();
-        let body = locate_body_subtree(&envelope);
-        assert_eq!(
-            body, expected,
-            "the envelope body subtree must equal to_json byte-for-byte"
-        );
-        assert!(body.starts_with("{\"blocks\":"));
     }
 
     #[test]

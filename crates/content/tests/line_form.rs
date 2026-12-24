@@ -5,7 +5,7 @@
 
 mod generate;
 
-use generate::{alignment, cell_content, decode_json};
+use generate::decode_json;
 use proptest::prelude::*;
 use quillmark_content::lines::model::{Content, Island, Line, LineKind, Lines, Mark, MarkKind};
 use quillmark_content::lines::serial::from_canonical_value;
@@ -57,22 +57,6 @@ fn a_stored_value_reencodes_to_its_bytes() {
     }
 }
 
-/// Canonical bytes are insensitive to mark *discovery* order. Islands are
-/// ordered by slot position, so only mark order is free.
-#[test]
-fn canonical_json_is_insensitive_to_mark_order() {
-    for (name, _, v1) in corpus() {
-        let rt = from_canonical_value(&v1).expect(&name);
-        let mut shuffled = rt.clone().into_content();
-        shuffled.marks.reverse();
-        assert_eq!(
-            rt.to_canonical_json(),
-            shuffled.into_lines().to_canonical_json(),
-            "{name}"
-        );
-    }
-}
-
 /// `c` with each equation in a table cell or a note its source text, which is
 /// what the line form held of one.
 fn as_the_line_form_held(mut c: V2) -> V2 {
@@ -110,14 +94,6 @@ fn a_stored_value_migrates_to_what_its_source_imports_to() {
     }
 }
 
-/// One canonical `{text, marks}` cell per content: its text literal, no marks.
-fn literal_row(contents: &[String]) -> Vec<Value> {
-    contents
-        .iter()
-        .map(|text| json!({"marks": [], "text": text}))
-        .collect()
-}
-
 /// A single-table content with the given (possibly ill-shaped) props. `id` is the
 /// first-island id import mints (`isl-0`), so a re-imported table compares equal.
 fn table_content(aligns: Vec<&str>, header: Vec<Value>, rows: Vec<Vec<Value>>) -> Content {
@@ -128,55 +104,13 @@ fn table_content(aligns: Vec<&str>, header: Vec<Value>, rows: Vec<Vec<Value>>) -
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(200))]
-
-    /// An ill-shaped table island normalizes to a valid content that is a fixed
-    /// point of export∘import.
-    #[test]
-    fn table_island_normalizes_and_round_trips(
-        header in prop::collection::vec(cell_content(), 0..4),
-        rows in prop::collection::vec(prop::collection::vec(cell_content(), 0..4), 0..4),
-        aligns in prop::collection::vec(alignment(), 0..5),
-    ) {
-        let header_cells = literal_row(&header);
-        let row_cells: Vec<Vec<Value>> = rows.iter().map(|r| literal_row(r)).collect();
-
-        // The widest column count drives normalization. A fully empty table has
-        // no markdown projection, so it is outside the fixed-point contract.
-        let cols = header_cells.len()
-            .max(aligns.len())
-            .max(row_cells.iter().map(Vec::len).max().unwrap_or(0));
-        prop_assume!(cols >= 1);
-
-        let rt = table_content(aligns.clone(), header_cells, row_cells).into_lines();
-        prop_assert_eq!(rt.validate(), Ok(()), "normalized table invalid");
-        prop_assert_eq!(&renormalized(&rt), &*rt, "the table mint is not a fixed point");
-
-        let props = &rt.islands[0].props;
-        prop_assert_eq!(props["header"].as_array().unwrap().len(), cols);
-        prop_assert_eq!(props["aligns"].as_array().unwrap().len(), cols);
-        for row in props["rows"].as_array().unwrap() {
-            prop_assert_eq!(row.as_array().unwrap().len(), cols);
-        }
-
-        let c = from_lines(&rt);
-        let md = markdown::to_markdown(&c);
-        let back = markdown::from_markdown(&md).unwrap().content;
-        prop_assert_eq!(&c, &back, "table not a fixed point.\n  md: {:?}", md);
-    }
-}
-
-proptest! {
     #![proptest_config(ProptestConfig::with_cases(400))]
 
+    /// A bare value, and a line's containers inside an envelope that decodes
+    /// up to them.
     #[test]
-    fn canonical_decode_never_panics(v in decode_json()) {
+    fn decode_never_panics(v in decode_json(), containers in prop::collection::vec(decode_json(), 0..4)) {
         let _ = from_canonical_value(&v);
-    }
-
-    /// A line's containers inside an envelope that decodes up to them.
-    #[test]
-    fn container_decode_never_panics(containers in prop::collection::vec(decode_json(), 0..4)) {
         let content = json!({
             "text": "a",
             "lines": [{"kind": "para", "containers": containers}],

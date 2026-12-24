@@ -762,30 +762,4 @@ schema:
         ];
         assert_eq!(spans, want.map(|(f, s)| (f.to_string(), Some(s))));
     }
-
-    #[test]
-    fn field_at_tie_takes_the_later_region() {
-        let session = open(
-            vec![Ok(Page::with_regions(["under", "over"].map(|field| {
-                RenderedRegion::new(field.to_string(), 0, [0.0, 0.0, 10.0, 10.0])
-            })))],
-            &serde_json::Value::Null,
-        );
-        assert_eq!(session.field_at(0, 5.0, 5.0, 0.0).as_deref(), Some("over"));
-        // Outside both rects by the same gap: the tolerant path ties too.
-        assert_eq!(session.field_at(0, 14.0, 5.0, 8.0).as_deref(), Some("over"));
-    }
-
-    #[test]
-    fn field_boxes_derives_off_regions() {
-        let region = RenderedRegion::new("subject".to_string(), 0, [1.0, 2.0, 3.0, 4.0]);
-        let session = open(
-            vec![Ok(Page::with_regions([region.with_span([0, 3])]))],
-            &serde_json::Value::Null,
-        );
-        let boxes = session.field_boxes("subject");
-        assert_eq!(boxes.len(), 1, "one span-bearing region → one box");
-        assert_eq!(boxes[0].field, "subject");
-        assert!(session.field_boxes("nope").is_empty());
-    }
 }

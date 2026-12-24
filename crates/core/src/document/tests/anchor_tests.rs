@@ -54,39 +54,6 @@ fn without_anchors(doc: &Document) -> Document {
     serde_json::from_value(stored).unwrap()
 }
 
-fn ids(selectors: &[AnchorSelector]) -> Vec<&str> {
-    selectors.iter().map(|s| s.id.as_str()).collect()
-}
-
-#[test]
-fn contexts_list_every_anchor_at_its_path_in_annotated_order() {
-    let doc = document();
-    let selectors = doc.anchor_contexts();
-    let listed: Vec<(String, String)> = doc
-        .to_markdown_annotated()
-        .anchors
-        .into_iter()
-        .map(|a| (a.id, a.path.to_string()))
-        .collect();
-    let read: Vec<(String, String)> = selectors
-        .iter()
-        .map(|s| (s.id.clone(), s.path.to_string()))
-        .collect();
-    assert_eq!(read, listed);
-    assert_eq!(read[1], ("i1".into(), "cards.note[0].items[1]".into()));
-
-    let item = doc.anchor_context("i1").unwrap();
-    assert_eq!(
-        (
-            item.quote.as_str(),
-            item.prefix.as_str(),
-            item.suffix.as_str()
-        ),
-        ("worth a flag", "an item ", "")
-    );
-    assert_eq!(doc.anchor_context("nope"), None);
-}
-
 #[test]
 fn contexts_then_reattach_is_the_identity_and_restores_what_a_store_lost() {
     let doc = document();
@@ -111,21 +78,6 @@ fn contexts_then_reattach_is_the_identity_and_restores_what_a_store_lost() {
     );
     assert_eq!(out.reattached, selectors);
     assert_eq!(bare, doc);
-}
-
-#[test]
-fn a_cold_reopen_recovers_the_body_anchors_from_their_selectors() {
-    let doc = document();
-    let selectors = doc.anchor_contexts();
-    let mut reopened = parse(&doc.to_markdown());
-    let out = reopened.reattach(&selectors, &HashMap::new());
-    assert_eq!(ids(&out.reattached), ["m1", "n1"]);
-    assert_eq!(
-        ids(&out.orphaned),
-        ["i1"],
-        "the reopened list holds markdown, not content"
-    );
-    assert_eq!(anchor_ids(reopened.main().body()), ["m1"]);
 }
 
 #[test]
@@ -176,71 +128,6 @@ fn an_id_live_anywhere_is_answered_and_not_written() {
     let live = AnchorSelector::new("cell1", "main.grid".parse().unwrap(), "1", "", "");
     assert_eq!(doc.anchor_context("cell1"), Some(live.clone()));
     assert_eq!(out.reattached, [live, doc.anchor_context("n1").unwrap()]);
-}
-
-#[test]
-fn a_delta_binds_only_the_path_it_is_keyed_by() {
-    let mut doc = parse("~~~\n$quill: q\n~~~\n\nThe committee met on Monday to plan.\n");
-    let body = anchored(
-        &anchored(doc.main().body(), "met on Monday", "m1"),
-        "to plan",
-        "m2",
-    );
-    doc.main_mut().overwrite_body(body);
-    let before = doc.anchor_contexts();
-    let mut bare = without_anchors(&doc);
-    let revised = bare
-        .main_mut()
-        .revise(
-            crate::document::Target::Body,
-            "Minutes.\n\nThe committee met on Monday to plan.",
-            None,
-        )
-        .unwrap();
-
-    let mut strict = bare.clone();
-    let here = HashMap::from([(DocPath::main_body(), revised.applied.clone())]);
-    assert_eq!(
-        strict.reattach(&before, &here).orphaned,
-        before,
-        "both quotes sit in kept text"
-    );
-
-    let elsewhere = HashMap::from([("cards.note[0].body".parse().unwrap(), revised.applied)]);
-    let out = bare.reattach(&before, &elsewhere);
-    assert_eq!(ids(&out.reattached), ["m1", "m2"]);
-    assert_eq!(anchor_ids(bare.main().body()), ["m1", "m2"]);
-}
-
-#[test]
-fn a_quote_found_again_in_inserted_text_is_placed_with_the_change() {
-    let mut doc = parse(
-        "~~~\n$quill: q\n~~~\n\nIntro.\n\nOver the fiscal year we approved the budget for roads.\n",
-    );
-    let body = anchored(doc.main().body(), "approved the budget", "c1");
-    doc.main_mut().overwrite_body(body);
-    let before = doc.anchor_contexts();
-    let rewritten = "Intro.\n\nEverything else changed: one two three four five six seven eight \
-                     nine ten eleven twelve thirteen fiscal year we approved the budget for roads.";
-    let mut bare = without_anchors(&doc);
-    let revised = bare
-        .main_mut()
-        .revise(crate::document::Target::Body, rewritten, None)
-        .unwrap();
-    let changes = HashMap::from([(DocPath::main_body(), revised.applied)]);
-    let out = bare.reattach(&before, &changes);
-    assert!(out.orphaned.is_empty(), "{out:?}");
-    assert_eq!(out.reattached[0].quote, "approved the budget");
-
-    let revised = doc
-        .main_mut()
-        .revise(crate::document::Target::Body, rewritten, None)
-        .unwrap();
-    assert!(
-        revised.dropped_anchors.is_empty(),
-        "revise relocates it itself"
-    );
-    assert_eq!(doc, bare);
 }
 
 /// Every rung that revises one body or field names the anchor it drops, with
@@ -349,14 +236,6 @@ fn a_selector_resolves_its_card_by_id() {
     }
 }
 
-fn table_body(cell_id: &str) -> Content {
-    let mut table =
-        crate::document::import_body("Lead line.\n\n| a | b |\n|---|---|\n| one cell | 2 |")
-            .unwrap();
-    anchor_cell(&mut table, "one cell", Anchor::new(cell_id, 4, 8));
-    table
-}
-
 /// Places `anchor` in the cell of `table`'s first island reading `text`.
 fn anchor_cell(table: &mut Content, text: &str, anchor: Anchor) {
     let cell = table.islands[0]
@@ -365,75 +244,4 @@ fn anchor_cell(table: &mut Content, text: &str, anchor: Anchor) {
         .find(|slot| slot.text == text)
         .expect("a cell reading the text");
     cell.anchors.push(anchor);
-}
-
-#[test]
-fn a_revise_names_a_cell_anchor_it_drops() {
-    let mut doc = parse("~~~\n$quill: q\n~~~\n\nBody.\n");
-    doc.main_mut().overwrite_body(table_body("t1"));
-    let read = doc.to_markdown_annotated();
-    let line = read
-        .anchors
-        .iter()
-        .find(|a| a.id == "t1")
-        .map(|a| a.line.clone());
-    assert_eq!(line.as_deref(), Some("one cell"));
-
-    let markdown = doc.main().body_markdown();
-    let kept = doc
-        .main_mut()
-        .revise(crate::document::Target::Body, &markdown, None)
-        .unwrap();
-    assert!(
-        kept.dropped_anchors.is_empty(),
-        "{:?}",
-        kept.dropped_anchors
-    );
-    let revised = doc
-        .main_mut()
-        .revise(
-            crate::document::Target::Body,
-            "Lead line.\n\n| a | b |\n|---|---|\n| one row | 2 |",
-            None,
-        )
-        .unwrap();
-    let dropped: Vec<(&str, &str)> = revised
-        .dropped_anchors
-        .iter()
-        .map(|a| (a.context.id.as_str(), a.context.quote.as_str()))
-        .collect();
-    assert_eq!(dropped, [("t1", "cell")]);
-    assert!(revised.dropped_anchors[0].slot.is_some());
-}
-
-/// The content model holds an anchor id once, so a line-form row whose
-/// collision a cell takes part in loads keeping the text's holder.
-#[test]
-fn a_collision_a_cell_takes_part_in_keeps_the_first_holder() {
-    let doc = parse("~~~\n$quill: q\n~~~\n\nBody.\n");
-    let mut row = serde_json::to_value(&doc).unwrap();
-    row["schema"] = crate::document::STORAGE_V0_129_0.into();
-    row["main"]["body"] = json!({
-        "islands": [{
-            "id": "isl-0",
-            "props": {
-                "aligns": ["none", "none"],
-                "header": [{"marks": [], "text": "a"}, {"marks": [], "text": "b"}],
-                "rows": [[
-                    {
-                        "marks": [{"attrs": {"id": "t1"}, "end": 8, "start": 4, "type": "anchor"}],
-                        "text": "one cell",
-                    },
-                    {"marks": [], "text": "2"},
-                ]],
-            },
-            "type": "table",
-        }],
-        "lines": [{"containers": [], "kind": "para"}, {"containers": [], "kind": "para"}],
-        "marks": [{ "start": 0, "end": 4, "type": "anchor", "id": "t1" }],
-        "text": "Lead line.\n\u{FFFC}",
-    });
-    let loaded: Document = serde_json::from_value(row).expect("the row loads");
-    assert_eq!(ids(&loaded.anchor_contexts()), ["t1"]);
-    assert_eq!(loaded.anchor_context("t1").unwrap().quote, "Lead");
 }

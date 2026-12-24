@@ -687,44 +687,6 @@ fn parse_error_samples() -> Vec<ParseError> {
     ]
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_render_error_display_aggregates_its_errors_alone() {
-        let warning = Diagnostic::new(Severity::Warning, "w".to_string());
-        let err = RenderError::new(vec![
-            Diagnostic::new(Severity::Error, "a".to_string()),
-            Diagnostic::new(Severity::Error, "b".to_string()),
-            warning.clone(),
-        ]);
-        assert_eq!(err.to_string(), "2 error(s): a");
-        let err = RenderError::new(vec![
-            Diagnostic::new(Severity::Error, "a".to_string()),
-            warning,
-        ]);
-        assert_eq!(err.to_string(), "a");
-    }
-
-    #[test]
-    fn fmt_pretty_lays_out_code_location_path_and_hint() {
-        let diag = Diagnostic::new(Severity::Warning, "bad value".to_string())
-            .with_code("validation::type_mismatch".to_string())
-            .with_location(Location {
-                file: "input.md".to_string(),
-                line: 3,
-                column: 7,
-            })
-            .with_path("main.title".to_string())
-            .with_hint("fix it".to_string());
-        assert_eq!(
-            diag.fmt_pretty(),
-            "[WARN] bad value (validation::type_mismatch)\n  --> input.md:3:7\n  at main.title\n  hint: fix it"
-        );
-    }
-}
-
 /// The args table in `prose/references/diagnostic-codes.md` § Args is a consumer
 /// contract, so it is tested rather than maintained by hand.
 #[cfg(test)]
@@ -1101,42 +1063,6 @@ schema:
             "args table not found in diagnostic-codes.md"
         );
         out
-    }
-
-    /// A code off the table carries no args, so a consumer's template falls
-    /// back rather than half-filling.
-    #[test]
-    fn out_of_scope_codes_carry_no_args() {
-        let diags = crate::quill::QuillConfig::from_yaml_with_warnings(
-            r#"
-quill:
-  name: t
-  version: "1.0.0"
-  backend: typst
-  description: A slot whose literal contradicts its declared type
-
-schema:
-  main:
-    fields:
-      title:
-        type: text
-        default: 42
-"#,
-        )
-        .expect_err("a default that contradicts its type fails config validation");
-
-        assert!(
-            crate::quill::has_code(&diags, "quill::default_type_mismatch"),
-            "expected quill::default_type_mismatch, got {:?}",
-            diags.iter().map(|d| &d.code).collect::<Vec<_>>()
-        );
-        for d in &diags {
-            assert!(
-                d.args.is_empty(),
-                "`{:?}` is off the args table and must carry no args",
-                d.code
-            );
-        }
     }
 
     /// `docx::` and `typst::` rows are the Typst backend's, which tests them

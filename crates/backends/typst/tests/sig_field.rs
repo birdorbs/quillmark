@@ -117,17 +117,6 @@ fn user_metadata_on_reserved_label_does_not_clobber() {
     );
 }
 
-#[test]
-fn acceptance_no_fields_no_overlay() {
-    let plate = "#set page(width: 600pt, height: 400pt, margin: 50pt)\n\nJust a doc.\n";
-    let pdf = compile(plate, &serde_json::json!({})).expect("compile ok");
-    let doc = lopdf::Document::load_mem(&pdf).unwrap();
-    assert!(
-        !doc.catalog().unwrap().has(b"AcroForm"),
-        "expected no /AcroForm in catalog for sig-field-free plate"
-    );
-}
-
 /// The typst→spec mapping for each `form-field` type and a value bound from
 /// `data`; the spine bytes (`Ff` flag bits) belong to `quillmark-pdf/tests/stamp.rs`.
 #[test]

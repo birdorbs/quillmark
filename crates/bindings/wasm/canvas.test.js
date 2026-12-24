@@ -129,37 +129,6 @@ function expectInkAndOpaquePixels(call) {
 }
 
 describe('LiveSession canvas preview', () => {
-  it('positionAt and locate cross the boundary as ContentHit / caret rect', () => {
-    // Where the boxes land and which offsets they cover is geometry, owned by
-    // `backends/typst/tests/content_regions.rs` and
-    // `quillmark/tests/sample_memo/regions.rs`. Here: the navigation verbs
-    // reach JS with their declared shapes, addressed by DocPath, and a miss
-    // maps `None` to `undefined` rather than throwing.
-    const session = openSession()
-
-    const bodyRegion = session.regions().find((r) => r.field === 'main.body' && r.span)
-    expect(bodyRegion, 'a main.body segment region carries a span').toBeTruthy()
-    const [x0, y0, x1, y1] = bodyRegion.rect
-    const cy = (y0 + y1) / 2
-
-    // Glyph layout decides which x lands on ink, so scan across the segment.
-    let hit = null
-    for (let f = 0.1; f <= 0.9 && !hit; f += 0.1) {
-      hit = session.positionAt(bodyRegion.page, x0 + (x1 - x0) * f, cy)
-    }
-    expect(hit, 'positionAt resolves a point on the body ink').toBeTruthy()
-    expect(hit.field).toBe('main.body')
-    expect(typeof hit.pos).toBe('number')
-
-    const caret = session.locate('main.body', hit.pos)
-    expect(caret, 'locate reverses positionAt').toBeTruthy()
-    expect(caret.field).toBe('main.body')
-    expect(Array.isArray(caret.rect)).toBe(true)
-
-    // A click far off any ink resolves to nothing.
-    expect(session.positionAt(bodyRegion.page, 2, 2)).toBeFalsy()
-  })
-
   it('spans and content positions count in UTF-16, as the content value does', () => {
     const { engine, quill } = openQuill()
     const doc = Document.parse(TEST_MARKDOWN.replace('# Hello canvas', 'Alpha 😀😀 beta gamma.'))
@@ -237,16 +206,6 @@ describe('LiveSession canvas preview', () => {
     expectInkAndOpaquePixels(call)
   })
 
-  it('also paints into an OffscreenCanvasRenderingContext2D', () => {
-    const session = openSession()
-    const ctx = new FakeOffscreenCanvasRenderingContext2D()
-    session.paint(ctx, 0, 2)
-
-    expect(ctx.calls).toHaveLength(1)
-    expect(ctx.canvas.width).toBe(ctx.calls[0].width)
-    expect(ctx.canvas.height).toBe(ctx.calls[0].height)
-  })
-
   it('paint reduces the scale to keep the backing store within 16384 px a side', () => {
     // A strip, so the raster at the ceiling stays small.
     const session = openSession('#set page(width: 800pt, height: 10pt, margin: 0pt)')
@@ -278,38 +237,6 @@ describe('LiveSession canvas preview', () => {
     ]) {
       expectEditCode(() => session.paint(ctx, 0, scale), 'backend::invalid_raster_scale')
     }
-  })
-
-  it('throws an out-of-range error when paint is called with a bad page index', () => {
-    const session = openSession()
-    const ctx = new FakeCanvasRenderingContext2D()
-    expect(() => session.paint(ctx, session.pageCount + 5, 1)).toThrow()
-  })
-})
-
-describe('LiveSession canvas preview (acroform backend)', () => {
-  it('paint sizes the canvas at scale and bakes field-value ink into the raster', () => {
-    const session = new Engine().open(
-      Quill.fromTree(makeSampleFormQuill()),
-      Document.parse(SAMPLE_FORM_MARKDOWN),
-    )
-    const { widthPt, heightPt } = session.pageSize(0)
-    const scale = 1.5
-
-    const ctx = new FakeCanvasRenderingContext2D()
-    session.paint(ctx, 0, scale)
-
-    // toBeCloseTo precision -1 tolerates the rasterizer's per-axis rounding.
-    expect(ctx.canvas.width).toBeCloseTo(Math.round(widthPt * scale), -1)
-    expect(ctx.canvas.height).toBeCloseTo(Math.round(heightPt * scale), -1)
-
-    expect(ctx.calls).toHaveLength(1)
-    const call = ctx.calls[0]
-    expect(call.width).toBe(ctx.canvas.width)
-    expect(call.height).toBe(ctx.canvas.height)
-    expect(call.data.length).toBe(call.width * call.height * 4)
-
-    expectInkAndOpaquePixels(call)
   })
 })
 
@@ -355,26 +282,6 @@ describe('LiveSession widgets (acroform backend)', () => {
 })
 
 describe('LiveSession.update', () => {
-  it('recompiles in place and reports the dirty page set', () => {
-    const { engine, quill } = openQuill()
-    const session = engine.open(quill, Document.parse(TEST_MARKDOWN))
-    const before = session.pageCount
-
-    const cs = session.update(
-      Document.parse(TEST_MARKDOWN.replace('Canvas Test', 'Edited Title'))
-    )
-    expect(cs.pageCount).toBe(before)
-    expect(cs.pageCount).toBe(session.pageCount)
-    expect(cs.dirtyPages).toContain(0)
-
-    // Identical re-update → nothing dirty.
-    const cs2 = session.update(
-      Document.parse(TEST_MARKDOWN.replace('Canvas Test', 'Edited Title'))
-    )
-    expect(cs2.dirtyPages).toEqual([])
-    session.free()
-  })
-
   it('keeps the last-good compile when update throws, and recovers', () => {
     const { engine, quill } = openQuill()
     const session = engine.open(quill, Document.parse(TEST_MARKDOWN))

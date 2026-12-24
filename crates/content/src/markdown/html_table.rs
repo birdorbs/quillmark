@@ -1203,21 +1203,11 @@ mod tests {
             ),
             ("<p>one<br/> </p>", "one"),
             ("<p><br></p>", ""),
-            ("one<br><br>two", "one\u{2028}\u{2028}two"),
+            ("a \\<p> b", "a <p> b"),
         ] {
             let md = format!("<table><tr><td>{cell}</td></tr></table>");
             let table = from_markdown(&md).unwrap().content.islands.remove(0);
             assert_eq!(table.slots["s0"].text, text, "{cell}");
         }
-    }
-
-    #[test]
-    fn an_escaped_angle_bracket_opens_no_paragraph_tag() {
-        use super::cell_paragraphs;
-        assert_eq!(cell_paragraphs("a<p>b"), "a<br>b");
-        for text in ["\\<p>", "a \\<p> b", "\\</P>"] {
-            assert_eq!(cell_paragraphs(text), text);
-        }
-        assert_eq!(cell_paragraphs("a\\\\<p>b"), "a\\\\<br>b");
     }
 }

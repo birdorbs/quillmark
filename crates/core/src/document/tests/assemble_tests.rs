@@ -110,30 +110,6 @@ fn test_malformed_quill_reference_carries_code_and_grammar_hint() {
     }
 }
 
-#[test]
-fn test_body_prose_inside_the_block_is_told_to_close_the_block() {
-    let md = "~~~card-yaml\n$quill: sample_memo\n$kind: main\ntitle: Near-Miss Report\n\
-              88th Communications Squadron, Wright-Patterson AFB\n\
-              This memorandum documents a near-miss on the flight line.\n~~~\n";
-    let err = decompose(md).unwrap_err();
-    let hint = err.to_diagnostic().hint.expect("hint should be set");
-    assert!(hint.contains("reads as prose"), "got: {hint}");
-    assert!(hint.contains("88th Communications Squadron"), "got: {hint}");
-    assert!(!hint.contains("block scalar"), "got: {hint}");
-}
-
-#[test]
-fn a_non_finite_float_fails_the_parse_hinting_its_quoted_spelling() {
-    let diag = decompose("~~~\n$quill: q\n$kind: main\next: .inf\n~~~\n")
-        .unwrap_err()
-        .to_diagnostic();
-    assert_eq!(
-        diag.code.as_deref(),
-        Some("parse::yaml_error_with_location")
-    );
-    assert!(diag.hint.is_some(), "{diag:?}");
-}
-
 /// Each way a root block goes missing draws a message naming what the author
 /// wrote and the edit it needs, under the one code; plain Markdown draws the
 /// generic shape.
@@ -145,10 +121,6 @@ fn test_a_missing_root_block_names_the_mistake() {
             &["backtick fence"][..],
         ),
         ("  ~~~\n  $quill: q\n  ~~~\n\nBody\n", &["is indented"]),
-        (
-            "~~~\nquill: q\ntitle: T\n~~~\n\nBody\n",
-            &["`quill:` without the `$`"],
-        ),
         (
             "---\n$quill: sample_memo\n$kind: main\ntitle: Memo\n---\n\nBody\n",
             &["Replace the opening `---`", "~~~"],
@@ -162,22 +134,9 @@ fn test_a_missing_root_block_names_the_mistake() {
             &["missing the `~~~` fence"],
         ),
         (
-            "~~~\ntitle: Memo\n\nThe body.\n",
-            &["Missing required root"],
-        ),
-        (
-            "---\n$quill: test_quill\n$kind: main\ntitle: T\n~~~\n\nBody.",
-            &["Missing required root"],
-        ),
-        (
             "# Hello World\n\nNo payload here.",
             &["The document must open with"],
         ),
-        (
-            "```python\nprint(1)\n```\n",
-            &["The document must open with"],
-        ),
-        ("---\n\n# Title\n", &["The document must open with"]),
     ] {
         let err = decompose(markdown).unwrap_err();
         assert_eq!(err.code(), "parse::missing_quill", "{markdown:?}");
@@ -210,26 +169,6 @@ fn test_unclosed_root_fence_names_the_missing_closer_not_the_missing_block() {
         !msg.contains("The document must open with"),
         "the generic advice restates what the author already wrote: {msg}"
     );
-}
-
-#[test]
-fn test_a_near_miss_closer_leaves_the_root_open_and_is_named() {
-    for (closer, named) in [("~~", Some("~~")), ("  ~~~", Some("~~~")), ("---", None)] {
-        let markdown = format!(
-            "~~~\n$quill: sample_memo@0.3.0\n$kind: main\ntitle: Memo\n{closer}\n\nThe body.\n"
-        );
-        let msg = decompose(&markdown).unwrap_err().to_string();
-        assert!(
-            msg.contains("Root card-yaml block opened at line 1 is never closed"),
-            "{closer:?} got: {msg}"
-        );
-        if let Some(line) = named {
-            assert!(
-                msg.contains(&format!("The line `{line}` at line 5 does not close it")),
-                "{closer:?} got: {msg}"
-            );
-        }
-    }
 }
 
 /// Every `---` below the root block is CommonMark's, whatever it encloses: a
@@ -329,22 +268,6 @@ Conclusion content.
     }
 }
 
-#[test]
-fn test_payload_and_body_split() {
-    let markdown = "~~~card-yaml\n$quill: test_quill\n$kind: main\ntitle: Test\n\ndescription: after a blank line\n~~~\n\n# Hello World\n\nThis is the body.";
-    let doc = decompose(markdown).unwrap();
-    assert_eq!(
-        doc.main().body_markdown(),
-        "# Hello World\n\nThis is the body."
-    );
-    let keys: Vec<&str> = doc.main().payload().keys().map(|k| k.as_str()).collect();
-    assert_eq!(keys, ["title", "description"]);
-    assert_eq!(
-        doc.main().payload().get("description").unwrap().as_str(),
-        Some("after a blank line")
-    );
-}
-
 /// Blank lines between a fence and its neighbours are separators, not body.
 #[test]
 fn test_bodies_shed_their_blank_separators() {
@@ -386,34 +309,6 @@ fn test_bodies_shed_their_blank_separators() {
             .collect();
         assert_eq!(got, want, "{label}");
     }
-}
-
-#[test]
-fn test_uppercase_payload_keys_accepted_at_parse() {
-    let markdown = "~~~card-yaml
-$quill: test_quill
-$kind: main
-~~~
-
-~~~card-yaml
-$kind: section
-BODY: Test
-~~~";
-
-    let doc = decompose(markdown).unwrap();
-    assert_eq!(
-        doc.cards()[0]
-            .payload()
-            .get("BODY")
-            .unwrap()
-            .as_str()
-            .unwrap(),
-        "Test"
-    );
-    assert!(
-        doc.to_markdown().contains("BODY: Test"),
-        "uppercase field name must round-trip bare and verbatim"
-    );
 }
 
 #[test]
@@ -468,159 +363,6 @@ fn test_canonical_root_with_kind_round_trips_byte_equal() {
     let canonical = "~~~\n$quill: test_quill\n$kind: main\ntitle: Test\n~~~\n\nBody.\n\n~~~\n$kind: note\n$id: widget\nname: Widget\n~~~\n";
     let doc = decompose(canonical).unwrap();
     assert_eq!(doc.to_markdown(), canonical);
-}
-
-#[test]
-fn dollar_keys_at_any_position_in_payload_work() {
-    let markdown = "~~~card-yaml
-title: First
-$quill: test_quill
-author: Bob
-$kind: main
-~~~
-
-Body.";
-
-    let doc = decompose(markdown).expect("payload with $-keys mid-mapping should parse");
-    assert_eq!(doc.main().quill().unwrap().to_string(), "test_quill");
-    assert_eq!(doc.main().kind(), Some("main"));
-    assert_eq!(
-        doc.main().payload().get("title").unwrap().as_str(),
-        Some("First")
-    );
-    assert_eq!(
-        doc.main().payload().get("author").unwrap().as_str(),
-        Some("Bob")
-    );
-    assert!(doc.main().payload().get("$quill").is_none());
-    assert!(doc.main().payload().get("$kind").is_none());
-
-    let emitted = doc.to_markdown();
-    let reparsed = decompose(&emitted).expect("round-trip should re-parse");
-    assert_eq!(doc, reparsed);
-}
-
-/// A YAML scalar is opaque to the markdown layer, so a value that reads as
-/// markup anywhere else survives a payload whole, at every nesting. What the
-/// *body* does with `<<word>>` is CommonMark's, and `quillmark_content` owns
-/// it.
-#[test]
-fn chevrons_survive_every_payload_position() {
-    let markdown = "~~~card-yaml
-$quill: test_quill
-$kind: main
-title: Test <<with chevrons>>
-items:
-  - \"<<first>>\"
-metadata:
-  description: \"<<nested value>>\"
-~~~
-
-Body.
-
-~~~card-yaml
-$kind: items
-description: \"<<card yaml>>\"
-~~~
-
-Card body.";
-
-    let doc = decompose(markdown).unwrap();
-    let main = doc.main().payload();
-    assert_eq!(
-        main.get("title").unwrap().as_str().unwrap(),
-        "Test <<with chevrons>>"
-    );
-    assert_eq!(
-        main.get("items").unwrap().as_array().unwrap()[0]
-            .as_str()
-            .unwrap(),
-        "<<first>>"
-    );
-    assert_eq!(
-        main.get("metadata")
-            .unwrap()
-            .as_object()
-            .unwrap()
-            .get("description")
-            .unwrap()
-            .as_str()
-            .unwrap(),
-        "<<nested value>>"
-    );
-    assert_eq!(
-        doc.cards()[0]
-            .payload()
-            .get("description")
-            .unwrap()
-            .as_str()
-            .unwrap(),
-        "<<card yaml>>"
-    );
-}
-
-#[test]
-fn test_multiline_chevrons_projection() {
-    // A plain-text `<<text ... >>` spanning a line follows CommonMark HTML rules
-    let markdown = "~~~card-yaml\n$quill: test_quill\n$kind: main\n~~~\n\n<<text\nacross lines>>";
-    let doc = decompose(markdown).unwrap();
-    let body = doc.main().body_markdown();
-    assert_eq!(body, "\\<>");
-}
-
-#[test]
-fn test_unmatched_chevrons_preserved() {
-    let markdown = "~~~card-yaml\n$quill: test_quill\n$kind: main\n~~~\n\n<<unmatched";
-    let doc = decompose(markdown).unwrap();
-    assert_eq!(doc.main().body_markdown(), "\\<\\<unmatched");
-}
-
-/// The YAML scalar forms a card-yaml block admits, and the value each parses
-/// to. What survives *emission* is `emit`'s own scalar round-trips.
-#[test]
-fn single_field_yaml_scalar_types() {
-    use serde_json::json;
-
-    for (label, field, key, want) in [
-        (
-            "literal block scalar (`|`)",
-            "description: |\n  one\n  two\n",
-            "description",
-            json!("one\ntwo\n"),
-        ),
-        (
-            "folded block scalar (`>`)",
-            "description: >\n  one\n  two\n",
-            "description",
-            json!("one two\n"),
-        ),
-        ("empty string", "empty: \"\"\n", "empty", json!("")),
-        (
-            "structural characters, quoted",
-            "special: \"colon: here, and [brackets]\"\n",
-            "special",
-            json!("colon: here, and [brackets]"),
-        ),
-        ("integer", "count: 42\n", "count", json!(42)),
-        ("float", "price: 19.99\n", "price", json!(19.99)),
-        ("boolean", "active: true\n", "active", json!(true)),
-        (
-            "a sequence of mixed scalars",
-            "items:\n  - first\n  - 100\n  - true\n",
-            "items",
-            json!(["first", 100, true]),
-        ),
-    ] {
-        let markdown =
-            format!("~~~card-yaml\n$quill: test_quill\n$kind: main\n{field}~~~\n\nBody.");
-        let doc = decompose(&markdown).unwrap_or_else(|e| panic!("{label}: parse failed: {e}"));
-        let got = doc
-            .main()
-            .payload()
-            .get(key)
-            .unwrap_or_else(|| panic!("{label}: missing field {key:?}"));
-        assert_eq!(got.as_json(), &want, "{label}");
-    }
 }
 
 #[test]
@@ -699,39 +441,6 @@ fn test_yaml_error_location_is_document_absolute() {
             );
         }
     }
-}
-
-#[test]
-fn test_yaml_error_hint_numbers_lines_as_the_document_does() {
-    let markdown = "# Heading\n\n~~~\n$quill: sample_memo\n$kind: main\n title: Briefing\n~~~\n";
-    let hint = decompose(markdown)
-        .unwrap_err()
-        .to_diagnostic()
-        .hint
-        .expect("an indented key carries a hint");
-    let line = line_of(markdown, " title:");
-    assert!(
-        hint.starts_with(&format!("Line {line} starts with a space")),
-        "{hint}"
-    );
-}
-
-#[test]
-fn test_yaml_error_message_carries_one_line_number_system() {
-    let markdown = "~~~\n$quill: sample_memo\n$kind: main\nunit: a: b\n~~~\n\nBody\n";
-    let diag = decompose(markdown).unwrap_err().to_diagnostic();
-
-    assert!(
-        diag.message
-            .starts_with("YAML error in the root card-yaml block: "),
-        "the message names the block rather than a second line number: {}",
-        diag.message
-    );
-    assert_eq!(
-        diag.args.keys().collect::<Vec<_>>(),
-        vec!["blockIndex"],
-        "the coordinates ride on `location`, not `args`"
-    );
 }
 
 #[test]

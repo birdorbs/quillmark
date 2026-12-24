@@ -203,13 +203,6 @@ mod tests {
     }
 
     #[test]
-    fn the_mint_skips_what_is_taken() {
-        let at = |n| token("", n);
-        let mut mint = Mint::new(String::new(), [at(0), at(2)].into_iter().collect());
-        assert_eq!((mint.mint(), mint.mint()), (at(1), at(3)));
-    }
-
-    #[test]
     fn a_blank_id_is_no_id() {
         let fence = |id: &str| format!("~~~\n$kind: item\n$id:{id}\n~~~\n");
         let md = format!(

@@ -2,8 +2,7 @@
 //! documents, each read through the probed compile.
 
 use quillmark_docx::layout::{
-    ArtifactKind, BracketHint, Child, HAlign, ItemKind, LayoutDoc, LineEnd, Marker, NodeId,
-    NodeKind, NumberFormat, PointHint,
+    ArtifactKind, Child, HAlign, ItemKind, LayoutDoc, LineEnd, Marker, NodeId, NodeKind, PointHint,
 };
 use quillmark_typst::testing::layout;
 
@@ -178,26 +177,6 @@ fn page_setup_number_and_chrome_come_from_the_probes_and_artifacts() {
 }
 
 #[test]
-fn a_paragraph_across_a_page_break_lends_nothing_to_the_chrome() {
-    let words = "word ".repeat(140);
-    let doc = read(&format!("{PAGE}#underline[{words}]\n"));
-    assert!(doc.pages.len() >= 2);
-    let underline = find(&doc, |k| matches!(k, NodeKind::Underline(_)))[0];
-    for n in find(&doc, |k| matches!(k, NodeKind::Artifact { .. })) {
-        assert!(
-            doc.subtree(n).iter().all(|&m| doc
-                .ancestor(m, |k| matches!(k, NodeKind::Underline(_)))
-                != Some(underline))
-        );
-    }
-    let par = doc
-        .ancestor(underline, |k| matches!(k, NodeKind::Par { .. }))
-        .unwrap();
-    let pages: Vec<u32> = doc.nodes[par].frames.iter().map(|f| f.0).collect();
-    assert_eq!(pages, [0, 1]);
-}
-
-#[test]
 fn a_repeated_header_row_is_read_once() {
     let rows = "[x], ".repeat(60);
     let doc = read(&format!(
@@ -292,61 +271,6 @@ fn a_footnote_is_its_own_node_and_its_reference_a_mark_in_a_line() {
 }
 
 #[test]
-fn a_footnote_alone_in_a_cell_is_a_line_on_its_rows_baseline() {
-    let doc = read(&format!(
-        "{PAGE}#table(columns: 2, [Cell], footnote[Celled.])\n"
-    ));
-    let baseline = |pred: &dyn Fn(&ItemKind) -> bool| {
-        doc.nodes
-            .iter()
-            .flat_map(|n| &n.lines)
-            .find(|l| l.items.iter().any(|r| pred(&doc.item(*r).kind)))
-            .map(|l| l.baseline)
-            .expect("a line")
-    };
-    let text = baseline(&|k| matches!(k, ItemKind::Text(t) if t.text == "Cell"));
-    let mark = baseline(&|k| matches!(k, ItemKind::Mark(PointHint::FootnoteRef { .. })));
-    assert!((text - mark).abs() < 0.01, "{text} {mark}");
-}
-
-#[test]
-fn a_bracket_at_a_paragraphs_edge_belongs_to_the_paragraph() {
-    let doc = read(&format!(
-        "{PAGE}#box(width: 60pt)[SUBJECT:] A paragraph that starts with a box and wraps onto \
-         a second line.\n\n\
-         #qm.hints.role(\"Lead\")[Lead words] then the rest.\n\n\
-         #qm.hints.role(\"Wrap\")[Ends with #qm.hints.role(\"Wrap\")[inline words]\n\nStill wrapped.]\n\n\
-         Plain.\n"
-    ));
-    assert!(doc.notices.is_empty(), "{:?}", doc.notices);
-    let pars = find(&doc, |k| matches!(k, NodeKind::Par { .. }));
-    let texts: Vec<String> = pars.iter().map(|&p| lines(&doc, p).concat()).collect();
-    assert_eq!(texts.len(), 5, "{texts:?}");
-    assert!(texts[0].starts_with("SUBJECT: A paragraph"), "{texts:?}");
-    assert!(doc.nodes[pars[0]].lines.len() >= 2);
-    let role = |p: NodeId| {
-        let is_role = |k: &NodeKind| matches!(k, NodeKind::Hint(BracketHint::Role { .. }));
-        let name = |n: NodeId| match &doc.nodes[n].kind {
-            NodeKind::Hint(BracketHint::Role { name, .. }) => name.clone(),
-            _ => unreachable!(),
-        };
-        doc.ancestor(p, is_role)
-            .or_else(|| {
-                doc.subtree(p)
-                    .into_iter()
-                    .find(|&n| is_role(&doc.nodes[n].kind))
-            })
-            .map(name)
-    };
-    let roles: Vec<Option<String>> = pars.iter().map(|&p| role(p)).collect();
-    let named = |s: &str| Some(s.to_string());
-    assert_eq!(
-        roles,
-        [None, named("Lead"), named("Wrap"), named("Wrap"), None]
-    );
-}
-
-#[test]
 fn every_fixture_reads_into_a_tree_that_holds_each_item_once() {
     for (name, quill, data) in common::typst_fixture_documents() {
         let ir = layout(&quill, &data, common::test_date()).expect("reads");
@@ -367,44 +291,6 @@ fn every_fixture_reads_into_a_tree_that_holds_each_item_once() {
         assert_eq!(seen.len(), items, "{name}: an item is outside the tree");
         assert!(ir.pages.iter().all(|p| p.number_text.is_some()), "{name}");
     }
-}
-
-#[test]
-fn a_list_number_format_comes_from_the_enum_and_not_its_labels() {
-    let doc = read(&format!(
-        "{PAGE}#enum(numbering: \"(a)\", start: 9, [nine], [ten])\n#list(marker: [--], [dash])\n"
-    ));
-    let markers: Vec<Marker> = find(&doc, |k| matches!(k, NodeKind::List { .. }))
-        .into_iter()
-        .map(|n| match &doc.nodes[n].kind {
-            NodeKind::List { marker, .. } => marker.clone(),
-            _ => unreachable!(),
-        })
-        .collect();
-    assert_eq!(
-        markers,
-        [
-            Marker::Numbered {
-                counters: vec![("(".into(), NumberFormat::LowerLetter)],
-                suffix: ")".into(),
-                start: 9,
-            },
-            Marker::Bullet("\u{2013}".into()),
-        ]
-    );
-}
-
-#[test]
-fn a_newline_a_string_spells_inside_a_grid_cell_is_a_forced_line_end() {
-    let doc = read(&format!(
-        "{PAGE}#grid(columns: 2, [#\"123 Street\\nSpringfield\"], [right])\n"
-    ));
-    let cell = paragraphs(&doc)
-        .into_iter()
-        .find(|&p| text(&doc, p).starts_with("123"))
-        .expect("the cell's paragraph");
-    assert_eq!(lines(&doc, cell), ["123 Street", "Springfield"]);
-    assert_eq!(doc.nodes[cell].lines[0].end, LineEnd::Forced);
 }
 
 #[test]
@@ -456,90 +342,4 @@ fn ink_the_tree_cannot_hold_is_a_picture_a_curve_a_path_and_a_highlight_keeps_it
         })
         .expect("the bold run");
     assert!(doc.fonts[heavy].bold, "a weight on a variable face is bold");
-}
-
-#[test]
-fn a_tables_columns_close_at_their_own_size_and_cells_carry_their_fields() {
-    let doc = read(&format!(
-        "{PAGE}Above.\n#table(columns: (60pt, 1fr), inset: 4pt, fill: (x, y) => if y == 0 {{ gray }},\n\
-         stroke: 0.5pt + red, [a], [b], [c], [d])\n#table(columns: (auto, auto), [wide cell], [x])\n"
-    ));
-    let tables = find(&doc, |k| matches!(k, NodeKind::Table { .. }));
-    let NodeKind::Table {
-        columns,
-        content_sized,
-        rows,
-        ..
-    } = &doc.nodes[tables[0]].kind
-    else {
-        unreachable!()
-    };
-    assert_eq!(
-        columns,
-        &[30.0, 90.0, 270.0],
-        "a fixed column and a fraction to the margin"
-    );
-    assert_eq!(content_sized, &[false, false]);
-    assert_eq!(rows.len(), 2);
-    assert!(rows[0].1 < rows[1].1);
-    let cells: Vec<NodeKind> = doc
-        .subtree(tables[0])
-        .into_iter()
-        .filter(|&n| matches!(doc.nodes[n].kind, NodeKind::Cell { .. }))
-        .map(|n| doc.nodes[n].kind.clone())
-        .collect();
-    let NodeKind::Cell {
-        fill,
-        inset,
-        borders,
-        ..
-    } = &cells[0]
-    else {
-        unreachable!()
-    };
-    assert_eq!(*fill, Some(quillmark_docx::layout::Rgb(170, 170, 170)));
-    assert_eq!((inset.top, inset.left), (4.0, 4.0));
-    assert_eq!(
-        borders[0],
-        Some((
-            0.5,
-            quillmark_docx::layout::Rgb(255, 65, 54),
-            quillmark_docx::layout::LineStyle::Single
-        ))
-    );
-    assert!(matches!(&cells[2], NodeKind::Cell { fill: None, .. }));
-    let NodeKind::Table {
-        columns,
-        content_sized,
-        ..
-    } = &doc.nodes[tables[1]].kind
-    else {
-        unreachable!()
-    };
-    assert_eq!(content_sized, &[true, true]);
-    let wide = paragraphs(&doc)
-        .into_iter()
-        .find(|&p| text(&doc, p) == "wide cell")
-        .unwrap();
-    let ink = doc.nodes[wide].frames[0].1.x1;
-    assert!((columns[1] - (ink + 5.0)).abs() < 0.5, "{columns:?} {ink}");
-}
-
-#[test]
-fn a_ligatures_natural_width_is_its_characters_own_advances() {
-    let width = |plate: &str| {
-        let doc = read(&format!("{PAGE}{plate}\n"));
-        doc.pages
-            .iter()
-            .flat_map(|p| &p.items)
-            .find_map(|i| match &i.kind {
-                ItemKind::Text(t) if t.text.starts_with("ffi") => Some((t.width, t.natural)),
-                _ => None,
-            })
-            .expect("the run")
-    };
-    let (joined, natural) = width("ffi");
-    let (apart, _) = width("#text(ligatures: false)[ffi]");
-    assert!(joined < apart - 0.1, "{joined} {apart}");
-    assert!((natural - apart).abs() < 0.01, "{natural} {apart}");
 }

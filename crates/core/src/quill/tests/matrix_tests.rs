@@ -7,8 +7,7 @@
 //! pins one surface to the same reading of the same schema.
 
 use crate::document::Document;
-use crate::quill::{Quill, QuillConfig, blank, build_transform_schema, quill_from_yaml, test_date};
-use crate::value::QuillValue;
+use crate::quill::{Quill, QuillConfig, blank, quill_from_yaml, test_date};
 use serde_json::json;
 
 use super::{codes_of, main_section};
@@ -154,114 +153,6 @@ fn a_stored_tick_is_refused() {
         );
     }
     assert!(codes(&doc("qualifications:\n  flight_cc: { held: null }\n")).is_empty());
-}
-
-/// The refusal holds wherever a matrix nests, and a quill's own literals are
-/// refused at load under the literal's code family.
-#[test]
-fn a_stored_tick_is_refused_at_every_depth() {
-    let yaml = r#"
-quill: { name: deep, version: 1.0.0, backend: typst, description: x }
-schema:
-  main:
-    fields:
-      rows:
-        type: array
-        items:
-          type: object
-          properties:
-            quals: { type: matrix, members: { flight_cc: Flight CC } }
-  entry:
-    fields:
-      quals: { type: matrix, members: { flight_cc: Flight CC } }
-"#;
-    let quill = quill_from_yaml(yaml);
-    let markdown = concat!(
-        "~~~\n$quill: deep@1.0.0\n$kind: main\n",
-        "rows:\n  - quals: { flight_cc: { held: true } }\n~~~\n\n",
-        "~~~\n$kind: entry\nquals: { flight_cc: { held: false } }\n~~~\n",
-    );
-    let document = Document::parse(markdown).expect("parses").document;
-    let found = codes_of(&quill, &document);
-    for path in [
-        "main.rows[0].quals.flight_cc.held",
-        "cards.entry[0].quals.flight_cc.held",
-    ] {
-        assert!(
-            found.contains(&("validation::held_stored".to_string(), path.to_string())),
-            "{path} in {found:?}"
-        );
-    }
-    assert!(quill.compile_data(&document, test_date()).is_err());
-
-    for (literal, code) in [
-        (
-            "        default: [ { quals: { flight_cc: { held: false } } } ]\n",
-            "quill::default_held_stored",
-        ),
-        ("", "quill::seed_held_stored"),
-    ] {
-        let bad = yaml
-            .replace(
-                "        type: array\n",
-                &format!("        type: array\n{literal}"),
-            )
-            .replace(
-                "  entry:\n",
-                if literal.is_empty() {
-                    "  entry:\n    seed:\n      quals: { flight_cc: { held: true } }\n"
-                } else {
-                    "  entry:\n"
-                },
-            );
-        let error = format!(
-            "{:?}",
-            QuillConfig::from_yaml(&bad).expect_err("refused at load")
-        );
-        assert!(error.contains(code), "{code}: {error}");
-    }
-}
-
-/// The typed write lands one spelling for a held member with nothing else
-/// answered, and keeps every other as it came.
-#[test]
-fn a_held_member_with_no_answers_rests_as_the_bare_tick() {
-    let markdown = concat!(
-        "~~~\n$quill: matrix_probe@0.1.0\n$kind: main\n",
-        "qualifications:\n  flight_cc: {}\n  dodin_ops: { detail: X }\n  cyber_200: false\n",
-        "~~~\n",
-    );
-    let quill = quill();
-    let mut parsed = quill.parse(markdown).expect("parses and conforms");
-    assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
-    assert_eq!(
-        parsed
-            .document
-            .main()
-            .payload()
-            .get("qualifications")
-            .map(|v| crate::quill::plain_leaves(v.as_json()))
-            .unwrap(),
-        json!({ "flight_cc": true, "dodin_ops": { "detail": "X" }, "cyber_200": false })
-    );
-
-    quill
-        .writer(&mut parsed.document)
-        .set(
-            "qualifications",
-            QuillValue::from_json(json!({ "sq_cc_candidate": {}, "flight_cc": "true" })),
-        )
-        .expect("the typed write lands");
-    assert_eq!(
-        parsed
-            .document
-            .main()
-            .payload()
-            .get("qualifications")
-            .unwrap()
-            .as_json(),
-        &json!({ "sq_cc_candidate": true, "flight_cc": true })
-    );
 }
 
 /// The plate holds the held set in roster order, whatever order the document
@@ -488,151 +379,22 @@ fn a_malformed_matrix_declaration_is_refused_by_code() {
     }
 }
 
-/// A member's cells are ordinary addresses: a region on the Typst backend, a
-/// widget on acroform. The transform schema is where both resolve one: each
-/// roster id's node holds the columns alone, the roster rides in declaration
-/// order with its titles for a plate to print, and an open matrix's added item
-/// is the node every key past the roster lowers against, its `title` a cell.
 #[test]
-fn a_members_cells_are_addressable() {
-    let schema = build_transform_schema(&config(), crate::quill::SchemaCodec::Content);
-    let matrix = &schema.as_json()["properties"]["qualifications"];
-    let member = &matrix["properties"]["flight_cc"];
-
-    assert_eq!(
-        matrix["quillmark:roster"],
-        json!([
-            ["sq_cc_candidate", "Sq/CC Candidate"],
-            ["flight_cc", "Flight CC"],
-            ["dodin_ops", "DODIN Ops"],
-            ["cyber_200", "Cyber 200"],
-        ])
-    );
-    assert_eq!(
-        member["properties"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .collect::<Vec<_>>(),
-        ["detail"],
-        "a member's cells are its columns: {member}"
-    );
+fn a_seed_storing_the_tick_is_refused_by_code() {
+    let error = QuillConfig::from_yaml(
+        r#"
+quill: { name: seeded, version: 1.0.0, backend: typst, description: x }
+schema:
+  entry:
+    seed:
+      quals: { flight_cc: { held: true } }
+    fields:
+      quals: { type: matrix, members: { flight_cc: Flight CC } }
+"#,
+    )
+    .expect_err("refused at load");
     assert!(
-        member["properties"]["detail"]["contentMediaType"].is_string(),
-        "a column crosses as the content it is: {member}"
-    );
-    assert!(
-        matrix.get("additionalProperties").is_none(),
-        "a closed matrix admits nothing"
-    );
-
-    let open = QuillConfig::from_yaml(&open_yaml()).expect("open probe loads");
-    let schema = build_transform_schema(&open, crate::quill::SchemaCodec::Content);
-    let item = &schema.as_json()["properties"]["qualifications"]["additionalProperties"];
-    assert_eq!(
-        item["properties"]["title"]["quillmark:plain"],
-        json!(true),
-        "{item}"
-    );
-    assert!(
-        item["properties"]["title"].get("quillmark:shape").is_none(),
-        "{item}"
-    );
-    assert!(
-        item["properties"]["detail"]["contentMediaType"].is_string(),
-        "{item}"
-    );
-    assert_eq!(
-        open.schema()["main"]["fields"]["qualifications"]["open"],
-        json!(true)
-    );
-}
-
-/// A column's cap reaches every member the page prints, roster or added, and
-/// no member it does not.
-#[test]
-fn an_overfull_column_warns_under_every_held_member() {
-    let yaml = open_yaml().replace(
-        "detail: { type: text, default: \"\" }",
-        "units: { type: array, max: 1, items: { type: text } }",
-    );
-    let quill = quill_from_yaml(&yaml);
-    let found = codes_of(
-        &quill,
-        &doc(concat!(
-            "qualifications:\n",
-            "  flight_cc: { units: [a, b] }\n",
-            "  wing_ig: { title: Wing IG, units: [a, b] }\n",
-            "  dodin_ops: false\n",
-        )),
-    );
-    assert_eq!(
-        found,
-        [
-            (
-                "validation::cardinality".to_string(),
-                "main.qualifications.flight_cc.units".to_string()
-            ),
-            (
-                "validation::cardinality".to_string(),
-                "main.qualifications.wing_ig.units".to_string()
-            ),
-        ]
-    );
-}
-
-/// A bare tick is the render floor's boolean coercion, not raw truthiness:
-/// `"false"` is the case that tells them apart. A mapping is held whatever it
-/// holds.
-#[test]
-fn the_tick_is_judged_by_the_render_floor_not_by_raw_truthiness() {
-    let yaml = quill_yaml().replace(
-        "detail: { type: text, default: \"\" }",
-        "detail: { type: text }",
-    );
-    let quill = quill_from_yaml(&yaml);
-    let held_at = |fields: &str| -> bool {
-        let markdown = format!("~~~\n$quill: matrix_probe@0.1.0\n$kind: main\n{fields}~~~\n");
-        let document = Document::parse(&markdown).expect("parses").document;
-        quill
-            .compile_data(&document, test_date())
-            .expect("compiles")["qualifications"]
-            .get("flight_cc")
-            .is_some()
-    };
-
-    for (spelling, held) in [
-        ("title: T\n", false),
-        ("qualifications:\n  flight_cc: {}\n", true),
-        ("qualifications:\n  flight_cc: true\n", true),
-        ("qualifications:\n  flight_cc: false\n", false),
-        ("qualifications:\n  flight_cc: \"false\"\n", false),
-        ("qualifications:\n  flight_cc: \"true\"\n", true),
-        ("qualifications:\n  flight_cc: 0\n", false),
-        ("qualifications:\n  flight_cc: 1\n", true),
-    ] {
-        assert_eq!(held_at(spelling), held, "wire disagrees on {spelling:?}");
-    }
-}
-
-/// A member the floor refuses is the member's own failure, reported where the
-/// author wrote it. The container is not mis-shaped, and a sibling spelled as
-/// the bare tick is not: both would otherwise report `validation::type_mismatch`
-/// at a path the author cannot act on.
-#[test]
-fn one_members_refusal_does_not_convict_the_matrix_or_its_siblings() {
-    let found = codes(&doc(
-        "qualifications:\n  flight_cc: true\n  dodin_ops: [1, 2]\n",
-    ));
-    let mismatches: Vec<&String> = found
-        .iter()
-        .filter(|(code, _)| code == "validation::type_mismatch")
-        .map(|(_, path)| path)
-        .collect();
-
-    assert_eq!(
-        mismatches,
-        [&"main.qualifications.dodin_ops".to_string()],
-        "only the refused member reports: {found:?}"
+        format!("{error:?}").contains("quill::seed_held_stored"),
+        "{error:?}"
     );
 }

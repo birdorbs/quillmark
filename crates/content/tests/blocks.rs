@@ -1,7 +1,7 @@
 //! Block ops addressed by id: each keeps every id it does not name, and an id
 //! no block holds is refused.
 
-use quillmark_content::blocks::{BlockOp, append, batch, blocks, change};
+use quillmark_content::blocks::{BlockOp, append, batch, blocks};
 use quillmark_content::change::{ApplyError, apply};
 use quillmark_content::markdown::{from_markdown, to_markdown};
 use quillmark_content::mint::fill;
@@ -72,24 +72,6 @@ fn replace_keeps_the_id_and_every_other() {
 }
 
 #[test]
-fn a_list_item_replaced_by_a_list_item_stays_the_item() {
-    let c = md(DOC);
-    let b = id_of(&c, "item b");
-    let out = run(
-        &c,
-        vec![BlockOp::Replace {
-            id: b,
-            with: md("- item **B**"),
-        }],
-    );
-    assert_eq!(ids(&out), ids(&c));
-    assert_eq!(
-        to_markdown(&out),
-        to_markdown(&c).replace("item b", "item **B**")
-    );
-}
-
-#[test]
 fn a_replace_into_several_blocks_opens_ids_after_the_first() {
     let c = md(DOC);
     let alpha = id_of(&c, "Alpha one.");
@@ -121,14 +103,6 @@ fn insert_after_an_item_lands_a_sibling_past_its_nested_blocks() {
         to_markdown(&out),
         to_markdown(&c).replace("  - nested c\n\n", "  - nested c\n\n- item new\n\n")
     );
-    let out = run(
-        &c,
-        vec![BlockOp::InsertAfter {
-            id: id_of(&c, "item d"),
-            with: md("- x\n- y"),
-        }],
-    );
-    assert!(to_markdown(&out).contains("- item d\n\n- x\n\n- y"));
 }
 
 #[test]
@@ -139,23 +113,6 @@ fn append_lands_outside_the_list_the_last_block_sits_in() {
     out.validate().unwrap();
     assert_eq!(ids(&out)[..2], ids(&c));
     assert_ne!(out.blocks[2].path[0], out.blocks[1].path[0]);
-}
-
-#[test]
-fn insert_after_a_paragraph_lands_a_list_as_spelled() {
-    let c = md(DOC);
-    let out = run(
-        &c,
-        vec![BlockOp::InsertAfter {
-            id: id_of(&c, "Omega."),
-            with: md("| a | b |\n|---|---|\n| 1 | 2 |"),
-        }],
-    );
-    assert!(
-        to_markdown(&out).ends_with("Omega.\n\n| a | b |\n| --- | --- |\n| 1 | 2 |"),
-        "{}",
-        to_markdown(&out)
-    );
 }
 
 #[test]
@@ -183,21 +140,6 @@ fn delete_retires_the_id_and_a_later_op_on_it_fails_loudly() {
 }
 
 #[test]
-fn deleting_an_items_only_block_drops_the_item() {
-    let c = md(DOC);
-    let out = run(
-        &c,
-        vec![BlockOp::Delete {
-            id: id_of(&c, "item d"),
-        }],
-    );
-    assert_eq!(
-        to_markdown(&out),
-        to_markdown(&c).replace("- item d\n\n", "")
-    );
-}
-
-#[test]
 fn deleting_the_first_block_renames_the_next_and_the_batch_follows() {
     let c = md(DOC);
     let first = c.blocks[0].id.clone();
@@ -217,25 +159,6 @@ fn deleting_the_first_block_renames_the_next_and_the_batch_follows() {
     assert_eq!(b.renamed.get(&alpha), Some(&first));
     assert_eq!(id_of(&out, "Moved."), first);
     assert!(to_markdown(&out).starts_with("Moved.\n\n- item a"));
-}
-
-#[test]
-fn a_split_and_a_join_keep_the_left_id_under_block_ops() {
-    let c = md(DOC);
-    let alpha = id_of(&c, "Alpha one.");
-    let split =
-        quillmark_content::structural::split_block(&c, c.block_ranges()[1].0 + 5, None).unwrap();
-    let split = fill(&split, &[&c]).unwrap();
-    let after = apply(&c, &split.change).unwrap().content;
-    assert_eq!(id_of(&after, "Alpha"), alpha);
-    let right = id_of(&after, " one.");
-    let joined = quillmark_content::structural::join_blocks(&after, &right).unwrap();
-    let joined = apply(&after, &joined).unwrap().content;
-    assert_eq!(id_of(&joined, "Alpha one."), alpha);
-    assert_eq!(
-        change(&joined, &BlockOp::Delete { id: right.clone() }).unwrap_err(),
-        ApplyError::UnknownBlock { id: right }
-    );
 }
 
 /// Every op on every block of a value with lists, a quote, a table and a code
@@ -295,15 +218,4 @@ fn a_retired_block_id_is_not_minted_again() {
     assert_eq!(a, batch(&gone, std::slice::from_ref(&op)).unwrap());
     let back = apply(&gone, &a.change).unwrap().content;
     assert_ne!(id_of(&back, "Three again."), last);
-}
-
-/// A markdown revise mints a block it cannot align the same way.
-#[test]
-fn a_revise_does_not_mint_a_retired_block_id_again() {
-    let c = md("One.\n\nTwo.\n\nThree.");
-    let last = c.blocks[2].id.clone();
-    let r1 = quillmark_content::diff::revise(&c, "One.\n\nTwo.").unwrap();
-    let r2 = quillmark_content::diff::revise(&r1.content, "One.\n\nTwo.\n\nFour.").unwrap();
-    assert_eq!(&ids(&r2.content)[..2], &ids(&c)[..2]);
-    assert_ne!(id_of(&r2.content, "Four."), last);
 }

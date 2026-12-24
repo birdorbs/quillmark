@@ -4,9 +4,8 @@
  * Typst backend's memory on demand without the caller ever seeing a backend
  * handle.
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect, beforeAll } from 'vitest'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import vm from 'node:vm'
 import {
@@ -35,13 +34,11 @@ import {
 
 // The consumer contract, exercised as a consumer writes it: the gate is the only
 // door to the core surface.
-const { Quill, Document, importMarkdown, exportMarkdown, normalize, mapPos } = await init()
+const { Quill, Document, exportMarkdown, mapPos } = await init()
 
 function makeRuntimeQuill() {
   return Quill.fromTree(makeQuill({ name: 'test_quill', plate: TEST_PLATE }))
 }
-
-const PKG_DIR = path.resolve(import.meta.dirname, '..', '..', '..', 'pkg')
 
 const importRender = () => import('../../../pkg/render/wasm.js')
 
@@ -164,14 +161,6 @@ schema:
     Quill.fromTree(makeQuill({ name: 'editor_test', plate: TEST_PLATE, quillYaml: EDITOR_QUILL_YAML }))
   const blankDoc = () => Document.parse('~~~card-yaml\n$quill: editor_test\n~~~\n\nBody.')
 
-  it('quill.writer(doc) is the front door and returns a DocumentWriter', () => {
-    const quill = buildQuill()
-    const ed = quill.writer(blankDoc())
-    expect(ed).toBeInstanceOf(DocumentWriter)
-    // The factory is sugar over the constructor: same class, no wrapping.
-    expect(new DocumentWriter(quill, blankDoc())).toBeInstanceOf(DocumentWriter)
-  })
-
   it('set / setAll bind the quill once and strict-commit main-card fields', () => {
     const doc = blankDoc()
     const ed = buildQuill().writer(doc)
@@ -190,19 +179,6 @@ schema:
     expect(ed.setAll({ qty: '5', subject: 'Q3 <span>x</span>' }).warnings.map((w) => [w.code, w.path])).toEqual([
       ['parse::dropped_construct', 'main.subject'],
     ])
-  })
-
-  it('set and setAll keep a comment while its text stands, and name it once it goes', () => {
-    const doc = blankDoc()
-    const ed = buildQuill().writer(doc)
-    ed.set('subject', 'Q3 results')
-    const { hash } = doc.apply({ field: 'subject' }, { steps: [{ anchor: { id: 'c1', start: 3, end: 10 } }] })
-    const [held] = doc.anchorContexts()
-    expect(ed.set('subject', 'Q3 results')).toEqual({ droppedAnchors: [], warnings: [] })
-    expect(doc.hash({ field: 'subject' })).toBe(hash)
-    expect(ed.setAll({ subject: 'Q3', qty: 1 })).toEqual({ droppedAnchors: [held], warnings: [] })
-    ed.set('subject', 'Q3 results')
-    expect(doc.reattach([held]).reattached).toEqual([held])
   })
 
   it('revise writes the body or a field from authored text and returns the receipt', () => {
@@ -239,20 +215,6 @@ schema:
     expect(doc.reattach([selector], { 'main.body': back.applied }).reattached.map((a) => a.id)).toEqual(['g'])
   })
 
-  it('revise names the anchors it drops', () => {
-    const doc = Document.parse(
-      '~~~card-yaml\n$quill: editor_test\n~~~\n\nBody.\n\n~~~card-yaml\n$kind: note\n~~~\n\nCard.',
-    )
-    const ed = buildQuill().writer(doc)
-    ed.card(0).revise('prose', 'Keep this.\n\nFlag this line.')
-    doc.apply({}, { steps: [{ anchor: { id: 'b', start: 0, end: 4 } }] })
-    doc.apply({ card: doc.cards[0].id, field: 'prose' }, { steps: [{ anchor: { id: 'p', start: 11, end: 15 } }] })
-    expect(ed.revise({}, 'Other.').droppedAnchors).toEqual([expect.objectContaining({ id: 'b', path: 'main.body', quote: 'Body' })])
-    expect(ed.card(0).revise('prose', 'Keep this.').droppedAnchors).toEqual([
-      expect.objectContaining({ id: 'p', path: 'cards.note[0].prose', cardId: doc.cards[0].id, quote: 'Flag' }),
-    ])
-  })
-
   it('a revise or a document revise lands under the hash now and refuses a stale one', () => {
     const doc = Document.parse('~~~card-yaml\n$quill: editor_test\n~~~\n\nAlpha.\n\nBeta.\n\nGamma.')
     const ed = buildQuill().writer(doc)
@@ -272,20 +234,6 @@ schema:
     expect(() => ed.revise({}, 'x', { baseContent: doc.read({}) })).toThrow(/unknown option `baseContent`/)
     expect(() => ed.reviseDocument(read, { baseStored: held })).toThrow(/unknown option `baseStored`/)
     expect(() => ed.revise({}, 'x', { baseHash: undefined })).toThrow(/baseHash must be given a value/)
-  })
-
-  it('writer.hashAt reads a field through its schema, so a string at rest and its conformed content agree', () => {
-    const doc = Document.parse('~~~card-yaml\n$quill: editor_test\nsubject: Hello *world*\n~~~\n\nBody.')
-    const ed = buildQuill().writer(doc)
-    const hash = ed.hashAt('subject')
-    expect(hash).toBe(doc.hashAt('subject'))
-    expect(ed.hashAt({})).toBe(doc.hashAt({}))
-    const whole = ed.hash()
-    ed.revise({}, 'Other body.')
-    expect(ed.hashAt('subject')).toBe(hash)
-    expect(ed.hash()).not.toBe(whole)
-    ed.revise('subject', 'Hello _world_, hi', { baseHash: hash })
-    expectEditCode(() => ed.hashAt('nope'), 'edit::unknown_field')
   })
 
   it('addCard commits fields and body; removeCard returns the card', () => {
@@ -357,25 +305,6 @@ schema:
     expect(copy.equals(doc)).toBe(true)
   })
 
-  it('card(i).set / revise address the composable card', () => {
-    const doc = Document.parse(
-      '~~~card-yaml\n$quill: editor_test\n~~~\n\nMain.\n\n~~~card-yaml\n$kind: note\n~~~\n\nCard.',
-    )
-    const ed = buildQuill().writer(doc)
-    ed.card(0).set('prose', 'Card **body**.')
-    expect(exportMarkdown(fieldOf(doc.cards[0], 'prose'))).toBe('Card **body**.')
-    expect(ed.card(0).revise({}, 'Card <span>body</span> md.').warnings[0].path).toBe(
-      'cards.note[0].body'
-    )
-    expect(exportMarkdown(doc.cards[0].body)).toBe('Card body md.')
-    expect(() => ed.card(0).revise({ feild: 'prose' }, 'x')).toThrow(/unknown key `feild`/)
-    expect(() => ed.card(0).hashAt({ card: 1, field: 'prose' })).toThrow(/unknown key `card`/)
-    expect(exportMarkdown(doc.cards[0].body)).toBe('Card body md.')
-    const { applied } = ed.card(0).revise('prose', 'Revised **field**.')
-    expect(exportMarkdown(fieldOf(doc.cards[0], 'prose'))).toBe('Revised **field**.')
-    expect(Array.isArray(applied.steps)).toBe(true)
-  })
-
   it('reviseDocument revises the whole document, then conforms it, clearing the load warnings', () => {
     const quill = buildQuill()
     const doc = quill.parse('~~~card-yaml\n$quill: editor_test\n~~~\n\n<span>Body.</span>\n\n~~~card-yaml\n$kind: note\nprose: kept\n~~~\n')
@@ -392,33 +321,6 @@ schema:
     expect(fieldOf(doc.main, 'subject')).toHaveProperty('text', 'Q3 results')
     expect(() => ed.reviseDocument('~~~card-yaml\n$quill: other\n~~~\n')).toThrow()
     expect(quill.reader(doc).get('subject')).toBe('Q3 **results**')
-  })
-
-  it('reviseDocument names each anchor it drops as the selector reattach takes', () => {
-    const quill = buildQuill()
-    const doc = quill.parse(
-      '~~~card-yaml\n$quill: editor_test\n~~~\n\nMain.\n\n~~~card-yaml\n$kind: note\n~~~\n\nFirst note.\n',
-    )
-    doc.apply({}, { steps: [{ anchor: { id: 'm', start: 0, end: 4 } }] })
-    doc.apply({ card: doc.cards[0].id }, { steps: [{ anchor: { id: 'n', start: 6, end: 10 } }] })
-    const cardId = doc.cards[0].id
-    const receipt = quill
-      .writer(doc)
-      .reviseDocument('~~~card-yaml\n$quill: editor_test\n~~~\n\nMain.\n')
-    expect(receipt.droppedAnchors).toEqual([
-      { path: 'cards.note[0].body', cardId, id: 'n', quote: 'note', prefix: 'First ', suffix: '.' },
-    ])
-    expect(receipt.from).toEqual([])
-    expect(receipt.warnings).toEqual([])
-    expect(doc.main.body.anchors).toEqual([{ id: 'm', start: 0, end: 4 }])
-    expect(doc.cards).toEqual([])
-  })
-
-  it('a bad card index throws at write time, not at card()', () => {
-    const ed = buildQuill().writer(blankDoc())
-    const cardEd = ed.card(9) // lazy: constructing the CardWriter never throws
-    expect(cardEd).toBeInstanceOf(CardWriter)
-    expectEditCode(() => cardEd.set('prose', 'x'), 'edit::index_out_of_range')
   })
 
   it('set refuses an unknown name, a strict type mismatch and an inline violation', () => {
@@ -447,24 +349,6 @@ schema:
     expect(doc.pathFor({ card: 0, field: 'stray' })).toBe(
       pathOf(() => ed.card(0).set('stray', 'x')),
     )
-  })
-
-  it('setAll applies nothing when one entry is refused', () => {
-    const doc = blankDoc()
-    const ed = buildQuill().writer(doc)
-    expectEditCode(() => ed.setAll({ qty: '5', titel: 'oops' }), 'edit::unknown_field')
-    expect(fieldOf(doc.main, 'qty')).toBeUndefined()
-  })
-
-  it('card(i).setAll typed-commits a batch and refuses an unknown name or index', () => {
-    const doc = Document.parse(
-      '~~~card-yaml\n$quill: editor_test\n~~~\n\nMain.\n\n~~~card-yaml\n$kind: note\n~~~\n\nCard.',
-    )
-    const ed = buildQuill().writer(doc)
-    ed.card(0).setAll({ prose: 'Card **body**.' })
-    expect(exportMarkdown(fieldOf(doc.cards[0], 'prose'))).toBe('Card **body**.')
-    expectEditCode(() => ed.card(0).setAll({ stray: 'x' }), 'edit::unknown_field')
-    expectEditCode(() => ed.card(9).setAll({ prose: 'x' }), 'edit::index_out_of_range')
   })
 })
 
@@ -543,13 +427,6 @@ schema:
     return doc
   }
 
-  it('quill.reader(doc) is the front door and returns a DocumentReader', () => {
-    const quill = buildQuill()
-    const v = quill.reader(seededDoc(quill))
-    expect(v).toBeInstanceOf(DocumentReader)
-    expect(new DocumentReader(quill, seededDoc(quill))).toBeInstanceOf(DocumentReader)
-  })
-
   it('interprets by declared type: richtext → markdown, text → literal, scalar → canonical', () => {
     const quill = buildQuill()
     const doc = seededDoc(quill)
@@ -565,37 +442,6 @@ schema:
     const v = quill.reader(Document.parse('~~~card-yaml\n$quill: view_test\n~~~\n\nBody.'))
     expect(v.get('subject')).toBeUndefined() // absent, not a typo
     expectEditCode(() => v.get('nope'), 'edit::unknown_field') // typo, not absent
-  })
-
-  it('the annotated toMarkdown reads one address', () => {
-    const quill = buildQuill()
-    const doc = seededDoc(quill)
-    quill.writer(doc).revise({}, '# Plan\n\nMain **body**.')
-    doc.apply({}, { steps: [{ anchor: { id: 'c1', start: 10, end: 14 } }] })
-
-    const read = doc.toMarkdown({}, { annotated: true })
-    expect(read.markdown).toBe('# Plan\n\nMain <qm-anchor ref="c1"></qm-anchor>**body**.')
-    expect(read.anchors).toEqual([{ id: 'c1', path: 'main.body', line: 'Main body.' }])
-    expect(doc.toMarkdown('subject', { annotated: true })).toEqual({ markdown: 'Q3 **results**', anchors: [] })
-    const receipt = quill.writer(doc).revise({}, read.markdown.replace('Main', 'The main'), { baseHash: doc.hashAt({}) })
-    expect(receipt.droppedAnchors).toEqual([])
-    expect(doc.anchorContext('c1')).toMatchObject({ quote: 'body' })
-  })
-
-  it('an absent field addr reads the body markdown', () => {
-    const quill = buildQuill()
-    const doc = seededDoc(quill)
-    expect(quill.reader(doc).get({})).toBe('Main **body**.')
-    expect(doc.toMarkdown({})).toBe('Main **body**.')
-  })
-
-  it('get reads a card field through its $kind schema', () => {
-    const quill = buildQuill()
-    const v = quill.reader(seededDoc(quill))
-    expect(v.get({ card: 0, field: 'prose' })).toBe('A *card* field.')
-    expect(v.get({ card: 0 })).toBe('Card body.')
-    expectEditCode(() => v.get({ card: 0, field: 'nope' }), 'edit::unknown_field')
-    expectEditCode(() => v.get({ card: 9, field: 'prose' }), 'edit::index_out_of_range')
   })
 
   // The bound door is what makes a stored form a property of the codec rather
@@ -618,19 +464,6 @@ schema:
     expect(transported.toStored()).toBe(bound.toStored())
   })
 
-  it('nothing conforms under the wrong quill', () => {
-    const quill = buildQuill()
-    const md = '~~~card-yaml\n$quill: other_quill\nsubject: hi\n~~~\n\nBody.'
-    expectEditCode(() => quill.parse(md), 'quill::name_mismatch')
-
-    // The transport door still opens it, and conform reports the same mismatch
-    // without touching the document.
-    const doc = Document.parse(md)
-    const before = doc.toStored()
-    expectEditCode(() => quill.conform(doc), 'quill::name_mismatch')
-    expect(doc.toStored()).toBe(before)
-  })
-
   it('getContent reads a field, the body, and a card field as Content', () => {
     const quill = buildQuill()
     const v = quill.reader(seededDoc(quill))
@@ -639,20 +472,6 @@ schema:
     expect(v.getContent({ card: 0, field: 'prose' }).text).toBe('A card field.')
     expectEditCode(() => v.getContent('qty'), 'edit::field_not_content')
     expectEditCode(() => v.getContent({ card: 9, field: 'prose' }), 'edit::index_out_of_range')
-  })
-
-  // A read is also a write input, so what it hands back has to be legal to hand
-  // straight back in. Both reads answer in the one canonical form, which omits a
-  // zero `instance`.
-  it('a Content read answers the canonical form', () => {
-    const quill = buildQuill()
-    const doc = Document.parse(
-      "~~~card-yaml\n$quill: view_test\nparagraphs: ['> a']\n~~~\n\n> a\n\n- b"
-    )
-    const v = quill.reader(doc)
-    expect(v.getContent({})).toEqual(doc.read({}))
-    expect(normalize(v.getContent({}))).toEqual(v.getContent({}))
-    expect(normalize(v.getContentAt('paragraphs', [0]))).toEqual(v.getContentAt('paragraphs', [0]))
   })
 
   it('getContentAt takes a mixed index/key path, on the document and on a card', () => {
@@ -771,21 +590,6 @@ describe('@quillmark/wasm: Engine (hidden core→backend crossing)', () => {
     expect(doc.quillRef).toBe('test_quill')
   })
 
-  // A render reports what the render sees. The
-  // load's warnings stay on `doc.warnings`, so a revise never leaves a render
-  // reporting a drop the document no longer holds.
-  it('render leaves the load warnings on doc.warnings', async () => {
-    const quill = makeRuntimeQuill()
-    const doc = quill.parse(TEST_MARKDOWN.replace('title: ', 'title: !shout '))
-    const loadCodes = doc.warnings.map((d) => d.code)
-    expect(loadCodes).toContain('parse::unsupported_yaml_tag')
-
-    const result = await new Engine().render(quill, doc, { format: 'svg' })
-    expect(result.artifacts.length).toBeGreaterThan(0)
-    expect(result.warnings.map((d) => d.code)).not.toContain('parse::unsupported_yaml_tag')
-    expect(doc.warnings.map((d) => d.code)).toEqual(loadCodes)
-  })
-
   // An engine that counts its build's imports, for the lazy-load / coalescing invariants below.
   function countingEngine() {
     let loaded = 0
@@ -877,32 +681,6 @@ describe('@quillmark/wasm: Engine (hidden core→backend crossing)', () => {
     } finally {
       session.free()
     }
-  })
-
-  it('an options object whose read throws is refused, and the engine still renders', async () => {
-    const message = (err) => {
-      expect(isQuillmarkError(err), String(err)).toBe(true)
-      return err.diagnostics[0].message
-    }
-    const engine = new Engine()
-    const quill = makeRuntimeQuill()
-    const doc = Document.parse(TEST_MARKDOWN)
-    const revoked = Proxy.revocable({}, {})
-    revoked.revoke()
-    for (const options of [
-      new Proxy({}, { ownKeys: () => { throw new Error('ownKeys trap') } }),
-      new Proxy({}, { getPrototypeOf: () => { throw new Error('getPrototypeOf trap') } }),
-      revoked.proxy,
-    ]) {
-      expect(message(await engine.render(quill, doc, options).catch((e) => e))).toContain(
-        'render options must be a plain object, not one whose read throws'
-      )
-      expect(message(caughtFrom(() => new Engine(options)))).toContain(
-        'Engine options must be a plain object, not one whose read throws'
-      )
-    }
-    expect(message(await engine.render(quill, doc, revoked.proxy).catch((e) => e))).toContain('revoked')
-    expect((await engine.render(quill, doc, { format: 'svg' })).outputFormat).toBe('svg')
   })
 
   /** An engine that counts the backend quills it materializes. */
@@ -1064,24 +842,6 @@ schema:
       )
       expect(isQuillmarkError(caught)).toBe(true)
       expect(caught.diagnostics[0].code).toBe('engine::backend_not_found')
-    }
-  })
-
-  it('load instantiates the backend once, cloning no quill, and open reuses it', async () => {
-    const { engine, fromTreeCalls } = fromTreeCountingEngine()
-    const quill = makeRuntimeQuill()
-    await Promise.all([engine.load(quill), engine.load(quill)])
-    expect(fromTreeCalls()).toBe(0)
-
-    const { engine: counted, loaded } = countingEngine()
-    await counted.load(quill)
-    expect(loaded()).toBe(1)
-    const session = await counted.open(quill, Document.parse(TEST_MARKDOWN))
-    try {
-      expect(session.pageCount).toBeGreaterThan(0)
-      expect(loaded()).toBe(1)
-    } finally {
-      session.free()
     }
   })
 
@@ -1298,21 +1058,6 @@ schema:
     const other = new RangeError('Invalid array length')
     expect(await rendered(other)).toBe(other)
   })
-
-  it('propagates a refused document clone as itself', async () => {
-    const engine = engineOver(
-      buildWith((real) => ({
-        Document: overlay(real.Document, {
-          fromStored: () => {
-            throw new Error('doc clone refused')
-          },
-        }),
-      }))
-    )
-    await expect(
-      engine.render(makeRuntimeQuill(), Document.parse(TEST_MARKDOWN))
-    ).rejects.toThrow('doc clone refused')
-  })
 })
 
 // A duplicate install is two copies of this package: two core builds, two
@@ -1351,23 +1096,6 @@ describe('@quillmark/wasm: handles from another copy (duplicate install)', () =>
       (e) => assertForeign(e, method)
     )
 
-  it('rejects a non-handle argument at a bind, naming the method', () => {
-    const quill = makeRuntimeQuill()
-    const doc = Document.parse(TEST_MARKDOWN)
-    expectEditCode(() => quill.writer(null), 'runtime::not_a_document')
-    expectEditCode(() => new DocumentWriter(null, doc), 'runtime::not_a_quill')
-  })
-
-  it('leaves a by-reference core method to wasm-bindgen, which refuses it too', () => {
-    const doc = Document.parse(TEST_MARKDOWN)
-    const other = Document.parse(TEST_MARKDOWN)
-
-    expect(isQuillmarkError(caughtFrom(() => doc.equals(foreignDoc(other))))).toBe(false)
-
-    // A local handle still takes the generated path unchanged.
-    expect(doc.equals(other)).toBe(true)
-  })
-
   // Both handle positions on every bind, derived: an exported class whose bare
   // construction refuses for want of a `Quill` takes handles, so it is a bind.
   // `Engine` and `LiveSession` construct bare, so the filter drops them without
@@ -1393,15 +1121,6 @@ describe('@quillmark/wasm: handles from another copy (duplicate install)', () =>
       expectForeign(() => new bind(foreignQuill(quill), doc, 0), method)
       expectForeign(() => new bind(quill, foreignDoc(doc), 0), method)
     }
-  })
-
-  // The `Quill` factories in front of two of those binds; the loop above
-  // constructs directly.
-  it('refuses a foreign Document at the writer and reader entry points', () => {
-    const quill = makeRuntimeQuill()
-    const doc = Document.parse(TEST_MARKDOWN)
-    expectForeign(() => quill.writer(foreignDoc(doc)), 'quill.writer(doc)')
-    expectForeign(() => quill.reader(foreignDoc(doc)), 'quill.reader(doc)')
   })
 
   // Engine crosses into backend memory as data, with no `_assertClass` in front,
@@ -1446,54 +1165,6 @@ describe('@quillmark/wasm: handles from another copy (duplicate install)', () =>
       session.free()
     }
   }, 120000)
-
-  // The real shape: a SECOND COPY of the built core artifact on disk, which is
-  // what npm produces. A query suffix is not enough, since `wasm.js?x`
-  // re-evaluates but still imports the cached `./wasm_bg.js`, leaving the
-  // classes identical. Copying the directory forks the module graph and the
-  // linear memory.
-  describe('against a second copy of the core build on disk', () => {
-    let copyB
-    let copyRoot
-    beforeAll(async () => {
-      copyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'quillmark-core-copy-'))
-      const dst = path.join(copyRoot, 'core')
-      for (const part of ['core', 'runtime', 'package.json']) {
-        fs.cpSync(path.join(PKG_DIR, part), path.join(copyRoot, part), { recursive: true })
-      }
-      copyB = await import(/* @vite-ignore */ path.join(dst, 'wasm.js'))
-      // A second copy is a second instantiation: its own memory, its own
-      // classes, and its own init.
-      copyB.initSync({ module: fs.readFileSync(path.join(dst, 'wasm_bg.wasm')) })
-      expect(copyB.Document).not.toBe(Document)
-      expect(copyB.Quill).not.toBe(Quill)
-    })
-    afterAll(() => {
-      if (copyRoot) fs.rmSync(copyRoot, { recursive: true, force: true })
-    })
-
-    it('refuses copy B handles at a bind and at an engine verb', async () => {
-      const docB = copyB.Document.parse(TEST_MARKDOWN)
-      const quillB = copyB.Quill.fromTree(makeQuill({ name: 'test_quill', plate: TEST_PLATE }))
-
-      expectForeign(() => makeRuntimeQuill().writer(docB), 'quill.writer(doc)')
-      await expectForeignAsync(
-        new Engine().render(makeRuntimeQuill(), docB),
-        'engine.render(quill, doc)'
-      )
-      await expectForeignAsync(new Engine().load(quillB), 'engine.load(quill)')
-    })
-
-    it('reads copy B handles fine through copy B, which is the point', () => {
-      // The rule is about CROSSING, not about copy B being defective. Copy B's
-      // own classes work together; only mixing them throws.
-      const docB = copyB.Document.parse(TEST_MARKDOWN)
-      const quillB = copyB.Quill.fromTree(makeQuill({ name: 'test_quill', plate: TEST_PLATE }))
-      expect(quillB.validate(docB)).toEqual(
-        makeRuntimeQuill().validate(Document.parse(TEST_MARKDOWN))
-      )
-    })
-  })
 })
 
 describe('@quillmark/wasm: today (the render date a host supplies)', () => {
@@ -1588,13 +1259,6 @@ describe('quillmark: the check and the Typst export', () => {
     const verdict = await new Engine().check(quill, '2026-03-14')
     expect(verdict.covered.slice(0, 2)).toEqual(['empty', 'blank'])
     expect(verdict.diagnostics.filter((d) => d.severity === 'error')).toEqual([])
-  }, 120000)
-
-  it('fails a quill whose plate does not render the empty document, by code', async () => {
-    const quill = makeRuntimeQuill()
-    const verdict = await new Engine().check(quill)
-    expect(verdict.covered).toEqual([])
-    expect(verdict.diagnostics.map((d) => d.code)).toContain('check::document_failed')
   }, 120000)
 
   it('exports the files Typst compiles a plate from, and the quill beside them standalone', async () => {

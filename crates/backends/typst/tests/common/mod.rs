@@ -48,13 +48,10 @@ pub fn quill_with_plate(yaml: &str, plate: &str) -> Quill {
     quill(yaml, &[("plate.typ", plate.as_bytes())])
 }
 
-pub fn host_tree() -> FileTreeNode {
-    quillmark::tree_from_path(quillmark_fixtures::quills_path("sample_memo")).expect("walk fixture")
-}
-
 /// The fixture's `typst.plate_file: plate.typ` makes the backend read this.
 pub fn host_with_plate(plate: &str) -> Quill {
-    let mut tree = host_tree();
+    let mut tree = quillmark::tree_from_path(quillmark_fixtures::quills_path("sample_memo"))
+        .expect("walk fixture");
     if let FileTreeNode::Directory { files } = &mut tree {
         files.insert(
             "plate.typ".to_string(),

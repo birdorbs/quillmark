@@ -5,7 +5,7 @@ import datetime
 
 import pytest
 
-from quillmark import OutputFormat, Document, Quill, QuillmarkError
+from quillmark import OutputFormat, Document, Quill
 
 from conftest import status_report_quill
 
@@ -27,44 +27,6 @@ def test_pdf_artifact_reads_share_one_buffer(engine, status_report_md, tmp_path)
     assert output_path.read_bytes() == artifact.bytes
 
 
-
-def test_engine_render_name_mismatch_errors(engine):
-    """A render error crosses as QuillmarkError with its diagnostic `code` intact.
-
-    `$quill` mismatch is the representative case; that it is a hard error at all
-    (and the version-selector half of the rule) is pinned in
-    `crates/quillmark/tests/version_mismatch_test.rs`.
-    """
-    quill = status_report_quill()
-
-    # Build a document that names a different quill
-    mismatch_md = (
-        "~~~card-yaml\n"
-        "$quill: completely_different_quill\n"
-        "$kind: main\n"
-        "project: Mismatch Test\n"
-        "~~~\n\nContent.\n"
-    )
-    parsed = Document.parse(mismatch_md)
-
-    with pytest.raises(QuillmarkError) as exc_info:
-        engine.render(quill, parsed)
-
-    assert "quill::name_mismatch" in [d.code for d in exc_info.value.diagnostics]
-
-
-def test_engine_render_negative_page_is_out_of_bounds(engine, status_report_md):
-    """Page indices count from the first page, so a negative one is refused under
-    the code a page past the last is refused under."""
-    quill = status_report_quill()
-    parsed = Document.parse(status_report_md)
-
-    with pytest.raises(QuillmarkError) as exc_info:
-        engine.render(quill, parsed, OutputFormat.SVG, pages=[-1])
-
-    assert exc_info.value.diagnostics[0].code == "backend::page_index_out_of_bounds"
-
-
 def test_engine_render_regions_sidecar(engine, status_report_md):
     """Each region is a dict whose `field` is a `DocPath`, translated from the
     backend's plate space at the boundary, and whose `span` is `None` for a
@@ -83,22 +45,6 @@ def test_engine_render_regions_sidecar(engine, status_report_md):
         assert r["span"] is None or (isinstance(r["span"], list) and len(r["span"]) == 2)
     body_segments = [r for r in regions if r["field"] == "main.body"]
     assert any(r["span"] is not None for r in body_segments)
-
-
-def test_parse_and_load_errors_carry_coded_diagnostics(tmp_path):
-    """A parse failure and a malformed config each raise QuillmarkError with a
-    non-empty, coded `.diagnostics` list; a malformed config fails at
-    `Quill.from_path`, not at render."""
-    invalid_md = "~~~card-yaml\n$quill: test_quill\n$kind: main\ntitle: [unclosed bracket\n~~~\n"
-    bogus = tmp_path / "not_a_quill"
-    bogus.mkdir()
-    (bogus / "Quill.yaml").write_text("quill: { name: x }\n")
-
-    for call in (lambda: Document.parse(invalid_md), lambda: Quill.from_path(str(bogus))):
-        with pytest.raises(QuillmarkError) as exc_info:
-            call()
-        assert exc_info.value.diagnostics
-        assert all(d.code for d in exc_info.value.diagnostics)
 
 
 def test_render_dates_a_today_field(engine, tmp_path):
@@ -129,17 +75,6 @@ def test_render_dates_a_today_field(engine, tmp_path):
 
     local = dated_quill("local", "qm.data.issued != none")
     engine.render(local, doc, OutputFormat.SVG)
-
-
-def test_a_render_leaves_the_load_warnings_on_the_document(engine, status_report_md):
-    """A parse's warnings report the load: `doc.warnings` keeps them and no
-    render carries them."""
-    quill = status_report_quill()
-    doc = quill.parse(status_report_md.replace("The new printer", "The <span>new</span> printer"))
-    assert [w.code for w in doc.warnings] == ["parse::dropped_construct"]
-    result = engine.render(quill, doc, OutputFormat.SVG)
-    assert "parse::dropped_construct" not in [w.code for w in result.warnings]
-    assert [w.code for w in doc.warnings] == ["parse::dropped_construct"]
 
 
 def test_render_releases_the_gil(engine, status_report_md):

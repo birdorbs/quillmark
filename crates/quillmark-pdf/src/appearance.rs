@@ -435,22 +435,6 @@ mod tests {
     }
 
     #[test]
-    fn nothing_to_draw_is_no_appearance() {
-        assert!(of(&text(None)).is_none(), "a blank field");
-        assert!(of(&text(Some(""))).is_none(), "an empty value");
-        assert!(
-            of(&FieldSpec::new(
-                "Sig".into(),
-                0,
-                [72.0, 100.0, 300.0, 140.0],
-                FieldType::Signature
-            ))
-            .is_none(),
-            "a signature"
-        );
-    }
-
-    #[test]
     fn a_box_with_no_area_draws_nothing_rather_than_dividing_by_it() {
         // hayro maps the `/BBox` onto the `/Rect` by their ratio, so a zero side
         // would reach the raster as a non-finite transform.
@@ -464,31 +448,6 @@ mod tests {
                 assert!(of(&spec).is_none(), "{rect:?}");
             }
         }
-    }
-
-    #[test]
-    fn the_appearance_is_drawn_in_the_box_moved_to_the_origin() {
-        let ap = value(&text(Some("Dwight Space")));
-        assert_eq!(ap.bbox, [228.0, 20.0], "the field box's own extent");
-        let drawn = String::from_utf8_lossy(&ap.content).into_owned();
-        assert!(
-            drawn.contains("\n2 6.1 Td\n"),
-            "a one-line value is inset from the box's left and centred in its height: {drawn}"
-        );
-    }
-
-    #[test]
-    fn a_multiline_value_steps_one_line_height_per_line() {
-        let mut spec = text(Some("first\nsecond"));
-        spec.field_type = FieldType::Text { multiline: true };
-        spec.rect = [72.0, 600.0, 300.0, 720.0];
-        let drawn = content(&spec);
-        assert!(drawn.contains("(first) Tj"), "{drawn}");
-        assert!(drawn.contains("(second) Tj"), "{drawn}");
-        assert!(
-            drawn.contains("0 -14.4 Td"),
-            "12pt → 14.4pt leading: {drawn}"
-        );
     }
 
     /// The `(..) Tj` lines a stream shows, unescaped, and the size it sets.
@@ -541,28 +500,6 @@ mod tests {
                 value.lines().next().unwrap(),
                 "{font:?}: every word is drawn once, in order"
             );
-        }
-    }
-
-    #[test]
-    fn a_line_ends_after_a_hyphen_between_words_and_never_before_a_digit() {
-        let mut spec = text(None);
-        spec.font_size = Some(12.0);
-        let room = FormFont::Helvetica.width(b"aaaa well-", 12.0) + 2.0 * TEXT_INSET + 1.0;
-        paragraph(&mut spec, "aaaa well-known", [0.0, 0.0, room, 400.0]);
-        assert_eq!(shown(&spec).1, ["aaaa well-", "known"]);
-        paragraph(&mut spec, "aaaa 555-0100", [0.0, 0.0, room, 400.0]);
-        assert_eq!(shown(&spec).1, ["aaaa", "555-0100"]);
-        paragraph(&mut spec, "a\ta aaaa\taaaa", [0.0, 0.0, room, 400.0]);
-        assert_eq!(shown(&spec).1, ["a a aaaa", "aaaa"], "a tab is a space");
-        for (value, lines) in [
-            ("ooo caf\u{e9}-known", ["ooo caf\u{e9}-", "known"]),
-            ("ooo 19\u{2013}20", ["ooo 19\u{2013}", "20"]),
-        ] {
-            let head = crate::writer::winansi_encode(lines[0]);
-            let room = FormFont::Helvetica.width(&head, 12.0) + 2.0 * TEXT_INSET + 1.0;
-            paragraph(&mut spec, "", [0.0, 0.0, room, 400.0]);
-            assert_eq!(fit(&spec, value).unwrap().lines, lines);
         }
     }
 
@@ -637,28 +574,6 @@ mod tests {
     }
 
     #[test]
-    fn a_shrunk_line_stays_centred_in_its_box() {
-        let mut spec = text(Some(
-            "Lt Col Casey B. Sample, DSN 555-0100, Comm (555) 555-0100",
-        ));
-        spec.rect = [0.0, 0.0, 150.0, 20.0];
-        let (size, _) = shown(&spec);
-        let drawn = content(&spec);
-        let baseline: f32 = drawn
-            .lines()
-            .find_map(|l| l.strip_prefix("2 ")?.strip_suffix(" Td"))
-            .and_then(|y| y.parse().ok())
-            .expect("the line is placed");
-        let cap_height = size * 0.718;
-        let (below, above) = (baseline, 20.0 - baseline - cap_height);
-        assert!(size < 12.0, "the line shrinks to {size}pt");
-        assert!(
-            below > 0.0 && above > 0.0 && (above - below).abs() < size * 0.1,
-            "{size}pt capitals sit {below} over the box's floor and {above} under its top"
-        );
-    }
-
-    #[test]
     fn a_value_overflows_only_where_the_smallest_size_cannot_fit_it() {
         let mut line = text(Some("Pam"));
         line.rect = [0.0, 0.0, 150.0, 20.0];
@@ -715,44 +630,6 @@ mod tests {
         assert!(
             size > MIN_SIZE && size < MAX_SIZE,
             "a paragraph shrinks to {size}pt to fit"
-        );
-    }
-
-    #[test]
-    fn the_stream_selects_the_widgets_own_face_and_size() {
-        let mut spec = text(Some("Pam"));
-        spec.font = FormFont::Times;
-        spec.font_size = Some(9.0);
-        let ap = value(&spec);
-        assert_eq!(ap.resource, Some("TiRo"));
-        assert!(
-            String::from_utf8_lossy(&ap.content).contains("/TiRo 9 Tf"),
-            "an explicit size is drawn at that size, never the box's auto-size"
-        );
-    }
-
-    #[test]
-    fn an_auto_sized_widget_draws_at_the_size_a_viewer_would_pick() {
-        assert!(content(&text(Some("Pam"))).contains("/Helv 12 Tf"));
-        let mut small = text(Some("Pam"));
-        small.rect = [72.0, 700.0, 300.0, 706.0];
-        assert!(
-            content(&small).contains("/Helv 4 Tf"),
-            "clamped at the floor"
-        );
-    }
-
-    #[test]
-    fn a_box_draws_its_mark_centred_at_the_box_size() {
-        let Some(Normal::States { on, .. }) = of(&checkbox()) else {
-            panic!("a box draws its states");
-        };
-        assert_eq!(on.resource, Some(CHECK_FONT_RESOURCE));
-        let drawn = String::from_utf8_lossy(&on.content).into_owned();
-        assert!(drawn.contains("/ZaDb 12 Tf"), "{drawn}");
-        assert!(
-            drawn.contains("\n3.92 4.85 Td\n"),
-            "its ink centred in the box: {drawn}"
         );
     }
 

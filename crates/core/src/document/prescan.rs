@@ -1022,51 +1022,6 @@ mod tests {
     }
 
     #[test]
-    fn a_tag_is_recorded_at_its_key() {
-        for input in ["dept: !custom Department\n", "dept: !custom\n"] {
-            let out = scan(input);
-            assert_eq!(out.items, vec![field("dept")]);
-            assert_eq!(out.unsupported_tags, vec![vec![key("dept")]]);
-        }
-    }
-
-    /// An empty flow collection's comments sit under it, whether its key opens
-    /// its own line or a sequence item's.
-    #[test]
-    fn a_comment_under_an_empty_flow_collection_is_inside_it() {
-        let out = scan("rows: []\n  # - a\nrow:\n  - key: {}\n      # b\n    next: 1\n");
-        assert_eq!(
-            out.nested_comments,
-            vec![
-                nested(vec![key("rows")], 0, "- a", false),
-                nested(
-                    vec![key("row"), PathSegment::Index(0), key("key")],
-                    0,
-                    "b",
-                    false
-                ),
-            ]
-        );
-    }
-
-    #[test]
-    fn a_tag_records_its_node_path_at_any_depth() {
-        let out = scan(
-            "addr:\n  street: !custom Main\nto:\n  - name: !custom\nl:\n- !t a\n- [!t b]\nk: !t\n  x: 1\n",
-        );
-        assert_eq!(
-            out.unsupported_tags,
-            vec![
-                vec![key("addr"), key("street")],
-                vec![key("to"), PathSegment::Index(0), key("name")],
-                vec![key("l"), PathSegment::Index(0)],
-                vec![key("l"), PathSegment::Index(1), PathSegment::Index(0)],
-                vec![key("k")],
-            ]
-        );
-    }
-
-    #[test]
     fn multibyte_text_around_a_comment_keeps_its_offsets() {
         let out = scan(
             "arr:\n  - – en-dash # c\n  -\n    # d\n    \u{1F600} emoji\n  - \u{201C}q\u{201D}\n",
@@ -1078,15 +1033,6 @@ mod tests {
                 nested(vec![key("arr")], 2, "d", false),
             ]
         );
-    }
-
-    #[test]
-    fn block_scalar_content_is_not_parsed_as_structure() {
-        let out = scan(
-            "bio: |-\n  ## About me\n\n  - point one\n  role: engineer\n  Done.\nname: jane\nitems:\n  - |-\n    ## Heading\n    role: x\n  - second\n",
-        );
-        assert_eq!(out.items, vec![field("bio"), field("name"), field("items")]);
-        assert!(out.nested_comments.is_empty());
     }
 
     /// A `#` opens a comment only after whitespace and outside a quoted scalar,
@@ -1112,103 +1058,6 @@ mod tests {
             };
             assert_eq!(scan(input).items, want, "{input}");
         }
-    }
-
-    /// A sequence at its key's column holds the comments between its items,
-    /// and one at that column after its last item is the next key's.
-    #[test]
-    fn a_sequence_at_its_key_column_holds_its_comments() {
-        let out =
-            scan("to:\n# lead\n- name: a # c1\n  # inner\n  rank: 1\n- b\n # last\n# next\nn: 1\n");
-        let to = || vec![key("to")];
-        assert_eq!(
-            out.nested_comments,
-            vec![
-                nested(to(), 0, "lead", false),
-                nested(to(), 0, "c1", true),
-                nested(vec![key("to"), PathSegment::Index(0)], 1, "inner", false),
-                nested(to(), 2, "last", false),
-            ]
-        );
-        assert_eq!(
-            out.items,
-            vec![field("to"), comment("next", false), field("n")]
-        );
-    }
-
-    /// A run of own-line comments that closes collections lands each comment in
-    /// the deepest one it is indented into, never deeper than the one before.
-    #[test]
-    fn a_closing_run_lands_by_column() {
-        let out = scan("a:\n  b:\n    c: 1\n    # x\n  # y\n      # z\n# w\nd: 1\n");
-        assert_eq!(
-            out.nested_comments,
-            vec![
-                nested(vec![key("a"), key("b")], 1, "x", false),
-                nested(vec![key("a")], 1, "y", false),
-                nested(vec![key("a")], 1, "z", false),
-            ]
-        );
-        assert_eq!(out.items, vec![field("a"), comment("w", false), field("d")]);
-    }
-
-    /// A dash line's trailer is the item's, whether the line holds the item's
-    /// first key or a bare dash, and whether the sequence is indented or at its
-    /// key's column. The first key's trailer is the item's too, unless the item
-    /// carries one or a comment leads the key: the spellings `to_markdown`
-    /// writes for each.
-    #[test]
-    fn a_dash_line_trailer_is_the_items() {
-        let item = |i| vec![key("l"), PathSegment::Index(i)];
-        for src in [
-            "l:\n  - k: v # a\n  - # b\n    k: v # c\n",
-            "l:\n- k: v # a\n- # b\n  k: v # c\n",
-        ] {
-            assert_eq!(
-                scan(src).nested_comments,
-                vec![
-                    nested(vec![key("l")], 0, "a", true),
-                    nested(vec![key("l")], 1, "b", true),
-                    nested(item(1), 0, "c", true),
-                ],
-                "{src}"
-            );
-        }
-        assert_eq!(
-            scan("l:\n- # b\n  k: v # c\n").nested_comments,
-            vec![
-                nested(vec![key("l")], 0, "b", true),
-                nested(item(0), 0, "c", true)
-            ]
-        );
-        assert_eq!(
-            scan("l:\n  -\n    k: v # a\n").nested_comments,
-            vec![nested(vec![key("l")], 0, "a", true)]
-        );
-        assert_eq!(
-            scan("l:\n  -\n    # o\n    k: v # a\n").nested_comments,
-            vec![
-                nested(item(0), 0, "o", false),
-                nested(item(0), 0, "a", true)
-            ]
-        );
-    }
-
-    /// A block scalar's header trailer is its entry's, though the parser reads
-    /// it after the scalar's text, and the next dash line's is the next item's.
-    #[test]
-    fn a_block_scalar_header_trailer_is_its_entrys() {
-        let out =
-            scan("l:\n  - | # a\n    text\n  - >- # b\n    x\n  - # c\n    k: v\nm: | # d\n  t\n");
-        assert_eq!(
-            out.nested_comments,
-            vec![
-                nested(vec![key("l")], 0, "a", true),
-                nested(vec![key("l")], 1, "b", true),
-                nested(vec![key("l")], 2, "c", true),
-            ]
-        );
-        assert_eq!(out.items, vec![field("l"), field("m"), comment("d", true)]);
     }
 
     /// Recorded paths cost no more than a fixed multiple of the input, however

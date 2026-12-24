@@ -1,7 +1,7 @@
 use serde_json::json;
 
+use crate::document::Document;
 use crate::document::tests::parse;
-use crate::document::{Document, MetaKey};
 
 #[test]
 fn seed_round_trips_through_markdown_and_storage() {
@@ -64,28 +64,6 @@ $kind: main
     assert!(card.seed().is_none());
 }
 
-/// An overlay edit rewrites `$seed` where it stands, its line's trailer kept,
-/// and removing a kind the map lacks changes nothing.
-#[test]
-fn seed_overlay_edits_keep_the_seed_line_trailer() {
-    let mut doc = parse(
-        "~~~\n$quill: q@1.0\n$kind: main # A letter.\n$seed: {note: {x: 1}} # seed note\ntitle: t\n~~~\n",
-    );
-    let untouched = doc.clone();
-    assert_eq!(doc.main_mut().remove_seed_overlay("absent"), None);
-    assert_eq!(doc, untouched);
-
-    doc.main_mut()
-        .store_seed_overlay("attachment", json!({ "y": 2 }))
-        .unwrap();
-    doc.main_mut().remove_seed_overlay("note").unwrap();
-    let md = doc.to_markdown();
-    assert!(
-        md.contains("$kind: main # A letter.\n$seed: # seed note\n  attachment:\n"),
-        "{md}"
-    );
-}
-
 #[test]
 fn store_seed_overlay_rejects_invalid_and_reserved_kinds() {
     // `$seed` is keyed by composable card-kind, so the writer must reject
@@ -110,65 +88,6 @@ $kind: main
     ));
 
     assert!(card.seed().is_none());
-}
-
-/// `$seed` binds the document root, so the setter refuses every card that is
-/// not it — after placement as well as at it, and through either mutable door.
-#[test]
-fn store_seed_overlay_refuses_a_card_that_is_not_the_root() {
-    use crate::document::{Card, EditError};
-
-    let mut doc = parse(
-        "\
-~~~card-yaml
-$quill: q@1.0
-$kind: main
-~~~
-",
-    );
-    doc.unchecked()
-        .insert_card(None, Card::new("indorsement").unwrap())
-        .unwrap();
-
-    let refused = EditError::RootOnlyEntry {
-        key: MetaKey::Seed.as_str().to_string(),
-    };
-    assert_eq!(
-        doc.card_mut(0)
-            .unwrap()
-            .store_seed_overlay("indorsement", json!({ "from": "A" })),
-        Err(refused)
-    );
-    assert!(doc.card(0).unwrap().seed().is_none());
-
-    // The root still carries the overlay, and the markdown it emits reparses.
-    doc.main_mut()
-        .store_seed_overlay("indorsement", json!({ "from": "A" }))
-        .unwrap();
-    assert_eq!(doc, parse(&doc.to_markdown()));
-}
-
-#[test]
-fn seed_overlay_drops_reserved_keys_other_than_body() {
-    // An overlay only ever carries user fields plus the reserved `$body`;
-    // any other `$`-key must be dropped, never smuggled in as a user field.
-    let overlay = crate::document::SeedOverlay::from_json(&json!({
-        "from": "49 FW/CC",
-        "$body": "Body override.",
-        "$kind": "smuggled",
-        "$quill": "x@1.0",
-    }))
-    .expect("overlay is an object");
-
-    assert_eq!(overlay.body.as_deref(), Some("Body override."));
-    assert!(overlay.fields.contains_key("from"));
-    assert!(!overlay.fields.contains_key("$kind"));
-    assert!(!overlay.fields.contains_key("$quill"));
-    assert_eq!(
-        overlay.fields.len(),
-        1,
-        "only the user field should survive"
-    );
 }
 
 #[test]

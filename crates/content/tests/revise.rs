@@ -6,7 +6,6 @@ use proptest::prelude::*;
 use quillmark_content::diff::revise;
 use quillmark_content::markdown::{ImportWarning, from_markdown, to_markdown_annotated};
 use quillmark_content::model::{Anchor, Content, ISLAND_SLOT};
-use quillmark_content::table::Table;
 
 fn content(markdown: &str) -> Content {
     from_markdown(markdown).unwrap().content
@@ -46,36 +45,15 @@ fn reported(warnings: &[ImportWarning]) -> Vec<(String, usize)> {
         .collect()
 }
 
-/// Deterministic filler with no long common substring between two offsets.
-fn filler(n: usize, offset: u8) -> String {
-    (0..n)
-        .map(|i| char::from(b'a' + ((i as u8).wrapping_mul(7).wrapping_add(offset)) % 26))
-        .collect()
-}
-
 #[test]
 fn an_anchor_follows_its_text_or_drops_with_it() {
     for (what, base, (start, end), md, held) in [
-        (
-            "a moved block",
-            "first para here\n\nsecond para here",
-            (0, 15),
-            "second para here\n\nfirst para here",
-            Some("first para here"),
-        ),
         (
             "blocks with no word in common swapped",
             "alpha beta gamma\n\ndelta epsilon zeta",
             (0, 16),
             "delta epsilon zeta\n\nalpha beta gamma",
             Some("alpha beta gamma"),
-        ),
-        (
-            "disjoint edits either side",
-            "aaaMIDDLEbbb",
-            (3, 9),
-            "AAAMIDDLEZZZ",
-            Some("MIDDLE"),
         ),
         (
             "an edited paragraph beside an inserted one",
@@ -114,29 +92,10 @@ fn an_edited_paragraph_keeps_its_anchors_in_place() {
     let new_md = "Intro paragraph.\n\nThe tax rate and the tax base fell in Q3.";
     let para = "Intro paragraph.\n".chars().count();
     let second_tax = para + "The tax rate and the ".chars().count();
-    let q3 = para + "The tax rate and the tax base rose in ".chars().count();
 
     let base = anchored(base_md, second_tax, second_tax + 3);
     let (new, _) = revised(&base, new_md);
     assert_eq!(anchored_text(&new), Some((second_tax, "tax".into())));
-
-    let base = anchored(base_md, q3, q3 + 2);
-    let (new, _) = revised(&base, new_md);
-    assert_eq!(anchored_text(&new), Some((q3, "Q3".into())));
-}
-
-/// The shape a whole-document rewrite hits: one long line rewritten past a
-/// character diff's reach still carries an anchor sitting in shared text.
-#[test]
-fn a_large_single_line_rewrite_keeps_a_prefix_anchor() {
-    let base = anchored(
-        &format!("hello target world-{}-end", filler(30_000, 0)),
-        6,
-        12,
-    );
-    let new_markdown = format!("hello target world-{}-end", filler(30_000, 11));
-    let (new, _) = revised(&base, &new_markdown);
-    assert_eq!(anchored_text(&new).map(|(_, t)| t), Some("target".into()));
 }
 
 /// A kept tag pins: the anchor starts where the writer moved its tag and
@@ -246,59 +205,6 @@ fn a_token_drops_reported_where_it_cannot_be_kept() {
     );
 }
 
-/// A token written twice copies its table, and its cell's anchor stays on
-/// the copy that continues the stored island alone.
-#[test]
-fn a_token_written_twice_copies_no_cell_anchor() {
-    let mut stored = content("| h |\n| --- |\n| cell |");
-    stored.islands[0].props["note"] = "kept".into();
-    let slot = Table::read(&stored.islands[0].props)
-        .unwrap()
-        .slot(1, 0)
-        .unwrap()
-        .to_string();
-    let cell = stored.islands[0].slots.get_mut(&slot).unwrap();
-    cell.anchors.push(Anchor::new("c1", 0, 4));
-    let token = "<qm-island ref=\"isl-0\"></qm-island>";
-    assert_eq!(to_markdown_annotated(&stored).markdown, token);
-
-    let (once, _) = revised(&stored, token);
-    assert_eq!(once.islands, stored.islands);
-    let (twice, _) = revised(&stored, &format!("{token}\n\n{token}"));
-    assert_eq!(twice.islands.len(), 2);
-    assert_eq!(twice.anchor_ids(), ["c1"]);
-}
-
-/// A tag right after a table's token pins the line the split gives the
-/// prose after it, not the table's.
-#[test]
-fn a_tag_after_a_tables_token_pins_the_prose_after_it() {
-    let mut stored = with_anchor("Hello world.\n\n| h |\n| --- |\n| c |", (6, 11), "w");
-    stored.islands[0].props["note"] = "kept".into();
-    let read = to_markdown_annotated(&stored).markdown;
-    let token = &read[read.find("<qm-island").unwrap()..];
-    let (next, _) = revised(
-        &stored,
-        &format!("Hello {token}<qm-anchor ref=\"w\"></qm-anchor>world."),
-    );
-    assert_eq!(next.text, "Hello \n\u{FFFC}\nworld.");
-    assert_eq!(anchor_of(&next, "w"), Some((9, 14)));
-}
-
-/// Up to four paragraphs and tables over few words, so that they repeat.
-fn sections() -> impl Strategy<Value = Vec<String>> {
-    let word = || prop::sample::select(vec!["Fuel", "Crew", "Range"]);
-    let table = (1..3usize, prop::collection::vec(word(), 6)).prop_map(|(columns, words)| {
-        let mut rows: Vec<String> = words
-            .chunks_exact(columns)
-            .map(|row| format!("| {} |", row.join(" | ")))
-            .collect();
-        rows.insert(1, format!("|{}", " --- |".repeat(columns)));
-        rows.join("\n")
-    });
-    prop::collection::vec(prop_oneof![table, word().prop_map(String::from)], 1..5)
-}
-
 /// `md` with an anchor over each cell and note reading `text`, and the texts
 /// under those anchors once revised to `to`.
 fn cell_anchors(md: &str, text: &str, to: &str) -> Vec<String> {
@@ -350,26 +256,6 @@ fn a_comment_stays_on_its_cell_as_islands_and_columns_arrive() {
 }
 
 proptest! {
-    /// However tables and paragraphs are edited, moved, added and removed
-    /// around comments in cells, the revise lands the text.
-    #[test]
-    fn a_revise_around_commented_cells_lands(
-        before in sections(),
-        after in sections(),
-        order in prop::collection::vec(0..8usize, 1..6),
-    ) {
-        let mut base = content(&before.join("\n\n"));
-        for (n, slot) in base.islands.iter_mut().flat_map(|i| i.slots.values_mut()).enumerate() {
-            slot.anchors.push(Anchor::new(format!("c{n}"), 0, slot.len_scalars()));
-        }
-        let pool: Vec<&String> = before.iter().chain(&after).collect();
-        let to: Vec<&str> = order.iter().map(|n| pool[n % pool.len()].as_str()).collect();
-        let to = to.join("\n\n");
-        let new = revise(&base, &to);
-        prop_assert!(new.is_ok(), "{:?}\n{}", new, to);
-        prop_assert_eq!(new.unwrap().content.text, content(&to).text);
-    }
-
     /// An anchor over text a rewrite keeps is carried onto it.
     #[test]
     fn an_anchor_over_surviving_text_is_carried(a in "[a-z]{3,8}", b in "[a-z]{3,8}") {

@@ -124,3 +124,15 @@ fn a_registered_backends_declined_construct_is_warned_of_by_a_render() {
         .collect();
     assert_eq!(codes, ["backend::declined_construct"]);
 }
+
+#[test]
+fn a_backend_no_engine_registers_is_refused_when_it_is_asked_for() {
+    let (_, quill) = setup();
+    let err = Engine::new()
+        .supported_formats(&quill)
+        .expect_err("an unregistered backend does not resolve");
+    assert_eq!(
+        err.diagnostics()[0].code.as_deref(),
+        Some("engine::backend_not_found")
+    );
+}

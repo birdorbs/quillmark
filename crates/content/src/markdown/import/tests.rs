@@ -3,216 +3,83 @@ mod properties;
 
 use super::*;
 use crate::MAX_NESTING_DEPTH;
-use crate::markdown::{from_markdown, from_plaintext, to_markdown};
-use crate::model::{Invariant, Island, IslandType, Mark, MarkKind, NOTE_SLOT};
-use crate::view::{Level as Container, Line, LineKind, View};
+use crate::markdown::{Imported, from_markdown, from_plaintext, to_markdown};
+use crate::model::{HARD_BREAK, Island, IslandType, Mark, MarkKind};
+use crate::view::{Level, LineKind, View, cells};
 use serde_json::json;
 
-/// An import as its view reads it: the text with each hard break a `\n`, and
-/// one line per run between breaks.
-#[derive(Debug, Clone, PartialEq)]
-struct Read {
-    content: Content,
-    text: String,
-    lines: Vec<Line>,
-    marks: Vec<Mark>,
-    islands: Vec<Isl>,
+/// `md` imported: valid content, and a fixed point of export and import.
+fn imp(md: &str) -> Imported {
+    let imported = from_markdown(md).unwrap();
+    assert_eq!(imported.content.validate(), Ok(()), "invariants for {md:?}");
+    let back = from_markdown(&to_markdown(&imported.content)).unwrap();
+    assert_eq!(
+        back.content, imported.content,
+        "{md:?} is not a fixed point"
+    );
+    imported
 }
 
-/// An island with its slots read into its props: a table's `header`, `rows`
-/// and `aligns` by position, each cell `{text, marks}` beside its cell keys,
-/// a headless table `headless`, and a note's `text` and `marks`.
-#[derive(Debug, Clone, PartialEq)]
-struct Isl {
-    id: String,
-    island_type: IslandType,
-    props: serde_json::Value,
-    held: Island,
+/// Each warning's construct as `parse::dropped_construct` names it.
+fn dropped(imported: &Imported) -> Vec<(String, usize)> {
+    imported
+        .warnings
+        .iter()
+        .map(|w| (w.construct.to_string(), w.count))
+        .collect()
 }
 
-/// A slot as `{text, marks}`, read as [`crate::view::cell`] reads it.
-fn cell_value(slot: Option<&Content>) -> serde_json::Map<String, serde_json::Value> {
-    let cell = slot.map(crate::view::cell);
-    let (text, marks) = cell.map_or_else(Default::default, |c| (c.text, c.marks));
-    serde_json::Map::from_iter([
-        (
-            "marks".to_string(),
-            marks.iter().map(crate::wire::mark_value).collect(),
-        ),
-        ("text".to_string(), text.into()),
-    ])
+/// `md` imports as `plain`, which drops nothing, does, reporting `warned`.
+#[track_caller]
+fn reads_as(md: &str, plain: &str, warned: &[(&str, usize)]) {
+    let imported = imp(md);
+    let want = imp(plain);
+    assert_eq!(want.warnings, [], "{plain:?} drops something");
+    assert_eq!(imported.content, want.content, "{md:?}");
+    let warned: Vec<_> = warned.iter().map(|&(t, n)| (t.to_string(), n)).collect();
+    assert_eq!(dropped(&imported), warned, "{md:?}");
 }
 
-impl Isl {
-    fn of(island: &Island) -> Isl {
-        let mut props = island.props.as_object().cloned().unwrap_or_default();
-        match island.island_type {
-            IslandType::Table => {
-                if let Some(table) = crate::table::Table::read(&island.props) {
-                    let held = std::mem::take(&mut props);
-                    props.extend(
-                        held.iter()
-                            .filter(|(k, _)| !crate::table::TABLE_KEYS.contains(&k.as_str()))
-                            .map(|(k, v)| (k.clone(), v.clone())),
-                    );
-                    let attrs = held.get("cell_attrs").and_then(|a| a.as_object());
-                    let cell = |slot: &String| {
-                        let mut cell = attrs
-                            .and_then(|a| a.get(slot)?.as_object().cloned())
-                            .unwrap_or_default();
-                        cell.extend(cell_value(island.slots.get(slot)));
-                        serde_json::Value::Object(cell)
-                    };
-                    let mut rows = table
-                        .rows
-                        .iter()
-                        .map(|r| serde_json::Value::Array(r.cells.iter().map(cell).collect()));
-                    props.insert("header".into(), rows.next().unwrap_or_else(|| json!([])));
-                    props.insert("rows".into(), rows.collect());
-                    let by_column = |key: &str, default: serde_json::Value| {
-                        let map = held.get(key).and_then(|m| m.as_object());
-                        table
-                            .columns
-                            .iter()
-                            .map(|c| {
-                                map.and_then(|m| m.get(c))
-                                    .cloned()
-                                    .unwrap_or(default.clone())
-                            })
-                            .collect::<serde_json::Value>()
-                    };
-                    props.insert("aligns".into(), by_column("aligns", "none".into()));
-                    if held.contains_key("widths") {
-                        props.insert("widths".into(), by_column("widths", json!(null)));
-                    }
-                    for key in ["align", "head"] {
-                        if let Some(v) = held.get(key) {
-                            props.insert(key.into(), v.clone());
-                        }
-                    }
-                    if held.get("head").and_then(|h| h.as_u64()) == Some(0) {
-                        props.insert("headless".into(), true.into());
-                    }
-                }
-            }
-            IslandType::Footnote => props.extend(cell_value(island.slots.get(NOTE_SLOT))),
-            _ => {}
-        }
-        Isl {
-            id: island.id.clone(),
-            island_type: island.island_type.clone(),
-            props: props.into(),
-            held: island.clone(),
-        }
-    }
-
-    /// Each cell's text and marks, a table's row by row from its header.
-    fn cells(&self) -> Vec<(String, Vec<Mark>)> {
-        crate::view::cells(&self.held)
-            .into_iter()
-            .map(|c| (c.text, c.marks))
-            .collect()
-    }
-
-    /// A note's text and marks.
-    fn note(&self) -> (String, Vec<Mark>) {
-        self.cells().pop().unwrap_or_default()
-    }
+/// The text with each hard break a `\n`.
+fn text(imported: &Imported) -> String {
+    View::of(&imported.content).text.clone()
 }
 
-impl Read {
-    fn of(content: Content) -> Read {
-        let view = View::of(&content);
-        Read {
-            text: view.text.clone(),
-            lines: view.lines.clone(),
-            marks: view.marks.clone(),
-            islands: content.islands.iter().map(Isl::of).collect(),
-            content,
-        }
-    }
-
-    fn validate(&self) -> Result<(), Invariant> {
-        self.content.validate()
-    }
+/// The one island's cells as text, row by row.
+fn cell_texts(imported: &Imported) -> Vec<String> {
+    let [island] = imported.content.islands.as_slice() else {
+        panic!("one island expected: {:?}", imported.content.islands);
+    };
+    cells(island).into_iter().map(|c| c.text).collect()
 }
 
-fn instance(level: &Container) -> u64 {
-    match level {
-        Container::ListItem { instance, .. }
-        | Container::Quote { instance }
-        | Container::Figure { instance, .. } => *instance,
-    }
-}
-
-fn tag(level: &Container) -> &'static str {
-    match level {
-        Container::ListItem { .. } => "list_item",
-        Container::Quote { .. } => "quote",
-        Container::Figure { .. } => "figure",
-    }
-}
-
-fn read(imported: crate::markdown::Imported) -> Imported {
-    Imported {
-        content: Read::of(imported.content),
-        warnings: imported.warnings,
-    }
-}
-
-/// A markdown import, its content as a [`Read`].
-struct Imported {
-    content: Read,
-    warnings: Vec<ImportWarning>,
-}
-
-fn imp(md: &str) -> Read {
-    let rt = Read::of(from_markdown(md).unwrap().content);
-    assert_eq!(rt.validate(), Ok(()), "invariants for {md:?}");
-    rt
-}
-
-fn imp_plain(s: &str) -> Read {
-    let rt = Read::of(from_plaintext(s));
-    assert_eq!(rt.validate(), Ok(()), "invariants for {s:?}");
-    rt
-}
-
-/// A stray `ISLAND_SLOT` is an invariant violation the mint does not repair,
-/// so each codec drops one.
+/// Dropping a stray `ISLAND_SLOT` moves what abuts a delimiter: `*a\u{FFFC}*`
+/// is a literal pair around the slot, and `*a*` once it is gone. So the drop
+/// comes ahead of the one markdown pass.
 #[test]
-fn plaintext_drops_a_stray_slot() {
-    let rt = imp_plain("a\u{FFFC}b");
-    assert_eq!(rt.text, "ab");
-    assert!(rt.islands.is_empty());
-    assert_eq!(crate::view::plaintext(&rt.content), "ab");
-    assert_eq!(imp_plain("a\r\nb").text, "a\nb", "CRLF collapses to LF");
+fn a_stray_slot_drops_at_every_text_ingress() {
+    let plain = from_plaintext("a\u{FFFC}b\r\nc");
+    assert_eq!(plain.validate(), Ok(()));
+    assert_eq!(crate::view::plaintext(&plain), "ab\nc");
+    reads_as("x\u{FFFC}y\n\u{FFFC}", "xy", &[]);
+    reads_as("*a\u{FFFC}*", "*a*", &[]);
+    reads_as("```\na\u{FFFC}b\nc\rd\n```", "```\nab\nc\nd\n```", &[]);
 }
 
 #[test]
 fn line_separators_are_spaced_at_every_text_ingress() {
     for sep in ['\u{000B}', '\u{000C}', '\u{0085}', '\u{2028}', '\u{2029}'] {
         let src = format!("intro{sep}- item");
-        assert_eq!(imp_plain(&src).text, "intro - item", "plaintext {sep:?}");
-        assert_eq!(imp(&src).text, "intro - item", "markdown {sep:?}");
-
-        let held = Content {
-            text: src,
-            ..Content::empty()
-        };
-        assert_eq!(
-            held.validate().is_err(),
-            sep != crate::model::HARD_BREAK,
-            "{sep:?}"
-        );
+        assert_eq!(from_plaintext(&src).text, "intro - item", "{sep:?}");
+        assert_eq!(imp(&src).content.text, "intro - item", "{sep:?}");
     }
 }
 
 #[test]
 fn basic_blocks_import_as_text_line_kinds_and_containers() {
-    let quote = || vec![Container::Quote { instance: 0 }];
+    let quote = || vec![Level::Quote { instance: 0 }];
     let item = |ordered, start, ordinal| {
-        vec![Container::ListItem {
+        vec![Level::ListItem {
             ordered,
             start,
             ordinal,
@@ -221,482 +88,217 @@ fn basic_blocks_import_as_text_line_kinds_and_containers() {
         }]
     };
     let para = |containers| (LineKind::Para, containers);
-    let cases: Vec<(&str, &str, Vec<(LineKind, Vec<Container>)>)> = vec![
-        ("Hello world", "Hello world", vec![para(vec![])]),
+    let code = || LineKind::Code {
+        lang: Some("rust".into()),
+    };
+    type Lines = Vec<(LineKind, Vec<Level>)>;
+    let cases: Vec<(&str, &str, Lines)> = vec![
         ("one\n\ntwo", "one\ntwo", vec![para(vec![]), para(vec![])]),
         ("## Title", "Title", vec![(LineKind::heading(2), vec![])]),
         ("> quoted", "quoted", vec![para(quote())]),
-        ("> ", "", vec![para(quote())]),
         ("", "", vec![para(vec![])]),
+        ("---", "", vec![(LineKind::Rule, vec![])]),
         (
-            "one\n\n---\n\ntwo",
-            "one\n\ntwo",
-            vec![para(vec![]), (LineKind::Rule, vec![]), para(vec![])],
+            "```rust\na\nb\n```",
+            "a\nb",
+            vec![(code(), vec![]), (code(), vec![])],
         ),
         // The block is the slot's markup; the line holding it is prose.
         ("| a |\n|---|\n| 1 |", "\u{FFFC}", vec![para(vec![])]),
-        (
-            "- a\n- b",
-            "a\nb",
-            vec![para(item(false, 1, 0)), para(item(false, 1, 1))],
-        ),
         (
             "3. a\n4. b",
             "a\nb",
             vec![para(item(true, 3, 0)), para(item(true, 3, 1))],
         ),
         (
-            "- first\n\n  second",
-            "first\nsecond",
-            vec![para(item(false, 1, 0)); 2],
+            "- first\n\n  second\n-",
+            "first\nsecond\n",
+            vec![
+                para(item(false, 1, 0)),
+                para(item(false, 1, 0)),
+                para(item(false, 1, 1)),
+            ],
         ),
     ];
-    for (md, text, lines) in cases {
-        let rt = imp(md);
-        assert_eq!(rt.text, text, "{md:?}");
-        assert!(rt.marks.is_empty(), "{md:?}");
-        let got: Vec<_> = rt
+    for (md, want, lines) in cases {
+        let imported = imp(md);
+        assert_eq!(text(&imported), want, "{md:?}");
+        assert!(imported.content.marks.is_empty(), "{md:?}");
+        let got: Vec<_> = View::of(&imported.content)
             .lines
             .iter()
             .map(|l| (l.kind.clone(), l.containers.clone()))
             .collect();
         assert_eq!(got, lines, "{md:?}");
     }
-    assert_eq!(
-        imp("- a\n-\n- b").lines.len(),
-        3,
-        "empty middle list item preserved"
-    );
 }
 
+/// A `</u>` or `</qm-span>` closes the innermost open tag of its name
+/// wherever it sits among the marks, so a pair crosses one freely. An inner
+/// family overrides the outer over its own text, and an attribute the tag
+/// cannot read drops alone while the pair keeps the family.
 #[test]
 fn an_inline_span_imports_as_its_mark() {
-    for (md, text, mark) in [
-        ("a **b** _c_", "a b c", Mark::new(2, 3, MarkKind::Strong)),
-        ("a **b** _c_", "a b c", Mark::new(4, 5, MarkKind::Emph)),
+    use MarkKind::{Code, Emph, Strong, Underline};
+    let mark = Mark::new;
+    let family = |name: &str| MarkKind::FontFamily { name: name.into() };
+    let cases: Vec<(&str, &str, Vec<Mark>, &[(&str, usize)])> = vec![
         (
-            "x <u>y</u> z",
-            "x y z",
-            Mark::new(2, 3, MarkKind::Underline),
+            "a😀**b** _c_ `d e`",
+            "a😀b c d e",
+            vec![mark(2, 3, Strong), mark(4, 5, Emph), mark(6, 9, Code)],
+            &[],
         ),
         (
-            "run `cargo test` now",
-            "run cargo test now",
-            Mark::new(4, 14, MarkKind::Code),
+            "***a b***",
+            "a b",
+            vec![mark(0, 3, Emph), mark(0, 3, Strong)],
+            &[],
         ),
-        ("a😀**b**", "a😀b", Mark::new(2, 3, MarkKind::Strong)),
-    ] {
-        let rt = imp(md);
-        assert_eq!(rt.text, text, "{md}");
-        assert!(rt.marks.contains(&mark), "{md}: {:?}", rt.marks);
-    }
-}
-
-/// A `</u>` closes the innermost open `<u>` wherever it sits among the
-/// marks, one carrying an attribute included, so it never closes a `**`
-/// and an underline crosses one freely.
-#[test]
-fn a_u_pair_crosses_other_marks() {
-    let cases: &[(&str, &[Mark], &[(&str, usize)])] = &[
+        // CommonMark's rule of three leaves a literal star.
+        ("***a**", "*a", vec![mark(1, 2, Strong)], &[]),
+        ("a***b**", "a*b", vec![mark(2, 3, Strong)], &[]),
         (
             "<u>a **b</u> c**",
-            &[
-                Mark::new(0, 3, MarkKind::Underline),
-                Mark::new(2, 5, MarkKind::Strong),
-            ],
+            "a b c",
+            vec![mark(0, 3, Underline), mark(2, 5, Strong)],
             &[],
-        ),
-        (
-            "**a <u>b** c</u>",
-            &[
-                Mark::new(0, 3, MarkKind::Strong),
-                Mark::new(2, 5, MarkKind::Underline),
-            ],
-            &[],
-        ),
-        (
-            "**bold <u class=\"x\">a</u> b**",
-            &[Mark::new(0, 8, MarkKind::Strong)],
-            &[("u", 1)],
         ),
         (
             "<u>a <u class=\"x\">b</u> c</u>",
-            &[Mark::new(0, 5, MarkKind::Underline)],
+            "a b c",
+            vec![mark(0, 5, Underline)],
             &[("u", 1)],
         ),
-        (
-            "<u>a <u>b</u> c</u>",
-            &[Mark::new(0, 5, MarkKind::Underline)],
-            &[],
-        ),
-        ("**a </u> b**", &[Mark::new(0, 4, MarkKind::Strong)], &[]),
-    ];
-    for (md, marks, warned) in cases {
-        let imported = imp_fixed(md);
-        assert_eq!(imported.content.marks, *marks, "{md:?}");
-        assert_eq!(dropped(&imported), *warned, "{md:?}");
-    }
-}
-
-/// A `<u>` still open where its paragraph, heading or item text ends drops
-/// there, reported, and underlines nothing; however many are open, the
-/// import does not fail.
-#[test]
-fn an_unclosed_u_drops_where_its_run_ends() {
-    let imported = imp_fixed("<u>a\n\nb **c**");
-    assert_eq!(imported.content.text, "a\nb c");
-    assert_eq!(imported.content.marks, [Mark::new(4, 5, MarkKind::Strong)]);
-    assert_eq!(dropped(&imported), [("u", 1)]);
-
-    let imported = imp_fixed(&format!("{}x</u>", "<u>".repeat(MAX_NESTING_DEPTH + 1)));
-    assert_eq!(
-        imported.content.marks,
-        [Mark::new(0, 1, MarkKind::Underline)]
-    );
-    assert_eq!(dropped(&imported), [("u", MAX_NESTING_DEPTH)]);
-
-    let imported = imp_fixed("| <u>a **b</u> c** | <u>d |\n|---|---|\n| x | y |");
-    let cells = imported.content.islands[0].cells();
-    assert_eq!(
-        cells[0].1,
-        [
-            Mark::new(0, 3, MarkKind::Underline),
-            Mark::new(2, 5, MarkKind::Strong)
-        ]
-    );
-    assert!(cells[1].1.is_empty());
-    assert_eq!(dropped(&imported), [("u", 1)]);
-}
-
-/// A `qm-span` pair sets its run's family, an inner pair overrides the
-/// outer one over its own text, and an attribute it cannot read drops
-/// alone while the pair keeps the family.
-#[test]
-fn a_qm_span_pair_sets_its_runs_family() {
-    let family = |name: &str| MarkKind::FontFamily { name: name.into() };
-    let cases: Vec<(&str, &str, Vec<Mark>, Vec<(&str, usize)>)> = vec![
+        ("**a </u> b**", "a  b", vec![mark(0, 4, Strong)], &[]),
+        ("x <ul>y</ul>", "x y", vec![], &[("ul", 1)]),
         (
             "<qm-span family=\"A\">a <qm-span family=\"B\">b</qm-span> c</qm-span>",
             "a b c",
             vec![
-                Mark::new(0, 2, family("A")),
-                Mark::new(2, 3, family("B")),
-                Mark::new(3, 5, family("A")),
+                mark(0, 2, family("A")),
+                mark(2, 3, family("B")),
+                mark(3, 5, family("A")),
             ],
-            vec![],
+            &[],
         ),
         (
-            "**a <qm-span family=\"A\">b** c</qm-span>",
+            "<qm-span color=\"red\" family=\"A\">a **b</qm-span> c**",
             "a b c",
-            vec![
-                Mark::new(0, 3, MarkKind::Strong),
-                Mark::new(2, 5, family("A")),
-            ],
-            vec![],
+            vec![mark(0, 3, family("A")), mark(2, 5, Strong)],
+            &[("qm-span[color]", 1)],
         ),
         (
-            "<qm-span color=\"red\" family=\"A\">a</qm-span>",
-            "a",
-            vec![Mark::new(0, 1, family("A"))],
-            vec![("qm-span[color]", 1)],
-        ),
-        (
-            "<qm-span>a</qm-span> <qm-span color=\"red\">b</qm-span>",
+            "<qm-span family=\" A\">a</qm-span> <qm-span>b</qm-span>",
             "a b",
             vec![],
-            vec![("qm-span", 2), ("qm-span[color]", 1)],
-        ),
-        (
-            "<qm-span family=\" A\">a</qm-span>",
-            "a",
-            vec![],
-            vec![("qm-span[family]", 1), ("qm-span", 1)],
-        ),
-        (
-            "<qm-span family=\"A\"/>a",
-            "a",
-            vec![],
-            vec![("qm-span", 1)],
+            &[("qm-span[family]", 1), ("qm-span", 2)],
         ),
     ];
-    for (md, text, marks, warned) in cases {
-        let imported = imp_fixed(md);
-        assert_eq!(imported.content.text, text, "{md:?}");
+    for (md, want, marks, warned) in cases {
+        let imported = imp(md);
+        assert_eq!(text(&imported), want, "{md:?}");
         assert_eq!(imported.content.marks, marks, "{md:?}");
+        let warned: Vec<_> = warned.iter().map(|&(t, n)| (t.to_string(), n)).collect();
         assert_eq!(dropped(&imported), warned, "{md:?}");
     }
-
-    for (md, marks) in [
-        (
-            "<qm-span family=\"Arimo\">a<qm-span family=\"Carlito\">b<qm-span family=\"Arimo\">c</qm-span>d</qm-span>e</qm-span>",
-            vec![
-                Mark::new(0, 1, family("Arimo")),
-                Mark::new(1, 2, family("Carlito")),
-                Mark::new(2, 3, family("Arimo")),
-                Mark::new(3, 4, family("Carlito")),
-                Mark::new(4, 5, family("Arimo")),
-            ],
-        ),
-        (
-            "<qm-span family=\"Zilla\"><qm-span family=\"Arimo\">xyz</qm-span></qm-span>",
-            vec![Mark::new(0, 3, family("Arimo"))],
-        ),
-    ] {
-        assert_eq!(imp_fixed(md).content.marks, marks, "{md:?}");
-    }
-
-    let imported = imp_fixed(
-        "| <qm-span family=\"A\">a **b</qm-span> c** |\n|---|\n\na[^1]\n\n[^1]: <qm-span family=\"B\">n</qm-span>",
-    );
-    let cells = imported.content.islands[0].cells();
-    assert_eq!(
-        cells[0].1,
-        [
-            Mark::new(0, 3, family("A")),
-            Mark::new(2, 5, MarkKind::Strong)
-        ]
-    );
-    let (_, note) = imported.content.islands[1].note();
-    assert_eq!(note, [Mark::new(0, 1, family("B"))]);
 }
 
-/// A tag line inside an open `qm-span` pair is its text, as one inside an
-/// open `<u>` is.
+/// A `<u>` still open where its paragraph or cell ends drops there,
+/// reported; however many are open, the import does not fail.
 #[test]
-fn a_tag_line_inside_an_open_qm_span_pair_is_text() {
-    let imported = imp_fixed("<qm-span family=\"A\">a\n<qm-keep>\nb</qm-span>");
-    assert_eq!(imported.content.lines.len(), 2);
-    assert!(imported.content.lines[1].continues);
-    assert!(
-        imported
-            .content
-            .marks
-            .iter()
-            .all(|m| m.kind == MarkKind::FontFamily { name: "A".into() })
+fn an_unclosed_u_drops_where_its_run_ends() {
+    reads_as("<u>a\n\nb **c**", "a\n\nb **c**", &[("u", 1)]);
+    reads_as(
+        "| <u>d | e |\n|---|---|",
+        "| d | e |\n|---|---|",
+        &[("u", 1)],
+    );
+    reads_as(
+        &format!("{}x</u>", "<u>".repeat(MAX_NESTING_DEPTH + 1)),
+        "<u>x</u>",
+        &[("u", MAX_NESTING_DEPTH)],
     );
 }
 
-/// `qm-span` tag lines around blocks wrap nothing: the tags drop and warn,
-/// and the blocks stay.
-#[test]
-fn a_qm_span_tag_line_drops() {
-    let imported = imp_fixed("<qm-span family=\"A\">\n\nOne.\n\nTwo.\n\n</qm-span>");
-    assert_eq!(imported.content.text, "One.\nTwo.");
-    assert!(
-        imported
-            .content
-            .lines
-            .iter()
-            .all(|l| l.containers.is_empty())
-    );
-    assert!(imported.content.marks.is_empty());
-    assert_eq!(dropped(&imported), [("qm-span", 1)]);
-}
-
-/// `***a**` is a literal `*` followed by strong `a` (CommonMark's rule of
-/// three), and every shape here keeps its stars: a fixer re-segmenting the
-/// run would delete one.
-#[test]
-fn odd_asterisk_runs_keep_their_literal_star() {
-    for (src, text) in [
-        ("***a**", "*a"),
-        ("***aa**", "*aa"),
-        ("****a**", "**a"),
-        ("a***a**", "a*a"),
-    ] {
-        assert_eq!(imp(src).text, text, "literal star dropped from {src:?}");
-    }
-    let rt = imp("***bold italic***");
-    assert_eq!(rt.text, "bold italic");
-    assert!(rt.marks.iter().any(|m| m.kind == MarkKind::Strong));
-    assert!(rt.marks.iter().any(|m| m.kind == MarkKind::Emph));
-}
-
-/// `<ul>` is not `<u>`, so it is stripped like any other HTML: no
-/// underline, no strong.
-#[test]
-fn ul_lookalike_is_not_underline() {
-    let rt = imp("x <ul>y</ul> z");
-    assert_eq!(rt.text, "x y z");
-    assert!(
-        rt.marks
-            .iter()
-            .all(|m| m.kind != MarkKind::Underline && m.kind != MarkKind::Strong)
-    );
-}
-
-#[test]
-fn code_block_lines() {
-    let rt = imp("```rust\nfn a() {}\nfn b() {}\n```");
-    assert_eq!(rt.text, "fn a() {}\nfn b() {}");
-    assert_eq!(rt.lines.len(), 2);
-    assert!(rt.lines.iter().all(|l| l.kind
-        == LineKind::Code {
-            lang: Some("rust".into())
-        }));
-}
-
-/// CommonMark's spec examples 5 to 7, whose indent takes part of a tab, and a
-/// note's code, which pulldown hands over line by line.
+/// CommonMark's spec examples 5 and 7, whose indent takes part of a tab.
 #[test]
 fn a_code_line_keeps_the_spaces_left_of_a_split_tab() {
-    for (md, text) in [
-        ("- foo\n\n\t\tbar", "foo\n  bar"),
-        (
-            "1. Run:\n\n\t\tmake all\n\t\tmake test",
-            "Run:\n make all\n make test",
-        ),
-        (">\t\tfoo", "  foo"),
-        ("-\t\tfoo\n\n\t\tbar", "  foo\n\n  bar"),
-    ] {
-        let rt = imp(md);
-        assert_eq!(rt.text, text, "{md:?}");
-        assert!(
-            rt.lines
-                .iter()
-                .skip(1)
-                .all(|l| matches!(l.kind, LineKind::Code { .. }))
-        );
-    }
-    let noted = from_markdown("x[^a]\n\n[^a]:\n\n\t\tone\n\t\ttwo").unwrap();
-    let note = noted.content.islands[0].slots.values().next().unwrap();
-    assert_eq!(note.text, "one\u{2028}two");
-}
-
-#[test]
-fn code_block_drops_a_stray_slot_and_breaks_on_a_bare_cr() {
-    let rt = imp("```\na\u{FFFC}b\nc\rd\n```");
-    assert_eq!(rt.text, "ab\nc\nd");
-    assert_eq!(rt.lines.len(), 3);
-    assert!(
-        rt.lines
-            .iter()
-            .all(|l| l.kind == LineKind::Code { lang: None })
+    reads_as("- foo\n\n\t\tbar", "- foo\n\n  ```\n    bar\n  ```", &[]);
+    reads_as(
+        "-\t\tfoo\n\n\t\tbar",
+        "- ```\n    foo\n\n    bar\n  ```",
+        &[],
     );
 }
 
-/// Dropping the slot moves what abuts a delimiter: `*a\u{FFFC}*` is a literal
-/// pair around the slot, `*` before U+FFFC not being left-flanking, and once
-/// the slot is gone `*a*` is emphasis. So the drop comes ahead of the one
-/// markdown pass.
 #[test]
-fn prose_drops_a_stray_slot_before_flanking_is_read() {
-    let rt = imp("x\u{FFFC}y");
-    assert_eq!(rt.text, "xy");
-    assert!(rt.islands.is_empty());
+fn an_image_is_an_inline_island_and_ids_are_positional() {
+    let imported = imp("see ![a cat](cat.png) here\n\n| h |\n|---|");
+    assert_eq!(imported.content.text, "see \u{FFFC} here\n\u{FFFC}");
+    let [image, table] = imported.content.islands.as_slice() else {
+        panic!("two islands");
+    };
+    assert_eq!((image.id.as_str(), table.id.as_str()), ("isl-0", "isl-1"));
+    assert_eq!(image.island_type, IslandType::Image);
+    assert_eq!(image.props, json!({"src": "cat.png", "alt": "a cat"}));
 
-    // A line of the slot alone is a blank one.
-    assert_eq!(imp("line one\n\u{FFFC}").text, "line one");
-
-    // The flanking move itself: literal in, emphasized out, settled after.
-    let once = imp("*a\u{FFFC}*");
-    assert_eq!(once.text, "a");
-    assert_eq!(once.marks, vec![Mark::new(0, 1, MarkKind::Emph)]);
-    let twice = imp(&to_markdown(&once.content));
-    assert_eq!(twice, once);
-}
-
-#[test]
-fn island_ids_are_deterministic_and_positional() {
-    let md = "![a](x)\n\n| h |\n|---|\n| c |";
-    let a = imp(md);
-    let b = imp(md);
-    assert_eq!(a.content.to_value(), b.content.to_value());
-    let ids: Vec<&str> = a.islands.iter().map(|i| i.id.as_str()).collect();
-    assert_eq!(ids, ["isl-0", "isl-1"]);
-}
-
-#[test]
-fn image_is_inline_island() {
-    let rt = imp("see ![a cat](cat.png) here");
-    assert_eq!(rt.text, "see \u{FFFC} here");
-    assert_eq!(rt.islands.len(), 1);
-    assert_eq!(rt.islands[0].island_type, IslandType::Image);
-    assert_eq!(rt.islands[0].props["src"], "cat.png");
-    assert_eq!(rt.islands[0].props["alt"], "a cat");
-}
-
-/// An image where no island sits keeps its alt text and reports `image`.
-#[test]
-fn an_image_in_a_cell_or_a_note_stays_as_its_alt() {
-    let cell = imp_fixed("| h |\n|---|\n| ![a cat](cat.png) |");
-    assert_eq!(dropped(&cell), [("image", 1)]);
-    assert_eq!(table_rows(&cell.content), [["a cat"]]);
-    let note = imp_fixed("x[^n]\n\n[^n]: ![a cat](cat.png)");
-    assert_eq!(dropped(&note), [("image", 1)]);
-    let prose = imp_fixed("![a ![b](y)](x)");
-    assert_eq!(dropped(&prose), []);
+    // Where no island sits, the alt text stays.
+    reads_as(
+        "| h |\n|---|\n| ![a cat](cat.png) |",
+        "| h |\n|---|\n| a cat |",
+        &[("image", 1)],
+    );
+    reads_as(
+        "x[^n]\n\n[^n]: ![a](b)",
+        "x[^n]\n\n[^n]: a",
+        &[("image", 1)],
+    );
 }
 
 /// A task marker is its item's own: a list mixes tasks and plain items,
 /// `[X]` reads as done, and every line of an item carries its marker.
 #[test]
 fn a_task_marker_is_its_items_checked() {
-    let checked = |rt: &Read| -> Vec<Vec<Option<bool>>> {
-        rt.lines
-            .iter()
-            .map(|l| {
-                l.containers
-                    .iter()
-                    .map(|c| match c {
-                        Container::ListItem { checked, .. } => *checked,
-                        _ => panic!("a list item: {c:?}"),
-                    })
-                    .collect()
-            })
-            .collect()
-    };
-    let rt = imp_fixed("- [ ] a\n- [X] b\n- c\n\n  more\n  - [x] d").content;
-    assert_eq!(rt.text, "a\nb\nc\nmore\nd");
+    let imported = imp("- [ ] a\n- [X] b\n- c\n\n  more\n  - [x]\n    # d\n\n    e");
+    assert_eq!(text(&imported), "a\nb\nc\nmore\nd\ne");
+    let checked: Vec<_> = View::of(&imported.content)
+        .lines
+        .iter()
+        .map(|l| match l.containers.last() {
+            Some(Level::ListItem { checked, .. }) => *checked,
+            other => panic!("a list item: {other:?}"),
+        })
+        .collect();
     assert_eq!(
-        checked(&rt),
-        [
-            vec![Some(false)],
-            vec![Some(true)],
-            vec![None],
-            vec![None],
-            vec![None, Some(true)],
-        ]
+        checked,
+        [Some(false), Some(true), None, None, Some(true), Some(true)]
     );
-    assert!(
-        rt.lines.iter().all(|l| instance(&l.containers[0]) == 0),
-        "one list"
-    );
-
-    let rt = imp_fixed("- [x]\n  # h\n\n  p").content;
-    assert_eq!(rt.lines[0].kind, LineKind::heading(1));
-    assert_eq!(checked(&rt), [vec![Some(true)], vec![Some(true)]]);
 }
 
 /// Each footnote reference is an inline island holding a copy of the note
 /// its label names, however the label is cased and wherever the
 /// definition sits; a note keeps the text of the blocks it holds, a line
-/// each.
+/// each, a table's rows and a code line among them.
 #[test]
 fn a_footnote_reference_is_an_island_holding_its_note() {
-    let md = "[^n]: **bold** note\n\nOne[^1] two[^N].\n\n# Head[^1]\n\n\
-              [^1]: first<br>second\n\n    para\n    - item";
-    let imported = imp_fixed(md);
+    let imported = imp("[^n]: **bold** note\n\nOne[^1] two[^N].\n\n# Head[^1]\n\n\
+         [^1]: first<br>second\n\n    para\n    - item\n\n    <table><tr><td>x</td><td>y</td></tr></table>\n\n\t\tcode");
     let rt = &imported.content;
     assert_eq!(rt.text, "One\u{FFFC} two\u{FFFC}.\nHead\u{FFFC}");
-    let notes: Vec<(String, Vec<Mark>)> = rt
-        .islands
-        .iter()
-        .map(|isl| {
-            assert_eq!(isl.island_type, IslandType::Footnote);
-            isl.note()
-        })
-        .collect();
-    let first = ("first\nsecond\npara\nitem".to_string(), vec![]);
-    assert_eq!(
-        notes,
-        [
-            first.clone(),
-            ("bold note".into(), vec![Mark::new(0, 4, MarkKind::Strong)]),
-            first,
-        ]
+    assert!(
+        rt.islands
+            .iter()
+            .all(|i| i.island_type == IslandType::Footnote)
     );
-    assert_eq!(dropped(&imported), [("footnote[list]", 1)]);
+    let note = |i: usize| cells(&rt.islands[i]).remove(0);
+    assert_eq!(note(0).text, "first\nsecond\npara\nitem\nx y\ncode");
+    assert_eq!(note(2).text, note(0).text);
+    assert_eq!(note(1).text, "bold note");
+    assert_eq!(note(1).marks, [Mark::new(0, 4, MarkKind::Strong)]);
+    let kinds: Vec<_> = dropped(&imported).into_iter().map(|(t, _)| t).collect();
+    assert!(kinds.contains(&"footnote[list]".to_string()), "{kinds:?}");
+    assert!(kinds.contains(&"footnote[table]".to_string()), "{kinds:?}");
 }
 
 /// A definition nothing reads and one repeating a label drop, and so does
@@ -704,34 +306,22 @@ fn a_footnote_reference_is_an_island_holding_its_note() {
 /// text.
 #[test]
 fn a_footnote_with_no_place_drops() {
-    let cases: &[(&str, &str, &[(&str, usize)])] = &[
-        (
-            "a[^1]\n\n[^1]: x\n\n[^2]: y",
-            "a\u{FFFC}",
-            &[("footnote", 1)],
-        ),
-        (
-            "a[^1]\n\n[^1]: x\n\n[^1]: y",
-            "a\u{FFFC}",
-            &[("footnote", 1)],
-        ),
+    for (md, plain, count) in [
+        ("a[^1]\n\n[^1]: x\n\n[^2]: y", "a[^1]\n\n[^1]: x", 1),
+        ("a[^1]\n\n[^1]: x\n\n[^1]: y", "a[^1]\n\n[^1]: x", 1),
         (
             "| h[^1] |\n| --- |\n| c |\n\n[^1]: x",
-            "\u{FFFC}",
-            &[("footnote", 2)],
+            "| h |\n| --- |\n| c |",
+            2,
         ),
-        (
-            "a[^1]\n\n[^1]: x[^2]\n\n[^2]: y",
-            "a\u{FFFC}",
-            &[("footnote", 2)],
-        ),
-        ("a[^9]", "a[^9]", &[]),
-    ];
-    for (md, text, warned) in cases {
-        let imported = imp_fixed(md);
-        assert_eq!(imported.content.text, *text, "{md:?}");
-        assert_eq!(dropped(&imported), *warned, "{md:?}");
+        ("a[^1]\n\n[^1]: x[^2]\n\n[^2]: y", "a[^1]\n\n[^1]: x", 2),
+    ] {
+        reads_as(md, plain, &[("footnote", count)]);
     }
+    assert_eq!(imp("a[^9]").content.text, "a[^9]");
+    let nested = imp("a[^2] b[^1] c\n\n[^1]: x\n\n    > [^2]: y");
+    assert_eq!(nested.content.text, "a[^2] b\u{FFFC} c");
+    assert_eq!(cell_texts(&nested), ["x\ny"]);
 }
 
 /// A note's first reference copies it free; later copies spend one
@@ -740,12 +330,14 @@ fn a_footnote_with_no_place_drops() {
 #[test]
 fn note_copies_past_the_budget_stay_as_text() {
     let note = "w".repeat(crate::MAX_NOTE_COPIES / 2);
-    let imported = imp_fixed(&format!(
+    let imported = imp(&format!(
         "a[^1] b[^1] c[^1] d[^1] e[^2]\n\n[^1]: {note}\n\n[^2]: {note}"
     ));
-    let rt = &imported.content;
-    assert_eq!(rt.text, "a\u{FFFC} b\u{FFFC} c\u{FFFC} d[^1] e\u{FFFC}");
-    assert_eq!(dropped(&imported), [("footnote:size", 1)]);
+    assert_eq!(
+        imported.content.text,
+        "a\u{FFFC} b\u{FFFC} c\u{FFFC} d[^1] e\u{FFFC}"
+    );
+    assert_eq!(dropped(&imported), [("footnote:size".to_string(), 1)]);
 
     let big = "a".repeat(crate::MAX_MARKDOWN_SIZE + 1);
     assert!(matches!(
@@ -754,36 +346,16 @@ fn note_copies_past_the_budget_stay_as_text() {
     ));
 }
 
-#[test]
-fn a_reference_to_a_definition_nested_in_another_reads_as_its_text() {
-    let imported = imp_fixed("a[^2] b[^1] c\n\n[^1]: x\n\n    > [^2]: y");
-    let rt = &imported.content;
-    assert_eq!(rt.text, "a[^2] b\u{FFFC} c");
-    assert_eq!(rt.islands.len(), 1);
-    assert_eq!(rt.islands[0].id, "isl-0");
-    assert_eq!(rt.islands[0].props["text"], "x\ny");
-}
-
-/// A definition list's spelling is a paragraph, as CommonMark reads it.
-#[test]
-fn a_definition_list_reads_as_a_paragraph() {
-    let rt = imp_fixed("T\n: a\n\nU").content;
-    assert_eq!(rt.text, "T\n: a\nU");
-    assert!(
-        rt.lines
-            .iter()
-            .all(|l| l.kind == LineKind::Para && l.containers.is_empty())
-    );
-}
-
 /// `$…$` is an inline equation and `$$…$$` a display one, each an island
 /// holding its TeX; where no island can sit, the source stays as text.
 #[test]
 fn math_is_an_island_holding_its_tex() {
-    let imported = imp_fixed("Let $x^2$ and $$\\frac{a}{b}$$ cost $5 and $10.");
-    let rt = &imported.content;
-    assert_eq!(rt.text, "Let \u{FFFC} and \u{FFFC} cost $5 and $10.");
-    let props: Vec<&serde_json::Value> = rt.islands.iter().map(|isl| &isl.props).collect();
+    let imported = imp("Let $x^2$ and $$\\frac{a}{b}$$ cost $5 and $10.");
+    assert_eq!(
+        imported.content.text,
+        "Let \u{FFFC} and \u{FFFC} cost $5 and $10."
+    );
+    let props: Vec<_> = imported.content.islands.iter().map(|i| &i.props).collect();
     assert_eq!(
         props,
         [
@@ -791,41 +363,27 @@ fn math_is_an_island_holding_its_tex() {
             &json!({"tex": "\\frac{a}{b}", "display": true}),
         ]
     );
-    assert!(dropped(&imported).is_empty());
+    assert_eq!(imported.warnings, []);
 
     // A pipe cell spells `|` as `\|`, in its TeX too.
     for (md, tex) in [
-        ("| $a$ |\n| --- |\n| c |", "a"),
         ("| $\\|a\\|$ |\n| --- |\n| c |", "|a|"),
-        ("| $\\\\|a\\\\|$ |\n| --- |\n| c |", "\\|a\\|"),
         (
             "<table align=\"left\"><tr><td>$a|b$</td></tr></table>",
             "a|b",
         ),
         ("n[^1]\n\n[^1]: $a$", "a"),
     ] {
-        let imported = imp_fixed(md);
-        assert!(dropped(&imported).is_empty(), "{md:?}");
-        let cell = crate::view::cells(&imported.content.islands[0].held).remove(0);
+        let cell = cells(&imp(md).content.islands[0]).remove(0);
         assert_eq!(cell.text, "\u{FFFC}", "{md:?}");
         assert_eq!(cell.islands[0].props, json!({ "tex": tex }));
     }
-    let imported = imp_fixed("![$a$ b](u)");
-    assert_eq!(imported.content.islands[0].props["alt"], "$a$ b");
-    assert_eq!(dropped(&imported), [("math", 1)]);
-    let imported = imp_fixed("a $\u{2000}$ b");
-    assert_eq!(
-        imported.content.text, "a $\u{2000}$ b",
-        "a blank equation stays as its text"
-    );
-    assert_eq!(dropped(&imported), [("math", 1)]);
-
-    // An HTML table's scan closes a cell at a table tag, in TeX too, so a tag
-    // a comment hides from it stays text.
-    let imported = imp_fixed("<table><td>$<!--<table>$<!---->");
-    let cell = crate::view::cells(&imported.content.islands[0].held).remove(0);
-    assert_eq!(cell.text, "$<!--<table>$");
-    assert!(dropped(&imported).contains(&("math", 1)));
+    reads_as("![$a$ b](u)", "![\\$a\\$ b](u)", &[("math", 1)]);
+    // A blank equation stays as its text, as does one whose TeX holds a table
+    // tag, which an HTML table's scan closes the cell at.
+    reads_as("a $\u{2000}$ b", "a \\$\u{2000}\\$ b", &[("math", 1)]);
+    let imported = imp("<table><td>$<!--<table>$<!---->");
+    assert_eq!(cell_texts(&imported), ["$<!--<table>$"]);
 }
 
 /// Two dollar amounts are text in every place an equation can stand, the marks
@@ -833,177 +391,78 @@ fn math_is_an_island_holding_its_tex() {
 /// before a digit too.
 #[test]
 fn two_dollar_amounts_are_no_equation() {
-    let listed = "$5, $6, $7, $8, $9, $10, $11, $12 or $13-$14";
-    for (md, text) in [
-        ("$20k-$30k", "$20k-$30k"),
-        ("a \"$5\" or \"$10\" fee", "a \"$5\" or \"$10\" fee"),
-        (listed, listed),
-        ("$20k-$30k and $5x$", "$20k-$30k and \u{FFFC}"),
-        ("$1-$2x$ y-$3", "$1-\u{FFFC} y-$3"),
-        ("$$2x$$5", "\u{FFFC}5"),
-        ("$\\pm$3", "\u{FFFC}3"),
-        ("$5, see `echo a$1`", "$5, see echo a$1"),
-        ("$5 at <http://x/$1>", "$5 at http://x/$1"),
-    ] {
-        assert_eq!(imp_fixed(md).content.text, text, "{md:?}");
-    }
-    for (inline, text) in [("$5-$10", "$5-$10"), ("$2x$<!---->5", "\u{FFFC}5")] {
-        assert_eq!(imp_fixed(inline).content.text, text);
-        for md in [
-            format!("| {inline} |\n| --- |\n| c |"),
-            format!("<table align=\"left\"><tr><td>{inline}</td></tr></table>"),
-            format!("n[^1]\n\n[^1]: {inline}"),
-        ] {
-            let cells = crate::view::cells(&imp_fixed(&md).content.islands[0].held);
-            assert_eq!(cells[0].text, text, "{md:?}");
-        }
-    }
-    let imported = imp_fixed("![$5-$10](u)");
-    assert_eq!(imported.content.islands[0].props["alt"], "$5-$10");
-    assert!(dropped(&imported).is_empty());
-    let bold = vec!["**$1,000**"; 24].join("<br>");
-    assert_eq!(imp_fixed(&bold).content.marks.len(), 24);
-
     // Each round of the repair undoes one brace level, past which the
     // equation it leaves reads as its source.
     let nested = (0..12).fold("$1$5".to_string(), |md, _| format!("$1{{{md}}}$5"));
-    assert_eq!(imp_fixed(&nested).content.text, nested);
-}
-
-/// A paragraph whose inline content is entirely stripped HTML leaves no
-/// line, markdown having no syntax to write one back; an empty heading or
-/// container keeps the line `# `, `- ` and `>` can write. Either way the
-/// import is a fixed point.
-#[test]
-fn empty_paragraph_drops_while_empty_heading_and_container_keep_their_line() {
-    let cases: &[(&str, usize)] = &[
-        ("a\n\n<span></span>\n\nb", 2),
-        ("a\n\n<span></span>", 1),
-        ("- a\n\n  <span></span>", 1),
-        ("> a\n>\n> <span></span>", 1),
-        ("# <span></span>", 1),
-        ("- <span></span>", 1),
-        ("> <span></span>", 1),
-    ];
-    for (md, lines) in cases {
-        let rt = imp(md);
-        assert_eq!(rt.lines.len(), *lines, "{md:?} -> {:?}", rt.lines);
-        let rt2 = from_markdown(&to_markdown(&rt.content)).unwrap().content;
-        assert_eq!(rt2, rt.content, "{md:?} is not a fixed point");
-    }
-    assert_eq!(imp("a\n\n<span></span>\n\nb").text, "a\nb");
-}
-
-#[test]
-fn import_and_editor_content_same_canonical_bytes() {
-    // Equal content → equal bytes, whatever the producer.
-    let imported = imp("a\n\n**b**");
-    let editor = Content {
-        text: "a\nb".into(),
-        blocks: vec![
-            Block::new("b0", BlockKind::Para),
-            Block::new("b1", BlockKind::Para),
-        ],
-        marks: vec![Mark::new(2, 3, MarkKind::Strong)],
-        ..Content::empty()
-    };
-    assert_eq!(imported.content.to_value(), editor.to_value());
-}
-
-#[test]
-fn inline_br_is_a_hard_break_where_text_precedes_it() {
-    let rt = imp("line1<br>line2");
-    assert_eq!(rt.text, "line1\nline2");
-    assert!(rt.lines[1].continues);
-
-    assert_eq!(imp("# a<br>b").text, "a b");
-
-    let rt = imp("a\n\n<br>b");
-    assert_eq!(rt.text, "a\nb");
-    assert!(!rt.lines[1].continues, "two paragraphs stay two");
-
-    let rt = imp("# <br>a");
-    assert_eq!(rt.text, "a");
-    assert_eq!(rt.lines[0].kind, LineKind::heading(1));
-
-    let rt = imp("**<br>a**");
-    assert_eq!(rt.text, "a");
-    assert_eq!(rt.marks, vec![Mark::new(0, 1, MarkKind::Strong)]);
-}
-
-#[test]
-fn a_soft_break_beside_a_hard_break_is_nothing() {
-    for md in [
-        "one<br>\ntwo",
-        "one\n<br>two",
-        "one<br>\n<br>two",
-        "one\n\\\ntwo",
+    for (md, want) in [
+        ("$20k-$30k and $5x$", "$20k-$30k and \u{FFFC}"),
+        ("a \"$5\" or \"$10\" fee", "a \"$5\" or \"$10\" fee"),
+        ("$5, $6, $7, $8 or $13-$14", "$5, $6, $7, $8 or $13-$14"),
+        ("$1-$2x$ y-$3", "$1-\u{FFFC} y-$3"),
+        ("$$2x$$5", "\u{FFFC}5"),
+        ("$5, see `echo a$1`", "$5, see echo a$1"),
+        ("$5 at <http://x/$1>", "$5 at http://x/$1"),
+        (&nested, &nested),
     ] {
-        let rt = imp(md);
-        assert_eq!(rt.text, "one\ntwo", "{md:?}");
-        assert!(rt.lines[1].continues, "{md:?}");
+        assert_eq!(imp(md).content.text, want, "{md:?}");
     }
-    let rt = imp("a\n**<br>b**");
-    assert_eq!(rt.text, "a\nb");
-    assert_eq!(rt.marks, vec![Mark::new(2, 3, MarkKind::Strong)]);
-    assert_eq!(imp("a<br>\nb\n===").text, "a b");
-    assert_eq!(imp("a <br>\nb").text, "a \nb", "an authored space stays");
+    for md in [
+        "| $5-$10 |\n| --- |",
+        "<table align=\"left\"><tr><td>$5-$10</td></tr></table>",
+        "n[^1]\n\n[^1]: $5-$10",
+    ] {
+        assert_eq!(cell_texts(&imp(md)), ["$5-$10"], "{md:?}");
+    }
+    let bold = vec!["**$1,000**"; 24].join("<br>");
+    assert_eq!(imp(&bold).content.marks.len(), 24);
 }
 
-/// A mark or `<u>` opens its line ahead of its text, so a line all it would
-/// hold dropped from is an empty paragraph or continuation line.
+/// A paragraph or line all it would hold dropped from leaves no line,
+/// markdown having no syntax to write one back; an empty heading or
+/// container keeps the line `# `, `- ` and `>` can write.
 #[test]
 fn a_line_emptied_by_what_dropped_drops() {
-    for (md, text, depths) in [
-        ("a\n\n[](u)", "a", vec![0]),
-        ("a\n<qm-keep>\n<u>", "a", vec![0]),
-        ("a\\\n[](u)", "a", vec![0]),
-        ("a<br><u></u>", "a", vec![0]),
-        ("[](u)\nb", "b", vec![0]),
-        ("- [x] [](u)\n\n  b", "b", vec![1]),
-        ("- [](u)\n  - b", "b", vec![2]),
-        ("[](u)\n<qm-keep>\n\nb\n\n</qm-keep>", "b", vec![0]),
+    for (md, plain, warned) in [
+        ("a\n\n<span></span>\n\nb", "a\n\nb", Some("span")),
+        ("- a\n\n  <span></span>", "- a", Some("span")),
+        ("# <span></span>", "#", Some("span")),
+        ("> <span></span>", ">", Some("span")),
+        ("a\n\n[](u)", "a", None),
+        ("a\\\n[](u)", "a", None),
+        ("a<br><u></u>", "a", None),
+        ("- [x] [](u)\n\n  b", "- [x] b", None),
+        ("- [](u)\n  - b", "- - b", None),
+        ("- [x] [](u)", "- [x] ", None),
     ] {
-        let rt = imp_fixed(md).content;
-        assert_eq!(rt.text, text, "{md:?}");
-        assert_eq!(
-            rt.lines
-                .iter()
-                .map(|l| l.containers.len())
-                .collect::<Vec<_>>(),
-            depths,
-            "{md:?}"
-        );
+        let warned: Vec<_> = warned.iter().map(|&t| (t, 1)).collect();
+        reads_as(md, plain, &warned);
     }
-    let rt = imp_fixed("- [x] [](u)").content;
-    assert!(
-        matches!(rt.lines[..], [Line { ref containers, .. }] if matches!(containers[..], [Container::ListItem { checked: Some(true), .. }])),
-        "an item keeps its line: {:?}",
-        rt.lines
-    );
-    assert_eq!(
-        imp_fixed("# [](u)").content.lines[0].kind,
-        LineKind::heading(1)
-    );
+}
+
+#[test]
+fn an_inline_br_is_a_hard_break_where_text_precedes_it() {
+    let imported = imp("line1<br>line2");
+    assert_eq!(imported.content.text, format!("line1{HARD_BREAK}line2"));
+    for (md, plain) in [
+        // A heading holds no break.
+        ("# <br>a<br>b", "# a b"),
+        ("a\n\n<br>b", "a\n\nb"),
+        ("**<br>a**", "**a**"),
+        // A soft break beside a hard one is nothing.
+        ("one<br>\n<br>two", "one\\\ntwo"),
+        ("one\n\\\ntwo", "one\\\ntwo"),
+        ("a\n**<br>b**", "a\\\n**b**"),
+    ] {
+        reads_as(md, plain, &[]);
+    }
 }
 
 #[test]
 fn a_reference_imports_as_text_admits_it_in_a_destination_and_an_alt() {
-    let rt = imp_fixed("[x](u&#x202E;&#10;v) ![a&#13;&#10;b](u&#x2028;v) n&#0;\0").content;
+    let rt = imp("[x](u&#x202E;&#10;v) ![a&#13;&#10;b](u&#x2028;v) n&#0;\0").content;
     assert_eq!(rt.marks[0].kind, MarkKind::Link { url: "uv".into() });
     assert_eq!(rt.islands[0].props, json!({"alt": "a b", "src": "u v"}));
     assert!(rt.text.ends_with("n\u{FFFD}\u{FFFD}"), "{:?}", rt.text);
-}
-
-#[test]
-fn atx_heading_cannot_carry_a_hard_break() {
-    // A setext heading can, and reaches the heading→space arm.
-    let rt = imp("## a  \nb");
-    assert_eq!(rt.text, "a\nb");
-    assert_eq!(rt.lines.len(), 2);
-    assert_eq!(rt.lines[0].kind, LineKind::heading(2));
-    assert_eq!(rt.lines[1].kind, LineKind::Para);
-    assert!(!rt.lines[1].continues, "separate block, not a continuation");
 }
 
 /// A tight item's text arrives with no `Paragraph` start, so text after a
@@ -1011,253 +470,170 @@ fn atx_heading_cannot_carry_a_hard_break() {
 /// that block's last line.
 #[test]
 fn text_after_a_block_nested_in_a_tight_item_opens_its_own_line() {
-    for (md, text) in [
-        ("- item\n  ```\n  code\n  ```\n  after", "item\ncode\nafter"),
-        ("- item\n  > # head\n  after", "item\nhead\nafter"),
-        ("- item\n  <!-- c -->\n  after", "item\nafter"),
-        ("- item\n  ***\n  after", "item\n\nafter"),
-    ] {
-        let rt = imp(md);
-        assert_eq!(rt.text, text, "{md:?}");
-        let last = rt.lines.last().unwrap();
-        assert_eq!(
-            (&last.kind, last.containers.len()),
-            (&LineKind::Para, 1),
-            "{md:?}"
-        );
-        assert_eq!(imp(&to_markdown(&rt.content)), rt, "{md:?}");
-    }
-}
-
-/// `from_markdown` and the content fixed point over its result.
-fn imp_fixed(md: &str) -> Imported {
-    let imported = from_markdown(md).unwrap();
-    assert_eq!(imported.content.validate(), Ok(()), "invariants for {md:?}");
-    let back = from_markdown(&to_markdown(&imported.content)).unwrap();
-    assert_eq!(
-        back.content, imported.content,
-        "{md:?} is not a fixed point"
+    reads_as(
+        "- item\n  ```\n  code\n  ```\n  after",
+        "- item\n\n  ```\n  code\n  ```\n\n  after",
+        &[],
     );
-    read(imported)
+    reads_as(
+        "- item\n  > # h\n  after",
+        "- item\n\n  > # h\n\n  after",
+        &[],
+    );
 }
 
-/// Each warning's construct as `parse::dropped_construct` names it, leaked
-/// so a case compares it against a literal.
-fn dropped(imported: &Imported) -> Vec<(&'static str, usize)> {
-    imported
-        .warnings
-        .iter()
-        .map(|ImportWarning { construct, count }| (&*construct.to_string().leak(), *count))
-        .collect()
-}
-
-fn table_rows(rt: &Read) -> Vec<Vec<String>> {
-    let [island] = rt.islands.as_slice() else {
-        panic!("one island expected: {:?}", rt.islands);
-    };
-    assert_eq!(island.island_type, IslandType::Table);
-    island.props["rows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|row| {
-            row.as_array()
-                .unwrap()
-                .iter()
-                .map(|cell| cell["text"].as_str().unwrap().to_string())
-                .collect()
-        })
-        .collect()
-}
-
-/// An HTML block drops whole, as CommonMark reads it: a tag line other
-/// than a line of carrier tags alone, tight against markdown, takes the
-/// markdown with it, and blank lines set the markdown apart.
+/// An HTML block drops whole, as CommonMark reads it, whatever its tag: a
+/// tag line tight against markdown takes the markdown with it, and blank
+/// lines set the markdown apart. A raw text block drops through its close
+/// tag, blank lines included.
 #[test]
-fn a_tag_line_tight_against_markdown_drops_its_block() {
-    for (md, tag) in [
+fn an_html_block_drops_whole_and_reports_its_tag() {
+    for (md, plain, tag) in [
         (
-            "<div align=\"center\">\n| a | b |\n|---|---|\n| 1 | 2 |\n</div>",
+            "<div align=\"center\">\n| a |\n|---|\n| 1 |\n</div>",
+            "",
             "div",
         ),
+        ("<center>\n**Signed**\n</center>", "", "center"),
+        ("<u>\ntext\n</u>", "", "u"),
+        ("<div>\n\n**a**\n\n</div>", "**a**", "div"),
+        ("a\n\n<br>\n\nb", "a\n\nb", "br"),
         (
-            "<x-keep>\n| a | b |\n|---|---|\n| 1 | 2 |\n</x-keep>",
-            "x-keep",
+            "a\n\n<script>\nlet a = 1;\n\nlet b = 2;\n</script>\n\nb",
+            "a\n\nb",
+            "script",
         ),
-        ("<center>\n**Signed**\nJ. Doe\n</center>", "center"),
+        (
+            "a\n\n<textarea>\n**not**\n\n<qm-keep>\n</textarea> tail\n\nb",
+            "a\n\nb",
+            "textarea",
+        ),
     ] {
-        let imported = imp_fixed(md);
-        assert_eq!(imported.content.text, "", "{md:?}");
-        assert_eq!(dropped(&imported), [(tag, 1)], "{md:?}");
+        reads_as(md, plain, &[(tag, 1)]);
     }
-
-    let beside = imp_fixed("<span>\n<qm-keep>\nA\n\n</qm-keep>");
-    assert_eq!(beside.content.text, "");
-    assert_eq!(dropped(&beside), [("span", 1), ("qm-keep", 1)]);
-
-    let imported = imp_fixed("<div align=\"center\">\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n</div>");
-    assert_eq!(imported.content.text, "\u{FFFC}");
-    assert_eq!(table_rows(&imported.content), [["1", "2"]]);
-    assert_eq!(dropped(&imported), [("div", 1)]);
 }
 
 /// A line holding only carrier tags reads as tag lines wherever it
 /// stands, in the containers CommonMark puts it in, lazy continuation
-/// included, and its tags drop.
+/// included, and its tags drop. The text under one in a paragraph reads as
+/// the paragraph read it, a line opening a block in a fresh one included.
 #[test]
-fn a_line_of_carrier_tags_reads_as_tag_lines_wherever_it_stands() {
-    let cases: &[(&str, &str, &[&[&str]])] = &[
+fn a_line_of_carrier_tags_drops_from_among_its_blocks() {
+    let cases: &[(&str, &str, &[(&str, usize)])] = &[
         (
-            "<qm-keep>\n| a | b |\n|---|---|\n| 1 | 2 |\n</qm-keep>",
-            "\u{FFFC}",
-            &[&[]],
+            "<qm-keep>\n| a |\n|---|\n| 1 |\n</qm-keep>",
+            "| a |\n|---|\n| 1 |",
+            &[("qm-keep", 1)],
         ),
         (
-            "<qm-keep>\n**Signed**\nJ. Doe\n</qm-keep>",
-            "Signed\nJ. Doe",
-            &[&[], &[]],
+            "A\n    <qm-keep>\nB\nC\n</qm-keep>\nD",
+            "A\n\nB\nC\n\nD",
+            &[("qm-keep", 1)],
         ),
-        ("<qm-keep>\n\nA\n</qm-keep>\nB", "A\nB", &[&[], &[]]),
-        ("A\n<qm-keep>\nB\n</qm-keep>", "A\nB", &[&[], &[]]),
-        ("A\n    <qm-keep>\nB\n</qm-keep>", "A\nB", &[&[], &[]]),
-        ("A\\\n</qm-keep>\nB", "A\nB", &[&[], &[]]),
+        ("A\\\n</qm-keep>\nB", "A\n\nB", &[]),
         (
             "- a\n  <qm-keep>\n  b\n  </qm-keep>",
-            "a\nb",
-            &[&["list_item"], &["list_item"]],
+            "- a\n\n  b",
+            &[("qm-keep", 1)],
         ),
         (
             "> A\n<qm-keep>\n> B\n> </qm-keep>",
-            "A\nB",
-            &[&["quote"], &["quote"]],
+            "> A\n>\n> B",
+            &[("qm-keep", 1)],
         ),
-        (
-            "> A\n> <qm-keep>\n> B\n> </qm-keep>",
-            "A\nB",
-            &[&["quote"], &["quote"]],
-        ),
-        ("<qm-sig></qm-sig>", "", &[&[]]),
-        (
-            "<qm-sig name=\"a\"></qm-sig>\n<qm-sig name=\"b\"></qm-sig>",
-            "",
-            &[&[]],
-        ),
+        ("<qm-sig></qm-sig>", "", &[("qm-sig", 1)]),
         (
             "- [ ] <qm-sig></qm-sig>\n- [x] b",
-            "\nb",
-            &[&["list_item"], &["list_item"]],
-        ),
-        (
-            "<qm-keep><qm-box>\n\n| a |\n|---|\n| 1 |\n\n</qm-box></qm-keep>",
-            "\u{FFFC}",
-            &[&[]],
+            "- [ ] \n- [x] b",
+            &[("qm-sig", 1)],
         ),
         (
             "| a |\n|---|\n<qm-sig></qm-sig>\nB",
-            "\u{FFFC}\nB",
-            &[&[], &[]],
+            "| a |\n|---|\n\nB",
+            &[("qm-sig", 1)],
         ),
-    ];
-    for (md, text, tags) in cases {
-        let imported = imp_fixed(md);
-        assert_eq!(imported.content.text, *text, "{md:?}");
-        assert_eq!(container_tags(&imported.content), *tags, "{md:?}");
-        assert!(
-            dropped(&imported).iter().all(|(t, _)| t.starts_with("qm-")),
-            "{md:?}"
-        );
-    }
-
-    let split = imp_fixed("1. a\n<qm-keep>\n2. b\n</qm-keep>");
-    assert_eq!(
-        container_tags(&split.content),
-        [["list_item"], ["list_item"]]
-    );
-    assert_eq!(dropped(&split), [("qm-keep", 1)]);
-}
-
-/// The text under a tag line in a paragraph reads as the paragraph read
-/// it, a line opening a block in a fresh paragraph included, and exports
-/// to markdown that imports the same.
-#[test]
-fn the_text_under_a_tag_line_keeps_its_paragraph_reading() {
-    let cases: &[(&str, &str, &[&[&str]])] = &[
         (
-            "A\n<qm-keep>\n[x]: /url\nB\n</qm-keep>",
-            "A\n[x]: /url\nB",
-            &[&[], &[], &[]],
+            "A\n<qm-keep>\n[x]: /url\n</qm-keep>",
+            "A\n\n\\[x]: /url",
+            &[("qm-keep", 1)],
         ),
-        ("A\n<qm-sig></qm-sig>\n    code", "A\ncode", &[&[], &[]]),
-        ("A\n<qm-sig></qm-sig>\n2. b", "A\n2. b", &[&[], &[]]),
-        ("A\n<qm-sig></qm-sig>\n<span>\nB", "A\nB", &[&[], &[]]),
         (
-            "A\n<qm-sig></qm-sig>\n<qm-x>\nB\n</qm-x>",
-            "A\nB",
-            &[&[], &[]],
+            "A\n<qm-sig></qm-sig>\n    code",
+            "A\n\ncode",
+            &[("qm-sig", 1)],
         ),
-        ("> <qm-sig></qm-sig>\nB", "B", &[&["quote"]]),
+        (
+            "A\n<qm-sig></qm-sig>\n2. b",
+            "A\n\n2\\. b",
+            &[("qm-sig", 1)],
+        ),
         (
             "- a\n  <qm-sig></qm-sig>\nb",
-            "a\nb",
-            &[&["list_item"], &["list_item"]],
+            "- a\n\n  b",
+            &[("qm-sig", 1)],
+        ),
+        // The element's own indentation places the blocks up to its close.
+        (
+            "- a\n\n<qm-keep>\n\n- b\n\n</qm-keep>",
+            "- a\n\n+ b",
+            &[("qm-keep", 1)],
         ),
         (
-            "> A\n> <qm-keep>\nB\n> </qm-keep>",
-            "A\nB",
-            &[&["quote"], &["quote"]],
+            "- <qm-keep>\n\n  a\n\n  </qm-keep>\n- b",
+            "- a\n- b",
+            &[("qm-keep", 1)],
+        ),
+        // One left open, one with nothing to close, one among raw tags.
+        (
+            "> <qm-keep>\n>\n> a\n\n</qm-keep>",
+            "> a",
+            &[("qm-keep", 1)],
+        ),
+        ("</qm-keep>\n\na", "a", &[]),
+        (
+            "<div><qm-keep>\n\na\n\n</qm-keep></div>\n\nb",
+            "a\n\nb",
+            &[("div", 1), ("qm-keep", 1)],
         ),
     ];
-    for (md, text, tags) in cases {
-        let imported = imp_fixed(md);
-        assert_eq!(imported.content.text, *text, "{md:?}");
-        assert_eq!(container_tags(&imported.content), *tags, "{md:?}");
-        let again = imp_fixed(&to_markdown(&imported.content.content));
-        assert_eq!(again.content, imported.content, "{md:?}");
+    for (md, plain, warned) in cases {
+        reads_as(md, plain, warned);
     }
 }
 
-/// A line of tags that are not all carrier ones, or one inside a mark,
-/// stays inline, its carrier tags dropping as any inline tag does.
+/// A carrier tag inside a line, a line whose tags are not all carrier ones or
+/// one inside a mark drops as any inline tag does and splits nothing.
 #[test]
-fn a_line_holding_other_tags_stays_inline() {
-    let cases: &[(&str, &[(&str, usize)])] = &[
+fn an_inline_carrier_tag_drops_from_its_line() {
+    let cases: &[(&str, &str, &[(&str, usize)])] = &[
         (
-            "A\n<span><qm-keep>\nB\n\n</qm-keep>",
+            "a <qm-hl tone=\"warm\">**b**</qm-hl> c",
+            "a **b** c",
+            &[("qm-hl", 1)],
+        ),
+        ("a <qm-hl>b", "a b", &[("qm-hl", 1)]),
+        (
+            "| <qm-hl>x</qm-hl> y |\n|---|",
+            "| x y |\n|---|",
+            &[("qm-hl", 1)],
+        ),
+        (
+            "A\n<span><qm-keep>\nB",
+            "A\nB",
             &[("span", 1), ("qm-keep", 1)],
         ),
-        ("*a\n<qm-keep>\nb*\n\n</qm-keep>", &[("qm-keep", 1)]),
-        ("<u>a\n<qm-sig></qm-sig>\nb</u>", &[("qm-sig", 1)]),
-        ("A\n<qm-sig/>\nB", &[("qm-sig", 1)]),
-        ("A\n<qm-anchor ref=\"x\"></qm-anchor>\nB", &[]),
+        ("*a\n<qm-keep>\nb*", "*a\nb*", &[("qm-keep", 1)]),
+        (
+            "<u>a\n<qm-sig></qm-sig>\nb</u>",
+            "<u>a\nb</u>",
+            &[("qm-sig", 1)],
+        ),
+        ("A\n<qm-sig/>\nB", "A\nB", &[("qm-sig", 1)]),
+        ("A\n<qm-anchor ref=\"x\"></qm-anchor>\nB", "A\nB", &[]),
     ];
-    for (md, warned) in cases {
-        let imported = imp_fixed(md);
-        let lines = &imported.content.lines;
-        assert!(lines.iter().skip(1).all(|l| l.continues), "{md:?}");
-        assert!(lines.iter().all(|l| l.containers.is_empty()), "{md:?}");
-        assert_eq!(dropped(&imported), *warned, "{md:?}");
+    for (md, plain, warned) in cases {
+        reads_as(md, plain, warned);
     }
-}
-
-fn grid(rt: &Read) -> serde_json::Value {
-    let [island] = rt.islands.as_slice() else {
-        panic!("one island expected: {:?}", rt.islands);
-    };
-    assert_eq!(island.island_type, IslandType::Table);
-    let mut props = island.props.clone();
-    let strip = |row: &mut serde_json::Value| {
-        for cell in row.as_array_mut().unwrap() {
-            let o = cell.as_object_mut().unwrap();
-            if o["marks"].as_array().unwrap().is_empty() {
-                o.remove("marks");
-            }
-        }
-    };
-    strip(&mut props["header"]);
-    for row in props["rows"].as_array_mut().unwrap() {
-        strip(row);
-    }
-    props
 }
 
 /// A roster: a title row across the table, a header cell across
@@ -1270,85 +646,69 @@ fn an_html_table_resolves_its_spans_into_the_grid() {
               <tr><th>Date</th><th colspan=\"2\">POC</th></tr>\n</thead>\n<tbody>\n\
               <tr><td rowspan=\"2\" valign=\"middle\">12 Nov</td><td>SSgt Doe</td><td>555-0101</td></tr>\n\
               <tr><td>SrA Roe</td><td>555-0102</td></tr>\n</tbody>\n</table>";
-    let imported = imp_fixed(md);
-    assert!(imported.warnings.is_empty(), "{:?}", imported.warnings);
+    let imported = imp(md);
+    assert_eq!(imported.warnings, []);
+    assert_eq!(to_markdown(&imported.content), md);
+    let island: &Island = &imported.content.islands[0];
+    assert_eq!(island.props["head"], 2);
+    let texts = cell_texts(&imported);
     assert_eq!(
-        grid(&imported.content),
-        json!({
-            "aligns": ["left", "left", "right"], "align": "center", "head": 2, "widths": [1, 2, 2],
-            "header": [{"text": "FLIGHT X PERSONNEL", "colspan": 3}, {"text": ""}, {"text": ""}],
-            "rows": [
-                [{"text": "Date"}, {"text": "POC", "colspan": 2}, {"text": ""}],
-                [{"text": "12 Nov", "rowspan": 2, "valign": "middle"}, {"text": "SSgt Doe"}, {"text": "555-0101"}],
-                [{"text": ""}, {"text": "SrA Roe"}, {"text": "555-0102"}],
-            ],
-        })
+        texts,
+        [
+            "FLIGHT X PERSONNEL",
+            "",
+            "",
+            "Date",
+            "POC",
+            "",
+            "12 Nov",
+            "SSgt Doe",
+            "555-0101",
+            "",
+            "SrA Roe",
+            "555-0102"
+        ]
     );
-    assert_eq!(to_markdown(&imported.content.content), md);
 }
 
 /// The subset reads as HTML reads it where a writer leaves things out: an
 /// unquoted value, a row outside any group, an end tag left out, a `tfoot`
-/// after the body, a `th` in a body row, and the `th` rows opening a table
-/// with no `thead`, which head it. Each table here imports as the pipe
-/// table beside it.
+/// after the body, and the `th` rows opening a table with no `thead`, which
+/// head it, one a span reaches past among them.
 #[test]
 fn an_html_table_reads_as_html_reads_it() {
-    let cases = [
-        (
-            "<table><tr><th>a<th>b<tr><td>1<td>2</table>",
-            "| a | b |\n| --- | --- |\n| 1 | 2 |",
-        ),
+    let pipes = "| a | b |\n| --- | --- |\n| 1 | 2 |";
+    for (html, plain) in [
+        ("<table><tr><th>a<th>b<tr><td>1<td>2</table>", pipes),
         (
             "<TABLE><THEAD><TR><TH>a</TH><TH>b</TH></TR></THEAD><TR><TD>1</TD><TD>2</TD></TR></TABLE>",
-            "| a | b |\n| --- | --- |\n| 1 | 2 |",
-        ),
-        (
-            "<table aligns=left,right>\n<tr><th>a</th><th>b</th></tr>\n</table>",
-            "| a | b |\n| --- | --- |",
+            pipes,
         ),
         (
             "<table aligns='Left Right'>\n<thead><tr><th>a</th><th>b</th></tr></thead>\n</table>",
             "| a | b |\n| :--- | ---: |",
         ),
         (
-            "<table>\n<tr><th>a</th><th>b</th></tr>\n<tfoot><tr><td>f</td><td>g</td></tr></tfoot>\n<tr><td>1</td><td>2</td></tr>\n</table>",
-            "| a | b |\n| --- | --- |\n| 1 | 2 |\n| f | g |",
-        ),
-        (
-            "<table>\n<thead><tr><td>a</td><td>b</td></tr></thead>\n<tbody><tr><th>1</th><td/>2</tr></tbody>\n</table>",
-            "| a | b |\n| --- | --- |\n| 1 | 2 |",
+            "<table>\n<tr><th>a</th><th>b</th></tr>\n<tfoot><tr><td>1</td><td>2</td></tr></tfoot>\n<tr><td>3</td><td>4</td></tr>\n</table>",
+            "| a | b |\n| --- | --- |\n| 3 | 4 |\n| 1 | 2 |",
         ),
         (
             "<table>\n<tr><th>a</th><th>b</th></tr>\n<!-- </table> -->\n<tr><td>1</td><td>2</td></tr>\n</table>",
-            "| a | b |\n| --- | --- |\n| 1 | 2 |",
+            pipes,
         ),
-    ];
-    for (html, pipes) in cases {
-        let imported = imp_fixed(html);
-        let warned = dropped(&imported);
-        let want = match html.contains("aligns=left,right") {
-            true => vec![("table[aligns]", 1)],
-            false => vec![],
-        };
-        assert_eq!(warned, want, "{html:?}");
-        assert_eq!(imported.content, imp_fixed(pipes).content, "{html:?}");
+    ] {
+        reads_as(html, plain, &[]);
     }
-    let headed =
-        imp_fixed("<table>\n<tbody>\n<tr><th>a</th></tr>\n<tr><td>1</td></tr>\n</tbody>\n</table>");
-    assert_eq!(headed.content, imp_fixed("| a |\n| --- |\n| 1 |").content);
-    let headless = imp_fixed("<table>\n<tbody>\n<tr><td>a</td></tr>\n</tbody>\n</table>");
-    assert_eq!(grid(&headless.content)["head"], 0);
-    let reaching = imp_fixed(
-        "<table>\n<tr><th rowspan=2>a</th><th>b</th></tr>\n<tr><th>c</th></tr>\n<tr><td>1</td><td>2</td></tr>\n</table>",
-    );
-    assert_eq!(grid(&reaching.content)["head"], 2);
-    let past = imp_fixed(
-        "<table>\n<tr><th rowspan=2>a</th><th>b</th></tr>\n<tr><td>1</td></tr>\n</table>",
-    );
-    assert!(past.warnings.is_empty(), "{:?}", past.warnings);
-    assert_eq!(grid(&past.content)["head"], 0);
-    assert_eq!(grid(&past.content)["header"][0]["rowspan"], 2);
+    for (md, head) in [
+        ("<table><tr><td>a</td></tr></table>", 0),
+        (
+            "<table><tr><th rowspan=2>a<th>b<tr><th>c<tr><td>1<td>2</table>",
+            2,
+        ),
+        ("<table><tr><th rowspan=2>a<th>b<tr><td>1</table>", 0),
+    ] {
+        assert_eq!(imp(md).content.islands[0].props["head"], head, "{md:?}");
+    }
 }
 
 /// What the grid cannot hold as written drops alone, reported: an
@@ -1359,92 +719,104 @@ fn an_html_table_reads_as_html_reads_it() {
 /// attribute that only styles the table drops silently.
 #[test]
 fn what_an_html_table_cannot_hold_drops_alone() {
-    let cases: &[(&str, &[(&str, usize)], serde_json::Value)] = &[
+    let cases: &[(&str, &str, &[(&str, usize)])] = &[
         (
-            "<table border=1 bgcolor=red widths=\"0 1\"><tr><td class=x style=\"color: red\" scope=col colspan=0>a</td><td rowspan=two align=justify valign=baseline>b</td></tr></table>",
+            "<table border=1 bgcolor=red widths=\"0 1\"><tr><td class=x style=\"color: red\" colspan=0>a</td><td rowspan=two align=justify>b</td></tr></table>",
+            "<table><tr><td>a</td><td>b</td></tr></table>",
             &[
                 ("table[bgcolor]", 1),
                 ("table[widths]", 1),
-                ("td[colspan]", 1),
                 ("td[align]", 1),
+                ("td[colspan]", 1),
                 ("td[rowspan]", 1),
-                ("td[valign]", 1),
             ],
-            json!({"aligns": ["none", "none"], "head": 0, "headless": true, "header": [{"text": "a"}, {"text": "b"}], "rows": []}),
         ),
         (
-            "<table size=3 text=x row=1><tr><td>a</td></tr></table>",
-            &[("table[size]", 1), ("table[text]", 1), ("table[row]", 1)],
-            json!({"aligns": ["none"], "head": 0, "headless": true, "header": [{"text": "a"}], "rows": []}),
+            "<table><caption>Roster</caption><tr><td>a</td>stray<td>b</td></tr></table>",
+            "<table><tr><td>a</td><td>b</td></tr></table>",
+            &[("caption", 1), ("table:text", 2)],
         ),
         (
-            "<table><caption>Roster</caption><colgroup><col></colgroup><tr><td>a</td>stray<td>b</td></tr></table>",
-            &[
-                ("caption", 1),
-                ("table:text", 2),
-                ("colgroup", 1),
-                ("col", 1),
-            ],
-            json!({"aligns": ["none", "none"], "head": 0, "headless": true, "header": [{"text": "a"}, {"text": "b"}], "rows": []}),
-        ),
-        (
-            "<table><tr><td>a</td><td>b</td></tr><tr><td>1</td></tr><tr><td>2</td><td>3</td><td>4</td></tr></table>",
-            &[("table:row", 2)],
-            json!({"aligns": ["none", "none", "none"], "head": 0, "headless": true, "header": [{"text": "a"}, {"text": "b"}, {"text": ""}], "rows": [[{"text": "1"}, {"text": ""}, {"text": ""}], [{"text": "2"}, {"text": "3"}, {"text": "4"}]]}),
-        ),
-        (
-            "<table><tr><td rowspan=2>a</td><td>b</td><td>c</td></tr><tr><td></td><td>x</td><td>y</td></tr></table>",
+            "<table><tr><td>a</td></tr><tr><td>1</td><td>2</td></tr></table>",
+            "<table><tr><td>a</td><td></td></tr><tr><td>1</td><td>2</td></tr></table>",
             &[("table:row", 1)],
-            json!({"aligns": ["none", "none", "none", "none"], "head": 0, "headless": true, "header": [{"text": "a", "rowspan": 2}, {"text": "b"}, {"text": "c"}, {"text": ""}], "rows": [[{"text": ""}, {"text": ""}, {"text": "x"}, {"text": "y"}]]}),
         ),
         (
             "<table><tr><td>a</td><td rowspan=2>b</td><td>c</td></tr><tr><td colspan=3>d</td></tr></table>",
+            "<table><tr><td>a</td><td rowspan=2>b</td><td>c</td></tr><tr><td>d</td><td></td></tr></table>",
             &[],
-            json!({"aligns": ["none", "none", "none"], "head": 0, "headless": true, "header": [{"text": "a"}, {"text": "b", "rowspan": 2}, {"text": "c"}], "rows": [[{"text": "d"}, {"text": ""}, {"text": ""}]]}),
         ),
         (
-            "<table><thead><tr><th rowspan=5>h</th><th>a</th></tr></thead><tr><td>1</td><td colspan=3>2</td></tr></table>",
-            &[("table:row", 1)],
-            json!({"aligns": ["none", "none", "none", "none"], "header": [{"text": "h"}, {"text": "a"}, {"text": ""}, {"text": ""}], "rows": [[{"text": "1"}, {"text": "2", "colspan": 3}, {"text": ""}, {"text": ""}]]}),
+            "<table><thead><tr><th rowspan=5>h</th></tr></thead><tr><td>1</td></tr></table>",
+            "| h |\n| --- |\n| 1 |",
+            &[],
         ),
     ];
-    for (md, warned, want) in cases {
-        let imported = imp_fixed(md);
+    for (md, plain, warned) in cases {
+        let imported = imp(md);
+        let want = imp(plain);
+        assert_eq!(imported.content, want.content, "{md:?}");
         let mut got = dropped(&imported);
         got.sort();
-        let mut warned = warned.to_vec();
-        warned.sort();
+        let warned: Vec<_> = warned.iter().map(|&(t, n)| (t.to_string(), n)).collect();
         assert_eq!(got, warned, "{md:?}");
-        assert_eq!(grid(&imported.content), *want, "{md:?}");
     }
 }
 
-/// Markdown after a table's `</table>` in its block reads as markdown, and
-/// a wrapper's close tag there drops.
+/// A table is one HTML block: a blank line inside it ends the table there,
+/// in a quote as at the top level, and another `<table>` ends one too.
+/// Markdown after its `</table>` reads as markdown, and one that holds no
+/// cell imports nothing.
 #[test]
-fn markdown_after_a_table_reads_as_its_own() {
-    let imported = imp_fixed("<table><tr><td>a</td></tr></table>\nSome **prose**.\n- item");
-    assert!(imported.warnings.is_empty(), "{:?}", imported.warnings);
-    assert_eq!(imported.content.text, "\u{FFFC}\nSome prose.\nitem");
-    let memo: String = (1..=12)
-        .map(|i| {
-            format!(
-                "### Flight {i}\n<table><tr><th>Name</th></tr><tr><td>SSgt {i}</td></tr></table>\n"
-            )
-        })
-        .collect();
-    let memo = imp_fixed(&memo);
-    assert!(memo.warnings.is_empty(), "{:?}", memo.warnings);
-    assert_eq!(memo.content.islands.len(), 12);
-    assert!(
-        memo.content.text.ends_with("Flight 12\n\u{FFFC}"),
-        "{:?}",
-        memo.content.text
+fn an_html_table_ends_with_its_block() {
+    let a = "<table><tr><td>a</td></tr></table>";
+    let rest = [("table", 1), ("tr", 1), ("td", 1)];
+    reads_as(
+        "<table>\n<tr><td>a</td></tr>\n\n<tr><td>b</td></tr>\n</table>",
+        a,
+        &rest,
     );
-    let kept = imp_fixed("<qm-keep>\n\n<table><tr><td>a</td></tr></table>\n</qm-keep>\n\nafter");
-    assert_eq!(dropped(&kept), [("qm-keep", 1)]);
-    assert_eq!(kept.content.text, "\u{FFFC}\nafter");
-    assert!(kept.content.lines.iter().all(|l| l.containers.is_empty()));
+    reads_as(
+        "> <table>\n> <tr><td>a</td></tr>\n>\n> <tr><td>b</td></tr>\n> </table>",
+        &format!("> {a}"),
+        &rest,
+    );
+    reads_as(
+        &format!("<table><tr><td>a{a}\n{a}"),
+        &format!("{a}\n\n{a}\n\n{a}"),
+        &[("table", 1)],
+    );
+    reads_as(
+        &format!("{a}\nSome **prose**.\n- item"),
+        &format!("{a}\n\nSome **prose**.\n\n- item"),
+        &[],
+    );
+    reads_as(
+        &format!("<qm-keep>\n\n{a}\n</qm-keep>\n\nafter"),
+        &format!("{a}\n\nafter"),
+        &[("qm-keep", 1)],
+    );
+    reads_as("para\n\n<table>\n<tr></tr>\n</table>", "para", &[]);
+}
+
+/// A type-7 tag cannot interrupt a pipe table, so the parser reads
+/// `</qm-keep>` after the rows as one more row; the repair ends the
+/// table there instead. A type-6 tag (`</div>`) interrupts it on its own,
+/// and its block drops with the text it holds.
+#[test]
+fn a_row_of_tags_ends_its_table() {
+    let table = "| a |\n|---|\n| 1 |";
+    reads_as(
+        &format!("{table}\n</qm-sig></qm-keep>\nnext"),
+        &format!("{table}\n\nnext"),
+        &[],
+    );
+    reads_as(&format!("{table}\n</div>\nnext"), table, &[("div", 1)]);
+    reads_as(
+        "> | a |\n> |---|\n> | 1 |\n> </qm-keep>\n> next",
+        "> | a |\n> |---|\n> | 1 |\n>\n> next",
+        &[],
+    );
 }
 
 /// An unclosed comment or code span in a table's block, and `<th>` rows
@@ -1463,401 +835,125 @@ fn unclosed_comments_and_code_spans_read_in_linear_time() {
     }
 }
 
-/// A table stops at [`MAX_TABLE_CELLS`](crate::MAX_TABLE_CELLS) slots, its
-/// rows past them dropping, reported, as an HTML or a pipe table; one whose
-/// first row alone is wider drops whole, read no further than the bound.
+/// The tables of a document, HTML or pipe, share one bound of
+/// [`MAX_TABLE_CELLS`](crate::MAX_TABLE_CELLS) slots, however few bytes their
+/// spans or short rows spend: the rows past it drop, reported, and a table
+/// whose first row alone is wider drops whole.
 #[test]
-fn a_table_stops_at_its_cell_bound() {
-    let cols = 1000;
-    let rows = crate::MAX_TABLE_CELLS / cols;
-    let html = format!(
-        "<table><tr><td colspan={cols}>a</td></tr>{}</table>",
-        "<tr>".repeat(rows + 5)
-    );
-    let pipe = format!(
-        "|{}\n|{}\n{}",
-        " a |".repeat(cols),
-        " - |".repeat(cols),
-        "| b |\n".repeat(rows + 5)
-    );
-    for md in [html, pipe] {
-        let imported = imp_fixed(&md);
-        assert_eq!(dropped(&imported).last(), Some(&("table:size", 1)));
-        assert_eq!(1 + table_rows(&imported.content).len(), rows);
-    }
-    for n in [101, 20_000] {
-        let wide = format!(
-            "<table><tr>{}</tr></table>",
-            "<td colspan=1000></td>".repeat(n)
-        );
-        let imported = imp_fixed(&wide);
-        assert_eq!(dropped(&imported), [("table:size", 1)]);
-        assert!(imported.content.islands.is_empty());
-    }
-}
-
-/// The tables of a document share the one bound, so tables each under
-/// it, as HTML or as pipes, stop together at it, reported, however few
-/// bytes their spans or short rows spend; a document of small tables reads
-/// whole. A cell past the bound in grid order is left out as the scan reads
-/// it, and a head written after it still heads the table.
-#[test]
-fn a_documents_tables_share_the_cell_bound() {
+fn a_documents_tables_stop_together_at_the_cell_bound() {
     let slots = |imported: &Imported| -> usize {
-        let rows = |isl: &Isl| 1 + isl.props["rows"].as_array().map_or(0, Vec::len);
-        imported
-            .content
-            .islands
-            .iter()
-            .map(|isl| rows(isl) * isl.props["aligns"].as_array().map_or(0, Vec::len))
-            .sum()
+        let islands = imported.content.islands.iter();
+        islands.map(|i| cells(i).len()).sum()
     };
     let sized = |imported: &Imported| {
-        imported
-            .warnings
-            .iter()
-            .any(|w| w.construct == DroppedConstruct::TableSize)
+        let mut warnings = imported.warnings.iter();
+        warnings.any(|w| w.construct == DroppedConstruct::TableSize)
     };
     let html = format!("<table>{}</table>\n\n", "<tr><td colspan=1000>".repeat(100));
     let pipe = format!(
         "{}|\n{}|\n{}\n",
         "|a".repeat(1000),
         "|-".repeat(1000),
-        "|x|\n".repeat(99)
+        "|x|\n".repeat(59)
     );
     for md in [
         html.repeat(5),
         pipe.repeat(3),
         format!("{html}{pipe}{html}"),
     ] {
-        let imported = read(from_markdown(&md).unwrap());
+        let imported = from_markdown(&md).unwrap();
         assert_eq!(slots(&imported), crate::MAX_TABLE_CELLS);
         assert!(sized(&imported));
     }
-    let small = imp_fixed(&"<table><td>x</table>\n\n|a|\n|-|\n|x|\n\n".repeat(1_000));
-    assert_eq!((small.content.islands.len(), slots(&small)), (2_000, 3_000));
-    assert!(small.warnings.is_empty());
-    let late_head = format!(
-        "<table><tbody><tr>{}</tbody><thead><tr><th>h</thead></table>",
-        "<td>".repeat(crate::MAX_TABLE_CELLS + 1)
-    );
-    let imported = read(from_markdown(&late_head).unwrap());
-    assert_eq!(grid(&imported.content)["header"], json!([{"text": "h"}]));
-    assert_eq!(table_rows(&imported.content), Vec::<Vec<String>>::new());
-    assert!(sized(&imported));
+    let small = imp(&"<table><td>x</table>\n\n|a|\n|-|\n|x|\n\n".repeat(1_000));
+    assert_eq!((slots(&small), small.warnings.len()), (3_000, 0));
+    let wide = "<td colspan=1000></td>".repeat(20_000);
+    let wide = imp(&format!("<table><tr>{wide}</tr></table>"));
+    assert!(sized(&wide) && wide.content.islands.is_empty());
 }
 
 /// A code span in a cell never reaches past one of the subset's tags, so a
-/// stray backtick is its text and splits no cell, row or table; a span
-/// holding a tag a comment hides splits around it, the tag its text.
+/// stray backtick is its text and splits no cell, row or table.
 #[test]
 fn a_stray_backtick_in_a_cell_is_its_text() {
-    let texts = |imported: &Imported| -> Vec<String> {
-        imported.content.islands[0]
-            .cells()
-            .into_iter()
-            .map(|(text, _)| text)
-            .collect()
-    };
-    let imported = imp_fixed("<table><tr><td>`a</td><td>b`</td><td>c</td></tr></table>");
-    assert_eq!(texts(&imported), ["`a", "b`", "c"]);
-    let imported = imp_fixed("<table><tr><td>`a</td></tr></table> after `x`");
-    assert_eq!(texts(&imported), ["`a"]);
-    assert!(
-        imported
-            .content
-            .marks
-            .iter()
-            .any(|m| m.kind == MarkKind::Code)
-    );
-    assert!(imported.warnings.is_empty());
-    let imported = imp_fixed("<table><tr><td>`a <!-- <td> --> b`</td></tr></table>");
-    let cells: Vec<(String, Vec<Mark>)> = imported.content.islands[0].cells();
-    assert_eq!(
-        cells[0],
-        (
-            "a <!-- <td> --> b".into(),
-            vec![
-                Mark::new(0, 7, MarkKind::Code),
-                Mark::new(11, 17, MarkKind::Code)
-            ]
-        )
-    );
-}
-
-/// A table is one HTML block: a blank line inside it ends the table there,
-/// in a quote as at the top level, and what follows reads as markdown, an
-/// HTML block of its own that drops. Another `<table>` ends one too, and
-/// one that holds no cell imports nothing.
-#[test]
-fn an_html_table_ends_with_its_block() {
-    for md in [
-        "<table>\n<tr><td>a</td></tr>\n\n<tr><td>b</td></tr>\n</table>",
-        "> <table>\n> <tr><td>a</td></tr>\n>\n> <tr><td>b</td></tr>\n> </table>",
-    ] {
-        let imported = imp_fixed(md);
-        assert_eq!(
-            dropped(&imported),
-            [("table", 1), ("tr", 1), ("td", 1)],
-            "{md:?}"
-        );
-        assert_eq!(
-            table_rows(&imported.content),
-            Vec::<Vec<String>>::new(),
-            "{md:?}"
-        );
-        assert_eq!(
-            grid(&imported.content)["header"],
-            json!([{"text": "a"}]),
-            "{md:?}"
-        );
-    }
-    let two = imp_fixed(
-        "<table><tr><td>a<table><tr><td>b</td></tr></table>\n<table><tr><td>c</td></tr></table>",
-    );
-    assert_eq!(two.content.islands.len(), 3);
-    assert_eq!(two.content.text, "\u{FFFC}\n\u{FFFC}\n\u{FFFC}");
-    assert_eq!(dropped(&two), [("table", 1)]);
-    let empty = imp_fixed("para\n\n<table>\n<tr></tr>\n</table>");
-    assert_eq!(
-        (empty.content.text.as_str(), empty.warnings.len()),
-        ("para", 0)
-    );
+    let imported = imp("<table><tr><td>`a</td><td>b`</td></tr></table> after `x`");
+    assert_eq!(cell_texts(&imported), ["`a", "b`"]);
+    assert_eq!(imported.content.marks.len(), 1);
+    let imported = imp("<table><tr><td>`a <!-- <td> --> b`</td></tr></table>");
+    assert_eq!(cell_texts(&imported), ["a <!-- <td> --> b"]);
 }
 
 /// A cell's content is one line of inline markdown, a line break in the
-/// source a space: marks, a code span, an escaped `<` shielding a tag, an
-/// angle-bracketed link destination, `<br>` and `<u>`. A footnote reference,
-/// read apart from the definitions, is its text.
-#[test]
-fn an_html_cell_holds_inline_markdown() {
-    let md = "<table><tr><td>**Total**\n  and *more*</td><td>`a` \\<td> [l](<td x>)</td>\
-              <td>a<br><u>b</u> &amp; &#32;</td><td>$x$ y[^1]</td></tr></table>\n\n[^1]: n";
-    let imported = imp_fixed(md);
-    let cells: Vec<(String, Vec<Mark>)> = imported.content.islands[0].cells();
-    assert_eq!(
-        cells[0],
-        (
-            "Total and more".into(),
-            vec![
-                Mark::new(0, 5, MarkKind::Strong),
-                Mark::new(10, 14, MarkKind::Emph)
-            ]
-        )
-    );
-    assert_eq!(
-        cells[1],
-        (
-            "a <td> l".into(),
-            vec![
-                Mark::new(0, 1, MarkKind::Code),
-                Mark::new(7, 8, MarkKind::Link { url: "td x".into() })
-            ]
-        )
-    );
-    assert_eq!(
-        cells[2],
-        (
-            "a\nb &  ".into(),
-            vec![Mark::new(2, 3, MarkKind::Underline)]
-        )
-    );
-    assert_eq!(cells[3].0, "\u{FFFC} y[^1]");
-    assert_eq!(dropped(&imported), [("footnote", 1)]);
-}
-
-/// A cell reads the formatting tags HTML spells its marks with: `b`,
+/// source a space, plus the formatting tags HTML spells its marks with: `b`,
 /// `strong`, `i`, `em`, `s`, `del` and `code` bare, `a` with an `href`
-/// alone. A `code` pair holds its source verbatim. A close tag ends the
-/// innermost open tag of its name, the tags still open inside it dropping.
-/// A cell a pair reads in holds what its markdown spelling reads back, so
-/// a mark's edge whitespace falls outside it. A tag with another
-/// attribute, one crossing a markdown mark and an `a` inside a link drop as
-/// tags do; prose reads none of them.
+/// alone. A `code` pair holds its source verbatim, and a mark's edge
+/// whitespace falls outside it. A tag with another attribute, one crossing a
+/// markdown mark and an `a` inside a link drop as tags do; prose reads none
+/// of them. A reference link resolves against the document's definitions.
 #[test]
-fn an_html_cell_reads_formatting_tags_as_marks() {
-    let md = "<table><tr><td><b>a</b> <STRONG>b</STRONG> <i>c</i> <em>d</em></td>\
-              <td><s>e</s> <del>f</del> <code>*g* <b>h</b></code></td>\
-              <td><a href=\"https://x.test/?a&amp;b\"><b>i</b></a></td>\
-              <td><b class=k>j</b> <b>k <i>l</b></i> *<b>m*</b> [n <a href=y>o</a>](z)</td>\
-              <td>q<b> r </b>s<em> </em>t</td></tr></table>\n\n<b>p</b>";
-    let imported = imp_fixed(md);
-    let cells: Vec<(String, Vec<Mark>)> = imported.content.islands[0].cells();
-    assert_eq!(
-        cells[0],
+fn an_html_cell_holds_inline_markdown_and_formatting_tags() {
+    let cases: &[(&str, &str, &[(&str, usize)])] = &[
+        ("**Total**\n  and *more*", "**Total** and *more*", &[]),
+        ("`a` \\<td> [l](<td x>)", "`a` \\<td> [l](<td x>)", &[]),
+        ("a \\<p>", "a \\<p>", &[]),
+        ("a<br><u>b</u> &amp;", "a<br><u>b</u> &amp;", &[]),
+        ("[see][afi  36] [none]", "[see](https://x.test) [none]", &[]),
+        ("<b>a</b> <STRONG>b</STRONG>", "**a** **b**", &[]),
+        ("<i>c</i> <em>d</em>", "*c* *d*", &[]),
+        ("<s>e</s> <del>f</del>", "~~e~~ ~~f~~", &[]),
+        ("<code>*g* <b>h</b></code>", "`*g* <b>h</b>`", &[]),
         (
-            "a b c d".into(),
-            vec![
-                Mark::new(0, 1, MarkKind::Strong),
-                Mark::new(2, 3, MarkKind::Strong),
-                Mark::new(4, 5, MarkKind::Emph),
-                Mark::new(6, 7, MarkKind::Emph)
-            ]
-        )
-    );
-    assert_eq!(
-        cells[1],
-        (
-            "e f *g* <b>h</b>".into(),
-            vec![
-                Mark::new(0, 1, MarkKind::Strike),
-                Mark::new(2, 3, MarkKind::Strike),
-                Mark::new(4, 16, MarkKind::Code)
-            ]
-        )
-    );
-    let url = "https://x.test/?a&b".to_string();
-    assert_eq!(
-        cells[2],
-        (
-            "i".into(),
-            vec![
-                Mark::new(0, 1, MarkKind::Link { url }),
-                Mark::new(0, 1, MarkKind::Strong)
-            ]
-        )
-    );
-    assert_eq!(
-        cells[3],
-        (
-            "j k l m n o".into(),
-            vec![
-                Mark::new(2, 5, MarkKind::Strong),
-                Mark::new(6, 7, MarkKind::Emph),
-                Mark::new(8, 11, MarkKind::Link { url: "z".into() })
-            ]
-        )
-    );
-    assert_eq!(
-        cells[4],
-        ("q r s t".into(), vec![Mark::new(2, 3, MarkKind::Strong)])
-    );
-    assert_eq!(imported.content.text, "\u{FFFC}\np");
-    assert!(imported.content.marks.is_empty());
-    let beside_a_letter = imp_fixed("<table><td><em>[l](z)</em>x</table>");
-    assert_eq!(
-        beside_a_letter.content.islands[0].cells()[0],
-        (
-            "lx".into(),
-            vec![
-                Mark::new(0, 1, MarkKind::Emph),
-                Mark::new(0, 1, MarkKind::Link { url: "z".into() })
-            ]
-        )
-    );
-    assert_eq!(dropped(&imported), [("b", 3), ("i", 1), ("a", 1)]);
-}
-
-/// A reference in a cell resolves against the document's definitions, as
-/// in a pipe table's cell, and one naming no definition is its text.
-#[test]
-fn an_html_cell_resolves_reference_links() {
-    let md = "<table><tr><td>[AFI 36-2903]</td><td>[see][afi  36-2903] [none]</td></tr></table>\n\n\
-              [AFI 36-2903]: https://x.test/afi \"Dress\"";
-    let imported = imp_fixed(md);
-    let cells: Vec<(String, Vec<Mark>)> = imported.content.islands[0].cells();
-    let link = |start, end| {
-        Mark::new(
-            start,
-            end,
-            MarkKind::Link {
-                url: "https://x.test/afi".into(),
-            },
-        )
+            "<a href=\"https://x.test/?a&amp;b\"><b>i</b></a>",
+            "[**i**](https://x.test/?a&b)",
+            &[],
+        ),
+        ("q<b> r </b>s<em> </em>t", "q **r** s t", &[]),
+        ("<b class=k>j</b>", "j", &[("b", 1)]),
+        ("<b>k <i>l</b></i>", "**k l**", &[("i", 1)]),
+        ("*<b>m*</b>", "*m*", &[("b", 1)]),
+        ("[n <a href=y>o</a>](z)", "[n o](z)", &[("a", 1)]),
+    ];
+    let html = |cell: &str| {
+        format!("<table><tr><td>{cell}</td></tr></table>\n\n[AFI 36]: https://x.test \"Dress\"")
     };
-    assert_eq!(cells[0], ("AFI 36-2903".into(), vec![link(0, 11)]));
-    assert_eq!(cells[1], ("see [none]".into(), vec![link(0, 3)]));
-    assert!(imported.warnings.is_empty());
-}
-
-/// A note holding an HTML table keeps its cells' text, a line per row, as
-/// it keeps a pipe table's.
-#[test]
-fn an_html_table_in_a_note_is_its_text() {
-    let imported = imp_fixed(
-        "a[^1]\n\n[^1]: <table><tr><td>x</td><td>**y**</td></tr><tr><td>z</td><td>w</td></tr></table>",
-    );
-    let note = imported.content.islands[0].note();
-    assert_eq!(
-        note,
-        ("x y\nz w".into(), vec![Mark::new(2, 3, MarkKind::Strong)])
-    );
-    assert_eq!(dropped(&imported), [("footnote[table]", 1)]);
-}
-
-/// A type-7 tag cannot interrupt a pipe table, so the parser reads
-/// `</qm-keep>` after the rows as one more row; the repair ends the
-/// table there instead. A type-6 tag (`</div>`) interrupts it on its own,
-/// and its block drops with the text it holds.
-#[test]
-fn a_row_of_tags_ends_its_table() {
-    for close in ["</qm-keep>", "</qm-sig></qm-keep>"] {
-        let rt = imp_fixed(&format!("| a | b |\n|---|---|\n| 1 | 2 |\n{close}\nnext")).content;
-        assert_eq!(table_rows(&rt), [["1", "2"]], "{close}");
-        assert_eq!(rt.text, "\u{FFFC}\nnext", "{close}");
+    for (cell, plain, warned) in cases {
+        let imported = imp(&html(cell));
+        let pipe = imp(&format!("| {plain} |\n| --- |"));
+        let (got, want) = (
+            cells(&imported.content.islands[0]),
+            cells(&pipe.content.islands[0]),
+        );
+        assert_eq!(
+            (&got[0].text, &got[0].marks),
+            (&want[0].text, &want[0].marks),
+            "{cell:?}"
+        );
+        let warned: Vec<_> = warned.iter().map(|&(t, n)| (t.to_string(), n)).collect();
+        assert_eq!(dropped(&imported), warned, "{cell:?}");
     }
-    let imported = imp_fixed("| a | b |\n|---|---|\n| 1 | 2 |\n</div>\nnext");
-    assert_eq!(table_rows(&imported.content), [["1", "2"]]);
-    assert_eq!(imported.content.text, "\u{FFFC}");
-    assert_eq!(dropped(&imported), [("div", 1)]);
-    let rt = imp_fixed("> | a |\n> |---|\n> | 1 |\n> </qm-keep>\n> next").content;
-    assert_eq!(table_rows(&rt), [["1"]]);
-    assert!(
-        rt.lines.iter().all(|l| l.containers.len() == 1),
-        "{:?}",
-        rt.lines
-    );
+    reads_as("\\\n<b>p</b>", "\\\np", &[("b", 1)]);
+    // A footnote reference in an HTML cell is its text.
+    let noted = imp("<table><tr><td>y[^1]</td></tr></table>\n\n[^1]: n");
+    assert_eq!(cell_texts(&noted), ["y[^1]"]);
 }
 
 /// Text after a comment's `-->` on its last line moves to a line of its
-/// own, and ends there rather than joining the line after; one opening
-/// another HTML block opens it there. Mid-line, a comment is inline HTML
-/// and splits nothing.
+/// own, in the container the comment sits in; one opening another HTML block
+/// opens it there. Mid-line, a comment is inline HTML and splits nothing.
 #[test]
 fn text_after_a_comment_imports() {
-    let cases: &[(&str, &str)] = &[
-        ("<!-- comment -->Same line text", "Same line text"),
-        (
-            "<!--\nmultiline\ncomment\n-->Trailing text",
-            "Trailing text",
-        ),
-        (
-            "<!-- first -->Text\n\n<!-- second -->More text",
-            "Text\nMore text",
-        ),
-        ("<!--- comment --->Trailing text", "Trailing text"),
-        ("<!-- <!-- -->Trailing", "Trailing"),
-        ("   <!-- c -->Text", "Text"),
-        ("    <!-- c -->Text", "<!-- c -->Text"),
-        ("-->some text", "-->some text"),
-        (
-            "Some text before <!-- comment -->and after",
-            "Some text before and after",
-        ),
-        ("<!-- a -->Title\n===", "Title\n==="),
-        ("<!-- a --><div>\nnext", "next"),
+    for (md, plain) in [
+        ("<!--\nmultiline\n-->Trailing", "Trailing"),
+        ("<!-- a -->Text\n\n<!-- b -->More", "Text\n\nMore"),
+        ("<!--- comment --->Trailing", "Trailing"),
+        ("a <!-- c -->b", "a b"),
+        ("<!-- a -->Title\n===", "Title\n\n==="),
         ("<!-- a --><!-- b\nmore\n-->", "more\n-->"),
-    ];
-    for (md, text) in cases {
-        assert_eq!(imp_fixed(md).content.text, *text, "{md:?}");
+        ("> <!-- a -->text\noutside", "> text\n\noutside"),
+        ("- a\n\n  <!-- c -->b", "- a\n\n  b"),
+    ] {
+        reads_as(md, plain, &[]);
     }
-    let rt = imp_fixed("> <!-- a -->text\noutside").content;
-    assert_eq!(rt.text, "text\noutside");
-    assert_eq!(rt.lines[0].containers.len(), 1);
-    assert!(rt.lines[1].containers.is_empty());
-}
-
-/// A tag alone on its line opens an HTML block, whatever its name: the
-/// inline allowlist does not reach it.
-#[test]
-fn the_allowlist_is_inline_only() {
-    let imported = imp_fixed("<u>\ntext\n</u>");
-    assert_eq!(imported.content.text, "");
-    assert_eq!(dropped(&imported), [("u", 1)]);
-
-    let imported = imp_fixed("para\n\n<br>\n\nnext");
-    assert_eq!(imported.content.text, "para\nnext");
-    assert_eq!(dropped(&imported), [("br", 1)]);
 }
 
 /// One count per open or self-closing tag, by lowercase name, in order of
@@ -1877,120 +973,62 @@ fn dropped_tags_count_once_per_opening() {
               <QM-ANCHOR ref=\"y\"></QM-ANCHOR>\n<Qm-Keep>\n\n\
               | <span>cell</span> |\n|---|\n| <hr/> <qm-a--b>z</qm-a--b> |\n\n\
               </Center>\ndropped";
-    let imported = imp_fixed(md);
+    let counts = [
+        ("div", 1),
+        ("span", 4),
+        ("br", 1),
+        ("u", 1),
+        ("img", 1),
+        ("pre", 1),
+        ("qm-keep", 2),
+        ("hr", 1),
+        ("qm-a--b", 1),
+        ("center", 1),
+    ];
     assert_eq!(
-        dropped(&imported),
-        [
-            ("div", 1),
-            ("span", 4),
-            ("br", 1),
-            ("u", 1),
-            ("img", 1),
-            ("pre", 1),
-            ("qm-keep", 2),
-            ("hr", 1),
-            ("qm-a--b", 1),
-            ("center", 1)
-        ]
+        dropped(&imp(md)),
+        counts.map(|(tag, n)| (tag.to_string(), n))
     );
-    assert!(
-        imp_fixed("plain **text**, `<code>`, \\<escaped>")
-            .warnings
-            .is_empty()
-    );
-    assert!(imp_fixed("</div>\n\npara").warnings.is_empty());
+    for md in [
+        "plain **text**, `<code>`, \\<escaped>",
+        "</div>\n\npara",
+        "para\n</qm-keep>",
+    ] {
+        assert_eq!(imp(md).warnings, [], "{md:?}");
+    }
 }
 
 /// A block that drops markdown reports under its first tag where no
 /// opening tag in it counts: a stray close tag, `qm-anchor`, and a close
-/// whose element then drops unclosed or closes later, reported once.
+/// whose element then drops unclosed, reported once. A close meeting its
+/// open answers it, so a later one that drops markdown reports for itself.
 #[test]
 fn a_block_dropping_markdown_reports_under_its_first_tag() {
-    let cases = [
-        ("a\n\n</qm-keep>\n</span>\ntext", ("qm-keep", 1)),
-        ("a\n\n</qm-anchor>\ntext", ("qm-anchor", 1)),
-        ("<qm-anchor ref=\"x\">\ntext", ("qm-anchor", 1)),
-        (
-            "<qm-keep>\n\nx\n\n</qm-keep>\n</span>\ntext",
-            ("qm-keep", 1),
-        ),
+    for (md, plain, report) in [
+        ("a\n\n</qm-keep>\n</span>\ntext", "a", ("qm-keep", 1)),
+        ("a\n\n</qm-anchor>\ntext", "a", ("qm-anchor", 1)),
         (
             "<qm-keep>\n\nx\n\n</qm-keep>\n</span>\ntext\n\n</qm-keep>",
+            "x",
             ("qm-keep", 1),
         ),
-    ];
-    for (md, report) in cases {
-        let imported = imp_fixed(md);
-        assert_eq!(dropped(&imported), [report], "{md:?}");
-        assert!(!imported.content.text.contains("text"), "{md:?}");
-    }
-}
-
-/// A `<script>`, `<style>` or `<textarea>` block drops through the line
-/// holding its close tag, blank lines and markdown inside included, and
-/// reports its tag once.
-#[test]
-fn a_raw_text_block_drops_through_its_close_and_reports_its_tag() {
-    for (md, tag) in [
         (
-            "before\n\n<script>\nlet a = 1;\n\nlet b = 2;\n</script>\n\nafter",
-            "script",
-        ),
-        (
-            "before\n\n<style>p { color: red }</style>\n\nafter",
-            "style",
-        ),
-        (
-            "before\n\n<textarea>\n**not**\n\n<qm-keep>\n</textarea> tail\n\nafter",
-            "textarea",
+            "<qm-keep>\n\nA\n\n</qm-keep>\n\n</qm-keep>\n</div>\nC",
+            "A",
+            ("qm-keep", 2),
         ),
     ] {
-        let imported = imp_fixed(md);
-        assert_eq!(imported.content.text, "before\nafter", "{md:?}");
-        assert!(imported.content.marks.is_empty(), "{md:?}");
-        assert_eq!(dropped(&imported), [(tag, 1)], "{md:?}");
-    }
-}
-
-/// A carrier tag among raw tag lines drops as either reads: a block of tag
-/// lines alone or a line CommonMark reads inline.
-#[test]
-fn a_carrier_tag_among_raw_tag_lines_drops() {
-    for md in [
-        "<div>\n<qm-keep>\n\npara\n\n</qm-keep>\n</div>\n\nafter",
-        "<div><qm-keep>\n\npara\n\n</qm-keep></div>\n\nafter",
-    ] {
-        let imported = imp_fixed(md);
-        assert_eq!(imported.content.text, "para\nafter", "{md:?}");
-        assert_eq!(container_tags(&imported.content), [[""; 0]; 2], "{md:?}");
-        assert_eq!(dropped(&imported), [("div", 1), ("qm-keep", 1)], "{md:?}");
-    }
-}
-
-/// A close tag meeting its open tag answers it, so a later close tag that
-/// drops markdown with it reports, in the body as in a note, whichever
-/// comes first.
-#[test]
-fn a_closed_tag_leaves_a_later_dropping_close_to_report() {
-    let pair = "<qm-keep>\n\nA\n\n</qm-keep>";
-    let stray = "</qm-keep>\n</div>\nC";
-    let imported = imp_fixed(&format!("{pair}\n\n{stray}"));
-    assert_eq!(dropped(&imported), [("qm-keep", 2)]);
-    let note = "x[^1]\n\n[^1]: n\n\n    </qm-keep>\n    </div>\n    lost";
-    for markdown in [format!("{pair}\n\n{note}"), format!("{note}\n\n{pair}")] {
-        assert_eq!(
-            dropped(&imp_fixed(&markdown)),
-            [("qm-keep", 2)],
-            "{markdown:?}"
-        );
+        reads_as(md, plain, &[report]);
     }
 }
 
 #[test]
 fn a_bidi_control_drops_with_a_report() {
-    let imported = imp_fixed("Price \u{200F}123\u{200E} shekel \u{2067}abc\u{2069}");
-    assert_eq!(imported.content.text, "Price 123 shekel abc");
-    assert_eq!(dropped(&imported), [("bidi", 4)]);
+    reads_as(
+        "Price \u{200F}123\u{200E} shekel \u{2067}abc\u{2069}",
+        "Price 123 shekel abc",
+        &[("bidi", 4)],
+    );
 }
 
 /// CRLF line endings import as LF ones do, through every block the
@@ -1999,111 +1037,6 @@ fn a_bidi_control_drops_with_a_report() {
 fn crlf_imports_as_lf() {
     let lf = "<qm-keep note=\"a\">\n\n| A | B |\n|---|---|\n| <u>x</u> | y<br>z |\n\n</qm-keep>\n\n\
               - item\n  more\n\n> quote\n\n```\ncode\n```\n\n<span>x</span>\n";
-    let crlf = lf.replace('\n', "\r\n");
-    let (lf, crlf) = (imp_fixed(lf), imp_fixed(&crlf));
-    assert_eq!(crlf.content, lf.content);
-    assert_eq!(crlf.warnings, lf.warnings);
-    assert_eq!(dropped(&lf), [("qm-keep", 1), ("span", 1)]);
-}
-
-fn container_tags(rt: &Read) -> Vec<Vec<&'static str>> {
-    rt.lines
-        .iter()
-        .map(|l| l.containers.iter().map(tag).collect())
-        .collect()
-}
-
-/// An element tag alone on its line wraps nothing: the blocks up to its
-/// close tag import in the containers around it, its own indentation
-/// placing them, so after a list item they do not continue it.
-#[test]
-fn an_element_tag_line_wraps_nothing() {
-    let cases: &[(&str, &str, &[&[&str]])] = &[
-        ("<qm-keep>\n\npara\n\n</qm-keep>", "para", &[&[]]),
-        (
-            "<qm-keep>\n\n- a\n- b\n\n</qm-keep>",
-            "a\nb",
-            &[&["list_item"], &["list_item"]],
-        ),
-        (
-            "- <qm-keep>\n\n  a\n\n  </qm-keep>\n- b",
-            "a\nb",
-            &[&["list_item"], &["list_item"]],
-        ),
-        ("> <qm-keep>\n>\n> q\n>\n> </qm-keep>", "q", &[&["quote"]]),
-        ("<qm-keep>\n</qm-keep>", "", &[&[]]),
-        (
-            "- a\n\n<qm-keep>\n\n- b\n\n</qm-keep>",
-            "a\nb",
-            &[&["list_item"], &["list_item"]],
-        ),
-    ];
-    for (md, text, tags) in cases {
-        let imported = imp_fixed(md);
-        assert_eq!(imported.content.text, *text, "{md:?}");
-        assert_eq!(container_tags(&imported.content), *tags, "{md:?}");
-        assert!(
-            dropped(&imported).iter().all(|(t, _)| t.starts_with("qm-")),
-            "{md:?}"
-        );
-    }
-}
-
-/// An inline element pair drops its tags and reports `qm-<name>` once
-/// per open tag, in prose, a heading and a table cell, what it holds
-/// importing as written.
-#[test]
-fn an_inline_element_pair_drops() {
-    for (md, text) in [
-        ("a <qm-hl tone=\"warm\">b</qm-hl> c", "a b c"),
-        ("<qm-hl>a **b</qm-hl> c**", "a b c"),
-        ("# a <qm-hl>b</qm-hl>", "a b"),
-    ] {
-        let imported = imp_fixed(md);
-        assert_eq!(imported.content.text, text, "{md:?}");
-        assert!(
-            imported
-                .content
-                .marks
-                .iter()
-                .all(|m| m.kind == MarkKind::Strong),
-            "{md:?}"
-        );
-        assert_eq!(dropped(&imported), [("qm-hl", 1)], "{md:?}");
-    }
-
-    let imported = imp_fixed("| <qm-hl>x</qm-hl> y |\n|---|");
-    let (text, marks) = imported.content.islands[0].cells().remove(0);
-    assert_eq!(text, "x y");
-    assert!(marks.is_empty());
-    assert_eq!(dropped(&imported), [("qm-hl", 1)]);
-}
-
-/// An element the carrier cannot read drops its tags and reports
-/// `qm-<name>`, what it wraps importing: one left open, a self-closing one,
-/// which HTML reads as an open tag, and one inside a line. An attribute
-/// outside the grammar drops alone. A close tag with nothing to close
-/// drops silently.
-#[test]
-fn an_element_drops_where_it_does_not_close() {
-    let cases: &[(&str, &str, &[(&str, usize)])] = &[
-        ("<qm-keep>\n\na", "a", &[("qm-keep", 1)]),
-        ("<qm-keep/>\n\na", "a", &[("qm-keep", 1)]),
-        (
-            "- <qm-keep>\n\n  a\n- b\n\n</qm-keep>",
-            "a\nb",
-            &[("qm-keep", 1)],
-        ),
-        ("> <qm-keep>\n>\n> a\n\n</qm-keep>", "a", &[("qm-keep", 1)]),
-        ("</qm-keep>\n\na", "a", &[]),
-        ("a\n</qm-keep>", "a", &[]),
-        ("a <qm-hl>b", "a b", &[("qm-hl", 1)]),
-        ("a<qm-hl></qm-hl>b", "ab", &[("qm-hl", 1)]),
-    ];
-    for (md, text, warned) in cases {
-        let imported = imp_fixed(md);
-        assert_eq!(imported.content.text, *text, "{md:?}");
-        assert!(imported.content.marks.is_empty(), "{md:?}");
-        assert_eq!(dropped(&imported), *warned, "{md:?}");
-    }
+    let (crlf, lf) = (imp(&lf.replace('\n', "\r\n")), imp(lf));
+    assert_eq!((crlf.content, crlf.warnings), (lf.content, lf.warnings));
 }

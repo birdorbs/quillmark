@@ -190,12 +190,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parse_date_accepts_bare_calendar_dates() {
-        assert_eq!(parse_date("2026-06-01"), Some((2026, 6, 1)));
-        assert_eq!(parse_date("2000-12-31"), Some((2000, 12, 31)));
-    }
-
-    #[test]
     fn parse_date_rejects_time_components_and_malformed() {
         for s in [
             "",

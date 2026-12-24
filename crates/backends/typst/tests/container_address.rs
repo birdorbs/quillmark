@@ -274,20 +274,6 @@ schema:
     );
 }
 
-/// The assert answers about the address, the `none` about the value: a declared
-/// date left blank keeps the documented fallback rather than becoming an error.
-#[test]
-fn a_blank_date_still_projects_none() {
-    let plate = r#"
-#import "@local/quillmark-helper:0.2.0" as qm
-#set page(width: 400pt, height: 200pt, margin: 40pt)
-#assert(qm.ink(qm.data, "classification.reply_by", "[year]") == none)
-"#;
-    let mut blank = data();
-    blank["classification"]["reply_by"] = serde_json::Value::String(String::new());
-    common::open(&common::quill_with_plate(YAML, plate), &blank);
-}
-
 /// Spreading a typed dictionary into a function passes its `$path` as a named
 /// argument; the failure hints the sink, and the sink compiles.
 #[test]

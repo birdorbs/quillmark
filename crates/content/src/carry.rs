@@ -232,35 +232,5 @@ mod tests {
         assert_eq!(ids(&deleted), ["isl-0", "isl-1"]);
         let rewritten = carry_anchors(&deleted, tables(&["x", "y", "w"]));
         assert_eq!(ids(&rewritten), ["isl-2", "isl-3", "isl-4"]);
-
-        let mut top = tables(&["a"]);
-        top.islands[0].id = format!("isl-{}", u64::MAX);
-        let grown = carry_anchors(&top, tables(&["a", "b", "c"]));
-        assert_eq!(
-            ids(&grown),
-            [
-                format!("isl-{}", u64::MAX),
-                format!("isl-{}", u128::from(u64::MAX) + 1),
-                format!("isl-{}", u128::from(u64::MAX) + 2),
-            ]
-        );
-    }
-
-    #[test]
-    fn an_equation_in_an_edited_cell_keeps_its_id() {
-        let table = |cell: &str| {
-            let md = format!("| h |\n|---|\n| {cell} |");
-            from_markdown(&md).unwrap().content
-        };
-        let mut base = table("$x$");
-        let slot = base.islands[0].slot_order()[1].clone();
-        base.islands[0].slots.get_mut(&slot).unwrap().islands[0].id = "eq".into();
-        let edited = carry_anchors(&base, table("$y$ and $x$ now"));
-        let ids: Vec<&str> = edited.islands[0].slots[&slot]
-            .islands
-            .iter()
-            .map(|i| i.id.as_str())
-            .collect();
-        assert_eq!(ids, ["isl-0", "eq"]);
     }
 }

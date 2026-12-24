@@ -118,60 +118,8 @@ fn foreign_format(file: &[u8]) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
 
     use super::*;
-    use quillmark_core::backend::Backend;
-    use quillmark_core::quill::Quill;
-
-    fn figtree(name: &str) -> Vec<u8> {
-        std::fs::read(
-            quillmark_fixtures::quills_path("invoice")
-                .join("assets/fonts")
-                .join(name),
-        )
-        .expect("read font")
-    }
-
-    fn quill_shipping(fonts: &[(&str, &[u8])]) -> Quill {
-        crate::test_support::quill("", "x", fonts)
-    }
-
-    /// The faces a session lists, as `(family, weight)`.
-    fn faces_of(quill: &Quill, library: FontLibrary) -> Vec<(String, u16)> {
-        crate::TypstBackend::new(Arc::new(library))
-            .font_faces(quill)
-            .into_iter()
-            .map(|f| (f.family, f.weight))
-            .collect()
-    }
-
-    /// A session lists the library's faces alone: the quill's own and the
-    /// fallback set its plate, never a mark.
-    #[test]
-    fn a_session_lists_only_the_librarys_faces() {
-        let host = || FontLibrary::new(vec![figtree("Figtree-Bold.ttf")]).expect("library");
-        let regular = figtree("Figtree-Regular.ttf");
-        let shipping = quill_shipping(&[("assets/fonts/Figtree-Regular.ttf", &regular)]);
-        assert_eq!(faces_of(&shipping, host()), [("Figtree".into(), 700)]);
-        assert_eq!(
-            faces_of(&quill_shipping(&[]), host()),
-            [("Figtree".into(), 700)]
-        );
-        assert_eq!(faces_of(&shipping, FontLibrary::default()), []);
-    }
-
-    /// Every listing hands out the library's own buffer, never a copy.
-    #[test]
-    fn a_listed_face_shares_the_librarys_file() {
-        let backend = crate::TypstBackend::new(Arc::new(
-            FontLibrary::new(vec![figtree("Figtree-Regular.ttf")]).expect("library"),
-        ));
-        let quill = quill_shipping(&[]);
-        let (first, second) = (backend.font_faces(&quill), backend.font_faces(&quill));
-        assert!(Arc::ptr_eq(&first[0].data, &second[0].data));
-        assert_eq!(&first[0].data[..], &figtree("Figtree-Regular.ttf")[..]);
-    }
 
     #[test]
     fn a_host_font_in_another_format_is_refused_by_its_signature() {

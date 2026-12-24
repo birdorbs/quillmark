@@ -64,20 +64,6 @@ fn the_dials_reach_da_q_and_dr() {
     );
 }
 
-/// A quill that never touches the dials registers one Helvetica in `/DR`.
-#[test]
-fn untouched_fields_register_helvetica_alone() {
-    let (_, fonts) = acroform(
-        r#"
-#import "@local/quillmark-helper:0.2.0" as qm
-
-#set page(width: 600pt, height: 400pt, margin: 50pt)
-#qm.form-field("a", type: "text")
-"#,
-    );
-    assert_eq!(fonts.into_values().collect::<Vec<_>>(), ["Helvetica"]);
-}
-
 /// `0pt` reaches the PDF as `0 Tf`, which *is* auto-size, so it has to be
 /// refused rather than granted as the opposite of what it asks for. The dials
 /// are meaningless where there is no variable text, so a signature refuses

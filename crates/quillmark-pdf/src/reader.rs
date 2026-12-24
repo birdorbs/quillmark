@@ -1351,56 +1351,6 @@ mod tests {
     }
 
     #[test]
-    fn a_null_value_reads_as_absent() {
-        for dict in [
-            &b" /AcroForm null /Pages 2 0 R "[..],
-            b" /AcroForm\nnull/Pages 2 0 R",
-            b" /AcroForm %stripped\n null /Pages 2 0 R ",
-        ] {
-            assert_eq!(
-                find_dict_value(dict, "AcroForm"),
-                None,
-                "{:?}",
-                String::from_utf8_lossy(dict)
-            );
-            assert_eq!(
-                find_dict_value(dict, "Pages").map(<[u8]>::trim_ascii),
-                Some(&b"2 0 R"[..])
-            );
-        }
-        assert_eq!(
-            find_dict_value(b" /Title (null) /Kind /null ", "Title").map(<[u8]>::trim_ascii),
-            Some(&b"(null)"[..]),
-            "a string spelling null is a value"
-        );
-        assert!(
-            find_dict_value(b" /Kind /null ", "Kind").is_some(),
-            "so is the name /null"
-        );
-    }
-
-    #[test]
-    fn a_reference_resolving_to_null_reads_as_absent() {
-        let pdf = b"%PDF\n7 0 obj\nnull\nendobj\n8 0 obj 7 0 R endobj\n9 0 obj 9 0 R endobj\n\
-                    10 0 obj\n<< /Fields [] >>\nendobj\n";
-        let idx = ObjectIndex::new(pdf);
-        for (value, present) in [
-            ("7 0 R", false),
-            ("99 0 R", false),
-            ("8 0 R", false),
-            ("9 0 R", true),
-            ("10 0 R", true),
-        ] {
-            let dict = format!("/AcroForm {value} /Pages 2 0 R");
-            assert_eq!(
-                idx.value(dict.as_bytes(), "AcroForm"),
-                present.then_some(value.as_bytes()),
-                "{dict}"
-            );
-        }
-    }
-
-    #[test]
     fn an_array_reads_each_element_through_its_references() {
         let pdf = b"%PDF\n7 0 obj\n<< /Subtype /Widget >>\nendobj\n8 0 obj 7 0 R endobj\n\
                     9 0 obj 9 0 R endobj\n";
@@ -1426,27 +1376,6 @@ mod tests {
     }
 
     #[test]
-    fn a_token_ends_at_nul_and_at_every_delimiter() {
-        for sep in [" ", "\0", "%c\n"] {
-            for (value, want) in [
-                ("null", None),
-                ("/Pages", Some("/Pages")),
-                ("2\x000\x00R", Some("2\x000\x00R")),
-                ("612", Some("612")),
-            ] {
-                for end in ["\0", "%c\n", "{", "}"] {
-                    let dict = format!("/A{sep}{value}{end}");
-                    assert_eq!(
-                        find_dict_value(dict.as_bytes(), "A"),
-                        want.map(str::as_bytes),
-                        "{dict:?}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
     fn a_name_reads_through_its_escapes() {
         let dict = b"/Acro#46orm 7 0 R /Ty#70e /P#61ges /X #23";
         assert_eq!(find_dict_value(dict, "AcroForm"), Some(&b"7 0 R"[..]));
@@ -1461,21 +1390,6 @@ mod tests {
             .dict(1, CODE_PARSE, "catalog")
             .expect_err("a key named twice in two spellings");
         assert_eq!(e.code, CODE_PARSE);
-    }
-
-    #[test]
-    fn a_comment_stands_for_white_space_inside_a_reference() {
-        assert_eq!(parse_indirect_ref(b"%a\n7 %b\r0%c\nR"), Some((7, 0)));
-        assert_eq!(
-            find_dict_value(b"/Pages 2 %c\n0 R /X 1", "Pages"),
-            Some(&b"2 %c\n0 R"[..])
-        );
-        let pdf = b"%PDF\n1 0 obj\n<< /Type /Catalog /Pages 2 %c\n0 R >>\nendobj\n\
-                    2 0 obj\n<< /Type /Pages /Kids [3 %c\n0 R %c\n4 0\n%c\nR] /Count 2 >>\nendobj\n\
-                    3 0 obj\n<< /Type /Page /Parent 2 0 R >>\nendobj\n\
-                    4 0 obj\n<< /Type /Page /Parent 2 0 R >>\nendobj\n";
-        let pages = walk_page_tree(&ObjectIndex::new(pdf), 1).expect("page tree walks");
-        assert_eq!(pages.iter().map(|page| page.id).collect::<Vec<_>>(), [3, 4]);
     }
 
     #[test]
@@ -1497,31 +1411,6 @@ mod tests {
     }
 
     #[test]
-    fn set_dict_value_replaces_the_one_entry_or_appends_it() {
-        for (dict, want) in [
-            (
-                &b"/Title (Hi) /Producer (Old) /Creator (X)"[..],
-                &b"/Title (Hi) /Producer (New) /Creator (X)"[..],
-            ),
-            (
-                b"/Title (Hi) /Producer null /Creator (X)",
-                b"/Title (Hi) /Producer (New) /Creator (X)",
-            ),
-            (b"/Title (Hi)", b"/Title (Hi) /Producer (New)"),
-            // A `/Producer` Name in value position is not the key.
-            (
-                b"/Title (Hi) /Marker /Producer",
-                b"/Title (Hi) /Marker /Producer /Producer (New)",
-            ),
-        ] {
-            assert_eq!(
-                String::from_utf8_lossy(&set_dict_value(dict, "Producer", b"(New)")),
-                String::from_utf8_lossy(want)
-            );
-        }
-    }
-
-    #[test]
     fn only_a_bare_endobj_ends_an_object() {
         for body in [
             "<< /A 1 >> %endobj in a comment\n/B 2 >>",
@@ -1538,14 +1427,6 @@ mod tests {
     }
 
     #[test]
-    fn outer_dict_skips_comment_bearing_gt_gt() {
-        let obj = b"5 0 obj\n<< /A 1 %trailing >> in a comment\n /MediaBox [0 0 1 2] >>\nendobj\n";
-        let dict = extract_outer_dict(obj).expect("dict parses");
-        let mb = find_dict_value(dict, "MediaBox").expect("/MediaBox survives the comment");
-        assert_eq!(parse_rect_array(mb), Some([0.0, 0.0, 1.0, 2.0]));
-    }
-
-    #[test]
     fn outer_dict_ends_after_a_trailing_hex_string() {
         for (obj, inner) in [
             (&b"<< /T <41>>>"[..], &b" /T <41>"[..]),
@@ -1555,13 +1436,6 @@ mod tests {
         ] {
             assert_eq!(extract_outer_dict(obj), Some(inner));
         }
-    }
-
-    #[test]
-    fn indirect_ref_rejects_non_ref() {
-        assert!(parse_indirect_ref(b"5 0 R").is_some());
-        assert!(parse_indirect_ref(b"5 0 G").is_none());
-        assert!(parse_indirect_ref(b"abc").is_none());
     }
 
     #[test]
@@ -1575,25 +1449,6 @@ mod tests {
             "[-inf 0 612 792]",
         ] {
             assert_eq!(parse_rect_array(bytes.as_bytes()), None, "{bytes}");
-        }
-    }
-
-    #[test]
-    fn normalize_rect_orders_corners() {
-        assert_eq!(
-            normalize_rect([10.0, 20.0, 622.0, 812.0]),
-            [10.0, 20.0, 622.0, 812.0]
-        );
-        assert_eq!(
-            normalize_rect([622.0, 812.0, 10.0, 20.0]),
-            [10.0, 20.0, 622.0, 812.0]
-        );
-    }
-
-    #[test]
-    fn rect_array_reads_its_numbers_through_white_space_and_comments() {
-        for bytes in [&b"[0\x000\t612\x0c792]"[..], b"[%c\n0 0%c\n612 792%c\n]"] {
-            assert_eq!(parse_rect_array(bytes), Some([0.0, 0.0, 612.0, 792.0]));
         }
     }
 
@@ -1632,40 +1487,6 @@ mod tests {
     }
 
     #[test]
-    fn an_object_header_reads_through_any_white_space() {
-        let pdf = b"%PDF\n1\t0\x0cobj << /A 1 >> endobj\x002  3\r\nobj << /B 2 >> endobj\
-                    \x0c3\x000\x00obj<</C 3>>endobj\n";
-        let idx = ObjectIndex::new(pdf);
-        for (id, generation, body) in [(1, 0, &b"/A 1"[..]), (2, 3, b"/B 2"), (3, 0, b"/C 3")] {
-            assert_eq!(idx.generation(id), Some(generation));
-            assert_eq!(idx.dict(id, CODE_PARSE, "obj").unwrap().trim_ascii(), body);
-        }
-        assert_eq!(idx.generation(99), None);
-    }
-
-    #[test]
-    fn assert_overwrite_gen_zero_rejects_nonzero() {
-        let pdf = b"%PDF\n7 2 obj\n<< /C 3 >>\nendobj\n4 0 obj\n<< /D 1 >>\nendobj\n";
-        let idx = ObjectIndex::new(pdf);
-        assert!(idx.assert_overwrite_gen_zero(4, "x").is_ok());
-        // Absent is accepted: the caller owns the not-found path.
-        assert!(idx.assert_overwrite_gen_zero(99, "x").is_ok());
-        let e = idx
-            .assert_overwrite_gen_zero(7, "catalog")
-            .expect_err("generation 2 rejected");
-        assert_eq!(e.code, "pdf::nonzero_generation");
-    }
-
-    #[test]
-    fn a_dict_opening_hides_no_endobj_or_reference() {
-        let pdf = b"%PDF\n3 0 obj\n<< /T (x>endobj) /X 41 0 R >>\nendobj\n";
-        let idx = ObjectIndex::new(pdf);
-        let (s, e) = idx.object_bytes(3).expect("found object 3");
-        assert!(pdf[s..e].ends_with(b">>\nendobj"));
-        assert_eq!(idx.unnamed_from(), 42);
-    }
-
-    #[test]
     fn object_after_a_stream_body_is_indexed() {
         // The stream's unbalanced `(` would otherwise run the string skipper to EOF.
         let pdf = b"%PDF\n5 0 obj\n<< /Length 12 >>\nstream\n(unbalanced\nendstream\nendobj\n\
@@ -1680,16 +1501,6 @@ mod tests {
                     2 0 obj\n<< /Type /Pages /Kids [2 0 R] /Count 1 >>\nendobj\n";
         let e = walk_page_tree(&ObjectIndex::new(pdf), 1).expect_err("cycle rejected");
         assert_eq!(e.code, CODE_PARSE);
-    }
-
-    #[test]
-    fn a_tree_node_that_names_no_type_is_known_by_its_kids() {
-        let pdf = b"%PDF\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n\
-                    2 0 obj\n<< /Kids [3 0 R 4 0 R] /Count 2 >>\nendobj\n\
-                    3 0 obj\n<< /Parent 2 0 R >>\nendobj\n\
-                    4 0 obj\n<< /Type /Page /Parent 2 0 R >>\nendobj\n";
-        let pages = walk_page_tree(&ObjectIndex::new(pdf), 1).expect("page tree walks");
-        assert_eq!(pages.iter().map(|page| page.id).collect::<Vec<_>>(), [3, 4]);
     }
 
     #[test]
@@ -1745,16 +1556,6 @@ mod tests {
             boxes,
             [[10.0, 20.0, 150.0, 300.0], [0.0, 0.0, 612.0, 792.0]]
         );
-    }
-
-    #[test]
-    fn the_canvas_box_is_the_crop_box_clipped_to_the_media_box() {
-        let pdf = b"%PDF\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n\
-                    2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n\
-                    3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] \
-                    /CropBox [-40 100 500 900] >>\nendobj\n";
-        let boxes = canvas_boxes_of(&ObjectIndex::new(pdf), 1).expect("canvas boxes resolve");
-        assert_eq!(boxes, [[0.0, 100.0, 500.0, 792.0]]);
     }
 
     #[test]

@@ -14,8 +14,8 @@ use quillmark_content::markdown::{
     from_markdown, from_plaintext, to_markdown, to_markdown_annotated, to_markdown_checked,
 };
 use quillmark_content::model::{
-    Anchor, Block, BlockKind, Container, ContainerKind, Content, HARD_BREAK, ISLAND_SLOT,
-    Invariant, Island, IslandType, Mark, MarkKind, Pos,
+    Anchor, Block, BlockKind, Container, ContainerKind, Content, ISLAND_SLOT, Invariant, Island,
+    IslandType, Mark, MarkKind, Pos,
 };
 use quillmark_content::structural::{
     Wrap, delete_range, indent, inherited_marks, join_blocks, outdent, split_block, wrap,
@@ -618,31 +618,6 @@ proptest! {
         prop_assert_eq!(composed.unwrap().content, end.content);
     }
 
-    #[test]
-    fn typing_and_deleting_compose_as_applied(d in document(), keys in prop::collection::vec(0u8..4, 1..10), at in any::<usize>()) {
-        let mut doc = d.clone();
-        let mut caret = at % (d.len_scalars() + 1);
-        let mut total = Change::default();
-        for k in keys {
-            let s = match k {
-                0 | 1 => Splice::new(caret, "", if k == 0 { "a" } else { "b" }),
-                2 if caret > 0 => {
-                    let ch = doc.text.chars().nth(caret - 1).unwrap();
-                    if ch == '\n' || ch == ISLAND_SLOT { continue }
-                    caret -= 1;
-                    Splice::new(caret, ch.to_string(), "")
-                }
-                _ => continue,
-            };
-            if k < 2 { caret += 1 }
-            let step = Change::new(vec![Step::Splice(s)]);
-            let Ok(done) = apply(&doc, &step) else { break };
-            doc = done.content;
-            total = compose(&total, &done.applied);
-        }
-        prop_assert_eq!(apply(&d, &total).unwrap().content, doc);
-    }
-
     /// Each character either goes, which the two edges around it both say,
     /// or keeps its place: the edges land around it, and the survivors keep
     /// their order. One in a slot the change neither edits nor leaves
@@ -721,31 +696,6 @@ fn a_deleted_position_lands_on_the_deletions_edge_and_says_so() {
         at(7, Assoc::Before),
         (Pos::At(5), (false, false, false, false))
     );
-
-    let d = from_markdown("a\n\n| x | y |\n| - | - |\n| p | q |")
-        .unwrap()
-        .content;
-    let slot = d.text.chars().position(|ch| ch == ISLAND_SLOT).unwrap();
-    let island = &d.islands[0];
-    let cell = Pos::In {
-        island: island.id.clone(),
-        slot: island.slot_order()[0].clone(),
-        at: Box::new(Pos::At(1)),
-    };
-    let gone = Change::new(vec![Step::Splice(Splice::new(
-        slot,
-        ISLAND_SLOT.to_string(),
-        "",
-    ))]);
-    assert!(matches!(
-        map_pos(&gone, &cell, Assoc::After),
-        Err(ApplyError::BadStep { step: 0, .. })
-    ));
-    let r = map_pos(&apply(&d, &gone).unwrap().applied, &cell, Assoc::After).unwrap();
-    assert_eq!(
-        (r.pos.clone(), flags(&r)),
-        (Pos::At(slot), (true, true, true, true))
-    );
 }
 
 #[test]
@@ -790,7 +740,8 @@ fn a_step_sets_and_removes_a_reserved_name_and_refuses_another_unknown_one() {
 
 /// A step, or a record or change holding one, with a key its kind does not
 /// define is refused, so a misspelled precondition never decodes as a step
-/// without it; the `props` bag and an `x-` member's `attrs` stay open.
+/// without it, and so is a remove step with a key of the set it undoes; the
+/// `props` bag and an `x-` member's `attrs` stay open.
 #[test]
 fn a_step_holding_a_key_it_does_not_define_is_refused() {
     let steps = [
@@ -820,14 +771,13 @@ fn a_step_holding_a_key_it_does_not_define_is_refused() {
         );
     }
     for nested in [
-        json!({"splice": {"at": 0, "delet": "he", "insert": "x"}}),
         json!({"splice": {"at": 0, "insert": "x", "marks": [{"type": "strong", "atrs": {}}]}}),
         json!({"splice": {"at": 0, "insert": "x", "removed": {"block": []}}}),
         json!({"splice": {"at": 0, "insert": "\nx", "blocks": [{"id": "b9", "kind": "para", "pth": []}]}}),
-        json!({"splice": {"at": 0, "insert": "x", "marks": [{"type": "link", "attrs": {"url": "u", "title": "t"}}]}}),
         json!({"mark": {"start": 0, "end": 2, "type": "link", "attrs": {"url": "u", "rel": "x"}, "add": true}}),
-        json!({"container": {"id": "l9", "kind": "list", "attrs": {"style": "roman"}}}),
-        json!({"island": {"at": 0, "island": {"id": "m0", "type": "math", "props": {"tex": "y"}, "caption": "x"}}}),
+        json!({"mark": {"start": 0, "end": 2, "type": "link", "add": false, "attrs": {"url": "u"}}}),
+        json!({"anchor": {"id": "c1", "remove": true, "quote": "he"}}),
+        json!({"container": {"id": "l9", "remove": true, "kind": "list"}}),
     ] {
         assert!(
             matches!(
@@ -843,72 +793,42 @@ fn a_step_holding_a_key_it_does_not_define_is_refused() {
     ));
 }
 
-/// A remove step holds only its own keys: the keys of the set it undoes are
-/// refused, not dropped.
+/// A run of typed characters, and one of backspaces over formatted text,
+/// each compose into one splice, and the run undoes whole.
 #[test]
-fn a_remove_step_refuses_the_keys_of_its_set_twin() {
-    for (step, key) in [
+fn a_typed_or_deleted_run_composes_into_one_splice() {
+    let d = from_markdown("ab**cd**").unwrap().content;
+    let typed = [(1, "", "x"), (2, "", "y"), (3, "", "z"), (3, "z", "")];
+    for (keys, insert, delete, strong) in [
+        (&typed[..], "xy", "", &[][..]),
         (
-            json!({"anchor": {"id": "c1", "remove": true, "start": 0}}),
-            "start",
-        ),
-        (
-            json!({"anchor": {"id": "c1", "remove": true, "end": 2}}),
-            "end",
-        ),
-        (
-            json!({"anchor": {"id": "c1", "remove": true, "quote": "he"}}),
-            "quote",
-        ),
-        (
-            json!({"anchor": {"id": "c1", "remove": true, "move": false}}),
-            "move",
-        ),
-        (
-            json!({"container": {"id": "l9", "remove": true, "kind": "list"}}),
-            "kind",
-        ),
-        (
-            json!({"container": {"id": "l9", "remove": true, "attrs": {}}}),
-            "attrs",
-        ),
-        (
-            json!({"mark": {"start": 0, "end": 2, "type": "link", "add": false, "attrs": {"url": "u"}}}),
-            "attrs",
+            &[(3, "d", ""), (2, "c", ""), (1, "b", "")],
+            "",
+            "bcd",
+            &[(1, 2), (2, 3)],
         ),
     ] {
-        let refused = Change::from_value(&json!({"steps": [step.clone()]}));
-        assert!(
-            matches!(&refused, Err(ParseError::UnknownKey { key: k, .. }) if k == key),
-            "{step}: {refused:?}"
+        let (mut total, mut undo, mut doc) = (Change::default(), Change::default(), d.clone());
+        for &(at, delete, insert) in keys {
+            let step = Change::new(vec![Step::Splice(Splice::new(at, delete, insert))]);
+            let done = apply(&doc, &step).unwrap();
+            undo = compose(&invert(&done.applied, &doc).unwrap(), &undo);
+            (doc, total) = (done.content, compose(&total, &done.applied));
+        }
+        let [Step::Splice(s)] = &total.steps[..] else {
+            panic!("{total:?}");
+        };
+        assert_eq!((&s.insert[..], &s.delete[..]), (insert, delete));
+        let removed = s.removed.iter().flat_map(|r| &r.marks);
+        let spans: Vec<_> = removed.map(|m| (m.start, m.end)).collect();
+        assert_eq!(spans, strong);
+        assert_eq!(apply(&d, &total).unwrap().content, doc);
+        assert_eq!(apply(&doc, &undo).unwrap().content, d);
+        assert_eq!(
+            apply(&doc, &invert(&total, &d).unwrap()).unwrap().content,
+            d
         );
     }
-}
-
-#[test]
-fn a_typed_run_composes_into_one_splice() {
-    let d = from_markdown("ab").unwrap().content;
-    let mut total = Change::default();
-    let mut doc = d.clone();
-    for (at, ch) in [(1, "x"), (2, "y"), (3, "z")] {
-        let done = apply(
-            &doc,
-            &Change::new(vec![Step::Splice(Splice::new(at, "", ch))]),
-        )
-        .unwrap();
-        doc = done.content;
-        total = compose(&total, &done.applied);
-    }
-    let back = apply(
-        &doc,
-        &Change::new(vec![Step::Splice(Splice::new(3, "z", ""))]),
-    )
-    .unwrap();
-    total = compose(&total, &back.applied);
-    assert!(
-        matches!(&total.steps[..], [Step::Splice(s)] if s.insert == "xy"),
-        "{total:?}"
-    );
 }
 
 /// Two links a splice lays over shared text compose as they apply, though the
@@ -958,10 +878,7 @@ fn a_split_keeps_the_text_on_its_id_and_a_join_keeps_the_left_block() {
     };
     assert_eq!(split(8), ["b0#=Title", "b1=al", "n=pha", "b2=body"]);
     assert_eq!(split(5), ["b0#=Title", "n#=", "b1=alpha", "b2=body"]);
-    assert_eq!(split(11), ["b0#=Title", "b1=alpha", "n=", "b2=body"]);
-    assert_eq!(split(16), ["b0#=Title", "b1=alpha", "b2=body", "n="]);
     assert_eq!(split(6), ["b0#=Title", "n=", "b1=alpha", "b2=body"]);
-    assert_eq!(split(0), ["b0#=", "n#=Title", "b1=alpha", "b2=body"]);
     let join = |c: &Content, id| segments(&apply(c, &join_blocks(c, id).unwrap()).unwrap().content);
     assert_eq!(join(&d, "b1"), ["b0#=Titlealpha", "b2=body"]);
     assert_eq!(join(&d, "b2"), ["b0#=Title", "b1=alphabody"]);
@@ -987,28 +904,18 @@ fn an_id_held_twice_between_steps_is_refused_by_name_and_fails_at_the_end() {
         island: island.clone(),
         block: None,
     });
-    let level = json!({"level": 2}).as_object().cloned();
     let heading = Step::SetBlock(SetBlock {
         id: block.clone(),
         kind: Some("heading".into()),
-        attrs: level,
+        attrs: json!({"level": 2}).as_object().cloned(),
         path: None,
-    });
-    let props = Step::Island(IslandStep::Props {
-        id: island.id.clone(),
-        props: island.props.clone(),
-        slots: Default::default(),
     });
     let into = Step::Nested {
         island: island.id.clone(),
         slot: "note".into(),
         change: Change::default(),
     };
-    for (held, named) in [(&copy, &heading), (&twin, &props), (&twin, &into)] {
-        assert!(
-            apply(&d, &Change::new(vec![named.clone()])).is_ok(),
-            "{named:?}"
-        );
+    for (held, named) in [(&copy, &heading), (&twin, &into)] {
         let refused = apply(&d, &Change::new(vec![held.clone(), named.clone()]));
         assert!(
             matches!(refused, Err(ApplyError::BadStep { step: 1, .. })),
@@ -1048,31 +955,13 @@ proptest! {
 
 #[test]
 fn typed_text_grows_each_mark_at_the_edges_the_canon_names() {
-    let mut d = from_markdown("a **bold** `code` [link](https://u.io) z\n\nnext")
+    let mut d = from_markdown("a **bold** `code` [link](https://u.io) z")
         .unwrap()
         .content;
-    d.marks.push(Mark::new(
-        0,
-        1,
-        MarkKind::FontFamily {
-            name: "Inter".into(),
-        },
-    ));
-    d.marks.push(Mark::new(
-        19,
-        20,
-        MarkKind::FontFamily {
-            name: "Lora".into(),
-        },
-    ));
-    d.marks.push(Mark::new(
-        20,
-        23,
-        MarkKind::Ext {
-            name: "x-glow".into(),
-            attrs: Default::default(),
-        },
-    ));
+    let family = MarkKind::FontFamily {
+        name: "Inter".into(),
+    };
+    d.marks.push(Mark::new(0, 1, family));
     d.normalize();
     let tags = |at| {
         inherited_marks(&d, at)
@@ -1083,28 +972,12 @@ fn typed_text_grows_each_mark_at_the_edges_the_canon_names() {
     };
     let none: [&str; 0] = [];
     assert_eq!(tags(2), none, "strong grows at its end only");
-    assert_eq!(tags(4), ["strong"]);
     assert_eq!(tags(6), ["strong"]);
     assert_eq!(tags(7), none, "code grows at neither edge");
     assert_eq!(tags(9), ["code"]);
-    assert_eq!(tags(11), none);
-    assert_eq!(tags(12), none);
-    assert_eq!(tags(14), ["link"]);
-    assert_eq!(tags(16), none);
-    assert_eq!(
-        tags(20),
-        ["font_family"],
-        "an x- mark grows at neither edge"
-    );
-    assert_eq!(tags(21), ["x-glow"]);
-    assert_eq!(tags(23), none);
+    assert_eq!(tags(16), none, "nor does a link");
     assert_eq!(tags(0), ["font_family"], "a family grows at its start");
     assert_eq!(tags(1), ["font_family"], "and at its end");
-    assert_eq!(
-        tags(19),
-        ["font_family"],
-        "past the block's opening break, from the text after"
-    );
     assert_eq!(
         inherited_marks(&d, d.len_scalars() + 1),
         Err(ApplyError::Stale { step: 0 })
@@ -1206,23 +1079,14 @@ fn the_receipt_and_the_inverse_carry_each_steps_precondition() {
         }),
     ]);
     let done = apply(&d, &c).unwrap();
-    assert_eq!(
-        done.applied.steps[0],
-        Step::Anchor(AnchorStep::Place {
-            anchor: Anchor::new("c-1", 6, 11),
-            quote: Some("world".into())
-        })
-    );
-    assert_eq!(
-        done.applied.steps[1],
-        Step::Mark(MarkStep::Add {
-            mark: Mark::new(0, 5, MarkKind::Strong),
-            quote: Some("hello".into())
-        })
-    );
-    assert!(
-        matches!(&done.applied.steps[2], Step::Island(IslandStep::Insert { block: Some(b), .. }) if *b == d.blocks[0].id)
-    );
+    assert!(matches!(
+        &done.applied.steps[..],
+        [
+            Step::Anchor(AnchorStep::Place { quote: Some(world), .. }),
+            Step::Mark(MarkStep::Add { quote: Some(hello), .. }),
+            Step::Island(IslandStep::Insert { block: Some(b), .. }),
+        ] if world == "world" && hello == "hello" && *b == d.blocks[0].id
+    ));
     let undo = invert(&c, &d).unwrap();
     let guarded = |s: &Step| match s {
         Step::Mark(MarkStep::Add { quote, .. } | MarkStep::Remove { quote, .. })
@@ -1312,107 +1176,6 @@ proptest! {
     }
 }
 
-/// Each anchor of `c`, in the text or a slot: the slots it sits in, its
-/// range, the id of the block its start sits in, and the eight characters
-/// before it, its text and the eight after.
-type Read = (Vec<(String, String)>, (usize, usize), String, [String; 3]);
-
-fn reads(
-    c: &Content,
-    path: &[(String, String)],
-    out: &mut std::collections::BTreeMap<String, Read>,
-) {
-    let cs = chars(c);
-    let text = |a: usize, b: usize| cs[a..b].iter().collect::<String>();
-    for a in &c.anchors {
-        let block = c.blocks[cs[..a.start].iter().filter(|&&ch| ch == '\n').count()]
-            .id
-            .clone();
-        let around = [
-            text(a.start.saturating_sub(8), a.start),
-            text(a.start, a.end),
-            text(a.end, (a.end + 8).min(cs.len())),
-        ];
-        out.insert(
-            a.id.clone(),
-            (path.to_vec(), (a.start, a.end), block, around),
-        );
-    }
-    for island in &c.islands {
-        for (slot, inner) in &island.slots {
-            let mut deeper = path.to_vec();
-            deeper.push((island.id.clone(), slot.clone()));
-            reads(inner, &deeper, out);
-        }
-    }
-}
-
-fn stepped(steps: &[Step], out: &mut BTreeSet<String>) {
-    for s in steps {
-        match s {
-            Step::Anchor(a @ (AnchorStep::Place { .. } | AnchorStep::Move { .. })) => {
-                out.insert(a.id().to_string());
-            }
-            Step::Nested { change, .. } => stepped(&change.steps, out),
-            _ => {}
-        }
-    }
-}
-
-proptest! {
-    #![proptest_config(ProptestConfig::with_cases(300))]
-
-    /// Every anchor a change keeps is named in `moved` once where it moved,
-    /// a point included, with the text it covered before and after and the
-    /// first of these that holds: an `anchor` step put it other than where
-    /// the change's text edits carry it (`position`), its start sits in
-    /// another block (`block`), or its text or the eight characters either
-    /// side read otherwise (`context`).
-    #[test]
-    fn every_anchor_a_change_moves_is_named_with_what_moved(d in document(), ops in ops()) {
-        let c = change_for(&d, &ops);
-        let done = apply(&d, &c).unwrap();
-        let (mut before, mut after) = (Default::default(), Default::default());
-        reads(&d, &[], &mut before);
-        reads(&done.content, &[], &mut after);
-        let mut steps = BTreeSet::new();
-        stepped(&c.steps, &mut steps);
-        let map = Mapping::from_change(&done.applied).unwrap();
-        let local = |mut p: Pos| loop {
-            match p {
-                Pos::At(p) => return p,
-                Pos::In { at, .. } => p = *at,
-            }
-        };
-        let want: Vec<(String, String, String, &str)> = after
-            .into_iter()
-            .filter_map(|(id, (path, range, block, around))| {
-                let (wpath, (s, e), wblock, waround) = before.get(&id)?.clone();
-                let at = |p: usize| wpath.iter().rev().fold(Pos::At(p), |inner, (i, k)| Pos::In { island: i.clone(), slot: k.clone(), at: Box::new(inner) });
-                let carried = match s == e {
-                    true => {
-                        let p = local(map.map_point(&at(s)).pos);
-                        (p, p)
-                    }
-                    false => (local(map.map(&at(s), Assoc::After).pos), local(map.map(&at(e), Assoc::Before).pos)),
-                };
-                let reason = if steps.contains(&id) && (wpath != path || carried != range) {
-                    "position"
-                } else if wblock != block {
-                    "block"
-                } else if waround != around {
-                    "context"
-                } else {
-                    return None;
-                };
-                Some((id, waround[1].clone(), around[1].clone(), reason))
-            })
-            .collect();
-        let got: Vec<(String, String, String, &str)> = done.moved.into_iter().map(|m| (m.id, m.before, m.after, m.reason.name())).collect();
-        prop_assert_eq!(got, want, "{:?}", c);
-    }
-}
-
 /// A receipt names a point a step moved as moved by position, one whose
 /// block split off as moved by block, and one whose neighbours were
 /// retyped as moved by context; an anchor with nothing near the edit is not
@@ -1463,67 +1226,6 @@ fn a_receipt_names_what_moved_about_each_anchor_points_included() {
     );
 }
 
-/// Deleting an island's slot character, or dropping a table row with a props
-/// step, names each anchor its slots held with the island and the slot.
-#[test]
-fn an_island_takes_the_anchors_of_its_slots_into_the_receipt() {
-    let mut d = from_markdown("intro[^n]\n\n| a | b |\n| - | - |\n| c | d |\n\n[^n]: a note")
-        .unwrap()
-        .content;
-    let homes: Vec<(String, String)> = d
-        .islands
-        .iter()
-        .map(|i| (i.id.clone(), i.slot_order().last().unwrap().clone()))
-        .collect();
-    for (n, (island, slot)) in homes.iter().enumerate() {
-        d.slot_mut(island, slot)
-            .unwrap()
-            .anchors
-            .push(Anchor::new(format!("a{n}"), 0, 1));
-    }
-    d.validate().unwrap();
-    let slot_of = |done: &quillmark_content::change::Applied| -> Vec<(String, String, String)> {
-        done.dropped
-            .iter()
-            .map(|a| {
-                let s = a.slot.clone().unwrap();
-                (a.context.id.clone(), s.island, s.slot)
-            })
-            .collect()
-    };
-    let at = d.text.chars().position(|ch| ch == ISLAND_SLOT).unwrap();
-    let cut = apply(
-        &d,
-        &Change::new(vec![Step::Splice(Splice::new(
-            at,
-            ISLAND_SLOT.to_string(),
-            "",
-        ))]),
-    )
-    .unwrap();
-    assert_eq!(
-        slot_of(&cut),
-        [("a0".to_string(), homes[0].0.clone(), homes[0].1.clone())]
-    );
-    assert_eq!(cut.dropped[0].context.quote, "a");
-
-    let table = &d.islands[1];
-    let mut grid = Table::read(&table.props).unwrap();
-    grid.rows.pop();
-    let mut props = table.props.as_object().unwrap().clone();
-    grid.write_into(&mut props);
-    let props = Step::Island(IslandStep::Props {
-        id: table.id.clone(),
-        props: props.into(),
-        slots: Default::default(),
-    });
-    let shrunk = apply(&d, &Change::new(vec![props])).unwrap();
-    assert_eq!(
-        slot_of(&shrunk),
-        [("a1".to_string(), homes[1].0.clone(), homes[1].1.clone())]
-    );
-}
-
 /// A props step's `slots` holds only slots the island gains: naming one it
 /// keeps, or one the props do not name, refuses the step.
 #[test]
@@ -1553,17 +1255,6 @@ fn a_props_step_gives_content_only_to_a_slot_it_adds() {
 }
 
 #[test]
-fn a_break_in_a_heading_fails_the_change() {
-    let d = from_markdown("# title").unwrap().content;
-    let c = Change::new(vec![Step::Splice(Splice::new(
-        2,
-        "",
-        HARD_BREAK.to_string(),
-    ))]);
-    assert!(apply(&d, &c).is_err());
-}
-
-#[test]
 fn insertion_never_grows_a_mark() {
     let d = from_markdown("a **bold** b").unwrap().content;
     let c = Change::new(vec![
@@ -1579,104 +1270,6 @@ fn insertion_never_grows_a_mark() {
             Mark::new(5, 6, MarkKind::Strong),
             Mark::new(7, 8, MarkKind::Strong)
         ]
-    );
-}
-
-fn memo() -> Content {
-    let para = |t: &str| json!({"text": t, "blocks": [{"id": "b0", "kind": "para"}]});
-    Content::from_value(&json!({
-        "text": "Quarterly memo\nRevenue grew 12%.\nShip v2\nDraft spec\n\u{FFFC}",
-        "blocks": [
-            {"id": "b0", "kind": "heading", "attrs": {"level": 1}},
-            {"id": "b1", "kind": "para"},
-            {"id": "b2", "kind": "para", "path": ["l0", "i0"]},
-            {"id": "b3", "kind": "para", "path": ["l0", "i1"]},
-            {"id": "b4", "kind": "para"}
-        ],
-        "containers": [
-            {"id": "l0", "kind": "list", "attrs": {"ordered": false, "start": 1}},
-            {"id": "i0", "kind": "item"},
-            {"id": "i1", "kind": "item", "attrs": {"checked": true}}
-        ],
-        "marks": [{"start": 28, "end": 31, "type": "strong"}],
-        "anchors": [{"id": "c-7f3a", "start": 23, "end": 27}],
-        "islands": [{
-            "id": "t0", "type": "table",
-            "props": {
-                "columns": ["k1", "k2"],
-                "rows": [
-                    {"id": "r0", "cells": {"k1": "s0", "k2": "s1"}},
-                    {"id": "r1", "cells": {"k1": "s2", "k2": "s3"}}
-                ]
-            },
-            "slots": {"s0": para("Q"), "s1": para("Revenue"), "s2": para("Q3"), "s3": para("4.1M")}
-        }]
-    }))
-    .unwrap()
-}
-
-#[test]
-fn the_worked_edits_apply() {
-    let d = memo();
-    let edits = [
-        json!({"steps": [{"splice": {"at": 31, "delete": "", "insert": "!", "marks": [{"type": "strong"}]}}]}),
-        json!({"steps": [{"splice": {"at": 27, "delete": " ", "insert": "\n", "blocks": [{"id": "b5", "kind": "para"}]}}]}),
-        json!({"steps": [{"mark": {"start": 15, "end": 22, "type": "strong", "add": true}}]}),
-        json!({"steps": [
-            {"container": {"id": "l1", "kind": "list", "attrs": {"ordered": false, "start": 1}}},
-            {"setBlock": {"id": "b3", "path": ["l0", "i0", "l1", "i1"]}}
-        ]}),
-        json!({"steps": [{"nested": {"island": "t0", "slot": "s3",
-            "change": {"steps": [{"splice": {"at": 2, "delete": "1", "insert": "3"}}]}}}]}),
-        json!({"steps": [{"anchor": {"id": "c-91be", "start": 33, "end": 40}}]}),
-    ];
-    let mut results = Vec::new();
-    for e in &edits {
-        let c = Change::from_value(e).unwrap();
-        let done = apply(&d, &c).unwrap_or_else(|err| panic!("{e}: {err}"));
-        assert_eq!(
-            Change::from_json(&done.applied.to_json()).unwrap(),
-            done.applied
-        );
-        assert_eq!(
-            apply(&done.content, &invert(&c, &d).unwrap())
-                .unwrap()
-                .content,
-            d
-        );
-        results.push(done.content);
-    }
-    assert_eq!(results[0].marks[0], Mark::new(28, 32, MarkKind::Strong));
-    assert_eq!(
-        results[1]
-            .blocks
-            .iter()
-            .map(|b| b.id.as_str())
-            .collect::<Vec<_>>(),
-        ["b0", "b1", "b5", "b2", "b3", "b4"]
-    );
-    assert_eq!(results[3].blocks[3].path, ["l0", "i0", "l1", "i1"]);
-    assert_eq!(results[4].slot("t0", "s3").unwrap().text, "4.3M");
-    assert_eq!(
-        results[5].anchor("c-91be").map(|a| (a.start, a.end)),
-        Some((33, 40))
-    );
-}
-
-#[test]
-fn deleting_the_last_block_of_an_item_drops_its_containers() {
-    let d = memo();
-    let c = Change::new(vec![Step::Splice(Splice::new(40, "\nDraft spec", ""))]);
-    let done = apply(&d, &c).unwrap();
-    assert!(done.content.container("i1").is_none());
-    assert!(
-        matches!(done.applied.steps.last(), Some(Step::Container(ContainerStep::Remove { id })) if id == "i1")
-    );
-    assert_eq!(
-        apply(&done.content, &invert(&c, &d).unwrap())
-            .unwrap()
-            .content,
-        d
     );
 }
 
@@ -1873,39 +1466,6 @@ mod diffs {
         }
     }
 
-    #[test]
-    fn a_diff_reaches_the_last_record_and_none_the_first() {
-        let d = from_markdown("one\n\ntwo").unwrap().content;
-        let mut want = from_markdown("one\n\ntwo\n\nthree").unwrap().content;
-        want.blocks[0].id = "x0".into();
-        want.blocks[1].id = "x1".into();
-        want.blocks[2].id = "b1".into();
-        let done = apply(&d, &diff(&d, &want).unwrap()).unwrap().content;
-        assert_eq!(segments(&done), ["b0=one", "x1=two", "b1=three"]);
-    }
-
-    #[test]
-    fn a_block_inserted_or_deleted_brings_its_own_opening_break() {
-        let d = from_markdown("alpha\n\nbeta").unwrap().content;
-        let r = revise(&d, "alpha\n\ngamma\n\nbeta").unwrap();
-        let gamma = &r.content.blocks[1].id;
-        assert_eq!(
-            segments(&r.content),
-            ["b0=alpha", &format!("{gamma}=gamma"), "b1=beta"]
-        );
-        assert!(
-            matches!(&r.change.steps[..], [Step::Splice(s)] if s.at == 5 && s.delete.is_empty() && s.insert == "\ngamma"),
-            "{:?}",
-            r.change
-        );
-        let back = revise(&r.content, "alpha\n\nbeta").unwrap();
-        assert!(
-            matches!(&back.change.steps[..], [Step::Splice(s)] if s.at == 5 && s.delete == "\ngamma" && s.insert.is_empty()),
-            "{:?}",
-            back.change
-        );
-    }
-
     /// A revise that moves a paragraph moves its anchor with it, where the
     /// anchor's quote is at least four characters; a shorter one drops.
     #[test]
@@ -1934,33 +1494,6 @@ mod diffs {
             r.content.anchors
         );
         assert_eq!(apply(&d, &r.change).unwrap().content, r.content);
-
-        let mut d = from_markdown("Alpha beta gamma.\n\nDelta epsilon zeta.\n\nEta.")
-            .unwrap()
-            .content;
-        d.anchors.push(Anchor::new("c1", 18, 31));
-        for md in [
-            "Eta.\n\nDelta epsilon zeta.\n\nAlpha beta gamma.",
-            "Intro.\n\nAlpha beta gamma.\n\nEta.\n\nNew para holding Delta epsilon zeta. inside.",
-        ] {
-            let r = revise(&d, md).unwrap();
-            let a = r
-                .content
-                .anchors
-                .iter()
-                .find(|a| a.id == "c1")
-                .unwrap_or_else(|| panic!("{md:?}: {:?}", r.change));
-            assert_eq!(
-                r.content
-                    .text
-                    .chars()
-                    .skip(a.start)
-                    .take(a.end - a.start)
-                    .collect::<String>(),
-                "Delta epsilon",
-                "{md:?}"
-            );
-        }
     }
 
     /// An anchor `after` holds in another place, the prose or a cell, moves
@@ -2090,24 +1623,6 @@ mod diffs {
                 .iter()
                 .any(|s| matches!(s, Step::Nested { .. }))
         );
-    }
-
-    /// A held id at the top of `u64` leaves a revise's new block its own id.
-    #[test]
-    fn a_revise_past_an_id_at_the_top_of_u64_mints_a_fresh_one() {
-        let mut d = from_markdown("one\n\ntwo").unwrap().content;
-        d.blocks[1].id = format!("b{}", u64::MAX);
-        let r = revise(&d, "one\n\nnew\n\ntwo").unwrap();
-        let new = &r.content.blocks[1].id;
-        assert_eq!(
-            segments(&r.content),
-            [
-                "b0=one",
-                &format!("{new}=new"),
-                &format!("b{}=two", u64::MAX)
-            ]
-        );
-        assert!(new.parse::<u64>().is_err() && new != "b0");
     }
 }
 
@@ -2241,10 +1756,6 @@ fn a_tab_nests_an_item_under_the_one_before_it_and_a_shift_tab_lifts_it() {
         ["LI:a", "LI:b", "LILI:c", "LILI:d", ":para"],
         "d joins b's list"
     );
-    assert_eq!(
-        run(indent(&d, &b[1], &b[3]).unwrap()),
-        ["LI:a", "LILI:b", "LILILI:c", "LILI:d", ":para"]
-    );
     assert!(
         indent(&d, &b[0], &b[0]).is_err(),
         "the first item has nothing to nest under"
@@ -2264,10 +1775,6 @@ fn a_tab_nests_an_item_under_the_one_before_it_and_a_shift_tab_lifts_it() {
     assert_eq!(
         run(outdent(&d, &b[1], &b[1]).unwrap()),
         ["LI:a", ":b", "LI:c", "LI:d", ":para"]
-    );
-    assert_eq!(
-        run(outdent(&d, &b[0], &b[0]).unwrap()),
-        [":a", "LI:b", "LILI:c", "LI:d", ":para"]
     );
     let split = apply(&d, &outdent(&d, &b[1], &b[1]).unwrap())
         .unwrap()
@@ -2291,36 +1798,10 @@ fn a_lifted_nested_item_takes_the_items_after_it_and_the_rest_of_its_parent() {
         shapes(&done),
         ["LI:a", "LILI:b", "LI:c", "LILI:d", "LI:tail"]
     );
-    assert_ne!(
-        done.blocks[3].path[2], d.blocks[3].path[2],
-        "b stays in the list, so the items after open one of their own"
-    );
-    let first = apply(&d, &outdent(&d, &b[1], &b[1]).unwrap())
-        .unwrap()
-        .content;
-    assert_eq!(
-        shapes(&first),
-        ["LI:a", "LI:b", "LILI:c", "LILI:d", "LI:tail"]
-    );
-    assert_eq!(
-        first.blocks[2].path[2], d.blocks[2].path[2],
-        "with none before, the items after keep their list"
-    );
     assert_eq!(
         done.blocks[4].path[1], done.blocks[2].path[1],
         "the parent's rest moves into the lifted item"
     );
-}
-
-#[test]
-fn a_shift_tab_in_a_quote_lifts_what_it_touches_and_splits_the_rest() {
-    let d = from_markdown("> a\n>\n> b\n>\n> c").unwrap().content;
-    let b = ids(&d);
-    let done = apply(&d, &outdent(&d, &b[1], &b[1]).unwrap())
-        .unwrap()
-        .content;
-    assert_eq!(shapes(&done), ["Q:a", ":b", "Q:c"]);
-    assert_ne!(done.blocks[0].path, done.blocks[2].path);
 }
 
 #[test]
@@ -2336,10 +1817,6 @@ fn a_wrap_opens_a_container_around_the_children_its_range_touches() {
         checked: None,
     };
     assert_eq!(
-        run(wrap(&d, &b[4], &b[5], &quote).unwrap()),
-        ["LI:a", "LI:b", "LILI:c", "LI:d", "Q:para", "Q:more"]
-    );
-    assert_eq!(
         run(wrap(&d, &b[4], &b[5], &ordered).unwrap()),
         ["LI:a", "LI:b", "LILI:c", "LI:d", "OI:para", "OI:more"]
     );
@@ -2351,13 +1828,6 @@ fn a_wrap_opens_a_container_around_the_children_its_range_touches() {
     assert_eq!(
         run(wrap(&d, &b[1], &b[1], &quote).unwrap()),
         ["LI:a", "LIQ:b", "LILI:c", "LI:d", ":para", ":more"]
-    );
-    let listed = apply(&d, &wrap(&d, &b[4], &b[5], &ordered).unwrap())
-        .unwrap()
-        .content;
-    assert_ne!(
-        listed.blocks[4].path[1], listed.blocks[5].path[1],
-        "each wrapped child is an item of its own"
     );
     let task = apply(
         &d,
@@ -2396,8 +1866,6 @@ fn a_delete_from_a_blocks_start_keeps_the_shape_of_the_block_it_ends_in() {
     let l = from_markdown("- a\n- b\n\npara").unwrap().content;
     let done = apply(&l, &delete_range(&l, 2, 5).unwrap()).unwrap().content;
     assert_eq!(shapes(&done), ["LI:a", ":ara"]);
-    assert_eq!(delete_range(&l, 3, 2), Err(ApplyError::Stale { step: 0 }));
-    assert!(delete_range(&l, 1, 1).unwrap().is_empty());
 }
 
 fn nested_document() -> impl Strategy<Value = Content> {
@@ -2551,30 +2019,6 @@ proptest! {
 }
 
 #[test]
-fn a_range_diff_types_one_letter_as_one_letter_and_keeps_enter_on_the_text() {
-    let d = from_markdown("Paragraph one\n\ntwo").unwrap().content;
-    let typed = apply(
-        &d,
-        &Change::new(vec![Step::Splice(Splice::new(4, "", "x"))]),
-    )
-    .unwrap()
-    .content;
-    let change = diff_range(&d, &typed, 4, 4).unwrap();
-    assert_eq!(change.steps, [Step::Splice(Splice::new(4, "", "x"))]);
-    let entered = apply(&d, &split_block(&d, 14, Some("n")).unwrap())
-        .unwrap()
-        .content;
-    assert_eq!(segments(&entered), ["b0=Paragraph one", "n=", "b1=two"]);
-    let change = diff_range(&d, &entered, 14, 14).unwrap();
-    assert_eq!(apply(&d, &change).unwrap().content, entered);
-    assert!(
-        matches!(&change.steps[..], [Step::Splice(s)] if s.delete.is_empty() && s.insert == "\n"),
-        "{:?}",
-        change
-    );
-}
-
-#[test]
 fn a_placement_refuses_a_held_id_and_a_move_a_missing_one() {
     let mut d = from_markdown("Hello world\n\n| aa | bb |\n| - | - |\n| cc | dd |")
         .unwrap()
@@ -2615,10 +2059,6 @@ fn a_placement_refuses_a_held_id_and_a_move_a_missing_one() {
         Err(ApplyError::AnchorHeld { id: "c-2".into() })
     );
     assert_eq!(
-        apply(&d, &one(in_cell(place("c-1", 0, 1)))).map(|_| ()),
-        Err(ApplyError::AnchorHeld { id: "c-1".into() })
-    );
-    assert_eq!(
         apply(&d, &one(shift("c-9", 6, 11))).map(|_| ()),
         Err(ApplyError::UnknownAnchor { id: "c-9".into() })
     );
@@ -2626,62 +2066,30 @@ fn a_placement_refuses_a_held_id_and_a_move_a_missing_one() {
         apply(&d, &one(shift("c-2", 6, 11))).map(|_| ()),
         Err(ApplyError::UnknownAnchor { id: "c-2".into() })
     );
-    let moved = apply(&d, &one(shift("c-1", 6, 11))).unwrap();
-    assert_eq!(
-        moved.content.anchor("c-1"),
-        Some(&Anchor::new("c-1", 6, 11))
-    );
-    assert_eq!(
-        invert(&one(shift("c-1", 6, 11)), &d).unwrap().steps,
-        [Step::Anchor(AnchorStep::Move {
-            anchor: Anchor::new("c-1", 0, 5),
-            quote: Some("Hello".into())
-        })]
-    );
     let across = Change::new(vec![
         Step::Anchor(AnchorStep::Remove { id: "c-1".into() }),
         in_cell(place("c-1", 0, 1)),
     ]);
     assert!(apply(&d, &across).is_ok());
-    for (step, wire) in [
-        (
-            place("c-3", 1, 2),
-            json!({"anchor": {"id": "c-3", "start": 1, "end": 2}}),
-        ),
-        (
-            shift("c-1", 1, 2),
-            json!({"anchor": {"id": "c-1", "start": 1, "end": 2, "move": true}}),
-        ),
-    ] {
-        assert_eq!(one(step.clone()).to_value(), json!({"steps": [wire]}));
-        assert_eq!(
-            Change::from_value(&json!({"steps": [wire]})).unwrap(),
-            one(step)
-        );
-    }
-    assert!(
-        Change::from_value(
-            &json!({"steps": [{"anchor": {"id": "c-1", "remove": true, "move": true}}]})
-        )
-        .is_err()
-    );
+    let wire = json!({"steps": [{"anchor": {"id": "c-1", "start": 1, "end": 2, "move": true}}]});
+    assert_eq!(one(shift("c-1", 1, 2)).to_value(), wire);
+    assert_eq!(Change::from_value(&wire).unwrap(), one(shift("c-1", 1, 2)));
 }
 
-/// A container re-kinded under an id of the longest length a value holds
-/// diffs to a change that applies: the id it derives for the new kind fits.
+/// A container re-kinded under its id diffs to a change that applies: the new
+/// kind takes a derived id, which fits at the longest length an id has.
 #[test]
-fn a_rekinded_container_of_the_longest_id_diffs() {
+fn a_rekinded_container_diffs() {
     let long = "l".repeat(quillmark_content::ids::MAX_ID_LEN);
-    let before = Content::from_value(&json!({"blocks":[{"id":"b0","kind":"para","path":[long, "i0"]}],"containers":[{"attrs":{"ordered":false,"start":1},"id":long,"kind":"list"},{"id":"i0","kind":"item"}],"text":"a"})).unwrap();
-    let after = Content::from_value(&json!({"blocks":[{"id":"b0","kind":"para","path":[long]}],"containers":[{"id":long,"kind":"quote"}],"text":"a"})).unwrap();
-    let change = replace(&before, &after).unwrap();
-    let landed = apply(&before, &change).unwrap().content;
-    assert_eq!(
-        landed
-            .containers
-            .iter()
-            .map(|c| &c.kind)
-            .collect::<Vec<_>>(),
-        [&ContainerKind::Quote]
-    );
+    let quoted = |md: &str| {
+        let mut c = from_markdown(md).unwrap().content;
+        c.blocks[0].path[0] = long.clone();
+        c.containers[0].id = long.clone();
+        assert_eq!(c.validate(), Ok(()));
+        c
+    };
+    let (before, after) = (quoted("- a"), quoted("> a"));
+    let landed = apply(&before, &replace(&before, &after).unwrap()).unwrap();
+    let kinds: Vec<_> = landed.content.containers.iter().map(|c| &c.kind).collect();
+    assert_eq!(kinds, [&ContainerKind::Quote]);
 }

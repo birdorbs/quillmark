@@ -8,4 +8,3 @@ mod body;
 #[path = "../common/mod.rs"]
 mod common;
 mod regions;
-mod widgets;

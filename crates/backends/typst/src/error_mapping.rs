@@ -262,8 +262,6 @@ mod tests {
         quill::{CalendarDate, FileTreeNode, Quill},
         types::{OutputFormat, RenderOptions},
     };
-    use typst::diag::SourceDiagnostic;
-    use typst::syntax::Span;
 
     fn test_date() -> CalendarDate {
         CalendarDate::new(2026, 3, 14).expect("a calendar day")
@@ -368,22 +366,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn unresolvable_span_keeps_existing_typst_hint() {
-        let world = fixture_world();
-
-        let diag = SourceDiagnostic::error(Span::detached(), "unexpected closing bracket")
-            .with_hint("try using a backslash escape: \\]");
-        let mapped = map_single_diagnostic(&diag, &world);
-
-        assert!(mapped.location.is_none());
-        assert_eq!(
-            mapped.hint.as_deref(),
-            Some("try using a backslash escape: \\]"),
-            "an existing Typst hint must not be overwritten"
-        );
-    }
-
     /// The closed set holds against a real compile, not only against the
     /// message table: Typst spells the path it searched into the message, and
     /// the code stays the shape's.
@@ -406,15 +388,6 @@ mod tests {
             "the searched path stays in the message: {}",
             diag.message
         );
-    }
-
-    /// The parser's message has the shape of a cast's.
-    #[test]
-    fn a_syntax_error_is_not_coded_as_a_type_error() {
-        let diags = failure_diagnostics(&source_with_plate("#let 5 = 3\n"), "a syntax error");
-        let diag = &diags[0];
-        assert!(is_type_error(&diag.message), "{}", diag.message);
-        assert_eq!(diag.code.as_deref(), Some("typst::compile"));
     }
 
     /// Typst reads a package's manifest before any of its files, so without
@@ -449,44 +422,6 @@ mod tests {
     }
 
     #[test]
-    fn a_file_quill_exclude_leaves_out_says_so() {
-        let mut tree = walk_fixture();
-        let yaml = String::from_utf8(tree.get_file("Quill.yaml").unwrap().to_vec())
-            .unwrap()
-            .replacen("quill:\n", "quill:\n  exclude: [\"*.png\"]\n", 1);
-        tree.insert(
-            "Quill.yaml",
-            FileTreeNode::File {
-                contents: yaml.into_bytes(),
-            },
-        )
-        .unwrap();
-        tree.insert(
-            "plate.typ",
-            FileTreeNode::File {
-                contents: b"#image(\"assets/seal.png\")\n".to_vec(),
-            },
-        )
-        .unwrap();
-        tree.insert(
-            "assets/seal.png",
-            FileTreeNode::File {
-                contents: b"png".to_vec(),
-            },
-        )
-        .unwrap();
-        let source = Quill::from_tree(tree).expect("load source");
-
-        let diags = failure_diagnostics(&source, "an excluded image should fail to compile");
-        let diag = diags
-            .iter()
-            .find(|d| d.code.as_deref() == Some("typst::file_not_found"))
-            .expect("expected a file-not-found diagnostic");
-        let hint = diag.hint.as_deref().unwrap_or_default();
-        assert!(hint.contains("`*.png`"), "{hint}");
-    }
-
-    #[test]
     fn a_helper_assert_locates_at_the_plate_call() {
         let source = source_with_plate(
             "#import \"@local/quillmark-helper:0.2.0\" as qm\n\n#qm.ink(qm.data, \"no_such_field\")\n",
@@ -518,28 +453,12 @@ mod tests {
         }
     }
 
-    const EVAL_ERROR_PLATE: &str =
-        "#set page(width: 400pt, height: 300pt)\n#eval(\"#general\", mode: \"markup\")\n";
-
+    /// The parser's message has the shape of a cast's.
     #[test]
-    fn resolvable_eval_error_is_unchanged() {
-        let source = source_with_plate(EVAL_ERROR_PLATE);
-
-        // Compilation happens during `open`, so the error may surface there.
-        let diags = failure_diagnostics(&source, "eval of `#general` should fail to compile");
-        assert!(
-            !diags.is_empty(),
-            "compilation error must carry diagnostics"
-        );
-
-        let diag = diags
-            .iter()
-            .find(|d| d.message.contains("unknown variable: general"))
-            .expect("expected the `unknown variable: general` diagnostic");
-
-        assert!(
-            diag.location.is_some(),
-            "this eval error resolves to the call site; expected a location, got None"
-        );
+    fn a_syntax_error_is_not_coded_as_a_type_error() {
+        let diags = failure_diagnostics(&source_with_plate("#let 5 = 3\n"), "a syntax error");
+        let diag = &diags[0];
+        assert!(is_type_error(&diag.message), "{}", diag.message);
+        assert_eq!(diag.code.as_deref(), Some("typst::compile"));
     }
 }

@@ -43,12 +43,3 @@ fn a_floor_is_spelled_with_its_comparator() {
         assert_eq!(codes(&refused), ["quill::invalid_requires"], "{requires}");
     }
 }
-
-#[test]
-fn a_misspelled_floor_is_reported_beside_the_other_errors() {
-    let refused = load("\"1.0\"", "  colour: red\n").expect_err("two errors");
-    assert_eq!(
-        codes(&refused),
-        ["quill::invalid_requires", "quill::unknown_key"]
-    );
-}

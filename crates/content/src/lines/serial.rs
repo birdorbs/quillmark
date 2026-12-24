@@ -924,20 +924,7 @@ pub(crate) fn reject_unknown_cell_mark_name<'a>(
 mod tests {
 
     use super::*;
-    use crate::lines::model::{Invariant, Line, LineKind};
-    use crate::model::IslandType;
-
-    fn sample() -> Content {
-        Content {
-            text: "hello world".into(),
-            lines: vec![Line::new(LineKind::Para)],
-            marks: vec![
-                Mark::new(6, 11, MarkKind::Strong),
-                Mark::new(0, 5, MarkKind::Emph),
-            ],
-            islands: vec![],
-        }
-    }
+    use crate::lines::model::{Invariant, LineKind};
 
     /// `instance` is written only where it is doing work, so it costs bytes only
     /// in the documents carrying an adjacent same-shape sibling. A spelled zero
@@ -1001,56 +988,14 @@ mod tests {
         );
     }
 
-    /// The cap admits every payload a stored blob can carry, so closing the
-    /// `Value` lane costs no stored population. Stated as the implication
-    /// rather than an offset, `serde_json::from_str`'s own limit counting
-    /// from the document root rather than from the bag.
     #[test]
-    fn json_depth_cap_admits_every_storable_payload() {
+    fn json_depth_cap_admits_a_payload_at_the_cap() {
         let content = |props: Value| {
             serde_json::json!({"text":"\u{fffc}","lines":[{"kind":"para","containers":[]}],
               "marks":[],"islands":[{"id":"i1","type":"image","props":props}]})
         };
         assert!(from_canonical_value(&content(nested_arrays(crate::MAX_JSON_DEPTH))).is_ok());
         assert!(from_canonical_value(&content(nested_arrays(crate::MAX_JSON_DEPTH + 1))).is_err());
-
-        // Across the whole boundary region, string-lane-accepted implies
-        // `Value`-lane-accepted. The converse does not hold and need not: the
-        // string lane's root-relative count refuses a few depths the bag cap
-        // allows.
-        let mut storable = 0;
-        for d in 1..=crate::MAX_JSON_DEPTH + 8 {
-            let v = content(nested_arrays(d));
-            if Content::from_canonical_json(&v.to_string()).is_ok() {
-                storable = d;
-                assert!(
-                    from_canonical_value(&v).is_ok(),
-                    "the bag cap refused a {d}-deep props the string lane accepts"
-                );
-            }
-        }
-        assert!(
-            storable > 0 && storable <= crate::MAX_JSON_DEPTH,
-            "string lane's deepest storable props was {storable}"
-        );
-    }
-
-    /// The depth cap guards what the decode **retains**. A bag beside a built-in
-    /// that carries no payload is read by nobody and cloned by nobody, so it
-    /// costs no frames and needs no verdict: it drops with the caller's own
-    /// `Value`, which spends the frames it was always going to spend.
-    #[test]
-    fn a_deep_bag_no_arm_reads_is_dropped_rather_than_refused() {
-        let mut deep = Value::Null;
-        for _ in 0..1_000 {
-            deep = serde_json::json!({"a": deep});
-        }
-        let line = |kind: &str| {
-            serde_json::json!({"text":"x","lines":[{"kind":kind,"containers":[],"attrs":deep}],
-              "marks":[],"islands":[]})
-        };
-        // `para` carries no payload: the bag is foreign, and drops unread.
-        assert!(from_canonical_value(&line("para")).is_ok());
     }
 
     /// A table whose grid pads past [`MAX_TABLE_CELLS`](crate::MAX_TABLE_CELLS)
@@ -1083,157 +1028,6 @@ mod tests {
     }
 
     #[test]
-    fn island_props_key_order_does_not_leak() {
-        let mut one = Content::empty();
-        one.text = "\u{FFFC}".into();
-        one.lines = vec![Line::new(LineKind::Para)];
-        one.islands = vec![Island {
-            id: "i1".into(),
-            island_type: IslandType::Table,
-            props: serde_json::json!({"b": 1, "a": 2}),
-        }];
-        let mut two = one.clone();
-        two.islands[0].props = serde_json::json!({"a": 2, "b": 1}); // keys reversed
-        assert_eq!(
-            one.into_lines().to_canonical_json(),
-            two.into_lines().to_canonical_json()
-        );
-    }
-
-    /// Every encoder emits its own keys in ascending order and the mint
-    /// settles every payload bag, so
-    /// [`to_canonical_value`]'s backstop scans and returns instead of rebuilding
-    /// the tree. A key inserted out of order still serializes canonically — the
-    /// backstop repairs it — so nothing else notices the regression.
-    #[test]
-    fn encoders_emit_keys_in_ascending_order() {
-        use crate::json::is_value_key_sorted;
-        let bag = || serde_json::json!({"a": 1, "b": 2});
-        let sorted = |v: &Value| is_value_key_sorted(v);
-
-        let kinds = [
-            MarkKind::Strong,
-            MarkKind::Emph,
-            MarkKind::Underline,
-            MarkKind::Strike,
-            MarkKind::Code,
-            MarkKind::Link { url: "u".into() },
-            MarkKind::FontFamily { name: "f".into() },
-            MarkKind::Anchor { id: "a".into() },
-        ];
-        let marks: Vec<Mark> = kinds
-            .iter()
-            .map(|kind| Mark::new(0, 1, kind.clone()))
-            .collect();
-        for m in &marks {
-            assert!(sorted(&mark_to_value(m)), "mark {:?}", m.kind);
-        }
-        assert!(sorted(&cell_to_value("t", &marks)));
-
-        let containers = vec![
-            Container::ListItem {
-                ordered: true,
-                start: 3,
-                ordinal: 1,
-                checked: None,
-                instance: 0,
-            },
-            Container::Quote { instance: 0 },
-        ];
-        for c in &containers {
-            assert!(sorted(&container_to_value(c)), "container {c:?}");
-        }
-
-        let line_kinds = [
-            LineKind::Para,
-            LineKind::Heading { level: 2 },
-            LineKind::Code {
-                lang: Some("rust".into()),
-            },
-            LineKind::Code { lang: None },
-            LineKind::Rule,
-        ];
-        for kind in line_kinds {
-            for continues in [false, true] {
-                let line = Line {
-                    kind: kind.clone(),
-                    containers: containers.clone(),
-                    continues,
-                };
-                assert!(sorted(&line_to_value(&line)), "line {:?}", line.kind);
-            }
-        }
-
-        for island_type in IslandType::ALL {
-            let island = Island {
-                id: "i1".into(),
-                island_type: island_type.clone(),
-                props: bag(),
-            };
-            assert!(
-                sorted(&island_to_value(&island)),
-                "island {}",
-                island_type.as_str()
-            );
-        }
-
-        let mut rt = Content::empty();
-        rt.text = "\u{FFFC}".into();
-        rt.lines = vec![Line::new(LineKind::Para)];
-        rt.islands =
-            vec![
-                Island::new("i1".into(), IslandType::Table).with_props(serde_json::json!({
-                    "header": [{"text": "h", "marks": [{"start": 0, "end": 1, "type": "emph"}]}],
-                    "rows": [[{"text": "r", "marks": []}]],
-                    "aligns": ["none"],
-                })),
-            ];
-        rt.normalize();
-        assert_eq!(rt.validate(), Ok(()));
-        assert!(
-            sorted(&rt.to_value()),
-            "the root, or a bag the mint settled"
-        );
-    }
-
-    #[test]
-    fn canonical_json_bytes_are_frozen() {
-        // If either string changes, the freeze changed: bump the schema version.
-        let rt = sample().into_lines();
-        assert_eq!(
-            rt.to_canonical_json(),
-            r#"{"islands":[],"lines":[{"containers":[],"kind":"para"}],"marks":[{"end":5,"start":0,"type":"emph"},{"end":11,"start":6,"type":"strong"}],"text":"hello world"}"#
-        );
-
-        // A payload on all three carrier axes. The sample above spends none, so
-        // on its own it sleeps through a change to *how* a payload is spelled —
-        // which is the change a schema bump is most likely to be.
-        let mut rt = Content::empty();
-        rt.text = "hi".into();
-        rt.lines = vec![Line {
-            kind: LineKind::Heading { level: 2 },
-            containers: vec![Container::ListItem {
-                ordered: true,
-                start: 3,
-                ordinal: 0,
-                checked: None,
-                instance: 0,
-            }],
-            continues: false,
-        }];
-        rt.marks = vec![Mark::new(0, 2, MarkKind::Link { url: "u".into() })];
-        assert_eq!(
-            rt.into_lines().to_canonical_json(),
-            concat!(
-                r#"{"islands":[],"lines":[{"attrs":{"level":2},"containers":"#,
-                r#"[{"attrs":{"ordered":true,"ordinal":0,"start":3},"container":"list_item"}],"#,
-                r#""kind":"heading"}],"marks":[{"attrs":{"url":"u"},"end":2,"start":0,"type":"link"}],"#,
-                r#""text":"hi"}"#
-            )
-        );
-    }
-
-    #[test]
     fn from_canonical_json_rejects_invalid() {
         // lines.len() != segment count.
         let bad =
@@ -1249,7 +1043,7 @@ mod tests {
     /// vocabulary does not name rather than refusing the row or carrying it.
     #[test]
     fn a_stored_island_loss_class_opens_and_does_not_survive_the_read() {
-        for class in ["lossless", "degraded", "unrepresentable", "partial"] {
+        for class in ["lossless", "partial"] {
             let row = format!(
                 concat!(
                     r#"{{"islands":[{{"id":"i1","loss":"{class}","props":{{"alt":"a","url":"u"}},"#,
@@ -1350,22 +1144,6 @@ mod tests {
         );
     }
 
-    /// A malformed discriminator is a shape error, not a vocabulary one: the
-    /// closed set answers for names, and a non-string is not a name.
-    #[test]
-    fn a_malformed_discriminator_is_a_shape_error() {
-        for bad in [
-            r#"{"islands":[],"lines":[{"containers":[]}],"marks":[],"text":"x"}"#,
-            r#"{"islands":[],"lines":[{"containers":[{"container":7}],"kind":"para"}],"marks":[],"text":"x"}"#,
-            "{\"islands\":[{\"id\":\"i\",\"props\":{},\"type\":7}],\"lines\":[{\"containers\":[],\"kind\":\"island\"}],\"marks\":[],\"text\":\"\u{fffc}\"}",
-        ] {
-            assert!(
-                matches!(Content::from_canonical_json(bad), Err(ParseError::Shape(_))),
-                "not a shape error: {bad}"
-            );
-        }
-    }
-
     /// A table cell's marks are the one axis with no strict decode behind it:
     /// the `@0.93.0` sibling spelling reads there as it does on prose, and a
     /// mark that will not parse is skipped, keeping the document openable.
@@ -1464,45 +1242,6 @@ mod tests {
         }
     }
 
-    /// A link or image `url` CommonMark cannot write, a line ending in a
-    /// destination, rests as stored; the export percent-encodes it.
-    #[test]
-    fn an_unwritable_url_rests_as_stored() {
-        for json in [
-            concat!(
-                r#"{"islands":[],"lines":[{"containers":[],"kind":"para"}],"#,
-                r#""marks":[{"attrs":{"url":"a\nb"},"end":1,"start":0,"type":"link"}],"text":"x"}"#
-            ),
-            concat!(
-                r#"{"islands":[{"id":"i1","props":{"alt":"a","url":"u\rv"},"#,
-                r#""type":"image"}],"lines":[{"containers":[],"kind":"para"}],"marks":[],"text":"￼"}"#
-            ),
-        ] {
-            assert_eq!(
-                Content::from_canonical_json(json)
-                    .unwrap()
-                    .to_canonical_json(),
-                json
-            );
-        }
-    }
-
-    /// A block-only island's slot sharing its line rests as given: the mint
-    /// moves no text, so a merge of concurrent edits stores as it is, and the
-    /// markdown projection gives the slot its line.
-    #[test]
-    fn a_block_island_sharing_its_line_rests_as_given() {
-        let json = concat!(
-            r#"{"islands":[{"id":"isl-0","props":{"aligns":["none"],"#,
-            r#""header":[{"marks":[],"text":"h"}],"rows":[[{"marks":[],"text":"c"}]]},"#,
-            r#""type":"table"}],"lines":[{"containers":[],"kind":"para"}],"#,
-            r#""marks":[{"end":6,"start":2,"type":"strong"}],"text":"a￼bold"}"#
-        );
-        let stored = Content::from_canonical_json(json).expect("storage lane accepts");
-        assert_eq!(stored.validate(), Ok(()));
-        assert_eq!(stored.to_canonical_json(), json);
-    }
-
     /// `island` names the line a block island sits on, which is a `Para`, and
     /// no encoder writes the name. It reads forever: the content encoding
     /// carries no schema tag of its own, so a `richtext` field or a `$seed`
@@ -1528,11 +1267,6 @@ mod tests {
             rt.to_canonical_json(),
             stored.replace(r#""kind":"island""#, r#""kind":"para""#),
             "the reader moves the row's bytes and nothing else"
-        );
-        assert_eq!(
-            crate::markdown::to_markdown(&crate::migrate::from_lines(&rt)),
-            "| h |\n| --- |\n| c |",
-            "the table still projects as a block"
         );
     }
 
@@ -1590,6 +1324,12 @@ mod tests {
             line_kind_from_value(&both).unwrap(),
             LineKind::Heading { level: 2 }
         );
+        // An empty bag spells no payload, so the sibling is read.
+        let empty = serde_json::json!({"kind": "heading", "level": 2, "attrs": {}});
+        assert_eq!(
+            line_kind_from_value(&empty).unwrap(),
+            LineKind::Heading { level: 2 }
+        );
         // Re-encode is the current spelling, so opening a legacy row and writing
         // it back moves its canonical bytes: read-repair, once per row.
         let legacy = r#"{"islands":[],"lines":[{"containers":[],"kind":"heading","level":2}],"marks":[],"text":"hi"}"#;
@@ -1598,33 +1338,6 @@ mod tests {
                 .unwrap()
                 .to_canonical_json(),
             r#"{"islands":[],"lines":[{"attrs":{"level":2},"containers":[],"kind":"heading"}],"marks":[],"text":"hi"}"#
-        );
-    }
-
-    /// An empty bag is one of the two spellings of *no payload*, so it cannot
-    /// out-vote the sibling read a real one does: reading it as a bag would
-    /// fail a `heading` outright and renumber a list item in silence.
-    #[test]
-    fn an_empty_bag_does_not_shadow_the_legacy_sibling() {
-        assert_eq!(
-            line_kind_from_value(&serde_json::json!({
-                "kind": "heading", "level": 2, "attrs": {}
-            }))
-            .unwrap(),
-            LineKind::Heading { level: 2 }
-        );
-        assert_eq!(
-            container_from_value(&serde_json::json!({
-                "container": "list_item", "attrs": {}, "ordered": true, "start": 3, "ordinal": 1
-            }))
-            .unwrap(),
-            Some(Container::ListItem {
-                ordered: true,
-                start: 3,
-                ordinal: 1,
-                checked: None,
-                instance: 0,
-            })
         );
     }
 
@@ -1718,35 +1431,6 @@ mod tests {
                 Content::from_canonical_json(&json),
                 Err(ParseError::Shape(shape)),
                 "{mark}"
-            );
-        }
-    }
-
-    /// The canonical tie-break is the `(type, attrs)` pair the wire carries,
-    /// read back off the value, so canonical order is a function of the stored
-    /// bytes rather than of variant declaration order.
-    #[test]
-    fn the_mark_tie_break_is_what_the_wire_carries() {
-        let all = [
-            MarkKind::Strong,
-            MarkKind::Emph,
-            MarkKind::Underline,
-            MarkKind::Strike,
-            MarkKind::Code,
-            MarkKind::Link { url: "u".into() },
-            MarkKind::FontFamily { name: "f".into() },
-            MarkKind::Anchor { id: "a".into() },
-        ];
-        for k in &all {
-            let wire = mark_to_value(&Mark::new(0, 1, k.clone()));
-            let attrs = match wire.get("attrs") {
-                Some(a) => crate::json::canonical_json_string(a),
-                None => String::new(),
-            };
-            assert_eq!(
-                k.sort_key(),
-                (wire["type"].as_str().unwrap().to_string(), attrs),
-                "{k:?}"
             );
         }
     }

@@ -2,8 +2,6 @@
 //! when present.
 use super::*;
 
-mod properties;
-
 fn load(keys: &str) -> Result<(QuillConfig, Vec<Diagnostic>), Vec<Diagnostic>> {
     QuillConfig::from_yaml_with_warnings(&with_header(keys))
 }

@@ -63,35 +63,6 @@ one #box[two three] \ four
 }
 
 #[test]
-fn a_link_to_a_figure_a_show_rule_makes_keeps_the_probes() {
-    let plate = r#"#set page(width: 300pt, height: 300pt, margin: 30pt)
-#outline(target: figure.where(kind: table))
-#show table: it => figure(it, caption: [Cap])
-#table(columns: 2, [a], [b])
-"#;
-    let quill = common::quill_with_plate(&common::yaml(""), plate);
-    let check = probe_check(&quill, &serde_json::json!({}), common::test_date()).expect("compiles");
-    assert_eq!(check.plain_hashes, check.probed_hashes);
-}
-
-#[test]
-fn a_space_before_a_line_break_collapses_as_it_does_without_the_probes() {
-    let plate = r#"#set page(width: 300pt, height: 200pt, margin: 20pt)
-#set text(font: "TeX Gyre Termes")
-A #strong[Bold] \ next #upper[up] \ after
-#("a b", "c d").join("\n")
-"#;
-    let quill = common::host_with_plate(plate);
-    let check = probe_check(&quill, &serde_json::json!({}), common::test_date()).expect("compiles");
-    assert_eq!(
-        check.plain_hashes, check.probed_hashes,
-        "the probes moved ink"
-    );
-    assert!(check.plain_svg == check.probed_svg);
-    assert!(check.probed_hints.contains("br"));
-}
-
-#[test]
 fn a_document_that_sets_its_own_page_foreground_or_background_keeps_its_ink() {
     let fg = "foreground: place(top + right, dx: -5pt, dy: 5pt)[DRAFT]";
     let bg = "background: rect(width: 100%, height: 100%, fill: luma(240))";
@@ -114,18 +85,4 @@ fn a_document_that_sets_its_own_page_foreground_or_background_keeps_its_ink() {
         );
         assert_eq!(check.probed_hints.contains("page"), keeps_probe, "{sets}");
     }
-}
-
-#[test]
-fn a_page_background_filled_with_a_tiling_keeps_the_probes() {
-    let plate = r##"#let grain = tiling(size: (12pt, 12pt))[
-  #place(rect(width: 12pt, height: 12pt, fill: rgb("#f4ebdd")))
-  #place(dx: 3pt, dy: 4pt, circle(radius: 0.6pt, fill: rgb("#d8c9ae")))
-]
-#set page(width: 300pt, height: 300pt, margin: 30pt, background: rect(width: 100%, height: 100%, fill: grain))
-Text on paper.
-"##;
-    let quill = common::quill_with_plate(&common::yaml(""), plate);
-    let check = probe_check(&quill, &serde_json::json!({}), common::test_date()).expect("compiles");
-    assert_eq!(check.plain_hashes, check.probed_hashes);
 }

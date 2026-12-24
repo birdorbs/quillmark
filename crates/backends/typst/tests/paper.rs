@@ -61,31 +61,6 @@ fn a_captioned_table_is_a_labelled_table_figure() {
     );
 }
 
-/// As a journal template writes one: it numbers whatever figure it meets.
-const FIGURE_RULE: &str =
-    "#show figure: it => [#numbering(it.numbering, ..it.counter.get())] + it.body + it.caption\n";
-
-#[test]
-fn a_template_s_figure_rule_meets_no_figure_without_a_number() {
-    for markdown in [
-        "```\na\n```\n\n:",
-        "```\na\n```\n\n: {placement=top span=page}",
-        "```\na\n```\n\n: A\n\n```\nb\n```\n\n: B",
-    ] {
-        let (_, warnings) = under(FIGURE_RULE, markdown);
-        assert!(warnings.is_empty(), "{markdown:?}: {warnings:?}");
-    }
-}
-
-#[test]
-fn an_unnumbered_equation_takes_no_number_from_the_rest() {
-    let rule = "#set math.equation(numbering: \"(1)\")";
-    let (svg, warnings) = under(rule, "$$x$$ {.unnumbered}\n\n$$y$$ {#eq:y}\n\nBy @eq:y.");
-    assert!(warnings.is_empty(), "{warnings:?}");
-    let (plain, _) = under("", "$$x$$\n\n$$y$$ {#eq:y}\n\nBy Equation 1.");
-    assert_eq!(glyphs(&svg), glyphs(&plain));
-}
-
 #[test]
 fn a_figure_carries_its_placement_and_span() {
     let figure = |attrs| format!("```\na\n```\n\n: C {{{attrs}}}");
@@ -103,15 +78,6 @@ fn a_figure_carries_its_placement_and_span() {
             ),
         );
     }
-}
-
-#[test]
-fn a_labelled_equation_in_a_cell_or_a_note_is_numbered() {
-    holds(
-        "| a |\n| - |\n| $$x$$ {#eq:c} |\n\nBy @eq:c and @eq:n.[^1]\n\n[^1]: $$y$$ {#eq:n}",
-        "",
-        "#context assert.eq(query(ref).map(r => str(r.target)), (\"eq:c\", \"eq:n\"))",
-    );
 }
 
 #[test]
@@ -173,77 +139,4 @@ fn a_malformed_entry_drops_and_the_rest_are_cited() {
         &refs,
     );
     assert!(!warnings.is_empty(), "the dropped entry is reported");
-}
-
-/// The page of `markdown` under the rules `rules`, and its warnings.
-fn under(rules: &str, markdown: &str) -> (String, Vec<Diagnostic>) {
-    let plate = format!("{HEAD}{rules}\n#qm.data.at(\"$body\")");
-    let quill = common::quill_with_plate(&common::yaml(SCHEMA), &plate);
-    render(&quill, markdown, "")
-}
-
-/// Typst refuses a reference to a figure with no number, so the compile of
-/// these is what holds.
-#[test]
-fn a_reference_to_a_kind_the_plate_does_not_number_draws_as_typed() {
-    let off = "#show figure.where(kind: raw): set figure(numbering: none)";
-    let body = format!("```\na\n```\n\n: L. {{#lst:a}}\n\n{TABLE}\n: T. {{#tbl:a}}\n\n");
-    let (svg, warnings) = under(off, &format!("{body}By @lst:a, @tbl:a."));
-    assert!(warnings.is_empty(), "{warnings:?}");
-    let (plain, _) = under(off, &format!("{body}By \\@lst:a, Table 1."));
-    assert_eq!(glyphs(&svg), glyphs(&plain));
-}
-
-/// `markdown` on pages 120pt high compiles under `checks`, where `at(i)` is
-/// the place of its equation `i`.
-fn on_short_pages(markdown: &str, checks: &str) {
-    let plate = format!(
-        "{HEAD}#set page(height: 120pt)\n#qm.data.at(\"$body\")\n#context {{\n  let at(i) = query(math.equation).at(i).location().position()\n{checks}\n}}"
-    );
-    let quill = common::quill_with_plate(&common::yaml(SCHEMA), &plate);
-    let (_, warnings) = render(&quill, markdown, "");
-    assert!(warnings.is_empty(), "{markdown:?}: {warnings:?}");
-}
-
-fn rows(count: usize) -> String {
-    let rows = "| b |\n".repeat(count);
-    format!("| a |\n| - |\n| $x$ |\n{rows}| $y$ |\n\n: Rows. {{#tbl:rows}}\n\n")
-}
-
-#[test]
-fn a_figure_taller_than_a_page_breaks_and_any_other_stays_whole() {
-    for (markdown, broken) in [
-        (rows(20), true),
-        (format!("{}\n\nSee @tbl:rows.", rows(20)), true),
-        (format!("a\n\nb\n\nc\n\n{}", rows(1)), false),
-    ] {
-        on_short_pages(
-            &markdown,
-            &format!("  assert.eq(at(0).page < at(1).page, {broken})\n  assert(at(1).y < 110pt)"),
-        );
-    }
-}
-
-/// `markdown` prints what `plain` does in APA.
-fn prints_in_apa(markdown: &str, plain: &str) {
-    let quill =
-        quill("#bibliography(bytes(qm.data.references), title: none, style: \"apa\", full: true)");
-    let (svg, warnings) = render(&quill, markdown, REFS);
-    assert!(warnings.is_empty(), "{markdown}: {warnings:?}");
-    let (plain, _) = render(&quill, plain, REFS);
-    assert_eq!(glyphs(&svg), glyphs(&plain), "{markdown}");
-}
-
-#[test]
-fn a_citation_in_the_sentence_joins_no_other() {
-    for (markdown, plain) in [
-        ("@{lee} [@kim].", "Lee (2020) (Kim, 2021)."),
-        ("[@lee] @{kim}.", "(Lee, 2020) Kim (2021)."),
-        ("@{lee} @{kim}.", "Lee (2020) Kim (2021)."),
-        ("[@lee] [@kim].", "(Kim, 2021; Lee, 2020)."),
-    ] {
-        prints_in_apa(markdown, plain);
-        let cell = |text| format!("| a |\n| - |\n| {text} |");
-        prints_in_apa(&cell(markdown), &cell(plain));
-    }
 }

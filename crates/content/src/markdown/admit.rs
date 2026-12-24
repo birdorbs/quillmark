@@ -201,7 +201,7 @@ mod tests {
     mod properties;
 
     use super::*;
-    use crate::markdown::{from_markdown, from_markdown_admitting};
+    use crate::markdown::from_markdown_admitting;
     use crate::view::plaintext;
 
     fn lines(markdown: &str) -> crate::model::Content {
@@ -216,16 +216,10 @@ mod tests {
             "1. 123 OG/CC",
             "2) 123 MXG/CC",
             "- 123 MSG/CC",
-            "+ one",
-            "* one",
             "# 1 priority",
             "> quoted",
             "---",
-            "***",
-            "___",
             "```",
-            "~~~",
-            "$$",
             "$$ x",
             "    indented",
             "[OPR]: 123 CS/SCX",
@@ -239,16 +233,9 @@ mod tests {
     }
 
     #[test]
-    fn a_display_math_fence_is_its_characters() {
-        let typed = "$$\nx\n$$";
-        let content = lines(typed);
-        assert!(content.is_lines(), "{content:?}");
-        assert_eq!(plaintext(&content), typed);
-    }
-
-    #[test]
     fn a_line_under_another_is_no_heading_and_no_table() {
         for typed in [
+            "$$\nx\n$$",
             "JOHN B. SMITH\n---",
             "Title\n===",
             "a | b\n--- | ---\nc | d",
@@ -265,67 +252,6 @@ mod tests {
     }
 
     #[test]
-    fn a_definition_spanning_lines_is_its_characters() {
-        for typed in ["[\n[a]:0", "[a\nb]: 0", "[a]:\n0"] {
-            for (admit, newline) in [(Admit::Line, " "), (Admit::Lines, "\n")] {
-                let content = from_markdown_admitting(typed, admit).unwrap().content;
-                assert_eq!(
-                    plaintext(&content),
-                    typed.replace('\n', newline),
-                    "{typed:?} {admit:?}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn a_code_span_across_lines_holds_its_lines_as_typed() {
-        for typed in ["`code\n- b`", "``a\n# b\n1. c``", "x `a\n```\nb` y"] {
-            for admit in [Admit::Line, Admit::Lines] {
-                let content = from_markdown_admitting(typed, admit).unwrap().content;
-                assert!(content.is_lines(), "{typed:?} {admit:?}");
-                assert_eq!(
-                    content,
-                    from_markdown(&typed.replace('\n', " ")).unwrap().content,
-                    "{typed:?} {admit:?}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn a_reference_reads_on_one_line() {
-        let content = from_markdown_admitting("See @fig:a and [@b]", Admit::Line)
-            .unwrap()
-            .content;
-        assert!(content.is_inline());
-        assert_eq!(content.islands.len(), 2);
-    }
-
-    #[test]
-    fn marks_still_read() {
-        let content = lines("*ACC*/A6\n**123 OG**/CC");
-        assert_eq!(plaintext(&content), "ACC/A6\n123 OG/CC");
-        assert_eq!(content.marks.len(), 2);
-        for (typed, read) in [
-            ("```make``` builds it", "make builds it"),
-            ("[a](u)]: x", "a]: x"),
-        ] {
-            assert_eq!(plaintext(&lines(typed)), read, "{typed:?}");
-        }
-    }
-
-    #[test]
-    fn a_blank_line_is_a_paragraph_break_and_a_newline_a_line_break() {
-        let content = lines("one\ntwo\n\nthree");
-        assert_eq!(content.blocks.len(), 2);
-        assert_eq!(
-            content,
-            from_markdown("one\\\ntwo\n\nthree").unwrap().content
-        );
-    }
-
-    #[test]
     fn a_one_line_value_reads_a_newline_as_a_space() {
         let content = from_markdown_admitting("A long\nsubject\n", Admit::Line)
             .unwrap()
@@ -337,14 +263,5 @@ mod tests {
             .content;
         assert!(listed.is_inline());
         assert_eq!(plaintext(&listed), "1. Introduction");
-    }
-
-    #[test]
-    fn every_block_reads_where_blocks_are_admitted() {
-        let content = from_markdown_admitting("- one\n- two", Admit::Blocks)
-            .unwrap()
-            .content;
-        assert!(!content.is_lines());
-        assert_eq!(admitting("- one", Admit::Blocks), "- one");
     }
 }

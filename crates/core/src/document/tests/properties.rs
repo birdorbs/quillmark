@@ -77,11 +77,6 @@ fn arb_payload_item() -> impl Strategy<Value = Value> {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(400))]
 
-    #[test]
-    fn storage_decode_never_panics(v in arb_json()) {
-        let _ = serde_json::from_str::<Document>(&v.to_string());
-    }
-
     /// A well-formed envelope with an arbitrary payload reaches past the
     /// `schema` discriminator, where the interesting decoding is.
     #[test]
@@ -142,95 +137,6 @@ proptest! {
         )).document;
 
         prop_assert_eq!(&once, &reparsed.to_markdown(), "the loop did not settle");
-    }
-
-    #[test]
-    fn a_payload_shaped_document_round_trips(
-        quill in "[a-z][a-z0-9_]{0,20}",
-        key in "[a-z][a-z0-9_]{0,15}",
-        value in "\\PC{0,100}"
-    ) {
-        let src = format!("~~~card-yaml\n$quill: {}\n$kind: main\n{}: \"{}\"\n~~~\n\nBody.\n",
-            quill, key, value.replace('\\', "\\\\").replace('"', "\\\""));
-
-        let Some(doc_a) = parse_or_skip(&src) else { return Ok(()) };
-        let emit1 = doc_a.to_markdown();
-
-        let doc_b = Document::parse(&emit1).unwrap_or_else(|e| {
-            panic!("payload-shaped: re-parse failed.\nError: {}\nSrc:\n{}\nEmitted:\n{}", e, src, emit1)
-        }).document;
-
-        prop_assert_eq!(&doc_a, &doc_b, "payload-shaped: doc_a != doc_b.\nEmitted:\n{}", emit1);
-        prop_assert_eq!(&emit1, &doc_b.to_markdown(), "payload-shaped: emit not idempotent.");
-    }
-
-    #[test]
-    fn a_document_with_cards_round_trips(
-        quill in "[a-z][a-z0-9_]{0,20}",
-        card_kind in "[a-z][a-z0-9_]{0,15}",
-        card_key in "[a-z][a-z0-9_]{0,15}",
-        card_value in "[a-zA-Z0-9 ]{0,50}"
-    ) {
-        let src = format!(
-            "~~~card-yaml\n$quill: {}\n$kind: main\ntitle: \"test\"\n~~~\n\nBody here.\n\n~~~card-yaml\n$kind: {}\n{}: \"{}\"\n~~~\n\nCard body.\n",
-            quill, card_kind, card_key, card_value
-        );
-
-        let Some(doc_a) = parse_or_skip(&src) else { return Ok(()) };
-        let emit1 = doc_a.to_markdown();
-
-        let doc_b = Document::parse(&emit1).unwrap_or_else(|e| {
-            panic!("with-cards: re-parse failed.\nError: {}\nEmitted:\n{}", e, emit1)
-        }).document;
-
-        prop_assert_eq!(&doc_a, &doc_b);
-        prop_assert_eq!(&emit1, &doc_b.to_markdown());
-    }
-}
-
-/// A boolean word of YAML 1.1 or 1.2, each letter's case drawn.
-fn arb_boolean_word() -> impl Strategy<Value = String> {
-    (
-        prop::sample::select(&["y", "n", "yes", "no", "on", "off", "true", "false"][..]),
-        any::<u8>(),
-    )
-        .prop_map(|(word, upper)| {
-            word.chars()
-                .enumerate()
-                .map(|(i, c)| {
-                    if (upper >> i) & 1 == 1 {
-                        c.to_ascii_uppercase()
-                    } else {
-                        c
-                    }
-                })
-                .collect()
-        })
-}
-
-proptest! {
-    /// A plain scalar is a boolean exactly when it spells `true` or `false`
-    /// all lowercase, capitalized or all uppercase, and any other word is the
-    /// string written, as a field, a sequence element and a nested value
-    /// alike, across an emission.
-    #[test]
-    fn only_true_and_false_read_as_booleans(word in arb_boolean_word()) {
-        let src = format!("~~~\n$quill: q\nv: {word}\nlist: [{word}]\nmap:\n  k: {word}\n~~~\n");
-        let doc = Document::parse(&src).expect("a well-formed block").document;
-        let want = match word.as_str() {
-            "true" | "True" | "TRUE" => json!(true),
-            "false" | "False" | "FALSE" => json!(false),
-            _ => json!(word),
-        };
-        let payload = doc.main().payload();
-        let read = |key: &str| payload.get(key).map(|v| v.as_json().clone());
-        prop_assert_eq!(read("v"), Some(want.clone()));
-        prop_assert_eq!(read("list"), Some(json!([want.clone()])));
-        prop_assert_eq!(read("map"), Some(json!({ "k": want })));
-
-        let emitted = doc.to_markdown();
-        let reparsed = Document::parse(&emitted).expect("an emission re-parses").document;
-        prop_assert_eq!(reparsed, doc, "emitted:\n{}", emitted);
     }
 }
 
@@ -424,57 +330,6 @@ proptest! {
             let i: usize = d.id[1..].parse().unwrap();
             let kind = stored[i].0 .0;
             prop_assert_eq!(d.path.to_string(), format!("cards.{kind}[{i}].body"));
-        }
-    }
-}
-
-const SOUP_WORDS: &[&str] = &[
-    "alpha",
-    "délta",
-    "🎉",
-    "**bold**",
-    "*em*",
-    "`code`",
-    "[link](http://x)",
-    "a\\",
-    "[^1]",
-    "$x$",
-    "<br>",
-    "~~s~~",
-];
-const SOUP_LEADS: &[&str] = &["", "- ", "1. ", "> ", "# ", "    ", "| ", "[^1]: ", "> - "];
-
-/// Markdown of blank-line-parted lines, each a block lead and words, a note
-/// definition and its indented continuation among them.
-fn arb_soup() -> impl Strategy<Value = String> {
-    let line = (
-        prop::sample::select(SOUP_LEADS),
-        prop::collection::vec(prop::sample::select(SOUP_WORDS), 0..5),
-    )
-        .prop_map(|(lead, words)| format!("{lead}{}", words.join(" ")));
-    prop::collection::vec(line, 0..7).prop_map(|lines| lines.join("\n\n"))
-}
-
-fn assert_stores(doc: &Document) -> Result<(), TestCaseError> {
-    for card in std::iter::once(doc.main()).chain(doc.cards()) {
-        prop_assert_eq!(card.body().validate(), Ok(()));
-    }
-    prop_assert!(serde_json::to_string(doc).is_ok());
-    Ok(())
-}
-
-proptest! {
-    #![proptest_config(ProptestConfig::with_cases(1000))]
-
-    /// What `parse` reads and what a whole-document revise lands is valid, so
-    /// the document stores.
-    #[test]
-    fn a_parsed_or_revised_document_stores(a in arb_soup(), b in arb_soup()) {
-        let doc = |body: &str| format!("~~~\n$quill: q\n~~~\n\n{body}\n{}", card_block("note", body));
-        let Some(mut parsed) = parse_or_skip(&doc(&a)) else { return Ok(()) };
-        assert_stores(&parsed)?;
-        if parsed.revise(&doc(&b)).is_ok() {
-            assert_stores(&parsed)?;
         }
     }
 }

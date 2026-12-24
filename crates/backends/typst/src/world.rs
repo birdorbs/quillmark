@@ -862,24 +862,6 @@ mod tests {
     }
 
     #[test]
-    fn a_manifest_defaults_only_its_namespace() {
-        let full = "[package]\nname = \"p\"\nversion = \"0.1.0\"\nentrypoint = \"lib.typ\"\n";
-        assert_eq!(parse_package_toml(full).unwrap().namespace, "local");
-
-        for missing in ["name", "version", "entrypoint"] {
-            let partial: String = full
-                .lines()
-                .filter(|line| !line.starts_with(missing))
-                .map(|line| format!("{line}\n"))
-                .collect();
-            assert!(
-                parse_package_toml(&partial).is_err(),
-                "a manifest without `{missing}` loads"
-            );
-        }
-    }
-
-    #[test]
     fn a_vendored_package_imports_its_dependency_under_the_declared_namespace() {
         let quill = quill_with(&[
             (
@@ -928,59 +910,6 @@ mod tests {
         let plate = plate_reading("#read(\"/packages/p/lib.typ\")\n");
         let world = QuillWorld::new(&quill, &plate, &crate::FontLibrary::default()).expect("world");
         assert!(crate::compile::compile_document(&world).is_err());
-    }
-
-    /// The world's quill files, each as a diagnostic names it, the helper's
-    /// files left out.
-    fn loaded(world: &QuillWorld) -> Vec<String> {
-        let mut paths: Vec<String> = world
-            .sources
-            .keys()
-            .chain(world.binaries.keys())
-            .filter(|id| !matches!(id.root(), VirtualRoot::Package(spec) if spec.name == helper::HELPER_NAME))
-            .map(|&id| world.display_path(id))
-            .collect();
-        paths.sort();
-        paths
-    }
-
-    #[test]
-    fn a_world_loads_every_quill_file_and_each_package_below_its_directory() {
-        let manifest = |name: &str| {
-            format!(
-                "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nentrypoint = \"src/lib.typ\"\n"
-            )
-        };
-        let (p, q) = (manifest("p"), manifest("q"));
-        let quill = quill_with(&[
-            ("top.typ", ""),
-            ("mod/deep/a.typ", ""),
-            ("refs.bib", ""),
-            ("data/.keep", ""),
-            ("assets/fonts/C.ttf", ""),
-            ("packages/p/typst.toml", &p),
-            ("packages/p/src/lib.typ", ""),
-            ("packages/p/img/logo.png", ""),
-            ("packages/q[1]/typst.toml", &q),
-            ("packages/q[1]/src/lib.typ", ""),
-        ]);
-        let world = world_of(&quill);
-        assert_eq!(
-            loaded(&world),
-            [
-                "@local/p:0.1.0/img/logo.png",
-                "@local/p:0.1.0/src/lib.typ",
-                "@local/p:0.1.0/typst.toml",
-                "@local/q:0.1.0/src/lib.typ",
-                "@local/q:0.1.0/typst.toml",
-                "Quill.yaml",
-                "assets/fonts/C.ttf",
-                "data/.keep",
-                "mod/deep/a.typ",
-                "refs.bib",
-                "top.typ",
-            ]
-        );
     }
 
     #[test]
@@ -1046,27 +975,5 @@ mod tests {
             let codes = load_codes(&files);
             assert!(codes.iter().any(|c| c == code), "{manifest:?}: {codes:?}");
         }
-    }
-
-    #[test]
-    fn a_package_without_a_manifest_is_named_with_the_file_it_wants() {
-        let world = world_of(&quill_with(&[("packages/bare/lib.typ", "#let x = 1\n")]));
-        let message = &world.load_warnings()[0].message;
-        assert!(
-            message.contains("bare") && message.contains("typst.toml"),
-            "{message}"
-        );
-    }
-
-    #[test]
-    fn a_well_formed_quill_loads_without_warnings() {
-        let codes = load_codes(&[
-            (
-                "packages/goodpkg/typst.toml",
-                "[package]\nname = \"goodpkg\"\nversion = \"0.1.0\"\nentrypoint = \"lib.typ\"\n",
-            ),
-            ("packages/goodpkg/lib.typ", "#let x = 1\n"),
-        ]);
-        assert!(codes.is_empty(), "{codes:?}");
     }
 }

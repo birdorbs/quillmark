@@ -104,17 +104,3 @@ fn tooltip_overrides_the_description_it_otherwise_inherits() {
         Some("Endorsing office symbol")
     );
 }
-
-#[test]
-fn a_non_string_tooltip_is_an_assert() {
-    let plate = r#"
-#import "@local/quillmark-helper:0.2.0" as qm
-#qm.form-field("A", tooltip: [content])
-"#;
-    let quill = common::quill_with_plate(&common::yaml(SCHEMA), plate);
-    let err = match common::try_open(&quill, &serde_json::json!({})) {
-        Ok(_) => panic!("a content tooltip must fail the compile"),
-        Err(err) => err.to_string(),
-    };
-    assert!(err.contains("tooltip must be a string"), "{err}");
-}

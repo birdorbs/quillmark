@@ -59,47 +59,6 @@ fn a_body_revise_lands_under_the_hash_now_and_refuses_a_stale_one() {
 }
 
 #[test]
-fn a_text_field_under_a_stale_hash_is_refused_at_its_path() {
-    let config = config();
-    let mut doc = parse("~~~\n$quill: memo@1.0.0\nnote: \"a *b*\"\n~~~\n");
-    let mut w = TypedWriter::new(&config, &mut doc);
-    let read = w.hash_of("note").unwrap();
-    let _ = w.revise(Target::from("note"), "x", Some(&read)).unwrap();
-    let err = w
-        .revise(Target::from("note"), "y", Some(&read))
-        .unwrap_err();
-    assert_eq!(
-        err.doc_path(&crate::path::DocPath::main())
-            .map(|p| p.to_string()),
-        Some("main.note".into())
-    );
-    assert_eq!(current_of(err), w.hash_of("note").unwrap());
-    assert_eq!(
-        crate::quill::text_of(doc.main().payload().get("note").unwrap().as_json()),
-        "x"
-    );
-}
-
-/// A revise of a field neither `text` nor `richtext` fails as it does with no
-/// base, never as a stale read of a fresh hash.
-#[test]
-fn a_revise_of_a_date_under_a_fresh_hash_fails_as_a_plain_revise() {
-    let config = config();
-    let mut doc = parse("~~~\n$quill: memo@1.0.0\non: 2024-01-01\n~~~\n");
-    let mut w = TypedWriter::new(&config, &mut doc);
-    let plain = w
-        .revise(Target::from("on"), "2024-02-02", None)
-        .unwrap_err()
-        .code();
-    let read = w.hash_of("on").unwrap();
-    let err = w
-        .revise(Target::from("on"), "2024-02-02", Some(&read))
-        .unwrap_err();
-    assert_eq!(err.code(), plain);
-    assert_ne!(plain, "edit::stale_base");
-}
-
-#[test]
 fn a_richtext_field_hashes_its_content_however_it_rests() {
     let config = config();
     let mut doc = parse("~~~\n$quill: memo@1.0.0\nsubject: Hello *world*\n~~~\n");

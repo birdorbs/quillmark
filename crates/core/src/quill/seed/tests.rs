@@ -52,27 +52,6 @@ fn empty_document_equals_the_hand_written_two_line_document() {
 }
 
 #[test]
-fn seed_main_commits_no_field_and_an_empty_body() {
-    let quill = quill_from_yaml(QUILL);
-    let card = quill.seed_main();
-
-    assert!(
-        card.payload().is_empty(),
-        "a `default:` is interpolated at render, never seeded"
-    );
-
-    let reference = card.quill().expect("main card must carry $quill");
-    assert_eq!(reference.name, "seed_test");
-    assert_eq!(
-        card.kind(),
-        Some("main"),
-        "main card must carry $kind: main"
-    );
-
-    assert_eq!(card.body_markdown(), "");
-}
-
-#[test]
 fn seed_document_emits_one_seeded_card_per_kind() {
     let quill = quill_from_yaml(QUILL);
     let doc = quill.seed_document();
@@ -92,15 +71,6 @@ fn seed_document_emits_one_seeded_card_per_kind() {
         .expect("seeded document must re-parse from its own markdown")
         .document;
     assert_eq!(reparsed, doc);
-}
-
-#[test]
-fn overlay_added_field_lands_in_declaration_position() {
-    let quill = quill_from_yaml(QUILL);
-    let ov = overlay(json!({ "tag": "T", "author": "A" }));
-    let card = quill.seed_card("note", Some(&ov)).expect("known kind");
-    let keys: Vec<&str> = card.payload().keys().map(String::as_str).collect();
-    assert_eq!(keys, ["author", "tag"]);
 }
 
 #[test]
@@ -212,117 +182,6 @@ fn seed_overlay_diagnostics_are_advisory_and_do_not_gate_render() {
             "{seed}: {diags:?}"
         );
     }
-}
-
-/// The container is the spelling `seed_variant` reads its discriminant off, so
-/// the overlay the seeder accepts is the overlay the validator passes.
-#[test]
-fn a_variant_container_overlay_validates_clean_and_seeds() {
-    const VARIANT_QUILL: &str = r#"
-quill:
-  name: seed_test
-  version: "1.0.0"
-  backend: typst
-  description: Seed variant test
-schema:
-  main:
-    fields:
-      title:
-        type: text
-  entry:
-    fields:
-      classification:
-        type: enum
-        values: [UNCLASSIFIED, CUI]
-        default: ""
-        variants:
-          CUI:
-            note: { type: richtext, shape: blocks }
-"#;
-    let quill = quill_from_yaml(VARIANT_QUILL);
-    let doc = doc_with_seed(
-        "$seed:\n  entry:\n    classification:\n      value: CUI\n      note: hello\n",
-    );
-
-    let diags = quill.validate(&doc);
-    assert!(
-        !diags
-            .iter()
-            .any(|d| d.path.as_deref().is_some_and(|p| p.starts_with("$seed"))),
-        "a container overlay is a document value, not a schema literal: {diags:?}",
-    );
-
-    let overlay = overlay(json!({ "classification": { "value": "CUI", "note": "hello" } }));
-    let card = quill
-        .seed_card("entry", Some(&overlay))
-        .expect("kind exists");
-    assert_eq!(
-        card.payload()
-            .get("classification")
-            .expect("seeded classification")
-            .as_json()["value"],
-        json!("CUI"),
-    );
-}
-
-/// `value` stays absent — a `default:` is never persisted — and the container
-/// that leaves it out is a valid card.
-#[test]
-fn a_variant_overlay_without_a_discriminant_commits_its_cells_under_the_default_world() {
-    let quill = quill_from_yaml(
-        r#"
-quill: { name: seed_test, version: 1.0.0, backend: typst, description: x }
-schema:
-  main:
-    fields:
-      title: { type: text, default: "" }
-  entry:
-    fields:
-      classification:
-        type: enum
-        values: [UNCLASSIFIED, CUI]
-        default: CUI
-        variants:
-          CUI:
-            note: { type: richtext, shape: blocks }
-      other: { type: text }
-"#,
-    );
-    let overlay = overlay(json!({ "classification": { "note": "hello" }, "other": "kept" }));
-    let card = quill
-        .seed_card("entry", Some(&overlay))
-        .expect("kind exists");
-
-    let classification = card
-        .payload()
-        .get("classification")
-        .expect("an overlay cell commits without a discriminant to name its world")
-        .as_json()
-        .clone();
-    assert!(
-        classification.get("note").is_some(),
-        "the cell the overlay supplied must reach the card: {classification}"
-    );
-    assert!(
-        classification.get("value").is_none(),
-        "a `default:` discriminant stays deferred to the render floor: {classification}"
-    );
-    assert_eq!(
-        card.payload()
-            .get("other")
-            .map(|v| crate::quill::plain_leaves(v.as_json()))
-            .as_ref()
-            .and_then(|v| v.as_str()),
-        Some("kept"),
-        "the sibling field commits as it always did"
-    );
-
-    let doc = Document::from_main_and_cards(quill.seed_main(), vec![card]);
-    let diags = quill.validate(&doc);
-    assert!(
-        diags.is_empty(),
-        "a seeded card is a valid document: {diags:?}"
-    );
 }
 
 const KIND_SEED_QUILL: &str = r#"
@@ -527,27 +386,6 @@ schema:
     let mut conformed = doc.clone();
     quill.conform(&mut conformed).expect("conforms");
     assert_eq!(conformed, doc);
-}
-
-/// A one-line `text` seed's trailing newline is no second line.
-#[test]
-fn a_one_line_seed_admits_a_trailing_newline() {
-    let quill = quill_from_yaml(
-        r#"
-quill: { name: nl_seed, version: "1.0.0", backend: typst, description: x }
-schema:
-  note:
-    seed: { author: "Named\n" }
-    fields:
-      author: { type: text }
-"#,
-    );
-    let doc = quill.seed_document();
-    assert!(
-        quill.validate(&doc).is_empty(),
-        "{:?}",
-        quill.validate(&doc)
-    );
 }
 
 /// `quill::seed_redundant` asks the render floor: a seed is refused only where

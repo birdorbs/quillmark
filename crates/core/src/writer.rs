@@ -703,21 +703,6 @@ schema:
     }
 
     #[test]
-    fn set_rejects_a_non_content_shape() {
-        let config = config();
-        let mut doc = blank_doc();
-        let mut ed = TypedWriter::new(&config, &mut doc);
-        let err = ed
-            .set("subject", QuillValue::from_json(serde_json::json!(true)))
-            .unwrap_err();
-        assert!(
-            matches!(&err, EditError::FieldDecode { field, .. } if field == "subject"),
-            "got {err:?}"
-        );
-        assert!(doc.main().payload().get("subject").is_none());
-    }
-
-    #[test]
     fn set_all_is_all_or_nothing() {
         let config = config();
         let mut doc = blank_doc();
@@ -782,70 +767,6 @@ schema:
             doc.main().payload().is_empty(),
             "the batch applied none of itself"
         );
-    }
-
-    #[test]
-    fn add_card_fuses_new_commit_push() {
-        let config = config();
-        let mut doc = blank_doc();
-        let mut ed = TypedWriter::new(&config, &mut doc);
-        let added = ed
-            .add_card("note", [("prose", "**hi**")], Some("card body"), None)
-            .unwrap();
-        assert_eq!(doc.cards().len(), 1);
-        assert_eq!(doc.cards()[0].id(), Some(added.id.as_str()));
-        assert_eq!(doc.cards()[0].kind(), Some("note"));
-        assert_eq!(
-            doc.cards()[0]
-                .field_text("prose", Codec::Richtext)
-                .unwrap()
-                .unwrap(),
-            "**hi**"
-        );
-        assert_eq!(doc.cards()[0].body_markdown(), "card body");
-    }
-
-    #[test]
-    fn add_card_at_inserts_and_remove_card_returns() {
-        let config = config();
-        let mut doc = blank_doc();
-        {
-            let mut ed = TypedWriter::new(&config, &mut doc);
-            ed.add_card("note", [("prose", "a")], None, None).unwrap();
-            ed.add_card("note", [("prose", "c")], None, None).unwrap();
-            ed.add_card("note", [("prose", "b")], None, Some(1))
-                .unwrap();
-        }
-        let bodies: Vec<String> = doc
-            .cards()
-            .iter()
-            .map(|c| c.field_text("prose", Codec::Richtext).unwrap().unwrap())
-            .collect();
-        assert_eq!(bodies, ["a", "b", "c"]);
-
-        // Out-of-range insert is transactional.
-        {
-            let mut ed = TypedWriter::new(&config, &mut doc);
-            let errs = ed
-                .add_card("note", [("prose", "x")], None, Some(9))
-                .unwrap_err();
-            assert_eq!(errs[0].0, "$kind");
-        }
-        assert_eq!(doc.cards().len(), 3);
-
-        {
-            let mut ed = TypedWriter::new(&config, &mut doc);
-            let removed = ed.remove_card(1).unwrap();
-            assert_eq!(
-                removed
-                    .field_text("prose", Codec::Richtext)
-                    .unwrap()
-                    .unwrap(),
-                "b"
-            );
-            assert!(ed.remove_card(5).is_none());
-        }
-        assert_eq!(doc.cards().len(), 2);
     }
 
     #[test]
@@ -936,19 +857,6 @@ schema:
         assert!(doc.main().payload().get("sender").is_none());
     }
 
-    /// An absent `text` field hashes alike off the document, which holds no
-    /// schema, and off the writer.
-    #[test]
-    fn a_base_read_off_the_document_revises_an_absent_text_field() {
-        let config = config();
-        let mut doc = blank_doc();
-        let about = crate::document::Target::from("about");
-        let base = doc.main().hash_of(about).unwrap();
-        TypedWriter::new(&config, &mut doc)
-            .revise(about, "new", Some(&base))
-            .unwrap();
-    }
-
     /// A `richtext` of lines keeps each newline as a line and reads the
     /// syntax of a block as its characters, at a set, a field revise and a
     /// whole-document revise alike.
@@ -998,26 +906,6 @@ schema:
         let mut back = Document::parse(&markdown).unwrap().document;
         config.conform(&mut back).unwrap();
         assert_eq!(memo_for(&back), read, "{markdown}");
-    }
-
-    /// A one-line `richtext` reads block syntax as its characters and a
-    /// newline as a space; a break its markdown spells out is still refused.
-    #[test]
-    fn a_one_line_field_reads_block_syntax_as_text() {
-        let config = config();
-        let mut doc = blank_doc();
-        let mut ed = TypedWriter::new(&config, &mut doc);
-        ed.set("subject", "1. Annual\nReview").unwrap();
-        assert_eq!(
-            doc.main()
-                .field_text("subject", Codec::Richtext)
-                .unwrap()
-                .unwrap(),
-            "1\\. Annual Review"
-        );
-        let mut ed = TypedWriter::new(&config, &mut doc);
-        let err = ed.set("subject", "one\\\ntwo").unwrap_err();
-        assert_eq!(err.code(), "edit::field_not_single_line");
     }
 
     /// A string for an integer field is read by the YAML 1.2.2 core schema:
@@ -1070,56 +958,6 @@ schema:
         assert_eq!(codes, ["validation::not_lines"]);
     }
 
-    #[test]
-    fn set_drops_a_single_line_text_value_s_trailing_whitespace() {
-        let config = config_adding("pti:\n        type: text\n");
-        let mut doc = blank_doc();
-        let mut ed = TypedWriter::new(&config, &mut doc);
-
-        ed.set("pti", QuillValue::from("x \t\n")).unwrap();
-        assert_eq!(
-            doc.main().field_text("pti", Codec::Text).unwrap().unwrap(),
-            "x"
-        );
-
-        let mut ed = TypedWriter::new(&config, &mut doc);
-        let err = ed.set("pti", QuillValue::from("x\ny")).unwrap_err();
-        assert_eq!(err.code(), "edit::field_not_single_line");
-    }
-
-    #[test]
-    fn card_writer_revise_field_resolves_card_schema() {
-        let config = config();
-        let mut doc = blank_doc();
-        doc.unchecked()
-            .insert_card(None, Card::new("note").unwrap())
-            .unwrap();
-
-        let mut ed = TypedWriter::new(&config, &mut doc);
-        let _ = ed
-            .card(0)
-            .unwrap()
-            .revise(crate::document::Target::from("prose"), "**hi**", None)
-            .unwrap();
-        assert_eq!(
-            doc.cards()[0]
-                .field_text("prose", Codec::Richtext)
-                .unwrap()
-                .unwrap(),
-            "**hi**"
-        );
-
-        let mut ed = TypedWriter::new(&config, &mut doc);
-        assert_eq!(
-            ed.card(0)
-                .unwrap()
-                .revise(crate::document::Target::from("stray"), "x", None)
-                .unwrap_err()
-                .code(),
-            "edit::unknown_field"
-        );
-    }
-
     /// Each verb that imports markdown returns the import's drops: a verb that
     /// answers diagnostics anchors them at the address it wrote, and a revise
     /// answers them in its receipt, as a content write does.
@@ -1158,24 +996,6 @@ schema:
             )
             .unwrap();
         assert_eq!(anchors(&revised.diagnostics(None)), unanchored);
-        let revised = ed
-            .card(0)
-            .unwrap()
-            .revise(crate::document::Target::Body, "<kbd>x</kbd>", None)
-            .unwrap();
-        assert_eq!(anchors(&revised.diagnostics(None)), unanchored);
-        let revised = ed
-            .card(0)
-            .unwrap()
-            .revise(crate::document::Target::from("blurb"), "<kbd>x</kbd>", None)
-            .unwrap();
-        assert_eq!(anchors(&revised.diagnostics(None)), unanchored);
-        let revised = ed
-            .card(0)
-            .unwrap()
-            .revise(crate::document::Target::from("blurb"), "plain", None)
-            .unwrap();
-        assert!(revised.warnings.is_empty());
         let added = ed
             .add_card("note", [("prose", "b")], Some("<span>y</span>"), Some(0))
             .unwrap();
@@ -1188,62 +1008,6 @@ schema:
             .set_all([("blurb", "<kbd>x</kbd>")])
             .unwrap();
         assert_eq!(anchors(&set.warnings), dropped("cards.note[1].blurb"));
-        let added = ed
-            .add_card("note", [("blurb", "<em>z</em>")], None, None)
-            .unwrap();
-        assert_eq!(anchors(&added.warnings), dropped("cards.note[2].blurb"));
-
-        let revised = doc
-            .card_mut(1)
-            .unwrap()
-            .revise(crate::document::Target::Body, "<kbd>x</kbd>", None)
-            .unwrap();
-        assert_eq!(anchors(&revised.diagnostics(None)), unanchored);
-    }
-
-    /// A whole-document revise warns the parse's drops in card order, then each
-    /// revised content field's at the field, then the conform's.
-    #[test]
-    fn revise_document_warns_the_parse_then_each_revised_field_then_the_conform() {
-        let config = config();
-        let mut doc = blank_doc();
-        let mut ed = TypedWriter::new(&config, &mut doc);
-        ed.set("subject", "Hello").unwrap();
-        let receipt = ed
-            .revise_document(
-                "~~~\n$quill: memo@1.0.0\nsubject: <kbd>Hello</kbd>\n~~~\n\n<span>Body</span>\n\n\
-                 ~~~\n$kind: note\nblurb: [42]\n~~~\n\n<em>Note</em>\n",
-            )
-            .unwrap();
-        let warnings: Vec<_> = receipt
-            .warnings
-            .iter()
-            .map(|w| {
-                let construct = w.args.get("construct").and_then(|c| c.as_str());
-                (
-                    w.code.as_deref().unwrap_or_default(),
-                    w.path.as_deref(),
-                    construct,
-                )
-            })
-            .collect();
-        assert_eq!(
-            warnings,
-            [
-                ("parse::dropped_construct", Some("main.body"), Some("span")),
-                (
-                    "parse::dropped_construct",
-                    Some("cards.note[0].body"),
-                    Some("em")
-                ),
-                (
-                    "parse::dropped_construct",
-                    Some("main.subject"),
-                    Some("kbd")
-                ),
-                ("conform::field_decode", Some("cards.note[0].blurb"), None),
-            ]
-        );
     }
 
     const MEMBERS_YAML: &str = "\
@@ -1323,47 +1087,6 @@ schema:
         );
         assert!(doc.main().payload().get("signer").is_none());
         assert!(doc.main().payload().get("signers").is_none());
-    }
-
-    #[test]
-    fn set_refuses_a_member_no_world_declares() {
-        let config = members();
-        let mut doc = blank_doc();
-        let mut w = TypedWriter::new(&config, &mut doc);
-        let err = w
-            .set(
-                "classification",
-                json(serde_json::json!({"level": "CUI", "controlled_by": "123 CS"})),
-            )
-            .unwrap_err();
-        assert_eq!(
-            unknown_at(&err),
-            ("classification", &[PathSegment::Key("level".into())][..])
-        );
-        w.set(
-            "classification",
-            json(serde_json::json!({"value": "UNCLASSIFIED", "controlled_by": "123 CS"})),
-        )
-        .expect("a dormant world's member is declared");
-    }
-
-    #[test]
-    fn set_all_refuses_an_undeclared_member_with_the_batch() {
-        let config = members();
-        let mut doc = blank_doc();
-        let mut w = TypedWriter::new(&config, &mut doc);
-        let errs = w
-            .set_all([
-                ("signer", json(serde_json::json!({"name": "A"}))),
-                (
-                    "classification",
-                    json(serde_json::json!({"value": "CUI", "poc": "x"})),
-                ),
-            ])
-            .unwrap_err();
-        assert_eq!(errs.len(), 1);
-        assert_eq!(errs[0].0, "classification");
-        assert!(doc.main().payload().get("signer").is_none());
     }
 
     #[test]

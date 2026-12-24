@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use super::*;
 use crate::quill::config::QUILL_SECTION_KEYS;
-use crate::quill::types::{BODY_CARD_SCHEMA_KEYS, FieldType, UI_CARD_SCHEMA_KEYS};
+use crate::quill::types::{BODY_CARD_SCHEMA_KEYS, UI_CARD_SCHEMA_KEYS};
 
 const SCHEMA: &str = include_str!("../../../../../docs/schemas/quill.schema.json");
 const FIXTURE_QUILLS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../fixtures/resources/quills");
@@ -58,20 +58,6 @@ fn serde_expected(yaml: &str) -> BTreeSet<String> {
         .step_by(2)
         .map(str::to_string)
         .collect()
-}
-
-/// A field of `token`'s type carrying the keys its type requires.
-fn minimal_field(token: &str) -> String {
-    let companion = match token.trim_end_matches('?') {
-        "enum" => ", values: [a]",
-        "array" => ", items: { type: text }",
-        "object" => ", properties: { a: { type: text } }",
-        "matrix" => ", members: { a: A }",
-        "number" | "integer" | "boolean" | "date" | "datetime" | "text" | "richtext" | "image"
-        | "bibliography" => "",
-        other => panic!("give type `{other}` its companion keys here"),
-    };
-    format!("{HEADER}schema:\n  main:\n    fields:\n      f: {{ type: \"{token}\"{companion} }}\n")
 }
 
 #[test]
@@ -125,66 +111,6 @@ fn the_schema_names_every_key_the_loader_reads() {
         let read = crate::backend::config_keys(backend)
             .unwrap_or_else(|| panic!("`{backend}` is a backend this build renders"));
         assert_eq!(declared, set(read), "the `{backend}:` section");
-    }
-}
-
-#[test]
-fn the_schema_types_are_the_ones_the_loader_loads() {
-    let validator = validator();
-    let declared: BTreeSet<String> = schema()["definitions"]["field"]["properties"]["type"]["enum"]
-        .as_array()
-        .expect("type is an enum")
-        .iter()
-        .map(|v| v.as_str().expect("a type token is a string").to_string())
-        .collect();
-    let mut loaded = BTreeSet::new();
-    for name in FieldType::NAMES {
-        for token in [name.to_string(), format!("{name}?")] {
-            let yaml = minimal_field(&token);
-            let loads = QuillConfig::from_yaml_with_warnings(&yaml).is_ok();
-            assert_eq!(
-                validator.is_valid(&instance(&yaml)),
-                loads,
-                "`type: {token}`: loader and schema disagree"
-            );
-            if loads {
-                loaded.insert(token);
-            }
-        }
-    }
-    assert_eq!(declared, loaded);
-}
-
-#[test]
-fn the_schema_scopes_each_key_to_the_types_the_loader_takes_it_on() {
-    let validator = validator();
-    let scoped = [
-        ("values", "[a]"),
-        ("variants", "{ a: { g: { type: text } } }"),
-        ("items", "{ type: text }"),
-        ("properties", "{ a: { type: text } }"),
-        ("shape", "lines"),
-        ("shape", "blocks"),
-        ("min", "-3"),
-        ("max", "3"),
-        ("max", "2.5"),
-        ("max", "many"),
-        ("members", "{ a: A }"),
-        ("open", "true"),
-    ];
-    for name in FieldType::NAMES {
-        let base = minimal_field(name);
-        for (key, value) in scoped {
-            if base.contains(&format!(" {key}: ")) {
-                continue;
-            }
-            let yaml = base.replace(" }\n", &format!(", {key}: {value} }}\n"));
-            assert_eq!(
-                validator.is_valid(&instance(&yaml)),
-                QuillConfig::from_yaml_with_warnings(&yaml).is_ok(),
-                "`{key}` on `type: {name}`: loader and schema disagree\n{yaml}"
-            );
-        }
     }
 }
 

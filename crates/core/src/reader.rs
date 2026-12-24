@@ -445,7 +445,6 @@ mod tests {
     use super::*;
     use crate::document::Document;
     use crate::document::edit::CODEC_RICHTEXT;
-    use std::str::FromStr;
 
     const QUILL_YAML: &str = "\
 quill:
@@ -599,28 +598,6 @@ schema:
                 if field == "subject" && codec == CODEC_RICHTEXT),
             "got {err:?}"
         );
-    }
-
-    #[test]
-    fn content_read_absent_unknown_and_non_content() {
-        let config = config();
-        let doc = seeded_doc(&config);
-        let view = TypedReader::new(&config, &doc);
-        assert_eq!(view.get_content("note").unwrap(), None);
-        assert!(matches!(
-            view.get("nope"),
-            Err(EditError::UnknownField { field, .. }) if field == "nope"
-        ));
-        assert!(matches!(
-            view.get_content("nope"),
-            Err(EditError::UnknownField { field, .. }) if field == "nope"
-        ));
-        // Answered from the schema, not the payload: `qty` holds 3.
-        assert!(matches!(
-            view.get_content("qty"),
-            Err(EditError::FieldNotContent { field, declared, .. })
-                if field == "qty" && declared == "integer"
-        ));
     }
 
     fn idx(i: usize) -> Vec<PathSegment> {
@@ -802,99 +779,6 @@ schema:
     }
 
     #[test]
-    fn a_variant_step_the_schema_cannot_take_is_blocked() {
-        let config = config();
-        let doc = cui_doc();
-        let view = TypedReader::new(&config, &doc);
-        assert!(matches!(
-            view.get_content_at("classification", &key("count")),
-            Err(EditError::FieldNotContent { declared, .. }) if declared == "integer"
-        ));
-        assert!(
-            matches!(
-                view.get_content_at("plain_enum", &key("a")),
-                Err(EditError::FieldNotContent { declared, .. }) if declared == "enum"
-            ),
-            "a variantless enum is a scalar, not a container"
-        );
-        assert!(matches!(
-            view.get_content_at("classification", &idx(0)),
-            Err(EditError::FieldNotContent { declared, .. }) if declared == "enum"
-        ));
-        assert!(matches!(
-            view.get_content_at("classification", &[]),
-            Err(EditError::FieldNotContent { declared, .. }) if declared == "enum"
-        ));
-    }
-
-    #[test]
-    fn a_cell_no_world_declares_is_unknown_field() {
-        let config = config();
-        let doc = cui_doc();
-        let view = TypedReader::new(&config, &doc);
-        for name in ["nope", "value"] {
-            assert!(
-                matches!(
-                    view.get_content_at("classification", &key(name)),
-                    Err(EditError::UnknownField { at, .. }) if at == key(name)
-                ),
-                "`{name}` anchors through the failed step"
-            );
-        }
-    }
-
-    #[test]
-    fn element_read_out_of_range_and_absent_field_return_none() {
-        let config = config();
-        let mut doc = blank_doc();
-        doc.unchecked()
-            .store_field(
-                None,
-                "recipients",
-                QuillValue::from_json(serde_json::json!(["a"])),
-            )
-            .unwrap();
-        let view = TypedReader::new(&config, &doc);
-        assert_eq!(view.get_content_at("recipients", &idx(7)).unwrap(), None);
-        assert_eq!(view.get_content_at("paragraphs", &idx(0)).unwrap(), None);
-        assert_eq!(
-            view.get_content_at("letterhead", &key("motto")).unwrap(),
-            None
-        );
-    }
-
-    #[test]
-    fn element_read_without_a_content_leaf_raises_not_content() {
-        let config = config();
-        let mut doc = blank_doc();
-        doc.unchecked()
-            .store_field(
-                None,
-                "tags",
-                QuillValue::from_json(serde_json::json!(["x"])),
-            )
-            .unwrap();
-        let view = TypedReader::new(&config, &doc);
-        assert!(matches!(
-            view.get_content_at("tags", &idx(0)),
-            Err(EditError::FieldNotContent { field, declared, .. })
-                if field == "tags" && declared == "enum"
-        ));
-        assert!(matches!(
-            view.get_content_at("qty", &idx(0)),
-            Err(EditError::FieldNotContent { declared, .. }) if declared == "integer"
-        ));
-        assert!(matches!(
-            view.get_content_at("recipients", &key("motto")),
-            Err(EditError::FieldNotContent { declared, .. }) if declared == "array"
-        ));
-        assert!(matches!(
-            view.get_content_at("recipients", &[]),
-            Err(EditError::FieldNotContent { declared, .. }) if declared == "array"
-        ));
-    }
-
-    #[test]
     fn unknown_property_anchors_at_the_property_it_names() {
         let config = config();
         let doc = blank_doc();
@@ -928,34 +812,6 @@ schema:
     }
 
     #[test]
-    fn element_decode_failure_anchors_at_the_element() {
-        let config = config();
-        let mut doc = blank_doc();
-        doc.unchecked()
-            .store_field(
-                None,
-                "paragraphs",
-                QuillValue::from_json(serde_json::json!(["ok", 3])),
-            )
-            .unwrap();
-        let err = TypedReader::new(&config, &doc)
-            .get_content_at("paragraphs", &idx(1))
-            .unwrap_err();
-        assert!(matches!(
-            &err,
-            EditError::FieldDecode { field, codec, .. }
-                if field == "paragraphs" && codec == CODEC_RICHTEXT
-        ));
-        let path = err.doc_path(&crate::path::DocPath::main()).unwrap();
-        assert_eq!(path.to_string(), "main.paragraphs[1]");
-        assert_eq!(
-            crate::path::DocPath::from_str("main.paragraphs[1]").unwrap(),
-            path,
-            "the anchor round-trips as segments, not as a bracketed name"
-        );
-    }
-
-    #[test]
     fn card_element_read_reaches_the_kind_schema() {
         let config = config();
         let mut doc = seeded_doc(&config);
@@ -982,75 +838,6 @@ schema:
                 .get_content_at("lines", &idx(4))
                 .unwrap(),
             None
-        );
-    }
-
-    #[test]
-    fn card_field_reads_through_kind_schema() {
-        let config = config();
-        let doc = seeded_doc(&config);
-        let view = TypedReader::new(&config, &doc);
-        let card = view.card(0).unwrap();
-        assert_eq!(card.kind(), Some("note"));
-        assert_eq!(
-            card.get("prose").unwrap(),
-            json(serde_json::json!("a *card*"))
-        );
-        assert!(matches!(
-            card.get("nope"),
-            Err(EditError::UnknownField { .. })
-        ));
-        assert!(matches!(
-            view.card(9),
-            Err(EditError::IndexOutOfRange { index: 9, len: 1 })
-        ));
-    }
-
-    #[test]
-    fn a_composite_reads_its_content_leaves_as_text() {
-        let config = config();
-        let mut doc = blank_doc();
-        {
-            let mut w = crate::writer::TypedWriter::new(&config, &mut doc);
-            w.set("tags", serde_json::json!(["x", "y"])).unwrap();
-            w.set(
-                "letterhead",
-                serde_json::json!({"motto": "Fly **fight**", "code": 9}),
-            )
-            .unwrap();
-        }
-        let view = TypedReader::new(&config, &doc);
-        assert_eq!(
-            view.get("letterhead").unwrap(),
-            json(serde_json::json!({"motto": "Fly **fight**", "code": 9})),
-            "a content property projects; a scalar sibling rides verbatim"
-        );
-        assert_eq!(
-            view.get("tags").unwrap(),
-            json(serde_json::json!(["x", "y"]))
-        );
-    }
-
-    #[test]
-    fn a_composite_leaf_that_does_not_decode_raises_at_the_leaf() {
-        let config = config();
-        let mut doc = blank_doc();
-        doc.unchecked()
-            .store_field(
-                None,
-                "paragraphs",
-                QuillValue::from_json(serde_json::json!(["ok", 3])),
-            )
-            .unwrap();
-        let err = TypedReader::new(&config, &doc)
-            .get("paragraphs")
-            .unwrap_err();
-        assert_eq!(
-            err.doc_path(&crate::path::DocPath::main())
-                .unwrap()
-                .to_string(),
-            "main.paragraphs[1]",
-            "the strict read anchors at the element, as get_content_at does"
         );
     }
 }

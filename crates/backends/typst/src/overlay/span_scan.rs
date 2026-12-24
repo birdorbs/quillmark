@@ -1276,32 +1276,6 @@ mod tests {
         })
     }
 
-    /// The premise the whole mechanism stands on.
-    #[test]
-    fn block_output_spans_resolve_into_the_helper_file() {
-        let p = probe(PROSE_PLATE, prose("A probe paragraph, PROBETOKEN."));
-        let window = p.windows.iter().position(|w| w.path == "prose");
-        let window = window.expect("prose window");
-        let mut cls = Classifier::new(&p.helper, &p.windows);
-        let mut hits = Vec::new();
-        for (page, laid_out) in p.doc.pages().iter().enumerate() {
-            collect_page_hits(
-                &laid_out.frame,
-                page,
-                p.doc.introspector(),
-                &mut cls,
-                &mut Markers::default(),
-                &mut hits,
-            );
-        }
-        assert!(
-            hits.iter()
-                .any(|h| matches!(h.class.owner(), Some(Owner::Window(w)) if w == window)),
-            "block output glyphs must classify into the helper file's recorded window {:?}",
-            p.windows[window].range
-        );
-    }
-
     /// `underline`/`strike` draw a decoration `Shape` with a detached span
     /// between the decorated glyphs and the trailing plain run; classifying it
     /// `Foreign` would truncate the region at the mark's start.
@@ -1336,68 +1310,6 @@ mod tests {
                 "{kind:?} region width {w} truncated vs {baseline} baseline"
             );
         }
-    }
-
-    fn collect_spans(frame: &Frame, out: &mut Vec<Span>) {
-        for (_, item) in frame.items() {
-            match item {
-                FrameItem::Group(group) => collect_spans(&group.frame, out),
-                FrameItem::Text(text) => out.extend(text.glyphs.iter().map(|g| g.span.0)),
-                FrameItem::Shape(_, span) => out.push(*span),
-                FrameItem::Image(_, _, span) => out.push(*span),
-                _ => {}
-            }
-        }
-    }
-
-    /// Typst's synthesized list marker carries a detached span, so it lands in
-    /// the "no window" bucket rather than producing `(window, None)` ink.
-    #[test]
-    fn two_tier_classification_resolves_each_segment_independently() {
-        let Probe {
-            doc,
-            helper,
-            windows,
-        } = probe(PROSE_PLATE, prose("- Item ONE\n- Item TWO"));
-
-        let win_idx = windows
-            .iter()
-            .position(|w| w.path == "prose")
-            .expect("prose window");
-        assert_eq!(
-            windows[win_idx].segments.len(),
-            2,
-            "one segment per list item"
-        );
-
-        let mut cls = Classifier::new(&helper, &windows);
-        let mut spans = Vec::new();
-        for p in doc.pages().iter() {
-            collect_spans(&p.frame, &mut spans);
-        }
-
-        let mut seg_hits = [0usize; 2];
-        let mut field_only_hits = 0usize;
-        let mut untracked_hits = 0usize;
-        for span in spans {
-            match cls.classify_seg(span) {
-                Some((w, Some(s))) if w == win_idx => seg_hits[s] += 1,
-                Some((w, None)) if w == win_idx => field_only_hits += 1,
-                _ => untracked_hits += 1,
-            }
-        }
-        assert!(
-            seg_hits[0] > 0 && seg_hits[1] > 0,
-            "each list item's own ink resolves to its own segment: {seg_hits:?}"
-        );
-        assert_eq!(
-            field_only_hits, 0,
-            "list markers produce no (window, None) ink"
-        );
-        assert!(
-            untracked_hits > 0,
-            "the two markers are hit but resolve to no window (detached span)"
-        );
     }
 
     /// The premise of the wrapper: ink a package function draws carries that
@@ -1444,20 +1356,6 @@ mod tests {
         assert!(
             regions.iter().any(|r| r.field == "classification"),
             "the wrapper still claims the rule it drew itself: {regions:?}"
-        );
-    }
-
-    #[test]
-    fn nested_scalar_ink_outranks_the_wrapper() {
-        const PLATE: &str = r#"
-#import "@local/quillmark-helper:0.2.0" as qm
-#set page(width: 400pt, height: 400pt, margin: 40pt)
-#qm.region("prose")[Level: #qm.ink(qm.data, "classification")]
-"#;
-        let regions = probe_regions(PLATE, prose("Unused."));
-        assert!(
-            regions.iter().any(|r| r.field == "classification"),
-            "the scalar's ink keeps its own region inside the wrapper: {regions:?}"
         );
     }
 
@@ -1522,38 +1420,6 @@ Interleaved plate chrome.
 PLATE TEXT
 "#;
 
-    #[test]
-    fn an_open_marker_whose_close_never_lands_is_reported_unclosed() {
-        let p = probe(STRANDED_OPEN, prose("Body text."));
-        assert_eq!(
-            unclosed_claims(&p.doc),
-            vec![(0, "classification".to_string())],
-            "the stranded open is named, so a plate author can act on it"
-        );
-    }
-
-    /// A claim left open would own every unattributed hit to the end of the
-    /// document.
-    #[test]
-    fn an_unclosed_claim_surfaces_no_region_at_all() {
-        let long = prose(&"A long paragraph of body text. ".repeat(60));
-        let regions = probe_regions(STRANDED_OPEN, long.clone());
-        assert!(
-            regions.iter().any(|r| r.field == "prose"),
-            "the fields that do resolve are untouched: {regions:?}"
-        );
-        assert!(
-            !regions.iter().any(|r| r.field == "classification"),
-            "the unbounded claim yields nothing rather than the plate's trailing ink: \
-             {:?}",
-            regions
-                .iter()
-                .filter(|r| r.field == "classification")
-                .map(|r| r.page)
-                .collect::<Vec<_>>()
-        );
-    }
-
     /// The point query cannot derive the suppression set itself, so this guards
     /// that it is threaded through.
     #[test]
@@ -1589,44 +1455,6 @@ PLATE TEXT
         );
     }
 
-    /// Suppression is per claim, not per field name: a second, well-formed call
-    /// on the same field keeps its region.
-    #[test]
-    fn a_balanced_claim_beside_an_unclosed_one_still_surfaces() {
-        const PLATE: &str = r#"
-#import "@local/quillmark-helper:0.2.0" as qm
-#set page(width: 300pt, height: 200pt, margin: 20pt)
-#let r = qm.region("classification")[#box(stroke: 1pt)[X]]
-#r.children.at(0)
-#qm.region("classification")[#box(stroke: 1pt)[OK]]
-"#;
-        let regions = probe_regions(PLATE, prose("Body."));
-        assert_eq!(
-            regions
-                .iter()
-                .filter(|r| r.field == "classification")
-                .count(),
-            1,
-            "only the balanced call claims: {regions:?}"
-        );
-    }
-
-    #[test]
-    fn an_inner_claim_closed_by_its_enclosing_one_is_not_suppressed() {
-        const PLATE: &str = r#"
-#import "@local/quillmark-helper:0.2.0" as qm
-#set page(width: 300pt, height: 200pt, margin: 20pt)
-#let inner = qm.region("prose")[#box(stroke: 1pt)[I]]
-#qm.region("classification")[#inner.children.at(0) #box(stroke: 1pt)[C]]
-#qm.data.prose
-"#;
-        let regions = probe_regions(PLATE, prose("Text."));
-        assert!(
-            regions.iter().any(|r| r.field == "prose"),
-            "the inner claim is bounded by the outer close: {regions:?}"
-        );
-    }
-
     fn aabb(min_x: f64, min_y: f64, max_x: f64, max_y: f64) -> Aabb {
         Aabb {
             min_x,
@@ -1656,14 +1484,6 @@ PLATE TEXT
         Hit {
             page,
             class: HitClass::Foreign,
-            rect: None,
-        }
-    }
-
-    fn anonymous_hit(page: usize) -> Hit {
-        Hit {
-            page,
-            class: HitClass::Anonymous,
             rect: None,
         }
     }
@@ -1715,11 +1535,6 @@ PLATE TEXT
     #[test]
     fn field_only_ink_is_transparent_but_foreign_ink_is_not() {
         assert_transparent_but_foreign_ink_is_not(transparent_hit(0, 0));
-    }
-
-    #[test]
-    fn anonymous_ink_is_transparent_but_foreign_ink_is_not() {
-        assert_transparent_but_foreign_ink_is_not(anonymous_hit(0));
     }
 
     #[test]

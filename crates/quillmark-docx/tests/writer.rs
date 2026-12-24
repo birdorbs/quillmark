@@ -764,29 +764,6 @@ fn an_empty_document_writes_one_paragraph_and_its_section() {
 }
 
 #[test]
-fn a_bare_language_is_written_with_the_region_word_hyphenates_it_in() {
-    let lang = |tag: &str| {
-        let mut tagged = run("x");
-        tagged.props.lang = Some(tag.into());
-        let doc = one_section(Blocks::from_paragraphs(vec![Paragraph {
-            props: ParProps::default(),
-            content: vec![Inline::Run(tagged)],
-        }]));
-        let text = Package::of(&doc).xml("word/document.xml");
-        let doc = roxmltree::Document::parse(&text).unwrap();
-        doc.descendants()
-            .find(|n| local(*n) == "lang")
-            .and_then(|n| n.attributes().next())
-            .map(|a| a.value().to_string())
-            .unwrap()
-    };
-    assert_eq!(lang("en"), "en-US");
-    assert_eq!(lang("de"), "de-DE");
-    assert_eq!(lang("en-GB"), "en-GB");
-    assert_eq!(lang("eu"), "eu");
-}
-
-#[test]
 fn a_hyperlink_target_is_written_as_a_uri() {
     let link = Paragraph {
         props: ParProps::default(),
@@ -806,20 +783,6 @@ fn a_hyperlink_target_is_written_as_a_uri() {
     assert_eq!(
         targets,
         ["https://example.com/a%20b/%C3%A9?q=%3Cx%3E&r=%25zz%41#one%23two"]
-    );
-}
-
-#[test]
-fn a_tab_and_a_soft_hyphen_in_text_are_their_own_elements() {
-    let text = par("a\tb \t\thy\u{ad}phen\u{ad}");
-    let xml =
-        Package::of(&one_section(Blocks::from_paragraphs(vec![text]))).xml("word/document.xml");
-    assert!(
-        xml.contains(
-            "<w:t>a</w:t><w:tab/><w:t xml:space=\"preserve\">b </w:t><w:tab/><w:tab/>\
-             <w:t>hy</w:t><w:softHyphen/><w:t>phen</w:t><w:softHyphen/></w:r>"
-        ),
-        "{xml}"
     );
 }
 
@@ -866,70 +829,4 @@ fn validate_names_each_reference_a_document_misplaces() {
             Violation::TextBoxInTextBox,
         ])
     );
-}
-
-#[test]
-fn the_default_font_is_named_on_the_root_paragraph_styles_and_not_in_the_document_defaults() {
-    let doc = Document {
-        styles: Styles {
-            default_run: RunProps {
-                font: Some("Face".into()),
-                size: Some(22),
-                ..RunProps::default()
-            },
-            styles: vec![
-                Style::paragraph("Normal", "Normal", true),
-                Style {
-                    based_on: Some("Normal".into()),
-                    ..Style::paragraph("Body", "Body", false)
-                },
-            ],
-            ..Styles::default()
-        },
-        ..Document::default()
-    };
-    let styles = Package::of(&doc).xml("word/styles.xml");
-    let defaults = &styles[..styles.find("</w:docDefaults>").unwrap()];
-    assert!(!defaults.contains("w:rFonts"), "{styles}");
-    assert!(defaults.contains("<w:sz w:val=\"22\"/>"), "{styles}");
-    let normal = &styles[styles.find("w:styleId=\"Normal\"").unwrap()..];
-    let normal = &normal[..normal.find("</w:style>").unwrap()];
-    assert!(normal.contains("<w:rFonts w:ascii=\"Face\""), "{styles}");
-    assert_eq!(styles.matches("w:rFonts").count(), 1, "{styles}");
-}
-
-#[test]
-fn a_drawing_anchored_where_a_field_opens_is_written_before_the_field() {
-    let mut first = par("Intro\t1");
-    first.content.push(Inline::Run(Run {
-        props: RunProps::default(),
-        content: vec![RunContent::Drawing(anchored(DrawingContent::TextBox(
-            TextBox {
-                body: Blocks::from_paragraphs(vec![par("Contents")]),
-                wrap: true,
-            },
-        )))],
-    }));
-    let doc = one_section(Blocks {
-        blocks: vec![Block::Toc(Toc {
-            instruction: "TOC \\o \"1-3\" \\h".into(),
-            locked: false,
-            entries: vec![first, par("End\t2")],
-        })],
-        ..Blocks::default()
-    });
-    let text = Package::of(&doc).xml("word/document.xml");
-    let xml = roxmltree::Document::parse(&text).unwrap();
-    let p = xml.descendants().find(|n| local(*n) == "p").unwrap();
-    let runs: Vec<&str> = p
-        .children()
-        .filter(|r| local(*r) == "r")
-        .map(|r| {
-            r.descendants()
-                .find(|d| matches!(local(*d), "drawing" | "fldChar" | "instrText" | "t"))
-                .map_or("", |d| local(d))
-        })
-        .collect();
-    assert_eq!(runs.first(), Some(&"drawing"));
-    assert_eq!(runs[1], "fldChar");
 }

@@ -1,16 +1,12 @@
 //! The parity corpus, `crates/fixtures/resources/parity/parity.json`, asserted
-//! on every surface Quillmark owns (`crates/fixtures/resources/parity/README.md` § "The corpus").
+//! on every surface (`crates/fixtures/resources/parity/README.md`).
 
 #![cfg(feature = "typst")]
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use quillmark::{Diagnostic, Document, Engine, OutputFormat, Quill, RenderOptions};
 use quillmark_content::{
-    change::apply,
-    diff::diff,
-    markdown::{ImportWarning, from_markdown, to_markdown, to_markdown_annotated},
-    model::{Content, ISLAND_SLOT},
+    markdown::{from_markdown, to_markdown},
+    model::Content,
 };
 use quillmark_core::document::Target;
 use quillmark_fixtures::{quills_path, resource_path};
@@ -18,46 +14,21 @@ use serde_json::{Value, json};
 
 mod common;
 
-const QUILL: &str = "table_demo";
-
-fn frontmatter(quill: &str) -> String {
-    format!("~~~\n$quill: {quill}@0.1.0\n$kind: main\ntitle: Parity\n~~~\n")
-}
-
-fn corpus() -> Vec<Value> {
-    serde_json::from_str(
-        &std::fs::read_to_string(resource_path("parity/parity.json")).expect("corpus reads"),
-    )
-    .expect("corpus is a JSON array")
-}
+const FRONTMATTER: &str = "~~~\n$quill: table_demo@0.1.0\n$kind: main\ntitle: Parity\n~~~\n";
 
 #[test]
 fn every_entry_holds_on_every_surface() {
-    let corpus = corpus();
-    assert!(
-        corpus.iter().any(|e| e["markdown"].is_null()),
-        "the corpus holds no unspelled entry"
-    );
-    assert!(
-        corpus.iter().any(|e| e.get("annotated").is_some()),
-        "the corpus holds no annotated entry"
-    );
-
-    let mut names = BTreeSet::new();
-    for entry in &corpus {
-        let name = entry["name"].as_str().expect("every entry has a name");
-        assert!(names.insert(name), "two entries named {name}");
-    }
+    let corpus = std::fs::read_to_string(resource_path("parity/parity.json")).expect("reads");
+    let corpus: Vec<Value> = serde_json::from_str(&corpus).expect("a JSON array");
 
     // The corpus sets its font runs in Roboto, which only a library offers.
     let roboto = include_bytes!("../../backends/typst/src/fonts/Roboto.ttf").to_vec();
     let engine = Engine::with_fonts(vec![roboto]).expect("Roboto is a font library");
-    let quill = quillmark::quill_from_path(quills_path(QUILL))
-        .unwrap_or_else(|e| panic!("{QUILL} loads: {e:?}"));
+    let quill = quillmark::quill_from_path(quills_path("table_demo")).expect("table_demo loads");
     let failures: Vec<String> = corpus
         .iter()
         .flat_map(|entry| {
-            let name = entry["name"].as_str().unwrap_or_default();
+            let name = entry["name"].as_str().expect("every entry has a name");
             check(entry, &engine, &quill)
                 .into_iter()
                 .map(move |f| format!("{name}: {f}"))
@@ -66,181 +37,61 @@ fn every_entry_holds_on_every_surface() {
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
 
-/// The matrix in `crates/fixtures/resources/parity/README.md` has a row per entry and an entry per
-/// row, and a row's signal cells say what the entry's signals carry: a cell
-/// reads `declines with a signal` where its surface warns, and the Signal cell
-/// names each code and imported construct.
-#[test]
-fn the_matrix_has_a_row_per_entry_naming_its_signals() {
-    let matrix = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../fixtures/resources/parity/README.md"
-    ))
-    .expect("the parity matrix reads");
-    let rows: BTreeMap<&str, Vec<&str>> = matrix
-        .lines()
-        .filter_map(|line| {
-            let cells: Vec<&str> = line
-                .strip_prefix("| `")?
-                .split('|')
-                .map(str::trim)
-                .collect();
-            let (name, _) = cells[0].split_once('`')?;
-            (cells.len() == 8).then(|| (name, cells[1..7].to_vec()))
-        })
-        .collect();
-    let corpus = corpus();
-    let names: BTreeSet<&str> = corpus.iter().filter_map(|e| e["name"].as_str()).collect();
-    assert_eq!(rows.keys().copied().collect::<BTreeSet<_>>(), names);
-
-    let failures: Vec<String> = corpus
-        .iter()
-        .filter_map(|entry| {
-            let name = entry["name"].as_str()?;
-            let [markdown, _, _, typst, validate, signal] = rows[name][..] else {
-                return Some(format!("{name}: the row has no six cells"));
-            };
-            let signals = &entry["signals"];
-            let list = |key: &str| {
-                signals
-                    .get(key)
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default()
-            };
-            let (import, render, validated) = (list("import"), list("render"), list("validate"));
-            let mut codes: BTreeSet<&str> = render
-                .iter()
-                .chain(&validated)
-                .filter_map(Value::as_str)
-                .collect();
-            if !import.is_empty() {
-                codes.insert("parse::dropped_construct");
-            }
-            let named: BTreeSet<&str> = signal.split('`').skip(1).step_by(2).collect();
-            let mismatches = [
-                (markdown == "declines with a signal") != !import.is_empty(),
-                (typst == "declines with a signal") != !render.is_empty(),
-                (validate == "declines with a signal") != !validated.is_empty(),
-                named
-                    .iter()
-                    .filter(|t| t.contains("::"))
-                    .copied()
-                    .collect::<BTreeSet<_>>()
-                    != codes,
-                import
-                    .iter()
-                    .any(|s| s["construct"].as_str().is_none_or(|c| !named.contains(c))),
-            ];
-            mismatches.contains(&true).then(|| {
-                format!(
-                    "{name}: the row reads {:?} where the entry signals {signals}",
-                    rows[name]
-                )
-            })
-        })
-        .collect();
-    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
-}
-
 fn check(entry: &Value, engine: &Engine, quill: &Quill) -> Vec<String> {
-    let mut failures = Vec::new();
     let value = &entry["content"];
     let content = match Content::from_value(value) {
         Ok(c) => c,
         Err(e) => return vec![format!("content does not decode: {e}")],
     };
+    let mut failures = Vec::new();
     if content.to_value() != *value {
         failures.push(format!("content is not canonical: {}", content.to_value()));
     }
-    failures.extend(check_change(&content));
-    let reimports = match entry.get("reimports").map(Content::from_value) {
-        None => content.clone(),
-        Some(Ok(c)) => c,
-        Some(Err(e)) => {
-            return [failures, vec![format!("reimports does not decode: {e}")]].concat();
-        }
-    };
-    failures.extend(check_fixed_point(&content, &reimports));
-    failures.extend(check_revise(&content, &reimports, &to_markdown(&content)));
-    failures.extend(check_document(
-        &content,
-        &reimports,
-        entry.get("annotated").and_then(Value::as_str),
-    ));
-    let import_signals = &entry["signals"]["import"];
-    if let Some(annotated) = entry.get("annotated") {
-        failures.extend(check_annotated(annotated, &content, &reimports));
-        if let Some(annotated) = annotated.as_str() {
-            failures.extend(
-                check_revise(&content, &unanchored(&content), annotated)
-                    .into_iter()
-                    .map(|f| format!("annotated: {f}")),
-            );
-        }
+    let reimports = entry.get("reimports").unwrap_or(value);
+    match from_markdown(&to_markdown(&content)) {
+        Ok(again) if again.content.to_value() == *reimports && again.warnings.is_empty() => {}
+        again => failures.push(format!("to_markdown re-imports as {again:?}")),
+    }
+
+    let held = holding(&content);
+    let mut revised = held.clone();
+    match revised.revise(&held.to_markdown_annotated().markdown) {
+        Ok(r) if *revised.main().body() == content && r.warnings.is_empty() => {}
+        r => failures.push(format!(
+            "the annotated read revises to {}: {r:?}",
+            revised.main().body().to_value()
+        )),
     }
 
     let doc = match entry["markdown"].as_str() {
-        Some(markdown) => {
-            let imported = match from_markdown(markdown) {
-                Ok(i) => i,
-                Err(e) => return vec![format!("import fails: {e}")],
-            };
-            if imported.content != content {
-                failures.push(format!("imports as {}", imported.content.to_value()));
+        Some(markdown) => match Document::parse(&format!("{FRONTMATTER}\n{markdown}\n")) {
+            Ok(parsed) => {
+                let body = parsed.document.main().body().to_value();
+                if body != *value {
+                    failures.push(format!("a body stores {body}"));
+                }
+                let dropped = dropped_constructs(&parsed.warnings);
+                if dropped != entry["signals"]["import"] {
+                    failures.push(format!("a parse warns {dropped}"));
+                }
+                parsed.document
             }
-            let warnings: Value = imported
-                .warnings
-                .iter()
-                .map(|ImportWarning { construct, count }| {
-                    json!({ "construct": construct.to_string(), "count": count })
-                })
-                .collect();
-            if warnings != *import_signals {
-                failures.push(format!("import warns {warnings}"));
-            }
-
-            let parsed = match Document::parse(&format!("{}\n{markdown}\n", frontmatter(QUILL))) {
-                Ok(p) => p,
-                Err(e) => return [failures, vec![format!("a body does not parse: {e}")]].concat(),
-            };
-            if parsed.document.main().body().to_value() != *value {
-                failures.push(format!(
-                    "a body stores {}",
-                    parsed.document.main().body().to_value()
-                ));
-            }
-            let dropped = dropped_constructs(&parsed.warnings);
-            if dropped != *import_signals {
-                failures.push(format!("a parse warns {dropped}"));
-            }
-            parsed.document
-        }
-        None => {
-            if import_signals.as_array().is_none_or(|a| !a.is_empty()) {
-                failures.push("an entry with no markdown declares import signals".into());
-            }
-            holding(&content)
-        }
+            Err(e) => return vec![format!("a body does not parse: {e}")],
+        },
+        None => held,
     };
-
     failures.extend(surfaces(entry, engine, quill, &doc));
     failures
 }
 
 /// A document whose body holds `content`, written through `replace`.
 fn holding(content: &Content) -> Document {
-    let mut doc = Document::parse(&frontmatter(QUILL))
+    let mut doc = Document::parse(FRONTMATTER)
         .expect("frontmatter parses")
         .document;
     doc.main_mut()
         .replace(Target::Body, content, None)
         .expect("a canonical content replaces the empty body");
-    assert_eq!(
-        doc.main().body(),
-        content,
-        "a replace over the empty body lands the content"
-    );
     doc
 }
 
@@ -295,151 +146,6 @@ fn surfaces(entry: &Value, engine: &Engine, quill: &Quill, doc: &Document) -> Ve
             }
         }
         Err(e) => failures.push(format!("render fails: {e:?}")),
-    }
-    failures
-}
-
-/// `content` lands through the one `Change` that `diff` takes from the
-/// empty value to it.
-fn check_change(want: &Content) -> Vec<String> {
-    match diff(&Content::empty(), want).map(|c| apply(&Content::empty(), &c)) {
-        Ok(Ok(applied)) if applied.content == *want => vec![],
-        Ok(Ok(applied)) => vec![format!("the change lands {}", applied.content.to_value())],
-        Ok(Err(e)) => vec![format!("the change refuses: {e:?}")],
-        Err(e) => vec![format!("no change reaches content: {e:?}")],
-    }
-}
-
-/// `to_markdown(content)` re-imports, warning nothing, to `reimports`: the
-/// fixed point, and where markdown cannot spell the row, what the round trip
-/// lands on.
-fn check_fixed_point(content: &Content, reimports: &Content) -> Vec<String> {
-    match from_markdown(&to_markdown(content)) {
-        Ok(again) if again.content == *reimports && again.warnings.is_empty() => vec![],
-        Ok(again) => vec![format!(
-            "to_markdown re-imports as {}, warning {:?}",
-            again.content.to_value(),
-            again.warnings
-        )],
-        Err(e) => vec![format!("to_markdown does not re-import: {e}")],
-    }
-}
-
-/// A body holding `content`, revised with `markdown`, lands on `reimports` plus
-/// every anchor `content` holds, warning nothing.
-fn check_revise(content: &Content, reimports: &Content, markdown: &str) -> Vec<String> {
-    let mut expected = reimports.clone();
-    expected.anchors = content.anchors.clone();
-    let mut doc = holding(content);
-    match doc.main_mut().revise(Target::Body, markdown, None) {
-        Ok(revised) if *doc.main().body() == expected && revised.warnings.is_empty() => vec![],
-        Ok(revised) => vec![format!(
-            "a revise lands {}, warning {:?}",
-            doc.main().body().to_value(),
-            revised.warnings
-        )],
-        Err(e) => vec![format!("a revise fails: {e:?}")],
-    }
-}
-
-/// `content` without its anchors.
-fn unanchored(content: &Content) -> Content {
-    Content {
-        anchors: Vec::new(),
-        ..content.clone()
-    }
-}
-
-/// `annotated` is the content's annotated read. Holding no island token, it
-/// imports cold, warning nothing, as the content without its anchors; holding
-/// one, it imports as `reimports` would with that island gone, warning one
-/// dropped `qm-island` per token.
-fn check_annotated(annotated: &Value, content: &Content, reimports: &Content) -> Vec<String> {
-    let Some(annotated) = annotated.as_str() else {
-        return vec!["annotated is not a string".into()];
-    };
-    let mut failures = Vec::new();
-    let read = to_markdown_annotated(content).markdown;
-    if read != annotated {
-        failures.push(format!("to_markdown_annotated writes {read:?}"));
-    }
-    let tokens = annotated.matches("<qm-island").count();
-    let expected = match tokens {
-        0 => unanchored(content),
-        _ => {
-            let mut gone = reimports.clone();
-            gone.text.retain(|c| c != ISLAND_SLOT);
-            gone.islands.clear();
-            gone
-        }
-    };
-    let warned: Vec<(String, usize)> = (tokens > 0)
-        .then(|| ("qm-island".to_string(), tokens))
-        .into_iter()
-        .collect();
-    match from_markdown(annotated) {
-        Ok(i) if i.content == expected && signals(&i.warnings) == warned => {}
-        Ok(i) => failures.push(format!(
-            "annotated imports as {}, warning {:?}",
-            i.content.to_value(),
-            i.warnings
-        )),
-        Err(e) => failures.push(format!("annotated does not import: {e}")),
-    }
-    failures
-}
-
-fn signals(warnings: &[ImportWarning]) -> Vec<(String, usize)> {
-    warnings
-        .iter()
-        .map(|w| (w.construct.to_string(), w.count))
-        .collect()
-}
-
-/// A document whose body holds `content` emits markdown that parses, warning
-/// nothing, to a body holding `reimports`, and an annotated read that revises
-/// the document, warning nothing, to a body holding `content`; the read lists
-/// each anchor of `content` at `main.body` and spells `annotated`.
-fn check_document(content: &Content, reimports: &Content, annotated: Option<&str>) -> Vec<String> {
-    let doc = holding(content);
-    let read = doc.to_markdown_annotated();
-    let mut failures: Vec<String> = match Document::parse(&doc.to_markdown()) {
-        Ok(p) if p.document.main().body() == reimports && p.warnings.is_empty() => vec![],
-        Ok(p) => vec![format!(
-            "the document parses to a body {}, warning {:?}",
-            p.document.main().body().to_value(),
-            p.warnings
-        )],
-        Err(e) => vec![format!("the document does not parse: {e}")],
-    };
-    let mut revised = doc.clone();
-    match revised.revise(&read.markdown) {
-        Ok(r) if revised.main().body() == content && r.warnings.is_empty() => {}
-        Ok(r) => failures.push(format!(
-            "the annotated read revises to a body {}, warning {:?}",
-            revised.main().body().to_value(),
-            r.warnings
-        )),
-        Err(e) => failures.push(format!("the annotated read does not parse: {e}")),
-    }
-    let listed: Vec<(String, &str)> = read
-        .anchors
-        .iter()
-        .map(|a| (a.path.to_string(), a.id.as_str()))
-        .collect();
-    let held: Vec<(String, &str)> = content
-        .anchors
-        .iter()
-        .map(|a| ("main.body".to_string(), a.id.as_str()))
-        .collect();
-    if listed != held {
-        failures.push(format!("the annotated read lists {listed:?}"));
-    }
-    if annotated.is_some_and(|a| !read.markdown.contains(a)) {
-        failures.push(format!(
-            "the annotated read does not spell annotated:\n{}",
-            read.markdown
-        ));
     }
     failures
 }

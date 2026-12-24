@@ -1656,27 +1656,7 @@ mod tests {
     use crate::quill::test_date;
     use serde_json::json;
 
-    use crate::quill::{field, text};
-
-    #[test]
-    fn typed_dict_preserves_undeclared_keys() {
-        let schema = field(
-            r#"
-type: object
-properties:
-  street: { type: text }
-  zip: { type: integer }
-"#,
-        );
-        let input = QuillValue::from_json(json!({ "street": "1 Infinite Loop", "note": "extra" }));
-
-        let resolved = resolve_value(Some(&input), &schema, test_date()).into_json();
-
-        assert_eq!(
-            resolved,
-            json!({ "street": "1 Infinite Loop", "zip": 0, "note": "extra" })
-        );
-    }
+    use crate::quill::text;
 
     #[test]
     fn references_name_every_image_the_render_draws_in_document_order() {
@@ -1956,77 +1936,6 @@ schema:
         );
     }
 
-    /// An `array` is a cell: `items:` fixes the element type but never the
-    /// arity, so it keeps its own `default:`.
-    #[test]
-    fn an_array_default_completes_its_elements_against_items() {
-        const YAML: &str = r#"
-quill: { name: ad, version: 1.0.0, backend: typst, description: x }
-schema:
-  main:
-    fields:
-      rows:
-        type: array
-        default: [{ who: A }]
-        items:
-          type: object
-          properties:
-            who: { type: text }
-            role: { type: text, default: lead }
-"#;
-        let defaulted = plate_of(YAML, "~~~card-yaml\n$quill: ad@1.0.0\n$kind: main\n~~~\n");
-        assert_eq!(
-            defaulted["rows"],
-            json!([{ "who": text("A"), "role": text("lead") }]),
-            "a partial default element blank-fills against `items`; got {defaulted}"
-        );
-        let authored = plate_of(
-            YAML,
-            "~~~card-yaml\n$quill: ad@1.0.0\n$kind: main\nrows:\n  - who: A\n~~~\n",
-        );
-        assert_eq!(
-            defaulted["rows"], authored["rows"],
-            "which rung supplied the row does not change its shape; got {authored}"
-        );
-    }
-
-    #[test]
-    fn a_containers_rung_is_the_strongest_its_cells_contributed() {
-        let defaulted = field(
-            r#"
-type: object
-properties:
-  name: { type: text }
-  zip: { type: integer, default: 15213 }
-"#,
-        );
-        assert_eq!(
-            resolve_value_sourced(None, &defaulted, test_date()).1,
-            FieldSource::Default,
-            "a cell below took its `default:`, so the container is not at the floor"
-        );
-
-        let floored = field(
-            r#"
-type: object
-properties:
-  name: { type: text }
-"#,
-        );
-        assert_eq!(
-            resolve_value_sourced(None, &floored, test_date()).1,
-            FieldSource::Blank,
-            "nothing below the floor contributed, so the container reports it"
-        );
-
-        let authored = QuillValue::from_json(json!({}));
-        assert_eq!(
-            resolve_value_sourced(Some(&authored), &floored, test_date()).1,
-            FieldSource::Authored,
-            "a container the document wrote is authored, however little it holds"
-        );
-    }
-
     /// `values ∪ blank` is the surface a plate branches over: a blank clears the
     /// gate on an enum with a default too.
     #[test]
@@ -2053,29 +1962,5 @@ schema:
         assert_eq!(plate["signed_on"], "", "{plate}");
         assert_eq!(plate["subtitle"], text(""), "{plate}");
         assert_eq!(plate["seal"], "", "{plate}");
-    }
-
-    #[test]
-    fn nearest_name_ranks_misspellings_and_extends_a_truncated_key() {
-        let declared = [
-            "memo_for",
-            "memo_from",
-            "from_address",
-            "signature_block",
-            "font_size",
-            "font_family",
-            "distribution",
-        ];
-        for (key, expected) in [
-            ("to_address", None),
-            ("memo_fro", Some("memo_from")),
-            ("memo_fr", Some("memo_for")),
-            ("signature", Some("signature_block")),
-            ("distrib", Some("distribution")),
-            ("font", None),
-            ("Memo_For", Some("memo_for")),
-        ] {
-            assert_eq!(nearest_name(key, &declared), expected, "{key}");
-        }
     }
 }

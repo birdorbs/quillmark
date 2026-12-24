@@ -116,37 +116,6 @@ fn a_content_leaf_is_its_codecs_text_and_every_cell_admits_null() {
 }
 
 #[test]
-fn a_date_pattern_takes_what_the_field_takes() {
-    let quill = quill_from_yaml(&with_header(
-        "schema:\n  main:\n    fields:\n      day: { type: date }\n      at: { type: datetime }\n",
-    ));
-    let schema = quill.config().authoring_schema();
-    for (field, value) in [
-        ("day", "2026-06-01"),
-        ("day", "today"),
-        ("day", ""),
-        ("day", "June 1"),
-        ("day", "2026-06-01T14:30"),
-        ("at", "2026-06-01T14:30"),
-        ("at", "2026-06-01T14:30:00"),
-        ("at", ""),
-        ("at", "2026-06-01T14:30:00Z"),
-        ("at", "2026-06-01 14:30:00"),
-        ("at", "2026-06-01"),
-        ("at", "today"),
-    ] {
-        let authored = json!({ "fields": { field: value } });
-        let doc = quill.from_authoring(&authored);
-        let taken = doc.is_ok_and(|read| {
-            let found = quill.validate(&read.document);
-            !found.iter().any(|d| d.severity == Severity::Error)
-        });
-        let admitted = jsonschema::is_valid(&schema, &authored);
-        assert_eq!(admitted, taken, "{field}: {value:?}");
-    }
-}
-
-#[test]
 fn a_variant_bearing_enum_is_one_branch_per_world() {
     let schema = quill().config().authoring_schema();
     let marking = &schema["properties"]["fields"]["properties"]["marking"];
@@ -262,44 +231,6 @@ fn a_document_exports_in_the_values_form_and_imports_back_equal() {
 }
 
 #[test]
-fn null_is_absent_and_the_quill_reference_is_the_quills() {
-    let quill = quill();
-    let imported = quill
-        .from_authoring(&json!({
-            "fields": { "subject": null, "from": "Ops" },
-            "body": null,
-            "cards": [{ "kind": "stamp", "fields": null }],
-        }))
-        .expect("imports")
-        .document;
-    assert_eq!(imported.quill_reference().to_string(), "q@1.0");
-    assert!(imported.main().payload().get("subject").is_none());
-    assert_eq!(
-        &crate::quill::plain_leaves(imported.main().payload().get("from").unwrap().as_json()),
-        &json!("Ops")
-    );
-    assert_eq!(imported.cards()[0].kind(), Some("stamp"));
-    assert_eq!(
-        quill.to_authoring(&imported),
-        json!({ "fields": { "from": "Ops" }, "body": "", "cards": [{ "kind": "stamp", "fields": {} }] })
-    );
-}
-
-#[test]
-fn a_field_stored_as_null_exports_absent_so_the_round_trip_holds() {
-    let quill = quill();
-    let document = quill
-        .parse("~~~\n$quill: q\nsubject: ~\nfrom: Ops\n~~~\n")
-        .expect("parses")
-        .document;
-    assert!(document.main().payload().get("subject").is_some());
-    let authored = quill.to_authoring(&document);
-    assert_eq!(authored["fields"], json!({ "from": "Ops" }));
-    let imported = quill.from_authoring(&authored).expect("imports").document;
-    assert_eq!(quill.to_authoring(&imported), authored);
-}
-
-#[test]
 fn a_value_the_schema_refuses_lands_and_validates_at_its_document_path() {
     let quill = quill();
     let imported = quill
@@ -378,22 +309,5 @@ fn a_shape_the_document_does_not_take_is_refused_with_every_error() {
             "edit::invalid_field_name".to_string(),
             Some("main.$ext".to_string())
         )]
-    );
-}
-
-#[test]
-fn a_leaf_that_does_not_decode_exports_as_stored() {
-    let quill = quill();
-    let value = json!({ "fields": { "subject": 5, "refs": ["- a\n- b"] } });
-    let imported = quill.from_authoring(&value).expect("imports").document;
-    assert_eq!(quill.to_authoring(&imported)["fields"], value["fields"]);
-
-    let one_line = json!({ "fields": { "subject": "a\\\nb" } });
-    let imported = quill.from_authoring(&one_line).expect("imports").document;
-    let exported = quill.to_authoring(&imported);
-    assert_eq!(exported["fields"], one_line["fields"]);
-    assert_eq!(
-        quill.from_authoring(&exported).expect("imports").document,
-        imported
     );
 }

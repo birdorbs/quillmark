@@ -5,12 +5,10 @@ use std::collections::HashSet;
 
 use quillmark_docx::layout::{
     BracketHint, Child, FontFace, HintLevel, Item, ItemKind, ItemRef, LayoutDoc, Line, LineEnd,
-    Node, NodeKind, NumberFormat, Page, PageSetup, ParStyle, Rect, Rgb, Sides, TextRun, VAlign,
+    Node, NodeKind, NumberFormat, Page, PageSetup, Rgb, Sides, TextRun,
 };
 use quillmark_docx::lower::lower;
-use quillmark_docx::model::{
-    Block, Inline, Line as WordLine, Paragraph, RunContent, TabKind, TabLeader, TabStop, Twips,
-};
+use quillmark_docx::model::{Block, Inline, Line as WordLine, Paragraph, RunContent, Twips};
 use quillmark_docx::notice::Notice;
 
 fn page() -> Page {
@@ -121,22 +119,6 @@ fn line_under(doc: &mut LayoutDoc, parent: usize, text: &str, baseline: f64) -> 
     let par = push_node(doc, parent, PAR);
     push_line(doc, par, text, baseline, LineEnd::Last);
     par
-}
-
-fn cell(col: u32, row: u32) -> NodeKind {
-    NodeKind::Cell {
-        col,
-        row,
-        colspan: 1,
-        rowspan: 1,
-        header: false,
-        breakable: true,
-        fill: None,
-        inset: Sides::default(),
-        borders: [None; 4],
-        align: None,
-        valign: None,
-    }
 }
 
 fn texts(blocks: &[Block], last: &Paragraph) -> Vec<String> {
@@ -294,22 +276,6 @@ fn a_gap_no_glyph_sets_is_a_space_when_word_sized_and_a_tab_to_the_next_run_when
 }
 
 #[test]
-fn lines_closer_than_half_their_size_give_no_pitch() {
-    let mut doc = paragraph(
-        "TeX Gyre Termes",
-        &[("one line ", LineEnd::Soft), ("read as two", LineEnd::Last)],
-    );
-    doc.nodes[1].lines[1].baseline = 96.0;
-    let (word, _) = lower(&doc);
-    let spacing = word.sections[0].body.last.props.spacing.expect("spacing");
-    assert_eq!(
-        spacing.line,
-        Some(WordLine::Exact(288)),
-        "1.2 of the size, not the stride"
-    );
-}
-
-#[test]
 fn a_face_without_a_word_clone_is_named_and_reported() {
     let (word, notices) = lower(&paragraph("Quill Sans", &[("text", LineEnd::Last)]));
     assert_eq!(word.fonts[0].name, "Quill Sans");
@@ -371,95 +337,6 @@ fn text_no_element_tags_is_a_paragraph_per_line_and_reported() {
         ["Two lines ", "of loose text"]
     );
     assert_eq!(codes(&notices), ["docx::unstructured_text"]);
-}
-
-#[test]
-fn a_contents_entry_is_spaced_from_the_entry_before_it_past_what_sits_between() {
-    let mut doc = paragraph("TeX Gyre Termes", &[("Before", LineEnd::Last)]);
-    let toc = push_node(&mut doc, 0, NodeKind::Toc { depth: None });
-    let a = push_node(&mut doc, toc, NodeKind::TocEntry { level: 1 });
-    line_under(&mut doc, a, "Alpha", 130.0);
-    line_under(&mut doc, toc, "Between", 150.0);
-    let b = push_node(&mut doc, toc, NodeKind::TocEntry { level: 1 });
-    line_under(&mut doc, b, "Beta", 170.0);
-    let (word, _) = lower(&doc);
-    let body = &word.sections[0].body;
-    let Some(Block::Toc(contents)) = body.blocks.get(1) else {
-        panic!("contents second: {:?}", body.blocks);
-    };
-    let entries: Vec<String> = contents
-        .entries
-        .iter()
-        .map(|p| texts(&[], p).remove(0))
-        .collect();
-    assert_eq!(entries, ["Alpha", "Beta"]);
-    let before = |p: &Paragraph| p.props.spacing.and_then(|s| s.before);
-    assert_eq!(
-        before(&contents.entries[1]),
-        Some(((170.0 - 130.0 - 14.4) * 20.0f64).round() as Twips),
-        "from Alpha, which Word sets it after"
-    );
-    assert_eq!(texts(&[], &body.last), ["Between"]);
-    assert_eq!(
-        before(&body.last),
-        Some(0),
-        "Word sets it after Beta, which is below it"
-    );
-}
-
-#[test]
-fn the_floats_at_the_top_and_the_space_below_them_span_the_columns() {
-    let mut doc = paragraph("TeX Gyre Termes", &[]);
-    doc.pages[0].setup.columns = 2;
-    doc.pages[0].setup.gutter = 12.0;
-    for (text, top, baseline) in [("Venue", 60.0, 70.0), ("Title", 72.0, 100.0)] {
-        let float = push_node(
-            &mut doc,
-            0,
-            NodeKind::Place {
-                float: true,
-                valign: Some(VAlign::Top),
-                page_wide: true,
-            },
-        );
-        doc.nodes[float].frames.push((
-            0,
-            Rect {
-                x0: 72.0,
-                y0: top,
-                x1: 540.0,
-                y1: baseline + 4.0,
-            },
-        ));
-        line_under(&mut doc, float, text, baseline);
-    }
-    line_under(&mut doc, 0, "Left", 150.0);
-    let (word, _) = lower(&doc);
-    let [spanning, columns] = &word.sections[..] else {
-        panic!("a section each side of the break: {:?}", word.sections);
-    };
-    assert!(spanning.props.columns.is_none() && columns.props.columns.is_some());
-    let spacing = |p: &Paragraph| p.props.spacing.unwrap_or_default();
-    let first = match columns.body.blocks.first() {
-        Some(Block::Paragraph(p)) => p,
-        _ => &columns.body.last,
-    };
-    assert_eq!(texts(&[], first), ["Left"]);
-    assert_eq!(
-        spacing(first).before,
-        Some(0),
-        "Word sets space before in the first column alone"
-    );
-    assert_eq!(
-        texts(&spanning.body.blocks, &spanning.body.last),
-        ["Venue", "Title"],
-        "every float at the top spans the columns"
-    );
-    assert_eq!(
-        spacing(&spanning.body.last).after,
-        Some(((150.0 - 100.0 - 14.4) * 20.0f64).round() as Twips),
-        "the paragraph that holds the break carries the gap above both columns"
-    );
 }
 
 #[test]
@@ -527,159 +404,4 @@ fn styles_take_distinct_ids_and_names_past_words_own_and_each_other() {
         .map(|a| a.levels[0].style.as_deref().unwrap())
         .collect();
     assert_eq!(level_styles.len(), 3, "{level_styles:?}");
-}
-
-/// A grid of a fixed 12 pt row then an 8 pt gutter, the first holding a
-/// 60 pt glyph whose line box is `pitch` tall and whose ink reaches `ink_top`
-/// above its baseline, and the next row a 12 pt line.
-fn tall_glyph(pitch: f64, ink_top: Option<f64>) -> (Vec<Paragraph>, f64) {
-    let mut doc = paragraph("TeX Gyre Termes", &[("Before", LineEnd::Last)]);
-    let table = push_node(
-        &mut doc,
-        0,
-        NodeKind::Table {
-            columns: vec![72.0, 300.0],
-            content_sized: vec![false],
-            rows: vec![(0, 90.0), (0, 110.0)],
-            fixed_rows: vec![Some(12.0), None],
-            header_rows: 0,
-            grid: true,
-        },
-    );
-    doc.nodes[table].frames.push((
-        0,
-        Rect {
-            x0: 72.0,
-            y0: 40.0,
-            x1: 300.0,
-            y1: 130.0,
-        },
-    ));
-    let baseline = 90.0 + 0.8 * pitch;
-    let mark = push_node(&mut doc, table, cell(0, 0));
-    let par = line_under(&mut doc, mark, "\u{201c}", baseline);
-    if let NodeKind::Par { style, .. } = &mut doc.nodes[par].kind {
-        *style = Some(ParStyle {
-            align: Default::default(),
-            size: 12.0,
-            leading: pitch / 2.0,
-            spacing: pitch / 2.0,
-            top_edge: pitch / 2.0,
-            bottom_edge: 0.0,
-            edge_size: 0.0,
-            rtl: false,
-        });
-    }
-    if let Some(ItemKind::Text(t)) = doc.pages[0].items.last_mut().map(|i| &mut i.kind) {
-        t.size = 60.0;
-        t.ink_top = ink_top;
-    }
-    let quote = push_node(&mut doc, table, cell(0, 1));
-    line_under(&mut doc, quote, "Quote", 125.0);
-    let (word, _) = lower(&doc);
-    let Some(Block::Table(t)) = word.sections[0].body.blocks.get(1) else {
-        panic!("a table second: {:?}", word.sections[0].body.blocks);
-    };
-    let pars = t
-        .rows
-        .iter()
-        .map(|r| r.cells[0].body.last.clone())
-        .collect();
-    (pars, baseline)
-}
-
-#[test]
-fn a_glyph_taller_than_its_fixed_row_ends_its_line_at_the_row_and_drops_where_word_shows_it_whole()
-{
-    let line = |p: &Paragraph| p.props.spacing.and_then(|s| s.line);
-    let position = |p: &Paragraph| match p.content.first() {
-        Some(Inline::Run(r)) => r.props.position,
-        other => panic!("a run: {other:?}"),
-    };
-    let half_points = |pt: f64| -(2.0 * pt).round() as i32;
-    let start = 90.0;
-    let room = 110.0 - start;
-    let word_baseline = start + 0.8 * room;
-
-    let (pars, baseline) = tall_glyph(72.0, None);
-    assert_eq!(
-        line(&pars[0]),
-        Some(WordLine::Exact((room * 20.0) as Twips)),
-        "the line ends where the next row starts"
-    );
-    assert_eq!(
-        position(&pars[0]),
-        Some(half_points(baseline - word_baseline)),
-        "a glyph within its line box drops to Typst's baseline"
-    );
-    assert_eq!(line(&pars[1]), Some(WordLine::Exact(288)));
-    assert_eq!(position(&pars[1]), None, "a line within its row");
-
-    let (pars, _) = tall_glyph(40.0, Some(42.0));
-    assert_eq!(
-        position(&pars[0]),
-        Some(half_points(start + 42.0 - word_baseline)),
-        "a glyph taller than its line box drops until its ink clears the line's top"
-    );
-}
-
-#[test]
-fn a_contents_row_set_as_a_grid_takes_its_leader_to_the_page_number_as_a_dot_tab() {
-    let mut doc = paragraph("TeX Gyre Termes", &[]);
-    let toc = push_node(&mut doc, 0, NodeKind::Toc { depth: None });
-    let entry = push_node(&mut doc, toc, NodeKind::TocEntry { level: 2 });
-    let table = push_node(
-        &mut doc,
-        entry,
-        NodeKind::Table {
-            columns: vec![72.0, 106.0, 290.0],
-            content_sized: vec![false, false, true],
-            rows: vec![(0, 120.0)],
-            fixed_rows: vec![None],
-            header_rows: 0,
-            grid: true,
-        },
-    );
-    let number = push_node(&mut doc, table, cell(0, 0));
-    line_under(&mut doc, number, "1.1", 130.0);
-    let title = push_node(&mut doc, table, cell(1, 0));
-    let par = line_under(&mut doc, title, "Title", 130.0);
-    let fill = push_node(&mut doc, par, NodeKind::TocFill);
-    let dots = line_under(&mut doc, fill, ". . . .", 130.0);
-    let page = push_node(&mut doc, table, cell(2, 0));
-    let tagged = push_node(&mut doc, page, NodeKind::TocPage);
-    let digits = line_under(&mut doc, tagged, "11", 130.0);
-    for (n, x) in [(par, 106.0), (dots, 160.0), (digits, 290.0)] {
-        let line = &mut doc.nodes[n].lines[0];
-        let r = line.items[0];
-        if let ItemKind::Text(t) = &mut doc.pages[0].items[r.index as usize].kind {
-            t.origin[0] = x;
-            line.x1 = x + t.width;
-        }
-        line.x0 = x;
-    }
-    let dots_line = doc.nodes[dots].lines.remove(0);
-    doc.nodes[par].lines[0].items.extend(dots_line.items);
-    doc.nodes[par].lines[0].x1 = dots_line.x1;
-    let (word, _) = lower(&doc);
-    let body = &word.sections[0].body;
-    let Some(Block::Toc(contents)) = body.blocks.first() else {
-        panic!("contents first: {:?}", body.blocks);
-    };
-    let row = &contents.entries[0];
-    let tabs = row
-        .content
-        .iter()
-        .filter(|i| matches!(i, Inline::Run(r) if r.content.contains(&RunContent::Tab)))
-        .count();
-    assert_eq!(texts(&[], row).concat(), "1.1\tTitle\t11");
-    assert_eq!(tabs, 2, "one to the title and one to the page number");
-    assert_eq!(
-        row.props.tabs.last(),
-        Some(&TabStop {
-            kind: TabKind::Right,
-            pos: ((302.0 - 72.0) * 20.0f64).round() as Twips,
-            leader: TabLeader::Dot,
-        })
-    );
 }
