@@ -11,14 +11,16 @@
 [![CI](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-lightgray.svg)](LICENSE)
 
-Quillmark turns a document template into a form people fill in that gers rendered to a PDF or Word file. The template is a **quill**: the fields a document has, and a layout that prints them, written in [Typst](https://typst.app) or laid over an existing PDF form. A document fills in the fields, from the form, from Markdown or from your code.
+Quillmark is a document framework that maps content to layout. Just define the document's fields and how they flow into [Typst](https://typst.app). Your users fill it in with Markdown, JSON, or the [Svelte editor](https://play.quillmark.dev) and get back validated PDF, SVG, PNG, or Word files.
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-dark.png">
-  <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-light.png" alt="Left: the invoice quill's Quill.yaml declaring typed line items and a status enum whose paid variant carries a paid_on date, then the Markdown a writer submits, then the validation error a quantity of 'six' raises. Right: the rendered invoice, its line amounts, total, due date and PAID stamp computed by the plate.">
+  <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-light.png" alt="Left: the invoice quill's Quill.yaml declaring typed line items, then the form it gives people, filled in, then the validation error a quantity of 'six' raises. Right: the rendered invoice, its line amounts, total, due date and PAID stamp computed by the layout.">
 </picture>
+</p>
 
-This is the [`invoice`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/invoice/0.1.0) quill rendering [a Markdown file](https://github.com/birdorbs/quillmark/blob/main/docs/assets/gallery/invoice.md). The layout computes the amounts, tax, total and due date. A value of the wrong type fails with an error that names the field.
+The form and the page both come from the [`invoice`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/invoice/0.1.0) **quill**. A quill is a document template: its fields and its layout. This one computes the amounts, tax, total and due date. A value of the wrong type fails with an error that names the field.
 
 ## Try it
 
@@ -30,6 +32,10 @@ cd letter && npx quillmark serve --watch --open
 ```
 
 That opens a letter's form beside its page. The [Quickstart](https://quillmark.dev/getting-started/quickstart/) goes on from there, and [Why Quillmark](https://quillmark.dev/getting-started/why/) says when to use it and when not to.
+
+## Used by
+
+[TongueToQuill](https://tonguetoquill.com): 150K+ real-world documents exported for 65K+ government users. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
 
 ## Packages
 
@@ -45,10 +51,6 @@ That opens a letter's form beside its page. The [Quickstart](https://quillmark.d
 Rendering runs where you call it, the browser included: there is no hosted service. The `quillmark` tool and the Svelte packages are developed in [birdorbs/quillmark-js](https://github.com/birdorbs/quillmark-js). To export Word from your own Typst program, use [`quillmark-docx`](https://docs.rs/quillmark-docx). The other crates here are internal.
 
 The guides are at [quillmark.dev](https://quillmark.dev/), and [llms.txt](https://quillmark.dev/llms.txt) indexes them for agents. [Render from code](https://quillmark.dev/integration/) has a first render in each language.
-
-## Used by
-
-[TongueToQuill](https://tonguetoquill.com): 150K+ real-world documents exported for 65K+ government users. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
 
 ## Status
 
