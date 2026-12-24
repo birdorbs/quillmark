@@ -48,7 +48,7 @@ export default defineConfig({
 		starlight({
 			title: 'Quillmark',
 			description:
-				'Quillmark is an open-source framework for document templates people fill in: typed fields, a Typst layout or PDF form, an editor with live preview, and validated PDF, SVG, PNG or Word out.',
+				'Quillmark is an open-source framework that turns Markdown, JSON, or live editing into polished PDF, Word, SVG and PNG files, from templates you design in Typst. It also fills in PDF forms you already have.',
 			logo: {
 				light: './public/assets/logo-on-light.svg',
 				dark: './public/assets/logo-on-dark.svg'
