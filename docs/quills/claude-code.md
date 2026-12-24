@@ -20,7 +20,7 @@ It asks you once for what no example shows, such as which parts are optional. At
 
 ## From a Typst template
 
-Run `/quillmark:wrap-typst`, and hand it the template's sources and example file. The plugin adopts the template into the quill unchanged, and the template's arguments become the form's fields. It follows [Wrap a Typst template](wrapping-typst-templates.md), and reports which fields are not click-to-edit, what the blank page prints, and any edit it made to the adopted copy.
+Run `/quillmark:wrap-typst`, and hand it the template's sources and example file. The plugin adopts the template into the quill unchanged, and the template's arguments become the editor's fields. It follows [Wrap a Typst template](wrapping-typst-templates.md), and reports which fields are not click-to-edit, what the blank page prints, and any edit it made to the adopted copy.
 
 ## From a PDF form
 
