@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy, tick, type Snippet } from 'svelte';
 	import type { AuthoringDocument, Document, LiveSession, Quill } from '@quillmark/wasm';
 	import { Engine } from '@quillmark/wasm';
 	import { init, Preview, VisualEditor } from '@quillmark/svelte';
@@ -12,9 +12,15 @@
 		assets: Record<string, string>;
 		/** The document the left side opens on. */
 		markdown: string;
+		/** What the document is, which names its downloads. */
+		name: string;
+		/** Opens the editor scrolled to the document's text, past its fields. */
+		atText?: boolean;
+		/** The control in the middle of the header, which picks the document. */
+		picker: Snippet;
 	}
 
-	const { files, assets, markdown }: Props = $props();
+	const { files, assets, markdown, name, atText = false, picker }: Props = $props();
 
 	const views = ['Editor', 'Markdown', 'JSON'] as const;
 	type View = (typeof views)[number];
@@ -23,6 +29,7 @@
 	let view = $state<View>('Editor');
 	const texts = $state<Record<TextView, string>>({ Markdown: markdown, JSON: '' });
 	const tabs: Partial<Record<View, HTMLButtonElement>> = $state({});
+	let surface: HTMLElement;
 	let edits = 0;
 	const written: Record<TextView, number> = { Markdown: 0, JSON: -1 };
 	let editor = $state.raw<ReturnType<typeof VisualEditor>>();
@@ -51,6 +58,10 @@
 			const q = (quill = Quill.fromTree(loaded));
 			const d = (doc = q.parse(markdown));
 			warning = flagged(q, d);
+			if (atText) {
+				await tick();
+				toText();
+			}
 			const opened = await new Engine().open(q, d);
 			if (!gone) {
 				session = opened;
@@ -61,6 +72,12 @@
 			q.free();
 		})
 		.catch((err) => (refusal = said(err)));
+
+	function toText(): void {
+		const pane = surface.querySelector('.qm-editor');
+		const text = pane?.querySelector('.ProseMirror :is(h1, h2)');
+		if (pane && text) pane.scrollTop += text.getBoundingClientRect().top - pane.getBoundingClientRect().top - 16;
+	}
 
 	function edited(): void {
 		clearTimeout(timer);
@@ -98,7 +115,7 @@
 			const [file] = session.render({ format }).artifacts;
 			const link = document.createElement('a');
 			link.href = URL.createObjectURL(new Blob([new Uint8Array(file.bytes)], { type: file.mimeType }));
-			link.download = `invoice.${format}`;
+			link.download = `${name.toLowerCase()}.${format}`;
 			link.click();
 			URL.revokeObjectURL(link.href);
 		} catch (err) {
@@ -144,22 +161,23 @@
 
 <div class="app not-content">
 	<header>
-		<div class="track" role="tablist" aria-label="Ways to write the invoice">
+		<div class="track" role="tablist" aria-label="Ways to write the {name.toLowerCase()}">
 			<span class="thumb" style:translate="{views.indexOf(view) * 100}% 0"></span>
-			{#each views as name (name)}
+			{#each views as way (way)}
 				<button
-					bind:this={tabs[name]}
+					bind:this={tabs[way]}
 					type="button"
 					role="tab"
-					id="way-{name}"
-					aria-selected={view === name}
+					id="way-{way}"
+					aria-selected={view === way}
 					aria-controls="way"
-					tabindex={view === name ? 0 : -1}
-					onclick={() => show(name)}
-					onkeydown={stepped}>{name}</button
+					tabindex={view === way ? 0 : -1}
+					onclick={() => show(way)}
+					onkeydown={stepped}>{way}</button
 				>
 			{/each}
 		</div>
+		<div class="picker">{@render picker()}</div>
 		<div class="downloads">
 			<button type="button" disabled={!session || refusal !== ''} onclick={() => download('docx')} aria-label="Download Word">Word</button>
 			<button class="primary" type="button" disabled={!session || refusal !== ''} onclick={() => download('pdf')} aria-label="Download PDF"
@@ -169,7 +187,7 @@
 	</header>
 	<div class="panes">
 		<div class="way" id="way" role="tabpanel" aria-labelledby="way-{view}">
-			<div class="surface">
+			<div class="surface" bind:this={surface}>
 				{#if view === 'Editor'}
 					{#if quill && doc}
 						<VisualEditor bind:this={editor} class="qm-pane" {doc} {quill} onChange={edited} />
@@ -182,7 +200,7 @@
 							spellcheck="false"
 							autocapitalize="off"
 							autocomplete="off"
-							aria-label="The invoice's data, as {view}"
+							aria-label="The {name.toLowerCase()}'s data, as {view}"
 						></textarea>
 					{/key}
 				{/if}
@@ -222,9 +240,9 @@
 		--app-danger: #f9786c;
 	}
 	header {
-		display: flex;
+		display: grid;
+		grid-template-columns: 1fr auto 1fr;
 		align-items: center;
-		justify-content: space-between;
 		gap: 0.75rem;
 		min-height: 3.5rem;
 		padding-inline: 1rem;
@@ -243,6 +261,7 @@
 		outline-offset: 2px;
 	}
 	.track {
+		justify-self: start;
 		position: relative;
 		display: grid;
 		grid-template-columns: repeat(3, minmax(max-content, 1fr));
@@ -276,6 +295,7 @@
 	}
 	.downloads {
 		display: flex;
+		justify-self: end;
 		gap: 0.25rem;
 	}
 	.downloads button {
@@ -380,9 +400,15 @@
 			padding-inline: 0.375rem;
 		}
 		header {
+			grid-template-columns: auto auto;
 			gap: 0.5rem;
-			padding-inline: 0.75rem;
+			padding: 0.5rem 0.75rem;
 			font-size: 0.8125rem;
+		}
+		.picker {
+			grid-column: 1 / -1;
+			grid-row: 1;
+			justify-self: center;
 		}
 		.downloads button {
 			min-height: 2.5rem;
