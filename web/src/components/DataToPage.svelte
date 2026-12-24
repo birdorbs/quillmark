@@ -179,6 +179,10 @@
 	});
 </script>
 
+{#snippet spinner(label: string)}
+	<div class="loading" role="status" aria-label={label}><span></span></div>
+{/snippet}
+
 <div class="app not-content">
 	<header>
 		<div class="track" role="tablist" aria-label="Ways to write the {name.toLowerCase()}" style:--options={options.length}>
@@ -231,6 +235,8 @@
 				{#if view === 'Editor'}
 					{#if quill && doc}
 						<VisualEditor bind:this={editor} class="qm-pane" {doc} {quill} onChange={edited} />
+					{:else if !refusal}
+						{@render spinner('Loading the editor')}
 					{/if}
 				{:else}
 					{#key view}
@@ -251,7 +257,7 @@
 			{#if session}
 				<Preview bind:this={preview} {session} onPick={picked} />
 			{:else if !refusal}
-				<p class="loading">Loading…</p>
+				{@render spinner('Loading the page')}
 			{/if}
 		</section>
 	</div>
@@ -455,10 +461,27 @@
 		opacity: 0.45;
 	}
 	.loading {
-		padding: 1rem;
-		color: var(--qd-quiet);
+		display: grid;
+		place-items: center;
+		height: 100%;
+	}
+	.loading span {
+		width: 1.75rem;
+		height: 1.75rem;
+		border: 2.5px solid color-mix(in oklab, var(--qd-ink) 15%, transparent);
+		border-top-color: var(--qd-quiet);
+		border-radius: 50%;
+		animation: spin 800ms linear infinite;
+	}
+	@keyframes spin {
+		to {
+			rotate: 1turn;
+		}
 	}
 	@media (prefers-reduced-motion: reduce) {
+		.loading span {
+			animation-duration: 4s;
+		}
 		.thumb {
 			transition: none;
 		}
