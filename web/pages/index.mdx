@@ -20,6 +20,25 @@ head:
 import { CardGrid, Code, LinkCard } from '@astrojs/starlight/components';
 import { plateExcerpt as plate, quillYamlExcerpt as quillYaml } from '../../demo/invoice';
 
+## The live editor
+
+People write in the live editor, and the page redraws as they type.
+
+<img class="shot light:sl-hidden" src="/assets/app/live-editor-dark.png" alt="A paper in the live editor, with a typeset equation, a table and the menu that @ opens, beside its finished two-column page" width="1360" height="850" loading="lazy" />
+<img class="shot dark:sl-hidden" src="/assets/app/live-editor-light.png" alt="A paper in the live editor, with a typeset equation, a table and the menu that @ opens, beside its finished two-column page" width="1360" height="850" loading="lazy" />
+
+<div class="strengths">
+	<div>
+		**It reads like the document.** Tables, equations and citations show as they will read. Nobody has to learn Markdown.
+	</div>
+	<div>
+		**`@` finds any reference.** Type it to cite a source, or to point at a table, an equation or a heading.
+	</div>
+	<div>
+		**The page is a way in.** Click a line on the page, and the cursor lands on it in the editor.
+	</div>
+</div>
+
 ## A quill is two files
 
 The invoice on this page is a **quill**, a document template. `Quill.yaml` declares the fields and their types. `plate.typ` lays them out in [Typst](https://typst.app). The same fields check what people enter and set up the editor they write in.
@@ -34,7 +53,7 @@ The [playground](https://play.quillmark.dev/) has an invoice, a letter and a sta
 ## Where next
 
 <CardGrid>
-	<LinkCard title="Give people the visual editor" description="Formatted text, tables and equations, beside the live page. Run Quillmark App and send your team a link." href="/app/" />
+	<LinkCard title="Give people the live editor" description="Formatted text, tables and equations, beside the page they print. Run Quillmark App and send your team a link." href="/app/" />
 	<LinkCard title="Render from your own code" description="Over HTTP from any language, or in Python, JavaScript or Rust." href="/integration/" />
 	<LinkCard title="Decide whether it fits" description="What it adds to Typst or replaces in Word, and when it is the wrong tool." href="/getting-started/why/" />
 	<LinkCard title="Convert Typst to Word" description="In your browser or on the command line, with or without a quill." href="/typst-to-word/" />

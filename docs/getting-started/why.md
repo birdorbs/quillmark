@@ -9,7 +9,7 @@ Quillmark is for documents with a set format and many writers: memos, letters, i
 
 - **Writers never touch layout.** A document is a few named fields and a body. The quill owns the fonts, the margins and the standard wording.
 - **One set of fields does three jobs.** The fields a quill declares check a document, set up the editor and feed the page.
-- **A visual editor beside a live page.** Text is formatted, and tables and equations are drawn, as people write. [Quillmark App](../app/index.md) repaints the page as someone types. [`@quillmark/svelte`](/embed/editor/) puts the same editor inside your own app.
+- **A live editor beside its page.** Text is formatted, and tables and equations are drawn, as people write. [Quillmark App](../app/index.md) repaints the page as someone types. [`@quillmark/svelte`](/embed/editor/) puts the same editor inside your own app.
 - **The same page everywhere.** One engine renders in Rust, Python, JavaScript and the command line, in the browser or on a server. A quill carries its own fonts, and a render uses no network and no installed font.
 - **Your existing PDF forms.** A quill can fill in a [PDF form you already have](../quills/acroform-backend.md). Such a quill produces PDF only, and holds no formatted text.
 

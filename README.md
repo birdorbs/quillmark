@@ -11,7 +11,7 @@
 [![CI](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/birdorbs/quillmark/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-lightgray.svg)](LICENSE)
 
-**Turn data into documents.** Quillmark is a document framework that maps content to layout. Just define the document's fields and how they flow into [Typst](https://typst.app). Your users fill it in with Markdown, JSON, or the [visual editor](https://play.quillmark.dev) and get back validated PDF, SVG, PNG, or Word files.
+**Turn data into documents.** Quillmark is a document framework that maps content to layout. Just define the document's fields and how they flow into [Typst](https://typst.app). Your users fill it in with Markdown, JSON, or the [live editor](https://play.quillmark.dev) and get back validated PDF, SVG, PNG, or Word files.
 
 <p>
 <picture>
@@ -45,7 +45,7 @@ That opens a letter in the editor, beside its page. The [Quickstart](https://qui
 | Render from Python | [`pip install quillmark`](https://pypi.org/project/quillmark/) |
 | Render from JavaScript, in Node or the browser | [`npm install @quillmark/wasm`](https://www.npmjs.com/package/@quillmark/wasm) |
 | Render from Rust | [`cargo add quillmark`](https://docs.rs/quillmark) |
-| Put the visual editor and live page in a Svelte app | [`@quillmark/svelte`](https://quillmark.dev/embed/editor/) |
+| Put the live editor and its page in a Svelte app | [`@quillmark/svelte`](https://quillmark.dev/embed/editor/) |
 | Convert a Typst document to Word | [`qmdocx`](https://quillmark.dev/typst-to-word/) |
 
 Rendering runs where you call it, the browser included: there is no hosted service. The `quillmark` tool and the Svelte packages are developed in [birdorbs/quillmark-js](https://github.com/birdorbs/quillmark-js). To export Word from your own Typst program, use [`quillmark-docx`](https://docs.rs/quillmark-docx). The other crates here are internal.

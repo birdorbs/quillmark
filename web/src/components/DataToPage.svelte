@@ -90,6 +90,21 @@
 		return from === 'JSON' ? q.fromAuthoring(JSON.parse(texts.JSON) as AuthoringDocument) : q.parse(texts.Markdown);
 	}
 
+	function download(): void {
+		if (timer !== undefined) recompile();
+		if (!session || refusal) return;
+		try {
+			const [pdf] = session.render({ format: 'pdf' }).artifacts;
+			const link = document.createElement('a');
+			link.href = URL.createObjectURL(new Blob([new Uint8Array(pdf.bytes)], { type: 'application/pdf' }));
+			link.download = 'invoice.pdf';
+			link.click();
+			URL.revokeObjectURL(link.href);
+		} catch (err) {
+			refusal = said(err);
+		}
+	}
+
 	function show(next: View): void {
 		if (next === view || !quill || !doc) return;
 		if (timer !== undefined) recompile();
@@ -126,131 +141,174 @@
 	});
 </script>
 
-<div class="press not-content">
-	<section class="side data">
-		<header class="ways">
-			<div role="tablist" aria-label="Ways to fill in the invoice">
-				{#each views as name (name)}
-					<button
-						bind:this={tabs[name]}
-						type="button"
-						role="tab"
-						id="way-{name}"
-						aria-selected={view === name}
-						aria-controls="way"
-						tabindex={view === name ? 0 : -1}
-						onclick={() => show(name)}
-						onkeydown={stepped}>{name}</button
-					>
-				{/each}
-			</div>
-			<span class="hint">edit me</span>
-		</header>
-		<div class="way" id="way" role="tabpanel" aria-labelledby="way-{view}">
-			{#if view === 'Editor'}
-				{#if VisualEditor && quill && doc}
-					<VisualEditor class="qm-pane" {doc} {quill} onChange={edited} />
-				{/if}
-			{:else}
-				<textarea
-					bind:value={texts[view]}
-					oninput={edited}
-					spellcheck="false"
-					autocapitalize="off"
-					autocomplete="off"
-					aria-label="The invoice's data, as {view}"
-				></textarea>
-			{/if}
+<div class="app not-content">
+	<header>
+		<span class="title">Invoice</span>
+		<div class="track" role="tablist" aria-label="Ways to fill in the invoice">
+			<span class="thumb" style:translate="{views.indexOf(view) * 100}% 0"></span>
+			{#each views as name (name)}
+				<button
+					bind:this={tabs[name]}
+					type="button"
+					role="tab"
+					id="way-{name}"
+					aria-selected={view === name}
+					aria-controls="way"
+					tabindex={view === name ? 0 : -1}
+					onclick={() => show(name)}
+					onkeydown={stepped}>{name}</button
+				>
+			{/each}
 		</div>
-		<p class="status" class:refused={refusal !== ''} class:warned={refusal === '' && warning !== ''} role="status">
-			{refusal || warning || 'Every tab edits the same invoice, checked by the same rules.'}
-		</p>
-	</section>
-	<section class="side page" aria-label="The rendered page">
-		<header><span class="file">invoice.pdf</span></header>
-		<div class="sheet" class:stale={refusal !== ''}>
+		<button class="download" type="button" disabled={!session || refusal !== ''} onclick={download}>Download PDF</button>
+	</header>
+	<div class="panes">
+		<div class="way" id="way" role="tabpanel" aria-labelledby="way-{view}">
+			<div class="surface">
+				{#if view === 'Editor'}
+					{#if VisualEditor && quill && doc}
+						<VisualEditor class="qm-pane" {doc} {quill} onChange={edited} />
+					{/if}
+				{:else}
+					<textarea
+						bind:value={texts[view]}
+						oninput={edited}
+						spellcheck="false"
+						autocapitalize="off"
+						autocomplete="off"
+						aria-label="The invoice's data, as {view}"
+					></textarea>
+				{/if}
+			</div>
+			<p class="said" class:refused={refusal !== ''} role="status">{refusal || warning}</p>
+		</div>
+		<section class="sheet" class:stale={refusal !== ''} aria-label="The rendered page">
 			{#if session}
 				<Preview bind:this={preview} {session} />
 			{:else if !refusal}
-				<p class="loading">Loading the typesetter…</p>
+				<p class="loading">Loading…</p>
 			{/if}
-		</div>
-	</section>
+		</section>
+	</div>
 </div>
 
 <style>
-	.press {
-		display: grid;
-		grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-		border: 1px solid var(--qd-rule);
-		border-radius: 10px;
-		overflow: hidden;
-		background: var(--qd-panel);
-		box-shadow: 0 30px 60px -40px rgb(0 0 0 / 0.35);
-	}
-	.side {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-	}
-	.page {
-		border-inline-start: 1px solid var(--qd-rule);
-		background: var(--qd-desk);
-	}
-	header {
-		display: flex;
-		justify-content: space-between;
-		padding: 0.6rem 1rem;
-		border-bottom: 1px solid var(--qd-rule);
-		font: 500 0.75rem/1 var(--qd-mono);
-		color: var(--qd-quiet);
-	}
-	.hint {
-		color: var(--qd-ink);
-	}
-	.ways {
-		align-items: center;
-		padding-block: 0;
-	}
-	[role='tablist'] {
-		display: flex;
-		gap: 1.25rem;
-	}
-	[role='tab'] {
-		margin: 0 0 -1px;
-		padding: 0.6rem 0;
-		border: 0;
-		border-bottom: 2px solid transparent;
-		background: none;
-		color: inherit;
-		font: inherit;
-		cursor: pointer;
-	}
-	[role='tab']:hover,
-	[role='tab'][aria-selected='true'] {
-		color: var(--qd-ink);
-	}
-	[role='tab'][aria-selected='true'] {
-		border-bottom-color: var(--qd-accent);
-	}
-	[role='tab']:focus-visible {
-		outline: 2px solid var(--qd-ink);
-		outline-offset: 2px;
-	}
-	.way {
-		position: relative;
-		flex: 1;
-		min-height: 26rem;
+	.app {
 		--qm-bg: var(--qd-panel);
 		--qm-fg: var(--qd-ink);
-		--qm-accent: var(--qd-accent);
+		--qm-font: var(--sl-font);
 		--qm-tail: 1rem;
+		--app-track: color-mix(in oklab, var(--qd-panel), var(--qd-ink) 7%);
+		--app-thumb: var(--qd-panel);
+		--app-danger: #9e1518;
+		overflow: hidden;
+		border: 1px solid var(--qd-rule);
+		border-radius: 12px;
+		background: var(--qd-panel);
+		box-shadow: 0 30px 60px -40px rgb(0 0 0 / 0.35);
+		color: var(--qd-ink);
+		font: 400 0.875rem/1.25 var(--sl-font);
 	}
-	.way > :global(*) {
+	:global([data-theme='dark']) .app {
+		--app-thumb: color-mix(in oklab, var(--qd-panel), var(--qd-ink) 20%);
+		--app-danger: #f9786c;
+	}
+	header {
+		display: grid;
+		grid-template-columns: 1fr auto 1fr;
+		align-items: center;
+		gap: 0.75rem;
+		min-height: 3.5rem;
+		padding-inline: 1rem;
+		border-bottom: 1px solid var(--qd-rule);
+	}
+	.title {
+		font-size: 1rem;
+		font-weight: 600;
+	}
+	button {
+		margin: 0;
+		border: 0;
+		font: inherit;
+		font-weight: 500;
+		cursor: pointer;
+	}
+	button:focus-visible,
+	textarea:focus-visible {
+		outline: 1.5px solid var(--qd-ink);
+		outline-offset: 2px;
+	}
+	.track {
+		position: relative;
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		padding: 2px;
+		border-radius: 8px;
+		background: var(--app-track);
+	}
+	.thumb {
+		position: absolute;
+		inset-block: 2px;
+		inset-inline-start: 2px;
+		width: calc((100% - 4px) / 3);
+		border-radius: 6px;
+		background: var(--app-thumb);
+		box-shadow:
+			0 1px 2px color-mix(in oklab, var(--qd-ink) 14%, transparent),
+			0 0 0 0.5px color-mix(in oklab, var(--qd-ink) 8%, transparent);
+		transition: translate 220ms cubic-bezier(0.2, 0.8, 0.3, 1);
+	}
+	.track button {
+		position: relative;
+		min-height: 2rem;
+		padding-inline: 0.875rem;
+		border-radius: 6px;
+		background: none;
+		color: var(--qd-quiet);
+	}
+	.track button:hover,
+	.track button[aria-selected='true'] {
+		color: var(--qd-ink);
+	}
+	.download {
+		justify-self: end;
+		min-height: 2.25rem;
+		padding-inline: 0.75rem;
+		border-radius: 8px;
+		background: var(--qd-ink);
+		color: var(--qd-panel);
+	}
+	.download:hover:not(:disabled) {
+		background: color-mix(in oklab, var(--qd-ink), var(--qd-panel) 15%);
+	}
+	.download:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	.panes {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-rows: 32rem;
+	}
+	.way {
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		background: var(--qd-paper);
+	}
+	.surface {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+	}
+	.surface > :global(*) {
 		position: absolute;
 		inset: 0;
 		width: 100%;
 		height: 100%;
+	}
+	.surface > :global(.qm-editor) {
+		background: var(--qd-paper);
 	}
 	textarea {
 		resize: none;
@@ -262,48 +320,65 @@
 		tab-size: 2;
 	}
 	textarea:focus-visible {
-		outline: 2px solid var(--qd-ink);
 		outline-offset: -2px;
 	}
-	.status {
+	.said {
 		margin: 0;
-		padding: 0.6rem 1rem;
-		border-top: 1px solid var(--qd-rule);
-		font: 400 0.75rem/1.4 var(--qd-mono);
-		color: var(--qd-quiet);
-	}
-	.status.refused,
-	.status.warned {
-		max-height: 12rem;
+		max-height: 8rem;
 		overflow: auto;
+		padding: 0.75rem 1rem;
+		border-top: 1px solid var(--qd-rule);
+		line-height: 1.45;
 		white-space: pre-wrap;
-		color: var(--qd-ink);
 	}
-	.status.refused {
-		font-weight: 700;
+	.said:empty {
+		padding: 0;
+		border: 0;
+	}
+	.refused {
+		color: var(--app-danger);
 	}
 	.sheet {
-		flex: 1;
-		padding: 1.25rem;
-		min-height: 26rem;
+		min-width: 0;
+		border-inline-start: 1px solid var(--qd-rule);
+		background: var(--qd-desk);
 	}
-	.stale {
+	.sheet > :global(.qm-preview) {
+		height: 100%;
+		background: var(--qd-desk);
+	}
+	.stale > :global(.qm-preview) {
 		opacity: 0.45;
 	}
 	.loading {
-		font: 400 0.8125rem/1.6 var(--qd-mono);
+		padding: 1rem;
 		color: var(--qd-quiet);
 	}
-	@media (max-width: 50rem) {
-		.press {
-			grid-template-columns: minmax(0, 1fr);
+	@media (prefers-reduced-motion: reduce) {
+		.thumb {
+			transition: none;
 		}
-		.page {
+	}
+	@media (max-width: 50rem) {
+		header {
+			grid-template-columns: 1fr auto;
+			padding-block: 0.75rem;
+		}
+		.track {
+			grid-row: 2;
+			grid-column: 1 / -1;
+		}
+		.track button {
+			min-height: 2.5rem;
+		}
+		.panes {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: 24rem auto;
+		}
+		.sheet {
+			height: 18rem;
 			border-inline-start: 0;
 			border-top: 1px solid var(--qd-rule);
-		}
-		.way {
-			min-height: 22rem;
 		}
 	}
 </style>
