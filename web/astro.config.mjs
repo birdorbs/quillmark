@@ -65,7 +65,7 @@ export default defineConfig({
 					tag: 'meta',
 					attrs: {
 						property: 'og:image:alt',
-						content: 'The words Data in. Pages out. beside a memorandum page rendered from Markdown.'
+						content: 'The words Data into Documents beside an invoice page.'
 					}
 				},
 				{ tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } }
