@@ -1,8 +1,8 @@
 ---
 import Default from '@astrojs/starlight/components/Hero.astro';
-import Demo from './Demo.svelte';
+import DataToPage from './DataToPage.svelte';
 import TypstToWord from './TypstToWord.svelte';
-import { documents } from '../demo/documents';
+import { assets, files, markdown } from '../demo/invoice';
 
 const home = Astro.locals.starlightRoute.id === '';
 const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
@@ -18,18 +18,14 @@ const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
 </div>
 )}
 {home && (
-<div class="hero home">
-	<div class="opening">
-		<h1 id="_top">Data into<br />documents.</h1>
-		<div>
-			<p class="lede"><strong>One document, many interfaces.</strong> Use Markdown, JSON or the live editor, and get a PDF or Word file.</p>
-			<div class="actions">
-				<a class="primary" href="/getting-started/quickstart/">Get started</a>
-				<a href="https://github.com/birdorbs/quillmark">GitHub</a>
-			</div>
-		</div>
+<div class="hero">
+	<h1 id="_top">Data into<br />documents.</h1>
+	<p class="lede"><strong>One document, many interfaces.</strong> Use Markdown, JSON or the live editor, and get a PDF or Word file.</p>
+	<div class="actions">
+		<a class="primary" href="/getting-started/quickstart/">Get started</a>
+		<a href="https://play.quillmark.dev/">Open the playground</a>
 	</div>
-	<Demo client:only="svelte" documents={documents} />
+	<DataToPage client:only="svelte" files={files} assets={assets} markdown={markdown} />
 </div>
 )}
 
@@ -46,28 +42,6 @@ const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
 	}
 	.hero:has(h1.tool) {
 		padding-block-start: clamp(1.5rem, 4vw, 2.5rem);
-	}
-	.home {
-		padding-block-start: clamp(2rem, 5vw, 4rem);
-	}
-	.opening {
-		display: grid;
-		grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-		align-items: end;
-		gap: 1.5rem 3rem;
-		margin-block-end: clamp(2rem, 4vw, 3.25rem);
-	}
-	.opening .lede,
-	.opening .actions {
-		margin-block: 0;
-	}
-	.opening .actions {
-		margin-block-start: 1.5rem;
-	}
-	@media (max-width: 50rem) {
-		.opening {
-			grid-template-columns: minmax(0, 1fr);
-		}
 	}
 	h1.tool {
 		max-width: 18ch;
