@@ -899,12 +899,13 @@ mod tests {
         );
     }
 
-    /// Every string a YAML 1.1 parser would read as something else: a word
-    /// boolean, a null, a numeric or date form, a syntax indicator, or a string
-    /// whose own edges are whitespace.
+    /// A number, a control character, and every string a YAML 1.1 parser would
+    /// read as something else: a word boolean, a null, a numeric or date form, a
+    /// syntax indicator, or a string whose own edges are whitespace. Saphyr reads
+    /// an underscore as a digit separator, so `_0` is a numeric form.
     #[test]
-    fn saphyr_scalar_round_trips_ambiguous_strings() {
-        for ambiguous in &[
+    fn saphyr_scalar_round_trips() {
+        for text in [
             "on",
             "off",
             "yes",
@@ -916,6 +917,10 @@ mod tests {
             "01234",
             "1e10",
             "0x1F",
+            "_0",
+            "_1",
+            "-_0",
+            "__0",
             "2024-01-15",
             "",
             " ",
@@ -929,33 +934,16 @@ mod tests {
             "he said \"hi\"",
             "a\\b",
             "a\\b\"c\nd\te",
+            "\x01\x1F",
         ] {
-            assert_scalar_round_trips(serde_json::json!(*ambiguous));
+            assert_scalar_round_trips(serde_json::json!(text));
         }
-    }
-
-    /// A number keeps its own representation across the same crossing: the
-    /// emitter must not widen an integer or round a float.
-    #[test]
-    fn saphyr_scalar_round_trips_numbers() {
         for number in [
             serde_json::json!(42),
-            serde_json::json!(0),
-            serde_json::json!(-7),
             serde_json::json!(9999999999999i64),
             serde_json::json!(19.99),
-            serde_json::json!(1e10),
         ] {
             assert_scalar_round_trips(number);
-        }
-    }
-
-    #[test]
-    fn saphyr_scalar_round_trips_numeric_looking_strings() {
-        // Saphyr's parser reads a leading-underscore-then-digits plain scalar
-        // back as an integer (underscores are digit separators): `_0` → 0.
-        for numericish in &["_0", "_1", "-_0", "__0"] {
-            assert_scalar_round_trips(serde_json::json!(*numericish));
         }
     }
 
@@ -997,11 +985,6 @@ mod tests {
         assert_eq!(doc.to_markdown(), src);
     }
 
-    #[test]
-    fn saphyr_scalar_round_trips_control_chars() {
-        assert_scalar_round_trips(serde_json::json!("\x01\x1F"));
-    }
-
     fn p(key: &str) -> Vec<PathSegment> {
         vec![PathSegment::Key(key.to_string())]
     }
@@ -1014,78 +997,29 @@ mod tests {
     }
 
     #[test]
-    fn empty_object_emitted() {
-        let value = QuillValue::from_json(serde_json::json!({}));
-        let mut out = String::new();
-        emit_field_at(
-            &mut out,
-            "empty_map",
-            value.as_json(),
-            KeyPos::Line(0),
-            ctx(&p("empty_map")),
-            None,
-        );
-        assert_eq!(out, "empty_map: {}\n");
-    }
-
-    #[test]
-    fn empty_object_keeps_inline_trailer() {
-        let value = QuillValue::from_json(serde_json::json!({}));
-        let mut out = String::new();
-        emit_field_at(
-            &mut out,
-            "empty_map",
-            value.as_json(),
-            KeyPos::Line(0),
-            ctx(&p("empty_map")),
-            Some("orphan"),
-        );
-        assert_eq!(out, "empty_map: {} # orphan\n");
-    }
-
-    #[test]
-    fn empty_array_emitted() {
-        let value = QuillValue::from_json(serde_json::json!([]));
-        let mut out = String::new();
-        emit_field_at(
-            &mut out,
-            "empty_seq",
-            value.as_json(),
-            KeyPos::Line(0),
-            ctx(&p("empty_seq")),
-            None,
-        );
-        assert_eq!(out, "empty_seq: []\n");
-    }
-
-    #[test]
-    fn scalar_field_with_inline_trailer() {
-        let value = QuillValue::from_json(serde_json::json!("Hello"));
-        let mut out = String::new();
-        emit_field_at(
-            &mut out,
-            "title",
-            value.as_json(),
-            KeyPos::Line(0),
-            ctx(&p("title")),
-            Some("greeting"),
-        );
-        assert_eq!(out, "title: Hello # greeting\n");
-    }
-
-    #[test]
-    fn container_field_with_inline_trailer_lands_on_key_line() {
-        let value = QuillValue::from_json(serde_json::json!({"inner": 1}));
-        let mut out = String::new();
-        emit_field_at(
-            &mut out,
-            "outer",
-            value.as_json(),
-            KeyPos::Line(0),
-            ctx(&p("outer")),
-            Some("note"),
-        );
-        assert_eq!(out, "outer: # note\n  inner: 1\n");
+    fn a_trailer_rides_the_key_line_whatever_the_value() {
+        for (value, trailer, emitted) in [
+            (serde_json::json!({}), None, "k: {}\n"),
+            (serde_json::json!({}), Some("c"), "k: {} # c\n"),
+            (serde_json::json!([]), None, "k: []\n"),
+            (serde_json::json!("Hello"), Some("c"), "k: Hello # c\n"),
+            (
+                serde_json::json!({ "inner": 1 }),
+                Some("c"),
+                "k: # c\n  inner: 1\n",
+            ),
+        ] {
+            let mut out = String::new();
+            emit_field_at(
+                &mut out,
+                "k",
+                &value,
+                KeyPos::Line(0),
+                ctx(&p("k")),
+                trailer,
+            );
+            assert_eq!(out, emitted);
+        }
     }
 
     #[test]

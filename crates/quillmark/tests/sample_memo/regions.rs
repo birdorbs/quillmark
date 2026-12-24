@@ -3,13 +3,11 @@
 //! tracking rides the rebuilt glyphs' own origins, so bodies stay addressable
 //! with no recovery step in the plate.
 
-#![cfg(feature = "typst")]
-
 use std::collections::HashSet;
 
 use quillmark::{OutputFormat, RenderOptions};
 
-mod common;
+use crate::common;
 
 #[test]
 fn sample_memo_regions_cover_body_signature_and_cards() {

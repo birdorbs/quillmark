@@ -6,6 +6,7 @@ mod generate;
 
 use generate::{decode_json, delimiter_run, document, fixture_body, grid_props};
 use proptest::prelude::*;
+use quillmark_content::change::{Change, apply};
 use quillmark_content::markdown::{from_markdown, to_markdown, to_markdown_annotated};
 use quillmark_content::model::{Anchor, Content, HARD_BREAK, Island, IslandType, Mark, MarkKind};
 use quillmark_content::table::Table;
@@ -91,7 +92,7 @@ fn partial_overlap(marks: &[Mark]) -> bool {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(400))]
 
-    /// Property 1: export∘import is the identity, and every imported content
+    /// Export∘import is the identity, and every imported content
     /// satisfies its invariants.
     #[test]
     fn content_round_trip_and_invariants(md in document()) {
@@ -104,7 +105,7 @@ proptest! {
         prop_assert_eq!(&rt, &rt2, "not a fixed point.\n in:  {:?}\n out: {:?}", md, md2);
     }
 
-    /// Property 1a: the line edges `document()` cannot reach. Markdown mints no
+    /// The line edges `document()` cannot reach. Markdown mints no
     /// line leading or trailing with whitespace, and `plain_word` pins its first
     /// char alphanumeric so no block marker leads a token; an editor's change
     /// and `from_plaintext` mint both freely.
@@ -134,7 +135,7 @@ proptest! {
         prop_assert_eq!(&rt, &rt2, "not a fixed point: {:?}", md);
     }
 
-    /// Property 1b: free (Peritext-style) overlap, which an editor's change
+    /// Free (Peritext-style) overlap, which an editor's change
     /// produces but markdown import never does, exports to *balanced* markdown.
     /// The shape is a staircase (`s1 < s2 < e1 < e2 == n`) over contiguous
     /// word-char text. The `strong`+`emph` asterisk clash is unrepresentable and
@@ -312,9 +313,7 @@ proptest! {
         want.sort_unstable();
         let got: Vec<&str> = read.anchors.iter().map(|a| a.id.as_str()).collect();
         prop_assert_eq!(got, want.into_iter().map(|(_, id)| id).collect::<Vec<_>>());
-
     }
-
 }
 
 proptest! {
@@ -466,12 +465,12 @@ proptest! {
         let island = json!({"id": "t0", "type": island_type, "props": props, "slots": slots});
         let value = json!({"text": "\u{FFFC}", "blocks": [{"id": "b0", "kind": "para"}], "islands": [island.clone()]});
         if let Ok(c) = Content::from_value(&value) {
-            let _ = quillmark_content::view::View::of(&c);
+            let _ = view::View::of(&c);
             let _ = to_markdown(&c);
         }
         let insert = json!({"steps": [{"island": {"at": 0, "island": island}}]});
-        if let Ok(change) = quillmark_content::change::Change::from_value(&insert) {
-            let _ = quillmark_content::change::apply(&Content::empty(), &change);
+        if let Ok(change) = Change::from_value(&insert) {
+            let _ = apply(&Content::empty(), &change);
         }
     }
 }
@@ -497,15 +496,6 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(400))]
 
     #[test]
-    fn wire_fixed_point(md in document()) {
-        let v2 = from_markdown(&md).unwrap().content;
-        let json = v2.to_json();
-        let back = Content::from_json(&json).unwrap();
-        prop_assert_eq!(back.to_json(), json);
-        prop_assert_eq!(back, v2);
-    }
-
-    #[test]
     fn decode_never_panics(v in decode_json()) {
         let _ = Content::from_value(&v);
     }
@@ -517,162 +507,122 @@ mod strict {
     //! a value the first accepts, and canonical bytes decode to themselves.
 
     use super::*;
-    use quillmark_content::model::Content as V2;
 
-    /// One spelling `normalize` would rewrite, made at offsets `at` and `n`
-    /// pick inside the value.
-    #[derive(Debug, Clone, Copy)]
-    enum Respell {
-        ReverseMark,
-        EmptyMark,
-        SplitMark,
-        MarkOverBreak,
-        ExtMarkOverBreak,
-        ShuffleMarks,
-        ShuffleAnchors,
-        UnusedContainer,
-        SwapContainers,
-        DefaultHead,
-        CellParagraphs,
+    fn held<'a>(v: &'a mut Value, key: &str) -> Option<&'a mut Vec<Value>> {
+        v.get_mut(key).and_then(Value::as_array_mut)
     }
 
-    fn respell() -> impl Strategy<Value = Respell> {
-        use Respell::*;
-        prop::sample::select(vec![
-            ReverseMark,
-            EmptyMark,
-            SplitMark,
-            MarkOverBreak,
-            ExtMarkOverBreak,
-            ShuffleMarks,
-            ShuffleAnchors,
-            UnusedContainer,
-            SwapContainers,
-            DefaultHead,
-            CellParagraphs,
-        ])
-    }
-
-    /// `v` respelled, the respelling read at `at`; `v` itself where it holds
-    /// nothing the respelling reaches.
-    fn respelled(v: &Value, r: Respell, at: usize) -> Value {
-        let mut v = v.clone();
-        let text: Vec<char> = v["text"].as_str().unwrap().chars().collect();
-        let marks = v
-            .get("marks")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let anchors = v
-            .get("anchors")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let newlines: Vec<usize> = text
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| **c == '\n')
-            .map(|(i, _)| i)
-            .collect();
-        let newline = (!newlines.is_empty()).then(|| newlines[at % newlines.len()]);
-        let push_mark = |v: &mut Value, mark: Value| {
-            let mut all = marks.clone();
-            all.push(mark);
-            v["marks"] = Value::Array(all);
-        };
-        match r {
-            Respell::ReverseMark | Respell::EmptyMark | Respell::SplitMark if !marks.is_empty() => {
-                let k = at % marks.len();
-                let (s, e) = (
-                    marks[k]["start"].as_u64().unwrap(),
-                    marks[k]["end"].as_u64().unwrap(),
-                );
-                let mut all = marks.clone();
-                match r {
-                    Respell::ReverseMark => (all[k]["start"], all[k]["end"]) = (e.into(), s.into()),
-                    Respell::EmptyMark => all[k]["end"] = s.into(),
-                    _ if e - s >= 2 => {
-                        let mid = s + 1 + (at as u64 % (e - s - 1));
-                        let mut tail = all[k].clone();
-                        all[k]["end"] = mid.into();
-                        tail["start"] = mid.into();
-                        all.insert(k + 1, tail);
-                    }
-                    _ => {}
-                }
-                v["marks"] = Value::Array(all);
-            }
-            Respell::MarkOverBreak if newline.is_some() => {
-                let n = newline.unwrap();
-                push_mark(&mut v, json!({"start": n, "end": n + 1, "type": "strike"}));
-            }
-            Respell::ExtMarkOverBreak if newline.is_some() => {
-                let n = newline.unwrap();
-                push_mark(&mut v, json!({"start": n, "end": n + 1, "type": "x-tag"}));
-            }
-            Respell::ShuffleMarks if marks.len() >= 2 => {
-                let mut all = marks.clone();
-                all.rotate_left(1 + at % (marks.len() - 1));
-                v["marks"] = Value::Array(all);
-            }
-            Respell::ShuffleAnchors => {
-                let mut all = anchors.clone();
-                all.push(json!({"id": "c-late", "start": text.len(), "end": text.len()}));
-                all.push(json!({"id": "c-early", "start": 0, "end": 0}));
-                v["anchors"] = Value::Array(all);
-            }
-            Respell::UnusedContainer => {
-                let mut all = v
-                    .get("containers")
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default();
-                all.insert(
-                    at % (all.len() + 1),
-                    json!({"id": "q-unused", "kind": "quote"}),
-                );
-                v["containers"] = Value::Array(all);
-            }
-            Respell::SwapContainers => {
-                if let Some(all) = v
-                    .get_mut("containers")
-                    .and_then(Value::as_array_mut)
-                    .filter(|a| a.len() >= 2)
-                {
-                    let k = at % (all.len() - 1);
-                    all.swap(k, k + 1);
-                }
-            }
-            Respell::DefaultHead => {
-                if let Some(table) = tables(&mut v).next() {
-                    table["props"]["head"] = json!(1);
-                }
-            }
-            Respell::CellParagraphs => {
-                if let Some(table) = tables(&mut v).next() {
-                    let slots = table["slots"].as_object_mut().unwrap();
-                    let n = slots.len();
-                    let cell = slots.values_mut().nth(at % n).unwrap();
-                    let text = format!("{}\nmore", cell["text"].as_str().unwrap());
-                    cell["text"] = text.into();
-                    cell["blocks"]
-                        .as_array_mut()
-                        .unwrap()
-                        .push(json!({"id": "b-more", "kind": "para"}));
-                }
-            }
-            _ => {}
+    fn insert(v: &mut Value, key: &str, at: usize, item: Value) {
+        if held(v, key).is_none() {
+            v[key] = json!([]);
         }
-        v
+        let items = held(v, key).unwrap();
+        items.insert(at.min(items.len()), item);
     }
 
-    fn tables(v: &mut Value) -> impl Iterator<Item = &mut Value> {
-        v.get_mut("islands")
-            .and_then(Value::as_array_mut)
-            .into_iter()
-            .flatten()
-            .filter(|i| i["type"] == "table")
+    fn pick<'a>(v: &'a mut Value, key: &str, at: usize) -> Option<&'a mut Value> {
+        let items = held(v, key).filter(|items| !items.is_empty())?;
+        let k = at % items.len();
+        Some(&mut items[k])
     }
+
+    fn table(v: &mut Value) -> Option<&mut Value> {
+        held(v, "islands")?
+            .iter_mut()
+            .find(|i| i["type"] == "table")
+    }
+
+    fn mark_a_break(v: &mut Value, at: usize, tag: &str) {
+        let text: Vec<char> = v["text"].as_str().unwrap().chars().collect();
+        let breaks: Vec<usize> = (0..text.len()).filter(|&i| text[i] == '\n').collect();
+        if !breaks.is_empty() {
+            let n = breaks[at % breaks.len()];
+            let mark = json!({"start": n, "end": n + 1, "type": tag});
+            insert(v, "marks", usize::MAX, mark);
+        }
+    }
+
+    type Respell = fn(&mut Value, usize);
+
+    /// Each spelling `normalize` would rewrite, made at a place the offset
+    /// picks, or nothing where the value holds no such place.
+    const RESPELLINGS: [(&str, Respell); 11] = [
+        ("a reversed mark", |v, at| {
+            if let Some(mark) = pick(v, "marks", at) {
+                (mark["start"], mark["end"]) = (mark["end"].clone(), mark["start"].clone());
+            }
+        }),
+        ("an empty mark", |v, at| {
+            if let Some(mark) = pick(v, "marks", at) {
+                mark["end"] = mark["start"].clone();
+            }
+        }),
+        ("a split mark", |v, at| {
+            let Some(marks) = held(v, "marks").filter(|marks| !marks.is_empty()) else {
+                return;
+            };
+            let k = at % marks.len();
+            let edge = |key: &str| marks[k][key].as_u64().unwrap();
+            let (s, e) = (edge("start"), edge("end"));
+            if e - s >= 2 {
+                let mid = s + 1 + (at as u64 % (e - s - 1));
+                let mut tail = marks[k].clone();
+                marks[k]["end"] = mid.into();
+                tail["start"] = mid.into();
+                marks.insert(k + 1, tail);
+            }
+        }),
+        ("a mark over a break", |v, at| mark_a_break(v, at, "strike")),
+        ("an x- mark over a break", |v, at| {
+            mark_a_break(v, at, "x-tag")
+        }),
+        ("marks out of order", |v, at| {
+            if let Some(marks) = held(v, "marks").filter(|marks| marks.len() >= 2) {
+                let by = 1 + at % (marks.len() - 1);
+                marks.rotate_left(by);
+            }
+        }),
+        ("anchors out of order", |v, _| {
+            let end = v["text"].as_str().unwrap().chars().count();
+            v["anchors"] = json!([
+                {"id": "c-late", "start": end, "end": end},
+                {"id": "c-early", "start": 0, "end": 0},
+            ]);
+        }),
+        ("an unused container", |v, at| {
+            insert(
+                v,
+                "containers",
+                at,
+                json!({"id": "q-unused", "kind": "quote"}),
+            );
+        }),
+        ("containers out of order", |v, at| {
+            if let Some(all) = held(v, "containers").filter(|all| all.len() >= 2) {
+                let k = at % (all.len() - 1);
+                all.swap(k, k + 1);
+            }
+        }),
+        ("a head at its default", |v, _| {
+            if let Some(table) = table(v) {
+                table["props"]["head"] = json!(1);
+            }
+        }),
+        ("a cell of two paragraphs", |v, at| {
+            if let Some(table) = table(v) {
+                let slots = table["slots"].as_object_mut().unwrap();
+                let n = slots.len();
+                let cell = slots.values_mut().nth(at % n).unwrap();
+                cell["text"] = format!("{}\nmore", cell["text"].as_str().unwrap()).into();
+                insert(
+                    cell,
+                    "blocks",
+                    usize::MAX,
+                    json!({"id": "b-more", "kind": "para"}),
+                );
+            }
+        }),
+    ];
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(400))]
@@ -680,22 +630,24 @@ mod strict {
         #[test]
         fn strict_refuses_what_normalize_rewrites_and_the_lenient_read_settles_it(
             md in document(),
-            r in respell(),
+            (what, respell) in prop::sample::select(&RESPELLINGS[..]),
             at in 0usize..64,
         ) {
-            let canonical = from_markdown(&md).unwrap().content.to_value();
-            prop_assert_eq!(V2::from_value(&canonical).unwrap().to_value(), canonical.clone());
+            let c = from_markdown(&md).unwrap().content;
+            let canonical = c.to_value();
+            prop_assert_eq!(Content::from_value(&canonical), Ok(c));
 
-            let v = respelled(&canonical, r, at);
-            let strict = V2::from_value(&v);
+            let mut v = canonical;
+            respell(&mut v, at);
+            let strict = Content::from_value(&v);
             if let Ok(c) = &strict {
-                prop_assert_eq!(&c.to_value(), &v, "{:?} accepted a respelling", r);
+                prop_assert_eq!(&c.to_value(), &v, "accepted {}", what);
             }
-            let read = V2::from_value_lenient(&v).unwrap();
-            prop_assert_eq!(read.rewritten, strict.is_err(), "{:?}", r);
+            let read = Content::from_value_lenient(&v).unwrap();
+            prop_assert_eq!(read.rewritten, strict.is_err(), "{}", what);
             let settled = read.content.to_value();
-            prop_assert_eq!(V2::from_value(&settled).map(|c| c.to_value()), Ok(settled.clone()), "{:?}", r);
-            prop_assert_eq!(V2::from_value_lenient(&settled).unwrap().rewritten, false);
+            prop_assert_eq!(Content::from_value(&settled).map(|c| c.to_value()), Ok(settled.clone()), "{}", what);
+            prop_assert!(!Content::from_value_lenient(&settled).unwrap().rewritten);
         }
     }
 }

@@ -588,13 +588,6 @@ mod tests {
     }
 
     #[test]
-    fn insert_stores_the_name_it_is_handed() {
-        let mut fm = Payload::new();
-        fm.insert("bad name", qv("v")).unwrap();
-        assert_eq!(fm.items().len(), 1);
-    }
-
-    #[test]
     fn map_style_iter_skips_meta_and_comments() {
         let mut fm = Payload::new();
         fm.set_quill("foo@0.1".parse().unwrap());

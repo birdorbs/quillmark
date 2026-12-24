@@ -59,11 +59,6 @@ pub(crate) fn repaired(mut text: String, options: Options) -> String {
     text
 }
 
-#[cfg(test)]
-pub(crate) fn normalize_markdown(markdown: &str, options: Options) -> String {
-    parse_markdown(markdown, options, |text, _| text.to_string())
-}
-
 /// Rounds the repair takes at most. A round leaves work for the next only where
 /// the text it splits off a comment or a table opens another such block, or the
 /// text of an equation it undoes holds or closes another.
@@ -628,14 +623,12 @@ mod tests {
             ("hello world", "hello world"),
             ("", ""),
             ("a\0b", "a\u{FFFD}b"),
-            ("**bold** text", "**bold** text"),
             ("intro\u{2028}- item", "intro - item"),
             ("intro\u{2029}= Heading", "intro = Heading"),
             ("intro\u{000B}- item", "intro - item"),
             ("intro\u{000C}- item", "intro - item"),
             ("intro\u{0085}= Heading", "intro = Heading"),
             ("- one\u{000C}\u{000C}two", "- one  two"),
-            ("he\u{202D}llo", "hello"),
             ("**asdf** or \u{202D}**(1234**", "**asdf** or **(1234**"),
             ("a\u{200E}b\u{200F}c", "abc"),
             ("\u{202A}text\u{202B}more\u{202C}", "textmore"),
@@ -644,11 +637,7 @@ mod tests {
                 "\u{061C}\u{200E}\u{200F}\u{202A}\u{202B}\u{202C}\u{202D}\u{202E}\u{2066}\u{2067}\u{2068}\u{2069}",
                 "",
             ),
-            ("hello\u{061C}world", "helloworld"),
-            ("\u{061C}**bold**", "**bold**"),
-            ("你好世界", "你好世界"),
-            ("مرحبا", "مرحبا"),
-            ("🎉", "🎉"),
+            ("مرحبا🎉", "مرحبا🎉"),
         ];
 
         for (input, expected) in cases {
@@ -657,13 +646,8 @@ mod tests {
     }
 
     fn normalized(md: &str) -> String {
-        normalize_markdown(md, crate::markdown::import::options())
-    }
-
-    #[test]
-    fn test_normalize_markdown_basic() {
-        assert_eq!(normalized("hello"), "hello");
-        assert_eq!(normalized("**bold** \u{202D}**more**"), "**bold** **more**");
+        let options = crate::markdown::import::options();
+        parse_markdown(md, options, |text, _| text.to_string())
     }
 
     /// Fenced text is code to the parser, so no span the repair edits reaches

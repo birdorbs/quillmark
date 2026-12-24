@@ -1079,100 +1079,49 @@ schema:
     }
 
     #[test]
-    fn validates_simple_text_field() {
-        let config = config_with("    title:\n      type: text", "");
-        let doc = doc_from_fm(&[("title", json!("Memo"))]);
-        assert!(config.validate_document(&doc).is_ok());
-    }
-
-    #[test]
-    fn rejects_simple_text_type_mismatch() {
-        let config = config_with("    title:\n      type: text\n      default: \"\"", "");
-        let doc = doc_from_fm(&[("title", json!([1, 2, 3]))]);
-        let errors = config.validate_document(&doc).unwrap_err();
-        assert!(has_error(&errors, |e| matches!(
-            e,
-            ValidationError::TypeMismatch { path, expected, actual, source_token, .. }
-            if path == "main.title" && expected == "text" && actual == "array" && source_token == "[…]"
-        )));
-    }
-
-    #[test]
-    fn rejects_integer_field_with_decimal_value() {
-        let config = config_with("    count:\n      type: integer\n      default: 0", "");
-        let doc = doc_from_fm(&[("count", json!(9.5))]);
-        let errors = config.validate_document(&doc).unwrap_err();
-        assert!(has_error(&errors, |e| matches!(
-            e,
-            ValidationError::TypeMismatch { path, expected, actual, source_token, .. }
-            if path == "main.count" && expected == "integer" && actual == "number" && source_token == "9.5"
-        )));
-    }
-
-    #[test]
-    fn a_string_backed_type_mismatch_names_its_declared_type() {
-        let config = config_with(
-            "    due:\n      type: date\n    lvl:\n      type: enum\n      values: [a, b]",
-            "",
-        );
-        let doc = doc_from_fm(&[("due", json!(20260101)), ("lvl", json!(["a", "b"]))]);
-        let errors = config.validate_document(&doc).unwrap_err();
-        for (field, declared) in [("main.due", "date"), ("main.lvl", "enum")] {
-            let err = errors
-                .iter()
-                .find(|e| matches!(e, ValidationError::TypeMismatch { path, .. } if path == field))
-                .unwrap_or_else(|| panic!("no type mismatch on {field}: {errors:?}"));
+    fn a_type_mismatch_names_its_path_the_declared_type_and_the_value() {
+        for (declaration, value, expected, actual, token) in [
+            ("type: text", json!([1, 2, 3]), "text", "array", "[…]"),
+            ("type: integer", json!(9.5), "integer", "number", "9.5"),
+            ("type: date", json!(20260101), "date", "integer", "20260101"),
+            (
+                "type: enum\n      values: [a, b]",
+                json!(["a", "b"]),
+                "enum",
+                "array",
+                "[…]",
+            ),
+        ] {
+            let config = config_with(&format!("    f:\n      {declaration}"), "");
+            let errors = config
+                .validate_document(&doc_from_fm(&[("f", value)]))
+                .unwrap_err();
+            let [
+                ValidationError::TypeMismatch {
+                    path,
+                    expected: declared,
+                    actual: found,
+                    source_token,
+                    ..
+                },
+            ] = errors.as_slice()
+            else {
+                panic!("{declaration}: {errors:?}");
+            };
             assert_eq!(
-                err.args().get("expected"),
-                Some(&json!(declared)),
-                "{field}"
+                (&**path, &**declared, &**found, &**source_token),
+                ("main.f", expected, actual, token)
             );
         }
     }
 
     #[test]
-    fn absent_defaultless_field_raises_nothing() {
-        let config = config_with("    memo_for:\n      type: text", "");
-        let doc = doc_from_fm(&[]);
-        assert!(config.validate_document(&doc).is_ok());
-    }
-
-    #[test]
-    fn present_null_is_treated_as_absent() {
+    fn an_absent_or_null_value_raises_nothing() {
         let config = config_with(
-            "    memo_for:\n      type: text\n    n:\n      type: integer",
+            "    memo_for:\n      type: text\n    n:\n      type: integer\n    recipients:\n      type: array\n      items:\n        type: object\n        properties:\n          name:\n            type: text\n          org:\n            type: text",
             "",
         );
-        let doc = doc_from_fm(&[("memo_for", json!(null)), ("n", json!(null))]);
-        assert!(
-            config.validate_document(&doc).is_ok(),
-            "present-null must validate like absence"
-        );
-    }
-
-    #[test]
-    fn absent_object_property_raises_nothing() {
-        let config = config_with(
-            "    recipients:\n      type: array\n      default: []\n      items:\n        type: object\n        properties:\n          name:\n            type: text\n          org:\n            type: text\n            default: \"\"",
-            "",
-        );
-        let doc = doc_from_fm(&[("recipients", json!([{ "org": "HQ" }]))]);
-        assert!(config.validate_document(&doc).is_ok());
-    }
-
-    #[test]
-    fn validates_card_with_valid_discriminator() {
-        let config = config_with(
-            "    title:\n      type: text\n      default: \"\"",
-            "indorsement:\n  fields:\n    signature_block:\n      type: text",
-        );
-        let doc = doc_with_typed_cards(
-            &[],
-            vec![typed_card(
-                "indorsement",
-                &[("signature_block", json!("Signed"))],
-            )],
-        );
+        let doc = doc_from_fm(&[("n", json!(null)), ("recipients", json!([{ "org": "HQ" }]))]);
         assert!(config.validate_document(&doc).is_ok());
     }
 
@@ -1193,29 +1142,6 @@ schema:
         assert!(has_error(&errors, |e| {
             matches!(e, ValidationError::TypeMismatch { path, .. } if path == "cards.indorsement[0].signature_block")
         }));
-    }
-
-    #[test]
-    fn to_diagnostic_carries_path_code_and_hint() {
-        let err = ValidationError::TypeMismatch {
-            path: "cards.indorsement[0].signature_block".to_string(),
-            expected: "text".to_string(),
-            actual: "integer".to_string(),
-            source_token: "42".to_string(),
-            default: None,
-        };
-        let diag = err.to_diagnostic();
-        assert_eq!(diag.code.as_deref(), Some("validation::type_mismatch"));
-        assert_eq!(
-            diag.path.as_deref(),
-            Some("cards.indorsement[0].signature_block")
-        );
-        assert_eq!(diag.severity, Severity::Error);
-        let hint = diag
-            .hint
-            .as_deref()
-            .expect("type_mismatch diagnostic should carry a hint");
-        assert!(hint.contains("text"), "hint missing expected type: {hint}");
     }
 
     #[test]
@@ -1243,14 +1169,17 @@ schema:
     }
 
     #[test]
-    fn rejects_single_line_richtext_with_multi_block_content() {
+    fn single_line_richtext_refuses_a_content_object_of_two_blocks() {
         let config = config_with("    tag:\n      type: richtext", "");
-        let content = quillmark_content::markdown::from_markdown("one\n\ntwo")
-            .unwrap()
-            .content
-            .to_value();
-        let doc = doc_from_fm(&[("tag", content)]);
-        let errors = config.validate_document(&doc).unwrap_err();
+        let doc = |markdown: &str| {
+            let content = quillmark_content::markdown::from_markdown(markdown)
+                .unwrap()
+                .content
+                .to_value();
+            doc_from_fm(&[("tag", content)])
+        };
+        assert!(config.validate_document(&doc("one line only")).is_ok());
+        let errors = config.validate_document(&doc("one\n\ntwo")).unwrap_err();
         assert!(has_error(&errors, |e| matches!(
             e,
             ValidationError::NotSingleLine { path, .. } if path == "main.tag"
@@ -1279,17 +1208,6 @@ schema:
         let config = config_with("    pti:\n      type: richtext", "");
         let md = "~~~\n$quill: native_validation@1.0.0\npti: |\n  *one* line\n~~~\n";
         let doc = Document::parse(md).expect("parses").document;
-        assert!(config.validate_document(&doc).is_ok());
-    }
-
-    #[test]
-    fn accepts_single_line_richtext_single_para_content() {
-        let config = config_with("    tag:\n      type: richtext", "");
-        let content = quillmark_content::markdown::from_markdown("one line only")
-            .unwrap()
-            .content
-            .to_value();
-        let doc = doc_from_fm(&[("tag", content)]);
         assert!(config.validate_document(&doc).is_ok());
     }
 

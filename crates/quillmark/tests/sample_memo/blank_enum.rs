@@ -5,11 +5,9 @@
 //! the Typst compile rather than mis-rendering quietly. Deleting a plate guard
 //! must fail here rather than in a user's document.
 
-#![cfg(feature = "typst")]
-
 use quillmark::{OutputFormat, RenderOptions};
 
-mod common;
+use crate::common;
 
 /// Every enum `sample_memo` declares, authored blank at once: the main card's
 /// three and the indorsement kind's two.

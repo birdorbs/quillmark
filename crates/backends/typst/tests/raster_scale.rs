@@ -11,7 +11,6 @@ use quillmark_core::{
     session::LiveSession,
     types::{OutputFormat, RenderOptions},
 };
-use quillmark_typst::TypstBackend;
 
 mod common;
 use common::{quill_with_plate as quill, yaml};
@@ -19,17 +18,13 @@ use common::{quill_with_plate as quill, yaml};
 const PLATE: &str = "#set page(width: 200pt, height: 120pt, margin: 12pt)\nink\n";
 
 fn open() -> LiveSession {
-    LiveSession::open(
-        &TypstBackend::default(),
+    common::open(
         &quill(
             &yaml("schema:\n  main:\n    body:\n    fields: {}\n"),
             PLATE,
         ),
         &serde_json::json!({}),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
     )
-    .expect("open")
 }
 
 fn code(err: RenderError) -> String {
@@ -103,17 +98,13 @@ fn both_raster_knobs_reach_the_check_and_every_counted_page_paints() {
 #[test]
 fn the_ppi_a_refusal_names_renders_every_selected_page() {
     let plate = "#page(width: 100pt, height: 9000pt)[A]\n#page(width: 100pt, height: 12000pt)[B]\n";
-    let session = LiveSession::open(
-        &TypstBackend::default(),
+    let session = common::open(
         &quill(
             &yaml("schema:\n  main:\n    body:\n    fields: {}\n"),
             plate,
         ),
         &serde_json::json!({}),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("open");
+    );
     let png = |ppi: f32| {
         RenderOptions::default()
             .with_output_format(OutputFormat::PNG)

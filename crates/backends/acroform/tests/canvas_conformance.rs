@@ -1,15 +1,10 @@
-//! Headless proof that the acroform canvas raster is complete and that region
-//! geometry lands on it: the canvas contract (`prose/INVARIANTS.md` § "Preview") requires
-//! a session returning `Some` from `render_rgba` to bake every piece of page
-//! content, field values included, into the pixels with no caller-side
-//! compositing, and `page_size_pt` / `regions` to measure from the raster's own
-//! origin — the lower-left corner of the page's canvas box.
-//!
-//! Region geometry is in PDF points (bottom-left origin) and the raster is
-//! top-left device pixels, so locating a field box needs the canonical
-//! `y_canvas = (pageHeightPt - y_pdf) × scale` flip.
+//! The canvas contract (`prose/INVARIANTS.md` § "Preview"): a session returning
+//! `Some` from `render_rgba` bakes every piece of page content, field values
+//! included, into the pixels, and `page_size_pt` / `regions` measure from the
+//! raster's own origin, the lower-left corner of the page's canvas box.
 
 use quillmark::{Document, Engine, FileTreeNode, Quill};
+use quillmark_core::session::LiveSession;
 use quillmark_fixtures::pdf::BasePdf;
 
 mod common;
@@ -25,76 +20,55 @@ agree: true\n\
 favorite_color: green\n\
 ~~~\n";
 
-fn open() -> quillmark_core::session::LiveSession {
-    open_markdown(FILLED)
+fn open_markdown(markdown: &str) -> LiveSession {
+    let tree = quillmark::tree_from_path(quillmark_fixtures::quills_path("sample_form"))
+        .expect("load sample_form tree");
+    open_tree(tree, markdown)
 }
 
-fn open_markdown(markdown: &str) -> quillmark_core::session::LiveSession {
-    let quill = quillmark::quill_from_path(quillmark_fixtures::quills_path("sample_form"))
-        .expect("load sample_form quill");
-    let engine = Engine::new();
+fn open_tree(tree: FileTreeNode, markdown: &str) -> LiveSession {
+    let quill = Quill::from_tree(tree).expect("load quill");
     let doc = Document::parse(markdown).expect("parse markdown").document;
-    engine
+    Engine::new()
         .open(&quill, &doc, common::test_date())
         .expect("open session")
 }
 
-#[test]
-fn acroform_canvas_raster_is_complete() {
-    let session = open();
-
+/// Every opaque non-white pixel of page 0 at 2x, and the
+/// `[left, top, right, bottom)` pixel box of `field`'s region: points measured
+/// up from the page's bottom, pixels down from its top.
+fn ink_and_box(session: &LiveSession, field: &str) -> (Vec<(i64, i64)>, [i64; 4]) {
     let scale: f32 = 2.0;
-    let (width_pt, height_pt) = session.page_size_pt(0).expect("page 0 size");
-    let (px_w, px_h, rgba) = session
+    let (_, height_pt) = session.page_size_pt(0).expect("page 0 size");
+    let (px_w, _, rgba) = session
         .render_rgba(0, scale)
         .expect("page 0 rasterizes at 2x")
-        .expect("acroform session must rasterize page 0");
+        .expect("an acroform session paints page 0");
+    let ink = rgba
+        .chunks_exact(4)
+        .enumerate()
+        .filter(|(_, px)| px[3] == 255 && px[..3].iter().any(|&c| c < 250))
+        .map(|(i, _)| ((i as u32 % px_w) as i64, (i as u32 / px_w) as i64))
+        .collect();
+    let [x0, y0, x1, y1] = session
+        .regions()
+        .into_iter()
+        .find(|r| r.page == 0 && r.field == field)
+        .unwrap_or_else(|| panic!("a region for {field}"))
+        .rect;
+    (
+        ink,
+        [
+            (x0 * scale).floor() as i64,
+            ((height_pt - y1) * scale).floor() as i64,
+            (x1 * scale).ceil() as i64,
+            ((height_pt - y0) * scale).ceil() as i64,
+        ],
+    )
+}
 
-    let expect_w = (width_pt * scale).round() as i64;
-    let expect_h = (height_pt * scale).round() as i64;
-    // hayro rounds independently per axis; allow ±1 px of rounding slack.
-    assert!(
-        (px_w as i64 - expect_w).abs() <= 1,
-        "raster width {px_w} should match page_size_pt × scale ≈ {expect_w}"
-    );
-    assert!(
-        (px_h as i64 - expect_h).abs() <= 1,
-        "raster height {px_h} should match page_size_pt × scale ≈ {expect_h}"
-    );
-    assert_eq!(
-        rgba.len(),
-        (px_w as usize) * (px_h as usize) * 4,
-        "RGBA buffer must be w*h*4 bytes"
-    );
-
-    let regions = session.regions();
-    let region = regions
-        .iter()
-        .find(|r| r.page == 0 && r.field == "full_name")
-        .expect("a region for the bound text field on page 0");
-
-    let (l, t, r, b) = region_box_px(region.rect, height_pt, scale);
-    let left = l.clamp(0, px_w as i64) as u32;
-    let right = r.clamp(0, px_w as i64) as u32;
-    let top = t.clamp(0, px_h as i64) as u32;
-    let bottom = b.clamp(0, px_h as i64) as u32;
-
-    assert!(
-        left < right && top < bottom,
-        "field region rect must map to a non-empty pixel box: \
-         x[{left},{right}) y[{top},{bottom}) in {px_w}x{px_h}"
-    );
-
-    let ink = ink_bounds(&rgba, px_w, (left, top, right, bottom));
-
-    assert!(
-        ink.opaque > 0,
-        "field region box must contain opaque page-background pixels"
-    );
-    assert!(
-        ink.bounds.is_some(),
-        "field region box must contain non-white opaque pixels"
-    );
+fn inside([left, top, right, bottom]: [i64; 4], &(x, y): &(i64, i64)) -> bool {
+    (left..right).contains(&x) && (top..bottom).contains(&y)
 }
 
 /// A checkbox is the one widget whose `/AP` `/N` is a per-state dictionary in
@@ -102,49 +76,21 @@ fn acroform_canvas_raster_is_complete() {
 /// a stamp carrying the selected state alone: the mark has to reach it.
 #[test]
 fn a_checked_box_puts_its_mark_on_the_canvas() {
-    let marked_in_agree_box = |agree: bool| {
-        let markdown = FILLED.replace("agree: true", &format!("agree: {agree}"));
-        let session = open_markdown(&markdown);
-        let scale: f32 = 4.0;
-        let (_, height_pt) = session.page_size_pt(0).expect("page 0 size");
-        let (px_w, px_h, rgba) = session
-            .render_rgba(0, scale)
-            .expect("page 0 rasterizes")
-            .expect("acroform session must rasterize page 0");
-        let region = session
-            .regions()
-            .into_iter()
-            .find(|r| r.page == 0 && r.field == "agree")
-            .expect("a region for the bound checkbox");
-        let (l, t, r, b) = region_box_px(region.rect, height_pt, scale);
-        ink_bounds(
-            &rgba,
-            px_w,
-            (
-                l.clamp(0, px_w as i64) as u32,
-                t.clamp(0, px_h as i64) as u32,
-                r.clamp(0, px_w as i64) as u32,
-                b.clamp(0, px_h as i64) as u32,
-            ),
-        )
-        .marked
+    let marked = |agree: bool| {
+        let session = open_markdown(&FILLED.replace("agree: true", &format!("agree: {agree}")));
+        let (ink, agree_box) = ink_and_box(&session, "agree");
+        ink.iter().filter(|px| inside(agree_box, px)).count()
     };
-
-    let (checked, unchecked) = (marked_in_agree_box(true), marked_in_agree_box(false));
+    let (checked, unchecked) = (marked(true), marked(false));
     assert!(
         checked > unchecked,
-        "a checked box must draw more than the background's own chrome: \
-         {checked} marked px checked vs {unchecked} unchecked"
+        "{checked} marked px checked vs {unchecked} unchecked"
     );
 }
 
-/// The wiring, not the rule: what `check_raster` refuses is pinned once at
-/// `quillmark_core::backend`, and what this backend owes is a raster for every
-/// page it counts, at the size that check counts, and that refusal for a scale
-/// it cannot draw.
 #[test]
 fn every_counted_page_paints_and_an_undrawable_scale_is_refused() {
-    let session = open();
+    let session = open_markdown(FILLED);
     assert!(session.page_count() > 0, "sample_form has pages");
     for page in 0..session.page_count() {
         let (width_pt, height_pt) = session
@@ -161,6 +107,7 @@ fn every_counted_page_paints_and_an_undrawable_scale_is_refused() {
                 "page {page} at {scale}x is the size the check counts"
             );
             assert_eq!(rgba.len(), (w as usize) * (h as usize) * 4);
+            assert!(rgba.chunks_exact(4).all(|px| px[3] == 255), "opaque");
         }
     }
 
@@ -182,19 +129,18 @@ fn every_counted_page_paints_and_an_undrawable_scale_is_refused() {
     );
 }
 
-#[test]
-fn a_translated_media_box_or_crop_box_keeps_page_geometry_on_the_ink() {
-    geometry_lands_on_the_ink(BasePdf::letter(1).media_box(NARROW_LETTER).build());
-    geometry_lands_on_the_ink(BasePdf::letter(1).crop_box(NARROW_LETTER).build());
-}
-
 /// A `pdfcrop`-style page box, its lower-left corner away from user-space
 /// `(0, 0)`.
-const NARROW_LETTER: [f32; 4] = [96.0, 133.0, 500.0, 700.0];
+#[test]
+fn a_translated_media_box_or_crop_box_keeps_page_geometry_on_the_ink() {
+    for key in ["MediaBox", "CropBox"] {
+        let base = BasePdf::letter(1).page_raw(key, " [96 133 500 700]");
+        geometry_lands_on_the_ink(base.build());
+    }
+}
 
-/// One text widget on an otherwise blank page, so every non-white pixel in the
-/// raster is the field's drawn value: the reported page size must be the
-/// raster's, and the field's region must be the box that value drew in.
+/// One text widget on an otherwise blank page, so every non-white pixel is the
+/// field's drawn value, and the field's region must hold all of them.
 fn geometry_lands_on_the_ink(form_pdf: Vec<u8>) {
     const FORM_YAML: &str = "\
 schema: quillmark/form@0.2.0
@@ -217,86 +163,8 @@ fields:
     )
     .expect("replace Form.yaml");
 
-    let quill = Quill::from_tree(tree).expect("load patched quill");
-    let doc = Document::parse(FILLED).expect("parse markdown").document;
-    let session = Engine::new()
-        .open(&quill, &doc, common::test_date())
-        .expect("open session");
-
-    let scale: f32 = 2.0;
-    let (width_pt, height_pt) = session.page_size_pt(0).expect("page 0 size");
-    let (px_w, px_h, rgba) = session
-        .render_rgba(0, scale)
-        .expect("page 0 rasterizes at 2x")
-        .expect("rasterize page 0");
-
-    assert!(
-        (px_w as i64 - (width_pt * scale).round() as i64).abs() <= 1
-            && (px_h as i64 - (height_pt * scale).round() as i64).abs() <= 1,
-        "raster {px_w}x{px_h} should match page_size_pt {width_pt}x{height_pt} × {scale}"
-    );
-
-    let region = session
-        .regions()
-        .into_iter()
-        .find(|r| r.page == 0 && r.field == "full_name")
-        .expect("a region for the bound text field");
-    let box_px = region_box_px(region.rect, height_pt, scale);
-
-    let ink = ink_bounds(&rgba, px_w, (0, 0, px_w, px_h))
-        .bounds
-        .expect("the field value draws ink");
-    assert!(
-        ink.0 >= box_px.0 && ink.1 >= box_px.1 && ink.2 <= box_px.2 && ink.3 <= box_px.3,
-        "ink at {ink:?} must lie inside the field's region box {box_px:?} in {px_w}x{px_h}"
-    );
-}
-
-/// The `(left, top, right, bottom)` pixel box a region's rect covers, unclamped
-/// so it can be compared against a bbox that a caller measured itself.
-fn region_box_px(rect: [f32; 4], height_pt: f32, scale: f32) -> (i64, i64, i64, i64) {
-    let [x0, y0, x1, y1] = rect;
-    (
-        (x0 * scale).floor() as i64,
-        ((height_pt - y1) * scale).floor() as i64,
-        (x1 * scale).ceil() as i64,
-        ((height_pt - y0) * scale).ceil() as i64,
-    )
-}
-
-/// What a pixel box holds.
-struct Ink {
-    /// The bounds of every non-white opaque pixel, `None` when it holds none.
-    bounds: Option<(i64, i64, i64, i64)>,
-    /// How many of those there are.
-    marked: u64,
-    /// How many opaque pixels the box holds at all.
-    opaque: u64,
-}
-
-/// Read `Ink` off the pixel box `(left, top, right, bottom)`.
-fn ink_bounds(rgba: &[u8], px_w: u32, (left, top, right, bottom): (u32, u32, u32, u32)) -> Ink {
-    let mut ink = Ink {
-        bounds: None,
-        marked: 0,
-        opaque: 0,
-    };
-    for y in top as i64..bottom as i64 {
-        for x in left as i64..right as i64 {
-            let i = ((y as usize) * (px_w as usize) + (x as usize)) * 4;
-            let (r, g, b, a) = (rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]);
-            if a != 255 {
-                continue;
-            }
-            ink.opaque += 1;
-            if r < 250 || g < 250 || b < 250 {
-                ink.marked += 1;
-                ink.bounds = Some(match ink.bounds {
-                    None => (x, y, x + 1, y + 1),
-                    Some((l, t, rt, bt)) => (l.min(x), t.min(y), rt.max(x + 1), bt.max(y + 1)),
-                });
-            }
-        }
-    }
-    ink
+    let (ink, field_box) = ink_and_box(&open_tree(tree, FILLED), "full_name");
+    assert!(!ink.is_empty(), "the field value draws ink");
+    let stray = ink.iter().find(|px| !inside(field_box, px));
+    assert_eq!(stray, None, "ink outside the region box {field_box:?}");
 }

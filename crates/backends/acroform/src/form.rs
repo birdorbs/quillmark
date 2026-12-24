@@ -250,19 +250,6 @@ mod tests {
     }
 
     #[test]
-    fn rejects_bad_schema_tag() {
-        for json in [
-            br#"{ "schema": "something/else@1", "fields": [] }"#.as_slice(),
-            br#"{ "schema": "quillmark/form@9.9.9", "fields": [] }"#.as_slice(),
-        ] {
-            assert!(matches!(
-                FormSpec::parse(json),
-                Err(FormParseError::BadSchema(_))
-            ));
-        }
-    }
-
-    #[test]
     fn rejects_duplicate_names_across_populations() {
         let json = br#"{
           "schema": "quillmark/form@0.2.0",
@@ -290,17 +277,24 @@ mod tests {
 
     #[test]
     fn a_later_minor_is_read_and_a_later_major_is_not() {
-        let tagged = |v: &str| format!(r#"{{ "schema": "quillmark/form@{v}", "fields": [] }}"#);
+        let tagged = |tag: &str| format!(r#"{{ "schema": "{tag}", "fields": [] }}"#);
         for v in ["0.2", "0.2.15", "0.3.0", "0.20"] {
-            assert!(FormSpec::parse(tagged(v).as_bytes()).is_ok(), "{v}");
+            let spec = tagged(&format!("quillmark/form@{v}"));
+            assert!(FormSpec::parse(spec.as_bytes()).is_ok(), "{v}");
         }
-        for v in ["0.1.9", "1.0.0", "0.2.x", "0.2-rc"] {
+        for tag in [
+            "something/else@0.2",
+            "quillmark/form@0.1.9",
+            "quillmark/form@1.0.0",
+            "quillmark/form@0.2.x",
+            "quillmark/form@0.2-rc",
+        ] {
             assert!(
                 matches!(
-                    FormSpec::parse(tagged(v).as_bytes()),
+                    FormSpec::parse(tagged(tag).as_bytes()),
                     Err(FormParseError::BadSchema(_))
                 ),
-                "{v}"
+                "{tag}"
             );
         }
     }

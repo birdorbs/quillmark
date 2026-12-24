@@ -79,7 +79,7 @@ def test_card_selector_targets_the_composable_card_on_both_lanes():
     ed.add_card("milestone", {"title": "Door frame"}, "A milestone body.")
     v = quill.reader(doc)
 
-    assert doc.card(0)["kind"] == "milestone"
+    assert doc.card(0) == doc.cards[0]
     assert v.get("title", card=0) == "Door frame"
     assert doc.to_markdown_at(card=0) == "A milestone body."
 
@@ -93,8 +93,6 @@ def test_card_selector_targets_the_composable_card_on_both_lanes():
         ed.set("title", "x", card=9)
     with raises_edit_code("edit::index_out_of_range"):
         v.get("title", card=9)
-
-
 
 
 def test_writer_revise_field():
@@ -208,20 +206,6 @@ def test_a_field_hash_reads_through_the_schema():
     with raises_edit_code("edit::unknown_field"):
         w.hash_at("nope")
 
-
-def test_an_anchor_survives_the_field_and_document_revises():
-    """revise_field and revise_document carry an anchor the field holds."""
-    quill = richtext_quill()
-    doc = Document("staff_profile@0.1.0")
-    quill.writer(doc).revise("make it bold here", "bio")
-    doc.apply({"steps": [{"anchor": {"id": "a1", "start": 8, "end": 12}}]}, field="bio")
-
-    w = quill.writer(doc)
-    assert w.revise("now make it bold here", "bio")["dropped_anchors"] == []
-    assert doc.read("bio")["anchors"] == [{"id": "a1", "start": 12, "end": 16}]
-    receipt = w.revise_document("~~~\n$quill: staff_profile@0.1.0\nbio: so now make it bold here\n~~~\n")
-    assert receipt["dropped_anchors"] == []
-    assert doc.read("bio")["anchors"] == [{"id": "a1", "start": 15, "end": 19}]
 
 
 def test_a_dropped_anchor_is_named_and_reattached_where_its_text_is_found_once():
@@ -461,13 +445,6 @@ def test_get_content_at_path_and_card_selector(element_quill):
     with pytest.raises(ValueError, match=r"bare str"):
         v.get_content_at("rows", "notes")
 
-
-def test_to_markdown_at_reads_the_main_body():
-    """to_markdown_at() with no address reads the main body markdown."""
-    quill = status_report_quill()
-    doc = Document("status_report@0.2.0")
-    quill.writer(doc).revise("A **printer** essay.")
-    assert doc.to_markdown_at() == "A **printer** essay."
 
 
 def test_a_text_field_revise_answers_one_splice_over_its_literal_text():

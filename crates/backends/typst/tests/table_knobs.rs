@@ -1,12 +1,10 @@
 //! Every table knob lowers and compiles, placing a table moves no text
 //! inside it, and a merged cell draws once across the slots it covers.
 
-use quillmark_core::session::LiveSession;
 use quillmark_core::{
     quill::Quill,
     types::{OutputFormat, RenderOptions},
 };
-use quillmark_typst::TypstBackend;
 
 mod common;
 use common::content;
@@ -182,14 +180,7 @@ fn every_head_row_repeats_with_the_header() {
         "<table>\n<thead>\n<tr><th rowspan=\"2\">first</th><th>head</th></tr>\n<tr><th>second</th></tr>\n</thead>\n{body}</table>"
     );
     let data = serde_json::json!({ "$body": content(&md) });
-    let session = LiveSession::open(
-        &TypstBackend::default(),
-        &quill,
-        &data,
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("compiles");
+    let session = common::open(&quill, &data);
     let result = session
         .render(&RenderOptions::default().with_output_format(OutputFormat::SVG))
         .expect("render");
@@ -233,14 +224,8 @@ fn a_table_sharing_its_line_draws_as_the_broken_line_does() {
             "marks": [],
             "text": text,
         });
-        let session = LiveSession::open(
-            &TypstBackend::default(),
-            &quill,
-            &serde_json::json!({ "$body": value }),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .unwrap_or_else(|e| panic!("{text:?} compiles: {e}"));
+        let session = common::try_open(&quill, &serde_json::json!({ "$body": value }))
+            .unwrap_or_else(|e| panic!("{text:?} compiles: {e}"));
         let result = session
             .render(&RenderOptions::default().with_output_format(OutputFormat::SVG))
             .expect("render");

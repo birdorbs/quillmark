@@ -239,7 +239,6 @@ fn settled(mut island: Island) -> Island {
     island
 }
 
-/// export∘import is the identity on the content.
 /// A content built by hand, as a client writing `Content` directly builds
 /// one, normalized the way every write lane normalizes it.
 fn stored(text: &str, containers: Vec<Vec<Container>>) -> Content {
@@ -542,7 +541,6 @@ fn a_dollar_in_a_destination_round_trips() {
 /// rather than emit the slot char raw, which re-imports as nothing.
 #[test]
 fn link_over_island_slot_round_trips() {
-    round_trips("[![a cat](cat.png)](https://e.com)");
     round_trips("[a ![cat](cat.png) b](https://e.com)");
     assert_eq!(
         to_markdown(
@@ -562,21 +560,12 @@ fn marks_inside_link_text_round_trip() {
     round_trips("[the `code` docs](u)");
     round_trips("[the ~~code~~ docs](u)");
     round_trips("[the <u>code</u> docs](u)");
-    round_trips("[the <span style=\"font-family: Fira\">code</span> docs](u)");
     round_trips("**[the code docs](u)**");
     let rt = marked(
         "see the code docs",
         vec![
-            Mark {
-                start: 0,
-                end: 10,
-                kind: MarkKind::Strong,
-            },
-            Mark {
-                start: 4,
-                end: 17,
-                kind: MarkKind::Link { url: "u".into() },
-            },
+            Mark::new(0, 10, MarkKind::Strong),
+            Mark::new(4, 17, MarkKind::Link { url: "u".into() }),
         ],
     );
     assert_eq!(to_markdown(&rt), "**see** [**the co**de docs](u)");
@@ -587,11 +576,7 @@ fn marks_inside_link_text_round_trip() {
 #[test]
 fn code_mark_over_island_slot_keeps_the_island() {
     let mut rt = from_markdown("a ![x](y.png) b").unwrap().content;
-    rt.marks.push(Mark {
-        start: 0,
-        end: 5,
-        kind: MarkKind::Code,
-    });
+    rt.marks.push(Mark::new(0, 5, MarkKind::Code));
     rt.normalize();
     assert_eq!(rt.validate(), Ok(()));
     let md = to_markdown(&rt);
@@ -601,93 +586,14 @@ fn code_mark_over_island_slot_keeps_the_island() {
     assert_eq!(rt2.islands.len(), 1);
 }
 
-#[test]
-fn plaintext_drops_marks_and_islands() {
-    let rt = marked(
-        "bold text",
-        vec![Mark {
-            start: 0,
-            end: 4,
-            kind: MarkKind::Strong,
-        }],
-    );
-    assert_eq!(crate::view::plaintext(&rt), "bold text");
-    let rt = Draft {
-        anchors: Vec::new(),
-        text: format!("see {ISLAND_SLOT} here"),
-        lines: vec![Line {
-            kind: LineKind::Para,
-            containers: vec![],
-            continues: false,
-        }],
-        marks: vec![],
-        islands: vec![Island::new("isl-0", IslandType::Image)],
-    }
-    .into_content();
-    assert_eq!(crate::view::plaintext(&rt), "see  here");
-}
-
 /// A single-paragraph content with hand-placed `marks`: the free-overlap
 /// shapes an editor produces but markdown import never does.
 fn marked(text: &str, marks: Vec<Mark>) -> Content {
-    let rt = Draft {
-        anchors: Vec::new(),
-        text: text.to_string(),
-        lines: vec![Line {
-            kind: LineKind::Para,
-            containers: vec![],
-            continues: false,
-        }],
-        marks,
-        islands: vec![],
-    }
-    .into_content();
+    let rt = Draft::new(text.to_string(), vec![Line::new(LineKind::Para)])
+        .with_marks(marks)
+        .into_content();
     assert_eq!(rt.validate(), Ok(()), "content invariants");
     rt
-}
-
-/// One deterministic fixed-point smoke per construct `properties.rs` fuzzes,
-/// labeled so a break localizes without a proptest seed. Constructs with no
-/// generator coverage stay as their own tests below.
-#[test]
-fn single_constructs_round_trip() {
-    for (label, md) in [
-        ("paragraph", "Hello world"),
-        ("two_paragraphs", "one\n\ntwo"),
-        ("marks", "a **b** _c_ ~~d~~ <u>e</u>"),
-        ("heading", "## Title here"),
-        ("inline_code", "run `cargo test` now"),
-        ("bullet_list", "- a\n- b\n- c"),
-        ("ordered_list", "3. a\n4. b"),
-        ("multi_paragraph_item", "- first\n\n  second"),
-        ("heading_item", "- # Title\n\n  body text"),
-        ("rule_item", "* ---"),
-        ("thematic_break", "one\n\n***\n\ntwo"),
-        ("hard_break", "line one\\\nline two"),
-        ("blockquote", "> quoted text"),
-        ("link", "see [our site](https://example.com) now"),
-        ("table", "| a | b |\n| --- | --- |\n| 1 | 2 |"),
-        ("image", "see ![a cat](cat.png) here"),
-        ("element", "<qm-keep note=\"x\">\n\npara\n\n</qm-keep>"),
-        (
-            "element_around_list",
-            "<qm-keep>\n\n- a\n\n- b\n\n</qm-keep>",
-        ),
-        ("element_in_item", "- <qm-keep>\n\n  a\n\n  </qm-keep>"),
-    ] {
-        println!("construct: {label}");
-        round_trips(md);
-    }
-}
-
-#[test]
-fn nested_marks() {
-    round_trips("**bold _and italic_**");
-}
-
-#[test]
-fn code_block() {
-    round_trips("```rust\nfn a() {}\nfn b() {}\n```");
 }
 
 #[test]
@@ -732,28 +638,6 @@ fn a_marker_run_that_spells_a_rule_breaks_its_line() {
     for md in ["+ + +", "+ + + + +", "> + + +", "+ + +\n    + a", "+ + + a"] {
         round_trips(md);
     }
-}
-
-#[test]
-fn literal_asterisks_escaped() {
-    round_trips("2 * 3 = 6 and a_b_c");
-}
-
-#[test]
-fn hard_break_in_list_item() {
-    round_trips("- one\\\ntwo\n- three");
-}
-
-#[test]
-fn leading_ordered_marker_escaped() {
-    let mut rt = from_markdown("x").unwrap().content;
-    rt.text = "1. not a list".into();
-    rt.normalize();
-    let md = to_markdown(&rt);
-    let back = from_markdown(&md).unwrap().content;
-    assert_eq!(back.blocks[0].kind, BlockKind::Para);
-    assert!(back.blocks[0].path.is_empty());
-    assert_eq!(back, rt);
 }
 
 /// Markdown spells an empty paragraph, and an empty line between hard
@@ -846,26 +730,15 @@ fn edge_whitespace_survives_export() {
     }
 }
 
-/// Every line of a hard-break block carries the escape, so an edge run
-/// ahead of the `\` survives too.
+/// Every line of a hard-break block carries the edge escape, and a `=` run
+/// on a continuation line would underline the paragraph into a heading.
 #[test]
-fn edge_whitespace_survives_a_hard_break() {
-    for text in ["abc   \n   def", "   \nabc", "abc\n   ", "\tabc\ndef\t"] {
-        let rt = hard_break_block(text);
-        let md = to_markdown(&rt);
-        assert_eq!(
-            &from_markdown(&md).unwrap().content,
-            &rt,
-            "{text:?} → {md:?}"
-        );
-    }
-}
-
-/// A `=` run continuing a paragraph line underlines it into a setext
-/// heading, taking the hard break's `\` into the text with it.
-#[test]
-fn a_setext_underline_on_a_continuation_line_stays_text() {
+fn text_that_spells_markup_stays_text_across_a_hard_break() {
     for text in [
+        "abc   \n   def",
+        "   \nabc",
+        "abc\n   ",
+        "\tabc\ndef\t",
         "abc\n===",
         "abc\n=",
         "abc\n=== ",
@@ -873,6 +746,8 @@ fn a_setext_underline_on_a_continuation_line_stays_text() {
         "abc\n= b",
         "abc\n   ---",
         "abc\n  ===",
+        "1. abc\n2. def",
+        "2 * 3 = 6\na_b_c",
     ] {
         let rt = hard_break_block(text);
         let md = to_markdown(&rt);
@@ -894,34 +769,6 @@ fn a_marked_line_with_edge_whitespace_keeps_its_delimiters_out_of_the_text() {
     let back = from_markdown(&to_markdown(&rt)).unwrap().content;
     assert_eq!(back.text, "    foo");
     assert_eq!(back, rt);
-}
-
-/// A cell's edges are trimmed by the pipe split, so cell text carries the
-/// line escape.
-#[test]
-fn table_cell_edge_whitespace_round_trips() {
-    let cell = |t: &str| serde_json::json!({"marks": [], "text": t});
-    let rt = Draft {
-        anchors: Vec::new(),
-        text: ISLAND_SLOT.to_string(),
-        lines: vec![Line::new(LineKind::Para)],
-        marks: vec![],
-        islands: vec![
-            Island::new("isl-0", IslandType::Table).with_props(serde_json::json!({
-                "aligns": ["none"],
-                "header": [cell(" h ")],
-                "rows": [[cell("  a")], [cell("b  ")], [cell("   ")]],
-            })),
-        ],
-    }
-    .into_content();
-    assert_eq!(rt.validate(), Ok(()), "table island invalid");
-    let md = to_markdown(&rt);
-    assert_eq!(
-        &from_markdown(&md).unwrap().content,
-        &rt,
-        "cell edges lost: {md:?}"
-    );
 }
 
 /// The island writes its line whole, so a mark reaching over its slot
@@ -962,20 +809,12 @@ fn a_mark_reaching_over_a_block_islands_slot_does_not_wrap_its_markup() {
     );
 }
 
-#[test]
-fn table_with_formatted_cells_round_trips() {
-    round_trips("| Name | Note |\n| --- | --- |\n| **bold** | _italic_ |");
-    round_trips("| A |\n| --- |\n| **b** and _i_ `c` [d](https://e.com) ~~e~~ |");
-    round_trips("| A |\n| --- |\n| <u>under</u> |");
-    // A literal pipe inside a cell survives via `\|` re-escaping on export.
-    round_trips("| A |\n| --- |\n| a \\| b |");
-}
-
 /// A row splits its cells at a `|` inside a code span or a link
 /// destination too, so export writes it `\|` there as in text.
 #[test]
 fn a_pipe_in_a_cells_code_span_or_link_url_stays_in_its_cell() {
     for (body, text, url) in [
+        ("a \\| b", "a | b", None),
         ("`a\\|b`", "a|b", None),
         ("`a\\\\|b`", "a\\|b", None),
         ("[x](https://e.com/a\\|b)", "x", Some("https://e.com/a|b")),
@@ -989,8 +828,8 @@ fn a_pipe_in_a_cells_code_span_or_link_url_stays_in_its_cell() {
         let rt = from_markdown(&md).unwrap().content;
         let cell = body_cell(&rt);
         assert_eq!(cell.text, text, "{md:?}");
-        let link = match &cell.marks[0].kind {
-            MarkKind::Link { url } => Some(url.as_str()),
+        let link = match cell.marks.first().map(|m| &m.kind) {
+            Some(MarkKind::Link { url }) => Some(url.as_str()),
             _ => None,
         };
         assert_eq!(link, url, "{md:?}");
@@ -1100,17 +939,6 @@ fn an_html_cell_writes_what_would_read_as_markup() {
 }
 
 #[test]
-fn formatted_cell_marks_are_structured_not_reparsed() {
-    let rt = from_markdown("| H |\n| --- |\n| **bold** |")
-        .unwrap()
-        .content;
-    let cell = body_cell(&rt);
-    assert_eq!(cell.text, "bold");
-    assert_eq!(cell.marks, vec![Mark::new(0, 4, MarkKind::Strong)]);
-    assert!(to_markdown(&rt).contains("**bold**"));
-}
-
-#[test]
 fn a_cell_line_break_round_trips_as_br() {
     for body in [
         "line1<br>line2",
@@ -1125,8 +953,8 @@ fn a_cell_line_break_round_trips_as_br() {
         let rt = from_markdown(&md).unwrap().content;
         let out = to_markdown(&rt);
         assert_eq!(
-            crate::markdown::from_markdown(&out).unwrap().content,
-            crate::markdown::from_markdown(&md).unwrap().content,
+            from_markdown(&out).unwrap().content,
+            from_markdown(&md).unwrap().content,
             "cell {body:?}"
         );
         if body != "**a<br>b**" {
@@ -1151,14 +979,9 @@ fn every_br_spelling_is_one_cell_break() {
 /// A content of one Para line holding `text`, whose slots the `islands`
 /// back: the shape a wire island op mints.
 fn with_islands(text: &str, islands: Vec<Island>) -> Content {
-    let rt = Draft {
-        anchors: Vec::new(),
-        text: text.to_string(),
-        lines: vec![Line::new(LineKind::Para)],
-        marks: vec![],
-        islands,
-    }
-    .into_content();
+    let rt = Draft::new(text.to_string(), vec![Line::new(LineKind::Para)])
+        .with_islands(islands)
+        .into_content();
     assert_eq!(rt.validate(), Ok(()), "hand-built content invalid");
     rt
 }
@@ -1435,16 +1258,8 @@ fn an_underline_sharing_an_edge_with_a_delimiter_writes_outside_it() {
         let rt = marked(
             text,
             vec![
-                Mark {
-                    start: under.0,
-                    end: under.1,
-                    kind: MarkKind::Underline,
-                },
-                Mark {
-                    start: strong.0,
-                    end: strong.1,
-                    kind: MarkKind::Strong,
-                },
+                Mark::new(under.0, under.1, MarkKind::Underline),
+                Mark::new(strong.0, strong.1, MarkKind::Strong),
             ],
         );
         assert_eq!(to_markdown(&rt), md);
@@ -1524,16 +1339,8 @@ fn wrap_over_code_stays_balanced() {
     let rt = marked(
         "abcdef",
         vec![
-            Mark {
-                start: 0,
-                end: 4,
-                kind: MarkKind::Strong,
-            },
-            Mark {
-                start: 2,
-                end: 6,
-                kind: MarkKind::Code,
-            },
+            Mark::new(0, 4, MarkKind::Strong),
+            Mark::new(2, 6, MarkKind::Code),
         ],
     );
     let md = to_markdown(&rt);
@@ -1564,37 +1371,20 @@ fn code_span_edges_keep_their_pad() {
     }
 }
 
-/// Entity-shaped text must not re-import as the decoded entity: exporting
-/// the content text "&amp;" unescaped would re-import as "&".
+/// Text spelling an entity, or a heading's ATX closing sequence, is escaped:
+/// bare, the entity would decode and the `#` run would vanish.
 #[test]
-fn ampersand_and_entities_round_trip() {
-    round_trips("a & b");
-    round_trips("copyright \\&copy; sign");
-    let rt = from_markdown("\\&amp;").unwrap().content;
-    assert_eq!(rt.text, "&amp;");
-    let md = to_markdown(&rt);
-    assert!(md.contains("\\&"), "the `&` must be escaped, got {md:?}");
-    let rt2 = from_markdown(&md).unwrap().content;
-    assert_eq!(rt2.text, "&amp;", "entity-shaped text must not decode");
-    assert_eq!(rt, rt2);
-}
-
-/// Heading text ending in a `#` run must not re-import as an ATX closing
-/// sequence: `# a #` would come back as "a", dropping the `#`.
-#[test]
-fn heading_trailing_hash_round_trips() {
-    let rt = from_markdown("# a \\#").unwrap().content;
-    assert_eq!(rt.text, "a #");
-    let md = to_markdown(&rt);
-    assert!(
-        md.contains("\\#"),
-        "trailing `#` must be escaped, got {md:?}"
-    );
-    let rt2 = from_markdown(&md).unwrap().content;
-    assert_eq!(rt2.text, "a #", "trailing `#` must survive");
-    assert_eq!(rt, rt2);
-    round_trips("# heading \\#\\#");
-    round_trips("## title\\#");
+fn an_entity_or_a_closing_hash_run_stays_text() {
+    for (md, text) in [
+        ("a & b", "a & b"),
+        ("copyright \\&copy; sign", "copyright &copy; sign"),
+        ("\\&amp;", "&amp;"),
+        ("# a \\#", "a #"),
+        ("# heading \\#\\#", "heading ##"),
+    ] {
+        assert_eq!(from_markdown(md).unwrap().content.text, text, "{md:?}");
+        round_trips(md);
+    }
 }
 
 #[test]

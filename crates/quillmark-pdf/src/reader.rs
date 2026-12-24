@@ -1317,25 +1317,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn dict_value_handles_nested_dict() {
-        let dict = b" /Resources << /ColorSpace << /Color /DeviceGray >> >> /Pages 7 0 R ";
-        let v = find_dict_value(dict, "Pages").expect("found /Pages");
-        let s = std::str::from_utf8(v).unwrap().trim();
-        assert_eq!(s, "7 0 R");
-    }
-
-    #[test]
-    fn dict_value_finds_array_value() {
-        let dict = b" /MediaBox [0 0 612 792] /Other 1 ";
-        let v = find_dict_value(dict, "MediaBox").expect("found");
-        assert_eq!(parse_rect_array(v), Some([0.0, 0.0, 612.0, 792.0]));
-    }
-
-    #[test]
-    fn dict_value_ignores_name_in_value_position() {
-        let dict = b" /Subtype /Producer /Producer (real) /Creator (X) ";
-        let v = find_dict_value(dict, "Producer").expect("found the key, not the value");
-        assert_eq!(v.trim_ascii(), b"(real)");
+    fn a_lookup_skips_everything_that_only_looks_like_its_key_or_an_end() {
+        for (dict, key, want) in [
+            (
+                &b" /Resources << /ColorSpace << /Color /DeviceGray >> >> /Pages 7 0 R "[..],
+                "Pages",
+                &b"7 0 R"[..],
+            ),
+            (
+                b" /Subtype /Producer /Producer (real) /Creator (X) ",
+                "Producer",
+                b"(real)",
+            ),
+            (
+                b" /A 1 %decoy /Producer (decoy)\n /Producer (real) ",
+                "Producer",
+                b"(real)",
+            ),
+            (
+                b" /K << /S (a>>b) %c >> d\n /T 3 >> /After 9 0 R ",
+                "After",
+                b"9 0 R",
+            ),
+            (b" /Arr [1 2 %x]\n 3] /After (real) ", "After", b"(real)"),
+        ] {
+            assert_eq!(
+                find_dict_value(dict, key).map(<[u8]>::trim_ascii),
+                Some(want),
+                "{}",
+                String::from_utf8_lossy(dict)
+            );
+        }
     }
 
     #[test]
@@ -1510,19 +1522,19 @@ mod tests {
     }
 
     #[test]
-    fn dict_value_skips_comments_between_entries() {
-        let dict = b" /A 1 %decoy /Producer (decoy)\n /Producer (real) ";
-        let v = find_dict_value(dict, "Producer").expect("found");
-        assert_eq!(v.trim_ascii(), b"(real)");
-    }
-
-    #[test]
-    fn endobj_inside_comment_does_not_truncate_object() {
-        let pdf = b"%PDF\n3 0 obj\n<< /A 1 >> %endobj in a comment\n/B 2 >>\nendobj\n";
-        let idx = ObjectIndex::new(pdf);
-        let (s, e) = idx.object_bytes(3).expect("found object 3");
-        assert_eq!(&pdf[e - 6..e], b"endobj");
-        assert!(&pdf[s..e].ends_with(b"/B 2 >>\nendobj"));
+    fn only_a_bare_endobj_ends_an_object() {
+        for body in [
+            "<< /A 1 >> %endobj in a comment\n/B 2 >>",
+            "<< /Title (My endobj report) /Author (X) >>",
+            "<< /Length 9 >>\nstream\nendobj x\nendstream",
+        ] {
+            let object = format!("3 0 obj\n{body}\nendobj");
+            let pdf = format!("%PDF\n{object}\n");
+            let (s, e) = ObjectIndex::new(pdf.as_bytes())
+                .object_bytes(3)
+                .expect("found object 3");
+            assert_eq!(&pdf[s..e], object);
+        }
     }
 
     #[test]
@@ -1546,20 +1558,6 @@ mod tests {
     }
 
     #[test]
-    fn value_end_nested_dict_skips_string_and_comment_gt_gt() {
-        let dict = b" /K << /S (a>>b) %c >> d\n /T 3 >> /After 9 0 R ";
-        let after = find_dict_value(dict, "After").expect("/After after the nested dict");
-        assert_eq!(after.trim_ascii(), b"9 0 R");
-    }
-
-    #[test]
-    fn value_end_array_skips_comment_bracket() {
-        let dict = b" /Arr [1 2 %x]\n 3] /After (real) ";
-        let after = find_dict_value(dict, "After").expect("/After after the array");
-        assert_eq!(after.trim_ascii(), b"(real)");
-    }
-
-    #[test]
     fn indirect_ref_rejects_non_ref() {
         assert!(parse_indirect_ref(b"5 0 R").is_some());
         assert!(parse_indirect_ref(b"5 0 G").is_none());
@@ -1567,10 +1565,17 @@ mod tests {
     }
 
     #[test]
-    fn rect_array_rejects_wrong_arity() {
-        assert_eq!(parse_rect_array(b"[0 0 612]"), None);
-        assert_eq!(parse_rect_array(b"[0 0 612 792 1]"), None);
-        assert_eq!(parse_rect_array(b"0 0 612 792"), None);
+    fn a_rect_is_an_array_of_four_finite_numbers() {
+        for bytes in [
+            "[0 0 612]",
+            "[0 0 612 792 1]",
+            "0 0 612 792",
+            "[0 0 inf 792]",
+            "[0 0 612 nan]",
+            "[-inf 0 612 792]",
+        ] {
+            assert_eq!(parse_rect_array(bytes.as_bytes()), None, "{bytes}");
+        }
     }
 
     #[test]
@@ -1586,13 +1591,6 @@ mod tests {
     }
 
     #[test]
-    fn rect_array_rejects_non_finite() {
-        assert_eq!(parse_rect_array(b"[0 0 inf 792]"), None);
-        assert_eq!(parse_rect_array(b"[0 0 612 nan]"), None);
-        assert_eq!(parse_rect_array(b"[-inf 0 612 792]"), None);
-    }
-
-    #[test]
     fn rect_array_reads_its_numbers_through_white_space_and_comments() {
         for bytes in [&b"[0\x000\t612\x0c792]"[..], b"[%c\n0 0%c\n612 792%c\n]"] {
             assert_eq!(parse_rect_array(bytes), Some([0.0, 0.0, 612.0, 792.0]));
@@ -1600,31 +1598,37 @@ mod tests {
     }
 
     #[test]
-    fn find_object_at_token_boundary() {
-        let pdf = b"%PDF\n519 0 obj\n<< /A 1 >>\nendobj\n19 0 obj\n<< /B 2 >>\nendobj\n";
-        let idx = ObjectIndex::new(pdf);
-        let (s, e) = idx.object_bytes(19).expect("found object 19");
-        assert_eq!(&pdf[s..e], b"19 0 obj\n<< /B 2 >>\nendobj");
-    }
-
-    #[test]
-    fn index_resolves_every_object_from_one_pass() {
-        let pdf = b"%PDF\n1 0 obj\n<< /A 1 >>\nendobj\n2 0 obj\n<< /B 2 >>\nendobj\n\
-                    3 0 obj\n<< /C 3 >>\nendobj\n";
-        let idx = ObjectIndex::new(pdf);
-        for (id, body) in [(1u32, &b"/A 1"[..]), (2, b"/B 2"), (3, b"/C 3")] {
-            assert_eq!(idx.dict(id, CODE_PARSE, "obj").unwrap().trim_ascii(), body);
+    fn an_id_names_the_last_object_whose_header_is_a_token() {
+        for (case, pdf) in [
+            (
+                "an id ending in this one",
+                "519 0 obj << /V (decoy) >> endobj\n19 0 obj << /V (real) >> endobj",
+            ),
+            (
+                "a leading zero, which no reference writes",
+                "19 0 obj << /V (real) >> endobj\n019 0 obj << /V (decoy) >> endobj",
+            ),
+            (
+                "inside a string",
+                "19 0 obj << /V (real) >> endobj\n5 0 obj << /S (see 19 0 obj there) >> endobj",
+            ),
+            (
+                "inside a stream",
+                "19 0 obj << /V (real) >> endobj\n\
+                 5 0 obj << /Length 14 >>\nstream\n19 0 obj junk\nendstream\nendobj",
+            ),
+            (
+                "an earlier revision",
+                "19 0 obj << /V (decoy) >> endobj\n19 0 obj << /V (real) >> endobj",
+            ),
+        ] {
+            let pdf = format!("%PDF\n{pdf}\n");
+            let dict = ObjectIndex::new(pdf.as_bytes())
+                .dict(19, CODE_PARSE, "obj")
+                .expect(case)
+                .to_vec();
+            assert_eq!(find_dict_value(&dict, "V"), Some(&b"(real)"[..]), "{case}");
         }
-        assert!(idx.object_bytes(4).is_none());
-    }
-
-    #[test]
-    fn index_ignores_a_leading_zero_id_header() {
-        // `019` is not how a `19 0 R` reference writes the id, so it is not
-        // object 19 and does not supersede the real one.
-        let pdf = b"%PDF\n19 0 obj\n<< /V (real) >>\nendobj\n019 0 obj\n<< /V (decoy) >>\nendobj\n";
-        let dict = ObjectIndex::new(pdf).dict(19, CODE_PARSE, "obj").unwrap();
-        assert_eq!(find_dict_value(dict, "V").unwrap().trim_ascii(), b"(real)");
     }
 
     #[test]
@@ -1653,15 +1657,6 @@ mod tests {
     }
 
     #[test]
-    fn find_object_returns_last_revision() {
-        // Same id serialized twice, as an incremental update writes it.
-        let pdf = b"%PDF\n4 0 obj\n<< /V (old) >>\nendobj\n4 0 obj\n<< /V (new) >>\nendobj\n";
-        let idx = ObjectIndex::new(pdf);
-        let (s, e) = idx.object_bytes(4).expect("found object 4");
-        assert_eq!(&pdf[s..e], b"4 0 obj\n<< /V (new) >>\nendobj");
-    }
-
-    #[test]
     fn a_dict_opening_hides_no_endobj_or_reference() {
         let pdf = b"%PDF\n3 0 obj\n<< /T (x>endobj) /X 41 0 R >>\nendobj\n";
         let idx = ObjectIndex::new(pdf);
@@ -1671,50 +1666,12 @@ mod tests {
     }
 
     #[test]
-    fn endobj_inside_string_does_not_truncate_object() {
-        let pdf = b"%PDF\n3 0 obj\n<< /Title (My endobj report) /Author (X) >>\nendobj\n";
-        let idx = ObjectIndex::new(pdf);
-        let (s, e) = idx.object_bytes(3).expect("found object 3");
-        assert_eq!(
-            &pdf[s..e],
-            b"3 0 obj\n<< /Title (My endobj report) /Author (X) >>\nendobj"
-        );
-        let dict = extract_outer_dict(&pdf[s..e]).expect("dict parses");
-        let title = find_dict_value(dict, "Title").expect("/Title");
-        assert_eq!(title.trim_ascii(), b"(My endobj report)");
-    }
-
-    #[test]
-    fn obj_header_inside_string_does_not_shadow_object() {
-        let pdf = b"%PDF\n4 0 obj\n<< /V (real) >>\nendobj\n\
-                    5 0 obj\n<< /Subject (see 4 0 obj for the rest) >>\nendobj\n";
-        let dict = ObjectIndex::new(pdf).dict(4, CODE_PARSE, "obj").unwrap();
-        assert_eq!(find_dict_value(dict, "V").unwrap().trim_ascii(), b"(real)");
-    }
-
-    #[test]
-    fn obj_header_inside_stream_body_does_not_shadow_object() {
-        let pdf = b"%PDF\n4 0 obj\n<< /V (real) >>\nendobj\n\
-                    5 0 obj\n<< /Length 13 >>\nstream\n4 0 obj junk\nendstream\nendobj\n";
-        let dict = ObjectIndex::new(pdf).dict(4, CODE_PARSE, "obj").unwrap();
-        assert_eq!(find_dict_value(dict, "V").unwrap().trim_ascii(), b"(real)");
-    }
-
-    #[test]
     fn object_after_a_stream_body_is_indexed() {
         // The stream's unbalanced `(` would otherwise run the string skipper to EOF.
         let pdf = b"%PDF\n5 0 obj\n<< /Length 12 >>\nstream\n(unbalanced\nendstream\nendobj\n\
                     6 0 obj\n<< /V (after) >>\nendobj\n";
         let dict = ObjectIndex::new(pdf).dict(6, CODE_PARSE, "obj").unwrap();
         assert_eq!(find_dict_value(dict, "V").unwrap().trim_ascii(), b"(after)");
-    }
-
-    #[test]
-    fn endobj_inside_stream_body_does_not_truncate_object() {
-        let pdf = b"%PDF\n5 0 obj\n<< /Length 9 >>\nstream\nendobj x\nendstream\nendobj\n";
-        let idx = ObjectIndex::new(pdf);
-        let (s, e) = idx.object_bytes(5).expect("found object 5");
-        assert!(pdf[s..e].ends_with(b"endstream\nendobj"));
     }
 
     #[test]

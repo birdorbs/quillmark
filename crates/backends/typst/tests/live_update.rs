@@ -2,12 +2,10 @@
 //! reports the dirty page set. Commit is transactional: a failed recompile
 //! leaves every read serving the last-good compile.
 
-use quillmark_core::session::LiveSession;
 use quillmark_core::{
     quill::Quill,
     types::{OutputFormat, RenderOptions},
 };
-use quillmark_typst::TypstBackend;
 use serde_json::json;
 
 mod common;
@@ -19,8 +17,8 @@ const PLATE: &str = r#"#import "@local/quillmark-helper:0.2.0" as qm
 "#;
 
 fn quill() -> Quill {
-    let yaml = "quill:\n  name: live\n  version: 0.1.0\n  backend: typst\n  description: update acceptance quill\n\ntypst:\n  plate_file: plate.typ\n\nschema:\n  main:\n    fields:\n      msg:\n        description: message\n        type: text\n";
-    common::quill_with_plate(yaml, PLATE)
+    let yaml = common::yaml("schema:\n  main:\n    fields:\n      msg: { type: text }\n");
+    common::quill_with_plate(&yaml, PLATE)
 }
 
 /// `n` sentences; `marker` appended after sentence `edit_at`.
@@ -40,18 +38,10 @@ fn msg(n: usize, edit_at: Option<usize>, marker: &str) -> String {
 
 #[test]
 fn update_commits_and_dirties_only_the_touched_suffix() {
-    let backend = TypstBackend::default();
     let q = quill();
     let n = 60;
 
-    let mut session = LiveSession::open(
-        &backend,
-        &q,
-        &json!({ "msg": msg(n, None, "") }),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("open");
+    let mut session = common::open(&q, &json!({ "msg": msg(n, None, "") }));
     let pages = session.page_count();
     assert!(pages >= 3, "fixture must span several pages, got {pages}");
 
@@ -74,25 +64,9 @@ fn update_commits_and_dirties_only_the_touched_suffix() {
 }
 
 fn two_field_quill() -> Quill {
-    const YAML: &str = r#"quill:
-  name: live_two_field
-  version: 0.1.0
-  backend: typst
-  description: two markdown fields
-typst:
-  plate_file: plate.typ
-schema:
-  main:
-    fields:
-      prose:
-        type: richtext
-        shape: blocks
-        description: a markdown body
-      note:
-        type: richtext
-        shape: blocks
-        description: a markdown note
-"#;
+    let yaml = common::yaml(
+        "schema:\n  main:\n    fields:\n      prose: { type: richtext, shape: blocks }\n      note: { type: richtext, shape: blocks }\n",
+    );
     const PLATE: &str = r#"#import "@local/quillmark-helper:0.2.0" as qm
 #set page(width: 300pt, height: 200pt, margin: 20pt)
 #set text(size: 11pt)
@@ -100,7 +74,7 @@ schema:
 
 #qm.data.note
 "#;
-    common::quill_with_plate(YAML, PLATE)
+    common::quill_with_plate(&yaml, PLATE)
 }
 
 #[test]
@@ -109,7 +83,6 @@ fn update_with_reordered_fields_same_content_is_clean() {
     // survives on the wire and an editor can hand `update` the same content in a
     // different key order. Canonical codegen and span-free page hashes must
     // both hold for that to stay clean.
-    let backend = TypstBackend::default();
     let q = two_field_quill();
 
     let opened: serde_json::Value = serde_json::from_str(
@@ -121,14 +94,7 @@ fn update_with_reordered_fields_same_content_is_clean() {
     )
     .unwrap();
 
-    let mut session = LiveSession::open(
-        &backend,
-        &q,
-        &opened,
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("open");
+    let mut session = common::open(&q, &opened);
     let cs = session.update_data(&reordered).expect("update reordered");
     assert!(
         cs.dirty_pages.is_empty(),
@@ -144,17 +110,9 @@ fn update_with_reordered_fields_same_content_is_clean() {
 
 #[test]
 fn update_is_transactional_on_compile_failure() {
-    let backend = TypstBackend::default();
     let q = quill();
 
-    let mut session = LiveSession::open(
-        &backend,
-        &q,
-        &json!({ "msg": "last good" }),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("open");
+    let mut session = common::open(&q, &json!({ "msg": "last good" }));
     let pages = session.page_count();
 
     // No `msg` key → the plate's `data.at("msg")` fails at eval.
@@ -176,17 +134,9 @@ fn update_is_transactional_on_compile_failure() {
 
 #[test]
 fn update_tracks_page_count_growth_and_shrink() {
-    let backend = TypstBackend::default();
     let q = quill();
 
-    let mut session = LiveSession::open(
-        &backend,
-        &q,
-        &json!({ "msg": msg(4, None, "") }),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("open");
+    let mut session = common::open(&q, &json!({ "msg": msg(4, None, "") }));
     let small = session.page_count();
 
     let cs = session

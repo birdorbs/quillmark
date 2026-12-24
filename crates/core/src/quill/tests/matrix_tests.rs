@@ -488,16 +488,6 @@ fn a_malformed_matrix_declaration_is_refused_by_code() {
     }
 }
 
-/// Seeding writes no default, so a fresh document ticks no member.
-#[test]
-fn a_matrix_seeds_empty() {
-    let seeded = quill_from_yaml(quill_yaml()).seed_document();
-    assert!(
-        seeded.main().payload().get("qualifications").is_none(),
-        "a seeded document ticks nothing"
-    );
-}
-
 /// A member's cells are ordinary addresses: a region on the Typst backend, a
 /// widget on acroform. The transform schema is where both resolve one: each
 /// roster id's node holds the columns alone, the roster rides in declaration

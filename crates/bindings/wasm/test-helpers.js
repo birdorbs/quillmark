@@ -86,16 +86,10 @@ export const caughtFrom = (call) => {
 /**
  * Invoke `fn`, expect it to throw, and assert the thrown error's primary
  * diagnostic carries the namespaced `edit::*` `code`. Mutator identity rides on
- * `diagnostics[0].code`, not on message text. Answers
- * the error.
+ * `diagnostics[0].code`, not on message text. Answers the error.
  */
 export function expectEditCode(fn, code) {
-  let thrown
-  try {
-    fn()
-  } catch (err) {
-    thrown = err
-  }
+  const thrown = caughtFrom(fn)
   expect(thrown, 'expected a throw, got none').toBeDefined()
   expect(thrown.diagnostics[0].code).toBe(code)
   return thrown

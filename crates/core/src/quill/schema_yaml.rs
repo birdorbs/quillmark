@@ -15,38 +15,7 @@ mod tests {
         QuillConfig::from_yaml(yaml).expect("valid quill yaml")
     }
 
-    const FULL: &str = r#"
-quill:
-  name: full
-  version: "1.0.0"
-  backend: typst
-  description: Full
-schema:
-  main:
-    fields:
-      page_count:
-        type: integer
-      meta:
-        type: object
-        title: Meta
-        properties:
-          status:
-            type: enum
-            values: [draft, final]
-            default: draft
-  indorsement:
-    ui:
-      groups:
-        closing: { title: Closing }
-    fields:
-      signature_block:
-        type: text
-        ui: { group: closing }
-"#;
-
-    #[test]
-    fn schema_keys_emit_in_declaration_order() {
-        let schema = cfg(r#"
+    const YAML: &str = r#"
 quill: { name: order, version: "1.0.0", backend: typst, description: x }
 schema:
   main:
@@ -74,8 +43,11 @@ schema:
   alpha:
     fields:
       y: { type: text }
-"#)
-        .schema();
+"#;
+
+    #[test]
+    fn schema_keys_emit_in_declaration_order() {
+        let schema = cfg(YAML).schema();
         let keys = |v: &serde_json::Value| -> Vec<String> {
             v.as_object().unwrap().keys().cloned().collect()
         };
@@ -100,7 +72,7 @@ schema:
 
     #[test]
     fn json_yaml_parity() {
-        let config = cfg(FULL);
+        let config = cfg(YAML);
         let parse = |yaml: &str| serde_saphyr::from_str::<serde_json::Value>(yaml).unwrap();
         assert_eq!(config.schema(), parse(&config.schema_yaml().unwrap()));
     }

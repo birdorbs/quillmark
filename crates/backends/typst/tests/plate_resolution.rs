@@ -1,9 +1,6 @@
 //! The Typst backend resolves its own plate at `open`: `plate.typ` by name, or
 //! the file `typst.plate_file` names.
 
-use quillmark_core::session::LiveSession;
-use quillmark_typst::TypstBackend;
-
 mod common;
 
 const YAML: &str = "quill:\n  name: t\n  version: \"1.0.0\"\n  backend: typst\n  \
@@ -21,14 +18,7 @@ fn the_plate_is_plate_typ_by_name_unless_plate_file_names_another() {
         quillmark_typst::plate_file(&by_name).expect("plate.typ loads"),
         "plate.typ"
     );
-    LiveSession::open(
-        &TypstBackend::default(),
-        &by_name,
-        &serde_json::json!({}),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("plate.typ renders");
+    common::open(&by_name, &serde_json::json!({}));
 
     let declared = tree_quill(&[
         (
@@ -42,14 +32,7 @@ fn the_plate_is_plate_typ_by_name_unless_plate_file_names_another() {
         quillmark_typst::plate_file(&declared).expect("the plate loads"),
         "tpl/main.typ"
     );
-    LiveSession::open(
-        &TypstBackend::default(),
-        &declared,
-        &serde_json::json!({}),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("the declared plate renders, and plate.typ is not compiled");
+    common::open(&declared, &serde_json::json!({}));
 }
 
 /// Typst reads a byte-order mark as text, so one before `#set page` sets a
@@ -70,14 +53,7 @@ fn a_byte_order_mark_opens_no_page() {
         ),
         ("packages/named/lib.typ", "\u{feff}#let it = [it]\n"),
     ]);
-    let session = LiveSession::open(
-        &TypstBackend::default(),
-        &quill,
-        &serde_json::json!({}),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("the plate renders");
+    let session = common::open(&quill, &serde_json::json!({}));
     let widths: Vec<f64> = (0..session.page_count())
         .filter_map(|page| {
             session
@@ -148,14 +124,7 @@ fn a_plate_file_drops_its_dot_and_empty_steps() {
             quillmark_typst::plate_file(&q).expect("the plate loads"),
             file
         );
-        let session = LiveSession::open(
-            &TypstBackend::default(),
-            &q,
-            &serde_json::json!({}),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("the plate loads");
+        let session = common::open(&q, &serde_json::json!({}));
         let pdf = session
             .render(&RenderOptions::default().with_output_format(OutputFormat::PDF))
             .expect("the plate renders");
@@ -397,8 +366,7 @@ fn every_helper_import_but_the_module_form_fails_at_open() {
         assert_eq!((at.file.as_str(), at.line), (file, line), "{import}");
     }
 
-    let session = LiveSession::open(
-        &TypstBackend::default(),
+    let session = common::try_open(
         &tree_quill(&[
             ("Quill.yaml", YAML),
             (
@@ -407,20 +375,12 @@ fn every_helper_import_but_the_module_form_fails_at_open() {
             ),
         ]),
         &serde_json::json!({}),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
     );
     assert!(session.is_ok(), "the module form compiles under any name");
 }
 
 fn open_err(files: &[(&str, &str)]) -> Vec<quillmark_core::error::Diagnostic> {
-    match LiveSession::open(
-        &TypstBackend::default(),
-        &tree_quill(files),
-        &serde_json::json!({}),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    ) {
+    match common::try_open(&tree_quill(files), &serde_json::json!({})) {
         Ok(_) => panic!("the compile must fail"),
         Err(e) => e.into_diagnostics(),
     }

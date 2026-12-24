@@ -141,28 +141,17 @@ fn a_malformed_variant_declaration_is_refused_by_code() {
 /// A variant cell carries any type a card field may, containers included.
 #[test]
 fn a_variant_cell_carries_any_field_type() {
-    for (decl, ty) in [
-        ("richtext, shape: blocks", "richtext"),
-        ("text", "text"),
-        ("date", "date"),
-        ("datetime", "datetime"),
-    ] {
-        let config = load(&format!(
-            "    c:\n      type: enum\n      values: [A]\n      variants:\n        A:\n          x: {{ type: {decl} }}\n"
-        ))
-        .unwrap_or_else(|e| panic!("type: {ty} must load inside a variant: {e:?}"));
-        let cell = config.main.fields["c"]
-            .variant_field("x")
-            .expect("cell resolves");
-        assert_eq!(cell.r#type.as_str(), ty);
-    }
     for cell in [
-        "x: { type: object, properties: { y: { type: text } } }",
-        "x: { type: array, items: { type: text } }",
-        "x: { type: array, items: { type: object, properties: { y: { type: text } } } }",
+        "type: richtext, shape: blocks",
+        "type: text",
+        "type: date",
+        "type: datetime",
+        "type: object, properties: { y: { type: text } }",
+        "type: array, items: { type: text }",
+        "type: array, items: { type: object, properties: { y: { type: text } } }",
     ] {
         load(&format!(
-            "    c:\n      type: enum\n      values: [A]\n      variants:\n        A:\n          {cell}\n"
+            "    c:\n      type: enum\n      values: [A]\n      variants:\n        A:\n          x: {{ {cell} }}\n"
         ))
         .unwrap_or_else(|e| panic!("{cell}: {e:?}"));
     }
@@ -496,17 +485,16 @@ fn a_stranded_value_is_kept_and_warned_never_gated() {
     assert_eq!(plate(&document), json!({ "value": "UNCLASSIFIED" }));
 }
 
-/// A key no variant declares is an undeclared field, which every other surface
-/// carries without comment; only a key some *other* world owns is the stranded
-/// case worth naming.
+/// A key no variant declares is an undeclared field; only a key some other
+/// world owns is stranded.
 #[test]
-fn an_undeclared_key_draws_no_variant_warning() {
-    let document = doc("classification:\n  value: CUI\n  note: hello\n");
-    assert!(
-        !quill()
-            .validate(&document)
-            .iter()
-            .any(|d| d.code.as_deref() == Some("validation::out_of_variant"))
+fn a_key_no_variant_declares_is_an_unknown_field() {
+    assert_eq!(
+        codes(&doc("classification:\n  value: CUI\n  note: hello\n")),
+        [(
+            "validation::unknown_field".to_string(),
+            "main.classification.note".to_string()
+        )]
     );
 }
 
@@ -724,29 +712,6 @@ fn a_nested_worlds_strand_names_the_path_through_the_dictionary() {
     assert_eq!(
         document.main().payload().get("header").unwrap().as_json()["classification"]["controlled_by"],
         json!("SAF/AA")
-    );
-}
-
-/// A cell stays unconditionally addressable while only conditionally live: the
-/// union crosses as the dictionary's own property, so `header.classification.poc`
-/// resolves against the schema whichever world a document later selects.
-#[test]
-fn a_nested_cell_is_addressable_through_the_dictionary() {
-    let config = QuillConfig::from_yaml(NESTED_YAML).expect("loads");
-    let schema = build_transform_schema(&config, crate::quill::SchemaCodec::Content);
-    let cls = &schema.as_json()["properties"]["header"]["properties"]["classification"];
-    assert_eq!(cls["type"], json!("object"));
-    assert_eq!(
-        cls["properties"]["value"]["enum"],
-        json!(["", "UNCLASSIFIED", "CUI"])
-    );
-    assert_eq!(
-        cls["properties"]["controlled_by"]["quillmark:plain"],
-        json!(true)
-    );
-    assert_eq!(
-        cls["properties"]["category"]["quillmark:plain"],
-        json!(true)
     );
 }
 

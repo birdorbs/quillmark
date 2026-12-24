@@ -77,19 +77,6 @@ def richtext_quill():
 
 
 @pytest.fixture
-def status_report_quill_dir():
-    """Return the path to the status_report fixture quill (latest version).
-
-    Tests must not mutate it in place.
-    """
-    fixture_path = _latest_version(QUILLS_PATH / "status_report")
-
-    assert fixture_path.exists(), f"Preferred fixture not found: {fixture_path}"
-
-    return fixture_path
-
-
-@pytest.fixture
 def engine():
     return Engine()
 
@@ -114,8 +101,4 @@ To be held in the parking lot with a cardboard printer.
 
 @pytest.fixture
 def status_report_md():
-    """Return a sample status report markdown document.
-
-    The test owns its input: it does not depend on a bundled fixture file.
-    """
     return STATUS_REPORT_MARKDOWN

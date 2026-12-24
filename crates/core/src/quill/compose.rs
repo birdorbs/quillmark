@@ -1894,35 +1894,16 @@ schema:
     }
 
     #[test]
-    fn absent_defaultless_enum_floors_to_the_blank() {
+    fn an_absent_defaultless_enum_floors_to_the_blank_at_every_depth() {
         let plate = plate_of(
             r#"
 quill: { name: ev, version: 1.0.0, backend: typst, description: x }
 schema:
   main:
     fields:
-      title: { type: text }
       classification:
         type: enum
         values: [UNCLASSIFIED, CUI, SECRET]
-"#,
-            "~~~card-yaml\n$quill: ev@1.0.0\n$kind: main\ntitle: T\n~~~\n",
-        );
-        assert_eq!(
-            plate["classification"], "",
-            "an unanswered enum renders its blank, never a variant nobody chose; got {plate}"
-        );
-    }
-
-    #[test]
-    fn nested_defaultless_enum_floors_to_the_blank() {
-        let plate = plate_of(
-            r#"
-quill: { name: env, version: 1.0.0, backend: typst, description: x }
-schema:
-  main:
-    fields:
-      title: { type: text }
       marking:
         type: object
         properties:
@@ -1931,35 +1912,13 @@ schema:
             values: [UNCLASSIFIED, CUI]
           note: { type: text }
 "#,
-            "~~~card-yaml\n$quill: env@1.0.0\n$kind: main\ntitle: T\n~~~\n",
+            "~~~card-yaml\n$quill: ev@1.0.0\n$kind: main\n~~~\n",
         );
+        assert_eq!(plate["classification"], "", "{plate}");
         assert_eq!(
             plate["marking"],
             json!({ "level": "", "note": text("") }),
-            "the recursive blank switches for a nested enum too; got {plate}"
-        );
-    }
-
-    /// A blank clears the gate on *every* enum, not only defaultless ones, so
-    /// `values ∪ blank` is the surface a plate must branch over.
-    #[test]
-    fn an_authored_blank_enum_clears_the_gate_and_reaches_the_plate() {
-        let plate = plate_of(
-            r#"
-quill: { name: eb, version: 1.0.0, backend: typst, description: x }
-schema:
-  main:
-    fields:
-      seal:
-        type: enum
-        values: [dow, dod]
-        default: dow
-"#,
-            "~~~card-yaml\n$quill: eb@1.0.0\n$kind: main\nseal: \"\"\n~~~\n",
-        );
-        assert_eq!(
-            plate["seal"], "",
-            "an authored blank outranks the default and is not a gate error; got {plate}"
+            "{plate}"
         );
     }
 
@@ -2068,8 +2027,10 @@ properties:
         );
     }
 
+    /// `values ∪ blank` is the surface a plate branches over: a blank clears the
+    /// gate on an enum with a default too.
     #[test]
-    fn authored_blank_date_outranks_the_default() {
+    fn an_authored_blank_clears_the_gate_and_outranks_the_default() {
         let plate = plate_of(
             r#"
 quill: { name: dz, version: 1.0.0, backend: typst, description: x }
@@ -2082,18 +2043,16 @@ schema:
       subtitle:
         type: text
         default: "a default"
+      seal:
+        type: enum
+        values: [dow, dod]
+        default: dow
 "#,
-            "~~~card-yaml\n$quill: dz@1.0.0\n$kind: main\nsigned_on: \"\"\nsubtitle: \"\"\n~~~\n",
+            "~~~card-yaml\n$quill: dz@1.0.0\n$kind: main\nsigned_on: \"\"\nsubtitle: \"\"\nseal: \"\"\n~~~\n",
         );
-        assert_eq!(
-            plate["signed_on"], "",
-            "the blank date survives coercion and outranks the default; got {plate}"
-        );
-        assert_eq!(
-            plate["subtitle"],
-            text(""),
-            "the blank text does the same: one spelling of \"explicitly nothing\" for both"
-        );
+        assert_eq!(plate["signed_on"], "", "{plate}");
+        assert_eq!(plate["subtitle"], text(""), "{plate}");
+        assert_eq!(plate["seal"], "", "{plate}");
     }
 
     #[test]

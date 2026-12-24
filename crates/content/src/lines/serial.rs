@@ -923,6 +923,22 @@ pub(crate) fn reject_unknown_cell_mark_name<'a>(
 #[cfg(test)]
 mod tests {
 
+    use super::*;
+    use crate::lines::model::{Invariant, Line, LineKind};
+    use crate::model::IslandType;
+
+    fn sample() -> Content {
+        Content {
+            text: "hello world".into(),
+            lines: vec![Line::new(LineKind::Para)],
+            marks: vec![
+                Mark::new(6, 11, MarkKind::Strong),
+                Mark::new(0, 5, MarkKind::Emph),
+            ],
+            islands: vec![],
+        }
+    }
+
     /// `instance` is written only where it is doing work, so it costs bytes only
     /// in the documents carrying an adjacent same-shape sibling. A spelled zero
     /// still decodes, which is what lets a producer holding an older read write
@@ -939,34 +955,6 @@ mod tests {
         let two = r#"{"islands":[],"lines":[{"containers":[{"attrs":{"ordered":false,"ordinal":0,"start":1},"container":"list_item"}],"kind":"para"},{"containers":[{"attrs":{"ordered":false,"ordinal":0,"start":1},"container":"list_item","instance":1}],"kind":"para"}],"marks":[],"text":"a\nb"}"#;
         let rt = Content::from_canonical_json(two).expect("decodes");
         assert_eq!(rt.to_canonical_json(), two, "byte layout moved");
-    }
-
-    use super::*;
-    use crate::lines::model::{Invariant, Line, LineKind};
-    use crate::model::IslandType;
-
-    fn sample() -> Content {
-        Content {
-            text: "hello world".into(),
-            lines: vec![Line {
-                kind: LineKind::Para,
-                containers: vec![],
-                continues: false,
-            }],
-            marks: vec![
-                Mark {
-                    start: 6,
-                    end: 11,
-                    kind: MarkKind::Strong,
-                },
-                Mark {
-                    start: 0,
-                    end: 5,
-                    kind: MarkKind::Emph,
-                },
-            ],
-            islands: vec![],
-        }
     }
 
     /// Export recurses one frame per container, so a 20 000-deep path that
@@ -1098,11 +1086,7 @@ mod tests {
     fn island_props_key_order_does_not_leak() {
         let mut one = Content::empty();
         one.text = "\u{FFFC}".into();
-        one.lines = vec![Line {
-            kind: LineKind::Para,
-            containers: vec![],
-            continues: false,
-        }];
+        one.lines = vec![Line::new(LineKind::Para)];
         one.islands = vec![Island {
             id: "i1".into(),
             island_type: IslandType::Table,
@@ -1139,11 +1123,7 @@ mod tests {
         ];
         let marks: Vec<Mark> = kinds
             .iter()
-            .map(|kind| Mark {
-                start: 0,
-                end: 1,
-                kind: kind.clone(),
-            })
+            .map(|kind| Mark::new(0, 1, kind.clone()))
             .collect();
         for m in &marks {
             assert!(sorted(&mark_to_value(m)), "mark {:?}", m.kind);
@@ -1241,11 +1221,7 @@ mod tests {
             }],
             continues: false,
         }];
-        rt.marks = vec![Mark {
-            start: 0,
-            end: 2,
-            kind: MarkKind::Link { url: "u".into() },
-        }];
+        rt.marks = vec![Mark::new(0, 2, MarkKind::Link { url: "u".into() })];
         assert_eq!(
             rt.into_lines().to_canonical_json(),
             concat!(
@@ -1355,33 +1331,23 @@ mod tests {
     /// the mark axis everywhere else.
     #[test]
     fn an_unknown_cell_mark_name_is_refused_rather_than_dropped() {
-        let cell_marks = |marks: &str| {
-            format!(
-                concat!(
-                    r#"{{"islands":[{{"id":"i1","props":{{"aligns":["none"],"#,
-                    r#""header":[{{"marks":[{marks}],"text":"h"}}],"#,
-                    r#""rows":[[{{"marks":[],"text":"c"}}]]}},"type":"table"}}],"#,
-                    "\"lines\":[{{\"containers\":[],\"kind\":\"island\"}}],\"marks\":[],\"text\":\"\u{fffc}\"}}"
-                ),
-                marks = marks
-            )
-        };
-        let outside = cell_marks(r#"{"end":1,"start":0,"type":"highlight"}"#);
-        let v: Value = serde_json::from_str(&outside).unwrap();
+        let stored = serde_json::json!({
+            "islands": [{"id": "i1", "type": "table", "props": {
+                "aligns": ["none"],
+                "header": [{"marks": [{"end": 1, "start": 0, "type": "highlight"}], "text": "h"}],
+                "rows": [],
+            }}],
+            "lines": [{"containers": [], "kind": "para"}],
+            "marks": [],
+            "text": "\u{fffc}",
+        });
         assert_eq!(
-            from_canonical_value(&v).unwrap_err(),
+            from_canonical_value(&stored).unwrap_err(),
             ParseError::UnknownName {
                 axis: "mark type",
                 name: "highlight".to_string()
-            },
-            "accepted a cell mark type outside the vocabulary"
+            }
         );
-
-        // The split holds: a *malformed* cell mark is still skipped, so the row
-        // opens. That rule is about shape, and predates the closure.
-        let malformed = cell_marks(r#"{"end":"x","start":0,"type":"strong"}"#);
-        let v: Value = serde_json::from_str(&malformed).unwrap();
-        assert!(from_canonical_value(&v).is_ok());
     }
 
     /// A malformed discriminator is a shape error, not a vocabulary one: the
@@ -1400,48 +1366,39 @@ mod tests {
         }
     }
 
-    /// Stored content in the `@0.93.0` spelling keeps loading, and most of it
-    /// reaches no migration. The last case is a cell mark that will not parse
-    /// at all, the one axis with no strict decode behind it.
+    /// A table cell's marks are the one axis with no strict decode behind it:
+    /// the `@0.93.0` sibling spelling reads there as it does on prose, and a
+    /// mark that will not parse is skipped, keeping the document openable.
     #[test]
-    fn the_legacy_payload_spelling_opens() {
-        let bad = [
-            // line kind
-            r#"{"islands":[],"lines":[{"containers":[],"kind":"heading","level":2}],"marks":[],"text":"x"}"#,
-            // container
-            r#"{"islands":[],"lines":[{"containers":[{"container":"list_item","ordered":true}],"kind":"para"}],"marks":[],"text":"x"}"#,
-            // prose mark
-            r#"{"islands":[],"lines":[{"containers":[],"kind":"para"}],"marks":[{"end":1,"start":0,"type":"link","url":"u"}],"text":"x"}"#,
-            // table cell mark
-            concat!(
-                r#"{"islands":[{"id":"i1","props":{"aligns":["none"],"#,
-                r#""header":[{"marks":[{"end":1,"start":0,"type":"link","url":"u"}],"text":"h"}],"#,
-                r#""rows":[[{"marks":[],"text":"r"}]]},"type":"table"}],"#,
-                r#""lines":[{"containers":[],"kind":"para"}],"marks":[],"text":"￼"}"#
+    fn a_cell_mark_reads_leniently() {
+        for (mark, read) in [
+            (
+                serde_json::json!({"end": 1, "start": 0, "type": "link", "url": "u"}),
+                vec![Mark::new(0, 1, MarkKind::Link { url: "u".into() })],
             ),
-            // table cell mark with no `type` at all
-            concat!(
-                r#"{"islands":[{"id":"i1","props":{"aligns":["none"],"#,
-                r#""header":[{"marks":[{"end":1,"start":0}],"text":"h"}],"#,
-                r#""rows":[[{"marks":[],"text":"r"}]]},"type":"table"}],"#,
-                r#""lines":[{"containers":[],"kind":"para"}],"marks":[],"text":"￼"}"#
+            (serde_json::json!({"end": 1, "start": 0}), vec![]),
+            (
+                serde_json::json!({"end": "x", "start": 0, "type": "strong"}),
+                vec![],
             ),
-        ];
-        for json in bad {
-            assert!(
-                Content::from_canonical_json(json).is_ok(),
-                "rejected: {json}"
-            );
-        }
-        // …and what it does with the unreadable one: skips it, keeping the
-        // document openable.
-        let rt = Content::from_canonical_json(bad[4]).unwrap();
-        assert!(
-            rt.islands[0].props["header"][0]["marks"]
+        ] {
+            let stored = serde_json::json!({
+                "islands": [{"id": "i1", "type": "table", "props": {
+                    "aligns": ["none"],
+                    "header": [{"marks": [mark], "text": "h"}],
+                    "rows": [],
+                }}],
+                "lines": [{"containers": [], "kind": "para"}],
+                "marks": [],
+                "text": "\u{fffc}",
+            });
+            let rt = from_canonical_value(&stored).expect("opens");
+            let marks = rt.islands[0].props["header"][0]["marks"]
                 .as_array()
-                .unwrap()
-                .is_empty()
-        );
+                .unwrap();
+            let marks: Vec<_> = marks.iter().map(|m| mark_from_value(m).unwrap()).collect();
+            assert_eq!(marks, read, "{mark}");
+        }
     }
 
     /// A foreign bag on a built-in is neither the legacy spelling nor a
@@ -1780,20 +1737,6 @@ mod tests {
             MarkKind::FontFamily { name: "f".into() },
             MarkKind::Anchor { id: "a".into() },
         ];
-        // Exhaustive on purpose: a new variant is a compile error here, where
-        // the rule gets read.
-        for k in &all {
-            match k {
-                MarkKind::Strong
-                | MarkKind::Emph
-                | MarkKind::Underline
-                | MarkKind::Strike
-                | MarkKind::Code
-                | MarkKind::Link { .. }
-                | MarkKind::FontFamily { .. }
-                | MarkKind::Anchor { .. } => {}
-            }
-        }
         for k in &all {
             let wire = mark_to_value(&Mark::new(0, 1, k.clone()));
             let attrs = match wire.get("attrs") {

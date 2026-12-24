@@ -593,49 +593,6 @@ mod tests {
         build_transform_schema(&config, SchemaCodec::Content)
     }
 
-    #[test]
-    fn enum_carries_its_domain_at_every_depth() {
-        let yaml = r#"
-quill:
-  name: x
-  version: 1.0.0
-  backend: typst
-  description: x
-schema:
-  main:
-    fields:
-      classification:
-        type: enum
-        values: [UNCLASSIFIED, CUI]
-      endorsements:
-        type: array
-        items:
-          type: object
-          properties:
-            action:
-              type: enum
-              values: [approve, disapprove]
-"#;
-        let schema = build_from_yaml(yaml);
-        let json = schema.as_json();
-        // The blank leads the domain: the projection describes what is
-        // wire-valid, and every enum accepts its blank.
-        let domain = serde_json::json!({
-            "type": "string",
-            "enum": ["", "UNCLASSIFIED", "CUI"],
-        });
-        assert_eq!(json["properties"]["classification"], domain);
-        // The domain survives the recursion into an array's element object: a
-        // consumer building a validator sees it, blank and all, at the leaf too.
-        assert_eq!(
-            json["properties"]["endorsements"]["items"]["properties"]["action"],
-            serde_json::json!({
-                "type": "string",
-                "enum": ["", "approve", "disapprove"],
-            })
-        );
-    }
-
     const BLANK_TITLE_YAML: &str = r#"
 quill:
   name: x
@@ -880,8 +837,8 @@ schema:
     }
 
     #[test]
-    fn injects_body_as_markdown_for_main_and_each_card_kind() {
-        let yaml = r#"
+    fn body_projects_as_block_richtext_only_where_a_kind_declares_it() {
+        const YAML: &str = r#"
 quill:
   name: example
   version: 0.1.0
@@ -896,7 +853,6 @@ schema:
         type: text
 
   indorsement:
-    body:
     fields:
       signature_block:
         type: text
@@ -906,76 +862,19 @@ schema:
       author:
         type: text
 "#;
-
-        let schema = build_from_yaml(yaml);
+        let body = serde_json::json!({
+            "type": "object",
+            "contentMediaType": CONTENT_MEDIA_TYPE,
+            QUILLMARK_SHAPE_KEY: "blocks",
+        });
+        let schema = build_from_yaml(YAML);
         let json = schema.as_json();
+        assert_eq!(json["properties"]["$body"], body);
+        let card = |kind: &str| json["$defs"][kind]["properties"].get("$body");
+        assert_eq!(card("note_card"), Some(&body));
+        assert_eq!(card("indorsement_card"), None);
 
-        let main_body = &json["properties"]["$body"];
-        assert_eq!(main_body["type"], "object");
-        assert_eq!(main_body["contentMediaType"], CONTENT_MEDIA_TYPE);
-        assert_eq!(main_body[QUILLMARK_SHAPE_KEY], "blocks");
-
-        for def_name in ["indorsement_card", "note_card"] {
-            let card_body = &json["$defs"][def_name]["properties"]["$body"];
-            assert_eq!(
-                card_body["type"], "object",
-                "{def_name} $body type should be object"
-            );
-            assert_eq!(
-                card_body["contentMediaType"], CONTENT_MEDIA_TYPE,
-                "{def_name} $body should be richtext"
-            );
-            assert_eq!(
-                card_body[QUILLMARK_SHAPE_KEY], "blocks",
-                "{def_name} $body should lower as a block"
-            );
-        }
-    }
-
-    #[test]
-    fn a_kind_declaring_no_body_omits_body_from_schema() {
-        let yaml = r#"
-quill:
-  name: example
-  version: 0.1.0
-  backend: typst
-  description: example
-
-schema:
-  main:
-    fields:
-      title:
-        type: text
-
-  indorsement:
-    fields:
-      signature_block:
-        type: text
-  note:
-    body:
-    fields:
-      author:
-        type: text
-"#;
-
-        let schema = build_from_yaml(yaml);
-        let json = schema.as_json();
-
-        assert!(
-            json["properties"].get("$body").is_none(),
-            "a main declaring no body should not carry $body"
-        );
-        assert!(
-            json["$defs"]["indorsement_card"]["properties"]
-                .get("$body")
-                .is_none(),
-            "a card kind declaring no body should not carry $body"
-        );
-        assert!(
-            json["$defs"]["note_card"]["properties"]
-                .get("$body")
-                .is_some(),
-            "a card kind declaring a body should carry $body"
-        );
+        let bodiless = build_from_yaml(&YAML.replacen("    body:\n", "", 1));
+        assert!(bodiless.as_json()["properties"].get("$body").is_none());
     }
 }

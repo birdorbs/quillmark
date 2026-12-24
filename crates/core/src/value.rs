@@ -319,64 +319,20 @@ mod tests {
         assert!(err.message().contains("duplicate"), "{}", err.message());
     }
 
+    /// Each container occupies a level, empty or not, and a scalar leaf none.
+    /// The Python binding's `py_to_json_at` pins the same boundary.
     #[test]
-    fn json_round_trips_declaration_order_included() {
-        // Identity, object key order (serde_json `preserve_order`) included.
-        let original = serde_json::json!({
-            "z": 1,
-            "a": [true, "x", 3.5, null],
-            "nested": { "k": 42 }
-        });
-        let qv = QuillValue::from_json(original.clone());
-        assert_eq!(qv.as_json(), &original);
-        assert_eq!(qv.into_json(), original);
-    }
-
-    #[test]
-    fn depth_check_counts_empty_containers() {
+    fn depth_check_counts_container_levels_not_the_leaf() {
         use serde_json::json;
 
-        // A container occupies a level even when empty.
-        assert!(!json_depth_exceeds(&json!([]), 1));
-        assert!(!json_depth_exceeds(&json!({}), 1));
-        assert!(json_depth_exceeds(&json!([[]]), 1));
-        assert!(json_depth_exceeds(&json!({ "a": {} }), 1));
-
-        // `[[[…[]…]]]`, built iteratively so the test stays stack-safe.
-        let deep_empty = |levels: usize| {
-            let mut v = serde_json::Value::Array(Vec::new());
-            for _ in 1..levels {
-                v = serde_json::Value::Array(vec![v]);
-            }
-            v
+        let nested = |leaf: serde_json::Value, containers: usize| {
+            (0..containers).fold(leaf, |v, _| json!({ "a": v }))
         };
-        assert!(!json_depth_exceeds(&deep_empty(100), 100));
-        assert!(json_depth_exceeds(&deep_empty(101), 100));
-    }
-
-    #[test]
-    fn depth_check_counts_container_levels_not_the_scalar_leaf() {
-        // The Python binding's `py_to_json_at` pins the same boundary.
-        let scalar_terminated = |levels: usize| {
-            let mut v = serde_json::json!(1);
-            for _ in 0..levels {
-                v = serde_json::json!({ "a": v });
-            }
-            v
-        };
-        assert!(!json_depth_exceeds(&scalar_terminated(100), 100));
-        assert!(json_depth_exceeds(&scalar_terminated(101), 100));
-
-        // The deepest container, not its contents, occupies the last level.
-        let container_terminated = |levels: usize| {
-            let mut v = serde_json::json!([1, 2, 3]);
-            for _ in 1..levels {
-                v = serde_json::json!({ "a": v });
-            }
-            v
-        };
-        assert!(!json_depth_exceeds(&container_terminated(100), 100));
-        assert!(json_depth_exceeds(&container_terminated(101), 100));
+        for (leaf, levels) in [(json!(1), 0), (json!([]), 1), (json!([1, 2, 3]), 1)] {
+            let at = nested(leaf.clone(), 100 - levels);
+            assert!(!json_depth_exceeds(&at, 100), "{leaf}");
+            assert!(json_depth_exceeds(&json!([at]), 100), "{leaf}");
+        }
     }
 
     proptest::proptest! {

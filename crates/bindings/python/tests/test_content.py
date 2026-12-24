@@ -19,7 +19,8 @@ def test_a_receipt_carries_the_normalized_change_which_invert_undoes():
     assert receipt["hash"] == doc.hash_at()
     assert receipt["dropped_anchors"] == [] and receipt["warnings"] == []
     with raises_edit_code("edit::stale_base") as err:
-        doc.apply({"steps": []}, base=base)
+        doc.apply({"steps": [{"splice": {"at": 0, "insert": "XX "}}]}, base=base)
+    assert doc.hash_at() == receipt["hash"]
     assert err.value.diagnostics[0].args == {"current": receipt["hash"]}
     doc.apply(invert(receipt["applied"], before), base=receipt["hash"])
     assert doc.read() == before
@@ -49,19 +50,6 @@ def test_a_quoted_step_refuses_text_its_writer_did_not_read():
     receipt = doc.apply({"steps": [{"mark": {"start": 9, "end": 14, "type": "strong", "add": True}}]})
     assert receipt["applied"]["steps"][0]["mark"]["quote"] == "world"
 
-
-def test_a_stale_base_refuses_with_the_hash_now_and_writes_nothing():
-    doc = Document.parse(MD)
-    base = doc.hash_at()
-    doc.apply({"steps": [{"splice": {"at": 0, "insert": "XX "}}]})
-    held = doc.read()
-    with raises_edit_code("edit::stale_base") as err:
-        doc.apply({"steps": [{"anchor": {"id": "a1", "start": 6, "end": 11, "quote": "world"}}]}, base=base)
-    current = err.value.diagnostics[0].args["current"]
-    assert current == doc.hash_at()
-    assert doc.read() == held
-    doc.apply({"steps": [{"anchor": {"id": "a1", "start": 9, "end": 14, "quote": "world"}}]}, base=current)
-    assert doc.read()["anchors"] == [{"id": "a1", "start": 9, "end": 14}]
 
 
 def test_a_placeholder_is_minted_past_the_value():

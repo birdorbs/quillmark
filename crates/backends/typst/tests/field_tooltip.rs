@@ -1,9 +1,7 @@
 //! A widget's `/TU`: the `tooltip:` argument where the plate passes one, else
 //! the `description` of the schema field its `field:` address names.
 
-use quillmark_core::session::LiveSession;
 use quillmark_core::types::{OutputFormat, RenderOptions};
-use quillmark_typst::TypstBackend;
 
 mod common;
 
@@ -73,14 +71,7 @@ fn tooltip_overrides_the_description_it_otherwise_inherits() {
         "classification": { "value": "CUI", "poc": common::content("Capt B") },
         "$cards": [ { "$kind": "endorsement", "office": common::content("SAF/AA") } ],
     });
-    let session = LiveSession::open(
-        &TypstBackend::default(),
-        &quill,
-        &data,
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("open");
+    let session = common::open(&quill, &data);
     let pdf = session
         .render(&RenderOptions::default().with_output_format(OutputFormat::PDF))
         .expect("render")
@@ -121,13 +112,7 @@ fn a_non_string_tooltip_is_an_assert() {
 #qm.form-field("A", tooltip: [content])
 "#;
     let quill = common::quill_with_plate(&common::yaml(SCHEMA), plate);
-    let err = match LiveSession::open(
-        &TypstBackend::default(),
-        &quill,
-        &serde_json::json!({}),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    ) {
+    let err = match common::try_open(&quill, &serde_json::json!({})) {
         Ok(_) => panic!("a content tooltip must fail the compile"),
         Err(err) => err.to_string(),
     };

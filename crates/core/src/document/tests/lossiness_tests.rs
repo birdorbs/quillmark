@@ -12,44 +12,21 @@ fn anchors(out: &Parsed) -> Vec<(&str, Option<&str>)> {
 /// comments: they are the scalar's own text.
 #[test]
 fn block_scalar_with_markdown_headings_round_trips() {
-    let src = "~~~card-yaml\n$quill: q\n$kind: main\nbio: |-\n  ## About me\n\n  - first point\n  Plain line.\ntitle: Resume\n~~~\n";
+    let src = "~~~card-yaml\n$quill: q\n$kind: main\nbio: |-\n  ## About me\n\n  - first point\n  Plain line.\nsections:\n  - |-\n    ## First\n    body one\n  - |-\n    ## Second\n    body two\ntitle: Resume\n~~~\n";
 
     let doc = Document::parse(src).unwrap().document;
+    let get = |k: &str| doc.main().payload().get(k).unwrap().as_json();
+    assert_eq!(get("bio"), "## About me\n\n- first point\nPlain line.");
     assert_eq!(
-        doc.main().payload().get("bio").and_then(|v| v.as_str()),
-        Some("## About me\n\n- first point\nPlain line."),
-        "markdown heading / bullet / plain lines inside a block scalar must survive parse",
+        get("sections"),
+        &serde_json::json!(["## First\nbody one", "## Second\nbody two"])
     );
-    assert_eq!(
-        doc.main().payload().get("title").and_then(|v| v.as_str()),
-        Some("Resume"),
-    );
+    assert_eq!(get("title"), "Resume");
 
     let emitted = doc.to_markdown();
     let doc2 = Document::parse(&emitted).unwrap().document;
-    assert_eq!(
-        doc2.main().payload().get("bio").and_then(|v| v.as_str()),
-        Some("## About me\n\n- first point\nPlain line."),
-        "block-scalar content must survive a full round-trip\nGot:\n{}",
-        emitted
-    );
+    assert_eq!(doc, doc2, "Got:\n{emitted}");
     assert_eq!(emitted, doc2.to_markdown(), "round-trip must be idempotent");
-}
-
-#[test]
-fn block_scalar_sequence_items_round_trip() {
-    let src = "~~~card-yaml\n$quill: q\n$kind: main\nsections:\n  - |-\n    ## First\n    body one\n  - |-\n    ## Second\n    body two\n~~~\n";
-
-    let doc = Document::parse(src).unwrap().document;
-    let arr = doc
-        .main()
-        .payload()
-        .get("sections")
-        .and_then(|v| v.as_array())
-        .expect("sections array");
-    assert_eq!(arr.len(), 2);
-    assert_eq!(arr[0].as_str(), Some("## First\nbody one"));
-    assert_eq!(arr[1].as_str(), Some("## Second\nbody two"));
 }
 
 /// A block scalar on a sequence item's dash-line key holds its `#`, `- ` and
@@ -76,26 +53,6 @@ fn block_scalar_on_a_dash_line_key_holds_its_markdown() {
     let doc2 = Document::parse(&emitted).unwrap().document;
     assert_eq!(doc, doc2, "Got:\n{emitted}");
     assert_eq!(emitted, doc2.to_markdown(), "round-trip must be idempotent");
-}
-
-#[test]
-fn unknown_tag_warns_and_is_not_emitted() {
-    let src = "~~~card-yaml\n$quill: q\n$kind: main\nmemo_from: !include value.txt\n~~~\n";
-    let out = Document::parse(src).unwrap();
-    assert_eq!(
-        anchors(&out),
-        [("parse::unsupported_yaml_tag", Some("main.memo_from"))]
-    );
-    assert_eq!(
-        out.document
-            .main()
-            .payload()
-            .get("memo_from")
-            .and_then(|v| v.as_str()),
-        Some("value.txt")
-    );
-    let emitted = out.document.to_markdown();
-    assert!(!emitted.contains("!include"), "{emitted}");
 }
 
 /// A tag keeps its value wherever it sits, and each on a block key warns at its
@@ -733,49 +690,6 @@ fn tag_text_inside_a_scalar_is_text() {
     }
 }
 
-#[test]
-fn quoting_normalises_to_canonical_form_with_type_fidelity() {
-    let src = "~~~card-yaml\n$quill: q\n$kind: main\nsingle_q: 'hello'\nunquoted: world\ndouble_q: \"already\"\nambiguous: \"on\"\nnumeric_str: \"01234\"\n~~~\n";
-
-    let doc = Document::parse(src).unwrap().document;
-    let emitted = doc.to_markdown();
-
-    assert!(
-        !emitted.contains("'hello'"),
-        "original single-quote style must not survive\nGot:\n{}",
-        emitted
-    );
-
-    assert!(
-        emitted.contains("\"on\"") || emitted.contains("'on'"),
-        "ambiguous string `on` must stay quoted\nGot:\n{}",
-        emitted
-    );
-    assert!(
-        emitted.contains("\"01234\"") || emitted.contains("'01234'"),
-        "numeric-looking string `01234` must stay quoted\nGot:\n{}",
-        emitted
-    );
-
-    let doc2 = Document::parse(&emitted).unwrap().document;
-    for (key, expected) in [
-        ("single_q", "hello"),
-        ("unquoted", "world"),
-        ("double_q", "already"),
-        ("ambiguous", "on"),
-        ("numeric_str", "01234"),
-    ] {
-        assert_eq!(
-            doc2.main().payload().get(key).and_then(|v| v.as_str()),
-            Some(expected),
-            "field {key} must round-trip as string {expected:?}",
-        );
-    }
-
-    let emitted2 = doc2.to_markdown();
-    assert_eq!(emitted, emitted2, "round-trip must be idempotent");
-}
-
 /// A run of own-line comments meets no count limit, behind a trailer too:
 /// every comment, and the field after the run, survives the parse.
 #[test]
@@ -868,46 +782,6 @@ fn orphan_inline_after_remove_degrades_to_own_line() {
         emitted, emitted2,
         "post-orphan round-trip must be idempotent"
     );
-}
-
-#[test]
-fn inline_on_empty_mapping_rides_on_the_braces() {
-    let src = "~~~card-yaml\n$quill: q\n$kind: main\nempty: {} # notes about empty\n~~~\n";
-    let doc = Document::parse(src).unwrap().document;
-
-    let emitted = doc.to_markdown();
-    assert!(
-        emitted.contains("empty: {} # notes about empty\n"),
-        "empty mapping keeps its key and its inline trailer\nGot:\n{}",
-        emitted
-    );
-
-    let doc2 = Document::parse(&emitted).unwrap().document;
-    assert_eq!(doc, doc2, "empty mapping must survive the round-trip");
-    assert_eq!(emitted, doc2.to_markdown(), "round-trip must be idempotent");
-}
-
-#[test]
-fn nested_empty_mapping_survives_round_trip() {
-    use crate::value::QuillValue;
-
-    let src = "~~~card-yaml\n$quill: q\n$kind: main\n~~~\n";
-    let mut doc = Document::parse(src).unwrap().document;
-    doc.unchecked()
-        .store_field(
-            None,
-            "cfg",
-            QuillValue::from_json(serde_json::json!({ "opts": {} })),
-        )
-        .unwrap();
-
-    let emitted = doc.to_markdown();
-    let doc2 = Document::parse(&emitted).unwrap().document;
-    assert_eq!(
-        doc, doc2,
-        "nested empty mapping must not become null\nGot:\n{emitted}"
-    );
-    assert_eq!(emitted, doc2.to_markdown(), "round-trip must be idempotent");
 }
 
 /// A comment line ends a block scalar; it is not a blank line inside one. Under

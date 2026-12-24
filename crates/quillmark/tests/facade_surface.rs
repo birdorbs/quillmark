@@ -75,7 +75,7 @@ fn an_app_fills_a_document_and_routes_each_refusal() {
     assert_eq!(typo[0].path.as_deref(), Some("main.nope"));
 
     let read = |quill: &Quill, md: &str| -> Result<Document, Refused> {
-        Document::parse(md)?;
+        let _ = Document::parse(md)?;
         Ok(quill.parse(md)?.document)
     };
     assert_eq!(read(&quill, &doc.to_markdown()).expect("reads"), doc);

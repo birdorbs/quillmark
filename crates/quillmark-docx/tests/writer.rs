@@ -21,6 +21,16 @@ fn par(text: &str) -> Paragraph {
     }
 }
 
+fn one_section(body: Blocks) -> Document {
+    Document {
+        sections: vec![Section {
+            body,
+            props: SectionProps::default(),
+        }],
+        ..Document::default()
+    }
+}
+
 fn every_par_prop() -> ParProps {
     ParProps {
         style: Some("Body".into()),
@@ -756,22 +766,12 @@ fn an_empty_document_writes_one_paragraph_and_its_section() {
 #[test]
 fn a_bare_language_is_written_with_the_region_word_hyphenates_it_in() {
     let lang = |tag: &str| {
-        let doc = Document {
-            sections: vec![Section {
-                body: Blocks::from_paragraphs(vec![Paragraph {
-                    props: ParProps::default(),
-                    content: vec![Inline::Run(Run {
-                        props: RunProps {
-                            lang: Some(tag.into()),
-                            ..RunProps::default()
-                        },
-                        content: vec![RunContent::Text("x".into())],
-                    })],
-                }]),
-                props: SectionProps::default(),
-            }],
-            ..Document::default()
-        };
+        let mut tagged = run("x");
+        tagged.props.lang = Some(tag.into());
+        let doc = one_section(Blocks::from_paragraphs(vec![Paragraph {
+            props: ParProps::default(),
+            content: vec![Inline::Run(tagged)],
+        }]));
         let text = Package::of(&doc).xml("word/document.xml");
         let doc = roxmltree::Document::parse(&text).unwrap();
         doc.descendants()
@@ -795,13 +795,7 @@ fn a_hyperlink_target_is_written_as_a_uri() {
             runs: vec![run("out")],
         })],
     };
-    let doc = Document {
-        sections: vec![Section {
-            body: Blocks::from_paragraphs(vec![link]),
-            props: SectionProps::default(),
-        }],
-        ..Document::default()
-    };
+    let doc = one_section(Blocks::from_paragraphs(vec![link]));
     let rels = Package::of(&doc).xml("word/_rels/document.xml.rels");
     let rels = roxmltree::Document::parse(&rels).unwrap();
     let targets: Vec<&str> = rels
@@ -816,30 +810,16 @@ fn a_hyperlink_target_is_written_as_a_uri() {
 }
 
 #[test]
-fn a_tab_in_text_is_written_as_a_tab_and_no_text_holds_one() {
-    let doc = Document {
-        sections: vec![Section {
-            body: Blocks::from_paragraphs(vec![par("a\tb \t\tc")]),
-            props: SectionProps::default(),
-        }],
-        ..Document::default()
-    };
-    let text = Package::of(&doc).xml("word/document.xml");
-    let xml = roxmltree::Document::parse(&text).unwrap();
-    let r = xml.descendants().find(|n| local(*n) == "r").unwrap();
-    let content: Vec<String> = r
-        .children()
-        .filter(|c| c.is_element())
-        .map(|c| match c.text() {
-            Some(t) => t.to_string(),
-            None => local(c).to_string(),
-        })
-        .collect();
-    assert_eq!(content, ["a", "tab", "b ", "tab", "tab", "c"]);
-    let preserved = r.children().find(|c| c.text() == Some("b ")).unwrap();
-    assert_eq!(
-        preserved.attribute(("http://www.w3.org/XML/1998/namespace", "space")),
-        Some("preserve")
+fn a_tab_and_a_soft_hyphen_in_text_are_their_own_elements() {
+    let text = par("a\tb \t\thy\u{ad}phen\u{ad}");
+    let xml =
+        Package::of(&one_section(Blocks::from_paragraphs(vec![text]))).xml("word/document.xml");
+    assert!(
+        xml.contains(
+            "<w:t>a</w:t><w:tab/><w:t xml:space=\"preserve\">b </w:t><w:tab/><w:tab/>\
+             <w:t>hy</w:t><w:softHyphen/><w:t>phen</w:t><w:softHyphen/></w:r>"
+        ),
+        "{xml}"
     );
 }
 
@@ -919,24 +899,6 @@ fn the_default_font_is_named_on_the_root_paragraph_styles_and_not_in_the_documen
 }
 
 #[test]
-fn a_soft_hyphen_and_a_tab_in_text_are_their_own_elements() {
-    let doc = Document {
-        sections: vec![Section {
-            body: Blocks::from_paragraphs(vec![par("hy\u{ad}phen\tafter\u{ad}")]),
-            props: SectionProps::default(),
-        }],
-        ..Document::default()
-    };
-    let xml = Package::of(&doc).xml("word/document.xml");
-    assert!(
-        xml.contains(
-            "<w:t>hy</w:t><w:softHyphen/><w:t>phen</w:t><w:tab/><w:t>after</w:t><w:softHyphen/></w:r>"
-        ),
-        "{xml}"
-    );
-}
-
-#[test]
 fn a_drawing_anchored_where_a_field_opens_is_written_before_the_field() {
     let mut first = par("Intro\t1");
     first.content.push(Inline::Run(Run {
@@ -948,20 +910,14 @@ fn a_drawing_anchored_where_a_field_opens_is_written_before_the_field() {
             },
         )))],
     }));
-    let doc = Document {
-        sections: vec![Section {
-            body: Blocks {
-                blocks: vec![Block::Toc(Toc {
-                    instruction: "TOC \\o \"1-3\" \\h".into(),
-                    locked: false,
-                    entries: vec![first, par("End\t2")],
-                })],
-                ..Blocks::default()
-            },
-            props: SectionProps::default(),
-        }],
-        ..Document::default()
-    };
+    let doc = one_section(Blocks {
+        blocks: vec![Block::Toc(Toc {
+            instruction: "TOC \\o \"1-3\" \\h".into(),
+            locked: false,
+            entries: vec![first, par("End\t2")],
+        })],
+        ..Blocks::default()
+    });
     let text = Package::of(&doc).xml("word/document.xml");
     let xml = roxmltree::Document::parse(&text).unwrap();
     let p = xml.descendants().find(|n| local(*n) == "p").unwrap();

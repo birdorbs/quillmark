@@ -464,23 +464,11 @@ fn dropped_entry(at: &DocPath, entry: &crate::bibliography::DroppedEntry) -> Dia
 mod tests {
     use super::*;
     use quillmark_core::document::Document;
-    use quillmark_core::quill::{CalendarDate, FileTreeNode, Quill};
+    use quillmark_core::quill::{CalendarDate, Quill};
 
     fn quill() -> Quill {
-        let yaml = "quill:\n  name: paper\n  version: 0.1.0\n  backend: typst\n  description: x\n\nschema:\n  main:\n    body: {}\n    fields:\n      title: { type: richtext }\n      references: { type: bibliography }\n";
-        load(yaml)
-    }
-
-    fn load(yaml: &str) -> Quill {
-        let mut tree = FileTreeNode::Directory {
-            files: Default::default(),
-        };
-        let file = |s: &str| FileTreeNode::File {
-            contents: s.as_bytes().to_vec(),
-        };
-        tree.insert("Quill.yaml", file(yaml)).unwrap();
-        tree.insert("plate.typ", file("")).unwrap();
-        Quill::from_tree(tree).unwrap()
+        let schema = "schema:\n  main:\n    body: {}\n    fields:\n      title: { type: richtext }\n      references: { type: bibliography }\n";
+        crate::test_support::quill(schema, "", &[])
     }
 
     fn read(quill: &Quill, md: &str) -> Vec<Diagnostic> {
@@ -495,9 +483,8 @@ mod tests {
     fn warnings(references: &str, body: &str) -> Vec<(String, String, String)> {
         let quill = quill();
         let indented: String = references.lines().map(|l| format!("  {l}\n")).collect();
-        let md = format!(
-            "~~~\n$quill: paper@0.1\ntitle: On @fig:a\nreferences: |\n{indented}~~~\n\n{body}"
-        );
+        let md =
+            format!("~~~\n$quill: t@0.1\ntitle: On @fig:a\nreferences: |\n{indented}~~~\n\n{body}");
         read(&quill, &md)
             .into_iter()
             .map(|d| {

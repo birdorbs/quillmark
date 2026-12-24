@@ -122,7 +122,7 @@ mod tests {
 
     use super::*;
     use quillmark_core::backend::Backend;
-    use quillmark_core::quill::{FileTreeNode, Quill};
+    use quillmark_core::quill::Quill;
 
     fn figtree(name: &str) -> Vec<u8> {
         std::fs::read(
@@ -133,35 +133,8 @@ mod tests {
         .expect("read font")
     }
 
-    fn quill_shipping(fonts: &[(&str, Vec<u8>)]) -> Quill {
-        let yaml = "quill:\n  name: t\n  version: 0.1.0\n  backend: typst\n  description: d\ntypst:\n  plate_file: plate.typ\n";
-        let mut root = FileTreeNode::Directory {
-            files: Default::default(),
-        };
-        root.insert(
-            "Quill.yaml",
-            FileTreeNode::File {
-                contents: yaml.as_bytes().to_vec(),
-            },
-        )
-        .unwrap();
-        root.insert(
-            "plate.typ",
-            FileTreeNode::File {
-                contents: b"x".to_vec(),
-            },
-        )
-        .unwrap();
-        for (name, data) in fonts {
-            root.insert(
-                format!("assets/fonts/{name}"),
-                FileTreeNode::File {
-                    contents: data.clone(),
-                },
-            )
-            .unwrap();
-        }
-        Quill::from_tree(root).expect("quill")
+    fn quill_shipping(fonts: &[(&str, &[u8])]) -> Quill {
+        crate::test_support::quill("", "x", fonts)
     }
 
     /// The faces a session lists, as `(family, weight)`.
@@ -178,7 +151,8 @@ mod tests {
     #[test]
     fn a_session_lists_only_the_librarys_faces() {
         let host = || FontLibrary::new(vec![figtree("Figtree-Bold.ttf")]).expect("library");
-        let shipping = quill_shipping(&[("Figtree-Regular.ttf", figtree("Figtree-Regular.ttf"))]);
+        let regular = figtree("Figtree-Regular.ttf");
+        let shipping = quill_shipping(&[("assets/fonts/Figtree-Regular.ttf", &regular)]);
         assert_eq!(faces_of(&shipping, host()), [("Figtree".into(), 700)]);
         assert_eq!(
             faces_of(&quill_shipping(&[]), host()),

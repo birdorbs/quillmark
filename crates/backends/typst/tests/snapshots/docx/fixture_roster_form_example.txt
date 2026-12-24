@@ -1,6 +1,0 @@
-section 0, next page
-  P "Branch Safety Roster" before=0 after=- line=299
-  P "[ ] Fire warden\n[x] Forklift (Renewed 12" before=38 after=- line=299
-  P "Mark Downscott" before=121 after=- line=299
-  P "Serifton warehouse — 2" before=121 after=- line=299
-notices: 

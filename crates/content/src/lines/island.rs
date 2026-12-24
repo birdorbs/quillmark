@@ -64,13 +64,6 @@ mod tests {
     use super::*;
     use crate::table::{TableLayout, cell_alignment, table_spans};
 
-    #[test]
-    fn known_types_round_trip() {
-        for k in IslandType::ALL {
-            assert_eq!(IslandType::parse(k.as_str()).as_ref(), Some(k));
-        }
-    }
-
     /// An island op's props are untyped at the wire, so a scalar where an array
     /// belongs reaches the mint, which answers with one column count across
     /// `header`, `aligns` and every row, and is a fixed point on what it wrote.

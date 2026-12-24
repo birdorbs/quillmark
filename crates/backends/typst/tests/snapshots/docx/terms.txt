@@ -1,4 +1,0 @@
-section 0, next page
-  P "Alpha\tThe first description." before=0 after=- line=299
-  P "Beta\tThe second description." before=0 after=- line=299
-notices: 

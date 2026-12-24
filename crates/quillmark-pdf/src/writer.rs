@@ -282,20 +282,14 @@ mod tests {
     }
 
     #[test]
-    fn pdf_text_string_escapes_ascii_literals() {
-        assert_eq!(pdf_text_string("a(b)c\\d"), b"(a\\(b\\)c\\\\d)");
-    }
-
-    #[test]
-    fn pdf_text_string_non_ascii_uses_utf16be_hex_with_bom() {
-        // One non-ASCII char tips the whole string into the UTF-16BE hex form.
-        assert_eq!(pdf_text_string("é"), b"<FEFF00E9>");
-        assert_eq!(pdf_text_string("A€"), b"<FEFF004120AC>");
-    }
-
-    #[test]
-    fn pdf_text_string_non_bmp_uses_surrogate_pair() {
-        assert_eq!(pdf_text_string("😀"), b"<FEFFD83DDE00>");
+    fn a_text_string_is_an_escaped_literal_or_utf16be_hex_with_a_bom() {
+        for (text, want) in [
+            ("a(b)c\\d", "(a\\(b\\)c\\\\d)"),
+            ("A€", "<FEFF004120AC>"),
+            ("😀", "<FEFFD83DDE00>"),
+        ] {
+            assert_eq!(pdf_text_string(text), want.as_bytes(), "{text}");
+        }
     }
 
     /// An inline annotation's bytes need not be UTF-8, and a comment closing

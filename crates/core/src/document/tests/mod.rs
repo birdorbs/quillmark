@@ -30,17 +30,6 @@ pub(super) fn decompose(markdown: &str) -> Result<super::Document, crate::error:
     super::Document::parse(markdown).map(|p| p.document)
 }
 
-/// Parse, emit, re-parse: the same document, or a panic naming `label` and the
-/// emission that broke it.
-pub(super) fn assert_round_trip(label: &str, src: &str) {
-    let a = parse(src);
-    let emitted = a.to_markdown();
-    let b = super::Document::parse(&emitted)
-        .unwrap_or_else(|e| panic!("{label}: the emission does not parse: {e}\n{emitted}"))
-        .document;
-    assert_eq!(a, b, "{label}: emit∘parse is not the identity\n{emitted}");
-}
-
 /// `crates/fixtures/resources`, the root of every document sweep.
 pub(super) fn fixtures_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

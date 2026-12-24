@@ -4,18 +4,6 @@ use crate::document::{Document, STORAGE_V0_129_0, STORAGE_V0_154_0, peek_storage
 
 use super::parse;
 
-fn sorted(v: Value) -> Value {
-    match v {
-        Value::Object(m) => {
-            let mut entries: Vec<(String, Value)> = m.into_iter().collect();
-            entries.sort_by(|a, b| a.0.cmp(&b.0));
-            Value::Object(entries.into_iter().map(|(k, v)| (k, sorted(v))).collect())
-        }
-        Value::Array(a) => Value::Array(a.into_iter().map(sorted).collect()),
-        v => v,
-    }
-}
-
 fn summary(row: &mut Value) -> &mut Value {
     let items = row["main"]["payload"]["items"]
         .as_array_mut()
@@ -49,7 +37,6 @@ fn saved_by_0_130() -> Value {
         "text": "\u{FFFC}",
     });
     body["islands"][0]["props"]["headless"] = json!(true);
-    let body = sorted(body);
     *summary(&mut row) = body.clone();
     row["main"]["body"] = body;
     row

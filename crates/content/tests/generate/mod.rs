@@ -333,31 +333,22 @@ pub fn alignment() -> impl Strategy<Value = &'static str> {
     prop_oneof![Just("none"), Just("left"), Just("center"), Just("right")]
 }
 
-// The JSON doors: `install` takes a canonical content, `applyChange` takes an
-// op wire, and both are reached from a binding with whatever the caller built.
-// A panic there traps the WASM module and costs the document rather than the
-// operation, so refusal is the property; what a decoded value must preserve
-// belongs to the round-trip properties above.
+// The JSON doors a binding reaches with whatever the caller built. A panic
+// there traps the WASM module and costs the document rather than the
+// operation, so refusal is the property.
 
 /// The keys the decoders dispatch on, so generated objects reach past the first
 /// branch; the noise arm keeps the rest of the space.
 pub const DECODE_DISCRIMINATORS: &[&str] = &[
     "text",
     "lines",
+    "blocks",
+    "path",
     "marks",
+    "anchors",
     "islands",
     "kind",
     "attrs",
-    "op",
-    "line",
-    "at",
-    "delta",
-    "ops",
-    "retain",
-    "insert",
-    "islandOps",
-    "lineOps",
-    "markOps",
     "start",
     "end",
     "container",

@@ -425,10 +425,6 @@ schema:
         type: array
         items:
           type: text
-      tags:
-        type: array
-        items:
-          type: text
       agree:
         type: boolean
       favorite_color:
@@ -490,21 +486,26 @@ schema:
         project_kind(schema, "W", path)
     }
 
-    fn button(path: &str, option: &str) -> Result<BoundWidget, BindError> {
+    const LETTER: [f32; 4] = [0.0, 0.0, 612.0, 792.0];
+
+    fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
+        Rect { x, y, w, h }
+    }
+
+    fn button_of(cfg: &QuillConfig, path: &str, option: &str) -> Result<BoundWidget, BindError> {
         let field = BoundField {
             name: "W".into(),
             schema_field: path.into(),
             page: 0,
-            rect: Rect {
-                x: 72.0,
-                y: 72.0,
-                w: 12.0,
-                h: 12.0,
-            },
+            rect: rect(72.0, 72.0, 12.0, 12.0),
             tooltip: None,
             option: Some(option.into()),
         };
-        bind_field(&field, &config(), &[[0.0, 0.0, 612.0, 792.0]])
+        bind_field(&field, cfg, &[LETTER])
+    }
+
+    fn button(path: &str, option: &str) -> Result<BoundWidget, BindError> {
+        button_of(&config(), path, option)
     }
 
     #[test]
@@ -554,7 +555,7 @@ schema:
             }"#,
         )
         .unwrap();
-        let pages = [[0.0, 0.0, 612.0, 792.0]; 2];
+        let pages = [LETTER; 2];
         let bound = bind_widgets(&spec, &config(), &pages).unwrap();
         let names: Vec<&str> = bound.iter().map(|w| w.name.as_str()).collect();
         assert_eq!(names, ["Pick", "Red", "Red", "Pick", "Name"]);
@@ -570,135 +571,56 @@ schema:
       power: { type: enum, values: [On, Off] }
 "#;
         let cfg = QuillConfig::from_yaml_with_warnings(yaml).unwrap().0;
-        let field = |option: &str| BoundField {
-            name: "W".into(),
-            schema_field: "power".into(),
-            page: 0,
-            rect: Rect {
-                x: 0.0,
-                y: 0.0,
-                w: 9.0,
-                h: 9.0,
-            },
-            tooltip: None,
-            option: Some(option.into()),
-        };
-        let pages = [[0.0, 0.0, 612.0, 792.0]];
-        assert!(bind_field(&field("On"), &cfg, &pages).is_ok());
-        let err = bind_field(&field("Off"), &cfg, &pages).unwrap_err();
+        assert!(button_of(&cfg, "power", "On").is_ok());
+        let err = button_of(&cfg, "power", "Off").unwrap_err();
         assert_eq!(err.code(), "acroform::invalid_option");
         assert!(err.to_string().contains("off-state"), "{err}");
     }
 
     #[test]
-    fn scalar_and_lines_project_to_text() {
-        assert_eq!(
-            kind("full_name").unwrap(),
-            WidgetType::Text { multiline: false }
-        );
-        assert_eq!(
-            kind("count").unwrap(),
-            WidgetType::Text { multiline: false }
-        );
-        assert_eq!(kind("when").unwrap(), WidgetType::Text { multiline: false });
-        assert_eq!(kind("bio").unwrap(), WidgetType::Text { multiline: true });
+    fn an_address_projects_to_the_widget_its_type_takes() {
+        let text = || WidgetType::Text { multiline: false };
+        let lines = || WidgetType::Text { multiline: true };
+        // The blank leads so a blank cell has an option to land on:
+        // `resolve::coerce_choice` keeps a value only when it matches a
+        // declared option.
+        let choice = |values: &[&str]| WidgetType::Choice {
+            options: [""].iter().chain(values).map(|v| v.to_string()).collect(),
+        };
+        for (path, want) in [
+            ("full_name", text()),
+            ("count", text()),
+            ("when", text()),
+            ("bio", lines()),
+            ("agree", WidgetType::Checkbox),
+            ("favorite_color", choice(&["red", "green", "blue"])),
+            // The items declare no `shape`: the joined value carries newlines.
+            ("comments", lines()),
+            ("comments.0", text()),
+            ("address.street", text()),
+            // A variant container binds through its resting shape, whichever
+            // world the document selects: the form is built once.
+            ("classification.value", choice(&["UNCLASSIFIED", "CUI"])),
+            ("classification.poc", text()),
+            ("classification.urgent", WidgetType::Checkbox),
+            ("header.marking.value", choice(&["UNCLASSIFIED", "CUI"])),
+            ("header.marking.controlled_by", text()),
+            // A matrix member's own address is its tick.
+            ("quals.flight_cc", WidgetType::Checkbox),
+            ("quals.dco.detail", text()),
+        ] {
+            assert_eq!(kind(path).unwrap(), want, "{path}");
+        }
     }
 
     #[test]
-    fn boolean_projects_to_checkbox() {
-        assert_eq!(kind("agree").unwrap(), WidgetType::Checkbox);
-    }
-
-    /// The blank leads so a blank cell has an option to land on:
-    /// `resolve::coerce_choice` keeps a value only when it matches a declared
-    /// option.
-    #[test]
-    fn a_schema_bound_enum_leads_its_choices_with_the_blank() {
-        assert_eq!(
-            kind("favorite_color").unwrap(),
-            WidgetType::Choice {
-                options: vec!["".into(), "red".into(), "green".into(), "blue".into()]
-            }
-        );
-    }
-
-    /// The items need not declare a `shape`: the joined value carries
-    /// newlines.
-    #[test]
-    fn a_scalar_array_projects_to_multiline_text() {
-        assert_eq!(
-            kind("comments").unwrap(),
-            WidgetType::Text { multiline: true }
-        );
-        assert_eq!(kind("tags").unwrap(), WidgetType::Text { multiline: true });
-    }
-
-    #[test]
-    fn array_element_binds_to_scalar_text() {
-        assert_eq!(
-            kind("comments.0").unwrap(),
-            WidgetType::Text { multiline: false }
-        );
-    }
-
-    #[test]
-    fn object_property_binds() {
-        assert_eq!(
-            kind("address.street").unwrap(),
-            WidgetType::Text { multiline: false }
-        );
-    }
-
-    /// A variant container is bound through its resting shape: the discriminant
-    /// under `value`, each world's cells beside it. Binding is against the
-    /// *schema*, so a cell binds whether or not today's document selects its
-    /// world — the form is built once and the document picks a world later.
-    #[test]
-    fn variant_container_binds_through_its_resting_shape() {
-        assert_eq!(
-            kind("classification.value").unwrap(),
-            WidgetType::Choice {
-                options: vec!["".into(), "UNCLASSIFIED".into(), "CUI".into()]
-            }
-        );
-        assert_eq!(
-            kind("classification.poc").unwrap(),
-            WidgetType::Text { multiline: false }
-        );
-        assert_eq!(kind("classification.urgent").unwrap(), WidgetType::Checkbox);
+    fn a_bare_variant_container_is_refused_naming_its_value() {
         for path in ["classification", "header.marking"] {
             let err = kind(path).expect_err(path);
             assert_eq!(err.code(), "acroform::unbindable_field");
             let hint = format!("bind \"{path}.value\"");
             assert!(err.to_string().contains(&hint), "{err}");
         }
-    }
-
-    /// A world a typed dictionary holds binds the same way, one step further
-    /// down: the walk descends the dictionary and meets the container there.
-    #[test]
-    fn a_nested_variant_container_binds_through_the_dictionary() {
-        assert_eq!(
-            kind("header.marking.value").unwrap(),
-            WidgetType::Choice {
-                options: vec!["".into(), "UNCLASSIFIED".into(), "CUI".into()]
-            }
-        );
-        assert_eq!(
-            kind("header.marking.controlled_by").unwrap(),
-            WidgetType::Text { multiline: false }
-        );
-    }
-
-    /// A matrix member's own address is its tick, bound as a checkbox; its
-    /// columns bind one step further down.
-    #[test]
-    fn a_matrix_member_binds_its_tick_as_a_checkbox() {
-        assert_eq!(kind("quals.flight_cc").unwrap(), WidgetType::Checkbox);
-        assert_eq!(
-            kind("quals.dco.detail").unwrap(),
-            WidgetType::Text { multiline: false }
-        );
     }
 
     #[test]
@@ -776,7 +698,7 @@ schema:
             }"#,
         )
         .unwrap();
-        let mb = [[0.0, 0.0, 612.0, 792.0]];
+        let mb = [LETTER];
         let bound = bind_widgets(&spec, &cfg, &mb).unwrap();
         assert_eq!(bound[0].tooltip.as_deref(), Some("From the schema."));
         assert_eq!(bound[1].tooltip.as_deref(), Some("Override."));
@@ -812,7 +734,7 @@ schema:
             }"#,
         )
         .unwrap();
-        let bound = bind_widgets(&spec, &cfg, &[[0.0, 0.0, 612.0, 792.0]]).unwrap();
+        let bound = bind_widgets(&spec, &cfg, &[LETTER]).unwrap();
         let caps: Vec<Option<u32>> = bound.iter().map(|w| w.max_len).collect();
         assert_eq!(caps, [Some(9), Some(350), None]);
     }
@@ -837,7 +759,7 @@ schema:
             }"#,
         )
         .unwrap();
-        let bound = bind_widgets(&spec, &config(), &[[0.0, 0.0, 612.0, 792.0]]).unwrap();
+        let bound = bind_widgets(&spec, &config(), &[LETTER]).unwrap();
 
         let kinds: Vec<WidgetType> = bound.iter().map(|w| w.field_type.clone()).collect();
         assert_eq!(
@@ -858,12 +780,7 @@ schema:
 
     #[test]
     fn place_flips_to_bottom_left_and_honours_origin() {
-        let r = Rect {
-            x: 180.0,
-            y: 90.0,
-            w: 14.0,
-            h: 14.0,
-        };
+        let r = rect(180.0, 90.0, 14.0, 14.0);
         assert_eq!(
             place("W", 0, r, &[[0.0, 0.0, 600.0, 800.0]]).unwrap(),
             [180.0, 800.0 - 104.0, 194.0, 800.0 - 90.0]
@@ -878,7 +795,6 @@ schema:
     #[test]
     fn place_rejects_a_box_that_shows_nothing_on_its_page() {
         let page = [[10.0, 20.0, 622.0, 812.0]];
-        let rect = |x: f32, y: f32, w: f32, h: f32| Rect { x, y, w, h };
         for r in [
             rect(10.0, 10.0, 0.0, 14.0),
             rect(10.0, 10.0, 100.0, 0.0),
@@ -904,13 +820,8 @@ schema:
 
     #[test]
     fn place_rejects_out_of_range_page() {
-        let r = Rect {
-            x: 0.0,
-            y: 0.0,
-            w: 1.0,
-            h: 1.0,
-        };
-        match place("W", 2, r, &[[0.0, 0.0, 612.0, 792.0]]) {
+        let r = rect(0.0, 0.0, 1.0, 1.0);
+        match place("W", 2, r, &[LETTER]) {
             Err(e @ BindError::PageOutOfRange { .. }) => {
                 assert_eq!(e.code(), "acroform::field_page_out_of_range");
             }

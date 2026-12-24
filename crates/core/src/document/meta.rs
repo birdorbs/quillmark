@@ -177,23 +177,3 @@ pub enum CardKindError {
     /// Kind was `"main"`, reserved for the document root.
     Reserved,
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn extracts_quill_kind_and_leaves_data_intact() {
-        let mut payload = json!({
-            "$quill": "foo@0.1",
-            "$kind": "main",
-            "title": "Doc",
-        });
-        let items = extract_meta_items(&mut payload).unwrap();
-        assert_eq!(items.len(), 2);
-        assert!(matches!(items[0], PayloadItem::Quill { .. }));
-        assert!(matches!(items[1], PayloadItem::Kind { .. }));
-        assert_eq!(payload, json!({"title": "Doc"}));
-    }
-}

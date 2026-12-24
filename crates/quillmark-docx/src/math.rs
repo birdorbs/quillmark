@@ -219,96 +219,20 @@ mod tests {
 
     #[test]
     fn alphanumerics_unstyle_to_their_letter() {
-        assert_eq!(
-            unstyle('𝑥'),
-            (
-                'x',
-                Style {
-                    sty: "i",
-                    scr: None
-                }
-            )
-        );
-        assert_eq!(
-            unstyle('ℎ'),
-            (
-                'h',
-                Style {
-                    sty: "i",
-                    scr: None
-                }
-            )
-        );
-        assert_eq!(
-            unstyle('𝐀'),
-            (
-                'A',
-                Style {
-                    sty: "b",
-                    scr: None
-                }
-            )
-        );
-        assert_eq!(
-            unstyle('𝛼'),
-            (
-                'α',
-                Style {
-                    sty: "i",
-                    scr: None
-                }
-            )
-        );
-        assert_eq!(
-            unstyle('𝛳'),
-            (
-                'ϴ',
-                Style {
-                    sty: "i",
-                    scr: None
-                }
-            )
-        );
-        assert_eq!(
-            unstyle('𝜕'),
-            (
-                '∂',
-                Style {
-                    sty: "i",
-                    scr: None
-                }
-            )
-        );
-        assert_eq!(
-            unstyle('𝔸'),
-            (
-                'A',
-                Style {
-                    sty: "p",
-                    scr: Some("double-struck")
-                }
-            )
-        );
-        assert_eq!(
-            unstyle('𝟙'),
-            (
-                '1',
-                Style {
-                    sty: "p",
-                    scr: Some("double-struck")
-                }
-            )
-        );
-        assert_eq!(
-            unstyle('𝚣'),
-            (
-                'z',
-                Style {
-                    sty: "p",
-                    scr: Some("monospace")
-                }
-            )
-        );
+        let double = Some("double-struck");
+        for (styled, plain, sty, scr) in [
+            ('𝑥', 'x', "i", None),
+            ('ℎ', 'h', "i", None),
+            ('𝐀', 'A', "b", None),
+            ('𝛼', 'α', "i", None),
+            ('𝛳', 'ϴ', "i", None),
+            ('𝜕', '∂', "i", None),
+            ('𝔸', 'A', "p", double),
+            ('𝟙', '1', "p", double),
+            ('𝚣', 'z', "p", Some("monospace")),
+        ] {
+            assert_eq!(unstyle(styled), (plain, Style { sty, scr }), "{styled}");
+        }
         assert_eq!(unstyle('+'), ('+', PLAIN));
     }
 }
