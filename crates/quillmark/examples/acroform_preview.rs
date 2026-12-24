@@ -11,10 +11,10 @@ const SAMPLE_FORM_MD: &str = "\
 ~~~
 $quill: sample_form
 $kind: main
-full_name: Ada Lovelace
+full_name: Dwight Space
 comments:
-  - First comment line.
-  - Second comment line.
+  - Allergic to toner.
+  - Prefers the desk by the window.
 agree: true
 favorite_color: green
 ~~~

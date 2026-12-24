@@ -7,7 +7,7 @@ use quillmark_fixtures::acroform::{acroform, fields, widget};
 
 mod common;
 
-const DOC: &str = "~~~\n$quill: sample_form\n$kind: main\nfull_name: Ada Lovelace\n~~~\n";
+const DOC: &str = "~~~\n$quill: sample_form\n$kind: main\nfull_name: Dwight Space\n~~~\n";
 
 /// `sample_form`'s tree with `Form.yaml` dropped and `files` added.
 fn sample_form_with(files: &[(&str, &str)]) -> FileTreeNode {
@@ -111,7 +111,7 @@ fn render_with_fields(extra: &[serde_json::Value]) -> lopdf::Document {
         .extend_from_slice(extra);
     let tree = sample_form_with(&[("Form.yaml", &spec.to_string())]);
     let quill = Quill::from_tree(tree).expect("Quill.yaml loads");
-    let markdown = DOC.replace("full_name: Ada Lovelace\n", "favorite_color: green\n");
+    let markdown = DOC.replace("full_name: Dwight Space\n", "favorite_color: green\n");
     let doc = Document::parse(&markdown).expect("parse markdown").document;
     let result = Engine::new()
         .render(

@@ -55,7 +55,9 @@
   // blank renders a variant nobody picked. Here the blank omits the seal, which
   // is what `frontmatter`'s own `letterhead_seal: none` default means.
   ..if qm.data.letterhead_seal != "" {
-    (letterhead_seal: if qm.data.letterhead_seal == "dod" {
+    (letterhead_seal: if qm.data.letterhead_seal == "birdorbs" {
+      image("assets/birdorbs_seal.svg", alt: "Seal of Birdorbs Paper Company")
+    } else if qm.data.letterhead_seal == "dod" {
       image("assets/dod_seal.png", alt: "Seal of the Department of Defense")
     } else {
       image("assets/dow_seal.png", alt: "Seal of the Department of War")

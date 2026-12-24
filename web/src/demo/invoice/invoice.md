@@ -2,30 +2,30 @@
 $quill: invoice
 number: INV-0042
 issued: 2026-03-02
-seller: Harbor & Finch
-bill_to: Northwind Regional Authority
+seller: Birdorbs Paper Company
+bill_to: Serifton Public Library
 tax_rate: 8.5
 ~~~
 
-Payment is due within **30 days**. Thank you.
+Payment is due within **30 days**. He will wait for a signature.
 
 ~~~
 $kind: line
-item: Records portal design
+item: Letter paper, 20 lb, per case
 quantity: 12
-rate: 140
+rate: 42
 ~~~
 
 ~~~
 $kind: line
-item: Data migration
+item: Ivory cardstock, per ream
 quantity: 30
-rate: 95
+rate: 18.5
 ~~~
 
 ~~~
 $kind: line
-item: Staff training
-quantity: 2
-rate: 600
+item: Delivery, by Dwight
+quantity: 1
+rate: 25
 ~~~

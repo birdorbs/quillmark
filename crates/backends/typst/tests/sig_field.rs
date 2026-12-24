@@ -146,7 +146,7 @@ fn form_field_maps_each_type_and_binds_values_from_data() {
 "#;
     let (_, af, w) = acroform(
         plate,
-        &serde_json::json!({ "full_name": "Ada Lovelace", "count": 7 }),
+        &serde_json::json!({ "full_name": "Dwight Space", "count": 7 }),
     );
 
     let ft = |name: &str| w[name].get(b"FT").unwrap().as_name().unwrap().to_vec();
@@ -155,7 +155,7 @@ fn form_field_maps_each_type_and_binds_values_from_data() {
     assert_eq!(ft("multi"), b"Tx");
     assert_eq!(ft("sig"), b"Sig");
     assert_eq!(v("single"), b"hello");
-    assert_eq!(v("name"), b"Ada Lovelace");
+    assert_eq!(v("name"), b"Dwight Space");
     assert_eq!(v("count"), b"7");
     assert!(
         w["sig"].get(b"V").is_err(),

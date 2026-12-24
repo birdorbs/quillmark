@@ -42,8 +42,8 @@ quill = Quill.from_path("letter")
 
 doc = Document("letter")
 w = quill.writer(doc)
-w.set_all({"sender": "Ada Lovelace", "recipient": "Mr. Babbage"})
-w.revise("The Engine *weaves* algebraic patterns.")
+w.set_all({"sender": "Mark Downscott", "recipient": "Ms. Ligature"})
+w.revise("The thermostat is *not* my doing.")
 
 result = engine.render(quill, doc, OutputFormat.PDF)
 result.artifacts[0].save("letter.pdf")
@@ -69,8 +69,8 @@ const quill = Quill.fromBundle(readFileSync("letter.quill"));
 
 const doc = new Document("letter");
 const w = quill.writer(doc);
-w.setAll({ sender: "Ada Lovelace", recipient: "Mr. Babbage" });
-w.revise({}, "The Engine *weaves* algebraic patterns.");
+w.setAll({ sender: "Mark Downscott", recipient: "Ms. Ligature" });
+w.revise({}, "The thermostat is *not* my doing.");
 
 const result = await engine.render(quill, doc, { format: "pdf" });
 writeFileSync("letter.pdf", result.artifacts[0].bytes);
@@ -92,8 +92,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let quill = quill_from_path("letter")?;
     let mut doc = quill.empty_document();
     let mut w = quill.writer(&mut doc);
-    w.set("sender", "Ada Lovelace")?;
-    w.set("recipient", "Mr. Babbage")?;
+    w.set("sender", "Mark Downscott")?;
+    w.set("recipient", "Ms. Ligature")?;
 
     // The date a `today` field prints.
     let today = "2026-03-14".parse()?;
@@ -111,7 +111,7 @@ Run `npx quillmark serve` inside `letter/`, then from a second terminal:
 
 ```sh
 curl -X POST localhost:4175/api/render -H 'content-type: application/json' -o letter.pdf \
-  -d '{"quill": "letter", "document": {"fields": {"sender": "Ada Lovelace"}, "body": "The Engine *weaves*."}}'
+  -d '{"quill": "letter", "document": {"fields": {"sender": "Mark Downscott"}, "body": "The thermostat is *not* my doing."}}'
 ```
 
 </TabItem>
@@ -122,11 +122,11 @@ A document on disk is Markdown under a `~~~` block of fields ([Write a document]
 ```markdown
 ~~~
 $quill: letter
-sender: Ada Lovelace
-recipient: Mr. Babbage
+sender: Mark Downscott
+recipient: Ms. Ligature
 ~~~
 
-The Engine *weaves* algebraic patterns.
+The thermostat is *not* my doing.
 ```
 
 `npx quillmark render ./letter document.md` writes `document.pdf`.
@@ -183,18 +183,18 @@ An `image` field holds a key and a text alternative, and the render takes the by
 ```python
 from pathlib import Path
 
-w.set("photo", {"src": "ada.png", "alt": "Ada at her desk"})
+w.set("photo", {"src": "pam.png", "alt": "Pam at the front desk"})
 result = engine.render(quill, doc, OutputFormat.PDF,
-                       attachments={"ada.png": Path("ada.png").read_bytes()})
+                       attachments={"pam.png": Path("pam.png").read_bytes()})
 ```
 
 </TabItem>
 <TabItem label="JavaScript">
 
 ```javascript
-w.set("photo", { src: "ada.png", alt: "Ada at her desk" });
+w.set("photo", { src: "pam.png", alt: "Pam at the front desk" });
 const result = await engine.render(quill, doc, { format: "pdf" }, undefined,
-  { "ada.png": readFileSync("ada.png") });
+  { "pam.png": readFileSync("pam.png") });
 ```
 
 The argument before the images is the render date, today when `undefined`.
@@ -220,7 +220,7 @@ with open("people.csv", newline="") as f:
         doc = Document("letter")
         try:
             w = quill.writer(doc)
-            w.set_all({"sender": "Ada Lovelace", "recipient": row["recipient"]})
+            w.set_all({"sender": "Mark Downscott", "recipient": row["recipient"]})
             w.revise(row["message"])
             result = engine.render(quill, doc, OutputFormat.PDF)
         except QuillmarkError as err:
@@ -255,7 +255,7 @@ A refusal raises one error type, `QuillmarkError` in Python and an `Error` that 
 from quillmark import QuillmarkError
 
 try:
-    w.set("sendr", "Ada Lovelace")
+    w.set("sendr", "Mark Downscott")
 except QuillmarkError as err:
     for d in err.diagnostics:
         print(d.code, d.path, d.message)  # edit::unknown_field main.sendr …
@@ -268,7 +268,7 @@ except QuillmarkError as err:
 import { isQuillmarkError } from "@quillmark/wasm";
 
 try {
-  w.set("sendr", "Ada Lovelace");
+  w.set("sendr", "Mark Downscott");
 } catch (err) {
   if (!isQuillmarkError(err)) throw err;
   for (const d of err.diagnostics) console.error(d.code, d.path, d.message);

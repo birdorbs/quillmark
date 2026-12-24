@@ -459,7 +459,7 @@ mod tests {
             [72.0, 700.0, 300.0, 700.0],
             [300.0, 700.0, 72.0, 720.0],
         ] {
-            for mut spec in [text(Some("Ada Lovelace")), checkbox()] {
+            for mut spec in [text(Some("Dwight Space")), checkbox()] {
                 spec.rect = rect;
                 assert!(of(&spec).is_none(), "{rect:?}");
             }
@@ -468,7 +468,7 @@ mod tests {
 
     #[test]
     fn the_appearance_is_drawn_in_the_box_moved_to_the_origin() {
-        let ap = value(&text(Some("Ada Lovelace")));
+        let ap = value(&text(Some("Dwight Space")));
         assert_eq!(ap.bbox, [228.0, 20.0], "the field box's own extent");
         let drawn = String::from_utf8_lossy(&ap.content).into_owned();
         assert!(
@@ -660,7 +660,7 @@ mod tests {
 
     #[test]
     fn a_value_overflows_only_where_the_smallest_size_cannot_fit_it() {
-        let mut line = text(Some("Ada"));
+        let mut line = text(Some("Pam"));
         line.rect = [0.0, 0.0, 150.0, 20.0];
         assert!(!overflows(&line));
         line.value = Some("Sample ".repeat(6));
@@ -670,7 +670,7 @@ mod tests {
         line.value = Some("Sample ".repeat(6));
         line.font_size = Some(12.0);
         assert!(overflows(&line), "a widget's own size does not shrink");
-        line.value = Some("Ada\nGrace".into());
+        line.value = Some("Pam\nJim".into());
         assert!(overflows(&line), "a second line falls under the box");
 
         let mut box_ = text(None);
@@ -690,7 +690,7 @@ mod tests {
 
     #[test]
     fn an_auto_sized_value_reports_the_size_it_shrinks_to() {
-        let mut line = text(Some("Ada"));
+        let mut line = text(Some("Pam"));
         line.rect = [0.0, 0.0, 150.0, 20.0];
         assert_eq!(fitted(&line), None, "a short line does not shrink");
         line.rect[3] = 9.0;
@@ -720,7 +720,7 @@ mod tests {
 
     #[test]
     fn the_stream_selects_the_widgets_own_face_and_size() {
-        let mut spec = text(Some("Ada"));
+        let mut spec = text(Some("Pam"));
         spec.font = FormFont::Times;
         spec.font_size = Some(9.0);
         let ap = value(&spec);
@@ -733,8 +733,8 @@ mod tests {
 
     #[test]
     fn an_auto_sized_widget_draws_at_the_size_a_viewer_would_pick() {
-        assert!(content(&text(Some("Ada"))).contains("/Helv 12 Tf"));
-        let mut small = text(Some("Ada"));
+        assert!(content(&text(Some("Pam"))).contains("/Helv 12 Tf"));
+        let mut small = text(Some("Pam"));
         small.rect = [72.0, 700.0, 300.0, 706.0];
         assert!(
             content(&small).contains("/Helv 4 Tf"),

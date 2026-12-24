@@ -10,7 +10,7 @@ const SCHEMA: &str = r#"
 schema:
   main:
     fields:
-      name: { type: enum, values: [Ada, Grace] }
+      name: { type: enum, values: [Pam, Jim] }
       title: { type: enum, values: [Roster, Register] }
       stratifications:
         type: array
@@ -38,7 +38,7 @@ fn coverage_names_what_claims_reach_and_what_nothing_does() {
         &TypstBackend::default(),
         &common::quill_with_plate(&common::yaml(SCHEMA), plate),
         &serde_json::json!({
-            "name": "Ada",
+            "name": "Pam",
             "title": "Roster",
             "stratifications": [
                 { "year": 2027, "rank": "Maj" },

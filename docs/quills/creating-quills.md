@@ -29,21 +29,21 @@ schema:
     description: A letter from one person to another.
     body:
       example: |
-        Thank you for your notes on the Analytical Engine. …
+        Head office has asked me to explain the thermostat. …
     fields:
       sender:
         type: text
-        example: Ada Lovelace
+        example: Mark Downscott
         description: Your name, printed at the top and under the closing.
       recipient:
         type: text
         default: ""
-        example: Mr. Babbage
+        example: Ms. Ligature
         description: Who the letter is to. Leave blank for no greeting.
       date:
         type: date
         default: today
-        example: 1843-07-02
+        example: 2026-02-09
         description: YYYY-MM-DD, or today to date the letter when it is rendered.
 ```
 
@@ -89,7 +89,7 @@ Print a title under the signature. In `Quill.yaml`, under `schema.main.fields`:
 ```yaml
       signer_title:
         type: text
-        example: Translator
+        example: Branch Manager
         description: Your title, printed under your name. Leave blank for none.
 ```
 
@@ -134,8 +134,8 @@ List what travels with the letter:
         max: 6
         items: { type: text }
         example:
-          - Sketch of the Analytical Engine
-          - Notes A to G
+          - Thermostat log, January
+          - Petition, signed by most of the branch
         description: What travels with the letter.
 ```
 
@@ -163,7 +163,7 @@ A **card** is a part of a document a writer can repeat, such as a P.S. Declare e
     description: A short note after the signature.
     body:
       example: |
-        The diagrams follow by the evening post.
+        The key should be a real key. A code would get out by lunch.
 ```
 
 The plate reads every card from `$cards`, and here keeps the postscripts someone has written in:

@@ -10,7 +10,14 @@ typst:
 schema:
   main:
     body:
+      example: |
+        | Item | On the shelf | Last seen with |
+        | :--- | ---: | :---: |
+        | Copy paper, 20 lb | 48 | *Everyone* |
+        | Staples, box | 0 | **Dwight Space** |
+        | Label maker | 1 | `LABEL MAKER` |
     fields:
       title:
         description: title of document
         type: text
+        example: Supply Closet Inventory

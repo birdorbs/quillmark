@@ -785,7 +785,7 @@ schema:
             .content
             .to_value();
         let data = serde_json::json!({
-            "name": "Ada",
+            "name": "Pam",
             "count": 0,
             "strata": [{ "year": 2026, "rank": "" }, { "year": 2027, "rank": "Maj" }],
             "quals": { "a": { "detail": "" } },

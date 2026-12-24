@@ -16,7 +16,7 @@ schema:
     body:
       description: A note to the client, printed beside the totals.
       example: |
-        Thank you for trusting us with the *Harbor Light* rebrand. It was a pleasure to work through it with your team, and we can't wait to see the new bags on the shelf.
+        Thank you for trusting us with the *Birdorbs* rebrand. We understand the branch learned of it from the new sign. We hope the birds grow on everyone, and we can't wait to see the new wrappers on the shelf.
     fields:
       number:
         type: text
@@ -88,15 +88,15 @@ schema:
             quantity: 1
             rate: 8400
           - description: Logo suite
-            detail: Primary and secondary marks, favicon set
+            detail: Primary and secondary marks, all of them birds
             quantity: 1
             rate: 3200
-          - description: Packaging design
-            detail: Per SKU, six roasts
+          - description: Ream wrapper design
+            detail: Per paper weight, six weights
             quantity: 6
             rate: 450
           - description: Art direction
-            detail: Photography days, hours
+            detail: Photographing paper, hours
             quantity: 14.5
             rate: 160
 
@@ -134,7 +134,7 @@ schema:
               Portland, ME 04101
           email:
             type: text
-            example: accounts@lumenandpine.studio
+            example: hello@lumenandpine.example
 
       bill_to:
         type: object
@@ -143,14 +143,14 @@ schema:
         properties:
           name:
             type: text
-            example: Harbor Light Coffee Co.
+            example: Birdorbs Paper Company
           attention:
             type: text
             title: Attention
-            example: Dana Whitfield, Operations
+            example: Kerning Malone, Accounting
           address:
             type: text
             shape: lines
             example: |
-              88 Commercial Street
-              Boston, MA 02109
+              12 Kestrel Business Park
+              Serifton, PA

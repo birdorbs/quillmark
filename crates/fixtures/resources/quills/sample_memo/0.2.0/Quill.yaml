@@ -13,22 +13,22 @@ schema:
     body:
       description: Plain paragraphs, numbered for you; a `-` item under one becomes a lettered subparagraph.
       example: |
-        The Base Records Portal replaces the shared drive for official records on 1 April 2026. Each unit moves its active files by the suspense in the subject line, per the schedule at the attachment.
+        The supply closet is for supplies. As of 1 March 2026 it is no longer a phone booth, a nap room or, per reference (b), a second office for Dwight Space.
 
-        Unit records custodians complete two steps before the move:
+        Anyone entering the closet completes two steps:
 
-        - Confirm the file plan against reference (b).
-        - Mark each CUI record per reference (a) before upload.
+        - Sign the sheet at the attachment, with a time in and a time out.
+        - Take only the paper you need. We sell paper. Please do not make us buy it back.
 
-        Direct questions to the point of contact in the CUI block below.
+        Direct questions to Pam Bézier, who did not ask to be the point of contact.
     fields:
       memo_for:
         type: array
         items:
           type: text
         example:
-          - 123 MSG/CC
-          - 123 FSS/CC
+          - ALL SERIFTON BRANCH STAFF
+          - HEAD OFFICE (FOR INFORMATION)
         description: "Organization/office symbol in UPPERCASE. To address a specific person, add their rank and name in parentheses (e.g., 'ORG/SYMBOL (LT COL JANE DOE)'). For many recipients, enter 'SEE DISTRIBUTION' and list them in the Distribution field."
 
       memo_from:
@@ -37,14 +37,14 @@ schema:
           type: text
         default: []
         example:
-          - 123 CS/SCX
-          - 45 Example Street
-          - Example AFB ST 12345-6789
+          - BRANCH MANAGER
+          - 12 Kestrel Business Park
+          - Serifton, PA
         description: "If recipients are on the same installation, use only the office symbol. For recipients on other installations, include the full mailing address to enable return correspondence. Omit entirely to produce a Memorandum for Record (no MEMO FROM line)."
 
       subject:
         type: richtext
-        example: Transition to the Base Records Portal (Suspense 15 Mar 26)
+        example: Proper Use of the Supply Closet (Suspense 15 Mar 26)
         description: Be brief and clear. Capitalize the first letter of each word except articles, prepositions, and conjunctions. Include suspense dates in parentheses if applicable.
 
       signature_block:
@@ -52,13 +52,14 @@ schema:
         items:
           type: text
         example:
-          - JANE Q. DOE, Capt, USAF
-          - Chief, Knowledge Operations
+          - MARK DOWNSCOTT
+          - Branch Manager
         description: "Line 1: Name in UPPERCASE as signed, grade, and service, as in FIRST M. LAST, Capt, USAF. Line 2: Duty title."
 
       letterhead_title:
         type: text
         default: DEPARTMENT OF THE AIR FORCE
+        example: BIRDORBS PAPER COMPANY
         description: Change only for Joint Commands or DoW agencies.
 
       letterhead_caption:
@@ -66,7 +67,7 @@ schema:
         items:
           type: text
         example:
-          - HEADQUARTERS 123D EXAMPLE WING
+          - SERIFTON BRANCH
         description: The full organization name of your unit, as in HEADQUARTERS 123D EXAMPLE WING.
 
       letterhead_seal:
@@ -74,10 +75,12 @@ schema:
         values:
           - dow
           - dod
+          - birdorbs
         default: dow
+        example: birdorbs
         ui:
           compact: true
-        description: Department of War (DoW) or Department of Defense (DoD) seal shown in the letterhead.
+        description: "Seal shown in the letterhead: Department of War (DoW), Department of Defense (DoD), or Birdorbs Paper Company, the example's."
 
       letterhead_seal_subtitle:
         type: text
@@ -102,7 +105,6 @@ schema:
           - SECRET
           - TOP SECRET
         default: ""
-        example: CUI
         ui:
           compact: true
         description: "Select the classification marking shown in the header and footer banner. Unclassified documents typically omit this banner entirely, leave blank unless the document is CUI or classified. Mark per DAFI 16-1404 (DoDM 5200.48 for CUI) and applicable DoD guidance."
@@ -138,8 +140,8 @@ schema:
           type: richtext
         default: []
         example:
-          - "AFMAN 33-326, 25 November 2011, *Preparing Official Communications*"
-          - "DAFI 33-360, *Publications and Forms Management*"
+          - "Birdorbs Employee Handbook, 4 January 2021, *Shared Spaces and Closets*"
+          - "Branch Memo, 12 January 2026, *Improper Use of the Supply Closet*"
         description: "References, auto-lettered (a), (b), (c) per AFH 33-337. Cite each by organization, type, date, and title; italicize publication titles with *asterisks* (standard Markdown emphasis)."
 
       cc:
@@ -162,7 +164,7 @@ schema:
           type: text
         default: []
         example:
-          - Records Portal Transition Schedule, 1 Feb 26
+          - Closet Sign-Out Sheet, 1 Feb 26
         description: List attachments in the order they are mentioned in the memo. Briefly describe each; do not use 'as stated' or abbreviations.
 
       memo_style:
@@ -195,23 +197,23 @@ schema:
     title: Routing indorsement
     description: Chain of routing endorsements. Each endorsement block adds an official response or forwarding action to the original memo.
     body:
-      example: Concur. 123 FSS moves first as the pilot unit.
+      example: Concur. I have already moved out of the closet and will be guarding it from the hallway.
     fields:
       from:
         type: text
-        example: 123 MSG/CC
+        example: ASSISTANT TO THE BRANCH MANAGER
         description: Office symbol or Rank Name of the endorsing official.
       for:
         type: text
-        example: 123 CS/SCX
+        example: BRANCH MANAGER
         description: Office symbol or organization receiving the endorsed memo.
       signature_block:
         type: array
         items:
           type: text
         example:
-          - JOHN A. SMITH, Col, USAF
-          - Commander
+          - DWIGHT SPACE
+          - Assistant to the Branch Manager
         description: "Line 1: Name in UPPERCASE as signed, grade, and service, as in FIRST M. LAST, Capt, USAF. Line 2: Duty title."
       format:
         type: enum

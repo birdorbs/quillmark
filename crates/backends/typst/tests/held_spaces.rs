@@ -58,10 +58,10 @@ fn a_text_value_inks_no_space_it_does_not_hold() {
             &yaml("schema:\n  main:\n    fields:\n      name: { type: text }\n"),
             r#"
 #import "@local/quillmark-helper:0.2.0" as qm
-#context assert.eq(measure[Dear #qm.ink(qm.data, "name"),], measure[Dear Mr. Babbage,])
+#context assert.eq(measure[Dear #qm.ink(qm.data, "name"),], measure[Dear Ms. Ligature,])
 "#,
         ),
-        &serde_json::json!({ "name": content("Mr. Babbage") }),
+        &serde_json::json!({ "name": content("Ms. Ligature") }),
         common::test_date(),
         quillmark_core::attachment::Attachments::new(),
     )

@@ -523,7 +523,7 @@ schema:
 
         for (path, option) in [
             ("favorite_color", "purple"),
-            ("full_name", "Ada"),
+            ("full_name", "Pam"),
             ("agree", "true"),
             ("classification", "CUI"),
         ] {

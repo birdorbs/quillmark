@@ -14,8 +14,9 @@ use zip::unzip;
 
 mod zip;
 
-const FONT: &[u8] =
-    include_bytes!("../../fixtures/resources/quills/taro/0.1.0/assets/fonts/Figtree-Regular.ttf");
+const FONT: &[u8] = include_bytes!(
+    "../../fixtures/resources/quills/invoice/0.1.0/assets/fonts/Figtree-Regular.ttf"
+);
 
 fn project(path: &str) -> FileId {
     FileId::new(RootedPath::new(
@@ -117,7 +118,7 @@ fn a_plain_typst_document_exports_with_its_structure_and_a_hinted_list() {
 #[test]
 fn the_word_files_properties_take_the_documents_and_the_options_title_wins() {
     let world = Plain::new(
-        "#set document(title: [Paper], author: (\"Ada\", \"Grace\"), \
+        "#set document(title: [Paper], author: (\"Pam\", \"Jim\"), \
          description: \"On engines\", keywords: (\"engines\", \"looms\"))\nBody.\n",
     );
     let live = typst::compile::<PagedDocument>(&world).output.unwrap();
@@ -136,7 +137,7 @@ fn the_word_files_properties_take_the_documents_and_the_options_title_wins() {
         core(&Options::default()),
         [
             Some("Paper".into()),
-            Some("Ada; Grace".into()),
+            Some("Pam; Jim".into()),
             Some("On engines".into()),
             Some("engines, looms".into())
         ]

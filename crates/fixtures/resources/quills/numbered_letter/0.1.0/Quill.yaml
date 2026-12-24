@@ -13,8 +13,8 @@ schema:
       from:
         description: Who the letter is from
         type: text
-        example: 123 Example Office
+        example: Birdorbs Head Office
       subject:
         description: What the letter is about
         type: text
-        example: Numbered paragraphs
+        example: Paragraph numbering at the Serifton branch

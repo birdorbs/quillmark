@@ -22,11 +22,11 @@ A document is a set of field values and a body. People write one in a form. Code
 ```markdown
 ~~~
 $quill: letter
-sender: Ada Lovelace
-recipient: Mr. Babbage
+sender: Mark Downscott
+recipient: Ms. Ligature
 ~~~
 
-The Engine *weaves* algebraic patterns.
+The thermostat is *not* my doing.
 ```
 
 The block and the Markdown under it are a **card**. A document can hold more cards after the first, such as a P.S. on a letter, of the kinds its quill declares. [Write a document](../authoring/markdown-syntax.md) has the syntax.

@@ -9,27 +9,27 @@ from quillmark import Document, QuillmarkError
 from conftest import field, has_field, raises_edit_code
 
 
-def test_projection(taro_md):
+def test_projection(status_report_md):
     """`main` exposes payload fields but not `$` metadata; `body` is the content
     dict; `cards` projects each card's kind, fields and body."""
-    doc = Document.parse(taro_md)
-    assert "Ice Cream" in field(doc.main, "title")
+    doc = Document.parse(status_report_md)
+    assert "Printer" in field(doc.main, "project")
     assert not has_field(doc.main, "$quill")
-    assert "nutty" in doc.read()["text"]
+    assert "supply room" in doc.read()["text"]
     assert len(doc.cards) == 1
     card = doc.cards[0]
-    assert card["kind"] == "quotes"
-    assert field(card, "author") == "Albert Einstein"
-    assert "mistake" in card["body"]["text"]
+    assert card["kind"] == "milestone"
+    assert field(card, "title") == "Installation rehearsal"
+    assert "parking lot" in card["body"]["text"]
 
 
-def test_json_dto_round_trip(taro_md):
+def test_json_dto_round_trip(status_report_md):
     """to_stored emits a DTO that from_stored round-trips, tagged with the
     newest version."""
-    doc = Document.parse(taro_md)
+    doc = Document.parse(status_report_md)
     dto = doc.to_stored()
     assert Document.storage_version_of(dto) == Document.current_storage_version()
-    main_only = Document.parse("~~~\n$quill: taro@0.1.0\n~~~\n\nSet\n")
+    main_only = Document.parse("~~~\n$quill: status_report@0.2.0\n~~~\n\nSet\n")
     assert Document.storage_version_of(main_only.to_stored()) == Document.current_storage_version()
 
     restored = Document.from_stored(dto)
@@ -54,15 +54,15 @@ def test_storage_version_of():
     assert Document.storage_version_of('{"foo":"bar"}') is None
 
 
-def test_clone_and_copy_isolate_mutations(taro_md):
+def test_clone_and_copy_isolate_mutations(status_report_md):
     """clone(), copy.copy and copy.deepcopy compare equal and are independent."""
     import copy
 
-    doc = Document.parse(taro_md)
+    doc = Document.parse(status_report_md)
     for dup in (doc.clone(), copy.copy(doc), copy.deepcopy(doc)):
         assert dup == doc and dup.equals(doc)
-        dup.remove_field("title")
-        assert has_field(doc.main, "title")
+        dup.remove_field("project")
+        assert has_field(doc.main, "project")
 
 
 def test_remove_field_on_card():

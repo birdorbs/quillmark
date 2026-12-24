@@ -68,8 +68,8 @@ Save this next to the folder as `make_certificates.py` and run it:
 from quillmark import Document, Engine, OutputFormat, Quill
 
 people = [
-    {"name": "Ada Lovelace", "course": "Analytical Engines", "hours": 12, "awarded": "2026-03-14"},
-    {"name": "Alan Turing", "course": "Computable Numbers", "hours": 8, "awarded": "2026-03-15"},
+    {"name": "Dwight Space", "course": "Forklift Safety", "hours": 12, "awarded": "2026-03-14"},
+    {"name": "Jim Helvetica", "course": "Paper Cut Prevention", "hours": 8, "awarded": "2026-03-15"},
 ]
 
 engine = Engine()
@@ -82,9 +82,9 @@ for person in people:
     result.artifacts[0].save(f"{person['name']}.pdf")
 ```
 
-It writes `Ada Lovelace.pdf` and `Alan Turing.pdf`:
+It writes `Dwight Space.pdf` and `Jim Helvetica.pdf`:
 
-![The certificate made for Ada Lovelace: 12 hours of Analytical Engines, dated 2026-03-14, on cream paper inside a green border.](https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/certificate.png)
+![The certificate made for Dwight Space: 12 hours of Forklift Safety, dated 2026-03-14, on cream paper inside a green border.](https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/certificate.png)
 
 For Word files, use `OutputFormat.DOCX` and a `.docx` name. An `hours` of `"twelve"` stops the script before that certificate renders:
 

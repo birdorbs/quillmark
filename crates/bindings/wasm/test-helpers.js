@@ -156,7 +156,7 @@ export function makeSampleFormQuill() {
 export const SAMPLE_FORM_MARKDOWN = `~~~
 $quill: sample_form
 $kind: main
-full_name: Ada Lovelace
+full_name: Dwight Space
 comments:
   - First comment line.
   - Second comment line.

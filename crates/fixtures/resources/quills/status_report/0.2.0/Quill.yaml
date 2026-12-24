@@ -11,11 +11,11 @@ schema:
   main:
     description: One period's report on one project.
     body:
-      example: The cutover rehearsal slipped a week while the data owners review the field mapping. Production cutover holds its date if they sign off by the rehearsal.
+      example: The new printer arrived on Monday and does not fit through the supply room door. The old printer has begun working again, which has weakened support for the project. Installation holds its date if head office approves the wider door frame by the rehearsal.
     fields:
       project:
         type: text
-        example: Harbor Migration
+        example: Printer Replacement, Phase 3
         description: Project this report covers.
       issued:
         type: date
@@ -34,18 +34,18 @@ schema:
       lead:
         type: text
         default: ""
-        example: Jane Doe
+        example: Dwight Space, Assistant to the Branch Manager
         description: Who to ask about this report.
 
   milestone:
     title: Milestones
     description: One milestone and what is left on it.
     body:
-      example: Sign-off pending from the data owners.
+      example: To be held in the parking lot with a cardboard printer of equal size.
     fields:
       title:
         type: text
-        example: Cutover rehearsal
+        example: Installation rehearsal
         description: What the milestone delivers.
       due:
         type: date

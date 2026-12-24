@@ -36,17 +36,17 @@ quill:
   name: sample_form
   version: "0.1.0"
   backend: acroform
-  description: "Demo PDF form."
+  description: "A new hire form."
 
 schema:
   main:
     fields:
       full_name:
         type: text
-        description: Full legal name of the applicant.
+        description: Full legal name of the new hire.
       agree:
         type: boolean
-        description: Whether the applicant agrees to the terms.
+        description: Whether the new hire has read the handbook.
 ```
 
 ## `Form.yaml`
@@ -116,7 +116,7 @@ A bound field's widget comes from its schema field, and its value from the docum
 | array of one-line `text` | text box | one element per line |
 | `object`, `matrix`, array of objects | none: bind the fields inside it | |
 
-- A matrix member binds at its own address (`qualifications.flight_cc`), and its columns bind as text boxes beside it (`qualifications.flight_cc.detail`). An open matrix fails to load, since a PDF form has no box for an item a document adds.
+- A matrix member binds at its own address (`qualifications.forklift`), and its columns bind as text boxes beside it (`qualifications.forklift.detail`). An open matrix fails to load, since a PDF form has no box for an item a document adds.
 - A text box is multi-line when the schema field's `shape` is `lines`, when it binds an array, or when its value holds a line break.
 - A `max:` on a `text` field caps what a person can type in a viewer.
 - An unanswered `integer` renders `0`. A number box that should rest empty until answered declares its type optional, `integer?` or `number?`.

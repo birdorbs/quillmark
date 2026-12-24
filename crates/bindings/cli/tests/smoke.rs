@@ -10,8 +10,8 @@ fn cli() -> Command {
     Command::new(env!("CARGO_BIN_EXE_qmcli"))
 }
 
-fn taro() -> PathBuf {
-    quillmark_fixtures::quills_path("taro")
+fn status_report() -> PathBuf {
+    quillmark_fixtures::quills_path("status_report")
 }
 
 fn run(args: &[&str]) -> Output {
@@ -38,7 +38,7 @@ fn ok(args: &[&str]) -> String {
 /// carries exits 2 naming where it went.
 #[test]
 fn check_passes_a_shipped_quill_and_gone_verbs_name_their_place() {
-    let quill = taro();
+    let quill = status_report();
     let stdout = ok(&["check", quill.to_str().unwrap()]);
     assert!(stdout.starts_with("pass "), "{stdout}");
     for (verb, instead) in [
@@ -67,7 +67,7 @@ fn warning_doc(dir: &tempfile::TempDir) -> PathBuf {
     doc
 }
 
-/// A taro document long enough to span pages.
+/// A status report long enough to span pages.
 fn long_doc(dir: &tempfile::TempDir) -> PathBuf {
     let doc = dir.path().join("long.md");
     let body: String = (0..120)
@@ -75,7 +75,7 @@ fn long_doc(dir: &tempfile::TempDir) -> PathBuf {
         .collect();
     std::fs::write(
         &doc,
-        format!("~~~card-yaml\n$quill: taro\ntitle: Long\nauthor: Tester\n~~~\n\n{body}"),
+        format!("~~~card-yaml\n$quill: status_report\nproject: Long\nlead: Tester\n~~~\n\n{body}"),
     )
     .expect("write the input document");
     doc
@@ -345,7 +345,7 @@ fn render_writes_a_pdf_creating_parent_directories() {
 
     let out = run(&[
         "render",
-        taro().to_str().unwrap(),
+        status_report().to_str().unwrap(),
         "-o",
         path.to_str().unwrap(),
     ]);
@@ -400,7 +400,7 @@ fn chatter_does_not_contaminate_the_stdout_artifact() {
 fn multi_page_svg_writes_one_file_per_page_and_refuses_stdout() {
     let dir = tempfile::tempdir().expect("tempdir");
     let doc = long_doc(&dir);
-    let (quill, doc) = (taro(), doc.to_str().unwrap().to_owned());
+    let (quill, doc) = (status_report(), doc.to_str().unwrap().to_owned());
     let quill = quill.to_str().unwrap();
 
     let out = dir.path().join("out.svg");
@@ -463,7 +463,7 @@ fn an_output_over_a_file_the_render_reads_is_refused_before_any_is_written() {
 
     let out = run(&[
         "render",
-        taro().to_str().unwrap(),
+        status_report().to_str().unwrap(),
         doc.to_str().unwrap(),
         "-f",
         "svg",
@@ -509,8 +509,8 @@ schema:
     assert!(bytes.starts_with(b"\x89PNG"), "output is not a PNG");
 }
 
-/// taro obliges `author` and `title`; `titel` is a typo of the second.
-const TYPO_DOC: &str = "~~~card-yaml\n$quill: taro\ntitel: Hello\n~~~\n\nBody.\n";
+/// status_report obliges `project`; `projet` is a typo of it.
+const TYPO_DOC: &str = "~~~card-yaml\n$quill: status_report\nprojet: Hello\n~~~\n\nBody.\n";
 
 /// A warning passes and `--strict` fails it; an error fails either way, and a
 /// document that is missing or fails to read or parse does not stop the ones
@@ -521,12 +521,15 @@ fn check_lists_every_diagnostic_and_strict_fails_on_a_warning() {
     let typo = dir.path().join("typo.md");
     std::fs::write(&typo, TYPO_DOC).expect("write the typo document");
     let bad = dir.path().join("bad.md");
-    std::fs::write(&bad, "~~~card-yaml\n$quill: taro\ntitle: [1\n~~~\n")
-        .expect("write the malformed document");
+    std::fs::write(
+        &bad,
+        "~~~card-yaml\n$quill: status_report\nproject: [1\n~~~\n",
+    )
+    .expect("write the malformed document");
     let binary = dir.path().join("binary.md");
     std::fs::write(&binary, b"\xff\xfe").expect("write the non-UTF-8 document");
     let missing = dir.path().join("missing.md");
-    let quill = taro();
+    let quill = status_report();
     let (quill, typo, bad, binary, missing) = (
         quill.to_str().unwrap(),
         typo.to_str().unwrap(),
@@ -621,7 +624,7 @@ fn render_warns_on_unclaimed_input() {
 
     let out = run(&[
         "render",
-        taro().to_str().unwrap(),
+        status_report().to_str().unwrap(),
         doc.to_str().unwrap(),
         "-o",
         dir.path().join("typo.pdf").to_str().unwrap(),
@@ -763,7 +766,7 @@ fn a_missing_quill_path_exits_one_naming_the_path_on_every_command() {
 
 #[test]
 fn unknown_format_fails_loudly() {
-    let quill = taro();
+    let quill = status_report();
     let out = run(&["render", quill.to_str().unwrap(), "-f", "odt", "-o", "-"]);
     assert_eq!(out.status.code(), Some(2), "unknown format was not refused");
     assert!(
@@ -778,7 +781,7 @@ fn unknown_format_fails_loudly() {
 #[test]
 fn the_output_extension_reconciles_with_the_format_flag() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let quill = taro();
+    let quill = status_report();
     let quill = quill.to_str().unwrap();
     let path = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
 
@@ -810,7 +813,7 @@ fn the_output_extension_reconciles_with_the_format_flag() {
 #[test]
 fn format_casing_does_not_reach_the_output_filename() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let quill = taro();
+    let quill = status_report();
 
     let out = cli()
         .current_dir(dir.path())
@@ -824,8 +827,8 @@ fn format_casing_does_not_reach_the_output_filename() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(
-        dir.path().join("taro.pdf").is_file(),
-        "taro.pdf missing; dir holds {:?}",
+        dir.path().join("status_report.pdf").is_file(),
+        "status_report.pdf missing; dir holds {:?}",
         std::fs::read_dir(dir.path())
             .unwrap()
             .map(|e| e.unwrap().file_name())
@@ -949,8 +952,8 @@ fn render_names_its_file_after_the_quill_or_beside_the_document() {
 #[test]
 fn a_default_render_inside_a_quill_lands_in_its_out() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let quill = dir.path().join("taro");
-    copy_dir(&taro(), &quill);
+    let quill = dir.path().join("status_report");
+    copy_dir(&status_report(), &quill);
     let in_quill = |args: &[&str]| {
         let out = cli()
             .current_dir(&quill)
@@ -964,9 +967,9 @@ fn a_default_render_inside_a_quill_lands_in_its_out() {
         );
         String::from_utf8(out.stdout).expect("stdout is UTF-8")
     };
-    assert_eq!(in_quill(&["render", "."]).trim(), "out/taro.pdf");
-    assert!(quill.join("out/taro.pdf").is_file());
-    assert!(!quill.join("taro.pdf").exists());
+    assert_eq!(in_quill(&["render", "."]).trim(), "out/status_report.pdf");
+    assert!(quill.join("out/status_report.pdf").is_file());
+    assert!(!quill.join("status_report.pdf").exists());
     assert!(
         quillmark::quill_from_path(&quill)
             .unwrap()
