@@ -45,7 +45,7 @@ section 0, next page
     cell 0,3
       P "AMOUNT" before=0 after=- line=212 keep_next
     cell 1,0
-      P "Brand identity system\nStrategy, naming a" before=11 after=- line=233
+      P "Brand identity system" before=0 after=- line=247
     cell 1,1
       P "1" before=0 after=- line=247
     cell 1,2
@@ -53,7 +53,7 @@ section 0, next page
     cell 1,3
       P "$8,400.00" before=0 after=- line=247
     cell 2,0
-      P "Logo suite\nPrimary and secondary marks, " before=11 after=- line=233
+      P "Logo suite" before=0 after=- line=247
     cell 2,1
       P "1" before=0 after=- line=247
     cell 2,2
@@ -61,7 +61,7 @@ section 0, next page
     cell 2,3
       P "$3,200.00" before=0 after=- line=247
     cell 3,0
-      P "Ream wrapper design\nPer paper weight, si" before=11 after=- line=233
+      P "Ream wrapper design" before=0 after=- line=247
     cell 3,1
       P "6" before=0 after=- line=247
     cell 3,2
@@ -69,7 +69,7 @@ section 0, next page
     cell 3,3
       P "$2,700.00" before=0 after=- line=247
     cell 4,0
-      P "Art direction\nPhotographing paper, hours" before=11 after=- line=233
+      P "Art direction" before=0 after=- line=247
     cell 4,1
       P "14.5" before=0 after=- line=247
     cell 4,2
