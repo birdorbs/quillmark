@@ -15,10 +15,10 @@ Quillmark is a document framework that maps content to layout. Just define the d
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-dark.png">
-  <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-light.png" alt="Left: the invoice quill's Quill.yaml declaring typed line items and a status enum whose paid variant carries a paid_on date, then the Markdown a writer submits, then the validation error a quantity of 'six' raises. Right: the rendered invoice, its line amounts, total, due date and PAID stamp computed by the plate.">
+  <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-light.png" alt="Left: the invoice quill's Quill.yaml declaring typed line items, then the form it gives people, filled in, then the validation error a quantity of 'six' raises. Right: the rendered invoice, its line amounts, total, due date and PAID stamp computed by the layout.">
 </picture>
 
-This invoice is [a Markdown file](https://github.com/birdorbs/quillmark/blob/main/docs/assets/gallery/invoice.md) rendered through the [`invoice`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/invoice/0.1.0) **quill**. A quill is a document template: its fields and its layout. This one computes the amounts, tax, total and due date. A value of the wrong type fails with an error that names the field.
+The form and the page both come from the [`invoice`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/invoice/0.1.0) **quill**. A quill is a document template: its fields and its layout. This one computes the amounts, tax, total and due date. A value of the wrong type fails with an error that names the field.
 
 ## Try it
 
