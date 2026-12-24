@@ -6,14 +6,14 @@
 
 use wasm_bindgen::prelude::*;
 
-#[cfg(any(test, all(target_arch = "wasm32", feature = "engine")))]
+#[cfg(any(test, all(target_arch = "wasm32", feature = "render")))]
 mod budget;
 mod engine;
 mod error;
 mod types;
 
 pub use engine::{Document, Quill};
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 pub use engine::{Engine, LiveSession};
 pub use error::WasmError;
 pub use types::*;
@@ -21,7 +21,7 @@ pub use types::*;
 /// 2 GiB of live bytes, the only bound on a render's memory below the wasm32
 /// ceiling of 4 GiB: half of it, so a host can size for it, and far above a
 /// real document's render (a ten-page memo holds under 50 MB).
-#[cfg(all(target_arch = "wasm32", feature = "engine"))]
+#[cfg(all(target_arch = "wasm32", feature = "render"))]
 #[global_allocator]
 static ALLOCATOR: budget::Budget<std::alloc::System> =
     budget::Budget::new(std::alloc::System, 2 << 30);

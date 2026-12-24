@@ -126,7 +126,7 @@ Rejected:
 
 **What a `WorkerEngine` carries crosses as data.** A handle, a function or a canvas stays on the page. So a paint answers pixels, which the page draws, and a backend that is to run in a Worker is one a Worker can load by address.
 
-**A backend added on npm runs in a Worker of its own, and its package names its files and formats.** `WorkerEngine` takes it as the value its package exports, so a host retypes neither. Its one function starts the Worker, since a bundler finds a Worker's script only where its address is written out. `Engine` takes no backend and no address for its render build: a build on the page would block it for the length of a compile. Rejected: `backends: { id: { load, formats } }`, whose loader is a function no Worker takes, whose formats a host retypes and can get wrong, and whose key is a backend where the unit loaded is a build holding two.
+**`Engine` takes no backend and no address for its render build.** A backend added on npm is to name its own files and formats as data, the built-in build among them, so an option for the built-in file alone would be a second way to say it. Rejected: `backends: { id: { load, formats } }`, whose loader is a function no Worker takes, whose formats a host retypes and can get wrong, and whose key is a backend where the unit loaded is a build holding two.
 
 **Exactly one copy of the WASM package per process.** Two copies are two linear memories and two `Document` classes, and every seam taking a handle refuses one from the other copy.
 

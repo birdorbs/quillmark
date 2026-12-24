@@ -834,36 +834,13 @@ export interface WorkerEngineOptions {
 	 * Content-Security-Policy needs `worker-src 'self'` for the default one.
 	 */
 	worker?: () => Worker;
-	/**
-	 * Backends of other packages, each as its package exports it. A quill naming
-	 * one of their ids runs in that backend's own Worker, which starts at the
-	 * first call that needs it. Two of one id throw, the built-in ids included.
-	 */
-	backends?: WorkerBackend[];
-}
-
-/**
- * A backend in a package of its own, for {@link WorkerEngineOptions.backends}. Its
- * Worker runs `serve(self, build)` of `@quillmark/wasm/worker-host`, where
- * `build` is a build of this version's core with the backend registered.
- */
-export interface WorkerBackend {
-	/** What a quill names as `backend`. */
-	id: string;
-	formats: OutputFormat[];
-	/** Start the backend's Worker. A function, since a bundler finds a Worker's script by its literal `new Worker(new URL(..))`. */
-	worker: () => Worker;
-	/** The address of the backend's binary. */
-	wasm: string;
-	/** The addresses of what else it loads, which its build's `default` takes. */
-	assets?: Record<string, string>;
 }
 
 /**
  * {@link Engine} with the render build in a Web Worker, so no compile, paint or
  * render holds the page's thread: the page keeps the core build and its handles,
  * and each call posts the quill's files, once, and the document's stored form.
- * It runs the built-in backends and those of `backends`, in a browser alone.
+ * It runs the built-in backends, in a browser alone.
  *
  * Every verb is {@link Engine}'s, save that `open` answers a
  * {@link WorkerSession}. The Worker starts at the first call that needs it and

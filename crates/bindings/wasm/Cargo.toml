@@ -44,14 +44,11 @@ web-sys = { version = "0.3", optional = true, features = [
 # Two artifacts from one crate. The boundary is *which types exist*, not
 # feature-gated methods inside a shared type.
 default = ["render"]
-# The `Engine`, `LiveSession` and canvas preview over no backend: what a build of
-# a backend outside this package links, registering its own.
-engine = ["dep:web-sys"]
 # Render build: the `Engine`, `LiveSession`, and canvas preview over both
 # backends. Strict API superset of core; Typst is nearly all of the
 # artifact. The canvas painter dispatches through the core `Compiled`
 # seam, so the binding depends on the backend crates only transitively.
-render = ["engine", "quillmark/typst", "quillmark/acroform", "dep:getrandom"]
+render = ["quillmark/typst", "quillmark/acroform", "dep:web-sys", "dep:getrandom"]
 # Core build = no features: Document + Quill (parse / load / validate / schema
 # / seed / authoring). No `Engine`, no Typst; `scripts/build-wasm.sh` enforces its
 # gzip ceiling.

@@ -9,7 +9,7 @@ use wasm_bindgen::prelude::*;
 
 /// Output formats supported by backends. Gated behind the engine surface so
 /// tsify omits it from the core bundle, which has no rendering surface.
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Tsify)]
 #[serde(rename_all = "lowercase")]
 pub enum OutputFormat {
@@ -19,7 +19,7 @@ pub enum OutputFormat {
     Docx,
 }
 
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 impl From<OutputFormat> for quillmark_core::types::OutputFormat {
     fn from(format: OutputFormat) -> Self {
         match format {
@@ -31,7 +31,7 @@ impl From<OutputFormat> for quillmark_core::types::OutputFormat {
     }
 }
 
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 impl From<quillmark_core::types::OutputFormat> for OutputFormat {
     fn from(format: quillmark_core::types::OutputFormat) -> Self {
         match format {
@@ -128,7 +128,7 @@ impl From<quillmark_core::error::Diagnostic> for Diagnostic {
     }
 }
 
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 #[derive(Debug, Clone, Serialize, Deserialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 pub struct Artifact {
@@ -140,7 +140,7 @@ pub struct Artifact {
     pub mime_type: String,
 }
 
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 impl From<quillmark_core::types::Artifact> for Artifact {
     fn from(artifact: quillmark_core::types::Artifact) -> Self {
         Artifact {
@@ -151,7 +151,7 @@ impl From<quillmark_core::types::Artifact> for Artifact {
     }
 }
 
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 #[derive(Debug, Clone, Serialize, Deserialize, Tsify)]
 #[tsify(hashmap_as_object, missing_as_null)]
 #[serde(rename_all = "camelCase")]
@@ -164,7 +164,7 @@ pub struct RenderResult {
     pub regions: Vec<FieldRegion>,
 }
 
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 const _: () = {
     let config = <RenderResult as tsify::Tsify>::SERIALIZATION_CONFIG;
     assert!(config.hashmap_as_object && config.missing_as_null);
@@ -174,7 +174,7 @@ const _: () = {
 /// `example`, the canonical documents that rendered, and every diagnostic the
 /// check drew, each once. Any error fails the quill; under a strict gate, any
 /// warning too.
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 #[derive(Debug, Clone, Serialize, Deserialize, Tsify)]
 #[tsify(hashmap_as_object, missing_as_null)]
 #[serde(rename_all = "camelCase")]
@@ -202,7 +202,7 @@ pub struct TypstWorkspace {
 /// What a committed `LiveSession.update` changed. `dirtyPages` lists pages whose
 /// content differs from the previous compile, including pages the edit added;
 /// removed pages are implied by `pageCount`.
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 #[derive(Debug, Clone, Serialize, Deserialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeSet {
@@ -213,7 +213,7 @@ pub struct ChangeSet {
 /// A schema field address plus its geometry on the page. `field` is **not**
 /// unique, and the whole-field highlight is a union `LiveSession.fieldBoxes`
 /// owns: the consumer's copy of this contract is `runtime/runtime.d.ts`.
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 #[derive(Debug, Clone, Serialize, Deserialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 pub struct FieldRegion {
@@ -232,7 +232,7 @@ pub struct FieldRegion {
     pub span: Option<[usize; 2]>,
 }
 
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 impl From<quillmark_core::region::RenderedRegion> for FieldRegion {
     fn from(r: quillmark_core::region::RenderedRegion) -> Self {
         FieldRegion {
@@ -247,7 +247,7 @@ impl From<quillmark_core::region::RenderedRegion> for FieldRegion {
 /// One address a compiled document fills and the region address a click
 /// reaches it through: the consumer's copy of this contract is
 /// `runtime/runtime.d.ts`.
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 #[derive(Debug, Clone, Serialize, Deserialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 pub struct FieldCoverage {
@@ -261,7 +261,7 @@ pub struct FieldCoverage {
 
 /// How precisely a `ContentHit.pos` resolved. Never sub-cluster: `cluster` is
 /// the finest this API offers, `segment` the floor it degrades to.
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 pub enum HitGranularity {
@@ -273,7 +273,7 @@ pub enum HitGranularity {
     Segment,
 }
 
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 impl From<quillmark_core::region::HitGranularity> for HitGranularity {
     fn from(g: quillmark_core::region::HitGranularity) -> Self {
         match g {
@@ -286,7 +286,7 @@ impl From<quillmark_core::region::HitGranularity> for HitGranularity {
 /// A resolved point → content position: the field a click landed in and the
 /// UTF-16 offset into its `Content`. The `LiveSession.positionAt` result, inverse of
 /// `locate`.
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 #[derive(Debug, Clone, Serialize, Deserialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 pub struct ContentHit {
@@ -299,7 +299,7 @@ pub struct ContentHit {
     pub granularity: Option<HitGranularity>,
 }
 
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 impl From<quillmark_core::region::ContentHit> for ContentHit {
     fn from(h: quillmark_core::region::ContentHit) -> Self {
         ContentHit {
@@ -310,7 +310,7 @@ impl From<quillmark_core::region::ContentHit> for ContentHit {
     }
 }
 
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 #[derive(Debug, Clone, Serialize, Deserialize, Tsify)]
 #[serde(rename_all = "camelCase")]
 pub struct RenderOptions {
@@ -336,13 +336,13 @@ pub struct RenderOptions {
     pub title: Option<String>,
 }
 
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 impl RenderOptions {
     /// The keys an options object may carry; any other key throws.
     pub(crate) const KEYS: [&'static str; 5] = ["format", "ppi", "pages", "regions", "title"];
 }
 
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 impl Default for RenderOptions {
     fn default() -> Self {
         RenderOptions {
@@ -355,7 +355,7 @@ impl Default for RenderOptions {
     }
 }
 
-#[cfg(feature = "engine")]
+#[cfg(feature = "render")]
 impl From<RenderOptions> for quillmark_core::types::RenderOptions {
     fn from(opts: RenderOptions) -> Self {
         let mut core = Self::default();
@@ -371,7 +371,7 @@ impl From<RenderOptions> for quillmark_core::types::RenderOptions {
 #[cfg(test)]
 mod tests {
     #[test]
-    #[cfg(feature = "engine")]
+    #[cfg(feature = "render")]
     fn field_region_serializes_to_expected_shape() {
         use super::FieldRegion;
 
@@ -391,7 +391,7 @@ mod tests {
     /// Built without `..`: a new field fails to compile here, then fails this
     /// test until `KEYS` names it, or the unknown-key refusal throws on it.
     #[test]
-    #[cfg(feature = "engine")]
+    #[cfg(feature = "render")]
     fn render_options_keys_are_its_serde_fields() {
         use super::{OutputFormat, RenderOptions};
 

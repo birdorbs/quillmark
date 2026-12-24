@@ -79,9 +79,8 @@ class Connection {
 	/**
 	 * @param {Worker} worker
 	 * @param {Uint8Array[]} fonts
-	 * @param {{ name: string, wasm: string, assets?: Record<string, string> }} files
 	 */
-	constructor(worker, fonts, files) {
+	constructor(worker, fonts) {
 		this.#worker = worker;
 		worker.onmessage = ({ data }) => this.#settle(data);
 		const died = (/** @type {any} */ event) =>
@@ -97,7 +96,7 @@ class Connection {
 		this.post({
 			op: 'start',
 			fonts,
-			...files
+			wasm: new URL('../render/wasm_bg.wasm', import.meta.url).href
 		});
 	}
 
@@ -178,91 +177,33 @@ class Connection {
 /** Bundlers find a Worker's script by this literal form. */
 const startWorker = () => new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 
-/**
- * One build, the backends it holds, and the Worker it runs in.
- * @typedef {{
- *   formats: Record<string, import('./runtime.d.ts').OutputFormat[]>,
- *   start: () => Worker,
- *   files: { name: string, wasm: string, assets?: Record<string, string> },
- *   connection?: Connection
- * }} Build
- */
-
-/**
- * `backend` as a build of its own, copied.
- * @param {import('./runtime.d.ts').WorkerBackend} backend
- * @returns {Build}
- */
-function buildOf(backend) {
-	rejectUnknownKeys(backend, ['id', 'formats', 'worker', 'wasm', 'assets'], 'WorkerEngine backend');
-	const { id, formats, worker, wasm, assets } = backend ?? {};
-	if (
-		typeof id !== 'string' ||
-		!Array.isArray(formats) ||
-		typeof worker !== 'function' ||
-		typeof wasm !== 'string'
-	) {
-		throw new Error(
-			'WorkerEngine: a backend is `{ id, formats, worker, wasm }`, as the package it ships in exports it.'
-		);
-	}
-	return {
-		formats: { [id]: formats.slice() },
-		start: worker,
-		files: { name: id, wasm, assets: { ...assets } }
-	};
-}
-
 export class WorkerEngine {
+	#start;
 	#fonts;
-	/** Backend id → the build holding it. @type {Map<string, Build>} */
-	#builds = new Map();
+	/** @type {Connection | undefined} */
+	#connection;
 
-	/**
-	 * @param {{
-	 *   fonts?: Uint8Array[],
-	 *   worker?: () => Worker,
-	 *   backends?: import('./runtime.d.ts').WorkerBackend[]
-	 * }} [options]
-	 */
+	/** @param {{ fonts?: Uint8Array[], worker?: () => Worker }} [options] */
 	constructor(options) {
-		rejectUnknownKeys(options, ['fonts', 'worker', 'backends'], 'WorkerEngine options');
-		const { fonts = [], worker = startWorker, backends = [] } = options ?? {};
+		rejectUnknownKeys(options, ['fonts', 'worker'], 'WorkerEngine options');
+		const { fonts = [], worker = startWorker } = options ?? {};
 		if (!Array.isArray(fonts) || !fonts.every((font) => font instanceof Uint8Array)) {
 			throw new Error('WorkerEngine: `fonts` must be an array of Uint8Array.');
 		}
 		if (typeof worker !== 'function') {
 			throw new Error('WorkerEngine: `worker` must be a function returning a Worker.');
 		}
-		if (!Array.isArray(backends)) {
-			throw new Error('WorkerEngine: `backends` must be an array.');
-		}
 		// Kept for the engine's life: a Worker that ends takes its copy with it.
 		this.#fonts = fonts.map((font) => font.slice());
-		const builtIn = {
-			formats: BUILT_IN_FORMATS,
-			start: worker,
-			files: { name: 'render', wasm: new URL('../render/wasm_bg.wasm', import.meta.url).href }
-		};
-		for (const build of [builtIn, ...backends.map(buildOf)]) {
-			for (const id of Object.keys(build.formats)) {
-				if (this.#builds.has(id)) throw new Error(`WorkerEngine: two backends are \`${id}\`.`);
-				this.#builds.set(id, build);
-			}
-		}
+		this.#start = worker;
 	}
 
-	/**
-	 * The running Worker of `quill`'s build, or a new one where none runs.
-	 * @param {any} quill
-	 * @param {string} method
-	 */
-	#connected(quill, method) {
-		const build = this.#buildOf(quill, method);
-		if (!build.connection || build.connection.ended) {
+	/** The running Worker, or a new one where none runs. */
+	#connected() {
+		if (!this.#connection || this.#connection.ended) {
 			let worker;
 			try {
-				worker = build.start();
+				worker = this.#start();
 			} catch (cause) {
 				throw Object.assign(
 					quillmarkError(
@@ -273,21 +214,21 @@ export class WorkerEngine {
 					{ cause }
 				);
 			}
-			build.connection = new Connection(worker, this.#fonts, build.files);
+			this.#connection = new Connection(worker, this.#fonts);
 		}
-		return build.connection;
+		return this.#connection;
 	}
 
 	/**
-	 * `quill`'s build, after checking the handle and its backend.
+	 * `quill`'s formats, after checking the handle and its backend.
 	 * @param {any} quill
 	 * @param {string} method
 	 */
-	#buildOf(quill, method) {
+	#formatsOf(quill, method) {
 		requireLocalQuill(quill, method);
-		const build = this.#builds.get(quill.backendId);
-		if (!build) throw backendNotFound(quill.backendId, [...this.#builds.keys()]);
-		return build;
+		const formats = BUILT_IN_FORMATS[quill.backendId];
+		if (!formats) throw backendNotFound(quill.backendId, Object.keys(BUILT_IN_FORMATS));
+		return formats;
 	}
 
 	// Each verb below reads its handles before its first await, so the caller may
@@ -301,11 +242,10 @@ export class WorkerEngine {
 	 * @param {import('./runtime.d.ts').Attachments} [attachments]
 	 */
 	async render(quill, doc, options, today, attachments) {
-		const method = 'engine.render(quill, doc)';
-		this.#buildOf(quill, method);
-		requireLocalDoc(doc, method);
+		this.#formatsOf(quill, 'engine.render(quill, doc)');
+		requireLocalDoc(doc, 'engine.render(quill, doc)');
 		const posted = postedOptions(options);
-		const connection = this.#connected(quill, method);
+		const connection = this.#connected();
 		return connection.call({
 			op: 'render',
 			quill: connection.quill(quill),
@@ -323,10 +263,9 @@ export class WorkerEngine {
 	 * @param {import('./runtime.d.ts').Attachments} [attachments]
 	 */
 	async open(quill, doc, today, attachments) {
-		const method = 'engine.open(quill, doc)';
-		this.#buildOf(quill, method);
-		requireLocalDoc(doc, method);
-		const connection = this.#connected(quill, method);
+		this.#formatsOf(quill, 'engine.open(quill, doc)');
+		requireLocalDoc(doc, 'engine.open(quill, doc)');
+		const connection = this.#connected();
 		const session = connection.session();
 		const snapshot = await connection.call({
 			op: 'open',
@@ -341,37 +280,38 @@ export class WorkerEngine {
 
 	/** @param {any} quill */
 	async load(quill) {
-		await this.#connected(quill, 'engine.load(quill)').call({ op: 'load' });
+		this.#formatsOf(quill, 'engine.load(quill)');
+		await this.#connected().call({ op: 'load' });
 	}
 
 	/** @param {any} quill */
 	async supportedFormats(quill) {
-		return this.#buildOf(quill, 'engine.supportedFormats(quill)').formats[quill.backendId].slice();
+		return this.#formatsOf(quill, 'engine.supportedFormats(quill)').slice();
 	}
 
 	/** @param {any} quill */
 	async fontFaces(quill) {
-		const connection = this.#connected(quill, 'engine.fontFaces(quill)');
+		this.#formatsOf(quill, 'engine.fontFaces(quill)');
+		const connection = this.#connected();
 		return connection.call({ op: 'fontFaces', quill: connection.quill(quill) });
 	}
 
 	/** @param {any} quill @param {string} [today] */
 	async check(quill, today) {
-		const connection = this.#connected(quill, 'engine.check(quill)');
+		this.#formatsOf(quill, 'engine.check(quill)');
+		const connection = this.#connected();
 		return connection.call({ op: 'check', quill: connection.quill(quill), today });
 	}
 
 	terminate() {
-		for (const build of this.#builds.values()) {
-			build.connection?.end(
-				quillmarkError(
-					'runtime::worker_terminated',
-					'WorkerEngine: the Worker was terminated.',
-					'A later call on the engine starts another Worker; open the session again on it.'
-				)
-			);
-			build.connection = undefined;
-		}
+		this.#connection?.end(
+			quillmarkError(
+				'runtime::worker_terminated',
+				'WorkerEngine: the Worker was terminated.',
+				'A later call on the engine starts another Worker; open the session again on it.'
+			)
+		);
+		this.#connection = undefined;
 	}
 }
 

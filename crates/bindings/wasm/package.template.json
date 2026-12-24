@@ -48,8 +48,7 @@
       "import": "./runtime/runtime.js",
       "default": "./runtime/runtime.js"
     },
-    "./worker": "./runtime/worker.js",
-    "./worker-host": "./runtime/worker-host.js"
+    "./worker": "./runtime/worker.js"
   },
   "imports": {
     "#quillmark-env": {
