@@ -12,8 +12,8 @@ Two optional files configure [Quillmark App](index.md). `app.yaml` names it and 
 Every key is optional. An unknown key is refused, and so is a value of the wrong type.
 
 ```yaml
-name: Office forms
-description: The forms the office fills in.
+name: First Birdorbs Savings & Loan
+description: The forms the bank fills in.
 quills: .
 drafts: false
 listen: { host: 127.0.0.1, port: 4175 }
@@ -95,14 +95,14 @@ limits:
 
 ```css
 :root {
-	--qm-accent: #0b7285;
+	--qm-accent: #14304f;
 	--qm-radius: 4px;
 	color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
 	:root {
-		--qm-accent: #66d9e8;
+		--qm-accent: #e3b557;
 	}
 }
 ```

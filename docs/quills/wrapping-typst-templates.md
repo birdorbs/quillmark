@@ -31,10 +31,14 @@ This page wraps a small invoice template. It takes named arguments and a body, a
   ),
   tax-rate: 0.055,
   notes: [Payment by bank transfer. Thank you.],
+  logo: image("logo.svg", alt: "Birdorbs Design Studio"),
+  accent: rgb("#2c5845"),
 )
 
 Thank you for your business. This invoice covers the work agreed in *February*.
 ```
+
+![The invoice it prints: the Birdorbs Design Studio sign, two billed items and a total of $2,797.86, with green labels and rules.](../assets/gallery/wrapped-invoice.png)
 
 ## 1. Adopt the template
 
@@ -161,12 +165,15 @@ The plate is the example file `adopt` kept, with each literal replaced by a fiel
   items: d.items,
   tax-rate: d.tax_rate,
   notes: if d.notes != "" { qm.ink(d, "notes") },
+  logo: image("logo.svg", alt: "Birdorbs Design Studio"),
+  accent: rgb("#2c5845"),
 )
 
 #let body = d.at("$body", default: "")
 #if body != "" { body }
 ```
 
+- **The logo and the accent colour stay as they were.** They belong to the design, so no writer fills them in.
 - **A value the template only prints goes through `qm.ink`.** It keeps its click target through the call ([Print with `ink`](typst-backend.md#print-with-ink)). A table row's text keeps its target too; a number the template formats or sums has none.
 - **A value the template computes with goes through `qm.str`.** A `text` field arrives as content, and a template that calls a string method on an argument needs a string ([Text as a str](typst-backend.md#text-as-a-str)). That text prints without a click target.
 - **A blank is not always what the template tests for.** This template leaves the notes out when they are `none`, and a blank `richtext` is `""`, so the plate turns one into the other. A template that tests a parameter against `""` takes `if value != "" { qm.ink(..) } else { "" }`, since content is never `""`. A blank `date` is `none` and a blank `enum` `""`: where the template calls a method on one, give the field a `default:` ([Blank values](typst-backend.md#blank-values)).

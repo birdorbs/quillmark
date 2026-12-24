@@ -293,7 +293,7 @@ fn a_backend_id_is_a_word_no_section_has() {
     for (id, fixed) in [
         ("Typst", Some("typst")),
         ("typst ", Some("typst")),
-        ("acme/slides", None),
+        ("birdorbs/slides", None),
         ("x-slides", None),
         ("", None),
         ("schema", None),

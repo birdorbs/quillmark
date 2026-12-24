@@ -1142,7 +1142,7 @@ over its keys: read `receipt["warnings"]`.
 
 ## v0.133.0 - 2026-10-29
 
-Upgrade path: [0.132 → 0.133](docs/migrations/0.132-to-0.133.md). The
+Upgrade path: [0.132 → 0.133](https://github.com/birdorbs/quillmark/blob/v0.140.0/docs/migrations/0.132-to-0.133.md). The
 blueprint is retired: a model writes the JSON authoring document, so a prompt
 built from `quill.blueprint` moves to `quill.authoringSchema`. A root
 `example.md` is an ordinary file: a quill's example is what its `Quill.yaml`
@@ -1216,7 +1216,7 @@ declares, so move each value onto its field before upgrading.
 
 ## v0.132.0 - 2026-10-27
 
-Upgrade path: [0.131 → 0.132](docs/migrations/0.131-to-0.132.md). A row
+Upgrade path: [0.131 → 0.132](https://github.com/birdorbs/quillmark/blob/v0.140.0/docs/migrations/0.131-to-0.132.md). A row
 holding a `qm-*` element or a definition list loads as what it held, and every
 Typst PDF now carries a title.
 
@@ -1264,7 +1264,7 @@ Typst PDF now carries a title.
 
 ## v0.131.0 - 2026-10-26
 
-Upgrade path: [0.130 → 0.131](docs/migrations/0.130-to-0.131.md). A row
+Upgrade path: [0.130 → 0.131](https://github.com/birdorbs/quillmark/blob/v0.140.0/docs/migrations/0.130-to-0.131.md). A row
 holding a font mark, an element named `table`, a merged cell or a table `head`
 0.130 cannot draw saves under `quillmark/document@0.131.0`, which a 0.130
 build refuses, so deploy every reader before a writer saves one.
@@ -1368,7 +1368,7 @@ build refuses, so deploy every reader before a writer saves one.
 
 ## v0.130.0 - 2026-10-22
 
-Upgrade path: [0.129 → 0.130](docs/migrations/0.129-to-0.130.md). A stored row
+Upgrade path: [0.129 → 0.130](https://github.com/birdorbs/quillmark/blob/v0.140.0/docs/migrations/0.129-to-0.130.md). A stored row
 tagged older than `quillmark/document@0.124.0` fails to load, so resave every
 such row with a 0.124 to 0.129 build before upgrading, client-side copies and
 backups included.
@@ -1390,7 +1390,7 @@ backups included.
 
 ## v0.129.0 - 2026-10-21
 
-Upgrade path: [0.128 → 0.129](docs/migrations/0.128-to-0.129.md). Footnotes,
+Upgrade path: [0.128 → 0.129](https://github.com/birdorbs/quillmark/blob/v0.140.0/docs/migrations/0.128-to-0.129.md). Footnotes,
 `$…$` math and definition lists render, where 0.128 imported each as text, so
 markdown that spelled one changes what it renders and nothing reports it. A
 save writes `quillmark/document@0.129.0`, which a 0.128 build refuses. A
@@ -1455,7 +1455,7 @@ and `ui.layout: flat` is deprecated.
 
 ## v0.128.0 - 2026-10-21
 
-Upgrade path: [0.127 → 0.128](docs/migrations/0.127-to-0.128.md). A quill
+Upgrade path: [0.127 → 0.128](https://github.com/birdorbs/quillmark/blob/v0.140.0/docs/migrations/0.127-to-0.128.md). A quill
 whose `requires` floor is above the running release fails to load as
 `quill::requires_unmet`, where it failed as `quill::engine_too_old`, and a
 host matching the old code stops matching. The Rust struct and the Python
@@ -1485,7 +1485,7 @@ JavaScript `Engine` is unchanged.
 
 ## v0.127.0 - 2026-10-20
 
-Upgrade path: [0.126 → 0.127](docs/migrations/0.126-to-0.127.md). An acroform
+Upgrade path: [0.126 → 0.127](https://github.com/birdorbs/quillmark/blob/v0.140.0/docs/migrations/0.126-to-0.127.md). An acroform
 quill's field spec is `Form.yaml`, and one holding `form.yaml` fails to open,
 so no acroform quill opens on both 0.126 and 0.127. A field box with no area
 or wholly off its page fails to open, a baked appearance wraps and fits its
@@ -1575,7 +1575,7 @@ failed the render.
 
 ## v0.126.0 - 2026-10-16
 
-Upgrade path: [0.125 → 0.126](docs/migrations/0.125-to-0.126.md). Script
+Upgrade path: [0.125 → 0.126](https://github.com/birdorbs/quillmark/blob/v0.140.0/docs/migrations/0.125-to-0.126.md). Script
 links, runaway YAML expansion, bodies nested past 12 levels and a field named
 `body` are refused, a quill's font collections load and a character no loaded
 font covers warns `typst::missing_glyph`, an acroform quill's field spec is
@@ -1882,7 +1882,7 @@ ship on every GitHub Release.
 
 ## v0.125.0 - 2026-10-12
 
-Upgrade path: [0.124 → 0.125](docs/migrations/0.124-to-0.125.md). Every Typst
+Upgrade path: [0.124 → 0.125](https://github.com/birdorbs/quillmark/blob/v0.140.0/docs/migrations/0.124-to-0.125.md). Every Typst
 plate migrates: the helper is version 0.2.0, imported `as qm`. Stored documents
 load as before, under the same storage tag.
 
@@ -1971,7 +1971,7 @@ load as before, under the same storage tag.
 
 ## v0.124.0 - 2026-10-10
 
-Upgrade path: [0.123 → 0.124](docs/migrations/0.123-to-0.124.md).
+Upgrade path: [0.123 → 0.124](https://github.com/birdorbs/quillmark/blob/v0.140.0/docs/migrations/0.123-to-0.124.md).
 
 ### Elements
 
