@@ -4,10 +4,6 @@ Typst to Word. A compiled Typst document goes in, and a `.docx` that Word edits 
 
 The crate is the Word export of [Quillmark](https://github.com/birdorbs/quillmark) and depends on no Quillmark crate, so a Rust project that compiles Typst itself can use it alone.
 
-| quillmark-docx | Typst |
-|---|---|
-| 1 | 0.15 |
-
 ```toml
 [dependencies]
 quillmark-docx = "1"
@@ -39,7 +35,7 @@ cargo binstall quillmark-docx-cli   # or: cargo install quillmark-docx-cli --loc
 qmdocx paper.typ
 ```
 
-It writes `paper.docx` beside the source and prints each notice. Its flags follow `typst compile`'s, and a `@preview` package is downloaded as `typst compile` does.
+It writes `paper.docx` beside the source and prints each notice.
 
 ## Notices
 
@@ -61,9 +57,15 @@ A hint emits only labelled metadata, so the PDF does not change. The [crate docu
 
 ## Versions
 
-The contract is `from_typst::export`, `Options`, `Export`, `notice::Notice`, the `docx::` codes, and the hints of `HINTS_TYP`. A break to one is a major release, and the [changelog](CHANGELOG.md) says how to move across it.
+The contract is `from_typst::export`, `Options`, `Export`, `notice::Notice`, the `docx::` codes, and the hints of `HINTS_TYP`. A break to one is a major release, and the [changelog](https://github.com/birdorbs/quillmark/blob/main/crates/quillmark-docx/CHANGELOG.md) says how to move across it.
 
-The crate builds against one Typst minor, and your project compiles with the same one, as the table above pairs them. A release that moves to the next Typst minor is a major release, and a major whose Typst has been passed gets no further releases.
+The crate builds against one Typst minor, and your project compiles with the same one:
+
+| quillmark-docx | Typst |
+|---|---|
+| 1 | 0.15 |
+
+A release that moves to the next Typst minor is a major release, and a major whose Typst has been passed gets no further releases.
 
 Every other public item is hidden from the documentation and can change in a minor release.
 

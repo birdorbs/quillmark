@@ -3,13 +3,13 @@ title: "Create a quill"
 description: "Build a quill, a document template, step by step: take the starter letter and add a field, a choice, a list and a card beside the live page."
 ---
 
-Grow a small letter into a quill of your own, one step at a time. It draws each page from a Typst file you write. To fill a PDF form you already have, start at [Fill a PDF form](acroform-backend.md) instead. To start from a Typst template you already have, [wrap it](wrapping-typst-templates.md). `npx quillmark --help` lists every verb and flag of the CLI used here.
+To fill a PDF form you already have, read [Fill a PDF form](acroform-backend.md) instead. To start from a Typst template you already have, [wrap it](wrapping-typst-templates.md).
 
 Start with the [Quickstart](../getting-started/quickstart.mdx)'s letter, which `npx quillmark@latest init letter` writes, and keep `npx quillmark serve --watch --open` running in its folder: the page repaints each time you save a file.
 
 ## 1. Read the starter
 
-`Quill.yaml` opens with the quill's identity. `name` is `snake_case`, and `license` names the terms you share the quill under.
+`Quill.yaml` opens with the quill's identity:
 
 ```yaml
 quill:
@@ -48,9 +48,9 @@ schema:
 ```
 
 - **`description`** is the help a writer reads beside the field.
-- **`example`** is a made-up value. Together they make the **example document**, which the app opens on. It has no file of its own.
+- **`example`** is a made-up value. Together they make the **example document**, which the app opens on.
 - **`default`** is what a document gets when it leaves the field out. A `date` of [`today`](quill-yaml-reference.md#today) is the date of the render.
-- **`body:`** gives the document a Markdown body. A quill with no prose, such as a certificate, leaves it out.
+- **`body:`** gives the document a Markdown body.
 
 `plate.typ`, in [Typst](https://typst.app/docs/tutorial/), prints them:
 
@@ -79,8 +79,6 @@ Sincerely,
 - **`$body`** is the Markdown under the document's fields.
 
 A field nobody filled in arrives as its **blank**: `""` for text. The plate checks for it, so an empty letter prints no stray "Dear ,". Every plate must render with every field blank.
-
-The starter bundles no font, so it renders in the built-in face. [Fonts](typst-backend.md#fonts) covers shipping your own.
 
 ## 2. Add a field
 
@@ -150,8 +148,6 @@ An `array` is an ordered list of one `items:` type, and `max` is how many the pa
   }
 }
 ```
-
-Add an enclosure in the form, and the count follows.
 
 ## 5. Add a card
 

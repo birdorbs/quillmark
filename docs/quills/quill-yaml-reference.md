@@ -79,7 +79,7 @@ Field keys are `snake_case` at every depth, and `body` is reserved for the card'
 | Key | Sets |
 |---|---|
 | `type` (required) | The [field type](#field-types). A trailing `?` makes it [optional](#optional-fields-t) |
-| `title` | The field's label, where the humanized key reads wrong |
+| `title` | The label an editor shows. Without one it humanizes the key (`memo_for` reads "Memo for"), so declare one only where that reads wrong |
 | `description` | Help text for the writer |
 | `default` | What the field renders when nobody answers it ([`default`](#default)) |
 | `example` | A made-up value for the example document ([`example`](#example)) |
@@ -93,8 +93,6 @@ Field keys are `snake_case` at every depth, and `body` is reserved for the card'
 | `min`, `max` | `number` and `integer`: the least and greatest value ([number bounds](#number-bounds-min-and-max)) |
 | `max` | `array`, `text` and `richtext`: the elements or characters the page holds ([`max`](#max-what-the-page-holds)) |
 | `ui` | Editor hints ([UI hints](#ui-hints)) |
-
-**`title`** is the label an editor shows and the name a person uses for the field. Without one, an editor humanizes the key (`memo_for` reads "Memo for"), so declare one only where that reads wrong: `title: To` on `memo_for`.
 
 ### `default`
 
@@ -379,7 +377,7 @@ schema:
       from: { type: text }
 ```
 
-`title` is the kind's label in an add-card menu. The key, stored as `$kind`, can stay while the title changes. [`body`](#card-level-body) and [`seed`](#card-level-seed) are below.
+`title` is the kind's label in an add-card menu. The key, stored as `$kind`, can stay while the title changes.
 
 **Card or row.** A card is a part someone writes, in document order among other kinds, or one that holds flowing prose. A repeated record someone fills in is a row: an `array` of `object` on its parent. A kind with no `body:` draws the warning `quill::bodiless_card_kind`, which points at that shape. Ignore it for a kind that exists for its position, such as a page break.
 

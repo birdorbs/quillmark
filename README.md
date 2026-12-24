@@ -20,7 +20,7 @@
 </picture>
 </p>
 
-The editor and the page both come from the [`invoice`](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/invoice/0.1.0) **quill**. A quill is a document template: its fields and its layout. This one computes the amounts, tax, total and due date. A value of the wrong type fails with an error that names the field.
+The editor and the page both come from one document template, called a **quill**: [see this one's source](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/invoice/0.1.0).
 
 ## Try it
 
@@ -31,7 +31,7 @@ npx quillmark@latest init letter
 cd letter && npx quillmark serve --watch --open
 ```
 
-That opens a letter in the editor, beside its page. The [Quickstart](https://quillmark.dev/getting-started/quickstart/) goes on from there, and [Why Quillmark](https://quillmark.dev/getting-started/why/) says when to use it and when not to.
+The [Quickstart](https://quillmark.dev/getting-started/quickstart/) goes on from there, and [Why Quillmark](https://quillmark.dev/getting-started/why/) says when to use it and when not to.
 
 ## Used by
 
@@ -42,15 +42,15 @@ That opens a letter in the editor, beside its page. The [Quickstart](https://qui
 | To | Use |
 |---|---|
 | Write a quill, run its editor as a web app, or render over HTTP | [`npx quillmark`](https://www.npmjs.com/package/quillmark) |
-| Render from Python | [`pip install quillmark`](https://pypi.org/project/quillmark/) |
+| Put the live editor and its page in a Svelte app | [`@quillmark/svelte`](https://quillmark.dev/embed/editor/) |
 | Render from JavaScript, in Node or the browser | [`npm install @quillmark/wasm`](https://www.npmjs.com/package/@quillmark/wasm) |
 | Render from Rust | [`cargo add quillmark`](https://docs.rs/quillmark) |
-| Put the live editor and its page in a Svelte app | [`@quillmark/svelte`](https://quillmark.dev/embed/editor/) |
+| Render from Python | [`pip install quillmark`](https://pypi.org/project/quillmark/) |
 | Convert a Typst document to Word | [`qmdocx`](https://quillmark.dev/typst-to-word/) |
 
-Rendering runs where you call it, the browser included: there is no hosted service. The `quillmark` tool and the Svelte packages are developed in [birdorbs/quillmark-js](https://github.com/birdorbs/quillmark-js). To export Word from your own Typst program, use [`quillmark-docx`](https://docs.rs/quillmark-docx). The other crates here are internal.
+Rendering runs where you call it, the browser included: there is no hosted service. [Render from code](https://quillmark.dev/integration/) has a first render in each language, and [llms.txt](https://quillmark.dev/llms.txt) indexes the guides for agents.
 
-The guides are at [quillmark.dev](https://quillmark.dev/), and [llms.txt](https://quillmark.dev/llms.txt) indexes them for agents. [Render from code](https://quillmark.dev/integration/) has a first render in each language.
+The `quillmark` tool and the Svelte packages are developed in [birdorbs/quillmark-js](https://github.com/birdorbs/quillmark-js). To export Word from your own Rust program, use [`quillmark-docx`](https://docs.rs/quillmark-docx). The other crates here are internal.
 
 ## Status
 
