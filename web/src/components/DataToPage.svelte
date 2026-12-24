@@ -25,6 +25,7 @@
 	const tabs: Partial<Record<View, HTMLButtonElement>> = $state({});
 	let edits = 0;
 	const written: Record<TextView, number> = { Markdown: 0, JSON: -1 };
+	let editor = $state.raw<ReturnType<typeof VisualEditor>>();
 	let preview = $state.raw<ReturnType<typeof Preview>>();
 	let session = $state.raw<LiveSession>();
 	let refusal = $state('');
@@ -90,14 +91,14 @@
 		return from === 'JSON' ? q.fromAuthoring(JSON.parse(texts.JSON) as AuthoringDocument) : q.parse(texts.Markdown);
 	}
 
-	function download(): void {
+	function download(format: 'pdf' | 'docx'): void {
 		if (timer !== undefined) recompile();
 		if (!session || refusal) return;
 		try {
-			const [pdf] = session.render({ format: 'pdf' }).artifacts;
+			const [file] = session.render({ format }).artifacts;
 			const link = document.createElement('a');
-			link.href = URL.createObjectURL(new Blob([new Uint8Array(pdf.bytes)], { type: 'application/pdf' }));
-			link.download = 'invoice.pdf';
+			link.href = URL.createObjectURL(new Blob([new Uint8Array(file.bytes)], { type: file.mimeType }));
+			link.download = `invoice.${format}`;
 			link.click();
 			URL.revokeObjectURL(link.href);
 		} catch (err) {
@@ -143,7 +144,7 @@
 
 <div class="app not-content">
 	<header>
-		<div class="track" role="tablist" aria-label="Ways to fill in the invoice">
+		<div class="track" role="tablist" aria-label="Ways to write the invoice">
 			<span class="thumb" style:translate="{views.indexOf(view) * 100}% 0"></span>
 			{#each views as name (name)}
 				<button
@@ -159,16 +160,19 @@
 				>
 			{/each}
 		</div>
-		<button class="download" type="button" disabled={!session || refusal !== ''} onclick={download}
-			>Download<span class="kind">&nbsp;PDF</span></button
-		>
+		<div class="downloads">
+			<button type="button" disabled={!session || refusal !== ''} onclick={() => download('docx')} aria-label="Download Word">Word</button>
+			<button class="primary" type="button" disabled={!session || refusal !== ''} onclick={() => download('pdf')} aria-label="Download PDF"
+				><span class="verb">Download&nbsp;</span>PDF</button
+			>
+		</div>
 	</header>
 	<div class="panes">
 		<div class="way" id="way" role="tabpanel" aria-labelledby="way-{view}">
 			<div class="surface">
 				{#if view === 'Editor'}
 					{#if quill && doc}
-						<VisualEditor class="qm-pane" {doc} {quill} onChange={edited} />
+						<VisualEditor bind:this={editor} class="qm-pane" {doc} {quill} onChange={edited} />
 					{/if}
 				{:else}
 					{#key view}
@@ -187,7 +191,7 @@
 		</div>
 		<section class="sheet" class:stale={refusal !== ''} aria-label="The rendered page">
 			{#if session}
-				<Preview bind:this={preview} {session} />
+				<Preview bind:this={preview} {session} onPick={(at) => editor?.setCaret(at)} />
 			{:else if !refusal}
 				<p class="loading">Loading…</p>
 			{/if}
@@ -270,17 +274,28 @@
 	.track button[aria-selected='true'] {
 		color: var(--qd-ink);
 	}
-	.download {
+	.downloads {
+		display: flex;
+		gap: 0.25rem;
+	}
+	.downloads button {
 		min-height: 2.25rem;
 		padding-inline: 0.75rem;
 		border-radius: 8px;
+		background: none;
+		color: var(--qd-ink);
+	}
+	.downloads button:hover:not(:disabled) {
+		background: var(--app-track);
+	}
+	.downloads .primary {
 		background: var(--qd-ink);
 		color: var(--qd-panel);
 	}
-	.download:hover:not(:disabled) {
+	.downloads .primary:hover:not(:disabled) {
 		background: color-mix(in oklab, var(--qd-ink), var(--qd-panel) 15%);
 	}
-	.download:disabled {
+	.downloads button:disabled {
 		opacity: 0.45;
 		cursor: default;
 	}
@@ -362,12 +377,18 @@
 	@media (max-width: 50rem) {
 		.track button {
 			min-height: 2.5rem;
-			padding-inline: 0.5rem;
+			padding-inline: 0.375rem;
 		}
 		header {
+			gap: 0.5rem;
 			padding-inline: 0.75rem;
+			font-size: 0.8125rem;
 		}
-		.kind {
+		.downloads button {
+			min-height: 2.5rem;
+			padding-inline: 0.5rem;
+		}
+		.verb {
 			display: none;
 		}
 		.panes {
