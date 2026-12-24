@@ -8,8 +8,8 @@ Quillmark is for documents with a set format and many writers: memos, letters, i
 ## What you get
 
 - **Writers never touch layout.** A document is a few named fields and a body. The quill owns the fonts, the margins and the standard wording.
-- **One set of fields does three jobs.** The fields a quill declares check a document, draw the form and feed the page.
-- **A form beside a live page.** [Quillmark App](../app/index.md) repaints the page as someone types. [`@quillmark/svelte`](/embed/editor/) puts the same editor inside your own app.
+- **One set of fields does three jobs.** The fields a quill declares check a document, set up the editor and feed the page.
+- **A visual editor beside a live page.** Text is formatted, and tables and equations are drawn, as people write. [Quillmark App](../app/index.md) repaints the page as someone types. [`@quillmark/svelte`](/embed/editor/) puts the same editor inside your own app.
 - **The same page everywhere.** One engine renders in Rust, Python, JavaScript and the command line, in the browser or on a server. A quill carries its own fonts, and a render uses no network and no installed font.
 - **Your existing PDF forms.** A quill can fill in a [PDF form you already have](../quills/acroform-backend.md). Such a quill produces PDF only, and holds no formatted text.
 
@@ -17,7 +17,7 @@ Quillmark is for documents with a set format and many writers: memos, letters, i
 
 | Instead of | The difference |
 |---|---|
-| A Typst template alone | Quillmark's layout is plain Typst. It adds what goes around a template: typed fields, checks, defaults, a form, and documents a writer fills in without knowing Typst. |
+| A Typst template alone | Quillmark's layout is plain Typst. It adds what goes around a template: typed fields, checks, defaults, an editor, and documents a writer fills in without knowing Typst. |
 | A Word template or mail merge | Documents are text files that diff, validate and render with no Word installed. A Typst quill also exports a Word file, but edits made there do not come back. |
 | HTML to PDF | Pages are typeset, with real page breaks, footnotes and tagged PDF, and there is no browser to run. |
 | A PDF library | Layout lives in a template and content in a document, where a PDF library puts both in code. |
@@ -28,7 +28,7 @@ Quillmark is for documents with a set format and many writers: memos, letters, i
 |---|---|
 | Fill in a document | A browser. No code and no account |
 | Make or change a template | YAML, plus [Typst](https://typst.app) or a PDF form. There is no visual designer, but [Claude Code](../quills/claude-code.md) can build one from example PDFs |
-| Put it to work | [A static web host](../app/deploy.mdx) for the form, or a developer to [call it from code](../integration/index.mdx) |
+| Put it to work | [A static web host](../app/deploy.mdx) for the editor, or a developer to [call it from code](../integration/index.mdx) |
 
 ## When it is the wrong tool
 
@@ -48,4 +48,4 @@ Quillmark is pre-1.0: `Quill.yaml`, the document Markdown and every API can chan
 
 [TongueToQuill](https://tonguetoquill.com) runs on Quillmark: 150K+ documents exported for 65K+ government users. Quillmark is not affiliated with or endorsed by the Department of Defense, the Department of the Air Force, or any Military Service.
 
-Quillmark is open source under Apache-2.0, maintained by [birdorbs](https://birdorbs.com/). The [Quickstart](quickstart.mdx) has a form on screen in two commands.
+Quillmark is open source under Apache-2.0, maintained by [birdorbs](https://birdorbs.com/). The [Quickstart](quickstart.mdx) has the editor on screen in two commands.

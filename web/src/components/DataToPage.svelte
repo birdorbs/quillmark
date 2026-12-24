@@ -13,14 +13,14 @@
 
 	const { files, markdown }: Props = $props();
 
-	const views = ['Markdown', 'Form', 'JSON'] as const;
+	const views = ['Editor', 'Markdown', 'JSON'] as const;
 	type View = (typeof views)[number];
-	type TextView = Exclude<View, 'Form'>;
+	type TextView = Exclude<View, 'Editor'>;
 
-	let view = $state<View>('Markdown');
+	let view = $state<View>('Editor');
 	const texts = $state<Record<TextView, string>>({ Markdown: markdown, JSON: '' });
 	const tabs: Partial<Record<View, HTMLButtonElement>> = $state({});
-	let Editor = $state.raw<typeof import('@quillmark/svelte').VisualEditor>();
+	let VisualEditor = $state.raw<typeof import('@quillmark/svelte').VisualEditor>();
 	let edits = 0;
 	const written: Record<TextView, number> = { Markdown: 0, JSON: -1 };
 	let preview = $state.raw<ReturnType<typeof Preview>>();
@@ -42,9 +42,10 @@
 		return first ? [first.message, first.hint].filter(Boolean).join(' ') : '';
 	};
 
-	init()
-		.then(async ({ Quill }) => {
+	Promise.all([init(), import('@quillmark/svelte')])
+		.then(async ([{ Quill }, svelte]) => {
 			if (gone) return;
+			VisualEditor = svelte.VisualEditor;
 			const enc = new TextEncoder();
 			const q = (quill = Quill.fromTree(new Map(Object.entries(files).map(([path, body]) => [path, enc.encode(body)]))));
 			const d = (doc = q.parse(markdown));
@@ -71,12 +72,12 @@
 		if (!quill || !session || !doc) return;
 		let next: Document | undefined;
 		try {
-			next = view === 'Form' ? doc : read(quill, view);
+			next = view === 'Editor' ? doc : read(quill, view);
 			preview?.refresh(session.update(next));
 			if (next !== doc) doc.free();
 			doc = next;
 			edits += 1;
-			if (view !== 'Form') written[view] = edits;
+			if (view !== 'Editor') written[view] = edits;
 			refusal = '';
 			warning = flagged(quill, next);
 		} catch (err) {
@@ -89,24 +90,16 @@
 		return from === 'JSON' ? q.fromAuthoring(JSON.parse(texts.JSON) as AuthoringDocument) : q.parse(texts.Markdown);
 	}
 
-	async function show(next: View): Promise<void> {
+	function show(next: View): void {
 		if (next === view || !quill || !doc) return;
 		if (timer !== undefined) recompile();
-		if (next === 'Form') {
-			try {
-				Editor ??= (await import('@quillmark/svelte')).VisualEditor;
-			} catch (err) {
-				refusal = said(err);
-				return;
-			}
-			if (gone) return;
-		} else if (written[next] !== edits) {
+		if (next !== 'Editor' && written[next] !== edits) {
 			texts[next] = next === 'JSON' ? JSON.stringify(quill.toAuthoring(doc), null, 2) : doc.toMarkdown().replace(/^\$(id: .*|kind: main)\n/gm, '');
 			written[next] = edits;
 		}
 		view = next;
 		refusal = '';
-		if (next !== 'Form') {
+		if (next !== 'Editor') {
 			try {
 				read(quill, next).free();
 			} catch (err) {
@@ -119,7 +112,7 @@
 		const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
 		if (!step) return;
 		event.preventDefault();
-		await show(views[(views.indexOf(view) + step + views.length) % views.length]);
+		show(views[(views.indexOf(view) + step + views.length) % views.length]);
 		await tick();
 		tabs[view]?.focus();
 	}
@@ -154,9 +147,9 @@
 			<span class="hint">edit me</span>
 		</header>
 		<div class="way" id="way" role="tabpanel" aria-labelledby="way-{view}">
-			{#if view === 'Form'}
-				{#if Editor && quill && doc}
-					<Editor class="qm-pane" {doc} {quill} onChange={edited} />
+			{#if view === 'Editor'}
+				{#if VisualEditor && quill && doc}
+					<VisualEditor class="qm-pane" {doc} {quill} onChange={edited} />
 				{/if}
 			{:else}
 				<textarea

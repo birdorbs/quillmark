@@ -1,12 +1,12 @@
 ---
 title: Embed the editor and preview
-description: 'Mount the Quillmark form editor and live page preview in a Svelte app with @quillmark/svelte.'
+description: 'Mount the Quillmark editor and live page preview in a Svelte app with @quillmark/svelte.'
 ---
 
 import LiveQuill from '../../../components/LiveQuill.svelte';
 import { files, markdown } from '../../../demo/invoice';
 
-`@quillmark/svelte` gives an app the form a quill declares and the page it prints, side by side. The invoice quill from the [home page](/) runs below. [Quillmark App](/app/) is this editor already assembled into a page, for when a form to fill in is all the app needs.
+`@quillmark/svelte` gives an app an editor for a quill's documents and the page they print, side by side. The invoice quill from the [home page](/) runs below. [Quillmark App](/app/) is this editor already assembled into a page, for when the editor is all the app needs.
 
 <LiveQuill client:only="svelte" files={files} markdown={markdown} />
 
@@ -30,7 +30,7 @@ export default defineConfig({
 
 ## Mount it
 
-`createWorkspace` opens the session, recompiles as the writer types and links the form to the page. `VisualEditor` and `Preview` draw the two.
+`createWorkspace` opens the session, recompiles as the writer types and links the editor to the page. `VisualEditor` and `Preview` draw the two.
 
 The [`@quillmark/svelte` README](https://github.com/birdorbs/quillmark-js/blob/main/packages/svelte/README.md#a-shell-on-the-workspace) has a whole component to copy, with saving and a PDF download.
 

@@ -1,6 +1,6 @@
 ---
 title: Quillmark
-description: "Open-source framework for document templates people fill in: typed fields, a Typst layout, a form with live preview, and validated PDF or Word out."
+description: "Open-source framework for document templates people fill in: typed fields, a Typst layout, an editor with live preview, and validated PDF or Word out."
 template: splash
 hero:
   tagline: Data in. Pages out.
@@ -14,7 +14,7 @@ head:
   - tag: script
     attrs:
       type: application/ld+json
-    content: '{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://quillmark.dev/#website","name":"Quillmark","url":"https://quillmark.dev/","publisher":{"@type":"Organization","@id":"https://birdorbs.com/#organization","name":"birdorbs","url":"https://birdorbs.com/","sameAs":["https://github.com/birdorbs"]}},{"@type":"SoftwareSourceCode","@id":"https://quillmark.dev/#software","name":"Quillmark","url":"https://quillmark.dev/","description":"Open-source framework for document templates people fill in: typed fields, a Typst layout or PDF form, a form editor with live preview, and validated PDF, SVG, PNG or Word out.","codeRepository":"https://github.com/birdorbs/quillmark","sameAs":["https://github.com/birdorbs/quillmark","https://crates.io/crates/quillmark","https://docs.rs/quillmark","https://pypi.org/project/quillmark/","https://www.npmjs.com/package/@quillmark/wasm","https://www.npmjs.com/package/quillmark"],"programmingLanguage":"Rust","license":"https://www.apache.org/licenses/LICENSE-2.0","maintainer":{"@id":"https://birdorbs.com/#organization"},"author":{"@type":"Person","@id":"https://nibsbin.com/#person","name":"John Pan","url":"https://nibsbin.com","sameAs":["https://github.com/nibsbin","https://www.linkedin.com/in/nibsbin/"]}}]}'
+    content: '{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://quillmark.dev/#website","name":"Quillmark","url":"https://quillmark.dev/","publisher":{"@type":"Organization","@id":"https://birdorbs.com/#organization","name":"birdorbs","url":"https://birdorbs.com/","sameAs":["https://github.com/birdorbs"]}},{"@type":"SoftwareSourceCode","@id":"https://quillmark.dev/#software","name":"Quillmark","url":"https://quillmark.dev/","description":"Open-source framework for document templates people fill in: typed fields, a Typst layout or PDF form, an editor with live preview, and validated PDF, SVG, PNG or Word out.","codeRepository":"https://github.com/birdorbs/quillmark","sameAs":["https://github.com/birdorbs/quillmark","https://crates.io/crates/quillmark","https://docs.rs/quillmark","https://pypi.org/project/quillmark/","https://www.npmjs.com/package/@quillmark/wasm","https://www.npmjs.com/package/quillmark"],"programmingLanguage":"Rust","license":"https://www.apache.org/licenses/LICENSE-2.0","maintainer":{"@id":"https://birdorbs.com/#organization"},"author":{"@type":"Person","@id":"https://nibsbin.com/#person","name":"John Pan","url":"https://nibsbin.com","sameAs":["https://github.com/nibsbin","https://www.linkedin.com/in/nibsbin/"]}}]}'
 ---
 
 import { CardGrid, Code, LinkCard } from '@astrojs/starlight/components';
@@ -22,7 +22,7 @@ import { plateExcerpt as plate, quillYamlExcerpt as quillYaml } from '../../demo
 
 ## A quill is two files
 
-The invoice on this page is a **quill**, a document template. `Quill.yaml` declares the fields and their types. `plate.typ` lays them out in [Typst](https://typst.app). The same fields check what people enter and draw the form they fill in.
+The invoice on this page is a **quill**, a document template. `Quill.yaml` declares the fields and their types. `plate.typ` lays them out in [Typst](https://typst.app). The same fields check what people enter and set up the editor they write in.
 
 <div class="two-files">
 	<Code code={quillYaml} lang="yaml" title="Quill.yaml" />
@@ -34,7 +34,7 @@ The [playground](https://play.quillmark.dev/) has an invoice, a letter and a sta
 ## Where next
 
 <CardGrid>
-	<LinkCard title="Give people a form to fill in" description="Run Quillmark App over your quill and send your team a link." href="/app/" />
+	<LinkCard title="Give people the visual editor" description="Formatted text, tables and equations, beside the live page. Run Quillmark App and send your team a link." href="/app/" />
 	<LinkCard title="Render from your own code" description="Over HTTP from any language, or in Python, JavaScript or Rust." href="/integration/" />
 	<LinkCard title="Decide whether it fits" description="What it adds to Typst or replaces in Word, and when it is the wrong tool." href="/getting-started/why/" />
 	<LinkCard title="Convert Typst to Word" description="In your browser or on the command line, with or without a quill." href="/typst-to-word/" />

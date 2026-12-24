@@ -112,7 +112,7 @@ export default { optimizeDeps: { exclude: ["@quillmark/wasm"] } };
 
 ### Live preview
 
-For a ready-made form and preview, use [`@quillmark/svelte`](https://quillmark.dev/embed/editor/). To paint pages yourself:
+For a ready-made editor and preview, use [`@quillmark/svelte`](https://quillmark.dev/embed/editor/). To paint pages yourself:
 
 ```js
 const pages = document.querySelector("#pages"); // an empty element
