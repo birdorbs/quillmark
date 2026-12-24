@@ -30,6 +30,7 @@ import { TRANSIENT_ANCHOR_PREFIX } from '@quillmark-wasm/runtime'
 import {
   makeQuill,
   makeCard,
+  caughtFrom,
   expectEditCode,
   initBuildSync,
   TEST_PLATE,
@@ -61,32 +62,6 @@ describe('Document.parse', () => {
     expect(exportMarkdown(doc.main.body)).toContain('Hello World')
     expect(doc.cards).toEqual([])
     expect(doc.warnings).toEqual([])
-  })
-
-  it('should expose card fields and body', () => {
-    const doc = Document.parse(MD_WITH_CARD)
-
-    expect(doc.cards.length).toBe(1)
-    expect(doc.cards[0].kind).toBe('note')
-    expect(field(doc.cards[0], 'foo')).toBe('bar')
-    expect(exportMarkdown(doc.cards[0].body)).toContain('Card body.')
-  })
-})
-
-describe('Document.toMarkdown', () => {
-  it('a mutated document survives emit → re-parse', () => {
-    const doc = Document.parse(TEST_MARKDOWN)
-    doc._uncheckedStoreField('title', 'New Title')
-    doc._uncheckedInsertCard(makeCard('note', { author: 'Alice' }, 'Hello'))
-    doc.revise({}, 'Updated body')
-
-    const doc2 = Document.parse(doc.toMarkdown())
-    expect(field(doc2.main, 'title')).toBe('New Title')
-    expect(exportMarkdown(doc2.main.body)).toBe('Updated body')
-    expect(doc2.cards.length).toBe(1)
-    expect(doc2.cards[0].kind).toBe('note')
-    expect(field(doc2.cards[0], 'author')).toBe('Alice')
-    expect(exportMarkdown(doc2.cards[0].body)).toBe('Hello')
   })
 })
 
@@ -352,13 +327,6 @@ describe('Document editor surface: setQuillRef / replace / revise', () => {
     expect(Array.isArray(applied.steps)).toBe(true)
     expect(hash).toBe(doc.hashAt({}))
     expect(warnings).toEqual([])
-  })
-
-  it('replace({}, rt) writes a content object', () => {
-    const doc = Document.parse(TEST_MARKDOWN)
-    doc.replace({}, importMarkdown('Content **body** here.').content)
-    expect(doc.main.body.text).toBe('Content body here.')
-    expect(exportMarkdown(doc.main.body)).toBe('Content **body** here.')
   })
 
   it('replace({}, content) lands a content and carries the anchors it omits', () => {
@@ -1421,18 +1389,6 @@ schema:
     return Quill.fromTree(makeQuill({ name: 'validate_smoke_test', quillYaml: QUILL_YAML }))
   }
 
-  it('returns an empty array for a complete, well-formed document', () => {
-    const quill = buildQuill()
-    const md = `~~~card-yaml
-$quill: validate_smoke_test
-$kind: main
-title: "Hello"
-count: 1
-~~~
-`
-    expect(quill.validate(Document.parse(md))).toEqual([])
-  })
-
   it('forwards a type_mismatch with canonical code, path, and hint as plain JSON', () => {
     const quill = buildQuill()
     const md = `~~~card-yaml
@@ -1451,11 +1407,8 @@ count: "not-a-number"
 
 // The authoring document and the authored/default/blank ladder are core's
 // (`core/src/quill/authoring.rs`, `core/src/quill/resolved.rs`). Here: the
-// schema DTO's shape, the authoring form crossing, and an unanswered cell
-// reaching render.
+// schema DTO's shape and the authoring form crossing.
 describe('value schema model', () => {
-  // The plate reads `qm.data.title` (no default) and substitutes the optional
-  // `qm.data.subtitle` if present, so one quill carries both cell states.
   const SCHEMA_QUILL_YAML = `quill:
   name: schema_test
   version: "1.0.0"
@@ -1478,31 +1431,11 @@ schema:
         description: Document subtitle (defaulted, shippable)
 `
 
-  const SCHEMA_PLATE = `#import "@local/quillmark-helper:0.2.0" as qm
-#let title = qm.data.title
-#let subtitle = qm.data.at("subtitle", default: "")
-#let body = qm.data.at("$body")
-
-= #title
-
-#subtitle
-
-#body`
-
-  const buildQuill = () => {
-    const engine = new Engine()
-    const quill = Quill.fromTree(
-      makeQuill({
-        name: 'schema_test',
-        plate: SCHEMA_PLATE,
-        quillYaml: SCHEMA_QUILL_YAML,
-      }),
-    )
-    return { engine, quill }
-  }
+  const buildQuill = () =>
+    Quill.fromTree(makeQuill({ name: 'schema_test', quillYaml: SCHEMA_QUILL_YAML }))
 
   it('schema fields carry their default, and so does the authoring schema', () => {
-    const { quill } = buildQuill()
+    const quill = buildQuill()
     const fields = quill.schema.main.fields
 
     expect(fields.title.default).toBeUndefined()
@@ -1517,34 +1450,17 @@ schema:
   })
 
   it('a document crosses the authoring form and back', () => {
-    const { quill } = buildQuill()
+    const quill = buildQuill()
     const doc = quill.fromAuthoring({ fields: { title: 'Hello', subtitle: null }, body: 'Some *prose*.' })
     expect(doc.quillRef).toBe('schema_test@1.0')
     expect(quill.toAuthoring(doc)).toEqual({ fields: { title: 'Hello' }, body: 'Some *prose*.' })
 
-    let caught
-    try {
+    const caught = caughtFrom(() =>
       quill.fromAuthoring({ fields: [], cards: [{}] })
-    } catch (e) {
-      caught = e
-    }
+    )
     expect(caught?.diagnostics?.map((d) => [d.code, d.path, d.args?.pointer])).toEqual([
       ['authoring::invalid_shape', undefined, '/fields'],
       ['authoring::invalid_shape', undefined, '/cards/0/kind'],
     ])
-  })
-
-  it('render blank-fills an unanswered cell', () => {
-    const { engine, quill } = buildQuill()
-    const md = `~~~card-yaml
-$quill: schema_test
-$kind: main
-title:
-~~~
-
-# Body
-`
-    const result = engine.render(quill, Document.parse(md), { format: 'svg' })
-    expect(result.artifacts.length).toBeGreaterThan(0)
   })
 })

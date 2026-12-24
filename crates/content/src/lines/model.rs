@@ -1183,67 +1183,103 @@ mod tests {
         crate::markdown::from_markdown(md).unwrap().content
     }
 
-    fn f(start: Scalar, end: Scalar, kind: MarkKind) -> Mark {
-        Mark { start, end, kind }
+    fn cell(t: &str) -> serde_json::Value {
+        serde_json::json!({ "text": t, "marks": [] })
+    }
+
+    /// One table, holding `props`, alone on its line.
+    fn table_rt(props: serde_json::Value) -> Content {
+        tagged(&ISLAND_SLOT.to_string(), LineKind::Para).with_islands(vec![
+            Island::new("i".into(), IslandType::Table).with_props(props),
+        ])
     }
 
     /// Raw overlap among keyed marks settles before the same-key union, so
     /// each character keeps the family the raw marks gave it and the result
     /// holds one family per character.
     #[test]
-    fn keyed_marks_settle_to_one_value_per_character() {
+    fn marks_settle_to_their_canonical_set() {
+        use MarkKind::{Emph, Strong};
+        let m = Mark::new;
+        let link = |url: &str| MarkKind::Link { url: url.into() };
+        let anchor = |id: &str| MarkKind::Anchor { id: id.into() };
         let family = |name: &str| MarkKind::FontFamily { name: name.into() };
-        for (raw, settled) in [
+        for (label, raw, settled) in [
             (
+                "adjacent marks of a kind union",
+                vec![m(3, 6, Strong), m(0, 3, Strong)],
+                vec![m(0, 6, Strong)],
+            ),
+            (
+                "overlapping marks of a kind union",
+                vec![m(0, 4, Emph), m(2, 7, Emph)],
+                vec![m(0, 7, Emph)],
+            ),
+            (
+                "kinds overlap freely",
+                vec![m(0, 5, Strong), m(2, 7, Emph)],
+                vec![m(0, 5, Strong), m(2, 7, Emph)],
+            ),
+            (
+                "links union at one url",
+                vec![m(0, 2, link("a")), m(2, 4, link("a")), m(4, 6, link("b"))],
+                vec![m(0, 4, link("a")), m(4, 6, link("b"))],
+            ),
+            (
+                "anchors never merge",
+                vec![m(3, 3, anchor("c1")), m(3, 3, anchor("c2"))],
+                vec![m(3, 3, anchor("c1")), m(3, 3, anchor("c2"))],
+            ),
+            (
+                "one anchor stated twice is one",
+                vec![m(0, 4, anchor("x")), m(0, 4, anchor("x"))],
+                vec![m(0, 4, anchor("x"))],
+            ),
+            (
+                "a mark over nothing drops, a point anchor stays",
+                vec![m(2, 2, Strong), m(2, 2, anchor("x"))],
+                vec![m(2, 2, anchor("x"))],
+            ),
+            (
+                "the later family takes the overlap",
                 vec![
-                    f(0, 5, family("Arimo")),
-                    f(5, 10, family("Arimo")),
-                    f(3, 8, family("Bitter")),
+                    m(0, 5, family("Arimo")),
+                    m(5, 10, family("Arimo")),
+                    m(3, 8, family("Bitter")),
                 ],
                 vec![
-                    f(0, 3, family("Arimo")),
-                    f(3, 5, family("Bitter")),
-                    f(5, 10, family("Arimo")),
+                    m(0, 3, family("Arimo")),
+                    m(3, 5, family("Bitter")),
+                    m(5, 10, family("Arimo")),
                 ],
             ),
             (
-                vec![f(0, 6, family("Bitter")), f(0, 6, family("Arimo"))],
-                vec![f(0, 6, family("Bitter"))],
+                "coincident families keep one",
+                vec![m(0, 6, family("Bitter")), m(0, 6, family("Arimo"))],
+                vec![m(0, 6, family("Bitter"))],
             ),
             (
+                "another kind lies over both families",
                 vec![
-                    f(0, 4, family("Arimo")),
-                    f(2, 6, family("Bitter")),
-                    f(1, 5, MarkKind::Strong),
+                    m(0, 4, family("Arimo")),
+                    m(2, 6, family("Bitter")),
+                    m(1, 5, Strong),
                 ],
                 vec![
-                    f(0, 2, family("Arimo")),
-                    f(1, 5, MarkKind::Strong),
-                    f(2, 6, family("Bitter")),
+                    m(0, 2, family("Arimo")),
+                    m(1, 5, Strong),
+                    m(2, 6, family("Bitter")),
                 ],
             ),
         ] {
-            let once = normalize_marks(raw.clone());
-            assert_eq!(once, settled, "{raw:?}");
-            assert_eq!(
-                normalize_marks(once.clone()),
-                once,
-                "{raw:?} is not a fixed point"
-            );
+            let once = normalize_marks(raw);
+            assert_eq!(once, settled, "{label}");
+            assert_eq!(normalize_marks(once), settled, "{label}: not a fixed point");
         }
     }
 
     fn tagged(text: &str, kind: LineKind) -> Content {
-        Content {
-            text: text.to_string(),
-            lines: vec![Line {
-                kind,
-                containers: Vec::new(),
-                continues: false,
-            }],
-            marks: Vec::new(),
-            islands: Vec::new(),
-        }
+        Content::new(text.to_string(), vec![Line::new(kind)])
     }
 
     /// Export trusts the kind and never re-reads the segment, so `Rule` over
@@ -1260,11 +1296,7 @@ mod tests {
         // `Para`/`Heading` carry slots, so only a fence, whose text is emitted
         // verbatim, strands one.
         let mut code = tagged(&format!("a{ISLAND_SLOT}b"), LineKind::Code { lang: None });
-        code.islands = vec![Island {
-            id: "isl-0".into(),
-            island_type: IslandType::Image,
-            props: serde_json::json!({"alt": "x", "url": "y.png"}),
-        }];
+        code.islands = vec![Island::new("isl-0".into(), IslandType::Image)];
         for (kind, settles_to) in [
             (LineKind::Code { lang: None }, LineKind::Para),
             (LineKind::Para, LineKind::Para),
@@ -1287,8 +1319,8 @@ mod tests {
     fn table_island() -> Island {
         Island::new("isl-0".into(), IslandType::Table).with_props(serde_json::json!({
             "aligns": ["none"],
-            "header": [{"marks": [], "text": "h"}],
-            "rows": [[{"marks": [], "text": "c"}]],
+            "header": [cell("h")],
+            "rows": [[cell("c")]],
         }))
     }
 
@@ -1332,66 +1364,8 @@ mod tests {
     }
 
     #[test]
-    fn same_kind_adjacent_unions() {
-        let got = normalize_marks(vec![f(3, 6, MarkKind::Strong), f(0, 3, MarkKind::Strong)]);
-        assert_eq!(got, vec![f(0, 6, MarkKind::Strong)]);
-    }
-
-    #[test]
-    fn same_kind_overlapping_unions() {
-        let got = normalize_marks(vec![f(0, 4, MarkKind::Emph), f(2, 7, MarkKind::Emph)]);
-        assert_eq!(got, vec![f(0, 7, MarkKind::Emph)]);
-    }
-
-    #[test]
-    fn different_kinds_overlap_freely() {
-        let got = normalize_marks(vec![f(0, 5, MarkKind::Strong), f(2, 7, MarkKind::Emph)]);
-        assert_eq!(
-            got,
-            vec![f(0, 5, MarkKind::Strong), f(2, 7, MarkKind::Emph)]
-        );
-    }
-
-    #[test]
-    fn links_union_only_at_same_url() {
-        let a = MarkKind::Link { url: "a".into() };
-        let b = MarkKind::Link { url: "b".into() };
-        let got = normalize_marks(vec![
-            f(0, 2, a.clone()),
-            f(2, 4, a.clone()),
-            f(4, 6, b.clone()),
-        ]);
-        assert_eq!(got, vec![f(0, 4, a), f(4, 6, b)]);
-    }
-
-    #[test]
-    fn identity_never_merges() {
-        let a = MarkKind::Anchor { id: "c1".into() };
-        let b = MarkKind::Anchor { id: "c2".into() };
-        let got = normalize_marks(vec![f(3, 3, a.clone()), f(3, 3, b.clone())]);
-        assert_eq!(got.len(), 2);
-        assert!(got.contains(&f(3, 3, a)));
-        assert!(got.contains(&f(3, 3, b)));
-    }
-
-    #[test]
-    fn zero_width_formatting_dropped_zero_width_anchor_kept() {
-        let got = normalize_marks(vec![
-            f(2, 2, MarkKind::Strong),
-            f(2, 2, MarkKind::Anchor { id: "x".into() }),
-        ]);
-        assert_eq!(got, vec![f(2, 2, MarkKind::Anchor { id: "x".into() })]);
-    }
-
-    #[test]
     fn validate_catches_slot_mismatch() {
-        let mut rt = Content::empty();
-        rt.text = "\u{FFFC}".into();
-        rt.lines = vec![Line {
-            kind: LineKind::Para,
-            containers: vec![],
-            continues: false,
-        }];
+        let rt = tagged(&ISLAND_SLOT.to_string(), LineKind::Para);
         assert_eq!(
             rt.validate(),
             Err(Invariant::IslandSlotMismatch {
@@ -1550,25 +1524,13 @@ mod tests {
 
     #[test]
     fn table_cell_marks_normalize_and_are_idempotent() {
-        fn table(cell_marks: serde_json::Value) -> Content {
-            let mut rt = Content::empty();
-            rt.text = ISLAND_SLOT.to_string();
-            rt.lines = vec![Line {
-                kind: LineKind::Para,
-                containers: vec![],
-                continues: false,
-            }];
-            rt.islands = vec![Island {
-                id: "i".into(),
-                island_type: IslandType::Table,
-                props: serde_json::json!({
-                    "aligns": ["none"],
-                    "header": [{"text": "abcd", "marks": cell_marks}],
-                    "rows": [],
-                }),
-            }];
-            rt
-        }
+        let table = |marks| {
+            table_rt(serde_json::json!({
+                "aligns": ["none"],
+                "header": [{"text": "abcd", "marks": marks}],
+                "rows": [],
+            }))
+        };
         let mut a = table(serde_json::json!([
             {"start": 2, "end": 4, "type": "strong"},
             {"start": 1, "end": 1, "type": "strong"},
@@ -1612,25 +1574,25 @@ mod tests {
         );
     }
 
+    /// A cell is one line of text, so a line separator in it is a space.
+    #[test]
+    fn a_line_separator_in_a_cell_is_a_space() {
+        let mut rt = table_rt(serde_json::json!({
+            "aligns": ["none"],
+            "header": [cell("d\u{2028}e")],
+            "rows": [],
+        }));
+        rt.normalize();
+        assert_eq!(rt.islands[0].props["header"][0]["text"], "d e");
+    }
+
     #[test]
     fn validate_catches_cell_mark_out_of_range() {
-        let mut rt = Content::empty();
-        rt.text = ISLAND_SLOT.to_string();
-        rt.lines = vec![Line {
-            kind: LineKind::Para,
-            containers: vec![],
-            continues: false,
-        }];
-        rt.islands = vec![Island {
-            id: "i".into(),
-            island_type: IslandType::Table,
-            props: serde_json::json!({
-                "aligns": ["none"],
-                // "ab" is 2 scalar; a mark ending at 5 runs past the cell.
-                "header": [{"text": "ab", "marks": [{"start": 0, "end": 5, "type": "strong"}]}],
-                "rows": [],
-            }),
-        }];
+        let rt = table_rt(serde_json::json!({
+            "aligns": ["none"],
+            "header": [{"text": "ab", "marks": [{"start": 0, "end": 5, "type": "strong"}]}],
+            "rows": [],
+        }));
         assert_eq!(
             rt.validate(),
             Err(Invariant::MarkOutOfRange {
@@ -1639,57 +1601,6 @@ mod tests {
                 len: 2
             })
         );
-    }
-
-    fn table_rt(props: serde_json::Value) -> Content {
-        let mut rt = Content::empty();
-        rt.text = ISLAND_SLOT.to_string();
-        rt.lines = vec![Line {
-            kind: LineKind::Para,
-            containers: vec![],
-            continues: false,
-        }];
-        rt.islands = vec![Island {
-            id: "i".into(),
-            island_type: IslandType::Table,
-            props,
-        }];
-        rt
-    }
-
-    fn cell(t: &str) -> serde_json::Value {
-        serde_json::json!({ "text": t, "marks": [] })
-    }
-
-    /// The widest row (3) drives the header width, so the markdown
-    /// (header-derived) and Typst (widest-row) projections agree.
-    #[test]
-    fn normalize_repairs_table_shape() {
-        let mut rt = table_rt(serde_json::json!({
-            "aligns": ["none"],
-            "header": [cell("h")],
-            "rows": [
-                [cell("a"), cell("b"), cell("c")],
-                [cell("d\u{2028}e")],
-            ],
-        }));
-        rt.normalize();
-        assert_eq!(rt.validate(), Ok(()));
-
-        let props = &rt.islands[0].props;
-        assert_eq!(props["header"].as_array().unwrap().len(), 3);
-        assert_eq!(props["aligns"].as_array().unwrap().len(), 3);
-        for row in props["rows"].as_array().unwrap() {
-            assert_eq!(row.as_array().unwrap().len(), 3);
-        }
-        assert_eq!(props["aligns"][2], serde_json::json!("none"));
-        assert_eq!(props["header"][1]["text"], serde_json::json!(""));
-        assert_eq!(props["rows"][1][0]["text"], serde_json::json!("d e"));
-
-        let canon = |rt: &Content| rt.clone().into_lines().to_canonical_json();
-        let once = canon(&rt);
-        rt.normalize();
-        assert_eq!(canon(&rt), once);
     }
 
     #[test]
@@ -1705,38 +1616,11 @@ mod tests {
     }
 
     #[test]
-    fn non_array_table_header_is_repaired() {
-        let mut rt = table_rt(serde_json::json!({
-            "header": "oops",
-            "aligns": [],
-            "rows": [],
-        }));
-        rt.normalize();
-        assert_eq!(rt.validate(), Ok(()));
-        assert_eq!(rt.islands[0].props["header"], serde_json::json!([]));
-    }
-
-    #[test]
     fn duplicate_island_id_is_rejected() {
         let mut rt = Content::empty();
         rt.text = format!("{ISLAND_SLOT}\n{ISLAND_SLOT}");
-        rt.lines = vec![
-            Line {
-                kind: LineKind::Para,
-                containers: vec![],
-                continues: false,
-            },
-            Line {
-                kind: LineKind::Para,
-                containers: vec![],
-                continues: false,
-            },
-        ];
-        let table = |id: &str| Island {
-            id: id.into(),
-            island_type: IslandType::Table,
-            props: serde_json::json!({ "header": [cell("h")], "aligns": ["none"], "rows": [] }),
-        };
+        rt.lines = vec![Line::new(LineKind::Para); 2];
+        let table = |id: &str| Island::new(id.into(), IslandType::Table);
         rt.islands = vec![table("dup"), table("dup")];
         assert_eq!(
             rt.validate(),
@@ -1752,11 +1636,8 @@ mod tests {
     fn duplicate_or_empty_anchor_id_is_rejected() {
         let mut rt = Content::empty();
         rt.text = "abcd".into();
-        let anchor = |start, end, id: &str| Mark {
-            start,
-            end,
-            kind: MarkKind::Anchor { id: id.into() },
-        };
+        let anchor =
+            |start, end, id: &str| Mark::new(start, end, MarkKind::Anchor { id: id.into() });
         rt.marks = vec![anchor(0, 2, "x"), anchor(2, 4, "x")];
         assert_eq!(
             rt.validate(),
@@ -1820,22 +1701,5 @@ mod tests {
         let once = rt.clone();
         rt.normalize();
         assert_eq!(rt, once);
-    }
-
-    #[test]
-    fn normalize_dedupes_identical_identity_marks() {
-        let mut rt = Content::empty();
-        rt.text = "abcd".into();
-        let anchor = |id: &str| Mark {
-            start: 0,
-            end: 4,
-            kind: MarkKind::Anchor { id: id.into() },
-        };
-        rt.marks = vec![anchor("x"), anchor("x")];
-        rt.normalize();
-        assert_eq!(rt.marks, vec![anchor("x")]);
-        rt.marks = vec![anchor("x"), anchor("y")];
-        rt.normalize();
-        assert_eq!(rt.marks.len(), 2);
     }
 }

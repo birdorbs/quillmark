@@ -129,15 +129,10 @@ pub(crate) fn unknown(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
-    use std::sync::Arc;
-
-    use quillmark_core::quill::{FileTreeNode, Quill};
+    use quillmark_core::quill::Quill;
     use typst::layout::{Frame, FrameItem};
 
-    use crate::{FontLibrary, SchemaMeta, compile, read_plate, world};
-
-    const YAML: &str = "quill:\n  name: fonts\n  version: 0.1.0\n  backend: typst\n  description: font runs\ntypst:\n  plate_file: plate.typ\nschema:\n  main:\n    fields:\n      prose:\n        type: richtext\n        shape: blocks\n        description: body\n";
+    use crate::{FontLibrary, test_support};
 
     fn figtree() -> Vec<u8> {
         std::fs::read(
@@ -154,44 +149,15 @@ mod tests {
         quill_shipping(plate_head, &[])
     }
 
-    fn quill_shipping(plate_head: &str, fonts: &[(&str, Vec<u8>)]) -> Quill {
+    fn quill_shipping(plate_head: &str, fonts: &[(&str, &[u8])]) -> Quill {
         let plate = format!(
             "#import \"@local/quillmark-helper:0.2.0\" as qm\n#set page(width: 400pt, height: 300pt, margin: 20pt)\n{plate_head}\n#qm.data.prose\n"
         );
-        let mut root = FileTreeNode::Directory {
-            files: HashMap::new(),
-        };
-        root.insert(
-            "Quill.yaml",
-            FileTreeNode::File {
-                contents: YAML.as_bytes().to_vec(),
-            },
-        )
-        .unwrap();
-        root.insert(
-            "plate.typ",
-            FileTreeNode::File {
-                contents: plate.into_bytes(),
-            },
-        )
-        .unwrap();
-        for (name, data) in fonts {
-            root.insert(
-                format!("assets/fonts/{name}"),
-                FileTreeNode::File {
-                    contents: data.clone(),
-                },
-            )
-            .unwrap();
-        }
-        Quill::from_tree(root).expect("quill")
+        test_support::quill(test_support::PROSE, &plate, fonts)
     }
 
     fn data(md: &str) -> serde_json::Value {
-        let rt = quillmark_content::markdown::from_markdown(md)
-            .expect("import")
-            .content;
-        serde_json::json!({ "prose": rt.to_value() })
+        serde_json::json!({ "prose": test_support::content(md) })
     }
 
     /// Each run of text `prose` places, as `(text, family)`, and the session's
@@ -216,21 +182,12 @@ mod tests {
         Vec<quillmark_core::error::Diagnostic>,
     ) {
         let data = data(md);
-        let meta = SchemaMeta::from_schema_json(
-            quillmark_core::quill::build_transform_schema(
-                quill.config(),
-                quillmark_core::quill::SchemaCodec::Content,
-            )
-            .as_json(),
-        );
-        let mut world = world::QuillWorld::new(
-            quill,
-            &read_plate(quill).expect("plate"),
-            &Arc::new(library),
-        )
-        .expect("world");
-        world.inject_helper_package(&data, &meta).expect("inject");
-        let (document, mut warnings) = compile::compile_document(&world).expect("compile");
+        let test_support::Compiled {
+            world,
+            document,
+            mut warnings,
+            ..
+        } = test_support::compile(quill, &data, library);
         warnings.extend(crate::content_warnings(quill.config(), &data, world.families()).1);
 
         fn walk(frame: &Frame, out: &mut Vec<(String, String)>) {
@@ -324,7 +281,7 @@ mod tests {
     /// run: the library alone offers families.
     #[test]
     fn a_family_the_library_lacks_keeps_the_surrounding_font() {
-        let quill = quill_shipping("", &[("Figtree-Regular.ttf", figtree())]);
+        let quill = quill_shipping("", &[("assets/fonts/Figtree-Regular.ttf", &figtree())]);
         let (runs, warnings) = runs_of(
             &quill,
             "plain <qm-span family=\"Figtree\">own</qm-span> <qm-span family=\"Roboto\">fallback</qm-span>",
@@ -354,7 +311,7 @@ mod tests {
         assert_eq!(family(&runs, "plain"), "Roboto");
         assert_eq!(family(&runs, "set"), "Figtree");
 
-        let quill = quill_shipping("", &[("Figtree-Regular.ttf", figtree())]);
+        let quill = quill_shipping("", &[("assets/fonts/Figtree-Regular.ttf", &figtree())]);
         let (runs, _) = runs_of(
             &quill,
             "plain Ж",

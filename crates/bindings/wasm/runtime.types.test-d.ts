@@ -42,15 +42,8 @@ import type {
 	TextFit as TypstTextFit
 } from '../../../pkg/render/wasm';
 
-// One mutual-assignability pair per hoisted type: typst → canonical and
-// canonical → typst. `void` the bindings so "declared but never read" is not an
-// error under noUnusedLocals.
-//
-// Mutual assignability alone cannot catch a missing OPTIONAL member: for an
-// all-optional interface pair (RenderOptions) both assignments
-// compile even when one side lacks a member entirely. The `KeysEqual`
-// assertions close that hole: `true` only when both sides declare exactly
-// the same property names.
+// `Same` is mutual assignability plus the same property names: an all-optional
+// pair stays assignable while one side lacks a member, which `KeysEqual` catches.
 
 type KeysEqual<A, B> = [Exclude<keyof A, keyof B>, Exclude<keyof B, keyof A>] extends [
 	never,
@@ -59,88 +52,23 @@ type KeysEqual<A, B> = [Exclude<keyof A, keyof B>, Exclude<keyof B, keyof A>] ex
 	? true
 	: false;
 
-const renderResultA: CanonicalRenderResult = {} as TypstRenderResult;
-const renderResultB: TypstRenderResult = {} as CanonicalRenderResult;
-void renderResultA;
-void renderResultB;
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? KeysEqual<A, B> : false) : false;
 
-const renderOptionsA: CanonicalRenderOptions = {} as TypstRenderOptions;
-const renderOptionsB: TypstRenderOptions = {} as CanonicalRenderOptions;
-void renderOptionsA;
-void renderOptionsB;
-
-const artifactA: CanonicalArtifact = {} as TypstArtifact;
-const artifactB: TypstArtifact = {} as CanonicalArtifact;
-void artifactA;
-void artifactB;
-
-const outputFormatA: CanonicalOutputFormat = {} as TypstOutputFormat;
-const outputFormatB: TypstOutputFormat = {} as CanonicalOutputFormat;
-void outputFormatA;
-void outputFormatB;
-
-const pageSizeA: CanonicalPageSize = {} as TypstPageSize;
-const pageSizeB: TypstPageSize = {} as CanonicalPageSize;
-void pageSizeA;
-void pageSizeB;
-
-const fieldRegionA: CanonicalFieldRegion = {} as TypstFieldRegion;
-const fieldRegionB: TypstFieldRegion = {} as CanonicalFieldRegion;
-void fieldRegionA;
-void fieldRegionB;
-
-const changeSetA: CanonicalChangeSet = {} as TypstChangeSet;
-const changeSetB: TypstChangeSet = {} as CanonicalChangeSet;
-void changeSetA;
-void changeSetB;
-
-const contentHitA: CanonicalContentHit = {} as TypstContentHit;
-const contentHitB: TypstContentHit = {} as CanonicalContentHit;
-void contentHitA;
-void contentHitB;
-
-const fieldCoverageA: CanonicalFieldCoverage = {} as TypstFieldCoverage;
-const fieldCoverageB: TypstFieldCoverage = {} as CanonicalFieldCoverage;
-void fieldCoverageA;
-void fieldCoverageB;
-
-const pageLinkA: CanonicalPageLink = {} as TypstPageLink;
-const pageLinkB: TypstPageLink = {} as CanonicalPageLink;
-void pageLinkA;
-void pageLinkB;
-
-const widgetA: CanonicalWidget = {} as TypstWidget;
-const widgetB: TypstWidget = {} as CanonicalWidget;
-void widgetA;
-void widgetB;
-
-const textFitA: CanonicalTextFit = {} as TypstTextFit;
-const textFitB: TypstTextFit = {} as CanonicalTextFit;
-void textFitA;
-void textFitB;
-
-const renderResultKeys: KeysEqual<CanonicalRenderResult, TypstRenderResult> = true;
-const renderOptionsKeys: KeysEqual<CanonicalRenderOptions, TypstRenderOptions> = true;
-const artifactKeys: KeysEqual<CanonicalArtifact, TypstArtifact> = true;
-const pageSizeKeys: KeysEqual<CanonicalPageSize, TypstPageSize> = true;
-const fieldRegionKeys: KeysEqual<CanonicalFieldRegion, TypstFieldRegion> = true;
-const changeSetKeys: KeysEqual<CanonicalChangeSet, TypstChangeSet> = true;
-const contentHitKeys: KeysEqual<CanonicalContentHit, TypstContentHit> = true;
-const fieldCoverageKeys: KeysEqual<CanonicalFieldCoverage, TypstFieldCoverage> = true;
-const pageLinkKeys: KeysEqual<CanonicalPageLink, TypstPageLink> = true;
-const widgetKeys: KeysEqual<CanonicalWidget, TypstWidget> = true;
-const textFitKeys: KeysEqual<CanonicalTextFit, TypstTextFit> = true;
-void pageLinkKeys;
-void widgetKeys;
-void textFitKeys;
-void renderResultKeys;
-void renderOptionsKeys;
-void artifactKeys;
-void pageSizeKeys;
-void fieldRegionKeys;
-void changeSetKeys;
-void contentHitKeys;
-void fieldCoverageKeys;
+const hoisted: [
+	Same<CanonicalRenderResult, TypstRenderResult>,
+	Same<CanonicalRenderOptions, TypstRenderOptions>,
+	Same<CanonicalArtifact, TypstArtifact>,
+	Same<CanonicalOutputFormat, TypstOutputFormat>,
+	Same<CanonicalPageSize, TypstPageSize>,
+	Same<CanonicalFieldRegion, TypstFieldRegion>,
+	Same<CanonicalChangeSet, TypstChangeSet>,
+	Same<CanonicalContentHit, TypstContentHit>,
+	Same<CanonicalFieldCoverage, TypstFieldCoverage>,
+	Same<CanonicalPageLink, TypstPageLink>,
+	Same<CanonicalWidget, TypstWidget>,
+	Same<CanonicalTextFit, TypstTextFit>
+] = [true, true, true, true, true, true, true, true, true, true, true, true];
+void hoisted;
 
 // ── Re-export presence guard ────────────────────────────────────────
 // The content edit vocabulary is DECLARED in the core build but consumed through

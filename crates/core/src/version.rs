@@ -260,17 +260,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn version_order_is_numeric_by_field() {
-        assert!(Version::new(1, 10, 0) > Version::new(1, 9, 9));
-    }
-
-    /// The grammar `quill_ref_hint` promises is plain digits, and `Display`
-    /// never writes a sign back. `memo@` is a typo for `memo`, not a spelling
-    /// of it: an absent selector matches any version, a written one has to say
-    /// something. The bare name is the only way to match any version, so
-    /// `@latest` is refused and no second spelling of `Any` exists to be
-    /// erased by a round trip.
+    /// The grammar `quill_ref_hint` promises is plain digits, and the bare name
+    /// is the one way to match any version.
     #[test]
     fn malformed_selectors_are_refused() {
         for text in ["memo@+2.+1", "memo@", "memo@latest"] {
@@ -279,27 +270,22 @@ mod tests {
         for text in ["@+2.1", "@", "@latest"] {
             assert!(VersionSelector::from_str(text).is_err(), "{text}");
         }
-        for text in ["+2.1", "2.+1", "2.1.+0"] {
+        for text in [
+            "+2.1", "2.+1", "2.1.+0", "2", "2.1.0.0", "abc", "2.x", "2.1.x",
+        ] {
             assert!(Version::from_str(text).is_err(), "{text}");
         }
     }
 
     #[test]
-    fn test_version_invalid() {
-        assert!(Version::from_str("2").is_err());
-        assert!(Version::from_str("2.1.0.0").is_err());
-        assert!(Version::from_str("abc").is_err());
-        assert!(Version::from_str("2.x").is_err());
-        assert!(Version::from_str("2.1.x").is_err());
-    }
-
-    #[test]
-    fn test_version_selector_without_at() {
-        let exact = VersionSelector::from_str("2.1.0").unwrap();
-        assert_eq!(exact, VersionSelector::Exact(Version::new(2, 1, 0)));
-
-        let minor = VersionSelector::from_str("2.1").unwrap();
-        assert_eq!(minor, VersionSelector::Minor(2, 1));
+    fn a_selector_parses_with_its_at_or_without() {
+        for (text, selector) in [
+            ("", VersionSelector::Any),
+            ("2.1", VersionSelector::Minor(2, 1)),
+            ("@2.1.0", VersionSelector::Exact(Version::new(2, 1, 0))),
+        ] {
+            assert_eq!(VersionSelector::from_str(text), Ok(selector), "{text}");
+        }
     }
 
     #[test]
@@ -326,19 +312,25 @@ mod tests {
     }
 
     #[test]
-    fn test_quill_reference_invalid_names() {
-        assert!(QuillReference::from_str("Resume@2.1.0").is_err());
-        assert!(QuillReference::from_str("1resume@2.1.0").is_err());
-        assert!(QuillReference::from_str("resume-template@2.1.0").is_err());
-        assert!(QuillReference::from_str("_private@2.1.0").is_err());
-        assert!(QuillReference::from_str("a.b.c@2.1.0").is_err());
-        assert!(QuillReference::from_str(".resume").is_err());
-        assert!(QuillReference::from_str("borb.").is_err());
-        assert!(QuillReference::from_str("Borb.resume").is_err());
-        assert!(QuillReference::from_str(&"a".repeat(65)).is_err());
-        assert!(QuillReference::from_str(&"a".repeat(64)).is_ok());
-        assert!(QuillReference::from_str("resume_template@2.1.0").is_ok());
-        assert!(QuillReference::from_str("template2@2.1.0").is_ok());
+    fn quill_reference_names_follow_the_identifier_grammar() {
+        let at_the_bound = "a".repeat(64);
+        for text in [&at_the_bound, "resume_template@2.1.0", "template2@2.1.0"] {
+            assert!(QuillReference::from_str(text).is_ok(), "{text}");
+        }
+        let past_the_bound = "a".repeat(65);
+        for text in [
+            "Resume@2.1.0",
+            "1resume@2.1.0",
+            "resume-template@2.1.0",
+            "_private@2.1.0",
+            "a.b.c@2.1.0",
+            ".resume",
+            "borb.",
+            "Borb.resume",
+            &past_the_bound,
+        ] {
+            assert!(QuillReference::from_str(text).is_err(), "{text}");
+        }
     }
 
     #[test]

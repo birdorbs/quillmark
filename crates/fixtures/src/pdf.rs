@@ -9,8 +9,8 @@
 use std::ops::Range;
 
 use pdf_writer::types::AnnotationType;
-use pdf_writer::writers::{Annotation, Form};
-use pdf_writer::{Array, Content, Finish, Name, Null, Pdf, Rect, Ref, Settings, TextStr};
+use pdf_writer::writers::Annotation;
+use pdf_writer::{Array, Content, Finish, Name, Null, Pdf, Rect, Ref};
 
 /// The id [`BasePdf::null_object`] writes a `null` under, past every id a test
 /// base numbers positionally.
@@ -21,12 +21,6 @@ pub const NO_OBJECT: i32 = 98;
 
 /// The id [`BasePdf::raw_object`] writes its bytes under, below [`NO_OBJECT`].
 pub const RAW_OBJECT: i32 = 97;
-
-#[derive(Clone, Copy)]
-enum Rotation {
-    Direct(i32),
-    Indirect(i32),
-}
 
 /// How an `/Annots` array holds an annotation dictionary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,77 +49,27 @@ enum Entry {
 #[derive(Clone)]
 pub struct BasePdf {
     pages: usize,
-    media_box: [f32; 4],
-    crop_box: Option<[f32; 4]>,
-    rotation: Option<Rotation>,
-    info_title: Option<String>,
-    inline_annot: bool,
     annots: Vec<Annot>,
     indirect_annots: bool,
-    acroform: bool,
     catalog_entries: Vec<(String, Vec<u8>)>,
     page_entries: Vec<(String, Vec<u8>)>,
     null_object: bool,
     raw_object: Option<Vec<u8>>,
     tagged: bool,
-    pretty: bool,
 }
 
 impl BasePdf {
     pub fn letter(pages: usize) -> Self {
         BasePdf {
             pages,
-            media_box: [0.0, 0.0, 612.0, 792.0],
-            crop_box: None,
-            rotation: None,
-            info_title: None,
-            inline_annot: false,
             annots: Vec::new(),
             indirect_annots: false,
-            acroform: false,
             catalog_entries: Vec::new(),
             page_entries: Vec::new(),
             null_object: false,
             raw_object: None,
             tagged: false,
-            pretty: true,
         }
-    }
-
-    pub fn media_box(mut self, media_box: [f32; 4]) -> Self {
-        self.media_box = media_box;
-        self
-    }
-
-    pub fn crop_box(mut self, crop_box: [f32; 4]) -> Self {
-        self.crop_box = Some(crop_box);
-        self
-    }
-
-    /// `/Rotate deg` on every page.
-    pub fn rotate(mut self, deg: i32) -> Self {
-        self.rotation = Some(Rotation::Direct(deg));
-        self
-    }
-
-    /// `/Rotate` as an indirect reference resolving to `deg`: a rotation the
-    /// reader cannot read off the page dictionary.
-    pub fn indirect_rotate(mut self, deg: i32) -> Self {
-        self.rotation = Some(Rotation::Indirect(deg));
-        self
-    }
-
-    /// An `/Info` whose producer is `Base` and whose last key is `title`.
-    pub fn info_title(mut self, title: &str) -> Self {
-        self.info_title = Some(title.into());
-        self
-    }
-
-    /// One text annotation already in the first page's inline `/Annots`, under
-    /// [`inline_annot_id`](Self::inline_annot_id).
-    pub fn inline_annot(mut self) -> Self {
-        self.inline_annot = true;
-        self
     }
 
     /// A `subtype` annotation last in page `page`'s `/Annots`, held as `held`.
@@ -142,12 +86,6 @@ impl BasePdf {
     /// input contract refuses on a page the spine stamps.
     pub fn indirect_annots(mut self) -> Self {
         self.indirect_annots = true;
-        self
-    }
-
-    /// A catalog `/AcroForm`, which the spine refuses rather than replace.
-    pub fn acroform(mut self) -> Self {
-        self.acroform = true;
         self
     }
 
@@ -186,21 +124,8 @@ impl BasePdf {
         self
     }
 
-    /// pdf-writer's compact mode, which hex-encodes a non-ASCII string.
-    pub fn compact(mut self) -> Self {
-        self.pretty = false;
-        self
-    }
-
-    /// The id [`inline_annot`](Self::inline_annot) writes its annotation under.
-    pub fn inline_annot_id(&self) -> i32 {
-        3 + 2 * self.pages as i32
-    }
-
     pub fn build(&self) -> Vec<u8> {
-        let mut pdf = Pdf::with_settings(Settings {
-            pretty: self.pretty,
-        });
+        let mut pdf = Pdf::new();
         let catalog_id = Ref::new(1);
         let page_tree_id = Ref::new(2);
         let leaves: Vec<(Ref, Ref)> = (0..self.pages)
@@ -210,7 +135,7 @@ impl BasePdf {
             })
             .collect();
 
-        let mut next = self.inline_annot_id();
+        let mut next = 3 + 2 * self.pages as i32;
         let mut alloc = |wanted: bool| {
             wanted.then(|| {
                 let id = Ref::new(next);
@@ -218,10 +143,6 @@ impl BasePdf {
                 id
             })
         };
-        let annot_id = alloc(self.inline_annot);
-        let acroform_id = alloc(self.acroform);
-        let rotate_id = alloc(matches!(self.rotation, Some(Rotation::Indirect(_))));
-        let info_id = alloc(self.info_title.is_some());
         let struct_ids = alloc(self.tagged).zip(alloc(self.tagged));
         let annot_ids: Vec<Option<Ref>> = self
             .annots
@@ -230,17 +151,15 @@ impl BasePdf {
             .collect();
         let entries: Vec<Vec<Entry>> = (0..self.pages)
             .map(|i| {
-                let text_annot = annot_id.filter(|_| i == 0).map(Entry::Reference);
-                let added = self
-                    .annots
+                self.annots
                     .iter()
                     .zip(&annot_ids)
                     .filter(|(annot, _)| annot.page == i)
                     .map(|(annot, id)| match *id {
                         Some(id) => Entry::Reference(id),
                         None => Entry::Inline(annot.subtype),
-                    });
-                text_annot.into_iter().chain(added).collect()
+                    })
+                    .collect()
             })
             .collect();
         let array_ids: Vec<Option<Ref>> = entries
@@ -248,13 +167,10 @@ impl BasePdf {
             .map(|entries| alloc(self.indirect_annots && !entries.is_empty()))
             .collect();
 
-        let media = rect(self.media_box);
+        let media = Rect::new(0.0, 0.0, 612.0, 792.0);
         {
             let mut catalog = pdf.catalog(catalog_id);
             catalog.pages(page_tree_id);
-            if let Some(id) = acroform_id.filter(|_| !names(&self.catalog_entries, "AcroForm")) {
-                catalog.pair(Name(b"AcroForm"), id);
-            }
             if let Some((root, _)) = struct_ids {
                 catalog.pair(Name(b"StructTreeRoot"), root);
             }
@@ -273,18 +189,6 @@ impl BasePdf {
                 if written("MediaBox") {
                     page.media_box(media);
                 }
-                if let Some(crop) = self.crop_box.filter(|_| written("CropBox")) {
-                    page.pair(Name(b"CropBox"), rect(crop));
-                }
-                match self.rotation.filter(|_| written("Rotate")) {
-                    Some(Rotation::Direct(deg)) => {
-                        page.rotate(deg);
-                    }
-                    Some(Rotation::Indirect(_)) => {
-                        page.pair(Name(b"Rotate"), rotate_id.expect("indirect /Rotate id"));
-                    }
-                    None => {}
-                }
                 if written("Annots") && !entries[i].is_empty() {
                     match array_ids[i] {
                         Some(id) => {
@@ -300,26 +204,10 @@ impl BasePdf {
             }
         }
 
-        if let Some(id) = annot_id {
-            pdf.annotation(id)
-                .subtype(AnnotationType::Text)
-                .rect(Rect::new(10.0, 10.0, 30.0, 30.0));
-        }
         for (annot, id) in self.annots.iter().zip(&annot_ids) {
             if let Some(id) = *id {
                 annotate(pdf.annotation(id), annot.subtype);
             }
-        }
-        if let Some(id) = acroform_id {
-            pdf.indirect(id).start::<Form>().fields([]).finish();
-        }
-        if let (Some(id), Some(Rotation::Indirect(deg))) = (rotate_id, self.rotation) {
-            pdf.indirect(id).primitive(deg);
-        }
-        if let (Some(id), Some(title)) = (info_id, self.info_title.as_deref()) {
-            pdf.document_info(id)
-                .producer(TextStr("Base"))
-                .title(TextStr(title));
         }
         if let Some((root, top)) = struct_ids {
             let mut dict = pdf.indirect(root).dict();
@@ -375,10 +263,6 @@ pub fn null_spellings() -> Vec<Vec<u8>> {
         format!(" {NULL_OBJECT} 0 R").into_bytes(),
         format!(" {NO_OBJECT} 0 R").into_bytes(),
     ]
-}
-
-fn rect([x0, y0, x1, y1]: [f32; 4]) -> Rect {
-    Rect::new(x0, y0, x1, y1)
 }
 
 fn write_entries(mut array: Array<'_>, entries: &[Entry]) {

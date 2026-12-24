@@ -200,83 +200,9 @@ fn test_replace_body_reports_import_error() {
 }
 
 #[test]
-fn test_overwrite_body_sets_directly() {
-    use quillmark_content::model::{Mark, MarkKind};
-
-    let mut content = quillmark_content::markdown::from_markdown("underlined body")
-        .unwrap()
-        .content;
-    content.marks.push(Mark::new(0, 10, MarkKind::Underline));
-
+fn test_revise_refuses_a_field_holding_no_content() {
     let mut card = Card::new("note").unwrap();
-    card.overwrite_body(content.clone());
-    assert_eq!(card.body(), &content);
-}
-
-#[test]
-fn test_overwrite_field_sets_directly() {
-    use quillmark_content::model::{Mark, MarkKind};
-
-    let mut content = quillmark_content::markdown::from_markdown("underlined intro")
-        .unwrap()
-        .content;
-    content.marks.push(Mark::new(0, 10, MarkKind::Underline));
-
-    let mut card = Card::new("note").unwrap();
-    card.overwrite_field("intro", content.clone()).unwrap();
-    let read = card
-        .field_content("intro", Codec::Richtext)
-        .unwrap()
-        .unwrap();
-    assert_eq!(read, content);
-
-    assert_eq!(
-        card.overwrite_field("$bad", quillmark_content::model::Content::empty())
-            .unwrap_err()
-            .code(),
-        "edit::invalid_field_name"
-    );
-}
-
-#[test]
-fn test_revise_field_diff_imports_and_returns_its_change() {
-    use quillmark_content::model::Anchor;
-
-    let mut card = Card::new("note").unwrap();
-    let revised = card
-        .revise(
-            crate::document::Target::from("intro"),
-            "hello target world",
-            None,
-        )
-        .unwrap();
-    assert!(!revised.applied.steps.is_empty());
-
-    let mut base = card
-        .field_content("intro", Codec::Richtext)
-        .unwrap()
-        .unwrap();
-    // 6..12 is "target".
-    base.anchors.push(Anchor::new("c1", 6, 12));
-    card.overwrite_field("intro", base).unwrap();
-    let _ = card
-        .revise(
-            crate::document::Target::from("intro"),
-            "why keep the target here",
-            None,
-        )
-        .unwrap();
-    let read = card
-        .field_content("intro", Codec::Richtext)
-        .unwrap()
-        .unwrap();
-    assert!(read.holds_anchor("c1"));
-
-    card.store_field(
-        "count",
-        crate::value::QuillValue::from_json(serde_json::json!(3)),
-    )
-    .unwrap();
+    card.store_field("count", 3).unwrap();
     assert_eq!(
         card.revise(crate::document::Target::from("count"), "x", None)
             .unwrap_err()
@@ -592,29 +518,6 @@ fn test_revise_body_returns_its_change_and_updates_body() {
 }
 
 #[test]
-fn test_revise_body_carries_anchor() {
-    use quillmark_content::model::Anchor;
-
-    let mut base = quillmark_content::markdown::from_markdown("keep the target word")
-        .unwrap()
-        .content;
-    // Anchor over "target" (chars 9..15).
-    base.anchors.push(Anchor::new("c1", 9, 15));
-    let mut card = Card::new("note").unwrap();
-    card.overwrite_body(base);
-
-    let _ = card.revise_body("why keep the target word").unwrap();
-    let anchor = card
-        .body()
-        .anchor("c1")
-        .expect("identity anchor survives the whole-document replace");
-    let text = &card.body().text;
-    let s = quillmark_content::units::char_to_byte(text, anchor.start);
-    let e = quillmark_content::units::char_to_byte(text, anchor.end);
-    assert_eq!(&text[s..e], "target");
-}
-
-#[test]
 fn test_remove_ext_returns_previous_and_clears() {
     let mut doc = make_doc();
     let mut ext = serde_json::Map::new();
@@ -640,33 +543,21 @@ fn deep_value(depth: usize) -> serde_json::Value {
 
 #[test]
 fn store_field_rejects_value_past_depth_limit() {
-    let mut doc = crate::document::Document::parse("~~~\n$quill: q@1.0\n$kind: main\n~~~\n")
-        .unwrap()
-        .document;
-    let ok = crate::value::QuillValue::from_json(deep_value(50));
+    let mut doc = make_doc();
+    let ok = QuillValue::from_json(deep_value(128));
     assert!(doc.unchecked().store_field(None, "x", ok).is_ok());
 
-    let too_deep = crate::value::QuillValue::from_json(deep_value(150));
-    let err = doc
-        .unchecked()
-        .store_field(None, "y", too_deep)
-        .unwrap_err();
-    assert!(
-        matches!(err, crate::document::EditError::ValueTooDeep { max: 128 }),
-        "expected ValueTooDeep, got {err:?}"
+    let too_deep = QuillValue::from_json(deep_value(129));
+    assert_eq!(
+        doc.unchecked().store_field(None, "y", too_deep),
+        Err(EditError::ValueTooDeep { max: 128 })
     );
-    let serde_json::Value::Object(map) = deep_value(150) else {
-        unreachable!()
-    };
-    assert!(doc.main_mut().store_ext(map).is_err());
 }
 
 /// The `$ext` map is itself a level, so its values carry `MAX_JSON_DEPTH - 1`.
 #[test]
 fn store_ext_charges_the_map_its_own_level() {
-    let mut doc = crate::document::Document::parse("~~~\n$quill: q@1.0\n$kind: main\n~~~\n")
-        .unwrap()
-        .document;
+    let mut doc = make_doc();
     let map = |depth: usize| {
         let mut m = serde_json::Map::new();
         m.insert("a".to_string(), deep_value(depth));
@@ -677,10 +568,7 @@ fn store_ext_charges_the_map_its_own_level() {
         .store_ext(map(127))
         .expect("127 levels under a map is exactly the limit");
     let err = doc.main_mut().store_ext(map(128)).unwrap_err();
-    assert!(
-        matches!(err, crate::document::EditError::ValueTooDeep { max: 128 }),
-        "expected ValueTooDeep, got {err:?}"
-    );
+    assert_eq!(err, EditError::ValueTooDeep { max: 128 });
     assert_eq!(err.code(), "edit::value_too_deep");
     assert_eq!(
         doc.main().ext().and_then(|m| m.get("a")),
@@ -694,9 +582,7 @@ fn store_ext_charges_the_map_its_own_level() {
 /// `MAX_JSON_DEPTH - 1` however many kinds sit beside it.
 #[test]
 fn store_seed_overlay_charges_the_map_its_own_level() {
-    let mut doc = crate::document::Document::parse("~~~\n$quill: q@1.0\n$kind: main\n~~~\n")
-        .unwrap()
-        .document;
+    let mut doc = make_doc();
 
     doc.main_mut()
         .store_seed_overlay("note", deep_value(127))
@@ -705,10 +591,7 @@ fn store_seed_overlay_charges_the_map_its_own_level() {
         .main_mut()
         .store_seed_overlay("memo", deep_value(128))
         .unwrap_err();
-    assert!(
-        matches!(err, crate::document::EditError::ValueTooDeep { max: 128 }),
-        "expected ValueTooDeep, got {err:?}"
-    );
+    assert_eq!(err, EditError::ValueTooDeep { max: 128 });
     assert_eq!(err.code(), "edit::value_too_deep");
 
     let seed = doc

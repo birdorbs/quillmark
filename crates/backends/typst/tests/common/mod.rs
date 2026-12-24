@@ -5,6 +5,7 @@
 // Each integration test binary compiles this module and uses part of it.
 #![allow(dead_code)]
 
+use quillmark_core::attachment::Attachments;
 use quillmark_core::error::{Diagnostic, RenderError};
 use quillmark_core::quill::{CalendarDate, FileTreeNode, Quill};
 use quillmark_core::session::LiveSession;
@@ -93,6 +94,23 @@ pub fn test_date() -> CalendarDate {
     CalendarDate::new(2026, 3, 14).expect("a calendar day")
 }
 
+/// A session of the default backend over `quill` and `data`, with no
+/// attachments.
+pub fn try_open(quill: &Quill, data: &serde_json::Value) -> Result<LiveSession, RenderError> {
+    LiveSession::open(
+        &TypstBackend::default(),
+        quill,
+        data,
+        test_date(),
+        Attachments::new(),
+    )
+}
+
+/// [`try_open`] for a document that compiles.
+pub fn open(quill: &Quill, data: &serde_json::Value) -> LiveSession {
+    try_open(quill, data).expect("open")
+}
+
 /// Each Typst fixture quill's seed and example documents, as the fixture's
 /// name, its quill, and the document's compiled data.
 pub fn typst_fixture_documents() -> impl Iterator<Item = (String, Quill, serde_json::Value)> {
@@ -120,14 +138,7 @@ pub fn typst_fixture_documents() -> impl Iterator<Item = (String, Quill, serde_j
 /// Each page's SVG for a body of `markdown`, and the render's warnings.
 pub fn body_svgs(quill: &Quill, markdown: &str) -> (Vec<String>, Vec<Diagnostic>) {
     let data = serde_json::json!({ "$body": content(markdown) });
-    let session = LiveSession::open(
-        &TypstBackend::default(),
-        quill,
-        &data,
-        test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .unwrap_or_else(|e| panic!("{markdown:?} compiles: {e}"));
+    let session = try_open(quill, &data).unwrap_or_else(|e| panic!("{markdown:?} compiles: {e}"));
     let result = session
         .render(&RenderOptions::default().with_output_format(OutputFormat::SVG))
         .expect("render");
@@ -153,21 +164,14 @@ pub fn glyphs(svg: &str) -> usize {
 
 /// The PDF `plate` compiles to against the `sample_memo` host, given `data`.
 pub fn compile(plate: &str, data: &serde_json::Value) -> Result<Vec<u8>, RenderError> {
-    let session = LiveSession::open(
-        &TypstBackend::default(),
-        &host_with_plate(plate),
-        data,
-        test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )?;
+    let session = try_open(&host_with_plate(plate), data)?;
     let result = session.render(&RenderOptions::default().with_output_format(OutputFormat::PDF))?;
     Ok(result.artifacts[0].bytes.clone())
 }
 
 /// A session over one richtext `prose` on a letter page.
 pub fn body_session(body: serde_json::Value) -> LiveSession {
-    LiveSession::open(
-        &TypstBackend::default(),
+    open(
         &quill_with_plate(
             &yaml(
                 "schema:\n  main:\n    fields:\n      prose: { type: richtext, shape: blocks }\n",
@@ -181,8 +185,5 @@ pub fn body_session(body: serde_json::Value) -> LiveSession {
 "#,
         ),
         &serde_json::json!({ "prose": body }),
-        test_date(),
-        quillmark_core::attachment::Attachments::new(),
     )
-    .expect("open")
 }

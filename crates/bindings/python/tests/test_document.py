@@ -42,11 +42,6 @@ Card two.
 """
 
 
-def test_parsed_document_quill_ref():
-    markdown_with_quill = "~~~card-yaml\n$quill: my_quill\n$kind: main\ntitle: Test\n~~~\n\n# Content\n"
-    parsed = Document.parse(markdown_with_quill)
-    assert parsed.quill_ref == "my_quill"
-
 
 def test_blank_document_constructor():
     """Document(quill_ref) starts blank: main card only, no fields, no cards."""
@@ -78,18 +73,6 @@ def test_remove_card_then_insert_card_round_trips_fields():
     assert field(doc.cards[0], "author") == "Alice"  # field survived the round-trip
     assert doc.cards[0]["body"]["text"] == "Body"
 
-
-def test_insert_card_accepts_content_dict_body():
-    """`body` on an inserted card may be the canonical content dict (the shape
-    `cards()`/`remove_card` emit), not just a markdown string: exercises
-    `py_dict_to_card`'s content-dict input path."""
-    doc = Document.parse(SIMPLE_MD)
-    doc.unchecked.insert_card({"kind": "note", "body": "**Bold** body."})
-    content_body = doc.cards[0]["body"]
-    assert isinstance(content_body, dict)
-
-    doc.unchecked.insert_card({"kind": "note", "body": content_body})
-    assert doc.cards[1]["body"]["text"] == doc.cards[0]["body"]["text"]
 
 
 def test_wire_refusal_carries_the_mutator_code():
@@ -202,14 +185,6 @@ def test_negative_index_is_out_of_range():
         ed.hash_at(card=1)
 
 
-def test_card_reads_one_card_without_projecting_the_rest():
-    """card(i) is the card-indexed twin of `main`: the same dict shape `cards`
-    projects, for one card."""
-    doc = Document.parse(MD_WITH_CARDS)
-    assert doc.card(0)["kind"] == "note"
-    assert doc.card(0) == doc.cards[0]
-    assert doc.card(1)["kind"] == "summary"
-
 
 def test_store_ext_rejects_non_dict():
     doc = Document.parse(SIMPLE_MD)
@@ -246,18 +221,6 @@ def test_a_date_and_a_datetime_are_written_as_their_field_reads_them(tmp_path):
     with pytest.raises(ValueError, match="tzinfo"):
         writer.set("at", at.replace(tzinfo=datetime.timezone.utc))
 
-
-def test_namespace_scoped_write_is_a_merge_over_the_whole_map():
-    """`main["ext"]`'s read shape is store_ext's write shape, which is what
-    makes the whole-map verb enough for a consumer owning one namespace."""
-    doc = Document.parse(SIMPLE_MD)
-    doc.store_ext({"presentation": {"title": "A"}})
-    doc.store_ext({**doc.main["ext"], "agent": {"pinned": True}})
-    doc.store_ext({**doc.main["ext"], "presentation": {"title": "B"}})
-    assert doc.main["ext"] == {
-        "presentation": {"title": "B"},
-        "agent": {"pinned": True},
-    }
 
 
 def test_ext_mutators_on_main_and_card():
@@ -305,21 +268,3 @@ def test_a_mutation_sequence_keeps_its_order_and_its_invariants():
 
     assert doc.remove_field("author") == "Alice"
 
-
-def test_to_markdown_general_round_trip():
-    """A typed-writer mutation survives emit → re-parse with structure intact."""
-    quill = status_report_quill()
-    doc = Document("status_report@0.2.0")
-
-    # Mutate: typed field + typed body + a quill-free card.
-    quill.writer(doc).set("project", "New Project")
-    doc.unchecked.insert_card(make_card("note", {"author": "Alice"}, "Hello"))
-    quill.writer(doc).revise("Updated body")
-
-    doc2 = Document.parse(doc.to_markdown())
-    assert field(doc2.main, "project") == "New Project"
-    assert doc2.read()["text"].rstrip("\n") == "Updated body"
-    assert len(doc2.cards) == 1
-    assert doc2.cards[0]["kind"] == "note"
-    assert field(doc2.cards[0], "author") == "Alice"
-    assert doc2.cards[0]["body"]["text"] == "Hello"

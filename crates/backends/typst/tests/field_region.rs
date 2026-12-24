@@ -4,29 +4,23 @@
 //! admits is stated in `quillmark/tests/address_grammar.rs`.
 
 use quillmark_core::session::LiveSession;
-use quillmark_typst::TypstBackend;
 
 mod common;
 
-fn compile(
-    plate: &str,
-) -> Result<quillmark_core::session::LiveSession, quillmark_core::error::RenderError> {
+fn compile(plate: &str) -> Result<LiveSession, quillmark_core::error::RenderError> {
     let source = common::quill_with_plate(
         &common::yaml(
             "schema:\n  main:\n    fields:\n      classification: { type: text }\n      subject: { type: text }\n",
         ),
         plate,
     );
-    LiveSession::open(
-        &TypstBackend::default(),
+    common::try_open(
         &source,
         &serde_json::json!({ "classification": "SECRET", "subject": "Widgets" }),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
     )
 }
 
-fn open(plate: &str) -> quillmark_core::session::LiveSession {
+fn open(plate: &str) -> LiveSession {
     compile(plate).expect("open")
 }
 
@@ -181,7 +175,6 @@ fn a_claim_takes_detached_glyphs_its_body_prints() {
 #[test]
 fn a_claim_around_a_content_field_moves_none_of_its_regions() {
     use quillmark_content::model::{Content, Mark, MarkKind};
-    use quillmark_core::session::LiveSession;
     let open_body = |print: &str, body: &serde_json::Value| {
         let source = common::quill_with_plate(
             &common::yaml(
@@ -194,14 +187,10 @@ fn a_claim_around_a_content_field_moves_none_of_its_regions() {
                  #set strike(stroke: 12pt)\n{print}\n"
             ),
         );
-        LiveSession::open(
-            &TypstBackend::default(),
+        common::open(
             &source,
             &serde_json::json!({ "subject": "Widgets", "prose": body }),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
         )
-        .expect("open")
     };
     let of = |session: &LiveSession| -> Vec<_> {
         session

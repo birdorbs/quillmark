@@ -1,26 +1,9 @@
 //! The workspace Typst's own tooling compiles a plate from.
 
-use quillmark_core::quill::{FileTreeNode, Quill};
 use quillmark_typst::workspace::{standalone, workspace};
 
 mod common;
-
-/// `files` are inserted under their `/`-joined tree paths.
-fn quill(yaml: &str, files: &[(&str, &[u8])]) -> Quill {
-    let mut root = FileTreeNode::Directory {
-        files: Default::default(),
-    };
-    for (path, contents) in [("Quill.yaml", yaml.as_bytes())].iter().chain(files) {
-        root.insert(
-            path,
-            FileTreeNode::File {
-                contents: contents.to_vec(),
-            },
-        )
-        .expect("insert");
-    }
-    Quill::from_tree(root).expect("load quill")
-}
+use common::quill;
 
 /// A vendored package lands at the spec its manifest names, not its directory
 /// name, and a quill shipping no fonts exports the faces it renders in.
@@ -142,8 +125,6 @@ fn a_manifest_cannot_escape_the_workspace_or_replace_the_helper() {
 /// The workspace warns of what the quill's load skipped as a render does.
 #[test]
 fn a_workspace_carries_the_load_warnings_a_render_does() {
-    use quillmark_core::quill::CalendarDate;
-
     let q = quill(
         "quill:\n  name: t\n  version: 0.1.0\n  backend: typst\n  description: t\n\
          typst:\n  plate_file: plate.typ\n",
@@ -159,15 +140,7 @@ fn a_workspace_carries_the_load_warnings_a_render_does() {
         &Default::default(),
     )
     .expect("workspace");
-    let today = CalendarDate::new(2026, 3, 14).expect("a calendar day");
-    let session = quillmark_core::session::LiveSession::open(
-        &quillmark_typst::TypstBackend::default(),
-        &q,
-        &serde_json::json!({}),
-        today,
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("the plate renders");
+    let session = common::open(&q, &serde_json::json!({}));
     assert_eq!(ws.warnings, session.warnings());
     let codes: Vec<_> = ws.warnings.iter().map(|d| d.code.as_deref()).collect();
     assert_eq!(codes, [Some("typst::package_manifest")]);

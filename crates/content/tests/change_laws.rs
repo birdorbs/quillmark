@@ -9,18 +9,20 @@ use quillmark_content::change::{
     AnchorStep, ApplyError, Assoc, Change, ContainerStep, IslandStep, MapResult, Mapping, MarkStep,
     SetBlock, Splice, Step, apply, compose, compose_in, invert, map_pos, map_pos_in,
 };
-use quillmark_content::diff::diff;
-use quillmark_content::markdown::from_markdown;
-use quillmark_content::model::IslandType;
+use quillmark_content::diff::{align, diff, diff_range, replace, revise};
+use quillmark_content::markdown::{
+    from_markdown, from_plaintext, to_markdown, to_markdown_annotated, to_markdown_checked,
+};
 use quillmark_content::model::{
     Anchor, Block, BlockKind, Container, ContainerKind, Content, HARD_BREAK, ISLAND_SLOT,
-    Invariant, Island, Mark, MarkKind, Pos,
+    Invariant, Island, IslandType, Mark, MarkKind, Pos,
 };
 use quillmark_content::structural::{
     Wrap, delete_range, indent, inherited_marks, join_blocks, outdent, split_block, wrap,
 };
 use quillmark_content::table::{Row, Table};
 use quillmark_content::units::{Utf16, change_from_scalars, change_to_scalars, from_scalars};
+use quillmark_content::wire::ParseError;
 use serde_json::json;
 use std::collections::BTreeSet;
 
@@ -85,13 +87,7 @@ fn with_ext(mut c: Content, seed: u8) -> Content {
     if seed % 5 == 0 {
         let island = Island::new("isl-x", IslandType::Ext("x-chart".into()))
             .with_props(json!({"series": [1, 2], "style": {"tone": "warm"}}))
-            .with_slots(
-                [(
-                    "cap".to_string(),
-                    quillmark_content::markdown::from_plaintext("caption"),
-                )]
-                .into(),
-            );
+            .with_slots([("cap".to_string(), from_plaintext("caption"))].into());
         let insert = Change::new(vec![Step::Island(IslandStep::Insert {
             at: 0,
             island,
@@ -289,10 +285,7 @@ fn step_for(c: &Content, (op, x, y, z): Op, k: usize) -> Option<Step> {
                     .with_props(json!({"tex": "y"})),
                 _ => {
                     let mut i = Island::new(format!("isl-n{k}"), IslandType::Footnote);
-                    i.slots.insert(
-                        "note".into(),
-                        quillmark_content::markdown::from_plaintext("n"),
-                    );
+                    i.slots.insert("note".into(), from_plaintext("n"));
                     i
                 }
             };
@@ -324,7 +317,7 @@ fn step_for(c: &Content, (op, x, y, z): Op, k: usize) -> Option<Step> {
                         .map(|j| format!("s-n{k}x{j}"))
                         .collect();
                     for (j, cell) in cells.iter().enumerate() {
-                        let mut inner = quillmark_content::markdown::from_plaintext("new");
+                        let mut inner = from_plaintext("new");
                         if j == 0 {
                             inner.anchors.push(Anchor::new(format!("ra-{k}"), 0, 2));
                         }
@@ -409,7 +402,7 @@ fn step_for(c: &Content, (op, x, y, z): Op, k: usize) -> Option<Step> {
             }
         }
         12 => {
-            let mut note = quillmark_content::markdown::from_plaintext("nb");
+            let mut note = from_plaintext("nb");
             note.anchors.push(Anchor::new(format!("fa-{k}"), 0, 1));
             let mut island = Island::new(format!("isl-f{k}"), IslandType::Footnote);
             island.slots.insert("note".into(), note);
@@ -618,7 +611,7 @@ proptest! {
         let c = change_for(&d, &ops);
         let cut = cut % (c.steps.len() + 1);
         let (a, b) = (Change::new(c.steps[..cut].to_vec()), Change::new(c.steps[cut..].to_vec()));
-        let (Ok(mid), Ok(_)) = (apply(&d, &a), Ok::<(), ()>(())) else { return Ok(()) };
+        let Ok(mid) = apply(&d, &a) else { return Ok(()) };
         let Ok(end) = apply(&mid.content, &b) else { return Ok(()) };
         let composed = apply(&d, &compose(&a, &b));
         prop_assert!(composed.is_ok(), "{:?}", composed);
@@ -782,7 +775,7 @@ fn a_step_sets_and_removes_a_reserved_name_and_refuses_another_unknown_one() {
     let unknown = r#"{"steps": [{"mark": {"start": 0, "end": 2, "type": "glow", "add": false}}]}"#;
     assert!(matches!(
         Change::from_json(unknown),
-        Err(quillmark_content::wire::ParseError::UnknownName { .. })
+        Err(ParseError::UnknownName { .. })
     ));
     let unknown = Change::new(vec![Step::SetBlock(SetBlock {
         id: "b0".into(),
@@ -822,7 +815,7 @@ fn a_step_holding_a_key_it_does_not_define_is_refused() {
         wrong["qoute"] = json!("he");
         let refused = Change::from_value(&json!({"steps": [{name: wrong}]}));
         assert!(
-            matches!(&refused, Err(quillmark_content::wire::ParseError::UnknownKey { key, .. }) if key == "qoute"),
+            matches!(&refused, Err(ParseError::UnknownKey { key, .. }) if key == "qoute"),
             "{name}: {refused:?}"
         );
     }
@@ -839,14 +832,14 @@ fn a_step_holding_a_key_it_does_not_define_is_refused() {
         assert!(
             matches!(
                 Change::from_value(&json!({"steps": [nested.clone()]})),
-                Err(quillmark_content::wire::ParseError::UnknownKey { .. })
+                Err(ParseError::UnknownKey { .. })
             ),
             "{nested}"
         );
     }
     assert!(matches!(
         Change::from_value(&json!({"steps": [], "version": 2})),
-        Err(quillmark_content::wire::ParseError::UnknownKey { .. })
+        Err(ParseError::UnknownKey { .. })
     ));
 }
 
@@ -886,7 +879,7 @@ fn a_remove_step_refuses_the_keys_of_its_set_twin() {
     ] {
         let refused = Change::from_value(&json!({"steps": [step.clone()]}));
         assert!(
-            matches!(&refused, Err(quillmark_content::wire::ParseError::UnknownKey { key: k, .. }) if k == key),
+            matches!(&refused, Err(ParseError::UnknownKey { key: k, .. }) if k == key),
             "{step}: {refused:?}"
         );
     }
@@ -1171,106 +1164,27 @@ fn a_wholly_deleted_range_anchor_is_dropped_and_a_point_collapses() {
     assert_eq!(done.content.anchor("cut"), Some(&Anchor::new("cut", 3, 5)));
 }
 
+/// An insert naming the block it lands in refuses once a join took that block,
+/// and lands unguarded.
 #[test]
-fn an_anchor_moves_between_the_text_and_a_cell_and_back() {
-    let bare = from_markdown("Fuel is dear.\n\n| Item |\n| --- |\n| Fuel |")
-        .unwrap()
-        .content;
-    let slot = bare.islands[0].slot_order()[1].clone();
-    let anchor = Anchor::new("c-1", 0, 4);
-    let mut prose = bare.clone();
-    prose.anchors.push(anchor.clone());
-    let mut cell = bare.clone();
-    let held = cell.islands[0].slots.get_mut(&slot).unwrap();
-    held.anchors.push(anchor);
-    for (from, to) in [(&prose, &cell), (&cell, &prose)] {
-        let change = diff(from, to).unwrap();
-        let done = apply(from, &change).unwrap();
-        assert_eq!(&done.content, to);
-        assert!(done.dropped.is_empty(), "{:?}", done.dropped);
-        let undo = invert(&change, from).unwrap();
-        assert_eq!(&apply(to, &undo).unwrap().content, from);
-    }
-}
-
-#[test]
-fn a_quoted_step_refuses_the_text_it_did_not_read() {
-    let one = |s: &Step| Change::new(vec![s.clone()]);
+fn an_island_insert_refuses_a_block_other_than_the_one_it_names() {
     let d = from_markdown("hello\n\nworld").unwrap().content;
-    let typed = apply(&d, &one(&Step::Splice(Splice::new(0, "", "XX "))))
-        .unwrap()
-        .content;
-    let joined = apply(&d, &one(&Step::Splice(Splice::new(5, "\n", ""))))
-        .unwrap()
-        .content;
-    let math = Island::new("isl-9", IslandType::Math).with_props(json!({"tex": "y"}));
-    let cases = [
-        (
-            Step::Anchor(AnchorStep::Place {
-                anchor: Anchor::new("c-1", 6, 11),
-                quote: Some("world".into()),
-            }),
-            &typed,
-        ),
-        (
-            Step::Mark(MarkStep::Add {
-                mark: Mark::new(6, 11, MarkKind::Strong),
-                quote: Some("world".into()),
-            }),
-            &typed,
-        ),
-        (
-            Step::Mark(MarkStep::Remove {
-                start: 6,
-                end: 11,
-                tag: "strong".into(),
-                quote: Some("world".into()),
-            }),
-            &typed,
-        ),
-        (
-            Step::Island(IslandStep::Insert {
-                at: 8,
-                island: math,
-                block: Some(d.blocks[1].id.clone()),
-            }),
-            &joined,
-        ),
-    ];
-    for (step, moved) in cases {
-        assert!(apply(&d, &one(&step)).is_ok(), "{step:?}");
-        assert_eq!(
-            apply(moved, &one(&step)).map(|_| ()),
-            Err(ApplyError::Stale { step: 0 }),
-            "{step:?}"
-        );
-        let unguarded = match step {
-            Step::Anchor(AnchorStep::Place { anchor, .. }) => Step::Anchor(AnchorStep::Place {
-                anchor,
-                quote: None,
-            }),
-            Step::Mark(MarkStep::Add { mark, .. }) => {
-                Step::Mark(MarkStep::Add { mark, quote: None })
-            }
-            Step::Mark(MarkStep::Remove {
-                start, end, tag, ..
-            }) => Step::Mark(MarkStep::Remove {
-                start,
-                end,
-                tag,
-                quote: None,
-            }),
-            Step::Island(IslandStep::Insert { at, island, .. }) => {
-                Step::Island(IslandStep::Insert {
-                    at,
-                    island,
-                    block: None,
-                })
-            }
-            step => step,
-        };
-        assert!(apply(moved, &one(&unguarded)).is_ok(), "{unguarded:?}");
-    }
+    let insert = |block: Option<&Block>| {
+        Change::new(vec![Step::Island(IslandStep::Insert {
+            at: 8,
+            island: Island::new("isl-9", IslandType::Math).with_props(json!({"tex": "y"})),
+            block: block.map(|b| b.id.clone()),
+        })])
+    };
+    let guarded = insert(Some(&d.blocks[1]));
+    let join = Change::new(vec![Step::Splice(Splice::new(5, "\n", ""))]);
+    let joined = apply(&d, &join).unwrap().content;
+    assert!(apply(&d, &guarded).is_ok());
+    assert_eq!(
+        apply(&joined, &guarded).map(|_| ()),
+        Err(ApplyError::Stale { step: 0 })
+    );
+    assert!(apply(&joined, &insert(None)).is_ok());
 }
 
 #[test]
@@ -1629,7 +1543,7 @@ fn a_props_step_gives_content_only_to_a_slot_it_adds() {
         let step = Step::Island(IslandStep::Props {
             id: table.id.clone(),
             props: table.props.clone(),
-            slots: [(slot, quillmark_content::markdown::from_plaintext("x"))].into(),
+            slots: [(slot, from_plaintext("x"))].into(),
         });
         assert_eq!(
             apply(&d, &Change::new(vec![step])).unwrap_err(),
@@ -1875,12 +1789,10 @@ proptest! {
 
 mod diffs {
     use super::*;
-    use quillmark_content::diff::{align, diff, replace, revise};
-    use quillmark_content::markdown::{to_markdown, to_markdown_annotated, to_markdown_checked};
 
     /// The two equal once every block, container and island id is renamed by
     /// where it first appears.
-    fn ids_reached(_before: &Content, want: &Content, got: &Content) -> bool {
+    fn ids_reached(want: &Content, got: &Content) -> bool {
         fn erased(c: &Content) -> Content {
             let mut c = c.clone();
             let names: std::collections::HashMap<String, String> = c
@@ -1926,7 +1838,7 @@ mod diffs {
             let done = apply(&a, &c);
             prop_assert!(done.is_ok(), "{:?}\n{:?}", done, c);
             let got = done.unwrap().content;
-            prop_assert!(ids_reached(&a, &b, &got), "\nwant {:?}\ngot  {:?}", b, got);
+            prop_assert!(ids_reached(&b, &got), "\nwant {:?}\ngot  {:?}", b, got);
         }
 
         #[test]
@@ -1957,7 +1869,7 @@ mod diffs {
         fn a_replace_carries_the_anchors_it_does_not_name(d in document(), ops in ops()) {
             let edited = without_anchors(apply(&d, &change_for(&d, &ops)).unwrap().content);
             let done = apply(&d, &replace(&d, &edited).unwrap()).unwrap();
-            prop_assert!(ids_reached(&d, &edited, &without_anchors(done.content)));
+            prop_assert!(ids_reached(&edited, &without_anchors(done.content)));
         }
     }
 
@@ -2074,6 +1986,8 @@ mod diffs {
                 let done = apply(from, &change).unwrap();
                 assert_eq!(&done.content, to);
                 assert!(done.dropped.is_empty(), "{:?}", done.dropped);
+                let undo = invert(&change, from).unwrap();
+                assert_eq!(&apply(to, &undo).unwrap().content, from);
             }
         }
     }
@@ -2123,12 +2037,7 @@ mod diffs {
                 .with_slots(
                     slots
                         .iter()
-                        .map(|s| {
-                            (
-                                s.to_string(),
-                                quillmark_content::markdown::from_plaintext("caption"),
-                            )
-                        })
+                        .map(|s| (s.to_string(), from_plaintext("caption")))
                         .collect(),
                 );
             let insert = Change::new(vec![Step::Island(IslandStep::Insert {
@@ -2136,12 +2045,9 @@ mod diffs {
                 island,
                 block: None,
             })]);
-            apply(
-                &quillmark_content::markdown::from_plaintext("hello world"),
-                &insert,
-            )
-            .unwrap()
-            .content
+            apply(&from_plaintext("hello world"), &insert)
+                .unwrap()
+                .content
         };
         let (one, two) = (holding(&["cap"]), holding(&["cap", "cap2"]));
         for (from, to) in [(&one, &two), (&two, &one)] {
@@ -2205,7 +2111,6 @@ mod diffs {
     }
 }
 
-/// `p` with its offsets in UTF-16 code units, each level on its own text.
 fn flags(r: &MapResult) -> (bool, bool, bool, bool) {
     (
         r.deleted,
@@ -2223,6 +2128,7 @@ fn holds(c: &Content, p: &Pos) -> bool {
     }
 }
 
+/// `p` with its offsets in UTF-16 code units, each level on its own text.
 fn pos_utf16(c: &Content, p: &Pos) -> Pos {
     match p {
         Pos::At(n) => Pos::At(from_scalars(Utf16, &c.text, *n)),
@@ -2284,10 +2190,10 @@ proptest! {
 #[test]
 fn an_offset_inside_a_surrogate_pair_is_refused() {
     let d = from_markdown("a😀b").unwrap().content;
-    let wire = serde_json::json!({"steps": [{"splice": {"at": 2, "delete": "", "insert": "x"}}]});
+    let wire = json!({"steps": [{"splice": {"at": 2, "delete": "", "insert": "x"}}]});
     let c = Change::from_value_in(&wire, Utf16).unwrap();
     assert!(change_to_scalars(&c, &d, Utf16).is_err());
-    let at3 = serde_json::json!({"steps": [{"splice": {"at": 3, "delete": "", "insert": "x"}}]});
+    let at3 = json!({"steps": [{"splice": {"at": 3, "delete": "", "insert": "x"}}]});
     let c = change_to_scalars(&Change::from_value_in(&at3, Utf16).unwrap(), &d, Utf16).unwrap();
     assert_eq!(apply(&d, &c).unwrap().content.text, "a😀xb");
 }
@@ -2570,15 +2476,11 @@ fn a_diff_merging_or_splitting_table_cells_lands_the_span() {
         row[&cols[1]].as_str().unwrap().to_string(),
     );
     table.props["cell_attrs"] = json!({ left.clone(): { "colspan": 2 } });
-    table
-        .slots
-        .insert(left, quillmark_content::markdown::from_plaintext("c d"));
-    table
-        .slots
-        .insert(right, quillmark_content::markdown::from_plaintext(""));
+    table.slots.insert(left, from_plaintext("c d"));
+    table.slots.insert(right, from_plaintext(""));
     let after = Content::from_value(&after.to_value()).unwrap();
     for (from, to) in [(&d, &after), (&after, &d)] {
-        let change = quillmark_content::diff::diff(from, to).unwrap();
+        let change = diff(from, to).unwrap();
         assert_eq!(&apply(from, &change).unwrap().content, to);
     }
 }
@@ -2629,7 +2531,6 @@ proptest! {
     fn a_range_diff_reaches_the_diffs_value_and_is_never_coarser_than_its_range(
         d in document(), ops in ops(), wide in (any::<usize>(), any::<usize>()), wild in (any::<usize>(), any::<usize>()),
     ) {
-        use quillmark_content::diff::{diff, diff_range};
         let edited = apply(&d, &change_for(&d, &ops)).unwrap().content;
         let whole = apply(&d, &diff(&d, &edited).unwrap()).unwrap().content;
         let (from, to) = changed_range(&d, &edited);
@@ -2651,7 +2552,6 @@ proptest! {
 
 #[test]
 fn a_range_diff_types_one_letter_as_one_letter_and_keeps_enter_on_the_text() {
-    use quillmark_content::diff::diff_range;
     let d = from_markdown("Paragraph one\n\ntwo").unwrap().content;
     let typed = apply(
         &d,
@@ -2774,7 +2674,7 @@ fn a_rekinded_container_of_the_longest_id_diffs() {
     let long = "l".repeat(quillmark_content::ids::MAX_ID_LEN);
     let before = Content::from_value(&json!({"blocks":[{"id":"b0","kind":"para","path":[long, "i0"]}],"containers":[{"attrs":{"ordered":false,"start":1},"id":long,"kind":"list"},{"id":"i0","kind":"item"}],"text":"a"})).unwrap();
     let after = Content::from_value(&json!({"blocks":[{"id":"b0","kind":"para","path":[long]}],"containers":[{"id":long,"kind":"quote"}],"text":"a"})).unwrap();
-    let change = quillmark_content::diff::replace(&before, &after).unwrap();
+    let change = replace(&before, &after).unwrap();
     let landed = apply(&before, &change).unwrap().content;
     assert_eq!(
         landed

@@ -16,45 +16,21 @@ class FakeImageData {
   }
 }
 
-class FakeCanvasRenderingContext2D {
-  constructor() {
-    this.calls = []
-    this.canvas = { width: 0, height: 0 }
+// Browsers' CanvasRenderingContext2D and OffscreenCanvasRenderingContext2D are
+// siblings, neither an instance of the other, so each call makes a class of its
+// own: a shared one would match the Rust-side `instanceof` dispatch's first
+// branch alone.
+const fakeContext = () =>
+  class {
+    calls = []
+    canvas = { width: 0, height: 0 }
+    putImageData(img, dx, dy) {
+      // Copied, so the pixels outlive a reuse of the buffer on the Rust side.
+      this.calls.push({ width: img.width, height: img.height, data: new Uint8ClampedArray(img.data), dx, dy })
+    }
   }
-  putImageData(img, dx, dy) {
-    // Copy the byte view so the test can inspect pixels even if Rust later
-    // reuses the underlying buffer.
-    this.calls.push({
-      width: img.width,
-      height: img.height,
-      data: new Uint8ClampedArray(img.data),
-      dx,
-      dy,
-    })
-  }
-}
-
-// In real browsers, OffscreenCanvasRenderingContext2D and
-// CanvasRenderingContext2D do NOT share an inheritance chain: they're
-// siblings. Defining the polyfill as an independent class (not a subclass)
-// ensures the Rust-side `instanceof` dispatch actually exercises the
-// second branch, instead of matching `CanvasRenderingContext2D` via
-// inheritance.
-class FakeOffscreenCanvasRenderingContext2D {
-  constructor() {
-    this.calls = []
-    this.canvas = { width: 0, height: 0 }
-  }
-  putImageData(img, dx, dy) {
-    this.calls.push({
-      width: img.width,
-      height: img.height,
-      data: new Uint8ClampedArray(img.data),
-      dx,
-      dy,
-    })
-  }
-}
+const FakeCanvasRenderingContext2D = fakeContext()
+const FakeOffscreenCanvasRenderingContext2D = fakeContext()
 
 beforeAll(() => {
   globalThis.ImageData = FakeImageData
@@ -84,14 +60,14 @@ const TEST_PLATE = `#import "@local/quillmark-helper:0.2.0" as qm
 
 #qm.data.at("$body")`
 
-function openQuill() {
+function openQuill(plate = TEST_PLATE) {
   const engine = new Engine()
-  const quill = Quill.fromTree(makeQuill({ name: 'test_quill', plate: TEST_PLATE }))
+  const quill = Quill.fromTree(makeQuill({ name: 'test_quill', plate }))
   return { engine, quill }
 }
 
-function openSession() {
-  const { engine, quill } = openQuill()
+function openSession(plate) {
+  const { engine, quill } = openQuill(plate)
   return engine.open(quill, Document.parse(TEST_MARKDOWN))
 }
 
@@ -139,10 +115,7 @@ function arrayElementSession() {
 }
 
 /** Asserts a captured `putImageData` call's RGBA buffer carries both visible
- * ink (non-white, opaque pixels) and opaque background: catches a rasterizer
- * regression that wrote zeros, swapped channels, or skipped demultiply.
- * Shared by the typst and acroform paint tests below; the two rasterizers
- * differ, but this ink/opacity scan is the same check on either buffer. */
+ * ink (non-white, opaque pixels) and opaque background. */
 function expectInkAndOpaquePixels(call) {
   let inkPixels = 0
   let opaquePixels = 0
@@ -159,7 +132,7 @@ describe('LiveSession canvas preview', () => {
   it('positionAt and locate cross the boundary as ContentHit / caret rect', () => {
     // Where the boxes land and which offsets they cover is geometry, owned by
     // `backends/typst/tests/content_regions.rs` and
-    // `quillmark/tests/sample_memo_regions_test.rs`. Here: the navigation verbs
+    // `quillmark/tests/sample_memo/regions.rs`. Here: the navigation verbs
     // reach JS with their declared shapes, addressed by DocPath, and a miss
     // maps `None` to `undefined` rather than throwing.
     const session = openSession()
@@ -261,8 +234,6 @@ describe('LiveSession canvas preview', () => {
     expect(call.height).toBe(ctx.canvas.height)
     expect(call.data.length).toBe(call.width * call.height * 4)
 
-    // The test plate renders a title heading, so the raster carries glyph ink
-    // and an opaque page background.
     expectInkAndOpaquePixels(call)
   })
 
@@ -277,16 +248,17 @@ describe('LiveSession canvas preview', () => {
   })
 
   it('paint reduces the scale to keep the backing store within 16384 px a side', () => {
-    const session = openSession()
+    // A strip, so the raster at the ceiling stays small.
+    const session = openSession('#set page(width: 800pt, height: 10pt, margin: 0pt)')
     const { widthPt, heightPt } = session.pageSize(0)
     // Past the ceiling, and past what a 32-bit float holds.
-    for (const scale of [(16384 / Math.max(widthPt, heightPt)) * 4, 1e39, Number.MAX_VALUE]) {
+    for (const scale of [(16384 / widthPt) * 4, 1e39, Number.MAX_VALUE]) {
       const ctx = new FakeCanvasRenderingContext2D()
       session.paint(ctx, 0, scale)
 
-      expect(Math.max(ctx.canvas.width, ctx.canvas.height)).toBe(16384)
+      expect(ctx.canvas.width).toBe(16384)
       // Reduced proportionally: the page keeps its aspect ratio.
-      expect(ctx.canvas.width / ctx.canvas.height).toBeCloseTo(widthPt / heightPt, 2)
+      expect(ctx.canvas.height).toBe(Math.round((16384 * heightPt) / widthPt))
     }
   })
 
@@ -337,10 +309,6 @@ describe('LiveSession canvas preview (acroform backend)', () => {
     expect(call.height).toBe(ctx.canvas.height)
     expect(call.data.length).toBe(call.width * call.height * 4)
 
-    // COMPLETE-RASTER contract: "Dwight Space" et al. are baked into the
-    // widgets' appearance streams, so the buffer must carry non-white opaque ink
-    // (field values + form lines) AND opaque page background. A backend that
-    // returned only a blank background (no values) would fail the ink check.
     expectInkAndOpaquePixels(call)
   })
 })

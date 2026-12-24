@@ -186,5 +186,6 @@ fn a_fence_in_a_list_item_closes_with_the_item() {
             .iter()
             .all(|w| w.code.as_deref() != Some("parse::unclosed_code_block"))
     );
-    super::assert_round_trip("list-item fence", src);
+    let emitted = out.document.to_markdown();
+    assert_eq!(super::parse(&emitted), out.document, "{emitted}");
 }

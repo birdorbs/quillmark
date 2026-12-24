@@ -4,20 +4,12 @@
 
 use quillmark_core::region::HitGranularity;
 use quillmark_core::session::LiveSession;
-use quillmark_typst::TypstBackend;
 
 mod common;
 use common::{body_session, content, quill_with_plate as quill, yaml};
 
 fn open(schema: &str, plate: &str, data: serde_json::Value) -> LiveSession {
-    LiveSession::open(
-        &TypstBackend::default(),
-        &quill(&yaml(schema), plate),
-        &data,
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("open")
+    common::open(&quill(&yaml(schema), plate), &data)
 }
 
 fn centre(rect: [f32; 4]) -> (f32, f32) {
@@ -202,14 +194,7 @@ fn a_scalar_printed_in_an_imported_module_surfaces_a_region() {
             ),
         ],
     );
-    let session = LiveSession::open(
-        &TypstBackend::default(),
-        &q,
-        &serde_json::json!({ "count": 1042 }),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("open");
+    let session = common::open(&q, &serde_json::json!({ "count": 1042 }));
     let regions = session.regions();
     let count = regions
         .iter()
@@ -501,12 +486,9 @@ fn form_field_path_rejected_when_address_tables_are_empty() {
 #import "@local/quillmark-helper:0.2.0" as qm
 #qm.form-field("S", type: "text", value: "x", field: "subject")
 "#;
-    let err = LiveSession::open(
-        &TypstBackend::default(),
+    let err = common::try_open(
         &quill(&yaml("schema:\n  main: {}\n"), PLATE),
         &serde_json::json!({}),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
     )
     .err()
     .expect("an address must still fail when the tables are empty, not absent");
@@ -544,20 +526,19 @@ fn adversarial_codegen_inputs_still_compile() {
         ],
         ..Content::empty()
     };
-    LiveSession::open(&TypstBackend::default(),
-            &quill(
-                &yaml("schema:\n  main:\n    fields:\n      prose: { type: richtext, shape: blocks }\n      overlap: { type: richtext, shape: blocks }\n"),
-                PLATE,
+    common::open(
+        &quill(
+            &yaml(
+                "schema:\n  main:\n    fields:\n      prose: { type: richtext, shape: blocks }\n      overlap: { type: richtext, shape: blocks }\n",
             ),
-            &serde_json::json!({
-                "prose": content("Please <u>sign here"),
-                "overlap": overlap.to_value(),
-                "n": i64::MIN,
-            }),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("adversarial data must still compile");
+            PLATE,
+        ),
+        &serde_json::json!({
+            "prose": content("Please <u>sign here"),
+            "overlap": overlap.to_value(),
+            "n": i64::MIN,
+        }),
+    );
 }
 
 /// `aaa` is painted first, `zzz` on top of it; a click in the shared box must

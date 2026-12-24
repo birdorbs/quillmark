@@ -3,7 +3,6 @@
 
 use quillmark_core::link::{LinkTarget, PageLink};
 use quillmark_core::session::LiveSession;
-use quillmark_typst::TypstBackend;
 
 mod common;
 
@@ -21,17 +20,13 @@ fn open(markdown: &str) -> LiveSession {
 }
 
 fn open_plate(plate: &str, markdown: &str) -> LiveSession {
-    LiveSession::open(
-        &TypstBackend::default(),
+    common::open(
         &common::quill_with_plate(
             &common::yaml("schema:\n  main:\n    body:\n    fields: {}\n"),
             plate,
         ),
         &serde_json::json!({ "$body": common::content(markdown) }),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
     )
-    .expect("compiles")
 }
 
 fn to_url<'a>(links: &'a [PageLink], want: &str) -> Vec<&'a PageLink> {

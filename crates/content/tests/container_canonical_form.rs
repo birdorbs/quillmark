@@ -1,10 +1,9 @@
 //! Exhaustive guard on the container canonical form.
 //!
 //! `Content::normalize` derives `ordinal`, `checked` and `instance` from run
-//! structure, and the direct-write lane — a client building containers by hand
-//! and committing them through `SetContainers` or a storage decode — is where
-//! every shape the Markdown importer never mints comes from. Two properties, checked over every
-//! container-path sequence in a small space rather than sampled:
+//! structure, and a stored v1 value can hold shapes the Markdown importer
+//! never mints. Two properties, checked over every container-path sequence in
+//! a small space rather than sampled:
 //!
 //! 1. **Idempotence.** `normalize` is the fixed point the canonical
 //!    serialization commits to, so a second pass must change nothing.
@@ -16,18 +15,7 @@ use quillmark_content::lines::model::{Container, Content, Line, LineKind, Lines}
 use quillmark_content::markdown;
 use quillmark_content::migrate::from_lines;
 
-/// Whether `rt`, migrated, is the content its own markdown imports to.
-fn is_fixed_point(rt: &Lines) -> bool {
-    let lifted = from_lines(rt);
-    let md = markdown::to_markdown(&lifted);
-    markdown::from_markdown(&md).expect("re-imports").content == lifted
-}
-
-fn to_markdown(rt: &Lines) -> String {
-    markdown::to_markdown(&from_lines(rt))
-}
-
-/// Containers a hand-built path can hold: lists, quotes and elements.
+/// Containers a stored path can hold: lists and quotes.
 fn alphabet() -> Vec<Container> {
     let mut v = Vec::new();
     for ordered in [false, true] {
@@ -81,52 +69,43 @@ fn build(paths: &[&Vec<Container>]) -> Lines {
     Content::new(text, lines).into_lines()
 }
 
+fn assert_fixed_point(paths: &[&Vec<Container>]) -> Lines {
+    let rt = build(paths);
+    assert_eq!(rt.validate(), Ok(()), "{paths:?}");
+    let again = rt.clone().into_content().into_lines();
+    assert_eq!(again, rt, "normalize is not idempotent for {paths:?}");
+    let lifted = from_lines(&rt);
+    let md = markdown::to_markdown(&lifted);
+    let back = markdown::from_markdown(&md).unwrap().content;
+    assert_eq!(back, lifted, "{paths:?} -> {md:?}");
+    rt
+}
+
 /// An inner run must not continue across an *item* boundary: two inner lists
 /// under two outer items are two lists, so each restarts at ordinal 0 and
-/// neither needs a discriminator — and the markdown projection has to agree.
+/// neither needs a discriminator, and the markdown projection has to agree.
 #[test]
 fn every_normalized_pair_is_idempotent_and_a_markdown_fixed_point() {
     let ps = paths();
-    let mut broken = Vec::new();
     for a in &ps {
         for b in &ps {
-            let rt = build(&[a, b]);
-            assert_eq!(rt.validate(), Ok(()), "invalid after normalize: {rt:?}");
-            let again = rt.clone().into_content().into_lines();
-            assert_eq!(again, rt, "normalize not idempotent for {a:?} then {b:?}");
-            let md = to_markdown(&rt);
-            if !is_fixed_point(&rt) {
-                broken.push(format!("{a:?} then {b:?} -> {md:?}"));
-            }
+            assert_fixed_point(&[a, b]);
         }
     }
-    assert!(
-        broken.is_empty(),
-        "{} pairs are not fixed points, e.g. {:?}",
-        broken.len(),
-        &broken[..broken.len().min(5)]
-    );
 }
 
 /// Three deep, where an item boundary at depth 0 has to reset both the ordinal
-/// and the discriminator at depth 1.
+/// and the discriminator at depth 1. The strides keep the sweep to a sample.
 #[test]
 fn triples_over_the_container_alphabet_are_fixed_points() {
     let ps: Vec<Vec<Container>> = paths().into_iter().filter(|p| p.len() == 2).collect();
-    let mut broken = 0usize;
     for a in ps.iter().step_by(5) {
         for b in ps.iter().step_by(5) {
             for c in ps.iter().step_by(8) {
-                let rt = build(&[a, b, c]);
-                let again = rt.clone().into_content().into_lines();
-                assert_eq!(again, rt, "not idempotent: {a:?} {b:?} {c:?}");
-                if !is_fixed_point(&rt) {
-                    broken += 1;
-                }
+                assert_fixed_point(&[a, b, c]);
             }
         }
     }
-    assert_eq!(broken, 0);
 }
 
 /// Identity and projection are separate rules, and a `start`-only difference
@@ -136,29 +115,22 @@ fn triples_over_the_container_alphabet_are_fixed_points() {
 /// holds `start` at 1, the axis it misses.
 #[test]
 fn a_start_only_difference_separates_the_runs_and_still_costs_a_discriminator() {
-    let one = Container::ListItem {
+    let from = |start| Container::ListItem {
         ordered: true,
-        start: 1,
+        start,
         ordinal: 0,
         checked: None,
         instance: 0,
     };
-    let three = Container::ListItem {
-        ordered: true,
-        start: 3,
-        ordinal: 0,
-        checked: None,
-        instance: 0,
-    };
+    let (one, three) = (from(1), from(3));
     assert!(!one.same_run(&three), "start is part of the shape");
     assert!(
         one.same_weld(&three),
         "markdown cannot carry the second start"
     );
 
-    let rt = build(&[&vec![one], &vec![three]]);
+    let rt = assert_fixed_point(&[&vec![one], &vec![three]]);
     assert_eq!(rt.lines[1].containers[0].instance(), 1);
-    assert!(is_fixed_point(&rt));
 }
 
 /// The projection rule is coarser than the identity rule, never finer: two runs

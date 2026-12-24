@@ -4,14 +4,13 @@
 
 #![allow(dead_code)]
 
-use quillmark_core::session::LiveSession;
+use quillmark_core::quill::Quill;
 use quillmark_core::types::{OutputFormat, RenderOptions};
-use quillmark_typst::TypstBackend;
 use serde_json::json;
 
 use crate::common;
 
-const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+pub const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 /// The memo's heading block as plain Typst: a date line, then grids
@@ -142,7 +141,7 @@ pub fn render(plate: &str) -> Word {
 }
 
 /// The fixture quill [`render`] renders `plate` in.
-pub fn plain(plate: &str) -> quillmark_core::quill::Quill {
+pub fn plain(plate: &str) -> Quill {
     let plate = format!("#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}");
     common::quill_with_plate(&common::yaml(""), &plate)
 }
@@ -153,13 +152,12 @@ pub fn render_hosted(plate: &str) -> Word {
 }
 
 /// The fixture quill with fonts, holding `plate` with the helper as `qm`.
-pub fn hosted(plate: &str) -> quillmark_core::quill::Quill {
+pub fn hosted(plate: &str) -> Quill {
     common::host_with_plate(&format!(
         "#import \"@local/quillmark-helper:0.2.0\" as qm\n{plate}"
     ))
 }
 
-/// The baseline Typst sets the first line holding `text` on, in points.
 /// The first section's top margin, in points.
 pub fn top_margin(w: &Word) -> f64 {
     let xml = w.xml("word/document.xml");
@@ -172,13 +170,14 @@ pub fn top_margin(w: &Word) -> f64 {
         / 20.0
 }
 
-pub fn typst_baseline(quill: &quillmark_core::quill::Quill, text: &str) -> f64 {
+/// The baseline Typst sets the first line holding `text` on, in points.
+pub fn typst_baseline(quill: &Quill, text: &str) -> f64 {
     typst_line(quill, text).1
 }
 
 /// The page, from 0, and baseline of the first line Typst sets holding
 /// `text`.
-pub fn typst_line(quill: &quillmark_core::quill::Quill, text: &str) -> (u32, f64) {
+pub fn typst_line(quill: &Quill, text: &str) -> (u32, f64) {
     let doc =
         quillmark_typst::testing::layout(quill, &json!({}), common::test_date()).expect("layout");
     doc.nodes
@@ -194,18 +193,16 @@ pub fn typst_line(quill: &quillmark_core::quill::Quill, text: &str) -> (u32, f64
         .unwrap_or_else(|| panic!("no line {text:?}"))
 }
 
-pub fn render_quill(quill: &quillmark_core::quill::Quill) -> Word {
-    let session = LiveSession::open(
-        &TypstBackend::default(),
-        quill,
-        &json!({}),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("open");
-    let result = session
-        .render(&RenderOptions::default().with_output_format(OutputFormat::DOCX))
-        .expect("render");
+pub fn render_quill(quill: &Quill) -> Word {
+    render_data(quill, &json!({}))
+}
+
+/// The DOCX `quill` renders `data` to.
+pub fn render_data(quill: &Quill, data: &serde_json::Value) -> Word {
+    let docx = RenderOptions::default().with_output_format(OutputFormat::DOCX);
+    let result = common::open(quill, data).render(&docx).expect("render");
+    assert_eq!(result.artifacts.len(), 1, "a DOCX render is one artifact");
+    assert_eq!(result.artifacts[0].output_format, OutputFormat::DOCX);
     Word {
         parts: unzip(&result.artifacts[0].bytes),
         codes: result
@@ -225,6 +222,13 @@ impl Word {
             .find(|(n, _)| n == name)
             .unwrap_or_else(|| panic!("no part {name}"));
         String::from_utf8(bytes.clone()).expect("utf-8")
+    }
+
+    /// The bytes of each picture stored with the extension `ext`.
+    pub fn media(&self, ext: &str) -> Vec<&[u8]> {
+        let held = |name: &str| name.starts_with("word/media/") && name.ends_with(ext);
+        let parts = self.parts.iter().filter(|(name, _)| held(name));
+        parts.map(|(_, b)| b.as_slice()).collect()
     }
 
     pub fn has(&self, code: &str) -> bool {

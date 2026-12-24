@@ -575,41 +575,41 @@ mod tests {
         assert_eq!(bad.distance(0, 999.0, 999.0), None);
     }
 
+    /// The wire a binding hands a host: an absent `span` is omitted.
     #[test]
-    fn optional_span_omitted_when_none() {
-        let region = RenderedRegion {
-            field: "subject".to_string(),
+    fn a_region_and_a_hit_round_trip_through_json() {
+        use serde_json::json;
+
+        let region = |span| RenderedRegion {
+            field: "body".to_string(),
             page: 0,
             rect: [1.0, 2.0, 3.0, 4.0],
-            span: None,
+            span,
         };
-        let json = serde_json::to_string(&region).unwrap();
-        assert!(!json.contains("span"), "scalar region omits span: {json}");
-        let back: RenderedRegion = serde_json::from_str(&json).unwrap();
-        assert_eq!(back, region);
-    }
+        let scalar = json!({ "field": "body", "page": 0, "rect": [1.0, 2.0, 3.0, 4.0] });
+        let mut segment = scalar.clone();
+        segment["span"] = json!([0, 5]);
+        for (region, wire) in [(region(None), scalar), (region(Some([0, 5])), segment)] {
+            assert_eq!(serde_json::to_value(&region).unwrap(), wire);
+            assert_eq!(
+                serde_json::from_value::<RenderedRegion>(wire).unwrap(),
+                region
+            );
+        }
 
-    #[test]
-    fn content_hit_round_trips_through_json() {
-        let hit = ContentHit {
-            field: "body".to_string(),
-            pos: 42,
-            granularity: Some(HitGranularity::Cluster),
-        };
-        let json = serde_json::to_string(&hit).unwrap();
-        assert!(json.contains("\"field\":\"body\"") && json.contains("\"pos\":42"));
-        assert!(json.contains("\"granularity\":\"cluster\""), "{json}");
-        let back: ContentHit = serde_json::from_str(&json).unwrap();
-        assert_eq!(back, hit);
-
-        let seg = ContentHit {
-            field: "body".to_string(),
-            pos: 7,
-            granularity: Some(HitGranularity::Segment),
-        };
-        let json = serde_json::to_string(&seg).unwrap();
-        assert!(json.contains("\"granularity\":\"segment\""), "{json}");
-        assert_eq!(serde_json::from_str::<ContentHit>(&json).unwrap(), seg);
+        for (granularity, token) in [
+            (HitGranularity::Cluster, "cluster"),
+            (HitGranularity::Segment, "segment"),
+        ] {
+            let hit = ContentHit {
+                field: "body".to_string(),
+                pos: 42,
+                granularity: Some(granularity),
+            };
+            let wire = json!({ "field": "body", "pos": 42, "granularity": token });
+            assert_eq!(serde_json::to_value(&hit).unwrap(), wire);
+            assert_eq!(serde_json::from_value::<ContentHit>(wire).unwrap(), hit);
+        }
     }
 
     fn content(field: &str, page: usize, rect: [f32; 4], span: [usize; 2]) -> RenderedRegion {
@@ -636,17 +636,9 @@ mod tests {
         assert_eq!(boxes[0].span, Some([0, 40]), "page-0 union span");
         assert_eq!(boxes[1].page, 1);
         assert_eq!(boxes[1].rect, [10.0, 700.0, 150.0, 720.0]);
-    }
 
-    #[test]
-    fn field_boxes_empty_for_span_less_field() {
-        let regions = vec![RenderedRegion {
-            field: "subject".to_string(),
-            page: 0,
-            rect: [10.0, 740.0, 90.0, 752.0],
-            span: None,
-        }];
-        assert!(field_boxes(&regions, "subject").is_empty());
+        let span_less = [RenderedRegion::new("subject".to_string(), 0, [0.0; 4])];
+        assert!(field_boxes(&span_less, "subject").is_empty());
     }
 
     /// Interleaved kinds, so the per-kind ordinal is not the absolute index.

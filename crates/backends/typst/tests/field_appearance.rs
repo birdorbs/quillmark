@@ -2,19 +2,27 @@
 //! the stamped PDF: each widget's `/DA` and `/Q`, and the `/DR` `/Font` the
 //! `/DA` names resolve against.
 
+use std::collections::{BTreeMap, HashMap};
+
 mod common;
 
-/// The parsed document, its AcroForm dict, and a `/T` → widget map.
-fn acroform(
-    plate: &str,
-) -> (
-    lopdf::Document,
-    lopdf::Dictionary,
-    std::collections::HashMap<String, lopdf::Dictionary>,
-) {
-    quillmark_fixtures::acroform::parse(
+/// A `/T` → widget map, and the base font of each name `/DR` `/Font` registers.
+fn acroform(plate: &str) -> (HashMap<String, lopdf::Dictionary>, BTreeMap<String, String>) {
+    let (doc, af, widgets) = quillmark_fixtures::acroform::parse(
         &common::compile(plate, &serde_json::json!({})).expect("compile ok"),
-    )
+    );
+    let name = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    let resources = af.get(b"DR").unwrap().as_dict().unwrap();
+    let fonts = resources.get(b"Font").unwrap().as_dict().unwrap();
+    let fonts = fonts
+        .iter()
+        .map(|(key, v)| {
+            let font = doc.get_object(v.as_reference().unwrap()).unwrap();
+            let base = font.as_dict().unwrap().get(b"BaseFont").unwrap();
+            (name(key), name(base.as_name().unwrap()))
+        })
+        .collect();
+    (widgets, fonts)
 }
 
 fn da(w: &lopdf::Dictionary) -> String {
@@ -30,39 +38,13 @@ const PLATE: &str = r#"
 #qm.form-field("centred", type: "text", font: "courier", align: "center")
 "#;
 
-/// The base fonts `/DR` `/Font` registers, sorted.
-fn dr_base_fonts(doc: &lopdf::Document, af: &lopdf::Dictionary) -> Vec<String> {
-    let fonts = af
-        .get(b"DR")
-        .unwrap()
-        .as_dict()
-        .unwrap()
-        .get(b"Font")
-        .unwrap()
-        .as_dict()
-        .unwrap();
-    let mut base_fonts: Vec<String> = fonts
-        .iter()
-        .map(|(_, v)| {
-            let f = doc
-                .get_object(v.as_reference().unwrap())
-                .unwrap()
-                .as_dict()
-                .unwrap();
-            String::from_utf8_lossy(f.get(b"BaseFont").unwrap().as_name().unwrap()).into_owned()
-        })
-        .collect();
-    base_fonts.sort();
-    base_fonts
-}
-
 /// Quadding is written only when it moves the text, left being the PDF
 /// default. A `/DA` naming a face absent from `/DR` `/Font` is undefined
 /// behavior, so every face used must resolve, and Helvetica must be there for
 /// the form-level `/DA` even when no widget asks for it.
 #[test]
 fn the_dials_reach_da_q_and_dr() {
-    let (doc, af, w) = acroform(PLATE);
+    let (w, fonts) = acroform(PLATE);
     assert_eq!(da(&w["plain"]), "/Helv 0 Tf 0 g");
     assert_eq!(da(&w["dated"]), "/TiRo 12 Tf 0 g");
     assert_eq!(da(&w["centred"]), "/Cour 0 Tf 0 g");
@@ -71,28 +53,21 @@ fn the_dials_reach_da_q_and_dr() {
     assert_eq!(w["dated"].get(b"Q").unwrap().as_i64().unwrap(), 2);
     assert_eq!(w["centred"].get(b"Q").unwrap().as_i64().unwrap(), 1);
 
+    let named = |key: &str, base: &str| (key.to_string(), base.to_string());
     assert_eq!(
-        dr_base_fonts(&doc, &af),
-        ["Courier", "Helvetica", "Times-Roman"]
+        fonts.into_iter().collect::<Vec<_>>(),
+        [
+            named("Cour", "Courier"),
+            named("Helv", "Helvetica"),
+            named("TiRo", "Times-Roman")
+        ]
     );
-    let fonts = af
-        .get(b"DR")
-        .unwrap()
-        .as_dict()
-        .unwrap()
-        .get(b"Font")
-        .unwrap()
-        .as_dict()
-        .unwrap();
-    for key in ["Helv", "TiRo", "Cour"] {
-        assert!(fonts.has(key.as_bytes()), "/DR /Font is missing /{key}");
-    }
 }
 
 /// A quill that never touches the dials registers one Helvetica in `/DR`.
 #[test]
 fn untouched_fields_register_helvetica_alone() {
-    let (doc, af, _) = acroform(
+    let (_, fonts) = acroform(
         r#"
 #import "@local/quillmark-helper:0.2.0" as qm
 
@@ -100,7 +75,7 @@ fn untouched_fields_register_helvetica_alone() {
 #qm.form-field("a", type: "text")
 "#,
     );
-    assert_eq!(dr_base_fonts(&doc, &af), ["Helvetica"]);
+    assert_eq!(fonts.into_values().collect::<Vec<_>>(), ["Helvetica"]);
 }
 
 /// `0pt` reaches the PDF as `0 Tf`, which *is* auto-size, so it has to be
@@ -157,14 +132,10 @@ schema:
     fields:
       subject: { type: text }
 ";
-    let session = quillmark_core::session::LiveSession::open(
-        &quillmark_typst::TypstBackend::default(),
+    let session = common::open(
         &common::quill_with_plate(&common::yaml(SCHEMA), PLATE),
         &serde_json::json!({ "$cards": [{ "$kind": "aside" }, { "$kind": "note" }] }),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("open");
+    );
     let warned: Vec<_> = session
         .warnings()
         .iter()

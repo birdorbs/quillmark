@@ -68,30 +68,15 @@ mod tests {
     }
 
     #[test]
-    fn object_with_properties_blanks_each_scalar_leaf() {
-        let schema = field(
-            r#"
-type: object
-properties:
-  street: { type: text }
-  zip: { type: integer }
-  active: { type: boolean }
-"#,
-        );
-
-        assert_eq!(
-            blank(&schema).into_json(),
-            json!({ "street": empty_text(), "zip": 0, "active": false })
-        );
-    }
-
-    #[test]
-    fn nested_object_recurses_to_blank_leaves() {
+    fn an_object_recurses_to_blank_leaves() {
         let schema = field(
             r#"
 type: object
 properties:
   name: { type: text }
+  bio: { type: richtext, shape: blocks }
+  zip: { type: integer }
+  active: { type: boolean }
   address:
     type: object
     properties:
@@ -104,6 +89,9 @@ properties:
             blank(&schema).into_json(),
             json!({
                 "name": empty_text(),
+                "bio": quillmark_content::model::Content::empty().to_value(),
+                "zip": 0,
+                "active": false,
                 "address": { "city": empty_text(), "tags": [] }
             })
         );

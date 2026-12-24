@@ -5,7 +5,6 @@
 //! region comes from.
 
 use quillmark_core::{region::RenderedRegion, session::LiveSession};
-use quillmark_typst::TypstBackend;
 
 mod common;
 use common::{quill_with_plate as quill, yaml};
@@ -31,11 +30,15 @@ Wide #box(width: 40pt, height: 12pt, fill: black) text.
 const SCALE: f32 = 4.0;
 
 fn open() -> LiveSession {
-    LiveSession::open(&TypstBackend::default(), &quill(
-            &yaml("schema:\n  main:\n    fields:\n      inline_field: { type: text }\n      centered_field: { type: text }\n"),
+    common::open(
+        &quill(
+            &yaml(
+                "schema:\n  main:\n    fields:\n      inline_field: { type: text }\n      centered_field: { type: text }\n",
+            ),
             PLATE,
-        ), &serde_json::json!({}), common::test_date(), quillmark_core::attachment::Attachments::new())
-        .expect("open")
+        ),
+        &serde_json::json!({}),
+    )
 }
 
 /// The bounding box, in Typst top-left-origin points, of the pixels that differ

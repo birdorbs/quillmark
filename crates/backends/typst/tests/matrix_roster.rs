@@ -2,7 +2,6 @@
 //! data, a card and a table row, and the regions a plate claims with them.
 
 use quillmark_core::session::LiveSession;
-use quillmark_typst::TypstBackend;
 
 mod common;
 
@@ -45,17 +44,14 @@ fn data() -> serde_json::Value {
     })
 }
 
-fn open(body: &str) -> Result<quillmark_core::session::LiveSession, String> {
+fn open(body: &str) -> Result<LiveSession, String> {
     let plate = format!(
         "#import \"@local/quillmark-helper:0.2.0\" as qm\n\
          #set page(width: 400pt, height: 400pt, margin: 20pt)\n{body}\n"
     );
-    LiveSession::open(
-        &TypstBackend::default(),
+    common::try_open(
         &common::quill_with_plate(&common::yaml(SCHEMA), &plate),
         &data(),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
     )
     .map_err(|e| format!("{e:?}"))
 }

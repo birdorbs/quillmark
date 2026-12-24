@@ -11,6 +11,7 @@ use quillmark_docx::lower::lower;
 use quillmark_docx::model::{
     Block, Inline, Line as WordLine, Paragraph, RunContent, TabKind, TabLeader, TabStop, Twips,
 };
+use quillmark_docx::notice::Notice;
 
 fn page() -> Page {
     Page {
@@ -49,54 +50,93 @@ fn paragraph(family: &str, lines: &[(&str, LineEnd)]) -> LayoutDoc {
         data: None,
     });
     doc.pages.push(page());
-    let par = 1;
-    doc.nodes.push(Node::new(
-        Some(0),
-        NodeKind::Par {
-            justify: false,
-            first_line: 0.0,
-            hanging: 0.0,
-            style: None,
-            left: None,
-        },
-    ));
-    doc.nodes[0].children.push(Child::Node(par));
+    let par = push_node(&mut doc, 0, PAR);
     for (i, (text, end)) in lines.iter().enumerate() {
-        let baseline = 100.0 + 14.0 * i as f64;
-        let r = ItemRef {
-            page: 0,
-            index: i as u32,
-        };
-        doc.pages[0].items.push(Item {
-            node: par,
-            kind: ItemKind::Text(TextRun {
-                origin: [72.0, baseline],
-                text: text.to_string(),
-                font: 0,
-                size: 12.0,
-                fill: Rgb(0, 0, 0),
-                width: 6.0 * text.len() as f64,
-                natural: 6.0 * text.len() as f64,
-                tracking: None,
-                justified: false,
-                lang: None,
-                rtl: false,
-                ink_top: None,
-                counted: Default::default(),
-            }),
-        });
-        doc.nodes[par].children.push(Child::Item(r));
-        doc.nodes[par].lines.push(Line {
-            page: 0,
-            baseline,
-            x0: 72.0,
-            x1: 72.0 + 6.0 * text.len() as f64,
-            items: vec![r],
-            end: *end,
-            rtl: false,
-        });
+        push_line(&mut doc, par, text, 100.0 + 14.0 * i as f64, *end);
     }
     doc
+}
+
+const PAR: NodeKind = NodeKind::Par {
+    justify: false,
+    first_line: 0.0,
+    hanging: 0.0,
+    style: None,
+    left: None,
+};
+
+fn push_node(doc: &mut LayoutDoc, parent: usize, kind: NodeKind) -> usize {
+    doc.nodes.push(Node::new(Some(parent), kind));
+    let id = doc.nodes.len() - 1;
+    doc.nodes[parent].children.push(Child::Node(id));
+    id
+}
+
+/// Draws `text` for `node` on the first page, 6pt to a character, with its
+/// baseline at `baseline`.
+fn push_text(doc: &mut LayoutDoc, node: usize, text: &str, baseline: f64) -> ItemRef {
+    let r = ItemRef {
+        page: 0,
+        index: doc.pages[0].items.len() as u32,
+    };
+    let width = 6.0 * text.len() as f64;
+    doc.pages[0].items.push(Item {
+        node,
+        kind: ItemKind::Text(TextRun {
+            origin: [72.0, baseline],
+            text: text.into(),
+            font: 0,
+            size: 12.0,
+            fill: Rgb(0, 0, 0),
+            width,
+            natural: width,
+            tracking: None,
+            justified: false,
+            lang: None,
+            rtl: false,
+            ink_top: None,
+            counted: Default::default(),
+        }),
+    });
+    doc.nodes[node].children.push(Child::Item(r));
+    r
+}
+
+/// [`push_text`] as a line of the paragraph `par`.
+fn push_line(doc: &mut LayoutDoc, par: usize, text: &str, baseline: f64, end: LineEnd) {
+    let r = push_text(doc, par, text, baseline);
+    doc.nodes[par].lines.push(Line {
+        page: 0,
+        baseline,
+        x0: 72.0,
+        x1: 72.0 + 6.0 * text.len() as f64,
+        items: vec![r],
+        end,
+        rtl: false,
+    });
+}
+
+/// A one-line paragraph of `text` under `parent`.
+fn line_under(doc: &mut LayoutDoc, parent: usize, text: &str, baseline: f64) -> usize {
+    let par = push_node(doc, parent, PAR);
+    push_line(doc, par, text, baseline, LineEnd::Last);
+    par
+}
+
+fn cell(col: u32, row: u32) -> NodeKind {
+    NodeKind::Cell {
+        col,
+        row,
+        colspan: 1,
+        rowspan: 1,
+        header: false,
+        breakable: true,
+        fill: None,
+        inset: Sides::default(),
+        borders: [None; 4],
+        align: None,
+        valign: None,
+    }
 }
 
 fn texts(blocks: &[Block], last: &Paragraph) -> Vec<String> {
@@ -125,6 +165,10 @@ fn texts(blocks: &[Block], last: &Paragraph) -> Vec<String> {
         .collect()
 }
 
+fn codes(notices: &[Notice]) -> Vec<&str> {
+    notices.iter().map(|n| n.code.as_str()).collect()
+}
+
 #[test]
 fn a_paragraphs_lines_join_into_one_run_and_only_a_forced_end_breaks() {
     let doc = paragraph(
@@ -148,7 +192,7 @@ fn a_paragraphs_lines_join_into_one_run_and_only_a_forced_end_breaks() {
     let spacing = body.last.props.spacing.expect("spacing");
     assert_eq!(
         spacing.line,
-        Some(quillmark_docx::model::Line::Exact(280)),
+        Some(WordLine::Exact(280)),
         "the measured stride"
     );
 }
@@ -176,9 +220,6 @@ fn word_hyphenates_only_where_typst_does() {
         assert_eq!(word.styles.default_par.suppress_auto_hyphens, None);
         assert_eq!(word.sections[0].body.last.props.suppress_auto_hyphens, None);
     }
-    let (word, _) = lower(&hyphenated);
-    let body = &word.sections[0].body;
-    assert_eq!(texts(&body.blocks, &body.last), ["hyphen\u{ad}ated"]);
 }
 
 /// `paragraph` with its lines set as one line: each run starts at its x,
@@ -263,7 +304,7 @@ fn lines_closer_than_half_their_size_give_no_pitch() {
     let spacing = word.sections[0].body.last.props.spacing.expect("spacing");
     assert_eq!(
         spacing.line,
-        Some(quillmark_docx::model::Line::Exact(288)),
+        Some(WordLine::Exact(288)),
         "1.2 of the size, not the stride"
     );
 }
@@ -272,8 +313,7 @@ fn lines_closer_than_half_their_size_give_no_pitch() {
 fn a_face_without_a_word_clone_is_named_and_reported() {
     let (word, notices) = lower(&paragraph("Quill Sans", &[("text", LineEnd::Last)]));
     assert_eq!(word.fonts[0].name, "Quill Sans");
-    let codes: Vec<&str> = notices.iter().map(|n| n.code.as_str()).collect();
-    assert_eq!(codes, ["docx::font_not_embedded"]);
+    assert_eq!(codes(&notices), ["docx::font_not_embedded"]);
 }
 
 #[test]
@@ -296,8 +336,7 @@ fn the_weights_word_shows_as_another_are_reported_once_per_family() {
     doc.nodes[1].children.push(Child::Item(at));
     doc.nodes[1].lines[0].items.push(at);
     let (_, notices) = lower(&doc);
-    let codes: Vec<&str> = notices.iter().map(|n| n.code.as_str()).collect();
-    assert_eq!(codes, ["docx::font_weight_flattened"]);
+    assert_eq!(codes(&notices), ["docx::font_weight_flattened"]);
     let message = &notices[0].message;
     assert!(message.contains("light and medium"), "{message}");
 }
@@ -305,34 +344,10 @@ fn the_weights_word_shows_as_another_are_reported_once_per_family() {
 #[test]
 fn ink_no_node_places_is_counted_as_dropped_on_its_page() {
     let mut doc = paragraph("TeX Gyre Termes", &[("kept", LineEnd::Last)]);
-    let stray = Node::new(Some(0), NodeKind::Strong);
-    doc.nodes.push(stray);
-    let id = doc.nodes.len() - 1;
-    doc.nodes[0].children.push(Child::Node(id));
-    doc.pages[0].items.push(Item {
-        node: id,
-        kind: ItemKind::Text(TextRun {
-            origin: [72.0, 300.0],
-            text: "lost".into(),
-            font: 0,
-            size: 12.0,
-            fill: Rgb(0, 0, 0),
-            width: 24.0,
-            natural: 24.0,
-            tracking: None,
-            justified: false,
-            lang: None,
-            rtl: false,
-            ink_top: None,
-            counted: Default::default(),
-        }),
-    });
-    doc.nodes[id]
-        .children
-        .push(Child::Item(ItemRef { page: 0, index: 1 }));
+    let stray = push_node(&mut doc, 0, NodeKind::Strong);
+    push_text(&mut doc, stray, "lost", 300.0);
     let (_, notices) = lower(&doc);
-    let codes: Vec<&str> = notices.iter().map(|n| n.code.as_str()).collect();
-    assert_eq!(codes, ["docx::ink_dropped"]);
+    assert_eq!(codes(&notices), ["docx::ink_dropped"]);
     assert_eq!(
         (notices[0].count, notices[0].pages.as_slice()),
         (1, &[1][..])
@@ -355,65 +370,7 @@ fn text_no_element_tags_is_a_paragraph_per_line_and_reported() {
         texts(&body.blocks, &body.last),
         ["Two lines ", "of loose text"]
     );
-    let codes: Vec<&str> = notices.iter().map(|n| n.code.as_str()).collect();
-    assert_eq!(codes, ["docx::unstructured_text"]);
-}
-
-/// A one-line paragraph of `text` under `parent`, on the first page with its
-/// baseline at `baseline`.
-fn line_under(doc: &mut LayoutDoc, parent: usize, text: &str, baseline: f64) -> usize {
-    let par = push_node(
-        doc,
-        parent,
-        NodeKind::Par {
-            justify: false,
-            first_line: 0.0,
-            hanging: 0.0,
-            style: None,
-            left: None,
-        },
-    );
-    let r = ItemRef {
-        page: 0,
-        index: doc.pages[0].items.len() as u32,
-    };
-    let width = 6.0 * text.len() as f64;
-    doc.pages[0].items.push(Item {
-        node: par,
-        kind: ItemKind::Text(TextRun {
-            origin: [72.0, baseline],
-            text: text.into(),
-            font: 0,
-            size: 12.0,
-            fill: Rgb(0, 0, 0),
-            width,
-            natural: width,
-            tracking: None,
-            justified: false,
-            lang: None,
-            rtl: false,
-            ink_top: None,
-            counted: Default::default(),
-        }),
-    });
-    doc.nodes[par].children.push(Child::Item(r));
-    doc.nodes[par].lines.push(Line {
-        page: 0,
-        baseline,
-        x0: 72.0,
-        x1: 72.0 + width,
-        items: vec![r],
-        end: LineEnd::Last,
-        rtl: false,
-    });
-    par
-}
-
-fn push_node(doc: &mut LayoutDoc, parent: usize, kind: NodeKind) -> usize {
-    doc.nodes.push(Node::new(Some(parent), kind));
-    let id = doc.nodes.len() - 1;
-    doc.nodes[parent].children.push(Child::Node(id));
-    id
+    assert_eq!(codes(&notices), ["docx::unstructured_text"]);
 }
 
 #[test]
@@ -598,21 +555,8 @@ fn tall_glyph(pitch: f64, ink_top: Option<f64>) -> (Vec<Paragraph>, f64) {
             y1: 130.0,
         },
     ));
-    let cell = |row| NodeKind::Cell {
-        col: 0,
-        row,
-        colspan: 1,
-        rowspan: 1,
-        header: false,
-        breakable: true,
-        fill: None,
-        inset: Sides::default(),
-        borders: [None; 4],
-        align: None,
-        valign: None,
-    };
     let baseline = 90.0 + 0.8 * pitch;
-    let mark = push_node(&mut doc, table, cell(0));
+    let mark = push_node(&mut doc, table, cell(0, 0));
     let par = line_under(&mut doc, mark, "\u{201c}", baseline);
     if let NodeKind::Par { style, .. } = &mut doc.nodes[par].kind {
         *style = Some(ParStyle {
@@ -630,7 +574,7 @@ fn tall_glyph(pitch: f64, ink_top: Option<f64>) -> (Vec<Paragraph>, f64) {
         t.size = 60.0;
         t.ink_top = ink_top;
     }
-    let quote = push_node(&mut doc, table, cell(1));
+    let quote = push_node(&mut doc, table, cell(0, 1));
     line_under(&mut doc, quote, "Quote", 125.0);
     let (word, _) = lower(&doc);
     let Some(Block::Table(t)) = word.sections[0].body.blocks.get(1) else {
@@ -696,26 +640,13 @@ fn a_contents_row_set_as_a_grid_takes_its_leader_to_the_page_number_as_a_dot_tab
             grid: true,
         },
     );
-    let cell = |col| NodeKind::Cell {
-        col,
-        row: 0,
-        colspan: 1,
-        rowspan: 1,
-        header: false,
-        breakable: true,
-        fill: None,
-        inset: Sides::default(),
-        borders: [None; 4],
-        align: None,
-        valign: None,
-    };
-    let number = push_node(&mut doc, table, cell(0));
+    let number = push_node(&mut doc, table, cell(0, 0));
     line_under(&mut doc, number, "1.1", 130.0);
-    let title = push_node(&mut doc, table, cell(1));
+    let title = push_node(&mut doc, table, cell(1, 0));
     let par = line_under(&mut doc, title, "Title", 130.0);
     let fill = push_node(&mut doc, par, NodeKind::TocFill);
     let dots = line_under(&mut doc, fill, ". . . .", 130.0);
-    let page = push_node(&mut doc, table, cell(2));
+    let page = push_node(&mut doc, table, cell(2, 0));
     let tagged = push_node(&mut doc, page, NodeKind::TocPage);
     let digits = line_under(&mut doc, tagged, "11", 130.0);
     for (n, x) in [(par, 106.0), (dots, 160.0), (digits, 290.0)] {

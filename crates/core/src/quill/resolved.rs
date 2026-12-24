@@ -293,48 +293,31 @@ schema:
 "#;
 
     #[test]
-    fn scalar_sources_authored_default_blank() {
+    fn sources_are_authored_default_or_blank_and_a_null_is_absent() {
         let quill = quill_from_yaml(QUILL);
-        // title authored; status absent (has a default); notes absent (no default).
-        let doc = parse("~~~card-yaml\n$quill: fs_test@1.0\n$kind: main\ntitle: Hello\n~~~\n");
-        let states = quill.resolve(&doc, test_date());
-        let f = &states.main.fields;
+        for status in ["", "status:\n"] {
+            let doc = parse(&format!(
+                "~~~card-yaml\n$quill: fs_test@1.0\n$kind: main\ntitle: Hello\n{status}~~~\n"
+            ));
+            let states = quill.resolve(&doc, test_date());
+            for (name, source, value) in [
+                ("title", FieldSource::Authored, "Hello"),
+                ("status", FieldSource::Default, "draft"),
+                ("notes", FieldSource::Blank, ""),
+            ] {
+                let r = row(&states.main.fields, name);
+                assert_eq!(r.source, source, "{name}");
+                assert_eq!(r.value.as_json(), &text(value), "{name}");
+            }
 
-        assert_eq!(row(f, "title").source, FieldSource::Authored);
-        assert_eq!(row(f, "title").value.as_json(), &text("Hello"));
-
-        assert_eq!(row(f, "status").source, FieldSource::Default);
-        assert_eq!(row(f, "status").value.as_json(), &text("draft"));
-
-        assert_eq!(row(f, "notes").source, FieldSource::Blank);
-        assert_eq!(row(f, "notes").value.as_json(), &text(""));
-    }
-
-    #[test]
-    fn richtext_default_reports_default_and_matches_plate() {
-        let quill = quill_from_yaml(QUILL);
-        // intro absent → its richtext `default:` (committed as content).
-        let doc = parse("~~~card-yaml\n$quill: fs_test@1.0\n$kind: main\ntitle: T\n~~~\n");
-        let states = quill.resolve(&doc, test_date());
-        let intro = row(&states.main.fields, "intro");
-
-        assert_eq!(intro.source, FieldSource::Default);
-        // The value is the content form of the default, byte-equal to the plate.
-        let plate = quill.compile_data(&doc, test_date()).expect("compile");
-        assert_eq!(intro.value.as_json(), &plate["intro"]);
-        // And it is content, not the raw markdown string.
-        assert!(intro.value.as_json().is_object());
-    }
-
-    #[test]
-    fn present_null_is_absent_takes_default_rung() {
-        let quill = quill_from_yaml(QUILL);
-        // `status:` is a present-null → treated as absent → default source.
-        let doc = parse("~~~card-yaml\n$quill: fs_test@1.0\n$kind: main\ntitle: T\nstatus:\n~~~\n");
-        let states = quill.resolve(&doc, test_date());
-        let status = row(&states.main.fields, "status");
-        assert_eq!(status.source, FieldSource::Default);
-        assert_eq!(status.value.as_json(), &text("draft"));
+            // A richtext default is its content, as the plate carries it, not
+            // the markdown it was declared as.
+            let intro = row(&states.main.fields, "intro");
+            let plate = quill.compile_data(&doc, test_date()).expect("compile");
+            assert_eq!(intro.source, FieldSource::Default);
+            assert!(intro.value.as_json().is_object());
+            assert_eq!(intro.value.as_json(), &plate["intro"]);
+        }
     }
 
     const CONTAINERS: &str = r#"
@@ -362,39 +345,28 @@ schema:
         ))
     }
 
+    /// A value conforming to no container reaches the ladder raw: the row is the
+    /// document's own under the document's own label, not the blank.
     #[test]
-    fn an_array_field_blanks_only_where_the_document_left_it_out() {
+    fn a_container_blanks_only_where_the_document_left_it_out() {
         let quill = quill_from_yaml(CONTAINERS);
-
-        // `abc` conforms to no `integer[]`, so it reaches the ladder raw. The row
-        // is the document's own text under the document's own label, not `[]`.
-        let raw = quill.resolve(&shape_doc("counts: abc\n"), test_date());
-        let r = row(&raw.main.fields, "counts");
-        assert_eq!(r.source, FieldSource::Authored);
-        assert_eq!(r.value.as_json(), &serde_json::json!("abc"));
-
+        let raw = quill.resolve(&shape_doc("counts: abc\naddress: 5\n"), test_date());
         let absent = quill.resolve(&shape_doc(""), test_date());
-        let r = row(&absent.main.fields, "counts");
-        assert_eq!(r.source, FieldSource::Blank);
-        assert_eq!(r.value.as_json(), &serde_json::json!([]));
-    }
-
-    #[test]
-    fn a_typed_dict_blanks_only_where_the_document_left_it_out() {
-        let quill = quill_from_yaml(CONTAINERS);
-
-        let raw = quill.resolve(&shape_doc("address: 5\n"), test_date());
-        let r = row(&raw.main.fields, "address");
-        assert_eq!(r.source, FieldSource::Authored);
-        assert_eq!(r.value.as_json(), &serde_json::json!(5));
-
-        let absent = quill.resolve(&shape_doc(""), test_date());
-        let r = row(&absent.main.fields, "address");
-        assert_eq!(r.source, FieldSource::Blank);
-        assert_eq!(
-            r.value.as_json(),
-            &serde_json::json!({ "street": text("") })
-        );
+        for (name, authored, blank) in [
+            ("counts", serde_json::json!("abc"), serde_json::json!([])),
+            (
+                "address",
+                serde_json::json!(5),
+                serde_json::json!({ "street": text("") }),
+            ),
+        ] {
+            let r = row(&raw.main.fields, name);
+            assert_eq!(r.source, FieldSource::Authored, "{name}");
+            assert_eq!(r.value.as_json(), &authored, "{name}");
+            let r = row(&absent.main.fields, name);
+            assert_eq!(r.source, FieldSource::Blank, "{name}");
+            assert_eq!(r.value.as_json(), &blank, "{name}");
+        }
     }
 
     // Both projections cut the one shared ladder (`ladder_sourced`), but over
@@ -550,44 +522,24 @@ schema:
         assert!(card.body.is_none());
     }
 
+    /// The wire consumers route on: `Quill.resolve` exposes it through the Wasm
+    /// surface, whose TS union carries the same three source spellings.
     #[test]
-    fn undeclared_authored_field_row_is_authored() {
-        let quill = quill_from_yaml(QUILL);
-        let doc = parse(
-            "~~~card-yaml\n$quill: fs_test@1.0\n$kind: main\ntitle: T\nextra: whatever\n~~~\n",
-        );
-        let states = quill.resolve(&doc, test_date());
-        let r = row(&states.main.fields, "extra");
-        assert_eq!(r.source, FieldSource::Authored);
-        assert_eq!(r.value.as_json(), &serde_json::json!("whatever"));
-    }
-
-    #[test]
-    fn field_source_serializes_the_blank_token() {
-        // The wire token consumers route on; `Quill.resolve` exposes it through
-        // the Wasm surface, whose TS union must carry the same three spellings.
-        let token = |s: FieldSource| serde_json::to_value(s).unwrap();
-        assert_eq!(token(FieldSource::Authored), serde_json::json!("authored"));
-        assert_eq!(token(FieldSource::Default), serde_json::json!("default"));
-        assert_eq!(token(FieldSource::Blank), serde_json::json!("blank"));
-    }
-
-    #[test]
-    fn field_state_is_name_value_and_source_only() {
-        let state = ResolvedField {
-            name: "x".to_string(),
-            value: QuillValue::from_json(serde_json::json!("v")),
-            source: FieldSource::Authored,
-        };
-        let json = serde_json::to_value(&state).unwrap();
-        let obj = json.as_object().unwrap();
-        assert_eq!(
-            obj.len(),
-            3,
-            "only name + value + source on the wire: {json}"
-        );
-        assert!(
-            obj.contains_key("name") && obj.contains_key("value") && obj.contains_key("source")
-        );
+    fn a_row_serializes_as_its_name_value_and_source_token() {
+        for (source, token) in [
+            (FieldSource::Authored, "authored"),
+            (FieldSource::Default, "default"),
+            (FieldSource::Blank, "blank"),
+        ] {
+            let state = ResolvedField {
+                name: "x".to_string(),
+                value: QuillValue::from_json(serde_json::json!("v")),
+                source,
+            };
+            assert_eq!(
+                serde_json::to_value(&state).unwrap(),
+                serde_json::json!({ "name": "x", "value": "v", "source": token })
+            );
+        }
     }
 }

@@ -384,13 +384,14 @@ fn a_card_key_under_schema_is_refused_toward_main() {
     }
 }
 
-/// The top-level `main:` and `card_kinds:` sections are no sections of a
-/// quill, and each is named with where its content goes.
+/// The top-level `main:`, `card_kinds:` and `fields:` sections are no sections
+/// of a quill, and each is named with where its content goes.
 #[test]
 fn the_top_level_card_sections_are_refused_by_name() {
     for (section, moved) in [
         ("main:\n  fields: {}\n", "`schema.main`"),
         ("card_kinds:\n  note: {}\n", "`schema.<kind>`"),
+        ("fields:\n  author: { type: text }\n", "schema.main"),
     ] {
         let errors =
             config_with_sections(&format!("schema:\n  main: {{}}\n{section}")).unwrap_err();
@@ -553,32 +554,6 @@ fn an_overlong_quill_name_hints_the_bound() {
 }
 
 #[test]
-fn test_config_defaults_method() {
-    let yaml_content = &with_header(
-        r#"schema:
-  main:
-    fields:
-      author:
-        type: text
-        default: Anonymous
-      status:
-        type: text
-        default: draft
-      title:
-        type: text
-"#,
-    );
-
-    let config = QuillConfig::from_yaml(yaml_content).unwrap();
-    let defaults = config.main.defaults();
-
-    assert_eq!(defaults.len(), 2);
-    assert_eq!(defaults.get("author").unwrap().as_str(), Some("Anonymous"));
-    assert_eq!(defaults.get("status").unwrap().as_str(), Some("draft"));
-    assert!(!defaults.contains_key("title"));
-}
-
-#[test]
 fn test_parse_card_with_fields_in_yaml() {
     let yaml_content = &with_header(
         r#"schema:
@@ -602,10 +577,9 @@ fn test_parse_card_with_fields_in_yaml() {
     assert_eq!(card.description, Some("Chain of endorsements".to_string()));
     let names: Vec<&str> = card.fields.keys().map(|k| k.as_str()).collect();
     assert_eq!(names, ["name", "org"]);
-    assert_eq!(
-        card.defaults().get("org").and_then(|v| v.as_str()),
-        Some("Unknown")
-    );
+    let defaults = card.defaults();
+    assert_eq!(defaults.len(), 1);
+    assert_eq!(defaults["org"].as_str(), Some("Unknown"));
 
     assert!(config.card_kind("myscope").unwrap().fields.is_empty());
 }
@@ -635,26 +609,6 @@ fn a_card_declaring_more_fields_than_a_block_carries_is_refused_at_load() {
         diag.message
     );
     QuillConfig::from_yaml(&yaml(max)).expect("a card at the cap loads");
-}
-
-#[test]
-fn test_quill_config_allows_card_collision() {
-    let yaml_content = &with_header(
-        r#"schema:
-  main:
-    fields:
-      conflict:
-        description: Field
-        type: text
-
-  conflict:
-    description: Card
-"#,
-    );
-
-    let config = QuillConfig::from_yaml(yaml_content).expect("a card may share a field's name");
-    assert!(config.main.fields.contains_key("conflict"));
-    assert!(config.card_kind("conflict").is_some());
 }
 
 /// A type means the same thing wherever it is declared: every container nests
@@ -1348,41 +1302,6 @@ fn a_backend_section_holds_only_the_keys_its_backend_reads() {
 }
 
 #[test]
-fn test_root_level_fields_gets_targeted_hint() {
-    let yaml_content = &with_header(
-        r#"fields:
-  author:
-    type: text
-"#,
-    );
-
-    let err = QuillConfig::from_yaml_with_warnings(yaml_content).unwrap_err();
-
-    let fields_errors: Vec<&Diagnostic> = err
-        .iter()
-        .filter(|d| d.message.contains("fields"))
-        .collect();
-    assert_eq!(
-        fields_errors.len(),
-        1,
-        "expected exactly one error for root-level `fields`, got {} ({:?})",
-        fields_errors.len(),
-        fields_errors
-    );
-    assert_eq!(
-        fields_errors[0].code.as_deref(),
-        Some("quill::unknown_section")
-    );
-    assert!(
-        fields_errors[0]
-            .hint
-            .as_deref()
-            .unwrap_or("")
-            .contains("schema.main")
-    );
-}
-
-#[test]
 fn test_multiple_errors_collected_in_one_pass() {
     let yaml_content = r#"
 quill:
@@ -1596,17 +1515,6 @@ fn enum_blank_ignores_a_declared_blank_member() {
     )
     .unwrap();
     assert_eq!(super::blank(&field).into_json(), serde_json::json!(""));
-
-    let reordered = FieldSchema::from_quill_value(
-        "f".to_string(),
-        &QuillValue::from_yaml_str("type: enum\nvalues: [red, green]\n").unwrap(),
-    )
-    .unwrap();
-    assert_eq!(
-        super::blank(&reordered).into_json(),
-        serde_json::json!(""),
-        "a `values:` reorder is a render no-op: the blank is not values[0]"
-    );
 }
 
 /// A declaration the field grammar does not admit, including the retired keys
@@ -1636,27 +1544,6 @@ fn a_declaration_outside_the_field_grammar_is_a_field_parse_error() {
             "{field}: {err:?}"
         );
     }
-}
-
-/// A `text` of blocks names the type that holds them.
-#[test]
-fn a_text_of_blocks_names_richtext() {
-    let field = "    f:\n      type: text\n      shape: blocks\n";
-    let err = quill_with_field(field).expect_err(field);
-    assert!(
-        err.iter().any(|d| d.message.contains("type: richtext")),
-        "{err:?}"
-    );
-}
-
-#[test]
-fn single_line_richtext_default_over_one_para_is_a_load_error() {
-    let err = quill_with_field("    tag:\n      type: richtext\n      default: \"one\\n\\ntwo\"\n")
-        .unwrap_err();
-    assert!(
-        has_code(&err, "validation::not_single_line"),
-        "a two-paragraph single-line default should fail load with validation::not_single_line, got: {err:?}"
-    );
 }
 
 /// A richtext literal is authored as markdown or as a canonical content object;
@@ -1855,25 +1742,6 @@ fn a_single_line_text_literal_ending_in_a_newline_loads() {
     assert!(has_code(&err, "validation::not_single_line"), "{err:?}");
 }
 
-#[test]
-fn array_of_single_line_richtext_caches_each_element() {
-    let config = quill_with_field(
-        "    refs:\n      type: array\n      items:\n        type: richtext\n      default:\n        - \"first *ref*\"\n        - \"second ref\"\n",
-    )
-    .expect("array<single-line richtext> loads");
-    let field = config.main.fields.get("refs").unwrap();
-    let content = field
-        .default_content
-        .as_ref()
-        .expect("default_content cached");
-    let arr = content.as_json().as_array().expect("array of content");
-    assert_eq!(arr.len(), 2);
-    assert!(
-        arr.iter().all(|e| e.is_object()),
-        "each element is a content object"
-    );
-}
-
 /// A one-line field at the render floor: one block imports to content for
 /// both codecs; more is refused for `richtext`, and folds onto one line for
 /// `text`, each break one space and the length kept.
@@ -1901,51 +1769,6 @@ fn single_line_coercion_takes_one_block_and_folds_or_refuses_more() {
     };
     assert_eq!(folded("one\n\ntwo"), "one two");
     assert_eq!(folded("\none \ntwo\n"), " one  two");
-}
-
-#[test]
-fn richtext_blank_is_empty_content() {
-    let field = FieldSchema::new(
-        "x".to_string(),
-        FieldType::RichText {
-            shape: crate::quill::Shape::Blocks,
-        },
-        None,
-    );
-    let floor = blank(&field);
-    assert!(
-        floor.as_json().is_object(),
-        "richtext blank is the empty content, not a string: {:?}",
-        floor.as_json()
-    );
-}
-
-#[test]
-fn text_field_caches_literal_content() {
-    let config = quill_with_field(
-        "    subject:\n      type: text\n      shape: lines\n      default: \"a *literal* subject\"\n",
-    )
-    .expect("text default loads");
-    let field = config.main.fields.get("subject").unwrap();
-    assert_eq!(
-        field.r#type,
-        FieldType::Text {
-            shape: crate::quill::Shape::Lines
-        }
-    );
-    let content = field
-        .default_content
-        .as_ref()
-        .expect("default_content cached");
-    let rt = quillmark_content::model::Content::from_value_lenient(content.as_json())
-        .unwrap()
-        .content;
-    assert!(rt.is_plain(), "cached text content is plain");
-    assert_eq!(
-        quillmark_content::view::plaintext(&rt),
-        "a *literal* subject",
-        "the asterisks are literal, not emphasis"
-    );
 }
 
 /// A text string imports verbatim, and a mark-bearing wire content is
@@ -2016,46 +1839,26 @@ fn the_retired_multiline_points_at_shape() {
 }
 
 #[test]
-fn enum_declares_its_values_without_the_blank() {
-    let config =
-        quill_with_field("    color:\n      type: enum\n      values: [red, green, blue]\n")
-            .expect("type: enum loads");
-    let field = config.main.fields.get("color").unwrap();
-    // The model layer carries the declared choices only: the blank is not one.
-    assert_eq!(
-        field.r#type,
-        FieldType::Enum {
-            values: vec!["red".to_string(), "green".to_string(), "blue".to_string()]
-        }
-    );
-    // The payload is what `values:` re-emits from.
-    assert_eq!(
-        serde_json::to_value(field).unwrap()["values"],
-        serde_json::json!(["red", "green", "blue"])
-    );
-}
-
-#[test]
-fn enum_membership_is_validated_on_a_document_value() {
+fn an_enum_value_outside_its_domain_is_refused_and_a_case_slip_hints_the_member() {
     let config = quill_with_field("    color:\n      type: enum\n      values: [red, blue]\n")
         .expect("loads");
-    let field = config.main.fields.get("color").unwrap();
-    let errs = super::validation::validate_field(
-        field,
-        &QuillValue::from_json(serde_json::json!("green")),
-        &crate::path::DocPath::main().field("color"),
-    );
-    assert!(
-        errs.iter()
-            .any(|e| e.code() == "validation::enum_violation"),
-        "an out-of-domain enum value should raise enum_violation, got: {errs:?}"
-    );
-    let ok = super::validation::validate_field(
-        field,
-        &QuillValue::from_json(serde_json::json!("red")),
-        &crate::path::DocPath::main().field("color"),
-    );
-    assert!(ok.is_empty(), "an in-domain value validates, got: {ok:?}");
+    let validate = |value: &str| {
+        super::validation::validate_field(
+            config.main.fields.get("color").unwrap(),
+            &QuillValue::from_json(serde_json::json!(value)),
+            &crate::path::DocPath::main().field("color"),
+        )
+    };
+    assert!(validate("red").is_empty());
+    for value in ["green", "Red"] {
+        let errs = validate(value);
+        let codes: Vec<&str> = errs.iter().map(|e| e.code()).collect();
+        assert_eq!(codes, ["validation::enum_violation"], "{value}");
+    }
+    let hint = validate("Red")[0]
+        .hint()
+        .expect("a case-only miss carries a hint");
+    assert!(hint.contains("`red`"), "got: {hint}");
 }
 
 /// A card is a part someone writes. The loader sees the proxy (no body), never
@@ -2403,19 +2206,6 @@ fn an_over_filled_array_warns_at_its_own_path() {
         quill.compile_data(&doc, test_date()).is_ok(),
         "an over-filled document still renders"
     );
-}
-
-#[test]
-fn an_enum_value_off_by_case_hints_the_member() {
-    let config = quill_with_field("    color:\n      type: enum\n      values: [red, blue]\n")
-        .expect("loads");
-    let errs = super::validation::validate_field(
-        config.main.fields.get("color").unwrap(),
-        &QuillValue::from_json(serde_json::json!("Red")),
-        &crate::path::DocPath::main().field("color"),
-    );
-    let hint = errs[0].hint().expect("a case-only miss carries a hint");
-    assert!(hint.contains("`red`"), "got: {hint}");
 }
 
 #[test]

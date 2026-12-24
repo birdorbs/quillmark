@@ -9,7 +9,6 @@ use serde_json::json;
 use super::{MD, bytes, parse_bound, quill};
 use crate::document::{AnchorSelector, Document, StoredDocument};
 use crate::path::DocPath;
-use crate::value::QuillValue;
 
 fn note() -> DocPath {
     "main.note".parse().unwrap()
@@ -28,21 +27,6 @@ fn anchored() -> Document {
     );
     assert_eq!(out.orphaned, [], "the quote is found in the text field");
     doc
-}
-
-#[test]
-fn a_text_field_rests_as_plain_content_and_emits_its_literal_text() {
-    let (doc, _) = parse_bound(&quill(), MD);
-    let note = doc.main().payload().get("note").unwrap().as_json();
-    assert_eq!(note["codec"], json!("plain"));
-    assert_eq!(note["text"], json!("a *literal* line"));
-
-    let md = doc.to_markdown();
-    assert!(md.contains("note: a *literal* line\n"), "{md}");
-    assert!(md.contains("  label: keep *this*\n"), "{md}");
-    let (back, warnings) = parse_bound(&quill(), &md);
-    assert!(warnings.is_empty(), "{warnings:?}");
-    assert_eq!(bytes(&back), bytes(&doc));
 }
 
 #[test]
@@ -198,26 +182,6 @@ fn a_dropped_text_anchor_reattaches_by_its_selector() {
     let out = doc.reattach(&[selector], &HashMap::new());
     assert_eq!(out.orphaned, []);
     assert_eq!(doc.anchor_context("c1").unwrap().quote, "literal");
-}
-
-#[test]
-fn a_text_value_refuses_formatting_at_the_content_level() {
-    let (mut doc, _) = parse_bound(&quill(), MD);
-    let mut value = doc.main().payload().get("note").unwrap().as_json().clone();
-    value["marks"] = json!([{ "start": 0, "end": 1, "type": "strong" }]);
-    let refused = quillmark_content::model::Content::from_value(&value);
-    assert_eq!(
-        refused,
-        Err(quillmark_content::wire::ParseError::Invalid(
-            quillmark_content::model::Invariant::NotPlain
-        ))
-    );
-    let quill = quill();
-    let mut w = quill.writer(&mut doc);
-    assert!(
-        w.set("note", QuillValue::from_json(value).into_json())
-            .is_err()
-    );
 }
 
 #[test]

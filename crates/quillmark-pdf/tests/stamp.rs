@@ -5,9 +5,10 @@
 
 use std::collections::HashMap;
 
-use lopdf::dictionary;
+use lopdf::{Dictionary, Document, Object, ObjectId, dictionary};
+use pdf_writer::types::AnnotationType;
 
-use quillmark_fixtures::pdf::BasePdf;
+use quillmark_fixtures::pdf::{BasePdf, Held, RAW_OBJECT};
 use quillmark_pdf::{
     AppearanceStates, CHECKBOX_ON_STATE, FieldSpec, FieldType, StampOptions, regions_of, stamp,
 };
@@ -55,7 +56,7 @@ fn all_four_fields() -> Vec<FieldSpec> {
         FieldType::Checkbox,
     );
     agree.schema_field = Some("agree".into());
-    agree.value = Some(quillmark_pdf::CHECKBOX_ON_STATE.into());
+    agree.value = Some(CHECKBOX_ON_STATE.into());
 
     let mut color = FieldSpec::new(
         "FavoriteColor".into(),
@@ -71,39 +72,49 @@ fn all_four_fields() -> Vec<FieldSpec> {
     vec![full, comments, agree, color]
 }
 
-/// The stamped document, its AcroForm dict, and its `/T` → widget map.
-fn stamped_with(
-    base: Vec<u8>,
-    fields: &[FieldSpec],
-    opts: &StampOptions,
-) -> (
-    lopdf::Document,
-    lopdf::Dictionary,
-    HashMap<String, lopdf::Dictionary>,
-) {
+/// A stamped document, its AcroForm dict, and its `/T` → widget map.
+type Stamped = (Document, Dictionary, HashMap<String, Dictionary>);
+
+fn stamped_with(base: Vec<u8>, fields: &[FieldSpec], opts: &StampOptions) -> Stamped {
     quillmark_fixtures::acroform::parse(&stamp(base, fields, opts).expect("stamp ok").pdf)
 }
 
-fn stamped_on(
-    base: Vec<u8>,
-    fields: &[FieldSpec],
-) -> (
-    lopdf::Document,
-    lopdf::Dictionary,
-    HashMap<String, lopdf::Dictionary>,
-) {
+fn stamped_on(base: Vec<u8>, fields: &[FieldSpec]) -> Stamped {
     stamped_with(base, fields, &StampOptions::default())
 }
 
 /// [`stamped_on`] a one-page base.
-fn stamped(
-    fields: &[FieldSpec],
-) -> (
-    lopdf::Document,
-    lopdf::Dictionary,
-    HashMap<String, lopdf::Dictionary>,
-) {
+fn stamped(fields: &[FieldSpec]) -> Stamped {
     stamped_on(build_base_pdf(1), fields)
+}
+
+fn stamp_plain(base: Vec<u8>, fields: &[FieldSpec]) -> Document {
+    let out = stamp(base, fields, &StampOptions::default()).expect("stamp ok");
+    Document::load_mem(&out.pdf).expect("lopdf reparse")
+}
+
+/// The value at `path`, `/`-separated keys below `dict`, following a reference
+/// on the way to it but not one it is.
+fn at<'a>(doc: &'a Document, dict: &'a Dictionary, path: &str) -> &'a Object {
+    let (parents, key) = path.rsplit_once('/').unwrap_or(("", path));
+    let dict = parents
+        .split('/')
+        .filter(|key| !key.is_empty())
+        .fold(dict, |dict, key| {
+            dict.get_deref(key.as_bytes(), doc)
+                .and_then(Object::as_dict)
+                .unwrap_or_else(|e| panic!("/{key} of {path}: {e}"))
+        });
+    dict.get(key.as_bytes())
+        .unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+fn name_at<'a>(doc: &'a Document, dict: &'a Dictionary, path: &str) -> &'a [u8] {
+    at(doc, dict, path).as_name().unwrap()
+}
+
+fn id_at(doc: &Document, dict: &Dictionary, path: &str) -> ObjectId {
+    at(doc, dict, path).as_reference().unwrap()
 }
 
 #[test]
@@ -118,14 +129,12 @@ fn a_text_cap_stamps_as_max_len() {
 
 #[test]
 fn stamps_all_four_field_types_into_valid_acroform() {
-    let (_, af, by_name) = stamped(&all_four_fields());
+    let (doc, af, by_name) = stamped(&all_four_fields());
 
     assert!(af.get(b"NeedAppearances").unwrap().as_bool().unwrap());
     assert!(af.get(b"SigFlags").is_err(), "no signature → no SigFlags");
 
-    let dr = af.get(b"DR").unwrap().as_dict().unwrap();
-    let fonts = dr.get(b"Font").unwrap().as_dict().unwrap();
-    assert!(fonts.has(b"Helv"), "house font Helv registered in /DR");
+    at(&doc, &af, "DR/Font/Helv");
     assert_eq!(by_name.len(), 4);
 
     let full = &by_name["FullName"];
@@ -177,68 +186,29 @@ fn signature_field_sets_sigflags() {
         w["Signature"].get(b"FT").unwrap().as_name().unwrap(),
         b"Sig"
     );
-    let page2 = doc
-        .get_object(*doc.get_pages().get(&2).unwrap())
-        .unwrap()
-        .as_dict()
-        .unwrap();
+    assert!(w["Signature"].get(b"AP").is_err(), "nothing signed to draw");
+    let page2 = doc.get_dictionary(doc.get_pages()[&2]).unwrap();
     assert!(
         page2.has(b"Annots"),
         "signature widget added to page 2 /Annots"
     );
 }
 
-/// A field-less stamp writes `/Producer` alone: no `/AcroForm`, and a trailing
-/// hex `/Title` survives the `/Info` rewrite.
-#[test]
-fn no_fields_stamps_info_producer_alone() {
-    let title = "Résumé";
-    let result = stamp(
-        BasePdf::letter(1).compact().info_title(title).build(),
-        &[],
-        &StampOptions::default(),
-    )
-    .expect("stamp ok")
-    .pdf;
-
-    let doc = lopdf::Document::load_mem(&result).expect("lopdf reparse");
-    assert!(
-        doc.catalog().unwrap().get(b"AcroForm").is_err(),
-        "producer-only stamp must not add an /AcroForm"
-    );
-    let info_ref = doc
-        .trailer
-        .get(b"Info")
-        .expect("trailer /Info")
-        .as_reference()
-        .expect("/Info indirect");
-    let info = doc.get_object(info_ref).unwrap().as_dict().unwrap();
-    assert_eq!(
-        info.get(b"Producer").unwrap().as_str().unwrap(),
-        format!("Quillmark {}", env!("CARGO_PKG_VERSION")).as_bytes()
-    );
-    let mut utf16be = vec![0xFE, 0xFF];
-    for unit in title.encode_utf16() {
-        utf16be.extend_from_slice(&unit.to_be_bytes());
-    }
-    assert_eq!(
-        info.get(b"Title").unwrap().as_str().unwrap(),
-        utf16be.as_slice(),
-        "the hex /Title survives the /Producer rewrite"
-    );
+/// `pdf` with `replacement` in place of the first `needle`: of its own length
+/// unless past the xref table, whose offsets are not rewritten.
+fn edited(pdf: &[u8], needle: &[u8], replacement: &[u8]) -> Vec<u8> {
+    let at = find_sub(pdf, needle);
+    assert!(needle.len() == replacement.len() || at > find_sub(pdf, b"\nxref\n"));
+    [&pdf[..at], replacement, &pdf[at + needle.len()..]].concat()
 }
 
-/// A one-page base whose trailer `/Size` reads `size`. The xref table precedes
-/// the trailer, so the length change leaves every stored offset intact.
-fn base_with_spliced_size(size: &str) -> Vec<u8> {
-    let base = build_base_pdf(1);
-    // Byte-level splice: the PDF binary-marker comment is not valid UTF-8.
-    let needle = b"/Size 5";
-    let at = find_sub(&base, needle);
-    let mut tampered = base[..at].to_vec();
-    tampered.extend_from_slice(format!("/Size {size}").as_bytes());
-    tampered.extend_from_slice(&base[at + needle.len()..]);
-    tampered
+/// `pdf` with `entry` written into its trailer.
+fn with_trailer(pdf: &[u8], entry: &str) -> Vec<u8> {
+    edited(
+        pdf,
+        b"trailer\n<<",
+        format!("trailer\n<< {entry}").as_bytes(),
+    )
 }
 
 fn find_sub(haystack: &[u8], needle: &[u8]) -> usize {
@@ -248,24 +218,34 @@ fn find_sub(haystack: &[u8], needle: &[u8]) -> usize {
         .unwrap_or_else(|| panic!("needle {:?} not found", String::from_utf8_lossy(needle)))
 }
 
-/// Equal-length in-place replacement of the first `needle`.
-fn replace_first(pdf: &mut [u8], needle: &[u8], replacement: &[u8]) {
-    assert_eq!(
-        needle.len(),
-        replacement.len(),
-        "in-place replace keeps length"
-    );
-    let at = find_sub(pdf, needle);
-    pdf[at..at + needle.len()].copy_from_slice(replacement);
+/// A base whose trailer `/Info` is a reference to an object holding `info`.
+fn base_with_info(info: &str) -> Vec<u8> {
+    let base = BasePdf::letter(1).raw_object(info).build();
+    with_trailer(&base, &format!("/Info {RAW_OBJECT} 0 R"))
 }
 
-/// Insert `insertion` immediately after the first `needle`.
-fn insert_after(pdf: &[u8], needle: &[u8], insertion: &[u8]) -> Vec<u8> {
-    let at = find_sub(pdf, needle) + needle.len();
-    let mut out = pdf[..at].to_vec();
-    out.extend_from_slice(insertion);
-    out.extend_from_slice(&pdf[at..]);
-    out
+/// A field-less stamp writes `/Producer` alone: no `/AcroForm`, and a hex
+/// `/Title` glued to the closing `>>` survives the `/Info` rewrite.
+#[test]
+fn no_fields_stamps_info_producer_alone() {
+    let base = base_with_info("<< /Producer (Base) /Title <FEFF00E9>>>");
+    let doc = stamp_plain(base, &[]);
+    assert!(doc.catalog().unwrap().get(b"AcroForm").is_err());
+    let text = |key: &str| at(&doc, &doc.trailer, key).as_str().unwrap();
+    assert_eq!(
+        text("Info/Producer"),
+        format!("Quillmark {}", env!("CARGO_PKG_VERSION")).as_bytes()
+    );
+    assert_eq!(text("Info/Title"), [0xFE, 0xFF, 0x00, 0xE9]);
+}
+
+/// An `/Info` reference ending at no dictionary is read as no `/Info`: the
+/// stamp writes a fresh one rather than failing.
+#[test]
+fn an_info_reference_to_a_non_dict_gets_a_fresh_info() {
+    let doc = stamp_plain(base_with_info("42"), &[]);
+    assert_ne!(id_at(&doc, &doc.trailer, "Info").0, RAW_OBJECT as u32);
+    at(&doc, &doc.trailer, "Info/Producer");
 }
 
 /// An attached PDF that does not compress is a stream holding that file as it
@@ -281,39 +261,10 @@ fn an_attached_pdfs_objects_are_not_the_bases() {
         ))
         .build();
     let field = text_field("Name", "name", 0, [10.0, 10.0, 90.0, 30.0], "Pam");
-    let out = stamp(base, &[field], &StampOptions::default()).expect("stamp ok");
-    let doc = lopdf::Document::load_mem(&out.pdf).expect("lopdf reparse");
-    let page = doc.get_object((3, 0)).unwrap().as_dict().unwrap();
-    assert_eq!(page.get(b"Type").unwrap().as_name().unwrap(), b"Page");
+    let doc = stamp_plain(base, &[field]);
+    let page = doc.get_dictionary((3, 0)).unwrap();
+    assert_eq!(name_at(&doc, page, "Type"), b"Page");
     assert!(page.get(b"Contents").is_ok());
-}
-
-/// `base` with `insertion` spliced in before the page object's closing `>>`,
-/// `startxref` re-pointed past it.
-fn with_page_insertion(base: &[u8], insertion: &[u8]) -> Vec<u8> {
-    let page_start = find_sub(base, b"3 0 obj");
-    let close = page_start + find_sub(&base[page_start..], b">>");
-    let mut tampered = base[..close].to_vec();
-    tampered.extend_from_slice(insertion);
-    tampered.extend_from_slice(&base[close..]);
-    let marker = b"startxref\n";
-    let pos = tampered
-        .windows(marker.len())
-        .rposition(|w| w == marker)
-        .unwrap()
-        + marker.len();
-    let mut end = pos;
-    while end < tampered.len() && tampered[end].is_ascii_digit() {
-        end += 1;
-    }
-    let off: usize = std::str::from_utf8(&tampered[pos..end])
-        .unwrap()
-        .parse()
-        .unwrap();
-    let mut out = tampered[..pos].to_vec();
-    out.extend_from_slice((off + insertion.len()).to_string().as_bytes());
-    out.extend_from_slice(&tampered[end..]);
-    out
 }
 
 /// Every base or field the spine's input contract refuses, refused under its
@@ -324,7 +275,7 @@ fn an_out_of_contract_input_is_refused_under_its_code() {
     let replaced = |pairs: &[(&[u8], &[u8])]| {
         let mut base = build_base_pdf(1);
         for (needle, replacement) in pairs {
-            replace_first(&mut base, needle, replacement);
+            base = edited(&base, needle, replacement);
         }
         base
     };
@@ -334,19 +285,22 @@ fn an_out_of_contract_input_is_refused_under_its_code() {
     let mut cases: Vec<(&str, Vec<u8>, Vec<FieldSpec>, &str)> = vec![
         (
             "rotated page",
-            BasePdf::letter(1).rotate(90).build(),
+            BasePdf::letter(1).page_raw("Rotate", " 90").build(),
             vec![field()],
             "pdf::rotated_page",
         ),
         (
             "indirect /Rotate",
-            BasePdf::letter(1).indirect_rotate(90).build(),
+            BasePdf::letter(1)
+                .raw_object("90")
+                .page_raw("Rotate", format!(" {RAW_OBJECT} 0 R"))
+                .build(),
             vec![field()],
             "pdf::parse",
         ),
         (
             "encrypted",
-            insert_after(&build_base_pdf(1), b"/Root 1 0 R", b" /Encrypt 1 0 R"),
+            with_trailer(&build_base_pdf(1), "/Encrypt 1 0 R"),
             vec![],
             "pdf::encrypted",
         ),
@@ -365,7 +319,9 @@ fn an_out_of_contract_input_is_refused_under_its_code() {
         // Two `/AcroForm` keys are undefined per spec.
         (
             "existing /AcroForm",
-            BasePdf::letter(1).acroform().build(),
+            BasePdf::letter(1)
+                .catalog_raw("AcroForm", " << /Fields [] >>")
+                .build(),
             vec![field()],
             "pdf::existing_acroform",
         ),
@@ -385,7 +341,7 @@ fn an_out_of_contract_input_is_refused_under_its_code() {
         // page's content stream.
         (
             "indirect /Annots",
-            with_page_insertion(&build_base_pdf(1), b" /Annots 4 0 R"),
+            BasePdf::letter(1).page_raw("Annots", " 4 0 R").build(),
             vec![field()],
             "pdf::indirect_annots",
         ),
@@ -403,7 +359,7 @@ fn an_out_of_contract_input_is_refused_under_its_code() {
         ),
         (
             "a hybrid file",
-            insert_after(&build_base_pdf(1), b"/Root 1 0 R", b" /XRefStm 9"),
+            with_trailer(&build_base_pdf(1), "/XRefStm 9"),
             vec![],
             "pdf::xref_stream",
         ),
@@ -411,28 +367,27 @@ fn an_out_of_contract_input_is_refused_under_its_code() {
             "an xref stream behind /Prev",
             {
                 let base = build_base_pdf(1);
-                let prev = format!(" /Prev {}", find_sub(&base, b"1 0 obj"));
-                insert_after(&base, b"/Root 1 0 R", prev.as_bytes())
+                with_trailer(&base, &format!("/Prev {}", find_sub(&base, b"1 0 obj")))
             },
             vec![],
             "pdf::xref_stream",
         ),
         (
             "near-u32::MAX /Size",
-            base_with_spliced_size("4294967295"),
+            replaced(&[(b"/Size 5", b"/Size 4294967295")]),
             vec![],
             "pdf::write",
         ),
         (
             "a reference near u32::MAX",
-            with_page_insertion(&build_base_pdf(1), b" /X 4294967294 0 R"),
+            BasePdf::letter(1).page_raw("X", " 4294967294 0 R").build(),
             vec![],
             "pdf::write",
         ),
         // Ids seeded from here fit a `u32` but not the `i32` a reference holds.
         (
             "/Size past i32::MAX",
-            base_with_spliced_size("2147483648"),
+            replaced(&[(b"/Size 5", b"/Size 2147483648")]),
             vec![field()],
             "pdf::write",
         ),
@@ -461,163 +416,106 @@ fn an_out_of_contract_input_is_refused_under_its_code() {
 
 #[test]
 fn inline_annots_are_merged_not_replaced() {
-    let base = BasePdf::letter(1).inline_annot();
-    let existing = base.inline_annot_id();
-    let fields = vec![text_field("X", "x", 0, [10.0, 10.0, 100.0, 30.0], "hi")];
-    let result = stamp(base.build(), &fields, &StampOptions::default())
-        .expect("stamp ok")
-        .pdf;
-
-    let doc = lopdf::Document::load_mem(&result).expect("reparse");
-    let pages = doc.get_pages();
-    let page = doc
-        .get_object(*pages.get(&1).unwrap())
-        .unwrap()
-        .as_dict()
-        .unwrap();
-    let annots = page.get(b"Annots").unwrap().as_array().unwrap();
-    let ids: Vec<u32> = annots
-        .iter()
-        .filter_map(|o| o.as_reference().ok())
-        .map(|(id, _)| id)
-        .collect();
-    assert!(
-        ids.contains(&(existing as u32)),
-        "existing annot {existing} preserved, got {ids:?}"
-    );
-    assert!(
-        ids.len() >= 2,
-        "widget appended alongside existing: {ids:?}"
-    );
+    let base = BasePdf::letter(1).annot(0, AnnotationType::Text, Held::Referenced);
+    let existing = Object::Reference((5, 0));
+    let field = text_field("X", "x", 0, [10.0, 10.0, 100.0, 30.0], "hi");
+    let doc = stamp_plain(base.build(), &[field]);
+    let page = doc.get_dictionary((3, 0)).unwrap();
+    let annots = at(&doc, page, "Annots").as_array().unwrap();
+    assert_eq!(annots.len(), 2);
+    assert_eq!(annots[0], existing);
 }
 
+/// A reader that finds an object elsewhere repairs a wrong table, so this reads
+/// the table itself. Overwriting low ids beside fresh high ones leaves gaps.
 #[test]
-fn xref_emits_multiple_subsections_when_ids_have_gaps() {
-    // Overwriting low ids while allocating fresh high ones leaves gaps in the
-    // changed-id set, so the appended xref needs several subsections.
-    let base = build_base_pdf(1);
-    let result = stamp(base, &all_four_fields(), &StampOptions::default())
-        .expect("stamp ok")
-        .pdf;
+fn each_xref_entry_points_at_the_object_it_numbers() {
+    let out = stamp(
+        build_base_pdf(1),
+        &all_four_fields(),
+        &StampOptions::default(),
+    )
+    .expect("stamp ok")
+    .pdf;
+    // One char a byte, so an offset indexes it.
+    let text: String = out
+        .iter()
+        .map(|&b| if b.is_ascii() { b as char } else { '?' })
+        .collect();
+    let (_, table) = text.rsplit_once("\nxref\n").expect("appended xref");
+    let (table, _) = table.split_once("trailer").expect("trailer");
 
-    // The appended table is the last standalone `\nxref\n`. Header lines carry
-    // two numeric tokens; entries carry three.
-    let table_marker = b"\nxref\n";
-    let pos = result
-        .windows(table_marker.len())
-        .rposition(|w| w == table_marker)
-        .expect("appended xref")
-        + table_marker.len();
-    let section_end = pos + find_sub(&result[pos..], b"trailer");
-    let headers = result[pos..section_end]
-        .split(|&b| b == b'\n')
-        .filter(|line| {
-            let toks: Vec<&[u8]> = line
-                .split(|&b| b == b' ')
-                .filter(|t| !t.is_empty())
-                .collect();
-            toks.len() == 2 && toks.iter().all(|t| t.iter().all(u8::is_ascii_digit))
-        })
-        .count();
-    assert!(
-        headers >= 2,
-        "expected multiple xref subsections, found {headers}"
-    );
+    let mut lines = table.lines();
+    let mut subsections = 0;
+    while let Some(header) = lines.next() {
+        subsections += 1;
+        let (first, count) = header.split_once(' ').expect("subsection header");
+        let first: usize = first.parse().expect("first id");
+        for id in first..first + count.parse::<usize>().expect("count") {
+            let offset: usize = lines.next().expect("entry")[..10].parse().expect("offset");
+            assert!(
+                text[offset..].starts_with(&format!("{id} 0 obj")),
+                "object {id}"
+            );
+        }
+    }
+    assert!(subsections >= 2, "{table}");
 }
 
 /// `font_size` is public, so the spine cannot assume the Typst helper's asserts
 /// ran, and a `/DA` reading `NaN Tf` parses as no PDF number.
 #[test]
 fn a_nonsense_font_size_falls_back_to_auto_rather_than_forging_a_da() {
-    let base = build_base_pdf(1);
-    let mut fields = vec![FieldSpec::new(
-        "Date".into(),
-        0,
-        [180.0, 700.0, 520.0, 720.0],
-        FieldType::Text { multiline: false },
-    )];
     for bad in [f32::NAN, f32::INFINITY, -12.0] {
-        fields[0].font_size = Some(bad);
-        let out = stamp(base.clone(), &fields, &StampOptions::default())
-            .unwrap_or_else(|e| panic!("{bad} should stamp: {}", e.message))
-            .pdf;
-        let text = String::from_utf8_lossy(&out);
-        assert!(
-            text.contains("/Helv 0 Tf 0 g"),
-            "{bad} should write the auto-size /DA"
-        );
+        let mut date = text_field("Date", "date", 0, [180.0, 700.0, 520.0, 720.0], "today");
+        date.font_size = Some(bad);
+        let out = stamp(build_base_pdf(1), &[date], &StampOptions::default()).expect("stamp ok");
+        let text = String::from_utf8_lossy(&out.pdf);
+        assert!(text.contains("/Helv 0 Tf 0 g"), "{bad}");
         for token in ["NaN", "inf", "-12 Tf"] {
             assert!(!text.contains(token), "{bad} leaked {token:?} into the PDF");
         }
     }
 }
 
-/// A checkbox's `/DA` is Quillmark's check font, registered in `/DR` for a
-/// viewer synthesizing the `/MK /CA` caption under `/NeedAppearances` (in
-/// Helvetica the check glyph is the digit `4`). Its `font` names nothing, so
-/// registering it would emit an unreferenced Type1 object; a text widget's is
-/// still registered, and a form with no checkbox registers no check font.
+/// A viewer synthesizing a checkbox's caption under `/NeedAppearances` needs
+/// the check font in `/DR`: in Helvetica the check glyph is the digit `4`. A
+/// checkbox's own `font` names nothing, so it registers nothing.
 #[test]
-fn a_checkbox_registers_the_check_font_and_only_it() {
-    let mut agree = FieldSpec::new(
-        "Agree".into(),
-        0,
-        [180.0, 560.0, 194.0, 574.0],
-        FieldType::Checkbox,
-    );
-    agree.font = quillmark_pdf::FormFont::Times;
-    let out = stamp(
-        build_base_pdf(1),
-        &[agree.clone()],
-        &StampOptions::default(),
-    )
-    .expect("stamp ok")
-    .pdf;
-    let text = String::from_utf8_lossy(&out);
-    assert!(
-        !text.contains("Times-Roman") && !text.contains("/TiRo"),
-        "a checkbox's inert font reached the output"
-    );
-    let (doc, af, w) = stamped(&[agree]);
-    let fonts = af.get(b"DR").unwrap().as_dict().unwrap();
-    let fonts = fonts.get(b"Font").unwrap().as_dict().unwrap();
-    let zadb = fonts
-        .get(quillmark_pdf::CHECK_FONT_RESOURCE.as_bytes())
-        .expect("/DR registers the check font")
-        .as_reference()
-        .unwrap();
-    let zadb = doc.get_object(zadb).unwrap().as_dict().unwrap();
-    assert_eq!(
-        zadb.get(b"BaseFont").unwrap().as_name().unwrap(),
-        quillmark_pdf::CHECK_FONT
-    );
-    let da = String::from_utf8_lossy(w["Agree"].get(b"DA").unwrap().as_str().unwrap()).into_owned();
-    assert!(
-        da.starts_with(&format!("/{} ", quillmark_pdf::CHECK_FONT_RESOURCE)),
-        "checkbox /DA selects the check font, got {da:?}"
-    );
+fn a_form_registers_the_faces_its_widgets_draw_with_and_no_other() {
+    use quillmark_pdf::{CHECK_FONT, CHECK_FONT_RESOURCE, FormFont};
+    let faces = |mut field: FieldSpec| {
+        field.font = FormFont::Times;
+        let (doc, af, w) = stamped(&[field]);
+        let fonts = at(&doc, &af, "DR/Font").as_dict().unwrap();
+        let faces: Vec<Vec<u8>> = fonts
+            .iter()
+            .map(|(_, font)| {
+                let font = doc.get_dictionary(font.as_reference().unwrap()).unwrap();
+                name_at(&doc, font, "BaseFont").to_vec()
+            })
+            .collect();
+        let widget = w.into_values().next().unwrap();
+        (
+            faces,
+            String::from_utf8_lossy(widget.get(b"DA").unwrap().as_str().unwrap()).into_owned(),
+        )
+    };
+    let times = &b"Times-Roman"[..];
 
-    let mut typed = text_field("X", "x", 0, [10.0, 10.0, 100.0, 30.0], "hi");
-    typed.font = quillmark_pdf::FormFont::Times;
-    let out = stamp(build_base_pdf(1), &[typed], &StampOptions::default())
-        .expect("stamp ok")
-        .pdf;
-    let text = String::from_utf8_lossy(&out);
-    assert!(
-        text.contains("Times-Roman") && text.contains("/TiRo"),
-        "a text widget's font is still registered"
-    );
-    assert!(
-        !text.contains("ZapfDingbats"),
-        "a form with no checkbox registers no check font"
-    );
+    let (registered, da) = faces(checkbox(None));
+    assert!(registered.iter().any(|face| face == CHECK_FONT));
+    assert!(!registered.iter().any(|face| face == times));
+    assert!(da.starts_with(&format!("/{CHECK_FONT_RESOURCE} ")), "{da}");
+
+    let (registered, da) = faces(text_field("X", "x", 0, [10.0, 10.0, 100.0, 30.0], "hi"));
+    assert!(registered.iter().any(|face| face == times));
+    assert!(!registered.iter().any(|face| face == CHECK_FONT));
+    assert!(da.starts_with("/TiRo "), "{da}");
 }
 
 /// A widget's `/AP` `/N` stream object, or `None` when it bakes no appearance.
-fn normal_appearance<'a>(
-    doc: &'a lopdf::Document,
-    w: &lopdf::Dictionary,
-) -> Option<&'a lopdf::Stream> {
+fn normal_appearance<'a>(doc: &'a Document, w: &Dictionary) -> Option<&'a lopdf::Stream> {
     let ap = w.get(b"AP").ok()?.as_dict().expect("/AP is a dict");
     let n = ap.get(b"N").expect("/AP carries /N");
     doc.get_object(n.as_reference().expect("/N is one indirect stream"))
@@ -628,10 +526,7 @@ fn normal_appearance<'a>(
 
 /// A widget's `/AP` `/N` state dictionary, each state name resolved to its
 /// stream, in name order.
-fn appearance_states<'a>(
-    doc: &'a lopdf::Document,
-    w: &lopdf::Dictionary,
-) -> Vec<(Vec<u8>, &'a lopdf::Stream)> {
+fn appearance_states<'a>(doc: &'a Document, w: &Dictionary) -> Vec<(Vec<u8>, &'a lopdf::Stream)> {
     let ap = w.get(b"AP").expect("/AP").as_dict().expect("/AP is a dict");
     let n = ap
         .get(b"N")
@@ -762,34 +657,10 @@ fn a_value_is_baked_into_the_widgets_own_appearance_stream() {
 
     // The face the stream selects resolves in the appearance's own
     // `/Resources`, not the page's, and is the same object `/DR` registers.
-    let ap_font = full
-        .dict
-        .get(b"Resources")
-        .unwrap()
-        .as_dict()
-        .unwrap()
-        .get(b"Font")
-        .unwrap()
-        .as_dict()
-        .unwrap()
-        .get(b"Helv")
-        .expect("the appearance binds the face it selects")
-        .as_reference()
-        .unwrap();
-    let dr_font = af
-        .get(b"DR")
-        .unwrap()
-        .as_dict()
-        .unwrap()
-        .get(b"Font")
-        .unwrap()
-        .as_dict()
-        .unwrap()
-        .get(b"Helv")
-        .unwrap()
-        .as_reference()
-        .unwrap();
-    assert_eq!(ap_font, dr_font, "one font object, named from both places");
+    assert_eq!(
+        id_at(&doc, &full.dict, "Resources/Font/Helv"),
+        id_at(&doc, &af, "DR/Font/Helv")
+    );
 
     let color = normal_appearance(&doc, &w["FavoriteColor"]).expect("a chosen option bakes an /AP");
     assert!(String::from_utf8_lossy(&color.content).contains("(green) Tj"));
@@ -801,51 +672,20 @@ fn a_value_is_baked_into_the_widgets_own_appearance_stream() {
 }
 
 #[test]
-fn an_unsigned_signature_bakes_no_appearance() {
-    let sig = FieldSpec::new(
-        "Signature".into(),
-        0,
-        [180.0, 100.0, 520.0, 140.0],
-        FieldType::Signature,
-    );
-    let (_, _, w) = stamped(&[sig]);
-    assert!(w["Signature"].get(b"AP").is_err());
-}
-
-#[test]
 fn a_face_an_appearance_draws_with_declares_the_encoding_it_writes() {
     let (doc, _, w) = stamped(&all_four_fields());
-    let font = |ap: &lopdf::Stream, resource: &[u8]| {
-        let id = ap
-            .dict
-            .get(b"Resources")
-            .unwrap()
-            .as_dict()
-            .unwrap()
-            .get(b"Font")
-            .unwrap()
-            .as_dict()
-            .unwrap()
-            .get(resource)
-            .unwrap()
-            .as_reference()
-            .unwrap();
-        doc.get_object(id).unwrap().as_dict().unwrap().clone()
-    };
-
+    let text = normal_appearance(&doc, &w["FullName"]).unwrap();
     assert_eq!(
-        font(normal_appearance(&doc, &w["FullName"]).unwrap(), b"Helv")
-            .get(b"Encoding")
-            .expect("a text face declares one")
-            .as_name()
-            .unwrap(),
+        name_at(&doc, &text.dict, "Resources/Font/Helv/Encoding"),
         b"WinAnsiEncoding",
         "the stream writes WinAnsi bytes, so the face must read them as such"
     );
+    let on = appearance_states(&doc, &w["Agree"])[1].1;
+    let mark = doc
+        .get_dictionary(id_at(&doc, &on.dict, "Resources/Font/ZaDb"))
+        .unwrap();
     assert!(
-        font(appearance_states(&doc, &w["Agree"])[1].1, b"ZaDb")
-            .get(b"Encoding")
-            .is_err(),
+        mark.get(b"Encoding").is_err(),
         "the symbol face keeps its built-in encoding, where the check glyph lives"
     );
 }
@@ -885,7 +725,7 @@ fn a_non_winansi_value_draws_substituted_while_the_field_keeps_it_whole() {
 #[test]
 fn actual_size_asks_for_no_print_scaling_and_keeps_the_other_preferences() {
     let held = "<< /DisplayDocTitle true /PrintScaling /AppDefault >>";
-    let by_ref = format!(" {} 0 R", quillmark_fixtures::pdf::RAW_OBJECT);
+    let by_ref = format!(" {RAW_OBJECT} 0 R");
     let bases = [
         (BasePdf::letter(1), false),
         (
@@ -906,7 +746,7 @@ fn actual_size_asks_for_no_print_scaling_and_keeps_the_other_preferences() {
     for (base, titled) in bases {
         for fields in [vec![], all_four_fields()] {
             let out = stamp(base.build(), &fields, &opts).expect("stamp ok").pdf;
-            let doc = lopdf::Document::load_mem(&out).expect("lopdf reparse");
+            let doc = Document::load_mem(&out).expect("lopdf reparse");
             let catalog = doc.catalog().unwrap();
             let prefs = catalog
                 .get(b"ViewerPreferences")
@@ -925,33 +765,14 @@ fn actual_size_asks_for_no_print_scaling_and_keeps_the_other_preferences() {
 /// once the update writes its objects.
 #[test]
 fn a_reference_past_size_names_no_object_the_update_writes() {
-    let base = with_page_insertion(&build_base_pdf(1), b" /Annots [6 0 R] /X 9 %c\n0 R");
-    let out = stamp(base, &all_four_fields(), &StampOptions::default())
-        .expect("stamp ok")
-        .pdf;
-    let doc = lopdf::Document::load_mem(&out).expect("lopdf reparse");
+    let base = BasePdf::letter(1)
+        .page_raw("Annots", " [6 0 R]")
+        .page_raw("X", " 9 %c\n0 R")
+        .build();
+    let doc = stamp_plain(base, &all_four_fields());
     for id in [6, 9] {
         assert!(doc.get_object((id, 0)).is_err(), "object {id} is written");
     }
-}
-
-/// An `/Info` reference ending at no dictionary is read as no `/Info`: the
-/// stamp writes a fresh one rather than failing.
-#[test]
-fn an_info_reference_to_a_non_dict_gets_a_fresh_info() {
-    let base = BasePdf::letter(1).raw_object("42").build();
-    let at = find_sub(&base, b"trailer\n<<") + b"trailer\n<<".len();
-    let reference = format!(" /Info {} 0 R", quillmark_fixtures::pdf::RAW_OBJECT);
-    let base = [&base[..at], reference.as_bytes(), &base[at..]].concat();
-
-    let result = stamp(base, &[], &StampOptions::default())
-        .expect("stamp ok")
-        .pdf;
-    let doc = lopdf::Document::load_mem(&result).expect("lopdf reparse");
-    let info_ref = doc.trailer.get(b"Info").unwrap().as_reference().unwrap();
-    assert_ne!(info_ref.0, quillmark_fixtures::pdf::RAW_OBJECT as u32);
-    let info = doc.get_object(info_ref).unwrap().as_dict().unwrap();
-    assert!(info.get(b"Producer").is_ok());
 }
 
 fn radio(on: &str, value: Option<&str>, x: f32) -> FieldSpec {
@@ -975,13 +796,13 @@ fn a_radio_fields_flags_follow_its_buttons() {
         w["Color"].get(b"Ff").unwrap().as_i64().unwrap()
     };
     let (radio_flag, no_toggle_off, unison) = (1 << 15, 1 << 14, 1 << 25);
-    assert_eq!(flags(&[radio_button("red", 10.0)]), radio_flag);
+    assert_eq!(flags(&[button("red", 10.0)]), radio_flag);
     assert_eq!(
-        flags(&[radio_button("red", 10.0), radio_button("blue", 30.0)]),
+        flags(&[button("red", 10.0), button("blue", 30.0)]),
         radio_flag | no_toggle_off
     );
     assert_eq!(
-        flags(&[radio_button("red", 10.0), radio_button("red", 30.0)]),
+        flags(&[button("red", 10.0), button("red", 30.0)]),
         radio_flag | no_toggle_off | unison
     );
 
@@ -996,7 +817,7 @@ fn a_radio_fields_flags_follow_its_buttons() {
     );
 }
 
-fn radio_button(on: &str, x: f32) -> FieldSpec {
+fn button(on: &str, x: f32) -> FieldSpec {
     radio(on, None, x)
 }
 
@@ -1009,7 +830,7 @@ fn widgets_of_one_field_that_disagree_are_refused() {
     };
     let other = text_field("Color", "color", 0, [10.0, 10.0, 100.0, 30.0], "red");
     assert_eq!(
-        refused(&[radio_button("red", 10.0), other]),
+        refused(&[button("red", 10.0), other]),
         "pdf::conflicting_field"
     );
     assert_eq!(
@@ -1020,74 +841,43 @@ fn widgets_of_one_field_that_disagree_are_refused() {
         "pdf::conflicting_field"
     );
     for on in ["", "Off"] {
-        assert_eq!(
-            refused(&[radio_button(on, 10.0)]),
-            "pdf::bad_on_state",
-            "{on:?}"
-        );
+        assert_eq!(refused(&[button(on, 10.0)]), "pdf::bad_on_state", "{on:?}");
     }
 }
 
 /// Each widget's `/StructParent` key and the `Form` element the parent tree
 /// files under it, whose `OBJR` must name that widget.
-fn form_elements_by_widget(doc: &lopdf::Document) -> Vec<(lopdf::ObjectId, lopdf::Dictionary)> {
-    let root = doc
-        .catalog()
-        .unwrap()
-        .get_deref(b"StructTreeRoot", doc)
-        .unwrap()
-        .as_dict()
-        .unwrap();
-    let nums = root
-        .get_deref(b"ParentTree", doc)
-        .unwrap()
-        .as_dict()
-        .unwrap()
-        .get(b"Nums")
-        .unwrap()
-        .as_array()
-        .unwrap();
-    let mut out = Vec::new();
-    for (_, page_id) in doc.get_pages() {
-        let page = doc.get_dictionary(page_id).unwrap();
-        let Ok(annots) = page.get_deref(b"Annots", doc) else {
-            continue;
-        };
-        for annot in annots.as_array().unwrap() {
-            let widget_id = annot.as_reference().unwrap();
-            let key = doc
-                .get_dictionary(widget_id)
-                .unwrap()
-                .get(b"StructParent")
-                .unwrap()
-                .as_i64()
-                .unwrap();
-            let pair = nums
-                .chunks(2)
-                .find(|pair| pair[0].as_i64().unwrap() == key)
-                .unwrap_or_else(|| panic!("/ParentTree has key {key}"));
-            let form = doc
-                .get_dictionary(pair[1].as_reference().unwrap())
-                .unwrap()
-                .clone();
-            out.push((widget_id, form));
-        }
-    }
-    out
+fn form_elements_by_widget(doc: &Document) -> Vec<(ObjectId, Dictionary)> {
+    let nums = at(
+        doc,
+        doc.catalog().unwrap(),
+        "StructTreeRoot/ParentTree/Nums",
+    )
+    .as_array()
+    .unwrap();
+    let page = doc.get_dictionary((3, 0)).unwrap();
+    let annots = at(doc, page, "Annots").as_array().unwrap();
+    let element = |annot: &Object| {
+        let widget_id = annot.as_reference().unwrap();
+        let widget = doc.get_dictionary(widget_id).unwrap();
+        let key = at(doc, widget, "StructParent");
+        let pair = nums
+            .chunks(2)
+            .find(|pair| pair[0] == *key)
+            .unwrap_or_else(|| panic!("/ParentTree has key {key:?}"));
+        let form = doc.get_dictionary(pair[1].as_reference().unwrap());
+        (widget_id, form.unwrap().clone())
+    };
+    annots.iter().map(element).collect()
 }
 
 #[test]
 fn on_a_tagged_base_every_widget_kids_included_is_a_form_element_under_the_top_element() {
     let mut fields = all_four_fields();
     for (on, x) in [("yes", 180.0), ("no", 220.0)] {
-        let mut radio = FieldSpec::new(
-            "Pick".into(),
-            0,
-            [x, 480.0, x + 14.0, 494.0],
-            FieldType::Radio { on: on.into() },
-        );
-        radio.value = Some("no".into());
-        fields.push(radio);
+        let mut pick = radio(on, Some("no"), x);
+        pick.name = "Pick".into();
+        fields.push(pick);
     }
     let stamped = stamp(
         BasePdf::letter(1).tagged().build(),
@@ -1096,60 +886,22 @@ fn on_a_tagged_base_every_widget_kids_included_is_a_form_element_under_the_top_e
     )
     .expect("stamp ok");
     assert!(stamped.warnings.is_empty());
-    let doc = lopdf::Document::load_mem(&stamped.pdf).expect("parse");
+    let doc = Document::load_mem(&stamped.pdf).expect("lopdf reparse");
 
+    let catalog = doc.catalog().unwrap();
+    let top = id_at(&doc, catalog, "StructTreeRoot/K");
     let forms = form_elements_by_widget(&doc);
     assert_eq!(forms.len(), fields.len());
-    let root = doc
-        .catalog()
-        .unwrap()
-        .get(b"StructTreeRoot")
-        .unwrap()
-        .as_reference()
-        .unwrap();
-    let top_id = doc
-        .get_dictionary(root)
-        .unwrap()
-        .get(b"K")
-        .unwrap()
-        .as_reference()
-        .unwrap();
-    let top_kids = doc
-        .get_dictionary(top_id)
-        .unwrap()
-        .get(b"K")
-        .unwrap()
-        .as_array()
-        .unwrap()
-        .clone();
     for (widget_id, form) in &forms {
-        assert_eq!(form.get(b"S").unwrap().as_name().unwrap(), b"Form");
-        assert_eq!(form.get(b"P").unwrap().as_reference().unwrap(), top_id);
-        let objr = form.get(b"K").unwrap().as_dict().unwrap();
-        assert_eq!(
-            objr.get(b"Obj").unwrap().as_reference().unwrap(),
-            *widget_id
-        );
+        assert_eq!(name_at(&doc, form, "S"), b"Form");
+        assert_eq!(id_at(&doc, form, "P"), top);
+        assert_eq!(id_at(&doc, form, "K/Obj"), *widget_id);
     }
-    assert_eq!(top_kids.len(), fields.len());
-    let next_key = doc
-        .get_dictionary(root)
-        .unwrap()
-        .get(b"ParentTreeNextKey")
-        .unwrap()
-        .as_i64()
-        .unwrap();
-    assert_eq!(next_key, fields.len() as i64);
-    let (_, page_id) = doc.get_pages().into_iter().next().unwrap();
-    assert_eq!(
-        doc.get_dictionary(page_id)
-            .unwrap()
-            .get(b"Tabs")
-            .unwrap()
-            .as_name()
-            .unwrap(),
-        b"S"
-    );
+    assert_eq!(kids_of(&doc, top).len(), fields.len());
+    let next_key = at(&doc, catalog, "StructTreeRoot/ParentTreeNextKey");
+    assert_eq!(next_key.as_i64().unwrap(), fields.len() as i64);
+    let page = doc.get_dictionary((3, 0)).unwrap();
+    assert_eq!(name_at(&doc, page, "Tabs"), b"S");
 }
 
 #[test]
@@ -1172,25 +924,12 @@ fn an_untagged_base_stays_untagged() {
 /// A tagged base whose `Document` element holds two `P` kids, reshaped by
 /// `edit(doc, root, document, [p1, p2])` and saved with a classic xref.
 fn reshaped_tagged_base(
-    edit: impl FnOnce(&mut lopdf::Document, lopdf::ObjectId, lopdf::ObjectId, [lopdf::ObjectId; 2]),
+    edit: impl FnOnce(&mut Document, ObjectId, ObjectId, [ObjectId; 2]),
 ) -> Vec<u8> {
-    use lopdf::Object;
-    let mut doc = lopdf::Document::load_mem(&BasePdf::letter(1).tagged().build()).unwrap();
-    let root = doc
-        .catalog()
-        .unwrap()
-        .get(b"StructTreeRoot")
-        .unwrap()
-        .as_reference()
-        .unwrap();
-    let top = doc
-        .get_dictionary(root)
-        .unwrap()
-        .get(b"K")
-        .unwrap()
-        .as_reference()
-        .unwrap();
-    let (_, page) = doc.get_pages().into_iter().next().unwrap();
+    let mut doc = Document::load_mem(&BasePdf::letter(1).tagged().build()).unwrap();
+    let root = id_at(&doc, doc.catalog().unwrap(), "StructTreeRoot");
+    let top = id_at(&doc, doc.get_dictionary(root).unwrap(), "K");
+    let page = (3, 0);
     let ps = [0, 1].map(|mcid| {
         doc.add_object(dictionary! {
             "Type" => "StructElem", "S" => "P", "P" => top, "Pg" => page, "K" => mcid,
@@ -1212,14 +951,10 @@ fn reshaped_tagged_base(
     out
 }
 
-fn kids_of(doc: &lopdf::Document, id: lopdf::ObjectId) -> Vec<lopdf::Object> {
-    doc.get_dictionary(id)
-        .unwrap()
-        .get(b"K")
-        .unwrap()
+fn kids_of(doc: &Document, id: ObjectId) -> &[Object] {
+    at(doc, doc.get_dictionary(id).unwrap(), "K")
         .as_array()
         .unwrap()
-        .clone()
 }
 
 #[test]
@@ -1240,16 +975,14 @@ fn a_root_of_several_elements_takes_the_form_elements_itself() {
         root_id = root;
         doc.get_dictionary_mut(root)
             .unwrap()
-            .set("K", ps.map(lopdf::Object::Reference).to_vec());
+            .set("K", ps.map(Object::Reference).to_vec());
     });
     let fields = all_four_fields();
-    let doc =
-        lopdf::Document::load_mem(&stamp(base, &fields, &StampOptions::default()).unwrap().pdf)
-            .unwrap();
+    let doc = stamp_plain(base, &fields);
     let forms = form_elements_by_widget(&doc);
     assert_eq!(forms.len(), fields.len());
     for (_, form) in &forms {
-        assert_eq!(form.get(b"P").unwrap().as_reference().unwrap(), root_id);
+        assert_eq!(id_at(&doc, form, "P"), root_id);
     }
     assert_eq!(kids_of(&doc, root_id).len(), 2 + fields.len());
 }
@@ -1262,16 +995,14 @@ fn a_top_element_of_one_kid_keeps_it_first_among_the_form_elements() {
         doc.get_dictionary_mut(top).unwrap().set("K", p1);
     });
     let fields = all_four_fields();
-    let doc =
-        lopdf::Document::load_mem(&stamp(base, &fields, &StampOptions::default()).unwrap().pdf)
-            .unwrap();
+    let doc = stamp_plain(base, &fields);
     let forms = form_elements_by_widget(&doc);
     assert_eq!(forms.len(), fields.len());
     let kids = kids_of(&doc, top_id);
     assert_eq!(kids.len(), 1 + fields.len());
     assert_eq!(kids[0].as_reference().unwrap(), first);
     for (_, form) in &forms {
-        assert_eq!(form.get(b"P").unwrap().as_reference().unwrap(), top_id);
+        assert_eq!(id_at(&doc, form, "P"), top_id);
     }
 }
 
@@ -1280,16 +1011,7 @@ fn a_parent_tree_of_kids_is_left_as_written_and_its_widgets_untagged() {
     let mut root_id = (0, 0);
     let base = reshaped_tagged_base(|doc, root, _, _| {
         root_id = root;
-        let nums = doc
-            .get_dictionary(root)
-            .unwrap()
-            .get(b"ParentTree")
-            .unwrap()
-            .as_dict()
-            .unwrap()
-            .get(b"Nums")
-            .unwrap()
-            .clone();
+        let nums = at(doc, doc.get_dictionary(root).unwrap(), "ParentTree/Nums").clone();
         let leaf = doc.add_object(dictionary! {
             "Limits" => vec![0.into(), 0.into()], "Nums" => nums,
         });
@@ -1297,7 +1019,7 @@ fn a_parent_tree_of_kids_is_left_as_written_and_its_widgets_untagged() {
             .unwrap()
             .set("ParentTree", dictionary! { "Kids" => vec![leaf.into()] });
     });
-    let before = lopdf::Document::load_mem(&base).unwrap();
+    let before = Document::load_mem(&base).unwrap();
     assert_eq!(untagged_warnings(base.clone()), ["pdf::widgets_untagged"]);
     let (doc, _, widgets) = stamped_on(base, &all_four_fields());
     assert_eq!(
@@ -1310,7 +1032,7 @@ fn a_parent_tree_of_kids_is_left_as_written_and_its_widgets_untagged() {
 #[test]
 fn a_top_element_whose_kids_are_an_object_of_their_own_leaves_its_widgets_untagged() {
     let base = reshaped_tagged_base(|doc, _, top, ps| {
-        let kids = doc.add_object(ps.map(lopdf::Object::Reference).to_vec());
+        let kids = doc.add_object(ps.map(Object::Reference).to_vec());
         doc.get_dictionary_mut(top).unwrap().set("K", kids);
     });
     assert_eq!(untagged_warnings(base.clone()), ["pdf::widgets_untagged"]);

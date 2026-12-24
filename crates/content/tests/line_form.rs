@@ -35,14 +35,9 @@ fn corpus() -> Vec<(String, String, Value)> {
         .collect()
 }
 
-/// The mint's fixed point: normalizing again changes nothing.
-///
-/// Every repair [`Content::normalize`] performs is a strict rewrite — a kind
-/// demoted, a flag cleared, a mark split at a line break, a zero-width mark
-/// dropped, a row padded — so one
-/// equality states the whole canonical form. Paired with `validate`, which
-/// reports what the mint cannot repair, it is the oracle over an accepted op:
-/// the two together cover the content's invariants.
+/// The mint's fixed point: normalizing again changes nothing. Paired with
+/// `validate`, which reports what the mint cannot repair, it covers the
+/// content's invariants.
 fn renormalized(rt: &Lines) -> Content {
     let mut again = rt.clone().into_content();
     again.normalize();
@@ -143,11 +138,8 @@ proptest! {
         rows in prop::collection::vec(prop::collection::vec(cell_content(), 0..4), 0..4),
         aligns in prop::collection::vec(alignment(), 0..5),
     ) {
-        let header_cells = if header.is_empty() { vec![] } else { literal_row(&header) };
-        let row_cells: Vec<Vec<Value>> = rows
-            .iter()
-            .map(|r| if r.is_empty() { vec![] } else { literal_row(r) })
-            .collect();
+        let header_cells = literal_row(&header);
+        let row_cells: Vec<Vec<Value>> = rows.iter().map(|r| literal_row(r)).collect();
 
         // The widest column count drives normalization. A fully empty table has
         // no markdown projection, so it is outside the fixed-point contract.
@@ -167,8 +159,8 @@ proptest! {
             prop_assert_eq!(row.as_array().unwrap().len(), cols);
         }
 
-        let c = quillmark_content::migrate::from_lines(&rt);
-        let md = quillmark_content::markdown::to_markdown(&c);
+        let c = from_lines(&rt);
+        let md = markdown::to_markdown(&c);
         let back = markdown::from_markdown(&md).unwrap().content;
         prop_assert_eq!(&c, &back, "table not a fixed point.\n  md: {:?}", md);
     }
@@ -177,22 +169,21 @@ proptest! {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(400))]
 
-    /// The `install` lane.
     #[test]
     fn canonical_decode_never_panics(v in decode_json()) {
-        let _ = quillmark_content::lines::serial::from_canonical_value(&v);
+        let _ = from_canonical_value(&v);
     }
 
     /// A line's containers inside an envelope that decodes up to them.
     #[test]
     fn container_decode_never_panics(containers in prop::collection::vec(decode_json(), 0..4)) {
-        let content = serde_json::json!({
+        let content = json!({
             "text": "a",
             "lines": [{"kind": "para", "containers": containers}],
             "marks": [],
             "islands": [],
         });
-        let _ = quillmark_content::lines::serial::from_canonical_value(&content);
+        let _ = from_canonical_value(&content);
     }
 }
 

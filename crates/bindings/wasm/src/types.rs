@@ -370,24 +370,6 @@ impl From<RenderOptions> for quillmark_core::types::RenderOptions {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    #[cfg(feature = "render")]
-    fn field_region_serializes_to_expected_shape() {
-        use super::FieldRegion;
-
-        let region = FieldRegion {
-            field: "full_name".to_string(),
-            page: 0,
-            rect: [180.0, 672.0, 520.0, 692.0],
-            span: None,
-        };
-        let json = serde_json::to_string(&region).unwrap();
-        assert!(json.contains("\"field\":\"full_name\""));
-        assert!(json.contains("\"page\":0"));
-        assert!(json.contains("\"rect\":[180.0,672.0,520.0,692.0]"));
-        assert!(!json.contains("\"span\""));
-    }
-
     /// Built without `..`: a new field fails to compile here, then fails this
     /// test until `KEYS` names it, or the unknown-key refusal throws on it.
     #[test]

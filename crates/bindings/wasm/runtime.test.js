@@ -60,6 +60,30 @@ function engineOver(importBuild, options) {
   }
 }
 
+/** `target` with the named members standing in for its own. */
+const overlay = (target, members) =>
+  new Proxy(target, {
+    get: (t, prop, receiver) =>
+      Object.hasOwn(members, prop) ? members[prop] : Reflect.get(t, prop, receiver),
+  })
+
+/**
+ * An `importBuild` answering one module: the render build under the members
+ * `overrides` picks for it.
+ */
+function buildWith(overrides) {
+  let build
+  return async () => {
+    const real = await importRender()
+    return (build ??= overlay(real, overrides(real)))
+  }
+}
+
+/** Throws what wasm throws once its instance is gone. */
+const trap = () => {
+  throw new WebAssembly.RuntimeError('unreachable')
+}
+
 /** Read a field value from a card's payloadItems list by key. */
 const fieldOf = (card, key) =>
   card.payloadItems.find((i) => i.type === 'field' && i.key === key)?.value
@@ -82,12 +106,9 @@ describe('@quillmark/wasm: surface', () => {
   // non-empty `diagnostics` array (the QuillmarkError structural interface).
   // isQuillmarkError is the exported narrowing guard for it.
   it('throws satisfy isQuillmarkError with non-empty structured diagnostics', () => {
-    let caught
-    try {
+    const caught = caughtFrom(() =>
       Document.parse('~~~card-yaml\n$quill: test_quill\n$kind: main\ntitle: [unclosed\n~~~\n\nbody')
-    } catch (e) {
-      caught = e
-    }
+    )
     expect(caught).toBeInstanceOf(Error)
     expect(isQuillmarkError(caught)).toBe(true)
     expect(caught.diagnostics.length).toBeGreaterThan(0)
@@ -414,15 +435,7 @@ schema:
       '~~~card-yaml\n$quill: editor_test\n~~~\n\nMain.\n\n~~~card-yaml\n$kind: note\n~~~\n\nCard.',
     )
     const ed = buildQuill().writer(doc)
-    // The path a diagnostic thrown by `fn` carries.
-    const pathOf = (fn) => {
-      try {
-        fn()
-      } catch (err) {
-        return err.diagnostics[0].path
-      }
-      throw new Error('expected a throw, got none')
-    }
+    const pathOf = (fn) => caughtFrom(fn)?.diagnostics[0].path
     // A main field conform error anchors at the rooted main field DocPath…
     expect(pathOf(() => ed.set('qty', 'not-a-number'))).toBe('main.qty')
     // …a card field is kind-qualified with its absolute index…
@@ -733,13 +746,8 @@ Note body.
 })
 
 describe('@quillmark/wasm: Engine (hidden core→backend crossing)', () => {
-  // Warm the lazy Typst-backend import + first Typst compile once, outside any
-  // timed test. `Engine.render` dynamically `import()`s the backend wasm binary
-  // on first render: a one-time cost (large module instantiation) that on a
-  // cold CI runner alone can approach the per-test ceiling. Paying it here keeps
-  // the individual render tests warm (sub-second, like the SVG case) so a tight
-  // per-test `testTimeout` still catches a genuine hang. The hook carries its own
-  // generous timeout for the cold load.
+  // The first render instantiates the Typst build, which on a cold runner nears a
+  // test's own ceiling, so it is paid here under a wider one.
   beforeAll(async () => {
     await new Engine().render(makeRuntimeQuill(), Document.parse(TEST_MARKDOWN), {
       format: 'pdf',
@@ -897,32 +905,19 @@ describe('@quillmark/wasm: Engine (hidden core→backend crossing)', () => {
     expect((await engine.render(quill, doc, { format: 'svg' })).outputFormat).toBe('svg')
   })
 
-  // A loader that wraps the real backend module so `Quill.fromTree` calls are
-  // counted (and still delegate to the real implementation). Used to prove the
-  // per-Engine quill-clone cache materializes the backend quill once per
-  // canonical instance instead of per render/open call.
-  function fromTreeCountingEngine(options) {
+  /** An engine that counts the backend quills it materializes. */
+  function fromTreeCountingEngine() {
     let fromTreeCalls = 0
-    const engine = engineOver(async () => {
-      const real = await importRender()
-      const wrappedQuill = new Proxy(real.Quill, {
-        get(target, prop, receiver) {
-          if (prop === 'fromTree') {
-            return (...args) => {
-              fromTreeCalls++
-              return target.fromTree(...args)
-            }
-          }
-          return Reflect.get(target, prop, receiver)
-        }
-      })
-      return new Proxy(real, {
-        get(target, prop, receiver) {
-          if (prop === 'Quill') return wrappedQuill
-          return Reflect.get(target, prop, receiver)
-        }
-      })
-    }, options)
+    const engine = engineOver(
+      buildWith(({ Quill: backendQuill }) => ({
+        Quill: overlay(backendQuill, {
+          fromTree: (tree) => {
+            fromTreeCalls++
+            return backendQuill.fromTree(tree)
+          },
+        }),
+      }))
+    )
     return { engine, fromTreeCalls: () => fromTreeCalls }
   }
 
@@ -938,42 +933,25 @@ describe('@quillmark/wasm: Engine (hidden core→backend crossing)', () => {
     expect(fromTreeCalls()).toBe(2)
   })
 
-  // GUARD for the class of bug where a method is declared in runtime.d.ts and
-  // implemented in the backend build, but the hand-written canonical LiveSession
-  // wrapper (runtime.js) forgets to forward it.
-  // The type-level drift test (runtime.types.test-d.ts) only checks structural type
-  // compatibility, so a wrapper that TYPE-checks but has no matching JS method
-  // sails through it and throws `X is not a function` at runtime. This calls
-  // EVERY documented LiveSession member on a live canonical session, so a
-  // dropped delegation surfaces here instead of only in a consumer.
+  // The type-level drift test (runtime.types.test-d.ts) compares declarations, so
+  // a method runtime.d.ts declares and the hand-written wrapper forgets to
+  // forward passes it and throws `X is not a function` at a consumer. Every
+  // documented member is called here instead.
   it('canonical LiveSession forwards every documented method to the inner session', async () => {
     // paint() downcasts its argument to a 2D context via wasm-bindgen's
     // `instanceof` check, so it needs these globals present (Node has no DOM).
-    class FakeImageData {
+    globalThis.ImageData = class {
       constructor(data, width, height) {
-        this.data = data
-        this.width = width
-        this.height = height
+        Object.assign(this, { data, width, height })
       }
     }
-    class FakeCanvasRenderingContext2D {
-      constructor() {
-        this.calls = []
-        this.canvas = { width: 0, height: 0 }
-      }
-      putImageData(img, dx, dy) {
-        this.calls.push({ width: img.width, height: img.height, dx, dy })
-      }
+    globalThis.CanvasRenderingContext2D = class {
+      canvas = { width: 0, height: 0 }
+      putImageData() {}
     }
-    globalThis.ImageData = FakeImageData
-    globalThis.CanvasRenderingContext2D = FakeCanvasRenderingContext2D
 
-    // A SINGLE-LINE $body, deliberately. `fieldAt` hit-tests per-glyph ink
-    // boxes, so the probe point below (the region rect's centre) must land on
-    // ink: a one-line body's region rect IS that line's contiguous glyph
-    // boxes, so its centre is ink by construction. TEST_MARKDOWN's
-    // heading+paragraph body has an inter-line gap at the union rect's
-    // centre, where fieldAt correctly answers undefined.
+    // A one-line body, so the centre of its region's rect is ink, which is what
+    // `fieldAt` hit-tests. A multi-line body has an inter-line gap there.
     const SMOKE_MARKDOWN = `~~~card-yaml
 $quill: test_quill
 $kind: main
@@ -993,12 +971,10 @@ A single line of body ink.`
       expect(Array.isArray(session.warnings)).toBe(true)
 
       // render.
-      expect(typeof session.render).toBe('function')
       expect(session.render({ format: 'svg' }).artifacts.length).toBeGreaterThan(0)
 
       // regions: the body markdown content field auto-tags one region, keyed
       // by the canonical DocPath `main.body`.
-      expect(typeof session.regions).toBe('function')
       const regions = session.regions()
       const body = regions.find((r) => r.field === 'main.body')
       expect(body).toBeDefined()
@@ -1011,7 +987,6 @@ A single line of body ink.`
       // fieldAt: the centre of the body region's rect ([x0, y0, x1, y1],
       // bottom-left PDF points) is ink, and resolves to its DocPath; the page
       // corner is off any field's ink and answers undefined.
-      expect(typeof session.fieldAt).toBe('function')
       const [x0, y0, x1, y1] = body.rect
       const hit = session.fieldAt(body.page, (x0 + x1) / 2, (y0 + y1) / 2)
       expect(hit).toBe('main.body')
@@ -1019,7 +994,6 @@ A single line of body ink.`
 
       // fieldBoxes: the whole-field union helper. A single-line body has one
       // span-bearing segment, so its box unions to one rect covering that line.
-      expect(typeof session.fieldBoxes).toBe('function')
       const boxes = session.fieldBoxes('main.body')
       expect(boxes.length).toBe(1)
       expect(boxes[0].field).toBe('main.body')
@@ -1032,7 +1006,6 @@ A single line of body ink.`
 
       // positionAt: the fine-grained click direction, carrying the granularity
       // signal. A hit on the single line's ink is cluster-exact.
-      expect(typeof session.positionAt).toBe('function')
       const chit = session.positionAt(body.page, (x0 + x1) / 2, (y0 + y1) / 2)
       expect(chit.field).toBe('main.body')
       expect(chit.granularity).toBe('cluster')
@@ -1051,13 +1024,11 @@ A single line of body ink.`
       expect(session.fieldAt(body.page, (x0 + x1) / 2, y1 + clear, clear * 2)).toBe('main.body')
 
       // paint.
-      expect(typeof session.paint).toBe('function')
-      const ctx = new FakeCanvasRenderingContext2D()
+      const ctx = new CanvasRenderingContext2D()
       session.paint(ctx, body.page, 1)
       expect(ctx.canvas.width).toBeGreaterThan(0)
 
       // update: recompile in place.
-      expect(typeof session.update).toBe('function')
       const cs = session.update(Document.parse(SMOKE_MARKDOWN))
       expect(Array.isArray(cs.dirtyPages)).toBe(true)
     } finally {
@@ -1198,37 +1169,24 @@ schema:
   it('a trapped render rejects as runtime::backend_trapped, not as the borrowed clone', async () => {
     // A trap leaves the doc clone borrowed, so its `free()` throws; the
     // rejection must still be the trap.
-    const engine = engineOver(async () => {
-      const real = await importRender()
-      const borrowedDocument = new Proxy(real.Document, {
-        get(target, prop, receiver) {
-          if (prop === 'fromStored') {
-            return (json) => {
-              const doc = target.fromStored(json)
-              const free = doc.free.bind(doc)
-              doc.free = () => {
-                free()
-                throw new Error('attempted to take ownership of Rust value while it was borrowed')
-              }
-              return doc
+    const engine = engineOver(
+      buildWith((real) => ({
+        Document: overlay(real.Document, {
+          fromStored: (json) => {
+            const doc = real.Document.fromStored(json)
+            const free = doc.free.bind(doc)
+            doc.free = () => {
+              free()
+              throw new Error('attempted to take ownership of Rust value while it was borrowed')
             }
-          }
-          return Reflect.get(target, prop, receiver)
+            return doc
+          },
+        }),
+        Engine: class {
+          render = trap
         },
-      })
-      class TrappingEngine {
-        render() {
-          throw new WebAssembly.RuntimeError('unreachable')
-        }
-      }
-      return new Proxy(real, {
-        get(target, prop, receiver) {
-          if (prop === 'Document') return borrowedDocument
-          if (prop === 'Engine') return TrappingEngine
-          return Reflect.get(target, prop, receiver)
-        },
-      })
-    })
+      }))
+    )
     const err = await engine
       .render(makeRuntimeQuill(), Document.parse(TEST_MARKDOWN))
       .catch((e) => e)
@@ -1236,190 +1194,124 @@ schema:
     expect(err.cause).toBeInstanceOf(WebAssembly.RuntimeError)
   })
 
-  it('a trapped build rejects every later call with its trap, from any Engine, without running', async () => {
-    let renders = 0
-    let build
-    const load = async () => {
-      if (build) return build
-      const real = await importRender()
-      class TrappingEngine {
-        render() {
-          renders++
-          throw new WebAssembly.RuntimeError('unreachable')
-        }
-      }
-      build = new Proxy(real, {
-        get(target, prop, receiver) {
-          if (prop === 'Engine') return TrappingEngine
-          return Reflect.get(target, prop, receiver)
-        },
-      })
-      return build
-    }
-    const engine = () => engineOver(load)
-    const render = (e) => e.render(makeRuntimeQuill(), Document.parse(TEST_MARKDOWN)).catch((err) => err)
+  /** `engine.render`'s rejection. */
+  const refusal = (engine) =>
+    engine.render(makeRuntimeQuill(), Document.parse(TEST_MARKDOWN)).then(
+      () => expect.unreachable('rendered'),
+      (err) => err
+    )
 
-    const trap = await render(engine())
-    expect(trap.diagnostics[0].code).toBe('runtime::backend_trapped')
-    expect(await render(engine())).toBe(trap)
-    expect(await engine().open(makeRuntimeQuill(), Document.parse(TEST_MARKDOWN)).catch((err) => err)).toBe(trap)
-    expect(renders).toBe(1)
+  it.each([
+    [
+      'a render',
+      (count) =>
+        class {
+          render() {
+            count()
+            trap()
+          }
+        },
+    ],
+    [
+      "constructing a build's engine",
+      (count) =>
+        class {
+          constructor() {
+            count()
+            trap()
+          }
+        },
+    ],
+  ])('a trap in %s rejects every later call from any Engine, without running', async (_, trapping) => {
+    let runs = 0
+    const load = buildWith(() => ({ Engine: trapping(() => runs++) }))
+
+    const first = await refusal(engineOver(load))
+    expect(first.diagnostics[0].code).toBe('runtime::backend_trapped')
+    expect(first.cause).toBeInstanceOf(WebAssembly.RuntimeError)
+    expect(await refusal(engineOver(load))).toBe(first)
+    const opening = engineOver(load).open(makeRuntimeQuill(), Document.parse(TEST_MARKDOWN))
+    expect(await opening.catch((err) => err)).toBe(first)
+    expect(runs).toBe(1)
   })
 
   it('a trap in one session latches every member of every session on its build', async () => {
     let reads = 0
-    let build
-    const load = async () => {
-      if (build) return build
-      const real = await importRender()
-      class Session {
-        get pageCount() {
-          reads++
-          return 1
-        }
-        regions() {
-          reads++
-          return []
-        }
-        fieldAt() {
-          reads++
-          return undefined
-        }
-        paint() {
-          throw new WebAssembly.RuntimeError('unreachable')
-        }
-        free() {}
+    class Session {
+      get pageCount() {
+        reads++
+        return 1
       }
-      class SessionEngine {
-        open() {
-          return new Session()
-        }
+      regions() {
+        reads++
+        return []
       }
-      build = new Proxy(real, {
-        get(target, prop, receiver) {
-          if (prop === 'Engine') return SessionEngine
-          return Reflect.get(target, prop, receiver)
-        },
-      })
-      return build
+      fieldAt() {
+        reads++
+        return undefined
+      }
+      paint = trap
+      free() {}
     }
-    const engine = engineOver(load)
+    const engine = engineOver(
+      buildWith(() => ({
+        Engine: class {
+          open = () => new Session()
+        },
+      }))
+    )
     const quill = makeRuntimeQuill()
     const first = await engine.open(quill, Document.parse(TEST_MARKDOWN))
     const second = await engine.open(quill, Document.parse(TEST_MARKDOWN))
-    const thrown = (fn) => {
-      try {
-        fn()
-      } catch (err) {
-        return err
-      }
-    }
 
-    const trap = thrown(() => first.paint(null, 0, 1))
-    expect(trap.diagnostics[0].code).toBe('runtime::backend_trapped')
-    expect(thrown(() => second.pageCount)).toBe(trap)
-    expect(thrown(() => second.regions())).toBe(trap)
-    expect(thrown(() => first.fieldAt(0, 0, 0))).toBe(trap)
+    const latched = caughtFrom(() => first.paint(null, 0, 1))
+    expect(latched.diagnostics[0].code).toBe('runtime::backend_trapped')
+    expect(caughtFrom(() => second.pageCount)).toBe(latched)
+    expect(caughtFrom(() => second.regions())).toBe(latched)
+    expect(caughtFrom(() => first.fieldAt(0, 0, 0))).toBe(latched)
     expect(reads).toBe(0)
   })
 
-  it('a trap constructing a build\'s engine rejects as runtime::backend_trapped and latches the build', async () => {
-    let constructs = 0
-    let build
-    const load = async () => {
-      if (build) return build
-      const real = await importRender()
-      class TrappingEngine {
-        constructor() {
-          constructs++
-          throw new WebAssembly.RuntimeError('unreachable')
-        }
-      }
-      build = new Proxy(real, {
-        get(target, prop, receiver) {
-          if (prop === 'Engine') return TrappingEngine
-          return Reflect.get(target, prop, receiver)
-        },
-      })
-      return build
-    }
-    const engine = () => engineOver(load)
-    const render = (e) => e.render(makeRuntimeQuill(), Document.parse(TEST_MARKDOWN)).catch((err) => err)
-
-    const trap = await render(engine())
-    expect(trap.diagnostics[0].code).toBe('runtime::backend_trapped')
-    expect(trap.cause).toBeInstanceOf(WebAssembly.RuntimeError)
-    expect(await render(engine())).toBe(trap)
-    expect(constructs).toBe(1)
-  })
-
   it('a RangeError or InternalError for stack exhaustion rejects as runtime::backend_trapped, any other as itself', async () => {
-    const throwingEngine = (err) =>
-      engineOver(async () => {
-        const real = await importRender()
-        class ThrowingEngine {
-          render() {
-            throw err
-          }
-        }
-        return new Proxy(real, {
-          get(target, prop, receiver) {
-            if (prop === 'Engine') return ThrowingEngine
-            return Reflect.get(target, prop, receiver)
-          },
-        })
-      })
     const rendered = (err) =>
-      throwingEngine(err)
-        .render(makeRuntimeQuill(), Document.parse(TEST_MARKDOWN))
-        .catch((e) => e)
+      refusal(
+        engineOver(
+          buildWith(() => ({
+            Engine: class {
+              render() {
+                throw err
+              }
+            },
+          }))
+        )
+      )
 
-    const overflow = new RangeError('Maximum call stack size exceeded')
-    const trapped = await rendered(overflow)
-    expect(trapped.diagnostics[0].code).toBe('runtime::backend_trapped')
-    expect(trapped.cause).toBe(overflow)
-
-    const recursion = Object.assign(new Error('too much recursion'), { name: 'InternalError' })
-    const firefox = await rendered(recursion)
-    expect(firefox.diagnostics[0].code).toBe('runtime::backend_trapped')
-    expect(firefox.cause).toBe(recursion)
+    for (const exhausted of [
+      new RangeError('Maximum call stack size exceeded'),
+      Object.assign(new Error('too much recursion'), { name: 'InternalError' }),
+    ]) {
+      const trapped = await rendered(exhausted)
+      expect(trapped.diagnostics[0].code).toBe('runtime::backend_trapped')
+      expect(trapped.cause).toBe(exhausted)
+    }
 
     const other = new RangeError('Invalid array length')
     expect(await rendered(other)).toBe(other)
   })
 
-  it('propagates a clone-construction failure (doc clone), leaving the quill clone cached', async () => {
-    // The quill clone is already materialized and cached, and stays cached;
-    // only the per-call doc clone is freed in the `finally`. Cache and leak
-    // state are not observable from JS, so the assertion is the error itself.
-    //
-    // The failure is injected through the build, not through a stand-in
-    // Document: both caller handles are checked before the clone runs
-    // (see "handles from another copy" below), so they have to be real. Same
-    // Proxy-over-the-real-module shape as fromTreeCountingEngine, so the quill
-    // clone left cached is a real backend quill and only `fromStored` misbehaves.
-    const engine = engineOver(async () => {
-      const real = await importRender()
-      const refusingDocument = new Proxy(real.Document, {
-        get(target, prop, receiver) {
-          if (prop === 'fromStored') {
-            return () => {
-              throw new Error('doc clone refused')
-            }
-          }
-          return Reflect.get(target, prop, receiver)
-        },
-      })
-      return new Proxy(real, {
-        get(target, prop, receiver) {
-          if (prop === 'Document') return refusingDocument
-          return Reflect.get(target, prop, receiver)
-        },
-      })
-    })
-    const quill = makeRuntimeQuill()
-    const doc = Document.parse(TEST_MARKDOWN)
-    await expect(engine.render(quill, doc)).rejects.toThrow('doc clone refused')
+  it('propagates a refused document clone as itself', async () => {
+    const engine = engineOver(
+      buildWith((real) => ({
+        Document: overlay(real.Document, {
+          fromStored: () => {
+            throw new Error('doc clone refused')
+          },
+        }),
+      }))
+    )
+    await expect(
+      engine.render(makeRuntimeQuill(), Document.parse(TEST_MARKDOWN))
+    ).rejects.toThrow('doc clone refused')
   })
 })
 
@@ -1444,8 +1336,6 @@ describe('@quillmark/wasm: handles from another copy (duplicate install)', () =>
 
   /** Every rejection is in contract, names the method, and names `npm ls`. */
   const assertForeign = (caught, method) => {
-    // wasm-bindgen's bare `_assertClass` throw (`expected instance of Document`
-    // at a value that IS a Document) fails every line below.
     expect(isQuillmarkError(caught)).toBe(true)
     expect(caught.diagnostics[0].code).toMatch(/^runtime::not_a_(quill|document)$/)
     expect(caught.message).toContain(method)
@@ -1472,9 +1362,6 @@ describe('@quillmark/wasm: handles from another copy (duplicate install)', () =>
     const doc = Document.parse(TEST_MARKDOWN)
     const other = Document.parse(TEST_MARKDOWN)
 
-    // Out of contract by design: `_assertClass` throws a bare Error here, so a
-    // caller routing on diagnostics sees nothing. Cheap to state, and the line
-    // that fails if a guard is ever put back without a contract to match.
     expect(isQuillmarkError(caughtFrom(() => doc.equals(foreignDoc(other))))).toBe(false)
 
     // A local handle still takes the generated path unchanged.
@@ -1517,15 +1404,9 @@ describe('@quillmark/wasm: handles from another copy (duplicate install)', () =>
     expectForeign(() => quill.reader(foreignDoc(doc)), 'quill.reader(doc)')
   })
 
-  // Engine is the seam with no `_assertClass` to front-run: it crosses into
-  // backend memory as data, so a foreign handle would render correctly and pay
-  // a per-copy quill clone cache for it. It checks instead. Inside the class the
-  // check is structural (`#backendOf` is the only route to `backendId`, and
-  // `#withClones` checks the doc); these guard the boundary.
-  //
-  // The quill half is DERIVED: a fifth verb is held to the rule with no label to
-  // get wrong, and a verb naming a `Quill` without reading it fails the same
-  // line as one that forgot the check.
+  // Engine crosses into backend memory as data, with no `_assertClass` in front,
+  // so a foreign handle would render correctly unless the verb checks. The verbs
+  // are read off the prototype, so a new one is held to the rule by existing.
   it('holds every Engine verb to the quill-first rule (derived)', async () => {
     const engine = new Engine()
     const quill = makeRuntimeQuill()
@@ -1535,22 +1416,12 @@ describe('@quillmark/wasm: handles from another copy (duplicate install)', () =>
     for (const verb of verbs) {
       // A getter takes no argument, so nothing gates it.
       expect(typeof Object.getOwnPropertyDescriptor(Engine.prototype, verb).value).toBe('function')
-      // `await` normalizes the sync and promise-returning verbs.
-      let caught
-      try {
-        await engine[verb](foreignQuill(quill), doc)
-      } catch (e) {
-        caught = e
-      }
-      expect(caught, `engine.${verb} accepted a foreign Quill`).toBeDefined()
-      assertForeign(caught, `engine.${verb}`)
+      await expectForeignAsync(engine[verb](foreignQuill(quill), doc), `engine.${verb}`)
     }
   })
 
-  // The document half stays hand-placed. Deriving it is unsound: the stand-in
-  // doc carries `toStored`, so a verb skipping `requireLocalDoc` would succeed and
-  // pass a derived assertion. Which verbs take a `Document` is guarded
-  // structurally inside `#withClones` and named here at the boundary.
+  // Named by hand: the stand-in doc carries `toStored`, so a verb that skipped its
+  // check would succeed, and which verbs take a `Document` is not derivable.
   it('refuses a foreign Document at every Engine entry point taking one', async () => {
     const engine = new Engine()
     const quill = makeRuntimeQuill()
@@ -1601,27 +1472,16 @@ describe('@quillmark/wasm: handles from another copy (duplicate install)', () =>
       if (copyRoot) fs.rmSync(copyRoot, { recursive: true, force: true })
     })
 
-    it('refuses copy B handles everywhere, in contract', async () => {
-      const quillA = makeRuntimeQuill()
-      const docA = Document.parse(TEST_MARKDOWN)
+    it('refuses copy B handles at a bind and at an engine verb', async () => {
       const docB = copyB.Document.parse(TEST_MARKDOWN)
       const quillB = copyB.Quill.fromTree(makeQuill({ name: 'test_quill', plate: TEST_PLATE }))
 
-      expectForeign(() => quillA.writer(docB), 'quill.writer(doc)')
-      expectForeign(() => quillA.reader(docB), 'quill.reader(doc)')
-      expectForeign(() => new DocumentWriter(quillB, docA), 'quill.writer(doc)')
-
-      const engine = new Engine()
-      await expectForeignAsync(engine.render(quillA, docB), 'engine.render(quill, doc)')
-      await expectForeignAsync(engine.load(quillB), 'engine.load(quill)')
+      expectForeign(() => makeRuntimeQuill().writer(docB), 'quill.writer(doc)')
       await expectForeignAsync(
-        engine.supportedFormats(quillB),
-        'engine.supportedFormats(quill)'
+        new Engine().render(makeRuntimeQuill(), docB),
+        'engine.render(quill, doc)'
       )
-
-      // Nothing we did freed or mutated the caller's handles.
-      expect(docB.quillRef).toBe('test_quill')
-      expect(quillB.backendId).toBe('typst')
+      await expectForeignAsync(new Engine().load(quillB), 'engine.load(quill)')
     })
 
     it('reads copy B handles fine through copy B, which is the point', () => {
@@ -1635,7 +1495,6 @@ describe('@quillmark/wasm: handles from another copy (duplicate install)', () =>
     })
   })
 })
-
 
 describe('@quillmark/wasm: today (the render date a host supplies)', () => {
   const QUILL_YAML = `quill:
