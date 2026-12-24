@@ -215,13 +215,14 @@
 			{/each}
 		</div>
 		<div class="picker">{@render picker()}</div>
-		<div class="downloads">
-			<button type="button" disabled={!session || refusal !== ''} onclick={() => download('docx')} aria-label="Download Word">Word</button>
-			<button class="primary" type="button" disabled={!session || refusal !== ''} onclick={() => download('pdf')} aria-label="Download PDF"
+		<div class="downloads" class:off={!session || refusal !== ''} role="group" aria-label="Download">
+			<label for="download-pdf"
 				><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
 					><path d="M8 2.5v7.5m-3.25-3L8 10.25 11.25 7M3 13.5h10" /></svg
-				>PDF</button
+				></label
 			>
+			<button id="download-pdf" type="button" disabled={!session || refusal !== ''} onclick={() => download('pdf')} aria-label="Download PDF">PDF</button>
+			<button type="button" disabled={!session || refusal !== ''} onclick={() => download('docx')} aria-label="Download Word">Word</button>
 		</div>
 	</header>
 	<div class="panes" class:paged={shown === 'Preview'}>
@@ -353,32 +354,36 @@
 		opacity: 0;
 	}
 	.downloads {
-		display: flex;
+		display: grid;
+		grid-template-columns: 2.25rem repeat(2, minmax(max-content, 1fr));
 		justify-self: end;
-		gap: 0.25rem;
+		overflow: hidden;
+		border: 1px solid color-mix(in oklab, var(--qd-ink) 22%, transparent);
+		border-radius: 8px;
+	}
+	.downloads label {
+		display: grid;
+		place-items: center;
+		background: var(--app-track);
+		cursor: pointer;
 	}
 	.downloads button {
-		min-height: 2.25rem;
+		min-height: 2.125rem;
 		padding-inline: 0.75rem;
-		border-radius: 8px;
+		border-inline-start: 1px solid color-mix(in oklab, var(--qd-ink) 22%, transparent);
 		background: none;
 		color: var(--qd-ink);
 	}
 	.downloads button:hover:not(:disabled) {
 		background: var(--app-track);
 	}
-	.downloads .primary {
-		display: flex;
-		align-items: center;
-		gap: 0.375rem;
-		background: var(--qd-ink);
-		color: var(--qd-panel);
+	.downloads button:focus-visible {
+		outline-offset: -3px;
 	}
-	.downloads .primary:hover:not(:disabled) {
-		background: color-mix(in oklab, var(--qd-ink), var(--qd-panel) 15%);
-	}
-	.downloads button:disabled {
+	.off > * {
 		opacity: 0.45;
+	}
+	.off > :is(label, button) {
 		cursor: default;
 	}
 	.panes {
@@ -474,8 +479,8 @@
 			justify-self: stretch;
 		}
 		.downloads button {
-			min-height: 2.5rem;
-			padding-inline: 0.5rem;
+			min-height: 2.375rem;
+			padding-inline: 0.625rem;
 		}
 		.panes {
 			grid-template-columns: minmax(0, 1fr);
