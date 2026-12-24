@@ -240,7 +240,11 @@ pub(crate) fn render_document_pages(
         OutputFormat::PDF => {
             let document = &titled(document, title, fallback_title);
             let (pdf, warnings) = export_pdf(document, world, !field_specs.is_empty())?;
-            let stamped = stamp(pdf, field_specs, &StampOptions::default())?;
+            let opts = StampOptions {
+                actual_size: true,
+                ..StampOptions::default()
+            };
+            let stamped = stamp(pdf, field_specs, &opts)?;
             let mut result = RenderResult::new(
                 vec![Artifact::new(stamped.pdf, OutputFormat::PDF)],
                 OutputFormat::PDF,
