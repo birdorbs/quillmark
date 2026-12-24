@@ -23,7 +23,7 @@ This page wraps a small invoice template. It takes named arguments and a body, a
 #show: invoice.with(
   number: "2026-014",
   date: datetime(year: 2026, month: 3, day: 2),
-  seller: (name: "Lumen & Pine Studio", address: [214 Wharf Street \ Portland, ME 04101]),
+  seller: (name: "Birdorbs Design Studio", address: [214 Baseline Street \ Serifton, PA]),
   client: "Birdorbs Paper Company",
   items: (
     (description: "Brand guidelines", quantity: 1, price: 1800),
@@ -131,11 +131,11 @@ schema:
         type: object
         title: From
         properties:
-          name: { type: text, example: Lumen & Pine Studio, description: Your trading name. }
+          name: { type: text, example: Birdorbs Design Studio, description: Your trading name. }
           address:
             type: text
             shape: lines
-            example: "214 Wharf Street\nPortland, ME 04101"
+            example: "214 Baseline Street\nSerifton, PA"
             description: Your address, one line each.
 ```
 

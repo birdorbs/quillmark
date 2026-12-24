@@ -863,7 +863,7 @@ fn a_small_line_under_a_large_one_in_a_block_keeps_its_own_line_height() {
     let w = render(
         "#set page(width: 400pt, height: 300pt, margin: 30pt)\n\
          #block(table(columns: 1fr, inset: 0pt, stroke: none, row-gutter: 4mm,\n\
-           text(32pt)[John Doe],\n\
+           text(32pt)[Mark Downscott],\n\
            text(10pt, style: \"italic\")[A one-line summary]))\n",
     );
     let xml = w.xml("word/document.xml");
