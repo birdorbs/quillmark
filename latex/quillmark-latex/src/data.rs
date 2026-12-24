@@ -2,7 +2,8 @@
 
 use quillmark_content::model::{Content, IMAGE_SRC, Island, IslandType};
 use quillmark_core::quill::{
-    QUILLMARK_IMAGE_KEY, QUILLMARK_SHAPE_KEY, QuillConfig, SchemaCodec, build_transform_schema,
+    QUILLMARK_IMAGE_KEY, QUILLMARK_ROSTER_KEY, QUILLMARK_SHAPE_KEY, QuillConfig, SchemaCodec,
+    build_transform_schema,
 };
 use serde_json::{Map, Value};
 
@@ -48,31 +49,61 @@ pub(crate) fn images(config: &QuillConfig, data: &Value) -> Vec<(String, String)
     found
 }
 
-/// The definitions `quillmark.sty` reads fields from.
-pub(crate) fn definitions(config: &QuillConfig, data: &Value, draw: &Draw) -> String {
+/// The definitions `quillmark.sty` reads fields from, and the fields it places,
+/// each by the number its `\qm@place` gives it.
+pub(crate) fn definitions(
+    config: &QuillConfig,
+    data: &Value,
+    draw: &Draw,
+) -> (String, Vec<Placed>) {
     let mut out = String::new();
-    walk(config, data, &mut |at, leaf| match leaf {
+    let mut placed = Vec::new();
+    walk(config, data, &mut |at, leaf| {
+        let content = match &leaf {
+            Leaf::Count(_) => return define(&mut out, at, leaf, draw),
+            Leaf::Content(value, _) => read(value).map(|c| c.text.chars().count()),
+            _ => None,
+        };
+        out.push_str(&format!("\\qm@place{{{at}}}{{{}}}\n", placed.len()));
+        placed.push(Placed {
+            field: at.to_string(),
+            content,
+        });
+        define(&mut out, at, leaf, draw);
+    });
+    (out, placed)
+}
+
+/// A field a plate may print, and its length in characters where it is content.
+#[derive(Debug, Clone)]
+pub(crate) struct Placed {
+    pub(crate) field: String,
+    pub(crate) content: Option<usize>,
+}
+
+fn define(out: &mut String, at: &str, leaf: Leaf<'_>, draw: &Draw) {
+    match leaf {
         Leaf::Content(value, inline) => {
             let content = read(value).unwrap_or_else(Content::empty);
             let blank = content.text.trim().is_empty();
-            set(&mut out, at, blank, &emit::content(&content, inline, draw));
+            set(out, at, blank, &emit::content(&content, inline, draw));
         }
         Leaf::Date(date) => {
             let mut parts = date.split(['-', 'T', ':']);
-            set(&mut out, at, date.is_empty(), &printed(date));
+            set(out, at, date.is_empty(), &printed(date));
             for name in ["year", "month", "day", "hour", "minute"] {
                 let part = parts.next().unwrap_or("0").trim_start_matches('0');
                 let part = if part.is_empty() { "0" } else { part };
-                set(&mut out, &format!("{at}.{name}"), date.is_empty(), part);
+                set(out, &format!("{at}.{name}"), date.is_empty(), part);
             }
         }
         Leaf::Image(key) => {
             let file = draw.images.get(key);
             let tex = file.map(|f| format!("\\qmimage{{{f}}}"));
-            set(&mut out, at, tex.is_none(), &tex.unwrap_or_default());
+            set(out, at, tex.is_none(), &tex.unwrap_or_default());
         }
         Leaf::Scalar(text) => {
-            set(&mut out, at, text.is_empty(), &printed(text));
+            set(out, at, text.is_empty(), &printed(text));
             // `\detokenize` doubles a `#` and needs its braces balanced, so
             // only a value spelled as an identifier or a number compares.
             let plain = |c: char| c.is_ascii_alphanumeric() || "_-.+".contains(c);
@@ -80,9 +111,9 @@ pub(crate) fn definitions(config: &QuillConfig, data: &Value, draw: &Draw) -> St
                 out.push_str(&format!("\\qm@setraw{{{at}}}{{{text}}}\n"));
             }
         }
-        Leaf::Count(n) => set(&mut out, &format!("{at}.count"), n == 0, &n.to_string()),
-    });
-    out
+        Leaf::Member(title, held) => set(out, at, !held, &printed(title)),
+        Leaf::Count(n) => set(out, &format!("{at}.count"), n == 0, &n.to_string()),
+    }
 }
 
 fn read(value: &Value) -> Option<Content> {
@@ -107,6 +138,8 @@ enum Leaf<'v> {
     Image(&'v str),
     Scalar(&'v str),
     Count(usize),
+    /// A matrix's member by its title, and whether the document ticks it.
+    Member(&'v str, bool),
 }
 
 type Visit<'a> = dyn FnMut(&str, Leaf<'_>) + 'a;
@@ -161,6 +194,25 @@ fn value(at: &str, data: &Value, node: &Value, visit: &mut Visit<'_>) {
     if matches!(key("format"), Some("date" | "date-time")) {
         return visit(at, Leaf::Date(data.as_str().unwrap_or("")));
     }
+    if node.get(QUILLMARK_IMAGE_KEY) == Some(&Value::Bool(true)) {
+        let part = |k: &str| data.get(k).and_then(Value::as_str).unwrap_or("");
+        visit(at, Leaf::Image(part("src")));
+        return visit(&format!("{at}.alt"), Leaf::Scalar(part("alt")));
+    }
+    if let Some(roster) = node.get(QUILLMARK_ROSTER_KEY).and_then(Value::as_array) {
+        for member in roster {
+            let (Some(id), Some(title)) = (
+                member.get(0).and_then(Value::as_str),
+                member.get(1).and_then(Value::as_str),
+            ) else {
+                continue;
+            };
+            visit(
+                &format!("{at}.{id}"),
+                Leaf::Member(title, data.get(id).is_some()),
+            );
+        }
+    }
     if let Some(properties) = node.get("properties") {
         let empty = Map::new();
         return members(
@@ -179,9 +231,6 @@ fn value(at: &str, data: &Value, node: &Value, visit: &mut Visit<'_>) {
         return;
     }
     match data {
-        Value::String(s) if node.get(QUILLMARK_IMAGE_KEY) == Some(&Value::Bool(true)) => {
-            visit(at, Leaf::Image(s))
-        }
         Value::String(s) => visit(at, Leaf::Scalar(s)),
         Value::Number(_) | Value::Bool(_) => visit(at, Leaf::Scalar(&data.to_string())),
         _ => visit(at, Leaf::Scalar("")),

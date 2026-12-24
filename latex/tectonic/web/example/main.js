@@ -1,5 +1,5 @@
-import { WorkerEngine, init } from '@quillmark/wasm'
-import { latex } from 'quillmark-latex'
+import { init } from '@quillmark/wasm'
+import { LatexEngine } from 'quillmark-latex'
 import quillYaml from '../../quills/status_report/Quill.yaml?raw'
 import plate from '../../quills/status_report/plate.tex?raw'
 import markdown from '../../quills/status_report.md?raw'
@@ -9,7 +9,7 @@ const encoder = new TextEncoder()
 
 const { Quill, Document } = await init()
 const quill = Quill.fromTree(new Map([['Quill.yaml', encoder.encode(quillYaml)], ['plate.tex', encoder.encode(plate)]]))
-const engine = new WorkerEngine({ backends: [latex({ tectonic: '/tectonic.wasm', bundle: '/bundle/' })] })
+const engine = new LatexEngine({ tectonic: '/tectonic.wasm', bundle: '/bundle/' })
 
 text.value = markdown
 const session = await engine.open(quill, Document.parse(markdown))

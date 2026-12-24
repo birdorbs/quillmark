@@ -45,6 +45,14 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     for warning in session.warnings() {
         eprintln!("warning: {warning}");
     }
+    for region in session.regions() {
+        eprintln!(
+            "{} on page {}: {:.0?}",
+            region.field,
+            region.page + 1,
+            region.rect
+        );
+    }
     std::fs::create_dir_all(out)?;
     for format in [OutputFormat::PDF, OutputFormat::PNG] {
         let started = Instant::now();

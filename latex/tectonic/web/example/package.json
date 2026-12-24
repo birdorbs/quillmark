@@ -9,7 +9,7 @@
 		"preview": "vite preview"
 	},
 	"dependencies": {
-		"@quillmark/wasm": "file:../../../../pkg",
+		"@quillmark/wasm": "0.154.2",
 		"quillmark-latex": "file:.."
 	},
 	"devDependencies": {

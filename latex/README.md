@@ -1,6 +1,6 @@
 # LaTeX backend prototype
 
-A Quillmark backend that typesets a LaTeX plate with [Tectonic](https://tectonic-typesetting.github.io), natively and in a browser. It is a workspace of its own: Quillmark's build, tests and packages neither contain nor depend on it. It reaches Quillmark through `Engine::register_backend`, and `@quillmark/wasm` through `WorkerEngine`'s `backends`.
+A Quillmark backend that typesets a LaTeX plate with [Tectonic](https://tectonic-typesetting.github.io), natively and in a browser. It is written as a project outside Quillmark's repository would be: it depends on the published crates and on the published `@quillmark/wasm`, and changes neither. It reaches Quillmark through `Engine::register_backend`.
 
 | Crate | Licence | Holds |
 |---|---|---|
@@ -35,34 +35,33 @@ cargo run --release -p quillmark-latex-tectonic --example render -- $QUILLMARK_T
 
 ## In a JavaScript app
 
-`tectonic/web` is the backend as an npm package, unpublished. It exports `latex`, which an app hands to `@quillmark/wasm`'s `WorkerEngine`; every other call is the one a Typst quill takes:
+`tectonic/web` is the backend as an npm package, unpublished. `@quillmark/wasm`'s engines run no backend but their own, so it exports an engine beside them, `LatexEngine`, which takes that package's `Quill` and `Document` and answers as its `WorkerEngine` does:
 
 ```js
-import { WorkerEngine, init } from '@quillmark/wasm'
-import { latex } from 'quillmark-latex'
+import { init } from '@quillmark/wasm'
+import { LatexEngine } from 'quillmark-latex'
 
 const { Quill, Document } = await init()
-const engine = new WorkerEngine({ backends: [latex({ tectonic: '/tectonic.wasm', bundle: '/bundle/' })] })
+const engine = new LatexEngine({ tectonic: '/tectonic.wasm', bundle: '/bundle/' })
 const session = await engine.open(Quill.fromTree(files), Document.parse(markdown))
 ```
 
-- The page holds the core build alone. A quill whose `backend` is `latex` compiles in a Worker of its own, which starts at the first call that needs it, and Typst's build is not loaded for it.
+- An app with quills of several backends picks the engine by `quill.backendId`.
+- The page holds `@quillmark/wasm`'s core build. The Worker holds a build of the backend with a core of its own, and a quill's files and the stored document cross to it. A stored document names its storage version: a core reads its own and older ones, and refuses a newer one.
 - The app serves Tectonic's module and the bundle, one file per TeX file, and passes their addresses. TeX files are fetched as a document first reads them. From another origin they need CORS headers.
-- The backend's build links the core it was built with, so its version is to match `@quillmark/wasm`'s exactly. Nothing checks this yet.
-- `Engine`, which runs on the page or in Node, takes no backend. The Worker needs a browser: it compiles by streaming and fetches synchronously.
 - `engine.terminate()` is what stops a plate that never finishes.
+- A session has `update`, `paint`, `render`, `warnings`, `pageCount` and `pageSize`, and no fields' places.
 
 `tectonic/web/example` is an editor over it, built with Vite. With `wasm-bindgen-cli` 0.2.130 and the two variables above:
 
 ```sh
-../scripts/build-wasm.sh --ci
 (cd tectonic/web && npm run build)
 cd tectonic/web/example && npm install && npm run dev
 ```
 
 ## What it does not do
 
-- Place fields on the page: no regions, so no click-to-edit, caret or coverage.
+- Place a caret or a click inside formatted text: a field's place is its whole extent.
 - SVG and Word export, tagged PDF, a document title from `RenderOptions`.
 - Bibliographies, which print as their source, and `font_family` marks, which warn.
 - Break a table across pages.

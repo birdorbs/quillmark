@@ -39,8 +39,28 @@
 \newcommand{\qm@known}[1]{\ifcsname qm@b@#1\endcsname\else
   \PackageError{quillmark}{Unknown field `#1'}{The schema declares no such field.}\fi}
 
+% Where a field lands: a line in the log at each end of it, which the backend
+% reads as its number, end, mode, page, x, y, line height, line depth and
+% measure. TeX breaks a line of its log at 79 bytes, so a field is a number.
+\newcommand{\qm@place}[2]{\expandafter\def\csname qm@n@#1\endcsname{#2}}
+\newcommand{\qm@mark}[2]{\ifcsname qm@n@#1\endcsname
+  \begingroup\edef\qm@write{\endgroup\pdfsavepos
+    \write16{QM\csname qm@n@#1\endcsname,#2,\ifvmode v\else h\fi,%
+      \noexpand\the\noexpand\ReadonlyShipoutCounter,%
+      \noexpand\the\noexpand\pdflastxpos,\noexpand\the\noexpand\pdflastypos,%
+      \the\ht\strutbox,\the\dp\strutbox,\the\linewidth}}%
+    \ifvmode\qm@lift\else\qm@write\fi\fi}
+% A heading or a list closes up with the space above it, which it reads as the
+% last thing on the page, so a mark goes above that space.
+\newcommand{\qm@lift}{\ifdim\lastskip=0pt \qm@write\else
+  \skip@\lastskip\vskip-\skip@\qm@write\vskip\skip@\fi}
+
 % \qm{<field>} prints a field.
-\newcommand{\qm}[1]{\qm@known{#1}\csname qm@v@#1\endcsname}
+\DeclareRobustCommand{\qm}[1]{\qm@known{#1}%
+  \qm@mark{#1}{s}\csname qm@v@#1\endcsname\qm@mark{#1}{e}}
+% \qmregion{<field>}{<body>} prints the body as the place of a field that the
+% plate reads without printing.
+\newcommand{\qmregion}[2]{\qm@known{#1}\qm@mark{#1}{s}#2\qm@mark{#1}{e}}
 % \qmifblank{<field>}{<then>}{<else>}
 \newcommand{\qmifblank}[1]{\qm@known{#1}%
   \expandafter\ifx\csname qm@b@#1\endcsname\qm@blank
@@ -58,8 +78,8 @@
 
 % \qmdate{<field>} prints a date as day month year, and `<field>.year`,
 % `.month` and `.day` are its parts.
-\newcommand{\qmdate}[1]{\qm{#1.day} \qmmonth{#1} \qm{#1.year}}
-\newcommand{\qmmonth}[1]{\ifcase\qm{#1.month}\or January\or February\or
+\newcommand{\qmdate}[1]{\qm@mark{#1}{s}\qm{#1.day} \qmmonth{#1} \qm{#1.year}\qm@mark{#1}{e}}
+\newcommand{\qmmonth}[1]{\ifcase\csname qm@v@#1.month\endcsname\or January\or February\or
   March\or April\or May\or June\or July\or August\or September\or October\or
   November\or December\fi}
 

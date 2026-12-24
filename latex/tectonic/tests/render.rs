@@ -156,3 +156,29 @@ fn a_quill_passes_its_check_and_a_document_that_prints_nothing_is_one_page() {
     let session = open(&with_plate(""), "~~~\n$quill: status_report\n~~~\n").expect("typesets");
     assert_eq!(session.page_count(), 1);
 }
+
+#[test]
+#[ignore = "needs a Tectonic module and a TeX bundle"]
+fn a_click_on_a_field_answers_it_and_every_field_of_the_report_is_reached() {
+    let markdown = include_str!("../quills/status_report.md");
+    let session = open(&quill(), markdown).expect("typesets");
+    let regions = session.regions();
+    for field in [
+        "state",
+        "project",
+        "lead",
+        "$body",
+        "$cards.milestone.1.title",
+    ] {
+        let region = regions.iter().find(|r| r.field == field);
+        let [x0, y0, x1, y1] = region.unwrap_or_else(|| panic!("{field} is placed")).rect;
+        let hit = session.field_at(0, (x0 + x1) / 2.0, (y0 + y1) / 2.0, 0.0);
+        assert_eq!(hit.as_deref(), Some(field));
+    }
+    let missed: Vec<_> = session
+        .coverage()
+        .into_iter()
+        .filter(|c| c.covered_by.is_none())
+        .collect();
+    assert!(missed.is_empty(), "{missed:?}");
+}

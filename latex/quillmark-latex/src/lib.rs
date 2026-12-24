@@ -26,7 +26,7 @@ use quillmark_core::backend::{
 };
 use quillmark_core::error::{Diagnostic, RenderError, RenderResult, Severity};
 use quillmark_core::quill::{BlockConstruct, CalendarDate, FileTreeNode, Quill, QuillConfig};
-use quillmark_core::region::plate_addr_to_doc_path;
+use quillmark_core::region::{RenderedRegion, plate_addr_to_doc_path};
 use quillmark_core::types::{Artifact, OutputFormat, RenderOptions};
 
 mod data;
@@ -35,6 +35,7 @@ mod engine;
 mod escape;
 mod log;
 mod math;
+mod place;
 
 pub use engine::{MAIN, TexEngine, TexFailure, TexJob, TexOutput};
 
@@ -176,10 +177,8 @@ impl Compiler for LatexCompiler {
         }
         warnings.extend(drawable.warnings.iter().cloned());
 
-        files.insert(
-            DATA.to_string(),
-            data::definitions(&self.config, input.data, &draw).into_bytes(),
-        );
+        let (definitions, placed) = data::definitions(&self.config, input.data, &draw);
+        files.insert(DATA.to_string(), definitions.into_bytes());
         warnings.extend(refusals(&draw.refused.take()));
 
         let job = TexJob {
@@ -193,7 +192,7 @@ impl Compiler for LatexCompiler {
                     .engine
                     .typeset(&job)
                     .map_err(|f| log::failure(f, &self.plate_file))?;
-                let typeset = Arc::new(Typeset::read(output)?);
+                let typeset = Arc::new(Typeset::read(output, &placed)?);
                 self.last = Some((job, typeset.clone()));
                 typeset
             }
@@ -253,15 +252,22 @@ struct Typeset {
     bytes: Vec<u8>,
     pdf: Pdf,
     missing: Option<Diagnostic>,
+    regions: Vec<RenderedRegion>,
 }
 
 impl Typeset {
-    fn read(output: TexOutput) -> Result<Self, RenderError> {
+    fn read(output: TexOutput, placed: &[data::Placed]) -> Result<Self, RenderError> {
         let pdf = Pdf::new(output.pdf.clone()).map_err(|_| {
             RenderError::coded("latex::engine", "the TeX engine wrote no readable PDF")
         })?;
+        let heights: Vec<f32> = pdf
+            .pages()
+            .iter()
+            .map(|p| p.render_dimensions().1)
+            .collect();
         Ok(Self {
             bytes: output.pdf,
+            regions: place::regions(&output.log, placed, &heights),
             pdf,
             missing: log::missing_glyphs(&output.log),
         })
@@ -357,6 +363,10 @@ impl Pages for Document {
 
     fn size_pt(&self, page: usize) -> Option<(f32, f32)> {
         self.typeset.size(page)
+    }
+
+    fn regions(&self) -> Vec<RenderedRegion> {
+        self.typeset.regions.clone()
     }
 
     fn rgba(&self, page: usize, scale: f32) -> Result<Option<(u32, u32, Vec<u8>)>, RenderError> {
