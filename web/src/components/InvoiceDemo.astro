@@ -1,5 +1,5 @@
 ---
-// A page of content imports this, not LiveQuill: Astro reads an MDX import as styles the server sent, and then leaves the editor's stylesheet off the home page.
+// MDX pages import this, not LiveQuill: Astro takes a component that one MDX page imports as already styled by the server, and leaves its stylesheet off the others.
 import LiveQuill from './LiveQuill.svelte';
 import { assets, files, markdown } from '../demo/invoice';
 ---

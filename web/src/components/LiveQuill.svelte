@@ -59,39 +59,76 @@
 <div class="live not-content">
 	{#if failure}
 		<p role="alert">{failure}</p>
-	{:else if ws && quill && doc && now}
-		<div class="pane">
-			<VisualEditor bind:this={editor} class="qm-pane" {doc} {quill} diagnostics={now.diagnostics} {...ws.editor} />
-		</div>
-		<div class="pane page">
-			{#if now.session}
-				<Preview bind:this={preview} session={now.session} {...ws.preview} />
-			{:else}
-				<p>Loading the page…</p>
-			{/if}
-		</div>
 	{:else}
-		<p>Loading the editor…</p>
+		<div class="panes">
+			<div class="pane">
+				{#if ws && quill && doc && now}
+					<VisualEditor bind:this={editor} class="qm-pane" {doc} {quill} diagnostics={now.diagnostics} {...ws.editor} />
+				{/if}
+			</div>
+			<div class="pane page">
+				{#if ws && now?.session}
+					<Preview bind:this={preview} session={now.session} {...ws.preview} />
+				{:else}
+					<p>Loading…</p>
+				{/if}
+			</div>
+		</div>
 	{/if}
 </div>
 
 <style>
 	.live {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-		grid-auto-rows: 32rem;
+		--qm-bg: var(--qd-panel);
+		--qm-fg: var(--qd-ink);
+		--qm-font: var(--sl-font);
+		--qm-tail: 1rem;
+		container-type: inline-size;
 		overflow: hidden;
 		border: 1px solid var(--qd-rule);
 		border-radius: 12px;
+		background: var(--qd-paper);
+		color: var(--qd-ink);
+		font: 400 0.875rem/1.25 var(--sl-font);
+	}
+	.panes {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		/* A letter page at the preview's width, with the preview's margins. */
+		grid-template-rows: max(32rem, calc((50cqi - 4rem) * 11 / 8.5 + 2rem));
 	}
 	.pane {
 		min-width: 0;
 		min-height: 0;
 	}
-	.pane > :global(*) {
+	.pane > :global(.qm-editor),
+	.pane > :global(.qm-preview) {
 		height: 100%;
 	}
+	.pane > :global(.qm-editor) {
+		background: var(--qd-paper);
+	}
 	.page {
+		border-inline-start: 1px solid var(--qd-rule);
 		background: var(--qd-desk);
+	}
+	.page > :global(.qm-preview) {
+		background: var(--qd-desk);
+	}
+	p {
+		margin: 0;
+		padding: 1rem;
+		color: var(--qd-quiet);
+	}
+	@container (max-width: 36rem) {
+		.panes {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: calc((100cqi - 4rem) * 11 / 8.5 + 2rem) 24rem;
+		}
+		.page {
+			order: -1;
+			border-inline-start: 0;
+			border-block-end: 1px solid var(--qd-rule);
+		}
 	}
 </style>

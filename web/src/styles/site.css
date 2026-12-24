@@ -72,10 +72,6 @@ mobile-starlight-toc a[aria-current='true'] {
 	color: var(--qd-ink);
 }
 
-.sl-markdown-content img.shot {
-	border: 1px solid var(--qd-rule);
-	border-radius: 12px;
-}
 .strengths {
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));

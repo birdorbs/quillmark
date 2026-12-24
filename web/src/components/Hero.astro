@@ -1,8 +1,6 @@
 ---
 import Default from '@astrojs/starlight/components/Hero.astro';
-import DataToPage from './DataToPage.svelte';
 import TypstToWord from './TypstToWord.svelte';
-import { assets, files, markdown } from '../demo/invoice';
 
 const home = Astro.locals.starlightRoute.id === '';
 const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
@@ -25,7 +23,6 @@ const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
 		<a class="primary" href="/getting-started/quickstart/">Get started</a>
 		<a href="https://play.quillmark.dev/">Open the playground</a>
 	</div>
-	<DataToPage client:only="svelte" files={files} assets={assets} markdown={markdown} />
 </div>
 )}
 
@@ -78,7 +75,7 @@ const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.75rem;
-		margin-block: 2rem 3rem;
+		margin-block: 2rem 0;
 	}
 	.actions a {
 		display: inline-flex;

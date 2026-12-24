@@ -63,7 +63,7 @@ function clean(text) {
 		const t = line.trim();
 		if (/^import .* from '[^']*';?$/.test(t)) continue;
 		if (/^<\/?(Tabs|CardGrid|div|img)\b[^>]*>$/.test(t) || t === '</TabItem>') continue;
-		if (/^<EmbedDemo\b.*\/>$/.test(t)) {
+		if (/^<InvoiceDemo\b.*\/>$/.test(t)) {
 			out.push('(A live demo runs here: the invoice in the live editor, beside its page.)');
 			continue;
 		}
