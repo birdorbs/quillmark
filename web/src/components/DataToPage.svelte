@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { onDestroy, tick } from 'svelte';
-	import type { AuthoringDocument, Document, LiveSession, Quill } from '@quillmark/wasm';
+	import { onDestroy } from 'svelte';
+	import type { Document, LiveSession, Quill } from '@quillmark/wasm';
 	import { Engine } from '@quillmark/wasm';
 	import { init, Preview, VisualEditor } from '@quillmark/svelte';
 	import { tree } from '../demo/tree';
@@ -10,21 +10,12 @@
 		files: Record<string, string>;
 		/** The URLs of its other files, by path. */
 		assets: Record<string, string>;
-		/** The document the left side opens on. */
+		/** The document the editor opens on. */
 		markdown: string;
 	}
 
 	const { files, assets, markdown }: Props = $props();
 
-	const views = ['Editor', 'Markdown', 'JSON'] as const;
-	type View = (typeof views)[number];
-	type TextView = Exclude<View, 'Editor'>;
-
-	let view = $state<View>('Editor');
-	const texts = $state<Record<TextView, string>>({ Markdown: markdown, JSON: '' });
-	const tabs: Partial<Record<View, HTMLButtonElement>> = $state({});
-	let edits = 0;
-	const written: Record<TextView, number> = { Markdown: 0, JSON: -1 };
 	let preview = $state.raw<ReturnType<typeof Preview>>();
 	let session = $state.raw<LiveSession>();
 	let refusal = $state('');
@@ -70,24 +61,13 @@
 		clearTimeout(timer);
 		timer = undefined;
 		if (!quill || !session || !doc) return;
-		let next: Document | undefined;
 		try {
-			next = view === 'Editor' ? doc : read(quill, view);
-			preview?.refresh(session.update(next));
-			if (next !== doc) doc.free();
-			doc = next;
-			edits += 1;
-			if (view !== 'Editor') written[view] = edits;
+			preview?.refresh(session.update(doc));
 			refusal = '';
-			warning = flagged(quill, next);
+			warning = flagged(quill, doc);
 		} catch (err) {
-			if (next && next !== doc) next.free();
 			refusal = said(err);
 		}
-	}
-
-	function read(q: Quill, from: TextView): Document {
-		return from === 'JSON' ? q.fromAuthoring(JSON.parse(texts.JSON) as AuthoringDocument) : q.parse(texts.Markdown);
 	}
 
 	function download(): void {
@@ -105,33 +85,6 @@
 		}
 	}
 
-	function show(next: View): void {
-		if (next === view || !quill || !doc) return;
-		if (timer !== undefined) recompile();
-		if (next !== 'Editor' && written[next] !== edits) {
-			texts[next] = next === 'JSON' ? JSON.stringify(quill.toAuthoring(doc), null, 2) : doc.toMarkdown().replace(/^\$(id: .*|kind: main)\n/gm, '');
-			written[next] = edits;
-		}
-		view = next;
-		refusal = '';
-		if (next !== 'Editor') {
-			try {
-				read(quill, next).free();
-			} catch (err) {
-				refusal = said(err);
-			}
-		}
-	}
-
-	async function stepped(event: KeyboardEvent): Promise<void> {
-		const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-		if (!step) return;
-		event.preventDefault();
-		show(views[(views.indexOf(view) + step + views.length) % views.length]);
-		await tick();
-		tabs[view]?.focus();
-	}
-
 	onDestroy(() => {
 		gone = true;
 		clearTimeout(timer);
@@ -142,44 +95,11 @@
 </script>
 
 <div class="app not-content">
-	<header>
-		<div class="track" role="tablist" aria-label="Ways to fill in the invoice">
-			{#each views as name (name)}
-				<button
-					bind:this={tabs[name]}
-					type="button"
-					role="tab"
-					id="way-{name}"
-					aria-selected={view === name}
-					aria-controls="way"
-					tabindex={view === name ? 0 : -1}
-					onclick={() => show(name)}
-					onkeydown={stepped}>{name}</button
-				>
-			{/each}
-		</div>
-		<button class="download" type="button" disabled={!session || refusal !== ''} onclick={download}
-			>Download<span class="kind">&nbsp;PDF</span></button
-		>
-	</header>
 	<div class="panes">
-		<div class="way" id="way" role="tabpanel" aria-labelledby="way-{view}">
+		<div class="way">
 			<div class="surface">
-				{#if view === 'Editor'}
-					{#if quill && doc}
-						<VisualEditor class="qm-pane" {doc} {quill} onChange={edited} />
-					{/if}
-				{:else}
-					{#key view}
-						<textarea
-							bind:value={texts[view]}
-							oninput={edited}
-							spellcheck="false"
-							autocapitalize="off"
-							autocomplete="off"
-							aria-label="The invoice's data, as {view}"
-						></textarea>
-					{/key}
+				{#if quill && doc}
+					<VisualEditor class="qm-pane" {doc} {quill} onChange={edited} />
 				{/if}
 			</div>
 			<p class="said" class:refused={refusal !== ''} role="status">{refusal || warning}</p>
@@ -193,6 +113,9 @@
 		</section>
 	</div>
 </div>
+<p class="after not-content">
+	<button type="button" disabled={!session || refusal !== ''} onclick={download}>Download this invoice as a PDF</button>
+</p>
 
 <style>
 	.app {
@@ -200,10 +123,7 @@
 		--qm-fg: var(--qd-ink);
 		--qm-font: var(--sl-font);
 		--qm-tail: 1rem;
-		--app-track: color-mix(in oklab, var(--qd-panel), var(--qd-ink) 7%);
-		--app-thumb: var(--qd-panel);
 		--app-danger: #9e1518;
-		--app-control: 2.25rem;
 		container-type: inline-size;
 		overflow: hidden;
 		border: 1px solid var(--qd-rule);
@@ -214,67 +134,31 @@
 		font: 400 0.875rem/1.25 var(--sl-font);
 	}
 	:global([data-theme='dark']) .app {
-		--app-thumb: color-mix(in oklab, var(--qd-panel), var(--qd-ink) 20%);
 		--app-danger: #f9786c;
 	}
-	header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-		min-height: 3.5rem;
-		padding-inline: 1rem;
-		border-bottom: 1px solid var(--qd-rule);
+	.after {
+		margin: 0.75rem 0 0;
+		text-align: end;
 	}
 	button {
 		margin: 0;
 		border: 0;
-		font: inherit;
-		font-weight: 500;
-		cursor: pointer;
-	}
-	button:focus-visible,
-	textarea:focus-visible {
-		outline: 1.5px solid var(--qd-ink);
-		outline-offset: 2px;
-	}
-	.track {
-		display: flex;
-		box-sizing: border-box;
-		height: var(--app-control);
-		padding: 2px;
-		border-radius: 8px;
-		background: var(--app-track);
-	}
-	.track button {
-		padding-inline: 1rem;
-		border-radius: 6px;
+		padding: 0.5rem 0;
 		background: none;
 		color: var(--qd-quiet);
+		font: 500 0.875rem/1.25 var(--sl-font);
+		cursor: pointer;
 	}
-	.track button:hover,
-	.track button[aria-selected='true'] {
+	button:hover:not(:disabled) {
 		color: var(--qd-ink);
 	}
-	.track button[aria-selected='true'] {
-		background: var(--app-thumb);
-		box-shadow:
-			0 1px 2px color-mix(in oklab, var(--qd-ink) 14%, transparent),
-			0 0 0 0.5px color-mix(in oklab, var(--qd-ink) 8%, transparent);
-	}
-	.download {
-		height: var(--app-control);
-		padding-inline: 0.875rem;
-		border-radius: 8px;
-		background: var(--qd-ink);
-		color: var(--qd-panel);
-	}
-	.download:hover:not(:disabled) {
-		background: color-mix(in oklab, var(--qd-ink), var(--qd-panel) 15%);
-	}
-	.download:disabled {
+	button:disabled {
 		opacity: 0.45;
 		cursor: default;
+	}
+	button:focus-visible {
+		outline: 1.5px solid var(--qd-ink);
+		outline-offset: 2px;
 	}
 	.panes {
 		display: grid;
@@ -301,18 +185,6 @@
 	}
 	.surface > :global(.qm-editor) {
 		background: var(--qd-paper);
-	}
-	textarea {
-		resize: none;
-		border: 0;
-		padding: 1rem;
-		background: transparent;
-		color: var(--qd-ink);
-		font: 400 0.8125rem/1.6 var(--qd-mono);
-		tab-size: 2;
-	}
-	textarea:focus-visible {
-		outline-offset: -2px;
 	}
 	.said {
 		margin: 0;
@@ -347,37 +219,14 @@
 		color: var(--qd-quiet);
 	}
 	@media (max-width: 50rem) {
-		.app {
-			--app-control: 2.5rem;
-		}
-		header {
-			gap: 0.5rem;
-		}
-		.track {
-			flex: 0 1 15rem;
-		}
-		.track button {
-			flex: 1 0 auto;
-			padding-inline: 0.25rem;
-		}
-		.kind {
-			display: none;
-		}
 		.panes {
 			grid-template-columns: minmax(0, 1fr);
-			grid-template-rows: 24rem calc((100cqi - 4rem) * 11 / 8.5 + 2rem);
+			grid-template-rows: calc((100cqi - 4rem) * 11 / 8.5 + 2rem) 24rem;
 		}
 		.sheet {
+			order: -1;
 			border-inline-start: 0;
-			border-top: 1px solid var(--qd-rule);
-		}
-	}
-	@media (max-width: 22rem) {
-		header {
-			padding-inline: 0.5rem;
-		}
-		.download {
-			padding-inline: 0.5rem;
+			border-bottom: 1px solid var(--qd-rule);
 		}
 	}
 </style>
