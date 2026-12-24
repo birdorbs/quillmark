@@ -5,15 +5,11 @@ sidebar:
   label: "Run the app"
 ---
 
-Quillmark App turns a [quill](../getting-started/concepts.md) into a web page people fill in. A visitor writes in an editor beside the page it prints, and downloads a PDF or a Word file.
+Quillmark App turns a [quill](../getting-started/concepts.md), a document template, into a web page you share as a link. People write in the live editor and download a PDF or a Word file.
 
 ![Quillmark App: a letter in the editor on the left and its rendered page on the right, with a Download PDF button](../assets/app/letter.png)
 
-It is open source and you run it yourself, with no account and no hosted service. What a visitor types stays in their browser.
-
-## Try it
-
-The [Quickstart](../getting-started/quickstart.mdx) opens the app on a starter letter in two commands. The [playground](https://play.quillmark.dev/) is the app over three quills, with saved documents turned off.
+You host it yourself, and what a visitor types stays in their browser. To try it first, open the [playground](https://play.quillmark.dev/), or run it on a starter letter with the [Quickstart](../getting-started/quickstart.mdx).
 
 ## From your document to a link
 
@@ -22,7 +18,7 @@ The [Quickstart](../getting-started/quickstart.mdx) opens the app on a starter l
 | You have | Start from |
 |---|---|
 | The document as a PDF, a picture, or a Word file saved as PDF | [Build a quill with Claude Code](../quills/claude-code.md), Anthropic's coding assistant, which compares its page with yours until they match |
-| A PDF form with fillable fields | [Fill a PDF form](../quills/acroform-backend.md): the quill prints onto the PDF form's own pages and gives PDF only |
+| A PDF form with fillable fields | [Fill a PDF form](../quills/acroform-backend.md), which gives PDF only |
 | A Typst project or template | [Wrap a Typst template](../quills/wrapping-typst-templates.md) |
 | Nothing yet | [Create a quill](../quills/creating-quills.md), a tutorial from the starter letter |
 
@@ -44,9 +40,9 @@ npx quillmark build
 
 ### 4. Send the link
 
-A visitor opens the link, fills in the document and downloads the PDF. The editor first shows the quill's made-up example values, for the visitor to replace or clear. To open one quill among several, add its name to the address, as in `?quill=letter`, or its name and version, as in `?quill=letter@1.0`.
+The editor first shows the quill's made-up example values, for the visitor to replace or clear. To open one quill among several, add its name to the address, as in `?quill=letter`, or its name and version, as in `?quill=letter@1.0`.
 
-**Copy link** carries the whole document after `#`, so anyone with the link can read it.
+A visitor shares what they wrote with **Copy link**. That link carries the whole document after `#`, so anyone who has it can read it.
 
 ## More than one quill
 

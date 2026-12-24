@@ -5,9 +5,7 @@ sidebar:
   label: "With Claude Code"
 ---
 
-Hand [Claude Code](https://claude.com/claude-code) a few documents you already have, and its `quillmark` plugin builds a quill that prints them. Claude Code is Anthropic's coding assistant. It runs in a terminal and needs a Claude account.
-
-Install the plugin from inside Claude Code:
+The `quillmark` plugin for [Claude Code](https://claude.com/claude-code), Anthropic's coding assistant, builds a quill from documents you already have. Install it from inside Claude Code, which needs a Claude account:
 
 ```
 /plugin marketplace add birdorbs/quillmark-js
@@ -18,11 +16,11 @@ Install the plugin from inside Claude Code:
 
 Run `/quillmark:make-quill`, or ask for a quill, and attach one to three examples as PDFs. The plugin writes `Quill.yaml` and the plate, then renders and compares until the page matches.
 
-It measures each example and sorts its content into fixed text, fields and repeating parts. It asks once for what no example shows. It stops when the render is within 1 pt of the example, or after five rounds. Then it runs a strict `quillmark check` and reports what matches, what it substituted and what it guessed.
+It asks you once for what no example shows, such as which parts are optional. At the end it reports what matches, what it substituted and what it guessed.
 
 ## From a Typst template
 
-Run `/quillmark:wrap-typst`, and hand it the template's sources and example file. The plugin adopts the template into the quill unchanged, and the template's arguments become the form's fields. It follows [Wrap a Typst template](wrapping-typst-templates.md): it renders the template as it is, writes the schema and the plate, and compares the two renders. It reports which fields are not click-to-edit, what the blank page prints, and any edit it made to the adopted copy.
+Run `/quillmark:wrap-typst`, and hand it the template's sources and example file. The plugin adopts the template into the quill unchanged, and the template's arguments become the form's fields. It follows [Wrap a Typst template](wrapping-typst-templates.md), and reports which fields are not click-to-edit, what the blank page prints, and any edit it made to the adopted copy.
 
 ## From a PDF form
 

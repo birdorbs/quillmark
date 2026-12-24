@@ -5,17 +5,9 @@ description: "Turn your data into PDF or Word files from Python, JavaScript, Rus
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Your code fills in the fields of a [quill](../getting-started/concepts.md), and Quillmark renders the pages.
+Your code fills in the fields of a [quill](../getting-started/concepts.md), a document template, and Quillmark renders the pages. There are packages for JavaScript, Python and Rust, a command line, and an [HTTP API](../app/api.md) for any other language. The JavaScript package also renders in the browser, where no data leaves the page.
 
-| Use | When |
-|---|---|
-| [HTTP](../app/api.md) | Your code is in any other language, or rendering is a service of its own |
-| Python | You render from a script or a Python service |
-| JavaScript | You render in Node, or in the browser, where no data leaves the page |
-| Rust | You embed the engine in a Rust program |
-| Command line | You render files from a shell or CI |
-
-To put the editor in your own web app, use [Embed the editor and preview](/embed/editor/).
+To put the live editor in your own web app, use [Embed the editor and preview](/embed/editor/).
 
 ## A first render
 
@@ -25,31 +17,7 @@ These samples fill in the starter letter. Create it with Node 22 or later, and r
 npx quillmark@latest init letter
 ```
 
-The [Python quick start](https://github.com/birdorbs/quillmark/tree/main/crates/bindings/python#quick-start) needs no Node. For a quill of your own, change the path, the name and the fields.
-
 <Tabs syncKey="surface">
-<TabItem label="Python">
-
-```bash
-pip install quillmark
-```
-
-```python
-from quillmark import Document, Engine, OutputFormat, Quill
-
-engine = Engine()
-quill = Quill.from_path("letter")
-
-doc = Document("letter")
-w = quill.writer(doc)
-w.set_all({"sender": "Mark Downscott", "recipient": "Ms. Ligature"})
-w.revise("The thermostat is *not* my doing.")
-
-result = engine.render(quill, doc, OutputFormat.PDF)
-result.artifacts[0].save("letter.pdf")
-```
-
-</TabItem>
 <TabItem label="JavaScript">
 
 ```bash
@@ -77,6 +45,30 @@ writeFileSync("letter.pdf", result.artifacts[0].bytes);
 ```
 
 The package takes a quill's files as bytes, so the same code runs [in a browser](https://github.com/birdorbs/quillmark/tree/main/crates/bindings/wasm#in-the-browser).
+
+</TabItem>
+<TabItem label="Python">
+
+The [Python quick start](https://github.com/birdorbs/quillmark/tree/main/crates/bindings/python#quick-start) needs no Node.
+
+```bash
+pip install quillmark
+```
+
+```python
+from quillmark import Document, Engine, OutputFormat, Quill
+
+engine = Engine()
+quill = Quill.from_path("letter")
+
+doc = Document("letter")
+w = quill.writer(doc)
+w.set_all({"sender": "Mark Downscott", "recipient": "Ms. Ligature"})
+w.revise("The thermostat is *not* my doing.")
+
+result = engine.render(quill, doc, OutputFormat.PDF)
+result.artifacts[0].save("letter.pdf")
+```
 
 </TabItem>
 <TabItem label="Rust">
@@ -152,20 +144,20 @@ Two problems raise no error on write:
 A repeated section is a [card](../quills/quill-yaml-reference.md#card-kinds). For a quill that declares a `line_item` card with a `desc` and a `qty`:
 
 <Tabs syncKey="surface">
+<TabItem label="JavaScript">
+
+```javascript
+const { id } = w.addCard("line_item", { desc: "Packaging", qty: 6 });
+w.card(id).set("qty", 7);
+```
+
+</TabItem>
 <TabItem label="Python">
 
 ```python
 card_id = w.add_card("line_item", {"desc": "Packaging", "qty": 6})["id"]
 w.set("qty", 7, card=card_id)
 w.revise("Ships *flat*.", card=card_id)  # the card's body, where its kind has one
-```
-
-</TabItem>
-<TabItem label="JavaScript">
-
-```javascript
-const { id } = w.addCard("line_item", { desc: "Packaging", qty: 6 });
-w.card(id).set("qty", 7);
 ```
 
 </TabItem>
@@ -178,17 +170,6 @@ A card keeps its id when cards move and when you store the document. Save the id
 An `image` field holds a key and a text alternative, and the render takes the bytes under that key. For a quill with a `photo` field of `type: image`, printed by `#qm.image(qm.data, "photo")`:
 
 <Tabs syncKey="surface">
-<TabItem label="Python">
-
-```python
-from pathlib import Path
-
-w.set("photo", {"src": "pam.png", "alt": "Pam at the front desk"})
-result = engine.render(quill, doc, OutputFormat.PDF,
-                       attachments={"pam.png": Path("pam.png").read_bytes()})
-```
-
-</TabItem>
 <TabItem label="JavaScript">
 
 ```javascript
@@ -198,6 +179,17 @@ const result = await engine.render(quill, doc, { format: "pdf" }, undefined,
 ```
 
 The argument before the images is the render date, today when `undefined`.
+
+</TabItem>
+<TabItem label="Python">
+
+```python
+from pathlib import Path
+
+w.set("photo", {"src": "pam.png", "alt": "Pam at the front desk"})
+result = engine.render(quill, doc, OutputFormat.PDF,
+                       attachments={"pam.png": Path("pam.png").read_bytes()})
+```
 
 </TabItem>
 </Tabs>
@@ -249,19 +241,6 @@ Before 1.0, a release may change the stored format or stop reading an old versio
 A refusal raises one error type, `QuillmarkError` in Python and an `Error` that `isQuillmarkError` recognizes in JavaScript. Its `diagnostics` list is never empty. In Python, a value JSON cannot hold, such as `nan`, and a malformed quill name raise `ValueError` instead.
 
 <Tabs syncKey="surface">
-<TabItem label="Python">
-
-```python
-from quillmark import QuillmarkError
-
-try:
-    w.set("sendr", "Mark Downscott")
-except QuillmarkError as err:
-    for d in err.diagnostics:
-        print(d.code, d.path, d.message)  # edit::unknown_field main.sendr …
-```
-
-</TabItem>
 <TabItem label="JavaScript">
 
 ```javascript
@@ -273,6 +252,19 @@ try {
   if (!isQuillmarkError(err)) throw err;
   for (const d of err.diagnostics) console.error(d.code, d.path, d.message);
 }
+```
+
+</TabItem>
+<TabItem label="Python">
+
+```python
+from quillmark import QuillmarkError
+
+try:
+    w.set("sendr", "Mark Downscott")
+except QuillmarkError as err:
+    for d in err.diagnostics:
+        print(d.code, d.path, d.message)  # edit::unknown_field main.sendr …
 ```
 
 </TabItem>

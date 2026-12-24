@@ -3,7 +3,7 @@ title: "Version a quill"
 description: "Version Quillmark quills by what a change costs a stored document: when to bump PATCH, MINOR or MAJOR, and how documents pin a quill version."
 ---
 
-A quill's `version` in `Quill.yaml` is `MAJOR.MINOR.PATCH`, quoted. Bump it by how much a change disturbs the documents already written. Quillmark does not migrate documents between quill versions: rewrite them, or keep serving the old version.
+A quill's `version` in `Quill.yaml` is `MAJOR.MINOR.PATCH`, quoted. Quillmark does not migrate documents between quill versions: rewrite them, or keep serving the old version.
 
 ## Choosing the bump
 

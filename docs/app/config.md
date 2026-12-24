@@ -5,7 +5,7 @@ sidebar:
   label: "app.yaml & app.css"
 ---
 
-Two optional files configure [Quillmark App](index.md). `app.yaml` names it and sets which quills it serves, and `app.css` themes it. Both sit beside `quills/`, and `npx quillmark check` validates both.
+Two optional files configure [Quillmark App](index.md). `app.yaml` names it and sets which quills it serves, and `app.css` themes it. Both sit beside `quills/`. Run there, `npx quillmark check` validates `app.yaml` and the theme it loads. It does not check an `app.css` with no `app.yaml` beside it, though `serve` and `build` still refuse a bad one.
 
 ## app.yaml
 

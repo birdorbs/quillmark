@@ -17,46 +17,14 @@ head:
     content: '{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://quillmark.dev/#website","name":"Quillmark","url":"https://quillmark.dev/","publisher":{"@type":"Organization","@id":"https://birdorbs.com/#organization","name":"birdorbs","url":"https://birdorbs.com/","sameAs":["https://github.com/birdorbs"]}},{"@type":"SoftwareSourceCode","@id":"https://quillmark.dev/#software","name":"Quillmark","url":"https://quillmark.dev/","description":"Open-source framework for document templates people fill in: typed fields, a Typst layout or PDF form, an editor with live preview, and validated PDF, SVG, PNG or Word out.","codeRepository":"https://github.com/birdorbs/quillmark","sameAs":["https://github.com/birdorbs/quillmark","https://crates.io/crates/quillmark","https://docs.rs/quillmark","https://pypi.org/project/quillmark/","https://www.npmjs.com/package/@quillmark/wasm","https://www.npmjs.com/package/quillmark"],"programmingLanguage":"Rust","license":"https://www.apache.org/licenses/LICENSE-2.0","maintainer":{"@id":"https://birdorbs.com/#organization"},"author":{"@type":"Person","@id":"https://nibsbin.com/#person","name":"John Pan","url":"https://nibsbin.com","sameAs":["https://github.com/nibsbin","https://www.linkedin.com/in/nibsbin/"]}}]}'
 ---
 
-import { CardGrid, Code, LinkCard } from '@astrojs/starlight/components';
-import { plateExcerpt as plate, quillYamlExcerpt as quillYaml } from '../../demo/invoice';
+import { LinkCard } from '@astrojs/starlight/components';
 
-## The live editor
+## Use it
 
-People write in the live editor, and the page redraws as they type.
-
-<img class="shot light:sl-hidden" src="/assets/app/live-editor-dark.png" alt="A paper in the live editor, with a typeset equation, a table and the menu that @ opens, beside its finished two-column page" width="1360" height="850" loading="lazy" />
-<img class="shot dark:sl-hidden" src="/assets/app/live-editor-light.png" alt="A paper in the live editor, with a typeset equation, a table and the menu that @ opens, beside its finished two-column page" width="1360" height="850" loading="lazy" />
-
-<div class="strengths">
-<div>
-**It reads like the document.** Tables, equations and citations show as they will read. Nobody has to learn Markdown.
-</div>
-<div>
-**`@` finds any reference.** Type it to cite a source, or to point at a table, an equation or a heading.
-</div>
-<div>
-**The page is a way in.** Click a line on the page, and the cursor lands on it in the editor.
-</div>
+<div class="ways">
+	<LinkCard title="Share the live editor" description="Run Quillmark App and send a link." href="/app/" />
+	<LinkCard title="Embed the editor" description="In a Svelte app, with no server." href="/embed/editor/" />
+	<LinkCard title="Render from code" description="Over HTTP, or in JavaScript or Rust." href="/integration/" />
 </div>
 
-## A quill is two files
-
-The invoice on this page is a **quill**, a document template. `Quill.yaml` declares the fields and their types. `plate.typ` lays them out in [Typst](https://typst.app). The same fields check what people enter and set up the editor they write in.
-
-<div class="two-files">
-	<Code code={quillYaml} lang="yaml" title="Quill.yaml" />
-	<Code code={plate} lang="typst" title="plate.typ" />
-</div>
-
-The [playground](https://play.quillmark.dev/) has an invoice, a letter and a status report to try. A quill can also [print onto a PDF form](/quills/acroform-backend/) you already have.
-
-## Where next
-
-<CardGrid>
-	<LinkCard title="Give people the live editor" description="Formatted text, tables and equations, beside the page they print. Run Quillmark App and send your team a link." href="/app/" />
-	<LinkCard title="Render from your own code" description="Over HTTP from any language, or in Python, JavaScript or Rust." href="/integration/" />
-	<LinkCard title="Decide whether it fits" description="What it adds to Typst or replaces in Word, and when it is the wrong tool." href="/getting-started/why/" />
-	<LinkCard title="Convert Typst to Word" description="In your browser or on the command line, with or without a quill." href="/typst-to-word/" />
-</CardGrid>
-
-Quillmark is open source under Apache-2.0, and you run it yourself: there is no account and no hosted service.
+[Write a template](/quills/creating-quills/) or [convert Typst to Word](/typst-to-word/).

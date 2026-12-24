@@ -1,8 +1,8 @@
 ---
 import Default from '@astrojs/starlight/components/Hero.astro';
-import DataToPage from './DataToPage.svelte';
+import Demo from './Demo.svelte';
 import TypstToWord from './TypstToWord.svelte';
-import { assets, files, markdown } from '../demo/invoice';
+import { documents } from '../demo/documents';
 
 const home = Astro.locals.starlightRoute.id === '';
 const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
@@ -20,12 +20,12 @@ const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
 {home && (
 <div class="hero">
 	<h1 id="_top">Data into<br />documents.</h1>
-	<p class="lede"><strong>One document, many ways to fill it in.</strong> Use Markdown, JSON or the live editor, and get a PDF or Word file.</p>
+	<p class="lede">Turn Markdown, JSON, or live editing into polished PDF and Word files.</p>
 	<div class="actions">
 		<a class="primary" href="/getting-started/quickstart/">Get started</a>
 		<a href="https://play.quillmark.dev/">Open the playground</a>
 	</div>
-	<DataToPage client:only="svelte" files={files} assets={assets} markdown={markdown} />
+	<div class="stage"><Demo client:only="svelte" documents={documents} /></div>
 </div>
 )}
 
@@ -46,6 +46,24 @@ const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
 	h1.tool {
 		max-width: 18ch;
 		font-size: clamp(2.4rem, 5vw, 3.25rem);
+	}
+	/* Holds the demo's height, which DataToPage's header and panes add up to, so the page keeps its place while the demo loads. */
+	.stage {
+		container-type: inline-size;
+	}
+	.stage > :global(astro-island) {
+		display: block;
+		min-height: calc(3.5rem + 3px + (50cqi - 4rem) * 11 / 8.5 + 2rem);
+	}
+	.stage > :global(astro-island[ssr]) {
+		border: 1px solid var(--qd-rule);
+		border-radius: 12px;
+		background: var(--qd-panel);
+	}
+	@media (max-width: 50rem) {
+		.stage > :global(astro-island) {
+			min-height: calc(6.75rem + 3px + (100cqi - 4rem) * 11 / 8.5 + 2rem);
+		}
 	}
 	.links {
 		display: flex;

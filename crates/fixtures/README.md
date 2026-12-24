@@ -6,19 +6,27 @@ Sample Quill templates and markdown files backing [Quillmark](https://github.com
 
 ```rust
 let sample_md = quillmark_fixtures::resource_path("sample.md");
-
-// Resolves to the latest version directory
-let sample_memo = quillmark_fixtures::quills_path("sample_memo");
+let invoice = quillmark_fixtures::quills_path("invoice"); // the latest version's directory
 ```
 
 ## Resources
 
-- **Quill templates** under `resources/quills/<name>/<version>/`, each with a `Quill.yaml` naming its backend and either a Typst `plate.typ` or a PDF-form template. `quills_path` resolves the latest version, and `quill_names` walks the directory for the sweeps in `quiver_test.rs`, so a quill added here is rendered without being named anywhere.
+**Quills** are under `resources/quills/<name>/<version>/`. Each is the one to read for what it shows:
 
-- **Sample markdown** under `resources/`
-  - `sample.md` - Markdown constructs only, with no fields
-  - `card_yaml_demo.md` - fields and a body, with no cards after the first
-  - `extended_metadata_demo.md` - a document with cards after the first
+| Quill | Shows |
+|---|---|
+| `status_report` | Card kinds, an enum mapped to words and a color. Read this one first |
+| `invoice` | Amounts computed from a table of rows, `variants:`, bundled fonts |
+| `staff_profile` | Richtext shapes, an open matrix, capped arrays |
+| `table_demo` | A Markdown table in the body |
+| `numbered_letter` | Word export hints |
+| `sample_memo` | A large vendored package, form widgets and a repeated indorsement card |
+| `ieee_paper` | A wrapped Typst Universe template |
+| `sample_form` | A PDF form, with no plate |
+
+`quill_names` walks the directory for the sweeps in `quiver_test.rs`, so a quill added here is rendered without being named anywhere.
+
+- **`resources/sample.md`** is one document with fields, a body and cards.
 
 - **The v1 corpus**, `resources/v1/content.json`: content values in the line form, each as the last build that wrote that form stored it, beside the markdown it was imported from. No build writes the line form, so the file is fixed: `crates/content/tests/line_form.rs` holds the v1 decode to it.
 

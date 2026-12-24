@@ -2,7 +2,7 @@ quill:
   name: staff_profile
   version: 0.1.0
   backend: typst
-  description: "A staff profile: a name and department beside two richtext fields, a one-paragraph headline and a multiline bio"
+  description: One employee's profile, with richtext, an open matrix, a capped array and a table
 
 typst:
   plate_file: plate.typ
@@ -12,33 +12,65 @@ schema:
     fields:
       full_name:
         type: text
-        default: ""
         example: Pam Bézier
         description: Name as it goes on the door.
 
       department:
         type: enum
-        values:
-          - reception
-          - sales
-          - accounting
-          - warehouse
-        default: ""
+        values: [reception, sales, accounting, warehouse]
         example: reception
         description: Where they sit.
 
       headline:
         type: richtext
-        default: ""
         example: Keeps the branch *mostly* on the rails.
         description: One paragraph, printed under the name.
 
       bio:
         type: richtext
         shape: blocks
-        default: ""
         example: |
           Pam answers the phone, draws the charts and knows which printer is lying.
 
           Requests for the **supply closet** go through her, in writing.
         description: A few paragraphs about them.
+
+      qualifications:
+        type: matrix
+        open: true
+        members:
+          fire_warden: Fire warden
+          forklift: Forklift
+          paper_cutter: Paper cutter
+          first_aid: First aid
+        properties:
+          detail:
+            type: text
+            description: A date earned, or a limit.
+        example:
+          first_aid: true
+          forklift: { detail: Once }
+          closet_key: { title: Closet key, detail: The only copy }
+        description: What they are cleared to do. Add any the list lacks.
+
+      references:
+        type: array
+        max: 3
+        items: { type: text }
+        example:
+          - Mark Downscott, who was not asked
+        description: Who vouches for them.
+
+      postings:
+        type: array
+        max: 2
+        ui:
+          layout: table
+        items:
+          type: object
+          properties:
+            place: { type: text }
+            years: { type: integer }
+        example:
+          - { place: Serifton reception, years: 9 }
+        description: Where they have worked, newest first.

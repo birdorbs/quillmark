@@ -3,7 +3,7 @@ title: "Quickstart"
 description: "Go from nothing to a running Quillmark App in two commands: create a quill, then open it in the editor and watch the page render as you edit."
 ---
 
-Two commands take you from nothing to a web page people fill in. You need [Node.js](https://nodejs.org) 22 or later, and nothing else installed. To look before you run anything, open the [playground](https://play.quillmark.dev/).
+Make a starter letter and open it in the live editor. You need [Node.js](https://nodejs.org) 22 or later.
 
 ```sh
 npx quillmark@latest init letter
@@ -11,12 +11,12 @@ cd letter
 npx quillmark serve --watch --open
 ```
 
-This is **Quillmark App**: the editor beside its page. The letter behind it is a **quill**, a document template, which `init` wrote as two files:
+This is **Quillmark App**. The letter it shows is a **quill**, a document template, which `init` wrote as two files:
 
 - `Quill.yaml` declares the fields a letter has: a sender, a recipient and a date.
 - `plate.typ` lays those fields out on the page, in [Typst](https://typst.app).
 
-`--watch` is for you, the quill's author. Leave it running, open `Quill.yaml` in an editor, change a field's `description:` and save: the editor shows the new help text.
+Leave the command running, open `Quill.yaml` in a text editor, change a field's `description:` and save. The live editor shows the new help text.
 
 ## Next
 
@@ -24,9 +24,5 @@ This is **Quillmark App**: the editor beside its page. The letter behind it is a
 |---|---|
 | Turn your own document into a quill and send people the editor | [Run the app](../app/index.md) |
 | Change this letter one step at a time | [Create a quill](../quills/creating-quills.md) |
-| Render from Python, JavaScript or Rust | [Render from code](../integration/index.mdx) |
-| Render from any other language, over HTTP | [Call the HTTP API](../app/api.md) |
-| Have a language model fill documents | [Fill documents from an LLM](../integration/llm.md) |
-| Put the editor and the live page inside your own app | [Embed the editor and preview](/embed/editor/) |
-
-`npx quillmark docs` lists the guides to quills and the app, and `npx quillmark docs <page>` prints one offline, matched to the version you have installed.
+| Render from your own code | [Render from code](../integration/index.mdx) |
+| Put the live editor inside your own app | [Embed the editor and preview](/embed/editor/) |
