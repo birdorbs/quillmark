@@ -101,6 +101,7 @@ export default defineConfig({
 		svelte()
 	],
 	vite: {
+		server: { fs: { allow: ['..'] } },
 		optimizeDeps: { exclude: ['@quillmark/wasm', '@quillmark/fonts'] },
 		worker: { format: 'es' }
 	}

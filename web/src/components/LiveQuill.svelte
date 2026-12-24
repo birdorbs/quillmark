@@ -4,15 +4,18 @@
 	import { Engine } from '@quillmark/wasm';
 	import { loadSuite } from '@quillmark/fonts';
 	import { createWorkspace, init, Preview, VisualEditor } from '@quillmark/svelte';
+	import { tree } from '../demo/tree';
 
 	interface Props {
-		/** The quill's files by path, as `Quill.fromTree` reads them. */
+		/** The quill's text files, by path. */
 		files: Record<string, string>;
-		/** The document the form opens on. */
+		/** The URLs of its other files, by path. */
+		assets: Record<string, string>;
+		/** The document the editor opens on. */
 		markdown: string;
 	}
 
-	const { files, markdown }: Props = $props();
+	const { files, assets, markdown }: Props = $props();
 
 	type Workspace = ReturnType<typeof createWorkspace>;
 
@@ -27,11 +30,10 @@
 
 	const engine = loadSuite().then((fonts) => new Engine({ fonts }));
 
-	init()
-		.then(({ Quill }) => {
+	Promise.all([init(), tree(files, assets)])
+		.then(([{ Quill }, loaded]) => {
 			if (gone) return;
-			const enc = new TextEncoder();
-			quill = Quill.fromTree(new Map(Object.entries(files).map(([path, text]) => [path, enc.encode(text)])));
+			quill = Quill.fromTree(loaded);
 			doc = quill.parse(markdown);
 			ws = createWorkspace({
 				engine,
@@ -59,7 +61,7 @@
 		<p role="alert">{failure}</p>
 	{:else if ws && quill && doc && now}
 		<div class="pane">
-			<VisualEditor bind:this={editor} {doc} {quill} diagnostics={now.diagnostics} {...ws.editor} />
+			<VisualEditor bind:this={editor} class="qm-pane" {doc} {quill} diagnostics={now.diagnostics} {...ws.editor} />
 		</div>
 		<div class="pane page">
 			{#if now.session}
@@ -77,18 +79,19 @@
 	.live {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-		gap: 1rem;
-		border: 1px solid var(--sl-color-gray-5);
-		border-radius: 0.5rem;
-		padding: 1rem;
-		min-height: 20rem;
+		grid-auto-rows: 32rem;
+		overflow: hidden;
+		border: 1px solid var(--qd-rule);
+		border-radius: 12px;
 	}
 	.pane {
 		min-width: 0;
+		min-height: 0;
+	}
+	.pane > :global(*) {
+		height: 100%;
 	}
 	.page {
-		background: var(--sl-color-gray-6);
-		border-radius: 0.25rem;
-		padding: 0.5rem;
+		background: var(--qd-desk);
 	}
 </style>

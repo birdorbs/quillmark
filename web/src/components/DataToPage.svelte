@@ -3,15 +3,18 @@
 	import type { AuthoringDocument, Document, LiveSession, Quill } from '@quillmark/wasm';
 	import { Engine } from '@quillmark/wasm';
 	import { init, Preview } from '@quillmark/svelte/preview';
+	import { tree } from '../demo/tree';
 
 	interface Props {
-		/** The quill's files by path, as `Quill.fromTree` reads them. */
+		/** The quill's text files, by path. */
 		files: Record<string, string>;
+		/** The URLs of its other files, by path. */
+		assets: Record<string, string>;
 		/** The document the left side opens on. */
 		markdown: string;
 	}
 
-	const { files, markdown }: Props = $props();
+	const { files, assets, markdown }: Props = $props();
 
 	const views = ['Editor', 'Markdown', 'JSON'] as const;
 	type View = (typeof views)[number];
@@ -42,12 +45,11 @@
 		return first ? [first.message, first.hint].filter(Boolean).join(' ') : '';
 	};
 
-	Promise.all([init(), import('@quillmark/svelte')])
-		.then(async ([{ Quill }, svelte]) => {
+	Promise.all([init(), import('@quillmark/svelte'), tree(files, assets)])
+		.then(async ([{ Quill }, svelte, loaded]) => {
 			if (gone) return;
 			VisualEditor = svelte.VisualEditor;
-			const enc = new TextEncoder();
-			const q = (quill = Quill.fromTree(new Map(Object.entries(files).map(([path, body]) => [path, enc.encode(body)]))));
+			const q = (quill = Quill.fromTree(loaded));
 			const d = (doc = q.parse(markdown));
 			warning = flagged(q, d);
 			const opened = await new Engine().open(q, d);
@@ -143,7 +145,6 @@
 
 <div class="app not-content">
 	<header>
-		<span class="title">Invoice</span>
 		<div class="track" role="tablist" aria-label="Ways to fill in the invoice">
 			<span class="thumb" style:translate="{views.indexOf(view) * 100}% 0"></span>
 			{#each views as name (name)}
@@ -160,7 +161,9 @@
 				>
 			{/each}
 		</div>
-		<button class="download" type="button" disabled={!session || refusal !== ''} onclick={download}>Download PDF</button>
+		<button class="download" type="button" disabled={!session || refusal !== ''} onclick={download}
+			>Download<span class="kind">&nbsp;PDF</span></button
+		>
 	</header>
 	<div class="panes">
 		<div class="way" id="way" role="tabpanel" aria-labelledby="way-{view}">
@@ -170,14 +173,16 @@
 						<VisualEditor class="qm-pane" {doc} {quill} onChange={edited} />
 					{/if}
 				{:else}
-					<textarea
-						bind:value={texts[view]}
-						oninput={edited}
-						spellcheck="false"
-						autocapitalize="off"
-						autocomplete="off"
-						aria-label="The invoice's data, as {view}"
-					></textarea>
+					{#key view}
+						<textarea
+							bind:value={texts[view]}
+							oninput={edited}
+							spellcheck="false"
+							autocapitalize="off"
+							autocomplete="off"
+							aria-label="The invoice's data, as {view}"
+						></textarea>
+					{/key}
 				{/if}
 			</div>
 			<p class="said" class:refused={refusal !== ''} role="status">{refusal || warning}</p>
@@ -201,6 +206,7 @@
 		--app-track: color-mix(in oklab, var(--qd-panel), var(--qd-ink) 7%);
 		--app-thumb: var(--qd-panel);
 		--app-danger: #9e1518;
+		container-type: inline-size;
 		overflow: hidden;
 		border: 1px solid var(--qd-rule);
 		border-radius: 12px;
@@ -214,17 +220,13 @@
 		--app-danger: #f9786c;
 	}
 	header {
-		display: grid;
-		grid-template-columns: 1fr auto 1fr;
+		display: flex;
 		align-items: center;
+		justify-content: space-between;
 		gap: 0.75rem;
 		min-height: 3.5rem;
 		padding-inline: 1rem;
 		border-bottom: 1px solid var(--qd-rule);
-	}
-	.title {
-		font-size: 1rem;
-		font-weight: 600;
 	}
 	button {
 		margin: 0;
@@ -241,7 +243,7 @@
 	.track {
 		position: relative;
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		grid-template-columns: repeat(3, minmax(max-content, 1fr));
 		padding: 2px;
 		border-radius: 8px;
 		background: var(--app-track);
@@ -271,7 +273,6 @@
 		color: var(--qd-ink);
 	}
 	.download {
-		justify-self: end;
 		min-height: 2.25rem;
 		padding-inline: 0.75rem;
 		border-radius: 8px;
@@ -288,7 +289,8 @@
 	.panes {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		grid-template-rows: 32rem;
+		/* A letter page at the preview's width, with the preview's margins. */
+		grid-template-rows: calc((50cqi - 4rem) * 11 / 8.5 + 2rem);
 	}
 	.way {
 		display: flex;
@@ -360,23 +362,21 @@
 		}
 	}
 	@media (max-width: 50rem) {
-		header {
-			grid-template-columns: 1fr auto;
-			padding-block: 0.75rem;
-		}
-		.track {
-			grid-row: 2;
-			grid-column: 1 / -1;
-		}
 		.track button {
 			min-height: 2.5rem;
+			padding-inline: 0.5rem;
+		}
+		header {
+			padding-inline: 0.75rem;
+		}
+		.kind {
+			display: none;
 		}
 		.panes {
 			grid-template-columns: minmax(0, 1fr);
-			grid-template-rows: 24rem auto;
+			grid-template-rows: 24rem calc((100cqi - 4rem) * 11 / 8.5 + 2rem);
 		}
 		.sheet {
-			height: 18rem;
 			border-inline-start: 0;
 			border-top: 1px solid var(--qd-rule);
 		}

@@ -1,6 +1,6 @@
 // Writes the agent entry points into dist/: llms.txt, an index of every page with its
 // description and size, one llms-<topic>.txt per topic, and llms-full.txt with every page. It reads the pages scripts/sync.mjs laid in
-// src/content/docs and flattens their MDX into plain Markdown: imports and layout tags go,
+// src/content/docs and flattens their MDX into plain Markdown: imports, images and layout tags go,
 // a tab becomes a bold label, an aside a bold lead, a link card a list item, a `<Code>` of
 // a demo file that file's fenced text, and a site path an absolute URL. A page no topic
 // lists, or a topic file past LIMIT characters, fails the build.
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const site = 'https://quillmark.dev';
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 const pages = fileURLToPath(new URL('../src/content/docs/', import.meta.url));
-const demo = new URL('../src/demo/invoice/', import.meta.url);
+const demo = new URL('../../crates/fixtures/resources/quills/invoice/0.1.0/', import.meta.url);
 const demoFiles = { quillYaml: 'Quill.yaml', plate: 'plate.typ' };
 const LIMIT = 60_000;
 
@@ -62,7 +62,7 @@ function clean(text) {
 		}
 		const t = line.trim();
 		if (/^import .* from '[^']*';?$/.test(t)) continue;
-		if (/^<\/?(Tabs|CardGrid|div)\b[^>]*>$/.test(t) || t === '</TabItem>') continue;
+		if (/^<\/?(Tabs|CardGrid|div|img)\b[^>]*>$/.test(t) || t === '</TabItem>') continue;
 		if (/^<LiveQuill\b.*\/>$/.test(t)) {
 			out.push('(A live demo runs here: the invoice form beside its page.)');
 			continue;
