@@ -1,9 +1,8 @@
 // Writes the agent entry points into dist/: llms.txt, an index of every page with its
 // description and size, one llms-<topic>.txt per topic, and llms-full.txt with every page. It reads the pages scripts/sync.mjs laid in
 // src/content/docs and flattens their MDX into plain Markdown: imports, images and layout tags go,
-// a tab becomes a bold label, an aside a bold lead, a link card a list item, a `<Code>` of
-// a demo file that file's fenced text, and a site path an absolute URL. A page no topic
-// lists, or a topic file past LIMIT characters, fails the build.
+// a tab becomes a bold label, an aside a bold lead, a link card a list item, and a site path
+// an absolute URL. A page no topic lists, or a topic file past LIMIT characters, fails the build.
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,8 +10,6 @@ import { fileURLToPath } from 'node:url';
 const site = 'https://quillmark.dev';
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 const pages = fileURLToPath(new URL('../src/content/docs/', import.meta.url));
-const demo = new URL('../../crates/fixtures/resources/quills/invoice/0.1.0/', import.meta.url);
-const demoFiles = { quillYaml: 'Quill.yaml', plate: 'plate.typ' };
 const LIMIT = 60_000;
 
 const topics = [
@@ -74,13 +71,6 @@ function clean(text) {
 		if (t.startsWith('<LinkCard ')) {
 			const description = attr(t, 'description');
 			out.push(`- [${attr(t, 'title')}](${absolute(attr(t, 'href'))})${description ? `: ${description}` : ''}`);
-			continue;
-		}
-		if (t.startsWith('<Code ')) {
-			const name = demoFiles[t.match(/code=\{(\w+)\}/)?.[1]];
-			if (!name) throw new Error(`llms: no demo file for ${t}`);
-			const body = readFileSync(new URL(name, demo), 'utf8').trimEnd();
-			out.push(`${name}:`, '', '```' + (attr(t, 'lang') ?? ''), body, '```', '');
 			continue;
 		}
 		const aside = t.match(/^:::(note|tip|caution|danger)(?:\[(.*)\])?$/);
