@@ -2,7 +2,7 @@
 	import { onDestroy, tick } from 'svelte';
 	import type { AuthoringDocument, Document, LiveSession, Quill } from '@quillmark/wasm';
 	import { Engine } from '@quillmark/wasm';
-	import { init, Preview } from '@quillmark/svelte/preview';
+	import { init, Preview, VisualEditor } from '@quillmark/svelte';
 	import { tree } from '../demo/tree';
 
 	interface Props {
@@ -23,7 +23,6 @@
 	let view = $state<View>('Editor');
 	const texts = $state<Record<TextView, string>>({ Markdown: markdown, JSON: '' });
 	const tabs: Partial<Record<View, HTMLButtonElement>> = $state({});
-	let VisualEditor = $state.raw<typeof import('@quillmark/svelte').VisualEditor>();
 	let edits = 0;
 	const written: Record<TextView, number> = { Markdown: 0, JSON: -1 };
 	let preview = $state.raw<ReturnType<typeof Preview>>();
@@ -45,10 +44,9 @@
 		return first ? [first.message, first.hint].filter(Boolean).join(' ') : '';
 	};
 
-	Promise.all([init(), import('@quillmark/svelte'), tree(files, assets)])
-		.then(async ([{ Quill }, svelte, loaded]) => {
+	Promise.all([init(), tree(files, assets)])
+		.then(async ([{ Quill }, loaded]) => {
 			if (gone) return;
-			VisualEditor = svelte.VisualEditor;
 			const q = (quill = Quill.fromTree(loaded));
 			const d = (doc = q.parse(markdown));
 			warning = flagged(q, d);
@@ -169,7 +167,7 @@
 		<div class="way" id="way" role="tabpanel" aria-labelledby="way-{view}">
 			<div class="surface">
 				{#if view === 'Editor'}
-					{#if VisualEditor && quill && doc}
+					{#if quill && doc}
 						<VisualEditor class="qm-pane" {doc} {quill} onChange={edited} />
 					{/if}
 				{:else}

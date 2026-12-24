@@ -23,11 +23,22 @@ function between(text: string, start: string, stop: string): string {
 
 /** The line items and the tax rate, as the home page shows them, out of their indent. */
 export const quillYamlExcerpt =
-	[between(quillYaml, '      items:', '        example:\n          -'), between(quillYaml, '      tax_rate:', '\n      pay_to:')]
-		.join('      # …\n')
+	[
+		between(quillYaml, '      items:', '        description:'),
+		'        # …\n',
+		between(quillYaml, '            quantity:', '              default:'),
+		between(quillYaml, '            rate:', '              example:'),
+		'      # …\n',
+		between(quillYaml, '      tax_rate:', '        example:')
+	]
+		.join('')
 		.replace(/^ {6}/gm, '') + '# …';
 /** The lines of the plate that add those up and print them, as the home page shows them. */
 export const plateExcerpt = [
 	between(plate, '#let lines', '\n#let paid'),
-	between(plate, '#table(', '\n#v(14pt)')
-].join('// …\n') + '// …';
+	'// …\n',
+	between(plate, '#table(', '  stroke:'),
+	'  // …\n',
+	between(plate, '        qm.region(at + ".quantity"', '      )\n    })'),
+	'  // …\n)'
+].join('');

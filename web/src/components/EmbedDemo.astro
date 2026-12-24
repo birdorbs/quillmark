@@ -1,0 +1,7 @@
+---
+// A page of content imports this, not LiveQuill: Astro reads an MDX import as styles the server sent, and then leaves the editor's stylesheet off the home page.
+import LiveQuill from './LiveQuill.svelte';
+import { assets, files, markdown } from '../demo/invoice';
+---
+
+<LiveQuill client:only="svelte" files={files} assets={assets} markdown={markdown} />

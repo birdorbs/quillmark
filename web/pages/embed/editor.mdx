@@ -3,12 +3,11 @@ title: Embed the editor and preview
 description: 'Mount the Quillmark editor and live page preview in a Svelte app with @quillmark/svelte.'
 ---
 
-import LiveQuill from '../../../components/LiveQuill.svelte';
-import { assets, files, markdown } from '../../../demo/invoice';
+import EmbedDemo from '../../../components/EmbedDemo.astro';
 
 `@quillmark/svelte` gives an app an editor for a quill's documents and the page they print, side by side. The invoice quill from the [home page](/) runs below. [Quillmark App](/app/) is this editor already assembled into a page, for when the editor is all the app needs.
 
-<LiveQuill client:only="svelte" files={files} assets={assets} markdown={markdown} />
+<EmbedDemo />
 
 ## Install
 
