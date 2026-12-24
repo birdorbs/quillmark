@@ -6,12 +6,7 @@
 
 [Try it in the browser](https://play.quillmark.dev/) or read [why Quillmark](https://quillmark.dev/getting-started/why/).
 
-- **Typed fields**: a misspelled field or a value of the wrong type throws an error that names the field.
-- **Layout outside your code**: fonts, margins and page breaks live in the quill, and JavaScript passes values.
-- **Existing PDF forms**: a quill can also [fill a form you already have](https://quillmark.dev/quills/acroform-backend/).
-- **Runs where your code does**: rendering is WebAssembly, so a page can make a PDF without sending the data to a server.
-
-To render from a terminal, use the [`quillmark`](https://www.npmjs.com/package/quillmark) command line.
+Rendering is WebAssembly, so a page can make a PDF without sending the data to a server.
 
 ## Install
 
@@ -105,51 +100,13 @@ Error: `hours` is not an integer
 
 ## In the browser
 
-The same calls work in a page. Pack the quill with `npx quillmark pack`, `fetch` the file, and load it with `Quill.fromBundle(bytes)`. Vite 7's dev server needs one setting to find the WebAssembly:
+For a ready-made editor and preview in a Svelte app, use [`@quillmark/svelte`](https://quillmark.dev/embed/editor/).
+
+The calls above work in a page too. Pack the quill with `npx quillmark pack`, `fetch` the file, and load it with `Quill.fromBundle(bytes)`. Vite 7's dev server needs one setting to find the WebAssembly:
 
 ```js
 // vite.config.js
 export default { optimizeDeps: { exclude: ["@quillmark/wasm"] } };
-```
-
-### Live preview
-
-For a ready-made editor and preview, use [`@quillmark/svelte`](https://quillmark.dev/embed/editor/). To paint pages yourself:
-
-```js
-const pages = document.querySelector("#pages"); // an empty element
-const session = await engine.open(quill, doc);
-
-function draw(numbers) {
-  while (pages.children.length > session.pageCount) pages.lastChild.remove();
-  while (pages.children.length < session.pageCount) pages.append(document.createElement("canvas"));
-  for (const n of numbers) {
-    const canvas = pages.children[n];
-    canvas.style.width = "100%";
-    const scale = canvas.clientWidth / session.pageSize(n).widthPt;
-    if (scale > 0) session.paint(canvas.getContext("2d"), n, scale * devicePixelRatio);
-  }
-}
-draw([...Array(session.pageCount).keys()]);
-
-// After each edit to doc:
-draw(session.update(doc).dirtyPages);
-// When the preview closes:
-session.free();
-```
-
-A hidden element has no width: draw every page once a `ResizeObserver` reports one.
-
-To find the field under a click, give `session.fieldAt` the point in PDF units, measured from the bottom left of the page:
-
-```js
-pages.addEventListener("click", (e) => {
-  const n = [...pages.children].indexOf(e.target);
-  if (n < 0) return;
-  const { widthPt, heightPt } = session.pageSize(n);
-  const k = e.target.clientWidth / widthPt;
-  console.log(session.fieldAt(n, e.offsetX / k, heightPt - e.offsetY / k, 4 / k)); // "main.name", "main.tags[0]", "main.body"
-});
 ```
 
 ### A form of your own
@@ -203,22 +160,54 @@ document.querySelector("#download").addEventListener("click", async () => {
 });
 ```
 
-`quill.schema` describes every field, with its type, title, description and choices, for a form to draw. Read a value with `quill.reader(doc).get(name)`, write one with `quill.writer(doc).set(name, value)`, and clear one back to its default with `doc.removeField(name)`. The body has the address `{}`: read it with `get({})` and write it with `revise({}, markdown)`. Then show what `quill.validate(doc)` returns beside the field each `path` names.
+Each field in `quill.schema` can also carry a description and, for an `enum`, its `values`. `removeField` puts a field back to its default. Read a value with `quill.reader(doc).get(name)`. The body has the address `{}`: read it with `get({})` and write it with `revise({}, markdown)`. Then show what `quill.validate(doc)` returns beside the field each `path` names.
 
-### In a worker
+### Live preview
 
-A render holds the page's thread. `new WorkerEngine()` in place of `new Engine()` renders in a Web Worker instead. A session's `pageCount`, `warnings`, `pageSize`, `regions`, `links`, `widgets` and `fieldBoxes` still answer at once; its `update`, `attach`, `render`, `paint`, `fieldAt`, `positionAt`, `locate`, `coverage` and `fit` return promises, so the preview above awaits them:
+To paint the pages as `doc` changes, open a session with the `engine`, `quill` and `doc` above:
 
 ```js
-draw((await session.update(doc)).dirtyPages);
+const pages = document.querySelector("#pages"); // an empty element
+const session = await engine.open(quill, doc);
 
-pages.addEventListener("click", async (e) => {
+function draw(numbers) {
+  while (pages.children.length > session.pageCount) pages.lastChild.remove();
+  while (pages.children.length < session.pageCount) pages.append(document.createElement("canvas"));
+  for (const n of numbers) {
+    const canvas = pages.children[n];
+    canvas.style.width = "100%";
+    const scale = canvas.clientWidth / session.pageSize(n).widthPt;
+    if (scale > 0) session.paint(canvas.getContext("2d"), n, scale * devicePixelRatio);
+  }
+}
+draw([...Array(session.pageCount).keys()]);
+
+// After each edit to doc:
+draw(session.update(doc).dirtyPages);
+// When the preview closes:
+session.free();
+```
+
+A hidden element has no width: draw every page once a `ResizeObserver` reports one.
+
+To find the field under a click, give `session.fieldAt` the point in PDF units, measured from the bottom left of the page:
+
+```js
+pages.addEventListener("click", (e) => {
   const n = [...pages.children].indexOf(e.target);
   if (n < 0) return;
   const { widthPt, heightPt } = session.pageSize(n);
   const k = e.target.clientWidth / widthPt;
-  console.log(await session.fieldAt(n, e.offsetX / k, heightPt - e.offsetY / k, 4 / k));
+  console.log(session.fieldAt(n, e.offsetX / k, heightPt - e.offsetY / k, 4 / k)); // "main.name", "main.tags[0]", "main.body"
 });
+```
+
+### In a worker
+
+A render holds the page's thread. `new WorkerEngine()` in place of `new Engine()` renders in a Web Worker instead. A session's `pageCount`, `warnings`, `pageSize`, `regions`, `links`, `widgets` and `fieldBoxes` still answer at once; its `update`, `attach`, `render`, `paint`, `fieldAt`, `positionAt`, `locate`, `coverage` and `fit` return promises, so the preview above awaits them, `fieldAt` in its click listener included:
+
+```js
+draw((await session.update(doc)).dirtyPages);
 ```
 
 A host that serves the Worker's script itself passes `worker`, a function returning the `Worker`; the script is `@quillmark/wasm/worker`.
@@ -229,7 +218,9 @@ A host that serves the Worker's script itself passes `worker`, a function return
 |---|---|
 | Add images, store documents, or handle errors | [Render from code](https://quillmark.dev/integration/) |
 | Look up a method or an option | The package's commented types, `runtime/runtime.d.ts` and `core/wasm.d.ts` |
+| Render from a terminal | The [`quillmark`](https://www.npmjs.com/package/quillmark) command line |
 | Design a quill of your own beside a live preview | [Create a quill](https://quillmark.dev/quills/creating-quills/) |
+| Fill in a PDF form you already have | [Fill PDF forms](https://quillmark.dev/quills/acroform-backend/) |
 | Have a language model fill documents | [Fill documents from an LLM](https://quillmark.dev/integration/llm/) |
 
 ## Status

@@ -6,10 +6,7 @@
 
 [Try it in the browser](https://play.quillmark.dev/) or read [why Quillmark](https://quillmark.dev/getting-started/why/).
 
-- **Typed fields**: a misspelled field or a value of the wrong type raises an error that names the field.
-- **Layout outside your code**: fonts, margins and page breaks live in the quill, and Python passes values.
-- **Existing PDF forms**: a quill can also [fill a form you already have](https://quillmark.dev/quills/acroform-backend/).
-- **Self-contained**: rendering needs no browser, LaTeX or Word.
+Rendering needs no browser, LaTeX or Word.
 
 ## Install
 
@@ -101,6 +98,7 @@ QuillmarkError: `hours` is not an integer
 | Render from a CSV, add images, store documents, or handle errors | [Render from code](https://quillmark.dev/integration/) |
 | Look up a class or method | `python -m pydoc quillmark`, or the [type stubs](https://github.com/birdorbs/quillmark/blob/main/crates/bindings/python/python/quillmark/_quillmark.pyi) |
 | Design a quill of your own beside a live preview | [Create a quill](https://quillmark.dev/quills/creating-quills/) |
+| Fill in a PDF form you already have | [Fill PDF forms](https://quillmark.dev/quills/acroform-backend/) |
 | Have a language model fill documents | [Fill documents from an LLM](https://quillmark.dev/integration/llm/) |
 | Run renders in a service | [Run in production](https://quillmark.dev/integration/operations/) |
 

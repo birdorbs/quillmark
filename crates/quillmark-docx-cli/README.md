@@ -6,7 +6,7 @@ Typst to Word. A Typst file goes in, and a `.docx` that Word edits as its own co
 qmdocx paper.typ
 ```
 
-It compiles the file with Typst, writes `paper.docx` beside it, and prints a warning for each thing the Word file carries less of than the PDF. The export is the [`quillmark-docx`](https://docs.rs/quillmark-docx) crate, and this crate is released with it, at the same version.
+It compiles the file with Typst, writes `paper.docx` beside it, and prints a warning for each thing the Word file carries less of than the PDF.
 
 ## Installation
 
@@ -43,13 +43,15 @@ With Rust, `cargo binstall quillmark-docx-cli` fetches the same binary, and `car
 qmdocx [OPTIONS] <INPUT> [OUTPUT]
 ```
 
-`INPUT` is a `.typ` file, or `-` to read the Typst source from stdin. `OUTPUT` defaults to `INPUT` with a `.docx` extension, and `-` writes to stdout. Reading from stdin, `OUTPUT` is required, and the main file sits at the top of the project root, so `#import "hints.typ"` and relative paths resolve from the current directory or `--root`. The flags follow `typst compile`'s, with the same environment variables, and `qmdocx --help` lists them.
+`INPUT` is a `.typ` file, or `-` for stdin. `OUTPUT` defaults to `INPUT` with a `.docx` extension, and `-` writes to stdout. The flags follow `typst compile`'s, with the same environment variables, and `qmdocx --help` lists them.
+
+When `INPUT` is stdin, `OUTPUT` is required, and `#import "hints.typ"` and relative paths resolve from the current directory or `--root`.
 
 A `@preview` package is read from the same directories `typst compile` uses, and downloaded from Typst Universe into the cache when it is missing. A proxy is taken from `HTTPS_PROXY`, and certificates from the system's store.
 
 ## Hints
 
-Where Typst tags nothing, as for a list a template draws itself, the document marks the structure with a hint, and `#import "hints.typ"` beside the main file finds the hints module unless the project holds a file of that name there. The [`quillmark-docx` README](https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx#hints) has an example, and its [documentation](https://docs.rs/quillmark-docx) lists each hint.
+Where Typst tags nothing, as for a list a template draws itself, the document marks the structure with a hint. `#import "hints.typ"` in the main file finds the hints module built into `qmdocx`, unless a file of that name sits beside the main file. The [`quillmark-docx` README](https://github.com/birdorbs/quillmark/tree/main/crates/quillmark-docx#hints) has an example, and its [documentation](https://docs.rs/quillmark-docx) lists each hint.
 
 ## Exit codes
 
@@ -57,7 +59,7 @@ Where Typst tags nothing, as for a list a template draws itself, the document ma
 
 ## Versions
 
-This crate's version is the `quillmark-docx` version it runs, and the [changelog](https://github.com/birdorbs/quillmark/blob/main/crates/quillmark-docx/CHANGELOG.md) is that crate's. The Typst version is the one the `quillmark-docx` README's table pairs with it.
+The export is the [`quillmark-docx`](https://docs.rs/quillmark-docx) crate, and this crate is released with it, at the same version. The [changelog](https://github.com/birdorbs/quillmark/blob/main/crates/quillmark-docx/CHANGELOG.md) is that crate's. The Typst version is the one the `quillmark-docx` README's table pairs with it.
 
 A break to the flags, their environment variables, the default `OUTPUT` or the exit codes waits for a major release.
 
