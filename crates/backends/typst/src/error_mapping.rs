@@ -452,4 +452,13 @@ mod tests {
             assert!(hint.contains(&format!("`{family}`")), "{hint}");
         }
     }
+
+    /// The parser's message has the shape of a cast's.
+    #[test]
+    fn a_syntax_error_is_not_coded_as_a_type_error() {
+        let diags = failure_diagnostics(&source_with_plate("#let 5 = 3\n"), "a syntax error");
+        let diag = &diags[0];
+        assert!(is_type_error(&diag.message), "{}", diag.message);
+        assert_eq!(diag.code.as_deref(), Some("typst::compile"));
+    }
 }

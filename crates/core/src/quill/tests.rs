@@ -357,6 +357,11 @@ fn a_malformed_declaration_is_refused_by_code() {
             "  fields:\n    body: { type: text }\n",
             "reserved_field_name",
         ),
+        (
+            "  fields:\n    f:\n      type: array\n      ui: { layout: table }\n      items:\n        \
+             type: object\n        properties:\n          c: { type: array, items: { type: text } }\n",
+            "table_column_not_leaf",
+        ),
     ] {
         let code = format!("quill::{code}");
         let errs = config_with_sections(&main_section(main)).expect_err(&code);

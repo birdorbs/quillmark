@@ -378,3 +378,23 @@ fn a_malformed_matrix_declaration_is_refused_by_code() {
         );
     }
 }
+
+#[test]
+fn a_seed_storing_the_tick_is_refused_by_code() {
+    let error = QuillConfig::from_yaml(
+        r#"
+quill: { name: seeded, version: 1.0.0, backend: typst, description: x }
+schema:
+  entry:
+    seed:
+      quals: { flight_cc: { held: true } }
+    fields:
+      quals: { type: matrix, members: { flight_cc: Flight CC } }
+"#,
+    )
+    .expect_err("refused at load");
+    assert!(
+        format!("{error:?}").contains("quill::seed_held_stored"),
+        "{error:?}"
+    );
+}
