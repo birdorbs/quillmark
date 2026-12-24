@@ -1,9 +1,6 @@
 //! `LiveSession::coverage` over a real compile: what a plate's prints and
 //! claims reach, and what no click does.
 
-use quillmark_core::session::LiveSession;
-use quillmark_typst::TypstBackend;
-
 mod common;
 
 const SCHEMA: &str = r#"
@@ -34,8 +31,7 @@ fn coverage_names_what_claims_reach_and_what_nothing_does() {
 #let rr = qm.data.stratifications.sorted(key: s => s.year)
 #table(columns: 2, ..rr.map(s => (qm.region(s.at("$path") + "year")[#s.year], [#s.rank])).flatten())
 "#;
-    let session = LiveSession::open(
-        &TypstBackend::default(),
+    let session = common::open(
         &common::quill_with_plate(&common::yaml(SCHEMA), plate),
         &serde_json::json!({
             "name": "Pam",
@@ -45,10 +41,7 @@ fn coverage_names_what_claims_reach_and_what_nothing_does() {
                 { "year": 2026, "rank": "Capt" },
             ],
         }),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("open");
+    );
     let got: Vec<(String, Option<String>)> = session
         .coverage()
         .into_iter()

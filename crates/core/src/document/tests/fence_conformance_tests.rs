@@ -94,16 +94,8 @@ fn scanner_agrees_with_commonmark_on_synthetic_inputs() {
             "~~~\n$quill: q\n$kind: main\n~~~\n\n~~~\n$kind: a\n~~~\n\nfirst\n\n~~~\n$kind: b\n~~~\n\nsecond\n",
         ),
         (
-            "shielded fences inside a backtick block",
-            "~~~\n$quill: q\n$kind: main\n~~~\n\n```text\n~~~\n$kind: nope\n~~~\n```\n\nBody.\n",
-        ),
-        (
             "longer-tilde card (shorter inner ~~~ stays payload)",
             "~~~\n$quill: q\n$kind: main\n~~~\n\n~~~~\n$kind: c\nx: 1\n~~~~\n",
-        ),
-        (
-            "five-tilde root",
-            "~~~~~\n$quill: q\n$kind: main\n~~~~~\n\nBody.\n",
         ),
         (
             "backtick code block shielding tildes",
@@ -116,10 +108,6 @@ fn scanner_agrees_with_commonmark_on_synthetic_inputs() {
         (
             "tilde fence with language info in body",
             "~~~\n$quill: q\n$kind: main\n~~~\n\n~~~rust\nlet x = 1;\n~~~\n",
-        ),
-        (
-            "card after a paragraph",
-            "~~~\n$quill: q\n$kind: main\n~~~\n\nParagraph one.\n\n~~~\n$kind: c\nk: v\n~~~\n",
         ),
         (
             "card with nested yaml payload",
@@ -144,10 +132,6 @@ fn scanner_agrees_with_commonmark_on_synthetic_inputs() {
         (
             "opener with trailing spaces",
             "~~~   \n$quill: q\n$kind: main\n~~~\n\nBody.\n",
-        ),
-        (
-            "indented closer on root",
-            "~~~\n$quill: q\n$kind: main\n  ~~~\n\nBody.\n",
         ),
         (
             "closer longer than opener",

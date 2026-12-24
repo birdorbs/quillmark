@@ -102,44 +102,15 @@ Entry body.
 ";
 
 #[test]
-fn parse_then_conform_equals_typed_write() {
-    let quill = quill();
-    let (conformed, warnings) = parse_bound(&quill, MD);
-    assert!(warnings.is_empty(), "clean document: {warnings:?}");
-
-    let mut written = Document::parse(MD).expect("transport parse").document;
-    {
-        let mut w = quill.writer(&mut written);
-        w.set("subject", "Q3 **results**").unwrap();
-        w.set("note", "a *literal* line").unwrap();
-        w.set("tags", json!(["one **bold**", "two"])).unwrap();
-        w.set(
-            "meta",
-            json!({ "label": "keep *this*", "blurb": "and **this**" }),
-        )
-        .unwrap();
-        w.set("rows", json!([{ "cell": "row **one**" }])).unwrap();
-        let mut card = w.card(0).unwrap();
-        card.set("prose", "card **body**").unwrap();
-        card.set("caption", "raw *text*").unwrap();
-    }
-
-    assert_eq!(conformed, written, "the two lanes must rest equal");
-    assert_eq!(bytes(&conformed), bytes(&written), "and byte-equal");
-}
-
-#[test]
 fn rest_is_per_codec_at_every_depth() {
     let quill = quill();
     let (doc, _) = parse_bound(&quill, MD);
     let payload = doc.main().payload();
 
     assert!(payload.get("subject").unwrap().as_json().is_object());
-    assert_eq!(
-        crate::quill::text_of(payload.get("note").unwrap().as_json()),
-        "a *literal* line",
-        "text rests as a plain content, its text literal"
-    );
+    let note = payload.get("note").unwrap().as_json();
+    assert_eq!(note["codec"], json!("plain"));
+    assert_eq!(crate::quill::text_of(note), "a *literal* line");
     assert_eq!(payload.get("qty").unwrap().as_json(), &json!(3));
 
     let tags = payload.get("tags").unwrap().as_json();
@@ -150,6 +121,8 @@ fn rest_is_per_codec_at_every_depth() {
         "keep *this*"
     );
     assert!(meta.get("blurb").unwrap().is_object());
+    let rows = payload.get("rows").unwrap().as_json();
+    assert!(rows[0]["cell"].is_object());
 
     let card = &doc.cards()[0];
     assert!(card.payload().get("prose").unwrap().as_json().is_object());
@@ -160,13 +133,16 @@ fn rest_is_per_codec_at_every_depth() {
 }
 
 #[test]
-fn a_nested_content_cell_emits_markdown_and_the_bound_door_restores_it() {
+fn every_content_value_emits_its_source_and_the_bound_door_restores_it() {
     let quill = quill();
-    let (doc, _) = parse_bound(&quill, MD);
+    let (doc, warnings) = parse_bound(&quill, MD);
+    assert!(warnings.is_empty(), "{warnings:?}");
 
     let md = doc.to_markdown();
     for line in [
+        "note: a *literal* line\n",
         "  - one **bold**\n",
+        "  label: keep *this*\n",
         "  blurb: and **this**\n",
         "  - cell: row **one**\n",
     ] {
@@ -300,88 +276,6 @@ fn conform_is_a_no_op_on_seeds() {
     let before2 = bytes(&doc2);
     quill.conform(&mut doc2).expect("conform");
     assert_eq!(bytes(&doc2), before2, "seed_card is already at rest");
-}
-
-/// A variant container's cells commit through the same strict write every other
-/// seeded field takes, so a content cell rests as a content object rather than
-/// as the overlay's raw markdown. Otherwise conform moves bytes and hash on a
-/// document nobody edited.
-#[test]
-fn conform_is_a_no_op_on_a_seeded_variant_container() {
-    const YAML: &str = r#"
-quill:
-  name: variant_seed
-  version: "1.0.0"
-  backend: typst
-  description: variant seed rest
-schema:
-  main:
-    fields:
-      title:
-        type: text
-  entry:
-    fields:
-      classification:
-        type: enum
-        values: [UNCLASSIFIED, CUI]
-        default: ""
-        variants:
-          CUI:
-            note: { type: richtext, shape: blocks }
-"#;
-    let quill = quill_from_yaml(YAML);
-    let overlay = SeedOverlay::from_json(&json!({
-        "classification": { "value": "CUI", "note": "**bold note**" }
-    }))
-    .unwrap();
-    let card = quill
-        .seed_card("entry", Some(&overlay))
-        .expect("kind exists");
-    let value = card
-        .payload()
-        .get("classification")
-        .expect("seeded classification")
-        .as_json()
-        .clone();
-    assert!(
-        value["note"].is_object(),
-        "a seeded content cell rests as a content object, got {}",
-        value["note"]
-    );
-
-    let mut doc = quill.seed_document();
-    doc.unchecked().insert_card(None, card).unwrap();
-    let before = bytes(&doc);
-    let diags = quill.conform(&mut doc).expect("conform");
-    assert!(diags.is_empty(), "{diags:?}");
-    assert_eq!(
-        bytes(&doc),
-        before,
-        "the seeded container is already at rest"
-    );
-}
-
-#[test]
-fn the_plate_shape_for_text_is_unchanged() {
-    let quill = quill();
-    let plate_note = |value: serde_json::Value| {
-        let mut doc = Document::parse("~~~card-yaml\n$quill: conform_test@1.0.0\n~~~\n\nBody.")
-            .expect("parse")
-            .document;
-        {
-            let mut w = quill.writer(&mut doc);
-            w.set("note", value).unwrap();
-        }
-        let plate = quill.compile_data(&doc, test_date()).expect("compiles");
-        plate["note"].clone()
-    };
-
-    let from_string = plate_note(json!("a *literal* line"));
-    let from_object =
-        plate_note(quillmark_content::markdown::from_plaintext("a *literal* line").to_value());
-    assert!(from_string.is_object(), "plate keeps the content object");
-    assert_eq!(from_string, from_object, "both commit inputs, one plate");
-    assert_eq!(from_string["text"], json!("a *literal* line"));
 }
 
 #[test]

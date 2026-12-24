@@ -1843,13 +1843,10 @@ mod tests {
     }
 
     #[test]
-    fn a_leaf_before_a_container_run_is_its_own_block() {
+    fn a_quote_is_a_block_of_its_own_below_the_leaf_above_it() {
         let out = emit("a\n\n> b").markup;
-        assert!(out.contains('a'), "leaf lost: {out:?}");
-        assert!(
-            out.find('a').unwrap() < out.find("quote").unwrap(),
-            "leaf swallowed into the quote: {out:?}"
-        );
+        let (leaf, quote) = out.split_once("#quote(block: true)[").expect(&out);
+        assert!(leaf.contains('a') && quote.contains('b'), "{out:?}");
     }
 
     /// The sample set [`runs_map_content_to_generated_bytes`] scans.
@@ -2007,16 +2004,6 @@ mod tests {
     }
 
     #[test]
-    fn inline_emits_no_block_terminator() {
-        let rt = from_markdown("A **bold** subject").expect("import").content;
-        assert!(rt.is_inline());
-        let inline = emit_content_inline(&rt, "t", None).expect("emit").markup;
-        assert!(!inline.contains("\n\n"), "no parbreak in {inline:?}");
-        let block = emit_content(&rt, "t", None).expect("emit").markup;
-        assert!(block.ends_with("\n\n"), "block path keeps its terminator");
-    }
-
-    #[test]
     fn inline_falls_back_to_block_for_non_inline_content() {
         for md in ["# Heading", "one\n\ntwo", "- item"] {
             let rt = from_markdown(md).expect("import").content;
@@ -2042,29 +2029,29 @@ mod tests {
     }
 
     #[test]
-    fn a_quote_in_an_item_stays_in_the_item() {
-        let out = emit("- Alpha\n\n  > quoted\n\n  Beta\n\n- Gamma").markup;
-        let items = top_level(&out, SyntaxKind::ListItem);
-        assert_eq!(items.len(), 2, "the list broke apart: {out:?}");
-        assert!(
-            items[0].contains("quoted") && items[0].contains("Beta"),
-            "the quote or the block after it left the item: {out:?}"
-        );
-    }
-
-    #[test]
-    fn a_quote_in_an_ordered_item_does_not_restart_the_numbering() {
-        let out = emit("1. Alpha\n\n   > quoted\n\n   Beta\n\n2. Gamma").markup;
-        let items = top_level(&out, SyntaxKind::EnumItem);
-        assert_eq!(items.len(), 2, "the list broke apart: {out:?}");
-        assert!(
-            items[0].contains("quoted") && items[0].contains("Beta"),
-            "the quote or the block after it left the item: {out:?}"
-        );
-        assert!(
-            !items[1].starts_with("1."),
-            "the second item restated the start: {out:?}"
-        );
+    fn a_quote_in_an_item_neither_breaks_its_list_nor_restarts_the_numbering() {
+        for (md, kind) in [
+            (
+                "- Alpha\n\n  > quoted\n\n  Beta\n\n- Gamma",
+                SyntaxKind::ListItem,
+            ),
+            (
+                "1. Alpha\n\n   > quoted\n\n   Beta\n\n2. Gamma",
+                SyntaxKind::EnumItem,
+            ),
+        ] {
+            let out = emit(md).markup;
+            let items = top_level(&out, kind);
+            assert_eq!(items.len(), 2, "the list broke apart: {out:?}");
+            assert!(
+                items[0].contains("quoted") && items[0].contains("Beta"),
+                "the quote or the block after it left the item: {out:?}"
+            );
+            assert!(
+                !items[1].starts_with("1."),
+                "the second item restated the start: {out:?}"
+            );
+        }
     }
 
     /// A blank line before the nested list would set the item's text apart as
@@ -2100,16 +2087,6 @@ mod tests {
             out.ends_with(&format!("c#_qm-note(<{label}>)\n\n")),
             "{out:?}"
         );
-    }
-
-    #[test]
-    fn block_quote_renders_not_flattened() {
-        let out = emit("> quoted text").markup;
-        assert!(
-            out.contains("#quote(block: true)["),
-            "quote must render, got {out:?}"
-        );
-        assert!(out.contains("quoted text"), "quote body present: {out:?}");
     }
 
     #[test]

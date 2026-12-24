@@ -13,12 +13,9 @@ on:
 permissions:
   contents: read
 
-# Per ref, so a push supersedes its own branch's earlier run and no other.
-# `cancel-in-progress` everywhere but main: release.yml gates the tag on a
-# successful CI run at the merge commit, and a merge to main cancels the
-# *previous* merge's run, which leaves that commit with a `cancelled` conclusion
-# and no ref left pointing at it to re-dispatch from. Superseding a main run
-# saves one runner and can cost a release, so main runs are left to finish.
+# Main runs are left to finish: release.yml gates the tag on a successful CI run
+# at the merge commit, and a merge that cancelled the previous one's run would
+# leave that commit with no ref to re-dispatch from.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -31,18 +28,9 @@ env:
   CARGO_PROFILE_DEV_DEBUG: 0
   CARGO_PROFILE_TEST_DEBUG: 0
 
-# Five jobs: the lint gate, one per shipped surface (the Rust workspace, the
-# WASM bundle, the Python wheel), and the content engine's speed gate.
-#
-# A gate whose verdict matters only at the tag belongs in release.yml: packaging
-# each crate from its own archive and the license-text assert run in
-# `verify-crates`, the last point a failure still costs nothing.
-#
-# A gate reading a file the diff rarely touches earns its runner elsewhere.
-# Dependabot alerts watch Cargo.lock continuously, quiet weeks included, and what
-# a local `cargo audit` surfaces is pinned by the typst dependency tree rather
-# than by this workspace: not actionable here. No `rust-version` exists to
-# verify.
+# A gate whose verdict matters only at the tag belongs in release.yml. There is no
+# `cargo audit` here: Dependabot alerts watch Cargo.lock continuously, and what an
+# audit surfaces is pinned by the typst dependency tree.
 
 jobs:
   lint:
@@ -52,18 +40,11 @@ jobs:
         with:
           persist-credentials: false
 
-      # Prose lint (prose/README.md). Zero deps and no git history, so it
-      # runs before the Rust setup and fails fast on a checkout-only step.
       - name: Check prose
         run: node scripts/check-prose.mjs
 
-      # Guards scripts/next-version.sh and scripts/last-release-tag.sh, the
-      # version arithmetic and changelog baseline release-prepare.yml runs when
-      # a maintainer dispatches it. The release-candidate branches are the
-      # reason: they run only when someone cuts an RC, so without a standing
-      # check the release that needs them is the one that finds a defect. Zero
-      # deps and no git history, so it rides here beside the prose lint rather
-      # than in a job of its own, and the same command runs locally.
+      # The release-candidate branches run only when someone cuts an RC, so without
+      # this the release that needs them is the one that finds a defect.
       - name: Check release-prepare version arithmetic
         run: ./scripts/release-prepare.test.sh
 
@@ -75,17 +56,9 @@ jobs:
       - name: Rust cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      # Clippy is not gated: `cargo doc -Dwarnings` is the standing lint gate,
-      # and a clippy gate costs more CI time than a clippy-clean tree is worth.
-      # Do not re-add one expecting CI to enforce it; record the policy change
-      # here first.
-      #
-      # `--workspace`, not a bare `cargo doc`: bare walks default-members, so a
-      # crate outside it is never linted, and a published crate's rustdoc is
-      # what docs.rs serves. Every member documents on the host toolchain, the
-      # wasm32 cdylib included (it carries an rlib target too), so this needs no
-      # `--exclude` and a crate added outside default-members is covered the
-      # day it lands.
+      # The standing lint gate. Clippy is not gated: it costs more CI time than a
+      # clippy-clean tree is worth. `--workspace`, because a bare `cargo doc` skips
+      # every crate outside default-members.
       - name: Build docs
         env:
           RUSTDOCFLAGS: -Dwarnings
@@ -118,22 +91,16 @@ jobs:
       - name: Rust cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      # `cargo test` builds each cdylib's rlib for the harness and stops there,
-      # so nothing links `quillmark_wasm`, `_quillmark`, or the `qmcli` bin
-      # on the host. `--all-targets` links every artifact the workspace ships
-      # and compiles the examples, which no test target reaches.
+      # `cargo test` links no cdylib, so `quillmark_wasm` and `_quillmark` would
+      # otherwise go unlinked on the host.
       - name: Build every target
         run: cargo build --workspace --all-targets --locked
 
-      # Doctests ride along here: `cargo test` runs them by default.
       - name: Tests
         run: cargo test --workspace --locked
 
-      # quillmark's default features turn its backends on, so the zero-backend
-      # branch and the "no backends registered" path in
-      # crates/quillmark/src/engine.rs never compile above. The WASM `core`
-      # variant has this covered by build-wasm.sh + core.test.js; this is the
-      # native equivalent.
+      # Default features turn the backends on, so the "no backends registered" path
+      # in crates/quillmark/src/engine.rs never compiles above.
       - name: Tests (zero-backend configuration)
         run: cargo test -p quillmark --no-default-features --locked
 
@@ -147,13 +114,7 @@ jobs:
             exit 1
           fi
 
-  # A long change applied, inverted, diffed, rebased and crossed to UTF-16,
-  # and a long value spliced, revised, replaced, repaired, imported and
-  # decoded, in a release build, each failing past its budget
-  # (crates/content/tests/speed.rs) along with a revise of tables past the
-  # import's cell budget, and one keystroke through Card::write on
-  # a long body and a parse of deep long keys (crates/core/tests/speed.rs).
-  # Its own job so the timing runs on a runner no other build shares.
+  # Its own job, so the timing runs on a runner no other build shares.
   speed:
     runs-on: ubuntu-latest
     steps:
@@ -189,10 +150,8 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Verify core build excludes Typst
-        # `cargo tree -i` exits 0 only when quillmark-typst IS in the no-features
-        # graph; i.e. a leak. The release size budget catches this too, but only
-        # on release; behavioural tests never see it (a leak doesn't change the
-        # API, just bloats the bundle ~12x). This is the PR-level guard.
+        # `cargo tree -i` exits 0 only when quillmark-typst is in the graph. A leak
+        # changes no API, so no test sees it.
         run: |
           if cargo tree -p quillmark-wasm --no-default-features \
                --target wasm32-unknown-unknown -i quillmark-typst >/dev/null 2>&1; then
@@ -209,14 +168,8 @@ jobs:
       - name: Cache WASM cargo build
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          # Cache only the wasm cargo build dir, not pkg/. build-wasm.sh always
-          # regenerates pkg/ from a warm target/ (a quick incremental rebuild +
-          # wasm-bindgen), so pkg/ never needs to survive across runs, no pkg
-          # inputs need enumerating in the key, and no stale pkg/ can be served
-          # to vitest or the typecheck drift guard. Namespaced to wasm-ci so it
-          # never mixes with the release workflow's size-optimized wasm-release
-          # build. Cargo's own incremental staleness handles source edits within
-          # a restored target/, so the key only busts on a dependency change.
+          # Not pkg/, which build-wasm.sh regenerates: a cached one could serve a
+          # stale build to vitest and the typecheck.
           path: target/wasm32-unknown-unknown/wasm-ci
           key: wasm-ci-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
@@ -278,12 +231,6 @@ jobs:
         with:
           enable-cache: true
 
-      # `maturin develop` builds the pyo3 extension in the DEBUG (dev) profile,
-      # far faster to compile than the release build a `pip install -e` (maturin
-      # PEP-517 default) would trigger, and opt-level is irrelevant to test
-      # outcomes. Matches `cargo test --workspace` (also debug) and the documented
-      # dev flow (CLAUDE.md / README). The top-level CARGO_PROFILE_DEV_DEBUG=0 env
-      # strips debuginfo, so this stays lean.
       - name: Build extension (debug)
         working-directory: crates/bindings/python
         run: |

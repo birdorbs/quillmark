@@ -4,7 +4,6 @@
 //! slack may and may not change.
 
 use quillmark_core::session::LiveSession;
-use quillmark_typst::TypstBackend;
 
 mod common;
 use common::{content, quill_with_plate as quill, yaml};
@@ -25,14 +24,7 @@ const PLATE: &str = r#"
 "#;
 
 fn open_with(schema: &str, plate: &str, data: &serde_json::Value) -> LiveSession {
-    LiveSession::open(
-        &TypstBackend::default(),
-        &quill(&yaml(schema), plate),
-        data,
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("open")
+    common::open(&quill(&yaml(schema), plate), data)
 }
 
 /// [`PLATE`] with `intro` above `prose`.

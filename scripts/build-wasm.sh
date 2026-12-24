@@ -1,9 +1,7 @@
 #!/bin/bash
 set -e
-# pipefail so a failing `gzip` in `gzip -c … | wc -c` propagates instead of
-# being masked by `wc`'s exit 0. Without it the core size-budget check below
-# can silently read 0 bytes on a gzip failure and false-pass, defeating the
-# one guard rail that catches a Typst leak into the no-features core build.
+# A failing `gzip` in `gzip -c … | wc -c` would otherwise read as 0 bytes and pass
+# the size budget below.
 set -o pipefail
 
 # Builds the wasm artifacts and assembles pkg/, the published npm package: a
@@ -11,10 +9,8 @@ set -o pipefail
 # both backends, which the runtime loads on the first render. Why the package
 # has exactly one public entry: prose/INVARIANTS.md § "The bindings".
 #
-# Profile selection. Default is the size-optimized release build used for
-# npm publish. `--ci` switches to a fast-compiling profile for PR validation
-# where only correctness matters. Keep these two paths in sync with the
-# cache namespacing in .github/workflows/{ci,release}.yml.
+# The default profile is the size-optimized one npm publishes; `--ci` compiles
+# faster. The caches in .github/workflows/{ci,release}.yml are named for the two.
 PROFILE="wasm-release"
 MODE_LABEL="release (size-optimized)"
 RELEASE_STAMP=0
@@ -39,15 +35,11 @@ echo "Building WASM modules for @quillmark/wasm... [profile: $MODE_LABEL]"
 
 cd "$(dirname "$0")/.."
 
-# Start from a clean pkg/. This script only ever mkdir/cp/sed *into* pkg/; it
-# never removes files, so a rebuild in a tree that built an earlier pkg layout
-# keeps every file that layout dropped, and `npm publish` ships them. CI caches
-# target/wasm32-unknown-unknown/<profile> alone, so its pkg/ is built fresh.
+# Nothing below removes a file, so one an earlier layout left would be published.
 rm -rf pkg
 
-# The wasm-bindgen CLI's version must match the wasm-bindgen crate in
-# Cargo.lock; wasm-bindgen itself only detects a mismatch when it runs (after
-# the multi-minute cargo build), so check it up front.
+# wasm-bindgen detects a mismatch with Cargo.lock's crate only once it runs, after
+# the multi-minute cargo build.
 LOCKED_WBG=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')
 if ! command -v wasm-bindgen &> /dev/null; then
     echo "wasm-bindgen not found. Install it with:" >&2
@@ -61,18 +53,11 @@ if [ "$CLI_WBG" != "$LOCKED_WBG" ]; then
     exit 1
 fi
 
-# Build one variant: cargo build with the given feature flags, then run
-# wasm-bindgen into pkg/<subdir>/. Both variants emit the same wasm artifact
-# name (quillmark_wasm.wasm) to the same target path, so they must run
-# sequentially: each wasm-bindgen pass consumes the build before the next
-# cargo build overwrites it.
+# Both variants emit the same artifact to the same target path, so each
+# wasm-bindgen pass must consume its build before the next one overwrites it.
 #
-# `--weak-refs` opts into FinalizationRegistry-based auto-free for
-# wasm-bindgen handles; `.free()` is still emitted for deterministic teardown.
-# (Runtime floor is the package.json `engines` field, not set here.)
-#
-# Why `--target web` and not `bundler`: prose/INVARIANTS.md § "The bindings". assert_no_tla
-# below is the regression guard for that choice.
+# `--weak-refs` frees handles through FinalizationRegistry; `.free()` is still
+# emitted. Why `--target web`: prose/INVARIANTS.md § "The bindings".
 build_variant() {
     local subdir="$1"; shift
     local cargo_feature_args=("$@")
@@ -94,10 +79,8 @@ build_variant() {
         --weak-refs
 }
 
-# The regression guard for the target choice itself. If these ever match, the
-# package has reacquired the ESM wasm import / top-level await that `--target
-# web` exists to remove, and every consumer silently reacquires the plugin
-# requirement and the Safari failure with it.
+# With an ESM wasm import or a top-level await, every consumer needs a bundler
+# plugin again.
 assert_no_tla() {
     local file="$1"
     if grep -qE 'from "\./[A-Za-z0-9_]+\.wasm"' "$file"; then
@@ -156,18 +139,11 @@ echo "Copying variant: runtime (hand-written canonical API)"
 mkdir -p pkg/runtime
 cp crates/bindings/wasm/runtime/*.js crates/bindings/wasm/runtime/runtime.d.ts pkg/runtime/
 
-# No wasm-opt pass: over the `wasm-release` profile (opt-level=z, fat LTO,
-# codegen-units=1, panic=abort, strip=true) an -Oz pass saves ~15 KB raw /
-# ~10 KB gzipped, under 0.1%, which buys neither the build dependency nor the
-# build time.
+# No wasm-opt pass: over the `wasm-release` profile an -Oz pass saves under 0.1%.
 
-# Extract version and create package.json from template. Cargo.toml carries
-# the LAST RELEASED version, so a from-source build is ahead of the number it
-# would stamp. Default: mark it (next patch plus `-dev.<short-sha>`) so a
-# dev pkg/ can never pass for a published release (npm dedupe, peer ranges,
-# humans debugging read an honest number). `--release-stamp` stamps the
-# version verbatim; only release.yml passes it, from the bumped release tag,
-# and asserts the stamp equals the tag before `npm publish`.
+# Cargo.toml carries the last released version, so a from-source build is stamped
+# next patch plus `-dev.<short-sha>`, which cannot pass for a published release.
+# `--release-stamp` stamps the version verbatim; only release.yml passes it.
 #
 # The crate inherits `version.workspace`, so only cargo carries the number. A
 # pkgid ends in it behind `#`, `@` or `:`, which of the three varying by cargo
@@ -191,18 +167,15 @@ sed "s/VERSION_PLACEHOLDER/$VERSION/" crates/bindings/wasm/package.template.json
 if [ -f "crates/bindings/wasm/README.md" ]; then
     cp crates/bindings/wasm/README.md pkg/
 fi
-# Ship the workspace changelog so npmjs renders a Changelog tab for the
-# published package (it is listed in package.template.json's "files").
+# npmjs renders a Changelog tab from it.
 if [ -f "CHANGELOG.md" ]; then
     cp CHANGELOG.md pkg/
 fi
 # The CLI grammar's conformance cases, which the tests of `quillmark` on npm run against the
 # release it pins.
 cp crates/bindings/cli/tests/conformance.json pkg/
-# LICENSE is the grant package.json's `license` field names; NOTICE and
-# THIRD_PARTY_LICENSES.md carry the notices the linked crates and the embedded
-# font require. A miss fails the build: a silent skip publishes a package
-# whose licenses have no text behind them.
+# A miss fails the build: a silent skip publishes a package whose licenses have no
+# text behind them.
 for legal in LICENSE NOTICE THIRD_PARTY_LICENSES.md; do
     if [ -f "$legal" ]; then
         cp "$legal" pkg/
@@ -217,9 +190,7 @@ echo "WASM build complete!"
 echo "Output directory: pkg/  (core/ + render/ + runtime/)"
 echo "Package version: $VERSION"
 
-# Transport size (gzip) is what matters for delivery. The third argument names
-# a variable to hold the gzip byte count, so the core budget check below reuses
-# this pass rather than compressing a multi-MB artifact twice.
+# The third argument names a variable to hold the gzip byte count.
 report_size() {
     local label="$1" file="$2" gz_var="${3:-}"
     [ -f "$file" ] || return 0
@@ -234,14 +205,9 @@ report_size() {
 report_size "core"   pkg/core/wasm_bg.wasm core_gz_bytes
 report_size "render" pkg/render/wasm_bg.wasm
 
-# Size budget on the core artifact: the split only pays off if core stays
-# Typst-free. Typst is megabytes, so a leak back into the no-features build
-# would blow past this ceiling; fail rather than ship it silently. The gzip
-# ceiling sits well above core's real size and far below anything carrying Typst.
-#
-# Only enforced on the size-optimized release profile (where the artifact
-# publishes); the `wasm-ci` profile is unoptimized, so its size is meaningless
-# here.
+# Typst is megabytes, so one leaking into the core build passes this ceiling, which
+# sits well above core's real size. The `wasm-ci` profile is unoptimized, so its size
+# means nothing here.
 CORE_MAX_GZIP_BYTES=${CORE_MAX_GZIP_BYTES:-1500000}
 if [ -f pkg/core/wasm_bg.wasm ] && [ "$PROFILE" = "wasm-release" ]; then
     if ! [ "$core_gz_bytes" -gt 0 ] 2>/dev/null; then

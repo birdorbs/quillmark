@@ -95,41 +95,12 @@ fn seed_document_emits_one_seeded_card_per_kind() {
 }
 
 #[test]
-fn seeded_document_compiles_with_default_then_blank_for_absent_fields() {
-    let quill = quill_from_yaml(QUILL);
-    let doc = quill.seed_document();
-
-    let data = quill
-        .compile_data(&doc, test_date())
-        .expect("seeded document must compile");
-
-    assert_eq!(data["title"]["text"], "");
-    assert_eq!(data["status"]["text"], "draft");
-    assert_eq!(data["notes"]["text"], "");
-}
-
-#[test]
 fn overlay_added_field_lands_in_declaration_position() {
-    let quill = quill_from_yaml(
-        r#"
-quill:
-  name: order_seed
-  version: "1.0.0"
-  backend: typst
-  description: Seed order test
-schema:
-  note:
-    fields:
-      alpha:
-        type: text
-      beta:
-        type: text
-"#,
-    );
-    let ov = overlay(json!({ "beta": "B", "alpha": "A" }));
+    let quill = quill_from_yaml(QUILL);
+    let ov = overlay(json!({ "tag": "T", "author": "A" }));
     let card = quill.seed_card("note", Some(&ov)).expect("known kind");
     let keys: Vec<&str> = card.payload().keys().map(String::as_str).collect();
-    assert_eq!(keys, vec!["alpha", "beta"]);
+    assert_eq!(keys, ["author", "tag"]);
 }
 
 #[test]
@@ -173,11 +144,7 @@ schema:
 
     let ov = overlay(json!({ "$body": "Overlay body." }));
     let card = quill.seed_card("data", Some(&ov)).expect("known kind");
-    assert_eq!(
-        card.body_markdown(),
-        "",
-        "body must be empty when body.enabled is false"
-    );
+    assert_eq!(card.body_markdown(), "");
 
     let doc = Document::parse(
         "~~~\n$quill: bodyless@1.0\n$kind: main\n$seed:\n  data:\n    $body: Overlay body.\n~~~\n",

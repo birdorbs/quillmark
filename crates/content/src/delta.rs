@@ -661,6 +661,25 @@ mod tests {
         out
     }
 
+    /// `diff(base, new)`, checked to rebuild `new` and to return within a
+    /// budget no quadratic diff of these lengths meets.
+    fn prompt_diff(base: &str, new: &str) -> Delta {
+        let start = std::time::Instant::now();
+        let d = diff(base, new);
+        let took = start.elapsed();
+        assert!(took < std::time::Duration::from_secs(2), "took {took:?}");
+        assert_eq!(apply(&d, base), new);
+        d
+    }
+
+    /// Deterministic filler with no long common substring between the two
+    /// variants: worst case for a char-level Myers diff.
+    fn filler(n: usize, offset: u8) -> String {
+        (0..n)
+            .map(|i| char::from(b'a' + ((i as u8).wrapping_mul(7).wrapping_add(offset)) % 26))
+            .collect()
+    }
+
     #[test]
     fn a_line_within_the_char_limit_pairs_by_its_word_diff_at_any_word_count() {
         let middle = vec!["w"; 2_400].join(" ");
@@ -754,14 +773,7 @@ mod tests {
         };
         let base: String = (0..20).map(|i| para(i)).collect::<Vec<_>>().join("\n");
         let new: String = (0..20).map(|i| para(i + 3)).collect::<Vec<_>>().join("\n");
-        let start = std::time::Instant::now();
-        let d = diff(&base, &new);
-        assert!(
-            start.elapsed() < std::time::Duration::from_secs(2),
-            "took {:?}",
-            start.elapsed()
-        );
-        assert_eq!(apply(&d, &base), new);
+        prompt_diff(&base, &new);
     }
 
     #[test]
@@ -774,49 +786,16 @@ mod tests {
         };
         let base = format!("h\n{}\n", words(1));
         let new = format!("h\n{}\n", words(2));
-        let start = std::time::Instant::now();
-        let d = diff(&base, &new);
-        assert!(
-            start.elapsed() < std::time::Duration::from_secs(2),
-            "took {:?}",
-            start.elapsed()
-        );
-        assert_eq!(apply(&d, &base), new);
-    }
-
-    /// Deterministic filler with no long common substring between the two
-    /// variants: worst case for a char-level Myers diff.
-    fn filler(n: usize, offset: u8) -> String {
-        (0..n)
-            .map(|i| char::from(b'a' + ((i as u8).wrapping_mul(7).wrapping_add(offset)) % 26))
-            .collect()
-    }
-
-    #[test]
-    fn large_single_line_diff_stays_fast() {
-        // The shape `similar::TextDiff::from_chars` chokes on with no cutoff.
-        let base = format!("PREFIX-{}-BASE-SUFFIX", filler(25_000, 0));
-        let new = format!("PREFIX-{}-NEW-SUFFIX", filler(25_000, 13));
-
-        let start = std::time::Instant::now();
-        let d = diff(&base, &new);
-        let elapsed = start.elapsed();
-        assert!(
-            elapsed < std::time::Duration::from_secs(2),
-            "large single-line diff took {elapsed:?}, expected well under the 2s budget"
-        );
-
-        assert_eq!(apply(&d, &base), new);
+        prompt_diff(&base, &new);
     }
 
     #[test]
     fn large_single_line_diff_retains_common_prefix_and_suffix() {
         // A shared prefix/suffix around a large rewritten middle must come back
         // as real Retain ops, not one whole-field Delete+Insert.
-        let base = format!("shared-prefix-{}-shared-suffix", filler(20_000, 0));
-        let new = format!("shared-prefix-{}-shared-suffix", filler(20_000, 5));
-        let d = diff(&base, &new);
-        assert_eq!(apply(&d, &base), new);
+        let base = format!("shared-prefix-{}-shared-suffix", filler(25_000, 0));
+        let new = format!("shared-prefix-{}-shared-suffix", filler(25_000, 13));
+        let d = prompt_diff(&base, &new);
 
         let Some(Op::Retain(prefix_len)) = d.ops.first() else {
             panic!(

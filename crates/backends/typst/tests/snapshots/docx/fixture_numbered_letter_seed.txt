@@ -1,9 +1,0 @@
-section 0, next page
-  P "FROM:\t" before=0 after=- line=-
-  P "SUBJECT:\t" before=0 after=- line=-
-  P "Head office reads every letter from the " before=77 after=- line=327
-  P "A sub-paragraph sits under its parent, a" before=84 after=- line=327
-  P "This is the last one." before=84 after=- line=327
-  P "Respectfully," before=84 after=- line=327 keep_next
-  P "MS. LIGATURE" before=84 after=- line=327
-notices: 

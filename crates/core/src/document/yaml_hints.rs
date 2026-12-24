@@ -680,6 +680,11 @@ mod tests {
             ),
             ("s: .inf\t# aside\n", "`s: \".inf\"`", "field:"),
             (
+                "subject: Near-Miss On The Flightline\n date: 2026-04-02\n",
+                "leading space before `date:`",
+                "double quotes",
+            ),
+            (
                 "title: Note\t# see: below\nsubtitle: a: b\n",
                 "`subtitle: \"a: b\"`",
                 "Note",
@@ -694,41 +699,6 @@ mod tests {
                 "{content:?}: {hint}"
             );
         }
-    }
-
-    #[test]
-    fn hint_for_alias_unknown_anchor_names_field() {
-        let content = "title: Doc\nbluf: **Increased maritime activity**\n";
-        let enriched = enrich_yaml_error("alias references unknown anchor", content);
-        let hint = enriched.hint.expect("hint should be set");
-        assert!(hint.contains("bluf"), "hint did not name the field: {hint}");
-        assert!(hint.contains("single quotes"));
-    }
-
-    #[test]
-    fn hint_for_mapping_values_names_field_and_value() {
-        let content = "system_name: Node.js Service: Order Processing API\n";
-        let enriched = enrich_yaml_error("mapping values are not allowed in this context", content);
-        let hint = enriched.hint.expect("hint should be set");
-        assert!(hint.contains("system_name"));
-        assert!(hint.contains("Node.js Service: Order Processing API"));
-        assert!(hint.contains("Quote"));
-    }
-
-    #[test]
-    fn hint_for_mapping_values_skips_a_colon_in_a_comment() {
-        let content = "title: Note # see: below\nnote: # aside: x\nsubtitle: a: b\n";
-        let enriched = enrich_yaml_error("mapping values are not allowed in this context", content);
-        let hint = enriched.hint.expect("hint should be set");
-        assert!(hint.contains("subtitle: \"a: b\""), "{hint}");
-    }
-
-    #[test]
-    fn hint_for_mapping_values_passes_a_plain_scalar_holding_a_colon() {
-        let content = "url: http://x\ntime: 12:30\ntitle: a: b\n";
-        let enriched = enrich_yaml_error("mapping values are not allowed in this context", content);
-        let hint = enriched.hint.expect("hint should be set");
-        assert!(hint.contains("title: \"a: b\""), "{hint}");
     }
 
     #[test]
@@ -754,170 +724,141 @@ mod tests {
     }
 
     #[test]
-    fn hint_for_indented_bare_key_names_the_leading_space() {
-        let content =
-            "subject: Near-Miss On The Flightline\n distribution:\nauthority_line: \"\"\n";
-        let enriched = enrich_yaml_error(
-            "error: line 2 column 14: mapping values are not allowed in this context",
-            content,
-        );
-        let hint = enriched.hint.expect("hint should be set");
-        assert!(hint.contains("Line 2 starts with a space"), "{hint}");
-        assert!(hint.contains("`distribution:`"), "{hint}");
-    }
-
-    #[test]
-    fn hint_for_unquoted_colon_survives_the_indent_branch() {
-        let enriched = enrich_yaml_error(
-            "error: line 1 column 13: mapping values are not allowed in this context",
-            "field: value: with colon\n",
-        );
-        let hint = enriched.hint.expect("hint should be set");
-        assert!(hint.contains("field"), "{hint}");
-        assert!(hint.contains("value: with colon"), "{hint}");
-        assert!(hint.contains("Quote"), "{hint}");
-    }
-
-    #[test]
-    fn indented_key_hint_reads_the_real_parser_message() {
-        let content = concat!(
-            "subject: Near-Miss Involving Aerospace Ground Equipment Tug on the Flightline\n",
-            " date: 2026-04-02\n",
-            "authority_line: \"\"\n"
-        );
-        let raw = crate::value::parse_yaml::<serde_json::Value>(content)
-            .expect_err("the indented key should not parse")
-            .to_string();
-        let hint = enrich_yaml_error(&raw, content)
-            .hint
-            .expect("hint should be set");
-        assert!(hint.contains("Line 2 starts with a space"), "{hint}");
-        assert!(hint.contains("`date:`"), "{hint}");
-        assert!(!hint.contains("double quotes"), "{hint}");
-    }
-
-    #[test]
-    fn indented_key_after_a_prose_line_falls_through() {
-        let enriched = enrich_yaml_error(
-            "error: line 2 column 6: mapping values are not allowed in this context",
-            "a long plain scalar with no colon\n date: 2026-04-02\n",
-        );
-        let hint = enriched.hint.expect("hint should be set");
-        assert!(hint.contains("double quotes"), "{hint}");
-    }
-
-    #[test]
-    fn hint_for_multiple_documents_calls_out_dash_separator() {
-        let content = "title: Doc\n---\n";
-        let enriched = enrich_yaml_error("multiple YAML documents detected", content);
-        let hint = enriched.hint.expect("hint should be set");
-        assert!(hint.contains("`---`"));
-        assert!(hint.contains("`~~~`"));
-    }
-
-    #[test]
-    fn hint_for_duplicate_key_is_actionable() {
-        let enriched = enrich_yaml_error("duplicate mapping key: organizations", "");
-        let hint = enriched.hint.expect("hint should be set");
-        assert!(hint.contains("at most once"));
-    }
-
-    #[test]
-    fn hint_for_multiline_dquote_suggests_block_scalar() {
-        let content = "bullets: \"- one\n- two\n- three\"\n";
-        let enriched = enrich_yaml_error("invalid indentation in multiline quoted scalar", content);
-        let hint = enriched.hint.expect("hint should be set");
-        assert!(hint.contains("bullets"));
-        assert!(hint.contains("block scalar"));
-    }
-
-    #[test]
     fn returns_no_hint_for_unrecognized_messages() {
         let enriched = enrich_yaml_error("something unrelated", "");
         assert!(enriched.hint.is_none());
         assert_eq!(enriched.message, "something unrelated");
     }
 
+    /// Each row is a parser message, the block it is about, what the hint
+    /// names and what it does not.
     #[test]
-    fn hint_for_block_sequence_in_mapping_context() {
-        let enriched = enrich_yaml_error(
-            "block sequence entries are not allowed in this context",
-            "section_headers:\n- Title\n",
-        );
-        let hint = enriched.hint.expect("hint should be set");
-        assert!(hint.contains("`- item` list"));
-        assert!(hint.contains("indent"));
-    }
-
-    #[test]
-    fn hint_for_simple_key_expected_suggests_block_scalar() {
-        let enriched = enrich_yaml_error(
-            "simple key expected at line 17, column 1",
-            "summary: This is a long\nsummary across multiple lines\n",
-        );
-        let hint = enriched.hint.expect("hint should be set");
-        assert!(hint.contains("block scalar"));
-        assert!(hint.contains("|"));
-    }
-
-    #[test]
-    fn hint_for_wrapped_scalar_survives_a_located_line() {
-        let enriched = enrich_yaml_error(
-            "error: line 2 column 1: simple key expected ':'",
-            "summary: This is a long\nsummary across multiple lines\n",
-        );
-        let hint = enriched.hint.expect("hint should be set");
-        assert!(hint.contains("block scalar"), "{hint}");
-        assert!(!hint.contains("reads as prose"), "{hint}");
-    }
-
-    #[test]
-    fn hint_for_prose_after_a_blank_line_says_close_the_block() {
-        let content = "title: Memo\n\nThis memorandum documents a near-miss on the flight line.\n";
-        let enriched =
-            enrich_yaml_error("error: line 3 column 1: simple key expected ':'", content);
-        let hint = enriched.hint.expect("hint should be set");
-        assert!(hint.contains("Line 3"), "{hint}");
-        assert!(hint.contains("reads as prose"), "{hint}");
-        assert!(!hint.contains("block scalar"), "{hint}");
-    }
-
-    #[test]
-    fn hint_for_prose_right_after_a_multi_word_field_says_close_the_block() {
-        let content =
-            "title: Near-Miss Report\n88th Communications Squadron, Wright-Patterson AFB\n";
-        let enriched =
-            enrich_yaml_error("error: line 2 column 1: simple key expected ':'", content);
-        let hint = enriched.hint.expect("hint should be set");
-        assert!(hint.contains("reads as prose"), "{hint}");
-    }
-
-    #[test]
-    fn prose_hint_elides_a_long_line() {
-        let long = "This memorandum documents a near-miss that occurred during the flight line inspection.";
-        let content = format!("title: Memo\n\n{long}\n");
-        let enriched =
-            enrich_yaml_error("error: line 3 column 1: simple key expected ':'", &content);
-        let hint = enriched.hint.expect("hint should be set");
-        assert!(hint.contains('…'), "{hint}");
-        assert!(!hint.contains("inspection"), "{hint}");
-    }
-
-    #[test]
-    fn hint_for_simple_key_expect_colon_variant_also_matches() {
-        let enriched = enrich_yaml_error("simple key expect ':'", "");
-        assert!(enriched.hint.is_some());
-    }
-
-    #[test]
-    fn hint_for_scanning_anchor_names_field() {
-        let content = "title: Doc\nbluf: &unquoted ampersand\n";
-        let enriched = enrich_yaml_error(
-            "while scanning an anchor or alias, did not find expected alphabetic or numeric character",
-            content,
-        );
-        let hint = enriched.hint.expect("hint should be set");
-        assert!(hint.contains("bluf"));
-        assert!(hint.contains("single quotes"));
+    fn the_hint_names_the_offending_line_and_its_fix() {
+        type Row<'a> = (&'a str, &'a str, &'a [&'a str], &'a [&'a str]);
+        const COLON: &str = "mapping values are not allowed in this context";
+        const COLON_AT_2: &str =
+            "error: line 2 column 6: mapping values are not allowed in this context";
+        const KEY: &str = "simple key expected at line 17, column 1";
+        const KEY_AT_2: &str = "error: line 2 column 1: simple key expected ':'";
+        const KEY_AT_3: &str = "error: line 3 column 1: simple key expected ':'";
+        let rows: [Row; 18] = [
+            (
+                "alias references unknown anchor",
+                "title: Doc\nnote:\nbluf: **Increased maritime activity**\n",
+                &["bluf", "single quotes"],
+                &[],
+            ),
+            (
+                "while scanning an anchor or alias, did not find expected alphabetic or numeric character",
+                "title: Doc\nbluf: &unquoted ampersand\n",
+                &["bluf", "single quotes"],
+                &[],
+            ),
+            (
+                COLON,
+                "system_name: Node.js Service: Order Processing API\n",
+                &[
+                    "system_name: \"Node.js Service: Order Processing API\"",
+                    "Quote",
+                ],
+                &[],
+            ),
+            (
+                COLON,
+                "title: Note # see: below\nnote: # aside: x\nsubtitle: a: b\n",
+                &["subtitle: \"a: b\""],
+                &[],
+            ),
+            (
+                COLON,
+                "url: http://x\ntime: 12:30\ntitle: a: b\n",
+                &["title: \"a: b\""],
+                &[],
+            ),
+            (
+                COLON_AT_2,
+                "subject: Near-Miss On The Flightline\n distribution:\nauthority_line: \"\"\n",
+                &["Line 2 starts with a space", "`distribution:`"],
+                &["double quotes"],
+            ),
+            (
+                "error: line 1 column 13: mapping values are not allowed in this context",
+                "field: value: with colon\n",
+                &["field: \"value: with colon\"", "Quote"],
+                &[],
+            ),
+            (
+                COLON_AT_2,
+                "a long plain scalar with no colon\n date: 2026-04-02\n",
+                &["double quotes"],
+                &["starts with a space"],
+            ),
+            (
+                "multiple YAML documents detected",
+                "title: Doc\n---\n",
+                &["`---`", "`~~~`"],
+                &[],
+            ),
+            (
+                "duplicate mapping key: organizations",
+                "",
+                &["at most once"],
+                &[],
+            ),
+            (
+                "invalid indentation in multiline quoted scalar",
+                "bullets: \"- one\n- two\n- three\"\n",
+                &["bullets", "block scalar"],
+                &[],
+            ),
+            (
+                "block sequence entries are not allowed in this context",
+                "section_headers:\n- Title\n",
+                &["`- item` list", "indent"],
+                &[],
+            ),
+            (
+                KEY,
+                "summary: This is a long\nsummary across multiple lines\n",
+                &["block scalar", "|"],
+                &[],
+            ),
+            (
+                KEY_AT_2,
+                "summary: This is a long\nsummary across multiple lines\n",
+                &["block scalar"],
+                &["reads as prose"],
+            ),
+            (
+                KEY_AT_3,
+                "title: Memo\n\nThis memorandum documents a near-miss on the flight line.\n",
+                &["Line 3", "reads as prose"],
+                &["block scalar"],
+            ),
+            (
+                KEY_AT_2,
+                "title: Near-Miss Report\n88th Communications Squadron, Wright-Patterson AFB\n",
+                &["reads as prose"],
+                &[],
+            ),
+            (
+                KEY_AT_3,
+                "title: Memo\n\nThis memorandum documents a near-miss that occurred during the flight line inspection.\n",
+                &["…"],
+                &["inspection"],
+            ),
+            ("simple key expect ':'", "", &["block scalar"], &[]),
+        ];
+        for (message, content, wants, shuns) in rows {
+            let hint = enrich_yaml_error(message, content)
+                .hint
+                .unwrap_or_else(|| panic!("no hint for {message:?} over {content:?}"));
+            for want in wants {
+                assert!(hint.contains(want), "{content:?} wants {want:?}: {hint}");
+            }
+            for shun in shuns {
+                assert!(!hint.contains(shun), "{content:?} shuns {shun:?}: {hint}");
+            }
+        }
     }
 }

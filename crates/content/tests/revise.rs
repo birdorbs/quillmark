@@ -54,36 +54,55 @@ fn filler(n: usize, offset: u8) -> String {
 }
 
 #[test]
-fn an_anchor_is_rehomed_on_a_block_move() {
-    let base = anchored("first para here\n\nsecond para here", 0, 15);
-    let (new, _) = revised(&base, "second para here\n\nfirst para here");
-    assert_eq!(
-        anchored_text(&new).map(|(_, t)| t),
-        Some("first para here".into())
-    );
-}
-
-#[test]
-fn an_anchor_drops_when_its_text_is_deleted() {
-    let base = anchored("keep this and drop that", 14, 23);
-    let (new, _) = revised(&base, "keep this");
-    assert_eq!(anchor_of(&new, "c1"), None);
-}
-
-/// The first paragraph is deleted and the second, holding the same word,
-/// survives as retained text: the anchor drops and does not jump to it.
-#[test]
-fn an_anchor_is_not_rehomed_onto_an_unrelated_survivor() {
-    let base = anchored("target one to drop\n\nkeep the target two", 0, 6);
-    let (new, _) = revised(&base, "keep the target two");
-    assert_eq!(anchor_of(&new, "c1"), None);
-}
-
-#[test]
-fn an_anchor_survives_between_disjoint_edits() {
-    let base = anchored("aaaMIDDLEbbb", 3, 9);
-    let (new, _) = revised(&base, "AAAMIDDLEZZZ");
-    assert_eq!(anchored_text(&new).map(|(_, t)| t), Some("MIDDLE".into()));
+fn an_anchor_follows_its_text_or_drops_with_it() {
+    for (what, base, (start, end), md, held) in [
+        (
+            "a moved block",
+            "first para here\n\nsecond para here",
+            (0, 15),
+            "second para here\n\nfirst para here",
+            Some("first para here"),
+        ),
+        (
+            "blocks with no word in common swapped",
+            "alpha beta gamma\n\ndelta epsilon zeta",
+            (0, 16),
+            "delta epsilon zeta\n\nalpha beta gamma",
+            Some("alpha beta gamma"),
+        ),
+        (
+            "disjoint edits either side",
+            "aaaMIDDLEbbb",
+            (3, 9),
+            "AAAMIDDLEZZZ",
+            Some("MIDDLE"),
+        ),
+        (
+            "an edited paragraph beside an inserted one",
+            "Lead.\n\nPay the fee by Friday.",
+            (6, 17),
+            "Lead.\n\nNew paragraph here.\n\nPay the fee by Monday.",
+            Some("Pay the fee"),
+        ),
+        (
+            "its text deleted",
+            "keep this and drop that",
+            (14, 23),
+            "keep this",
+            None,
+        ),
+        (
+            "its paragraph deleted and its word in a survivor",
+            "target one to drop\n\nkeep the target two",
+            (0, 6),
+            "keep the target two",
+            None,
+        ),
+    ] {
+        let (new, _) = revised(&anchored(base, start, end), md);
+        let text = anchored_text(&new).map(|(_, t)| t);
+        assert_eq!(text.as_deref(), held, "{what}");
+    }
 }
 
 /// An edit to one word of a paragraph in a multi-paragraph body leaves an
@@ -104,37 +123,6 @@ fn an_edited_paragraph_keeps_its_anchors_in_place() {
     let base = anchored(base_md, q3, q3 + 2);
     let (new, _) = revised(&base, new_md);
     assert_eq!(anchored_text(&new), Some((q3, "Q3".into())));
-}
-
-/// An edited paragraph and a paragraph inserted beside it: the edit still
-/// pairs with the paragraph it rewrites.
-#[test]
-fn an_edited_paragraph_beside_an_inserted_one_keeps_its_anchor() {
-    let base = anchored(
-        "Lead.\n\nPay the fee by Friday.",
-        6,
-        6 + "Pay the fee".len(),
-    );
-    let (new, _) = revised(
-        &base,
-        "Lead.\n\nNew paragraph here.\n\nPay the fee by Monday.",
-    );
-    assert_eq!(
-        anchored_text(&new).map(|(_, t)| t),
-        Some("Pay the fee".into())
-    );
-}
-
-/// Two different paragraphs swapping places is a move, not a rewrite: the
-/// anchor follows its text rather than mapping into the other paragraph.
-#[test]
-fn swapped_paragraphs_are_moved_not_rewritten() {
-    let base = anchored("alpha beta gamma\n\ndelta epsilon zeta", 0, 16);
-    let (new, _) = revised(&base, "delta epsilon zeta\n\nalpha beta gamma");
-    assert_eq!(
-        anchored_text(&new).map(|(_, t)| t),
-        Some("alpha beta gamma".into())
-    );
 }
 
 /// The shape a whole-document rewrite hits: one long line rewritten past a

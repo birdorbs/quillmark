@@ -3,9 +3,6 @@
 
 use std::collections::HashMap;
 
-use quillmark_core::session::LiveSession;
-use quillmark_typst::TypstBackend;
-
 mod common;
 
 use common::compile;
@@ -183,13 +180,10 @@ fn form_field_regions_key_on_bound_schema_field() {
         ),
         plate,
     );
-    let session = LiveSession::open(&TypstBackend::default(),
-            &source,
-            &serde_json::json!({ "f_txt": common::content("FIRST M. LAST"), "f_sig": common::content("") }),
-            common::test_date(),
-            quillmark_core::attachment::Attachments::new(),
-        )
-        .expect("open");
+    let session = common::open(
+        &source,
+        &serde_json::json!({ "f_txt": common::content("FIRST M. LAST"), "f_sig": common::content("") }),
+    );
     let regions = session.regions();
     let of = |field: &str| -> Vec<&quillmark_core::region::RenderedRegion> {
         regions.iter().filter(|r| r.field == field).collect()

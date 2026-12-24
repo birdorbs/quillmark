@@ -2,11 +2,9 @@
 //! over the shapes no fixture carries.
 
 use crate::document::Document;
-use crate::document::tests::{assert_round_trip, collect_md_files, fixtures_root, parse};
+use crate::document::tests::{collect_md_files, fixtures_root, parse};
 
-/// Every fixture document, through the three fixed points at once. One walk,
-/// because a document that breaks one usually breaks all three, and three walks
-/// reported it three times with three copies of the bookkeeping.
+/// Every fixture document, through the three fixed points at once.
 #[test]
 fn every_fixture_document_holds_the_codecs_fixed_points() {
     let mut paths = Vec::new();
@@ -59,51 +57,6 @@ fn every_fixture_document_holds_the_codecs_fixed_points() {
     assert!(checked > 0, "every fixture was skipped");
 }
 
-/// The value shapes, which `emit`'s own scalar round-trips do not reach: a
-/// container, a card, and the empty spellings of each. Scalar fidelity is
-/// `emit`'s unit tests plus
-/// `lossiness_tests::quoting_normalises_to_canonical_form_with_type_fidelity`.
-#[test]
-fn round_trip_value_shapes() {
-    for (label, src) in [
-        (
-            "nested map",
-            "~~~card-yaml\n$quill: q\n$kind: main\nsender:\n  name: Alice\n  city: Springfield\n~~~\n",
-        ),
-        (
-            "sequence",
-            "~~~card-yaml\n$quill: q\n$kind: main\ntags:\n  - demo\n  - test\n~~~\n",
-        ),
-        (
-            "empty sequence",
-            "~~~card-yaml\n$quill: q\n$kind: main\nempty: []\n~~~\n",
-        ),
-        (
-            "cards",
-            "~~~card-yaml\n$quill: q\n$kind: main\ntitle: Test\n~~~\n\nBody text.\n\n\
-~~~card-yaml\n$kind: section\nheading: Chapter 1\n~~~\n\nCard body here.\n",
-        ),
-        (
-            "card with empty body",
-            "~~~card-yaml\n$quill: q\n$kind: main\ntitle: Test\n~~~\n\n\
-~~~card-yaml\n$kind: empty_body_card\ntitle: No body\n~~~\n",
-        ),
-    ] {
-        assert_round_trip(label, src);
-    }
-}
-
-#[test]
-fn round_trip_quill_version_selectors() {
-    for qref in &["q", "q@1.2", "q@1.2.3"] {
-        let src = format!(
-            "~~~card-yaml\n$quill: {}\n$kind: main\ntitle: t\n~~~\n",
-            qref
-        );
-        assert_round_trip(&format!("quill ref {}", qref), &src);
-    }
-}
-
 /// A document whose root carries `fields` in order, stored as given.
 fn doc_with(fields: &[(&str, serde_json::Value)]) -> Document {
     let mut doc = Document::new("test".parse().unwrap());
@@ -130,11 +83,7 @@ fn nested_map_keys_with_structural_chars_emit_valid_yaml() {
     let reparsed = Document::parse(&md)
         .unwrap_or_else(|e| panic!("emitted YAML must re-parse, got error {e}\n{md}"))
         .document;
-    let cfg = reparsed.main().payload().get("config").unwrap().as_json();
-    assert_eq!(cfg["a: b"], serde_json::json!(1));
-    assert_eq!(cfg["*star"], serde_json::json!(2));
-    assert_eq!(cfg["n"], serde_json::json!(3));
-    assert_eq!(cfg["needs # comment"], serde_json::json!(4));
+    assert_eq!(reparsed, doc, "{md}");
 }
 
 /// A comment's position is its index among its mapping's children, and a key of

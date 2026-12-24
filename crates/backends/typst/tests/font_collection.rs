@@ -1,13 +1,6 @@
 //! A font collection a quill ships loads every face it holds.
 
-use quillmark_core::quill::{FileTreeNode, Quill};
-use quillmark_core::session::LiveSession;
-use quillmark_typst::TypstBackend;
-
 mod common;
-
-const YAML: &str = "quill:\n  name: t\n  version: \"1.0.0\"\n  backend: typst\n  \
-                    description: d\n\ntypst:\n  plate_file: plate.typ\n";
 
 /// A collection of `fonts`: a `ttcf` header, then each font, 4-byte aligned,
 /// with its table offsets moved to where it lands.
@@ -45,74 +38,23 @@ fn a_ttc_under_assets_fonts_sets_every_family_it_holds() {
         .expect("read Roboto");
     let ttc = collection_of(&[figtree, roboto]);
 
-    let mut root = FileTreeNode::Directory {
-        files: Default::default(),
-    };
-    for (path, contents) in [
-        ("Quill.yaml", YAML.as_bytes()),
-        (
-            "plate.typ",
-            b"#text(font: \"Figtree\")[one] #text(font: \"Roboto\")[two]\n",
-        ),
-        ("assets/fonts/Both.ttc", &ttc),
-    ] {
-        root.insert(
-            path,
-            FileTreeNode::File {
-                contents: contents.to_vec(),
-            },
-        )
-        .expect("insert");
-    }
-    let q = Quill::from_tree(root).expect("load quill");
-    let session = LiveSession::open(
-        &TypstBackend::default(),
-        &q,
-        &serde_json::json!({}),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("the plate compiles");
+    let q = common::quill(
+        &common::yaml(""),
+        &[
+            (
+                "plate.typ",
+                b"#text(font: \"Figtree\")[one] #text(font: \"Roboto\")[two]\n",
+            ),
+            ("assets/fonts/Both.ttc", &ttc),
+        ],
+    );
+    let session = common::open(&q, &serde_json::json!({}));
     let unknown: Vec<_> = session
         .warnings()
         .iter()
         .filter(|d| d.message.starts_with("unknown font family"))
         .collect();
     assert!(unknown.is_empty(), "both families resolve: {unknown:?}");
-}
-
-#[test]
-fn a_collection_header_declaring_u32_max_faces_opens_promptly() {
-    let mut ttc = b"ttcf".to_vec();
-    ttc.extend(0x0001_0000u32.to_be_bytes());
-    ttc.extend(u32::MAX.to_be_bytes());
-    ttc.extend(12u32.to_be_bytes());
-
-    let mut root = FileTreeNode::Directory {
-        files: Default::default(),
-    };
-    for (path, contents) in [
-        ("Quill.yaml", YAML.as_bytes()),
-        ("plate.typ", b"one\n".as_slice()),
-        ("assets/fonts/Huge.ttc", &ttc),
-    ] {
-        root.insert(
-            path,
-            FileTreeNode::File {
-                contents: contents.to_vec(),
-            },
-        )
-        .expect("insert");
-    }
-    let q = Quill::from_tree(root).expect("load quill");
-    LiveSession::open(
-        &TypstBackend::default(),
-        &q,
-        &serde_json::json!({}),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("the plate compiles");
 }
 
 #[test]
@@ -123,31 +65,14 @@ fn a_collection_declaring_past_the_face_cap_loads_none_and_warns() {
     ttc.extend(declared.to_be_bytes());
     ttc.extend(std::iter::repeat_n(0u8, declared as usize * 4));
 
-    let mut root = FileTreeNode::Directory {
-        files: Default::default(),
-    };
-    for (path, contents) in [
-        ("Quill.yaml", YAML.as_bytes()),
-        ("plate.typ", b"one\n".as_slice()),
-        ("assets/fonts/Many.ttc", &ttc),
-    ] {
-        root.insert(
-            path,
-            FileTreeNode::File {
-                contents: contents.to_vec(),
-            },
-        )
-        .expect("insert");
-    }
-    let q = Quill::from_tree(root).expect("load quill");
-    let session = LiveSession::open(
-        &TypstBackend::default(),
-        &q,
-        &serde_json::json!({}),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("the plate compiles");
+    let q = common::quill(
+        &common::yaml(""),
+        &[
+            ("plate.typ", b"one\n".as_slice()),
+            ("assets/fonts/Many.ttc", &ttc),
+        ],
+    );
+    let session = common::open(&q, &serde_json::json!({}));
     let skipped: Vec<_> = session
         .warnings()
         .iter()

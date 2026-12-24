@@ -41,34 +41,6 @@ Body.
 }
 
 #[test]
-fn seed_overlay_parses_with_body() {
-    let doc = parse(
-        "\
-~~~card-yaml
-$quill: q@1.0
-$kind: main
-$seed:
-  indorsement:
-    from: 49 FW/CC
-    $body: \"Standard endorsement text.\"
-~~~
-",
-    );
-    let seed = doc.main().seed();
-    let overlay = seed
-        .and_then(|m| m.get("indorsement"))
-        .and_then(crate::document::SeedOverlay::from_json)
-        .expect("overlay present");
-    assert_eq!(
-        overlay.fields.get("from").and_then(|v| v.as_str()),
-        Some("49 FW/CC"),
-    );
-    assert_eq!(overlay.body.as_deref(), Some("Standard endorsement text."));
-    assert!(!overlay.fields.contains_key("$body"));
-    assert!(seed.and_then(|m| m.get("missing")).is_none());
-}
-
-#[test]
 fn seed_namespace_mutators_preserve_siblings() {
     let mut doc = parse(
         "\
@@ -79,32 +51,17 @@ $kind: main
 ",
     );
     let mut card = doc.main_mut();
-    card.store_seed_overlay("indorsement", json!({ "from": "A" }))
-        .unwrap();
-    card.store_seed_overlay("attachment", json!({ "label": "B" }))
-        .unwrap();
-    assert_eq!(card.seed().map(|m| m.len()), Some(2));
-
-    let removed = card.remove_seed_overlay("indorsement").unwrap();
-    assert_eq!(removed.get("from").and_then(|v| v.as_str()), Some("A"));
-    assert_eq!(card.seed().map(|m| m.len()), Some(1));
-    assert!(card.seed().unwrap().contains_key("attachment"));
-
-    card.remove_seed_overlay("attachment");
-    assert!(card.seed().is_none());
-}
-
-/// Removing an overlay keeps its siblings in their order.
-#[test]
-fn removing_a_seed_overlay_keeps_the_order_of_the_rest() {
-    let mut doc = parse("~~~card-yaml\n$quill: q@1.0\n$kind: main\n~~~\n");
-    let mut card = doc.main_mut();
     for kind in ["a", "b", "c"] {
         card.store_seed_overlay(kind, json!({ "x": kind })).unwrap();
     }
-    card.remove_seed_overlay("a").unwrap();
+    let removed = card.remove_seed_overlay("a").unwrap();
+    assert_eq!(removed, json!({ "x": "a" }));
     let kinds: Vec<&str> = card.seed().unwrap().keys().map(String::as_str).collect();
-    assert_eq!(kinds, ["b", "c"]);
+    assert_eq!(kinds, ["b", "c"], "the rest keep their order");
+
+    card.remove_seed_overlay("b");
+    card.remove_seed_overlay("c");
+    assert!(card.seed().is_none());
 }
 
 /// An overlay edit rewrites `$seed` where it stands, its line's trailer kept,

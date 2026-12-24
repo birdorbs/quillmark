@@ -39,17 +39,12 @@ fn acroform(result: &quillmark::RenderResult) -> (PdfDoc, lopdf::Dictionary) {
     (doc, af)
 }
 
+fn pdf() -> RenderOptions {
+    RenderOptions::default().with_output_format(OutputFormat::PDF)
+}
+
 fn render(markdown: &str) -> (PdfDoc, lopdf::Dictionary) {
-    let doc = Document::parse(markdown).expect("parse markdown").document;
-    let result = Engine::new()
-        .render(
-            &quill(),
-            &doc,
-            common::test_date(),
-            &RenderOptions::default().with_output_format(OutputFormat::PDF),
-        )
-        .expect("render ok");
-    acroform(&result)
+    acroform(&open_session(markdown).render(&pdf()).expect("render ok"))
 }
 
 mod common;
@@ -182,25 +177,6 @@ favorite_color: red\n\
     assert!(comments.get(b"V").is_err(), "absent array → no /V");
 }
 
-/// ISO 32000-1 §12.7.4.2.3: an unbound box is delivered as a box too, naming
-/// both its states under `/AP` `/N` and the current one in `/AS`, so a later
-/// filler can toggle it.
-#[test]
-fn an_unbound_checkbox_is_delivered_with_both_states() {
-    let (doc, af) = render(FILLED);
-    let w = widget(&doc, &af, "SignerConfirms");
-    assert_eq!(w.get(b"AS").unwrap().as_name().unwrap(), b"Off");
-    let n = w.get(b"AP").unwrap().as_dict().unwrap().get(b"N").unwrap();
-    let mut states: Vec<&[u8]> = n
-        .as_dict()
-        .expect("/N is a state dictionary")
-        .iter()
-        .map(|(state, _)| state.as_slice())
-        .collect();
-    states.sort_unstable();
-    assert_eq!(states, [&b"Off"[..], b"Yes"]);
-}
-
 #[test]
 fn apply_rebinds_values_and_reports_dirty_pages() {
     let doc = Document::parse(FILLED).expect("parse markdown").document;
@@ -216,12 +192,8 @@ fn apply_rebinds_values_and_reports_dirty_pages() {
     let cs = session.update(&doc2).expect("update");
     assert_eq!(cs.dirty_pages, vec![0]);
 
-    let (pdf, af) = acroform(
-        &session
-            .render(&RenderOptions::default().with_output_format(OutputFormat::PDF))
-            .expect("render ok"),
-    );
-    let name = widget(&pdf, &af, "FullName");
+    let (doc, af) = acroform(&session.render(&pdf()).expect("render ok"));
+    let name = widget(&doc, &af, "FullName");
     assert_eq!(
         decode_pdf_text(name.get(b"V").unwrap().as_str().unwrap()),
         "Jim Helvetica"

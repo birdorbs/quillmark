@@ -5,11 +5,9 @@
 //! The oracle is `regions()`: a region's `span` is the content range its glyphs
 //! came from, so text that never reached the page has no span covering it.
 
-#![cfg(feature = "typst")]
-
 use quillmark::Document;
 
-mod common;
+use crate::common;
 
 /// `$body` regions as (content span, rect) pairs in content order.
 fn body_rects(body: &str) -> Vec<([usize; 2], [f32; 4])> {

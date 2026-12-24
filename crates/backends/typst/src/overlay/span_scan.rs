@@ -1214,82 +1214,81 @@ fn forward_pos(helper: &Source, (content_r, gen_r, ctx): MapRun<'_>, pos: usize)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::compile::compile_document;
+    use crate::test_support;
     use crate::world::QuillWorld;
-    use quillmark_core::quill::{FileTreeNode, Quill};
-    use std::collections::HashMap as Map;
     use typst::World;
 
-    fn quill(yaml: &str, plate: &str) -> Quill {
-        let mut files = Map::new();
-        files.insert(
-            "Quill.yaml".to_string(),
-            FileTreeNode::File {
-                contents: yaml.as_bytes().to_vec(),
-            },
-        );
-        files.insert(
-            "plate.typ".to_string(),
-            FileTreeNode::File {
-                contents: plate.as_bytes().to_vec(),
-            },
-        );
-        Quill::from_tree(FileTreeNode::Directory { files }).expect("load quill")
+    const SCHEMA: &str = "schema:\n  main:\n    fields:\n      prose: { type: richtext, shape: blocks }\n      classification: { type: enum, values: [UNCLASSIFIED, SECRET] }\n";
+
+    const PROSE_PLATE: &str = r#"
+#import "@local/quillmark-helper:0.2.0" as qm
+#set page(width: 400pt, height: 400pt, margin: 40pt)
+#qm.data.prose
+"#;
+
+    /// A compiled plate with the inputs both queries take.
+    struct Probe {
+        doc: PagedDocument,
+        helper: Source,
+        windows: Vec<FieldWindow>,
+    }
+
+    fn probe(plate: &str, data: serde_json::Value) -> Probe {
+        let quill = test_support::quill(SCHEMA, plate, &[]);
+        let compiled = test_support::compile(&quill, &data, crate::FontLibrary::default());
+        let helper = QuillWorld::helper_fid("lib.typ");
+        Probe {
+            helper: compiled.world.source(helper).expect("helper source"),
+            doc: compiled.document,
+            windows: compiled.windows,
+        }
+    }
+
+    impl Probe {
+        /// What `open` stores on the session: the claims left open at the end
+        /// of the walk, by index.
+        fn unclosed(&self) -> Vec<usize> {
+            unclosed_claims(&self.doc)
+                .into_iter()
+                .map(|(c, _)| c)
+                .collect()
+        }
+
+        fn scan<'a>(&'a self, unclosed: &'a [usize]) -> Scan<'a> {
+            Scan {
+                doc: &self.doc,
+                helper: &self.helper,
+                windows: &self.windows,
+                unclosed,
+            }
+        }
+    }
+
+    fn probe_regions(plate: &str, data: serde_json::Value) -> Vec<RenderedRegion> {
+        let p = probe(plate, data);
+        p.scan(&p.unclosed()).regions()
+    }
+
+    fn prose(markdown: &str) -> serde_json::Value {
+        serde_json::json!({
+            "prose": test_support::content(markdown),
+            "classification": "UNCLASSIFIED",
+        })
     }
 
     /// The premise the whole mechanism stands on.
     #[test]
     fn block_output_spans_resolve_into_the_helper_file() {
-        const YAML: &str = r#"
-quill:
-  name: span_probe
-  version: 0.1.0
-  backend: typst
-  description: helper-file span resolution probe
-typst:
-  plate_file: plate.typ
-schema:
-  main:
-    fields:
-      intro:
-        type: richtext
-        shape: blocks
-        description: a probe field
-"#;
-        const PLATE: &str = r#"
-#import "@local/quillmark-helper:0.2.0" as qm
-#set page(width: 400pt, height: 400pt, margin: 40pt)
-#qm.data.intro
-"#;
-        let q = quill(YAML, PLATE);
-        let plate = crate::read_plate(&q).expect("plate");
-        let schema = quillmark_core::quill::build_transform_schema(
-            q.config(),
-            quillmark_core::quill::SchemaCodec::Content,
-        );
-        let meta = crate::SchemaMeta::from_schema_json(schema.as_json());
-        let rt = quillmark_content::markdown::from_markdown("A probe paragraph, PROBETOKEN.")
-            .expect("import")
-            .content;
-        let data = serde_json::json!({ "intro": rt.to_value() });
-        let mut world = QuillWorld::new(&q, &plate, &crate::FontLibrary::default()).expect("world");
-        let windows = world.inject_helper_package(&data, &meta).expect("inject");
-        let (doc, _) = compile_document(&world).expect("compile");
-        let helper = world
-            .source(QuillWorld::helper_fid("lib.typ"))
-            .expect("helper source");
-
-        let intro_idx = windows
-            .iter()
-            .position(|w| w.path == "intro")
-            .expect("intro window");
-        let mut cls = Classifier::new(&helper, &windows);
+        let p = probe(PROSE_PLATE, prose("A probe paragraph, PROBETOKEN."));
+        let window = p.windows.iter().position(|w| w.path == "prose");
+        let window = window.expect("prose window");
+        let mut cls = Classifier::new(&p.helper, &p.windows);
         let mut hits = Vec::new();
-        for (page, p) in doc.pages().iter().enumerate() {
+        for (page, laid_out) in p.doc.pages().iter().enumerate() {
             collect_page_hits(
-                &p.frame,
+                &laid_out.frame,
                 page,
-                doc.introspector(),
+                p.doc.introspector(),
                 &mut cls,
                 &mut Markers::default(),
                 &mut hits,
@@ -1297,9 +1296,9 @@ schema:
         }
         assert!(
             hits.iter()
-                .any(|h| matches!(h.class.owner(), Some(Owner::Window(w)) if w == intro_idx)),
+                .any(|h| matches!(h.class.owner(), Some(Owner::Window(w)) if w == window)),
             "block output glyphs must classify into the helper file's recorded window {:?}",
-            windows[intro_idx].range
+            p.windows[window].range
         );
     }
 
@@ -1309,27 +1308,6 @@ schema:
     #[test]
     fn decoration_marks_do_not_truncate_the_region() {
         use quillmark_content::model::{Content, Mark, MarkKind};
-        const YAML: &str = r#"
-quill:
-  name: deco_probe
-  version: 0.1.0
-  backend: typst
-  description: underline and strike region truncation probe
-typst:
-  plate_file: plate.typ
-schema:
-  main:
-    fields:
-      prose:
-        type: richtext
-        shape: blocks
-        description: one paragraph with one decorated run
-"#;
-        const PLATE: &str = r#"
-#import "@local/quillmark-helper:0.2.0" as qm
-#set page(width: 400pt, height: 400pt, margin: 40pt)
-#qm.data.prose
-"#;
         const TEXT: &str = "Start uline and then a long trailing plain run of text.";
         let region_width = |kind: MarkKind| -> f32 {
             let rt = Content {
@@ -1337,28 +1315,7 @@ schema:
                 marks: vec![Mark::new(6, 11, kind)],
                 ..Content::empty()
             };
-            let q = quill(YAML, PLATE);
-            let plate = crate::read_plate(&q).expect("plate");
-            let schema = quillmark_core::quill::build_transform_schema(
-                q.config(),
-                quillmark_core::quill::SchemaCodec::Content,
-            );
-            let meta = crate::SchemaMeta::from_schema_json(schema.as_json());
-            let data = serde_json::json!({ "prose": rt.to_value() });
-            let mut world =
-                QuillWorld::new(&q, &plate, &crate::FontLibrary::default()).expect("world");
-            let windows = world.inject_helper_package(&data, &meta).expect("inject");
-            let (doc, _) = compile_document(&world).expect("compile");
-            let helper = world
-                .source(QuillWorld::helper_fid("lib.typ"))
-                .expect("helper source");
-            let regions = Scan {
-                doc: &doc,
-                helper: &helper,
-                windows: &windows,
-                unclosed: &[],
-            }
-            .regions();
+            let regions = probe_regions(PROSE_PLATE, serde_json::json!({ "prose": rt.to_value() }));
             regions
                 .iter()
                 .filter(|r| r.field == "prose")
@@ -1397,44 +1354,11 @@ schema:
     /// the "no window" bucket rather than producing `(window, None)` ink.
     #[test]
     fn two_tier_classification_resolves_each_segment_independently() {
-        const YAML: &str = r#"
-quill:
-  name: two_tier_probe
-  version: 0.1.0
-  backend: typst
-  description: two-tier classification probe
-typst:
-  plate_file: plate.typ
-schema:
-  main:
-    fields:
-      prose:
-        type: richtext
-        shape: blocks
-        description: a two-item list
-"#;
-        const PLATE: &str = r#"
-#import "@local/quillmark-helper:0.2.0" as qm
-#set page(width: 400pt, height: 400pt, margin: 40pt)
-#qm.data.prose
-"#;
-        let q = quill(YAML, PLATE);
-        let plate = crate::read_plate(&q).expect("plate");
-        let schema = quillmark_core::quill::build_transform_schema(
-            q.config(),
-            quillmark_core::quill::SchemaCodec::Content,
-        );
-        let meta = crate::SchemaMeta::from_schema_json(schema.as_json());
-        let rt = quillmark_content::markdown::from_markdown("- Item ONE\n- Item TWO")
-            .expect("import")
-            .content;
-        let data = serde_json::json!({ "prose": rt.to_value() });
-        let mut world = QuillWorld::new(&q, &plate, &crate::FontLibrary::default()).expect("world");
-        let windows = world.inject_helper_package(&data, &meta).expect("inject");
-        let (doc, _) = compile_document(&world).expect("compile");
-        let helper = world
-            .source(QuillWorld::helper_fid("lib.typ"))
-            .expect("helper source");
+        let Probe {
+            doc,
+            helper,
+            windows,
+        } = probe(PROSE_PLATE, prose("- Item ONE\n- Item TWO"));
 
         let win_idx = windows
             .iter()
@@ -1474,92 +1398,6 @@ schema:
             untracked_hits > 0,
             "the two markers are hit but resolve to no window (detached span)"
         );
-    }
-
-    const REGION_YAML: &str = r#"
-quill:
-  name: region_probe
-  version: 0.1.0
-  backend: typst
-  description: claim probe
-typst:
-  plate_file: plate.typ
-schema:
-  main:
-    fields:
-      prose:
-        type: richtext
-        shape: blocks
-        description: the body
-      classification:
-        type: enum
-        values: [UNCLASSIFIED, SECRET]
-        description: a scalar the plate interpolates
-"#;
-
-    /// A compiled plate with the inputs both queries take. Mirrors `open`'s
-    /// window assembly, so a probe reads what a session would.
-    struct Probe {
-        doc: PagedDocument,
-        helper: Source,
-        windows: Vec<FieldWindow>,
-    }
-
-    fn probe(plate: &str, data: serde_json::Value) -> Probe {
-        let q = quill(REGION_YAML, plate);
-        let plate_src = crate::read_plate(&q).expect("plate");
-        let schema = quillmark_core::quill::build_transform_schema(
-            q.config(),
-            quillmark_core::quill::SchemaCodec::Content,
-        );
-        let meta = crate::SchemaMeta::from_schema_json(schema.as_json());
-        let mut world =
-            QuillWorld::new(&q, &plate_src, &crate::FontLibrary::default()).expect("world");
-        let windows = world.inject_helper_package(&data, &meta).expect("inject");
-        let (doc, _) = compile_document(&world).expect("compile");
-        let helper = world
-            .source(QuillWorld::helper_fid("lib.typ"))
-            .expect("helper source");
-        Probe {
-            doc,
-            helper,
-            windows,
-        }
-    }
-
-    impl Probe {
-        /// What `open` stores on the session: the claims left open at the end
-        /// of the walk, by index.
-        fn unclosed(&self) -> Vec<usize> {
-            unclosed_claims(&self.doc)
-                .into_iter()
-                .map(|(c, _)| c)
-                .collect()
-        }
-
-        fn scan<'a>(&'a self, unclosed: &'a [usize]) -> Scan<'a> {
-            Scan {
-                doc: &self.doc,
-                helper: &self.helper,
-                windows: &self.windows,
-                unclosed,
-            }
-        }
-    }
-
-    fn probe_regions(plate: &str, data: serde_json::Value) -> Vec<RenderedRegion> {
-        let p = probe(plate, data);
-        p.scan(&p.unclosed()).regions()
-    }
-
-    fn prose(markdown: &str) -> serde_json::Value {
-        let rt = quillmark_content::markdown::from_markdown(markdown)
-            .expect("import")
-            .content;
-        serde_json::json!({
-            "prose": rt.to_value(),
-            "classification": "UNCLASSIFIED",
-        })
     }
 
     /// The premise of the wrapper: ink a package function draws carries that

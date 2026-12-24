@@ -24,6 +24,8 @@ mod images;
 mod index;
 mod overlay;
 mod plate_warnings;
+#[cfg(test)]
+mod test_support;
 pub mod workspace;
 mod world;
 
@@ -926,72 +928,28 @@ impl SchemaMeta {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{PROSE, compile, content, quill};
     use quillmark_core::value::QuillValue;
     use serde_json::json;
-    use std::collections::HashMap;
 
-    /// The shape the seam carries for a richtext field.
-    fn content(markdown: &str) -> serde_json::Value {
-        let rt = quillmark_content::markdown::from_markdown(markdown)
-            .expect("import")
-            .content;
-        rt.to_value()
-    }
+    const PLATE: &str = r#"#import "@local/quillmark-helper:0.2.0" as qm
+#set page(width: 300pt, height: 400pt, margin: 20pt)
+#qm.data.prose
+"#;
 
     /// The two quills differ only by an extra unused schema field, which
     /// lengthens the generated `_qm-meta` literal ahead of the content blocks
     /// and so shifts every glyph's span without moving a pixel.
     #[test]
     fn page_hashes_ignore_span_shift_when_ink_is_identical() {
-        use quillmark_core::quill::FileTreeNode;
-
-        const PLATE: &str = r#"#import "@local/quillmark-helper:0.2.0" as qm
-#set page(width: 300pt, height: 200pt, margin: 20pt)
-#set text(size: 11pt)
-#qm.data.prose
-"#;
-        let quill_with = |extra_field: bool| {
-            let mut yaml = String::from(
-                "quill:\n  name: shift\n  version: 0.1.0\n  backend: typst\n  description: span shift probe\ntypst:\n  plate_file: plate.typ\nschema:\n  main:\n    fields:\n      prose:\n        type: richtext\n        shape: blocks\n        description: body\n",
-            );
-            if extra_field {
-                yaml.push_str(
-                    "      zz_unused:\n        type: text\n        description: never placed\n",
-                );
-            }
-            let mut files = HashMap::new();
-            files.insert(
-                "Quill.yaml".to_string(),
-                FileTreeNode::File {
-                    contents: yaml.into_bytes(),
-                },
-            );
-            files.insert(
-                "plate.typ".to_string(),
-                FileTreeNode::File {
-                    contents: PLATE.as_bytes().to_vec(),
-                },
-            );
-            Quill::from_tree(FileTreeNode::Directory { files }).expect("quill")
+        let hashes_under = |schema: &str| {
+            let data = json!({ "prose": content("A **markdown** body with real ink to lay out.") });
+            let compiled = compile(&quill(schema, PLATE, &[]), &data, FontLibrary::default());
+            page_hashes(&compiled.document)
         };
-
-        let json = serde_json::json!({ "prose": content("A **markdown** body with real ink to lay out.") });
-        let hashes_of = |quill: &Quill| {
-            let plate_content = read_plate(quill).expect("plate");
-            let transform_schema =
-                build_transform_schema(quill.config(), quillmark_core::quill::SchemaCodec::Content);
-            let schema_meta = SchemaMeta::from_schema_json(transform_schema.as_json());
-            let data = &json;
-            let (world, _windows) =
-                world::QuillWorld::new_with_data(quill, &plate_content, data, &schema_meta)
-                    .expect("world");
-            let (document, _warnings) = compile::compile_document(&world).expect("compile");
-            page_hashes(&document)
-        };
-
         assert_eq!(
-            hashes_of(&quill_with(false)),
-            hashes_of(&quill_with(true)),
+            hashes_under(PROSE),
+            hashes_under(&format!("{PROSE}      zz_unused: {{ type: text }}\n")),
             "identical ink must fingerprint identically across a whole-file span shift"
         );
     }
@@ -1000,8 +958,6 @@ mod tests {
     /// alphas on the raster, which is where demultiply rounds.
     #[test]
     fn render_rgba_matches_per_pixel_demultiply() {
-        use quillmark_core::quill::FileTreeNode;
-
         const PLATE: &str = r#"#import "@local/quillmark-helper:0.2.0" as qm
 #set page(width: 120pt, height: 120pt, margin: 10pt, fill: none)
 #for i in range(1, 10) {
@@ -1009,27 +965,9 @@ mod tests {
 }
 #text(fill: rgb(20, 90, 200, 50%))[#qm.data.prose]
 "#;
-        let yaml = "quill:\n  name: alpha\n  version: 0.1.0\n  backend: typst\n  description: demultiply guard\ntypst:\n  plate_file: plate.typ\nschema:\n  main:\n    fields:\n      prose:\n        type: richtext\n        shape: blocks\n        description: body\n";
-        let mut files = HashMap::new();
-        for (name, contents) in [("Quill.yaml", yaml), ("plate.typ", PLATE)] {
-            files.insert(
-                name.to_string(),
-                FileTreeNode::File {
-                    contents: contents.as_bytes().to_vec(),
-                },
-            );
-        }
-        let quill = Quill::from_tree(FileTreeNode::Directory { files }).expect("quill");
-        let json = serde_json::json!({ "prose": content("Translucent ink over nothing.") });
-        let plate_content = read_plate(&quill).expect("plate");
-        let transform_schema =
-            build_transform_schema(quill.config(), quillmark_core::quill::SchemaCodec::Content);
-        let schema_meta = SchemaMeta::from_schema_json(transform_schema.as_json());
-        let (world, _windows) =
-            world::QuillWorld::new_with_data(&quill, &plate_content, &json, &schema_meta)
-                .expect("world");
-        let (document, _warnings) = compile::compile_document(&world).expect("compile");
-        let page = &document.pages()[0];
+        let data = json!({ "prose": content("Translucent ink over nothing.") });
+        let compiled = compile(&quill(PROSE, PLATE, &[]), &data, FontLibrary::default());
+        let page = &compiled.document.pages()[0];
         let pixmap = typst_render::render(page, &quillmark_docx::from_typst::render::options(2.0));
 
         let expected: Vec<u8> = pixmap
@@ -1058,47 +996,15 @@ mod tests {
     /// so a future Typst that changes line-anchoring fails loud here.
     #[test]
     fn line_anchored_paragraph_text_stays_literal() {
-        use quillmark_core::quill::FileTreeNode;
+        use quillmark_content::model::{Block, BlockKind, Container, ContainerKind, Content};
         use typst::foundations::{NativeElement, Selector};
         use typst::introspection::Introspector;
         use typst::model::{EnumElem, HeadingElem, ListElem, TermsElem};
 
-        const PLATE: &str = r#"#import "@local/quillmark-helper:0.2.0" as qm
-#set page(width: 300pt, height: 400pt, margin: 20pt)
-#set text(size: 11pt)
-#qm.data.prose
-"#;
-        let quill = || {
-            let yaml = "quill:\n  name: anchor\n  version: 0.1.0\n  backend: typst\n  description: line-anchor guard\ntypst:\n  plate_file: plate.typ\nschema:\n  main:\n    fields:\n      prose:\n        type: richtext\n        shape: blocks\n        description: body\n";
-            let mut files = HashMap::new();
-            files.insert(
-                "Quill.yaml".to_string(),
-                FileTreeNode::File {
-                    contents: yaml.as_bytes().to_vec(),
-                },
-            );
-            files.insert(
-                "plate.typ".to_string(),
-                FileTreeNode::File {
-                    contents: PLATE.as_bytes().to_vec(),
-                },
-            );
-            Quill::from_tree(FileTreeNode::Directory { files }).expect("quill")
-        };
-        use quillmark_content::model::{Block, BlockKind, Container, ContainerKind, Content};
         let counts = |rt: &Content| {
-            let json = serde_json::json!({ "prose": rt.to_value() });
-            let q = quill();
-            let plate_content = read_plate(&q).expect("plate");
-            let transform_schema =
-                build_transform_schema(q.config(), quillmark_core::quill::SchemaCodec::Content);
-            let schema_meta = SchemaMeta::from_schema_json(transform_schema.as_json());
-            let data = &json;
-            let (world, _w) =
-                world::QuillWorld::new_with_data(&q, &plate_content, data, &schema_meta)
-                    .expect("world");
-            let (document, _warn) = compile::compile_document(&world).expect("compile");
-            let intro = document.introspector();
+            let data = json!({ "prose": rt.to_value() });
+            let compiled = compile(&quill(PROSE, PLATE, &[]), &data, FontLibrary::default());
+            let intro = compiled.document.introspector();
             let count = |e| intro.query(&Selector::Elem(e, None)).len();
             [
                 count(<HeadingElem as NativeElement>::ELEM),
@@ -1149,46 +1055,16 @@ mod tests {
 
     #[test]
     fn inline_field_in_par_emits_no_parbreak_warning() {
-        use quillmark_core::quill::FileTreeNode;
-
         const PLATE: &str = r#"#import "@local/quillmark-helper:0.2.0" as qm
-#set page(width: 300pt, height: 200pt, margin: 20pt)
-#set text(size: 11pt)
 #par(qm.data.subject)
 "#;
-        let quill = |inline: bool| {
-            let shape = if inline { "line" } else { "blocks" };
-            let yaml = format!(
-                "quill:\n  name: parbreak\n  version: 0.1.0\n  backend: typst\n  description: parbreak probe\ntypst:\n  plate_file: plate.typ\nschema:\n  main:\n    fields:\n      subject:\n        type: richtext\n        shape: {shape}\n        description: subject\n",
-            );
-            let mut files = HashMap::new();
-            files.insert(
-                "Quill.yaml".to_string(),
-                FileTreeNode::File {
-                    contents: yaml.into_bytes(),
-                },
-            );
-            files.insert(
-                "plate.typ".to_string(),
-                FileTreeNode::File {
-                    contents: PLATE.as_bytes().to_vec(),
-                },
-            );
-            Quill::from_tree(FileTreeNode::Directory { files }).expect("quill")
-        };
         let warnings_for = |inline: bool| {
-            let q = quill(inline);
-            let json = serde_json::json!({ "subject": content("A subject line") });
-            let plate_content = read_plate(&q).expect("plate");
-            let transform_schema =
-                build_transform_schema(q.config(), quillmark_core::quill::SchemaCodec::Content);
-            let schema_meta = SchemaMeta::from_schema_json(transform_schema.as_json());
-            let data = &json;
-            let (world, _w) =
-                world::QuillWorld::new_with_data(&q, &plate_content, data, &schema_meta)
-                    .expect("world");
-            let (_doc, warnings) = compile::compile_document(&world).expect("compile");
-            warnings
+            let shape = if inline { "line" } else { "blocks" };
+            let schema = format!(
+                "schema:\n  main:\n    fields:\n      subject: {{ type: richtext, shape: {shape} }}\n"
+            );
+            let data = json!({ "subject": content("A subject line") });
+            compile(&quill(&schema, PLATE, &[]), &data, FontLibrary::default()).warnings
         };
         let has_parbreak = |ws: &[Diagnostic]| ws.iter().any(|d| d.message.contains("parbreak"));
 

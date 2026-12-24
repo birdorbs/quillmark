@@ -1,15 +1,11 @@
 //! How long the content engine takes on long values, in a release build:
 //! `cargo test --release -p quillmark-content --test speed -- --ignored
-//! --nocapture`. A long change is a document of `n` paragraphs of about 72
-//! characters and a change of one step per paragraph, and its 288k-character
-//! case fails past [`BUDGET`]. A long value is `n` list items, quotes and
-//! paragraphs nested in containers, with `x-` marks and anchors, and its
-//! 20000-item case fails past [`VALUE_BUDGET`]. The interactive target, a
-//! field of 20000 blocks or 500000 characters, holds [`TARGET`]: a plain
-//! list's revise, replace and repair in time, and import and decode linear.
-//! Import and repair stay linear on each of [`SHAPES`].
-//! A value whose tables pass the import's cell budget together, too large for
-//! a debug build, revises keeping every row.
+//! --nocapture`. A long change is a document of 4000 paragraphs of about 72
+//! characters and a change of one step per paragraph. A long value is 20000
+//! list items, quotes and paragraphs nested in containers, with `x-` marks and
+//! anchors. The interactive target is a field of 20000 blocks or 500000
+//! characters. Import, decode and repair stay linear on each shape that would
+//! make a pass over the whole text per construct quadratic.
 
 use quillmark_content::change::{AnchorStep, Change, MarkStep, Splice, Step, apply, invert};
 use quillmark_content::diff::{diff, replace, revise};
@@ -20,7 +16,7 @@ use quillmark_content::table::Table;
 use quillmark_content::units::{Utf16, change_from_scalars, change_to_scalars};
 use serde_json::{Map, Value, json};
 use std::hint::black_box;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 const PARA: &str =
     "holds **some bold words**, _a few italic ones_, and a [link](https://x.io) to end it.";
@@ -88,18 +84,28 @@ fn change(d: &Content, word: &str, to: &str, tag: &str) -> Change {
     Change::new(steps)
 }
 
-fn time<T>(f: impl Fn() -> T) -> Duration {
-    let runs: usize = std::env::var("SPEED_RUNS")
-        .ok()
-        .and_then(|r| r.parse().ok())
-        .unwrap_or(3);
-    let mut best = Duration::MAX;
-    for _ in 0..runs {
-        let t = Instant::now();
-        black_box(f());
-        best = best.min(t.elapsed());
+/// The best of three runs, in milliseconds.
+fn time<T>(f: impl Fn() -> T) -> f64 {
+    (0..3)
+        .map(|_| {
+            let t = Instant::now();
+            black_box(f());
+            t.elapsed().as_secs_f64() * 1000.0
+        })
+        .fold(f64::MAX, f64::min)
+}
+
+/// Prints each measure beside its limit and fails on those past it.
+fn gate(limits: &[(&str, f64)], took: &[f64]) {
+    assert_eq!(limits.len(), took.len());
+    let mut over = Vec::new();
+    for ((what, limit), t) in limits.iter().zip(took) {
+        println!("{what}: {t:.2} of {limit}");
+        if t > limit {
+            over.push(format!("{what} {t:.2} > {limit}"));
+        }
     }
-    best
+    assert!(over.is_empty(), "past budget: {}", over.join(", "));
 }
 
 /// The 288k-character case's limits in milliseconds: five times the targets
@@ -112,11 +118,13 @@ const BUDGET: [(&str, f64); 4] = [
     ("utf16", 500.0),
 ];
 
-fn measure(n: usize) -> (usize, usize, [f64; 4]) {
-    let d = document(n);
+#[test]
+#[ignore = "a release-build timing, run on its own"]
+fn a_long_change_applies_inverts_and_diffs_in_time() {
+    let d = document(4000);
     let mine = change(&d, "holds", "carries", "m");
     let after = apply(&d, &mine).unwrap().content;
-    let times = [
+    let took = [
         time(|| apply(&d, &mine).unwrap()),
         time(|| invert(&mine, &d).unwrap()),
         time(|| apply(&d, &diff(&d, &after).unwrap()).unwrap()),
@@ -124,39 +132,7 @@ fn measure(n: usize) -> (usize, usize, [f64; 4]) {
             change_to_scalars(&change_from_scalars(&mine, &d, Utf16).unwrap(), &d, Utf16).unwrap()
         }),
     ];
-    (
-        d.text.chars().count(),
-        mine.steps.len(),
-        times.map(|t| t.as_secs_f64() * 1000.0),
-    )
-}
-
-#[test]
-#[ignore = "a release-build timing, run on its own"]
-fn a_long_change_applies_inverts_and_diffs_in_time() {
-    let mut table = format!("{:>8} {:>6}", "chars", "steps");
-    for (what, _) in BUDGET {
-        table += &format!(" {:>10}", format!("{what} ms"));
-    }
-    let mut over = Vec::new();
-    for n in [1000, 4000] {
-        let (chars, steps, times) = measure(n);
-        table += &format!("\n{chars:>8} {steps:>6}");
-        for t in times {
-            table += &format!(" {t:>10.1}");
-        }
-        if n == 4000 {
-            over.extend(
-                BUDGET
-                    .iter()
-                    .zip(times)
-                    .filter(|((_, limit), t)| t > limit)
-                    .map(|((what, limit), t)| format!("{what} {t:.1} ms > {limit} ms")),
-            );
-        }
-    }
-    println!("{table}");
-    assert!(over.is_empty(), "past budget: {}", over.join(", "));
+    gate(&BUDGET, &took);
 }
 
 fn ext(name: &str, n: usize) -> MarkKind {
@@ -237,17 +213,17 @@ const VALUE_BUDGET: [(&str, f64); 7] = [
     ("refuse", 100.0),
 ];
 
-fn measure_value(n: usize) -> (usize, [f64; 7]) {
-    let (md, d) = long_value(n);
+#[test]
+#[ignore = "a release-build timing, run on its own"]
+fn a_long_value_writes_revises_repairs_and_decodes_in_time() {
+    let (md, d) = long_value(20000);
     let middle = d.block_ranges()[d.blocks.len() / 2].0;
     let one = Change::new(vec![Step::Splice(Splice::new(middle, "", "new "))]);
     let after = apply(&d, &one).unwrap().content;
-    let written = to_markdown(&d);
-    let at = written.len() / 2 + written[written.len() / 2..].find("word").unwrap();
-    let revised = format!("{}phrase{}", &written[..at], &written[at + 4..]);
+    let revised = one_word(&d);
     let value = d.to_value();
     let multiplying = multiplying_value(2000);
-    let times = [
+    let took = [
         time(|| apply(&d, &one).unwrap()),
         time(|| revise(&d, &revised).unwrap()),
         time(|| replace(&d, &after).unwrap()),
@@ -256,47 +232,17 @@ fn measure_value(n: usize) -> (usize, [f64; 7]) {
         time(|| Content::from_value(&value).unwrap()),
         time(|| Content::from_value(&multiplying).unwrap_err()),
     ];
-    (
-        d.text.chars().count(),
-        times.map(|t| t.as_secs_f64() * 1000.0),
-    )
+    gate(&VALUE_BUDGET, &took);
 }
 
-#[test]
-#[ignore = "a release-build timing, run on its own"]
-fn a_long_value_writes_revises_repairs_and_decodes_in_time() {
-    let mut table = format!("{:>6} {:>8}", "items", "chars");
-    for (what, _) in VALUE_BUDGET {
-        table += &format!(" {:>11}", format!("{what} ms"));
-    }
-    let mut over = Vec::new();
-    for n in [5000, 20000] {
-        let (chars, times) = measure_value(n);
-        table += &format!("\n{n:>6} {chars:>8}");
-        for t in times {
-            table += &format!(" {t:>11.1}");
-        }
-        if n == 20000 {
-            over.extend(
-                VALUE_BUDGET
-                    .iter()
-                    .zip(times)
-                    .filter(|((_, limit), t)| t > limit)
-                    .map(|((what, limit), t)| format!("{what} {t:.1} ms > {limit} ms")),
-            );
-        }
-    }
-    println!("{table}");
-    assert!(over.is_empty(), "past budget: {}", over.join(", "));
-}
-
-/// The interactive target's limits in milliseconds: a one-word revise and a
-/// replace of a 20000-item list, and a repair of a valid 10000-item one.
-const TARGET: [(&str, f64); 3] = [("revise", 300.0), ("replace", 300.0), ("repair", 50.0)];
-
-/// What a CI runner may take beyond a laptop: each limit in [`TARGET`] is
-/// checked at this multiple of itself.
-const HEADROOM: f64 = 2.0;
+/// The interactive target in milliseconds, a one-word revise and a replace of
+/// a 20000-item list and a repair of a valid 10000-item one, each at the twice
+/// itself a CI runner may take beyond a laptop.
+const TARGET: [(&str, f64); 3] = [
+    ("revise", 2.0 * 300.0),
+    ("replace", 2.0 * 300.0),
+    ("repair", 2.0 * 50.0),
+];
 
 /// The most a linear pass may grow over two doublings: four times, and the
 /// allocator's and caches' share past it, under the 16 of a quadratic pass.
@@ -304,15 +250,14 @@ const HEADROOM: f64 = 2.0;
 /// as growth.
 const LINEAR: f64 = 9.0;
 
-fn plain_list(n: usize) -> (String, Content) {
+fn plain_list(n: usize) -> Content {
     let md: Vec<String> = (0..n)
         .map(|i| format!("- item {i:05} carries a word"))
         .collect();
-    let md = md.join("\n");
-    let c = from_markdown(&md).unwrap().content;
-    (md, c)
+    from_markdown(&md.join("\n")).unwrap().content
 }
 
+/// `d`'s markdown with one word near its middle rewritten.
 fn one_word(d: &Content) -> String {
     let written = to_markdown(d);
     let at = written.len() / 2 + written[written.len() / 2..].find("word").unwrap();
@@ -321,46 +266,17 @@ fn one_word(d: &Content) -> String {
 
 #[test]
 #[ignore = "a release-build timing, run on its own"]
-fn the_interactive_target_holds_its_budgets_and_grows_linearly() {
-    let (_, list) = plain_list(20000);
+fn the_interactive_target_holds_its_budgets() {
+    let list = plain_list(20000);
     let revised = one_word(&list);
     let after = revise(&list, &revised).unwrap().content;
-    let (_, half) = plain_list(10000);
-    let ms = |t: Duration| t.as_secs_f64() * 1000.0;
-    let times = [
-        ms(time(|| revise(&list, &revised).unwrap())),
-        ms(time(|| replace(&list, &after).unwrap())),
-        ms(time(|| repair(Raw::from(&half)))),
+    let half = plain_list(10000);
+    let took = [
+        time(|| revise(&list, &revised).unwrap()),
+        time(|| replace(&list, &after).unwrap()),
+        time(|| repair(Raw::from(&half))),
     ];
-    let mut over = Vec::new();
-    for ((what, limit), t) in TARGET.iter().zip(times) {
-        println!("{what:>8} {t:>8.1} ms (target {limit} ms)");
-        if t > limit * HEADROOM {
-            over.push(format!("{what} {t:.1} ms > {limit} ms x {HEADROOM}"));
-        }
-    }
-    let (md_small, small) = long_value(5000);
-    let (md_large, large) = long_value(20000);
-    let (v_small, v_large) = (small.to_value(), large.to_value());
-    let growth = [
-        (
-            "import",
-            ms(time(|| from_markdown(&md_large).unwrap()))
-                / ms(time(|| from_markdown(&md_small).unwrap())),
-        ),
-        (
-            "decode",
-            ms(time(|| Content::from_value(&v_large).unwrap()))
-                / ms(time(|| Content::from_value(&v_small).unwrap())),
-        ),
-    ];
-    for (what, ratio) in growth {
-        println!("{what:>8} x{ratio:.2} from 5000 items to 20000");
-        if ratio > LINEAR {
-            over.push(format!("{what} grows x{ratio:.2} > x{LINEAR}"));
-        }
-    }
-    assert!(over.is_empty(), "past budget: {}", over.join(", "));
+    gate(&TARGET, &took);
 }
 
 /// Markdown whose shape makes a pass over the whole text per construct a
@@ -381,29 +297,33 @@ const SHAPES: [(&str, fn(usize) -> String); 4] = [
 
 #[test]
 #[ignore = "a release-build timing, run on its own"]
-fn no_shape_makes_import_or_repair_quadratic() {
+fn no_shape_makes_import_decode_or_repair_quadratic() {
+    let ((md_small, small), (md_large, large)) = (long_value(5000), long_value(20000));
+    let import = |md: &str| time(|| from_markdown(md).unwrap());
+    let decode = |v: Value| time(|| Content::from_value(&v).unwrap());
+    let mut growth = vec![
+        ("an import of lists", import(&md_large) / import(&md_small)),
+        (
+            "a decode of lists",
+            decode(large.to_value()) / decode(small.to_value()),
+        ),
+    ];
+    growth.extend(
+        SHAPES
+            .iter()
+            .map(|(what, shape)| (*what, import(&shape(80_000)) / import(&shape(20_000)))),
+    );
     let orphans = |n| Raw {
         text: "a\u{FFFC}b\r".repeat(n),
         ..Raw::from(&Content::empty())
     };
-    let mut growth: Vec<(&str, f64)> = Vec::new();
-    for (what, shape) in SHAPES {
-        let took = |n| {
-            let md = shape(n);
-            time(|| from_markdown(&md).unwrap()).as_secs_f64()
-        };
-        growth.push((what, took(80_000) / took(20_000)));
-    }
-    let took = |n| time(|| repair(orphans(n))).as_secs_f64();
+    let took = |n| time(|| repair(orphans(n)));
     growth.push(("a repair of orphans", took(80_000) / took(20_000)));
-    let mut over = Vec::new();
-    for (what, ratio) in growth {
-        println!("{what}: x{ratio:.2} from 20000 to 80000");
-        if ratio > LINEAR {
-            over.push(what);
-        }
-    }
-    assert!(over.is_empty(), "past x{LINEAR}: {}", over.join(", "));
+    let (what, ratios): (Vec<_>, Vec<_>) = growth.into_iter().unzip();
+    gate(
+        &what.into_iter().map(|w| (w, LINEAR)).collect::<Vec<_>>(),
+        &ratios,
+    );
 }
 
 /// Two tables each under the cell limit pass the import's budget for a

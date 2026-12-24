@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest'
 import * as core from '@quillmark-wasm/core'
 import { Quill, Document } from '@quillmark-wasm/core'
-import { initBuildSync, makeCard } from './test-helpers.js'
+import { caughtFrom, initBuildSync, makeCard } from './test-helpers.js'
 
 initBuildSync(core, 'core')
 
@@ -52,12 +52,9 @@ describe('@quillmark/wasm/core surface', () => {
     expect(bundle).toBeInstanceOf(Uint8Array)
     expect([...Quill.fromBundle(bundle).toTree()]).toEqual([...quill.toTree()])
 
-    let caught
-    try {
+    const caught = caughtFrom(() =>
       Quill.fromBundle(enc.encode('not a zip'))
-    } catch (e) {
-      caught = e
-    }
+    )
     expect(caught?.diagnostics?.[0]?.code).toBe('quill::bundle_invalid')
   })
 

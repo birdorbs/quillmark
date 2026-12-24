@@ -5,13 +5,11 @@
 //! A byte-level scan suffices: the overlay pass appends uncompressed widget
 //! dicts.
 
-#![cfg(feature = "typst")]
-
 use std::sync::LazyLock;
 
 use quillmark::{OutputFormat, RenderOptions};
 
-mod common;
+use crate::common;
 
 const PT_PER_IN: f32 = 72.0;
 

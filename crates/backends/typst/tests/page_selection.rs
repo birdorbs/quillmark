@@ -7,7 +7,6 @@ use quillmark_core::{
     session::LiveSession,
     types::{OutputFormat, RenderOptions},
 };
-use quillmark_typst::TypstBackend;
 use serde_json::json;
 
 mod common;
@@ -20,15 +19,11 @@ second
 "#;
 
 fn session() -> LiveSession {
-    let yaml = "quill:\n  name: pages\n  version: 0.1.0\n  backend: typst\n  description: page-selection acceptance quill\n\ntypst:\n  plate_file: plate.typ\n\nschema:\n  main:\n    fields:\n      msg:\n        description: message\n        type: text\n";
-    LiveSession::open(
-        &TypstBackend::default(),
-        &common::quill_with_plate(yaml, PLATE),
+    let yaml = common::yaml("schema:\n  main:\n    fields:\n      msg: { type: text }\n");
+    common::open(
+        &common::quill_with_plate(&yaml, PLATE),
         &json!({ "msg": "first" }),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
     )
-    .expect("open")
 }
 
 fn refusal_code(format: OutputFormat, pages: Vec<usize>) -> String {

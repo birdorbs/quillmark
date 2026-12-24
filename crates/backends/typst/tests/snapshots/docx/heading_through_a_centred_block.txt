@@ -1,4 +1,0 @@
-section 0, next page
-  P "Summary" before=0 after=- line=370
-  P "A body paragraph." before=0 after=- line=299
-notices: 

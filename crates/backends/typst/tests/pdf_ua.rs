@@ -4,21 +4,12 @@
 //! fields exports plain and silently.
 
 use quillmark_core::error::{Diagnostic, Severity};
-use quillmark_core::session::LiveSession;
 use quillmark_core::types::{OutputFormat, RenderOptions};
-use quillmark_typst::TypstBackend;
 
 mod common;
 
 fn render(plate: &str) -> (Vec<u8>, Vec<Diagnostic>) {
-    let session = LiveSession::open(
-        &TypstBackend::default(),
-        &common::host_with_plate(plate),
-        &serde_json::json!({}),
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .expect("open");
+    let session = common::open(&common::host_with_plate(plate), &serde_json::json!({}));
     let result = session
         .render(&RenderOptions::default().with_output_format(OutputFormat::PDF))
         .expect("render");

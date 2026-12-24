@@ -418,25 +418,6 @@ impl QuillWorld {
         }
     }
 
-    /// Test-only: boxing collapses codegen's own error, so the backend runs
-    /// [`new`](Self::new) and
-    /// [`inject_helper_package`](Self::inject_helper_package) itself to keep a
-    /// bad date's diagnostic code.
-    #[cfg(test)]
-    pub fn new_with_data(
-        source: &Quill,
-        plate: &Plate,
-        data: &serde_json::Value,
-        meta: &crate::SchemaMeta,
-    ) -> Result<(Self, Vec<crate::overlay::FieldWindow>), Box<dyn std::error::Error + Send + Sync>>
-    {
-        let mut world = Self::new(source, plate, &FontLibrary::default())?;
-
-        let windows = world.inject_helper_package(data, meta)?;
-
-        Ok((world, windows))
-    }
-
     /// A [`FileId`] for `rel` inside the virtual `@local/quillmark-helper`
     /// package (e.g. `lib.typ`).
     pub(crate) fn helper_fid(rel: &str) -> FileId {
@@ -864,9 +845,7 @@ mod tests {
     #[test]
     fn a_process_serves_any_number_of_attachment_keys() {
         let quill = quill_with(&[]);
-        let plate = crate::read_plate(&quill).expect("plate");
-        let mut world =
-            QuillWorld::new(&quill, &plate, &crate::FontLibrary::default()).expect("world");
+        let mut world = world_of(&quill);
         let mut dot = Vec::new();
         png::Encoder::new(&mut dot, 1, 1)
             .write_header()
@@ -985,8 +964,7 @@ mod tests {
             ("packages/q[1]/typst.toml", &q),
             ("packages/q[1]/src/lib.typ", ""),
         ]);
-        let plate = crate::read_plate(&quill).expect("plate");
-        let world = QuillWorld::new(&quill, &plate, &crate::FontLibrary::default()).expect("world");
+        let world = world_of(&quill);
         assert_eq!(
             loaded(&world),
             [
@@ -1020,169 +998,75 @@ mod tests {
         );
     }
 
-    /// `extra` files are inserted under their `/`-joined tree paths.
     fn quill_with(extra: &[(&str, &str)]) -> quillmark_core::quill::Quill {
-        use quillmark_core::quill::{FileTreeNode, Quill};
-        let mut root = FileTreeNode::Directory {
-            files: HashMap::new(),
-        };
-        root.insert(
-            "Quill.yaml",
-            FileTreeNode::File {
-                contents: b"quill:\n  name: warn\n  version: 0.1.0\n  backend: typst\n  \
-                    description: load-warning probe\n\
-                    schema:\n  main:\n    fields:\n      title:\n        type: text\n        \
-                    description: title\n"
-                    .to_vec(),
-            },
-        )
-        .expect("insert Quill.yaml");
-        root.insert(
-            "plate.typ",
-            FileTreeNode::File {
-                contents: b"#set page(width: 100pt, height: 100pt)\n".to_vec(),
-            },
-        )
-        .expect("insert plate");
-        for (path, contents) in extra {
-            root.insert(
-                path,
-                FileTreeNode::File {
-                    contents: contents.as_bytes().to_vec(),
-                },
+        let extra: Vec<(&str, &[u8])> = extra.iter().map(|(p, c)| (*p, c.as_bytes())).collect();
+        crate::test_support::quill("", "", &extra)
+    }
+
+    fn world_of(quill: &quillmark_core::quill::Quill) -> QuillWorld {
+        let plate = crate::read_plate(quill).expect("plate");
+        QuillWorld::new(quill, &plate, &crate::FontLibrary::default()).expect("world builds")
+    }
+
+    /// The code of each warning loading `extra` raises.
+    fn load_codes(extra: &[(&str, &str)]) -> Vec<String> {
+        let world = world_of(&quill_with(extra));
+        let codes = world.load_warnings().iter().map(|d| d.code.clone());
+        codes.map(|code| code.expect("a coded warning")).collect()
+    }
+
+    /// A package the load cannot use is skipped under a warning rather than
+    /// failing the session.
+    #[test]
+    fn a_package_that_cannot_load_warns_instead_of_failing_the_world() {
+        let manifest = |version: &str, entrypoint: &str| {
+            format!(
+                "[package]\nname = \"p\"\nversion = \"{version}\"\nentrypoint = \"{entrypoint}\"\n"
             )
-            .expect("insert extra file");
+        };
+        for (manifest, code) in [
+            (
+                Some("this is not [ valid toml".to_string()),
+                "typst::package_manifest",
+            ),
+            (None, "typst::package_manifest"),
+            (Some(manifest("1.0", "lib.typ")), "typst::package_manifest"),
+            (Some(manifest("0.1.0", "../lib.typ")), "typst::path_skipped"),
+            (
+                Some(manifest("0.1.0", "absent.typ")),
+                "typst::package_entrypoint_missing",
+            ),
+        ] {
+            let mut files = vec![("packages/vendored/lib.typ", "#let x = 1\n")];
+            files.extend(
+                manifest
+                    .as_deref()
+                    .map(|toml| ("packages/vendored/typst.toml", toml)),
+            );
+            let codes = load_codes(&files);
+            assert!(codes.iter().any(|c| c == code), "{manifest:?}: {codes:?}");
         }
-        Quill::from_tree(root).expect("load quill")
     }
 
     #[test]
-    fn unparseable_package_manifest_warns_instead_of_vanishing() {
-        let quill = quill_with(&[
-            ("packages/brokenpkg/typst.toml", "this is not [ valid toml"),
-            ("packages/brokenpkg/lib.typ", "#let x = 1\n"),
-        ]);
-        let plate = crate::read_plate(&quill).expect("plate");
-        let world = QuillWorld::new(&quill, &plate, &crate::FontLibrary::default())
-            .expect("world builds anyway");
-
-        let codes: Vec<&str> = world
-            .load_warnings()
-            .iter()
-            .filter_map(|d| d.code.as_deref())
-            .collect();
+    fn a_package_without_a_manifest_is_named_with_the_file_it_wants() {
+        let world = world_of(&quill_with(&[("packages/bare/lib.typ", "#let x = 1\n")]));
+        let message = &world.load_warnings()[0].message;
         assert!(
-            codes.contains(&"typst::package_manifest"),
-            "expected a package-manifest warning, got {codes:?}"
-        );
-        let warning = &world.load_warnings()[0];
-        assert_eq!(warning.severity, quillmark_core::error::Severity::Warning);
-        assert!(
-            warning.message.contains("brokenpkg"),
-            "warning must name the package: {}",
-            warning.message
-        );
-    }
-
-    #[test]
-    fn a_package_without_a_manifest_is_skipped_with_a_warning() {
-        let quill = quill_with(&[("packages/bare/lib.typ", "#let x = 1\n")]);
-        let plate = crate::read_plate(&quill).expect("plate");
-        let world = QuillWorld::new(&quill, &plate, &crate::FontLibrary::default())
-            .expect("world builds anyway");
-
-        let warning = world
-            .load_warnings()
-            .iter()
-            .find(|d| d.code.as_deref() == Some("typst::package_manifest"))
-            .expect("a manifest-less package warns");
-        assert!(
-            warning.message.contains("bare") && warning.message.contains("typst.toml"),
-            "the warning names the package and the file it wants: {}",
-            warning.message
+            message.contains("bare") && message.contains("typst.toml"),
+            "{message}"
         );
     }
 
     #[test]
     fn a_well_formed_quill_loads_without_warnings() {
-        let quill = quill_with(&[
+        let codes = load_codes(&[
             (
                 "packages/goodpkg/typst.toml",
                 "[package]\nname = \"goodpkg\"\nversion = \"0.1.0\"\nentrypoint = \"lib.typ\"\n",
             ),
             ("packages/goodpkg/lib.typ", "#let x = 1\n"),
         ]);
-        let plate = crate::read_plate(&quill).expect("plate");
-        let world = QuillWorld::new(&quill, &plate, &crate::FontLibrary::default()).expect("world");
-        assert!(
-            world.load_warnings().is_empty(),
-            "clean quill warned: {:?}",
-            world.load_warnings()
-        );
-    }
-
-    /// A manifest that parses but declares a non-semver version, and one whose
-    /// entrypoint is not a usable Typst path: both degrade like every other
-    /// unusable quill file rather than failing the session.
-    #[test]
-    fn unusable_package_version_or_entrypoint_warns_instead_of_failing_the_world() {
-        let quill = quill_with(&[
-            (
-                "packages/oldver/typst.toml",
-                "[package]\nname = \"oldver\"\nversion = \"1.0\"\nentrypoint = \"lib.typ\"\n",
-            ),
-            ("packages/oldver/lib.typ", "#let x = 1\n"),
-        ]);
-        let plate = crate::read_plate(&quill).expect("plate");
-        let world = QuillWorld::new(&quill, &plate, &crate::FontLibrary::default())
-            .expect("world builds anyway");
-        let codes: Vec<&str> = world
-            .load_warnings()
-            .iter()
-            .filter_map(|d| d.code.as_deref())
-            .collect();
-        assert!(
-            codes.contains(&"typst::package_manifest"),
-            "expected a package-manifest warning, got {codes:?}"
-        );
-
-        let quill = quill_with(&[
-            (
-                "packages/escapee/typst.toml",
-                "[package]\nname = \"escapee\"\nversion = \"0.1.0\"\nentrypoint = \"../lib.typ\"\n",
-            ),
-            ("packages/escapee/lib.typ", "#let x = 1\n"),
-        ]);
-        let plate = crate::read_plate(&quill).expect("plate");
-        let world = QuillWorld::new(&quill, &plate, &crate::FontLibrary::default())
-            .expect("world builds anyway");
-        let codes: Vec<&str> = world
-            .load_warnings()
-            .iter()
-            .filter_map(|d| d.code.as_deref())
-            .collect();
-        assert!(
-            codes.contains(&"typst::path_skipped"),
-            "expected a skipped-path warning, got {codes:?}"
-        );
-    }
-
-    #[test]
-    fn missing_package_entrypoint_warns() {
-        let quill = quill_with(&[(
-            "packages/hollow/typst.toml",
-            "[package]\nname = \"hollow\"\nversion = \"0.1.0\"\nentrypoint = \"lib.typ\"\n",
-        )]);
-        let plate = crate::read_plate(&quill).expect("plate");
-        let world = QuillWorld::new(&quill, &plate, &crate::FontLibrary::default()).expect("world");
-        let codes: Vec<&str> = world
-            .load_warnings()
-            .iter()
-            .filter_map(|d| d.code.as_deref())
-            .collect();
-        assert!(
-            codes.contains(&"typst::package_entrypoint_missing"),
-            "expected an entrypoint warning, got {codes:?}"
-        );
+        assert!(codes.is_empty(), "{codes:?}");
     }
 }

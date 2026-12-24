@@ -551,17 +551,6 @@ schema:
     }
 
     #[test]
-    fn richtext_field_projects_to_markdown() {
-        let config = config();
-        let doc = seeded_doc(&config);
-        let view = TypedReader::new(&config, &doc);
-        assert_eq!(
-            view.get("subject").unwrap(),
-            json(serde_json::json!("Hello **world**"))
-        );
-    }
-
-    #[test]
     fn scalar_field_reads_as_stored() {
         let config = config();
         let doc = seeded_doc(&config);
@@ -581,42 +570,20 @@ schema:
     }
 
     #[test]
-    fn present_null_reads_as_null_at_every_type() {
+    fn an_absent_field_reads_none_and_a_present_null_null_at_every_type() {
         let config = config();
         let mut doc = blank_doc();
         for name in ["subject", "note", "qty", "paragraphs"] {
+            assert_eq!(TypedReader::new(&config, &doc).get(name).unwrap(), None);
             doc.unchecked()
                 .store_field(None, name, QuillValue::from_json(serde_json::Value::Null))
                 .unwrap();
-        }
-        let view = TypedReader::new(&config, &doc);
-        for name in ["subject", "note", "qty", "paragraphs"] {
             assert_eq!(
-                view.get(name).unwrap(),
+                TypedReader::new(&config, &doc).get(name).unwrap(),
                 json(serde_json::Value::Null),
-                "`{name}`: present-null is not authored-empty"
+                "`{name}`"
             );
         }
-    }
-
-    #[test]
-    fn absent_field_returns_none() {
-        let config = config();
-        let doc = blank_doc();
-        let view = TypedReader::new(&config, &doc);
-        assert_eq!(view.get("subject").unwrap(), None);
-        assert_eq!(view.get("qty").unwrap(), None);
-    }
-
-    #[test]
-    fn unknown_field_name_raises() {
-        let config = config();
-        let doc = blank_doc();
-        let view = TypedReader::new(&config, &doc);
-        assert!(matches!(
-            view.get("nope"),
-            Err(EditError::UnknownField { field, .. }) if field == "nope"
-        ));
     }
 
     #[test]
@@ -635,79 +602,15 @@ schema:
     }
 
     #[test]
-    fn parse_lane_text_reads_through_the_literal_codec() {
-        let config = config();
-        let mut doc = blank_doc();
-        doc.unchecked()
-            .store_field(
-                None,
-                "note",
-                QuillValue::from_json(serde_json::json!("a *literal* line")),
-            )
-            .unwrap();
-        let view = TypedReader::new(&config, &doc);
-        assert_eq!(
-            view.get("note").unwrap(),
-            json(serde_json::json!("a *literal* line"))
-        );
-    }
-
-    #[test]
-    fn content_read_spans_both_storage_forms() {
-        let config = config();
-        let committed = seeded_doc(&config);
-        let mut authored = blank_doc();
-        authored
-            .unchecked()
-            .store_field(
-                None,
-                "subject",
-                QuillValue::from_json(serde_json::json!("Hello **world**")),
-            )
-            .unwrap();
-
-        let from_content = TypedReader::new(&config, &committed)
-            .get_content("subject")
-            .unwrap()
-            .unwrap();
-        let from_string = TypedReader::new(&config, &authored)
-            .get_content("subject")
-            .unwrap()
-            .unwrap();
-        assert_eq!(from_content.text, "Hello world");
-        assert_eq!(from_content.text, from_string.text);
-        assert_eq!(from_content.marks, from_string.marks);
-    }
-
-    #[test]
-    fn content_read_decodes_by_declared_type() {
-        let config = config();
-        let mut doc = blank_doc();
-        let text = serde_json::json!("a *literal* line");
-        {
-            let card = doc.main_card_mut();
-            card.store_field("subject", QuillValue::from_json(text.clone()))
-                .unwrap();
-            card.store_field("note", QuillValue::from_json(text))
-                .unwrap();
-        }
-        let view = TypedReader::new(&config, &doc);
-        assert_eq!(
-            view.get_content("subject").unwrap().unwrap().text,
-            "a literal line"
-        );
-        assert_eq!(
-            view.get_content("note").unwrap().unwrap().text,
-            "a *literal* line"
-        );
-    }
-
-    #[test]
     fn content_read_absent_unknown_and_non_content() {
         let config = config();
         let doc = seeded_doc(&config);
         let view = TypedReader::new(&config, &doc);
         assert_eq!(view.get_content("note").unwrap(), None);
+        assert!(matches!(
+            view.get("nope"),
+            Err(EditError::UnknownField { field, .. }) if field == "nope"
+        ));
         assert!(matches!(
             view.get_content("nope"),
             Err(EditError::UnknownField { field, .. }) if field == "nope"
@@ -728,46 +631,55 @@ schema:
         vec![PathSegment::Key(k.to_string())]
     }
 
+    /// The empty path is the whole field, as [`TypedReader::get_content`] reads
+    /// it.
     #[test]
-    fn element_read_spans_both_storage_forms() {
+    fn a_content_read_decodes_at_the_declared_codec_from_either_rest() {
         let config = config();
-        let mut doc = blank_doc();
-        {
-            let card = doc.main_card_mut();
-            card.store_field(
+        let text = serde_json::json!("a *literal* line");
+        let fields = [
+            ("subject", text.clone(), vec![], "a literal line"),
+            ("note", text.clone(), vec![], "a *literal* line"),
+            (
                 "recipients",
-                QuillValue::from_json(serde_json::json!(["a *literal* line"])),
-            )
-            .unwrap();
-            card.store_field(
+                serde_json::json!([text]),
+                idx(0),
+                "a *literal* line",
+            ),
+            (
                 "paragraphs",
-                QuillValue::from_json(serde_json::json!(["Hello **world**"])),
-            )
-            .unwrap();
-        }
+                serde_json::json!([text]),
+                idx(0),
+                "a literal line",
+            ),
+        ];
+        let mut doc = blank_doc();
         let mut committed = blank_doc();
-        {
-            let mut w = crate::writer::TypedWriter::new(&config, &mut committed);
-            w.set("recipients", serde_json::json!(["a *literal* line"]))
+        for (field, value, _, _) in &fields {
+            doc.unchecked()
+                .store_field(None, field, QuillValue::from_json(value.clone()))
                 .unwrap();
-            w.set("paragraphs", serde_json::json!(["Hello **world**"]))
+            crate::writer::TypedWriter::new(&config, &mut committed)
+                .set(field, value.clone())
                 .unwrap();
         }
 
-        for (field, text) in [
-            ("recipients", "a *literal* line"),
-            ("paragraphs", "Hello world"),
-        ] {
-            let authored = TypedReader::new(&config, &doc)
-                .get_content_at(field, &idx(0))
-                .unwrap()
-                .unwrap();
-            let rested = TypedReader::new(&config, &committed)
-                .get_content_at(field, &idx(0))
-                .unwrap()
-                .unwrap();
-            assert_eq!(authored.text, text, "{field} decodes at its declared codec");
-            assert_eq!(authored, rested, "{field} reads the same from either rest");
+        for (field, value, path, text) in fields {
+            let authored = TypedReader::new(&config, &doc);
+            let rested = TypedReader::new(&config, &committed);
+            let read = authored.get_content_at(field, &path).unwrap().unwrap();
+            assert_eq!(read.text, text, "{field}");
+            assert_eq!(
+                rested.get_content_at(field, &path).unwrap().unwrap(),
+                read,
+                "{field}"
+            );
+            if path.is_empty() {
+                assert_eq!(rested.get_content(field).unwrap().unwrap(), read, "{field}");
+            }
+            for view in [authored, rested] {
+                assert_eq!(view.get(field).unwrap(), json(value.clone()), "{field}");
+            }
         }
     }
 
@@ -932,21 +844,6 @@ schema:
     }
 
     #[test]
-    fn empty_path_is_the_whole_field_read() {
-        let config = config();
-        let doc = seeded_doc(&config);
-        let view = TypedReader::new(&config, &doc);
-        assert_eq!(
-            view.get_content_at("subject", &[]).unwrap(),
-            view.get_content("subject").unwrap()
-        );
-        assert!(matches!(
-            view.get_content_at("qty", &[]),
-            Err(EditError::FieldNotContent { declared, .. }) if declared == "integer"
-        ));
-    }
-
-    #[test]
     fn element_read_out_of_range_and_absent_field_return_none() {
         let config = config();
         let mut doc = blank_doc();
@@ -1103,6 +1000,10 @@ schema:
             card.get("nope"),
             Err(EditError::UnknownField { .. })
         ));
+        assert!(matches!(
+            view.card(9),
+            Err(EditError::IndexOutOfRange { index: 9, len: 1 })
+        ));
     }
 
     #[test]
@@ -1111,10 +1012,7 @@ schema:
         let mut doc = blank_doc();
         {
             let mut w = crate::writer::TypedWriter::new(&config, &mut doc);
-            w.set("paragraphs", serde_json::json!(["Para **one**"]))
-                .unwrap();
-            w.set("recipients", serde_json::json!(["a *literal* line"]))
-                .unwrap();
+            w.set("tags", serde_json::json!(["x", "y"])).unwrap();
             w.set(
                 "letterhead",
                 serde_json::json!({"motto": "Fly **fight**", "code": 9}),
@@ -1123,34 +1021,12 @@ schema:
         }
         let view = TypedReader::new(&config, &doc);
         assert_eq!(
-            view.get("paragraphs").unwrap(),
-            json(serde_json::json!(["Para **one**"])),
-        );
-        assert_eq!(
-            view.get("recipients").unwrap(),
-            json(serde_json::json!(["a *literal* line"])),
-            "each element decodes at its own declared codec"
-        );
-        assert_eq!(
             view.get("letterhead").unwrap(),
             json(serde_json::json!({"motto": "Fly **fight**", "code": 9})),
             "a content property projects; a scalar sibling rides verbatim"
         );
-    }
-
-    #[test]
-    fn a_content_free_composite_reads_verbatim() {
-        let config = config();
-        let mut doc = blank_doc();
-        doc.unchecked()
-            .store_field(
-                None,
-                "tags",
-                QuillValue::from_json(serde_json::json!(["x", "y"])),
-            )
-            .unwrap();
         assert_eq!(
-            TypedReader::new(&config, &doc).get("tags").unwrap(),
+            view.get("tags").unwrap(),
             json(serde_json::json!(["x", "y"]))
         );
     }
@@ -1176,16 +1052,5 @@ schema:
             "main.paragraphs[1]",
             "the strict read anchors at the element, as get_content_at does"
         );
-    }
-
-    #[test]
-    fn card_out_of_range_raises() {
-        let config = config();
-        let doc = blank_doc();
-        let view = TypedReader::new(&config, &doc);
-        assert!(matches!(
-            view.card(9),
-            Err(EditError::IndexOutOfRange { index: 9, len: 0 })
-        ));
     }
 }

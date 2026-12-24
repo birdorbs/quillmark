@@ -4,9 +4,7 @@
 
 use quillmark_core::error::Diagnostic;
 use quillmark_core::quill::Quill;
-use quillmark_core::session::LiveSession;
 use quillmark_core::types::{OutputFormat, RenderOptions};
-use quillmark_typst::TypstBackend;
 
 mod common;
 use common::glyphs;
@@ -31,14 +29,8 @@ fn quill(checks: &str) -> Quill {
 
 fn render(quill: &Quill, markdown: &str, refs: &str) -> (String, Vec<Diagnostic>) {
     let data = serde_json::json!({ "$body": common::content(markdown), "references": refs });
-    let session = LiveSession::open(
-        &TypstBackend::default(),
-        quill,
-        &data,
-        common::test_date(),
-        quillmark_core::attachment::Attachments::new(),
-    )
-    .unwrap_or_else(|e| panic!("{markdown:?} compiles: {e}"));
+    let session =
+        common::try_open(quill, &data).unwrap_or_else(|e| panic!("{markdown:?} compiles: {e}"));
     let result = session
         .render(&RenderOptions::default().with_output_format(OutputFormat::SVG))
         .expect("render");

@@ -91,40 +91,22 @@ fn mark_type_tags() -> Vec<String> {
 /// The `.d.ts` is pinned as a string *literal* type: widened to `string` it
 /// would stop narrowing an index into the container.
 #[test]
-fn js_variant_discriminant_matches_the_rust_key() {
+fn js_constants_match_the_rust_ones() {
     const RUNTIME_DTS: &str = include_str!("../runtime/runtime.d.ts");
-    let key = VARIANT_DISCRIMINANT_KEY;
 
-    for (file, decl) in [
-        (
-            RUNTIME_JS,
-            format!("export const VARIANT_DISCRIMINANT_KEY = '{key}'"),
-        ),
-        (
-            RUNTIME_DTS,
-            format!("export declare const VARIANT_DISCRIMINANT_KEY: '{key}'"),
-        ),
+    for (name, value) in [
+        ("VARIANT_DISCRIMINANT_KEY", VARIANT_DISCRIMINANT_KEY),
+        ("TRANSIENT_ANCHOR_PREFIX", TRANSIENT_ANCHOR_PREFIX),
     ] {
-        assert!(file.contains(&decl), "the JS layer has no `{decl}`");
-    }
-}
-
-#[test]
-fn js_transient_anchor_prefix_matches_the_rust_prefix() {
-    const RUNTIME_DTS: &str = include_str!("../runtime/runtime.d.ts");
-    let prefix = TRANSIENT_ANCHOR_PREFIX;
-
-    for (file, decl) in [
-        (
-            RUNTIME_JS,
-            format!("export const TRANSIENT_ANCHOR_PREFIX = '{prefix}'"),
-        ),
-        (
-            RUNTIME_DTS,
-            format!("export declare const TRANSIENT_ANCHOR_PREFIX: '{prefix}'"),
-        ),
-    ] {
-        assert!(file.contains(&decl), "the JS layer has no `{decl}`");
+        for (file, decl) in [
+            (RUNTIME_JS, format!("export const {name} = '{value}'")),
+            (
+                RUNTIME_DTS,
+                format!("export declare const {name}: '{value}'"),
+            ),
+        ] {
+            assert!(file.contains(&decl), "the JS layer has no `{decl}`");
+        }
     }
 }
 

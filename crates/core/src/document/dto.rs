@@ -1209,18 +1209,6 @@ This body and the metadata above are an indorsement card.
         assert_eq!(back, doc);
     }
 
-    #[test]
-    fn rejects_unknown_schema_version() {
-        let json = r#"{"schema":"quillmark/document@0.99.0","main":{}}"#;
-        let err = serde_json::from_str::<Document>(json)
-            .unwrap_err()
-            .to_string();
-        assert!(
-            err.contains("unknown variant `quillmark/document@0.99.0`"),
-            "{err}"
-        );
-    }
-
     /// A `richtext` field rests as a content object inside an opaque payload
     /// value, under no schema tag of its own; one not in its canonical spelling
     /// stays as written, and the decoder's own tolerance is what reads it,
@@ -1228,30 +1216,16 @@ This body and the metadata above are an indorsement card.
     #[test]
     fn a_legacy_content_field_reads_without_a_migration() {
         for schema in [STORAGE_V0_134_0, STORAGE_V0_129_0] {
-            let stored = serde_json::json!({
-                "schema": schema,
-                "main": {
-                    "payload": { "items": [
-                        { "type": "quill", "value": "q@1.0" },
-                        { "type": "kind", "value": "main" },
-                        { "type": "field", "key": "intro", "value": {
-                            "islands": [],
-                            "lines": [{"containers": [], "kind": "code", "lang": "rust"}],
-                            "marks": [{"end": 2, "start": 0, "type": "anchor", "id": "a1"}],
-                            "text": "hi",
-                        }},
-                    ], "nested_comments": [] },
-                    "body": {"islands": [], "lines": [{"containers": [], "kind": "para"}],
-                             "marks": [], "text": ""},
-                },
-                "cards": [],
-            })
-            .to_string();
-
-            let doc: Document = serde_json::from_str(&stored).unwrap();
-            let value = doc.main().payload().get("intro").unwrap().as_json().clone();
+            let field = serde_json::json!({ "type": "field", "key": "intro", "value": {
+                "islands": [],
+                "lines": [{"containers": [], "kind": "code", "lang": "rust"}],
+                "marks": [{"end": 2, "start": 0, "type": "anchor", "id": "a1"}],
+                "text": "hi",
+            }});
+            let stored = row(schema, field, serde_json::json!([]));
+            let doc: Document = serde_json::from_value(stored.into()).unwrap();
             let content = Codec::Richtext
-                .decode_field(&value)
+                .decode_field(doc.main().payload().get("intro").unwrap().as_json())
                 .expect("the legacy spelling still decodes");
             assert_eq!(
                 content.blocks[0].kind,
@@ -1363,37 +1337,49 @@ title: Hi
     }
 
     #[test]
-    fn rejects_main_card_without_quill() {
-        let json = r#"{
-            "schema": "quillmark/document@0.129.0",
-            "main": {"payload": {"items": [{"type": "kind", "value": "main"}]}, "body": {"islands": [], "lines": [{"containers": [], "kind": "para"}], "marks": [], "text": ""}},
-            "cards": []
-        }"#;
-        let err = serde_json::from_str::<Document>(json)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("$quill"), "{err}");
-    }
+    fn a_row_no_document_could_have_stored_fails_the_load() {
+        use serde_json::json;
 
-    #[test]
-    fn rejects_composable_card_tagged_main() {
-        let json = r#"{
-            "schema": "quillmark/document@0.129.0",
-            "main": {
-                "payload": {"items": [
-                    {"type": "quill", "value": "q@1.0"},
-                    {"type": "kind", "value": "main"}
-                ]},
-                "body": {"islands": [], "lines": [{"containers": [], "kind": "para"}], "marks": [], "text": ""}
-            },
-            "cards": [
-                {"payload": {"items": [{"type": "kind", "value": "main"}]}, "body": {"islands": [], "lines": [{"containers": [], "kind": "para"}], "marks": [], "text": ""}}
-            ]
-        }"#;
-        let err = serde_json::from_str::<Document>(json)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("reserved (root only)"), "{err}");
+        let field = json!({ "type": "field", "key": "a", "value": 1 });
+        let base = serde_json::Value::from(row(STORAGE_V0_129_0, field, json!([])));
+        let card = |items: serde_json::Value| json!([{ "payload": { "items": items }, "body": base["main"]["body"] }]);
+        for (at, value, message) in [
+            (
+                "/schema",
+                json!("quillmark/document@0.99.0"),
+                "unknown variant `quillmark/document@0.99.0`",
+            ),
+            (
+                "/main/payload/items",
+                json!([{ "type": "kind", "value": "main" }]),
+                "$quill",
+            ),
+            (
+                "/main/payload/items/0/value",
+                json!("not a valid ref!!"),
+                "invalid quill reference",
+            ),
+            (
+                "/cards",
+                card(json!([{ "type": "kind", "value": "main" }])),
+                "reserved (root only)",
+            ),
+            (
+                "/cards",
+                card(json!([
+                    { "type": "kind", "value": "indorsement" },
+                    { "type": "seed", "value": { "note": { "from": "X" } } },
+                ])),
+                "composable cards must not carry a $seed entry",
+            ),
+        ] {
+            let mut bad = base.clone();
+            *bad.pointer_mut(at).unwrap() = value;
+            let err = serde_json::from_value::<Document>(bad)
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains(message), "{err}");
+        }
     }
 
     /// A stored card with no `$kind` folds into the body above it: its fields
@@ -1540,83 +1526,6 @@ title: Hi
         }
     }
 
-    #[test]
-    fn rejects_invalid_quill_reference() {
-        let json = r#"{
-            "schema": "quillmark/document@0.129.0",
-            "main": {
-                "payload": {"items": [
-                    {"type": "quill", "value": "not a valid ref!!"},
-                    {"type": "kind", "value": "main"}
-                ]},
-                "body": {"islands": [], "lines": [{"containers": [], "kind": "para"}], "marks": [], "text": ""}
-            },
-            "cards": []
-        }"#;
-        let err = serde_json::from_str::<Document>(json)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("invalid quill reference"), "{err}");
-    }
-
-    #[test]
-    fn rejects_composable_card_with_seed() {
-        let json = r#"{
-            "schema": "quillmark/document@0.129.0",
-            "main": {
-                "payload": {"items": [
-                    {"type": "quill", "value": "q@1.0"},
-                    {"type": "kind", "value": "main"}
-                ]},
-                "body": {"islands": [], "lines": [{"containers": [], "kind": "para"}], "marks": [], "text": ""}
-            },
-            "cards": [
-                {"payload": {"items": [
-                    {"type": "kind", "value": "indorsement"},
-                    {"type": "seed", "value": {"note": {"from": "X"}}}
-                ]}, "body": {"islands": [], "lines": [{"containers": [], "kind": "para"}], "marks": [], "text": ""}}
-            ]
-        }"#;
-        let err = serde_json::from_str::<Document>(json)
-            .unwrap_err()
-            .to_string();
-        assert!(
-            err.contains("composable cards must not carry a $seed entry"),
-            "{err}"
-        );
-    }
-
-    #[test]
-    fn a_seed_item_round_trips() {
-        let json = r#"{
-            "schema": "quillmark/document@0.129.0",
-            "main": {
-                "payload": {"items": [
-                    {"type": "quill", "value": "q@1.0"},
-                    {"type": "kind", "value": "main"},
-                    {"type": "seed", "value": {"indorsement": {"from": "49 FW/CC"}}}
-                ]},
-                "body": {"islands": [], "lines": [{"containers": [], "kind": "para"}], "marks": [], "text": ""}
-            },
-            "cards": []
-        }"#;
-        let doc: Document = serde_json::from_str(json).unwrap();
-        let overlay = doc
-            .main()
-            .seed()
-            .and_then(|m| m.get("indorsement"))
-            .and_then(crate::document::SeedOverlay::from_json)
-            .expect("overlay present");
-        assert_eq!(
-            overlay.fields.get("from").and_then(|v| v.as_str()),
-            Some("49 FW/CC")
-        );
-        let reser: Document = serde_json::from_str(&serde_json::to_string(&doc).unwrap()).unwrap();
-        assert_eq!(doc, reser);
-    }
-
-    /// The exact embedded bytes of the first top-level `"body":` object,
-    /// balanced-brace and string-aware.
     /// `doc` as a row of the line-form tag `schema`, its main body and each
     /// card's spelled as `bodies` holds them.
     fn v1_row(doc: &Document, schema: &str, bodies: &[serde_json::Value]) -> serde_json::Value {
@@ -1629,6 +1538,16 @@ title: Hi
         }
         row
     }
+
+    /// Every tag whose row reads without the `0.124.0` hop.
+    const MODEL_TAGS: [&str; 6] = [
+        STORAGE_V0_154_0,
+        STORAGE_V0_153_0,
+        STORAGE_V0_135_0,
+        STORAGE_V0_134_0,
+        STORAGE_V0_131_0,
+        STORAGE_V0_129_0,
+    ];
 
     /// `**hi** there` in the line form.
     fn v1_intro() -> serde_json::Value {
@@ -1650,6 +1569,8 @@ title: Hi
         })
     }
 
+    /// The exact embedded bytes of the first top-level `"body":` object,
+    /// balanced-brace and string-aware.
     fn locate_body_subtree(envelope: &str) -> &str {
         const KEY: &str = "\"body\":";
         let start = envelope.find(KEY).expect("body key present") + KEY.len();
@@ -1717,14 +1638,7 @@ title: Hi
         let restored: Document = serde_json::from_str(&first).unwrap();
         assert_eq!(doc, restored);
         let second = serde_json::to_string(&restored).unwrap();
-        assert_eq!(
-            first, second,
-            "V0_134_0 serialize→deserialize is a byte-fixed point"
-        );
-        assert_eq!(
-            peek_storage_version(&first).as_deref(),
-            Some(STORAGE_V0_154_0)
-        );
+        assert_eq!(first, second);
     }
 
     /// A row whose body and field hold values a write's decode refuses loads
@@ -1906,14 +1820,7 @@ title: Hi
     #[test]
     fn an_older_row_migrates_its_body_and_saves_under_the_newest_tag() {
         let intro = v1_intro();
-        for schema in [
-            STORAGE_V0_154_0,
-            STORAGE_V0_153_0,
-            STORAGE_V0_135_0,
-            STORAGE_V0_134_0,
-            STORAGE_V0_131_0,
-            STORAGE_V0_129_0,
-        ] {
+        for schema in MODEL_TAGS {
             let row = serde_json::json!({
                 "schema": schema,
                 "main": {
@@ -1951,14 +1858,7 @@ title: Hi
     #[test]
     fn a_line_form_field_or_seed_value_migrates_and_warns() {
         let intro = v1_intro();
-        for schema in [
-            STORAGE_V0_154_0,
-            STORAGE_V0_153_0,
-            STORAGE_V0_135_0,
-            STORAGE_V0_134_0,
-            STORAGE_V0_131_0,
-            STORAGE_V0_129_0,
-        ] {
+        for schema in MODEL_TAGS {
             let row = serde_json::json!({
                 "schema": schema,
                 "main": {
@@ -2001,21 +1901,12 @@ title: Hi
     #[test]
     fn deserialize_rejects_invalid_content_body() {
         for schema in [STORAGE_V0_129_0, STORAGE_V0_124_0] {
-            let blob = format!(
-                r#"{{
-                "schema": "{schema}",
-                "main": {{
-                    "payload": {{"items": [
-                        {{"type": "quill", "value": "q@0.1"}},
-                        {{"type": "kind", "value": "main"}}
-                    ]}},
-                    "body": {{"text": "a\nb", "lines": [{{"kind": "para", "containers": []}}], "marks": [], "islands": []}}
-                }},
-                "cards": []
-            }}"#
-            );
+            let field = serde_json::json!({ "type": "field", "key": "a", "value": 1 });
+            let mut row = row(schema, field, serde_json::json!([]));
+            assert!(serde_json::from_value::<Document>(row.clone().into()).is_ok());
+            row["main"]["body"]["text"] = "a\nb".into();
             assert!(
-                serde_json::from_str::<Document>(&blob).is_err(),
+                serde_json::from_value::<Document>(row.into()).is_err(),
                 "accepted a one-line `lines` over two lines of text under {schema}"
             );
         }

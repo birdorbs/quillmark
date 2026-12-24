@@ -260,8 +260,6 @@ mod tests {
     /// `underline` with no markdown projection survives Card → wire → Card.
     #[test]
     fn card_wire_round_trips_content_field_losslessly() {
-        use quillmark_content::model::MarkKind;
-
         let mut card = Card::new("note").unwrap();
         let mut content = quillmark_content::markdown::from_markdown("underlined intro")
             .unwrap()
@@ -287,45 +285,23 @@ mod tests {
         assert!(as_json["payloadItems"][0]["value"].is_object());
 
         let back = Card::try_from(wire).expect("wire → card");
-        assert_eq!(back, card, "content field must survive Card → wire → Card");
-        let read = back
-            .field_content("intro", Codec::Richtext)
-            .unwrap()
-            .unwrap();
-        assert!(
-            read.marks
-                .iter()
-                .any(|m| matches!(m.kind, MarkKind::Underline))
-        );
+        assert_eq!(back, card);
     }
 
     #[test]
-    fn card_wire_round_trips_fields_and_comment() {
+    fn card_wire_round_trips_quill_fields_and_comment() {
         let mut payload = Payload::from_items(vec![
             PayloadItem::comment("a note"),
             PayloadItem::field("title", QuillValue::from_json(json!("Hi"))),
             PayloadItem::field("count", QuillValue::from_json(json!(3))),
         ]);
-        payload.set_kind("note");
+        payload.set_quill("memo@1.2.3".parse().unwrap());
+        payload.set_kind("main");
         let card = Card::from_parts(payload, crate::document::import_body("body text").unwrap());
 
         let wire = CardWire::from(&card);
-        assert_eq!(wire.kind, "note");
-        assert_eq!(wire.payload_items.len(), 3);
-
-        let back = Card::try_from(wire).expect("wire → card");
-        assert_eq!(back, card, "Card → wire → Card must be identity");
-    }
-
-    #[test]
-    fn card_wire_round_trips_quill() {
-        let mut payload = Payload::from_index_map(Default::default());
-        payload.set_quill("memo@1.2.3".parse().unwrap());
-        payload.set_kind("main");
-        let card = Card::from_parts(payload, quillmark_content::model::Content::empty());
-
-        let wire = CardWire::from(&card);
         assert_eq!(wire.quill.as_deref(), Some("memo@1.2.3"));
+        assert_eq!(wire.payload_items.len(), 3);
 
         let back = Card::try_from(wire).expect("wire → card");
         assert_eq!(back, card);

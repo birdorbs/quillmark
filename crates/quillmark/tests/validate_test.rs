@@ -119,65 +119,29 @@ fn validate_accepts_every_value_the_render_floor_adopts() {
 #[test]
 fn validate_refuses_what_the_render_floor_refuses() {
     let quill = quill_from_yaml(LENIENT);
-    // No floor adopts these.
-    for (field, value) in [
-        ("count", "not-a-number"),
-        ("ratio", "not-a-number"),
-        ("verified", "yes"),
-    ] {
-        let doc = lenient_doc(&format!("{field}: \"{value}\"\n"));
-        let diags = quill.validate(&doc);
-        assert!(
-            diags
-                .iter()
-                .any(|d| d.code.as_deref() == Some("validation::type_mismatch")
-                    && d.path.as_deref() == Some(&format!("main.{field}")[..])),
-            "`{field}: {value}` should be a type_mismatch; got: {:?}",
-            diags.iter().map(|d| &d.code).collect::<Vec<_>>()
-        );
-        assert!(
-            quill.dry_run(&doc).is_err(),
-            "`{field}: {value}` does not render either"
-        );
-    }
-
-    let doc = lenient_doc("heading:\n  a: 1\n");
-    assert!(
-        quill
-            .validate(&doc)
-            .iter()
-            .any(|d| d.code.as_deref() == Some("validation::type_mismatch")
-                && d.path.as_deref() == Some("main.heading")),
-        "an object is not a string the floor can build"
-    );
-    assert!(quill.dry_run(&doc).is_err());
-}
-
-#[test]
-fn validate_refuses_a_well_shaped_value_the_floor_cannot_conform() {
-    let quill = quill_from_yaml(LENIENT);
-    // A content field rests in an object and an `integer` in an integer
-    // literal, so only the floor's conformance separates these from valid
-    // values.
     for (field, authored) in [
+        ("count", "count: not-a-number\n"),
+        ("ratio", "ratio: not-a-number\n"),
+        ("verified", "verified: \"yes\"\n"),
+        ("heading", "heading:\n  a: 1\n"),
+        // A content field rests in an object and an `integer` in an integer
+        // literal, so only the floor's conformance separates these from valid
+        // values.
         ("prose", "prose:\n  prose: older\n"),
         ("literal", "literal:\n  prose: older\n"),
         ("count", "count: 18446744073709551615\n"),
     ] {
         let doc = lenient_doc(authored);
         let diags = quill.validate(&doc);
+        let path = format!("main.{field}");
         assert!(
-            diags
-                .iter()
-                .any(|d| d.code.as_deref() == Some("validation::type_mismatch")
-                    && d.path.as_deref() == Some(&format!("main.{field}")[..])),
-            "`{authored}` should be a type_mismatch at `main.{field}`; got: {:?}",
-            diags.iter().map(|d| (&d.code, &d.path)).collect::<Vec<_>>()
+            diags.iter().any(|d| {
+                d.code.as_deref() == Some("validation::type_mismatch")
+                    && d.path.as_deref() == Some(&path[..])
+            }),
+            "{authored:?}: {diags:?}"
         );
-        assert!(
-            quill.dry_run(&doc).is_err(),
-            "`{authored}` does not render either"
-        );
+        assert!(quill.dry_run(&doc).is_err(), "{authored:?} does not render");
     }
 }
 
