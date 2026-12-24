@@ -181,7 +181,9 @@
 		<div class="downloads">
 			<button type="button" disabled={!session || refusal !== ''} onclick={() => download('docx')} aria-label="Download Word">Word</button>
 			<button class="primary" type="button" disabled={!session || refusal !== ''} onclick={() => download('pdf')} aria-label="Download PDF"
-				><span class="verb">Download&nbsp;</span>PDF</button
+				><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
+					><path d="M8 2.5v7.5m-3.25-3L8 10.25 11.25 7M3 13.5h10" /></svg
+				>PDF</button
 			>
 		</div>
 	</header>
@@ -309,6 +311,9 @@
 		background: var(--app-track);
 	}
 	.downloads .primary {
+		display: flex;
+		align-items: center;
+		gap: 0.375rem;
 		background: var(--qd-ink);
 		color: var(--qd-panel);
 	}
@@ -414,9 +419,6 @@
 			min-height: 2.5rem;
 			padding-inline: 0.5rem;
 		}
-		.verb {
-			display: none;
-		}
 		.panes {
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: 24rem calc((100cqi - 4rem) * 11 / 8.5 + 2rem);
@@ -424,6 +426,11 @@
 		.sheet {
 			border-inline-start: 0;
 			border-top: 1px solid var(--qd-rule);
+		}
+	}
+	@media (max-width: 22rem) {
+		.downloads svg {
+			display: none;
 		}
 	}
 </style>
