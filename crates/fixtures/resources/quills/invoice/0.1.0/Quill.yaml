@@ -61,7 +61,7 @@ schema:
       items:
         type: array
         title: Line items
-        description: What was sold, with an optional detail line under each. Each line's amount is its quantity times its rate.
+        description: What was sold. Each line's amount is its quantity times its rate.
         max: 12
         ui:
           layout: table
@@ -71,10 +71,6 @@ schema:
             description:
               type: richtext
               example: Brand identity system
-            detail:
-              type: text
-              default: ""
-              example: Strategy, naming and visual language
             quantity:
               type: number
               default: 1
@@ -84,19 +80,15 @@ schema:
               example: 8400
         example:
           - description: Brand identity system
-            detail: Strategy, naming and visual language
             quantity: 1
             rate: 8400
           - description: Logo suite
-            detail: Primary and secondary marks, all of them birds
             quantity: 1
             rate: 3200
           - description: Ream wrapper design
-            detail: Per paper weight, six weights
             quantity: 6
             rate: 450
           - description: Art direction
-            detail: Photographing paper, hours
             quantity: 14.5
             rate: 160
 

@@ -8,17 +8,13 @@ status:
   paid_on: 2026-03-02
 items:
   - description: Brand identity system
-    detail: Strategy, naming and visual language
     rate: 8400
   - description: Logo suite
-    detail: Primary and secondary marks, all of them birds
     rate: 3200
   - description: Ream wrapper design
-    detail: Per paper weight, six weights
     quantity: 6
     rate: 450
   - description: Art direction
-    detail: Photographing paper, hours
     quantity: 14.5
     rate: 160
 tax_rate: 8.875
