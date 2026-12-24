@@ -4,4 +4,7 @@ section 0, next page
   P "Keeps the branch mostly on the rails." before=52 after=- line=299
   P "Pam answers the phone, draws the charts " before=121 after=- line=299
   P "Requests for the supply closet go throug" before=121 after=- line=299
+  P "[ ] Fire warden\n[x] Forklift (Once)\n[ ] " before=121 after=- line=299
+  P "Reference: Mark Downscott, who was not a" before=121 after=- line=299
+  P "Serifton reception, 9 years" before=121 after=- line=299
 notices: 
