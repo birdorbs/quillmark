@@ -36,7 +36,7 @@ let invoice = quillmark_fixtures::quills_path("invoice"); // the latest version'
 
 <img src="resources/birdorbs/paper-company.svg" alt="Birdorbs Paper Company" width="240">
 
-Example content is the paperwork of one invented family of companies. Take every company, person and logo from [`resources/birdorbs/`](resources/birdorbs/README.md). `ieee_paper` keeps the example of the template it wraps.
+Example content is the paperwork of one invented family of companies. Take every company, person and logo from [`resources/birdorbs/`](resources/birdorbs/README.md).
 
 ## License
 
