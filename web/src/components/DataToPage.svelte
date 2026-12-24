@@ -1,27 +1,36 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
-	import type { Document, LiveSession, Quill } from '@quillmark/wasm';
+	import { onDestroy, tick } from 'svelte';
+	import type { AuthoringDocument, Document, LiveSession, Quill } from '@quillmark/wasm';
 	import { Engine } from '@quillmark/wasm';
-	import { init, Preview } from '@quillmark/svelte/preview';
+	import { init, Preview, VisualEditor } from '@quillmark/svelte';
+	import { tree } from '../demo/tree';
 
 	interface Props {
-		/** The quill's files by path, as `Quill.fromTree` reads them. */
+		/** The quill's text files, by path. */
 		files: Record<string, string>;
+		/** The URLs of its other files, by path. */
+		assets: Record<string, string>;
 		/** The document the left side opens on. */
 		markdown: string;
-		/** The left side's file name. */
-		name: string;
 	}
 
-	const { files, markdown, name }: Props = $props();
+	const { files, assets, markdown }: Props = $props();
 
-	let text = $state(markdown);
+	const views = ['Editor', 'Markdown', 'JSON'] as const;
+	type View = (typeof views)[number];
+	type TextView = Exclude<View, 'Editor'>;
+
+	let view = $state<View>('Editor');
+	const texts = $state<Record<TextView, string>>({ Markdown: markdown, JSON: '' });
+	const tabs: Partial<Record<View, HTMLButtonElement>> = $state({});
+	let edits = 0;
+	const written: Record<TextView, number> = { Markdown: 0, JSON: -1 };
 	let preview = $state.raw<ReturnType<typeof Preview>>();
 	let session = $state.raw<LiveSession>();
 	let refusal = $state('');
 	let warning = $state('');
-	let quill: Quill | undefined;
-	let doc: Document | undefined;
+	let quill = $state.raw<Quill>();
+	let doc = $state.raw<Document>();
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let gone = false;
 
@@ -35,12 +44,11 @@
 		return first ? [first.message, first.hint].filter(Boolean).join(' ') : '';
 	};
 
-	init()
-		.then(async ({ Quill }) => {
+	Promise.all([init(), tree(files, assets)])
+		.then(async ([{ Quill }, loaded]) => {
 			if (gone) return;
-			const enc = new TextEncoder();
-			const q = (quill = Quill.fromTree(new Map(Object.entries(files).map(([path, body]) => [path, enc.encode(body)]))));
-			const d = (doc = q.parse(text));
+			const q = (quill = Quill.fromTree(loaded));
+			const d = (doc = q.parse(markdown));
 			warning = flagged(q, d);
 			const opened = await new Engine().open(q, d);
 			if (!gone) {
@@ -53,25 +61,75 @@
 		})
 		.catch((err) => (refusal = said(err)));
 
-	function typed(): void {
+	function edited(): void {
 		clearTimeout(timer);
 		timer = setTimeout(recompile, 150);
 	}
 
 	function recompile(): void {
-		if (!quill || !session) return;
+		clearTimeout(timer);
+		timer = undefined;
+		if (!quill || !session || !doc) return;
 		let next: Document | undefined;
 		try {
-			next = quill.parse(text);
+			next = view === 'Editor' ? doc : read(quill, view);
 			preview?.refresh(session.update(next));
-			doc?.free();
+			if (next !== doc) doc.free();
 			doc = next;
+			edits += 1;
+			if (view !== 'Editor') written[view] = edits;
 			refusal = '';
 			warning = flagged(quill, next);
 		} catch (err) {
 			if (next && next !== doc) next.free();
 			refusal = said(err);
 		}
+	}
+
+	function read(q: Quill, from: TextView): Document {
+		return from === 'JSON' ? q.fromAuthoring(JSON.parse(texts.JSON) as AuthoringDocument) : q.parse(texts.Markdown);
+	}
+
+	function download(): void {
+		if (timer !== undefined) recompile();
+		if (!session || refusal) return;
+		try {
+			const [pdf] = session.render({ format: 'pdf' }).artifacts;
+			const link = document.createElement('a');
+			link.href = URL.createObjectURL(new Blob([new Uint8Array(pdf.bytes)], { type: 'application/pdf' }));
+			link.download = 'invoice.pdf';
+			link.click();
+			URL.revokeObjectURL(link.href);
+		} catch (err) {
+			refusal = said(err);
+		}
+	}
+
+	function show(next: View): void {
+		if (next === view || !quill || !doc) return;
+		if (timer !== undefined) recompile();
+		if (next !== 'Editor' && written[next] !== edits) {
+			texts[next] = next === 'JSON' ? JSON.stringify(quill.toAuthoring(doc), null, 2) : doc.toMarkdown().replace(/^\$(id: .*|kind: main)\n/gm, '');
+			written[next] = edits;
+		}
+		view = next;
+		refusal = '';
+		if (next !== 'Editor') {
+			try {
+				read(quill, next).free();
+			} catch (err) {
+				refusal = said(err);
+			}
+		}
+	}
+
+	async function stepped(event: KeyboardEvent): Promise<void> {
+		const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+		if (!step) return;
+		event.preventDefault();
+		show(views[(views.indexOf(view) + step + views.length) % views.length]);
+		await tick();
+		tabs[view]?.focus();
 	}
 
 	onDestroy(() => {
@@ -83,66 +141,176 @@
 	});
 </script>
 
-<div class="press not-content">
-	<section class="side data">
-		<header><span class="file">{name}</span><span class="hint">edit me</span></header>
-		<textarea
-			bind:value={text}
-			oninput={typed}
-			spellcheck="false"
-			autocapitalize="off"
-			autocomplete="off"
-			aria-label="The document's data, as Quillmark Markdown"
-		></textarea>
-		<p class="status" class:refused={refusal !== ''} class:warned={refusal === '' && warning !== ''} role="status">
-			{refusal || warning || 'Rendered in your browser by the engine that runs in Rust and Python.'}
-		</p>
-	</section>
-	<section class="side page" aria-label="The rendered page">
-		<header><span class="file">invoice.pdf</span></header>
-		<div class="sheet" class:stale={refusal !== ''}>
+<div class="app not-content">
+	<header>
+		<div class="track" role="tablist" aria-label="Ways to fill in the invoice">
+			<span class="thumb" style:translate="{views.indexOf(view) * 100}% 0"></span>
+			{#each views as name (name)}
+				<button
+					bind:this={tabs[name]}
+					type="button"
+					role="tab"
+					id="way-{name}"
+					aria-selected={view === name}
+					aria-controls="way"
+					tabindex={view === name ? 0 : -1}
+					onclick={() => show(name)}
+					onkeydown={stepped}>{name}</button
+				>
+			{/each}
+		</div>
+		<button class="download" type="button" disabled={!session || refusal !== ''} onclick={download}
+			>Download<span class="kind">&nbsp;PDF</span></button
+		>
+	</header>
+	<div class="panes">
+		<div class="way" id="way" role="tabpanel" aria-labelledby="way-{view}">
+			<div class="surface">
+				{#if view === 'Editor'}
+					{#if quill && doc}
+						<VisualEditor class="qm-pane" {doc} {quill} onChange={edited} />
+					{/if}
+				{:else}
+					{#key view}
+						<textarea
+							bind:value={texts[view]}
+							oninput={edited}
+							spellcheck="false"
+							autocapitalize="off"
+							autocomplete="off"
+							aria-label="The invoice's data, as {view}"
+						></textarea>
+					{/key}
+				{/if}
+			</div>
+			<p class="said" class:refused={refusal !== ''} role="status">{refusal || warning}</p>
+		</div>
+		<section class="sheet" class:stale={refusal !== ''} aria-label="The rendered page">
 			{#if session}
 				<Preview bind:this={preview} {session} />
 			{:else if !refusal}
-				<p class="loading">Loading the typesetter…</p>
+				<p class="loading">Loading…</p>
 			{/if}
-		</div>
-	</section>
+		</section>
+	</div>
 </div>
 
 <style>
-	.press {
-		display: grid;
-		grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-		border: 1px solid var(--qd-rule);
-		border-radius: 10px;
+	.app {
+		--qm-bg: var(--qd-panel);
+		--qm-fg: var(--qd-ink);
+		--qm-font: var(--sl-font);
+		--qm-tail: 1rem;
+		--app-track: color-mix(in oklab, var(--qd-panel), var(--qd-ink) 7%);
+		--app-thumb: var(--qd-panel);
+		--app-danger: #9e1518;
+		container-type: inline-size;
 		overflow: hidden;
+		border: 1px solid var(--qd-rule);
+		border-radius: 12px;
 		background: var(--qd-panel);
 		box-shadow: 0 30px 60px -40px rgb(0 0 0 / 0.35);
+		color: var(--qd-ink);
+		font: 400 0.875rem/1.25 var(--sl-font);
 	}
-	.side {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-	}
-	.page {
-		border-inline-start: 1px solid var(--qd-rule);
-		background: var(--qd-desk);
+	:global([data-theme='dark']) .app {
+		--app-thumb: color-mix(in oklab, var(--qd-panel), var(--qd-ink) 20%);
+		--app-danger: #f9786c;
 	}
 	header {
 		display: flex;
+		align-items: center;
 		justify-content: space-between;
-		padding: 0.6rem 1rem;
+		gap: 0.75rem;
+		min-height: 3.5rem;
+		padding-inline: 1rem;
 		border-bottom: 1px solid var(--qd-rule);
-		font: 500 0.75rem/1 var(--qd-mono);
+	}
+	button {
+		margin: 0;
+		border: 0;
+		font: inherit;
+		font-weight: 500;
+		cursor: pointer;
+	}
+	button:focus-visible,
+	textarea:focus-visible {
+		outline: 1.5px solid var(--qd-ink);
+		outline-offset: 2px;
+	}
+	.track {
+		position: relative;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(max-content, 1fr));
+		padding: 2px;
+		border-radius: 8px;
+		background: var(--app-track);
+	}
+	.thumb {
+		position: absolute;
+		inset-block: 2px;
+		inset-inline-start: 2px;
+		width: calc((100% - 4px) / 3);
+		border-radius: 6px;
+		background: var(--app-thumb);
+		box-shadow:
+			0 1px 2px color-mix(in oklab, var(--qd-ink) 14%, transparent),
+			0 0 0 0.5px color-mix(in oklab, var(--qd-ink) 8%, transparent);
+		transition: translate 220ms cubic-bezier(0.2, 0.8, 0.3, 1);
+	}
+	.track button {
+		position: relative;
+		min-height: 2rem;
+		padding-inline: 0.875rem;
+		border-radius: 6px;
+		background: none;
 		color: var(--qd-quiet);
 	}
-	.hint {
+	.track button:hover,
+	.track button[aria-selected='true'] {
 		color: var(--qd-ink);
 	}
-	textarea {
+	.download {
+		min-height: 2.25rem;
+		padding-inline: 0.75rem;
+		border-radius: 8px;
+		background: var(--qd-ink);
+		color: var(--qd-panel);
+	}
+	.download:hover:not(:disabled) {
+		background: color-mix(in oklab, var(--qd-ink), var(--qd-panel) 15%);
+	}
+	.download:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	.panes {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		/* A letter page at the preview's width, with the preview's margins. */
+		grid-template-rows: calc((50cqi - 4rem) * 11 / 8.5 + 2rem);
+	}
+	.way {
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		background: var(--qd-paper);
+	}
+	.surface {
+		position: relative;
 		flex: 1;
-		min-height: 26rem;
+		min-height: 0;
+	}
+	.surface > :global(*) {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+	}
+	.surface > :global(.qm-editor) {
+		background: var(--qd-paper);
+	}
+	textarea {
 		resize: none;
 		border: 0;
 		padding: 1rem;
@@ -152,48 +320,63 @@
 		tab-size: 2;
 	}
 	textarea:focus-visible {
-		outline: 2px solid var(--qd-ink);
 		outline-offset: -2px;
 	}
-	.status {
+	.said {
 		margin: 0;
-		padding: 0.6rem 1rem;
-		border-top: 1px solid var(--qd-rule);
-		font: 400 0.75rem/1.4 var(--qd-mono);
-		color: var(--qd-quiet);
-	}
-	.status.refused,
-	.status.warned {
-		max-height: 12rem;
+		max-height: 8rem;
 		overflow: auto;
+		padding: 0.75rem 1rem;
+		border-top: 1px solid var(--qd-rule);
+		line-height: 1.45;
 		white-space: pre-wrap;
-		color: var(--qd-ink);
 	}
-	.status.refused {
-		font-weight: 700;
+	.said:empty {
+		padding: 0;
+		border: 0;
+	}
+	.refused {
+		color: var(--app-danger);
 	}
 	.sheet {
-		flex: 1;
-		padding: 1.25rem;
-		min-height: 26rem;
+		min-width: 0;
+		border-inline-start: 1px solid var(--qd-rule);
+		background: var(--qd-desk);
 	}
-	.stale {
+	.sheet > :global(.qm-preview) {
+		height: 100%;
+		background: var(--qd-desk);
+	}
+	.stale > :global(.qm-preview) {
 		opacity: 0.45;
 	}
 	.loading {
-		font: 400 0.8125rem/1.6 var(--qd-mono);
+		padding: 1rem;
 		color: var(--qd-quiet);
 	}
-	@media (max-width: 50rem) {
-		.press {
-			grid-template-columns: minmax(0, 1fr);
+	@media (prefers-reduced-motion: reduce) {
+		.thumb {
+			transition: none;
 		}
-		.page {
+	}
+	@media (max-width: 50rem) {
+		.track button {
+			min-height: 2.5rem;
+			padding-inline: 0.5rem;
+		}
+		header {
+			padding-inline: 0.75rem;
+		}
+		.kind {
+			display: none;
+		}
+		.panes {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: 24rem calc((100cqi - 4rem) * 11 / 8.5 + 2rem);
+		}
+		.sheet {
 			border-inline-start: 0;
 			border-top: 1px solid var(--qd-rule);
-		}
-		textarea {
-			min-height: 16rem;
 		}
 	}
 </style>

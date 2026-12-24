@@ -2,7 +2,7 @@
 import Default from '@astrojs/starlight/components/Hero.astro';
 import DataToPage from './DataToPage.svelte';
 import TypstToWord from './TypstToWord.svelte';
-import { files, markdown } from '../demo/invoice';
+import { assets, files, markdown } from '../demo/invoice';
 
 const home = Astro.locals.starlightRoute.id === '';
 const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
@@ -19,13 +19,13 @@ const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
 )}
 {home && (
 <div class="hero">
-	<h1 id="_top">Data in.<br />Pages out.</h1>
-	<p class="lede"><strong>Define a document’s fields and layout once.</strong> People fill it in with Markdown, JSON or a form, and get a PDF or Word file.</p>
+	<h1 id="_top">Data into<br />documents.</h1>
+	<p class="lede"><strong>One document, many ways to fill it in.</strong> Use Markdown, JSON or the live editor, and get a PDF or Word file.</p>
 	<div class="actions">
 		<a class="primary" href="/getting-started/quickstart/">Get started</a>
 		<a href="https://play.quillmark.dev/">Open the playground</a>
 	</div>
-	<DataToPage client:only="svelte" files={files} markdown={markdown} name="invoice.md" />
+	<DataToPage client:only="svelte" files={files} assets={assets} markdown={markdown} />
 </div>
 )}
 

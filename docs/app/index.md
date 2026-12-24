@@ -1,13 +1,13 @@
 ---
 title: "Run Quillmark App"
-description: "Turn a document template into a web page people fill in: run Quillmark App over your quills with one command, then send your team a link to the form and its PDF."
+description: "Turn a document template into a web page people fill in: run Quillmark App over your quills with one command, then send your team a link to the editor and its PDF."
 sidebar:
   label: "Run the app"
 ---
 
-Quillmark App turns a [quill](../getting-started/concepts.md) into a web page people fill in. A visitor fills in the form beside the page it prints, and downloads a PDF or a Word file.
+Quillmark App turns a [quill](../getting-started/concepts.md) into a web page people fill in. A visitor writes in an editor beside the page it prints, and downloads a PDF or a Word file.
 
-![Quillmark App: a letter's form on the left and its rendered page on the right, with a Download PDF button](../assets/app/letter.png)
+![Quillmark App: a letter in the editor on the left and its rendered page on the right, with a Download PDF button](../assets/app/letter.png)
 
 It is open source and you run it yourself, with no account and no hosted service. What a visitor types stays in their browser.
 
@@ -44,7 +44,7 @@ npx quillmark build
 
 ### 4. Send the link
 
-A visitor opens the link, fills in the form and downloads the PDF. The form first shows the quill's made-up example values, for the visitor to replace or clear. To open one quill among several, add its name to the address, as in `?quill=letter`, or its name and version, as in `?quill=letter@1.0`.
+A visitor opens the link, fills in the document and downloads the PDF. The editor first shows the quill's made-up example values, for the visitor to replace or clear. To open one quill among several, add its name to the address, as in `?quill=letter`, or its name and version, as in `?quill=letter@1.0`.
 
 **Copy link** carries the whole document after `#`, so anyone with the link can read it.
 
