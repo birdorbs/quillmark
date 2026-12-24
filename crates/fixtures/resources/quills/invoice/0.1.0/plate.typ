@@ -147,10 +147,7 @@
     .map(((i, row)) => {
       let at = "items." + str(i)
       (
-        [
-          #text(weight: "medium", qm.ink(row, "description"))
-          #if row.detail != "" { linebreak(); text(size: 8.5pt, fill: muted, qm.ink(row, "detail")) }
-        ],
+        text(weight: "medium", qm.ink(row, "description")),
         qm.region(at + ".quantity", quantity(row.quantity)),
         qm.region(at + ".rate", money(row.rate)),
         money(lines.at(i)),
