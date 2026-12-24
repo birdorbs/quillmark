@@ -12,9 +12,13 @@
 		assets: Record<string, string>;
 		/** The document the left side opens on. */
 		markdown: string;
+		/** What the document is, which names its downloads. */
+		name: string;
+		/** Opens the editor scrolled to the document's text, past its fields. */
+		atText?: boolean;
 	}
 
-	const { files, assets, markdown }: Props = $props();
+	const { files, assets, markdown, name, atText = false }: Props = $props();
 
 	const views = ['Editor', 'Markdown', 'JSON'] as const;
 	type View = (typeof views)[number];
@@ -23,8 +27,10 @@
 	let view = $state<View>('Editor');
 	const texts = $state<Record<TextView, string>>({ Markdown: markdown, JSON: '' });
 	const tabs: Partial<Record<View, HTMLButtonElement>> = $state({});
+	let surface: HTMLElement;
 	let edits = 0;
 	const written: Record<TextView, number> = { Markdown: 0, JSON: -1 };
+	let editor = $state.raw<ReturnType<typeof VisualEditor>>();
 	let preview = $state.raw<ReturnType<typeof Preview>>();
 	let session = $state.raw<LiveSession>();
 	let refusal = $state('');
@@ -50,6 +56,10 @@
 			const q = (quill = Quill.fromTree(loaded));
 			const d = (doc = q.parse(markdown));
 			warning = flagged(q, d);
+			if (atText) {
+				await tick();
+				toText();
+			}
 			const opened = await new Engine().open(q, d);
 			if (!gone) {
 				session = opened;
@@ -60,6 +70,12 @@
 			q.free();
 		})
 		.catch((err) => (refusal = said(err)));
+
+	function toText(): void {
+		const pane = surface.querySelector('.qm-editor');
+		const text = pane?.querySelector('.ProseMirror :is(h1, h2)');
+		if (pane && text) pane.scrollTop += text.getBoundingClientRect().top - pane.getBoundingClientRect().top - 16;
+	}
 
 	function edited(): void {
 		clearTimeout(timer);
@@ -90,14 +106,14 @@
 		return from === 'JSON' ? q.fromAuthoring(JSON.parse(texts.JSON) as AuthoringDocument) : q.parse(texts.Markdown);
 	}
 
-	function download(): void {
+	function download(format: 'pdf' | 'docx'): void {
 		if (timer !== undefined) recompile();
 		if (!session || refusal) return;
 		try {
-			const [pdf] = session.render({ format: 'pdf' }).artifacts;
+			const [file] = session.render({ format }).artifacts;
 			const link = document.createElement('a');
-			link.href = URL.createObjectURL(new Blob([new Uint8Array(pdf.bytes)], { type: 'application/pdf' }));
-			link.download = 'invoice.pdf';
+			link.href = URL.createObjectURL(new Blob([new Uint8Array(file.bytes)], { type: file.mimeType }));
+			link.download = `${name.toLowerCase()}.${format}`;
 			link.click();
 			URL.revokeObjectURL(link.href);
 		} catch (err) {
@@ -143,32 +159,33 @@
 
 <div class="app not-content">
 	<header>
-		<div class="track" role="tablist" aria-label="Ways to fill in the invoice">
+		<div class="track" role="tablist" aria-label="Ways to write the {name.toLowerCase()}">
 			<span class="thumb" style:translate="{views.indexOf(view) * 100}% 0"></span>
-			{#each views as name (name)}
+			{#each views as way (way)}
 				<button
-					bind:this={tabs[name]}
+					bind:this={tabs[way]}
 					type="button"
 					role="tab"
-					id="way-{name}"
-					aria-selected={view === name}
+					id="way-{way}"
+					aria-selected={view === way}
 					aria-controls="way"
-					tabindex={view === name ? 0 : -1}
-					onclick={() => show(name)}
-					onkeydown={stepped}>{name}</button
+					tabindex={view === way ? 0 : -1}
+					onclick={() => show(way)}
+					onkeydown={stepped}>{way}</button
 				>
 			{/each}
 		</div>
-		<button class="download" type="button" disabled={!session || refusal !== ''} onclick={download}
-			>Download<span class="kind">&nbsp;PDF</span></button
-		>
+		<div class="downloads">
+			<button type="button" disabled={!session || refusal !== ''} onclick={() => download('pdf')} aria-label="Download PDF"><span class="verb">Download&nbsp;</span>PDF</button>
+			<button type="button" disabled={!session || refusal !== ''} onclick={() => download('docx')} aria-label="Download Word">Word</button>
+		</div>
 	</header>
 	<div class="panes">
 		<div class="way" id="way" role="tabpanel" aria-labelledby="way-{view}">
-			<div class="surface">
+			<div class="surface" bind:this={surface}>
 				{#if view === 'Editor'}
 					{#if quill && doc}
-						<VisualEditor class="qm-pane" {doc} {quill} onChange={edited} />
+						<VisualEditor bind:this={editor} class="qm-pane" {doc} {quill} onChange={edited} />
 					{/if}
 				{:else}
 					{#key view}
@@ -178,7 +195,7 @@
 							spellcheck="false"
 							autocapitalize="off"
 							autocomplete="off"
-							aria-label="The invoice's data, as {view}"
+							aria-label="The {name.toLowerCase()}'s data, as {view}"
 						></textarea>
 					{/key}
 				{/if}
@@ -187,7 +204,7 @@
 		</div>
 		<section class="sheet" class:stale={refusal !== ''} aria-label="The rendered page">
 			{#if session}
-				<Preview bind:this={preview} {session} />
+				<Preview bind:this={preview} {session} onPick={(at) => editor?.setCaret(at)} />
 			{:else if !refusal}
 				<p class="loading">Loading…</p>
 			{/if}
@@ -270,17 +287,21 @@
 	.track button[aria-selected='true'] {
 		color: var(--qd-ink);
 	}
-	.download {
+	.downloads {
+		display: flex;
+		gap: 0.375rem;
+	}
+	.downloads button {
 		min-height: 2.25rem;
 		padding-inline: 0.75rem;
 		border-radius: 8px;
 		background: var(--qd-ink);
 		color: var(--qd-panel);
 	}
-	.download:hover:not(:disabled) {
+	.downloads button:hover:not(:disabled) {
 		background: color-mix(in oklab, var(--qd-ink), var(--qd-panel) 15%);
 	}
-	.download:disabled {
+	.downloads button:disabled {
 		opacity: 0.45;
 		cursor: default;
 	}
@@ -362,12 +383,18 @@
 	@media (max-width: 50rem) {
 		.track button {
 			min-height: 2.5rem;
-			padding-inline: 0.5rem;
+			padding-inline: 0.375rem;
 		}
 		header {
+			gap: 0.5rem;
 			padding-inline: 0.75rem;
+			font-size: 0.8125rem;
 		}
-		.kind {
+		.downloads button {
+			min-height: 2.5rem;
+			padding-inline: 0.5rem;
+		}
+		.verb {
 			display: none;
 		}
 		.panes {

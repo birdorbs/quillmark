@@ -61,7 +61,7 @@ mobile-starlight-toc a[aria-current='true'] {
 }
 
 .sl-markdown-content :is(h1, h2, h3),
-.content-panel h1 {
+.content-panel h1:not(:where(.not-content *)) {
 	font-family: var(--qd-display);
 	letter-spacing: -0.03em;
 }
@@ -70,25 +70,6 @@ mobile-starlight-toc a[aria-current='true'] {
 	font-family: var(--qd-display);
 	letter-spacing: -0.03em;
 	color: var(--qd-ink);
-}
-
-.sl-markdown-content img.shot {
-	border: 1px solid var(--qd-rule);
-	border-radius: 12px;
-}
-.strengths {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 1.5rem;
-}
-.strengths > * {
-	margin-top: 0 !important;
-}
-@media (max-width: 50rem) {
-	.strengths {
-		grid-template-columns: minmax(0, 1fr);
-		gap: 1rem;
-	}
 }
 
 .two-files {
@@ -100,8 +81,33 @@ mobile-starlight-toc a[aria-current='true'] {
 .two-files > * {
 	margin-top: 0 !important;
 }
+:is(.two-files, .route) .expressive-code {
+	--ec-frm-edBg: var(--qd-panel);
+	--ec-frm-trmBg: var(--qd-panel);
+	--ec-frm-edActTabBg: var(--qd-panel);
+	--ec-frm-edTabBarBg: var(--qd-desk);
+	--ec-frm-edTabBarBrdCol: var(--qd-rule);
+	--ec-frm-edTabBarBrdBtmCol: var(--qd-rule);
+	--ec-frm-edActTabIndTopCol: transparent;
+	--ec-codeBg: var(--qd-panel);
+	--ec-brdCol: var(--qd-rule);
+}
+.route {
+	display: grid;
+	grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+	gap: 1rem 3rem;
+	padding-block: 2rem;
+	border-top: 1px solid var(--qd-rule);
+}
+.route h3 {
+	font-size: 1.375rem;
+}
+.sl-markdown-content :is(.route, .route > div, .route > div > :first-child) {
+	margin-top: 0;
+}
 @media (max-width: 50rem) {
-	.two-files {
+	.two-files,
+	.route {
 		grid-template-columns: minmax(0, 1fr);
 	}
 	.sl-markdown-content :is(th, td):not(:where(.not-content *)) {
