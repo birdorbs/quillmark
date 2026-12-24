@@ -410,10 +410,10 @@
 			padding: 0.5rem 0.75rem;
 			font-size: 0.8125rem;
 		}
-		.picker {
+		.track {
 			grid-column: 1 / -1;
-			grid-row: 1;
-			justify-self: center;
+			grid-row: 2;
+			justify-self: stretch;
 		}
 		.downloads button {
 			min-height: 2.5rem;
@@ -426,11 +426,6 @@
 		.sheet {
 			border-inline-start: 0;
 			border-top: 1px solid var(--qd-rule);
-		}
-	}
-	@media (max-width: 22rem) {
-		.downloads svg {
-			display: none;
 		}
 	}
 </style>
