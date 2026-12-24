@@ -386,6 +386,13 @@ fn applying(
         return Err(ApplyError::AnchorHeld { id });
     }
     content.validate()?;
+    if let Some(island) = content.islands.iter_mut().find_map(unsettled_spans) {
+        return Err(Invariant::BadIsland {
+            id: island,
+            reason: "a merged cell covers a cell that holds text or an anchor",
+        }
+        .into());
+    }
     let dropped = match run.lost {
         true => {
             let removed: HashSet<&str> = run.removed.iter().map(String::as_str).collect();
@@ -1067,6 +1074,19 @@ impl Run {
         });
         Ok((gained, undo))
     }
+}
+
+/// The id of `island` where a cell's span reaches over content. Refused rather
+/// than settled: a span shrunk by text a later step deletes would make two
+/// changes differ from the one [`compose`] makes of them.
+fn unsettled_spans(island: &mut Island) -> Option<String> {
+    if island.island_type != crate::model::IslandType::Table {
+        return None;
+    }
+    island.props.get("cell_attrs")?;
+    let was = island.props.clone();
+    table::normalize_island(island);
+    (island.props != was).then(|| island.id.clone())
 }
 
 /// The index of the island `id` names, refused where none or two hold it.

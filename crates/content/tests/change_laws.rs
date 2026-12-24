@@ -52,6 +52,8 @@ fn block() -> impl Strategy<Value = String> {
         1 => (line(), line()).prop_map(|(a, b)| format!("{a}\\\n{b}")),
         1 => ("[a-z]{1,4}", "[a-z]{1,4}", "[a-z]{1,4}", "[a-z]{1,4}")
             .prop_map(|(a, b, c, d)| format!("| {a} | {b} $x$ |\n| - | - |\n| {c} | {d} |")),
+        1 => ("[a-z]{1,4}", "[a-z]{1,4}")
+            .prop_map(|(a, b)| format!("<table>\n<tr><td colspan=\"2\">{a}</td></tr>\n<tr><td>{b}</td><td>x</td></tr>\n</table>")),
         1 => "[a-z]{1,6}".prop_map(|c| format!("```rust\n{c}\n```")),
         1 => (line(), line()).prop_map(|(a, b)| format!("![s](a.png)\n\n: {a} @fig:{b} {{#fig:x}}")),
         1 => (line(), line()).prop_map(|(a, b)| format!("```\n{a}\n```\n\n: {b} [@k] {{#fig:z}}")),
@@ -1950,6 +1952,45 @@ fn a_diff_merging_or_splitting_table_cells_lands_the_span() {
     for (from, to) in [(&d, &after), (&after, &d)] {
         let change = diff(from, to).unwrap();
         assert_eq!(&apply(from, &change).unwrap().content, to);
+    }
+}
+
+/// A cell another's span covers draws nothing, so content put there is refused
+/// while the span stands, and lands with a step that splits the cells.
+#[test]
+fn content_in_a_cell_a_span_covers_is_refused_until_the_span_goes() {
+    let d = from_markdown(
+        "<table>\n<tr><td colspan=\"2\">a</td></tr>\n<tr><td>b</td><td>c</td></tr>\n</table>",
+    )
+    .unwrap()
+    .content;
+    let table = &d.islands[0];
+    let covered = table.slot_order()[1].clone();
+    let mut split = table.props.clone();
+    split.as_object_mut().unwrap().remove("cell_attrs");
+    for step in [
+        Step::Anchor(AnchorStep::Place {
+            anchor: Anchor::new("k", 0, 0),
+            quote: None,
+        }),
+        Step::Splice(Splice::new(0, "", "z")),
+    ] {
+        let fill = Step::Nested {
+            island: table.id.clone(),
+            slot: covered.clone(),
+            change: Change::new(vec![step]),
+        };
+        assert!(matches!(
+            apply(&d, &Change::new(vec![fill.clone()])),
+            Err(ApplyError::Invalid(Invariant::BadIsland { .. }))
+        ));
+        let split = Step::Island(IslandStep::Props {
+            id: table.id.clone(),
+            props: split.clone(),
+            slots: Default::default(),
+        });
+        let done = apply(&d, &Change::new(vec![fill, split])).unwrap().content;
+        assert_eq!(Content::from_json(&done.to_json()).unwrap(), done);
     }
 }
 
