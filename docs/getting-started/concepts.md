@@ -17,7 +17,7 @@ A quill is a directory:
 
 ## A document
 
-A document is a set of field values and a body. People write one in a form. Code builds one from data. On disk it is Markdown under a `~~~` block of YAML:
+A document is a set of field values and a body. People write one in the editor. Code builds one from data. On disk it is Markdown under a `~~~` block of YAML:
 
 ```markdown
 ~~~
