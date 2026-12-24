@@ -18,31 +18,64 @@ schema:
       example: |
         # Introduction
 
-        Scientific writing is a crucial part of the research process [@netwok2020, p. 7]. @{netwok2020} says so.
+        The farther a planet is from the Sun, the longer its year. Kepler found the exact rule in 1619 [@kepler1619], and @{newton1687} showed that it follows from gravity. This note checks the rule against five planets, and then against the four moons that Galileo saw circling Jupiter [@galilei1610].
 
-        # Methods {#sec:methods}
+        # The law {#sec:law}
 
-        $$a + b = \gamma$$ {#eq:gamma}
+        With the period $T$ in years and the distance $a$ in astronomical units, the third law reads
 
-        | Planet | Distance (million km) |
-        | :--- | ---: |
-        | Mercury | 57.9 |
-        | Venus | 108.2 |
+        $$\frac{T^2}{a^3} = 1$$ {#eq:law}
 
-        : Average Distance from the Sun {#tbl:planets placement=top}
+        The same constant holds for **every** body that circles the Sun, from a comet to a gas giant.
 
-        The distances in @tbl:planets were calculated with @eq:gamma from @sec:methods, and @lst:search finds the farthest.
+        # Five planets
 
-        ```
-        for planet in planets:
-            farthest = max(farthest, planet)
-        ```
+        | Planet | $a$ | $T$ | $T^2/a^3$ |
+        | :--- | ---: | ---: | ---: |
+        | Mercury | 0.387 | 0.241 | 1.002 |
+        | Venus | 0.723 | 0.615 | 1.001 |
+        | Earth | 1.000 | 1.000 | 1.000 |
+        | Mars | 1.524 | 1.881 | 1.000 |
+        | Jupiter | 5.203 | 11.862 | 0.999 |
 
-        : Search for the farthest planet. {#lst:search}
+        : Distance and period of five planets {#tbl:planets}
+
+        The last column of @tbl:planets stays within 0.2% of the value in @eq:law, over a range of distances of more than thirteen to one.
+
+        # Why it holds
+
+        A planet on a circular orbit is held there by the pull of the Sun, whose mass is $M$. Setting that pull equal to the force the circle needs gives
+
+        $$\frac{G M}{a^2} = \frac{4 \pi^2 a}{T^2}$$ {#eq:balance}
+
+        and collecting $T$ and $a$ on one side leaves
+
+        $$\frac{T^2}{a^3} = \frac{4 \pi^2}{G M}$$ {#eq:newton}
+
+        The planet's own mass has dropped out. Only the mass at the centre is left, so every family of orbits has a constant of its own.
+
+        # Four moons of Jupiter
+
+        Around Jupiter, $M$ in @eq:newton is the mass of Jupiter. We divide by the value for Io, so that the first row reads one.
+
+        | Moon | $a$ (1000 km) | $T$ (days) | Ratio |
+        | :--- | ---: | ---: | ---: |
+        | Io | 421.8 | 1.769 | 1.000 |
+        | Europa | 671.1 | 3.551 | 1.000 |
+        | Ganymede | 1070.4 | 7.155 | 1.001 |
+        | Callisto | 1882.7 | 16.689 | 1.001 |
+
+        : Distance and period of the Galilean moons {#tbl:moons}
+
+        @tbl:moons shows the same agreement as @tbl:planets, around a centre about a thousand times lighter than the Sun.
+
+        # Conclusion
+
+        One rule, read from the planets, also describes moons that Kepler's data did not hold. The constant changes with the body at the centre, as @sec:law and @eq:newton require.
     fields:
       title:
         type: richtext
-        example: A Typesetting System to Untangle the Scientific Writing Process
+        example: Kepler's Third Law, From the Planets to the Moons of Jupiter
         description: The paper's title.
       authors:
         type: array
@@ -56,16 +89,16 @@ schema:
             location: { type: richtext, description: City and country. }
             email: { type: text, description: Prints as a mailto link. }
         example:
-          - { name: Martin Haug, department: Co-Founder, organization: Typst GmbH, location: "Berlin, Germany", email: haug@typst.app }
+          - { name: Dolores Sitamet, department: Department of Physics, organization: University of Birdorbs }
       abstract:
         type: richtext
         shape: blocks
-        example: The process of scientific writing is often tangled up with the intricacies of typesetting.
+        example: We compare the distances and periods of five planets and four moons, and find that each family keeps Kepler's third law to within 0.2%.
         description: A brief summary of the paper. Leave blank for none.
       index_terms:
         type: array
         items: { type: richtext }
-        example: [Scientific writing, Typesetting]
+        example: [Orbits, Planets, Moons]
         description: Keywords, printed after the abstract.
       paper_size:
         type: enum
@@ -81,9 +114,18 @@ schema:
         type: bibliography
         description: The references as BibTeX entries, the contents of a .bib file.
         example: |-
-          @article{netwok2020,
-            title={At-scale impact of the {Net Wok}},
-            author={Astley, Rick and Morris, Linda},
-            journal={Armenian Journal of Proceedings},
-            year=2020
+          @book{kepler1619,
+            title={Harmonices Mundi},
+            author={Kepler, Johannes},
+            year=1619
+          }
+          @book{newton1687,
+            title={Philosophiae Naturalis Principia Mathematica},
+            author={Newton, Isaac},
+            year=1687
+          }
+          @book{galilei1610,
+            title={Sidereus Nuncius},
+            author={Galilei, Galileo},
+            year=1610
           }
