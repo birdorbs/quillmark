@@ -24,6 +24,9 @@ updates:
       # quillmark-docx's usvg is the version typst-library links, since it writes
       # back the SVG tree Typst parsed; it moves with a Typst upgrade, by hand.
       - dependency-name: usvg
+      # pdf-writer is the version typst-pdf links, so the workspace carries one
+      # copy; it moves with a Typst upgrade, by hand.
+      - dependency-name: pdf-writer
 
   # The WASM binding's npm side: the test runner, the typecheck, the packaging.
   - package-ecosystem: npm
