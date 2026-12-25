@@ -25,10 +25,11 @@ curl -X POST localhost:4175/api/render -H 'content-type: application/json' \
 
 ## A document
 
-A request carries its document in one of two forms:
+A request carries its document in one of three forms:
 
 - **JSON**, with `quill` beside it: `{"quill": "letter", "document": {"fields": {…}, "body": "…"}}`. `fields` holds each field's value, `body` is Markdown, and `cards` lists any cards in order, each `{kind, fields, body}`. `GET /api/quills/{ref}` returns its JSON Schema.
 - **Markdown**, which names its own quill in `$quill`. It goes in `document` as a string, or as the whole body under `content-type: text/markdown` with the rest of the request in the query, where `pages` is comma-separated. The query is read only beside a Markdown body: a request key there beside JSON is a `400`.
+- **A link** that [Copy link](index.md#4-send-the-link) or `POST /api/link` made, as a string in `document`. Send all of it: a link that lost a character is a `400`.
 
 ```sh
 curl -X POST 'localhost:4175/api/render?format=png&pages=0' -H 'content-type: text/markdown' \
@@ -39,15 +40,15 @@ A quill reference is a name, or a name and a version: `letter`, `letter@1.0`, `l
 
 ## Validate
 
-`POST /api/validate` takes `{ document, quill?, strict? }` and answers `ok`, the diagnostics and the document back in canonical form. A document that fails is still a `200`: the answer is the verdict, and under `strict: true` any warning makes `ok` false. Each diagnostic carries a stable [code](https://github.com/birdorbs/quillmark/blob/main/prose/references/diagnostic-codes.md), its `path` in the document and a hint.
+`POST /api/validate` takes `{ document, quill?, attachments? }` and answers `ok`, `pages`, the diagnostics and the document back in both forms, to edit and send again. It runs every check a PDF render does, so it takes as long as one, and what it lists is all a render would: a misspelled field, a missing image, a letter the fonts lack, and the template's own checks, such as milestones that do not add up to the fee.
 
-**A document that passes validate is not checked in full.** Validate does not render, so what only typesetting finds comes from `/api/render` alone: a missing image (`image::missing`), a letter the fonts lack (`typst::missing_glyph`), and the template's own checks, such as milestones that do not add up to the fee. To check a document before you send it, render it with `strict: true`.
+A document that fails is still a `200`: the answer is the verdict. `ok` is false for an error alone, so read the warnings too. Each diagnostic carries a stable [code](https://github.com/birdorbs/quillmark/blob/main/prose/references/diagnostic-codes.md), its `path` in the document and a hint.
 
-No field is required, so neither route reports one left blank. Check that the fields you need are filled before you render.
+No field is required, so nothing reports one left blank. Check that the fields you need are filled before you render.
 
 ## Render
 
-`POST /api/render` answers the file's bytes. `format` is `pdf`, `docx`, `png` or `svg`, and `pdf` by default. Under `Accept: application/json` it answers every page as base64 beside the diagnostics. A request renders one of `document`, `example: true` and `blank: true`.
+`POST /api/render` answers the file's bytes. `format` is `pdf`, `docx`, `png` or `svg`, and `pdf` by default. Under `Accept: application/json` it answers every page as base64 beside the diagnostics. For the blank form, send `{"fields": {}}`; `GET /api/quills/{ref}` returns the example.
 
 | Key | Sets |
 |---|---|
@@ -56,13 +57,11 @@ No field is required, so neither route reports one left blank. Check that the fi
 | `ppi` | Pixels per inch for PNG |
 | `today` | The `YYYY-MM-DD` a `today` date renders as |
 | `title` | The PDF or Word document title |
-| `example` | Render the quill's example, in place of a document |
-| `blank` | Render the quill's blank form, in place of a document |
 | `attachments` | The images a document names, as base64 under their keys |
 
 Attachments can also ride as multipart, with the JSON in a `request` part and one file part per key.
 
-**Send `strict: true` from a service that builds documents from its own data.** Without it, a misspelled field is a warning: the render succeeds with the field left out, and only the `X-Quillmark-Warnings` header counts it. Under `strict`, any warning is a `422`. Many quills draw a warning about their own layout as `docx`, so a strict Word render of one is refused whatever the document holds.
+**Send `strict: true` from a service that builds documents from its own data.** Without it, a misspelled field is a warning: the render succeeds with the field left out, and only the `X-Quillmark-Warnings` header counts it. Under `strict`, any warning validate lists is a `422`. A `docx::` warning, about what Word cannot hold, is listed and refuses nothing.
 
 ## Hand a document to a person
 
@@ -75,19 +74,32 @@ curl -X POST localhost:4175/api/link -H 'content-type: application/json' \
 
 The link carries the whole document in its `#doc=` fragment, so the server stores nothing, and anyone holding the link can read the document. A link carries no images, and what the person changes stays in their browser. Once the document's quill version is no longer served, the link opens it in the newest one, with a note. A document with errors still makes a link. `url` is built from the address the request reached, or from `X-Forwarded-Host` and `X-Forwarded-Proto` behind a proxy. With [`web.enabled: false`](config.md#the-web-page), or under `serve --watch`, the route answers `404`.
 
+## From an assistant
+
+Turn on `api.mcp` in `app.yaml`, and `/api/mcp` answers the Model Context Protocol, so an assistant such as Claude fills in a quill for a person:
+
+```yaml
+api:
+  mcp: true
+```
+
+Connect the assistant to `http://localhost:4175/api/mcp`, over Streamable HTTP. It gets four tools, `list_quills`, `get_quill`, `validate_document` and `link_document`, which take and answer what the routes above do. It writes the document, checks it and hands over a link; the person reads it in the app, changes what they like and downloads the file. Given a link back, the assistant reads and edits that document. Nothing is stored, and there is no tool that renders.
+
+The MCP server has no authentication either, so [Deploy](deploy.mdx#who-can-reach-it) applies to it. An assistant that runs in the cloud reaches only a public address.
+
 ## Errors
 
 A failure is `{ ok: false, error: { code, message, hint }, diagnostics }`, and its code opens with `serve::`.
 
 | Status | Means |
 |---|---|
-| `400` | The request does not fit: no `document`, or `pages` with PDF or Word, or past the last page |
+| `400` | The request does not fit: no `document`, a damaged link, or `pages` with PDF or Word, or past the last page |
 | `403` | A browser page at an origin `api.cors_origins` does not list |
 | `404` | No such quill is served |
 | `405` | A method the route does not take |
 | `413` | Past a size limit |
 | `415` | The body is neither JSON, Markdown nor multipart |
-| `422` | The document does not parse or render, or drew a warning under `strict` |
+| `422` | The document does not parse or render, or `strict` refuses its warnings |
 | `500` | The engine failed on this document |
 | `503` | The queue is full, or the server is stopping; `Retry-After` says when to ask again |
 | `504` | Past the render timeout |
