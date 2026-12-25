@@ -48,7 +48,7 @@ schema:
         type: enum
         values: [draft, sent, paid]
         default: draft
-        example: paid
+        example: sent
         description: A draft prints a DRAFT mark. A paid invoice prints a PAID stamp and a zero balance.
         variants:
           paid:
