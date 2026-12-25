@@ -31,7 +31,7 @@
 	},
 	"dependencies": {
 		"@quillmark/fonts": "^0.6.1",
-		"@quillmark/svelte": "^0.57.0",
+		"@quillmark/svelte": "^0.59.0",
 		"@quillmark/wasm": "^0.154.2",
 		"brotli-dec-wasm": "^2.3.2"
 	}

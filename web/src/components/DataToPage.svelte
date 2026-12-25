@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onDestroy, tick, type Snippet } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
 	import type { AuthoringDocument, Document, LiveSession, Quill } from '@quillmark/wasm';
 	import { Engine } from '@quillmark/wasm';
-	import { init, Preview, VisualEditor } from '@quillmark/svelte';
+	import { init, Preview, VisualEditor, type DocPath } from '@quillmark/svelte';
+	import '@quillmark/svelte/preset';
 	import { tree } from '../demo/tree';
 
 	interface Props {
@@ -17,7 +17,7 @@
 		name: string;
 		/** Opens the editor scrolled to the document's text, past its fields. */
 		atText?: boolean;
-		/** The control in the middle of the header, which picks the document. */
+		/** The control in the header which picks the document. */
 		picker: Snippet;
 	}
 
@@ -28,11 +28,12 @@
 	type TextView = Exclude<View, 'Editor'>;
 
 	let view = $state<View>('Editor');
-	/** A narrow screen shows one pane at a time, and Preview is the option that shows the page. */
-	const narrow = new MediaQuery('max-width: 50rem');
-	const options = $derived(narrow.current ? ([...views, 'Preview'] as const) : views);
-	let paged = $state(false);
-	const shown = $derived(narrow.current && paged ? 'Preview' : view);
+	/** The Preview tab's width, which is none while both panes show. */
+	let previewTab = $state(0);
+	const options = $derived(previewTab > 0 ? ([...views, 'Preview'] as const) : views);
+	/** A narrow screen shows one pane at a time and opens on the page. */
+	let paged = $state(true);
+	const shown = $derived(previewTab > 0 && paged ? 'Preview' : view);
 	const texts = $state<Record<TextView, string>>({ Markdown: markdown, JSON: '' });
 	const tabs: Partial<Record<View | 'Preview', HTMLButtonElement>> = $state({});
 	let surface: HTMLElement;
@@ -43,6 +44,10 @@
 	let session = $state.raw<LiveSession>();
 	let refusal = $state('');
 	let warning = $state('');
+	/** The fields drawing an error, whose text never reaches the document. */
+	let marked = $state.raw<DocPath[]>([]);
+	let formats = $state<HTMLElement>();
+	let placed = false;
 	let quill = $state.raw<Quill>();
 	let doc = $state.raw<Document>();
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -64,10 +69,8 @@
 			const q = (quill = Quill.fromTree(loaded));
 			const d = (doc = q.parse(markdown));
 			warning = flagged(q, d);
-			if (atText) {
-				await tick();
-				toText();
-			}
+			await tick();
+			toText();
 			const opened = await new Engine().open(q, d);
 			if (!gone) {
 				session = opened;
@@ -79,10 +82,14 @@
 		})
 		.catch((err) => (refusal = said(err)));
 
+	/** Once, when the editor first has a box to scroll. */
 	function toText(): void {
+		if (!atText || placed || !surface.offsetWidth) return;
 		const pane = surface.querySelector('.qm-editor');
 		const text = pane?.querySelector('.ProseMirror :is(h1, h2)');
-		if (pane && text) pane.scrollTop += text.getBoundingClientRect().top - pane.getBoundingClientRect().top - 16;
+		if (!pane || !text) return;
+		placed = true;
+		pane.scrollTop += text.getBoundingClientRect().top - pane.getBoundingClientRect().top - 16;
 	}
 
 	function edited(): void {
@@ -114,7 +121,23 @@
 		return from === 'JSON' ? q.fromAuthoring(JSON.parse(texts.JSON) as AuthoringDocument) : q.parse(texts.Markdown);
 	}
 
+	/** Under the button the caret opens it from. */
+	function place(event: ToggleEvent): void {
+		const at = formats?.previousElementSibling?.getBoundingClientRect();
+		if (event.newState !== 'open' || !formats || !at) return;
+		formats.style.insetBlockStart = `${at.bottom}px`;
+		formats.style.insetInlineEnd = `${document.documentElement.clientWidth - at.right}px`;
+	}
+
+	async function mend(): Promise<void> {
+		paged = false;
+		await tick();
+		void editor?.focusField(marked[0]);
+	}
+
 	function download(format: 'pdf' | 'docx'): void {
+		if (formats?.matches(':popover-open')) formats.hidePopover();
+		if (marked.length) return void mend();
 		if (timer !== undefined) recompile();
 		if (!session || refusal) return;
 		try {
@@ -129,15 +152,18 @@
 		}
 	}
 
-	function choose(next: View | 'Preview'): void {
+	async function choose(next: View | 'Preview'): Promise<void> {
 		if (next === 'Preview' && timer !== undefined) recompile();
 		paged = next === 'Preview';
 		if (next !== 'Preview') show(next);
+		await tick();
+		toText();
 	}
 
 	async function picked(at: Parameters<NonNullable<typeof editor>['setCaret']>[0]): Promise<void> {
 		if (!editor) return;
 		paged = false;
+		placed = true;
 		await tick();
 		editor?.setCaret(at);
 	}
@@ -150,6 +176,7 @@
 			written[next] = edits;
 		}
 		view = next;
+		marked = [];
 		refusal = '';
 		if (next !== 'Editor') {
 			try {
@@ -165,8 +192,7 @@
 		if (!step) return;
 		event.preventDefault();
 		const all: readonly (View | 'Preview')[] = options;
-		choose(all[(all.indexOf(shown) + step + all.length) % all.length]);
-		await tick();
+		await choose(all[(all.indexOf(shown) + step + all.length) % all.length]);
 		tabs[shown]?.focus();
 	}
 
@@ -183,77 +209,83 @@
 	<div class="loading" role="status" aria-label={label}><span></span></div>
 {/snippet}
 
-<div class="app not-content">
-	<header>
-		<div class="track" role="tablist" aria-label="Ways to write the {name.toLowerCase()}" style:--options={options.length}>
-			<span class="thumb" style:translate="{[...views, 'Preview'].indexOf(shown) * 100}% 0"></span>
-			{#each options as way (way)}
-				<button
-					bind:this={tabs[way]}
-					class:page={way === 'Preview'}
-					type="button"
-					role="tab"
-					id="way-{way}"
-					aria-selected={shown === way}
-					aria-controls={way === 'Preview' ? 'page' : 'way'}
-					tabindex={shown === way ? 0 : -1}
-					onclick={() => choose(way)}
-					onkeydown={stepped}
-					aria-label={way}
-				>
-					{#if !narrow.current}
-						{way}
-					{:else if way === 'Editor' || way === 'Preview'}
-						<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-							{#if way === 'Editor'}
-								<path d="m10.5 3 2.5 2.5L5.5 13 2.5 13.5 3 10.5ZM9 4.5 11.5 7" />
-							{:else}
-								<path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" />
-								<circle cx="8" cy="8" r="2" />
-							{/if}
-						</svg>
-					{:else}
-						{way === 'Markdown' ? 'MD' : way}
-					{/if}
-				</button>
-			{/each}
+{#snippet tab(way: View | 'Preview')}
+	<button
+		bind:this={tabs[way]}
+		bind:offsetWidth={null, (width) => way === 'Preview' && (previewTab = width)}
+		class={{ 'qm-switch': way === 'Preview' }}
+		type="button"
+		role="tab"
+		id="way-{way}"
+		aria-selected={shown === way}
+		aria-controls={way === 'Preview' ? 'page' : 'way'}
+		tabindex={shown === way ? 0 : -1}
+		onclick={() => choose(way)}
+		onkeydown={stepped}
+	>
+		{way}
+	</button>
+{/snippet}
+
+<div class="qm-embed not-content">
+	<header class="qm-bar qm-head">
+		<div class="qm-tabs" role="tablist" aria-label="Ways to write the {name.toLowerCase()}">
+			{#each views as way (way)}{@render tab(way)}{/each}
+			{@render tab('Preview')}
 		</div>
-		<div class="picker">{@render picker()}</div>
-		<div class="downloads" class:off={!session || refusal !== ''} role="group" aria-label="Download">
-			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
-				><path d="M8 2.5v7.5m-3.25-3L8 10.25 11.25 7M3 13.5h10" /></svg
-			>
-			<div class="formats">
-				<button type="button" disabled={!session || refusal !== ''} onclick={() => download('pdf')} aria-label="Download PDF">PDF</button>
-				<button type="button" disabled={!session || refusal !== ''} onclick={() => download('docx')} aria-label="Download Word">Word</button>
+		{@render picker()}
+		<div class="qm-verbs">
+			<div class="qm-pair">
+				<button class="qm-control qm-lead" type="button" disabled={!session || refusal !== ''} onclick={() => download('pdf')}>Download PDF</button>
+				<button class="qm-control qm-lead qm-caret" type="button" popovertarget="formats" aria-label="More formats" disabled={!session || refusal !== ''}>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+				</button>
+				<div class="qm-dropdown" id="formats" popover="auto" bind:this={formats} ontoggle={place}>
+					<button class="qm-control" type="button" onclick={() => download('docx')}>Download Word</button>
+				</div>
 			</div>
 		</div>
 	</header>
-	<div class="panes" class:paged={shown === 'Preview'}>
-		<div class="way" id="way" role="tabpanel" aria-labelledby="way-{view}">
-			<div class="surface" bind:this={surface}>
-				{#if view === 'Editor'}
-					{#if quill && doc}
-						<VisualEditor bind:this={editor} class="qm-pane" {doc} {quill} onChange={edited} />
-					{:else if !refusal}
-						{@render spinner('Loading the editor')}
+	<div class="qm-split qm-seam" data-qm-show={paged ? 2 : 1}>
+		<div id="way" role="tabpanel" aria-labelledby="way-{view}">
+			<div class="way">
+				<div class="surface" bind:this={surface}>
+					{#if view === 'Editor'}
+						{#if quill && doc}
+							<VisualEditor bind:this={editor} class="qm-pane" {doc} {quill} onChange={edited} onFieldErrors={(fields) => (marked = fields)} />
+						{:else if !refusal}
+							{@render spinner('Loading the editor')}
+						{/if}
+					{:else}
+						{#key view}
+							<textarea
+								bind:value={texts[view]}
+								oninput={edited}
+								spellcheck="false"
+								autocapitalize="off"
+								autocomplete="off"
+								aria-label="The {name.toLowerCase()}'s data, as {view}"
+							></textarea>
+						{/key}
 					{/if}
-				{:else}
-					{#key view}
-						<textarea
-							bind:value={texts[view]}
-							oninput={edited}
-							spellcheck="false"
-							autocapitalize="off"
-							autocomplete="off"
-							aria-label="The {name.toLowerCase()}'s data, as {view}"
-						></textarea>
-					{/key}
+				</div>
+				<!-- What is wrong with a text stands under it, where a narrow screen shows no page. -->
+				<p class={['said', { refused: refusal !== '' }]} role="status">{view === 'Editor' ? '' : refusal || warning}</p>
+			</div>
+		</div>
+		<section class="qm-sheet" id="page" aria-label="The rendered page">
+			<div role="status">
+				{#if marked.length}
+					<p class="qm-strip">
+						<button type="button" onclick={mend}>{marked.length === 1 ? '1 field needs fixing' : `${marked.length} fields need fixing`}</button>
+					</p>
+				{:else if refusal}
+					<p class="qm-strip">
+						<span>{session ? 'Couldn’t update the preview' : 'Couldn’t open the preview'}</span>
+						{#if view === 'Editor'}<span class="qm-status">{refusal}</span>{/if}
+					</p>
 				{/if}
 			</div>
-			<p class="said" class:refused={refusal !== ''} role="status">{refusal || warning}</p>
-		</div>
-		<section class="sheet" id="page" class:stale={refusal !== ''} aria-label="The rendered page">
 			{#if session}
 				<Preview bind:this={preview} {session} onPick={picked} />
 			{:else if !refusal}
@@ -264,147 +296,26 @@
 </div>
 
 <style>
-	.app {
+	.qm-embed {
 		--qm-bg: var(--qd-panel);
 		--qm-fg: var(--qd-ink);
 		--qm-font: var(--sl-font);
+		--qm-font-mono: var(--qd-mono);
 		--qm-tail: 1rem;
-		--app-track: color-mix(in oklab, var(--qd-panel), var(--qd-ink) 7%);
-		--app-thumb: var(--qd-panel);
-		--app-danger: #9e1518;
-		container-type: inline-size;
-		overflow: hidden;
-		border: 1px solid var(--qd-rule);
-		border-radius: 12px;
-		background: var(--qd-panel);
 		box-shadow: 0 30px 60px -40px rgb(0 0 0 / 0.35);
-		color: var(--qd-ink);
-		font: 400 0.875rem/1.25 var(--sl-font);
-	}
-	:global([data-theme='dark']) .app {
-		--app-thumb: color-mix(in oklab, var(--qd-panel), var(--qd-ink) 20%);
-		--app-danger: #f9786c;
-	}
-	header {
-		display: grid;
-		grid-template-columns: 1fr auto 1fr;
-		align-items: center;
-		gap: 0.75rem;
-		min-height: 3.5rem;
-		padding-inline: 1rem;
-		border-bottom: 1px solid var(--qd-rule);
-	}
-	button {
-		margin: 0;
-		border: 0;
-		font: inherit;
-		font-weight: 500;
-		cursor: pointer;
-	}
-	button:focus-visible,
-	textarea:focus-visible {
-		outline: 1.5px solid var(--qd-ink);
-		outline-offset: 2px;
-	}
-	.track {
-		justify-self: start;
-		position: relative;
-		display: grid;
-		grid-template-columns: repeat(var(--options), minmax(max-content, 1fr));
-		padding: 2px;
-		border-radius: 8px;
-		background: var(--app-track);
-	}
-	.thumb {
-		position: absolute;
-		inset-block: 2px;
-		inset-inline-start: 2px;
-		width: calc((100% - 4px) / var(--options));
-		border-radius: 6px;
-		background: var(--app-thumb);
-		box-shadow:
-			0 1px 2px color-mix(in oklab, var(--qd-ink) 14%, transparent),
-			0 0 0 0.5px color-mix(in oklab, var(--qd-ink) 8%, transparent);
-		transition: translate 220ms cubic-bezier(0.2, 0.8, 0.3, 1);
-	}
-	.track button {
-		position: relative;
-		min-height: 2rem;
-		padding-inline: 0.875rem;
-		border-radius: 6px;
-		background: none;
-		color: var(--qd-quiet);
-	}
-	.track button:hover,
-	.track button[aria-selected='true'] {
-		color: var(--qd-ink);
-	}
-	.track svg {
-		display: block;
-		margin-inline: auto;
-	}
-	.track .page,
-	.track .page:hover,
-	.track .page[aria-selected='true'] {
-		color: var(--qd-accent);
-	}
-	/* Sets the page apart from the ways to write it. */
-	.track .page::before {
-		content: '';
-		position: absolute;
-		inset-block: 0.625rem;
-		inset-inline-start: -1px;
-		border-inline-start: 1px solid color-mix(in oklab, var(--qd-ink) 25%, transparent);
-	}
-	.track .page[aria-selected='true']::before {
-		opacity: 0;
-	}
-	.downloads {
-		display: flex;
-		align-items: center;
-		justify-self: end;
-		gap: 0.625rem;
-		color: var(--qd-quiet);
-	}
-	.formats {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(max-content, 1fr));
-		overflow: hidden;
-		border: 1px solid color-mix(in oklab, var(--qd-ink) 22%, transparent);
-		border-radius: 8px;
-	}
-	.formats button {
-		min-height: 2.125rem;
-		padding-inline: 0.75rem;
-		background: none;
-		color: var(--qd-ink);
-	}
-	.formats button + button {
-		border-inline-start: 1px solid color-mix(in oklab, var(--qd-ink) 22%, transparent);
-	}
-	.formats button:hover:not(:disabled) {
-		background: var(--app-track);
-	}
-	.formats button:focus-visible {
-		outline-offset: -3px;
-	}
-	.formats button:disabled {
-		cursor: default;
-	}
-	.off {
-		opacity: 0.45;
-	}
-	.panes {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		/* A letter page at the preview's width, with the preview's margins. */
-		grid-template-rows: calc((50cqi - 4rem) * 11 / 8.5 + 2rem);
 	}
 	.way {
 		display: flex;
 		flex-direction: column;
-		min-height: 0;
+		height: 100%;
+	}
+	.qm-embed :global(.qm-editor),
+	.way {
 		background: var(--qd-paper);
+	}
+	.qm-embed :global(.qm-preview),
+	.qm-sheet {
+		background: var(--qd-desk);
 	}
 	.surface {
 		position: relative;
@@ -416,9 +327,6 @@
 		inset: 0;
 		width: 100%;
 		height: 100%;
-	}
-	.surface > :global(.qm-editor) {
-		background: var(--qd-paper);
 	}
 	textarea {
 		resize: none;
@@ -446,19 +354,7 @@
 		border: 0;
 	}
 	.refused {
-		color: var(--app-danger);
-	}
-	.sheet {
-		min-width: 0;
-		border-inline-start: 1px solid var(--qd-rule);
-		background: var(--qd-desk);
-	}
-	.sheet > :global(.qm-preview) {
-		height: 100%;
-		background: var(--qd-desk);
-	}
-	.stale > :global(.qm-preview) {
-		opacity: 0.45;
+		color: light-dark(#9e1518, #f9786c);
 	}
 	.loading {
 		display: grid;
@@ -481,53 +377,6 @@
 	@media (prefers-reduced-motion: reduce) {
 		.loading span {
 			animation-duration: 4s;
-		}
-		.thumb {
-			transition: none;
-		}
-	}
-	@media (max-width: 50rem) {
-		.track button {
-			min-height: 2.5rem;
-			padding-inline: 0;
-		}
-		header {
-			grid-template-columns: auto auto;
-			gap: 0.5rem;
-			padding: 0.5rem 0.75rem;
-			font-size: 0.8125rem;
-		}
-		.track {
-			grid-column: 1 / -1;
-			grid-row: 2;
-			grid-template-columns: repeat(var(--options), minmax(0, 1fr));
-			justify-self: stretch;
-		}
-		.formats button {
-			min-height: 2.375rem;
-			padding-inline: 0.625rem;
-		}
-		.panes {
-			grid-template-columns: minmax(0, 1fr);
-			grid-template-rows: calc((100cqi - 4rem) * 11 / 8.5 + 2rem);
-		}
-		.way,
-		.sheet {
-			grid-area: 1 / 1;
-		}
-		.sheet {
-			border-inline-start: 0;
-		}
-		.paged .way,
-		.panes:not(.paged) .sheet {
-			visibility: hidden;
-		}
-		/* What is wrong with the text shows over the page too. */
-		.said {
-			position: relative;
-			z-index: 1;
-			background: var(--qd-panel);
-			visibility: visible;
 		}
 	}
 </style>

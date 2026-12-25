@@ -47,22 +47,29 @@ const converter = Astro.locals.starlightRoute.id === 'typst-to-word';
 		max-width: 18ch;
 		font-size: clamp(2.4rem, 5vw, 3.25rem);
 	}
-	/* Holds the demo's height, which DataToPage's header and panes add up to, so the page keeps its place while the demo loads. */
+	/* Holds the demo's height, which the preset's head and panes add up to, so the page keeps its place while the demo loads. */
 	.stage {
+		--head: 3.5rem;
+		--pane: 50cqi - 1px;
 		container-type: inline-size;
 	}
 	.stage > :global(astro-island) {
 		display: block;
-		min-height: calc(3.5rem + 3px + (50cqi - 4rem) * 11 / 8.5 + 2rem);
+		min-height: calc(2px + (var(--head)) + ((var(--pane)) - 2rem) * 11 / 8.5 + 2rem);
 	}
 	.stage > :global(astro-island[ssr]) {
 		border: 1px solid var(--qd-rule);
-		border-radius: 12px;
+		border-radius: 8px;
 		background: var(--qd-panel);
 	}
-	@media (max-width: 50rem) {
+	@container (width < 50rem) {
 		.stage > :global(astro-island) {
-			min-height: calc(6.75rem + 3px + (100cqi - 4rem) * 11 / 8.5 + 2rem);
+			--pane: 100cqi - 2px;
+		}
+	}
+	@container (width < 38rem) {
+		.stage > :global(astro-island) {
+			--head: 6.25rem + 5px;
 		}
 	}
 	.links {
