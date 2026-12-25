@@ -304,6 +304,16 @@
 		--qm-tail: 1rem;
 		box-shadow: 0 30px 60px -40px rgb(0 0 0 / 0.35);
 	}
+	/* The picker stands in the middle of the box while both panes show. */
+	@container qm-embed (width >= 50rem) {
+		.qm-head {
+			display: grid;
+			grid-template-columns: 1fr auto 1fr;
+		}
+		.qm-tabs {
+			justify-self: start;
+		}
+	}
 	.way {
 		display: flex;
 		flex-direction: column;
