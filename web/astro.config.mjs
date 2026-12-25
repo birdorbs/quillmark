@@ -101,6 +101,8 @@ export default defineConfig({
 		svelte()
 	],
 	vite: {
+		// The first browsers with `light-dark()`: a lower target rewrites it, and the editor's preset loses its colours.
+		build: { cssTarget: ['chrome123', 'edge123', 'firefox128', 'safari18'] },
 		server: { fs: { allow: ['..'] } },
 		optimizeDeps: { exclude: ['@quillmark/wasm', '@quillmark/fonts'] },
 		worker: { format: 'es' }
