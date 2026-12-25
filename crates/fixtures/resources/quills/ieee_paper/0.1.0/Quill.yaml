@@ -3,7 +3,7 @@ quill:
   name: ieee_paper
   version: 0.1.0
   backend: typst
-  description: Two-column IEEE conference or journal paper, set by the charged-ieee Typst template
+  description: A two-column academic paper in IEEE style, with numbered equations, tables, citations and references
   license: MIT-0
   homepage: https://typst.app/universe/package/charged-ieee
 schema:

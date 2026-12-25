@@ -2,7 +2,7 @@ quill:
   name: status_report
   version: 0.2.0
   backend: typst
-  description: A project status report — a date, a state enum, and one card per milestone
+  description: A one-page project status report, with its state and one entry per milestone
 
 typst:
   plate_file: plate.typ
@@ -38,7 +38,7 @@ schema:
         description: Who to ask about this report.
 
   milestone:
-    title: Milestones
+    title: Milestone
     description: One milestone and what is left on it.
     body:
       example: To be held in the parking lot with a cardboard printer of equal size.
