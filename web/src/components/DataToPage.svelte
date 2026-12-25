@@ -304,6 +304,21 @@
 		--qm-tail: 1rem;
 		box-shadow: 0 30px 60px -40px rgb(0 0 0 / 0.35);
 	}
+	/* The page is what the ways to write it make, so its tab stands apart from theirs. */
+	.qm-tabs > .qm-switch {
+		position: relative;
+		color: var(--qd-accent);
+	}
+	.qm-tabs > .qm-switch::before {
+		content: '';
+		position: absolute;
+		inset-block: 0.5rem;
+		inset-inline-start: -1px;
+		border-inline-start: 1px solid color-mix(in oklab, var(--qd-ink) 25%, transparent);
+	}
+	.qm-tabs > .qm-switch[aria-selected='true']::before {
+		opacity: 0;
+	}
 	/* The picker stands in the middle of the box while both panes show. */
 	@container qm-embed (width >= 50rem) {
 		.qm-head {
