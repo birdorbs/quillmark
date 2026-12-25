@@ -14,7 +14,7 @@ Every business in an example, here and in the repositories that build on Quillma
 | <img src="architects-round.svg" alt="" width="40"> | [Birdorbs Architects](architects.svg) | Letters, memos and press releases, to scale |  | `#1d4a86` `#e9f1fb` |
 | <img src="university-round.svg" alt="" width="40"> | [University of Birdorbs](university.svg) | Papers and syllabuses | Avis orbis est | `#7b1e2e` `#fbf3e4` `#dcb26a` |
 | <img src="elementary-round.svg" alt="" width="40"> | [Birdorbs Elementary School](elementary.svg) | Lesson plans, newsletters, certificates |  | `#d3eaf7` `#1b3d6d` `#d9412f` `#2360b4` `#2f9a57` `#f08a1d` |
-| <img src="supper-room-round.svg" alt="" width="40"> | [The Birdorbs Supper Room](supper-room.svg) | Menus and gift certificates |  | `#f1cdb8` `#5a2338` |
+| <img src="chez-birdorbs-round.svg" alt="" width="40"> | [Chez Birdorbs](chez-birdorbs.svg) | Menus and gift certificates |  | `#f1cdb8` `#5a2338` |
 | <img src="theatre-round.svg" alt="" width="40"> | [Birdorbs Theatre](theatre.svg) | Tickets. One light, one orb |  | `#17141a` `#b3202c` `#ffd966` |
 
 Each company has a sign, `<company>.svg`, and a round mark, `<company>-round.svg`. The type in both is outlines, so they need no font. A quill holds the files it renders with, so one that shows a sign carries a copy.
