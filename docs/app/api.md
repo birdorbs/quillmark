@@ -29,7 +29,7 @@ A request carries its document in one of three forms:
 
 - **JSON**, with `quill` beside it: `{"quill": "letter", "document": {"fields": {…}, "body": "…"}}`. `fields` holds each field's value, `body` is Markdown, and `cards` lists any cards in order, each `{kind, fields, body}`. `GET /api/quills/{ref}` returns its JSON Schema.
 - **Markdown**, which names its own quill in `$quill`. It goes in `document` as a string, or as the whole body under `content-type: text/markdown` with the rest of the request in the query, where `pages` is comma-separated. The query is read only beside a Markdown body: a request key there beside JSON is a `400`.
-- **A link** that [Copy link](index.md#4-send-the-link) or `POST /api/link` made, as a string in `document`. Send all of it: a link that lost a character is a `400`.
+- **A link** that [Copy link](index.md#4-send-the-link) or `POST /api/link` made, as a string in `document`. Send all of it: a link that lost a character is a `400`. To read or change a document someone sent you, validate its link and take the document from the answer.
 
 ```sh
 curl -X POST 'localhost:4175/api/render?format=png&pages=0' -H 'content-type: text/markdown' \
@@ -40,21 +40,22 @@ A quill reference is a name, or a name and a version: `letter`, `letter@1.0`, `l
 
 ## Validate
 
-`POST /api/validate` takes `{ document, quill?, attachments? }` and answers `ok`, `pages`, the diagnostics and the document back in both forms, to edit and send again. It runs every check a PDF render does, so it takes as long as one, and what it lists is all a render would: a misspelled field, a missing image, a letter the fonts lack, and the template's own checks, such as milestones that do not add up to the fee.
+`POST /api/validate` takes `{ document, quill?, attachments? }` and answers `ok`, `pages`, the diagnostics and the document back in both forms, to edit and send again. It runs every check a PDF render does, and takes as long as one. It lists a misspelled field, a missing image, a letter the fonts lack, and the template's own checks, such as milestones that do not add up to the fee.
 
-A document that fails is still a `200`: the answer is the verdict. `ok` is false for an error alone, so read the warnings too. Each diagnostic carries a stable [code](https://github.com/birdorbs/quillmark/blob/main/prose/references/diagnostic-codes.md), its `path` in the document and a hint.
+A document that fails is still a `200`: the answer is the verdict. `ok` is false for an error alone, so read the warnings too; `strict` is for render alone. Each diagnostic carries a stable [code](https://github.com/birdorbs/quillmark/blob/main/prose/references/diagnostic-codes.md), its `path` in the document and a hint.
 
 No field is required, so nothing reports one left blank. Check that the fields you need are filled before you render.
 
 ## Render
 
-`POST /api/render` answers the file's bytes. `format` is `pdf`, `docx`, `png` or `svg`, and `pdf` by default. Under `Accept: application/json` it answers every page as base64 beside the diagnostics. For the blank form, send `{"fields": {}}`; `GET /api/quills/{ref}` returns the example.
+`POST /api/render` answers the file's bytes. `format` is `pdf`, `docx`, `png` or `svg`, and `pdf` by default. Every key below goes in the JSON request. Under `Accept: application/json` it answers every page as base64 beside the diagnostics. For the blank form, send `{"fields": {}}`; `GET /api/quills/{ref}` returns the example.
 
 | Key | Sets |
 |---|---|
 | `format` | The output format |
 | `pages` | Which PNG or SVG pages, counted from 0, each once |
 | `ppi` | Pixels per inch for PNG |
+| `strict` | Refuse a document validate warns about |
 | `today` | The `YYYY-MM-DD` a `today` date renders as |
 | `title` | The PDF or Word document title |
 | `attachments` | The images a document names, as base64 under their keys |
