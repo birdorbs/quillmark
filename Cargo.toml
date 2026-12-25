@@ -88,7 +88,7 @@ unicase = "2.6"
 time = { version = "0.3.44", features = ["formatting", "parsing"] }
 # Pinned to the version the Typst toolchain (typst-pdf → krilla) already forces,
 # so the workspace links a single copy of the PDF writer.
-pdf-writer = "0.15.0"
+pdf-writer = "0.16.0"
 typst = "0.15.1"
 typst-layout = "0.15.1"
 typst-pdf = "0.15.1"

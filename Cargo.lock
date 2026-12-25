@@ -1364,7 +1364,7 @@ checksum = "a0b3db92c4917aad24ff30d61413a9a7509ae88b27aee1ae34eff881e1d2723a"
 dependencies = [
  "flate2",
  "hayro-syntax",
- "pdf-writer",
+ "pdf-writer 0.15.0",
 ]
 
 [[package]]
@@ -1813,7 +1813,7 @@ dependencies = [
  "image-webp",
  "imagesize",
  "indexmap",
- "pdf-writer",
+ "pdf-writer 0.15.0",
  "png",
  "rayon",
  "rustc-hash",
@@ -2164,6 +2164,18 @@ name = "pdf-writer"
 version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f5e456864a7a304047bff84977dc6fb162bd956475d40ba50b2dcecaada7f753"
+dependencies = [
+ "bitflags",
+ "itoa",
+ "memchr",
+ "ryu",
+]
+
+[[package]]
+name = "pdf-writer"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4ebae694e2aa3805ba367e04697e9b41ebe8954ef86ae32b69534f4829899f3d"
 dependencies = [
  "bitflags",
  "itoa",
@@ -2622,7 +2634,7 @@ name = "quillmark-fixtures"
 version = "0.154.2"
 dependencies = [
  "lopdf",
- "pdf-writer",
+ "pdf-writer 0.16.0",
 ]
 
 [[package]]
@@ -2630,7 +2642,7 @@ name = "quillmark-pdf"
 version = "0.154.2"
 dependencies = [
  "lopdf",
- "pdf-writer",
+ "pdf-writer 0.16.0",
  "proptest",
  "quillmark-core",
  "quillmark-fixtures",
