@@ -7,7 +7,9 @@
 //! the writer refuses, conform leaves the value authored and warns.
 
 use crate::document::edit::resolve_field_write;
-use crate::document::{Card, Document, EditError, Parsed, PayloadItem, TITLE_FIELD};
+use crate::document::{
+    Card, Document, EditError, Parsed, PayloadItem, TITLE_FIELD, dropped_constructs,
+};
 use crate::path::DocPath;
 use crate::quill::config::field_contains_content;
 use crate::{
@@ -144,18 +146,18 @@ fn conform_card(schema: &CardSchema, card: &mut Card, base: &DocPath, diags: &mu
         if !field_contains_content(field) {
             continue;
         }
-        let read = card.payload().get_as(name, field);
-        let counted = matches!(read, Some(std::borrow::Cow::Owned(_)));
-        match resolve_field_write(name, read.as_deref().unwrap_or(value), field, base) {
-            Ok((conformed, mut drops)) => {
+        let mut dropped = Vec::new();
+        let read = card.payload().counted(name, value, field, &mut dropped);
+        match resolve_field_write(name, &read, field, base) {
+            Ok((conformed, drops)) => {
                 if &conformed != value {
-                    // Content reports no drop, so the string it was read from does.
-                    if counted
-                        && let Ok((_, of_string)) = resolve_field_write(name, value, field, base)
-                    {
-                        drops = of_string;
-                    }
                     diags.extend(drops);
+                    for (at, drop) in dropped {
+                        let path = at
+                            .iter()
+                            .fold(base.field(name), |path, seg| path.segment(seg));
+                        diags.extend(dropped_constructs(vec![drop], Some(&path)));
+                    }
                     updates.push((name.clone(), conformed));
                 }
             }

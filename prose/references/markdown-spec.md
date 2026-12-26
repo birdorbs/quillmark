@@ -424,8 +424,9 @@ keeps its outline. This holds for every text on its own, a card's and a
 a plain `#` is a paragraph of strong text, reported under
 `parse::dropped_construct`. Export always writes from `##`. Rationale: a file's
 outline is then the document's, and a level stored before titles existed keeps
-its meaning. A markdown string in a row older than 0.155.0 counts from `#`,
-as it was written.
+its meaning. A markdown string among the fields of a row older than
+0.155.0 counts from `#`, as it was written. One among a `$seed` overlay's
+fields counts from `##`.
 
 **A newline inside a paragraph is a line break.** CommonMark reads it as a
 soft break, which renders as a space. Here it is the break CommonMark spells

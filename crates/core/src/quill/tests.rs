@@ -1541,11 +1541,30 @@ schema:
     doc = serde_json::from_value(saved).unwrap();
     assert_eq!(check(&doc, &[2, 3]), [vec![2], vec![1, 2]]);
 
+    let mut revised = doc.clone();
+    let edited = revised.to_markdown().replace("code: ", "# aside\ncode: ");
+    let _ = revised.revise(&edited).unwrap();
+    assert_eq!(check(&revised, &[2, 3]), [vec![2], vec![1, 2]]);
+    let _ = quill.writer(&mut revised).revise_document(&edited).unwrap();
+    assert_eq!(check(&revised, &[2, 3]), [vec![2], vec![1, 2]]);
+
     let mut conformed = doc.clone();
     assert_eq!(quill.conform(&mut conformed).unwrap(), []);
     assert_eq!(check(&conformed, &[2, 3]), [vec![2], vec![1, 2]]);
     let again = quill.parse(&conformed.to_markdown()).unwrap().document;
     assert_eq!(check(&again, &[2, 3]), [vec![2], vec![1, 2]]);
+
+    let mut deep = row(STORAGE_V0_154_0);
+    let items = deep["main"]["payload"]["items"].as_array_mut().unwrap();
+    items[4]["value"] = serde_json::json!(["", "## Two\n\n###### Six"]);
+    let mut deep: Document = serde_json::from_value(deep).unwrap();
+    let told = quill.conform(&mut deep).unwrap();
+    let told = told.iter().map(|d| (d.code.as_deref(), d.path.as_deref()));
+    let dropped = (
+        Some(crate::document::DROPPED_CONSTRUCT),
+        Some("main.parts[1]"),
+    );
+    assert_eq!(told.collect::<Vec<_>>(), [dropped]);
 
     let mut writer = doc.unchecked();
     let same = serde_json::json!("## Two\n\n### Three");

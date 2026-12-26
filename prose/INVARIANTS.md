@@ -106,6 +106,8 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **A title given as a string rests as written until conform reads it by its kind.** A row and an unbound source cannot say whether `$E=mc^2$` is an equation or eight characters, so an earlier read would break a `text` field that prints its string literally. The content it becomes names the reading, `codec: plain` for literal words, and storage, the card wire, a hash and a revise that leaves the words be all keep it: without it an export escapes words that are read back literally, and each save adds another escape.
 
+**A markdown string from a row older than 0.155.0 keeps its count from `#`.** Such a string was written where `##` is the second level, and no load knows which strings a quill reads as markdown. The payload names the fields that hold one, and a row saved before a quill has read them carries the names as `headings_from_one`: without it a load and a save would raise every heading a level.
+
 **Closed envelopes, opaque carriers.** An unknown key on a content object refuses at a write's decode, so a newer build's key fails loudly in an older reader. Island props and `x-` attrs are opaque and round-trip untouched, except the key an image names its attachment by: `src`, which the lenient read takes from a `url` stored before 0.153, since that content can sit in an untagged payload value.
 
 **A hash holds within one storage tag.** `Document::hash` digests the tag, so a storage bump moves it for an equal document.

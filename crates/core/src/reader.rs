@@ -28,6 +28,7 @@
 //! `&Document` and `&QuillConfig`, so it cannot cross a lifetime-free binding
 //! boundary; those surfaces construct one per call from the quill handle.
 
+use quillmark_content::markdown::{ImportWarning, from_markdown_from_one};
 use quillmark_content::model::Content;
 
 use crate::document::edit::field_decode;
@@ -279,12 +280,12 @@ pub(crate) enum Leaves {
     /// passes as written, as does a leaf that decodes under neither encoding,
     /// so importing the projection stores the same value.
     Preserve,
-    /// The read of a value from a row older than
-    /// [`STORAGE_V0_155_0`](crate::document::STORAGE_V0_155_0): a markdown
-    /// string becomes the content it is with its heading levels counted from
-    /// `#`, and every other leaf passes as written.
-    FromOne,
 }
+
+/// What a walk of a value makes of one content leaf, at its path from the
+/// field.
+type OnLeaf<'a> = dyn FnMut(&serde_json::Value, &FieldSchema, &[PathSegment]) -> Result<serde_json::Value, EditError>
+    + 'a;
 
 /// Project `value` through `schema`'s type tree into the values form: every
 /// content leaf to its codec's text, every other node verbatim, descending
@@ -304,27 +305,57 @@ pub(crate) fn project_value(
     leaves: Leaves,
     at: &mut Vec<PathSegment>,
 ) -> Result<serde_json::Value, EditError> {
-    if value.is_null() {
-        return Ok(serde_json::Value::Null);
-    }
-    if let Some(codec) = schema.r#type.codec() {
+    map_leaves(value, schema, at, &mut |value, schema, at| {
+        let Some(codec) = schema.r#type.codec() else {
+            return Ok(value.clone());
+        };
         if leaves == Leaves::Preserve && value.is_string() {
             return Ok(value.clone());
         }
-        if leaves == Leaves::FromOne {
-            let read = match (&schema.r#type, value.as_str()) {
-                (FieldType::RichText { shape }, Some(text)) => {
-                    quillmark_content::markdown::from_markdown_from_one(text, shape.admit()).ok()
-                }
-                _ => None,
-            };
-            return Ok(read.map_or_else(|| value.clone(), |read| read.content.to_value()));
-        }
-        return match codec.decode_field(value) {
+        match codec.decode_field(value) {
             Ok(content) => Ok(serde_json::Value::String(codec.project(&content))),
             Err(_) if leaves == Leaves::Preserve => Ok(value.clone()),
             Err(e) => Err(field_decode(name, at, codec, e)),
+        }
+    })
+}
+
+/// `value`, a field's in a row older than
+/// [`STORAGE_V0_155_0`](crate::document::STORAGE_V0_155_0), with each markdown
+/// string the content it is where its heading levels count from `#`. Pushes
+/// each construct a string drops with its path from the field.
+pub(crate) fn read_from_one(
+    value: &serde_json::Value,
+    schema: &FieldSchema,
+    drops: &mut Vec<(Vec<PathSegment>, ImportWarning)>,
+) -> serde_json::Value {
+    let read = map_leaves(value, schema, &mut Vec::new(), &mut |value, schema, at| {
+        let (FieldType::RichText { shape }, Some(text)) = (&schema.r#type, value.as_str()) else {
+            return Ok(value.clone());
         };
+        // One that does not import stays the string whose read says why.
+        let Ok(read) = from_markdown_from_one(text, shape.admit()) else {
+            return Ok(value.clone());
+        };
+        drops.extend(read.warnings.into_iter().map(|w| (at.to_vec(), w)));
+        Ok(read.content.to_value())
+    });
+    read.expect("no leaf is refused")
+}
+
+/// `value` with `on` run over each content leaf of `schema`'s type tree, a null
+/// aside: the descent of [`project_value`].
+fn map_leaves(
+    value: &serde_json::Value,
+    schema: &FieldSchema,
+    at: &mut Vec<PathSegment>,
+    on: &mut OnLeaf<'_>,
+) -> Result<serde_json::Value, EditError> {
+    if value.is_null() {
+        return Ok(serde_json::Value::Null);
+    }
+    if schema.r#type.codec().is_some() {
+        return on(value, schema, at);
     }
     match (&schema.r#type, value) {
         (FieldType::Array, serde_json::Value::Array(items)) => {
@@ -334,7 +365,7 @@ pub(crate) fn project_value(
             let mut out = Vec::with_capacity(items.len());
             for (index, item) in items.iter().enumerate() {
                 at.push(PathSegment::Index(index));
-                let projected = project_value(name, item, item_schema, leaves, at);
+                let projected = map_leaves(item, item_schema, at, on);
                 at.pop();
                 out.push(projected?);
             }
@@ -342,12 +373,12 @@ pub(crate) fn project_value(
         }
         (FieldType::Object, serde_json::Value::Object(map)) => {
             let props = schema.namespace_props();
-            project_map(name, map, leaves, at, |key| {
+            project_map(map, at, on, |key| {
                 props.and_then(|p| p.get(key)).map(|s| &**s)
             })
         }
         (FieldType::Matrix { .. }, serde_json::Value::Object(map)) => {
-            project_map(name, map, leaves, at, |key| {
+            project_map(map, at, on, |key| {
                 map.get(key)
                     .and_then(|stored| schema.matrix_member(key, stored))
             })
@@ -357,20 +388,19 @@ pub(crate) fn project_value(
         // document carries it. The discriminant declares no cell and rides
         // verbatim.
         (FieldType::Enum { .. }, serde_json::Value::Object(map)) if schema.is_variant_bearing() => {
-            project_map(name, map, leaves, at, |key| schema.variant_field(key))
+            project_map(map, at, on, |key| schema.variant_field(key))
         }
         _ => Ok(value.clone()),
     }
 }
 
-/// The shared object arm of [`project_value`]: every entry projected through the
+/// The shared object arm of [`map_leaves`]: every entry projected through the
 /// schema `cell` resolves for its key, and verbatim where it resolves none (the
 /// schema is a floor, not an allowlist).
 fn project_map<'a>(
-    name: &str,
     map: &serde_json::Map<String, serde_json::Value>,
-    leaves: Leaves,
     at: &mut Vec<PathSegment>,
+    on: &mut OnLeaf<'_>,
     cell: impl Fn(&str) -> Option<&'a FieldSchema>,
 ) -> Result<serde_json::Value, EditError> {
     let mut out = serde_json::Map::with_capacity(map.len());
@@ -379,7 +409,7 @@ fn project_map<'a>(
             None => child.clone(),
             Some(child_schema) => {
                 at.push(PathSegment::Key(key.clone()));
-                let projected = project_value(name, child, child_schema, leaves, at);
+                let projected = map_leaves(child, child_schema, at, on);
                 at.pop();
                 projected?
             }

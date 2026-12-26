@@ -17,6 +17,7 @@ use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use indexmap::IndexMap;
+use quillmark_content::markdown::ImportWarning;
 use quillmark_content::model::{Content, ISLAND_SLOT};
 use serde_json::{Map as JsonMap, Value as JsonValue};
 
@@ -326,10 +327,12 @@ impl Payload {
 
     /// Set [`from_one`](Self::from_one) to the `names` this payload holds.
     pub(crate) fn set_from_one(&mut self, names: impl IntoIterator<Item = String>) {
-        self.from_one = names
-            .into_iter()
-            .filter(|name| self.get(name).is_some())
-            .collect();
+        self.from_one.clear();
+        for name in names {
+            if self.get(&name).is_some() && !self.from_one.contains(&name) {
+                self.from_one.push(name);
+            }
+        }
     }
 
     /// The field named [`TITLE_FIELD`] made the title, where a title can hold
@@ -619,24 +622,28 @@ impl Payload {
     pub(crate) fn get_as(&self, key: &str, schema: &FieldSchema) -> Option<Cow<'_, QuillValue>> {
         match &self.title {
             Some(title) if key == TITLE_FIELD => Some(title_as(title, schema)),
-            _ => self.get(key).map(|value| self.counted(key, value, schema)),
+            _ => {
+                let read = |value| self.counted(key, value, schema, &mut Vec::new());
+                self.get(key).map(read)
+            }
         }
     }
 
-    fn counted<'a>(
+    /// `value`, the field `key`'s, as [`get_as`](Self::get_as) reads it, what
+    /// its markdown drops pushed onto `drops` where it counts
+    /// [from `#`](Self::from_one).
+    pub(crate) fn counted<'a>(
         &self,
         key: &str,
         value: &'a QuillValue,
         schema: &FieldSchema,
+        drops: &mut Vec<(Vec<PathSegment>, ImportWarning)>,
     ) -> Cow<'a, QuillValue> {
         if !self.from_one.iter().any(|name| name == key) {
             return Cow::Borrowed(value);
         }
-        let leaves = crate::reader::Leaves::FromOne;
-        crate::reader::project_value(key, value.as_json(), schema, leaves, &mut Vec::new())
-            .map_or(Cow::Borrowed(value), |read| {
-                Cow::Owned(QuillValue::from_json(read))
-            })
+        let read = crate::reader::read_from_one(value.as_json(), schema, drops);
+        Cow::Owned(QuillValue::from_json(read))
     }
 
     /// [`to_index_map`](Self::to_index_map) for a card of `schema`, each value
@@ -653,7 +660,9 @@ impl Payload {
             if let Some(field) = schema.and_then(|schema| schema.fields.get(name))
                 && let Some(value) = map.get_mut(name)
             {
-                *value = self.counted(name, value, field).into_owned();
+                *value = self
+                    .counted(name, value, field, &mut Vec::new())
+                    .into_owned();
             }
         }
         map
