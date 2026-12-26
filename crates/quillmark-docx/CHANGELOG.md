@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.2.1 - 2026-12-26
+
+Nothing to change on upgrade: the writer and its notices are as they were in 1.2.0.
+
+- **The README is shorter**, and says which Typst each major builds against under Versions (#3029, #3035).
+
 ## v1.2.0 - 2026-12-23
 
 - **`docx::font_weight_flattened` says when a weight is lost.** Word holds a regular and a bold of each font, so text in another weight, such as light or medium, is shown in one of them, and nothing said so (#3015).
