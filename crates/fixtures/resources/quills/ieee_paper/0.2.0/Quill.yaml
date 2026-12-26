@@ -10,7 +10,10 @@ quill:
 schema:
   main:
     label: Paper
-    description: The paper's title block, abstract and references. Its text is in the section cards.
+    description: The paper's title block, references and, as its body, the abstract. The text is in the section cards.
+    body:
+      description: The abstract, a brief summary of the paper. Leave blank for none.
+      example: We compare the distances and periods of five planets and four moons, and find that each family keeps Kepler's third law to within 0.2%.
     title:
       description: The paper's title.
       example: Kepler's Third Law, From the Planets to the Moons of Jupiter
@@ -28,26 +31,11 @@ schema:
             email: { type: text, description: Prints as a mailto link. }
         example:
           - { name: Dolores Sitamet, department: Department of Physics, organization: University of Birdorbs }
-      abstract:
-        type: richtext
-        shape: blocks
-        example: We compare the distances and periods of five planets and four moons, and find that each family keeps Kepler's third law to within 0.2%.
-        description: A brief summary of the paper. Leave blank for none.
       index_terms:
         type: array
         items: { type: richtext }
         example: [Orbits, Planets, Moons]
         description: Keywords, printed after the abstract.
-      paper_size:
-        type: enum
-        values: [us_letter, a4]
-        default: us_letter
-        description: Also sets the margins.
-      figure_supplement:
-        type: enum
-        values: [Fig., Figure]
-        default: Fig.
-        description: How the text refers to a figure. Computer-related publications use Figure.
       bibliography:
         type: bibliography
         description: The references as BibTeX entries, the contents of a .bib file.
@@ -67,6 +55,19 @@ schema:
             author={Galilei, Galileo},
             year=1610
           }
+      layout:
+        type: object
+        properties:
+          paper_size:
+            type: enum
+            values: [us_letter, a4]
+            default: us_letter
+            description: Also sets the margins.
+          figure_supplement:
+            type: enum
+            values: [Fig., Figure]
+            default: Fig.
+            description: How the text refers to a figure. Computer-related publications use Figure.
 
   section:
     label: Section

@@ -4,7 +4,7 @@
 
 #show: ieee.with(
   title: [#qm.ink(d, "$title")],
-  abstract: qm.ink(d, "abstract"),
+  abstract: d.at("$body", default: none),
   authors: d.authors.map(a => {
     let o = (name: qm.str(a.name))
     for k in ("department", "organization", "location") { if a.at(k) != "" { o.insert(k, qm.ink(a, k)) } }
@@ -12,9 +12,9 @@
     o
   }),
   index-terms: d.index_terms,
-  paper-size: if d.paper_size == "a4" { "a4" } else { "us-letter" },
+  paper-size: if d.layout.paper_size == "a4" { "a4" } else { "us-letter" },
   bibliography: if d.bibliography != none { bibliography(d.bibliography) },
-  figure-supplement: if d.figure_supplement == "Figure" [Figure] else [Fig.],
+  figure-supplement: if d.layout.figure_supplement == "Figure" [Figure] else [Fig.],
 )
 #set table(inset: (x: 8pt, y: 4pt), stroke: (x, y) => if y <= 1 { (top: 0.5pt) },
   fill: (x, y) => if y > 0 and calc.rem(y, 2) == 0 { rgb("#efefef") })
