@@ -18,7 +18,8 @@ use quillmark_content::model::Content;
 use serde_json::Value as JsonValue;
 use serde_saphyr::SerializerOptions;
 
-use super::payload::{Payload, PayloadItem};
+use super::fences::card_line_for;
+use super::payload::{Payload, PayloadItem, TITLE_FIELD};
 use super::prescan::NestedComment;
 use super::{Card, Document};
 use crate::path::DocPath;
@@ -68,6 +69,8 @@ impl Document {
     ///    identity marks and content-only marks do not survive a
     ///    `to_markdown`→`from_markdown` round-trip. The storage DTO is the
     ///    lossless carrier; the guarantee above holds for every other field.
+    ///    A title's codec is its kind's to say, so a title of literal words
+    ///    reads back as literal once a quill conforms it.
     ///
     /// 2. **Emit-idempotent.** `to_markdown` is a pure function of `doc`; two
     ///    calls on the same `doc` return byte-equal strings.
@@ -108,10 +111,8 @@ impl Document {
         // dropped: a value, not a file).
         emit_card(&mut out, self.main(), &DocPath::main(), anchors);
 
-        // The separator is normalised before each block, so edited bodies that
-        // lack a trailing blank line still round-trip.
         for (i, card) in self.cards().iter().enumerate() {
-            ensure_blank_before_fence(&mut out);
+            ensure_blank_above(&mut out);
             emit_card(&mut out, card, &DocPath::card(card.kind(), i), anchors);
         }
 
@@ -125,13 +126,72 @@ impl Document {
     }
 }
 
+/// A card's `#` line, its fields block and its text, each apart by a blank
+/// line. A title no kind has read yet stays in the block, as the string it is.
+/// A card of no fields writes no block, but where its text opens with code its
+/// card would read as one.
 fn emit_card(out: &mut String, card: &Card, at: &DocPath, anchors: Option<&Anchors>) {
-    emit_block(out, card, at, anchors);
-    let body = match anchors {
-        None => quillmark_content::markdown::to_markdown(card.body()),
-        Some(anchors) => annotated(card.body(), &at.body(), anchors),
+    let spell = |content: &Content, path: DocPath| match anchors {
+        None => quillmark_content::markdown::to_markdown(content),
+        Some(anchors) => annotated(content, &path, anchors),
     };
-    append_body(out, &body);
+    let unread = card
+        .payload()
+        .title_value()
+        .filter(|title| title.as_json().is_string());
+    let title = card
+        .title()
+        .filter(|_| unread.is_none())
+        .map(|title| on_title_line(title, |title| spell(title, at.title())));
+    let title = title.as_deref();
+    match card.kind().filter(|_| *at != DocPath::main()) {
+        Some(kind) => {
+            out.push_str(&card_line_for(kind, title));
+            out.push('\n');
+        }
+        None => {
+            if let Some(title) = title {
+                out.push_str(&format!("# {title}\n"));
+            }
+        }
+    }
+
+    let mut fields = String::new();
+    emit_items(
+        &mut fields,
+        card.payload(),
+        unread,
+        anchors.map(|a| (at, a)),
+    );
+    let body = spell(card.body(), at.body());
+    if !fields.is_empty() || super::fences::opens_fields(&body) {
+        ensure_blank_above(out);
+        let fence = fence_over(&fields);
+        out.push_str(&format!("{fence}yaml\n{fields}{fence}\n"));
+    }
+    if !body.is_empty() {
+        ensure_blank_above(out);
+        out.push_str(&body);
+    }
+}
+
+/// `title` as its `#` line writes it, `spell` writing markdown. A heading's line
+/// holds what a title's does: its text, every closing `#` and `::` escaped.
+pub(super) fn on_title_line(mut title: Content, spell: impl Fn(&Content) -> String) -> String {
+    title.blocks[0].kind = quillmark_content::model::BlockKind::heading(1);
+    let heading = spell(&title);
+    heading.trim_start_matches('#').trim_start().to_string()
+}
+
+/// The tilde fence longer than every one a line of `fields` holds: a reader of
+/// plain CommonMark closes a block at an indented fence too.
+fn fence_over(fields: &str) -> String {
+    let longest = fields
+        .lines()
+        .map(|line| line.trim_start().bytes().take_while(|&b| b == b'~').count())
+        .max()
+        .unwrap_or(0);
+    "~".repeat(3.max(longest + 1))
 }
 
 /// `content`'s annotated markdown, its anchors pushed at `path`.
@@ -164,16 +224,6 @@ fn annotated_as(
             line: a.line,
         }));
     read.markdown
-}
-
-/// Append a card's markdown body after its closing fence, separated by one
-/// blank line (the conventional card-yaml shape). Empty bodies append nothing:
-/// the fence closes and the next block (or EOF) follows.
-fn append_body(out: &mut String, body: &str) {
-    if !body.is_empty() {
-        out.push('\n');
-        out.push_str(body);
-    }
 }
 
 fn emit_meta_line(out: &mut String, key: &str, value: &str, trailer: Option<&str>) {
@@ -344,16 +394,10 @@ impl KeyPos {
     }
 }
 
-fn emit_block(out: &mut String, card: &Card, at: &DocPath, anchors: Option<&Anchors>) {
-    out.push_str("~~~\n");
-    emit_items(out, card.payload(), anchors.map(|a| (at, a)));
-    out.push_str("~~~\n");
-}
-
 /// Walk the unified item list and emit each entry. An `inline: true` comment
 /// immediately following a non-comment item is consumed as that item's trailer.
 pub(super) fn emit_payload_items(out: &mut String, payload: &Payload) {
-    emit_items(out, payload, None);
+    emit_items(out, payload, payload.title_value(), None);
 }
 
 /// The payload's fields alone, without its comments or `$` keys.
@@ -368,53 +412,43 @@ pub(super) fn emit_payload_fields(out: &mut String, payload: &Payload) {
 }
 
 /// [`emit_payload_items`], each content field annotated with its anchors
-/// collected under the card at `annotate`'s path.
-fn emit_items(out: &mut String, payload: &Payload, annotate: Option<(&DocPath, &Anchors)>) {
+/// collected under the card at `annotate`'s path, and `title` below the `$` keys
+/// above the first field.
+fn emit_items(
+    out: &mut String,
+    payload: &Payload,
+    title: Option<&crate::value::QuillValue>,
+    annotate: Option<(&DocPath, &Anchors)>,
+) {
     let items = payload.items();
     let comments = Comments::by_owner(payload.nested_comments());
     let comments_of = |key: &str| comments.get(key).unwrap_or(EmitCtx::EMPTY.comments);
-    let after = |last: Option<usize>| match last.map_or(0, |k| k + 1) {
-        i if matches!(
-            items.get(i),
+    let head = items
+        .iter()
+        .position(|item| matches!(item, PayloadItem::Field { .. }))
+        .unwrap_or(items.len());
+    let is_key = |item: &PayloadItem| !matches!(item, PayloadItem::Comment { .. });
+    let title_at = items[..head].iter().rposition(is_key).map_or(0, |last| {
+        let trailed = matches!(
+            items.get(last + 1),
             Some(PayloadItem::Comment { inline: true, .. })
-        ) =>
-        {
-            i + 1
-        }
-        i => i,
-    };
-    let kind_at = after(
-        items
-            .iter()
-            .position(|item| matches!(item, PayloadItem::Quill { .. })),
-    );
-    let title_at = after(
-        items
-            .iter()
-            .rposition(|item| super::meta::meta_key(item).is_some()),
-    )
-    .max(kind_at);
-    let mut i = 0;
-    while i <= items.len() {
-        if i == kind_at
-            && let Some(kind) = payload.kind()
-        {
-            emit_meta_line(out, "kind", kind, None);
-        }
-        if i == title_at
-            && let Some(title) = payload.title_value()
-        {
-            let field = annotate.map(|(card, anchors)| (card.title(), anchors));
+        );
+        last + 1 + usize::from(trailed)
+    });
+    let mut title = title.map(|title| title.as_json());
+    let mut emit_title = |out: &mut String| {
+        if let Some(title) = title.take() {
             let ctx = EmitCtx {
                 project_content: true,
-                annotate: field.as_ref().map(|(path, anchors)| (path, *anchors)),
                 ..EmitCtx::EMPTY
             };
-            let pos = KeyPos::Line(0);
-            emit_field_at(out, super::TITLE_FIELD, title.as_json(), pos, ctx, None);
+            emit_field_at(out, TITLE_FIELD, title, KeyPos::Line(0), ctx, None);
         }
-        if i == items.len() {
-            break;
+    };
+    let mut i = 0;
+    while i < items.len() {
+        if i == title_at {
+            emit_title(out);
         }
         let trailer = items.get(i + 1).and_then(|next| match next {
             PayloadItem::Comment { text, inline: true } => Some(text.as_str()),
@@ -455,6 +489,7 @@ fn emit_items(out: &mut String, payload: &Payload, annotate: Option<(&DocPath, &
         }
         i += if consumed_trailer { 2 } else { 1 };
     }
+    emit_title(out);
 }
 
 /// The projection of a content object under the codec it names, or `None`
@@ -462,7 +497,7 @@ fn emit_items(out: &mut String, payload: &Payload, annotate: Option<(&DocPath, &
 /// text, any other its markdown. Emit applies it at every depth of a field's
 /// value: a top-level field, an object property, an array element.
 ///
-/// Projecting keeps card-yaml markdown-clean rather than carrying a nested
+/// Projecting keeps a fields block markdown-clean rather than carrying a nested
 /// `{text, blocks, containers, marks, anchors, islands}` tree. It is lossy:
 /// island ids and content-only marks do not survive, and the storage DTO is
 /// the lossless carrier.
@@ -498,9 +533,8 @@ pub(super) fn canonical_content(value: &JsonValue) -> Option<Content> {
     (as_written == content.to_json()).then_some(content)
 }
 
-/// Ensure `out` ends with `\n\n` so the next fence has a blank line above it.
-/// No-op on empty `out`: a block at line 1 needs no separator.
-fn ensure_blank_before_fence(out: &mut String) {
+/// End `out` with a blank line, where it holds anything.
+fn ensure_blank_above(out: &mut String) {
     if out.is_empty() {
         return;
     }
@@ -918,7 +952,7 @@ mod tests {
     use crate::value::QuillValue;
 
     fn assert_scalar_round_trips(value: serde_json::Value) {
-        let mut yaml = String::from("~~~card-yaml\n$quill: q\n$kind: main\nv: ");
+        let mut yaml = String::from("~~~yaml\n$quill: q\nv: ");
         yaml.push_str(&saphyr_emit_scalar(&value));
         yaml.push_str("\n~~~\n");
         let doc = crate::document::Document::parse(&yaml)

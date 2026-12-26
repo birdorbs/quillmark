@@ -44,14 +44,14 @@ export const TEST_PLATE = `#import "@local/quillmark-helper:0.2.0" as qm
 #body`
 
 /** The document the suites' `test_quill` parses. */
-export const TEST_MARKDOWN = `~~~card-yaml
+export const TEST_MARKDOWN = `# Test Document
+
+~~~yaml
 $quill: test_quill
-$kind: main
-title: Test Document
 author: Test Author
 ~~~
 
-# Hello World
+## Hello World
 
 This is a test document.`
 
@@ -133,9 +133,8 @@ export function makeSampleFormQuill() {
 
 // A filled sample_form document: binds the FullName text field (among others), so
 // the raster carries visible field-value ink.
-export const SAMPLE_FORM_MARKDOWN = `~~~
+export const SAMPLE_FORM_MARKDOWN = `~~~yaml
 $quill: sample_form
-$kind: main
 full_name: Dwight Space
 comments:
   - First comment line.

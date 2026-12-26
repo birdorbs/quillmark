@@ -298,6 +298,7 @@ fn import(markdown: &str, tags: Tags) -> Result<(Walked, Vec<ImportWarning>), Im
         b.run(MarkdownFixer::new(text, events.into_iter(), cells))
     })?;
     let (mut content, mut dropped) = b.finish();
+    crate::model::count_heading_levels(content.lines.iter_mut().map(|line| &mut line.kind));
     let strong = crate::model::deep_headings(
         &content.text,
         content.lines.iter_mut().map(|line| &mut line.kind),

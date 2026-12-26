@@ -197,8 +197,8 @@ fn resolve_card_fields(
     (title, fields, body)
 }
 
-/// Resolve one composable card. A card whose `$kind` names a schema resolves
-/// through the ladder; a card whose `$kind` names none carries its authored
+/// Resolve one composable card. A card whose kind names a schema resolves
+/// through the ladder; a card whose kind names none carries its authored
 /// fields verbatim: no coercion, no ladder, no `$body` row.
 fn card_states(
     config: &QuillConfig,
@@ -321,7 +321,7 @@ schema:
         let quill = quill_from_yaml(QUILL);
         for status in ["", "status:\n"] {
             let doc = parse(&format!(
-                "~~~card-yaml\n$quill: fs_test@1.0\n$kind: main\ntitle: Hello\n{status}~~~\n"
+                "# Hello\n\n~~~yaml\n$quill: fs_test@1.0\n{status}~~~\n"
             ));
             let states = quill.resolve(&doc, test_date());
             for (name, source, value) in [
@@ -353,10 +353,9 @@ schema:
     #[test]
     fn every_row_is_byte_for_byte_with_compile_data() {
         let quill = quill_from_yaml(QUILL);
-        let md = "~~~card-yaml\n$quill: fs_test@1.0\n$kind: main\n\
-                  title: Hello\nintro: \"**bold**\"\nrecipients:\n  - name: Alice\n~~~\n\n\
+        let md = "~~~yaml\n$quill: fs_test@1.0\nintro: \"**bold**\"\nrecipients:\n  - name: Alice\n~~~\n\n\
                   Body prose here.\n\n\
-                  ~~~card-yaml\n$kind: note\nauthor: Zed\n~~~\nNote body.\n";
+                  # note ::\n\n~~~yaml\nauthor: Zed\n~~~\nNote body.\n";
         let doc = parse(md);
         let states = quill.resolve(&doc, test_date());
         let plate = quill.compile_data(&doc, test_date()).expect("compile");

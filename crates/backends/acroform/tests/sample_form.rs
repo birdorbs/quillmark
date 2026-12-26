@@ -6,9 +6,8 @@ use lopdf::Document as PdfDoc;
 use quillmark::{Document, Engine, OutputFormat, RenderOptions};
 
 // `headline` is one line of text, `bio` lines of it.
-const FILLED: &str = "~~~\n\
+const FILLED: &str = "~~~yaml\n\
 $quill: sample_form\n\
-$kind: main\n\
 full_name: Dwight Space\n\
 comments:\n\
   - First comment line.\n\
@@ -153,9 +152,8 @@ fn unbound_widgets_stamp_their_declared_kind_and_take_no_value() {
 /// array render blank.
 #[test]
 fn a_non_ascii_value_round_trips_and_unset_fields_render_blank() {
-    let md = "~~~\n\
+    let md = "~~~yaml\n\
 $quill: sample_form\n\
-$kind: main\n\
 full_name: \"Café — Señor 'Ünïcøde'\"\n\
 agree: false\n\
 favorite_color: red\n\

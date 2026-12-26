@@ -5,7 +5,7 @@ use crate::document::{EditError, Target};
 
 use super::parse;
 
-const SOURCE: &str = "~~~\n$quill: q\n~~~\n\nRevenue grew 12%.\n\nShip v2\n";
+const SOURCE: &str = "~~~yaml\n$quill: q\n~~~\n\nRevenue grew 12%.\n\nShip v2\n";
 
 fn split_at(at: usize, id: &str) -> Change {
     Change::new(vec![Step::Splice(Splice {
@@ -150,7 +150,7 @@ fn a_revise_or_replace_refuses_to_remove_an_x_island() {
 }
 
 fn anchored(body: &str, anchors: &[(&str, &str)]) -> crate::document::Document {
-    let mut doc = parse(&format!("~~~\n$quill: q\n~~~\n\n{body}"));
+    let mut doc = parse(&format!("~~~yaml\n$quill: q\n~~~\n\n{body}"));
     let text = doc.main().body().text.clone();
     let steps = anchors
         .iter()
@@ -305,7 +305,7 @@ fn a_remembered_hash_is_the_values_own() {
 #[test]
 fn structural_edits_and_placeholders_mint_past_the_value() {
     use quillmark_content::structural::Wrap;
-    let mut doc = parse("~~~\n$quill: q\n~~~\n\nalpha\n\nbravo\n\ncharlie\n");
+    let mut doc = parse("~~~yaml\n$quill: q\n~~~\n\nalpha\n\nbravo\n\ncharlie\n");
     let base = doc.main().hash_of(Target::Body).unwrap();
     let quoted = doc
         .main_mut()

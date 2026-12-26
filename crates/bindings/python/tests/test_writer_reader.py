@@ -99,12 +99,12 @@ def test_writer_revise_document():
     returns the warnings, clearing the load's; a foreign `$quill` raises and
     changes nothing."""
     quill = richtext_quill()
-    doc = quill.parse("~~~\n$quill: staff_profile@0.1.0\n~~~\n\n<span>Body.</span>\n")
+    doc = quill.parse("~~~yaml\n$quill: staff_profile@0.1.0\n~~~\n\n<span>Body.</span>\n")
     assert [d.code for d in doc.warnings] == ["parse::dropped_construct"]
     w = quill.writer(doc)
     w.revise("make it **bold**", "bio")
     receipt = w.revise_document(
-        "~~~\n$quill: staff_profile@0.1.0\nbio: make it <kbd>**bold**</kbd>\n~~~\n\nBody.\n"
+        "~~~yaml\n$quill: staff_profile@0.1.0\nbio: make it <kbd>**bold**</kbd>\n~~~\n\nBody.\n"
     )
     assert sorted(receipt) == ["dropped_anchors", "from", "warnings"]
     assert (receipt["dropped_anchors"], receipt["from"]) == ([], [])
@@ -114,7 +114,7 @@ def test_writer_revise_document():
     assert doc.warnings == []
     before = doc.to_markdown()
     with pytest.raises(QuillmarkError):
-        w.revise_document("~~~\n$quill: other\n~~~\n")
+        w.revise_document("~~~yaml\n$quill: other\n~~~\n")
     assert doc.to_markdown() == before
 
 
@@ -122,7 +122,7 @@ def test_a_stale_base_hash_refuses_naming_the_hash_now():
     """A revise or a document revise lands under the hash now and refuses a
     stale one, naming the hash now and writing nothing."""
     quill = richtext_quill()
-    doc = quill.parse("~~~\n$quill: staff_profile@0.1.0\n~~~\n\nAlpha.\n\nBeta.\n")
+    doc = quill.parse("~~~yaml\n$quill: staff_profile@0.1.0\n~~~\n\nAlpha.\n\nBeta.\n")
     w = quill.writer(doc)
     read, hash, body_hash = doc.to_markdown(), w.hash(), w.hash_at()
     assert body_hash == doc.hash_at()
@@ -147,7 +147,7 @@ def test_a_dropped_anchor_is_named_and_reattached_where_its_text_is_found_once()
     the selector a host keeps, and reattach places it again under the exact
     rule, or reports it orphaned."""
     quill = richtext_quill()
-    doc = quill.parse("~~~\n$quill: staff_profile@0.1.0\n~~~\n\nThe committee met on Monday to plan.\n")
+    doc = quill.parse("~~~yaml\n$quill: staff_profile@0.1.0\n~~~\n\nThe committee met on Monday to plan.\n")
     doc.apply({"steps": [{"anchor": {"id": "m1", "start": 14, "end": 27}}]})
     context = {
         "id": "m1",
@@ -166,7 +166,7 @@ def test_a_dropped_anchor_is_named_and_reattached_where_its_text_is_found_once()
     assert receipt["dropped_anchors"] == [context]
     assert doc.reattach([context], {"main.body": receipt["applied"]}) == {"reattached": [], "orphaned": [context]}
 
-    receipt = w.revise_document("~~~\n$quill: staff_profile@0.1.0\n~~~\n\nMinutes.\n\nThe committee met on Monday to plan.\n")
+    receipt = w.revise_document("~~~yaml\n$quill: staff_profile@0.1.0\n~~~\n\nMinutes.\n\nThe committee met on Monday to plan.\n")
     assert receipt["dropped_anchors"] == []
     out = doc.reattach([context])
     assert out == {"reattached": [{**context, "prefix": "Minutes.\nThe committee "}], "orphaned": []}
@@ -291,7 +291,7 @@ def test_get_content_at_path_and_card_selector(element_quill):
     None, a malformed step and a bare `str` are the argument's error, and
     `card=` addresses a composable card's schema."""
     doc = Document.parse(
-        "~~~card-yaml\n$quill: element_test@0.1.0\n$kind: main\n"
+        "~~~yaml\n$quill: element_test@0.1.0\n"
         "recipients: ['a *literal* line']\nparagraphs: ['A **bold** intro.', 3]\n"
         "tags: ['x']\nrows:\n  - {}\n  - notes: a *note*\n~~~\n"
     )
@@ -318,3 +318,52 @@ def test_get_content_at_path_and_card_selector(element_quill):
     # `rows.n.o.t.e.s` and say nothing.
     with pytest.raises(ValueError, match=r"bare str"):
         v.get_content_at("rows", "notes")
+
+
+def test_a_title_is_written_and_read_by_the_name_title(tmp_path):
+    """A card's title is its own key in the card dict and answers to the field
+    name `title` on every verb, the stale-write check included."""
+    (tmp_path / "Quill.yaml").write_text(
+        """
+quill: { name: titled, version: "1.0.0", backend: typst, description: d }
+typst: { plate_file: plate.typ }
+schema:
+  main: { title: { default: Untitled }, fields: {} }
+  chapter: { title: { max: 40 }, fields: {} }
+  formula: { fields: { title: { type: text } } }
+"""
+    )
+    (tmp_path / "plate.typ").write_text("")
+    quill = Quill.from_path(tmp_path)
+    doc = quill.parse(
+        "# My *Book*\n\n~~~yaml\n$quill: titled@1.0\n~~~\n\n# chapter :: The Long Night\n"
+    )
+    assert not doc.warnings
+    chapter = doc.cards[0]
+    writer, reader = quill.writer(doc), quill.reader(doc)
+    assert (chapter["title"]["text"], chapter["payload_items"]) == ("The Long Night", [])
+    assert reader.get("title") == "My *Book*"
+
+    base = writer.hash_at("title", card=chapter["id"])
+    writer.revise("The *Longest* Night", "title", card=chapter["id"], base_hash=base)
+    with raises_edit_code("edit::stale_base"):
+        writer.revise("Dawn", "title", card=chapter["id"], base_hash=base)
+    writer.set("title", None)
+    assert doc.main.get("title") is None
+
+    seeded = quill.seed_card("chapter", {"$title": "Dawn"})
+    doc.unchecked.insert_card(seeded)
+    doc.unchecked.insert_card({"kind": "chapter", "title": "Dusk *again*"})
+    lines = doc.to_markdown().splitlines()
+    assert [line for line in lines if line.startswith("# ")] == [
+        "# chapter :: The *Longest* Night",
+        "# chapter :: Dawn",
+        "# chapter ::",
+    ]
+    assert "title: Dusk *again*" in lines
+
+    source = "~~~yaml\n$quill: titled@1.0\n~~~\n\n# formula ::\n\n~~~yaml\ntitle: 2 * 3 * 4\n~~~\n"
+    literal = quill.parse(source)
+    assert literal.cards[0]["title"]["text"] == "2 * 3 * 4"
+    assert "# formula :: 2 \\* 3 \\* 4" in literal.to_markdown()
+    assert quill.parse(literal.to_markdown()) == literal

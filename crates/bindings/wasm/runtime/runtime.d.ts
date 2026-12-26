@@ -1063,7 +1063,7 @@ export declare class DocumentWriter {
 	revise(addr: Addr | string, text: string, opts?: BaseOptions): Receipt;
 	/**
 	 * Replace the bound document with `markdown`, then conform it. Composable
-	 * cards align to the stored ones by `$kind` and text similarity, an aligned
+	 * cards align to the stored ones by kind and text similarity, an aligned
 	 * card's body and stored content fields revise, their anchors riding the diff
 	 * as {@link revise}'s do, and every declared content field lands in its stored form.
 	 * Returns the `DocumentRevised` receipt, its `from` naming the stored card

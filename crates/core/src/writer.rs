@@ -196,8 +196,10 @@ impl<'a> TypedWriter<'a> {
     /// The hash of the main card's body or a field through its schema: the
     /// base [`revise`](Self::revise) checks. A `richtext` or `text`
     /// field hashes its content however it is stored, ids and anchors
-    /// included, any other type its stored value. An undeclared name fails
-    /// with [`EditError::UnknownField`].
+    /// included, any other type its stored value. A described title stored as
+    /// a string that would open a block, `# one` or `1. x`, hashes anew once
+    /// [`Quill::conform`](crate::quill::Quill::conform) reads it as one line.
+    /// An undeclared name fails with [`EditError::UnknownField`].
     pub fn hash_of<'t>(&self, target: impl Into<Target<'t>>) -> Result<String, EditError> {
         hash_impl(self.doc.main(), Some(&self.config.main), target.into())
     }
@@ -265,7 +267,7 @@ impl<'a> TypedWriter<'a> {
     }
 
     /// A schema-bound writer for the composable card at `index`. The card's
-    /// `$kind` resolves its [`CardSchema`]; an unknown kind carries no schema,
+    /// Its kind resolves its [`CardSchema`]; an unknown kind carries no schema,
     /// so every typed write on it but the title's fails with
     /// [`EditError::UnknownField`] (write such a card opaquely through
     /// [`Unchecked::store_field`](crate::document::Unchecked::store_field)).
@@ -310,7 +312,7 @@ impl<'a> CardWriter<'a> {
         self.card().kind().and_then(|k| self.config.card_kind(k))
     }
 
-    /// The card's `$kind`, if any.
+    /// The card's kind, if any.
     pub fn kind(&self) -> Option<&str> {
         self.card().kind()
     }
@@ -900,7 +902,7 @@ schema:
             .unwrap();
         let _ = TypedWriter::new(&config, &mut doc)
             .revise_document(
-                "~~~\n$quill: memo@1.0.0\nmemo_for: |-\n  1. 123 OG/CC\n  - *123* MXG/CC\n\n  \
+                "~~~yaml\n$quill: memo@1.0.0\nmemo_for: |-\n  1. 123 OG/CC\n  - *123* MXG/CC\n\n  \
                  # 123 MSG/CC\n~~~\n",
             )
             .unwrap();

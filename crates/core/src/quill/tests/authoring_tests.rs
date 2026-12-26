@@ -175,9 +175,8 @@ fn every_declared_object_refuses_an_undeclared_key_the_import_still_stores() {
     );
 }
 
-const MARKDOWN: &str = r#"~~~
+const MARKDOWN: &str = r#"~~~yaml
 $quill: q@1.0
-$kind: main
 $ext: { cursor: 3 }
 subject: Budget *review*
 count: 4
@@ -190,8 +189,9 @@ stranger: kept
 
 The memo body.
 
-~~~
-$kind: indorsement
+# indorsement ::
+
+~~~yaml
 from: 42 SFS/CC
 kind: concur
 ~~~

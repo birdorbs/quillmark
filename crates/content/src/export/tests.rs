@@ -174,6 +174,25 @@ fn an_empty_line_beside_other_content_writes_nothing() {
     }
 }
 
+/// A heading whose text would open a card keeps it as text, `::` escaped, and
+/// one that would not is written plainly.
+#[test]
+fn a_heading_never_spells_a_card_line() {
+    for (text, want) in [
+        ("Rust :: paths", r"## Rust \:: paths"),
+        ("chapter ::", r"## chapter \::"),
+        ("A::b", "## A::b"),
+        ("two words :: x", "## two words :: x"),
+    ] {
+        let mut rt = marked(text, vec![]);
+        rt.blocks[0].kind = BlockKind::heading(1);
+        let md = to_markdown(&rt);
+        assert_eq!(md, want);
+        assert_eq!(content(&md), rt);
+        assert_eq!(crate::markdown::card_line(&md[3..]), None);
+    }
+}
+
 /// Markdown strips space and tab from a line's edges, behind a prefix too,
 /// and a trailing space keeps a heading's `#` out of its closing sequence.
 #[test]

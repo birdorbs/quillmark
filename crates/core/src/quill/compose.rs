@@ -288,7 +288,7 @@ impl Quill {
         diags
     }
 
-    /// The **empty document**: a main card carrying `$quill` and `$kind: main`,
+    /// The **empty document**: a main card carrying `$quill` and the kind `main`,
     /// no field committed, no composable card, no body. The type-minimal valid
     /// input, and the document the plate contract binds a plate to
     /// render (`prose/INVARIANTS.md` § "The schema and the render").
@@ -313,7 +313,7 @@ impl Quill {
         seed::seed_main(self)
     }
 
-    /// Seed a starter composable [`Card`] of the given kind (carries `$kind`),
+    /// Seed a starter composable [`Card`] of the given kind (carries its kind),
     /// committing an optional per-kind [`SeedOverlay`]'s fields and body in
     /// place of the kind's own `seed:`, else that seed's; `None` if the kind is
     /// not declared.
@@ -846,8 +846,8 @@ fn resolve_variant_sourced(
     )
 }
 
-/// Build a [`Payload`] from a coerced/defaulted field map, re-attaching `$quill`
-/// / `$kind` from `source`. Comments are dropped: this payload feeds
+/// Build a [`Payload`] from a coerced/defaulted field map, re-attaching the
+/// `$quill`, kind and `$id` of `source`. Comments are dropped: this payload feeds
 /// backend rendering, not round-trip storage.
 fn rebuild_payload_with_meta(source: &Card, fields: IndexMap<String, QuillValue>) -> Payload {
     let mut payload = Payload::from_index_map(fields);
@@ -866,7 +866,7 @@ fn rebuild_payload_with_meta(source: &Card, fields: IndexMap<String, QuillValue>
 /// Every card of `doc`, the main card first, with the schema its kind resolves
 /// to (`None` for an undeclared kind) and the [`DocPath`] it is reported under.
 ///
-/// A card whose `$kind` has no schema drops the kind segment and stays
+/// A card whose kind has no schema drops the kind segment and stays
 /// `cards[<i>]`; a schema-declared kind qualifies as `cards.<kind>[<i>]`.
 fn schema_cards<'a>(
     config: &'a QuillConfig,
@@ -881,8 +881,9 @@ fn schema_cards<'a>(
     )
 }
 
-/// Report the input no declaration claims: a card whose `$kind` is
-/// undeclared, body prose on a kind that declares no `body:`, and a key no
+/// Report the input no declaration claims: a card whose kind is undeclared, a
+/// card's fields under a plain heading, body prose on a kind that declares no
+/// `body:`, and a key no
 /// declaration at its position names. Each renders without the input
 /// (`prose/INVARIANTS.md` § "The schema and the render"), so each is a warning.
 fn validate_unclaimed(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
@@ -1206,7 +1207,7 @@ pub(crate) fn unknown_card_warning(path: &DocPath, kind: &str, kinds: &[&str]) -
         "This quill declares no card kinds: remove the card.".to_string()
     } else {
         format!(
-            "Set `$kind` to one of this quill's card kinds: {}.",
+            "Name one of this quill's card kinds on the card's `#` line: {}.",
             quoted_kinds(kinds)
         )
     };
@@ -1706,9 +1707,9 @@ schema:
         items: { type: richtext, shape: blocks }
 "#,
         );
-        let md = "~~~\n$quill: dc@1.0.0\n$kind: main\nintro: see ![a](a.png)\n~~~\n\n\
+        let md = "~~~yaml\n$quill: dc@1.0.0\nintro: see ![a](a.png)\n~~~\n\n\
                   ![x](x.png) and ![y](y.png)\n\n| a |\n|---|\n| b |\n\n\
-                  ~~~\n$kind: note\nitems:\n  - plain\n  - '![z](z.png)'\nmore: '![s](s.png)'\n~~~\n";
+                  # note ::\n\n~~~yaml\nitems:\n  - plain\n  - '![z](z.png)'\nmore: '![s](s.png)'\n~~~\n";
         let doc = Document::parse(md).expect("parse").document;
 
         assert!(
@@ -1773,10 +1774,10 @@ schema:
 "#,
         )
         .expect("valid quill");
-        let md = "~~~\n$quill: uc@1.0.0\n$kind: main\ntitle: T\n~~~\n\nRoot prose.\n\n\
-                  ~~~\n$kind: stamp\nlabel: L\n~~~\n\nStamp prose.\n\n\
-                  ~~~\n$kind: stamp\n~~~\n\n   \n\n\
-                  ~~~\n$kind: ghost\nnote: g\n~~~\n\nGhost prose.\n";
+        let md = "# T\n\n~~~yaml\n$quill: uc@1.0.0\n~~~\n\nRoot prose.\n\n\
+                  # stamp ::\n\n~~~yaml\nlabel: L\n~~~\n\nStamp prose.\n\n\
+                  # stamp ::\n\n   \n\n\
+                  # ghost ::\n\n~~~yaml\nnote: g\n~~~\n\nGhost prose.\n";
         let doc = Document::parse(md).expect("parse").document;
 
         let plate = config
@@ -1850,11 +1851,11 @@ schema:
 "#,
         )
         .expect("valid quill");
-        let md = "~~~\n$quill: uk@1.0.0\n$kind: main\nsecretery: Jim Helvetica\n\
+        let md = "~~~yaml\n$quill: uk@1.0.0\nsecretery: Jim Helvetica\n\
                   outcome: { value: motion, presenter: P, extra: Z }\nmoved_by: Pam\n\
                   address: { stret: Main }\nrows:\n  - { nme: A }\n\
                   quals:\n  flight_cc: { detial: x }\n~~~\n\n\
-                  ~~~\n$kind: item\npresentr: Kerning Malone\n~~~\n";
+                  # item ::\n\n~~~yaml\npresentr: Kerning Malone\n~~~\n";
         let doc = Document::parse(md).expect("parse").document;
 
         assert!(
@@ -1919,7 +1920,7 @@ schema:
             values: [UNCLASSIFIED, CUI]
           note: { type: text }
 "#,
-            "~~~card-yaml\n$quill: ev@1.0.0\n$kind: main\n~~~\n",
+            "~~~yaml\n$quill: ev@1.0.0\n~~~\n",
         );
         assert_eq!(plate["classification"], "", "{plate}");
         assert_eq!(
@@ -1946,17 +1947,14 @@ schema:
             properties:
               city: { type: text, default: Pgh }
 "#;
-        let absent = plate_of(YAML, "~~~card-yaml\n$quill: ac@1.0.0\n$kind: main\n~~~\n");
+        let absent = plate_of(YAML, "~~~yaml\n$quill: ac@1.0.0\n~~~\n");
         assert_eq!(
             absent["contact"],
             json!({ "name": text(""), "email": text("hi@example.com"), "addr": { "city": text("Pgh") } }),
             "an absent container cuts each cell's own ladder, at every depth; got {absent}"
         );
         // Authoring the empty map is a no-op: the same cells, the same sources.
-        let authored = plate_of(
-            YAML,
-            "~~~card-yaml\n$quill: ac@1.0.0\n$kind: main\ncontact: {}\n~~~\n",
-        );
+        let authored = plate_of(YAML, "~~~yaml\n$quill: ac@1.0.0\ncontact: {}\n~~~\n");
         assert_eq!(
             absent["contact"], authored["contact"],
             "writing `contact: {{}}` must not change what renders; got {authored}"
@@ -1984,7 +1982,7 @@ schema:
         values: [dow, dod]
         default: dow
 "#,
-            "~~~card-yaml\n$quill: dz@1.0.0\n$kind: main\nsigned_on: \"\"\nsubtitle: \"\"\nseal: \"\"\n~~~\n",
+            "~~~yaml\n$quill: dz@1.0.0\nsigned_on: \"\"\nsubtitle: \"\"\nseal: \"\"\n~~~\n",
         );
         assert_eq!(plate["signed_on"], "", "{plate}");
         assert_eq!(plate["subtitle"], text(""), "{plate}");

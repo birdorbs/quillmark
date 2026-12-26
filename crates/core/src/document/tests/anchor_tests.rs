@@ -11,8 +11,8 @@ use crate::value::QuillValue;
 use super::parse;
 use super::revise_tests::{anchor_ids, anchored};
 
-const SOURCE: &str = "~~~\n$quill: q\n~~~\n\nThe committee met on Monday to plan the roads budget.\n\n\
-~~~\n$kind: note\n~~~\n\nA note about apples and the orchard rows.\n";
+const SOURCE: &str = "~~~yaml\n$quill: q\n~~~\n\nThe committee met on Monday to plan the roads budget.\n\n\
+# note ::\n\nA note about apples and the orchard rows.\n";
 
 /// [`SOURCE`] with an anchor in the main body, the note's body, and the second
 /// item of the note's `items` list.
@@ -212,8 +212,8 @@ fn a_selector_resolves_its_card_by_id() {
     );
 
     let moved = without_anchors(&doc).to_markdown().replacen(
-        "~~~\n$kind: note",
-        "~~~\n$kind: note\n~~~\n\nAn earlier note.\n\n~~~\n$kind: note",
+        "# note ::",
+        "# note ::\n\nAn earlier note.\n\n# note ::",
         1,
     );
     let mut reopened = parse(&moved);

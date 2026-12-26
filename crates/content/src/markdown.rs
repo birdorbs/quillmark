@@ -116,6 +116,72 @@ pub fn from_markdown_unresolved(markdown: &str) -> Result<Imported, ImportError>
     Ok(Imported { content, warnings })
 }
 
+/// An HTML block (CommonMark §4.6), which holds every line as written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HtmlBlock(html::BlockKind);
+
+impl HtmlBlock {
+    /// The block `line` opens, its container prefix removed and any paragraph
+    /// it would continue `interrupted`. A line of the carrier's tags opens
+    /// none: an import reads what stands under one as blocks of their own.
+    pub fn opening(line: &str, interrupted: bool) -> Option<Self> {
+        let kind = html::block_start(line)?;
+        if kind == html::BlockKind::Open
+            && let Some(tags) = html::tag_line(line)
+        {
+            let named = tags
+                .first()
+                .is_some_and(|tag| html::is_block_name(tag.name));
+            if carrier::tag_line(line).is_some() || (interrupted && !named) {
+                return None;
+            }
+        }
+        Some(Self(kind))
+    }
+
+    /// Whether `line` is the block's last. The blank line that ends a block of
+    /// tags is past it.
+    pub fn ends_on(self, line: &str) -> bool {
+        html::block_end(self.0, line).is_some()
+    }
+
+    /// Whether a blank line ends the block.
+    pub fn ends_at_blank(self) -> bool {
+        self.0 == html::BlockKind::Open
+    }
+}
+
+/// A `#` line's text where it opens a card, `word :: title`: the word before
+/// the `::`, the text past it, and the byte the `::` starts at. A `::` written
+/// `\::` opens none.
+pub fn card_line(text: &str) -> Option<CardLine<'_>> {
+    let text_at = text.len() - text.trim_start_matches([' ', '\t']).len();
+    let text = &text[text_at..];
+    let word_end = text
+        .find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-'))
+        .filter(|&end| end > 0)?;
+    let (word, rest) = text.split_at(word_end);
+    let marker = rest.trim_start_matches([' ', '\t']);
+    let title = marker.strip_prefix("::")?;
+    if marker.len() == rest.len() || !(title.is_empty() || title.starts_with([' ', '\t'])) {
+        return None;
+    }
+    Some(CardLine {
+        word,
+        title: title.trim_matches([' ', '\t']),
+        marker: text_at + text.len() - marker.len(),
+    })
+}
+
+/// What [`card_line`] reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CardLine<'a> {
+    pub word: &'a str,
+    /// Markdown, a closing run of `#`s and an attribute block included.
+    pub title: &'a str,
+    pub marker: usize,
+}
+
 /// The literal codec: each blank line a paragraph break and each other `\n`
 /// a hard break, so a run of `\n` past two that counts odd is a hard break
 /// then a paragraph break per pair. Every character is text, never syntax.

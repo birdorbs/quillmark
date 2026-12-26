@@ -104,7 +104,7 @@ describe('@quillmark/wasm: surface', () => {
   // isQuillmarkError is the exported narrowing guard for it.
   it('throws satisfy isQuillmarkError with non-empty structured diagnostics', () => {
     const caught = caughtFrom(() =>
-      Document.parse('~~~card-yaml\n$quill: test_quill\n$kind: main\ntitle: [unclosed\n~~~\n\nbody')
+      Document.parse('~~~yaml\n$quill: test_quill\ntitle: [unclosed\n~~~\n\nbody')
     )
     expect(caught).toBeInstanceOf(Error)
     expect(isQuillmarkError(caught)).toBe(true)
@@ -159,7 +159,7 @@ schema:
 `
   const buildQuill = () =>
     Quill.fromTree(makeQuill({ name: 'editor_test', plate: TEST_PLATE, quillYaml: EDITOR_QUILL_YAML }))
-  const blankDoc = () => Document.parse('~~~card-yaml\n$quill: editor_test\n~~~\n\nBody.')
+  const blankDoc = () => Document.parse('~~~yaml\n$quill: editor_test\n~~~\n\nBody.')
 
   it('set / setAll bind the quill once and strict-commit main-card fields', () => {
     const doc = blankDoc()
@@ -197,7 +197,7 @@ schema:
   })
 
   it('a writer revise answers its change in UTF-16, which maps a position and feeds reattach', () => {
-    const doc = Document.parse('~~~card-yaml\n$quill: editor_test\n~~~\n\n😀 alpha gamma')
+    const doc = Document.parse('~~~yaml\n$quill: editor_test\n~~~\n\n😀 alpha gamma')
     const ed = buildQuill().writer(doc)
     const { applied } = ed.revise({}, '😀 alpha beta gamma')
     expect(mapPos(applied, 9, 'after').pos).toBe(14)
@@ -216,7 +216,7 @@ schema:
   })
 
   it('a revise or a document revise lands under the hash now and refuses a stale one', () => {
-    const doc = Document.parse('~~~card-yaml\n$quill: editor_test\n~~~\n\nAlpha.\n\nBeta.\n\nGamma.')
+    const doc = Document.parse('~~~yaml\n$quill: editor_test\n~~~\n\nAlpha.\n\nBeta.\n\nGamma.')
     const ed = buildQuill().writer(doc)
     const read = doc.toMarkdown()
     const hash = doc.hashAt({})
@@ -307,11 +307,11 @@ schema:
 
   it('reviseDocument revises the whole document, then conforms it, clearing the load warnings', () => {
     const quill = buildQuill()
-    const doc = quill.parse('~~~card-yaml\n$quill: editor_test\n~~~\n\n<span>Body.</span>\n\n~~~card-yaml\n$kind: note\nprose: kept\n~~~\n')
+    const doc = quill.parse('~~~yaml\n$quill: editor_test\n~~~\n\n<span>Body.</span>\n\n# note ::\n\n~~~yaml\nprose: kept\n~~~\n')
     expect(doc.warnings.map((w) => [w.code, w.path])).toEqual([['parse::dropped_construct', 'main.body']])
     const ed = quill.writer(doc)
     const receipt = ed.reviseDocument(
-      '~~~card-yaml\n$quill: editor_test\nsubject: Q3 **results**\n~~~\n\nBody.\n\n~~~card-yaml\n$kind: note\nprose: fresh\n~~~\n\n~~~card-yaml\n$kind: note\nprose: kept\n~~~\n',
+      '~~~yaml\n$quill: editor_test\nsubject: Q3 **results**\n~~~\n\nBody.\n\n# note ::\n\n~~~yaml\nprose: fresh\n~~~\n\n# note ::\n\n~~~yaml\nprose: kept\n~~~\n',
     )
     expect(Object.keys(receipt).sort()).toEqual(['droppedAnchors', 'from', 'warnings'])
     expect(receipt.from).toEqual([null, 0])
@@ -319,7 +319,7 @@ schema:
     expect(receipt.warnings).toEqual([])
     expect(doc.warnings).toEqual([])
     expect(fieldOf(doc.main, 'subject')).toHaveProperty('text', 'Q3 results')
-    expect(() => ed.reviseDocument('~~~card-yaml\n$quill: other\n~~~\n')).toThrow()
+    expect(() => ed.reviseDocument('~~~yaml\n$quill: other\n~~~\n')).toThrow()
     expect(quill.reader(doc).get('subject')).toBe('Q3 **results**')
   })
 
@@ -334,7 +334,7 @@ schema:
 
   it('a refused write carries the DocPath it anchors to, and pathFor mints the same one', () => {
     const doc = Document.parse(
-      '~~~card-yaml\n$quill: editor_test\n~~~\n\nMain.\n\n~~~card-yaml\n$kind: note\n~~~\n\nCard.',
+      '~~~yaml\n$quill: editor_test\n~~~\n\nMain.\n\n# note ::\n\nCard.',
     )
     const ed = buildQuill().writer(doc)
     const pathOf = (fn) => caughtFrom(fn)?.diagnostics[0].path
@@ -419,7 +419,7 @@ schema:
   const buildQuill = () =>
     Quill.fromTree(makeQuill({ name: 'view_test', plate: TEST_PLATE, quillYaml: VIEW_QUILL_YAML }))
   const seededDoc = (quill) => {
-    const doc = Document.parse('~~~card-yaml\n$quill: view_test\n~~~\n\nMain **body**.')
+    const doc = Document.parse('~~~yaml\n$quill: view_test\n~~~\n\nMain **body**.')
     const w = quill.writer(doc)
     w.set('subject', 'Q3 **results**')
     w.set('qty', '3')
@@ -439,7 +439,7 @@ schema:
 
   it('absence returns undefined; an unknown name throws (schema authority)', () => {
     const quill = buildQuill()
-    const v = quill.reader(Document.parse('~~~card-yaml\n$quill: view_test\n~~~\n\nBody.'))
+    const v = quill.reader(Document.parse('~~~yaml\n$quill: view_test\n~~~\n\nBody.'))
     expect(v.get('subject')).toBeUndefined() // absent, not a typo
     expectEditCode(() => v.get('nope'), 'edit::unknown_field') // typo, not absent
   })
@@ -449,7 +449,7 @@ schema:
   it('the bound door lands both codecs at their canonical rest', () => {
     const quill = buildQuill()
     const md =
-      "~~~card-yaml\n$quill: view_test\nsubject: Q3 **results**\nnote: 'a *literal* line'\n~~~\n\nBody."
+      "~~~yaml\n$quill: view_test\nsubject: Q3 **results**\nnote: 'a *literal* line'\n~~~\n\nBody."
     const bound = quill.parse(md)
     expect(typeof bound.getStored('subject')).toBe('object') // richtext: the Content object
     expect(bound.getStored('note')).toMatchObject({ codec: 'plain', text: 'a *literal* line' }) // text: plain content
@@ -476,7 +476,7 @@ schema:
 
   it('getContentAt takes a mixed index/key path, on the document and on a card', () => {
     const quill = buildQuill()
-    const doc = Document.parse('~~~card-yaml\n$quill: view_test\n~~~\n\nBody.')
+    const doc = Document.parse('~~~yaml\n$quill: view_test\n~~~\n\nBody.')
     doc.unchecked.storeField('rows', [{}, { notes: 'a *note*' }])
     quill.writer(doc).addCard('note', { lines: ['a *b*'] })
     const v = quill.reader(doc)
@@ -531,10 +531,10 @@ schema:
   // Rows are an ordered array; look one up by its `name`.
   const byName = (rows, name) => rows.find((r) => r.name === name)
 
-  const MAIN_ONLY = `~~~card-yaml
+  const MAIN_ONLY = `# Hello
+
+~~~yaml
 $quill: field_states_test
-$kind: main
-title: Hello
 ~~~
 `
 
@@ -542,8 +542,9 @@ title: Hello
     const resolved = JSON.parse(
       JSON.stringify(
         resolveOf(`${MAIN_ONLY}
-~~~card-yaml
-$kind: note
+# note ::
+
+~~~yaml
 label: L
 ~~~
 Note body.
@@ -562,6 +563,62 @@ Note body.
     expect(card.kind).toBe('note')
     expect(card.index).toBe(0)
     expect(byName(card.fields, 'label')).toMatchObject({ value: { text: 'L' }, source: 'authored' })
+  })
+})
+
+describe('A card\'s title', () => {
+  const quill = Quill.fromTree(
+    makeQuill({
+      name: 'titled',
+      quillYaml: `
+quill: { name: titled, version: "1.0.0", backend: typst, description: d }
+typst: { plate_file: plate.typ }
+schema:
+  main: { title: { default: Untitled }, fields: {} }
+  chapter: { title: { max: 40 }, fields: {} }
+  formula: { fields: { title: { type: text } } }
+`,
+    })
+  )
+
+  it('is its own part of the card, written and read by the name `title`', () => {
+    const doc = quill.parse('# My *Book*\n\n~~~yaml\n$quill: titled@1.0\n~~~\n\n# chapter :: The Long Night\n')
+    expect(doc.warnings).toEqual([])
+    const [chapter] = doc.cards
+    const at = { card: chapter.id, field: 'title' }
+    expect(chapter.title.text).toBe('The Long Night')
+    expect(chapter.payloadItems).toEqual([])
+    expect(doc.pathFor(at)).toBe('cards.chapter[0].title')
+    expect(quill.reader(doc).get('title')).toBe('My *Book*')
+
+    const writer = quill.writer(doc)
+    const baseHash = writer.hashAt(at)
+    writer.revise(at, 'The *Longest* Night', { baseHash })
+    expectEditCode(() => writer.revise(at, 'Dawn', { baseHash }), 'edit::stale_base')
+    writer.set('title', null)
+    expect(doc.main.title).toBeUndefined()
+    const { main, cards } = quill.reader(doc).resolve()
+    expect(main.title).toMatchObject({ value: { text: 'Untitled' }, source: 'default' })
+    expect(cards[0].title).toMatchObject({ value: { text: 'The Longest Night' }, source: 'authored' })
+
+    doc.unchecked.insertCard(quill.seedCard('chapter', { $title: 'Dawn' }))
+    doc.unchecked.insertCard({ kind: 'chapter', title: 'Dusk *again*' })
+    const lines = doc.toMarkdown().split('\n')
+    expect(lines).toContain('title: Dusk *again*')
+    expect(lines.filter((line) => line.startsWith('# '))).toEqual([
+      '# chapter :: The *Longest* Night',
+      '# chapter :: Dawn',
+      '# chapter ::',
+    ])
+  })
+
+  it('is literal where its kind reads it as text, and reads back equal', () => {
+    const doc = quill.parse(
+      '~~~yaml\n$quill: titled@1.0\n~~~\n\n# formula ::\n\n~~~yaml\ntitle: 2 * 3 * 4\n~~~\n'
+    )
+    expect(doc.cards[0].title.text).toBe('2 * 3 * 4')
+    expect(doc.toMarkdown()).toContain('# formula :: 2 \\* 3 \\* 4\n')
+    expect(quill.parse(doc.toMarkdown()).toStored()).toBe(doc.toStored())
   })
 })
 
@@ -731,10 +788,10 @@ describe('@quillmark/wasm: Engine (hidden core→backend crossing)', () => {
 
     // A one-line body, so the centre of its region's rect is ink, which is what
     // `fieldAt` hit-tests. A multi-line body has an inter-line gap there.
-    const SMOKE_MARKDOWN = `~~~card-yaml
+    const SMOKE_MARKDOWN = `# Smoke Test
+
+~~~yaml
 $quill: test_quill
-$kind: main
-title: Smoke Test
 author: Smoke Author
 ~~~
 
@@ -1192,7 +1249,7 @@ schema:
 #assert.eq(qm.data.issued, datetime(year: 2026, month: 3, day: 14))`
 
   const quill = () => Quill.fromTree(makeQuill({ name: 'dated', plate: PLATE, quillYaml: QUILL_YAML }))
-  const doc = () => Document.parse('~~~card-yaml\n$quill: dated\n$kind: main\n~~~\n')
+  const doc = () => Document.parse('~~~yaml\n$quill: dated\n~~~\n')
   const issued = (resolved) => resolved.main.fields.find((r) => r.name === 'issued')
 
   it('resolves `today` as the given date, else the local one', () => {
@@ -1305,7 +1362,7 @@ schema:
 `
   const plate =
     '#import "@local/quillmark-helper:0.2.0" as qm\n#qm.image(qm.data, "logo", width: 1cm)\n#qm.data.at("$body")\n'
-  const markdown = '~~~\n$quill: images@1.0.0\nlogo:\n  src: logo.png\n  alt: The logo\n~~~\n\n![A dot](dot.png)\n'
+  const markdown = '~~~yaml\n$quill: images@1.0.0\nlogo:\n  src: logo.png\n  alt: The logo\n~~~\n\n![A dot](dot.png)\n'
   const codes = (warnings) => warnings.map((d) => [d.code, d.path])
 
   it('names the keys a document references, and a session draws what it is handed', async () => {

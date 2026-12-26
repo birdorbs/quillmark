@@ -211,7 +211,7 @@ export type PayloadItem =
  * A single card block, as read back from a document. Every `Card` is a valid
  * `CardInput`, so a card read from one document pushes straight into another.
  *
- * `$` system entries are hoisted to named fields: `kind` (the `$kind`),
+ * `$` system entries are hoisted to named fields: `kind`,
  * `id` (the `$id`, composable cards only), `quill` (`$quill`
  * `name@version`, main card only), `ext` (`$ext`), and `seed` (the `$seed`
  * per-kind overlay map, main card only). `title` is the card's title, absent
@@ -281,8 +281,8 @@ export interface CardInput {
  * the main-card body; `{ card: "c3xk7p" }` the body of the card holding that
  * id, wherever it sits; `{ card: 2 }` the body of the card at index 2;
  * `{ field: "intro" }` the main card's `intro` field; `{ card: "c3xk7p",
- * field: "intro" }` a card field. An id no card holds throws
- * `edit::unknown_card_id`.
+ * field: "intro" }` a card field. The field `title` is the card's title. An id
+ * no card holds throws `edit::unknown_card_id`.
  *
  * The content writes (`apply`, `revise`, `replace`) take a
  * card by `$id` only, and throw on an index: a card moved or inserted between
@@ -295,7 +295,7 @@ export interface CardInput {
  * `doc.pathFor(addr)` mints the address as its canonical `DocPath` string, the
  * anchor `Diagnostic.path` carries and `session.locate` / `session.fieldBoxes`
  * take. A card path is kind-qualified, so a hand-built one needs the card's
- * `$kind`, and a wrong-kind path matches nothing silently.
+ * kind, and a wrong-kind path matches nothing silently.
  *
  * An `Addr` names a field, never a value inside one: every verb that takes one
  * would then carry an element axis it cannot answer. The one read that reaches
@@ -343,7 +343,7 @@ export interface DocumentBaseOptions {
  * content, reports no drop. `from` names, for each composable card of the
  * revised document, the index of the stored card it revises, or `null` for an
  * inserted card; a stored card no entry names was removed, and only cards of
- * one `$kind` pair.
+ * one kind pair.
  */
 export interface DocumentRevised {
     droppedAnchors: AnchorContext[];
@@ -930,7 +930,7 @@ impl Quill {
     }
 
     /// The empty document: a main card carrying this quill's `$quill` and
-    /// `$kind: main`, no field committed, no composable card, no body. The
+    /// the kind `main`, no field committed, no composable card, no body. The
     /// type-minimal valid input, and the document a plate is bound to render
     /// (the plate contract). `new Document(ref)` is the same document
     /// reached by spelling the reference.
@@ -967,7 +967,7 @@ impl Quill {
         }
     }
 
-    /// Seed a starter composable `Card` of the given kind (carries `$kind`),
+    /// Seed a starter composable `Card` of the given kind (carries its kind),
     /// committing an optional per-kind seed `overlay`'s fields and `$body` in
     /// place of the kind's own `seed`, else that seed's. `undefined` when `cardKind` is
     /// not declared in this quill's schema.
@@ -1498,7 +1498,7 @@ impl Document {
     /// `pathFor()` is `main.body`, `pathFor("intro")` `main.intro`,
     /// `pathFor({card: 2})` `cards.<kind>[2].body`.
     ///
-    /// The kind is the card's stored `$kind` verbatim, not `validate`'s
+    /// The kind is the card's stored kind verbatim, not `validate`'s
     /// declared-kind filter, since a `Document` holds a `$quill` reference and no
     /// schema. That is the one edge where this path and a `validate` diagnostic
     /// path differ for the same card.

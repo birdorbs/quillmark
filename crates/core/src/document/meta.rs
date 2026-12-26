@@ -1,7 +1,7 @@
-//! Validation helpers for card-yaml `$`-prefixed system metadata, shared by the
+//! Validation helpers for a fields block's `$`-prefixed system metadata, shared by the
 //! parser, the editor surface, and the storage DTO: stripping the closed set of
 //! `$` keys out of a parsed YAML mapping into typed [`super::PayloadItem`]s, and
-//! checking `$kind` name conformance.
+//! checking card kind names.
 
 use std::str::FromStr;
 
@@ -23,33 +23,26 @@ pub(super) fn meta_key(item: &PayloadItem) -> Option<&'static str> {
     }
 }
 
-/// The `$` entries of one block.
-#[derive(Debug, Default)]
-pub(super) struct MetaItems {
-    pub kind: Option<String>,
-    pub items: Vec<PayloadItem>,
-}
-
-/// Extract `$`-prefixed reserved keys into the `$kind` and typed
-/// system-metadata [`PayloadItem`]s in source order, removing them from `payload` so the caller
+/// Extract `$`-prefixed reserved keys into typed system-metadata
+/// [`PayloadItem`]s in source order, removing them from `payload` so the caller
 /// builds the user-field portion from what remains.
 ///
-/// The accepted keys are the closed set `{$quill, $kind, $id, $ext, $seed}`;
-/// any other `$` key is a parse error. `$quill` and `$kind` require string
-/// scalars, `$ext` and `$seed` a mapping. `$id` takes any value: a null as
+/// The accepted keys are the closed set `{$quill, $id, $ext, $seed}`;
+/// any other `$` key is a parse error. `$quill` requires a string
+/// scalar, `$ext` and `$seed` a mapping. `$id` takes any value: a null as
 /// no `$id`, a string as written, and anything else as its JSON text (YAML's
 /// `0x1F` reads as `31`), since a settle re-mints an id outside the grammar
 /// rather than refusing the card. Duplicates cannot arise
 /// here: the YAML parser rejects them first.
-pub(super) fn extract_meta_items(payload: &mut JsonValue) -> Result<MetaItems, ParseError> {
+pub(super) fn extract_meta_items(payload: &mut JsonValue) -> Result<Vec<PayloadItem>, ParseError> {
     let map = match payload {
         JsonValue::Object(m) => m,
-        _ => return Ok(MetaItems::default()),
+        _ => return Ok(Vec::new()),
     };
 
     let dollar_keys: Vec<String> = map.keys().filter(|k| k.starts_with('$')).cloned().collect();
 
-    let mut out = MetaItems::default();
+    let mut out = Vec::new();
     for key in dollar_keys {
         let value = map
             .shift_remove(&key)
@@ -64,27 +57,6 @@ pub(super) fn extract_meta_items(payload: &mut JsonValue) -> Result<MetaItems, P
                     }
                 })?;
                 PayloadItem::Quill { reference }
-            }
-            "$kind" => {
-                let s = match value {
-                    JsonValue::String(s) => s,
-                    other => {
-                        return Err(ParseError::InvalidStructure(format!(
-                            "Invalid `$kind` value: a card kind must be a string \
-                             matching `[a-z_][a-z0-9_]*` (got {})",
-                            yaml_type_name(&other)
-                        )));
-                    }
-                };
-                if !is_valid_kind_name(&s) {
-                    return Err(ParseError::InvalidStructure(format!(
-                        "Invalid `$kind` value '{}': a card kind must match \
-                         `[a-z_][a-z0-9_]*`",
-                        s
-                    )));
-                }
-                out.kind = Some(s);
-                continue;
             }
             "$id" => match value {
                 JsonValue::Null => continue,
@@ -111,13 +83,13 @@ pub(super) fn extract_meta_items(payload: &mut JsonValue) -> Result<MetaItems, P
             }
             other => {
                 return Err(ParseError::InvalidStructure(format!(
-                    "Unknown `{}` system-metadata key: the card-yaml block \
-                     accepts only `$quill`, `$kind`, `$id`, `$ext`, and `$seed`",
+                    "Unknown `{}` system-metadata key: a fields block accepts only `$quill`, \
+                     `$id`, `$ext`, and `$seed`",
                     other
                 )));
             }
         };
-        out.items.push(meta);
+        out.push(meta);
     }
 
     Ok(out)

@@ -15,7 +15,7 @@
 //! let engine = Engine::new();
 //! let today = CalendarDate::new(2026, 3, 14).unwrap(); // the host's local date
 //!
-//! let doc = quill.parse("~~~\n$quill: my_quill\n$kind: main\ntitle: Hello\n~~~\n\n# Hello World").unwrap().document;
+//! let doc = quill.parse("# Hello\n\n~~~yaml\n$quill: my_quill\n~~~\n\n# Hello World").unwrap().document;
 //! let result = engine.render(&quill, &doc, today, &RenderOptions::default().with_output_format(OutputFormat::PDF)).unwrap();
 //! ```
 //!

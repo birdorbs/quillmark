@@ -7,20 +7,21 @@ use crate::document::tests::parse;
 fn ext_rides_any_card_through_markdown_and_storage() {
     let doc = parse(
         "\
-~~~card-yaml
+# Hi
+
+~~~yaml
 $quill: q@1.0
-$kind: main
 $ext:
   presentation:
     title: \"Greeting Card\"
   collapsed: false
-title: Hi
 ~~~
 
 Body.
 
-~~~card-yaml
-$kind: indorsement
+# indorsement ::
+
+~~~yaml
 $ext:
   rename: \"Cmdr's response\"
 from: X
@@ -54,7 +55,7 @@ fn empty_meta_mappings_keep_their_braces() {
         "$ext:\n  editor:\n    tips: {}\n",
         "$seed:\n  indorsement: {}\n",
     ] {
-        let src = format!("~~~card-yaml\n$quill: q@1.0\n$kind: main\n{block}~~~\n");
+        let src = format!("~~~yaml\n$quill: q@1.0\n{block}~~~\n");
         let doc = parse(&src);
         let emitted = doc.to_markdown();
         assert!(emitted.contains(block), "{block:?} lost:\n{emitted}");

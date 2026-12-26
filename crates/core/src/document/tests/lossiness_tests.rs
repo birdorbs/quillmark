@@ -12,7 +12,7 @@ fn anchors(out: &Parsed) -> Vec<(&str, Option<&str>)> {
 /// comments: they are the scalar's own text.
 #[test]
 fn block_scalar_with_markdown_headings_round_trips() {
-    let src = "~~~card-yaml\n$quill: q\n$kind: main\nbio: |-\n  ## About me\n\n  - first point\n  Plain line.\nsections:\n  - |-\n    ## First\n    body one\n  - |-\n    ## Second\n    body two\ntitle: Resume\n~~~\n";
+    let src = "# Resume\n\n~~~yaml\n$quill: q\nbio: |-\n  ## About me\n\n  - first point\n  Plain line.\nsections:\n  - |-\n    ## First\n    body one\n  - |-\n    ## Second\n    body two\n~~~\n";
 
     let doc = Document::parse(src).unwrap().document;
     let get = |k: &str| doc.main().payload().get(k).unwrap().as_json();
@@ -33,15 +33,14 @@ fn block_scalar_with_markdown_headings_round_trips() {
 /// path, a card's rooted at the card's index among all cards.
 #[test]
 fn a_tag_keeps_its_value_and_warns_at_its_path() {
-    let src = "~~~card-yaml\n$quill: q\n$kind: main\n\
-               subject: !custom Example # string\n\
+    let src = "~~~yaml\n$quill: q\nsubject: !custom Example # string\n\
                recipient: !custom # array<string>\n  - Mr. John Doe\n\
                bare: !custom\n\
                addr:\n  street: !custom Main\n  city: Springfield\n\
                x: !custom {a: 1}\n\
                to:\n  - name: !custom Jane\n    rank: Capt\n~~~\n\n\
-               ~~~card-yaml\n$kind: intro\n~~~\n\n\
-               ~~~card-yaml\n$kind: note\nsubject: !custom Example\n~~~\n";
+               # intro ::\n\n\
+               # note ::\n\n~~~yaml\nsubject: !custom Example\n~~~\n";
     let out = Document::parse(src).unwrap();
     let get = |k: &str| {
         out.document
@@ -98,10 +97,10 @@ fn a_tag_keeps_its_value_and_warns_at_its_path() {
 /// warnings and in card order, one diagnostic per construct with its count.
 #[test]
 fn a_body_import_warns_per_dropped_construct_at_the_body() {
-    let src = "~~~\n$quill: q\n$kind: main\nfrom: !t A\n~~~\n\n\
+    let src = "~~~yaml\n$quill: q\nfrom: !t A\n~~~\n\n\
                <div align=\"center\">\n| a | b |\n|---|---|\n</div>\n\
                <span>one</span> <span>two</span>\n\n\
-               ~~~\n$kind: note\nto: !t B\n~~~\n\ntext <kbd>K</kbd>\n";
+               # note ::\n\n~~~yaml\nto: !t B\n~~~\n\ntext <kbd>K</kbd>\n";
     let out = Document::parse(src).unwrap();
     assert_eq!(
         anchors(&out),
@@ -169,7 +168,7 @@ fn a_comment_on_a_continuation_line_stays_with_its_value() {
         ),
     ];
     for (fields, emitted) in cases {
-        let src = format!("~~~card-yaml\n$quill: q\n$kind: main\n{fields}~~~\n");
+        let src = format!("~~~yaml\n$quill: q\n{fields}~~~\n");
         let doc = Document::parse(&src).unwrap().document;
         let md = doc.to_markdown();
         assert!(md.contains(emitted), "Source:\n{src}\nGot:\n{md}");
@@ -189,7 +188,7 @@ fn a_comment_under_a_scalar_below_its_key_follows_the_value() {
         "rows:\n  - k:\n      some text # c\n  - b\n",
     ];
     for fields in cases {
-        let src = format!("~~~card-yaml\n$quill: q\n$kind: main\n{fields}~~~\n");
+        let src = format!("~~~yaml\n$quill: q\n{fields}~~~\n");
         let doc = Document::parse(&src).unwrap().document;
         let md = doc.to_markdown();
         assert!(md.contains("# c\n"), "Source:\n{src}\nGot:\n{md}");
@@ -202,7 +201,7 @@ fn a_comment_under_a_scalar_below_its_key_follows_the_value() {
 /// trailer.
 #[test]
 fn an_alias_key_holds_its_comments_and_tags() {
-    let src = "~~~card-yaml\n$quill: q\n$kind: main\n\
+    let src = "~~~yaml\n$quill: q\n\
                a: &x foo\n\
                o:\n  *x :\n    # c\n    s: !t 1\n\
                *x : 1 # t\n\
@@ -225,7 +224,7 @@ fn an_alias_key_holds_its_comments_and_tags() {
 #[test]
 fn a_last_line_of_only_white_space_ends_the_block() {
     let doc = Document::parse(
-        "~~~\n$quill: q\ntitle: Hi\n\u{a0}\n~~~\n\n~~~\n$kind: note\nname: a\u{a0}\n\u{a0} \n\u{3000}\n~~~\n",
+        "# Hi\n\n~~~yaml\n$quill: q\n\u{a0}\n~~~\n\n# note ::\n\n~~~yaml\nname: a\u{a0}\n\u{a0} \n\u{3000}\n~~~\n",
     )
     .unwrap()
     .document;
@@ -268,7 +267,7 @@ fn a_comment_keeps_its_slot_under_any_indentation() {
         ),
     ];
     for (fields, emitted) in cases {
-        let src = format!("~~~card-yaml\n$quill: q\n$kind: main\n{fields}~~~\n");
+        let src = format!("~~~yaml\n$quill: q\n{fields}~~~\n");
         let doc = Document::parse(&src)
             .unwrap_or_else(|e| panic!("{src}\n{e}"))
             .document;
@@ -288,14 +287,14 @@ fn comments_past_the_path_budget_refuse_the_block() {
     }
     fields.push_str(&format!("{}x: 1\n", " ".repeat(16)));
     fields.push_str(&format!("{}#\n", " ".repeat(16)).repeat(2000));
-    let src = format!("~~~card-yaml\n$quill: q\n$kind: main\n{fields}~~~\n");
+    let src = format!("~~~yaml\n$quill: q\n{fields}~~~\n");
     let err = Document::parse(&src).expect_err("over the budget");
     assert_eq!(err.code(), "parse::invalid_structure");
 }
 
 #[test]
 fn crlf_input_parses_as_its_lf_twin() {
-    let lf = "~~~card-yaml\n$quill: q\n$kind: main\n# note\nx: # trailing\ny: keep\n~~~\n\nBody.\n";
+    let lf = "~~~yaml\n$quill: q\n# note\nx: # trailing\ny: keep\n~~~\n\nBody.\n";
     let lf_out = Document::parse(lf).unwrap();
 
     for crlf in [lf.replace('\n', "\r\n"), lf.replacen('\n', "\r\n", 3)] {
@@ -316,7 +315,7 @@ fn crlf_input_parses_as_its_lf_twin() {
 /// `NULL` are keys YAML reads as no key unless quoted.
 #[test]
 fn a_field_named_null_round_trips() {
-    let src = "~~~card-yaml\n$quill: q\n$kind: main\n\"null\": x\n\"NULL\": y\n~~~\n";
+    let src = "~~~yaml\n$quill: q\n\"null\": x\n\"NULL\": y\n~~~\n";
     let emitted = Document::parse(src).unwrap().document.to_markdown();
     let back = Document::parse(&emitted)
         .unwrap_or_else(|e| panic!("{e:?}\n{emitted}"))

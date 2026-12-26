@@ -53,7 +53,8 @@ pub mod wire;
 /// plate's own rules the rest.
 pub const MAX_NESTING_DEPTH: usize = 12;
 
-/// The deepest heading level a value holds.
+/// The deepest heading level a value holds. Markdown writes a heading one `#`
+/// deeper than its level, `#` alone being a title or a card, and stops at six.
 pub const MAX_HEADING_LEVEL: u8 = 5;
 
 /// Maximum slots of a table's grid, rows (the header among them) times columns,

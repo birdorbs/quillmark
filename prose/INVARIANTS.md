@@ -79,6 +79,14 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **No silent drop.** For every construct, quill and backend, the outcome is honored, declined with a signal, or refused at the write. A surface that cannot spell a construct carries it opaquely or refuses; it never re-encodes without it. The parity corpus (`crates/fixtures/resources/parity/`) pins every construct on every surface.
 
+## The Markdown file
+
+**A plain `#` line names a part of the document, and a text's headings start at `##`.** A file shows what a document holds to any CommonMark reader: a title, a heading per card, YAML in code blocks. The level a heading is stored and printed at does not move: a text with no plain `#` counts from `##`, and export writes every heading one `#` deeper. Rejected: storing the deeper level, which reprints every released quill's headings a size smaller, and shifting at the parser of the file, which leaves a field's revise and a bare import reading other levels than a body.
+
+**One form is read, and the block that declares `$kind` is refused.** A file in that older form reads as text with its cards lost where nothing refuses it, so the error names the `#` line to write, for a fields block and for any `~~~` block at column zero. Rejected: reading both forms, under which whether a `~~~` block is a card turns on its text, a sample of one form cannot be shown in the other, and a writer that has learned the older form never leaves it.
+
+**A heading that is nearly a card line warns and stays text.** `## finding :: X`, an indented card line, a stray plain `#` and a fields block under no `#` line each have a likely meaning and a literal one. On the file's first line a level-one heading is the document's title, however near a card line, and draws no warning. The literal one is kept, since a guess would move text into another card; the warning shows the line that opens one. A line that is a card line in all but its kind's spelling is an error, because its fields would print as code.
+
 ## Storage
 
 **A stored row is a versioned envelope, frozen per tag.** Every blob carries a `schema` tag, and each tag has its own DTO tree, never changed once shipped. Readers dispatch on the tag and refuse an unknown one rather than guess. The tag is a hand-set constant tied to the last wire change, not the crate version.

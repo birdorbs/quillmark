@@ -2,24 +2,24 @@
 
 > **Status**: Authoritative specification
 > **Base**: [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/)
-> **Implementation**: `crates/content/src/markdown/`, and `crates/core/src/document/` for card-yaml
+> **Implementation**: `crates/content/src/markdown/`, and `crates/core/src/document/` for the document and its cards
 
-Quillmark Markdown is a **superset of CommonMark** with three declared
-deviations (§6.2). It layers a structured-data system (the **card-yaml**
-format) on top of ordinary markdown, and selects a small, stable set of GFM
-extensions.
+Quillmark Markdown is CommonMark in which a plain `#` line at the left margin
+names a part of the document: its title, or a card. A YAML block under the
+line holds that part's fields. The text of each part is CommonMark with three
+declared deviations (§6.2) and a small, stable set of extensions (§6.1).
 This document is the authoritative syntax standard.
 
 ## 1. Superset Statement
 
 Every valid CommonMark 0.31.2 document parses to the same block / inline
-structure under this spec, *except* for the three deviations declared in §6.2:
-raw HTML, a newline inside a paragraph, which is a line break, and a
-column-zero `~~~` block with a blank line above it, which is a
-card-yaml block rather than a fenced code block whatever its info string (§3.2;
-an indented `~~~` is not a card-yaml opener). Additionally, this spec defines:
+structure under this spec, *except* for the deviations declared in §6.2 (raw
+HTML, a newline inside a paragraph, which is a line break, and the level a
+heading counts from) and the two lines that split a document: a `# <kind> ::`
+line and the fields block under it or at the top of the file (§3). Additionally,
+this spec defines:
 
-- **Structured data**: card-yaml blocks (§3).
+- **Structured data**: the document's title, its cards and their fields (§3).
 - **Extensions**: strikethrough, pipe tables, `<u>`, `<sup>` and `<sub>`
   (§6.1), figures (§6.9), and labels and references (§6.10).
 - **Tables**: a GFM pipe table, or an HTML table in a subset that spells
@@ -27,158 +27,160 @@ an indented `~~~` is not a card-yaml opener). Additionally, this spec defines:
 - **The `qm-*` carrier**: inline font runs, anchors and island tokens,
   spelled as custom HTML elements (§6.4).
 
-A document containing no card-yaml blocks is ordinary CommonMark, parsed as
-such under those deviations.
+Any renderer that reads CommonMark shows the file as written: a title, a
+heading per card, and YAML in code blocks.
 
-## 2. The card-yaml Format
+## 2. The Document
 
-The card-yaml format isolates structured data from markdown prose.
-
-A document is a sequence of **blocks**. Each block is one card-yaml block
-followed by its prose body:
+A document is a **root** followed by its **cards**, each a title, fields and
+text:
 
 ```
-Document = (CardYamlBlock ProseBody)+
+Document = Root Card*
+Root     = ("# " Title)? FieldsBlock Text
+Card     = "# " Kind " ::" Title? FieldsBlock? Text
 ```
 
-- **Root block**: the first block, identified purely by position. Its
-  `$quill` metadata declares the quill that renders the document.
-- **Subsequent blocks**: zero or more *cards*. Each declares a composable
-  structured record.
-- **Prose body**: the markdown content between one block's closing fence and
-  the next block's opening fence (or EOF).
+- **Root**: the document itself. Its fields block declares the quill that
+  renders the document (`$quill`), so it is never left out.
+- **Card**: a composable part of the document, of a kind its quill declares.
+- **Text**: the markdown below a part's fields block, to the next card's line
+  or the end of the file.
 
 ### 2.1 Worked Example
 
 ```
-~~~
+# Flight Plan 12
+
+~~~yaml
 $quill: example@0.1.0
-$kind: main
-from: "bob"
-to: "alice"
+from: Orby
+to: Dwight Space
 ~~~
 
-This is the primary document container body text.
+This is the document's own text.
 
-~~~
-$kind: endorsement
-from: "charlie"
-role: "reviewer"
-clearance: "alpha"
+# endorsement :: Second endorsement
+
+~~~yaml
+from: Orby
+role: reviewer
 ~~~
 
 I have reviewed the contents and officially endorse this flight plan.
+
+## Conditions
+
+Clear weather.
 ```
 
-The first block is the root block (by position); its `$quill` entry binds
-the document to the `example` quill at version `0.1.0`. The second block is a
-card whose `$kind` is `endorsement`. The text after each closing `~~~` fence
-is that block's prose body.
+The first line is the document's title, and the block under it binds the
+document to the `example` quill at version `0.1.0`. The second `#` line opens a
+card of kind `endorsement`, titled "Second endorsement". `## Conditions` is a
+heading in that card's text.
 
-## 3. card-yaml Blocks
+## 3. Titles, Cards and Fields
 
-### 3.1 Structural Rules
+### 3.1 The `#` Line
 
-A card-yaml block has three parts, in order:
+**The document's title** is a level-one heading that is the first line of the
+file that is not blank: `# <title>`, or a line underlined with `=`. It is
+optional. A `#` with no text after it is no title.
 
-1. **Opening fence**: `~~~` (three tildes; see §3.2). Any info string is
-   accepted on input and dropped on emit.
-2. **YAML payload**: a standard YAML mapping containing both system
-   metadata (`$`-prefixed reserved keys; see §3.3) and the block's data
-   fields (see §3.4).
-3. **Closing fence**: `~~~`, at least as long as the opener (see §3.2).
+**A card line** is `# <kind> :: <title>`, at column zero, with one `#`:
 
-The prose body begins immediately after the closing `~~~` fence and runs to
-the next opening fence or EOF.
+- `<kind>` is one word, followed by `::` with whitespace, or the end of the
+  line, on both sides. The title is everything after that first `::`, so
+  `# note :: Dawn :: again` is titled "Dawn :: again". It is optional: `# note ::`
+  opens an untitled card.
+- A kind matches `[a-z_][a-z0-9_]*`, and `main` is reserved for the document.
+  A line whose word is any other, `# Chapter :: X` or `# main ::`, is a parse
+  error rather than a heading, on the first line of the file too. Whether a kind names anything a quill declares
+  is the schema's question, not the parser's.
+- `\::` keeps a heading a heading, and a title a title: a file that opens with
+  `# Rust \:: paths` is titled "Rust :: paths".
+- No blank line is needed above it. A `#` line ends a paragraph, a list and a
+  quote, as in CommonMark. Inside a fenced code block it is code, and inside an
+  HTML block or comment (CommonMark §4.6) it is HTML, which drops with a
+  `parse::card_in_html` warning. A line of `qm-*` tags opens no such block, since
+  its contents are markdown (§6.2).
 
-### 3.2 Delimiter and Info String
+A title is one line of formatted text: marks, inline equations and references
+read as they do in a heading, and nothing on the line opens another block, so
+`# 1. Scope` is titled "1. Scope". It takes no attribute block (§6.10): one
+typed there is left out with a `parse::card_line_label` warning. An image there
+is its alt text, and a displayed equation its source, with a
+`parse::dropped_construct` warning.
 
-- **Delimiter.** Blocks open and close with a run of tildes. The canonical
-  fence is exactly three tildes (`~~~`), and `toMarkdown` (§9) always emits
-  three. An opener of four or more tildes is accepted (non-canonical) and
-  re-emits as `~~~`; its closing fence must be at least as long as the opener,
-  per CommonMark's fenced-code-block rule.
-- **Info string.** The info string is **not read**. A card-yaml opener is any
-  `~~~` satisfying the rules below, whether it is bare, `~~~card-yaml`,
-  `~~~yaml`, or `~~~rust`. The canonical form carries no info string, and
-  `toMarkdown` (§9) always emits that bare form, so an info string is dropped
-  on round-trip.
-- **Escape hatch.** Because every column-zero `~~~` block is a card-yaml block,
-  write a literal fenced *code* block in prose with a **backtick fence**
-  (```` ``` ````), including a YAML one (```` ```yaml ````). Tildes offer no
-  escape: neither a longer run nor a language info string opens a code block.
-  A tilde-fenced code block reaches the YAML parser as a payload, so it fails
-  under §10 unless it happens to be a well-formed card: after the root, one
-  whose text reads as a mapping fails for naming no `$kind` (§3.3).
-- **Indentation.** Both fences are at column zero: **no leading spaces**.
-  An indented opener (1–3 spaces) is *not* a card-yaml opener: it is
-  delegated to CommonMark as an ordinary fenced code block, exactly like an
-  opener that fails the blank-line rule below. The closing `~~~` must also
-  be at column zero: the payload between the fences is YAML, where
-  indentation is structural, so an indented `~~~` is payload (e.g. a line
-  of a block scalar), never a closer. (This deliberately tightens
-  CommonMark's closing-fence rule, which tolerates 1–3 leading spaces:
-  that leniency exists for indented openers and list contexts, neither of
-  which applies to card-yaml blocks, and honouring it would let a tilde
-  fence inside a `|` block-scalar value silently truncate the block.)
+Any other `#` heading stays in the text, with a warning where it was likely
+meant for one of these lines:
+
+| Written | Warning |
+|---|---|
+| A level-one heading below the root's fields | `parse::stray_heading` |
+| A card line indented, inside a list or quote, underlined, or with more than one `#`: `## finding :: X` | `parse::card_line_too_deep` |
+
+### 3.2 The Fields Block
+
+A part's fields are a YAML mapping in a fenced code block. The block is the
+first line below the part's `#` line that is not blank, or the first of the
+file where the document has no title.
+
+- **Opener.** `~~~yaml`, at column zero. A bare `~~~`, a backtick fence with
+  the info string `yaml`, and `yml` for `yaml` are accepted, and re-emit as
+  `~~~yaml`. A fence with any other info string is code in the text.
+- **Closer.** A run of the opener's character at column zero, at least as long
+  as the opener, with nothing after it. An indented fence is payload: YAML
+  requires a block scalar's content to be indented past its key, so a code
+  sample inside a `|` value never ends the block. This tightens CommonMark,
+  which lets a closing fence be indented one to three spaces; the canonical
+  form (§9) uses a fence longer than any in the payload, which closes in one
+  place under both readings.
 - **Line endings.** `\n` and `\r\n` are equally accepted.
-- **Blank-line rule.** A blank line is required immediately above every
-  `~~~` opener, *except* when the opener is the very first line of the
-  document. A `~~~` line without a blank line above it is **not** a card-yaml
-  opener: it is treated as an ordinary CommonMark fenced code block.
+- **None.** A card with no fields needs no block. The root always has one, for
+  its `$quill`.
+
+A `~~~yaml` block at column zero anywhere else is code, with a
+`parse::unattached_block` warning, since a card's `#` line was likely left out.
+So is a bare `~~~` block, which warns where it holds a YAML mapping. A backtick
+fence there is an ordinary code sample. The same warning names what stands first
+under a card line and was likely meant for its fields: a `~~~` fence that is
+indented or has another info string, a `~~~yaml` block whose closer is indented,
+and a YAML mapping between two `---` lines.
+
+**`$kind` in a block is a parse error** (`parse::kind_in_block`), in a fields
+block, quoted or not, and as a line of any column-zero `~~~` block. A card once opened with a `~~~` block
+that declared its `$kind`, and reading such a file as text would lose its
+cards. The error shows the `#` line to write. Show such a file as a sample in
+a backtick fence.
 
 ### 3.2.1 `---` Is CommonMark's
 
-A card-yaml block is fenced with `~~~`, at every position. A `---` line is
-CommonMark's throughout — a thematic break or a setext-heading underline —
-so a document opening with `---` front matter has no root block and fails
-with `MissingQuill` (§10), whose message names the fence to write instead.
-
-`---` front matter is what broader-internet YAML conventions train an author
-(or an LLM) to reach for, so the miss is worth one specific diagnostic rather
-than a parse rule: a tolerance would be root-only, since composable cards can
-have no `---` form, and half a rule is harder to learn than none.
+A `---` line is a thematic break or a setext-heading underline throughout. A
+document opening with `---` front matter has no fields block and fails with
+`parse::missing_quill` (§10), whose message names the fence to write instead.
 
 ### 3.3 System Metadata (`$`)
 
 A block's YAML payload may contain **`$`-prefixed reserved keys** that carry
-system metadata. The set is **closed**: only `$quill`, `$kind`, `$id`,
-`$ext`, and `$seed` are accepted. Any other `$`-prefixed key is a parse error. These
-keys are ordinary YAML: they are read by the same YAML parser that handles
-the rest of the payload, but they are **extracted** from the user field
-set after parsing; they are not part of the data model's field map (§3.4).
+system metadata. The set is **closed**: only `$quill`, `$id`, `$ext` and
+`$seed` are accepted, and any other `$`-prefixed key is a parse error. `$kind`
+and `$title` name what the `#` line writes, and their errors say so. These keys
+are read by the same YAML parser that handles the rest of the payload and are
+then taken out of the field set (§3.4).
 
-In the typed model, the `$` entries live as typed variants of the
-unified payload-item list (`PayloadItem::Quill`, `PayloadItem::Kind`,
-`PayloadItem::Id`, and `PayloadItem::Meta` keyed by `MetaKey::Ext` /
-`MetaKey::Seed`), interleaved in source order with user fields and YAML
-comments. They are surfaced through typed accessors: `card.quill()`,
-`card.kind()`, `card.id()`, `card.ext()`, `card.seed()`: which return
-`Option<…>`. On a successfully parsed document the root
-card always returns `Some(_)` for both `quill()` and `kind()` (with
-`kind() == "main"`); composable cards return `None` for `quill()`, and
-`kind()` returns the declared kind (any value other than `"main"`). The root's
-`$kind: main` is synthesised when omitted in source (see §3.3 rules),
-so the typed-accessor invariant holds regardless of whether the
-author wrote the line.
+In the typed model, the `$` entries are typed variants of the payload-item list
+(`PayloadItem::Quill`, `PayloadItem::Id`, and `PayloadItem::Meta` keyed by
+`MetaKey::Ext` / `MetaKey::Seed`), interleaved in source order with user fields
+and YAML comments, and read through `card.quill()`, `card.id()`, `card.ext()`
+and `card.seed()`. The kind and the title are the card's own, read through
+`card.kind()` and `card.title()`; the root's kind is `main`, by position.
 
 - **`$quill: <name>@<version>`**: binds the document to a quill (see §3.5
-  for the version-selector forms). The root block (the first block) must
-  declare it; no other block may. The value is parsed into a typed quill
-  reference as the block is read.
-- **`$kind: <value>`**: identifies a card's kind. The value is
-  name-validated at parse time and must match `[a-z_][a-z0-9_]*`. The kind
-  `main` is **reserved for the document root**: the root block's `$kind` is
-  `main` by position. An explicit `$kind: main` is accepted (round-trips
-  byte-equal); omitting it is also accepted and synthesised at parse time.
-  A non-`main` `$kind` on the root is a parse error. No composable card may
-  declare `$kind: main`. Every block after the root is a composable card and
-  must declare `$kind`: one that names none is a parse error (§10). Whether a
-  kind names anything a quill declares is the schema's question, not the
-  parser's.
-- **`$id: <card-id>`**: names a composable card across writes. A card id is 1
+  for the version-selector forms). The root must declare it; no card may.
+- **`$id: <card-id>`**: names a card across writes. A card id is 1
   to 64 of `[A-Za-z0-9_-]`, opening with a letter or digit, and unique in the
-  document. The root block may not declare it: the root is `main`. A value
+  document. The root may not declare it: the root is `main`. A value
   that is not a string is read as its JSON text, so `$id: 7` is the id `7` and `$id: 0x1F` the id `31`:
   quote an id YAML reads as a number. A null `$id` (`$id:`, `~`) is no `$id`. A card that omits `$id` is
   minted one: `c` and five base32 letters, the first of a fixed sequence that
@@ -192,12 +194,11 @@ author wrote the line.
   rejected. Contents are carried verbatim through Markdown and storage
   DTO round-trips, and **never** appear in the plate JSON consumed by
   backends. Bespoke consumers namespace their state inside the
-  map; e.g. `$ext.editor.title`, the canonical slot for a per-card
-  display name (an editor-side rename).
+  map, as an editor does under `$ext.editor`.
   An empty `$ext: {}` is preserved as a distinct, explicit declaration.
-- **`$seed: <mapping>`**: an optional **mapping keyed by composable
-  card-kind**, present on the **root block only**; a composable block carrying
-  `$seed` is a parse error, exactly like `$quill`. Each entry is a *sparse
+- **`$seed: <mapping>`**: an optional **mapping keyed by card kind**, present on
+  the **root only**; a card carrying `$seed` is a parse error, exactly like
+  `$quill`. Each entry is a *sparse
   overlay*: the user fields (plus an optional reserved `$body` string) that a
   newly-added card of that kind starts with (`overlay › absent`, the body
   `overlay › empty`). Required to be a YAML
@@ -210,12 +211,9 @@ author wrote the line.
 - `$` metadata entries may appear at any position within the payload, and
   may be interleaved with data fields. The emitter preserves source order
   (see §9); newly constructed metadata that does not have a source-order
-  is emitted in the canonical key order `$quill`, `$kind`, `$id`, `$ext`,
-  `$seed`.
+  is emitted in the canonical key order `$quill`, `$id`, `$ext`, `$seed`.
 - A duplicate `$key` within a single block is a parse error (a YAML mapping
   cannot carry two entries under the same key).
-- An unknown `$key` (anything outside `{quill, kind, id, ext, seed}`) is a
-  parse error.
 - An invalid `$quill` reference is a parse error.
 - A `$`-prefixed key whose value type is wrong for the key (e.g. a sequence
   under `$quill`, a scalar under `$ext`) is a parse error.
@@ -230,6 +228,11 @@ User-defined fields sit in the same YAML payload as the `$` metadata keys
 (§3.3); after metadata extraction, the remaining mapping entries are the
 data payload.
 
+- **`title`.** A top-level `title` is the part's title, whose place is the `#`
+  line: it is read as the title with a `parse::title_in_block` warning, and the
+  `#` line's title is the one kept where both are written. A value no title
+  can hold, such as a mapping, stays a field. A title only a quill can read,
+  text or markdown, re-emits as `title` until one has read it.
 - **Field names.** Every field name matches `/^[A-Za-z_][A-Za-z0-9_]*$/`. The
   pattern excludes `$`, so a data field name can never collide with any
   `$`-prefixed system key. Lowercase is the canonical, recommended convention,
@@ -299,90 +302,48 @@ resolver: this spec fixes the surface syntax accepted on the `$quill` line,
 and matching a partial selector against a set of installed versions belongs to
 a layer above Quillmark.
 
-## 4. Block Detection
+## 4. Splitting a File
 
-A single detector runs over the line stream. A `~~~` line, whatever its info
-string, opens a card-yaml block **iff** all of the following hold:
+One pass over the lines splits a file into its root and its cards.
 
-**D0: Column zero.** The `~~~` opener has no leading spaces.
+1. The first line that is not blank is the document's title where §3.1 reads it
+   as one. The first line below it that is not blank, or that first line itself
+   where it is no title, must open the root's fields block. A document whose
+   root has no closed fields block fails with `parse::missing_quill` (§10).
+2. Below it, every card line (§3.1) outside a fenced code block ends the text
+   above it and opens a card, whose fields block is the first line below it that
+   is not blank, where that line opens one (§3.2).
+3. Everything else is text.
 
-**D1: Blank line above.** The `~~~` line is line 1 of the document, or the
-line immediately above it is blank.
+Fenced code blocks are read as CommonMark reads them, containers included: a
+fence inside a list item or block quote closes when its container does, without
+a closing fence and without a warning. A column-zero line ends every container,
+so such a block never covers a card line below it; only a code block opened at
+the top level does. One that is never closed runs to the end of the file, with
+a `parse::unclosed_code_block` warning. A card's fields block that is never
+closed is such a code block.
 
-**D2: Closing fence.** A matching `~~~` line at **column zero** appears
-later in the document. An indented `~~~` line is payload (§3.2), never a
-closer.
-
-A `~~~` line that fails D0 (an indented opener) or D1 is **not** a card-yaml
-opener; it is delegated to CommonMark, where an indented `~~~` is still a
-valid fenced code block.
-
-YAML content between recognised fence markers is opaque to detection: a
-`~~~` line inside an open block is part of that block's payload, not a new
-opener (though the canonical payload never produces such a line). In
-particular, an *indented* `~~~` inside the payload; e.g. a tilde code fence
-embedded in a `|` block-scalar value: is payload by the column-zero closer
-rule (D2). A *column-zero* `~~~` can never be block-scalar content (YAML
-requires scalar content to be indented past its key), so the closer is
-unambiguous.
-
-Outside a card-yaml block, the detector reads ordinary fenced code blocks as
-CommonMark does, containers included: a `~~~` line inside one is code, not an
-opener. A fenced code block inside a list item or block quote closes when its
-container does, without a closing fence and without the unclosed-fence warning.
-A column-zero line ends every container, so such a block never covers a
-column-zero `~~~` below it; only a code block opened at the top level does.
-
-Failure of D0, D1, or D2 delegates the `~~~` line to CommonMark (an unclosed
-`~~~` opener becomes a code block to EOF, with a non-fatal unclosed-fence
-warning). A document with no closed root block fails with `MissingQuill`
-(§10).
-
-### 4.1 Worked Example
-
-```
-~~~
-$quill: resume@1.0.0
-$kind: main
-title: CV
-~~~
-
-Main body text.
-
-***
-
-A thematic break in prose stays a thematic break.
-
-~~~
-$kind: profile
-name: "Alice"
-~~~
-
-Profile body.
-```
-
-The first `~~~` is the root block (line 1, D1 satisfied). The second opens a
-`profile` card (blank line above). The `***` is an ordinary CommonMark
-thematic break: card-yaml does not reserve any thematic-break syntax.
+The blank line above a card line belongs to neither text.
 
 ## 5. Data Model
 
-Parsing yields the `Document` model: a root block plus zero or more composable
-cards, in document order. System metadata rides on the closed set of
-`$`-prefixed keys (§3.3); user payload fields sit flat alongside them and cannot
-collide, because field names exclude the `$` sigil.
+Parsing yields the `Document` model: the root plus zero or more cards, in
+document order. Each holds a kind, a title, its fields and its text. System
+metadata rides on the closed set of `$`-prefixed keys (§3.3); user fields sit
+flat alongside them and cannot collide, because field names exclude the `$`
+sigil.
 
-- Root-block fields and card-field names may collide freely; each card is its
+- The root's fields and a card's fields may share names freely; each part is its
   own scope.
-- Body text is preserved verbatim: whitespace, line endings, and inline
-  CommonMark are untouched by the splitter.
+- A title is a formatted line of content, and text is content blocks. Markdown
+  is how both are written, not how they are stored.
 
 How Quillmark serialises this model onto the wire for backends (the plate JSON)
 lies outside this markdown standard.
 
 ## 6. Markdown Content
 
-Body regions (the root body and every card body) are rendered as CommonMark
+Titles and text (the root's and every card's) are rendered as CommonMark
 0.31.2 with the extensions and deviations below.
 
 ### 6.1 Extensions
@@ -453,11 +414,16 @@ break. Every HTML block keeps CommonMark's reading, which the import reports,
 once §7 has set each run of carrier tag lines apart: HTML asks for no blank line
 around a tag, and neither does the carrier.
 
-**A column-zero `~~~` with a blank line above it opens a card-yaml block,
-not a fenced code block, whatever its info string** (§3.2, §4). A backtick
-fence is the one fence for code. Rationale: the card-yaml format claims the
-tilde fence outright, so whether a block is data never depends on its info
-string.
+**A text's headings count from `##`.** A plain `#` names the document or a
+card, so the headings of a text start one below it: in a text with no plain
+`#`, `##` is a level-one heading and `###` a level-two. A text that holds a
+plain `#` counts from it, `#` being level one, so a pasted CommonMark document
+keeps its outline. This holds for every text on its own, a card's and a
+`richtext` field's alike. Text has five heading levels: `######` in a text with
+a plain `#` is a paragraph of strong text, reported under
+`parse::dropped_construct`. Export always writes from `##`. Rationale: a file's
+outline is then the document's, and a level stored before titles existed keeps
+its meaning.
 
 **A newline inside a paragraph is a line break.** CommonMark reads it as a
 soft break, which renders as a space. Here it is the break CommonMark spells
@@ -668,7 +634,7 @@ inside balance, and `\$` is a dollar sign that opens nothing, so
 what would be an inline equation, they are two dollar amounts, so `$20k-$30k`
 is text. `$5x$` and `$\pm$3` are equations. An amount's `$` can still open one
 that a later `$` closes. A `%` opens a TeX comment, which storage drops to the
-end of its line. Inside a `~~~` card-yaml payload `$` is reserved as the
+end of its line. Inside a fields block `$` is reserved as the
 prefix for system-metadata keys (§3.3).
 
 A table cell and a footnote's note hold an equation as prose does, and a pipe
@@ -1011,24 +977,39 @@ backstop for content built without importing.
 
 ## 9. Emission Contract
 
-`toMarkdown` always emits the **canonical form** of every block:
+`toMarkdown` always emits the **canonical form** of the root and every card:
 
 ```
-~~~
+# <title>
+
+~~~yaml
 <payload items in source order>
 ~~~
+
+<text>
+
+# <kind> :: <title>
+
+~~~yaml
+<payload items in source order>
+~~~
+
+<text>
 ```
 
-That is: a bare `~~~` opener, the YAML payload (typed `$` system
-metadata, user data fields, and YAML comments interleaved in source
-order), and a `~~~` closer. The root block must declare `$quill`;
-canonical emission also writes `$kind: main` on the root, synthesising
-it when the input omitted the line (see §3.3). A composable card emits
-`$kind: <kind>` when it declares one, then its `$id`. A document round-trips to this canonical
-shape: fence markers and YAML quoting are normalised, and an opener's info
-string re-emits as bare `~~~`.
-YAML comments (own-line and inline, including those adjacent to `$` lines)
-survive the round-trip.
+- An untitled document has no title line, and an untitled card's line ends at
+  `::`.
+- The payload is the typed `$` system metadata, user data fields and YAML
+  comments, interleaved in source order. YAML comments (own-line and inline,
+  including those adjacent to `$` lines) survive the round-trip. YAML quoting is
+  normalised.
+- The fence is `~~~yaml` and `~~~`, or a longer run where a payload line opens
+  with one as long.
+- A card with an empty payload has no block, unless its text opens with a block
+  its line would read as its fields; an empty block then stands above the text.
+- A text's headings are written one `#` deeper than their level, so a level-one
+  heading is `##` (§6.2). A heading that would read as a card line spells its
+  `::` as `\::`.
 
 **Empty containers.** An empty mapping emits as `key: {}` and an empty
 sequence as `key: []`, at every nesting level and under `$ext` / `$seed`
@@ -1042,9 +1023,8 @@ line opening on whitespace, whitespace ending a line, more than one trailing
 newline, or a `\r`, control character, U+2028, U+2029 or U+FEFF.
 
 Programmatically constructed metadata that does not have a source-order
-emits in the canonical key order `$quill`, `$kind`, `$id`, `$ext`, `$seed`:
-the typed mutators (`set_quill` / `set_kind` / `set_id` / `set_ext` /
-`set_seed`) insert at these positions.
+emits in the canonical key order `$quill`, `$id`, `$ext`, `$seed`:
+the typed mutators (`set_quill` / `set_id` / `set_ext` / `set_seed`) insert at these positions.
 
 ### 9.1 Canonical Idempotence
 
@@ -1076,37 +1056,25 @@ or compare for equality.
 
 Parse errors include:
 
-- The document has no recognised root block (`MissingQuill`). This covers an
-  unclosed root fence: an unclosed `~~~` opener is delegated to CommonMark
-  (§4) rather than erroring on its own, but with no closed root block the
-  document still fails here. When the document *does* open with a `~~~`
-  declaring `$quill`, the message names that opener's line and the missing
-  closer (and the failed closer line, for a `~~` run or an indented `~~~`)
-  rather than the generic shape. When it opens with `---` front matter
-  declaring `$quill`, the message names the `~~~` fence to write instead
-  (§3.2.1).
-- The root block missing its `$quill` entry.
-- The root block declaring a non-`main` `$kind` (an omitted `$kind` on
-  the root is accepted and synthesised; only an explicit non-`main`
-  value is rejected).
-- A composable (non-root) block declaring `$quill`, or declaring
-  `$kind: main` (which is reserved for the document root).
-- The root block declaring `$id`.
-- A composable block whose mapping payload names no `$kind`
-  (`MissingKind`), located at the opener's line. Its hint names the
-  `$kind:` line and the backtick fence (§6.2), since tilde-fenced code whose
-  text reads as a mapping is the other usual source.
+- The document's root has no closed fields block (`parse::missing_quill`). The
+  message names the first mistake it finds: a block never closed, with its
+  opener's line and any line that looks like its closer; `---` front matter;
+  fields with no fence; an indented fence; a fence with another info string; or
+  text or a card above the block.
+- The root's fields missing `$quill`.
+- A card's fields declaring `$quill` or `$seed`, or the root's declaring `$id`.
+- `$kind` in a block (`parse::kind_in_block`), and `$title`.
+- A card line whose word is no card kind (§3.1).
 - A duplicate `$key` within a single block (caught by the YAML parser as a
   duplicate mapping key).
-- An unknown `$key` outside the closed set `{quill, kind, id, ext, seed}`.
+- An unknown `$key` outside the closed set `{quill, id, ext, seed}`.
 - An invalid `$quill` reference.
 - A `$` metadata key whose value type is incompatible with the key.
 - A data-field name failing `/^[A-Za-z_][A-Za-z0-9_]*$/`.
 - Invalid YAML inside any block payload.
 - A payload that is YAML but not a mapping: a string, number, boolean or
-  sequence (`PayloadNotMapping`). An empty or null payload is an empty
-  mapping. The error is located at the opener's line and names the backtick
-  fence (§6.2), since tilde-fenced code is the usual source.
+  sequence (`parse::payload_not_mapping`), located at the opener's line. An
+  empty or null payload is an empty mapping.
 - Any §8 limit exceeded.
 
 ## 11. References

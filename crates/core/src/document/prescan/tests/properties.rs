@@ -397,7 +397,7 @@ proptest! {
         for zero in [false, true] {
             let mut render = Render::new(zero, fill.clone());
             render.map(&entries, 0, 0, &[]);
-            let src = format!("~~~\n$quill: q\n$kind: main\n{}~~~\n", render.src);
+            let src = format!("~~~yaml\n$quill: q\n{}~~~\n", render.src);
             let doc = Document::parse(&src)
                 .unwrap_or_else(|e| panic!("the rendering parses: {e}\n{src}"))
                 .document;

@@ -1809,7 +1809,7 @@ impl QuillConfig {
         }
     }
 
-    /// Refuse a card declaring more fields than one card-yaml block carries
+    /// Refuse a card declaring more fields than one fields block carries
     /// ([`MAX_FIELD_COUNT`](crate::error::MAX_FIELD_COUNT)). Seeding builds
     /// one block per card schema, so the cap is the schema's to
     /// meet: past it a quill emits markdown the parser refuses.
@@ -1824,7 +1824,7 @@ impl QuillConfig {
                 Diagnostic::new(
                     Severity::Error,
                     format!(
-                        "'{label}' declares {} fields; a card-yaml block carries at most {max}",
+                        "'{label}' declares {} fields; a fields block carries at most {max}",
                         card.fields.len()
                     ),
                 )
@@ -3158,7 +3158,7 @@ impl QuillConfig {
                                 Diagnostic::new(
                                     Severity::Error,
                                     "Invalid card-kind name 'main': `main` is reserved for the \
-                                     document root, so no card can declare `$kind: main`."
+                                     document root, so no card can be of kind `main`."
                                         .to_string(),
                                 )
                                 .with_code("quill::invalid_card_name".to_string())
@@ -3759,13 +3759,17 @@ fn populate_card_content(card: &mut CardSchema, label: &str, errors: &mut Vec<Di
     let Some(example) = card.body.as_ref().and_then(|b| b.example.as_deref()) else {
         return;
     };
-    let reason = match quillmark_content::markdown::from_markdown(example) {
-        Err(e) => e.to_string(),
-        Ok(imported) => match imported.warnings.first() {
-            None => return,
-            Some(dropped) => format!("the import drops `{}`", dropped.construct),
-        },
-    };
+    let reason =
+        match quillmark_content::markdown::from_markdown(example) {
+            Err(e) => e.to_string(),
+            // A sixth-level heading keeps its words, as a bold line.
+            Ok(imported) => match imported.warnings.iter().find(|w| {
+                w.construct != quillmark_content::markdown::DroppedConstruct::HeadingLevel
+            }) {
+                None => return,
+                Some(dropped) => format!("the import drops `{}`", dropped.construct),
+            },
+        };
     errors.push(
         Diagnostic::new(
             Severity::Error,
