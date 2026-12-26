@@ -1,12 +1,14 @@
 ---
 title: "Write a document"
-description: "Write a Quillmark document by hand: YAML fields and cards between ~~~ lines, a Markdown body, and the syntax for tables, math, figures, footnotes and citations."
+description: "Write a Quillmark document by hand: # lines for the title and each card, YAML fields under them, a Markdown body, and the syntax for tables, math, figures, footnotes and citations."
 ---
 
-A Quillmark document is a text file: YAML fields between two `~~~` lines, then a Markdown body. It names a quill, which decides what fields there are and how the page looks. This one names a quill for project reports and holds one card, a part the document can repeat:
+A Quillmark document is a Markdown file. A line starting with one `#` titles the document or opens a card, a part the document can repeat. The `~~~yaml` block under that line holds its fields, and the text after the block is its body. The document's own block names a quill, which decides what fields there are and how the page looks. This one uses a quill for project reports and holds one card:
 
 ```
-~~~
+# Printer replacement, week 3
+
+~~~yaml
 $quill: status_report
 project: Printer Replacement
 issued: 2026-01-15
@@ -15,9 +17,13 @@ state: at_risk
 
 The new printer does not fit through the door. **Installation holds its date** if head office approves a wider one by Friday.
 
-~~~
-$kind: milestone
-title: Installation rehearsal
+## What is next
+
+A rehearsal, then the real thing.
+
+# milestone :: Installation rehearsal
+
+~~~yaml
 due: 2026-02-02
 ~~~
 
@@ -26,20 +32,24 @@ To be held in the parking lot with a cardboard printer.
 
 Four mistakes account for most broken documents:
 
-- **Fences are `~~~`**, alone on a line with no indent. `---` front matter does not work.
-- **The `$` is part of the key**: `$quill`, `$kind`.
+- **Headings in the text start at `##`.** A line with one `#` is the title or a card.
+- **Fields go in a `~~~yaml` block** right under the `#` line, closed by `~~~` at the start of a line. `---` front matter does not work.
+- **The `$` is part of the key**: `$quill`.
 - **A newline prints as a line break.** Write each paragraph on one line.
-- **Code in the body goes between backtick fences**, because `~~~` opens a card.
 
 `npx quillmark check report.md` reports each problem with its line or field. The full grammar and its limits are in the [Markdown specification](https://github.com/birdorbs/quillmark/blob/main/prose/references/markdown-spec.md).
 
-:::caution[Prettier breaks cards]
-Prettier rewrites a `~~~` fence as a backtick fence, which does not open a card. In a project that runs Prettier, add each directory holding quills or documents to `.prettierignore`.
-:::
+## Title, fields and cards
 
-## Fields and cards
+The document's title is the first line, `# <title>`. It can be left out. The block that names the quill cannot.
 
-The first block holds the document's own fields. Each later block starts a card, whose Markdown runs from its closing `~~~` to the next block. Leave a blank line above each opening `~~~`, except on the first line of the file.
+A card opens on a line of its own kind and title, `# milestone :: Installation rehearsal`. The kind is one the quill declares. The title is optional, as in `# milestone ::`, and so is the block, where the card sets no fields. The card's body runs to the next card.
+
+A title is one line of formatted text. The quill decides whether it prints. Either way it names the card for you.
+
+- **Where `::` follows the first word of a title or a heading**, write `\::`, as in `# Rust \:: Paths`. Without the backslash it reads as a card's line.
+- **To show code**, put it between backtick fences. A `~~~` block away from a `#` line is code too, and warns where it looks like fields. Right under a `#` line, a backtick `yaml` block is read as fields, so put a sentence above a YAML sample there.
+- **Where a field's value holds a line of `~~~`**, open and close its block with `~~~~`.
 
 The quill declares the fields and the card kinds. A field you leave out prints its default or a blank. A field or kind the quill does not declare draws a warning, and an undeclared field does not print.
 
@@ -48,7 +58,6 @@ The quill declares the fields and the card kinds. A field you leave out prints i
 | Key | Holds |
 |---|---|
 | `$quill` | The quill, required in the first block. `status_report` takes any version, `status_report@2.1` any `2.1.x` and `status_report@2.1.0` that one ([Version a quill](../quills/versioning.md#how-writers-select-a-version)). An app may prefix a collection, as in `borb.status_report@2.1`. |
-| `$kind` | The card's kind, required in every later block. |
 | `$id` | A card's identity across edits. Leave it out of a new card, since Quillmark adds one, and keep the line a card already has. |
 | `$seed` | Starting values for new cards, by kind, in the first block only ([Card-level `seed`](../quills/quill-yaml-reference.md#card-level-seed)). |
 | `$ext` | A mapping of data for your own tools. It never prints. |
@@ -58,7 +67,7 @@ The quill declares the fields and the card kinds. A field you leave out prints i
 Values are YAML:
 
 ```yaml
-title: Quarterly review            # a comment is kept
+office: Serifton                    # a comment is kept
 subject: "Re: budget"              # quote a value holding ": " or " #"
 zip: "02134"                       # quote digits that are text, and true, false, null and ~
 count: 42
@@ -219,7 +228,7 @@ A second paragraph.
 
 In a heading, a table cell, a footnote or a one-line field, a newline is a space.
 
-**A `~~~` with no indent and a blank line above it opens a card**, whatever follows it: `~~~python` is a card, not Python code.
+**A line with one `#` is no heading of the text.** It titles the document or opens a card, and a stray one warns. Headings run from `##`, the top level, to `######`, the fifth.
 
 **HTML tags drop, with a warning.** The exceptions are the tags on this page. Text inside a dropped inline tag stays. A line that starts with a block tag such as `<div>`, `<center>` or `<details>` takes everything to the next blank line with it, Markdown included, so leave a blank line after the tag:
 

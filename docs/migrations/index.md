@@ -16,7 +16,7 @@ Each guide covers one step. To cross several versions, work through them in
 order; each states its own breaks in full. The rows below name the step's
 headline break, enough to pick the guide.
 
-A stored row loads across every step here. The storage DTO's bytes and tag hold across every step except 0.133 → 0.134, 0.134 → 0.135, 0.152 → 0.153 and 0.153 → 0.154, where canonical bytes move (content hashes recompute) and the tag becomes `quillmark/document@0.134.0`, `@0.135.0`, `@0.153.0` and `@0.154.0` in turn. At 0.135 → 0.136 a row holding an anchor whose id opens with `~` loads it as transient, and rewrites once when saved, under the same tag. A build older than a step that moves the tag refuses a row the newer build has rewritten.
+A stored row loads across every step here. The storage DTO's bytes and tag hold across every step except 0.133 → 0.134, 0.134 → 0.135, 0.152 → 0.153, 0.153 → 0.154 and 0.154 → 0.155, where canonical bytes move (content hashes recompute) and the tag becomes `quillmark/document@0.134.0`, `@0.135.0`, `@0.153.0`, `@0.154.0` and `@0.155.0` in turn. At 0.135 → 0.136 a row holding an anchor whose id opens with `~` loads it as transient, and rewrites once when saved, under the same tag. A build older than a step that moves the tag refuses a row the newer build has rewritten.
 
 The guides for steps up to 0.133 are in the repository at [v0.140.0](https://github.com/birdorbs/quillmark/tree/v0.140.0/docs/migrations). A row tagged older than `quillmark/document@0.124.0` no longer loads: the [0.129 → 0.130 guide](https://github.com/birdorbs/quillmark/blob/v0.140.0/docs/migrations/0.129-to-0.130.md) there says how to rewrite it.
 
@@ -24,6 +24,7 @@ The guides for steps up to 0.133 are in the repository at [v0.140.0](https://git
 
 | Step | What changes |
 |---|---|
+| [0.154 → 0.155](0.154-to-0.155.md) | A document and its cards open on `#` lines, and the old Markdown form fails to parse: a script converts files. Cards have titles. Stored documents move to `@0.155.0`; text has five heading levels. |
 | [0.153 → 0.154](0.153-to-0.154.md) | Stored documents move to `@0.154.0`; blank `Quill.yaml` keys fail; `set` returns an object; `qmcli` is gone. |
 | [0.152 → 0.153](0.152-to-0.153.md) | An image island's key prop is `src`, where it was `url`; storage writes `quillmark/document@0.153.0`, and a stored `url` loads as `src` with `content::noncanonical_read`. An image's budget counts the bytes its decode allocates, so a 16-bit image costs eight bytes a pixel and one past 25 megapixels draws nothing; `image::too_large` and `image::over_budget` carry `bytes` where they carried `pixels`. An acroform quill that declares a card kind, a `body:`, or a `richtext`, `datetime` or multi-line list field fails to load, since a form is filled on its page alone. |
 | [0.151 → 0.152](0.151-to-0.152.md) | An acroform quill's multiline value ends a line after a hyphen between words and after an en or em dash, so a rendered form can break a line in a new place. A region bound into a card slot the document does not fill is left out of `regions()`, where it crossed under its plate address. |

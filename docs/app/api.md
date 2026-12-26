@@ -27,7 +27,7 @@ curl -X POST localhost:4175/api/render -H 'content-type: application/json' \
 
 A request carries its document in one of two forms:
 
-- **JSON**, with `quill` beside it: `{"quill": "letter", "document": {"fields": {…}, "body": "…"}}`. `fields` holds each field's value, `body` is Markdown, and `cards` lists any cards in order, each `{kind, fields, body}`. `GET /api/quills/{ref}` returns its JSON Schema.
+- **JSON**, with `quill` beside it: `{"quill": "letter", "document": {"fields": {…}, "body": "…"}}`. `fields` holds each field's value, `title` and `body` are Markdown, and `cards` lists any cards in order, each `{kind, title, fields, body}`. `GET /api/quills/{ref}` returns its JSON Schema.
 - **Markdown**, which names its own quill in `$quill`. It goes in `document` as a string, or as the whole body under `content-type: text/markdown` with the rest of the request in the query, where `pages` is comma-separated.
 
 ```sh

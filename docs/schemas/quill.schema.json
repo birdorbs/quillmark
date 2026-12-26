@@ -210,7 +210,7 @@
       "additionalProperties": false
     },
     "card_kind": {
-      "description": "A card kind: a part someone writes, authored as a `~~~` block with `$kind: <kind>`.",
+      "description": "A card kind: a part someone writes, opened by a line `# <kind> :: <title>`.",
       "type": "object",
       "properties": {
         "label": {

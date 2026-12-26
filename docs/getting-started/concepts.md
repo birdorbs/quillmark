@@ -17,10 +17,12 @@ A quill is a directory:
 
 ## A document
 
-A document is a set of field values and a body. People write one in the live editor. Code builds one from data. On disk it is Markdown under a `~~~` block of YAML:
+A document is a set of field values and a body. People write one in the live editor. Code builds one from data. On disk it is Markdown under a `~~~yaml` block of fields, with an optional title line on top:
 
 ```markdown
-~~~
+# The thermostat
+
+~~~yaml
 $quill: letter
 sender: Mark Downscott
 recipient: Ms. Ligature
@@ -29,7 +31,7 @@ recipient: Ms. Ligature
 The thermostat is *not* my doing.
 ```
 
-The block and the Markdown under it are a **card**. A document can hold more cards after the first, such as a P.S. on a letter, of the kinds its quill declares. [Write a document](../authoring/markdown-syntax.md) has the syntax.
+A document can hold **cards** after that, such as a P.S. on a letter, of the kinds its quill declares. A line such as `# postscript ::` opens one, with its own fields and body. [Write a document](../authoring/markdown-syntax.md) has the syntax.
 
 ## A render
 
@@ -50,6 +52,7 @@ Quillmark checks each value against the quill's fields, then lays out the pages.
 | plate | The Typst file that lays out a quill's pages |
 | backend | What lays out the pages, named in `Quill.yaml`: `typst`, or `acroform` for a PDF form |
 | field | One named, typed value, declared in `Quill.yaml` |
-| card | One `~~~` block and the Markdown under it. A quill declares each kind of card it accepts |
-| body | The Markdown under a card's block |
+| card | A part of a document that can repeat, with a title, fields and a body. A quill declares each kind of card it accepts |
+| title | The words on the `#` line that opens a document or a card |
+| body | The Markdown under a document's or a card's fields |
 | Quillmark App | A live editor for your documents, as a web page with an HTTP API, run by `npx quillmark serve` |

@@ -32,7 +32,7 @@ export default defineConfig({
 		'/integration/error-handling': '/integration/#errors',
 		'/integration/live-preview': 'https://github.com/birdorbs/quillmark/blob/main/crates/bindings/wasm/README.md#live-preview',
 		'/quills/editor-regions': '/quills/typst-backend/#tying-composed-content-to-a-field',
-		'/authoring/card-yaml': '/authoring/markdown-syntax/#fields-and-cards',
+		'/authoring/card-yaml': '/authoring/markdown-syntax/#title-fields-and-cards',
 		'/reference/diagnostic-codes': 'https://github.com/birdorbs/quillmark/blob/main/prose/references/diagnostic-codes.md',
 		'/embed/svelte': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/svelte/README.md',
 		'/embed/customizing': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/svelte/README.md',
