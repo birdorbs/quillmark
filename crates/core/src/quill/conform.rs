@@ -213,7 +213,10 @@ fn conform_title(
     };
     let rested = match held.as_json().as_str() {
         Some(_) if field_contains_content(field) => {
-            match resolve_field_write(TITLE_FIELD, held, field, base) {
+            let held = card
+                .payload()
+                .counted(TITLE_FIELD, held, field, &mut Vec::new());
+            match resolve_field_write(TITLE_FIELD, &held, field, base) {
                 Ok((title, drops)) => {
                     diags.extend(drops);
                     title.into_json()

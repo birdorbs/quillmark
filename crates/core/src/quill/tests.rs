@@ -1579,6 +1579,47 @@ schema:
     assert_eq!(check(&fresh, &[1, 2]), [vec![1], vec![1, 1]]);
 }
 
+/// A title an older row holds as a string prints the level it did under a kind
+/// that reads its `title` field as blocks, through a save and a conform.
+#[test]
+fn an_older_rows_title_keeps_its_heading_level() {
+    let quill = quill_from_yaml(
+        r#"
+quill: { name: q, version: "1.0.0", backend: typst, description: d }
+schema:
+  main: { fields: { title: { type: richtext, shape: blocks } } }
+"#,
+    );
+    let row = serde_json::json!({
+        "schema": crate::document::STORAGE_V0_154_0,
+        "main": {
+            "payload": {"items": [
+                {"type": "quill", "value": "q@1.0"},
+                {"type": "field", "key": "title", "value": "### Three"},
+            ]},
+            "body": {"text": "", "blocks": [{"id": "b0", "kind": "para"}]},
+        },
+    });
+    let mut doc = Document::from_stored(&row.to_string()).unwrap().document;
+    let level = |doc: &Document| {
+        let plate = quill.compile_data(doc, test_date()).unwrap();
+        heading_levels(&plate["title"])
+    };
+    assert_eq!(level(&doc), [3]);
+    let saved = serde_json::to_string(&doc).unwrap();
+    let loaded: Document = serde_json::from_str(&saved).unwrap();
+    assert_eq!(loaded, doc);
+    assert_eq!(level(&loaded), [3]);
+    let mut written = loaded;
+    let mut writer = written.unchecked();
+    writer
+        .store_field(None, "title", serde_json::json!("### Three"))
+        .unwrap();
+    assert_eq!(level(&written), [2]);
+    let _ = quill.conform(&mut doc).unwrap();
+    assert_eq!(level(&doc), [3]);
+}
+
 /// A string an older row's `$seed` holds seeds the levels the engine that
 /// stored it printed, once `conform` has read it by its type: through saves on
 /// either side, an edit of another kind's overlay and a revise. A `text` string

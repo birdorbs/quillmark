@@ -1032,6 +1032,7 @@ fn card_from_stored(mut card: CardV0_155_0) -> Result<(Card, Rewritten), Storage
             _ => {}
         }
     }
+    let names = card.payload.headings_from_one.clone();
     let mut payload = Payload::try_from(card.payload)?;
     validate_dto_payload(&payload)?;
     let is_blank_content = |title: Option<&serde_json::Value>| {
@@ -1055,6 +1056,7 @@ fn card_from_stored(mut card: CardV0_155_0) -> Result<(Card, Rewritten), Storage
         payload
             .insert(TITLE_FIELD, QuillValue::from_json(title))
             .map_err(|v| StorageError::Malformed(v.to_string()))?;
+        payload.set_from_one(names);
     }
     if let Some(kind) = card.kind {
         payload.set_kind(kind);
