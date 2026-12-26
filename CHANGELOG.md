@@ -1,5 +1,80 @@
 # Changelog
 
+## v0.155.0 - 2026-12-26
+
+- fix(core): a document revise leaves a broken title a field (#3143)
+- chore(release): quillmark-docx v1.2.1 (#3140)
+- docs: move the Use it from code pages to /code/ (#3139)
+- fix(core)!: a title is one line at every door, and a field named `title` declares no more
+- fix(core): an older row's title drops the line end after its words
+- fix(wasm): `removeField` answers content in UTF-16 offsets
+- fix(core)!: a title rests as one line of rich content
+- fix(core)!: a heading's level is its number of `#`
+- docs(migrations): say that an edit of the title refuses a second line
+- fix(core)!: a write that names the title by its field name holds it to one line
+- docs(app): describe the short links validate answers (#3131)
+- Revert "fix(core): an older row's seed keeps the heading levels it was written with"
+- fix(core): an older row's string title keeps its heading level
+- fix(core): an older row's seed keeps the heading levels it was written with
+- fix(core): a title waiting as a string reads as its line, and a blanked or space-led one keeps its hash and text
+- fix(core)!: a heading's level is one less than its number of `#`
+- fix(core): a seed takes its title under `$title` alone
+- docs(app): describe the full validate, links as documents, and MCP (#3116)
+- docs: conform an older row before anything else
+- fix(core): report a sixth-level heading an older row's string drops
+- docs: a conversion that runs twice, and what 0.155 changes for a quill
+- fix(bindings): type a kind's label and title in the schema
+- fix(core): keep titles, anchors and heading levels through a load and a revise
+- docs: the guides teach the `#` line form, and 0.154 → 0.155 says how to move
+- fix(core)!: a card hidden in HTML warns, and titles and blocks read in linear time
+- fix(core)!: a title and its fields lose nothing on the way in or out
+- test(bindings): a card's title is written and read by name on both bindings
+- feat(core)!: a `#` line titles a document and opens a card, over a `~~~yaml` block
+- feat(content)!: a text's headings count from `##` where it has no plain `#`
+- fix(core)!: a title keeps whether its words are literal
+- fix(core)!: a title given as a string rests as written until its kind reads it
+- feat(core)!: a plate reads a described title as `$title`
+- feat(core)!: a card carries its title, stored under quillmark/document@0.155.0
+- feat(content)!: text has five heading levels
+- style: rustfmt
+- test(core): a text `title:` loads with no warning
+- feat(core)!: a card kind's label is `label:`, and `title:` declares its title
+- ci: have Dependabot skip pdf-writer (#3119)
+- build(deps-dev): Bump the docs group across 1 directory with 3 updates (#3047)
+- docs(web): draw the home page's editor with the package's preset (#3117)
+- docs: name the app's web.save setting (#3112)
+- docs(fixtures): rename the Birdorbs restaurant to Chez Birdorbs (#3115)
+- docs(fixtures): open the invoice as sent and describe the example quills for readers (#3114)
+- docs(web): head the homepage and link preview with Data into Documents (#3113)
+- docs(web): say what Quillmark makes in its search title and description (#3111)
+- docs(fixtures): open ieee_paper on the paper quillmark.dev shows (#3110)
+- docs: call the live editor an editor, not a form (#3109)
+- docs: brand the examples and drop the migration guides up to 0.133 (#3050)
+- fix(content): refuse content put in a table cell a merged cell covers (#3049)
+- build(deps): Bump the actions group across 1 directory with 2 updates
+- test: keep only the tests that guard something that matters (#3048)
+- test(fixtures): make every example company a form of Birdorbs (#3041)
+- build(deps): Bump jsonschema from 0.65.0 to 0.66.1
+- build(deps): Bump the cargo group with 2 updates
+- test: trim redundant tests and test helpers (#3039)
+- docs(web): spin while the front page demo loads (#3040)
+- docs: redraw the README invoice without its line item detail (#3042)
+- docs: drop the invoice's line item detail (#3038)
+- docs(web): name the app card for what a visitor ends up with (#3037)
+- docs(web): let the front page demo open an invoice, a paper or a report (#3036)
+- docs: cut the guides and READMEs to what their reader came for (#3035)
+- docs(web): cut the home page to the live editor and three ways to use it (#3034)
+- test(fixtures): merge overlapping examples and trim their comments (#3033)
+- docs: name the academic paper among the playground's quills (#3032)
+- docs: set the examples at Birdorbs Paper Company (#3029)
+- docs: fill in the home page's invoice in the live editor, Markdown or JSON (#3030)
+- docs: open the READMEs with Turn data into documents. and simplify the link preview (#3028)
+- docs: lead with Data in. Pages out. and show a form without Svelte (#3027)
+- feat(typst): a PDF asks to print at actual size (#3026)
+- docs: clear the README picture's callouts and drop its dark background (#3025)
+- docs: open the README with the framework and show the form (#3023)
+- Update README.md
+
 ## v0.154.2 - 2026-12-23
 
 Messages say one thing once, in plain words. Nothing to change on upgrade: every diagnostic code, field and exit code is as it was, and code that matches on a message's text should match on its `code`.
