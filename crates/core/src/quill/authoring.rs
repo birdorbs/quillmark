@@ -157,7 +157,11 @@ fn authoring_card(card: &Card, schema: Option<&CardSchema>) -> JsonMap<String, J
     let mut envelope = JsonMap::new();
     let mut fields = JsonMap::new();
     let own_title = schema.is_none_or(|s| !s.fields.contains_key(TITLE_FIELD));
-    if own_title && let Some(title) = card.title_markdown() {
+    if own_title && let Some(title) = card.payload().title_value() {
+        let title = match title.as_json() {
+            JsonValue::String(title) => Some(title.clone()),
+            _ => card.title_markdown(),
+        };
         envelope.insert(TITLE_FIELD.to_string(), title.into());
     }
     let authored = card.payload().fields_as(schema);

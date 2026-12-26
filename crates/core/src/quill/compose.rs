@@ -451,7 +451,7 @@ fn conform_card_render(schema: &CardSchema, card: &Card) -> IndexMap<String, Qui
     let mut coerced: IndexMap<String, QuillValue> = IndexMap::new();
     for (raw_name, value) in card.payload().fields_as(Some(schema)) {
         let name = normalize_field_name(&raw_name);
-        let entry = match schema.cell(&raw_name) {
+        let entry = match schema.declared_cell(&raw_name) {
             Some(field_schema) => QuillConfig::conform_value(
                 &value,
                 field_schema,

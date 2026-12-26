@@ -1190,10 +1190,21 @@ fn a_title_a_kind_cannot_use_warns() {
         codes("~~~\n$quill: q@1.0\ntitle: A title of more than thirty characters\n~~~\n"),
         one("validation::over_length", "main.title")
     );
-    assert_eq!(
-        codes("~~~\n$quill: q@1.0\n~~~\n\n~~~\n$kind: note\ntitle: [a]\n~~~\n"),
-        one("validation::unknown_field", "cards.note[0].title")
-    );
+    for title in ["[a]", "{a: 1}", "\"a\\n\\nb\"", "\"![x](y.png)\""] {
+        let source = format!("~~~\n$quill: q@1.0\n~~~\n\n~~~\n$kind: note\ntitle: {title}\n~~~\n");
+        assert_eq!(
+            codes(&source),
+            one("validation::unknown_field", "cards.note[0].title"),
+            "{title}"
+        );
+        let doc = quill.parse(&source).unwrap().document;
+        assert!(quill.compile_data(&doc, test_date()).is_ok(), "{title}");
+    }
+    let parsed = quill
+        .parse("~~~\n$quill: q@1.0\ntitle: \"a\\n\\nb\"\n~~~\n")
+        .unwrap();
+    assert_eq!(parsed.warnings.len(), 1);
+    assert_eq!(parsed.warnings[0].path.as_deref(), Some("main.title"));
 }
 
 /// A kind that says nothing of a title takes one with no warning, and a typed
@@ -1269,6 +1280,22 @@ fn a_text_title_prints_a_string_as_written() {
         assert_eq!(print(&stored), literal);
         assert_eq!(quill.conform(&mut stored).unwrap(), []);
         assert_eq!(print(&stored), literal);
+        let writer = |doc: &mut Document, markdown: &str| {
+            quill.writer(doc).revise_document(markdown).unwrap();
+        };
+        for _ in 0..3 {
+            let markdown = stored.to_markdown();
+            stored = quill.parse(&markdown).unwrap().document;
+            assert_eq!(print(&stored), literal, "{markdown}");
+        }
+        let edited = "a *c* <d>";
+        let held = stored.to_markdown();
+        let spelled = held.lines().find(|l| l.starts_with("title:")).unwrap();
+        writer(
+            &mut stored,
+            &held.replace(spelled, &format!("title: {edited}")),
+        );
+        assert_eq!(print(&stored), edited);
 
         let mut raw = empty.clone();
         raw.unchecked()
@@ -1325,6 +1352,7 @@ fn a_conformed_title_is_the_titles_resting_form() {
     let loaded = Document::from_stored(&saved).unwrap();
     assert_eq!(loaded.warnings, []);
     assert_eq!(loaded.document, doc);
+    assert_eq!(loaded.document.hash(), doc.hash());
     assert_eq!(serde_json::to_string(&loaded.document).unwrap(), saved);
 }
 

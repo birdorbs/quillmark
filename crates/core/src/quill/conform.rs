@@ -127,7 +127,7 @@ impl QuillConfig {
 }
 
 /// Conform one card's declared content fields in place. Field-name resolution
-/// is the render gate's raw lookup (`schema.fields.get(name)`, no NFC respelling)
+/// is the render gate's raw lookup (`schema.declared_cell(name)`, no NFC respelling)
 /// so the two walks cannot diverge on which fields count as declared.
 fn conform_card(schema: &CardSchema, card: &mut Card, base: &DocPath, diags: &mut Vec<Diagnostic>) {
     let mut updates: Vec<(String, QuillValue)> = Vec::new();
@@ -135,7 +135,7 @@ fn conform_card(schema: &CardSchema, card: &mut Card, base: &DocPath, diags: &mu
         let PayloadItem::Field { key: name, value } = item else {
             continue;
         };
-        let Some(field) = schema.fields.get(name) else {
+        let Some(field) = schema.declared_cell(name) else {
             continue;
         };
         // Only a field whose type tree bears a content leaf has a resting form

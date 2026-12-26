@@ -14,7 +14,7 @@ use super::card_id::{self, is_card_id, reminted_warning};
 use super::edit::EditError;
 use super::emit::{canonical_content, emit_payload_fields};
 use super::write::keeps_ext_islands;
-use super::{Card, Document, Parsed, Revising, TITLE_FIELD, dropped_constructs};
+use super::{Card, Codec, Document, Parsed, Revising, TITLE_FIELD, dropped_constructs};
 use crate::error::{Diagnostic, ParseError, Severity};
 use crate::path::DocPath;
 use crate::value::QuillValue;
@@ -312,6 +312,12 @@ fn revise_card(
         incoming.payload().title_value(),
     ) {
         let mut title = title.as_json().clone();
+        if let JsonValue::String(text) = &mut title
+            && Codec::of_object(held.as_json()) == Codec::Richtext
+        {
+            let line = crate::quill::Shape::Line.admit();
+            *text = quillmark_content::markdown::admitting(text, line).into_owned();
+        }
         let places = (&at.title(), &from.title());
         revise_value(held.as_json(), &mut title, places, warnings, moves);
         incoming

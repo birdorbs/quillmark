@@ -61,8 +61,8 @@ pub struct CardWire {
     /// main card only. Omitted when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quill: Option<String>,
-    /// The card's title as canonical Content-JSON, one line. Omitted when
-    /// absent. A markdown string is also accepted on input.
+    /// The card's title, one line, as it rests: canonical Content-JSON, or a
+    /// string its kind has not read. Omitted when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<JsonValue>,
     /// The block's opaque `$ext` map, if declared. Omitted when absent.
@@ -153,7 +153,7 @@ impl From<&Card> for CardWire {
     fn from(card: &Card) -> Self {
         let kind = card.kind().unwrap_or_default().to_string();
         let mut wire = CardWire::new(kind, card.body().to_value());
-        wire.title = card.title().map(|title| title.to_value());
+        wire.title = card.payload().title_value().map(|t| t.as_json().clone());
         for item in card.payload().items() {
             match item {
                 PayloadItem::Quill { reference } => wire.quill = Some(reference.to_string()),

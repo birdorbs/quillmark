@@ -430,6 +430,10 @@ impl Card {
             keeps_ext_islands(&now, &applied.content)?;
             applied.dropped = change::lost_anchors(&now, &applied.content, |_| true);
         }
+        if target.field() == Some(TITLE_FIELD) && applied.content.is_blank() {
+            applied.dropped = change::lost_anchors(&now, &Content::empty(), |_| true);
+            applied.moved = Default::default();
+        }
         let shown = match u {
             Some(u) => {
                 units::change_from_scalars(&applied.applied, &now, u).map_err(EditError::change)?

@@ -35,9 +35,9 @@ static TITLE_FIELD_KEY: LazyLock<String> = LazyLock::new(|| TITLE_FIELD.to_strin
 
 /// `value` as a card's title: `None` inside where it is null or blank, and
 /// `None` for any value a title cannot hold, which is one that is no line of
-/// `richtext`. A content object rests in its canonical form. A string rests as
-/// written, since the card's kind says how it reads: as markdown, or as the
-/// literal words of a `text` field named [`TITLE_FIELD`].
+/// `richtext`. A content object rests in its canonical form under the codec it
+/// names, `plain` for words that are literal. A string rests as written, since
+/// the card's kind says which of the two it is.
 pub(crate) fn as_title(value: &JsonValue) -> Option<Option<QuillValue>> {
     let blank = match value {
         JsonValue::Null => true,
@@ -47,12 +47,14 @@ pub(crate) fn as_title(value: &JsonValue) -> Option<Option<QuillValue>> {
     if blank {
         return Some(None);
     }
-    let (title, _) = super::canonical_richtext_value(value, Shape::Line).ok()?;
     if value.is_string() {
+        super::canonical_richtext_value(value, Shape::Line).ok()?;
         return Some(Some(QuillValue::from_json(value.clone())));
     }
-    let blank = title_content(&title).is_blank();
-    Some((!blank).then(|| QuillValue::from_json(title)))
+    let title = Content::from_value(value)
+        .ok()
+        .filter(|title| Shape::Line.admits(title))?;
+    Some((!title.is_blank()).then(|| QuillValue::from_json(title.to_value())))
 }
 
 /// A held title as content, a string read as markdown.
@@ -71,15 +73,28 @@ fn title_content(title: &JsonValue) -> Content {
 }
 
 /// `title` in the form a field of `schema`'s type reads. A string is that
-/// already. Content for a `text` field is its words without formatting, an
-/// equation or a reference as its source, and for any other type but
-/// `richtext` those words as a string.
+/// already. Formatted content for a `text` field is its words without
+/// formatting, an equation or a reference as its source, and any content for
+/// another type but `richtext` its words as a string.
 fn title_as<'a>(title: &'a QuillValue, schema: &FieldSchema) -> Cow<'a, QuillValue> {
     use quillmark_content::markdown;
-    if title.as_json().is_string() || matches!(schema.r#type, FieldType::RichText { .. }) {
+    use quillmark_content::model::Codec;
+    let reads = match schema.r#type {
+        FieldType::RichText { .. } => Some(Codec::Rich),
+        FieldType::Text { .. } => Some(Codec::Plain),
+        _ => None,
+    };
+    if title.as_json().is_string() {
         return Cow::Borrowed(title);
     }
     let mut content = title_content(title.as_json());
+    if reads == Some(content.codec) {
+        return Cow::Borrowed(title);
+    }
+    if reads == Some(Codec::Rich) {
+        content.codec = Codec::Rich;
+        return Cow::Owned(QuillValue::from_json(content.to_value()));
+    }
     content.marks.clear();
     if !content.islands.is_empty() {
         let mut islands = content.islands.iter().map(|island| {
@@ -99,7 +114,7 @@ fn title_as<'a>(title: &'a QuillValue, schema: &FieldSchema) -> Cow<'a, QuillVal
         drop(islands);
         content = markdown::from_plaintext(&words);
     }
-    content.codec = quillmark_content::model::Codec::Plain;
+    content.codec = Codec::Plain;
     Cow::Owned(QuillValue::from_json(match schema.r#type {
         FieldType::Text { .. } => content.to_value(),
         _ => JsonValue::String(markdown::to_plaintext(&content)),

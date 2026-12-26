@@ -19,7 +19,7 @@ def test_projection(status_report_md):
     assert len(doc.cards) == 1
     card = doc.cards[0]
     assert card["kind"] == "milestone"
-    assert card["title"]["text"] == "Installation rehearsal"
+    assert card["title"] == "Installation rehearsal"
     assert "parking lot" in card["body"]["text"]
 
 

@@ -148,20 +148,23 @@ export interface QuillCardSchema {
 export type QuillSchema = { main: QuillCardSchema } & Record<string, QuillCardSchema>;
 
 /**
- * One card of an `AuthoringDocument`: its kind, its fields in the values form,
- * and its body as Markdown. `null` anywhere a value goes is absent.
+ * One card of an `AuthoringDocument`: its kind, its title as Markdown, its
+ * fields in the values form and its body as Markdown. A title is under `fields`
+ * where the kind declares a field named `title`. `null` anywhere a value goes is absent.
  */
 export interface AuthoringCard {
     kind: string;
+    title?: string | null;
     fields?: Record<string, unknown> | null;
     body?: string | null;
 }
 
 /**
  * The JSON a model reads and writes, described by `Quill.authoringSchema`:
- * the main card's fields and body, and the composable cards in order.
+ * the main card's title, fields and body, and the composable cards in order.
  */
 export interface AuthoringDocument {
+    title?: string | null;
     fields?: Record<string, unknown> | null;
     body?: string | null;
     cards?: AuthoringCard[] | null;
@@ -211,15 +214,16 @@ export type PayloadItem =
  * `$` system entries are hoisted to named fields: `kind` (the `$kind`),
  * `id` (the `$id`, composable cards only), `quill` (`$quill`
  * `name@version`, main card only), `ext` (`$ext`), and `seed` (the `$seed`
- * per-kind overlay map, main card only). `title` is the card's title, one line
- * of `Content`, absent where it has none. `payloadItems` carries user fields
+ * per-kind overlay map, main card only). `title` is the card's title, absent
+ * where it has none: one line of `Content`, or a string until a quill's parse or
+ * `conform` reads it. `payloadItems` carries user fields
  * and comments in order.
  */
 export interface Card {
     kind: string;
     id?: string;
     quill?: string;
-    title?: Content;
+    title?: Content | string;
     ext?: Record<string, unknown>;
     seed?: Record<string, unknown>;
     payloadItems: PayloadItem[];
@@ -778,8 +782,9 @@ impl Quill {
     }
 
     /// `doc` as an authoring document: every field in the values form (each
-    /// content leaf its codec's text), every body as Markdown, each card
-    /// `{kind, fields, body}`. Sparse: an absent or `null` field stays absent. A
+    /// content leaf its codec's text), every title and body as Markdown, each
+    /// card `{kind, title, fields, body}`, a title under `fields` where the kind
+    /// declares a field of that name. Sparse: an absent or `null` field stays absent. A
     /// content leaf that decodes under neither encoding exports as stored.
     #[wasm_bindgen(js_name = toAuthoring, unchecked_return_type = "AuthoringDocument")]
     pub fn to_authoring(&self, doc: &Document) -> Result<JsValue, JsValue> {
@@ -3013,9 +3018,9 @@ fn ext_map_to_js(
 fn card_to_js(card: &quillmark_core::document::Card) -> Result<JsValue, JsValue> {
     let mut wire = quillmark_core::document::CardWire::from(card);
     wire.body = card.body().to_value_in(quillmark_content::units::Utf16);
-    wire.title = card
-        .title()
-        .map(|title| title.to_value_in(quillmark_content::units::Utf16));
+    if let Some(title) = &mut wire.title {
+        content::payload_out(title);
+    }
     for item in &mut wire.payload_items {
         if let quillmark_core::document::PayloadItemWire::Field { value, .. } = item {
             content::payload_out(value);

@@ -431,6 +431,13 @@ impl CardSchema {
         }
     }
 
+    /// [`cell`](Self::cell) of a value this kind declares: `None` for a title
+    /// it neither describes nor has a field for.
+    pub(crate) fn declared_cell(&self, name: &str) -> Option<&FieldSchema> {
+        self.plate_cell(self.plate_key(name))
+            .map(|(_, field)| field)
+    }
+
     /// The key the plate holds the value named `name` at: [`TITLE_KEY`] for a
     /// title this kind describes, else its name.
     pub fn plate_key<'a>(&self, name: &'a str) -> &'a str {

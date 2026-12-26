@@ -52,7 +52,7 @@ describe('Document.parse', () => {
     const doc = Document.parse(TEST_MARKDOWN)
 
     expect(doc.quillRef).toBe('test_quill')
-    expect(doc.main.title.text).toBe('Test Document')
+    expect(doc.main.title).toBe('Test Document')
     expect(field(doc.main, 'author')).toBe('Test Author')
     for (const key of ['quill', '$quill', '$body', '$cards']) {
       expect(hasField(doc.main, key)).toBe(false)
@@ -82,7 +82,7 @@ describe('Document JSON DTO: toStored / fromStored', () => {
     const restored = Document.fromStored(doc.toStored())
 
     expect(restored.equals(doc)).toBe(true)
-    expect(restored.main.title.text).toBe('New Title')
+    expect(restored.main.title).toBe('New Title')
     expect(restored.cards[0].kind).toBe('note')
     expect(exportMarkdown(restored.cards[0].body)).toBe('Hello')
   })
@@ -151,7 +151,7 @@ describe('Document editor surface: storeField / removeField', () => {
   it('storeField writes a field and removeField returns it, undefined when absent', () => {
     const doc = Document.parse(TEST_MARKDOWN)
     doc._uncheckedStoreField('title', 'Updated')
-    expect(doc.main.title.text).toBe('Updated')
+    expect(doc.main.title).toBe('Updated')
     expect(doc.removeField('title')).toBe('Updated')
     expect(doc.main.title).toBeUndefined()
     expect(doc.removeField('title')).toBeUndefined()
@@ -166,7 +166,7 @@ describe('Document editor surface: addresses', () => {
     expect(write(Object.create({ card: 0 }))).toThrow('addr must be a plain object')
     expect(write(Object.defineProperty({}, 'crad', { value: 0 }))).toThrow('unknown key `crad`')
     expect(write(Object.create(Object.assign(Object.create(null), { crad: 0 })))).toThrow('unknown key `crad`')
-    expect(doc.main.title.text).not.toBe('x')
+    expect(doc.main.title).not.toBe('x')
   })
 
   it('a value whose read throws is refused, and the document stays readable and writable', () => {
@@ -189,7 +189,7 @@ describe('Document editor surface: addresses', () => {
     }
     expect(() => doc.read({ get card() { throw new Error('getter threw') } })).toThrow(/throws: getter threw/)
     doc._uncheckedStoreField('title', 'y')
-    expect(doc.main.title.text).toBe('y')
+    expect(doc.main.title).toBe('y')
   })
 
   it('a number JSON cannot hold is refused, where it would read back as null', () => {
@@ -198,7 +198,7 @@ describe('Document editor surface: addresses', () => {
       expectEditCode(() => doc._uncheckedStoreField('title', { n: [n] }), 'runtime::not_finite')
       expectEditCode(() => doc._uncheckedInsertCard(makeCard('note', { n })), 'runtime::not_finite')
     }
-    expect(doc.main.title.text).toBe('Test Document')
+    expect(doc.main.title).toBe('Test Document')
     expect(doc.cards).toEqual([])
   })
 })
@@ -686,7 +686,7 @@ describe('Document.equals / clone', () => {
     expect(a.equals(clone)).toBe(true)
     clone._uncheckedStoreField('title', 'Changed')
     expect(a.equals(clone)).toBe(false)
-    expect(a.main.title.text).toBe('Test Document')
+    expect(a.main.title).toBe('Test Document')
   })
 })
 

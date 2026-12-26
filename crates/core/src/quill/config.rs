@@ -474,7 +474,7 @@ impl QuillConfig {
     ) -> Result<IndexMap<String, QuillValue>, CoercionError> {
         let mut coerced: IndexMap<String, QuillValue> = IndexMap::new();
         for (field_name, field_value) in fields {
-            if let Some(field_schema) = schema.cell(field_name) {
+            if let Some(field_schema) = schema.declared_cell(field_name) {
                 let path = match card_kind {
                     Some(kind) => DocPath::new().field("card_kinds").field(kind),
                     None => DocPath::new(),

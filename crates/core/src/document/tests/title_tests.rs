@@ -221,20 +221,67 @@ fn a_document_revise_keeps_a_titles_anchor() {
     );
 }
 
-/// A card crosses the wire with its title, as content or as the string that
-/// spells it.
+/// A revise reads a title as one line, so what would open a block is its text.
+#[test]
+fn a_document_revise_reads_a_title_as_one_line() {
+    for title in ["1. The Long Night", "# one", "- item", "> q"] {
+        let mut row = serde_json::to_value(parse("~~~\n$quill: q\n~~~\n")).unwrap();
+        row["main"]["title"] = content("Chapter one").to_value();
+        let mut doc: Document = serde_json::from_value(row).unwrap();
+        doc.revise(&format!("~~~\n$quill: q\ntitle: \"{title}\"\n~~~\n"))
+            .unwrap();
+        assert_eq!(doc.main().title().unwrap().text, title);
+    }
+}
+
+/// Clearing a title says which anchors went with it, and so does a stored
+/// blank one that held any.
+#[test]
+fn a_blank_title_reports_what_it_held() {
+    let mut anchored = content("The Long Night");
+    anchored.anchors.push(quillmark_content::model::Anchor {
+        id: "c1".into(),
+        start: 4,
+        end: 8,
+    });
+    let mut row = serde_json::to_value(parse("~~~\n$quill: q\n~~~\n")).unwrap();
+    row["main"]["title"] = anchored.to_value();
+    let mut doc: Document = serde_json::from_value(row.clone()).unwrap();
+    anchored.text = " ".into();
+    (anchored.anchors[0].start, anchored.anchors[0].end) = (0, 1);
+    let receipt = doc
+        .main_mut()
+        .replace(Target::Title, &anchored, None)
+        .unwrap();
+    assert_eq!(doc.main().title(), None);
+    assert_eq!(receipt.dropped_anchors.len(), 1);
+    assert!(receipt.moved_anchors.is_empty());
+
+    row["main"]["title"] = anchored.to_value();
+    let loaded = Document::from_stored(&row.to_string()).unwrap();
+    assert_eq!(loaded.document.main().title(), None);
+    assert_eq!(loaded.warnings[0].path.as_deref(), Some("main.title"));
+}
+
+/// A card crosses the wire with its title as it rests: a string its kind has
+/// not read, or content under the codec it names.
 #[test]
 fn a_card_crosses_the_wire_with_its_title() {
     let doc = parse("~~~\n$quill: q\n~~~\n\n~~~\n$kind: chapter\ntitle: The *Long* Night\n~~~\n");
     let card = &doc.cards()[0];
     let mut wire = serde_json::to_value(crate::document::CardWire::from(card)).unwrap();
-    assert_eq!(wire["title"]["text"], "The Long Night");
+    assert_eq!(wire["title"], "The *Long* Night");
     let back = |wire: &Value| {
         Card::try_from(serde_json::from_value::<crate::document::CardWire>(wire.clone()).unwrap())
     };
-    assert_eq!(back(&wire).unwrap().title(), card.title());
-    wire["title"] = "The *Long* Night".into();
-    assert_eq!(back(&wire).unwrap().title_markdown(), card.title_markdown());
+    assert_eq!(&back(&wire).unwrap(), card);
+    for mut title in [content("The *Long* Night"), content("Vec")] {
+        if title.marks.is_empty() {
+            title.codec = quillmark_content::model::Codec::Plain;
+        }
+        wire["title"] = title.to_value();
+        assert_eq!(back(&wire).unwrap().title(), Some(title));
+    }
     wire["title"] = 3.into();
     assert!(back(&wire).is_err());
 }

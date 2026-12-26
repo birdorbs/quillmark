@@ -983,6 +983,14 @@ fn card_from_stored(mut card: CardV0_155_0) -> Result<(Card, Rewritten), Storage
         }
     }
     let mut payload = Payload::try_from(card.payload)?;
+    let is_blank_content = |title: Option<&serde_json::Value>| {
+        title.is_some_and(|title| title.is_object() && as_title(title) == Some(None))
+    };
+    if is_blank_content(payload.get(TITLE_FIELD).map(QuillValue::as_json))
+        || is_blank_content(card.title.as_ref())
+    {
+        rewritten.title = true;
+    }
     payload.lift_title();
     if let Some(title) = card.title {
         if payload.get(TITLE_FIELD).is_some() {
