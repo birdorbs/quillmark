@@ -48,7 +48,7 @@ The [Quickstart](https://quillmark.dev/getting-started/quickstart/) goes on from
 | Render from Python | [`pip install quillmark`](https://pypi.org/project/quillmark/) |
 | Convert a Typst document to Word | [`qmdocx`](https://quillmark.dev/typst-to-word/) |
 
-Rendering runs where you call it, the browser included: there is no hosted service. [Render from code](https://quillmark.dev/integration/) has a first render in each language, and [llms.txt](https://quillmark.dev/llms.txt) indexes the guides for agents.
+Rendering runs where you call it, the browser included: there is no hosted service. [Render from code](https://quillmark.dev/code/) has a first render in each language, and [llms.txt](https://quillmark.dev/llms.txt) indexes the guides for agents.
 
 The `quillmark` tool and the Svelte packages are developed in [birdorbs/quillmark-js](https://github.com/birdorbs/quillmark-js). To export Word from your own Rust program, use [`quillmark-docx`](https://docs.rs/quillmark-docx). The other crates here are internal.
 
