@@ -158,6 +158,7 @@ pub fn from_lines(rt: &line::Content) -> Content {
         codec: Codec::Rich,
     };
     keep_first_holder(&mut out, &mut HashSet::new());
+    out.settle_heading_levels();
     out.normalize();
     out
 }

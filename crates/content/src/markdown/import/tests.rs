@@ -1040,3 +1040,28 @@ fn crlf_imports_as_lf() {
     let (crlf, lf) = (imp(&lf.replace('\n', "\r\n")), imp(lf));
     assert_eq!((crlf.content, crlf.warnings), (lf.content, lf.warnings));
 }
+
+#[test]
+fn a_sixth_level_heading_imports_as_strong_text_and_reports() {
+    let imported = imp("a\n\n###### b *c*\n\nd");
+    let plain = imp("a\n\n**b *c***\n\nd");
+    assert_eq!(imported.content.marks, plain.content.marks);
+    assert!(
+        View::of(&imported.content)
+            .lines
+            .iter()
+            .all(|l| l.kind == LineKind::Para)
+    );
+    assert_eq!(
+        imported.warnings,
+        [ImportWarning {
+            construct: DroppedConstruct::HeadingLevel,
+            count: 1
+        }]
+    );
+    let blank = imp("######");
+    assert_eq!(
+        View::of(&blank.content).lines[0].kind,
+        LineKind::heading(crate::MAX_HEADING_LEVEL)
+    );
+}

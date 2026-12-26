@@ -181,6 +181,16 @@ fn dropped_message(construct: &DroppedConstruct, n: usize) -> (String, String) {
              of that text."
                 .to_string(),
         ),
+        DroppedConstruct::HeadingLevel => (
+            format!(
+                "markdown import made {} in this field bold text",
+                some("sixth-level heading", "sixth-level headings")
+            ),
+            format!(
+                "Text has {} heading levels. Lift the heading, or the ones above it, a level.",
+                quillmark_content::MAX_HEADING_LEVEL
+            ),
+        ),
         DroppedConstruct::Bidi => (
             format!(
                 "markdown import dropped {} from this field",

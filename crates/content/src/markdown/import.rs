@@ -162,6 +162,9 @@ pub enum DroppedConstruct {
     /// An equation where no island can sit, or whose TeX its delimiters would
     /// not write back, which stays as its markup's text: `math`.
     Math,
+    /// A heading past [`MAX_HEADING_LEVEL`](crate::MAX_HEADING_LEVEL), whose
+    /// text stays as a strong paragraph: `heading`.
+    HeadingLevel,
     /// A bidi formatting control, which the content does not admit: `bidi`.
     Bidi,
     /// An image where no island can sit (a table cell, a footnote), which
@@ -196,6 +199,7 @@ impl std::fmt::Display for DroppedConstruct {
             DroppedConstruct::FootnoteSize => f.write_str("footnote:size"),
             DroppedConstruct::NoteBlock(block) => write!(f, "footnote[{block}]"),
             DroppedConstruct::Math => f.write_str("math"),
+            DroppedConstruct::HeadingLevel => f.write_str("heading"),
             DroppedConstruct::Bidi => f.write_str("bidi"),
             DroppedConstruct::Image => f.write_str("image"),
             DroppedConstruct::Table => f.write_str("table"),
@@ -293,7 +297,15 @@ fn import(markdown: &str, tags: Tags) -> Result<(Walked, Vec<ImportWarning>), Im
         b.refs = crate::markdown::html_table::refs(events.reference_definitions());
         b.run(MarkdownFixer::new(text, events.into_iter(), cells))
     })?;
-    let (content, mut dropped) = b.finish();
+    let (mut content, mut dropped) = b.finish();
+    let strong = crate::model::deep_headings(
+        &content.text,
+        content.lines.iter_mut().map(|line| &mut line.kind),
+    );
+    for mark in strong {
+        content.marks.push(mark);
+        dropped.add(DroppedConstruct::HeadingLevel, markdown.len());
+    }
     let mut at = 0;
     for c in markdown.chars() {
         if crate::model::is_bidi_char(c) {
