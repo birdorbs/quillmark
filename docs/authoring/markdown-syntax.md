@@ -228,7 +228,7 @@ A second paragraph.
 
 In a heading, a table cell, a footnote or a one-line field, a newline is a space.
 
-**A line with one `#` is no heading of the text.** It titles the document or opens a card, and a stray one warns. Headings run from `##`, the top level, to `######`, the fifth.
+**A line with one `#` is no heading of the text.** It titles the document or opens a card, and a stray one warns and reads as `##`. Headings run from `##`, the top level, to `######`, the fifth.
 
 **HTML tags drop, with a warning.** The exceptions are the tags on this page. Text inside a dropped inline tag stays. A line that starts with a block tag such as `<div>`, `<center>` or `<details>` takes everything to the next blank line with it, Markdown included, so leave a blank line after the tag:
 

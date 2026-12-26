@@ -3765,9 +3765,9 @@ fn populate_card_content(card: &mut CardSchema, label: &str, errors: &mut Vec<Di
     let reason =
         match quillmark_content::markdown::from_markdown(example) {
             Err(e) => e.to_string(),
-            // A sixth-level heading keeps its words, as a bold line.
+            // A plain `#` heading stays one, read as `##`.
             Ok(imported) => match imported.warnings.iter().find(|w| {
-                w.construct != quillmark_content::markdown::DroppedConstruct::HeadingLevel
+                w.construct != quillmark_content::markdown::DroppedConstruct::PlainHeading
             }) {
                 None => return,
                 Some(dropped) => format!("the import drops `{}`", dropped.construct),

@@ -165,6 +165,9 @@ pub enum DroppedConstruct {
     /// A heading past [`MAX_HEADING_LEVEL`](crate::MAX_HEADING_LEVEL), whose
     /// text stays as a strong paragraph: `heading`.
     HeadingLevel,
+    /// A heading of one `#`, or underlined with `=`, which stays a heading and
+    /// reads as one of `##` does: `heading:plain`.
+    PlainHeading,
     /// A bidi formatting control, which the content does not admit: `bidi`.
     Bidi,
     /// An image where no island can sit (a table cell, a footnote), which
@@ -200,6 +203,7 @@ impl std::fmt::Display for DroppedConstruct {
             DroppedConstruct::NoteBlock(block) => write!(f, "footnote[{block}]"),
             DroppedConstruct::Math => f.write_str("math"),
             DroppedConstruct::HeadingLevel => f.write_str("heading"),
+            DroppedConstruct::PlainHeading => f.write_str("heading:plain"),
             DroppedConstruct::Bidi => f.write_str("bidi"),
             DroppedConstruct::Image => f.write_str("image"),
             DroppedConstruct::Table => f.write_str("table"),
@@ -236,14 +240,13 @@ pub(crate) fn walk(
     Ok((walked.lift().0, warnings))
 }
 
-/// [`walk`] with a text's heading levels the count of their `#`s, whether or
-/// not it holds a plain one.
+/// [`walk`] with the level of each heading the count of its `#`s.
 pub(crate) fn walk_from_one(markdown: &str) -> Result<(Content, Vec<ImportWarning>), ImportError> {
     let (walked, warnings) = import(markdown, Tags::Cold, Count::FromOne)?;
     Ok((walked.lift().0, warnings))
 }
 
-/// Where the headings of a text holding no plain `#` count their levels from.
+/// How many `#`s a heading of the first level has.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Count {
     FromOne,
@@ -317,7 +320,15 @@ fn import(
     })?;
     let (mut content, mut dropped) = b.finish();
     if count == Count::FromTwo {
-        crate::model::count_heading_levels(content.lines.iter_mut().map(|line| &mut line.kind));
+        for line in &mut content.lines {
+            match &mut line.kind {
+                BlockKind::Heading { level: 1, .. } => {
+                    dropped.add(DroppedConstruct::PlainHeading, markdown.len());
+                }
+                BlockKind::Heading { level, .. } => *level -= 1,
+                _ => {}
+            }
+        }
     }
     let strong = crate::model::deep_headings(
         &content.text,

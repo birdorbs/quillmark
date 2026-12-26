@@ -81,7 +81,7 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 ## The Markdown file
 
-**A plain `#` line names a part of the document, and a text's headings start at `##`.** A file shows what a document holds to any CommonMark reader: a title, a heading per card, YAML in code blocks. The level a heading is stored and printed at does not move: a text with no plain `#` counts from `##`, and export writes every heading one `#` deeper. Rejected: storing the deeper level, which reprints every released quill's headings a size smaller, and shifting at the parser of the file, which leaves a field's revise and a bare import reading other levels than a body.
+**A plain `#` line names a part of the document, and a text's headings start at `##`.** A file shows what a document holds to any CommonMark reader: a title, a heading per card, YAML in code blocks. Stored levels do not move: `##` is level one in every text, and a stray `#` reads as `##` and warns. Rejected: storing the deeper level, which reprints every released quill's headings a size smaller; shifting in the file's parser, which leaves a field's revise and a bare import reading other levels than a body; and counting from `#` in a text that holds one, where one stray line moves every other heading.
 
 **One form is read, and the block that declares `$kind` is refused.** A file in that older form reads as text with its cards lost where nothing refuses it, so the error names the `#` line to write, for a fields block and for any `~~~` block at column zero. Rejected: reading both forms, under which whether a `~~~` block is a card turns on its text, a sample of one form cannot be shown in the other, and a writer that has learned the older form never leaves it.
 

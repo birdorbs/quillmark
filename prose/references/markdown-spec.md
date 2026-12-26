@@ -117,7 +117,7 @@ meant for one of these lines:
 
 | Written | Warning |
 |---|---|
-| A level-one heading below the root's fields | `parse::stray_heading` |
+| A level-one heading below the root's fields, which reads as `##` (§6.2) | `parse::stray_heading` |
 | A card line indented, inside a list or quote, underlined, or with more than one `#`: `## finding :: X` | `parse::card_line_too_deep` |
 
 ### 3.2 The Fields Block
@@ -417,17 +417,16 @@ once §7 has set each run of carrier tag lines apart: HTML asks for no blank lin
 around a tag, and neither does the carrier.
 
 **A text's headings count from `##`.** A plain `#` names the document or a
-card, so the headings of a text start one below it: in a text with no plain
-`#`, `##` is a level-one heading and `###` a level-two. A text that holds a
-plain `#` counts from it, `#` being level one, so a pasted CommonMark document
-keeps its outline. This holds for every text on its own, a card's and a
-`richtext` field's alike. Text has five heading levels: `######` in a text with
-a plain `#` is a paragraph of strong text, reported under
-`parse::dropped_construct`. Export always writes from `##`. Rationale: a file's
-outline is then the document's, and a level stored before titles existed keeps
-its meaning. A markdown string among the fields of a row older than
-0.155.0 counts from `#`, as it was written. One among a `$seed` overlay's
-fields counts from `##`.
+card, so the headings of a text start one below it. A heading's level is one
+less than its number of `#`, whatever else the text holds: `##` is level one
+and `######` level five, the last. A plain `#` in a text, or a line underlined
+with `=`, is level one too, and warns as `parse::stray_heading`. This holds for
+every text, a card's, a `richtext` field's and one imported on its own. Export
+always writes from `##`. Rationale: a file's outline is then the document's, a
+heading reads the same whatever stands beside it, and a level stored before
+titles existed keeps its meaning. A markdown string among the fields of a row
+older than 0.155.0 counts from `#`, as it was written. One among a `$seed`
+overlay's fields counts from `##`.
 
 **A newline inside a paragraph is a line break.** CommonMark reads it as a
 soft break, which renders as a space. Here it is the break CommonMark spells

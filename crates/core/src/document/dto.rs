@@ -507,8 +507,7 @@ impl From<&Card> for CardV0_155_0 {
 
 /// The hop out of the payload that held everything: `$kind` leaves the list,
 /// and the `title` of each `$seed` overlay is its `$title`. A field holding a
-/// markdown string whose headings count otherwise under this tag is named as
-/// one that counts from `#`, and an overlay's `$body` is respelled. A field named
+/// markdown string with a heading is named as one that counts from `#`, and an overlay's `$body` is respelled. A field named
 /// `title` stays here, and becomes the card's title as every tag's does, in
 /// [`card_from_stored`].
 fn card_out_of_payload(
@@ -542,7 +541,7 @@ fn card_out_of_payload(
                 PayloadItemV0_155_0::Seed { value }
             }
             PayloadItemV0_124_0::Field { key, value } => {
-                if counts_from_two(&value) {
+                if holds_heading(&value) {
                     headings_from_one.push(key.clone());
                 }
                 PayloadItemV0_155_0::Field { key, value }
@@ -565,13 +564,12 @@ fn card_out_of_payload(
     })
 }
 
-/// Whether a string in `value`, at any depth, holds headings this tag reads a
-/// level higher than an older one's.
-fn counts_from_two(value: &serde_json::Value) -> bool {
+/// Whether a string in `value`, at any depth, is markdown with a heading.
+fn holds_heading(value: &serde_json::Value) -> bool {
     match value {
-        serde_json::Value::String(text) => quillmark_content::markdown::counts_from_two(text),
-        serde_json::Value::Array(items) => items.iter().any(counts_from_two),
-        serde_json::Value::Object(map) => map.values().any(counts_from_two),
+        serde_json::Value::String(text) => quillmark_content::markdown::holds_heading(text),
+        serde_json::Value::Array(items) => items.iter().any(holds_heading),
+        serde_json::Value::Object(map) => map.values().any(holds_heading),
         _ => false,
     }
 }
@@ -581,7 +579,7 @@ fn counts_from_two(value: &serde_json::Value) -> bool {
 fn respell_body(overlay: &mut serde_json::Value) {
     use quillmark_content::markdown;
     if let Some(serde_json::Value::String(body)) = overlay.get_mut("$body")
-        && markdown::counts_from_two(body)
+        && markdown::holds_heading(body)
         && let Ok(read) = markdown::from_markdown_from_one(body, markdown::Admit::Blocks)
     {
         *body = markdown::to_markdown(&read.content);

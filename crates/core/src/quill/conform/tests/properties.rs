@@ -12,7 +12,7 @@ use proptest::prelude::*;
 
 use super::bytes;
 use crate::quill::quill_from_yaml;
-use crate::{document::Document, quill::Quill, value::QuillValue};
+use crate::{document::Document, error::Diagnostic, quill::Quill, value::QuillValue};
 
 const QUILL_YAML: &str = r#"
 quill:
@@ -111,6 +111,17 @@ fn arb_field_value() -> impl Strategy<Value = (&'static str, serde_json::Value)>
     ]
 }
 
+/// The `conform::*` of `diags`: what an import drops reports only at the call
+/// that imports it.
+fn refusals(diags: Vec<Diagnostic>) -> Vec<Diagnostic> {
+    let refusal = |d: &Diagnostic| {
+        d.code
+            .as_deref()
+            .is_some_and(|c| c.starts_with("conform::"))
+    };
+    diags.into_iter().filter(refusal).collect()
+}
+
 fn rest(doc: &Document) -> Vec<Option<serde_json::Value>> {
     CONTENT_FIELDS
         .iter()
@@ -127,7 +138,7 @@ proptest! {
         doc.unchecked().store_field(None, name, QuillValue::from_json(value))
             .expect("the opaque store accepts any value");
 
-        let first = quill.conform(&mut doc).expect("the quill matches");
+        let first = refusals(quill.conform(&mut doc).expect("the quill matches"));
         let once = bytes(&doc);
         let second = quill.conform(&mut doc).expect("the quill matches");
         prop_assert_eq!(once, bytes(&doc), "a second conform moved bytes");
@@ -148,7 +159,7 @@ proptest! {
         conformed
             .unchecked().store_field(None, name, QuillValue::from_json(value.clone()))
             .expect("the opaque store accepts any value");
-        let diags = quill.conform(&mut conformed).expect("the quill matches");
+        let diags = refusals(quill.conform(&mut conformed).expect("the quill matches"));
 
         let mut written = blank_doc();
         let write = written
@@ -175,10 +186,7 @@ proptest! {
                     conformed.main().payload().get(name).map(|v| v.as_json().clone()),
                     Some(value),
                 );
-                prop_assert!(
-                    diags.iter().any(|d| d.code.as_deref().is_some_and(|c| c.starts_with("conform::"))),
-                    "a refused value must carry a conform diagnostic",
-                );
+                prop_assert!(!diags.is_empty(), "a refused value must carry a conform diagnostic");
             }
         }
     }
