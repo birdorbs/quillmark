@@ -95,12 +95,12 @@ QuillmarkError: `hours` is not an integer
 
 | To | Read |
 |---|---|
-| Render from a CSV, add images, store documents, or handle errors | [Render from code](https://quillmark.dev/integration/) |
+| Render from a CSV, add images, store documents, or handle errors | [Render from code](https://quillmark.dev/code/) |
 | Look up a class or method | `python -m pydoc quillmark`, or the [type stubs](https://github.com/birdorbs/quillmark/blob/main/crates/bindings/python/python/quillmark/_quillmark.pyi) |
 | Design a quill of your own beside a live preview | [Create a quill](https://quillmark.dev/quills/creating-quills/) |
 | Fill in a PDF form you already have | [Fill PDF forms](https://quillmark.dev/quills/acroform-backend/) |
-| Have a language model fill documents | [Fill documents from an LLM](https://quillmark.dev/integration/llm/) |
-| Run renders in a service | [Run in production](https://quillmark.dev/integration/operations/) |
+| Have a language model fill documents | [Fill documents from an LLM](https://quillmark.dev/code/llm/) |
+| Run renders in a service | [Run in production](https://quillmark.dev/code/operations/) |
 
 ## Status
 

@@ -25,11 +25,11 @@ export default defineConfig({
 		'/quills/quillkit': '/quills/claude-code/',
 		'/cli/reference': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/cli/README.md',
 		'/quills/quillkit-reference': 'https://github.com/birdorbs/quillmark-js/blob/main/packages/cli/README.md',
-		'/integration/programmatic': '/integration/',
-		'/integration/python': '/integration/#where-the-full-api-is',
-		'/integration/javascript': '/integration/#where-the-full-api-is',
-		'/integration/persistence': '/integration/#store-documents',
-		'/integration/error-handling': '/integration/#errors',
+		'/integration/programmatic': '/code/',
+		'/integration/python': '/code/#where-the-full-api-is',
+		'/integration/javascript': '/code/#where-the-full-api-is',
+		'/integration/persistence': '/code/#store-documents',
+		'/integration/error-handling': '/code/#errors',
 		'/integration/live-preview': 'https://github.com/birdorbs/quillmark/blob/main/crates/bindings/wasm/README.md#live-preview',
 		'/quills/editor-regions': '/quills/typst-backend/#tying-composed-content-to-a-field',
 		'/authoring/card-yaml': '/authoring/markdown-syntax/#fields-and-cards',
@@ -93,7 +93,7 @@ export default defineConfig({
 				{ label: 'Quillmark App', items: ['app', 'app/deploy', 'app/api', 'app/config'] },
 				{
 					label: 'Use it from code',
-					items: ['integration', 'integration/llm', 'embed/editor', 'integration/operations']
+					items: ['code', 'code/llm', 'embed/editor', 'code/operations']
 				},
 				{ label: 'Typst to Word', link: '/typst-to-word/' }
 			]
