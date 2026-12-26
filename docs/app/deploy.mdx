@@ -158,6 +158,7 @@ Only the API needs sizing. The app renders in each visitor's browser, after a do
 - Each worker holds about 170 MB at rest, and one render can grow it to about 2 GiB.
 - A worker that ends a job past 1.5 GiB, or passes the render timeout, is replaced. A document that exhausts the engine costs that worker and not the server.
 - Requests beyond the workers wait in a queue, and a full queue answers `503`.
+- On `SIGTERM` the server finishes the requests in hand, for up to `render_timeout_ms`, then exits. Give the platform's stop grace period at least that long: Docker's default is 10 seconds.
 
 Give the container roughly 1.5 GiB per worker plus the main process, and set the worker count to match:
 
