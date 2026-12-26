@@ -373,8 +373,49 @@ fn emit_items(out: &mut String, payload: &Payload, annotate: Option<(&DocPath, &
     let items = payload.items();
     let comments = Comments::by_owner(payload.nested_comments());
     let comments_of = |key: &str| comments.get(key).unwrap_or(EmitCtx::EMPTY.comments);
+    let after = |last: Option<usize>| match last.map_or(0, |k| k + 1) {
+        i if matches!(
+            items.get(i),
+            Some(PayloadItem::Comment { inline: true, .. })
+        ) =>
+        {
+            i + 1
+        }
+        i => i,
+    };
+    let kind_at = after(
+        items
+            .iter()
+            .position(|item| matches!(item, PayloadItem::Quill { .. })),
+    );
+    let title_at = after(
+        items
+            .iter()
+            .rposition(|item| super::meta::meta_key(item).is_some()),
+    )
+    .max(kind_at);
     let mut i = 0;
-    while i < items.len() {
+    while i <= items.len() {
+        if i == kind_at
+            && let Some(kind) = payload.kind()
+        {
+            emit_meta_line(out, "kind", kind, None);
+        }
+        if i == title_at
+            && let Some(title) = payload.title_value()
+        {
+            let field = annotate.map(|(card, anchors)| (card.title(), anchors));
+            let ctx = EmitCtx {
+                project_content: true,
+                annotate: field.as_ref().map(|(path, anchors)| (path, *anchors)),
+                ..EmitCtx::EMPTY
+            };
+            let pos = KeyPos::Line(0);
+            emit_field_at(out, super::TITLE_FIELD, title.as_json(), pos, ctx, None);
+        }
+        if i == items.len() {
+            break;
+        }
         let trailer = items.get(i + 1).and_then(|next| match next {
             PayloadItem::Comment { text, inline: true } => Some(text.as_str()),
             _ => None,
@@ -384,9 +425,6 @@ fn emit_items(out: &mut String, payload: &Payload, annotate: Option<(&DocPath, &
         match &items[i] {
             PayloadItem::Quill { reference } => {
                 emit_meta_line(out, "quill", &reference.to_string(), trailer);
-            }
-            PayloadItem::Kind { value } => {
-                emit_meta_line(out, "kind", value, trailer);
             }
             PayloadItem::Id { value } => {
                 emit_meta_line(out, "id", value, trailer);

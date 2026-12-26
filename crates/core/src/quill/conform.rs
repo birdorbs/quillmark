@@ -7,7 +7,7 @@
 //! the writer refuses, conform leaves the value authored and warns.
 
 use crate::document::edit::resolve_field_write;
-use crate::document::{Card, Document, EditError, Parsed, PayloadItem};
+use crate::document::{Card, Document, EditError, Parsed, PayloadItem, TITLE_FIELD};
 use crate::path::DocPath;
 use crate::quill::config::field_contains_content;
 use crate::{
@@ -127,7 +127,7 @@ impl QuillConfig {
 }
 
 /// Conform one card's declared content fields in place. Field-name resolution
-/// is the render gate's raw lookup (`schema.fields.get(name)`, no NFC respelling)
+/// is the render gate's raw lookup (`schema.declared_cell(name)`, no NFC respelling)
 /// so the two walks cannot diverge on which fields count as declared.
 fn conform_card(schema: &CardSchema, card: &mut Card, base: &DocPath, diags: &mut Vec<Diagnostic>) {
     let mut updates: Vec<(String, QuillValue)> = Vec::new();
@@ -135,7 +135,7 @@ fn conform_card(schema: &CardSchema, card: &mut Card, base: &DocPath, diags: &mu
         let PayloadItem::Field { key: name, value } = item else {
             continue;
         };
-        let Some(field) = schema.fields.get(name) else {
+        let Some(field) = schema.declared_cell(name) else {
             continue;
         };
         // Only a field whose type tree bears a content leaf has a resting form
@@ -157,6 +157,22 @@ fn conform_card(schema: &CardSchema, card: &mut Card, base: &DocPath, diags: &mu
     for (name, value) in updates {
         card.payload_mut().replace_keeping_nested(&name, value);
     }
+    if let Some(title) = card.payload().title_value()
+        && title.as_json().is_string()
+        && let Some(field) = schema.cell(TITLE_FIELD)
+        && field_contains_content(field)
+    {
+        match resolve_field_write(TITLE_FIELD, title, field, base) {
+            Ok((title, drops)) => {
+                diags.extend(drops);
+                card.payload_mut()
+                    .insert(TITLE_FIELD, title)
+                    .expect("a title replaces a title");
+            }
+            Err(e) => diags.push(conform_diagnostic(&e, base)),
+        }
+    }
+    card.payload_mut().lift_title();
 }
 
 /// The `conform::*` diagnostic for a value the strict write refuses: the

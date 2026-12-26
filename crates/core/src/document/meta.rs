@@ -17,15 +17,21 @@ use crate::version::QuillReference;
 pub(super) fn meta_key(item: &PayloadItem) -> Option<&'static str> {
     match item {
         PayloadItem::Quill { .. } => Some("$quill"),
-        PayloadItem::Kind { .. } => Some("$kind"),
         PayloadItem::Id { .. } => Some("$id"),
         PayloadItem::Meta { key, .. } => Some(key.as_str()),
         PayloadItem::Field { .. } | PayloadItem::Comment { .. } => None,
     }
 }
 
-/// Extract `$`-prefixed reserved keys into typed system-metadata
-/// [`PayloadItem`]s in source order, removing them from `payload` so the caller
+/// The `$` entries of one block.
+#[derive(Debug, Default)]
+pub(super) struct MetaItems {
+    pub kind: Option<String>,
+    pub items: Vec<PayloadItem>,
+}
+
+/// Extract `$`-prefixed reserved keys into the `$kind` and typed
+/// system-metadata [`PayloadItem`]s in source order, removing them from `payload` so the caller
 /// builds the user-field portion from what remains.
 ///
 /// The accepted keys are the closed set `{$quill, $kind, $id, $ext, $seed}`;
@@ -35,15 +41,15 @@ pub(super) fn meta_key(item: &PayloadItem) -> Option<&'static str> {
 /// `0x1F` reads as `31`), since a settle re-mints an id outside the grammar
 /// rather than refusing the card. Duplicates cannot arise
 /// here: the YAML parser rejects them first.
-pub(super) fn extract_meta_items(payload: &mut JsonValue) -> Result<Vec<PayloadItem>, ParseError> {
+pub(super) fn extract_meta_items(payload: &mut JsonValue) -> Result<MetaItems, ParseError> {
     let map = match payload {
         JsonValue::Object(m) => m,
-        _ => return Ok(Vec::new()),
+        _ => return Ok(MetaItems::default()),
     };
 
     let dollar_keys: Vec<String> = map.keys().filter(|k| k.starts_with('$')).cloned().collect();
 
-    let mut out = Vec::with_capacity(dollar_keys.len());
+    let mut out = MetaItems::default();
     for key in dollar_keys {
         let value = map
             .shift_remove(&key)
@@ -77,7 +83,8 @@ pub(super) fn extract_meta_items(payload: &mut JsonValue) -> Result<Vec<PayloadI
                         s
                     )));
                 }
-                PayloadItem::Kind { value: s }
+                out.kind = Some(s);
+                continue;
             }
             "$id" => match value {
                 JsonValue::Null => continue,
@@ -110,7 +117,7 @@ pub(super) fn extract_meta_items(payload: &mut JsonValue) -> Result<Vec<PayloadI
                 )));
             }
         };
-        out.push(meta);
+        out.items.push(meta);
     }
 
     Ok(out)

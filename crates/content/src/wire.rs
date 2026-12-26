@@ -107,7 +107,8 @@ impl Content {
     }
 
     /// The stored-value read: decode, join a table cell or a footnote's note of
-    /// several paragraphs with hard breaks, normalize and validate, answering whether the value
+    /// several paragraphs with hard breaks, make a sixth-level heading a strong
+    /// paragraph, normalize and validate, answering whether the value
     /// read was not the canonical one, so its holder can store it again. The
     /// bounds are checked first, as [`from_value`](Self::from_value) checks
     /// them.
@@ -120,6 +121,7 @@ impl Content {
             Decoded::Read(read, keys) => {
                 let mut content = read.clone();
                 let joined = !content.join_cells().is_empty();
+                content.settle_heading_levels();
                 content.normalize();
                 content.validate()?;
                 let rewritten = joined || keys.is_err() || content != read;
@@ -747,6 +749,10 @@ pub fn block_from_value(v: &Value) -> Result<Block, ParseError> {
     Ok(Block { id, kind, path })
 }
 
+/// The deepest heading level a value stored before five was the most holds,
+/// which only the lenient read settles.
+const OLD_MAX_HEADING_LEVEL: u8 = 6;
+
 pub fn block_kind_from(kind: &str, attrs: &Map<String, Value>) -> Result<BlockKind, ParseError> {
     Ok(match kind {
         "para" => BlockKind::Para,
@@ -754,8 +760,11 @@ pub fn block_kind_from(kind: &str, attrs: &Map<String, Value>) -> Result<BlockKi
             let level = attrs
                 .get("level")
                 .and_then(Value::as_u64)
-                .filter(|l| (1..=6).contains(l))
-                .ok_or_else(|| shape("a heading's `level` is not 1 to 6"))?;
+                .filter(|l| (1..=u64::from(OLD_MAX_HEADING_LEVEL)).contains(l))
+                .ok_or_else(|| {
+                    let max = crate::MAX_HEADING_LEVEL;
+                    shape(format!("a heading's `level` is not 1 to {max}"))
+                })?;
             BlockKind::Heading {
                 level: level as u8,
                 label: crate::attrs::label_from(attrs).map_err(shape)?,
@@ -1332,6 +1341,42 @@ mod tests {
             (read.content.to_value(), read.rewritten),
             (sort_keys_owned(memo()), false)
         );
+    }
+
+    /// Every door that takes a stored or merged sixth level settles it alike,
+    /// and the one that takes a new value refuses it.
+    #[test]
+    fn a_heading_past_the_deepest_level_is_a_strong_paragraph() {
+        let deepest = crate::MAX_HEADING_LEVEL;
+        let past = deepest + 1;
+        let mut v = memo();
+        v["blocks"][0]["attrs"]["level"] = json!(past);
+        assert_eq!(
+            Content::from_value(&v),
+            Err(ParseError::Invalid(Invariant::BadHeadingLevel(past)))
+        );
+
+        let read = Content::from_value_lenient(&v).unwrap();
+        assert!(read.rewritten);
+        assert_eq!(read.content.blocks[0].kind, BlockKind::Para);
+        assert_eq!(
+            read.content.marks[0],
+            Mark::new(0, 14, MarkKind::Strong),
+            "over the heading's own text"
+        );
+
+        let (repaired, _, change) =
+            crate::repair::repair(crate::repair::Raw::from_value(&v).unwrap());
+        assert_eq!(repaired, read.content);
+        assert_eq!(change.steps, []);
+
+        let v1 = json!({"text": "Title", "lines": [{"kind": "heading", "attrs": {"level": past}, "containers": []}], "marks": [], "islands": []});
+        let migrated = Content::from_value(&v1).unwrap();
+        assert_eq!(migrated.blocks[0].kind, BlockKind::Para);
+        assert_eq!(migrated.marks, [Mark::new(0, 5, MarkKind::Strong)]);
+
+        v["blocks"][0]["attrs"]["level"] = json!(deepest);
+        assert!(!Content::from_value_lenient(&v).unwrap().rewritten);
     }
 
     #[test]

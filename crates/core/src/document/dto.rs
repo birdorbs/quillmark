@@ -43,19 +43,25 @@ use quillmark_content::markdown::ImportError;
 use quillmark_content::model::Content as ContentModel;
 
 use super::meta::validate_composable_kind;
-use super::payload::{MetaKey, Payload, PayloadItem, trim_comment_text};
+use super::payload::{MetaKey, Payload, PayloadItem, TITLE_FIELD, as_title, trim_comment_text};
 use super::prescan::NestedComment;
 use super::{Card, Document};
+use crate::quill::TITLE_KEY;
 use crate::value::PathSegment;
 use crate::value::QuillValue;
 use crate::version::QuillReference;
 
-/// The storage version tag every save writes: each body a content-model
-/// value, its blocks, containers, anchors and island slots carrying ids.
+/// The storage version tag every save writes: each card its kind, its title
+/// and its fields apart, the title and the body content-model values.
 ///
 /// The wire key is spelled `schema` though it names a storage version, not a
 /// field schema: it is the serde tag [`StoredDocument`] dispatches on, and
 /// retagging it would break the versioning it exists to serve.
+pub const STORAGE_V0_155_0: &str = "quillmark/document@0.155.0";
+
+/// The tag before [`STORAGE_V0_155_0`], read: a card's title is its field
+/// named `title`, its kind an entry of its payload, and a heading may be of a
+/// sixth level.
 ///
 /// It shares [`STORAGE_V0_153_0`]'s tree. Its content holds figures, captions,
 /// references, labels, superscripts and subscripts, and a table cell or a
@@ -114,6 +120,8 @@ pub fn peek_storage_version(json: &str) -> Option<String> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "schema")]
 pub enum StoredDocument {
+    #[serde(rename = "quillmark/document@0.155.0")]
+    V0_155_0(DocumentV0_155_0),
     #[serde(rename = "quillmark/document@0.154.0")]
     V0_154_0(DocumentV0_134_0),
     #[serde(rename = "quillmark/document@0.153.0")]
@@ -163,8 +171,75 @@ impl std::fmt::Display for StorageError {
 
 impl std::error::Error for StorageError {}
 
+/// Frozen `0.155.0` representation of a [`Document`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentV0_155_0 {
+    pub main: CardV0_155_0,
+    #[serde(default)]
+    pub cards: Vec<CardV0_155_0>,
+}
+
+/// Frozen `0.155.0` representation of a [`Card`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CardV0_155_0 {
+    /// Absent, the main card's reads as `main`, and a composable card folds
+    /// into the body above it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// The title: a content value of one line, or a string no kind has read
+    /// yet, whose reading is the kind's to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<serde_json::Value>,
+    pub payload: PayloadV0_155_0,
+    pub body: StoredContent,
+}
+
+/// Frozen `0.155.0` representation of a [`Payload`].
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PayloadV0_155_0 {
+    #[serde(default)]
+    pub items: Vec<PayloadItemV0_155_0>,
+    #[serde(default)]
+    pub nested_comments: Vec<NestedCommentV0_124_0>,
+}
+
+/// Frozen `0.155.0` representation of a payload item. An item carrying a key
+/// its variant does not name fails the load.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
+pub enum PayloadItemV0_155_0 {
+    /// `$quill` system metadata: the quill reference string.
+    Quill { value: String },
+    /// `$id` system metadata: a composable card's id.
+    Id { value: String },
+    /// `$ext` system metadata: an opaque mapping, never in the plate JSON.
+    Ext {
+        value: serde_json::Map<String, serde_json::Value>,
+    },
+    /// `$seed` system metadata: a mapping keyed by card-kind carrying the
+    /// per-kind seed overlays, never in the plate JSON.
+    Seed {
+        value: serde_json::Map<String, serde_json::Value>,
+    },
+    /// A user-defined field. One named `title` holds a value no title can.
+    Field {
+        key: String,
+        value: serde_json::Value,
+    },
+    /// A YAML comment.
+    Comment {
+        text: String,
+        #[serde(default)]
+        inline: bool,
+    },
+}
+
 /// Frozen `0.134.0` representation of a [`Document`]: the V0_129_0 tree, each
-/// body a content-model value (see [`StoredContent`]).
+/// body a content-model value, raw since [`StoredContent`] tracks the live
+/// crate.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DocumentV0_134_0 {
@@ -178,10 +253,10 @@ pub struct DocumentV0_134_0 {
 #[serde(deny_unknown_fields)]
 pub struct CardV0_134_0 {
     pub payload: PayloadV0_129_0,
-    pub body: StoredContent,
+    pub body: serde_json::Value,
 }
 
-/// A card body embedded as a content-model value, through its canonical
+/// A card's body embedded as a content-model value, through its canonical
 /// JSON ([`quillmark_content::wire`]): `Serialize` validates, then writes the
 /// key-sorted object; `Deserialize` reads it as a stored value
 /// ([`ContentModel::from_value_lenient`]), so an invalid body fails the load
@@ -203,6 +278,15 @@ impl From<ContentModel> for StoredContent {
     }
 }
 
+impl StoredContent {
+    fn read(value: &serde_json::Value) -> Result<Self, quillmark_content::wire::ParseError> {
+        ContentModel::from_value_lenient(value).map(|read| StoredContent {
+            content: read.content,
+            rewritten: read.rewritten,
+        })
+    }
+}
+
 impl Serialize for StoredContent {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
@@ -221,12 +305,7 @@ impl<'de> Deserialize<'de> for StoredContent {
         D: serde::Deserializer<'de>,
     {
         let value = serde_json::Value::deserialize(deserializer)?;
-        ContentModel::from_value_lenient(&value)
-            .map(|read| StoredContent {
-                content: read.content,
-                rewritten: read.rewritten,
-            })
-            .map_err(serde::de::Error::custom)
+        StoredContent::read(&value).map_err(serde::de::Error::custom)
     }
 }
 
@@ -386,43 +465,139 @@ pub enum CommentPathSegmentV0_124_0 {
 
 impl From<Document> for StoredDocument {
     fn from(doc: Document) -> Self {
-        StoredDocument::V0_154_0(DocumentV0_134_0::from(&doc))
+        StoredDocument::V0_155_0(DocumentV0_155_0::from(&doc))
     }
 }
 
-impl From<&Document> for DocumentV0_134_0 {
+impl From<&Document> for DocumentV0_155_0 {
     fn from(doc: &Document) -> Self {
-        DocumentV0_134_0 {
-            main: CardV0_134_0::from(doc.main()),
-            cards: doc.cards().iter().map(CardV0_134_0::from).collect(),
+        DocumentV0_155_0 {
+            main: CardV0_155_0::from(doc.main()),
+            cards: doc.cards().iter().map(CardV0_155_0::from).collect(),
         }
     }
 }
 
-impl From<&Card> for CardV0_134_0 {
+impl From<&Card> for CardV0_155_0 {
     fn from(card: &Card) -> Self {
-        CardV0_134_0 {
-            payload: PayloadV0_129_0::from(card.payload()),
-            body: StoredContent::from(card.body().without_transient_anchors().into_owned()),
+        let stored = |content: &ContentModel| {
+            StoredContent::from(content.without_transient_anchors().into_owned())
+        };
+        CardV0_155_0 {
+            kind: card.kind().map(str::to_string),
+            title: card.payload().title_value().map(|title| {
+                let title = title.as_json();
+                match title.is_string() {
+                    true => title.clone(),
+                    false => stored(&card.title().expect("a title is held"))
+                        .content
+                        .to_value(),
+                }
+            }),
+            payload: PayloadV0_155_0::from(card.payload()),
+            body: stored(card.body()),
         }
+    }
+}
+
+/// The hop out of the payload that held everything: `$kind` leaves the list,
+/// and the `title` of each `$seed` overlay is its `$title`. A field named
+/// `title` stays here, and becomes the card's title as every tag's does, in
+/// [`card_from_stored`].
+fn card_out_of_payload(
+    payload: PayloadV0_129_0,
+    body: StoredContent,
+) -> Result<CardV0_155_0, StorageError> {
+    let mut kind = None;
+    let mut items: Vec<PayloadItemV0_155_0> = Vec::with_capacity(payload.items.len());
+    let mut after_kind = false;
+    for item in payload.items {
+        let trails_kind = std::mem::take(&mut after_kind);
+        items.push(match item {
+            PayloadItemV0_124_0::Kind { value } => {
+                if kind.replace(value).is_some() {
+                    return Err(StorageError::Malformed(
+                        "a card carries two $kind entries".into(),
+                    ));
+                }
+                after_kind = true;
+                continue;
+            }
+            PayloadItemV0_124_0::Quill { value } => PayloadItemV0_155_0::Quill { value },
+            PayloadItemV0_124_0::Id { value } => PayloadItemV0_155_0::Id { value },
+            PayloadItemV0_124_0::Ext { value } => PayloadItemV0_155_0::Ext { value },
+            PayloadItemV0_124_0::Seed { mut value } => {
+                value.values_mut().for_each(title_out_of_fields);
+                PayloadItemV0_155_0::Seed { value }
+            }
+            PayloadItemV0_124_0::Field { key, value } => PayloadItemV0_155_0::Field { key, value },
+            PayloadItemV0_124_0::Comment { text, inline } => PayloadItemV0_155_0::Comment {
+                text,
+                inline: inline && !trails_kind,
+            },
+        });
+    }
+    Ok(CardV0_155_0 {
+        kind,
+        title: None,
+        payload: PayloadV0_155_0 {
+            items,
+            nested_comments: payload.nested_comments,
+        },
+        body,
+    })
+}
+
+/// `overlay`'s `title`, where a title can hold it, under `$title`.
+fn title_out_of_fields(overlay: &mut serde_json::Value) {
+    let Some(overlay) = overlay.as_object_mut() else {
+        return;
+    };
+    let Some(at) = overlay.keys().position(|key| key == TITLE_FIELD) else {
+        return;
+    };
+    let mut title = overlay[TITLE_FIELD].clone();
+    let _ = migrate_field(&mut title) | canonicalize_field(&mut title);
+    if as_title(&title).is_none() || overlay.contains_key(TITLE_KEY) {
+        return;
+    }
+    let title = overlay.shift_remove(TITLE_FIELD).expect("held above");
+    overlay.shift_insert(at, TITLE_KEY.to_string(), title);
+}
+
+impl TryFrom<DocumentV0_134_0> for DocumentV0_155_0 {
+    type Error = StorageError;
+
+    fn try_from(d: DocumentV0_134_0) -> Result<Self, Self::Error> {
+        let card = |c: CardV0_134_0| {
+            let body = StoredContent::read(&c.body)
+                .map_err(|e| StorageError::Malformed(format!("card body: {e}")))?;
+            card_out_of_payload(c.payload, body)
+        };
+        Ok(DocumentV0_155_0 {
+            main: card(d.main)?,
+            cards: d.cards.into_iter().map(card).collect::<Result<_, _>>()?,
+        })
     }
 }
 
 /// The hop from the line form: each body migrates, minting its ids. Field and
 /// `$seed` values migrate as a `0.134.0` row's do, in `card_from_stored`.
-impl From<DocumentV0_129_0> for DocumentV0_134_0 {
-    fn from(d: DocumentV0_129_0) -> Self {
-        let card = |c: CardV0_129_0| CardV0_134_0 {
-            payload: c.payload,
-            body: StoredContent {
+impl TryFrom<DocumentV0_129_0> for DocumentV0_155_0 {
+    type Error = StorageError;
+
+    fn try_from(d: DocumentV0_129_0) -> Result<Self, Self::Error> {
+        let card = |c: CardV0_129_0| {
+            let body = StoredContent {
                 content: quillmark_content::migrate::from_lines(&c.body.0),
                 rewritten: true,
-            },
+            };
+            card_out_of_payload(c.payload, body)
         };
-        DocumentV0_134_0 {
-            main: card(d.main),
-            cards: d.cards.into_iter().map(card).collect(),
-        }
+        Ok(DocumentV0_155_0 {
+            main: card(d.main)?,
+            cards: d.cards.into_iter().map(card).collect::<Result<_, _>>()?,
+        })
     }
 }
 
@@ -477,13 +652,13 @@ fn canonicalize_field(value: &mut serde_json::Value) -> bool {
     }
 }
 
-impl From<&Payload> for PayloadV0_124_0 {
+impl From<&Payload> for PayloadV0_155_0 {
     fn from(payload: &Payload) -> Self {
-        PayloadV0_124_0 {
+        PayloadV0_155_0 {
             items: payload
                 .items()
                 .iter()
-                .map(PayloadItemV0_124_0::from)
+                .map(PayloadItemV0_155_0::from)
                 .collect(),
             nested_comments: payload
                 .nested_comments()
@@ -494,16 +669,13 @@ impl From<&Payload> for PayloadV0_124_0 {
     }
 }
 
-impl From<&PayloadItem> for PayloadItemV0_124_0 {
+impl From<&PayloadItem> for PayloadItemV0_155_0 {
     fn from(item: &PayloadItem) -> Self {
         match item {
-            PayloadItem::Quill { reference } => PayloadItemV0_124_0::Quill {
+            PayloadItem::Quill { reference } => PayloadItemV0_155_0::Quill {
                 value: reference.to_string(),
             },
-            PayloadItem::Kind { value } => PayloadItemV0_124_0::Kind {
-                value: value.clone(),
-            },
-            PayloadItem::Id { value } => PayloadItemV0_124_0::Id {
+            PayloadItem::Id { value } => PayloadItemV0_155_0::Id {
                 value: value.clone(),
             },
             // The DTO keeps `$ext` / `$seed` as explicit variants, so the live
@@ -512,16 +684,16 @@ impl From<&PayloadItem> for PayloadItemV0_124_0 {
             PayloadItem::Meta {
                 key: MetaKey::Ext,
                 value,
-            } => PayloadItemV0_124_0::Ext {
+            } => PayloadItemV0_155_0::Ext {
                 value: value.clone(),
             },
             PayloadItem::Meta {
                 key: MetaKey::Seed,
                 value,
-            } => PayloadItemV0_124_0::Seed {
+            } => PayloadItemV0_155_0::Seed {
                 value: value.clone(),
             },
-            PayloadItem::Field { key, value } => PayloadItemV0_124_0::Field {
+            PayloadItem::Field { key, value } => PayloadItemV0_155_0::Field {
                 key: key.clone(),
                 value: {
                     let mut value = value.as_json().clone();
@@ -529,7 +701,7 @@ impl From<&PayloadItem> for PayloadItemV0_124_0 {
                     value
                 },
             },
-            PayloadItem::Comment { text, inline } => PayloadItemV0_124_0::Comment {
+            PayloadItem::Comment { text, inline } => PayloadItemV0_155_0::Comment {
                 text: text.clone(),
                 inline: *inline,
             },
@@ -569,10 +741,10 @@ impl TryFrom<StoredDocument> for Document {
     }
 }
 
-impl TryFrom<DocumentV0_134_0> for Document {
+impl TryFrom<DocumentV0_155_0> for Document {
     type Error = StorageError;
 
-    fn try_from(payload: DocumentV0_134_0) -> Result<Self, Self::Error> {
+    fn try_from(payload: DocumentV0_155_0) -> Result<Self, Self::Error> {
         document_from_stored(payload).map(|parsed| parsed.document)
     }
 }
@@ -582,20 +754,21 @@ impl TryFrom<DocumentV0_134_0> for Document {
 /// value the read rewrote to its canonical form.
 pub fn from_stored(stored: StoredDocument) -> Result<super::Parsed, StorageError> {
     match stored {
+        StoredDocument::V0_155_0(payload) => document_from_stored(payload),
         StoredDocument::V0_154_0(payload)
         | StoredDocument::V0_153_0(payload)
         | StoredDocument::V0_135_0(payload)
-        | StoredDocument::V0_134_0(payload) => document_from_stored(payload),
+        | StoredDocument::V0_134_0(payload) => document_from_stored(payload.try_into()?),
         StoredDocument::V0_131_0(payload) | StoredDocument::V0_129_0(payload) => {
-            document_from_stored(DocumentV0_134_0::from(payload))
+            document_from_stored(payload.try_into()?)
         }
         StoredDocument::V0_124_0(payload) => {
-            document_from_stored(DocumentV0_134_0::from(DocumentV0_129_0::try_from(payload)?))
+            document_from_stored(DocumentV0_129_0::try_from(payload)?.try_into()?)
         }
     }
 }
 
-fn document_from_stored(payload: DocumentV0_134_0) -> Result<super::Parsed, StorageError> {
+fn document_from_stored(payload: DocumentV0_155_0) -> Result<super::Parsed, StorageError> {
     let mut warnings = Vec::new();
     let (mut main, rewritten) = card_from_stored(payload.main)?;
     warnings.extend(rewritten.warnings(&crate::path::DocPath::main()));
@@ -777,30 +950,31 @@ fn append_block(
     Ok(quillmark_content::change::apply(dst, &filled.change)?.content)
 }
 
-impl TryFrom<CardV0_134_0> for Card {
+impl TryFrom<CardV0_155_0> for Card {
     type Error = StorageError;
 
-    fn try_from(card: CardV0_134_0) -> Result<Self, Self::Error> {
+    fn try_from(card: CardV0_155_0) -> Result<Self, Self::Error> {
         card_from_stored(card).map(|(card, _)| card)
     }
 }
 
 /// A stored card, with what of it the read rewrote to its canonical form: its
 /// body, and each field holding a content value spelled otherwise.
-fn card_from_stored(mut card: CardV0_134_0) -> Result<(Card, Rewritten), StorageError> {
+fn card_from_stored(mut card: CardV0_155_0) -> Result<(Card, Rewritten), StorageError> {
     let mut rewritten = Rewritten {
+        title: card.title.as_mut().is_some_and(canonicalize_field),
         body: card.body.rewritten,
         fields: Vec::new(),
         seed: false,
     };
     for item in &mut card.payload.items {
         match item {
-            PayloadItemV0_124_0::Field { key, value } => {
+            PayloadItemV0_155_0::Field { key, value } => {
                 if migrate_field(value) | canonicalize_field(value) {
                     rewritten.fields.push(key.clone());
                 }
             }
-            PayloadItemV0_124_0::Seed { value } => {
+            PayloadItemV0_155_0::Seed { value } => {
                 for overlay in value.values_mut() {
                     rewritten.seed |= migrate_field(overlay) | canonicalize_field(overlay);
                 }
@@ -808,13 +982,39 @@ fn card_from_stored(mut card: CardV0_134_0) -> Result<(Card, Rewritten), Storage
             _ => {}
         }
     }
-    let payload = Payload::try_from(card.payload)?;
+    let mut payload = Payload::try_from(card.payload)?;
+    let is_blank_content = |title: Option<&serde_json::Value>| {
+        title.is_some_and(|title| title.is_object() && as_title(title) == Some(None))
+    };
+    if is_blank_content(payload.get(TITLE_FIELD).map(QuillValue::as_json))
+        || is_blank_content(card.title.as_ref())
+    {
+        rewritten.title = true;
+    }
+    payload.lift_title();
+    if let Some(title) = card.title {
+        if payload.get(TITLE_FIELD).is_some() {
+            return Err(StorageError::Malformed(
+                "a card must not carry a title and a `title` field".into(),
+            ));
+        }
+        if as_title(&title).is_none() {
+            return Err(StorageError::Malformed("a title must be one line".into()));
+        }
+        payload
+            .insert(TITLE_FIELD, QuillValue::from_json(title))
+            .map_err(|v| StorageError::Malformed(v.to_string()))?;
+    }
     validate_dto_payload(&payload)?;
+    if let Some(kind) = card.kind {
+        payload.set_kind(kind);
+    }
     Ok((Card::from_parts(payload, card.body.content), rewritten))
 }
 
 /// What a stored card's read rewrote to its canonical form.
 struct Rewritten {
+    title: bool,
     body: bool,
     fields: Vec<String>,
     /// Whether a `$seed` overlay held a content value spelled otherwise.
@@ -825,10 +1025,13 @@ impl Rewritten {
     /// One [`noncanonical_read`](super::noncanonical_read) warning per value
     /// rewritten, at the card `at` names.
     fn warnings(self, at: &crate::path::DocPath) -> impl Iterator<Item = crate::error::Diagnostic> {
+        let title = self.title.then(|| at.title());
         let body = self.body.then(|| at.body());
         let fields = self.fields.into_iter().map(|name| at.field(&name));
         let seed = self.seed.then(|| at.clone());
-        body.into_iter()
+        title
+            .into_iter()
+            .chain(body)
             .chain(fields)
             .chain(seed)
             .map(|path| super::noncanonical_read().with_path(path.to_string()))
@@ -867,10 +1070,10 @@ impl TryFrom<CardV0_124_0> for CardV0_129_0 {
     }
 }
 
-impl TryFrom<PayloadV0_124_0> for Payload {
+impl TryFrom<PayloadV0_155_0> for Payload {
     type Error = StorageError;
 
-    fn try_from(p: PayloadV0_124_0) -> Result<Self, Self::Error> {
+    fn try_from(p: PayloadV0_155_0) -> Result<Self, Self::Error> {
         let mut items = Vec::with_capacity(p.items.len());
         for item in p.items {
             items.push(PayloadItem::try_from(item)?);
@@ -884,12 +1087,12 @@ impl TryFrom<PayloadV0_124_0> for Payload {
     }
 }
 
-impl TryFrom<PayloadItemV0_124_0> for PayloadItem {
+impl TryFrom<PayloadItemV0_155_0> for PayloadItem {
     type Error = StorageError;
 
-    fn try_from(item: PayloadItemV0_124_0) -> Result<Self, Self::Error> {
+    fn try_from(item: PayloadItemV0_155_0) -> Result<Self, Self::Error> {
         Ok(match item {
-            PayloadItemV0_124_0::Quill { value } => {
+            PayloadItemV0_155_0::Quill { value } => {
                 let reference = QuillReference::from_str(&value).map_err(|reason| {
                     StorageError::InvalidQuillReference {
                         value: value.clone(),
@@ -898,17 +1101,16 @@ impl TryFrom<PayloadItemV0_124_0> for PayloadItem {
                 })?;
                 PayloadItem::Quill { reference }
             }
-            PayloadItemV0_124_0::Kind { value } => PayloadItem::Kind { value },
-            PayloadItemV0_124_0::Id { value } => PayloadItem::Id { value },
-            PayloadItemV0_124_0::Ext { value } => PayloadItem::Meta {
+            PayloadItemV0_155_0::Id { value } => PayloadItem::Id { value },
+            PayloadItemV0_155_0::Ext { value } => PayloadItem::Meta {
                 key: MetaKey::Ext,
                 value: depth_check_meta_map(value, "$ext")?,
             },
-            PayloadItemV0_124_0::Seed { value } => PayloadItem::Meta {
+            PayloadItemV0_155_0::Seed { value } => PayloadItem::Meta {
                 key: MetaKey::Seed,
                 value: depth_check_meta_map(value, "$seed")?,
             },
-            PayloadItemV0_124_0::Field { key, value } => {
+            PayloadItemV0_155_0::Field { key, value } => {
                 super::edit::validate_field(&key, &value)
                     .map_err(|v| StorageError::Malformed(v.message(&key)))?;
                 PayloadItem::Field {
@@ -916,7 +1118,7 @@ impl TryFrom<PayloadItemV0_124_0> for PayloadItem {
                     value: QuillValue::from_json(value),
                 }
             }
-            PayloadItemV0_124_0::Comment { text, inline } => PayloadItem::Comment {
+            PayloadItemV0_155_0::Comment { text, inline } => PayloadItem::Comment {
                 text: trim_comment_text(text),
                 inline,
             },
@@ -965,6 +1167,33 @@ impl From<CommentPathSegmentV0_124_0> for PathSegment {
 /// rejects each on source; this guards hand-crafted storage DTOs.
 fn validate_dto_payload(payload: &Payload) -> Result<(), StorageError> {
     super::edit::validate_payload(payload).map_err(|v| StorageError::Malformed(v.to_string()))
+}
+
+/// `doc` as a row of the tag `schema`, one before [`STORAGE_V0_155_0`]: each
+/// card's kind and title in its payload.
+#[cfg(test)]
+pub(super) fn older_row(doc: &Document, schema: &str) -> serde_json::Value {
+    let mut row = serde_json::to_value(doc).unwrap();
+    row["schema"] = schema.into();
+    let unfold = |card: &mut serde_json::Value| {
+        let card = card.as_object_mut().unwrap();
+        let (kind, title) = (card.remove("kind"), card.remove("title"));
+        let items = card["payload"]["items"].as_array_mut().unwrap();
+        let at = usize::from(items.first().is_some_and(|item| item["type"] == "quill"));
+        if let Some(kind) = kind {
+            items.insert(at, serde_json::json!({"type": "kind", "value": kind}));
+        }
+        if let Some(title) = title {
+            items.push(serde_json::json!({"type": "field", "key": "title", "value": title}));
+        }
+    };
+    unfold(&mut row["main"]);
+    row["cards"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .for_each(unfold);
+    row
 }
 
 #[cfg(test)]
@@ -1160,7 +1389,7 @@ This body and the metadata above are an indorsement card.
         let rewritten = serde_json::to_string(&doc).unwrap();
         assert_eq!(
             peek_storage_version(&rewritten).as_deref(),
-            Some(STORAGE_V0_154_0)
+            Some(STORAGE_V0_155_0)
         );
     }
 
@@ -1385,8 +1614,7 @@ This body and the metadata above are an indorsement card.
     /// `doc` as a row of the line-form tag `schema`, its main body and each
     /// card's spelled as `bodies` holds them.
     fn v1_row(doc: &Document, schema: &str, bodies: &[serde_json::Value]) -> serde_json::Value {
-        let mut row = serde_json::to_value(doc).unwrap();
-        row["schema"] = schema.into();
+        let mut row = older_row(doc, schema);
         assert_eq!(bodies.len(), 1 + doc.cards().len());
         row["main"]["body"] = bodies[0].clone();
         for (n, body) in bodies[1..].iter().enumerate() {
@@ -1501,12 +1729,39 @@ This body and the metadata above are an indorsement card.
         assert_eq!((read.document, read.warnings), (doc, Vec::new()));
     }
 
+    /// A `0.154.0` row's sixth-level heading loads as a strong paragraph
+    /// wherever a stored content value sits, warned there.
+    #[test]
+    fn a_0_154_0_sixth_level_heading_loads_as_strong_text() {
+        let heading = serde_json::json!({
+            "text": "Deep",
+            "blocks": [{"id": "b0", "kind": "heading", "attrs": {"level": 6, "label": "deep"}}],
+        });
+        let mut row = older_row(&sample(), STORAGE_V0_154_0);
+        row["main"]["body"] = heading.clone();
+        row["main"]["payload"]["items"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({"type": "field", "key": "note", "value": heading}));
+
+        let parsed = Document::from_stored(&row.to_string()).unwrap();
+        let at: Vec<_> = parsed.warnings.iter().map(|w| w.path.as_deref()).collect();
+        assert_eq!(at, [Some("main.body"), Some("main.note")]);
+        let main = parsed.document.main();
+        assert_eq!(main.body_markdown().trim(), "**Deep**");
+        assert_eq!(
+            main.payload().get("note").unwrap().as_json(),
+            &main.body().to_value()
+        );
+        let saved = serde_json::to_string(&parsed.document).unwrap();
+        assert_eq!(Document::from_stored(&saved).unwrap().warnings, []);
+    }
+
     /// A `0.135.0` row's image names its key `url`: it loads as `src`, warned
     /// at its card, and saves under the newest tag.
     #[test]
     fn a_0_135_0_image_url_loads_as_its_src() {
-        let mut row: serde_json::Value = serde_json::to_value(sample()).unwrap();
-        row["schema"] = STORAGE_V0_135_0.into();
+        let mut row = older_row(&sample(), STORAGE_V0_135_0);
         let body = |key: &str| {
             serde_json::json!({
                 "text": "\u{FFFC}", "blocks": [{"id": "b0", "kind": "para"}],
@@ -1532,7 +1787,7 @@ This body and the metadata above are an indorsement card.
             &ContentModel::from_value(&body("src")).unwrap()
         );
         let saved = serde_json::to_value(&doc).unwrap();
-        assert_eq!(saved["schema"], STORAGE_V0_154_0);
+        assert_eq!(saved["schema"], STORAGE_V0_155_0);
         assert_eq!(saved["main"]["body"]["islands"][0]["props"]["src"], "p.png");
     }
 
@@ -1543,7 +1798,7 @@ This body and the metadata above are an indorsement card.
     fn a_card_id_saves_under_the_newest_tag() {
         let doc = sample();
         let row: serde_json::Value = serde_json::to_value(&doc).unwrap();
-        assert_eq!(row["schema"], STORAGE_V0_154_0);
+        assert_eq!(row["schema"], STORAGE_V0_155_0);
         let id = doc.cards()[0].id().unwrap().to_string();
         assert!(
             row["cards"][0]["payload"]["items"]
@@ -1641,7 +1896,7 @@ This body and the metadata above are an indorsement card.
                 "{schema}"
             );
             let saved = serde_json::to_value(&first).unwrap();
-            assert_eq!(saved["schema"], STORAGE_V0_154_0);
+            assert_eq!(saved["schema"], STORAGE_V0_155_0);
             assert_eq!(serde_json::from_value::<Document>(saved).unwrap(), first);
         }
     }

@@ -5,7 +5,10 @@
 use indexmap::IndexMap;
 
 use super::formats::{DATE_PATTERN, DATETIME_PATTERN};
-use super::{CardSchema, FieldSchema, FieldType, QuillConfig, Shape, VARIANT_DISCRIMINANT_KEY};
+use super::{
+    CardSchema, FieldSchema, FieldType, QuillConfig, Shape, TITLE_KEY, VARIANT_DISCRIMINANT_KEY,
+};
+use crate::document::TITLE_FIELD;
 use crate::value::QuillValue;
 
 /// The `contentMediaType` marking a richtext field in the transform schema. The
@@ -94,7 +97,7 @@ fn discriminant_schema(field: &FieldSchema) -> serde_json::Value {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SchemaCodec {
     /// Canonical Content-JSON objects marked [`CONTENT_MEDIA_TYPE`]: the plate
-    /// seam backends lower, with `$body` among a card's properties and each
+    /// seam backends lower, with `$title` and `$body` among a card's properties and each
     /// kind under `$defs` as `<kind>_card`.
     Content,
     /// Each leaf as its codec's text, `richtext` Markdown marked
@@ -122,15 +125,16 @@ pub const AUTHORING_KIND_KEY: &str = "kind";
 /// `contentMediaType: application/quillmark-content+json` (see
 /// [`CONTENT_MEDIA_TYPE`]) and date/date-time fields with the corresponding
 /// JSON Schema `format`. A `max:` crosses as [`QUILLMARK_MAX_ITEMS_KEY`] or
-/// [`QUILLMARK_MAX_LENGTH_KEY`]. `$body` is injected into a kind's
-/// `properties` only when that kind declares `body:`. A
+/// [`QUILLMARK_MAX_LENGTH_KEY`]. `$title` and `$body` are injected into a kind's
+/// `properties` only when that kind declares `title:` and `body:`. A
 /// bodiless kind's `$body` is absent, not present-and-empty, so
 /// `form-field(field:)` rejects `$body` addresses on that kind at compile
 /// time, as authored body content on the same kind drops under
 /// `Quill::validate`'s `validation::body_disabled` warning.
 ///
 /// Under [`SchemaCodec::Text`] it describes the authoring document instead:
-/// `{fields, body, cards: [{kind, fields, body}]}`, each card kind a `$defs`
+/// `{title, fields, body, cards: [{kind, title, fields, body}]}`, `title` under
+/// `fields` where the kind declares a field of that name, each card kind a `$defs`
 /// entry the `cards` items select by `kind`.
 pub fn build_transform_schema(config: &QuillConfig, codec: SchemaCodec) -> QuillValue {
     QuillValue::from_json(match codec {
@@ -153,6 +157,10 @@ fn content_envelope(config: &QuillConfig) -> serde_json::Value {
             .iter()
             .map(|(name, field)| (name.clone(), field_to_schema(field, SchemaCodec::Content)))
             .collect();
+        if let Some(title) = &card.title {
+            let title = field_to_schema(title.field(), SchemaCodec::Content);
+            properties.insert(TITLE_KEY.to_string(), title);
+        }
         if card.body_enabled() {
             properties.insert("$body".to_string(), body());
         }
@@ -212,8 +220,8 @@ fn authoring_envelope(config: &QuillConfig) -> serde_json::Value {
     serde_json::Value::Object(root)
 }
 
-/// One card kind's envelope: `kind` fixed to its name, then the `fields` and
-/// `body` a main card carries too.
+/// One card kind's envelope: `kind` fixed to its name, then what a main card
+/// carries too.
 fn authoring_kind(card: &CardSchema) -> serde_json::Value {
     let mut schema = serde_json::Map::new();
     label(
@@ -237,7 +245,11 @@ fn authoring_kind(card: &CardSchema) -> serde_json::Value {
     serde_json::Value::Object(schema)
 }
 
-/// A card's `fields` and, where the kind enables one, its `body`.
+/// The description of a title no kind describes.
+const UNPRINTED_TITLE: &str = "A name for its writers, which the document does not print.";
+
+/// A card's `title`, where no field of that name takes it, its `fields` and,
+/// where the kind enables one, its `body`.
 fn authoring_card_properties(card: &CardSchema) -> serde_json::Map<String, serde_json::Value> {
     let fields: serde_json::Map<String, serde_json::Value> = card
         .fields
@@ -245,6 +257,15 @@ fn authoring_card_properties(card: &CardSchema) -> serde_json::Map<String, serde
         .map(|(name, field)| (name.clone(), field_to_schema(field, SchemaCodec::Text)))
         .collect();
     let mut properties = serde_json::Map::new();
+    if !card.fields.contains_key(TITLE_FIELD)
+        && let Some(title) = card.cell(TITLE_FIELD)
+    {
+        let mut title = field_to_schema(title, SchemaCodec::Text);
+        if card.title.is_none() {
+            title["description"] = UNPRINTED_TITLE.into();
+        }
+        properties.insert(TITLE_FIELD.to_string(), title);
+    }
     properties.insert(
         "fields".to_string(),
         serde_json::json!({

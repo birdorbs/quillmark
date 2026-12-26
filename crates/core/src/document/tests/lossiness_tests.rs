@@ -21,7 +21,7 @@ fn block_scalar_with_markdown_headings_round_trips() {
         get("sections"),
         &serde_json::json!(["## First\nbody one", "## Second\nbody two"])
     );
-    assert_eq!(get("title"), "Resume");
+    assert_eq!(doc.main().title_markdown().as_deref(), Some("Resume"));
 
     let emitted = doc.to_markdown();
     let doc2 = Document::parse(&emitted).unwrap().document;
@@ -229,10 +229,7 @@ fn a_last_line_of_only_white_space_ends_the_block() {
     )
     .unwrap()
     .document;
-    assert_eq!(
-        doc.main().payload().get("title").unwrap().as_str(),
-        Some("Hi")
-    );
+    assert_eq!(doc.main().title_markdown().as_deref(), Some("Hi"));
     assert_eq!(
         doc.cards()[0].payload().get("name").unwrap().as_str(),
         Some("a\u{a0}")

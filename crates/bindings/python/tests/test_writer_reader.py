@@ -60,7 +60,7 @@ def test_writer_add_card_transactional_and_positioned():
     ed = quill.writer(doc)
     first = ed.add_card("milestone", {"title": "First"}, "A milestone body.")
     ed.add_card("milestone", {"title": "Second"}, at=0)
-    assert [field(c, "title")["text"] for c in doc.cards] == ["Second", "First"]
+    assert [c["title"]["text"] for c in doc.cards] == ["Second", "First"]
     assert first == {"id": doc.cards[1]["id"], "warnings": []}
     with raises_edit_code("edit::unknown_field"):
         ed.add_card("milestone", {"stray": "x"})
@@ -83,7 +83,7 @@ def test_card_selector_targets_the_composable_card_on_both_lanes():
     assert doc.to_markdown_at(card=0) == "A milestone body."
 
     ed.set("title", "Rehearsal", card=0)
-    assert field(doc.cards[0], "title")["text"] == "Rehearsal"
+    assert doc.cards[0]["title"]["text"] == "Rehearsal"
     assert v.get("title", card=0) == "Rehearsal"
 
     with raises_edit_code("edit::unknown_field"):

@@ -242,7 +242,10 @@ impl Document {
             },
             _ => return false,
         };
-        let [DocSeg::Field { name }, tail @ ..] = &path.segs()[1..] else {
+        let [head, tail @ ..] = &path.segs()[1..] else {
+            return false;
+        };
+        let Some(name) = head.key() else {
             return false;
         };
         let Some(value) = card.payload().get(name) else {
@@ -314,7 +317,24 @@ impl Document {
                 }
                 Some(out)
             }
-            [DocSeg::Field { name }, tail @ ..] => {
+            // A string holds no anchor, and the kind it waits for says how it
+            // reads.
+            [DocSeg::Title]
+                if card
+                    .payload()
+                    .title_value()
+                    .is_some_and(|title| !title.as_json().is_string()) =>
+            {
+                let mut title = card.title()?;
+                let before = title.clone();
+                let out = f(&mut title);
+                if title != before {
+                    card.payload_mut().set_title(Some(&title));
+                }
+                Some(out)
+            }
+            [head, tail @ ..] => {
+                let name = head.key()?;
                 let (_, value) = card
                     .payload_mut()
                     .fields_mut()

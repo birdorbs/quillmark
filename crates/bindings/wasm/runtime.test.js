@@ -556,6 +556,7 @@ Note body.
     expect(byName(f, 'status').source).toBe('default')
     expect(byName(f, 'notes').source).toBe('blank')
     expect(resolved.main.body.source).toBe('blank')
+    expect(resolved.main.title).toBeNull()
 
     const card = resolved.cards[0]
     expect(card.kind).toBe('note')
@@ -780,7 +781,10 @@ A single line of body ink.`
       expect(session.fieldBoxes('does_not_exist')).toEqual([])
 
       // coverage: each filled address and the region reaching it, by DocPath.
-      expect(session.coverage()).toEqual([{ field: 'main.body', coveredBy: 'main.body' }])
+      expect(session.coverage()).toEqual([
+        { field: 'main.title', coveredBy: 'main.title' },
+        { field: 'main.body', coveredBy: 'main.body' },
+      ])
 
       // positionAt: the fine-grained click direction, carrying the granularity
       // signal. A hit on the single line's ink is cluster-exact.
@@ -794,12 +798,12 @@ A single line of body ink.`
       // line's own ink misses, and the same point within a tolerance spanning
       // that clearance lands on the field it is nearest.
       const clear = (y1 - y0) * 2
-      expect(session.positionAt(body.page, (x0 + x1) / 2, y1 + clear)).toBeUndefined()
-      expect(session.positionAt(body.page, (x0 + x1) / 2, y1 + clear, clear * 2).field).toBe(
+      expect(session.positionAt(body.page, (x0 + x1) / 2, y0 - clear)).toBeUndefined()
+      expect(session.positionAt(body.page, (x0 + x1) / 2, y0 - clear, clear * 2).field).toBe(
         'main.body'
       )
-      expect(session.fieldAt(body.page, (x0 + x1) / 2, y1 + clear)).toBeUndefined()
-      expect(session.fieldAt(body.page, (x0 + x1) / 2, y1 + clear, clear * 2)).toBe('main.body')
+      expect(session.fieldAt(body.page, (x0 + x1) / 2, y0 - clear)).toBeUndefined()
+      expect(session.fieldAt(body.page, (x0 + x1) / 2, y0 - clear, clear * 2)).toBe('main.body')
 
       // paint.
       const ctx = new CanvasRenderingContext2D()

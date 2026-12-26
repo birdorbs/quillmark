@@ -540,7 +540,7 @@ impl PyDocument {
     /// advances only when the wire format changes, not on every release.
     #[staticmethod]
     fn current_storage_version() -> &'static str {
-        quillmark_core::document::STORAGE_V0_154_0
+        quillmark_core::document::STORAGE_V0_155_0
     }
 
     /// The Quillmark Markdown rules.
@@ -1984,8 +1984,8 @@ fn read_value_to_py<'py>(
 }
 
 /// `CardWire`'s serde shape with the two divergences Python's surface owns: the
-/// top-level key is snake_case `payload_items`, and an absent `quill` / `ext` /
-/// `seed` is an explicit `None` rather than a missing key. Item entries match
+/// top-level key is snake_case `payload_items`, and an absent `quill` / `title` /
+/// `ext` / `seed` is an explicit `None` rather than a missing key. Item entries match
 /// the WASM `Card` shape verbatim.
 fn card_to_pydict<'py>(
     py: Python<'py>,
@@ -1997,11 +1997,13 @@ fn card_to_pydict<'py>(
         return Err(PyValueError::new_err("card wire is not a JSON object"));
     };
 
-    // `CardWire` declares the three right after `kind`, so filling them left to
-    // right lands each at its own index and keeps one key order for every card.
-    for (offset, key) in ["quill", "ext", "seed"].into_iter().enumerate() {
+    // `CardWire` declares the four right after `kind` and `id`, so filling them
+    // left to right lands each at its own index and keeps one key order for
+    // every card.
+    let first = 1 + usize::from(map.contains_key("id"));
+    for (offset, key) in ["quill", "title", "ext", "seed"].into_iter().enumerate() {
         if !map.contains_key(key) {
-            map.shift_insert(offset + 1, key.to_string(), serde_json::Value::Null);
+            map.shift_insert(first + offset, key.to_string(), serde_json::Value::Null);
         }
     }
 

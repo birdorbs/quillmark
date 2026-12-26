@@ -387,9 +387,9 @@ impl QuillConfig {
             // validated but does not descend.
             idx.parse::<usize>().map_err(|_| idx)?;
             let card_field = parts.next().ok_or(idx)?;
-            card.fields.get(card_field).ok_or(card_field)?
+            card.plate_cell(card_field).ok_or(card_field)?.1
         } else {
-            self.main.fields.get(root).ok_or(root)?
+            self.main.plate_cell(root).ok_or(root)?.1
         };
 
         let mut member = false;
@@ -474,7 +474,7 @@ impl QuillConfig {
     ) -> Result<IndexMap<String, QuillValue>, CoercionError> {
         let mut coerced: IndexMap<String, QuillValue> = IndexMap::new();
         for (field_name, field_value) in fields {
-            if let Some(field_schema) = schema.fields.get(field_name) {
+            if let Some(field_schema) = schema.declared_cell(field_name) {
                 let path = match card_kind {
                     Some(kind) => DocPath::new().field("card_kinds").field(kind),
                     None => DocPath::new(),

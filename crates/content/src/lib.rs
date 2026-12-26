@@ -53,6 +53,9 @@ pub mod wire;
 /// plate's own rules the rest.
 pub const MAX_NESTING_DEPTH: usize = 12;
 
+/// The deepest heading level a value holds.
+pub const MAX_HEADING_LEVEL: u8 = 5;
+
 /// Maximum slots of a table's grid, rows (the header among them) times columns,
 /// and on a markdown import of all its tables' grids together, a revise's past
 /// it where its stored tables hold more. A grid pads every row to its widest,

@@ -1,0 +1,295 @@
+use serde_json::{Value, json};
+
+use super::parse;
+use crate::document::{
+    Card, Document, DocumentRevised, STORAGE_V0_124_0, STORAGE_V0_129_0, STORAGE_V0_131_0,
+    STORAGE_V0_134_0, STORAGE_V0_135_0, STORAGE_V0_153_0, STORAGE_V0_154_0, STORAGE_V0_155_0,
+    TITLE_FIELD, Target,
+};
+use crate::path::{DocPath, DocSeg};
+
+fn content(markdown: &str) -> quillmark_content::model::Content {
+    quillmark_content::markdown::from_markdown(markdown)
+        .unwrap()
+        .content
+}
+
+/// A row of `schema` whose main card and one `chapter` hold `title` as their
+/// field of that name.
+fn stored(schema: &str, title: &Value) -> Value {
+    let body = match schema {
+        STORAGE_V0_131_0 | STORAGE_V0_129_0 | STORAGE_V0_124_0 => {
+            json!({"islands": [], "lines": [{"containers": [], "kind": "para"}], "marks": [], "text": ""})
+        }
+        _ => json!({"text": "", "blocks": [{"id": "b0", "kind": "para"}]}),
+    };
+    let seeded = match title {
+        Value::Null => &json!("Untitled"),
+        title => title,
+    };
+    let field = |key: &str, value: &Value| json!({"type": "field", "key": key, "value": value});
+    json!({
+        "schema": schema,
+        "main": {"payload": {"items": [
+            {"type": "quill", "value": "book@1.0"},
+            {"type": "kind", "value": "main"},
+            {"type": "seed", "value": {"chapter": {"speaker": "Orby", "title": seeded}}},
+            {"type": "comment", "text": "above", "inline": false},
+            field("title", title),
+            {"type": "comment", "text": "beside", "inline": true},
+            field("author", &json!("Dwight Space")),
+            field("party_1", &json!({"title": "Regional Manager"})),
+        ]}, "body": body},
+        "cards": [{"payload": {"items": [
+            {"type": "kind", "value": "chapter"},
+            {"type": "comment", "text": "kind", "inline": true},
+            field("title", title),
+        ]}, "body": body}],
+    })
+}
+
+/// Every tag before `0.155.0` keeps a title among the fields: the load makes
+/// it the card's, a content value whole with its marks and anchors and a
+/// string as written, warning nothing of it, and each comment beside it stands on
+/// its own line. No field inside a value is a title.
+#[test]
+fn an_older_rows_title_field_is_the_cards_title() {
+    let mut formatted = content("The *Printer* Chronicles");
+    formatted.blocks[0].id = "kept".into();
+    formatted.anchors.push(quillmark_content::model::Anchor {
+        id: "c1".into(),
+        start: 4,
+        end: 11,
+    });
+    let formatted = formatted.to_value();
+    for schema in [
+        STORAGE_V0_154_0,
+        STORAGE_V0_153_0,
+        STORAGE_V0_135_0,
+        STORAGE_V0_134_0,
+        STORAGE_V0_131_0,
+        STORAGE_V0_129_0,
+        STORAGE_V0_124_0,
+    ] {
+        for title in [formatted.clone(), json!("The *Printer* Chronicles")] {
+            let row = stored(schema, &title).to_string();
+            let parsed = Document::from_stored(&row).unwrap();
+            assert!(
+                parsed
+                    .warnings
+                    .iter()
+                    .all(|w| w.path.as_deref().unwrap().ends_with(".body")),
+                "{schema}: {:?}",
+                parsed.warnings
+            );
+            let doc = parsed.document;
+            for card in [doc.main(), &doc.cards()[0]] {
+                let held = card.title().unwrap();
+                if title.is_object() {
+                    assert_eq!(held.to_value(), title, "{schema}");
+                }
+                assert_eq!(
+                    card.title_markdown().as_deref(),
+                    Some("The *Printer* Chronicles"),
+                    "{schema}"
+                );
+            }
+            let saved = serde_json::to_value(&doc).unwrap();
+            assert_eq!(saved["schema"], STORAGE_V0_155_0);
+            assert_eq!(saved["main"]["title"], title);
+            assert_eq!(saved["main"]["kind"], "main");
+            assert_eq!(saved["cards"][0]["kind"], "chapter");
+            assert_eq!(
+                saved["main"]["payload"]["items"],
+                json!([
+                    {"type": "quill", "value": "book@1.0"},
+                    {"type": "seed", "value": {"chapter": {"speaker": "Orby", "$title": title}}},
+                    {"type": "comment", "text": "above", "inline": false},
+                    {"type": "comment", "text": "beside", "inline": false},
+                    {"type": "field", "key": "author", "value": "Dwight Space"},
+                    {"type": "field", "key": "party_1", "value": {"title": "Regional Manager"}},
+                ]),
+                "{schema}"
+            );
+            assert_eq!(serde_json::from_value::<Document>(saved).unwrap(), doc);
+        }
+    }
+}
+
+/// A blank or null title is none, and a value no title can hold stays a field
+/// for validation to refuse.
+#[test]
+fn a_title_field_no_title_can_hold_stays_a_field() {
+    let mut named = content(" ").to_value();
+    named["blocks"][0]["id"] = "b7".into();
+    for blank in [
+        json!(""),
+        json!(" "),
+        json!(null),
+        content("").to_value(),
+        named,
+    ] {
+        let doc: Document = serde_json::from_value(stored(STORAGE_V0_154_0, &blank)).unwrap();
+        assert_eq!(doc.main().title(), None);
+        assert_eq!(doc.main().payload().get(TITLE_FIELD), None);
+    }
+    for other in [json!(2024), json!(["a"]), json!("one\n\ntwo")] {
+        let doc: Document = serde_json::from_value(stored(STORAGE_V0_154_0, &other)).unwrap();
+        assert_eq!(doc.main().title(), None);
+        assert_eq!(
+            doc.main().payload().get(TITLE_FIELD).unwrap().as_json(),
+            &other
+        );
+        let saved = serde_json::to_value(&doc).unwrap();
+        assert_eq!(serde_json::from_value::<Document>(saved).unwrap(), doc);
+    }
+}
+
+#[test]
+fn a_stored_title_is_one_line_and_stands_alone() {
+    let mut row = serde_json::to_value(parse("~~~\n$quill: q\ntitle: Hi\n~~~\n")).unwrap();
+    assert_eq!(row["main"]["title"], "Hi");
+    let load = |row: &Value| serde_json::from_value::<Document>(row.clone());
+    assert!(load(&row).is_ok());
+
+    let mut two = row.clone();
+    two["main"]["title"] = content("a\n\nb").to_value();
+    assert!(load(&two).unwrap_err().to_string().contains("one line"));
+
+    row["main"]["payload"]["items"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"type": "field", "key": "title", "value": 3}));
+    assert!(load(&row).unwrap_err().to_string().contains("`title`"));
+}
+
+/// The title answers to its field name, so every verb that names a field
+/// reaches it, and a text verb reaches it as [`Target::Title`].
+#[test]
+fn every_verb_reaches_the_title() {
+    let mut doc = parse("~~~\n$quill: q\n~~~\n");
+    doc.unchecked()
+        .store_field(None, TITLE_FIELD, json!("The *Long* Night"))
+        .unwrap();
+    assert_eq!(
+        doc.main().title_markdown().as_deref(),
+        Some("The *Long* Night")
+    );
+    assert!(doc.main().payload().items().iter().all(
+        |item| !matches!(item, crate::document::PayloadItem::Field { key, .. } if key == "title")
+    ));
+
+    let write = |doc: &mut Document, text: &str| {
+        doc.main_mut().revise(Target::Title, text, None).map(|_| ())
+    };
+    write(&mut doc, "The *Longest* Night").unwrap();
+    assert_eq!(
+        doc.main().title_markdown().as_deref(),
+        Some("The *Longest* Night")
+    );
+    assert!(write(&mut doc, "one\n\ntwo").is_err());
+    assert_eq!(
+        doc.main().title_markdown().as_deref(),
+        Some("The *Longest* Night")
+    );
+
+    let taken = doc.main_mut().remove_field(TITLE_FIELD).unwrap();
+    assert_eq!(taken.unwrap().as_json()["text"], "The Longest Night");
+    assert_eq!(doc.main().title(), None);
+}
+
+/// A revise of a document's source keeps the anchors on a title's text that
+/// survives.
+#[test]
+fn a_document_revise_keeps_a_titles_anchor() {
+    let mut row =
+        serde_json::to_value(parse("~~~\n$quill: q\ntitle: The Long Night\n~~~\n")).unwrap();
+    row["main"]["title"] = content("The Long Night").to_value();
+    row["main"]["title"]["anchors"] = json!([{"id": "c1", "start": 4, "end": 8}]);
+    let mut doc: Document = serde_json::from_value(row).unwrap();
+    let edited = doc.to_markdown().replace("Night", "Evening");
+    let DocumentRevised {
+        dropped_anchors, ..
+    } = doc.revise(&edited).unwrap();
+    assert!(dropped_anchors.is_empty());
+    let title = doc.main().title().unwrap();
+    assert_eq!(title.text, "The Long Evening");
+    assert_eq!((title.anchors[0].start, title.anchors[0].end), (4, 8));
+    assert_eq!(
+        parse(&doc.to_markdown()).main().title().unwrap().text,
+        title.text
+    );
+}
+
+/// A revise reads a title as one line, so what would open a block is its text.
+#[test]
+fn a_document_revise_reads_a_title_as_one_line() {
+    for title in ["1. The Long Night", "# one", "- item", "> q"] {
+        let mut row = serde_json::to_value(parse("~~~\n$quill: q\n~~~\n")).unwrap();
+        row["main"]["title"] = content("Chapter one").to_value();
+        let mut doc: Document = serde_json::from_value(row).unwrap();
+        doc.revise(&format!("~~~\n$quill: q\ntitle: \"{title}\"\n~~~\n"))
+            .unwrap();
+        assert_eq!(doc.main().title().unwrap().text, title);
+    }
+}
+
+/// Clearing a title says which anchors went with it, and so does a stored
+/// blank one that held any.
+#[test]
+fn a_blank_title_reports_what_it_held() {
+    let mut anchored = content("The Long Night");
+    anchored.anchors.push(quillmark_content::model::Anchor {
+        id: "c1".into(),
+        start: 4,
+        end: 8,
+    });
+    let mut row = serde_json::to_value(parse("~~~\n$quill: q\n~~~\n")).unwrap();
+    row["main"]["title"] = anchored.to_value();
+    let mut doc: Document = serde_json::from_value(row.clone()).unwrap();
+    anchored.text = " ".into();
+    (anchored.anchors[0].start, anchored.anchors[0].end) = (0, 1);
+    let receipt = doc
+        .main_mut()
+        .replace(Target::Title, &anchored, None)
+        .unwrap();
+    assert_eq!(doc.main().title(), None);
+    assert_eq!(receipt.dropped_anchors.len(), 1);
+    assert!(receipt.moved_anchors.is_empty());
+
+    row["main"]["title"] = anchored.to_value();
+    let loaded = Document::from_stored(&row.to_string()).unwrap();
+    assert_eq!(loaded.document.main().title(), None);
+    assert_eq!(loaded.warnings[0].path.as_deref(), Some("main.title"));
+}
+
+/// A card crosses the wire with its title as it rests: a string its kind has
+/// not read, or content under the codec it names.
+#[test]
+fn a_card_crosses_the_wire_with_its_title() {
+    let doc = parse("~~~\n$quill: q\n~~~\n\n~~~\n$kind: chapter\ntitle: The *Long* Night\n~~~\n");
+    let card = &doc.cards()[0];
+    let mut wire = serde_json::to_value(crate::document::CardWire::from(card)).unwrap();
+    assert_eq!(wire["title"], "The *Long* Night");
+    let back = |wire: &Value| {
+        Card::try_from(serde_json::from_value::<crate::document::CardWire>(wire.clone()).unwrap())
+    };
+    assert_eq!(&back(&wire).unwrap(), card);
+    for mut title in [content("The *Long* Night"), content("Vec")] {
+        if title.marks.is_empty() {
+            title.codec = quillmark_content::model::Codec::Plain;
+        }
+        wire["title"] = title.to_value();
+        assert_eq!(back(&wire).unwrap().title(), Some(title));
+    }
+    wire["title"] = 3.into();
+    assert!(back(&wire).is_err());
+}
+
+#[test]
+fn the_title_is_an_address() {
+    let path = DocPath::card(Some("chapter"), 0).title();
+    assert_eq!(path.to_string(), "cards.chapter[0].title");
+    assert_eq!(path.to_string().parse::<DocPath>().unwrap(), path);
+    assert_eq!(path.segs().last(), Some(&DocSeg::Title));
+}

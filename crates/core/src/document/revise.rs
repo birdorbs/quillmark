@@ -14,7 +14,7 @@ use super::card_id::{self, is_card_id, reminted_warning};
 use super::edit::EditError;
 use super::emit::{canonical_content, emit_payload_fields};
 use super::write::keeps_ext_islands;
-use super::{Card, Document, Parsed, Revising, dropped_constructs};
+use super::{Card, Codec, Document, Parsed, Revising, TITLE_FIELD, dropped_constructs};
 use crate::error::{Diagnostic, ParseError, Severity};
 use crate::path::DocPath;
 use crate::value::QuillValue;
@@ -28,27 +28,21 @@ impl Revising {
     /// imports what the conform after it would.
     pub(crate) fn admitting(mut self, config: &crate::quill::QuillConfig) -> Self {
         let document = &mut self.parsed.document;
-        admit_card(&mut document.main, Some(&config.main.fields));
+        admit_card(&mut document.main, Some(&config.main));
         for card in &mut document.cards {
-            let fields = card
-                .kind()
-                .and_then(|kind| config.card_kind(kind))
-                .map(|schema| &schema.fields);
-            admit_card(card, fields);
+            let schema = card.kind().and_then(|kind| config.card_kind(kind));
+            admit_card(card, schema);
         }
         self
     }
 }
 
-fn admit_card(
-    card: &mut Card,
-    fields: Option<&indexmap::IndexMap<String, crate::quill::FieldSchema>>,
-) {
-    let Some(fields) = fields else {
+fn admit_card(card: &mut Card, schema: Option<&crate::quill::CardSchema>) {
+    let Some(schema) = schema else {
         return;
     };
     for (name, value) in card.payload_mut().fields_mut() {
-        let Some(schema) = fields.get(name) else {
+        let Some(schema) = schema.fields.get(name) else {
             continue;
         };
         let mut json = value.as_json().clone();
@@ -182,7 +176,7 @@ impl Document {
         let main = revise_card(
             &self.main,
             main,
-            bodies.next().as_deref(),
+            &bodies.next().unwrap_or_default(),
             (&DocPath::main(), &DocPath::main()),
             true,
             &mut warnings,
@@ -206,7 +200,7 @@ impl Document {
         let mut kept = vec![None; self.cards.len()];
         for (j, mut card) in cards.into_iter().enumerate() {
             let at = DocPath::card(card.kind(), j);
-            let body = bodies.next();
+            let body = bodies.next().unwrap_or_default();
             let card = match pairs[j] {
                 Some((i, pairing)) => {
                     kept[i] = Some(j);
@@ -221,7 +215,7 @@ impl Document {
                     revise_card(
                         stored,
                         card,
-                        body.as_deref(),
+                        &body,
                         places,
                         carry_ext,
                         &mut warnings,
@@ -229,9 +223,8 @@ impl Document {
                     )
                 }
                 None => {
-                    if let Some(body) = body {
-                        let _ = revise_body(&Content::empty(), &body, &at.body(), &mut warnings);
-                    }
+                    let nothing = Content::empty();
+                    let _ = revise_body(&nothing, &body, &at.body(), &mut warnings);
                     if let Some(spelled) = card.id().map(str::to_string) {
                         if !is_card_id(&spelled) || stored_ids.contains(&spelled) {
                             warnings.push(reminted_warning(&spelled).with_path(at.to_string()));
@@ -287,7 +280,7 @@ fn slots<'a>(cards: &'a [Card], texts: &'a [String]) -> Vec<Slot<'a>> {
         .collect()
 }
 
-/// The text alignment measures a card by: its fields and body as emitted. Its
+/// The text alignment measures a card by: its title, fields and body as emitted. Its
 /// `$` keys stay out, so a writer that omits `$ext` still spells the card the
 /// stored one did.
 fn card_text(card: &Card) -> String {
@@ -303,21 +296,37 @@ type Moves = HashMap<DocPath, Vec<Option<usize>>>;
 
 /// `incoming` with `stored`'s anchors carried onto its body and the content
 /// in its fields, and `stored`'s `$ext` when `incoming` omits it and
-/// `carry_ext`. The body revises from `source`, its markdown, when given. `at`
-/// is the card's address in the revised document, `from` the stored card's.
+/// `carry_ext`. The body revises from `body`, its markdown.
+/// `at` is the card's address in the revised document, `from` the stored card's.
 fn revise_card(
     stored: &Card,
     mut incoming: Card,
-    source: Option<&str>,
+    body: &str,
     (at, from): (&DocPath, &DocPath),
     carry_ext: bool,
     warnings: &mut Vec<Diagnostic>,
     moves: &mut Moves,
 ) -> Card {
-    let revised = match source {
-        Some(md) => revise_body(stored.body(), md, &at.body(), warnings),
-        None => Ok(None),
-    };
+    if let (Some(held), Some(title)) = (
+        stored.payload().title_value(),
+        incoming.payload().title_value(),
+    ) {
+        let mut title = title.as_json().clone();
+        if let JsonValue::String(text) = &mut title
+            && Codec::of_object(held.as_json()) == Codec::Richtext
+        {
+            let line = crate::quill::Shape::Line.admit();
+            *text = quillmark_content::markdown::admitting(text, line).into_owned();
+        }
+        let places = (&at.title(), &from.title());
+        revise_value(held.as_json(), &mut title, places, warnings, moves);
+        incoming
+            .payload_mut()
+            .insert(TITLE_FIELD, QuillValue::from_json(title))
+            .expect("the title was held");
+    }
+
+    let revised = revise_body(stored.body(), body, &at.body(), warnings);
     let body = revised.and_then(|revised| match revised {
         Some(revised) => Ok(revised),
         None => {

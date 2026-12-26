@@ -291,3 +291,51 @@ fn a_warning_at_no_schema_address_is_refused() {
             .expect_err("an unknown address fails the compile");
     assert!(err.to_string().contains("nonesuch"), "{err}");
 }
+
+/// `$title` is an address wherever `$body` is one: the helper prints it, reads
+/// it as words and warns at it, and its ink routes to the title's own path.
+#[test]
+fn a_described_title_prints_and_routes_as_the_body_does() {
+    let quill = common::quill_with_plate(
+        &common::yaml(
+            "schema:\n  main:\n    title:\n    fields: {}\n  chapter:\n    title: { description: What happens. }\n    fields: {}\n",
+        ),
+        r#"
+#import "@local/quillmark-helper:0.2.0" as qm
+#set page(width: 400pt, height: 200pt, margin: 20pt)
+#qm.ink(qm.data, "$title")
+
+#for card in qm.data.at("$cards") {
+  qm.ink(card, "$title")
+  if qm.str(card.at("$title")) == "The Long Night" { qm.warn(card.at("$path") + "$title", "read") }
+}
+"#,
+    );
+    let session = common::open(
+        &quill,
+        &serde_json::json!({
+            "$title": common::content("The Printer Chronicles"),
+            "$cards": [{ "$kind": "chapter", "$title": common::content("The *Long* Night") }],
+        }),
+    );
+    let warned: Vec<_> = session
+        .warnings()
+        .iter()
+        .map(|d| (d.path.as_deref().unwrap_or_default(), d.message.as_str()))
+        .collect();
+    assert_eq!(warned, [("cards.chapter[0].title", "read")]);
+
+    let kinds = [Some("chapter")];
+    for path in ["main.title", "cards.chapter[0].title"] {
+        let plate = session
+            .plate_addr(&path.parse().unwrap(), &kinds)
+            .expect("a title is an address");
+        assert_eq!(session.field_boxes(&plate).len(), 1, "{plate}");
+    }
+    let covered = session.coverage();
+    assert_eq!(covered.len(), 2, "{covered:?}");
+    assert!(
+        covered.iter().all(|c| c.covered_by.is_some()),
+        "{covered:?}"
+    );
+}

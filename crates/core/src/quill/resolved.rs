@@ -10,7 +10,7 @@ use serde::Serialize;
 use super::compose::resolve_card_sourced;
 use super::{CalendarDate, CardSchema, Quill, QuillConfig};
 use crate::{
-    document::{Card, Document},
+    document::{Card, Document, TITLE_FIELD},
     value::QuillValue,
 };
 
@@ -54,8 +54,8 @@ impl FieldSource {
 /// One resolved row: its `name`, the value the render projection would use, and
 /// the [`FieldSource`] that value came from. A row carries its own name, so
 /// declaration order is structural: an ordered array, not JSON key order. The
-/// card body is a [`ResolvedMain::body`] / [`ResolvedCard::body`] sibling, never
-/// a row here.
+/// title a kind describes and the card body are siblings of the rows
+/// ([`ResolvedMain::title`], [`ResolvedMain::body`]), never one of them.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ResolvedField {
     pub name: String,
@@ -63,21 +63,24 @@ pub struct ResolvedField {
     pub source: FieldSource,
 }
 
-/// The main card's resolved rows in declaration order, plus its body row when
-/// the main enables a body.
+/// The main card's resolved rows in declaration order, plus its title row when
+/// the main describes a title and its body row when it enables a body.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ResolvedMain {
+    pub title: Option<ResolvedField>,
     pub fields: Vec<ResolvedField>,
     pub body: Option<ResolvedField>,
 }
 
 /// One composable card's resolved rows, with its authored `kind` (an undeclared
 /// one included, whose card carries its fields verbatim), its document-array
-/// `index`, and its body row when the kind enables a body.
+/// `index`, its title row when the kind describes a title, and its body row
+/// when the kind enables a body.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ResolvedCard {
     pub kind: String,
     pub index: usize,
+    pub title: Option<ResolvedField>,
     pub fields: Vec<ResolvedField>,
     pub body: Option<ResolvedField>,
 }
@@ -113,8 +116,12 @@ pub(crate) fn resolve_document(
     doc: &Document,
     today: CalendarDate,
 ) -> Resolved {
-    let (fields, body) = resolve_card_fields(&config.main, doc.main(), today);
-    let main = ResolvedMain { fields, body };
+    let (title, fields, body) = resolve_card_fields(&config.main, doc.main(), today);
+    let main = ResolvedMain {
+        title,
+        fields,
+        body,
+    };
     let cards = doc
         .cards()
         .iter()
@@ -125,7 +132,10 @@ pub(crate) fn resolve_document(
 }
 
 /// Resolve one card (main or a schema-declared kind) into its ordered
-/// [`ResolvedField`] rows and its body row (present iff the kind enables a body).
+/// [`ResolvedField`] rows, its title row (present iff the kind describes a
+/// title) and its body row (present iff the kind enables a body). A title the
+/// kind neither describes nor declares as a field has no row, since the plate
+/// carries none.
 ///
 /// Value and source come from the one shared resolver [`resolve_card_sourced`],
 /// the same producer [`compile_data`] cuts for the plate. This layer only
@@ -137,9 +147,24 @@ fn resolve_card_fields(
     schema: &CardSchema,
     card: &Card,
     today: CalendarDate,
-) -> (Vec<ResolvedField>, Option<ResolvedField>) {
-    let sourced: IndexMap<String, (QuillValue, FieldSource)> =
+) -> (
+    Option<ResolvedField>,
+    Vec<ResolvedField>,
+    Option<ResolvedField>,
+) {
+    let mut sourced: IndexMap<String, (QuillValue, FieldSource)> =
         resolve_card_sourced(schema, card, today);
+    let title = match schema.fields.contains_key(TITLE_FIELD) {
+        true => None,
+        false => sourced.shift_remove(TITLE_FIELD),
+    };
+    let title = title
+        .filter(|_| schema.title.is_some())
+        .map(|(value, source)| ResolvedField {
+            name: TITLE_FIELD.to_string(),
+            value,
+            source,
+        });
     let mut fields = Vec::new();
 
     // Declared rows in schema declaration order. Every declared field is present
@@ -169,7 +194,7 @@ fn resolve_card_fields(
     }
 
     let body = schema.body_enabled().then(|| body_state(card));
-    (fields, body)
+    (title, fields, body)
 }
 
 /// Resolve one composable card. A card whose `$kind` names a schema resolves
@@ -186,10 +211,11 @@ fn card_states(
     let kind = card.kind().unwrap_or_default().to_string();
     match card.kind().and_then(|k| config.card_kind(k)) {
         Some(schema) => {
-            let (fields, body) = resolve_card_fields(schema, card, today);
+            let (title, fields, body) = resolve_card_fields(schema, card, today);
             ResolvedCard {
                 kind,
                 index,
+                title,
                 fields,
                 body,
             }
@@ -200,6 +226,7 @@ fn card_states(
                 .payload()
                 .to_index_map()
                 .into_iter()
+                .filter(|(name, _)| name != TITLE_FIELD)
                 .map(|(name, value)| ResolvedField {
                     name,
                     value,
@@ -209,6 +236,7 @@ fn card_states(
             ResolvedCard {
                 kind,
                 index,
+                title: None,
                 fields,
                 body: None,
             }

@@ -669,8 +669,8 @@ pub fn validate_payload(payload: &Payload) -> Result<(), PayloadViolation> {
     }
 
     let mut fields: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    fields.extend(payload.title_value().map(|_| super::TITLE_FIELD));
     let mut seen_quill = false;
-    let mut seen_kind = false;
     let mut seen_id = false;
     let mut metas: std::collections::HashSet<MetaKey> = std::collections::HashSet::new();
     for item in payload.items() {
@@ -684,11 +684,6 @@ pub fn validate_payload(payload: &Payload) -> Result<(), PayloadViolation> {
             PayloadItem::Quill { .. } => {
                 if std::mem::replace(&mut seen_quill, true) {
                     return dup("$quill");
-                }
-            }
-            PayloadItem::Kind { .. } => {
-                if std::mem::replace(&mut seen_kind, true) {
-                    return dup("$kind");
                 }
             }
             PayloadItem::Id { .. } => {
@@ -1498,7 +1493,7 @@ impl Card {
         let target = super::Target::Field(name);
         if matches!(schema.r#type, FieldType::Text { .. }) {
             let text = committed_text(name, body.into(), schema)?;
-            let mut before = match self.payload.get(name) {
+            let mut before = match self.payload.get_as(name, schema) {
                 None => Content::empty(),
                 Some(v) => Codec::Text
                     .read_content(v.as_json())

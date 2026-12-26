@@ -13,9 +13,9 @@ use super::{
 };
 use crate::normalize::{normalize_document, normalize_field_name};
 use crate::path::DocPath;
-use crate::quill::blank;
+use crate::quill::{TITLE_KEY, blank};
 use crate::{
-    document::{Card, Codec, Document, Payload, SeedOverlay},
+    document::{Card, Codec, Document, Payload, SeedOverlay, TITLE_FIELD},
     error::{Diagnostic, RenderError, Severity},
     value::QuillValue,
     version::Version,
@@ -72,11 +72,14 @@ impl QuillConfig {
         let final_main = Card::from_parts(
             rebuild_payload_with_meta(
                 normalized.main(),
-                plate_fields(ladder_sourced(
+                plate_fields(
                     &self.main,
-                    &normalized.main().payload().to_index_map(),
-                    today,
-                )),
+                    ladder_sourced(
+                        &self.main,
+                        &normalized.main().payload().to_index_map(),
+                        today,
+                    ),
+                ),
             ),
             normalized.main().body().clone(),
         );
@@ -92,13 +95,16 @@ impl QuillConfig {
                 let schema = self.card_kind(card.kind().unwrap_or(""));
                 card_bodies.push(schema.is_some_and(|s| s.body_enabled()));
                 let fields = match schema {
-                    Some(schema) => plate_fields(ladder_sourced(
+                    Some(schema) => plate_fields(
                         schema,
-                        &card.payload().to_index_map(),
-                        today,
-                    )),
+                        ladder_sourced(schema, &card.payload().to_index_map(), today),
+                    ),
                     // No ladder, as `resolved::card_states` leaves it.
-                    None => card.payload().to_index_map(),
+                    None => {
+                        let mut fields = card.payload().to_index_map();
+                        fields.shift_remove(TITLE_FIELD);
+                        fields
+                    }
                 };
                 Card::from_parts(rebuild_payload_with_meta(card, fields), card.body().clone())
             })
@@ -136,13 +142,18 @@ impl QuillConfig {
             Ok(()) => coercion_error(e),
         };
         let coerced_payload = self
-            .coerce_payload(&doc.main().payload().to_index_map())
+            .coerce_payload(&doc.main().payload().fields_as(Some(&self.main)))
             .map_err(refused)?;
 
         let mut coerced_cards: Vec<Card> = Vec::with_capacity(doc.cards().len());
         for card in doc.cards() {
             let coerced_fields = self
-                .coerce_card(card.kind().unwrap_or(""), &card.payload().to_index_map())
+                .coerce_card(
+                    card.kind().unwrap_or(""),
+                    &card
+                        .payload()
+                        .fields_as(card.kind().and_then(|kind| self.card_kind(kind))),
+                )
                 .map_err(refused)?;
             coerced_cards.push(Card::from_parts(
                 rebuild_payload_with_meta(card, coerced_fields),
@@ -367,7 +378,11 @@ pub(crate) fn seed_overlay_diagnostics(
             }
             continue;
         }
-        let Some(field_schema) = card_schema.fields.get(field) else {
+        let name = match field.as_str() {
+            TITLE_KEY => TITLE_FIELD,
+            name => name,
+        };
+        let Some(field_schema) = card_schema.cell(name) else {
             diags.push(
                 Diagnostic::new(
                     Severity::Warning,
@@ -434,9 +449,9 @@ pub(crate) fn resolve_card_sourced(
 /// raw and the ladder reads it Authored.
 fn conform_card_render(schema: &CardSchema, card: &Card) -> IndexMap<String, QuillValue> {
     let mut coerced: IndexMap<String, QuillValue> = IndexMap::new();
-    for (raw_name, value) in card.payload().to_index_map() {
+    for (raw_name, value) in card.payload().fields_as(Some(schema)) {
         let name = normalize_field_name(&raw_name);
-        let entry = match schema.fields.get(&raw_name) {
+        let entry = match schema.declared_cell(&raw_name) {
             Some(field_schema) => QuillConfig::conform_value(
                 &value,
                 field_schema,
@@ -475,9 +490,9 @@ pub(crate) fn ladder_sourced(
         .iter()
         .map(|(name, value)| (name.clone(), (value.clone(), FieldSource::Authored)))
         .collect();
-    for (name, field_schema) in &schema.fields {
+    for (name, field_schema) in schema.cells() {
         out.insert(
-            name.clone(),
+            name.to_string(),
             resolve_value_sourced(coerced.get(name), field_schema, today),
         );
     }
@@ -485,14 +500,24 @@ pub(crate) fn ladder_sourced(
 }
 
 /// Drop the sources from [`resolve_card_sourced`]'s map: the render plate
-/// consumes the value half only; the resolved-value view keeps both.
+/// consumes the value half only; the resolved-value view keeps both. The title
+/// goes where `schema` prints one: its `title` field, [`TITLE_KEY`] where it
+/// describes one, and nowhere else.
 fn plate_fields(
+    schema: &CardSchema,
     sourced: IndexMap<String, (QuillValue, FieldSource)>,
 ) -> IndexMap<String, QuillValue> {
-    sourced
+    let mut fields: IndexMap<String, QuillValue> = sourced
         .into_iter()
         .map(|(name, (value, _source))| (name, value))
-        .collect()
+        .collect();
+    if !schema.fields.contains_key(TITLE_FIELD) {
+        let title = fields.shift_remove(TITLE_FIELD);
+        if let Some(title) = title.filter(|_| schema.title.is_some()) {
+            fields.shift_insert(0, TITLE_KEY.to_string(), title);
+        }
+    }
+    fields
 }
 
 /// The value half of [`resolve_value_sourced`], discarding the source tag: the
@@ -874,7 +899,9 @@ fn validate_unclaimed(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
         if !schema.body_enabled() && !card.body().is_blank() {
             diags.push(body_disabled_warning(&path.body(), &schema.name));
         }
-        let declared: Declared = schema.fields.iter().map(|(n, f)| (n.as_str(), f)).collect();
+        let title = card.payload().title_value().and(schema.cell(TITLE_FIELD));
+        let title = title.map(|title| (TITLE_FIELD, title));
+        let declared: Declared = schema.cells().chain(title).collect();
         let authored: Vec<(&str, &serde_json::Value)> = card
             .payload()
             .iter()
@@ -1358,8 +1385,8 @@ impl QuillConfig {
     ) {
         self.each_plate_card(data, &mut |schema, obj, path| {
             for (key, value) in obj {
-                if let Some(field) = schema.fields.get(key.as_str()) {
-                    each_bibliography(field, value, &path.field(key), each);
+                if let Some((name, field)) = schema.plate_cell(key) {
+                    each_bibliography(field, value, &path.field(name), each);
                 }
             }
         });
@@ -1374,8 +1401,8 @@ impl QuillConfig {
     ) {
         self.each_plate_card(data, &mut |schema, obj, path| {
             for (key, value) in obj {
-                if let Some(field) = schema.fields.get(key.as_str()) {
-                    each_content_leaf(field, value, &path.field(key), &mut |at, codec, leaf| {
+                if let Some((name, field)) = schema.plate_cell(key) {
+                    each_content_leaf(field, value, &path.field(name), &mut |at, codec, leaf| {
                         if let Some(Ok(imported)) = codec.decode_value(leaf) {
                             each(at, &imported.content);
                         }
@@ -1401,10 +1428,10 @@ fn each_card_image<'v>(
     each: &mut dyn FnMut(&DocPath, &str),
 ) {
     for (key, value) in fields {
-        let Some(field) = schema.fields.get(key.as_str()) else {
+        let Some((name, field)) = schema.plate_cell(key) else {
             continue;
         };
-        let at = path.field(key);
+        let at = path.field(name);
         super::image::each_field_image(field, value, &at, each);
         each_content_leaf(field, value, &at, &mut |at, codec, leaf| {
             if codec == Codec::Richtext {
@@ -1549,8 +1576,8 @@ fn validate_cardinality(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic>
     for (schema, card, path) in schema_cards(config, doc) {
         let Some(schema) = schema else { continue };
         let payload = card.payload();
-        for (name, field) in &schema.fields {
-            if let Some(value) = payload.get(name) {
+        for (name, field) in schema.cells() {
+            if let Some(value) = payload.get_as(name, field) {
                 collect_cardinality_diags(field, value.as_json(), &path.field(name), &mut diags);
             }
         }

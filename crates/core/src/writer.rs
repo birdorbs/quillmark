@@ -28,20 +28,21 @@
 //! other scalar as it was spelled. Where a write refuses, conform leaves the
 //! value authored under a `conform::*` warning.
 
-use indexmap::IndexMap;
 use std::collections::{HashMap, HashSet};
 
 use crate::document::anchors::value_anchors;
 use crate::document::edit::{overflow_errors, resolve_field_write};
+use crate::document::payload::as_title;
 use crate::document::revise::land_value;
 use crate::document::{
     AnchorSelector, Card, Document, DocumentRevised, EditError, Receipt, Revising, StaleBase,
-    Target,
+    TITLE_FIELD, Target,
 };
 use crate::error::Diagnostic;
 use crate::path::DocPath;
 use crate::quill::{
-    BoundParseError, FieldSchema, FieldType, QuillConfig, VARIANT_DISCRIMINANT_KEY,
+    BoundParseError, CardSchema, FieldSchema, FieldType, QuillConfig, VARIANT_DISCRIMINANT_KEY,
+    cell,
 };
 use crate::value::{PathSegment, QuillValue};
 
@@ -100,7 +101,7 @@ impl<'a> TypedWriter<'a> {
         name: &str,
         value: impl Into<QuillValue>,
     ) -> Result<FieldsSet, EditError> {
-        let schema = Some(&self.config.main.fields);
+        let schema = Some(&self.config.main);
         let card = self.doc.main_card_mut();
         set_impl(card, schema, name, value, &DocPath::main())
     }
@@ -120,7 +121,7 @@ impl<'a> TypedWriter<'a> {
         V: Into<QuillValue>,
         I: IntoIterator<Item = (K, V)>,
     {
-        let schema = Some(&self.config.main.fields);
+        let schema = Some(&self.config.main);
         set_all_impl(self.doc.main_card_mut(), schema, fields, &DocPath::main())
     }
 
@@ -145,7 +146,7 @@ impl<'a> TypedWriter<'a> {
         text: &str,
         base: Option<&str>,
     ) -> Result<Receipt, EditError> {
-        let schema = Some(&self.config.main.fields);
+        let schema = Some(&self.config.main);
         revise_impl(self.doc.main_card_mut(), schema, target.into(), base, text)
     }
 
@@ -198,11 +199,7 @@ impl<'a> TypedWriter<'a> {
     /// included, any other type its stored value. An undeclared name fails
     /// with [`EditError::UnknownField`].
     pub fn hash_of<'t>(&self, target: impl Into<Target<'t>>) -> Result<String, EditError> {
-        hash_impl(
-            self.doc.main(),
-            Some(&self.config.main.fields),
-            target.into(),
-        )
+        hash_impl(self.doc.main(), Some(&self.config.main), target.into())
     }
 
     fn revise_parsed(&mut self, revising: Revising) -> Result<DocumentRevised, BoundParseError> {
@@ -244,7 +241,7 @@ impl<'a> TypedWriter<'a> {
         I: IntoIterator<Item = (K, V)>,
     {
         let mut card = Card::new(kind).map_err(|e| vec![("$kind".to_string(), e)])?;
-        let schema = self.config.card_kind(kind).map(|s| &s.fields);
+        let schema = self.config.card_kind(kind);
         let base = DocPath::card(Some(kind), at.unwrap_or(self.doc.cards().len()));
         let mut warnings = set_all_impl(&mut card, schema, fields, &base)?.warnings;
         if let Some(md) = body {
@@ -268,8 +265,8 @@ impl<'a> TypedWriter<'a> {
     }
 
     /// A schema-bound writer for the composable card at `index`. The card's
-    /// `$kind` resolves its [`CardSchema`](crate::quill::CardSchema); an
-    /// unknown kind carries no schema, so every typed write on it fails with
+    /// `$kind` resolves its [`CardSchema`]; an unknown kind carries no schema,
+    /// so every typed write on it but the title's fails with
     /// [`EditError::UnknownField`] (write such a card opaquely through
     /// [`Unchecked::store_field`](crate::document::Unchecked::store_field)).
     /// [`EditError::IndexOutOfRange`] when `index` is out of range.
@@ -286,10 +283,9 @@ impl<'a> TypedWriter<'a> {
     }
 }
 
-/// A single composable card bound to its
-/// [`CardSchema`](crate::quill::CardSchema), from [`TypedWriter::card`]. Same
-/// `set` / `set_all` verbs as [`TypedWriter`], targeting the card at its bound
-/// index.
+/// A single composable card bound to its [`CardSchema`], from
+/// [`TypedWriter::card`]. Same `set` / `set_all` verbs as [`TypedWriter`],
+/// targeting the card at its bound index.
 pub struct CardWriter<'a> {
     config: &'a QuillConfig,
     doc: &'a mut Document,
@@ -310,11 +306,8 @@ impl<'a> CardWriter<'a> {
             .expect("bound in range, and cards cannot move while this cursor holds the document")
     }
 
-    fn fields_schema(&self) -> Option<&'a IndexMap<String, FieldSchema>> {
-        self.card()
-            .kind()
-            .and_then(|k| self.config.card_kind(k))
-            .map(|s| &s.fields)
+    fn schema(&self) -> Option<&'a CardSchema> {
+        self.card().kind().and_then(|k| self.config.card_kind(k))
     }
 
     /// The card's `$kind`, if any.
@@ -327,35 +320,35 @@ impl<'a> CardWriter<'a> {
     }
 
     /// Write a field on this card, strict-committed against the card's
-    /// [`CardSchema`](crate::quill::CardSchema). An undeclared field (or any
-    /// field when the card kind is unknown) fails with
-    /// [`EditError::UnknownField`] rather than storing opaquely. Otherwise as
-    /// [`TypedWriter::set`], its paths under this card.
+    /// [`CardSchema`]. An undeclared field (or any field but the title when the
+    /// card kind is unknown) fails with [`EditError::UnknownField`] rather than
+    /// storing opaquely. Otherwise as [`TypedWriter::set`], its paths under
+    /// this card.
     pub fn set(
         &mut self,
         name: &str,
         value: impl Into<QuillValue>,
     ) -> Result<FieldsSet, EditError> {
-        let schema = self.fields_schema();
+        let schema = self.schema();
         let base = self.base();
         set_impl(self.card_mut(), schema, name, value, &base)
     }
 
     /// The card twin of [`TypedWriter::revise`], resolved against the card's
-    /// [`CardSchema`](crate::quill::CardSchema).
+    /// [`CardSchema`].
     pub fn revise<'t>(
         &mut self,
         target: impl Into<Target<'t>>,
         text: &str,
         base: Option<&str>,
     ) -> Result<Receipt, EditError> {
-        let schema = self.fields_schema();
+        let schema = self.schema();
         revise_impl(self.card_mut(), schema, target.into(), base, text)
     }
 
     /// The card twin of [`TypedWriter::hash_of`].
     pub fn hash_of<'t>(&self, target: impl Into<Target<'t>>) -> Result<String, EditError> {
-        hash_impl(self.card(), self.fields_schema(), target.into())
+        hash_impl(self.card(), self.schema(), target.into())
     }
 
     /// Write several fields on this card atomically; see
@@ -367,7 +360,7 @@ impl<'a> CardWriter<'a> {
         V: Into<QuillValue>,
         I: IntoIterator<Item = (K, V)>,
     {
-        let schema = self.fields_schema();
+        let schema = self.schema();
         let base = self.base();
         set_all_impl(self.card_mut(), schema, fields, &base)
     }
@@ -376,13 +369,12 @@ impl<'a> CardWriter<'a> {
 /// [`set_all_impl`] of one field, failing with its one error.
 fn set_impl(
     card: &mut Card,
-    fields_schema: Option<&IndexMap<String, FieldSchema>>,
+    schema: Option<&CardSchema>,
     name: &str,
     value: impl Into<QuillValue>,
     base: &DocPath,
 ) -> Result<FieldsSet, EditError> {
-    set_all_impl(card, fields_schema, [(name, value)], base)
-        .map_err(|mut errors| errors.remove(0).1)
+    set_all_impl(card, schema, [(name, value)], base).map_err(|mut errors| errors.remove(0).1)
 }
 
 /// [`EditError::UnknownField`] at the first member of `value` that its typed
@@ -471,7 +463,7 @@ fn undeclared_member(
 /// The markdown revise shared by the writers' `revise`.
 fn revise_impl(
     card: &mut Card,
-    fields_schema: Option<&IndexMap<String, FieldSchema>>,
+    schema: Option<&CardSchema>,
     target: Target<'_>,
     base: Option<&str>,
     text: &str,
@@ -483,9 +475,10 @@ fn revise_impl(
                 Some(base) => card.revise_body_against(base, text),
             };
         }
+        Target::Title => TITLE_FIELD,
         Target::Field(name) => name,
     };
-    let Some(schema) = fields_schema.and_then(|m| m.get(name)) else {
+    let Some(schema) = cell(schema, name) else {
         return Err(EditError::unknown_field(name));
     };
     match base {
@@ -496,14 +489,15 @@ fn revise_impl(
 
 fn hash_impl(
     card: &Card,
-    fields_schema: Option<&IndexMap<String, FieldSchema>>,
+    schema: Option<&CardSchema>,
     target: Target<'_>,
 ) -> Result<String, EditError> {
     let name = match target {
         Target::Body => return Ok(card.body_hash()),
+        Target::Title => TITLE_FIELD,
         Target::Field(name) => name,
     };
-    match fields_schema.and_then(|m| m.get(name)) {
+    match cell(schema, name) {
         Some(schema) => card.field_hash_checked(name, schema),
         None => Err(EditError::unknown_field(name)),
     }
@@ -515,7 +509,7 @@ fn hash_impl(
 /// `base` is the card's root, which the receipt's paths start at.
 fn set_all_impl<K, V, I>(
     card: &mut Card,
-    fields_schema: Option<&IndexMap<String, FieldSchema>>,
+    schema: Option<&CardSchema>,
     fields: I,
     base: &DocPath,
 ) -> Result<FieldsSet, Vec<(String, EditError)>>
@@ -533,7 +527,7 @@ where
     let mut errors: Vec<(String, EditError)> = Vec::new();
     let mut warnings = Vec::new();
     for (name, value) in fields {
-        match fields_schema.and_then(|m| m.get(&name)) {
+        match cell(schema, &name) {
             Some(schema) => match resolve_over_stored(card, &name, &value, schema, base) {
                 Ok((landing, drops)) => {
                     warnings.extend(drops);
@@ -577,8 +571,16 @@ fn resolve_over_stored(
     check_members(card, name, value, schema)?;
     let (landing, warnings) = resolve_field_write(name, value, schema, base)?;
     let mut landing = landing.into_json();
-    if let Some(stored) = card.payload().get(name) {
+    if let Some(stored) = card.payload().get_as(name, schema) {
         land_value(stored.as_json(), value.as_json(), &mut landing)?;
+        // A field that reads no formatting leaves a title's formatting be where
+        // the words it is given are the title's own.
+        if name == TITLE_FIELD
+            && *stored.as_json() == landing
+            && let Some(title) = card.payload().title_value()
+        {
+            landing = title.as_json().clone();
+        }
     }
     Ok((QuillValue::from_json(landing), warnings))
 }
@@ -594,8 +596,10 @@ fn dropped_anchors(
         .iter()
         .map(|(name, value)| (name.as_str(), value))
         .collect();
-    let anchors =
-        |name: &str, value: &QuillValue| value_anchors(value.as_json(), &base.field(name));
+    let anchors = |name: &str, value: &QuillValue| match value.as_json() {
+        title if name == TITLE_FIELD && as_title(title) == Some(None) => Vec::new(),
+        value => value_anchors(value, &base.field(name)),
+    };
     let mut dropped: Vec<AnchorSelector> = card
         .payload()
         .iter()
@@ -729,7 +733,7 @@ schema:
     #[test]
     fn set_all_refuses_the_fields_past_the_count() {
         let max = crate::error::MAX_FIELD_COUNT;
-        let fields: IndexMap<String, FieldSchema> = (0..=max)
+        let fields: indexmap::IndexMap<String, FieldSchema> = (0..=max)
             .map(|i| {
                 let name = format!("f{i}");
                 (

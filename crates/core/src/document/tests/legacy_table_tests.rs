@@ -1,8 +1,9 @@
 use serde_json::{Value, json};
 
-use crate::document::{Document, STORAGE_V0_129_0, STORAGE_V0_154_0, peek_storage_version};
+use crate::document::{Document, STORAGE_V0_129_0, STORAGE_V0_155_0, peek_storage_version};
 
 use super::parse;
+use crate::document::dto::older_row;
 
 fn summary(row: &mut Value) -> &mut Value {
     let items = row["main"]["payload"]["items"]
@@ -20,8 +21,7 @@ fn summary(row: &mut Value) -> &mut Value {
 fn saved_by_0_130() -> Value {
     let doc =
         parse("~~~card-yaml\n$quill: q@1.0\n$kind: main\nsummary: x\n~~~\n\n| h |\n|---|\n| c |\n");
-    let mut row = serde_json::to_value(&doc).expect("the document serializes");
-    row["schema"] = json!(STORAGE_V0_129_0);
+    let mut row = older_row(&doc, STORAGE_V0_129_0);
     let mut body = json!({
         "islands": [{
             "id": "isl-0",
@@ -72,7 +72,7 @@ fn a_headless_table_resaves_as_head_0() {
     let saved = serde_json::to_string(&doc).expect("the document serializes");
     assert_eq!(
         peek_storage_version(&saved).as_deref(),
-        Some(STORAGE_V0_154_0)
+        Some(STORAGE_V0_155_0)
     );
     let row: Value = serde_json::from_str(&saved).unwrap();
     let props = table_props(&row["main"]["body"]);
