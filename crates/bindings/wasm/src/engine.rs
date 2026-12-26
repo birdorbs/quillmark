@@ -281,8 +281,8 @@ export interface CardInput {
  * the main-card body; `{ card: "c3xk7p" }` the body of the card holding that
  * id, wherever it sits; `{ card: 2 }` the body of the card at index 2;
  * `{ field: "intro" }` the main card's `intro` field; `{ card: "c3xk7p",
- * field: "intro" }` a card field. An id no card holds throws
- * `edit::unknown_card_id`.
+ * field: "intro" }` a card field. The field `title` is the card's title. An id
+ * no card holds throws `edit::unknown_card_id`.
  *
  * The content writes (`apply`, `revise`, `replace`) take a
  * card by `$id` only, and throw on an index: a card moved or inserted between

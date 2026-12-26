@@ -318,3 +318,44 @@ def test_get_content_at_path_and_card_selector(element_quill):
     # `rows.n.o.t.e.s` and say nothing.
     with pytest.raises(ValueError, match=r"bare str"):
         v.get_content_at("rows", "notes")
+
+
+def test_a_title_is_written_and_read_by_the_name_title(tmp_path):
+    """A card's title is its own key in the card dict and answers to the field
+    name `title` on every verb, the stale-write check included."""
+    (tmp_path / "Quill.yaml").write_text(
+        """
+quill: { name: titled, version: "1.0.0", backend: typst, description: d }
+typst: { plate_file: plate.typ }
+schema:
+  main: { title: { default: Untitled }, fields: {} }
+  chapter: { title: { max: 40 }, fields: {} }
+"""
+    )
+    (tmp_path / "plate.typ").write_text("")
+    quill = Quill.from_path(tmp_path)
+    doc = quill.parse(
+        "# My *Book*\n\n~~~yaml\n$quill: titled@1.0\n~~~\n\n# chapter :: The Long Night\n"
+    )
+    assert not doc.warnings
+    chapter = doc.cards[0]
+    writer, reader = quill.writer(doc), quill.reader(doc)
+    assert (chapter["title"]["text"], chapter["payload_items"]) == ("The Long Night", [])
+    assert reader.get("title") == "My *Book*"
+
+    base = writer.hash_at("title", card=chapter["id"])
+    writer.revise("The *Longest* Night", "title", card=chapter["id"], base_hash=base)
+    with raises_edit_code("edit::stale_base"):
+        writer.revise("Dawn", "title", card=chapter["id"], base_hash=base)
+    writer.set("title", None)
+    assert doc.main.get("title") is None
+
+    seeded = quill.seed_card("chapter", {"$title": "Dawn"})
+    doc.unchecked.insert_card(seeded)
+    doc.unchecked.insert_card({"kind": "chapter", "title": "Dusk *again*"})
+    lines = doc.to_markdown().splitlines()
+    assert [line for line in lines if line.startswith("# ")] == [
+        "# chapter :: The *Longest* Night",
+        "# chapter :: Dawn",
+        "# chapter :: Dusk *again*",
+    ]

@@ -566,6 +566,50 @@ Note body.
   })
 })
 
+describe('A card\'s title', () => {
+  const quill = Quill.fromTree(
+    makeQuill({
+      name: 'titled',
+      quillYaml: `
+quill: { name: titled, version: "1.0.0", backend: typst, description: d }
+typst: { plate_file: plate.typ }
+schema:
+  main: { title: { default: Untitled }, fields: {} }
+  chapter: { title: { max: 40 }, fields: {} }
+`,
+    })
+  )
+
+  it('is its own part of the card, written and read by the name `title`', () => {
+    const doc = quill.parse('# My *Book*\n\n~~~yaml\n$quill: titled@1.0\n~~~\n\n# chapter :: The Long Night\n')
+    expect(doc.warnings).toEqual([])
+    const [chapter] = doc.cards
+    const at = { card: chapter.id, field: 'title' }
+    expect(chapter.title.text).toBe('The Long Night')
+    expect(chapter.payloadItems).toEqual([])
+    expect(doc.pathFor(at)).toBe('cards.chapter[0].title')
+    expect(quill.reader(doc).get('title')).toBe('My *Book*')
+
+    const writer = quill.writer(doc)
+    const baseHash = writer.hashAt(at)
+    writer.revise(at, 'The *Longest* Night', { baseHash })
+    expectEditCode(() => writer.revise(at, 'Dawn', { baseHash }), 'edit::stale_base')
+    writer.set('title', null)
+    expect(doc.main.title).toBeUndefined()
+    const { main, cards } = quill.reader(doc).resolve()
+    expect(main.title).toMatchObject({ value: { text: 'Untitled' }, source: 'default' })
+    expect(cards[0].title).toMatchObject({ value: { text: 'The Longest Night' }, source: 'authored' })
+
+    doc.unchecked.insertCard(quill.seedCard('chapter', { $title: 'Dawn' }))
+    doc.unchecked.insertCard({ kind: 'chapter', title: 'Dusk *again*' })
+    expect(doc.toMarkdown().split('\n').filter((line) => line.startsWith('# '))).toEqual([
+      '# chapter :: The *Longest* Night',
+      '# chapter :: Dawn',
+      '# chapter :: Dusk *again*',
+    ])
+  })
+})
+
 describe('@quillmark/wasm: Engine (hidden core→backend crossing)', () => {
   // The first render instantiates the Typst build, which on a cold runner nears a
   // test's own ceiling, so it is paid here under a wider one.
