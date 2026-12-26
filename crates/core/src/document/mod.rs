@@ -674,6 +674,7 @@ pub use edit::{CardMut, EditError, Unchecked};
 pub use emit::{AnnotatedMarkdown, DocumentAnchor};
 pub(crate) use fences::card_line_for;
 pub use meta::{CardKindError, is_valid_kind_name, validate_composable_kind};
+pub(crate) use payload::as_title;
 pub use payload::{MetaKey, Payload, PayloadItem, TITLE_FIELD};
 /// Returned by [`Document::reattach`], so nameable from here.
 pub use quillmark_content::anchors::Reattached;

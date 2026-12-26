@@ -317,7 +317,7 @@ fn revise_card(
         title.codec = quillmark_content::model::Codec::Rich;
         match revise_body(&title, markdown, &at, warnings) {
             Ok(Some(revised)) => {
-                let (revised, _) = title_of_heading(revised);
+                let revised = title_of_heading(revised).title;
                 incoming.payload_mut().set_title(Some(&revised));
             }
             Ok(None) => {}

@@ -170,8 +170,76 @@ fn a_title_in_a_block_yields_to_its_line() {
     let (title, hint) = read("", "Block");
     assert_eq!(title, "Block");
     assert!(hint.contains("`# note :: Block`"), "{hint}");
-    assert_eq!(read(" Line", "Block").0, "Line");
-    assert_eq!(read(" Line", "[a, b]").0, "Line");
+    for (value, title) in [
+        ("a *b*", "a b"),
+        ("'x {#y}'", "x {#y}"),
+        ("'a :: b'", "a :: b"),
+    ] {
+        let (text, hint) = read("", value);
+        assert_eq!(text, title);
+        assert!(hint.contains("`# note :: <title>`"), "{hint}");
+    }
+    for value in ["Block", "[a, b]"] {
+        let (title, hint) = read(" Line", value);
+        assert_eq!(title, "Line");
+        assert_eq!(hint, "Remove `title` from the block.");
+    }
+
+    let kept = parsed(&format!(
+        "{ROOT}\n# note ::\n\n~~~yaml\ntitle: [a, b]\n~~~\n"
+    ));
+    assert_eq!(
+        warned(&kept),
+        [("parse::title_in_block", "cards.note[0].title")]
+    );
+    let card = &kept.document.cards()[0];
+    assert_eq!(card.title(), None);
+    assert!(card.payload().get("title").is_some());
+}
+
+/// A title no kind has read is the string it was written as, in the block, and
+/// reads back as that string.
+#[test]
+fn an_unread_title_stays_in_its_block() {
+    let source = "~~~yaml\n$quill: q\ntitle: a *b*\nx: 1\n~~~\n";
+    let doc = parsed(source).document;
+    assert_eq!(doc.to_markdown(), source);
+
+    let source = format!("{ROOT}\n# note ::\n\n~~~yaml\ntitle: 2 * 3 * 4\n# why\nx: 1\n~~~\n");
+    assert_eq!(unnamed(parsed(&source).document).to_markdown(), source);
+}
+
+/// What one line cannot hold stays in a title as words, and warns.
+#[test]
+fn a_title_line_keeps_an_image_and_an_equation_as_words() {
+    for (line, title, construct) in [
+        ("![Orby](orby.png) *at* work", "Orby at work", "image"),
+        ("Why $$E = mc^2$$ holds", "Why $$E = mc^2$$ holds", "math"),
+        ("![Orby](orby.png)", "Orby", "image"),
+    ] {
+        let parsed = parsed(&format!(
+            "# {line}\n\n~~~yaml\n$quill: q\ntitle: Block\n~~~\n\n# note :: {line}\n"
+        ));
+        let dropped = "parse::dropped_construct";
+        assert_eq!(
+            warned(&parsed),
+            [
+                (dropped, "main.title"),
+                ("parse::title_in_block", "main.title"),
+                (dropped, "cards.note[0].title"),
+            ]
+        );
+        assert_eq!(parsed.warnings[0].args["construct"], construct);
+        let doc = parsed.document;
+        assert_eq!(doc.main().title().unwrap().text, title);
+        assert_eq!(doc.cards()[0].title().unwrap().text, title);
+        let again = Document::parse(&doc.to_markdown()).unwrap();
+        assert_eq!(warned(&again), [], "{}", doc.to_markdown());
+        assert_eq!(again.document.to_markdown(), doc.to_markdown());
+    }
+
+    let blank = parsed("# ![](orby.png)\n\n~~~yaml\n$quill: q\ntitle: Block\n~~~\n");
+    assert_eq!(blank.document.main().title().unwrap().text, "Block");
 }
 
 /// A heading that is no title and no card is text, and a warning says what it
@@ -227,14 +295,29 @@ fn a_misplaced_heading_stays_text_and_warns() {
 #[test]
 fn a_card_line_of_no_possible_kind_is_refused_with_its_escape() {
     for (line, escape) in [
+        ("# Rust :: Paths", "`# Rust \\:: Paths`"),
+        ("# main :: X", "`# main \\:: X`"),
+    ] {
+        let diag = refused(&format!("{line}\n\n{ROOT}"));
+        assert_eq!(diag.code.as_deref(), Some("parse::invalid_structure"));
+        assert_eq!(diag.location.unwrap().line, 1);
+        let hint = diag.hint.unwrap();
+        assert!(hint.contains(escape), "{hint}");
+    }
+    for (line, escape) in [
         ("# Chapter :: X", "`## Chapter \\:: X`"),
         ("# main ::", "`## main \\::`"),
         ("# 2nd :: X", "`## 2nd \\:: X`"),
     ] {
         let diag = refused(&format!("{ROOT}\n{line}\n"));
         assert_eq!(diag.code.as_deref(), Some("parse::invalid_structure"));
-        assert!(diag.message.contains(escape), "{}", diag.message);
+        assert_eq!(diag.location.unwrap().line, 5);
+        let hint = diag.hint.unwrap();
+        assert!(hint.contains(escape), "{hint}");
     }
+
+    let diag = refused(&format!("# note :: X\n\n{ROOT}"));
+    assert!(diag.message.contains("`# note \\:: X`"), "{}", diag.message);
 }
 
 /// A `~~~` block that declares `$kind` is refused wherever it stands, with the
@@ -262,6 +345,11 @@ fn a_block_naming_its_kind_is_refused_with_the_line_to_write() {
             7,
             "`# finding ::`",
         ),
+        (
+            format!("{ROOT}\n# note :: N\n\n~~~yaml\n\"$kind\": finding\n~~~\n"),
+            7,
+            "`# finding ::`",
+        ),
     ] {
         let diag = refused(&markdown);
         assert_eq!(diag.code.as_deref(), Some("parse::kind_in_block"));
@@ -271,6 +359,14 @@ fn a_block_naming_its_kind_is_refused_with_the_line_to_write() {
     }
     let sample = parsed(&format!("{ROOT}\nText.\n\n```yaml\n$kind: finding\n```\n"));
     assert_eq!(warned(&sample), []);
+    let below = parsed(&format!(
+        "{ROOT}\n~~~\ncode\n ~~~\n\n```\n$kind: finding\n```\n"
+    ));
+    assert_eq!(warned(&below), []);
+
+    let diag = refused("~~~yaml\n$quill: q\n$title: T\n~~~\n");
+    assert_eq!(diag.code.as_deref(), Some("parse::invalid_structure"));
+    assert_eq!(diag.location.unwrap().line, 1);
 }
 
 /// A `~~~` block under no card's line is code, and warns where it could hold
@@ -293,10 +389,94 @@ fn an_unattached_block_is_code() {
         "~~~python\nprint()\n~~~",
         "```yaml\na: 1\n```",
         "- x\n\n  ~~~\n  a\n  ~~~",
+        "~~~\na < b\n~~~",
+        "~~~\n~~~",
     ] {
         assert_eq!(body(block).1, [""; 0], "{block:?}");
     }
     assert_eq!(body("~~~yaml\nstray").1, ["parse::unclosed_code_block"]);
+}
+
+/// What stands where a card's fields would, and opens as no fields do, is text
+/// and warns with the edit.
+#[test]
+fn a_near_fields_block_under_a_card_line_warns() {
+    let under = |block: &str| {
+        let parsed = parsed(&format!("{ROOT}\n# note :: N\n\n{block}\n"));
+        assert!(parsed.document.cards()[0].payload().get("a").is_none());
+        let warnings = parsed.warnings.into_iter();
+        let warnings = warnings.filter(|w| w.code.as_deref() == Some("parse::unattached_block"));
+        warnings.map(|w| w.hint.unwrap()).collect::<Vec<_>>()
+    };
+    for (block, edit) in [
+        ("~~~card-yaml\na: 1\n~~~", "`~~~yaml`"),
+        ("~~~yaml title=x\na: 1\n~~~", "`~~~yaml`"),
+        (" ~~~yaml\na: 1\n~~~", "`~~~yaml`"),
+        ("---\na: 1\n---", "`~~~yaml`"),
+        ("~~~yaml\na: 1\n ~~~", "closing `~~~`"),
+    ] {
+        let hints = under(block);
+        assert_eq!(hints.len(), 1, "{block:?} {hints:?}");
+        assert!(hints[0].contains(edit), "{hints:?}");
+    }
+    for block in [
+        "---\n\na: 1\n\n---",
+        "---\nwords\n---",
+        "Text.\n\n---\na: 1\n---",
+    ] {
+        assert_eq!(under(block), [""; 0], "{block:?}");
+    }
+}
+
+/// A heading that nearly opens a card says what a card's line looks like.
+#[test]
+fn a_near_card_line_warns_with_its_form() {
+    for line in ["# two words :: T", "# :: T", "# **note** :: T"] {
+        let parsed = parsed(&format!("{ROOT}\n{line}\n"));
+        assert_eq!(warned(&parsed), [("parse::stray_heading", "main.body")]);
+        let hint = parsed.warnings[0].hint.as_deref().unwrap();
+        assert!(hint.contains("`# <kind> :: <title>`"), "{hint}");
+    }
+}
+
+/// A `#` line in an HTML block is HTML, as CommonMark reads it, but for one
+/// under a `qm-*` tag, whose contents are markdown.
+#[test]
+fn html_shields_a_card_line() {
+    for (html, cards) in [
+        ("<!--\n\n# note :: N\n\n-->", 0),
+        ("<div>\n# note :: N\n</div>", 0),
+        ("<div>\n\n# note :: N\n\n</div>", 1),
+        ("<!-- x -->\n# note :: N", 1),
+        ("<qm-columns>\n# note :: N", 1),
+        ("\u{a0}\n# note :: N", 1),
+    ] {
+        let doc = parsed(&format!("{ROOT}\n{html}\n")).document;
+        assert_eq!(doc.cards().len(), cards, "{html}");
+    }
+}
+
+/// Blocks that never close cost the reader one pass, not one each.
+#[test]
+fn unclosed_blocks_read_in_linear_time() {
+    for block in [
+        "# note ::\n~~~yaml\na\n ~~~\n",
+        "~~~\na\n ~~~\n",
+        "# note ::\n---\na: 1\n",
+        "# note ::\n~~~yaml\na: 1\n",
+    ] {
+        let time = |n: usize| {
+            let markdown = format!("{ROOT}{}", block.repeat(n));
+            let run = || {
+                let start = std::time::Instant::now();
+                let _ = super::super::fences::scan_sections(&markdown);
+                start.elapsed().as_secs_f64()
+            };
+            (0..3).map(|_| run()).fold(f64::MAX, f64::min)
+        };
+        let (small, large) = (time(400), time(6400));
+        assert!(large < small * 64.0, "{block:?}: {small} {large}");
+    }
 }
 
 /// Text that opens with code its card would read as fields follows an empty

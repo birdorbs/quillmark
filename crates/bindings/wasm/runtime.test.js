@@ -602,10 +602,12 @@ schema:
 
     doc.unchecked.insertCard(quill.seedCard('chapter', { $title: 'Dawn' }))
     doc.unchecked.insertCard({ kind: 'chapter', title: 'Dusk *again*' })
-    expect(doc.toMarkdown().split('\n').filter((line) => line.startsWith('# '))).toEqual([
+    const lines = doc.toMarkdown().split('\n')
+    expect(lines).toContain('title: Dusk *again*')
+    expect(lines.filter((line) => line.startsWith('# '))).toEqual([
       '# chapter :: The *Longest* Night',
       '# chapter :: Dawn',
-      '# chapter :: Dusk *again*',
+      '# chapter ::',
     ])
   })
 })

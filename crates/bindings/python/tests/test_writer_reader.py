@@ -357,5 +357,6 @@ schema:
     assert [line for line in lines if line.startswith("# ")] == [
         "# chapter :: The *Longest* Night",
         "# chapter :: Dawn",
-        "# chapter :: Dusk *again*",
+        "# chapter ::",
     ]
+    assert "title: Dusk *again*" in lines

@@ -16,7 +16,7 @@ use crate::{
     value::QuillValue,
 };
 
-use super::{CardSchema, QuillConfig};
+use super::{CardSchema, FieldType, QuillConfig};
 
 /// The failure of the bound door ([`Quill::parse`]): the markdown did not
 /// parse, or it parsed under a `$quill` this quill does not answer to. Nothing
@@ -157,22 +157,49 @@ fn conform_card(schema: &CardSchema, card: &mut Card, base: &DocPath, diags: &mu
     for (name, value) in updates {
         card.payload_mut().replace_keeping_nested(&name, value);
     }
-    if let Some(title) = card.payload().title_value()
-        && title.as_json().is_string()
-        && let Some(field) = schema.cell(TITLE_FIELD)
-        && field_contains_content(field)
-    {
-        match resolve_field_write(TITLE_FIELD, title, field, base) {
-            Ok((title, drops)) => {
-                diags.extend(drops);
-                card.payload_mut()
-                    .insert(TITLE_FIELD, title)
-                    .expect("a title replaces a title");
-            }
-            Err(e) => diags.push(conform_diagnostic(&e, base)),
-        }
-    }
+    conform_title(card, schema, base, diags);
     card.payload_mut().lift_title();
+}
+
+/// Rest a card's title as its kind reads it: a string as content, and content
+/// with nothing but words in it under the kind's own codec, so a `text` title
+/// equals the one its `#` line gives back.
+fn conform_title(
+    card: &mut Card,
+    schema: &CardSchema,
+    base: &DocPath,
+    diags: &mut Vec<Diagnostic>,
+) {
+    use crate::document::as_title;
+    use quillmark_content::model::Codec;
+    let (Some(field), Some(held)) = (schema.cell(TITLE_FIELD), card.payload().title_value()) else {
+        return;
+    };
+    let rested = match held.as_json().as_str() {
+        Some(_) if field_contains_content(field) => {
+            match resolve_field_write(TITLE_FIELD, held, field, base) {
+                Ok((title, drops)) => {
+                    diags.extend(drops);
+                    title.into_json()
+                }
+                Err(e) => return diags.push(conform_diagnostic(&e, base)),
+            }
+        }
+        Some(words) => quillmark_content::markdown::plain(words).to_value(),
+        None => {
+            let Some(mut title) = card.payload().title().filter(|title| title.is_plain()) else {
+                return;
+            };
+            title.codec = match field.r#type {
+                FieldType::RichText { .. } => Codec::Rich,
+                _ => Codec::Plain,
+            };
+            title.to_value()
+        }
+    };
+    if let Some(Some(title)) = as_title(&rested) {
+        card.payload_mut().hold_title(title);
+    }
 }
 
 /// The `conform::*` diagnostic for a value the strict write refuses: the

@@ -7,12 +7,29 @@ use pulldown_cmark::{Event, HeadingLevel, Parser, Tag};
 
 use crate::document::Document;
 
-/// One body line around list items, block quotes, and fences.
+/// One body line around list items, block quotes, fences and HTML.
 fn arb_body_line() -> impl Strategy<Value = String> {
     let indent = prop::sample::select(vec!["", " ", "  ", "   ", "    ", "     ", "\t"]);
     let lead = prop::sample::select(vec!["", "- ", "* ", "1. ", "2) ", "- - ", "> ", "-", "#"]);
     let rest = prop::sample::select(vec![
-        "```", "````", "~~~", "```rust", "code", "text", "* * *", "",
+        "```",
+        "````",
+        "~~~",
+        "```rust",
+        "code",
+        "text",
+        "* * *",
+        "",
+        "<!--",
+        "-->",
+        "<!-- x -->",
+        "<div>",
+        "</div>",
+        "<pre>",
+        "</pre>",
+        "<b>",
+        "<b>x</b>",
+        "<?x",
     ]);
     (indent, lead, rest).prop_map(|(indent, lead, rest)| format!("{indent}{lead}{rest}"))
 }
@@ -21,10 +38,10 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(1000))]
 
     /// A `# x ::` line opens a card exactly when CommonMark reads a heading
-    /// there, whatever list items and fences precede it, and the document's
+    /// there, whatever list items, fences and HTML precede it, and the document's
     /// cards survive the markdown loop.
     #[test]
-    fn a_card_below_nested_fences_registers_as_commonmark_reads_it(
+    fn a_card_registers_as_commonmark_reads_it(
         body in prop::collection::vec(arb_body_line(), 0..12)
     ) {
         let head = "~~~yaml\n$quill: q\n~~~\n\n";

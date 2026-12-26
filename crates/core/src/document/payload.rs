@@ -326,6 +326,11 @@ impl Payload {
         self.title.as_ref()
     }
 
+    /// Set the title to `title`, as [`as_title`] rests it.
+    pub(crate) fn hold_title(&mut self, title: QuillValue) {
+        self.title = Some(title);
+    }
+
     /// Set the title to `title`, one line of content, or clear it.
     pub(crate) fn set_title(&mut self, title: Option<&Content>) {
         self.title = title.and_then(|t| as_title(&t.to_value())?);

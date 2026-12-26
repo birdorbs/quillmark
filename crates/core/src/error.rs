@@ -340,6 +340,16 @@ pub enum ParseError {
         title: Option<String>,
     },
 
+    /// A card line whose word is no card kind, or a `$title` in a block.
+    /// Code `parse::invalid_structure`.
+    #[error("{message}")]
+    CardLine {
+        /// 1-indexed document line of the `#` line or the block.
+        line: usize,
+        message: String,
+        hint: String,
+    },
+
     #[error("YAML error in {}: {message}", block_label(*block_index))]
     YamlErrorWithLocation {
         message: String,
@@ -393,7 +403,9 @@ impl ParseError {
             ParseError::InputTooLarge { .. } => "parse::input_too_large",
             ParseError::TooManyFields { .. } => "parse::too_many_fields",
             ParseError::TooManyCards { .. } => "parse::too_many_cards",
-            ParseError::InvalidStructure(_) => "parse::invalid_structure",
+            ParseError::InvalidStructure(_) | ParseError::CardLine { .. } => {
+                "parse::invalid_structure"
+            }
             ParseError::EmptyInput(_) => "parse::empty_input",
             ParseError::MissingQuill(_) => "parse::missing_quill",
             ParseError::InvalidQuillReference { .. } => "parse::invalid_quill_reference",
@@ -422,7 +434,7 @@ impl ParseError {
                 "count" => count,
                 "max" => max,
             },
-            ParseError::InvalidStructure(_) => diag_args! {},
+            ParseError::InvalidStructure(_) | ParseError::CardLine { .. } => diag_args! {},
             ParseError::EmptyInput(_) => diag_args! {},
             ParseError::MissingQuill(_) => diag_args! {},
             ParseError::BodyImport { .. } => diag_args! {},
@@ -468,7 +480,14 @@ impl ParseError {
             }
             ParseError::PayloadNotMapping { line, .. } => diag
                 .with_location(Location::new(DOCUMENT_FILE.to_string(), *line as u32, 1))
-                .with_hint("A fields block holds `key: value` lines.".to_string()),
+                .with_hint(
+                    "A fields block holds `key: value` lines. To show code, fence it with \
+                     backticks."
+                        .to_string(),
+                ),
+            ParseError::CardLine { line, hint, .. } => diag
+                .with_location(Location::new(DOCUMENT_FILE.to_string(), *line as u32, 1))
+                .with_hint(hint.clone()),
             ParseError::KindInBlock { line, kind, title } => diag
                 .with_location(Location::new(DOCUMENT_FILE.to_string(), *line as u32, 1))
                 .with_hint(kind_in_block_hint(kind.as_deref(), title.as_deref())),

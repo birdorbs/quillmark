@@ -8,16 +8,16 @@
 use crate::error::ParseError;
 use crate::error::{Diagnostic, Severity};
 use crate::path::{DocPath, DocSeg};
-use crate::quill::Shape;
+use crate::quill::{Shape, TITLE_KEY};
 use crate::value::{PathSegment, QuillValue};
 
 use super::fences::{UnclosedRoot, card_line_for, scan_sections};
 use super::meta::{extract_meta_items, meta_key, yaml_type_name};
-use super::payload::{Payload, PayloadItem, TITLE_FIELD};
+use super::payload::{Payload, PayloadItem, TITLE_FIELD, as_title};
 
 use super::prescan::{NestedComment, PreItem, Refusal, prescan_fence_content};
 use super::{Card, Document};
-use quillmark_content::markdown::{ImportError, Imported};
+use quillmark_content::markdown::{DroppedConstruct, ImportError, ImportWarning, Imported};
 use quillmark_content::model::Content;
 
 /// How a document opens, for a message to show.
@@ -92,8 +92,13 @@ fn missing_root_message(markdown: &str, unclosed_root: Option<&UnclosedRoot>) ->
         )
     } else if first.starts_with("~~~") || first.starts_with("```") {
         format!("The fence at line {line} opens a code block. Write it as `~~~yaml`.")
-    } else if super::fences::card_line_at(first).is_some() {
-        format!("Line {line} opens a card, and the document's own fields come first.")
+    } else if let Some(card) = super::fences::card_line_at(first) {
+        let title = Some(card.title).filter(|title| !title.is_empty());
+        let escaped = card_line_for(card.word, title).replacen("::", "\\::", 1);
+        format!(
+            "Line {line} opens a card, and the document's own fields come first. To title the \
+             document with these words, write `{escaped}`."
+        )
     } else if let Some((below, _)) = lines.find(|(_, line)| names_quill(line)) {
         format!(
             "Line {line} is text, and only a `# <title>` line may stand above the block that \
@@ -123,16 +128,65 @@ fn title_source(title: &str) -> String {
     format!("## {title}")
 }
 
-/// The one line `heading`, a [`title_source`] read as content, holds, and
-/// whether it lost a label.
-pub(super) fn title_of_heading(mut heading: Content) -> (Content, bool) {
-    use quillmark_content::model::BlockKind;
+/// The title a [`title_source`] reads as.
+pub(super) struct ReadTitle {
+    pub(super) title: Content,
+    /// Whether the line named a label, which a title has none of.
+    labelled: bool,
+    /// What one line cannot hold and keeps as text.
+    kept_as_text: Vec<ImportWarning>,
+}
+
+/// The one line `heading`, a [`title_source`] read as content, holds: an image
+/// in it is its alt text, and a displayed equation its source.
+pub(super) fn title_of_heading(mut heading: Content) -> ReadTitle {
+    use quillmark_content::change::{Change, Splice, Step, apply};
+    use quillmark_content::model::{BlockKind, ISLAND_SLOT, IslandType};
     let kind = std::mem::replace(&mut heading.blocks[0].kind, BlockKind::Para);
     let labelled = matches!(
         kind,
         BlockKind::Heading { label, unnumbered, .. } if label.is_some() || unnumbered
     );
-    (heading, labelled)
+    let slots = heading
+        .text
+        .chars()
+        .enumerate()
+        .filter(|&(_, ch)| ch == ISLAND_SLOT);
+    let prop =
+        |props: &serde_json::Value, key: &str| props[key].as_str().unwrap_or_default().to_string();
+    let (mut images, mut equations) = (0, 0);
+    let mut steps = Vec::new();
+    for ((at, slot), island) in slots.zip(&heading.islands) {
+        let text = match island.island_type {
+            IslandType::Image => {
+                images += 1;
+                prop(&island.props, "alt")
+            }
+            IslandType::Math if island.props["display"] == true => {
+                equations += 1;
+                format!("$${}$$", prop(&island.props, "tex"))
+            }
+            _ => continue,
+        };
+        steps.push(Step::Splice(Splice::new(at, slot, text)));
+    }
+    steps.reverse();
+    if let Ok(applied) = apply(&heading, &Change::new(steps)) {
+        heading = applied.content;
+    }
+    let kept_as_text = [
+        (DroppedConstruct::Image, images),
+        (DroppedConstruct::Math, equations),
+    ]
+    .into_iter()
+    .filter(|&(_, count)| count > 0)
+    .map(|(construct, count)| ImportWarning { construct, count })
+    .collect();
+    ReadTitle {
+        title: heading,
+        labelled,
+        kept_as_text,
+    }
 }
 
 /// Set `payload`'s title: `line`'s, a title as its `#` line writes it, or the
@@ -145,61 +199,100 @@ fn read_title(
     warnings: &mut Vec<Diagnostic>,
 ) -> Result<Option<String>, ParseError> {
     let in_block = payload.get(TITLE_FIELD).cloned();
-    payload.lift_title();
     let path = at.title().to_string();
-    let source = match line {
-        None => None,
-        Some(line) => {
-            let source = title_source(line);
-            let heading = import_at(&source, &at.title(), import, warnings)?;
-            let (title, labelled) = title_of_heading(heading);
-            if labelled {
-                warnings.push(
-                    Diagnostic::new(
-                        Severity::Warning,
-                        "a label on a title's `#` line is dropped".to_string(),
-                    )
-                    .with_code("parse::card_line_label".to_string())
-                    .with_path(path.clone())
-                    .with_hint(
-                        "Only a heading in the text takes a label. Remove the `{…}`, or escape it \
-                         as `\\{…}` to print it."
-                            .to_string(),
-                    ),
-                );
-            }
+    let mut on_line = None;
+    if let Some(line) = line {
+        let source = title_source(line);
+        let heading = import_at(&source, &at.title(), import, warnings)?;
+        let read = title_of_heading(heading);
+        if read.labelled {
+            warnings.push(
+                Diagnostic::new(
+                    Severity::Warning,
+                    "a label on a title's `#` line is dropped".to_string(),
+                )
+                .with_code("parse::card_line_label".to_string())
+                .with_path(path.clone())
+                .with_hint(
+                    "Only a heading in the text takes a label. Remove the `{…}`, or escape it as \
+                     `\\{…}` to print it."
+                        .to_string(),
+                ),
+            );
+        }
+        warnings.extend(super::dropped_constructs(
+            read.kept_as_text,
+            Some(&at.title()),
+        ));
+        on_line = as_title(&read.title.to_value())
+            .flatten()
+            .map(|title| (title, source));
+    }
+    let source = match on_line {
+        Some((title, source)) => {
             payload.remove(TITLE_FIELD);
-            payload.set_title(Some(&title));
-            payload.title_value().is_some().then_some(source)
+            payload.hold_title(title);
+            Some(source)
+        }
+        None => {
+            payload.lift_title();
+            None
         }
     };
     if let Some(value) = in_block {
-        let kept = match source {
-            Some(_) => "and the `#` line's title is the one kept",
-            None => "and is read from it",
+        let stays_a_field = payload
+            .items()
+            .iter()
+            .any(|item| matches!(item, PayloadItem::Field { key, .. } if key == TITLE_FIELD));
+        let write_above = || {
+            let title = value
+                .as_str()
+                .filter(|text| reads_as_itself(text))
+                .unwrap_or("<title>");
+            match at.segs().last() {
+                Some(DocSeg::Card {
+                    kind: Some(kind), ..
+                }) => card_line_for(kind, Some(title)),
+                _ => format!("# {title}"),
+            }
         };
-        let title = value.as_str().unwrap_or("<title>");
-        let line = match at.segs().last() {
-            Some(DocSeg::Card {
-                kind: Some(kind), ..
-            }) => card_line_for(kind, Some(title)),
-            _ => format!("# {title}"),
-        };
-        warnings.push(
-            Diagnostic::new(
-                Severity::Warning,
+        let (message, hint) = if source.is_some() {
+            (
+                "the `#` line above the block holds the title, so the block's `title` is dropped",
+                "Remove `title` from the block.".to_string(),
+            )
+        } else if stays_a_field {
+            (
+                "`title` names the title, which this value cannot be, so it stays a field",
                 format!(
-                    "a title goes on the `#` line above the block, not in a `title` field, {kept}"
+                    "Write the title as one line of text above the block, `{}`, and remove \
+                     `title`.",
+                    write_above()
                 ),
             )
-            .with_code("parse::title_in_block".to_string())
-            .with_path(path)
-            .with_hint(format!(
-                "Write `{line}` above the block, and remove `title`."
-            )),
+        } else {
+            (
+                "a title goes on the `#` line above the block, and is read from its `title` field",
+                format!(
+                    "Write `{}` above the block, and remove `title`.",
+                    write_above()
+                ),
+            )
+        };
+        warnings.push(
+            Diagnostic::new(Severity::Warning, message.to_string())
+                .with_code("parse::title_in_block".to_string())
+                .with_path(path)
+                .with_hint(hint),
         );
     }
     Ok(source)
+}
+
+/// Whether `text` needs no escape on a `#` line.
+fn reads_as_itself(text: &str) -> bool {
+    let title = quillmark_content::markdown::from_plaintext(text);
+    super::emit::on_title_line(title, quillmark_content::markdown::to_markdown) == text
 }
 
 /// A card's title line and text as markdown, for a revise to read again.
@@ -327,6 +420,7 @@ pub(super) fn build_block(
                 });
             }
         };
+        refuse_line_keys(&parsed, markdown[..block_start].lines().count() + 1)?;
         let meta = extract_meta_items(&mut parsed)?;
         (meta, Some(parsed))
     };
@@ -405,6 +499,29 @@ pub(super) fn build_block(
         pre_nested_comments: pre.nested_comments,
         unsupported_tags: pre.unsupported_tags,
     })
+}
+
+/// Refuse the `$kind` and `$title` of the block opening at `line`, which a
+/// card's `#` line writes.
+fn refuse_line_keys(parsed: &serde_json::Value, line: usize) -> Result<(), ParseError> {
+    let text = |key: &str| parsed.get(key).and_then(|v| v.as_str()).map(str::to_string);
+    if parsed.get("$kind").is_some() {
+        return Err(ParseError::KindInBlock {
+            line,
+            kind: text("$kind"),
+            title: text(TITLE_FIELD),
+        });
+    }
+    if parsed.get(TITLE_KEY).is_some() {
+        return Err(ParseError::CardLine {
+            line,
+            message: format!("`{TITLE_KEY}` is not written in a fields block"),
+            hint: "Write a card's title on the `#` line above the block, `# <kind> :: <title>`, \
+                   and the document's on `# <title>`."
+                .to_string(),
+        });
+    }
+    Ok(())
 }
 
 /// Resolve each plain scalar the parser read as a number by YAML 1.2.2's core

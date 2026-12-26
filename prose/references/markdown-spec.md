@@ -95,16 +95,21 @@ optional. A `#` with no text after it is no title.
   opens an untitled card.
 - A kind matches `[a-z_][a-z0-9_]*`, and `main` is reserved for the document.
   A line whose word is any other, `# Chapter :: X` or `# main ::`, is a parse
-  error rather than a heading. Whether a kind names anything a quill declares
+  error rather than a heading, on the first line of the file too. Whether a kind names anything a quill declares
   is the schema's question, not the parser's.
-- `\::` keeps a heading a heading: `# Rust \:: paths` is text.
+- `\::` keeps a heading a heading, and a title a title: a file that opens with
+  `# Rust \:: paths` is titled "Rust :: paths".
 - No blank line is needed above it. A `#` line ends a paragraph, a list and a
-  quote, as in CommonMark. Inside a fenced code block it is code.
+  quote, as in CommonMark. Inside a fenced code block it is code, and inside an
+  HTML block or comment (CommonMark §4.6) it is HTML, but for a block opened by
+  a `qm-*` tag, whose contents are markdown (§6.2).
 
 A title is one line of formatted text: marks, inline equations and references
 read as they do in a heading, and nothing on the line opens another block, so
 `# 1. Scope` is titled "1. Scope". It takes no attribute block (§6.10): one
-typed there is left out with a `parse::card_line_label` warning.
+typed there is left out with a `parse::card_line_label` warning. An image there
+is its alt text, and a displayed equation its source, with a
+`parse::dropped_construct` warning.
 
 Any other `#` heading stays in the text, with a warning where it was likely
 meant for one of these lines:
@@ -134,14 +139,16 @@ file where the document has no title.
 - **None.** A card with no fields needs no block. The root always has one, for
   its `$quill`.
 
-A `~~~yaml` or bare `~~~` block at column zero anywhere else is code, with a
+A `~~~yaml` block at column zero anywhere else is code, with a
 `parse::unattached_block` warning, since a card's `#` line was likely left out.
-A backtick fence there is an ordinary code sample. `Quill::validate` reports the
-same code where a heading stands over YAML whose every key is a field of one of
-the quill's card kinds.
+So is a bare `~~~` block, which warns where it holds a YAML mapping. A backtick
+fence there is an ordinary code sample. The same warning names what stands first
+under a card line and was likely meant for its fields: a `~~~` fence that is
+indented or has another info string, a `~~~yaml` block whose closer is indented,
+and a YAML mapping between two `---` lines.
 
 **`$kind` in a block is a parse error** (`parse::kind_in_block`), in a fields
-block and in any column-zero `~~~` block. A card once opened with a `~~~` block
+block, quoted or not, and as a line of any column-zero `~~~` block. A card once opened with a `~~~` block
 that declared its `$kind`, and reading such a file as text would lose its
 cards. The error shows the `#` line to write. Show such a file as a sample in
 a backtick fence.
@@ -223,7 +230,8 @@ data payload.
 - **`title`.** A top-level `title` is the part's title, whose place is the `#`
   line: it is read as the title with a `parse::title_in_block` warning, and the
   `#` line's title is the one kept where both are written. A value no title
-  can hold, such as a mapping, stays a field.
+  can hold, such as a mapping, stays a field. A title only a quill can read,
+  text or markdown, re-emits as `title` until one has read it.
 - **Field names.** Every field name matches `/^[A-Za-z_][A-Za-z0-9_]*$/`. The
   pattern excludes `$`, so a data field name can never collide with any
   `$`-prefixed system key. Lowercase is the canonical, recommended convention,

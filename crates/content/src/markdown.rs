@@ -116,6 +116,42 @@ pub fn from_markdown_unresolved(markdown: &str) -> Result<Imported, ImportError>
     Ok(Imported { content, warnings })
 }
 
+/// An HTML block (CommonMark §4.6), which holds every line as written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HtmlBlock(html::BlockKind);
+
+impl HtmlBlock {
+    /// The block `line` opens, its container prefix removed and any paragraph
+    /// it would continue `interrupted`. A line of `qm-*` tags opens none: an
+    /// import reads what stands under one as blocks of their own.
+    pub fn opening(line: &str, interrupted: bool) -> Option<Self> {
+        let kind = html::block_start(line)?;
+        if kind == html::BlockKind::Open
+            && let Some(tags) = html::tag_line(line)
+        {
+            let named = tags
+                .first()
+                .is_some_and(|tag| html::is_block_name(tag.name));
+            let carrier = tags.iter().all(|tag| tag.name.starts_with("qm-"));
+            if carrier || (interrupted && !named) {
+                return None;
+            }
+        }
+        Some(Self(kind))
+    }
+
+    /// Whether `line` is the block's last. The blank line that ends a block of
+    /// tags is past it.
+    pub fn ends_on(self, line: &str) -> bool {
+        html::block_end(self.0, line).is_some()
+    }
+
+    /// Whether a blank line ends the block.
+    pub fn ends_at_blank(self) -> bool {
+        self.0 == html::BlockKind::Open
+    }
+}
+
 /// A `#` line's text where it opens a card, `word :: title`: the word before
 /// the `::`, the text past it, and the byte the `::` starts at. A `::` written
 /// `\::` opens none.

@@ -9,7 +9,6 @@ use serde_json::Value as JsonValue;
 
 use super::payload::{MetaKey, PayloadItem};
 use crate::error::ParseError;
-use crate::quill::TITLE_KEY;
 use crate::version::QuillReference;
 
 /// The `$key` string a system-metadata [`PayloadItem`] variant corresponds
@@ -81,13 +80,6 @@ pub(super) fn extract_meta_items(payload: &mut JsonValue) -> Result<Vec<PayloadI
                         )));
                     }
                 }
-            }
-            TITLE_KEY | "$kind" => {
-                return Err(ParseError::InvalidStructure(format!(
-                    "`{key}` is not written in a fields block: a card's kind and title go on \
-                     the `#` line above it, `# <kind> :: <title>`, and the document's title on \
-                     `# <title>`"
-                )));
             }
             other => {
                 return Err(ParseError::InvalidStructure(format!(

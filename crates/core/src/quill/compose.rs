@@ -5,7 +5,6 @@ use std::collections::HashSet;
 use std::str::FromStr;
 
 use indexmap::IndexMap;
-use quillmark_content::model::{BlockKind, Content, HARD_BREAK};
 
 use super::resolved::FieldSource;
 use super::{
@@ -16,7 +15,7 @@ use crate::normalize::{normalize_document, normalize_field_name};
 use crate::path::DocPath;
 use crate::quill::{TITLE_KEY, blank};
 use crate::{
-    document::{Card, Codec, Document, Payload, SeedOverlay, TITLE_FIELD, card_line_for},
+    document::{Card, Codec, Document, Payload, SeedOverlay, TITLE_FIELD},
     error::{Diagnostic, RenderError, Severity},
     value::QuillValue,
     version::Version,
@@ -891,7 +890,6 @@ fn validate_unclaimed(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
     let kinds: Vec<&str> = config.card_kinds.iter().map(|k| k.name.as_str()).collect();
     let mut diags = Vec::new();
     for (schema, card, path) in schema_cards(config, doc) {
-        diags.extend(unattached_blocks(config, card.body(), &path.body()));
         let Some(schema) = schema else {
             if let Some(kind) = card.kind() {
                 diags.push(unknown_card_warning(&path, kind, &kinds));
@@ -913,49 +911,6 @@ fn validate_unclaimed(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
         collect_unknown_keys(&declared, &authored, &path, &mut diags);
     }
     diags
-}
-
-/// A warning per top-level heading in `body` standing over a YAML block whose
-/// every key is a field of one card kind: a card whose line names no kind.
-fn unattached_blocks(config: &QuillConfig, body: &Content, path: &DocPath) -> Vec<Diagnostic> {
-    let kind_of = |yaml: &str| {
-        let value = crate::value::parse_yaml::<serde_json::Value>(yaml).ok()?;
-        let keys = value.as_object().filter(|keys| !keys.is_empty())?;
-        config.card_kinds.iter().find(|kind| {
-            let mut fields = keys.keys().filter(|key| *key != TITLE_FIELD).peekable();
-            fields.peek().is_some() && fields.all(|key| kind.fields.contains_key(key))
-        })
-    };
-    let texts = body.text.split('\n');
-    let pairs = body.blocks.windows(2).zip(texts.clone().zip(texts.skip(1)));
-    let warned =
-        pairs.filter_map(|(pair, (heading, code))| {
-            let (BlockKind::Heading { level: 1, .. }, BlockKind::Code { lang }) =
-                (&pair[0].kind, &pair[1].kind)
-            else {
-                return None;
-            };
-            let yaml = matches!(lang.as_deref(), None | Some("yaml" | "yml"));
-            if !yaml || pair.iter().any(|block| !block.path.is_empty()) {
-                return None;
-            }
-            let kind = kind_of(&code.replace(HARD_BREAK, "\n"))?;
-            let line = card_line_for(&kind.name, Some(heading.trim()).filter(|h| !h.is_empty()));
-            Some(
-            Diagnostic::new(
-                Severity::Warning,
-                format!(
-                    "the block under the heading `{heading}` holds fields of a `{}` card, and the \
-                     heading names no kind, so both are text",
-                    kind.name
-                ),
-            )
-            .with_code("parse::unattached_block".to_string())
-            .with_path(path.to_string())
-            .with_hint(format!("To open a card, write `{line}` in place of the heading.")),
-        )
-        });
-    warned.collect()
 }
 
 /// A mapping's declared fields in declaration order, which breaks a

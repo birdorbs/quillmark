@@ -1176,49 +1176,6 @@ fn a_title_reaches_the_plate_where_its_kind_prints_one() {
 }
 
 /// A heading over YAML that holds one card kind's fields was meant for its card.
-#[test]
-fn a_heading_over_a_cards_fields_warns() {
-    let quill = quill_from_yaml(
-        r#"
-quill: { name: q, version: "1.0.0", backend: typst, description: d }
-schema:
-  main: { body: {}, fields: {} }
-  finding:
-    fields: { severity: { type: text }, owner: { type: text } }
-"#,
-    );
-    let hints = |text: &str| -> Vec<String> {
-        let source = format!("~~~yaml\n$quill: q@1.0\n~~~\n\n{text}\n");
-        let doc = Document::parse(&source).unwrap().document;
-        let diags = quill.validate(&doc).into_iter();
-        diags
-            .map(|d| {
-                assert_eq!(d.code.as_deref(), Some("parse::unattached_block"));
-                assert_eq!(d.path.as_deref(), Some("main.body"));
-                d.hint.unwrap()
-            })
-            .collect()
-    };
-    for block in [
-        "~~~yaml\nseverity: high\nowner: Orby\n~~~",
-        "```\ntitle: x\nowner: Orby\n```",
-    ] {
-        let hints = hints(&format!("# A paper jam\n\n{block}"));
-        assert_eq!(hints.len(), 1, "{block}");
-        assert!(hints[0].contains("`# finding :: A paper jam`"), "{hints:?}");
-    }
-    for text in [
-        "# A paper jam\n\n```yaml\nport: 80\nowner: Orby\n```",
-        "# A paper jam\n\n```yaml\ntitle: x\n```",
-        "# A paper jam\n\n```yaml\n```",
-        "# A paper jam\n\n```json\nowner: Orby\n```",
-        "# A paper jam\n\nAs so:\n\n```yaml\nowner: Orby\n```",
-        "# Findings\n\n## A paper jam\n\n```yaml\nowner: Orby\n```",
-    ] {
-        assert_eq!(hints(text), [""; 0], "{text}");
-    }
-}
-
 /// A title is held to its `max:`, and one no kind prints that is no line of
 /// text is reported, since nothing else would name it.
 #[test]
@@ -1402,6 +1359,36 @@ fn a_conformed_title_is_the_titles_resting_form() {
     assert_eq!(loaded.document, doc);
     assert_eq!(loaded.document.hash(), doc.hash());
     assert_eq!(serde_json::to_string(&loaded.document).unwrap(), saved);
+}
+
+/// A quill reads a title by its kind, so one it has read stands on its `#` line
+/// and reads back from there to an equal document.
+#[test]
+fn a_read_title_stands_on_its_line_and_reads_back() {
+    let quill = quill_from_yaml(
+        r#"
+quill: { name: q, version: "1.0.0", backend: typst, description: d }
+schema:
+  main: { title: { description: t }, fields: {} }
+  literal: { fields: { title: { type: text } } }
+  dated: { fields: { title: { type: date } } }
+"#,
+    );
+    let source = "~~~yaml\n$quill: q@1.0\ntitle: a *b*\n~~~\n\n\
+                  # literal ::\n\n~~~yaml\ntitle: 2 * 3 * 4\n~~~\n\n\
+                  # dated ::\n\n~~~yaml\ntitle: 2026-01-12\n~~~\n";
+    let doc = quill.parse(source).unwrap().document;
+    let written = doc.to_markdown();
+    for line in [
+        "# a *b*\n",
+        "# literal :: 2 \\* 3 \\* 4\n",
+        "# dated :: 2026-01-12\n",
+    ] {
+        assert!(written.contains(line), "{written}");
+    }
+    let read = quill.parse(&written).unwrap();
+    assert_eq!(read.warnings, []);
+    assert_eq!(read.document, doc);
 }
 
 /// A string read as markdown says what that reading drops, once the kind is

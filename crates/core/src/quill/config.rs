@@ -3759,13 +3759,17 @@ fn populate_card_content(card: &mut CardSchema, label: &str, errors: &mut Vec<Di
     let Some(example) = card.body.as_ref().and_then(|b| b.example.as_deref()) else {
         return;
     };
-    let reason = match quillmark_content::markdown::from_markdown(example) {
-        Err(e) => e.to_string(),
-        Ok(imported) => match imported.warnings.first() {
-            None => return,
-            Some(dropped) => format!("the import drops `{}`", dropped.construct),
-        },
-    };
+    let reason =
+        match quillmark_content::markdown::from_markdown(example) {
+            Err(e) => e.to_string(),
+            // A sixth-level heading keeps its words, as a bold line.
+            Ok(imported) => match imported.warnings.iter().find(|w| {
+                w.construct != quillmark_content::markdown::DroppedConstruct::HeadingLevel
+            }) {
+                None => return,
+                Some(dropped) => format!("the import drops `{}`", dropped.construct),
+            },
+        };
     errors.push(
         Diagnostic::new(
             Severity::Error,

@@ -11,7 +11,7 @@ summary: >
   on two lines.
 ~~~
 
-# The closet is closed
+## The closet is closed
 
 It stays **closed** until *further notice* and ~~Friday~~ Monday. Head office sells [paper](https://birdorbs.example/) and would like some left to sell.
 
