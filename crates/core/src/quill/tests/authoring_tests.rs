@@ -175,9 +175,8 @@ fn every_declared_object_refuses_an_undeclared_key_the_import_still_stores() {
     );
 }
 
-const MARKDOWN: &str = r#"~~~
+const MARKDOWN: &str = r#"~~~yaml
 $quill: q@1.0
-$kind: main
 $ext: { cursor: 3 }
 subject: Budget *review*
 count: 4
@@ -190,8 +189,9 @@ stranger: kept
 
 The memo body.
 
-~~~
-$kind: indorsement
+# indorsement ::
+
+~~~yaml
 from: 42 SFS/CC
 kind: concur
 ~~~
@@ -309,5 +309,53 @@ fn a_shape_the_document_does_not_take_is_refused_with_every_error() {
             "edit::invalid_field_name".to_string(),
             Some("main.$ext".to_string())
         )]
+    );
+}
+
+/// A title is its own key where no field takes it, and that field where one
+/// does; an export is what the import reads back.
+#[test]
+fn a_title_crosses_beside_the_fields_or_as_the_field_that_takes_it() {
+    let quill = quill_from_yaml(&with_header(
+        "schema:\n  main:\n    title: { description: What it is called. }\n    fields: {}\n  chapter:\n    fields:\n      title: { type: text }\n  note:\n    fields: {}\n",
+    ));
+    let schema = quill.config().authoring_schema();
+    let title = &schema["properties"]["title"];
+    assert_eq!(title["description"], json!("What it is called."));
+    assert_eq!(title["contentMediaType"], json!(MARKDOWN_MEDIA_TYPE));
+    let kind = |kind: &str| &schema["$defs"][kind]["properties"];
+    assert!(kind("chapter").get("title").is_none());
+    assert!(kind("chapter")["fields"]["properties"]["title"].is_object());
+    assert!(kind("note")["title"].is_object());
+
+    let value = json!({
+        "title": "The *Printer* Chronicles",
+        "fields": {},
+        "cards": [
+            { "kind": "chapter", "fields": { "title": "Plain *stars*" } },
+            { "kind": "note", "title": "A *note*", "fields": {} },
+        ],
+    });
+    let read = quill.from_authoring(&value).unwrap();
+    assert_eq!(read.warnings, []);
+    assert_eq!(quill.validate(&read.document), []);
+    assert_eq!(quill.to_authoring(&read.document), value);
+
+    let refused = |value: serde_json::Value| {
+        let errors = quill.from_authoring(&value).unwrap_err();
+        errors[0].args["pointer"].clone()
+    };
+    assert_eq!(
+        refused(json!({ "title": "a", "fields": { "title": "b" } })),
+        json!("/title")
+    );
+    assert_eq!(refused(json!({ "title": 3 })), json!("/title"));
+    assert_eq!(refused(json!({ "title": "a\n\nb" })), json!("/title"));
+    let moved = quill
+        .from_authoring(&json!({ "fields": { "title": "Held *as* one" } }))
+        .unwrap();
+    assert_eq!(
+        moved.document.main().title_markdown().as_deref(),
+        Some("Held *as* one")
     );
 }

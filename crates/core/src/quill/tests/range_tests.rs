@@ -41,7 +41,7 @@ fn a_number_outside_its_bounds_is_refused_at_its_own_path() {
 "#,
     ));
     let parse = |fields: &str| {
-        Document::parse(&format!("~~~\n$quill: q@1.0\n$kind: main\n{fields}~~~\n"))
+        Document::parse(&format!("~~~yaml\n$quill: q@1.0\n{fields}~~~\n"))
             .expect("parses")
             .document
     };

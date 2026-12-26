@@ -194,7 +194,7 @@ schema:
         description: YYYY-MM-DD. Leave blank to render a fill-in field for the signer to date by hand.
 
   indorsement:
-    title: Routing indorsement
+    label: Routing indorsement
     description: Chain of routing endorsements. Each endorsement block adds an official response or forwarding action to the original memo.
     body:
       example: Concur. I have already moved out of the closet and will be guarding it from the hallway.

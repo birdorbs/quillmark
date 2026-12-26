@@ -1,7 +1,7 @@
 //! Typed mutators for [`Document`] and [`Card`].
 //!
 //! Every successful mutator leaves user field names matching
-//! `[A-Za-z_][A-Za-z0-9_]*`, composable `$kind`s valid, values inside the §8
+//! `[A-Za-z_][A-Za-z0-9_]*`, composable kinds valid, values inside the §8
 //! depth bound, and each card within the §8 field count
 //! ([`MAX_FIELD_COUNT`](crate::error::MAX_FIELD_COUNT)), so the result is safely
 //! serializable to the backend plate and re-readable by the parser. A write
@@ -71,7 +71,7 @@ pub enum EditError {
     /// A typed write ([`TypedWriter::set`](crate::writer::TypedWriter::set) /
     /// [`CardWriter::set`](crate::writer::CardWriter::set)) or a schema-bound
     /// read addressed a well-formed name the bound schema does not declare (or
-    /// a card whose `$kind` carries no schema). A property an `object` field
+    /// a card whose kind carries no schema). A property an `object` field
     /// does not declare is the same error one level down, `at` naming it. Use
     /// [`Card::store_field`](Card::store_field) for opaque storage.
     #[error("`{}` is not declared in the schema", render_at(.field, .at))]
@@ -663,14 +663,14 @@ pub fn validate_field(key: &str, value: &serde_json::Value) -> Result<(), FieldV
 /// [`validate_field`].
 pub fn validate_payload(payload: &Payload) -> Result<(), PayloadViolation> {
     let max = crate::error::MAX_FIELD_COUNT;
-    let count = payload.len();
+    let count = payload.field_count();
     if count > max {
         return Err(PayloadViolation::TooManyFields { count, max });
     }
 
     let mut fields: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    fields.extend(payload.title_value().map(|_| super::TITLE_FIELD));
     let mut seen_quill = false;
-    let mut seen_kind = false;
     let mut seen_id = false;
     let mut metas: std::collections::HashSet<MetaKey> = std::collections::HashSet::new();
     for item in payload.items() {
@@ -684,11 +684,6 @@ pub fn validate_payload(payload: &Payload) -> Result<(), PayloadViolation> {
             PayloadItem::Quill { .. } => {
                 if std::mem::replace(&mut seen_quill, true) {
                     return dup("$quill");
-                }
-            }
-            PayloadItem::Kind { .. } => {
-                if std::mem::replace(&mut seen_kind, true) {
-                    return dup("$kind");
                 }
             }
             PayloadItem::Id { .. } => {
@@ -1099,7 +1094,7 @@ impl Document {
     }
 
     /// The `$` entries a card may carry once placed as a composable card. A
-    /// card with no `$kind` is rejected as an invalid (empty) name.
+    /// card with no kind is rejected as an invalid (empty) name.
     ///
     /// Positional, so it lives here rather than in `TryFrom<CardWire>`: a
     /// [`CardWire`](crate::document::CardWire) is equally how the *main* card
@@ -1176,7 +1171,7 @@ impl Unchecked<'_> {
     }
 
     /// Place a composable card at `at` (`None` appends; past the last card
-    /// [`EditError::IndexOutOfRange`]), answering its `$id`. Its `$kind` must
+    /// [`EditError::IndexOutOfRange`]), answering its `$id`. Its kind must
     /// be a valid, non-reserved composable kind ([`EditError::InvalidKindName`]
     /// / [`EditError::ReservedKind`]), and the document must hold fewer than
     /// [`MAX_CARD_COUNT`](crate::error::MAX_CARD_COUNT) cards
@@ -1237,7 +1232,7 @@ impl Card {
     }
 
     /// Replace the card's opaque `$ext` map wholesale, inserting it at the
-    /// canonical position (after `$quill`/`$kind`, before user fields)
+    /// canonical position (after `$quill` and `$id`, before user fields)
     /// when none existed. Passing an empty map records an explicit `$ext: {}`.
     ///
     /// The whole map is the write, so a consumer holding one namespace merges
@@ -1326,7 +1321,7 @@ impl Card {
         self.merge_meta_namespace(MetaKey::Seed, card_kind, value)
     }
 
-    /// Refuse a root-only write on a card that is not the root. `$kind: main`
+    /// Refuse a root-only write on a card that is not the root. The kind `main`
     /// is the root's own marker: the parser normalizes it in, the DTO
     /// synthesizes it, and placement refuses it as reserved, so a card answers
     /// this about itself.
@@ -1457,6 +1452,11 @@ impl Card {
         name: &str,
     ) -> Result<quillmark_content::model::Content, EditError> {
         check_field_name(name)?;
+        if name == super::TITLE_FIELD
+            && let Some(title) = self.payload.title()
+        {
+            return Ok(title);
+        }
         match self.payload.get(name) {
             None => Ok(Content::empty()),
             Some(v) => Codec::Richtext
@@ -1498,7 +1498,9 @@ impl Card {
         let target = super::Target::Field(name);
         if matches!(schema.r#type, FieldType::Text { .. }) {
             let text = committed_text(name, body.into(), schema)?;
-            let mut before = match self.payload.get(name) {
+            let held = self.payload.get_as(name, schema);
+            let titled = name == super::TITLE_FIELD && self.payload.title_value().is_some();
+            let mut before = match held {
                 None => Content::empty(),
                 Some(v) => Codec::Text
                     .read_content(v.as_json())
@@ -1506,6 +1508,11 @@ impl Card {
             };
             before.codec = Codec::Text.content();
             let revised = Self::revision(&before, &text)?;
+            // The title's own words leave its formatting be.
+            if titled && revised.content == before {
+                let hash = self.hash_now(target, &self.read(target)?);
+                return super::write::receipt(before.clone(), &before, hash, Vec::new());
+            }
             let stored = QuillValue::from_json(revised.content.to_value());
             return self.revising(target, before, Vec::new(), |card| {
                 card.payload_mut()

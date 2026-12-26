@@ -230,6 +230,22 @@ fn the_top_level_card_sections_are_refused_by_name() {
     }
 }
 
+/// A kind may be named `label`, and a string under that name is the main card's
+/// label written one level too high.
+#[test]
+fn a_kind_named_label_is_a_kind_and_a_string_is_a_misplaced_label() {
+    let load = |label: &str| {
+        QuillConfig::from_yaml_with_warnings(&with_header(&format!(
+            "schema:\n  main: {{ fields: {{}} }}\n  label: {label}\n"
+        )))
+    };
+    let (config, warnings) = load("{ fields: {}, body: { description: b } }").unwrap();
+    assert_eq!(warnings, []);
+    assert!(config.card_kind("label").is_some());
+    let errors = load("Paper").unwrap_err();
+    assert_eq!(codes(&errors), ["quill::invalid_card_name"]);
+}
+
 /// snake_case is the one identifier grammar, whatever declares the name.
 #[test]
 fn test_quill_config_rejects_non_snake_case_identifiers() {
@@ -343,6 +359,18 @@ fn a_malformed_declaration_is_refused_by_code() {
         ("  ui: { bogus: 1 }\n", "invalid_ui"),
         ("  body: { bogus: 1 }\n", "invalid_body"),
         ("  title: \"{f}\"\n", "title_template"),
+        ("  title: { bogus: 1 }\n", "invalid_title"),
+        ("  label: Memo\n  title: Memo\n", "invalid_title"),
+        ("  title: { default: 47 }\n", "richtext_default_import"),
+        (
+            "  title: { max: 3, default: abcd }\n",
+            "default_over_length",
+        ),
+        ("  title: { default: }\n", "blank_key"),
+        (
+            "  title:\n  fields:\n    title: { type: text }\n",
+            "reserved_field_name",
+        ),
         (
             "  ui: { groups: [a] }\n  fields:\n    f: { type: text, ui: { group: b } }\n",
             "unknown_group",
@@ -355,6 +383,10 @@ fn a_malformed_declaration_is_refused_by_code() {
         ("  ui: { groups: [A] }\n", "invalid_group_id"),
         (
             "  fields:\n    body: { type: text }\n",
+            "reserved_field_name",
+        ),
+        (
+            "  fields:\n    title: { type: date }\n",
             "reserved_field_name",
         ),
         (
@@ -413,7 +445,7 @@ fn a_malformed_declaration_is_refused_by_code() {
     assert!(has_code(&warnings, "quill::field_after_object"));
 }
 
-/// A card schema is bounded by what one card-yaml block carries.
+/// A card schema is bounded by what one fields block carries.
 #[test]
 fn a_card_declaring_more_fields_than_a_block_carries_is_refused_at_load() {
     let max = crate::error::MAX_FIELD_COUNT;
@@ -508,7 +540,7 @@ fn a_plain_scalar_resolves_by_the_core_schema() {
         "schema:\n  main:\n    fields:\n      f: { type: text }\n      n: { type: number }\n      i: { type: integer }\n      rows:\n        type: array\n        items:\n          type: object\n          properties:\n            code: { type: text }\n            qty: { type: number }\n",
     ));
     let parse = |md: &str| {
-        Document::parse(&format!("~~~\n$quill: q@1.0\n$kind: main\n{md}~~~\n"))
+        Document::parse(&format!("~~~yaml\n$quill: q@1.0\n{md}~~~\n"))
             .expect("parses")
             .document
     };
@@ -814,6 +846,34 @@ fn an_enum_value_outside_its_domain_is_refused_and_a_case_slip_hints_the_member(
     assert!(hint.contains("`red`"), "got: {hint}");
 }
 
+/// `label:` names a kind and `title:` declares its title. A `title:` of text,
+/// how a kind was named before `label:`, still names it and declares nothing.
+#[test]
+fn a_text_title_is_the_label_and_any_other_declares_the_title() {
+    let load = |main: &str| config_with_sections(&main_section(main)).expect(main).main;
+
+    let named = load("  title: Memo\n  fields:\n    title: { type: text }\n");
+    assert_eq!(named.label.as_deref(), Some("Memo"));
+    assert_eq!(named.title, None);
+    let (_, warnings) =
+        QuillConfig::from_yaml_with_warnings(&with_header(&main_section("  title: Memo\n")))
+            .unwrap();
+    assert_eq!(warnings, [], "a published quill's label loads silently");
+
+    let bare = load("  label: Memo\n  title:\n");
+    assert_eq!(bare.label.as_deref(), Some("Memo"));
+    assert_eq!(bare.title, Some(TitleCardSchema::default()));
+
+    let described = load("  title: { description: The subject., default: \"A *b*\", max: 9 }\n");
+    let title = described.title.as_ref().expect("a declared title").field();
+    assert_eq!(title.r#type, FieldType::RichText { shape: Shape::Line });
+    assert!(title.default_content.is_some(), "the default is imported");
+    assert_eq!(
+        serde_json::to_value(&described).unwrap()["title"],
+        serde_json::json!({ "description": "The subject.", "default": "A *b*", "max": 9 })
+    );
+}
+
 /// A card is a part someone writes. The loader sees the proxy (no body), never
 /// the fact (whether the kind interleaves), so it advises; and `main` keeps the
 /// key unwarned, a form having no root prose.
@@ -874,7 +934,7 @@ fn an_over_long_text_warns_at_its_own_path() {
 "#,
     ));
     let doc = Document::parse(
-        "~~~\n$quill: q@1.0\n$kind: main\ncitation: \"**Exactly** a\"\nssn: \"\u{1F600}abcd\"\n\
+        "~~~\n$quill: q@1.0\ncitation: \"**Exactly** a\"\nssn: \"\u{1F600}abcd\"\n\
          zip: 1234567\ncode: \"abc   \"\nstatements: [abc, abcd]\n~~~\n",
     )
     .expect("parses")
@@ -913,7 +973,7 @@ fn a_stored_line_break_in_one_line_text_renders_folded_and_stays_stored() {
         "schema:\n  main:\n    fields:\n      address: { type: text }\n      cc:\n        type: array\n        items: { type: text }\n",
     ));
     let mut doc = Document::parse(
-        "~~~\n$quill: q@1.0\n$kind: main\naddress: \"123 ABW/CC\\n100 Main St\"\ncc: [\"a\\nb\"]\n~~~\n",
+        "~~~yaml\n$quill: q@1.0\naddress: \"123 ABW/CC\\n100 Main St\"\ncc: [\"a\\nb\"]\n~~~\n",
     )
     .expect("parses")
     .document;
@@ -966,7 +1026,7 @@ fn an_over_filled_array_warns_at_its_own_path() {
 "#,
     ));
     let doc = Document::parse(
-        "~~~\n$quill: q@1.0\n$kind: main\nrows:\n  - tags: [a, b]\n  - tags: [a]\n  - tags: [a]\n~~~\n",
+        "~~~yaml\n$quill: q@1.0\nrows:\n  - tags: [a, b]\n  - tags: [a]\n  - tags: [a]\n~~~\n",
     )
     .expect("parses")
     .document;
@@ -1026,6 +1086,10 @@ fn an_acroform_quill_declares_only_what_a_box_types() {
             "quill::body_unsupported",
         ),
         (
+            "  main:\n    title:\n    fields:\n      a: { type: text }\n",
+            "quill::title_unsupported",
+        ),
+        (
             "  main:\n    fields:\n      a: { type: richtext }\n",
             "quill::untypable_field",
         ),
@@ -1059,4 +1123,556 @@ fn an_acroform_quill_declares_only_what_a_box_types() {
         "{:?}",
         refused(loads)
     );
+}
+
+const TITLES: &str = r#"
+quill: { name: q, version: "1.0.0", backend: typst, description: d }
+schema:
+  main:
+    title: { default: "Untitled *book*", max: 30 }
+    fields: {}
+  chapter:
+    fields:
+      title: { type: text, default: Untitled }
+  part:
+    fields:
+      title: { type: richtext }
+  note:
+    fields: {}
+"#;
+
+/// A plate reads the title where its kind prints one: a described title as
+/// `$title`, a declared `title` field as that field, and a kind of neither
+/// sort carries none. A blank one prints the default, and `resolve` agrees.
+#[test]
+fn a_title_reaches_the_plate_where_its_kind_prints_one() {
+    let quill = quill_from_yaml(TITLES);
+    let compiled = |title: &str| {
+        let card = |kind: &str| format!("# {kind} ::\n\n~~~yaml\n{title}\n~~~\n");
+        let kinds = ["chapter", "part", "note", "stray"].map(card).join("\n");
+        let doc = Document::parse(&format!("~~~yaml\n$quill: q@1.0\n{title}\n~~~\n\n{kinds}"))
+            .unwrap()
+            .document;
+        let plate = quill.compile_data(&doc, test_date()).unwrap();
+        let resolved = quill.resolve(&doc, test_date());
+        assert_eq!(
+            resolved.main.title.as_ref().unwrap().value.as_json(),
+            &plate["$title"]
+        );
+        for (card, plate) in resolved
+            .cards
+            .iter()
+            .zip(plate["$cards"].as_array().unwrap())
+        {
+            assert!(card.title.is_none() && plate.get("$title").is_none());
+            let row = card.fields.iter().find(|row| row.name == "title");
+            assert_eq!(row.map(|r| r.value.as_json()), plate.get("title"));
+        }
+        assert!(plate.get("title").is_none());
+        plate
+    };
+    let text = |plate: &serde_json::Value| plate["text"].as_str().map(str::to_string);
+    let marked = |plate: &serde_json::Value| plate.get("marks").is_some();
+
+    let plate = compiled("title: The *Long* Night");
+    let cards = &plate["$cards"];
+    assert_eq!(text(&plate["$title"]).as_deref(), Some("The Long Night"));
+    assert!(marked(&plate["$title"]));
+    assert_eq!(text(&cards[0]["title"]).as_deref(), Some("The Long Night"));
+    assert!(!marked(&cards[0]["title"]));
+    assert!(marked(&cards[1]["title"]));
+    assert!(cards[2].get("title").is_none() && cards[3].get("title").is_none());
+
+    for blank in ["title: \"\"", "title:", "# none"] {
+        let plate = compiled(blank);
+        let cards = &plate["$cards"];
+        assert_eq!(text(&plate["$title"]).as_deref(), Some("Untitled book"));
+        assert_eq!(text(&cards[0]["title"]).as_deref(), Some("Untitled"));
+        assert_eq!(text(&cards[1]["title"]).as_deref(), Some(""));
+    }
+}
+
+/// A title is held to its `max:`, and one no kind prints that is no line of
+/// text is reported, since nothing else would name it.
+#[test]
+fn a_title_a_kind_cannot_use_warns() {
+    let quill = quill_from_yaml(TITLES);
+    let codes = |source: &str| -> Vec<(Option<String>, Option<String>)> {
+        let doc = Document::parse(source).unwrap().document;
+        let diags = quill.validate(&doc);
+        diags.into_iter().map(|d| (d.code, d.path)).collect()
+    };
+    let one = |code: &str, path: &str| vec![(Some(code.to_string()), Some(path.to_string()))];
+    assert_eq!(
+        codes("# A title of more than thirty characters\n\n~~~yaml\n$quill: q@1.0\n~~~\n"),
+        one("validation::over_length", "main.title")
+    );
+    for title in ["[a]", "{a: 1}", "\"a\\n\\nb\""] {
+        let source =
+            format!("~~~yaml\n$quill: q@1.0\n~~~\n\n# note ::\n\n~~~yaml\ntitle: {title}\n~~~\n");
+        assert_eq!(
+            codes(&source),
+            one("validation::unknown_field", "cards.note[0].title"),
+            "{title}"
+        );
+        let doc = quill.parse(&source).unwrap().document;
+        assert!(quill.compile_data(&doc, test_date()).is_ok(), "{title}");
+    }
+    let parsed = quill
+        .parse("~~~yaml\n$quill: q@1.0\ntitle: \"a\\n\\nb\"\n~~~\n")
+        .unwrap();
+    let paths = parsed.warnings.iter().map(|w| w.path.as_deref());
+    assert_eq!(paths.collect::<Vec<_>>(), [Some("main.title"); 2]);
+}
+
+/// A kind that says nothing of a title takes one with no warning, and a typed
+/// write of `title` reaches it; a kind declaring a `title` field reads the
+/// title as that field's type.
+#[test]
+fn a_title_fits_every_kind() {
+    let quill = quill_from_yaml(
+        r#"
+quill: { name: q, version: "1.0.0", backend: typst, description: d }
+schema:
+  main:
+    fields:
+      title: { type: text }
+  chapter:
+    fields:
+      speaker: { type: text }
+"#,
+    );
+    let mut doc = Document::parse(
+        "# The *Printer* Chronicles\n\n~~~yaml\n$quill: q@1.0\n~~~\n\n# chapter :: The *Long* Night\n",
+    )
+    .unwrap()
+    .document;
+    assert_eq!(quill.validate(&doc), []);
+    let read = |doc: &Document, card: Option<usize>| {
+        let reader = quill.reader(doc);
+        let value = reader.at(card).unwrap().get("title").unwrap().unwrap();
+        value.as_str().unwrap().to_string()
+    };
+    assert_eq!(read(&doc, None), "The Printer Chronicles");
+    assert_eq!(read(&doc, Some(0)), "The *Long* Night");
+
+    let mut writer = quill.writer(&mut doc);
+    writer
+        .set("title", serde_json::json!("Plain *stars*"))
+        .unwrap();
+    let mut card = writer.card(0).unwrap();
+    card.set("title", serde_json::json!("The *Longest* Night"))
+        .unwrap();
+    assert!(card.set("title", serde_json::json!("one\n\ntwo")).is_err());
+    assert_eq!(
+        doc.main().title_markdown().as_deref(),
+        Some(r"Plain \*stars\*")
+    );
+    assert_eq!(
+        doc.cards()[0].title_markdown().as_deref(),
+        Some("The *Longest* Night")
+    );
+}
+
+/// A `text` field named `title` prints its title's words, an equation as its
+/// source, and a string its quill writes there is those words.
+#[test]
+fn a_text_title_prints_a_string_as_written() {
+    let quill = quill_from_yaml(TITLES);
+    let blank = || Document::parse("~~~yaml\n$quill: q@1.0\n~~~\n\n# chapter ::\n");
+    let print = |doc: &Document| {
+        let plate = quill.compile_data(doc, test_date()).unwrap();
+        let title = &plate["$cards"][0]["title"];
+        assert!(title.get("marks").is_none() && title.get("islands").is_none());
+        title["text"].as_str().unwrap().to_string()
+    };
+    for literal in ["$E=mc^2$", "Vec<T>", "a *b* c", "2 \\* 3 [x](y)", "# one"] {
+        let empty = blank().unwrap().document;
+        let mut stored = older_chapter(literal);
+        assert_eq!(print(&stored), literal);
+        assert_eq!(quill.conform(&mut stored).unwrap(), []);
+        assert_eq!(print(&stored), literal);
+        let writer = |doc: &mut Document, markdown: &str| {
+            let _ = quill.writer(doc).revise_document(markdown).unwrap();
+        };
+        for _ in 0..3 {
+            let markdown = stored.to_markdown();
+            stored = quill.parse(&markdown).unwrap().document;
+            assert_eq!(print(&stored), literal, "{markdown}");
+        }
+        let edited = "a *c* \\<d>";
+        let held = stored.to_markdown();
+        let spelled = held
+            .lines()
+            .find(|l| l.starts_with("# chapter ::"))
+            .unwrap();
+        writer(
+            &mut stored,
+            &held.replace(spelled, &format!("# chapter :: {edited}")),
+        );
+        assert_eq!(print(&stored), "a c <d>");
+
+        let mut raw = empty.clone();
+        raw.unchecked()
+            .store_field(Some(0), "title", serde_json::json!(literal))
+            .unwrap();
+        let held = raw.cards()[0].title_markdown().unwrap();
+        let line = format!("~~~yaml\n$quill: q\n~~~\n\n# chapter :: {literal}\n");
+        let line = Document::parse(&line).unwrap().document.cards()[0].title_markdown();
+        assert_eq!(Some(held), line, "with no quill at hand it is markdown");
+
+        let mut typed = empty.clone();
+        let mut writer = quill.writer(&mut typed);
+        writer.card(0).unwrap().set("title", literal).unwrap();
+        assert_eq!(print(&typed), literal);
+
+        let authored = serde_json::json!({
+            "cards": [{"kind": "chapter", "fields": {"title": literal}}]
+        });
+        let parsed = quill.from_authoring(&authored).unwrap();
+        assert_eq!(parsed.warnings, []);
+        assert_eq!(print(&parsed.document), literal);
+    }
+
+    let formatted = quillmark_content::markdown::from_markdown_admitting(
+        "The *energy* of $E=mc^2$",
+        crate::quill::Shape::Line.admit(),
+    )
+    .unwrap()
+    .content
+    .to_value();
+    let mut doc = chapter_titled(formatted.clone());
+    assert_eq!(print(&doc), "The energy of $E=mc^2$");
+    let held = doc.cards()[0].title();
+    let mut writer = quill.writer(&mut doc);
+    writer
+        .card(0)
+        .unwrap()
+        .set("title", "The energy of $E=mc^2$")
+        .unwrap();
+    assert_eq!(
+        doc.cards()[0].title(),
+        held,
+        "the words are the title's own"
+    );
+}
+
+/// A document whose `chapter`, whose title is a `text` field, holds `title`.
+fn chapter_titled(title: serde_json::Value) -> Document {
+    let source = "~~~yaml\n$quill: q@1.0\n~~~\n\n# chapter ::\n\nText.\n";
+    let blank = Document::parse(source).unwrap().document;
+    let mut row = serde_json::to_value(blank).unwrap();
+    row["cards"][0]["title"] = title;
+    serde_json::from_value(row).unwrap()
+}
+
+/// A document of an older row whose `chapter` holds `title` as a string.
+fn older_chapter(title: &str) -> Document {
+    let field = |key: &str, value: &str| serde_json::json!({"type": key, "value": value});
+    let body = quillmark_content::markdown::from_plaintext("Text.").to_value();
+    let row = serde_json::json!({
+        "schema": crate::document::STORAGE_V0_154_0,
+        "main": {
+            "payload": {"items": [field("quill", "q@1.0")]},
+            "body": quillmark_content::markdown::from_plaintext("").to_value(),
+        },
+        "cards": [{
+            "payload": {"items": [
+                field("kind", "chapter"),
+                {"type": "field", "key": "title", "value": title},
+            ]},
+            "body": body,
+        }],
+    });
+    serde_json::from_value(row).unwrap()
+}
+
+/// A document revise that leaves an older row's title alone leaves its words,
+/// whatever block they would open as markdown.
+#[test]
+fn a_document_revise_leaves_an_older_title_as_written() {
+    let quill = quill_from_yaml(TITLES);
+    for title in [
+        "1. One",
+        "# one",
+        "- x",
+        "> q",
+        "$$x$$",
+        "  indented",
+        "a *b*",
+    ] {
+        let mut doc = older_chapter(title);
+        let held = doc.cards()[0].title();
+        let edited = doc.to_markdown().replace("Text.", "Other text.");
+        let _ = quill.writer(&mut doc).revise_document(&edited).unwrap();
+        let read = quill.reader(&doc);
+        let read = read.at(Some(0)).unwrap().get("title").unwrap().unwrap();
+        assert_eq!(read.as_str(), Some(title));
+        assert_eq!(doc.cards()[0].title(), held);
+    }
+}
+
+/// A `text` title that holds formatting is revised in its plain words: each
+/// anchor holds where it was, one whose words go is reported, and the title's
+/// own words change nothing.
+#[test]
+fn a_formatted_text_title_revises_in_its_words() {
+    let quill = quill_from_yaml(TITLES);
+    let mut title = quillmark_content::markdown::from_markdown("*Energy* $E=mc^2$ in stars")
+        .unwrap()
+        .content;
+    let anchor = |id: &str, start, end| quillmark_content::model::Anchor {
+        id: id.into(),
+        start,
+        end,
+    };
+    title.anchors = vec![anchor("head", 0, 6), anchor("tail", 12, 17)];
+    title.validate().unwrap();
+    let words = "Energy $E=mc^2$ in stars";
+    let revise = |text: &str| {
+        let mut doc = chapter_titled(title.to_value());
+        let mut writer = quill.writer(&mut doc);
+        let mut card = writer.card(0).unwrap();
+        let receipt = card.revise("title", text, None).unwrap();
+        assert_eq!(receipt.hash, card.hash_of("title").unwrap());
+        (doc.cards()[0].title().unwrap(), receipt)
+    };
+
+    let (same, receipt) = revise(words);
+    assert_eq!(same, title);
+    assert!(receipt.applied.is_empty() && receipt.dropped_anchors.is_empty());
+
+    let (edited, receipt) = revise("Energy $E=mc^2$ in old stars");
+    assert_eq!(edited.text, "Energy $E=mc^2$ in old stars");
+    let held = |c: &quillmark_content::model::Content| -> Vec<(String, String)> {
+        let over = |a: &quillmark_content::model::Anchor| {
+            let words = c.text.chars().skip(a.start).take(a.end - a.start);
+            (a.id.clone(), words.collect())
+        };
+        c.anchors.iter().map(over).collect()
+    };
+    let pair = |id: &str, over: &str| (id.to_string(), over.to_string());
+    assert_eq!(
+        held(&edited),
+        [pair("head", "Energy"), pair("tail", "stars")]
+    );
+    assert!(receipt.dropped_anchors.is_empty());
+
+    let (cut, receipt) = revise("Energy $E=mc^2$");
+    assert_eq!(held(&cut), [pair("head", "Energy")]);
+    assert_eq!(receipt.dropped_anchors.len(), 1);
+}
+
+/// A revise with no quill at hand that keeps a title's words keeps the hash.
+#[test]
+fn an_unbound_revise_keeps_a_titles_words() {
+    let quill = quill_from_yaml(TITLES);
+    let source = "~~~yaml\n$quill: q@1.0\n~~~\n\n# chapter :: Vec\\<T>\n\nText.\n";
+    let mut doc = quill.parse(source).unwrap().document;
+    let (held, markdown) = (doc.clone(), doc.to_markdown());
+    let _ = doc.revise(&markdown).unwrap();
+    assert_eq!(doc.cards()[0].title(), held.cards()[0].title());
+    assert_eq!(doc.hash(), held.hash());
+}
+
+fn heading_levels(value: &serde_json::Value) -> Vec<u8> {
+    use quillmark_content::model::{BlockKind, Content};
+    let blocks = Content::from_value(value).unwrap().blocks.into_iter();
+    let level = |kind| match kind {
+        BlockKind::Heading { level, .. } => Some(level),
+        _ => None,
+    };
+    blocks.filter_map(|block| level(block.kind)).collect()
+}
+
+/// A row's headings stay at the level it holds, and a markdown string in it
+/// reads as one in any text does: loaded, printed, conformed, revised and saved.
+#[test]
+fn a_stored_heading_keeps_its_level() {
+    use crate::document::*;
+    let quill = quill_from_yaml(
+        r#"
+quill: { name: q, version: "1.0.0", backend: typst, description: d }
+schema:
+  main:
+    body: { description: The text. }
+    fields:
+      intro: { type: richtext, shape: blocks }
+      parts: { type: array, items: { type: richtext, shape: blocks } }
+"#,
+    );
+    let levels: Vec<u8> = (1..=6).collect();
+    let heading = |level: &u8| format!("{} H{level}", "#".repeat((*level).into()));
+    let text = levels.iter().map(heading).collect::<Vec<_>>().join("\n\n");
+    let field = |key: &str, value: serde_json::Value| serde_json::json!({"type": "field", "key": key, "value": value});
+    let kind = |level: &u8| serde_json::json!({"kind": "heading", "attrs": {"level": level}, "containers": []});
+    let body = serde_json::json!({
+        "text": levels.iter().map(|l| format!("H{l}")).collect::<Vec<_>>().join("\n"),
+        "lines": levels.iter().map(kind).collect::<Vec<_>>(),
+        "marks": [],
+        "islands": [],
+    });
+    for tag in [
+        STORAGE_V0_124_0,
+        STORAGE_V0_129_0,
+        STORAGE_V0_131_0,
+        STORAGE_V0_134_0,
+        STORAGE_V0_135_0,
+        STORAGE_V0_153_0,
+        STORAGE_V0_154_0,
+    ] {
+        let row = serde_json::json!({
+            "schema": tag,
+            "main": {"payload": {"items": [
+                {"type": "quill", "value": "q@1.0"},
+                field("intro", text.as_str().into()),
+                field("parts", serde_json::json!([text])),
+            ]}, "body": body},
+        });
+        let mut doc = Document::from_stored(&row.to_string()).unwrap().document;
+        let check = |doc: &Document| {
+            let plate = quill.compile_data(doc, test_date()).unwrap();
+            for value in [&plate["$body"], &plate["intro"], &plate["parts"][0]] {
+                assert_eq!(heading_levels(value), levels, "{tag}");
+            }
+        };
+        check(&doc);
+        let saved = serde_json::to_string(&doc).unwrap();
+        assert_eq!(serde_json::from_str::<Document>(&saved).unwrap(), doc);
+        let source = doc.to_markdown();
+        let _ = doc.revise(&source).unwrap();
+        check(&doc);
+        assert_eq!(quill.conform(&mut doc).unwrap(), []);
+        check(&doc);
+        assert!(doc.main().body_markdown().contains(&text));
+        check(&quill.parse(&doc.to_markdown()).unwrap().document);
+    }
+}
+
+/// A plain `#` in a field is a heading like any other, its text being no place
+/// a card line could stand.
+#[test]
+fn a_plain_heading_in_a_field_draws_no_warning() {
+    let quill = quill_from_yaml(
+        r#"
+quill: { name: q, version: "1.0.0", backend: typst, description: d }
+schema:
+  main:
+    fields: { intro: { type: richtext, shape: blocks } }
+"#,
+    );
+    let source = "~~~yaml\n$quill: q@1.0\nintro: |\n  # note :: One\n\n  ## Two\n~~~\n";
+    let parsed = quill.parse(source).unwrap();
+    assert_eq!(parsed.warnings, []);
+    let intro = parsed.document.main().payload().get("intro").unwrap();
+    assert_eq!(heading_levels(intro.as_json()), [1, 2]);
+}
+
+/// A card whose fields are none the kind declares may be a YAML sample its line
+/// took, and the warning says how to show one.
+#[test]
+fn an_undeclared_block_hints_at_showing_a_sample() {
+    let quill = quill_from_yaml(TITLES);
+    let hints = |card: &str| -> Vec<bool> {
+        let source = format!("~~~yaml\n$quill: q@1.0\nstray: 1\n~~~\n\n# note ::\n\n{card}\n");
+        let told = quill.validate(&Document::parse(&source).unwrap().document);
+        let unknown = |d: &Diagnostic| d.code.as_deref() == Some("validation::unknown_field");
+        let hints = told.into_iter().filter(unknown).map(|d| d.hint.unwrap());
+        hints.map(|hint| hint.contains("as a sample")).collect()
+    };
+    assert_eq!(hints("```yaml\nhost: a\nport: 1\n```"), [false, true, true]);
+    assert_eq!(hints("~~~yaml\n~~~\n\n```yaml\nhost: a\n```"), [false]);
+    assert_eq!(hints("A sample:\n\n```yaml\nhost: a\n```"), [false]);
+}
+
+/// A value conform makes a title is one as soon as it lands, so a saved row
+/// loads to the document that wrote it.
+#[test]
+fn a_conformed_title_is_the_titles_resting_form() {
+    let quill = quill_from_yaml(TITLES);
+    let source = "~~~yaml\n$quill: q@1.0\n~~~\n\n# chapter :: 2024\n";
+    let doc = quill.parse(source).unwrap().document;
+    assert_eq!(doc.cards()[0].title_markdown().as_deref(), Some("2024"));
+    let saved = serde_json::to_string(&doc).unwrap();
+    let loaded = Document::from_stored(&saved).unwrap();
+    assert_eq!(loaded.warnings, []);
+    assert_eq!(loaded.document, doc);
+    assert_eq!(loaded.document.hash(), doc.hash());
+    assert_eq!(serde_json::to_string(&loaded.document).unwrap(), saved);
+}
+
+/// A title written in a block stands on its `#` line and reads back from there
+/// to an equal document, whatever its kind.
+#[test]
+fn a_blocks_title_stands_on_its_line_and_reads_back() {
+    let quill = quill_from_yaml(
+        r#"
+quill: { name: q, version: "1.0.0", backend: typst, description: d }
+schema:
+  main: { title: { description: t }, fields: {} }
+  literal: { fields: { title: { type: text } } }
+"#,
+    );
+    let source = "~~~yaml\n$quill: q@1.0\ntitle: a *b*\n~~~\n\n\
+                  # literal ::\n\n~~~yaml\ntitle: 2 * 3 * 4\n~~~\n";
+    let doc = quill.parse(source).unwrap().document;
+    let written = doc.to_markdown();
+    for line in ["# a *b*\n", "# literal :: 2 \\* 3 \\* 4\n"] {
+        assert!(written.contains(line), "{written}");
+    }
+    let read = quill.parse(&written).unwrap();
+    assert_eq!(read.warnings, []);
+    assert_eq!(read.document, doc);
+}
+
+/// A string read as markdown says what that reading drops, once the kind is
+/// known to read it so; clearing a title says which anchors went with it.
+#[test]
+fn a_title_reports_what_it_loses() {
+    let quill = quill_from_yaml(TITLES);
+    let dropped = |parsed: &crate::document::Parsed| -> Vec<Option<String>> {
+        let warnings = parsed.warnings.iter();
+        warnings
+            .filter(|w| w.code.as_deref() == Some(crate::document::DROPPED_CONSTRUCT))
+            .map(|w| w.path.clone())
+            .collect()
+    };
+    let title = "The <blink>Long</blink> Night";
+    let source = format!("~~~yaml\n$quill: q@1.0\ntitle: {title}\n~~~\n");
+    let parsed = quill.parse(&source).unwrap();
+    assert_eq!(dropped(&parsed), [Some("main.title".to_string())]);
+    let authored = serde_json::json!({ "title": title });
+    let parsed = quill.from_authoring(&authored).unwrap();
+    assert_eq!(dropped(&parsed), [Some("main.title".to_string())]);
+
+    let mut row = serde_json::to_value(&parsed.document).unwrap();
+    row["main"]["title"]["anchors"] = serde_json::json!([{"id": "c1", "start": 4, "end": 8}]);
+    let mut doc: Document = serde_json::from_value(row).unwrap();
+    let set = quill.writer(&mut doc).set("title", "").unwrap();
+    assert_eq!(doc.main().title(), None);
+    assert_eq!(set.dropped_anchors.len(), 1);
+}
+
+/// A title waiting as a string reads as the line conform makes of it, so the
+/// text a form reads revises it to itself. One that reads as a space is none.
+#[test]
+fn a_title_waiting_as_a_string_reads_as_its_line() {
+    let quill = quill_from_yaml(TITLES);
+    for (title, read) in [
+        ("[a]: b", "\\[a\\]: b"),
+        ("- x", "\\- x"),
+        ("1. x", "1\\. x"),
+    ] {
+        let source = format!("~~~yaml\n$quill: q@1.0\ntitle: \"{title}\"\n~~~\n");
+        let mut doc = Document::parse(&source).unwrap().document;
+        let text = quill.reader(&doc).get("title").unwrap().unwrap();
+        assert_eq!(text.as_str(), Some(read));
+        let content = quill.reader(&doc).get_content("title").unwrap().unwrap();
+        assert_eq!(content.text, title);
+        let mut writer = quill.writer(&mut doc);
+        let receipt = writer.revise("title", read, None).unwrap();
+        assert!(receipt.applied.is_empty(), "{:?}", receipt.applied);
+    }
+    let blank = "~~~yaml\n$quill: q@1.0\ntitle: \"&#32;\"\n~~~\n";
+    assert_eq!(quill.parse(blank).unwrap().document.main().title(), None);
 }

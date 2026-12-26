@@ -66,7 +66,7 @@ def test_render_dates_a_today_field(engine, tmp_path):
         )
         return Quill.from_path(str(root))
 
-    doc = Document.parse("~~~card-yaml\n$quill: dated\n$kind: main\n~~~\n")
+    doc = Document.parse("~~~yaml\n$quill: dated\n~~~\n")
 
     pinned = dated_quill("pinned", "qm.data.issued == datetime(year: 2026, month: 3, day: 14)")
     engine.render(pinned, doc, OutputFormat.SVG, today=datetime.date(2026, 3, 14))
@@ -126,7 +126,7 @@ def test_a_render_draws_the_attachments_a_document_references(engine, tmp_path):
     )
     quill = Quill.from_path(str(tmp_path))
     doc = Document.parse(
-        "~~~\n$quill: images@1.0.0\nlogo:\n  src: logo.png\n  alt: The logo\n~~~\n\n![A dot](dot.png)\n"
+        "~~~yaml\n$quill: images@1.0.0\nlogo:\n  src: logo.png\n  alt: The logo\n~~~\n\n![A dot](dot.png)\n"
     )
     assert quill.references(doc) == ["logo.png", "dot.png"]
 

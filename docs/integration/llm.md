@@ -3,7 +3,7 @@ title: "Fill documents from an LLM"
 description: "Have a language model fill a Quillmark document: hand it the quill's JSON Schema, import its JSON reply, validate it, send the diagnostics back, and render."
 ---
 
-A model fills a document by writing JSON: `{fields, body, cards}`, each card `{kind, fields, body}`. Rich text and bodies are Markdown strings, and `null` means absent. The quill publishes the schema of that JSON, so the loop is:
+A model fills a document by writing JSON: `{title, fields, body, cards}`, each card `{kind, title, fields, body}`. Titles, rich text and bodies are Markdown strings, headings in a text start at `##`, and `null` means absent. The quill publishes the schema of that JSON, so the loop is:
 
 1. Give the model `quill.authoring_schema`, as a tool's input schema or in the prompt.
 2. Import its reply with `quill.from_authoring`.

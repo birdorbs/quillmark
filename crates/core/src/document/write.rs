@@ -18,9 +18,9 @@ use quillmark_content::model::IslandType;
 use quillmark_content::structural::{StructuralEdit, Wrap};
 use quillmark_content::units::{self, Units};
 
-use super::Card;
 use super::base::{check_base, content_hash};
 use super::edit::EditError;
+use super::{Card, TITLE_FIELD};
 use crate::value::QuillValue;
 
 /// Where an offset sits: the block holding it, by id and index, and that
@@ -36,15 +36,21 @@ pub struct Located {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target<'a> {
     Body,
-    /// A richtext field, an absent one the empty content.
+    /// The title, an absent one the empty content. A write that leaves it more
+    /// than one line is refused.
+    Title,
+    /// A richtext field, an absent one the empty content. [`TITLE_FIELD`] is
+    /// [`Title`](Self::Title), unless the card holds a field of that name.
     Field(&'a str),
 }
 
 impl<'a> Target<'a> {
-    /// The field's name, `None` for the body.
+    /// The field's name, [`TITLE_FIELD`] for the title and `None` for the
+    /// body.
     pub fn field(self) -> Option<&'a str> {
         match self {
             Target::Body => None,
+            Target::Title => Some(TITLE_FIELD),
             Target::Field(name) => Some(name),
         }
     }
@@ -158,17 +164,17 @@ impl Receipt {
 impl Card {
     /// The value at `target`.
     pub fn read<'t>(&self, target: impl Into<Target<'t>>) -> Result<Content, EditError> {
-        match target.into() {
-            Target::Body => Ok(self.body().clone()),
-            Target::Field(name) => self.richtext_value(name),
+        match target.into().field() {
+            None => Ok(self.body().clone()),
+            Some(name) => self.richtext_value(name),
         }
     }
 
     /// The hash of the value at `target`, the `base` a write to it names.
     pub fn hash_of<'t>(&self, target: impl Into<Target<'t>>) -> Result<String, EditError> {
-        match target.into() {
-            Target::Body => Ok(self.body_hash()),
-            Target::Field(name) => self.field_hash(name),
+        match target.into().field() {
+            None => Ok(self.body_hash()),
+            Some(name) => self.field_hash(name),
         }
     }
 
@@ -179,9 +185,9 @@ impl Card {
         &self,
         target: impl Into<Target<'t>>,
     ) -> Result<quillmark_content::markdown::Annotated, EditError> {
-        match target.into() {
-            Target::Body => Ok(self.body_annotated()),
-            Target::Field(name) => self.field_annotated(name),
+        match target.into().field() {
+            None => Ok(self.body_annotated()),
+            Some(name) => self.field_annotated(name),
         }
     }
 
@@ -425,6 +431,16 @@ impl Card {
             keeps_ext_islands(&now, &applied.content)?;
             applied.dropped = change::lost_anchors(&now, &applied.content, |_| true);
         }
+        if target.field() == Some(TITLE_FIELD) && applied.content.is_blank() {
+            // A blank title is none, so the write is the one that clears it.
+            let none = Content::empty();
+            let cleared = diff::replace(&now, &none).map_err(|e| EditError::change(e.into()))?;
+            applied = change::apply(&now, &cleared).map_err(EditError::change)?;
+            applied.dropped = change::lost_anchors(&now, &none, |_| true);
+            applied.moved = Default::default();
+            applied.content = none;
+            minted = BTreeMap::new();
+        }
         let shown = match u {
             Some(u) => {
                 units::change_from_scalars(&applied.applied, &now, u).map_err(EditError::change)?
@@ -468,27 +484,16 @@ impl Card {
     ) -> Result<Receipt, EditError> {
         write(self)?;
         let after = self.read(target)?;
-        let change = diff::diff(&before, &after).map_err(|e| EditError::change(e.into()))?;
-        let applied = change::apply(&before, &change).map_err(EditError::change)?;
-        let dropped_anchors = change::lost_anchors(&before, &after, |_| true);
         let hash = self.hash_now(target, &after);
-        Ok(Receipt {
-            applied: applied.applied,
-            hash,
-            dropped_anchors,
-            moved_anchors: applied.moved,
-            warnings,
-            minted: applied.minted,
-            counted: Counted::Content(Arc::new(before)),
-        })
+        receipt(before, &after, hash, warnings)
     }
 
     /// The hash of `now`, the value at `target`: the one the last write left
     /// there, or `now` hashed.
-    fn hash_now(&self, target: Target<'_>, now: &Content) -> String {
-        let held = match target {
-            Target::Body => self.hashes.body(),
-            Target::Field(name) => self.hashes.field(name),
+    pub(super) fn hash_now(&self, target: Target<'_>, now: &Content) -> String {
+        let held = match target.field() {
+            None => self.hashes.body(),
+            Some(name) => self.hashes.field(name),
         };
         held.map_or_else(|| content_hash(now), str::to_string)
     }
@@ -503,14 +508,24 @@ impl Card {
         content: Content,
     ) -> Result<String, EditError> {
         let hash = content_hash(&content);
+        // A `title` field is a value no title holds, which a write may edit.
+        let held = self.payload();
+        let titles = target == Target::Title
+            || target == Target::Field(TITLE_FIELD) && held.get(TITLE_FIELD) == held.title_value();
+        if titles && !crate::quill::Shape::Line.admits(&content) {
+            return Err(EditError::FieldNotSingleLine {
+                field: TITLE_FIELD.to_string(),
+                codec: super::edit::CODEC_RICHTEXT.to_string(),
+            });
+        }
         if content != *before {
-            match target {
-                Target::Field(name) => {
+            match target.field() {
+                Some(name) => {
                     self.payload_mut()
                         .insert(name.to_string(), QuillValue::from_json(content.to_value()))
                         .map_err(EditError::InvalidPayload)?;
                 }
-                Target::Body => self.set_body(content),
+                None => self.set_body(content),
             }
         }
         self.remember_hash(target.field(), hash.clone());
@@ -601,4 +616,26 @@ fn steps_in(change: &Change) -> usize {
             _ => 1,
         })
         .sum()
+}
+
+/// The receipt of a write that took `before`, the value the caller read, to
+/// `after`, which hashes to `hash`: the change between them, in scalars.
+pub(super) fn receipt(
+    before: Content,
+    after: &Content,
+    hash: String,
+    warnings: Vec<ImportWarning>,
+) -> Result<Receipt, EditError> {
+    let change = diff::diff(&before, after).map_err(|e| EditError::change(e.into()))?;
+    let applied = change::apply(&before, &change).map_err(EditError::change)?;
+    let dropped_anchors = change::lost_anchors(&before, after, |_| true);
+    Ok(Receipt {
+        applied: applied.applied,
+        hash,
+        dropped_anchors,
+        moved_anchors: applied.moved,
+        warnings,
+        minted: applied.minted,
+        counted: Counted::Content(Arc::new(before)),
+    })
 }

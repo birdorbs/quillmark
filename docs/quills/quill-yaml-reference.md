@@ -32,7 +32,7 @@ typst:
 
 A file has three sections: `quill` (required), `schema` and the backend's own section, such as `typst`. Fields are declared on a card, so the document's own fields go under `schema.main.fields`, never at the root.
 
-The file is read strictly: an unknown key, a key with no value or a value of the wrong shape is an error. Only `schema:`, the backend's section and a card's [`body:`](#card-level-body) may stand bare. `npx quillmark check <quill_dir>` reports every error in one pass. Rules it reports with a fix are not listed here.
+The file is read strictly: an unknown key, a key with no value or a value of the wrong shape is an error. Only `schema:`, the backend's section and a card's [`title:`](#card-level-title) and [`body:`](#card-level-body) may stand bare. `npx quillmark check <quill_dir>` reports every error in one pass. Rules it reports with a fix are not listed here.
 
 ## Traps
 
@@ -62,7 +62,7 @@ An editor running the YAML language server, such as VS Code with the Red Hat YAM
 | `requires` | The oldest Quillmark the quill loads on: `">=MAJOR.MINOR"` or `">=MAJOR.MINOR.PATCH"`. Quote it, since a bare `>` opens a YAML folded scalar |
 | `exclude` | Gitignore patterns for files in the quill's directory that are not part of the quill |
 
-`quill.description` describes the package. The document's own label is `main`'s `title` and `description`.
+`quill.description` describes the package. The document's own label and description are `main`'s.
 
 **`exclude`** is a list of quoted gitignore patterns read from the quill root: `"*.pdf"` matches at any depth, `"/notes.md"` at the root alone, `"drafts/"` a directory, and `"!cover.pdf"` keeps a file an earlier pattern left out.
 
@@ -70,9 +70,9 @@ Some paths are never part of a quill: `.git`, `target`, `node_modules` and `out`
 
 ## `schema` section
 
-`schema:` declares what a document holds, one entry per card: `main`, the document itself, and each [card kind](#card-kinds). Every entry takes the same keys: `fields`, and optionally `title`, `description` and `body`. A card kind also takes `seed`. A document names each the same way: `$kind: main` on its first block, `$kind: <name>` on a card.
+`schema:` declares what a document holds, one entry per card: `main`, the document itself, and each [card kind](#card-kinds). Every entry takes the same keys: `fields`, and optionally `label`, `description`, `title` and `body`. A card kind also takes `seed`. A document's first part is `main`, and each card names its kind on the line that opens it.
 
-Field keys are `snake_case` at every depth, and `body` is reserved for the card's own body. Fields display in the order they are declared.
+Field keys are `snake_case` at every depth, and `body` is reserved for the card's own body, as `title` is where the card declares a [`title`](#card-level-title). A field named `title` holds the card's title, so it is `text` or `richtext`. Fields display in the order they are declared.
 
 ### Field properties
 
@@ -364,12 +364,12 @@ classification:
 
 ## Card kinds
 
-Every entry of `schema:` but `main` is a card kind: a block a document repeats any number of times, in any order. A kind name is `snake_case`. A document writes a card as a `~~~` block with `$kind: <kind>` ([Fields and cards](../authoring/markdown-syntax.md#fields-and-cards)).
+Every entry of `schema:` but `main` is a card kind: a part a document repeats any number of times, in any order. A kind name is `snake_case`. A document opens a card on a line `# <kind> :: <title>` ([Title, fields and cards](../authoring/markdown-syntax.md#title-fields-and-cards)).
 
 ```yaml
 schema:
   indorsement:
-    title: Routing indorsement
+    label: Routing indorsement
     description: Chain of routing endorsements.
     body:
       description: The indorsement text.
@@ -377,9 +377,28 @@ schema:
       from: { type: text }
 ```
 
-`title` is the kind's label in an add-card menu. The key, stored as `$kind`, can stay while the title changes.
+`label` is what an editor calls the kind, as in an add-card menu. Without one it humanizes the kind's name. The name can stay while the label changes.
 
 **Card or row.** A card is a part someone writes, in document order among other kinds, or one that holds flowing prose. A repeated record someone fills in is a row: an `array` of `object` on its parent. A kind with no `body:` draws the warning `quill::bodiless_card_kind`, which points at that shape. Ignore it for a kind that exists for its position, such as a page break.
+
+### Card-level `title`
+
+Every card, the document included, can hold a title: one line of `richtext`. A kind declares `title:` when the plate prints it, and the plate reads it as `$title`. On a kind that declares none, a title names the card for its writer and prints nowhere.
+
+```yaml
+schema:
+  finding:
+    label: Finding
+    title:
+      description: The weakness in a few words.
+      example: SQL injection in the login form
+      max: 80
+    body:
+```
+
+A bare `title:` is enough. It takes four keys: `description`, what the title says, and `default`, `example` and `max`, which mean what they mean on a [field](#field-properties). A blank title prints the `default`. A kind that declares `title:` has no field named `title`, and an `acroform` quill declares none.
+
+A `title:` of plain text, `title: Finding`, is read as the kind's `label`, so it stands beside no `label:`.
 
 ### Card-level `body`
 
@@ -387,7 +406,7 @@ A card takes body prose, the Markdown after its fields, only when its kind decla
 
 ### Card-level `seed`
 
-`seed` is what a new card of the kind starts with: values for its fields and an optional `$body`. `main` takes none. It has the same shape as a document's `$seed.<kind>`, so a block copies between the two unchanged.
+`seed` is what a new card of the kind starts with: values for its fields, and an optional `$title` and `$body`. `main` takes none. The title is seeded under `$title` alone: a `title` key names a field, and fails the load on a kind that declares none by that name. `seed` has the same shape as a document's `$seed.<kind>`, so a block copies between the two unchanged.
 
 ```yaml
 schema:
@@ -403,7 +422,7 @@ schema:
 ```
 
 - A seeded value becomes the card's own content: it prints, and later changes to `seed` do not reach existing cards. What renders when nobody answers is a `default`.
-- A document's `$seed.<kind>` replaces it whole, `$body` included; `$seed.<kind>: {}` seeds nothing.
+- A document's `$seed.<kind>` replaces it whole, `$title` and `$body` included; `$seed.<kind>: {}` seeds nothing.
 
 ## `typst` section
 

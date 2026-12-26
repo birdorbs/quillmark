@@ -15,7 +15,7 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map as JsonMap, Value as JsonValue};
 
-use super::payload::{MetaKey, Payload, PayloadItem, trim_comment_text};
+use super::payload::{MetaKey, Payload, PayloadItem, TITLE_FIELD, trim_comment_text};
 use super::{Card, EditError};
 use crate::error::diag_args;
 use crate::error::{Diagnostic, Severity};
@@ -49,8 +49,8 @@ pub enum PayloadItemWire {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CardWire {
-    /// The block's `$kind` (e.g. `"endorsement"`); empty string when the block
-    /// declares no `$kind`. Kept non-optional to match the binding read shape.
+    /// The card's kind (e.g. `"endorsement"`); empty string when it has
+    /// none. Kept non-optional to match the binding read shape.
     #[serde(default)]
     pub kind: String,
     /// A composable card's `$id`. Omitted on the main card, and on input for
@@ -61,6 +61,10 @@ pub struct CardWire {
     /// main card only. Omitted when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quill: Option<String>,
+    /// The card's title, one line of canonical Content-JSON. A markdown string
+    /// is read as one. Omitted when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<JsonValue>,
     /// The block's opaque `$ext` map, if declared. Omitted when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ext: Option<JsonMap<String, JsonValue>>,
@@ -97,6 +101,7 @@ impl CardWire {
             kind,
             id: None,
             quill: None,
+            title: None,
             ext: None,
             seed: None,
             payload_items: Vec::new(),
@@ -146,11 +151,12 @@ impl WireError {
 
 impl From<&Card> for CardWire {
     fn from(card: &Card) -> Self {
-        let mut wire = CardWire::new(String::new(), card.body().to_value());
+        let kind = card.kind().unwrap_or_default().to_string();
+        let mut wire = CardWire::new(kind, card.body().to_value());
+        wire.title = card.payload().title_value().map(|t| t.as_json().clone());
         for item in card.payload().items() {
             match item {
                 PayloadItem::Quill { reference } => wire.quill = Some(reference.to_string()),
-                PayloadItem::Kind { value } => wire.kind = value.clone(),
                 PayloadItem::Id { value } => wire.id = Some(value.clone()),
                 PayloadItem::Meta {
                     key: MetaKey::Ext,
@@ -206,14 +212,28 @@ impl TryFrom<CardWire> for Card {
             .collect::<Result<Vec<_>, WireError>>()?;
 
         // Applying each `$` entry through its setter keeps the canonical
-        // `$quill < $kind < $id < $ext < $seed` ordering regardless of input order.
+        // `$quill < $id < $ext < $seed` ordering regardless of input order.
         let mut payload = Payload::from_items(items);
+        payload.lift_title();
+        if let Some(title) = wire.title.filter(|title| !title.is_null()) {
+            if payload.get(TITLE_FIELD).is_some() {
+                return Err(WireError::Edit(EditError::InvalidPayload(
+                    super::edit::PayloadViolation::DuplicateField {
+                        key: TITLE_FIELD.to_string(),
+                    },
+                )));
+            }
+            let title = title_from_wire(title)?;
+            payload
+                .insert(TITLE_FIELD, title)
+                .map_err(|v| WireError::Edit(EditError::InvalidPayload(v)))?;
+        }
         if let Some(value) = wire.quill {
             let reference = QuillReference::from_str(&value)
                 .map_err(|reason| WireError::InvalidQuillReference { value, reason })?;
             payload.set_quill(reference);
         }
-        // No `$kind` check, and none on `$quill`/`$seed` above: all three are
+        // No check of the kind, and none on `$quill`/`$seed` above: all three are
         // positional and belong to `Unchecked::insert_card`
         // (`check_composable_placement`).
         if !wire.kind.is_empty() {
@@ -234,6 +254,19 @@ impl TryFrom<CardWire> for Card {
         let body = body_from_wire(&wire.body)?;
         Ok(Card::from_parts(payload, body))
     }
+}
+
+/// Check that a title can hold `title`, a [`CardWire::title`], and refuse it as
+/// the typed write does. A string is markdown of one line.
+fn title_from_wire(title: JsonValue) -> Result<QuillValue, WireError> {
+    let title = QuillValue::from_json(title);
+    let (title, _) = super::edit::resolve_field_write(
+        TITLE_FIELD,
+        &title,
+        crate::quill::TitleCardSchema::plain(),
+        &crate::path::DocPath::new(),
+    )?;
+    Ok(title)
 }
 
 /// Read a [`CardWire::body`] into a [`Content`](quillmark_content::model::Content) content. The body is the source
@@ -292,7 +325,7 @@ mod tests {
     fn card_wire_round_trips_quill_fields_and_comment() {
         let mut payload = Payload::from_items(vec![
             PayloadItem::comment("a note"),
-            PayloadItem::field("title", QuillValue::from_json(json!("Hi"))),
+            PayloadItem::field("subject", QuillValue::from_json(json!("Hi"))),
             PayloadItem::field("count", QuillValue::from_json(json!(3))),
         ]);
         payload.set_quill("memo@1.2.3".parse().unwrap());
@@ -314,6 +347,7 @@ mod tests {
             id: None,
             kind: "note".to_string(),
             quill: None,
+            title: None,
             ext: None,
             seed: None,
             payload_items: vec![PayloadItemWire::Field {
@@ -338,6 +372,7 @@ mod tests {
             id: None,
             kind: String::new(),
             quill: Some("@nope".to_string()),
+            title: None,
             ext: None,
             seed: None,
             payload_items: Vec::new(),

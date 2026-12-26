@@ -26,8 +26,7 @@ schema:
 "#;
 
 fn document() -> Document {
-    let markdown = "~~~\n$quill: today_probe@0.1.0\n$kind: main\n\
-                    signed: today\nstamps: [today, 2026-01-02]\nreview: { due: today }\n~~~\n";
+    let markdown = "~~~yaml\n$quill: today_probe@0.1.0\nsigned: today\nstamps: [today, 2026-01-02]\nreview: { due: today }\n~~~\n";
     Document::parse(markdown).expect("parses").document
 }
 

@@ -1,7 +1,7 @@
 mod anchor_tests;
 mod assemble_tests;
 mod base_tests;
-mod card_fence_tests;
+mod card_line_tests;
 mod edit_tests;
 mod emit_tests;
 mod ext_tests;
@@ -12,6 +12,7 @@ mod multibyte_tests;
 mod properties;
 mod revise_tests;
 mod seed_tests;
+mod title_tests;
 mod transient_tests;
 mod write_tests;
 
@@ -40,7 +41,7 @@ pub(super) fn fixtures_root() -> PathBuf {
 }
 
 /// Every `.md` reachable from `root`, recursively. Includes bundled quill
-/// `README.md`s, which carry no root card-yaml block and are skipped at parse.
+/// `README.md`s, which carry no root fields block and are skipped at parse.
 pub(super) fn collect_md_files(root: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(root) else {
         return;

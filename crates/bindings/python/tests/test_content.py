@@ -7,7 +7,7 @@ from quillmark import Document, diff, export_markdown, import_markdown, invert, 
 
 from conftest import raises_edit_code
 
-MD = "~~~card-yaml\n$quill: test_quill\n~~~\n\nhello world\n"
+MD = "~~~yaml\n$quill: test_quill\n~~~\n\nhello world\n"
 
 
 def test_a_receipt_carries_the_normalized_change_which_invert_undoes():
@@ -43,14 +43,14 @@ def test_a_refused_change_writes_nothing():
 
 
 def test_offsets_count_code_points():
-    doc = Document.parse("~~~card-yaml\n$quill: test_quill\n~~~\n\n😀 **bold**\n")
+    doc = Document.parse("~~~yaml\n$quill: test_quill\n~~~\n\n😀 **bold**\n")
     assert doc.read()["marks"] == [{"start": 2, "end": 6, "type": "strong"}]
     doc.apply({"steps": [{"splice": {"at": 1, "delete": "", "insert": "!"}}]})
     assert doc.read()["text"] == "😀! bold"
 
 
 def test_revise_and_replace_name_the_anchors_they_drop():
-    doc = Document.parse("~~~card-yaml\n$quill: test_quill\n~~~\n\nThe committee met on Monday to plan.\n")
+    doc = Document.parse("~~~yaml\n$quill: test_quill\n~~~\n\nThe committee met on Monday to plan.\n")
     doc.apply({"steps": [{"anchor": {"id": "m1", "start": 14, "end": 27}}]})
     assert doc.to_markdown_at(annotated=True)["markdown"] == 'The committee <qm-anchor ref="m1"></qm-anchor>met on Monday to plan.'
     receipt = doc.revise("The board met on Monday to plan.")
@@ -68,7 +68,7 @@ def test_revise_and_replace_name_the_anchors_they_drop():
 def test_diff_answers_without_a_document():
     doc = Document.parse(MD)
     before = doc.read()
-    doc2 = Document.parse("~~~card-yaml\n$quill: test_quill\n~~~\n\nhello brave world\n")
+    doc2 = Document.parse("~~~yaml\n$quill: test_quill\n~~~\n\nhello brave world\n")
     doc.apply(diff(before, doc2.read()))
     assert doc.read()["text"] == "hello brave world"
 

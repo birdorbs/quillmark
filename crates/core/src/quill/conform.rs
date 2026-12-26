@@ -25,7 +25,7 @@ use super::{CardSchema, QuillConfig};
 /// consumer that only routes on codes.
 #[derive(Debug, thiserror::Error)]
 pub enum BoundParseError {
-    /// The markdown is not a well-formed card-yaml document.
+    /// The markdown is not a well-formed document.
     #[error(transparent)]
     Parse(#[from] ParseError),
     /// The document is well-formed but declares a different `$quill`
@@ -82,7 +82,7 @@ impl Quill {
     /// mutation**, so a mismatch (`quill::name_mismatch` /
     /// `quill::version_mismatch`) leaves `doc` untouched.
     ///
-    /// The walk covers the main card and every composable card whose `$kind`
+    /// The walk covers the main card and every composable card whose kind
     /// resolves, recursing through array `items` and object `properties`. A
     /// field whose type tree bears no content leaf is outside the walk, and a
     /// value the strict write refuses stays as authored under a `conform::*`
@@ -111,7 +111,7 @@ impl QuillConfig {
             &mut diags,
         );
         for (index, card) in doc.cards_vec_mut().iter_mut().enumerate() {
-            // A card whose `$kind` declares no schema has no declared field to
+            // A card whose kind declares no schema has no declared field to
             // conform: it passes untouched, as the render gate passes it. The
             // kind is copied out so the card is free to be borrowed mutably.
             let Some(kind) = card.kind().map(str::to_string) else {
@@ -127,7 +127,7 @@ impl QuillConfig {
 }
 
 /// Conform one card's declared content fields in place. Field-name resolution
-/// is the render gate's raw lookup (`schema.fields.get(name)`, no NFC respelling)
+/// is the render gate's raw lookup (`schema.declared_cell(name)`, no NFC respelling)
 /// so the two walks cannot diverge on which fields count as declared.
 fn conform_card(schema: &CardSchema, card: &mut Card, base: &DocPath, diags: &mut Vec<Diagnostic>) {
     let mut updates: Vec<(String, QuillValue)> = Vec::new();
@@ -135,7 +135,7 @@ fn conform_card(schema: &CardSchema, card: &mut Card, base: &DocPath, diags: &mu
         let PayloadItem::Field { key: name, value } = item else {
             continue;
         };
-        let Some(field) = schema.fields.get(name) else {
+        let Some(field) = schema.declared_cell(name) else {
             continue;
         };
         // Only a field whose type tree bears a content leaf has a resting form
@@ -157,6 +157,7 @@ fn conform_card(schema: &CardSchema, card: &mut Card, base: &DocPath, diags: &mu
     for (name, value) in updates {
         card.payload_mut().replace_keeping_nested(&name, value);
     }
+    card.payload_mut().lift_title();
 }
 
 /// The `conform::*` diagnostic for a value the strict write refuses: the

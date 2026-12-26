@@ -52,7 +52,7 @@ describe('Document.parse', () => {
     const doc = Document.parse(TEST_MARKDOWN)
 
     expect(doc.quillRef).toBe('test_quill')
-    expect(field(doc.main, 'title')).toBe('Test Document')
+    expect(doc.main.title.text).toBe('Test Document')
     expect(field(doc.main, 'author')).toBe('Test Author')
     for (const key of ['quill', '$quill', '$body', '$cards']) {
       expect(hasField(doc.main, key)).toBe(false)
@@ -70,7 +70,7 @@ describe('Document JSON DTO: toStored / fromStored', () => {
     const dto = Document.parse(TEST_MARKDOWN).toStored()
     expect(typeof dto).toBe('string')
     expect(JSON.parse(dto).schema).toBe(Document.currentStorageVersion())
-    const carded = Document.parse(`${TEST_MARKDOWN}\n\n~~~\n$kind: note\n~~~\n`).toStored()
+    const carded = Document.parse(`${TEST_MARKDOWN}\n\n# note ::\n`).toStored()
     expect(JSON.parse(carded).schema).toBe(Document.currentStorageVersion())
   })
 
@@ -82,7 +82,7 @@ describe('Document JSON DTO: toStored / fromStored', () => {
     const restored = Document.fromStored(doc.toStored())
 
     expect(restored.equals(doc)).toBe(true)
-    expect(field(restored.main, 'title')).toBe('New Title')
+    expect(restored.main.title.text).toBe('New Title')
     expect(restored.cards[0].kind).toBe('note')
     expect(exportMarkdown(restored.cards[0].body)).toBe('Hello')
   })
@@ -129,7 +129,7 @@ schema:
       makeQuill({ name: 'notes', plate: NOTES_PLATE, quillYaml: NOTES_QUILL_YAML }),
     )
     const doc = quill.parse(
-      '~~~card-yaml\n$quill: notes\nnotes: [42]\n~~~\n\nAlpha ![a](images/a.png)\n',
+      '~~~yaml\n$quill: notes\nnotes: [42]\n~~~\n\nAlpha ![a](images/a.png)\n',
     )
 
     const loaded = doc.warnings.find((d) => d.code === 'conform::field_decode')
@@ -151,9 +151,10 @@ describe('Document editor surface: storeField / removeField', () => {
   it('storeField writes a field and removeField returns it, undefined when absent', () => {
     const doc = Document.parse(TEST_MARKDOWN)
     doc._uncheckedStoreField('title', 'Updated')
-    expect(field(doc.main, 'title')).toBe('Updated')
-    expect(doc.removeField('title')).toBe('Updated')
-    expect(hasField(doc.main, 'title')).toBe(false)
+    const { title } = doc.main
+    expect(title.text).toBe('Updated')
+    expect(doc.removeField('title')).toEqual(title)
+    expect(doc.main.title).toBeUndefined()
     expect(doc.removeField('title')).toBeUndefined()
   })
 })
@@ -166,7 +167,7 @@ describe('Document editor surface: addresses', () => {
     expect(write(Object.create({ card: 0 }))).toThrow('addr must be a plain object')
     expect(write(Object.defineProperty({}, 'crad', { value: 0 }))).toThrow('unknown key `crad`')
     expect(write(Object.create(Object.assign(Object.create(null), { crad: 0 })))).toThrow('unknown key `crad`')
-    expect(field(doc.main, 'title')).not.toBe('x')
+    expect(doc.main.title.text).toBe('Test Document')
   })
 
   it('a value whose read throws is refused, and the document stays readable and writable', () => {
@@ -189,7 +190,7 @@ describe('Document editor surface: addresses', () => {
     }
     expect(() => doc.read({ get card() { throw new Error('getter threw') } })).toThrow(/throws: getter threw/)
     doc._uncheckedStoreField('title', 'y')
-    expect(field(doc.main, 'title')).toBe('y')
+    expect(doc.main.title.text).toBe('y')
   })
 
   it('a number JSON cannot hold is refused, where it would read back as null', () => {
@@ -198,7 +199,7 @@ describe('Document editor surface: addresses', () => {
       expectEditCode(() => doc._uncheckedStoreField('title', { n: [n] }), 'runtime::not_finite')
       expectEditCode(() => doc._uncheckedInsertCard(makeCard('note', { n })), 'runtime::not_finite')
     }
-    expect(field(doc.main, 'title')).toBe('Test Document')
+    expect(doc.main.title.text).toBe('Test Document')
     expect(doc.cards).toEqual([])
   })
 })
@@ -259,7 +260,7 @@ describe('Document editor surface: setQuillRef / replace / revise', () => {
 })
 
 describe('Document comment anchors: anchorContexts / reattach / droppedAnchors', () => {
-  const MD = '~~~\n$quill: q\n~~~\n\nThe committee met on Monday to plan.\n\n~~~\n$kind: note\n~~~\n\nA note.\n'
+  const MD = '~~~yaml\n$quill: q\n~~~\n\nThe committee met on Monday to plan.\n\n# note ::\n\nA note.\n'
   const anchoredDoc = () => {
     const doc = Document.parse(MD)
     doc.apply({}, { steps: [{ anchor: { id: 'm1', start: 14, end: 27 } }] })
@@ -307,14 +308,14 @@ describe('Document comment anchors: anchorContexts / reattach / droppedAnchors',
 })
 
 describe('Card ids', () => {
-  const MD = '~~~\n$quill: q\n~~~\n\n~~~\n$kind: note\n~~~\n\nA note about the orchard rows.\n'
+  const MD = '~~~yaml\n$quill: q\n~~~\n\n# note ::\n\nA note about the orchard rows.\n'
 
   it('a composable card carries its $id through markdown and placement', () => {
     const doc = Document.parse(MD)
     const id = doc.cards[0].id
     expect(id).toMatch(/^c[a-z2-9]{5}$/)
     expect(doc.main.id).toBeUndefined()
-    expect(doc.toMarkdown()).toContain(`$kind: note\n$id: ${id}\n`)
+    expect(doc.toMarkdown()).toContain(`# note ::\n\n~~~yaml\n$id: ${id}\n~~~\n`)
     expect(Document.parse(doc.toMarkdown()).cards[0].id).toBe(id)
 
     doc._uncheckedInsertCard(makeCard('note', {}, 'Placed.'))
@@ -352,7 +353,7 @@ describe('Content model: importMarkdown / exportMarkdown', () => {
   })
 
   it('offsets cross in UTF-16 code units', () => {
-    const doc = Document.parse('~~~card-yaml\n$quill: test_quill\n~~~\n\n😀 **bold**\n')
+    const doc = Document.parse('~~~yaml\n$quill: test_quill\n~~~\n\n😀 **bold**\n')
     const { text, marks } = doc.read({})
     expect(marks).toEqual([{ start: 3, end: 7, type: 'strong' }])
     expect(text.slice(3, 7)).toBe('bold')
@@ -364,8 +365,22 @@ describe('Content model: importMarkdown / exportMarkdown', () => {
     expect(() => doc.replace({}, { text: '😀', blocks: [{ id: 'b0', kind: 'para' }], marks: [{ start: 1, end: 2, type: 'strong' }] })).toThrow(/inside a character/)
   })
 
+  it('a title counts in UTF-16 as a text does', () => {
+    const doc = Document.parse('# 😀 **bold**\n\n~~~yaml\n$quill: test_quill\n~~~\n')
+    const at = { field: 'title' }
+    const marks = [{ start: 3, end: 7, type: 'strong' }]
+    expect(doc.main.title.marks).toEqual(marks)
+    expect(doc.read(at).marks).toEqual(marks)
+    const { applied } = doc.apply(at, { steps: [{ splice: { at: 2, delete: '', insert: '!' } }] })
+    expect(applied.steps[0].splice.at).toBe(2)
+    expect(doc.main.title.text).toBe('😀! bold')
+    expect(doc.main.title.marks).toEqual([{ start: 4, end: 8, type: 'strong' }])
+    const { title } = doc.main
+    expect(doc.removeField(at)).toEqual(title)
+  })
+
   it('a step holding a key it does not define is refused and writes nothing', () => {
-    const doc = Document.parse('~~~card-yaml\n$quill: test_quill\n~~~\n\nhello world\n')
+    const doc = Document.parse('~~~yaml\n$quill: test_quill\n~~~\n\nhello world\n')
     const held = doc.read({})
     expect(() => doc.apply({}, { steps: [{ splice: { at: 0, delet: 'hello', insert: 'hi' } }] })).toThrow(/delet/)
     expect(() => doc.apply({}, { steps: [{ mark: { start: 0, end: 5, type: 'strong', add: true, qoute: 'hello' } }] })).toThrow(/qoute/)
@@ -400,7 +415,8 @@ describe('Content predicates: isInline / isLines / isPlain', () => {
 describe('Document-model path: parseDocPath / formatDocPath', () => {
   // Every emitted shape routes on tagged segments, not on a regex.
   const cases = [
-    ['main.title', [{ seg: 'main' }, { seg: 'field', name: 'title' }]],
+    ['main.title', [{ seg: 'main' }, { seg: 'title' }]],
+    ['main.author', [{ seg: 'main' }, { seg: 'field', name: 'author' }]],
     [
       'main.recipients[0].name',
       [
@@ -447,15 +463,15 @@ describe('formatDiagnostic', () => {
 })
 
 describe('Document-model path: pathFor / cardPath', () => {
-  const MD = `~~~card-yaml
+  const MD = `~~~yaml
 $quill: test_quill
-$kind: main
 ~~~
 
 Main body.
 
-~~~card-yaml
-$kind: note
+# note ::
+
+~~~yaml
 from: x
 ~~~
 
@@ -471,7 +487,7 @@ Kinded card.
       [doc.pathFor({}), 'main.body'],
       [doc.pathFor('intro'), 'main.intro'],
       [doc.pathFor({ field: 'intro' }), 'main.intro'],
-      // A card root is kind-qualified off the live card's stored `$kind`.
+      // A card root is kind-qualified off the live card's kind.
       [doc.pathFor({ card: 0 }), 'cards.note[0].body'],
       [doc.pathFor({ card: 0, field: 'from' }), 'cards.note[0].from'],
       [doc.cardPath(0), 'cards.note[0]'],
@@ -488,7 +504,7 @@ Kinded card.
 // none, its receipt's `applied` inverts, and `diff` answers without a
 // document.
 describe('Document apply: the write primitive', () => {
-  const blankDoc = () => Document.parse('~~~card-yaml\n$quill: commit_test\n~~~\n\nBody.')
+  const blankDoc = () => Document.parse('~~~yaml\n$quill: commit_test\n~~~\n\nBody.')
 
   it('a receipt carries the normalized change, which invert undoes, and the next base', () => {
     const doc = blankDoc()
@@ -615,23 +631,21 @@ describe('Document apply: the write primitive', () => {
 })
 
 describe('Document editor surface: card mutations', () => {
-  const MD_WITH_CARDS = `~~~card-yaml
+  const MD_WITH_CARDS = `~~~yaml
 $quill: test_quill
-$kind: main
 ~~~
 
 Body.
 
-~~~card-yaml
-$kind: note
+# note ::
+
+~~~yaml
 foo: bar
 ~~~
 
 Card one.
 
-~~~card-yaml
-$kind: summary
-~~~
+# summary ::
 
 Card two.
 `
@@ -685,13 +699,13 @@ describe('Document.equals / clone', () => {
     expect(a.equals(clone)).toBe(true)
     clone._uncheckedStoreField('title', 'Changed')
     expect(a.equals(clone)).toBe(false)
-    expect(field(a.main, 'title')).toBe('Test Document')
+    expect(a.main.title.text).toBe('Test Document')
   })
 })
 
 describe('Document editor surface: storeField / removeField / replace / revise (card)', () => {
   it('the annotated toMarkdown spells each anchor at its start and lists it at its path', () => {
-    const doc = Document.parse('~~~\n$quill: q\n~~~\n\nMain **body**.\n\n~~~\n$kind: note\n~~~\n\nA note.\n')
+    const doc = Document.parse('~~~yaml\n$quill: q\n~~~\n\nMain **body**.\n\n# note ::\n\nA note.\n')
     doc.apply({}, { steps: [{ anchor: { id: 'b', start: 5, end: 9 } }] })
     doc.apply({ card: doc.cards[0].id }, { steps: [{ anchor: { id: 'n', start: 2, end: 2 } }] })
     const read = doc.toMarkdown(undefined, { annotated: true })
@@ -750,6 +764,8 @@ schema:
         description: The title
 
   indorsement:
+    label: Endorsement
+    title: { description: Who endorses, default: "The *next* office", max: 40 }
     body:
     description: Indorsement
     fields:
@@ -797,6 +813,14 @@ schema:
     expect(schema.main.fields.title).toBeDefined()
     expect(Object.keys(schema)).toEqual(['main', 'indorsement'])
     expect(schema.indorsement.fields.signature_block).toBeDefined()
+    expect(schema.indorsement.label).toBe('Endorsement')
+    expect(schema.indorsement.title).toEqual({
+      description: 'Who endorses',
+      default: 'The *next* office',
+      max: 40,
+    })
+    expect(schema.main).not.toHaveProperty('label')
+    expect(schema.main).not.toHaveProperty('title')
   })
 
   it('surfaces the load\'s advisory diagnostics on quill.warnings', () => {
@@ -868,10 +892,10 @@ schema:
 
   it('forwards a type_mismatch with canonical code, path, and hint as plain JSON', () => {
     const quill = buildQuill()
-    const md = `~~~card-yaml
+    const md = `# Hello
+
+~~~yaml
 $quill: validate_smoke_test
-$kind: main
-title: "Hello"
 count: "not-a-number"
 ~~~
 `

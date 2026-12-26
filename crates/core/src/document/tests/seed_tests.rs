@@ -7,9 +7,10 @@ use crate::document::tests::parse;
 fn seed_round_trips_through_markdown_and_storage() {
     let doc = parse(
         "\
-~~~card-yaml
+# Hi
+
+~~~yaml
 $quill: q@1.0
-$kind: main
 $seed:
   indorsement:
     # pin the squadron office symbol
@@ -18,7 +19,6 @@ $seed:
       - \"JANE A. DOE, Col, USAF\"
       - Commander
     $body: \"Body override.\"
-title: Hi
 ~~~
 
 Body.
@@ -44,9 +44,8 @@ Body.
 fn seed_namespace_mutators_preserve_siblings() {
     let mut doc = parse(
         "\
-~~~card-yaml
+~~~yaml
 $quill: q@1.0
-$kind: main
 ~~~
 ",
     );
@@ -70,9 +69,8 @@ fn store_seed_overlay_rejects_invalid_and_reserved_kinds() {
     // names that could never name a composable card (unlike free-form `$ext`).
     let mut doc = parse(
         "\
-~~~card-yaml
+~~~yaml
 $quill: q@1.0
-$kind: main
 ~~~
 ",
     );
@@ -94,16 +92,16 @@ $kind: main
 fn ext_and_seed_are_stripped_from_plate_json() {
     let doc = parse(
         "\
-~~~card-yaml
+# Hi
+
+~~~yaml
 $quill: q@1.0
-$kind: main
 $ext:
   presentation:
     title: \"Should not reach the backend\"
 $seed:
   indorsement:
     from: \"Should not reach the backend\"
-title: Hi
 ~~~
 ",
     );
@@ -112,5 +110,5 @@ title: Hi
     for key in ["$ext", "ext", "$seed", "seed"] {
         assert!(!obj.contains_key(key), "plate carries `{key}`: {plate}");
     }
-    assert_eq!(obj.get("title").and_then(|v| v.as_str()), Some("Hi"));
+    assert_eq!(obj["title"]["text"], "Hi");
 }

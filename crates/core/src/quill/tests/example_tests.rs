@@ -98,7 +98,7 @@ fn the_example_document_commits_every_declared_example() {
     let [card] = doc.cards() else {
         panic!("one card per kind")
     };
-    assert_eq!(field(card, "title"), json!("First milestone"));
+    assert_eq!(card.title_markdown().as_deref(), Some("First milestone"));
     assert_eq!(
         field(card, "owner"),
         json!("OWNER"),

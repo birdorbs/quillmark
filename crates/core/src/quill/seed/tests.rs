@@ -40,7 +40,7 @@ schema:
 fn empty_document_equals_the_hand_written_two_line_document() {
     let quill = quill_from_yaml(QUILL);
 
-    let parsed = Document::parse("~~~\n$quill: seed_test@1.0\n$kind: main\n~~~\n")
+    let parsed = Document::parse("~~~yaml\n$quill: seed_test@1.0\n~~~\n")
         .expect("the two-line empty document must parse")
         .document;
 
@@ -117,7 +117,7 @@ schema:
     assert_eq!(card.body_markdown(), "");
 
     let doc = Document::parse(
-        "~~~\n$quill: bodyless@1.0\n$kind: main\n$seed:\n  data:\n    $body: Overlay body.\n~~~\n",
+        "~~~yaml\n$quill: bodyless@1.0\n$seed:\n  data:\n    $body: Overlay body.\n~~~\n",
     )
     .expect("doc should parse")
     .document;
@@ -132,7 +132,7 @@ schema:
 }
 
 fn doc_with_seed(seed_block: &str) -> Document {
-    let md = format!("~~~card-yaml\n$quill: seed_test@1.0\n$kind: main\n{seed_block}~~~\n");
+    let md = format!("~~~yaml\n$quill: seed_test@1.0\n{seed_block}~~~\n");
     Document::parse(&md).expect("doc should parse").document
 }
 
@@ -243,7 +243,7 @@ fn a_document_overlay_replaces_the_kind_seed_whole() {
     );
     assert_eq!(card.body_markdown(), "");
 
-    let doc = Document::parse("~~~\n$quill: kind_seed@1.0\n$kind: main\n$seed:\n  note: {}\n~~~\n")
+    let doc = Document::parse("~~~\n$quill: kind_seed@1.0\n$seed:\n  note: {}\n~~~\n")
         .expect("doc should parse")
         .document;
     let empty = doc
@@ -430,4 +430,77 @@ schema:
     ] {
         assert!(load(seed).is_ok(), "{seed}: {:?}", load(seed).err());
     }
+}
+
+/// A kind that says nothing of a title takes an overlay's `$title`.
+#[test]
+fn an_overlay_seeds_the_title() {
+    let quill = quill_from_yaml(QUILL);
+    let seeded = |value| {
+        let card = quill.seed_card("note", Some(&overlay(value))).unwrap();
+        card.title_markdown()
+    };
+    assert_eq!(
+        seeded(json!({"$title": "A *Note*"})).as_deref(),
+        Some("A *Note*")
+    );
+    assert_eq!(seeded(json!({"$title": null})), None);
+
+    let doc = |title: &str| {
+        Document::parse(&format!(
+            "~~~yaml\n$quill: seed_test@1.0\n$seed:\n  note:\n    $title: {title}\n~~~\n"
+        ))
+        .unwrap()
+        .document
+    };
+    assert_eq!(quill.validate(&doc("A note")), []);
+    let warned = quill.validate(&doc("{ a: 1 }"));
+    assert_eq!(warned[0].path.as_deref(), Some("$seed.note.$title"));
+}
+
+/// A seed's `title` key names a field, so it is no title: undeclared where the
+/// kind has no such field, and the field's value where it does.
+#[test]
+fn a_seed_reads_a_title_key_as_a_field() {
+    let quill_yaml = |note: &str| {
+        format!(
+            r#"
+quill: {{ name: titled_seed, version: "1.0.0", backend: typst, description: x }}
+schema:
+  note: {note}
+"#
+        )
+    };
+    let document = Document::parse(
+        "~~~yaml\n$quill: titled_seed@1.0\n$seed:\n  note:\n    title: A note\n~~~\n",
+    )
+    .unwrap()
+    .document;
+    let seeded = |quill: &crate::quill::Quill, value| {
+        let card = quill.seed_card("note", Some(&overlay(value))).unwrap();
+        let field = card.payload().get("title").map(|v| v.as_json().clone());
+        (card.title_markdown(), field)
+    };
+
+    for note in ["{ title: { description: Its name } }", "{ fields: {} }"] {
+        let quill = quill_from_yaml(&quill_yaml(note));
+        assert_eq!(seeded(&quill, json!({"title": "A note"})), (None, None));
+        let warned = quill.validate(&document);
+        assert!(
+            has_code(&warned, "validation::seed_unknown_field"),
+            "{warned:?}"
+        );
+        assert_eq!(warned[0].path.as_deref(), Some("$seed.note.title"));
+    }
+    let errors = crate::quill::QuillConfig::from_yaml_with_warnings(&quill_yaml(
+        "{ title: { description: Its name }, seed: { title: A note } }",
+    ))
+    .expect_err("a seed key that names no field");
+    assert!(has_code(&errors, "quill::seed_unknown_field"), "{errors:?}");
+
+    let quill = quill_from_yaml(&quill_yaml("{ fields: { title: { type: text } } }"));
+    assert_eq!(quill.validate(&document), []);
+    let by_field = seeded(&quill, json!({"title": "A note"}));
+    assert_ne!(by_field, (None, None));
+    assert_eq!(by_field, seeded(&quill, json!({"$title": "A note"})));
 }

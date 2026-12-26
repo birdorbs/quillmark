@@ -1,4 +1,8 @@
 //! Quill schema and core type definitions.
+use std::sync::LazyLock;
+
+use crate::document::TITLE_FIELD;
+
 use std::collections::HashMap;
 
 use indexmap::IndexMap;
@@ -164,6 +168,90 @@ pub struct BodyCardSchema {
     pub example: Option<String>,
 }
 
+/// The keys a card's `title:` mapping takes.
+pub(crate) const TITLE_CARD_SCHEMA_KEYS: &[&str] = &["description", "default", "example", "max"];
+
+/// The name a card's title is declared, addressed and lowered under.
+pub const TITLE_KEY: &str = "$title";
+
+/// [`CardSchema::cell`] under `schema`, or of a card whose kind declares none:
+/// its title alone.
+pub(crate) fn cell<'a>(schema: Option<&'a CardSchema>, name: &str) -> Option<&'a FieldSchema> {
+    match schema {
+        Some(schema) => schema.cell(name),
+        None => (name == TITLE_FIELD).then(TitleCardSchema::plain),
+    }
+}
+
+/// A card kind's title: declared, the plate reads it as `$title`; absent, a
+/// title a writer types names the card for them alone.
+///
+/// It is a one-line `richtext` cell, and [`field`](Self::field) is its schema,
+/// so its `default:`, `example:` and `max:` mean what they mean on a field.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TitleCardSchema {
+    field: Box<FieldSchema>,
+}
+
+impl TitleCardSchema {
+    /// The cell a title no kind describes is.
+    pub(crate) fn plain() -> &'static FieldSchema {
+        static PLAIN: LazyLock<TitleCardSchema> = LazyLock::new(TitleCardSchema::default);
+        PLAIN.field()
+    }
+
+    pub(crate) fn new(mut field: FieldSchema) -> Self {
+        field.name = TITLE_KEY.to_string();
+        Self {
+            field: Box::new(field),
+        }
+    }
+
+    /// The title as the cell it is: `description`, `default`, `example` and
+    /// `max`, over a one-line `richtext`.
+    pub fn field(&self) -> &FieldSchema {
+        &self.field
+    }
+
+    pub(crate) fn field_mut(&mut self) -> &mut FieldSchema {
+        &mut self.field
+    }
+}
+
+impl Default for TitleCardSchema {
+    fn default() -> Self {
+        let shape = Shape::Line;
+        Self::new(FieldSchema::new(
+            TITLE_KEY.to_string(),
+            FieldType::RichText { shape },
+            None,
+        ))
+    }
+}
+
+impl Serialize for TitleCardSchema {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Out<'a> {
+            #[serde(skip_serializing_if = "Option::is_none")]
+            description: Option<&'a str>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            default: Option<&'a QuillValue>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            example: Option<&'a QuillValue>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            max: Option<u32>,
+        }
+        Out {
+            description: self.field.description.as_deref(),
+            default: self.field.default.as_ref(),
+            example: self.field.example.as_ref(),
+            max: self.field.max,
+        }
+        .serialize(serializer)
+    }
+}
+
 /// The keys [`UiCardSchema`] deserializes, for the hint on a rejected `ui:`
 /// section.
 pub(crate) const UI_CARD_SCHEMA_KEYS: &[&str] = &["groups"];
@@ -284,7 +372,7 @@ pub struct CardSchema {
     /// The kind's label, a literal. Absent, a consumer humanizes
     /// [`name`](Self::name).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
+    pub label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// Declaration order is display order: the map preserves Quill.yaml key
@@ -293,6 +381,10 @@ pub struct CardSchema {
     pub fields: IndexMap<String, FieldSchema>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ui: Option<UiCardSchema>,
+    /// The card's title: present, the plate prints one and reads it as
+    /// `$title`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<TitleCardSchema>,
     /// The card's body: present, the kind takes prose and an editor shows one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<BodyCardSchema>,
@@ -304,17 +396,63 @@ pub struct CardSchema {
 }
 
 impl CardSchema {
-    /// A card kind's name and its ordered field map. `title`, `description`,
-    /// `ui`, `body`, and `seed` start absent.
+    /// A card kind's name and its ordered field map. Every other key starts
+    /// absent.
     pub fn new(name: String, fields: IndexMap<String, FieldSchema>) -> Self {
         Self {
             name,
-            title: None,
+            label: None,
             description: None,
             fields,
             ui: None,
+            title: None,
             body: None,
             seed: None,
+        }
+    }
+
+    /// Each value this kind declares a card to hold beside its body: its
+    /// fields, then its title under [`TITLE_FIELD`].
+    pub fn cells(&self) -> impl Iterator<Item = (&str, &FieldSchema)> {
+        let title = self.title.as_ref().map(|t| (TITLE_FIELD, t.field()));
+        let fields = self.fields.iter();
+        fields.map(|(name, f)| (name.as_str(), f)).chain(title)
+    }
+
+    /// The schema a value named `name` is read and written through: the
+    /// field's, and for [`TITLE_FIELD`] where no field has that name the
+    /// title's. A title this kind does not declare is one line of `richtext`,
+    /// since every card may carry one.
+    pub fn cell(&self, name: &str) -> Option<&FieldSchema> {
+        match (self.fields.get(name), &self.title) {
+            (None, Some(title)) if name == TITLE_FIELD => Some(title.field()),
+            (None, None) if name == TITLE_FIELD => Some(TitleCardSchema::plain()),
+            (field, _) => field,
+        }
+    }
+
+    /// [`cell`](Self::cell) of a value this kind declares: `None` for a title
+    /// it neither describes nor has a field for.
+    pub(crate) fn declared_cell(&self, name: &str) -> Option<&FieldSchema> {
+        self.plate_cell(self.plate_key(name))
+            .map(|(_, field)| field)
+    }
+
+    /// The key the plate holds the value named `name` at: [`TITLE_KEY`] for a
+    /// title this kind describes, else its name.
+    pub fn plate_key<'a>(&self, name: &'a str) -> &'a str {
+        match self.title {
+            Some(_) if name == TITLE_FIELD => TITLE_KEY,
+            _ => name,
+        }
+    }
+
+    /// The name and schema of the value the plate holds at `key`, a field's or
+    /// a described title's: [`plate_key`](Self::plate_key) reversed.
+    pub fn plate_cell<'k>(&self, key: &'k str) -> Option<(&'k str, &FieldSchema)> {
+        match &self.title {
+            Some(title) if key == TITLE_KEY => Some((TITLE_FIELD, title.field())),
+            _ => self.fields.get(key).map(|field| (key, field)),
         }
     }
 }

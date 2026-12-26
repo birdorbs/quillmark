@@ -6,7 +6,7 @@
 use quillmark_content::model::Content;
 
 use super::Quill;
-use crate::document::PayloadItem;
+use crate::document::{PayloadItem, TITLE_FIELD};
 use crate::quill::{CardSchema, QuillConfig};
 use crate::{
     document::{Card, Document, Payload, SeedOverlay},
@@ -17,25 +17,36 @@ use crate::{
 /// Build the seeded `(payload, body)` for one card schema under an optional
 /// document [`SeedOverlay`], which replaces the kind's `seed:` whole. A field
 /// commits that seed's value in declaration order, a present-null reading as
-/// absent; the body commits its `$body`, honored only when the kind enables
-/// bodies. A key naming no schema field is never reached.
-/// The `$quill` / `$kind` system metadata is attached by the caller.
+/// absent; the title commits its `$title`, whether or not the kind declares
+/// one, into a field named `title` where the kind has it; the body commits its
+/// `$body`, honored only when the kind enables bodies. A key naming no schema
+/// field is never reached.
+/// The `$quill` reference and the kind are attached by the caller.
 ///
 /// Every seeded content field commits through [`seeded_rest`], the same strict
 /// write the typed writer uses, so a seeded card is at rest from birth.
 fn seed_parts(schema: &CardSchema, overlay: Option<&SeedOverlay>) -> (Payload, Content) {
     let seed = overlay.or(schema.seed.as_ref());
-    let items: Vec<PayloadItem> = schema
+    let mut items: Vec<PayloadItem> = schema
         .fields
         .iter()
         .filter_map(|(name, field)| {
-            let value = seed?.fields.get(name).filter(|v| !v.as_json().is_null())?;
+            let value = seed?.field_value(name)?;
             Some(PayloadItem::Field {
                 key: name.clone(),
                 value: seeded_rest(name, value, field),
             })
         })
         .collect();
+    if !schema.fields.contains_key(TITLE_FIELD)
+        && let Some(title) = schema.cell(TITLE_FIELD)
+        && let Some(value) = seed.and_then(SeedOverlay::title_value)
+    {
+        items.push(PayloadItem::Field {
+            key: TITLE_FIELD.to_string(),
+            value: seeded_rest(TITLE_FIELD, value, title),
+        });
+    }
 
     let body = match seed.and_then(|seed| seed.body.as_ref()) {
         Some(seeded_body) if schema.body_enabled() => {
@@ -44,11 +55,9 @@ fn seed_parts(schema: &CardSchema, overlay: Option<&SeedOverlay>) -> (Payload, C
         _ => Content::empty(),
     };
 
-    debug_assert!(
-        items.len() <= crate::error::MAX_FIELD_COUNT,
-        "a loaded quill's card schema declares at most MAX_FIELD_COUNT fields"
-    );
-    (Payload::from_items(items), body)
+    let mut payload = Payload::from_items(items);
+    payload.lift_title();
+    (payload, body)
 }
 
 /// The form a seeded value commits at: the strict write's, for a field whose
@@ -87,7 +96,7 @@ pub(crate) fn seed_main(quill: &Quill) -> Card {
 fn main_with(quill: &Quill, overlay: Option<&SeedOverlay>) -> Card {
     let (mut payload, body) = seed_parts(&quill.config().main, overlay);
     payload.set_quill(main_reference(quill.config()));
-    // The root block carries `$kind: main` alongside `$quill` (see the
+    // The root block carries the kind `main` alongside `$quill` (see the
     // markdown spec); set it so a seeded main card round-trips through
     // `to_markdown()` exactly as the parser emits it.
     payload.set_kind("main");
@@ -104,7 +113,7 @@ pub(crate) fn seed_card_for_kind(
 }
 
 /// Seed a single composable card from its schema and an optional overlay (sets
-/// `$kind`, never `$quill`).
+/// its kind, never `$quill`).
 fn seed_composable(schema: &CardSchema, overlay: Option<&SeedOverlay>) -> Card {
     let (mut payload, body) = seed_parts(schema, overlay);
     payload.set_kind(schema.name.clone());

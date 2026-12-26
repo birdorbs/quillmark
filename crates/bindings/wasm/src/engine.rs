@@ -122,11 +122,23 @@ export interface QuillFieldSchema {
     shape?: "lines" | "blocks";
 }
 
+/** What a kind says of its title, one line of text. A kind that says nothing
+ *  of it has a title all the same. */
+export interface QuillCardTitle {
+    description?: string;
+    /** What the title is where a card of the kind has none. */
+    default?: string | Content;
+    example?: string | Content;
+    /** The character cap, warned past it as a field's `max` is. */
+    max?: number;
+}
+
 /** Schema entry for the main card or a named card kind. */
 export interface QuillCardSchema {
     /** The kind's label, a literal. Absent, the consumer humanizes the kind
-     *  name. An instance takes its label from its own values. */
-    title?: string;
+     *  name. An instance is labelled by its title. */
+    label?: string;
+    title?: QuillCardTitle;
     description?: string;
     fields: Record<string, QuillFieldSchema>;
     ui?: QuillCardUi;
@@ -134,7 +146,8 @@ export interface QuillCardSchema {
     body?: QuillCardBody;
     /** What `seedCard` writes into a new card of this kind where the
      *  document's `$seed` carries no entry for it: the `$seed[kind]` shape, fields plus
-     *  an optional `$body`. Never present on `main`. */
+     *  an optional `$title` and `$body`. The title is under `$title` alone;
+     *  a `title` key names a field. Never present on `main`. */
     seed?: Record<string, unknown>;
 }
 
@@ -148,20 +161,23 @@ export interface QuillCardSchema {
 export type QuillSchema = { main: QuillCardSchema } & Record<string, QuillCardSchema>;
 
 /**
- * One card of an `AuthoringDocument`: its kind, its fields in the values form,
- * and its body as Markdown. `null` anywhere a value goes is absent.
+ * One card of an `AuthoringDocument`: its kind, its title as Markdown, its
+ * fields in the values form and its body as Markdown. A title is under `fields`
+ * where the kind declares a field named `title`. `null` anywhere a value goes is absent.
  */
 export interface AuthoringCard {
     kind: string;
+    title?: string | null;
     fields?: Record<string, unknown> | null;
     body?: string | null;
 }
 
 /**
  * The JSON a model reads and writes, described by `Quill.authoringSchema`:
- * the main card's fields and body, and the composable cards in order.
+ * the main card's title, fields and body, and the composable cards in order.
  */
 export interface AuthoringDocument {
+    title?: string | null;
     fields?: Record<string, unknown> | null;
     body?: string | null;
     cards?: AuthoringCard[] | null;
@@ -208,16 +224,18 @@ export type PayloadItem =
  * A single card block, as read back from a document. Every `Card` is a valid
  * `CardInput`, so a card read from one document pushes straight into another.
  *
- * `$` system entries are hoisted to named fields: `kind` (the `$kind`),
+ * `$` system entries are hoisted to named fields: `kind`,
  * `id` (the `$id`, composable cards only), `quill` (`$quill`
  * `name@version`, main card only), `ext` (`$ext`), and `seed` (the `$seed`
- * per-kind overlay map, main card only). `payloadItems` carries user fields
- * and comments in order.
+ * per-kind overlay map, main card only). `title` is the card's title, one line of
+ * `Content`, absent where it has none. `payloadItems` carries user fields and
+ * comments in order.
  */
 export interface Card {
     kind: string;
     id?: string;
     quill?: string;
+    title?: Content;
     ext?: Record<string, unknown>;
     seed?: Record<string, unknown>;
     payloadItems: PayloadItem[];
@@ -252,7 +270,7 @@ export interface FieldsSet {
 
 /**
  * A card written *into* a document, accepted by `doc.unchecked.insertCard`. Like
- * `Card`, but `body` also takes a markdown `string`, and every field but `kind`
+ * `Card`, but `title` and `body` also take a markdown `string`, and every field but `kind`
  * is optional (defaulting to no payload items and an empty body). A card
  * without an `id` is minted one where it is placed; one whose `id` is not a
  * card id, or is held by another card of the document, is refused.
@@ -261,6 +279,7 @@ export interface CardInput {
     kind: string;
     id?: string;
     quill?: string;
+    title?: Content | string;
     ext?: Record<string, unknown>;
     seed?: Record<string, unknown>;
     payloadItems?: PayloadItem[];
@@ -274,8 +293,8 @@ export interface CardInput {
  * the main-card body; `{ card: "c3xk7p" }` the body of the card holding that
  * id, wherever it sits; `{ card: 2 }` the body of the card at index 2;
  * `{ field: "intro" }` the main card's `intro` field; `{ card: "c3xk7p",
- * field: "intro" }` a card field. An id no card holds throws
- * `edit::unknown_card_id`.
+ * field: "intro" }` a card field. The field `title` is the card's title. An id
+ * no card holds throws `edit::unknown_card_id`.
  *
  * The content writes (`apply`, `revise`, `replace`) take a
  * card by `$id` only, and throw on an index: a card moved or inserted between
@@ -288,7 +307,7 @@ export interface CardInput {
  * `doc.pathFor(addr)` mints the address as its canonical `DocPath` string, the
  * anchor `Diagnostic.path` carries and `session.locate` / `session.fieldBoxes`
  * take. A card path is kind-qualified, so a hand-built one needs the card's
- * `$kind`, and a wrong-kind path matches nothing silently.
+ * kind, and a wrong-kind path matches nothing silently.
  *
  * An `Addr` names a field, never a value inside one: every verb that takes one
  * would then carry an element axis it cannot answer. The one read that reaches
@@ -336,7 +355,7 @@ export interface DocumentBaseOptions {
  * content, reports no drop. `from` names, for each composable card of the
  * revised document, the index of the stored card it revises, or `null` for an
  * inserted card; a stored card no entry names was removed, and only cards of
- * one `$kind` pair.
+ * one kind pair.
  */
 export interface DocumentRevised {
     droppedAnchors: AnchorContext[];
@@ -775,8 +794,9 @@ impl Quill {
     }
 
     /// `doc` as an authoring document: every field in the values form (each
-    /// content leaf its codec's text), every body as Markdown, each card
-    /// `{kind, fields, body}`. Sparse: an absent or `null` field stays absent. A
+    /// content leaf its codec's text), every title and body as Markdown, each
+    /// card `{kind, title, fields, body}`, a title under `fields` where the kind
+    /// declares a field of that name. Sparse: an absent or `null` field stays absent. A
     /// content leaf that decodes under neither encoding exports as stored.
     #[wasm_bindgen(js_name = toAuthoring, unchecked_return_type = "AuthoringDocument")]
     pub fn to_authoring(&self, doc: &Document) -> Result<JsValue, JsValue> {
@@ -922,7 +942,7 @@ impl Quill {
     }
 
     /// The empty document: a main card carrying this quill's `$quill` and
-    /// `$kind: main`, no field committed, no composable card, no body. The
+    /// the kind `main`, no field committed, no composable card, no body. The
     /// type-minimal valid input, and the document a plate is bound to render
     /// (the plate contract). `new Document(ref)` is the same document
     /// reached by spelling the reference.
@@ -959,10 +979,11 @@ impl Quill {
         }
     }
 
-    /// Seed a starter composable `Card` of the given kind (carries `$kind`),
-    /// committing an optional per-kind seed `overlay`'s fields and `$body` in
-    /// place of the kind's own `seed`, else that seed's. `undefined` when `cardKind` is
-    /// not declared in this quill's schema.
+    /// Seed a starter composable `Card` of the given kind (carries its kind),
+    /// committing an optional per-kind seed `overlay`'s fields, `$title` and
+    /// `$body` in place of the kind's own `seed`, else that seed's. The title
+    /// is read under `$title` alone; a `title` key names a field. `undefined`
+    /// when `cardKind` is not declared in this quill's schema.
     ///
     /// Pass `document.seedOverlay(cardKind)` as `overlay` so a card added to a
     /// template-derived document inherits its curated starting values; omit it
@@ -1053,7 +1074,7 @@ impl Document {
     /// format changes, not on every release.
     #[wasm_bindgen(js_name = currentStorageVersion)]
     pub fn current_storage_version() -> String {
-        quillmark_core::document::STORAGE_V0_154_0.to_string()
+        quillmark_core::document::STORAGE_V0_155_0.to_string()
     }
 
     /// The canonical `$quill` reference grammar as author-facing text: the same
@@ -1490,7 +1511,7 @@ impl Document {
     /// `pathFor()` is `main.body`, `pathFor("intro")` `main.intro`,
     /// `pathFor({card: 2})` `cards.<kind>[2].body`.
     ///
-    /// The kind is the card's stored `$kind` verbatim, not `validate`'s
+    /// The kind is the card's stored kind verbatim, not `validate`'s
     /// declared-kind filter, since a `Document` holds a `$quill` reference and no
     /// schema. That is the one edge where this path and a `validate` diagnostic
     /// path differ for the same card.
@@ -1588,7 +1609,11 @@ impl Document {
             .remove_field(&field)
             .map_err(|e| edit_error_to_js(&e, &base))?;
         Ok(match removed {
-            Some(v) => serialize_or_throw(v.as_json(), "removeField")?,
+            Some(v) => {
+                let mut v = v.into_json();
+                content::payload_out(&mut v);
+                serialize_or_throw(&v, "removeField")?
+            }
             None => JsValue::UNDEFINED,
         })
     }
@@ -2437,13 +2462,14 @@ const DOCPATH_TS: &'static str = r#"
  * One segment of a parsed `Diagnostic.path` (see `parseDocPath`). The head
  * carries the document-model root: `main` (only before `body`), a `card`
  * (`kind: null` is the unknown-kind `cards[i]` form), or a `field`; the tail is
- * `field` / `index` / a terminal `body`.
+ * a card's `title`, `field` / `index`, or a terminal `body`.
  */
 export type DocPathSeg =
     | { seg: "main" }
     | { seg: "card"; kind: string | null; index: number }
     | { seg: "field"; name: string }
     | { seg: "index"; index: number }
+    | { seg: "title" }
     | { seg: "body" };
 "#;
 
@@ -2471,22 +2497,26 @@ export interface ResolvedField {
 }
 
 /**
- * The main card's resolved rows in declaration order, plus its body row:
- * `null` when the main enables no body.
+ * The main card's resolved rows in declaration order, plus its title row,
+ * `null` when the main describes no title, and its body row, `null` when it
+ * enables no body.
  */
 export interface ResolvedMain {
+    title: ResolvedField | null;
     fields: ResolvedField[];
     body: ResolvedField | null;
 }
 
 /**
  * One composable card's resolved rows in declaration order, with its authored
- * `kind` (an undeclared one included), its document-array `index`, and its
- * body row: `null` when the kind enables no body.
+ * `kind` (an undeclared one included), its document-array `index`, its title
+ * row, `null` when the kind describes no title, and its body row, `null` when
+ * the kind enables no body.
  */
 export interface ResolvedCard {
     kind: string;
     index: number;
+    title: ResolvedField | null;
     fields: ResolvedField[];
     body: ResolvedField | null;
 }
@@ -3005,6 +3035,9 @@ fn ext_map_to_js(
 fn card_to_js(card: &quillmark_core::document::Card) -> Result<JsValue, JsValue> {
     let mut wire = quillmark_core::document::CardWire::from(card);
     wire.body = card.body().to_value_in(quillmark_content::units::Utf16);
+    if let Some(title) = &mut wire.title {
+        content::payload_out(title);
+    }
     for item in &mut wire.payload_items {
         if let quillmark_core::document::PayloadItemWire::Field { value, .. } = item {
             content::payload_out(value);
@@ -3017,7 +3050,16 @@ fn js_to_card(value: &JsValue) -> Result<quillmark_core::document::Card, JsValue
     // A flat `{ kind, fields }` object fails here rather than yielding an empty
     // card. A payload item is an internally tagged enum, read through
     // `deserialize_any` over every key, so its own deny holds without a walk.
-    const KEYS: &[&str] = &["kind", "id", "quill", "ext", "seed", "payloadItems", "body"];
+    const KEYS: &[&str] = &[
+        "kind",
+        "id",
+        "quill",
+        "title",
+        "ext",
+        "seed",
+        "payloadItems",
+        "body",
+    ];
     reject_unknown_keys(value, KEYS, "card", |k| {
         format!(
             "card has unknown field `{k}`; expected a CardInput \
@@ -3031,6 +3073,9 @@ fn js_to_card(value: &JsValue) -> Result<quillmark_core::document::Card, JsValue
             WasmError::from(format!("card must be a Card object: {e}")).to_js_value()
         })?;
     content::payload_in(&mut wire.body, "insertCard")?;
+    if let Some(title) = &mut wire.title {
+        content::payload_in(title, "insertCard")?;
+    }
     for item in &mut wire.payload_items {
         if let quillmark_core::document::PayloadItemWire::Field { value, .. } = item {
             content::payload_in(value, "insertCard")?;
@@ -3199,21 +3244,20 @@ fn plate_to_docpath(addr: &str, kinds: &[Option<&str>]) -> String {
         .unwrap_or_else(|| addr.to_string())
 }
 
-/// A `DocPath` address (from a consumer) → its plate-space form for the backend,
-/// keeping the original when it does not parse or place.
-#[cfg(feature = "render")]
-fn docpath_to_plate(addr: &str, kinds: &[Option<&str>]) -> String {
-    addr.parse::<quillmark_core::path::DocPath>()
-        .ok()
-        .and_then(|p| quillmark_core::region::doc_path_to_plate_addr(&p, kinds))
-        .unwrap_or_else(|| addr.to_string())
-}
-
 #[cfg(feature = "render")]
 impl LiveSession {
     /// Built once per query, never per region.
     fn kinds(&self) -> Vec<Option<&str>> {
         self.card_kinds.iter().map(|k| k.as_deref()).collect()
+    }
+
+    /// A `DocPath` address (from a consumer) → its plate-space form for the
+    /// backend, keeping the original when it does not parse or place.
+    fn docpath_to_plate(&self, addr: &str, kinds: &[Option<&str>]) -> String {
+        addr.parse::<quillmark_core::path::DocPath>()
+            .ok()
+            .and_then(|path| self.inner.plate_addr(&path, kinds))
+            .unwrap_or_else(|| addr.to_string())
     }
 }
 
@@ -3335,7 +3379,7 @@ impl LiveSession {
     #[wasm_bindgen(js_name = fieldBoxes, unchecked_return_type = "FieldRegion[]")]
     pub fn field_boxes(&self, field: &str) -> Result<JsValue, JsValue> {
         let kinds = self.kinds();
-        let plate = docpath_to_plate(field, &kinds);
+        let plate = self.docpath_to_plate(field, &kinds);
         let boxes: Vec<FieldRegion> = quillmark_core::region::regions_to_doc_path(
             self.inner.field_boxes_in(&plate, Utf16),
             &kinds,
@@ -3425,7 +3469,7 @@ impl LiveSession {
     #[wasm_bindgen(js_name = locate)]
     pub fn locate(&self, field: &str, pos: usize) -> Result<Option<Ts<FieldRegion>>, JsValue> {
         let kinds = self.kinds();
-        let plate = docpath_to_plate(field, &kinds);
+        let plate = self.docpath_to_plate(field, &kinds);
         self.inner
             .locate_in(&plate, pos, Utf16)
             .map(|mut r| {

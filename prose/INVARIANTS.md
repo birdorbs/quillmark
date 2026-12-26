@@ -79,6 +79,14 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **No silent drop.** For every construct, quill and backend, the outcome is honored, declined with a signal, or refused at the write. A surface that cannot spell a construct carries it opaquely or refuses; it never re-encodes without it. The parity corpus (`crates/fixtures/resources/parity/`) pins every construct on every surface.
 
+## The Markdown file
+
+**A plain `#` line names a part of the document, and a text's headings start at `##`, the second level.** A file shows what a document holds to any CommonMark reader: a title, a heading per card, YAML in code blocks. A heading's level is its number of `#` in every text, so level one is the title's and a body's largest heading is level two in the data and to a plate. A stray `#` in a file is a level-one heading and warns; stored bodies hold many, which print as they did and draw nothing. Rejected: reading `##` as level one, which makes a body's heading the title's equal and has every text count otherwise than CommonMark does.
+
+**One form is read, and the block that declares `$kind` is refused.** A file in that older form reads as text with its cards lost where nothing refuses it, so the error names the `#` line to write, for a fields block and for any `~~~` block at column zero. Rejected: reading both forms, under which whether a `~~~` block is a card turns on its text, a sample of one form cannot be shown in the other, and a writer that has learned the older form never leaves it.
+
+**A heading that is nearly a card line warns and stays text.** `## finding :: X`, an indented card line, a stray plain `#` and a fields block under no `#` line each have a likely meaning and a literal one. On the file's first line a level-one heading is the document's title, however near a card line, and draws no warning. The literal one is kept, since a guess would move text into another card; the warning shows the line that opens one. A line that is a card line in all but its kind's spelling is an error, because its fields would print as code.
+
 ## Storage
 
 **A stored row is a versioned envelope, frozen per tag.** Every blob carries a `schema` tag, and each tag has its own DTO tree, never changed once shipped. Readers dispatch on the tag and refuse an unknown one rather than guess. The tag is a hand-set constant tied to the last wire change, not the crate version.
@@ -88,11 +96,15 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 **A stored row stays readable within a major release, from 1.0.** Before 1.0 the format is still being shaped: a breaking release may change it or retire a tag, and its migration guide says how to rewrite stored rows. From 1.0, within a major:
 
 - the lenient read of a non-canonical value stays, however long ago it was stored;
-- a bound a value is held to only loosens, since a lowered bound makes a stored row unreadable;
+- a bound a stored value is read at only loosens, since a lowered bound makes a stored row unreadable;
 - a legacy tag's reader stays; a tag retires only in a major release, because Quillmark cannot count its hosts' rows;
 - a change to the content encoding stays readable permanently, because content inside an untagged payload value is reachable by no migration hop.
 
 **Adding a built-in vocabulary member, or letting one sit where it could not, is a storage-version event.** Block kinds, container kinds, mark types and island types are closed sets, and a name outside them refuses the row, as an island in a slot does in a build whose slots take none. Projecting an unknown kind as a paragraph would move canonical bytes on a read with no edit. A name under the reserved `x-` prefix is not a member: it rides as written, so a construct that must open in an older build ships under an `x-` name first.
+
+**A card's title answers to the field name `title`.** The title is a slot of its own beside the kind, the fields and the body, one line of formatted content. A read or write of the field `title` reaches it, a row and a source that spell it as a field load it there, and a kind that declares a `title` field reads it as that field's type, so a quill written before titles prints what it printed. A value no title can hold stays a field, for validation to report where a silent drop would lose it. A kind that neither describes a title nor declares the field prints none, and says so nowhere: a title organizes a document for its writers too.
+
+**A title rests as one line of rich content, never as a string or under a codec.** A string given as one is Markdown at every door but two. An older row's string is its literal words, since the rows that hold one print it so on a `text` field, and a quill's write to a `text` field named `title` is literal by the field's type. Such a field prints the title's plain words, and one of a type that holds no text is refused at load. Rejected: keeping the string until a quill reads it, which gives one title two stored forms, two hashes and two places in a file.
 
 **Closed envelopes, opaque carriers.** An unknown key on a content object refuses at a write's decode, so a newer build's key fails loudly in an older reader. Island props and `x-` attrs are opaque and round-trip untouched, except the key an image names its attachment by: `src`, which the lenient read takes from a `url` stored before 0.153, since that content can sit in an untagged payload value.
 

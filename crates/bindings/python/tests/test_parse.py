@@ -11,7 +11,7 @@ from conftest import field, has_field
 
 def test_projection(status_report_md):
     """`main` exposes payload fields but not `$` metadata; `body` is the content
-    dict; `cards` projects each card's kind, fields and body."""
+    dict; `cards` projects each card's kind, title, fields and body."""
     doc = Document.parse(status_report_md)
     assert "Printer" in field(doc.main, "project")
     assert not has_field(doc.main, "$quill")
@@ -19,7 +19,7 @@ def test_projection(status_report_md):
     assert len(doc.cards) == 1
     card = doc.cards[0]
     assert card["kind"] == "milestone"
-    assert field(card, "title") == "Installation rehearsal"
+    assert card["title"]["text"] == "Installation rehearsal"
     assert "parking lot" in card["body"]["text"]
 
 
@@ -29,7 +29,7 @@ def test_json_dto_round_trip(status_report_md):
     doc = Document.parse(status_report_md)
     dto = doc.to_stored()
     assert Document.storage_version_of(dto) == Document.current_storage_version()
-    main_only = Document.parse("~~~\n$quill: status_report@0.2.0\n~~~\n\nSet\n")
+    main_only = Document.parse("~~~yaml\n$quill: status_report@0.2.0\n~~~\n\nSet\n")
     assert Document.storage_version_of(main_only.to_stored()) == Document.current_storage_version()
 
     restored = Document.from_stored(dto)
@@ -58,7 +58,7 @@ def test_clone_and_copy_isolate_mutations(status_report_md):
 
 def test_diagnostic_str_and_repr():
     warn_md = (
-        "~~~card-yaml\n$quill: my_quill\n$kind: main\ntitle: Hi\n"
+        "# Hi\n\n~~~yaml\n$quill: my_quill\n"
         "weird: !custom value\n~~~\n\nBody\n"
     )
     diag = Document.parse(warn_md).warnings[0]

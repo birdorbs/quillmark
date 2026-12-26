@@ -1228,6 +1228,13 @@ fn render_inline(ctx: &Ctx, i: usize, heading: bool, dollar: bool) -> String {
             *point += 1;
         }
     }
+    if heading && let Some(card) = crate::markdown::card_line(&md) {
+        let at = card.marker;
+        md.insert(at, '\\');
+        for point in points.iter_mut().filter(|p| **p > at) {
+            *point += 1;
+        }
+    }
     match ctx.tags.get(i).filter(|t| !t.is_empty()) {
         Some(tags) => annotate(md, &points, tags),
         None => md,

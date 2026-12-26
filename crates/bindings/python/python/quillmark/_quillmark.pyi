@@ -222,8 +222,9 @@ class Document:
         """What the parse or load warned of."""
     @property
     def main(self) -> dict[str, Any]:
-        """The main card, as a dict of `kind`, `quill`, `payload_items`, `ext`, `seed` and `body`.
+        """The main card, as a dict of `kind`, `quill`, `title`, `payload_items`, `ext`, `seed` and `body`.
 
+        `title` is a content dict. As a field name, `title` reads and writes it.
         A snapshot: changing it does not change the document.
         """
     @property
@@ -466,7 +467,7 @@ class Quill:
     def to_authoring(self, doc: Document) -> dict[str, Any]:
         """Return a document as the JSON `from_authoring` reads."""
     def from_authoring(self, value: dict[str, Any]) -> Document:
-        """Make a document from a dict of `fields`, `body` and `cards`."""
+        """Make a document from a dict of `title`, `fields`, `body` and `cards`."""
     def writer(self, doc: Document) -> Writer:
         """Bind a writer to `doc`."""
     def reader(self, doc: Document) -> Reader:

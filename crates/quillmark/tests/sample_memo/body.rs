@@ -8,7 +8,7 @@ use crate::common;
 
 /// `$body` regions as (content span, top edge) pairs in content order.
 fn body_regions(body: &str) -> Vec<([usize; 2], f32)> {
-    let markdown = format!("~~~card-yaml\n$quill: sample_memo\n$kind: main\n~~~\n\n{body}\n");
+    let markdown = format!("~~~yaml\n$quill: sample_memo\n~~~\n\n{body}\n");
     let (engine, quill) = common::memo();
     let parsed = Document::parse(&markdown).expect("parses").document;
     let session = engine

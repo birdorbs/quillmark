@@ -26,7 +26,7 @@ curl -X POST localhost:4175/api/render -H 'content-type: application/json' \
 
 A request carries its document in one of three forms:
 
-- **JSON**, with `quill` beside it: `{"quill": "letter", "document": {"fields": {…}, "body": "…"}}`. `fields` holds each field's value, `body` is Markdown, and `cards` lists any cards in order, each `{kind, fields, body}`. `GET /api/quills/{ref}` returns its JSON Schema.
+- **JSON**, with `quill` beside it: `{"quill": "letter", "document": {"fields": {…}, "body": "…"}}`. `fields` holds each field's value, `title` and `body` are Markdown, and `cards` lists any cards in order, each `{kind, title, fields, body}`. `GET /api/quills/{ref}` returns its JSON Schema.
 - **Markdown**, which names its own quill in `$quill`. It goes in `document` as a string, or as the whole body under `content-type: text/markdown` with the rest of the request in the query, where `pages` is comma-separated. The query is read only beside a Markdown body: a request key there beside JSON is a `400`.
 - **A link** that [validate](#hand-a-document-to-a-person) answered, as a string in `document`, with its images. It stands for the document as it was validated, not for what a person changed since.
 
