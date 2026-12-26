@@ -698,12 +698,12 @@ pub use write::{
 /// source of truth: bindings call in rather than re-stating the rules.
 pub const MARKDOWN_RULES: &str = "Quillmark Markdown rules:
 \u{2022} A document opens with an optional title line, `# <title>`, then a `~~~yaml` block of fields closed by `~~~`. The block MUST hold `$quill: <name>` or `$quill: <name>@<selector>`. Prose follows it.
-\u{2022} A card opens on a line `# <card_kind> :: <title>`, one `#` at column zero. The title is optional: `# <card_kind> ::`. The card's fields follow in a `~~~yaml` block directly below, which is left out where the card sets none, then its prose, up to the next card or EOF.
-\u{2022} The title goes on the `#` line, never in a `title:` field, and the kind never in `$kind`.
-\u{2022} Headings in prose start at `##`: a plain `#` is only for the document's title and for cards. In a heading that is not a card, write `::` as `\\::`.
+\u{2022} A card opens on a line `# <card_kind> :: <title>`, one `#` at column zero. The title is optional: `# <card_kind> ::`. The card's fields follow in a `~~~yaml` block directly below, which is left out where the card sets none, then its prose, up to the next card or EOF. Write `<card_kind>` exactly as the quill declares it, in lowercase.
+\u{2022} The title goes on the `#` line, never in a `title:` field, and the kind never in `$kind`. Never put `---` around fields.
+\u{2022} Headings in prose start at `##`: a plain `#` is only for the document's title and for cards. In a title, and in a heading that is not a card, write `::` as `\\::`.
 \u{2022} Reserved `$`-keys: `$quill`, `$id`, `$ext`, `$seed`. User fields use lowercase snake_case.
 \u{2022} A card's `$id` line names it across edits: keep it when you edit or move the card, leave it out of a new card (one is minted), and never copy it onto a second card.
-\u{2022} Show code in prose with a backtick fence (```), not `~~~`. When a field's value holds a line of `~~~`, open and close its block with `~~~~`.
+\u{2022} Show code in prose with a backtick fence (```), not `~~~`. Right below a `#` line a backtick `yaml` block is that line's fields, so put a sentence above a YAML sample there.
 \u{2022} A blank or null value (`field:`, `field: null`, `field: ~`) is the same as omitting the field: it falls back to the field's default, else its blank. `field: \"\"` is kept as written, an explicit empty value.
 \u{2022} Plain-scalar values cannot start with `*` or `&` (YAML alias/anchor markers) and cannot contain `: ` (colon-space). For markdown emphasis, embedded colons, or other special prefixes, quote the value: `field: '**bold**'` or `field: \"Name: subtitle\"`. Multi-line values use `|-`, not multi-line quoted scalars.
 \u{2022} In a body or richtext value, `<qm-span family=\"<family>\">text</qm-span>` sets a run's font family. Pairs nest, the innermost winning and the outer resuming past it. Name only a family the host's font library supplies: any other keeps the surrounding font and warns.

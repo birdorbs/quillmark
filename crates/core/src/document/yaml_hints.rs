@@ -183,7 +183,7 @@ fn derive_hint(message: &str, content: &str, line_offset: usize) -> Option<Strin
             return Some(
                 "`---` is not a valid separator inside a fields block (YAML \
                  reads it as a new-document marker). Close the block with a line of \
-                 `~~~`, as long as its opening fence, before starting the text."
+                 `~~~`, as long as the one that opened it, before starting the text."
                     .to_string(),
             );
         }

@@ -313,11 +313,16 @@ fn revise_card(
 ) -> Card {
     if let (Some(markdown), Some(mut title)) = (&source.title, stored.title()) {
         let at = at.title();
-        // A `#` line is markdown, whatever its title was read as before.
+        // A `#` line is markdown, whatever its title was read as before. The
+        // kind that read it as plain still does where its words stand.
+        let codec = title.codec;
         title.codec = quillmark_content::model::Codec::Rich;
         match revise_body(&title, markdown, &at, warnings) {
             Ok(Some(revised)) => {
-                let revised = title_of_heading(revised).title;
+                let mut revised = title_of_heading(revised).title;
+                if revised.text == title.text && revised.is_plain() {
+                    revised.codec = codec;
+                }
                 incoming.payload_mut().set_title(Some(&revised));
             }
             Ok(None) => {}
@@ -332,6 +337,7 @@ fn revise_card(
     ) {
         let mut title = title.as_json().clone();
         if let JsonValue::String(text) = &mut title
+            && held.as_json().is_object()
             && Codec::of_object(held.as_json()) == Codec::Richtext
         {
             let line = crate::quill::Shape::Line.admit();
@@ -378,6 +384,15 @@ fn revise_card(
             );
         }
     }
+
+    let from_one: Vec<String> = stored
+        .payload()
+        .from_one()
+        .iter()
+        .filter(|name| stored.payload().get(name) == incoming.payload().get(name))
+        .cloned()
+        .collect();
+    incoming.payload_mut().set_from_one(from_one);
 
     if carry_ext && incoming.ext().is_none() {
         if let Some(ext) = stored.ext() {

@@ -125,10 +125,10 @@ impl<'a> TypedReader<'a> {
     }
 
     /// A schema-bound reader for the composable card at `index`. The card's
-    /// Its kind resolves its [`CardSchema`]; an unknown kind carries no schema, so
+    /// kind resolves its [`CardSchema`]; an unknown kind carries no schema, so
     /// every field name on it but the title reads with
-    /// [`EditError::UnknownField`] (read such
-    /// a card verbatim through [`Card::payload`]).
+    /// [`EditError::UnknownField`] (read such a card verbatim through
+    /// [`Card::payload`]).
     /// [`EditError::IndexOutOfRange`] when `index` is out of range.
     pub fn card(&self, index: usize) -> Result<CardReader<'_>, EditError> {
         let len = self.doc.cards().len();
@@ -279,6 +279,11 @@ pub(crate) enum Leaves {
     /// passes as written, as does a leaf that decodes under neither encoding,
     /// so importing the projection stores the same value.
     Preserve,
+    /// The read of a value from a row older than
+    /// [`STORAGE_V0_155_0`](crate::document::STORAGE_V0_155_0): a markdown
+    /// string becomes the content it is with its heading levels counted from
+    /// `#`, and every other leaf passes as written.
+    FromOne,
 }
 
 /// Project `value` through `schema`'s type tree into the values form: every
@@ -305,6 +310,15 @@ pub(crate) fn project_value(
     if let Some(codec) = schema.r#type.codec() {
         if leaves == Leaves::Preserve && value.is_string() {
             return Ok(value.clone());
+        }
+        if leaves == Leaves::FromOne {
+            let read = match (&schema.r#type, value.as_str()) {
+                (FieldType::RichText { shape }, Some(text)) => {
+                    quillmark_content::markdown::from_markdown_from_one(text, shape.admit()).ok()
+                }
+                _ => None,
+            };
+            return Ok(read.map_or_else(|| value.clone(), |read| read.content.to_value()));
         }
         return match codec.decode_field(value) {
             Ok(content) => Ok(serde_json::Value::String(codec.project(&content))),

@@ -232,8 +232,22 @@ pub(crate) fn walk(
         true => Tags::Unresolved,
         false => Tags::Cold,
     };
-    let (walked, warnings) = import(markdown, tags)?;
+    let (walked, warnings) = import(markdown, tags, Count::FromTwo)?;
     Ok((walked.lift().0, warnings))
+}
+
+/// [`walk`] with a text's heading levels the count of their `#`s, whether or
+/// not it holds a plain one.
+pub(crate) fn walk_from_one(markdown: &str) -> Result<(Content, Vec<ImportWarning>), ImportError> {
+    let (walked, warnings) = import(markdown, Tags::Cold, Count::FromOne)?;
+    Ok((walked.lift().0, warnings))
+}
+
+/// Where the headings of a text holding no plain `#` count their levels from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Count {
+    FromOne,
+    FromTwo,
 }
 
 /// A [`walk_against`] import.
@@ -267,7 +281,7 @@ pub(crate) fn walk_against(markdown: &str, stored: &Content) -> Result<Against, 
         .iter()
         .map(|i| (i.id.clone(), i.clone()))
         .collect();
-    let (walked, warnings) = import(markdown, Tags::Against { anchors, islands })?;
+    let (walked, warnings) = import(markdown, Tags::Against { anchors, islands }, Count::FromTwo)?;
     let (mut content, pins) = walked.lift();
     for island in &mut content.islands {
         if island.island_type == IslandType::Footnote {
@@ -281,7 +295,11 @@ pub(crate) fn walk_against(markdown: &str, stored: &Content) -> Result<Against, 
     })
 }
 
-fn import(markdown: &str, tags: Tags) -> Result<(Walked, Vec<ImportWarning>), ImportError> {
+fn import(
+    markdown: &str,
+    tags: Tags,
+    count: Count,
+) -> Result<(Walked, Vec<ImportWarning>), ImportError> {
     if markdown.len() > crate::MAX_MARKDOWN_SIZE {
         return Err(ImportError::TooLarge {
             size: markdown.len(),
@@ -298,7 +316,9 @@ fn import(markdown: &str, tags: Tags) -> Result<(Walked, Vec<ImportWarning>), Im
         b.run(MarkdownFixer::new(text, events.into_iter(), cells))
     })?;
     let (mut content, mut dropped) = b.finish();
-    crate::model::count_heading_levels(content.lines.iter_mut().map(|line| &mut line.kind));
+    if count == Count::FromTwo {
+        crate::model::count_heading_levels(content.lines.iter_mut().map(|line| &mut line.kind));
+    }
     let strong = crate::model::deep_headings(
         &content.text,
         content.lines.iter_mut().map(|line| &mut line.kind),

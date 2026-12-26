@@ -881,10 +881,10 @@ fn schema_cards<'a>(
     )
 }
 
-/// Report the input no declaration claims: a card whose kind is undeclared, a
-/// card's fields under a plain heading, body prose on a kind that declares no
-/// `body:`, and a key no
-/// declaration at its position names. Each renders without the input
+/// Report the input no declaration claims: a card whose kind is undeclared, body
+/// prose on a kind that declares no `body:`, and a key no declaration at its
+/// position names. A title is claimed by every kind.
+/// Each renders without the input
 /// (`prose/INVARIANTS.md` § "The schema and the render"), so each is a warning.
 fn validate_unclaimed(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
     let kinds: Vec<&str> = config.card_kinds.iter().map(|k| k.name.as_str()).collect();
@@ -900,13 +900,14 @@ fn validate_unclaimed(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
         if !schema.body_enabled() && !card.body().is_blank() {
             diags.push(body_disabled_warning(&path.body(), &schema.name));
         }
-        let title = card.payload().title_value().and(schema.cell(TITLE_FIELD));
-        let title = title.map(|title| (TITLE_FIELD, title));
-        let declared: Declared = schema.cells().chain(title).collect();
+        let titled = card.payload().title_value().is_some();
+        let unclaimed = |name: &str| !(titled && name == TITLE_FIELD);
+        let declared: Declared = schema.cells().filter(|(name, _)| unclaimed(name)).collect();
         let authored: Vec<(&str, &serde_json::Value)> = card
             .payload()
             .iter()
             .map(|(k, v)| (k.as_str(), v.as_json()))
+            .filter(|(name, _)| unclaimed(name))
             .collect();
         collect_unknown_keys(&declared, &authored, &path, &mut diags);
     }

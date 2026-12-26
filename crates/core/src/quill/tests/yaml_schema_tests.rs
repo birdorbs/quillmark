@@ -225,6 +225,12 @@ fn the_schema_refuses_the_shape_errors_the_loader_refuses() {
         format!("{HEADER}schema:\n  main:\n    title: {{ max: many }}\n"),
         format!("{HEADER}schema:\n  main:\n    title: [Memo]\n"),
         format!("{HEADER}schema:\n  main:\n    label: {{}}\n"),
+        format!("{HEADER}schema:\n  label: Memo\n"),
+        format!("{HEADER}schema:\n  main:\n    label: Memo\n    title: Memo\n"),
+        format!(
+            "{HEADER}schema:\n  main:\n    title:\n    fields:\n      title: {{ type: text }}\n"
+        ),
+        HEADER.replace("backend: typst", "backend: acroform") + "schema:\n  main:\n    title:\n",
         format!("{HEADER}schema:\n  fields: {{}}\n"),
         format!("{HEADER}schema:\n  main: {{}}\nmain: {{}}\n"),
         format!("{HEADER}schema:\n  main: {{}}\ncard_kinds: {{}}\n"),

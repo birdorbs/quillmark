@@ -108,6 +108,27 @@ pub fn from_markdown_admitting(markdown: &str, admit: Admit) -> Result<Imported,
     from_markdown(&admitting(markdown, admit))
 }
 
+/// [`from_markdown_admitting`] with the level of each heading the count of its
+/// `#`s: the read of a markdown string written where `##` is the second level
+/// in every text.
+pub fn from_markdown_from_one(markdown: &str, admit: Admit) -> Result<Imported, ImportError> {
+    let (content, warnings) = import::walk_from_one(&admitting(markdown, admit))?;
+    Ok(Imported { content, warnings })
+}
+
+/// Whether [`from_markdown_from_one`] reads the headings of `markdown` a level
+/// deeper than [`from_markdown`] does.
+pub fn counts_from_two(markdown: &str) -> bool {
+    let may = |line: &str| line.contains("##") || line.trim_end().ends_with('-');
+    if !markdown.lines().any(may) {
+        return false;
+    }
+    let read = |walked: Result<(Content, Vec<ImportWarning>), ImportError>| {
+        walked.map(|(content, _)| content.blocks).ok()
+    };
+    read(import::walk(markdown, false)) != read(import::walk_from_one(markdown))
+}
+
 /// [`from_markdown`] with each `qm-island` token dropped silently: the read
 /// of a markdown whose tokens a revise of the same markdown resolves once the
 /// stored value it revises is known.

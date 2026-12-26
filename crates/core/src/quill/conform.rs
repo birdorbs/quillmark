@@ -144,9 +144,17 @@ fn conform_card(schema: &CardSchema, card: &mut Card, base: &DocPath, diags: &mu
         if !field_contains_content(field) {
             continue;
         }
-        match resolve_field_write(name, value, field, base) {
-            Ok((conformed, drops)) => {
+        let read = card.payload().get_as(name, field);
+        let counted = matches!(read, Some(std::borrow::Cow::Owned(_)));
+        match resolve_field_write(name, read.as_deref().unwrap_or(value), field, base) {
+            Ok((conformed, mut drops)) => {
                 if &conformed != value {
+                    // Content reports no drop, so the string it was read from does.
+                    if counted
+                        && let Ok((_, of_string)) = resolve_field_write(name, value, field, base)
+                    {
+                        drops = of_string;
+                    }
                     diags.extend(drops);
                     updates.push((name.clone(), conformed));
                 }

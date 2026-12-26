@@ -204,6 +204,11 @@ pub struct PayloadV0_155_0 {
     pub items: Vec<PayloadItemV0_155_0>,
     #[serde(default)]
     pub nested_comments: Vec<NestedCommentV0_124_0>,
+    /// The fields holding a markdown string an older tag's row held, whose
+    /// headings count from `#` where this tag's count from `##`. Each stays
+    /// until its field is written or a schema reads it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub headings_from_one: Vec<String>,
 }
 
 /// Frozen `0.155.0` representation of a payload item. An item carrying a key
@@ -501,7 +506,9 @@ impl From<&Card> for CardV0_155_0 {
 }
 
 /// The hop out of the payload that held everything: `$kind` leaves the list,
-/// and the `title` of each `$seed` overlay is its `$title`. A field named
+/// and the `title` of each `$seed` overlay is its `$title`. A field holding a
+/// markdown string whose headings count otherwise under this tag is named as
+/// one that counts from `#`, and an overlay's `$body` is respelled. A field named
 /// `title` stays here, and becomes the card's title as every tag's does, in
 /// [`card_from_stored`].
 fn card_out_of_payload(
@@ -509,6 +516,7 @@ fn card_out_of_payload(
     body: StoredContent,
 ) -> Result<CardV0_155_0, StorageError> {
     let mut kind = None;
+    let mut headings_from_one = Vec::new();
     let mut items: Vec<PayloadItemV0_155_0> = Vec::with_capacity(payload.items.len());
     let mut after_kind = false;
     for item in payload.items {
@@ -527,10 +535,18 @@ fn card_out_of_payload(
             PayloadItemV0_124_0::Id { value } => PayloadItemV0_155_0::Id { value },
             PayloadItemV0_124_0::Ext { value } => PayloadItemV0_155_0::Ext { value },
             PayloadItemV0_124_0::Seed { mut value } => {
-                value.values_mut().for_each(title_out_of_fields);
+                for overlay in value.values_mut() {
+                    title_out_of_fields(overlay);
+                    respell_body(overlay);
+                }
                 PayloadItemV0_155_0::Seed { value }
             }
-            PayloadItemV0_124_0::Field { key, value } => PayloadItemV0_155_0::Field { key, value },
+            PayloadItemV0_124_0::Field { key, value } => {
+                if counts_from_two(&value) {
+                    headings_from_one.push(key.clone());
+                }
+                PayloadItemV0_155_0::Field { key, value }
+            }
             PayloadItemV0_124_0::Comment { text, inline } => PayloadItemV0_155_0::Comment {
                 text,
                 inline: inline && !trails_kind,
@@ -543,9 +559,33 @@ fn card_out_of_payload(
         payload: PayloadV0_155_0 {
             items,
             nested_comments: payload.nested_comments,
+            headings_from_one,
         },
         body,
     })
+}
+
+/// Whether a string in `value`, at any depth, holds headings this tag reads a
+/// level higher than an older one's.
+fn counts_from_two(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::String(text) => quillmark_content::markdown::counts_from_two(text),
+        serde_json::Value::Array(items) => items.iter().any(counts_from_two),
+        serde_json::Value::Object(map) => map.values().any(counts_from_two),
+        _ => false,
+    }
+}
+
+/// `overlay`'s `$body`, markdown whose headings count from `#`, as the markdown
+/// that spells the same levels counting from `##`.
+fn respell_body(overlay: &mut serde_json::Value) {
+    use quillmark_content::markdown;
+    if let Some(serde_json::Value::String(body)) = overlay.get_mut("$body")
+        && markdown::counts_from_two(body)
+        && let Ok(read) = markdown::from_markdown_from_one(body, markdown::Admit::Blocks)
+    {
+        *body = markdown::to_markdown(&read.content);
+    }
 }
 
 /// `overlay`'s `title`, where a title can hold it, under `$title`.
@@ -665,6 +705,7 @@ impl From<&Payload> for PayloadV0_155_0 {
                 .iter()
                 .map(NestedCommentV0_124_0::from)
                 .collect(),
+            headings_from_one: payload.from_one().to_vec(),
         }
     }
 }
@@ -983,6 +1024,7 @@ fn card_from_stored(mut card: CardV0_155_0) -> Result<(Card, Rewritten), Storage
         }
     }
     let mut payload = Payload::try_from(card.payload)?;
+    validate_dto_payload(&payload)?;
     let is_blank_content = |title: Option<&serde_json::Value>| {
         title.is_some_and(|title| title.is_object() && as_title(title) == Some(None))
     };
@@ -1005,7 +1047,6 @@ fn card_from_stored(mut card: CardV0_155_0) -> Result<(Card, Rewritten), Storage
             .insert(TITLE_FIELD, QuillValue::from_json(title))
             .map_err(|v| StorageError::Malformed(v.to_string()))?;
     }
-    validate_dto_payload(&payload)?;
     if let Some(kind) = card.kind {
         payload.set_kind(kind);
     }
@@ -1083,7 +1124,9 @@ impl TryFrom<PayloadV0_155_0> for Payload {
             .into_iter()
             .map(NestedComment::from)
             .collect();
-        Ok(Payload::from_items_with_nested(items, nested))
+        let mut payload = Payload::from_items_with_nested(items, nested);
+        payload.set_from_one(p.headings_from_one);
+        Ok(payload)
     }
 }
 

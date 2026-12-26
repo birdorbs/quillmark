@@ -128,7 +128,8 @@ file where the document has no title.
 
 - **Opener.** `~~~yaml`, at column zero. A bare `~~~`, a backtick fence with
   the info string `yaml`, and `yml` for `yaml` are accepted, and re-emit as
-  `~~~yaml`. A fence with any other info string is code in the text.
+  `~~~yaml`. The info string's case is ignored. A fence with any other is code
+  in the text.
 - **Closer.** A run of the opener's character at column zero, at least as long
   as the opener, with nothing after it. An indented fence is payload: YAML
   requires a block scalar's content to be indented past its key, so a code
@@ -199,8 +200,8 @@ and `card.seed()`. The kind and the title are the card's own, read through
 - **`$seed: <mapping>`**: an optional **mapping keyed by card kind**, present on
   the **root only**; a card carrying `$seed` is a parse error, exactly like
   `$quill`. Each entry is a *sparse
-  overlay*: the user fields (plus an optional reserved `$body` string) that a
-  newly-added card of that kind starts with (`overlay › absent`, the body
+  overlay*: the user fields (plus an optional reserved `$title`, a string or
+  title content, and `$body` string) that a newly-added card of that kind starts with (`overlay › absent`, the body
   `overlay › empty`). Required to be a YAML
   mapping; scalars and sequences are rejected. Like `$ext` it carries verbatim
   through Markdown and storage DTO round-trips and **never** appears in the
@@ -237,7 +238,7 @@ data payload.
   pattern excludes `$`, so a data field name can never collide with any
   `$`-prefixed system key. Lowercase is the canonical, recommended convention,
   but uppercase ASCII letters are accepted and preserved verbatim; case is
-  significant, so `title` and `Title` are distinct fields.
+  significant, so `author` and `Author` are distinct fields.
 - **Whitespace-only payload.** A block whose payload (after metadata
   extraction) is only whitespace yields an empty field set.
 - **Booleans.** A plain scalar is a boolean only when it spells `true` or
@@ -310,8 +311,8 @@ One pass over the lines splits a file into its root and its cards.
    as one. The first line below it that is not blank, or that first line itself
    where it is no title, must open the root's fields block. A document whose
    root has no closed fields block fails with `parse::missing_quill` (§10).
-2. Below it, every card line (§3.1) outside a fenced code block ends the text
-   above it and opens a card, whose fields block is the first line below it that
+2. Below it, every card line (§3.1) outside a fenced code block or an HTML
+   block ends the text above it and opens a card, whose fields block is the first line below it that
    is not blank, where that line opens one (§3.2).
 3. Everything else is text.
 
@@ -423,7 +424,8 @@ keeps its outline. This holds for every text on its own, a card's and a
 a plain `#` is a paragraph of strong text, reported under
 `parse::dropped_construct`. Export always writes from `##`. Rationale: a file's
 outline is then the document's, and a level stored before titles existed keeps
-its meaning.
+its meaning. A markdown string in a row older than 0.155.0 counts from `#`,
+as it was written.
 
 **A newline inside a paragraph is a line break.** CommonMark reads it as a
 soft break, which renders as a space. Here it is the break CommonMark spells
@@ -946,7 +948,7 @@ error when any is exceeded:
 |---|---|
 | Document size | 10 MiB |
 | YAML payload size per block | 1 MiB |
-| Field count per block | 1000 |
+| Field count per block, `title` aside | 1000 |
 | Card count per document | 1000 |
 
 A conforming parser MUST also bound YAML nesting depth, at whatever depth
@@ -998,7 +1000,7 @@ backstop for content built without importing.
 ```
 
 - An untitled document has no title line, and an untitled card's line ends at
-  `::`.
+  `::`. A title no quill has read stands in the block (§3.4).
 - The payload is the typed `$` system metadata, user data fields and YAML
   comments, interleaved in source order. YAML comments (own-line and inline,
   including those adjacent to `$` lines) survive the round-trip. YAML quoting is

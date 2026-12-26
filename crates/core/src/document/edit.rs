@@ -9,6 +9,7 @@
 //! `$ext`/`$seed` are opaque mappings that carry no field-name invariant, but
 //! do carry the depth bound.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use quillmark_content::markdown::ImportError;
@@ -663,7 +664,7 @@ pub fn validate_field(key: &str, value: &serde_json::Value) -> Result<(), FieldV
 /// [`validate_field`].
 pub fn validate_payload(payload: &Payload) -> Result<(), PayloadViolation> {
     let max = crate::error::MAX_FIELD_COUNT;
-    let count = payload.len();
+    let count = payload.field_count();
     if count > max {
         return Err(PayloadViolation::TooManyFields { count, max });
     }
@@ -1452,8 +1453,21 @@ impl Card {
         name: &str,
     ) -> Result<quillmark_content::model::Content, EditError> {
         check_field_name(name)?;
+        if name == super::TITLE_FIELD
+            && let Some(title) = self.payload.title()
+        {
+            return Ok(title);
+        }
         match self.payload.get(name) {
             None => Ok(Content::empty()),
+            Some(v) if v.is_string() && self.payload.from_one().iter().any(|held| held == name) => {
+                quillmark_content::markdown::from_markdown_from_one(
+                    v.as_str().unwrap_or_default(),
+                    quillmark_content::markdown::Admit::Blocks,
+                )
+                .map(|imported| imported.content)
+                .map_err(EditError::import)
+            }
             Some(v) => Codec::Richtext
                 .read_content(v.as_json())
                 .map_err(|e| field_decode(name, &[], Codec::Richtext, e)),
@@ -1493,7 +1507,9 @@ impl Card {
         let target = super::Target::Field(name);
         if matches!(schema.r#type, FieldType::Text { .. }) {
             let text = committed_text(name, body.into(), schema)?;
-            let mut before = match self.payload.get_as(name, schema) {
+            let held = self.payload.get_as(name, schema);
+            let formatted = name == super::TITLE_FIELD && matches!(held, Some(Cow::Owned(_)));
+            let mut before = match held {
                 None => Content::empty(),
                 Some(v) => Codec::Text
                     .read_content(v.as_json())
@@ -1501,6 +1517,11 @@ impl Card {
             };
             before.codec = Codec::Text.content();
             let revised = Self::revision(&before, &text)?;
+            // The title's own words leave its formatting be.
+            if formatted && revised.content == before {
+                let hash = self.hash_now(target, &self.read(target)?);
+                return super::write::receipt(before.clone(), &before, hash, Vec::new());
+            }
             let stored = QuillValue::from_json(revised.content.to_value());
             return self.revising(target, before, Vec::new(), |card| {
                 card.payload_mut()
