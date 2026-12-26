@@ -207,8 +207,11 @@ fn conform_title(
             title.to_value()
         }
     };
-    if let Some(Some(title)) = as_title(&rested) {
-        card.payload_mut().hold_title(title);
+    match as_title(&rested) {
+        Some(Some(title)) => card.payload_mut().hold_title(title),
+        // `&#32;` is written and reads as nothing but a space: no title.
+        Some(None) => card.payload_mut().set_title(None),
+        None => {}
     }
 }
 

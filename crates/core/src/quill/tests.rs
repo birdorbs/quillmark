@@ -1671,3 +1671,27 @@ fn a_title_reports_what_it_loses() {
     assert_eq!(doc.main().title(), None);
     assert_eq!(set.dropped_anchors.len(), 1);
 }
+
+/// A title waiting as a string reads as the line conform makes of it, so the
+/// text a form reads revises it to itself. One that reads as a space is none.
+#[test]
+fn a_title_waiting_as_a_string_reads_as_its_line() {
+    let quill = quill_from_yaml(TITLES);
+    for (title, read) in [
+        ("[a]: b", "\\[a\\]: b"),
+        ("- x", "\\- x"),
+        ("1. x", "1\\. x"),
+    ] {
+        let source = format!("~~~yaml\n$quill: q@1.0\ntitle: \"{title}\"\n~~~\n");
+        let mut doc = Document::parse(&source).unwrap().document;
+        let text = quill.reader(&doc).get("title").unwrap().unwrap();
+        assert_eq!(text.as_str(), Some(read));
+        let content = quill.reader(&doc).get_content("title").unwrap().unwrap();
+        assert_eq!(content.text, title);
+        let mut writer = quill.writer(&mut doc);
+        let receipt = writer.revise("title", read, None).unwrap();
+        assert!(receipt.applied.is_empty(), "{:?}", receipt.applied);
+    }
+    let blank = "~~~yaml\n$quill: q@1.0\ntitle: \"&#32;\"\n~~~\n";
+    assert_eq!(quill.parse(blank).unwrap().document.main().title(), None);
+}
