@@ -455,7 +455,6 @@ export interface Reattached {
 /**
  * A markdown import (`importMarkdown`): the canonical `content`, and one
  * `parse::dropped_construct` warning per construct it dropped, with no `path`.
- * `#` headings read as `##` ones warn as one `parse::stray_heading`.
  */
 export interface Imported {
     content: Content;
@@ -2157,8 +2156,7 @@ impl Addr {
 
 /// Import a markdown string: the markdown codec's import, pure and document-free. Returns the
 /// canonical `content` and a `parse::dropped_construct` warning per construct
-/// the import dropped, with no `path`. `#` headings read as `##` ones warn as
-/// one `parse::stray_heading`. `replace(addr, importMarkdown(md).content)`
+/// the import dropped, with no `path`. `replace(addr, importMarkdown(md).content)`
 /// spells the cold write; prefer `revise` for edit semantics.
 /// With `shape`, the read of a `richtext` field of that shape: under `"line"`
 /// and `"lines"` the syntax of a block is its characters, and under `"line"`

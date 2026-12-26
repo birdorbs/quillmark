@@ -1460,14 +1460,6 @@ impl Card {
         }
         match self.payload.get(name) {
             None => Ok(Content::empty()),
-            Some(v) if v.is_string() && self.payload.from_one().iter().any(|held| held == name) => {
-                quillmark_content::markdown::from_markdown_from_one(
-                    v.as_str().unwrap_or_default(),
-                    quillmark_content::markdown::Admit::Blocks,
-                )
-                .map(|imported| imported.content)
-                .map_err(EditError::import)
-            }
             Some(v) => Codec::Richtext
                 .read_content(v.as_json())
                 .map_err(|e| field_decode(name, &[], Codec::Richtext, e)),

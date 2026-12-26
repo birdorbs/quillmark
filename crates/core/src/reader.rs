@@ -28,7 +28,7 @@
 //! `&Document` and `&QuillConfig`, so it cannot cross a lifetime-free binding
 //! boundary; those surfaces construct one per call from the quill handle.
 
-use quillmark_content::markdown::{ImportWarning, from_markdown_admitting, from_markdown_from_one};
+use quillmark_content::markdown::from_markdown_admitting;
 use quillmark_content::model::Content;
 
 use crate::document::edit::field_decode;
@@ -332,29 +332,6 @@ pub(crate) fn project_value(
             Err(e) => Err(field_decode(name, at, codec, e)),
         }
     })
-}
-
-/// `value`, a field's in a row older than
-/// [`STORAGE_V0_155_0`](crate::document::STORAGE_V0_155_0), with each markdown
-/// string the content it is where its heading levels count from `#`. Pushes
-/// each construct a string drops with its path from the field.
-pub(crate) fn read_from_one(
-    value: &serde_json::Value,
-    schema: &FieldSchema,
-    drops: &mut Vec<(Vec<PathSegment>, ImportWarning)>,
-) -> serde_json::Value {
-    let read = map_leaves(value, schema, &mut Vec::new(), &mut |value, schema, at| {
-        let (FieldType::RichText { shape }, Some(text)) = (&schema.r#type, value.as_str()) else {
-            return Ok(value.clone());
-        };
-        // One that does not import stays the string whose read says why.
-        let Ok(read) = from_markdown_from_one(text, shape.admit()) else {
-            return Ok(value.clone());
-        };
-        drops.extend(read.warnings.into_iter().map(|w| (at.to_vec(), w)));
-        Ok(read.content.to_value())
-    });
-    read.expect("no leaf is refused")
 }
 
 /// `value` with `on` run over each content leaf of `schema`'s type tree, a null

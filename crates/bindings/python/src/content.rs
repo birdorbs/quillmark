@@ -205,8 +205,7 @@ pub(crate) fn exported<'py>(
 }
 
 /// Import markdown: the canonical `content` and a `parse::dropped_construct`
-/// warning per construct the import dropped, `{"content", "warnings"}`. `#`
-/// headings read as `##` ones warn as one `parse::stray_heading`.
+/// warning per construct the import dropped, `{"content", "warnings"}`.
 /// `replace(import_markdown(md)["content"], ...)` is the cold write; prefer
 /// `revise`. With `shape`, the read of a `richtext` field of that shape:
 /// under `"line"` and `"lines"` the syntax of a block is its characters, and

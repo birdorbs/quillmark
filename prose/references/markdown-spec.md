@@ -14,10 +14,9 @@ This document is the authoritative syntax standard.
 
 Every valid CommonMark 0.31.2 document parses to the same block / inline
 structure under this spec, *except* for the deviations declared in §6.2 (raw
-HTML, a newline inside a paragraph, which is a line break, and the level a
-heading counts from) and the two lines that split a document: a `# <kind> ::`
-line and the fields block under it or at the top of the file (§3). Additionally,
-this spec defines:
+HTML, and a newline inside a paragraph, which is a line break) and the two lines
+that split a document: a `# <kind> ::` line and the fields block under it or at
+the top of the file (§3). Additionally, this spec defines:
 
 - **Structured data**: the document's title, its cards and their fields (§3).
 - **Extensions**: strikethrough, pipe tables, `<u>`, `<sup>` and `<sub>`
@@ -117,8 +116,13 @@ meant for one of these lines:
 
 | Written | Warning |
 |---|---|
-| A level-one heading below the root's fields, which reads as `##` (§6.2) | `parse::stray_heading` |
+| A level-one heading below the root's fields | `parse::stray_heading` |
 | A card line indented, inside a list or quote, underlined, or with more than one `#`: `## finding :: X` | `parse::card_line_too_deep` |
+
+A heading's level is its number of `#`, so a body's headings run from `##`,
+level two, to `######`. A stray `#` keeps level one. A `richtext` field and a
+markdown imported on its own hold no such lines, and a `#` there draws no
+warning. Export writes a heading with as many `#` as its level.
 
 ### 3.2 The Fields Block
 
@@ -415,18 +419,6 @@ because a pipe-table row is one source line, with no room for a native hard
 break. Every HTML block keeps CommonMark's reading, which the import reports,
 once §7 has set each run of carrier tag lines apart: HTML asks for no blank line
 around a tag, and neither does the carrier.
-
-**A text's headings count from `##`.** A plain `#` names the document or a
-card, so the headings of a text start one below it. A heading's level is one
-less than its number of `#`, whatever else the text holds: `##` is level one
-and `######` level five, the last. A plain `#` in a text, or a line underlined
-with `=`, is level one too, and warns as `parse::stray_heading`. This holds for
-every text, a card's, a `richtext` field's and one imported on its own. Export
-always writes from `##`. Rationale: a file's outline is then the document's, a
-heading reads the same whatever stands beside it, and a level stored before
-titles existed keeps its meaning. A markdown string among the fields of a row
-older than 0.155.0 counts from `#`, as it was written. One among a `$seed`
-overlay's fields counts from `##`.
 
 **A newline inside a paragraph is a line break.** CommonMark reads it as a
 soft break, which renders as a space. Here it is the break CommonMark spells

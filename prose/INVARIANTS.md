@@ -81,7 +81,7 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 ## The Markdown file
 
-**A plain `#` line names a part of the document, and a text's headings start at `##`.** A file shows what a document holds to any CommonMark reader: a title, a heading per card, YAML in code blocks. Stored levels do not move: `##` is level one in every text, and a stray `#` reads as `##` and warns. Rejected: storing the deeper level, which reprints every released quill's headings a size smaller; shifting in the file's parser, which leaves a field's revise and a bare import reading other levels than a body; and counting from `#` in a text that holds one, where one stray line moves every other heading.
+**A plain `#` line names a part of the document, and a text's headings start at `##`, the second level.** A file shows what a document holds to any CommonMark reader: a title, a heading per card, YAML in code blocks. A heading's level is its number of `#` in every text, so level one is the title's and a body's largest heading is level two in the data and to a plate. A stray `#` in a file is a level-one heading and warns; stored bodies hold many, which print as they did and draw nothing. Rejected: reading `##` as level one, which makes a body's heading the title's equal and has every text count otherwise than CommonMark does.
 
 **One form is read, and the block that declares `$kind` is refused.** A file in that older form reads as text with its cards lost where nothing refuses it, so the error names the `#` line to write, for a fields block and for any `~~~` block at column zero. Rejected: reading both forms, under which whether a `~~~` block is a card turns on its text, a sample of one form cannot be shown in the other, and a writer that has learned the older form never leaves it.
 
@@ -96,7 +96,7 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 **A stored row stays readable within a major release, from 1.0.** Before 1.0 the format is still being shaped: a breaking release may change it or retire a tag, and its migration guide says how to rewrite stored rows. From 1.0, within a major:
 
 - the lenient read of a non-canonical value stays, however long ago it was stored;
-- a bound a stored value is read at only loosens, since a lowered bound makes a stored row unreadable; the bound a write holds to may tighten where the read has a form for what it no longer admits, as a heading of a sixth level reads as a bold line;
+- a bound a stored value is read at only loosens, since a lowered bound makes a stored row unreadable;
 - a legacy tag's reader stays; a tag retires only in a major release, because Quillmark cannot count its hosts' rows;
 - a change to the content encoding stays readable permanently, because content inside an untagged payload value is reachable by no migration hop.
 
@@ -105,8 +105,6 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 **A card's title answers to the field name `title`.** The title is a slot of its own beside the kind, the fields and the body, one line of formatted content. A read or write of the field `title` reaches it, a row and a source that spell it as a field load it there, and a kind that declares a `title` field reads it as that field's type, so a quill written before titles prints what it printed. A value no title can hold stays a field, for validation to report where a silent drop would lose it. A kind that neither describes a title nor declares the field prints none, and says so nowhere: a title organizes a document for its writers too.
 
 **A title given as a string rests as written until conform reads it by its kind.** A row and an unbound source cannot say whether `$E=mc^2$` is an equation or eight characters, so an earlier read would break a `text` field that prints its string literally. The content it becomes names the reading, `codec: plain` for literal words, and storage, the card wire, a hash and a revise that leaves the words be all keep it: without it an export escapes words that are read back literally, and each save adds another escape.
-
-**A markdown string from a row older than 0.155.0 keeps its count from `#`.** Such a string was written where `##` is the second level, and no load knows which strings a quill reads as markdown. The payload names the fields that hold one, and a row saved before a quill has read them carries the names as `headings_from_one`: without it a load and a save would raise every heading a level.
 
 **Closed envelopes, opaque carriers.** An unknown key on a content object refuses at a write's decode, so a newer build's key fails loudly in an older reader. Island props and `x-` attrs are opaque and round-trip untouched, except the key an image names its attachment by: `src`, which the lenient read takes from a `url` stored before 0.153, since that content can sit in an untagged payload value.
 

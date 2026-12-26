@@ -653,11 +653,7 @@ impl std::fmt::Display for Invariant {
                     "block `{block}` nests {depth} deep, past the limit of {max}"
                 )
             }
-            Invariant::BadHeadingLevel(l) => write!(
-                f,
-                "heading level {l} is outside 1 to {}",
-                crate::MAX_HEADING_LEVEL
-            ),
+            Invariant::BadHeadingLevel(l) => write!(f, "heading level {l} is outside 1 to 6"),
             Invariant::BadLang(l) => write!(f, "`{l}` is not a code language"),
             Invariant::BadMark { start, end, len } => {
                 write!(f, "mark [{start}, {end}) does not fit text of length {len}")
@@ -927,7 +923,7 @@ pub(crate) fn check_block<'a>(
         return Err(Invariant::BadId { id: b.id.clone() });
     }
     match &b.kind {
-        BlockKind::Heading { level, .. } if !(1..=crate::MAX_HEADING_LEVEL).contains(level) => {
+        BlockKind::Heading { level, .. } if !(1..=6).contains(level) => {
             return Err(Invariant::BadHeadingLevel(*level));
         }
         BlockKind::Heading {
@@ -1565,16 +1561,6 @@ impl Content {
         joined
     }
 
-    /// Each heading past [`MAX_HEADING_LEVEL`](crate::MAX_HEADING_LEVEL), a
-    /// slot's included, made what [`deep_headings`] makes it.
-    pub(crate) fn settle_heading_levels(&mut self) {
-        let strong = deep_headings(&self.text, self.blocks.iter_mut().map(|b| &mut b.kind));
-        self.marks.extend(strong);
-        for slot in self.islands.iter_mut().flat_map(|i| i.slots.values_mut()) {
-            slot.settle_heading_levels();
-        }
-    }
-
     /// Whether this content may sit in a slot: paragraphs in no container,
     /// holding no island but an equation or a reference. A block of a kind this build does not know reads as
     /// a paragraph.
@@ -1591,33 +1577,6 @@ impl Content {
     pub fn block_texts(&self) -> Vec<String> {
         self.text.split('\n').map(str::to_string).collect()
     }
-}
-
-/// Each heading of `kinds`, `text`'s blocks in order, past
-/// [`MAX_HEADING_LEVEL`](crate::MAX_HEADING_LEVEL) made a paragraph, answering
-/// the strong mark over each one's text. A blank one has no text to mark, and
-/// takes the deepest level.
-pub(crate) fn deep_headings<'a>(
-    text: &str,
-    kinds: impl Iterator<Item = &'a mut BlockKind>,
-) -> Vec<Mark> {
-    let mut start = 0;
-    let mut strong = Vec::new();
-    for (kind, line) in kinds.zip(text.split('\n')) {
-        let end = start + line.chars().count();
-        if let BlockKind::Heading { level, .. } = kind
-            && *level > crate::MAX_HEADING_LEVEL
-        {
-            if line.trim().is_empty() {
-                *level = crate::MAX_HEADING_LEVEL;
-            } else {
-                *kind = BlockKind::Para;
-                strong.push(Mark::new(start, end, MarkKind::Strong));
-            }
-        }
-        start = end + 1;
-    }
-    strong
 }
 
 impl Block {

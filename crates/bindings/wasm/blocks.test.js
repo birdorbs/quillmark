@@ -26,7 +26,7 @@ describe('block ops', () => {
     const after = doc.blocks({})
     expect(after.map((x) => x.id).slice(0, 3)).toEqual([title, alpha, b])
     expect(r.opened[1]).toEqual([after[3].id])
-    expect(after.map((x) => x.markdown)).toEqual(['## Title 🎉', 'Alpha *two*.', '- item b', '- item c'])
+    expect(after.map((x) => x.markdown)).toEqual(['# Title 🎉', 'Alpha *two*.', '- item b', '- item c'])
     expectEditCode(() => doc.applyBlocks({}, [{ op: 'delete', id: a }]), 'edit::content_apply')
   })
 

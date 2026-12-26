@@ -608,12 +608,12 @@ fn heading_warning(
         "To open a card, name its kind: `# <kind> :: <title>`. For a heading in the text, write `##`."
     };
     Some(warning(
-        super::STRAY_HEADING,
+        "parse::stray_heading",
         format!(
-            "the `#` heading at line {line} neither titles the document nor opens a card, so it is a heading in the text, read as `##`"
+            "the `#` heading at line {line} neither titles the document nor opens a card, so it is a level-one heading in the text"
         ),
         hint.to_string(),
-    ).with_arg("count", 1.into()))
+    ))
 }
 
 /// The line opening a card of `kind` titled `title`, a title's markdown.

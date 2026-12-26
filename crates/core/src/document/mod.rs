@@ -59,28 +59,18 @@ pub(crate) fn import_body_at(
 /// The diagnostic code a markdown import's dropped construct rides.
 pub const DROPPED_CONSTRUCT: &str = "parse::dropped_construct";
 
-/// The diagnostic code a plain `#` heading in a text rides.
-pub const STRAY_HEADING: &str = "parse::stray_heading";
-
 /// The warning a markdown import owes what it could not carry: `count` of
-/// `construct` dropped from one field, or of [`STRAY_HEADING`]s it read as `##`
-/// ones. It carries no `path`: the caller that
+/// `construct` dropped from one field. It carries no `path`: the caller that
 /// knows the field's address attaches it. Non-fatal: the rest of the markdown
 /// imports.
 pub fn dropped_construct(warning: ImportWarning) -> Diagnostic {
     let ImportWarning { construct, count } = warning;
     let (message, hint) = dropped_message(&construct, count);
     let mut args = std::collections::BTreeMap::new();
+    args.insert("construct".to_string(), construct.to_string().into());
     args.insert("count".to_string(), count.into());
-    let code = match construct {
-        DroppedConstruct::PlainHeading => STRAY_HEADING,
-        _ => {
-            args.insert("construct".to_string(), construct.to_string().into());
-            DROPPED_CONSTRUCT
-        }
-    };
     Diagnostic::new(Severity::Warning, message)
-        .with_code(code.to_string())
+        .with_code(DROPPED_CONSTRUCT.to_string())
         .with_hint(hint)
         .with_args(args)
 }
@@ -189,24 +179,6 @@ fn dropped_message(construct: &DroppedConstruct, n: usize) -> (String, String) {
             ),
             "A footnote's note is inline text: each paragraph, list item or other block in it becomes a line \
              of that text."
-                .to_string(),
-        ),
-        DroppedConstruct::HeadingLevel => (
-            format!(
-                "markdown import made {} in this field bold text, without a label",
-                some("sixth-level heading", "sixth-level headings")
-            ),
-            format!(
-                "Text has {} heading levels. Lift the heading, or the ones above it, a level.",
-                quillmark_content::MAX_HEADING_LEVEL
-            ),
-        ),
-        DroppedConstruct::PlainHeading => (
-            format!(
-                "markdown import read {} in this field as `##`",
-                some("`#` heading", "`#` headings")
-            ),
-            "Headings in a text start at `##`. Write each `#` heading as `##`, and give the headings below it one more `#`."
                 .to_string(),
         ),
         DroppedConstruct::Bidi => (
@@ -718,7 +690,7 @@ pub const MARKDOWN_RULES: &str = "Quillmark Markdown rules:
 \u{2022} A document opens with an optional title line, `# <title>`, then a `~~~yaml` block of fields closed by `~~~`. The block MUST hold `$quill: <name>` or `$quill: <name>@<selector>`. Prose follows it.
 \u{2022} A card opens on a line `# <card_kind> :: <title>`, one `#` at column zero. The title is optional: `# <card_kind> ::`. The card's fields follow in a `~~~yaml` block directly below, which is left out where the card sets none, then its prose, up to the next card or EOF. Write `<card_kind>` exactly as the quill declares it, in lowercase.
 \u{2022} The title goes on the `#` line, never in a `title:` field, and the kind never in `$kind`. Never put `---` around fields.
-\u{2022} Headings in a body or a richtext value start at `##`: a plain `#` is only for the document's title and for cards, and reads as `##` elsewhere. In a title, and in a heading that is not a card, write `::` as `\\::`.
+\u{2022} Headings in a body or a richtext value start at `##`: a plain `#` is only for the document's title and for cards. In a title, and in a heading that is not a card, write `::` as `\\::`.
 \u{2022} Reserved `$`-keys: `$quill`, `$id`, `$ext`, `$seed`. User fields use lowercase snake_case.
 \u{2022} A card's `$id` line names it across edits: keep it when you edit or move the card, leave it out of a new card (one is minted), and never copy it onto a second card.
 \u{2022} Show code in prose with a backtick fence (```), not `~~~`. Right below a `#` line a backtick `yaml` block is that line's fields, so put a sentence above a YAML sample there.

@@ -162,12 +162,6 @@ pub enum DroppedConstruct {
     /// An equation where no island can sit, or whose TeX its delimiters would
     /// not write back, which stays as its markup's text: `math`.
     Math,
-    /// A heading past [`MAX_HEADING_LEVEL`](crate::MAX_HEADING_LEVEL), whose
-    /// text stays as a strong paragraph: `heading`.
-    HeadingLevel,
-    /// A heading of one `#`, or underlined with `=`, which stays a heading and
-    /// reads as one of `##` does: `heading:plain`.
-    PlainHeading,
     /// A bidi formatting control, which the content does not admit: `bidi`.
     Bidi,
     /// An image where no island can sit (a table cell, a footnote), which
@@ -202,8 +196,6 @@ impl std::fmt::Display for DroppedConstruct {
             DroppedConstruct::FootnoteSize => f.write_str("footnote:size"),
             DroppedConstruct::NoteBlock(block) => write!(f, "footnote[{block}]"),
             DroppedConstruct::Math => f.write_str("math"),
-            DroppedConstruct::HeadingLevel => f.write_str("heading"),
-            DroppedConstruct::PlainHeading => f.write_str("heading:plain"),
             DroppedConstruct::Bidi => f.write_str("bidi"),
             DroppedConstruct::Image => f.write_str("image"),
             DroppedConstruct::Table => f.write_str("table"),
@@ -236,21 +228,8 @@ pub(crate) fn walk(
         true => Tags::Unresolved,
         false => Tags::Cold,
     };
-    let (walked, warnings) = import(markdown, tags, Count::FromTwo)?;
+    let (walked, warnings) = import(markdown, tags)?;
     Ok((walked.lift().0, warnings))
-}
-
-/// [`walk`] with the level of each heading the count of its `#`s.
-pub(crate) fn walk_from_one(markdown: &str) -> Result<(Content, Vec<ImportWarning>), ImportError> {
-    let (walked, warnings) = import(markdown, Tags::Cold, Count::FromOne)?;
-    Ok((walked.lift().0, warnings))
-}
-
-/// How many `#`s a heading of the first level has.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Count {
-    FromOne,
-    FromTwo,
 }
 
 /// A [`walk_against`] import.
@@ -284,7 +263,7 @@ pub(crate) fn walk_against(markdown: &str, stored: &Content) -> Result<Against, 
         .iter()
         .map(|i| (i.id.clone(), i.clone()))
         .collect();
-    let (walked, warnings) = import(markdown, Tags::Against { anchors, islands }, Count::FromTwo)?;
+    let (walked, warnings) = import(markdown, Tags::Against { anchors, islands })?;
     let (mut content, pins) = walked.lift();
     for island in &mut content.islands {
         if island.island_type == IslandType::Footnote {
@@ -298,11 +277,7 @@ pub(crate) fn walk_against(markdown: &str, stored: &Content) -> Result<Against, 
     })
 }
 
-fn import(
-    markdown: &str,
-    tags: Tags,
-    count: Count,
-) -> Result<(Walked, Vec<ImportWarning>), ImportError> {
+fn import(markdown: &str, tags: Tags) -> Result<(Walked, Vec<ImportWarning>), ImportError> {
     if markdown.len() > crate::MAX_MARKDOWN_SIZE {
         return Err(ImportError::TooLarge {
             size: markdown.len(),
@@ -318,26 +293,7 @@ fn import(
         b.refs = crate::markdown::html_table::refs(events.reference_definitions());
         b.run(MarkdownFixer::new(text, events.into_iter(), cells))
     })?;
-    let (mut content, mut dropped) = b.finish();
-    if count == Count::FromTwo {
-        for line in &mut content.lines {
-            match &mut line.kind {
-                BlockKind::Heading { level: 1, .. } => {
-                    dropped.add(DroppedConstruct::PlainHeading, markdown.len());
-                }
-                BlockKind::Heading { level, .. } => *level -= 1,
-                _ => {}
-            }
-        }
-    }
-    let strong = crate::model::deep_headings(
-        &content.text,
-        content.lines.iter_mut().map(|line| &mut line.kind),
-    );
-    for mark in strong {
-        content.marks.push(mark);
-        dropped.add(DroppedConstruct::HeadingLevel, markdown.len());
-    }
+    let (content, mut dropped) = b.finish();
     let mut at = 0;
     for c in markdown.chars() {
         if crate::model::is_bidi_char(c) {

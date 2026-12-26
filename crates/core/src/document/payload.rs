@@ -17,7 +17,6 @@ use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use indexmap::IndexMap;
-use quillmark_content::markdown::ImportWarning;
 use quillmark_content::model::{Content, ISLAND_SLOT};
 use serde_json::{Map as JsonMap, Value as JsonValue};
 
@@ -278,7 +277,6 @@ pub struct Payload {
     title: Option<QuillValue>,
     items: Vec<PayloadItem>,
     nested_comments: Vec<NestedComment>,
-    from_one: Vec<String>,
 }
 
 impl Payload {
@@ -312,26 +310,6 @@ impl Payload {
             title: None,
             items,
             nested_comments,
-            from_one: Vec::new(),
-        }
-    }
-
-    /// The fields whose markdown strings count heading levels from `#`, as
-    /// [`from_markdown_from_one`](quillmark_content::markdown::from_markdown_from_one)
-    /// does, each a value of a row older than
-    /// [`STORAGE_V0_155_0`](super::STORAGE_V0_155_0) no schema has read yet. A
-    /// write of the field takes it off the list.
-    pub(crate) fn from_one(&self) -> &[String] {
-        &self.from_one
-    }
-
-    /// Set [`from_one`](Self::from_one) to the `names` this payload holds.
-    pub(crate) fn set_from_one(&mut self, names: impl IntoIterator<Item = String>) {
-        self.from_one.clear();
-        for name in names {
-            if self.get(&name).is_some() && !self.from_one.contains(&name) {
-                self.from_one.push(name);
-            }
         }
     }
 
@@ -344,12 +322,8 @@ impl Payload {
             _ => None,
         });
         if let Some(title) = held.and_then(as_title) {
-            let mut names = self.from_one.clone();
-            let read = title.as_ref().is_some_and(|t| t.as_json().is_object());
-            names.retain(|name| name != TITLE_FIELD || !read);
             self.take_item(is_title);
             self.title = title;
-            self.set_from_one(names);
         }
     }
 
@@ -367,13 +341,11 @@ impl Payload {
 
     /// Set the title to `title`, as [`as_title`] rests it.
     pub(crate) fn hold_title(&mut self, title: QuillValue) {
-        self.from_one.retain(|name| name != TITLE_FIELD);
         self.title = Some(title);
     }
 
     /// Set the title to `title`, one line of content, or clear it.
     pub(crate) fn set_title(&mut self, title: Option<&Content>) {
-        self.from_one.retain(|name| name != TITLE_FIELD);
         self.title = title.and_then(|t| as_title(&t.to_value())?);
     }
 
@@ -389,7 +361,6 @@ impl Payload {
     /// removes an entry runs it: the new value need not carry the positions the
     /// old one's comments sat at.
     fn prune_nested(&mut self, key: &str) {
-        self.from_one.retain(|name| name != key);
         self.nested_comments.retain(
             |nc| !matches!(nc.container_path.first(), Some(PathSegment::Key(k)) if k == key),
         );
@@ -408,7 +379,6 @@ impl Payload {
         };
         *slot = value;
         let value = slot.as_json().clone();
-        self.from_one.retain(|name| name != key);
         self.nested_comments
             .retain(|nc| match nc.container_path.split_first() {
                 Some((PathSegment::Key(k), rest)) if k == key => holds_container(&value, rest),
@@ -432,9 +402,6 @@ impl Payload {
             return;
         };
         *slot = to.clone();
-        for name in self.from_one.iter_mut().filter(|name| *name == from) {
-            *name = to.clone();
-        }
         for nc in &mut self.nested_comments {
             if matches!(nc.container_path.first(), Some(PathSegment::Key(k)) if k == from) {
                 nc.container_path[0] = PathSegment::Key(to.clone());
@@ -623,35 +590,14 @@ impl Payload {
     }
 
     /// [`get`](Self::get) for a field of `schema`'s type: a title in the form
-    /// that type reads, and a markdown string that counts
-    /// [from `#`](Self::from_one) as the content it is.
+    /// that type reads.
     pub(crate) fn get_as(&self, key: &str, schema: &FieldSchema) -> Option<Cow<'_, QuillValue>> {
         match &self.title {
             Some(title) if key == TITLE_FIELD && !title.as_json().is_string() => {
                 Some(title_as(title, schema))
             }
-            _ => {
-                let read = |value| self.counted(key, value, schema, &mut Vec::new());
-                self.get(key).map(read)
-            }
+            _ => self.get(key).map(Cow::Borrowed),
         }
-    }
-
-    /// `value`, the field `key`'s, as [`get_as`](Self::get_as) reads it, what
-    /// its markdown drops pushed onto `drops` where it counts
-    /// [from `#`](Self::from_one).
-    pub(crate) fn counted<'a>(
-        &self,
-        key: &str,
-        value: &'a QuillValue,
-        schema: &FieldSchema,
-        drops: &mut Vec<(Vec<PathSegment>, ImportWarning)>,
-    ) -> Cow<'a, QuillValue> {
-        if !self.from_one.iter().any(|name| name == key) {
-            return Cow::Borrowed(value);
-        }
-        let read = crate::reader::read_from_one(value.as_json(), schema, drops);
-        Cow::Owned(QuillValue::from_json(read))
     }
 
     /// [`to_index_map`](Self::to_index_map) for a card of `schema`, each value
@@ -663,15 +609,6 @@ impl Payload {
             schema.and_then(|schema| schema.fields.get(TITLE_FIELD)),
         ) {
             map[TITLE_FIELD] = title_as(title, field).into_owned();
-        }
-        for name in &self.from_one {
-            if let Some(field) = schema.and_then(|schema| schema.fields.get(name))
-                && let Some(value) = map.get_mut(name)
-            {
-                *value = self
-                    .counted(name, value, field, &mut Vec::new())
-                    .into_owned();
-            }
         }
         map
     }
@@ -780,7 +717,6 @@ impl Payload {
         if key == TITLE_FIELD
             && let Some(title) = self.title.take()
         {
-            self.from_one.retain(|name| name != TITLE_FIELD);
             return Some(title);
         }
         match self

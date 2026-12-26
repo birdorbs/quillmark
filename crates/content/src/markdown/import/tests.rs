@@ -3,7 +3,7 @@ mod properties;
 
 use super::*;
 use crate::MAX_NESTING_DEPTH;
-use crate::markdown::{Admit, Imported, from_markdown, from_plaintext, to_markdown};
+use crate::markdown::{Imported, from_markdown, from_plaintext, to_markdown};
 use crate::model::{HARD_BREAK, Island, IslandType, Mark, MarkKind};
 use crate::view::{Level, LineKind, View, cells};
 use serde_json::json;
@@ -94,7 +94,7 @@ fn basic_blocks_import_as_text_line_kinds_and_containers() {
     type Lines = Vec<(LineKind, Vec<Level>)>;
     let cases: Vec<(&str, &str, Lines)> = vec![
         ("one\n\ntwo", "one\ntwo", vec![para(vec![]), para(vec![])]),
-        ("## Title", "Title", vec![(LineKind::heading(1), vec![])]),
+        ("## Title", "Title", vec![(LineKind::heading(2), vec![])]),
         ("> quoted", "quoted", vec![para(quote())]),
         ("", "", vec![para(vec![])]),
         ("---", "", vec![(LineKind::Rule, vec![])]),
@@ -425,7 +425,7 @@ fn a_line_emptied_by_what_dropped_drops() {
     for (md, plain, warned) in [
         ("a\n\n<span></span>\n\nb", "a\n\nb", Some("span")),
         ("- a\n\n  <span></span>", "- a", Some("span")),
-        ("## <span></span>", "##", Some("span")),
+        ("# <span></span>", "#", Some("span")),
         ("> <span></span>", ">", Some("span")),
         ("a\n\n[](u)", "a", None),
         ("a\\\n[](u)", "a", None),
@@ -445,7 +445,7 @@ fn an_inline_br_is_a_hard_break_where_text_precedes_it() {
     assert_eq!(imported.content.text, format!("line1{HARD_BREAK}line2"));
     for (md, plain) in [
         // A heading holds no break.
-        ("## <br>a<br>b", "## a b"),
+        ("# <br>a<br>b", "# a b"),
         ("a\n\n<br>b", "a\n\nb"),
         ("**<br>a**", "**a**"),
         // A soft break beside a hard one is nothing.
@@ -476,8 +476,8 @@ fn text_after_a_block_nested_in_a_tight_item_opens_its_own_line() {
         &[],
     );
     reads_as(
-        "- item\n  > ## h\n  after",
-        "- item\n\n  > ## h\n\n  after",
+        "- item\n  > # h\n  after",
+        "- item\n\n  > # h\n\n  after",
         &[],
     );
 }
@@ -1039,51 +1039,4 @@ fn crlf_imports_as_lf() {
               - item\n  more\n\n> quote\n\n```\ncode\n```\n\n<span>x</span>\n";
     let (crlf, lf) = (imp(&lf.replace('\n', "\r\n")), imp(lf));
     assert_eq!((crlf.content, crlf.warnings), (lf.content, lf.warnings));
-}
-
-#[test]
-fn a_sixth_level_heading_imports_as_strong_text_and_reports() {
-    let from_one = |md| crate::markdown::from_markdown_from_one(md, Admit::Blocks).unwrap();
-    let imported = from_one("# a\n\n###### b *c*\n\nd");
-    let plain = from_one("# a\n\n**b *c***\n\nd");
-    assert_eq!(imported.content, plain.content);
-    assert_eq!(
-        imported.warnings,
-        [ImportWarning {
-            construct: DroppedConstruct::HeadingLevel,
-            count: 1
-        }]
-    );
-    let blank = from_one("# a\n\n######");
-    assert_eq!(
-        View::of(&blank.content).lines[1].kind,
-        LineKind::heading(crate::MAX_HEADING_LEVEL)
-    );
-}
-
-/// A heading's level is one less than its `#`s, whatever else the text holds. A
-/// plain one, in a container or underlined too, reads as `##` and is counted.
-#[test]
-fn a_headings_level_is_one_less_than_its_marks() {
-    let levels = |md: &str| {
-        let read = imp(md);
-        let kinds = read.content.blocks.into_iter().map(|b| b.kind);
-        let levels: Vec<u8> = kinds
-            .filter_map(|kind| match kind {
-                BlockKind::Heading { level, .. } => Some(level),
-                _ => None,
-            })
-            .collect();
-        let plain = |w: &ImportWarning| w.construct == DroppedConstruct::PlainHeading;
-        let count = read.warnings.iter().find(|w| plain(w)).map(|w| w.count);
-        assert_eq!(read.warnings.len(), usize::from(count.is_some()));
-        (levels, count.unwrap_or_default())
-    };
-    assert_eq!(levels("## a\n\n### b\n\n###### c"), (vec![1, 2, 5], 0));
-    assert_eq!(levels("### a"), (vec![2], 0));
-    assert_eq!(levels("a\n---"), (vec![1], 0));
-    assert_eq!(levels("# a\n\n## b\n\n### c"), (vec![1, 1, 2], 1));
-    assert_eq!(levels("a\n===\n\n### b\n\n> # c"), (vec![1, 2, 1], 2));
-    let md = "## a\n\n### b\n\n###### c";
-    assert_eq!(crate::markdown::to_markdown(&imp(md).content), md);
 }

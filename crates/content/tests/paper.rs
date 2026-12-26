@@ -182,20 +182,20 @@ fn a_cut_attribute_is_refused() {
 #[test]
 fn an_attribute_block_reads_where_its_position_takes_it() {
     let (c, _) = outline(
-        "## Methods {#sec:methods}\n\n## Data {.unnumbered}\n\n## Thanks {#thanks .unnumbered}\n\n### {#sec:x}",
+        "## Methods {#sec:methods}\n\n## Data {.unnumbered}\n\n## Thanks {#thanks .unnumbered}\n\n# {#sec:x}",
     );
     let heads: Vec<Value> = c
         .blocks
         .iter()
         .map(|b| quillmark_content::wire::block_attrs(&b.kind).unwrap())
         .collect();
-    assert_eq!(heads[0], json!({ "level": 1, "label": "sec:methods" }));
-    assert_eq!(heads[1], json!({ "level": 1, "numbered": false }));
+    assert_eq!(heads[0], json!({ "level": 2, "label": "sec:methods" }));
+    assert_eq!(heads[1], json!({ "level": 2, "numbered": false }));
     assert_eq!(
         heads[2],
-        json!({ "level": 1, "label": "thanks", "numbered": false })
+        json!({ "level": 2, "label": "thanks", "numbered": false })
     );
-    assert_eq!(heads[3], json!({ "level": 2, "label": "sec:x" }));
+    assert_eq!(heads[3], json!({ "level": 1, "label": "sec:x" }));
     let (c, _) =
         outline("$$a + b$$ {#eq:sum}\n\n$$c$$ {#eq:c} where\n\n![x](a.png){width=60%} beside");
     let props: Vec<&Value> = c.islands.iter().map(|i| &i.props).collect();

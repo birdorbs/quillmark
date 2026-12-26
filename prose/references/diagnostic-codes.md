@@ -510,7 +510,7 @@ A code missing from the table carries no args, and a consumer falls back on its 
 | `parse::card_in_html` | `line` | structured |
 | `parse::card_line_label` | — | code-determined |
 | `parse::card_line_too_deep` | `line` | structured |
-| `parse::stray_heading` | `count`, `line`? | structured |
+| `parse::stray_heading` | `line` | structured |
 | `parse::title_in_block` | — | code-determined |
 | `parse::unattached_block` | `line` | structured |
 | `content::noncanonical_read` | — | code-determined |
