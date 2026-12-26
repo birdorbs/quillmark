@@ -175,6 +175,8 @@ fn a_title_in_a_block_yields_to_its_line() {
         ("'a :: b'", "a :: b", r"a \:: b"),
         ("2 * 3 * 4", "2 * 3 * 4", r"2 \* 3 \* 4"),
         ("|\n  a *b*", "a b", "a *b*"),
+        ("'C #'", "C #", r"C \#"),
+        ("'##'", "##", r"#\#"),
     ] {
         let (text, hint) = read("", value);
         assert_eq!(text, title);
@@ -213,6 +215,7 @@ fn a_title_in_a_block_reads_as_on_its_line() {
         "![Orby](orby.png) *at* work",
         "Why $$E = mc^2$$ holds",
         "&amp; R&D",
+        r"C \#",
     ] {
         let line = parsed(&format!(
             "{ROOT}\n# note :: {title}\n\n~~~yaml\nx: 1\n~~~\n"

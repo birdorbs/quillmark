@@ -404,7 +404,7 @@ fn a_card_crosses_the_wire_with_its_title() {
     plain.codec = quillmark_content::model::Codec::Plain;
     wire["title"] = plain.to_value();
     assert_eq!(back(&wire).unwrap().title(), Some(content("Vec")));
-    for refused in [json!(3), json!("one\n\ntwo")] {
+    for refused in [json!(3), json!("one\n\ntwo"), json!("one\ntwo")] {
         wire["title"] = refused;
         assert!(back(&wire).is_err());
     }
