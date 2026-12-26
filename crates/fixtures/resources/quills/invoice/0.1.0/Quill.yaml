@@ -11,7 +11,7 @@ typst:
 
 schema:
   main:
-    title: Invoice
+    label: Invoice
     description: One invoice. The plate computes each line's amount, the subtotal, tax, total and due date, so write only what was sold.
     body:
       description: A note to the client, printed beside the totals.

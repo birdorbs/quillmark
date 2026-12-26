@@ -9,9 +9,13 @@ use crate::error::{Diagnostic, Severity, diag_args};
 use crate::path::DocPath;
 use crate::value::QuillValue;
 
-use super::types::{BODY_CARD_SCHEMA_KEYS, Shape, UI_CARD_SCHEMA_KEYS, VARIANT_DISCRIMINANT_KEY};
+use super::types::{
+    BODY_CARD_SCHEMA_KEYS, Shape, TITLE_CARD_SCHEMA_KEYS, TITLE_KEY, UI_CARD_SCHEMA_KEYS,
+    VARIANT_DISCRIMINANT_KEY,
+};
 use super::{
-    BodyCardSchema, CardSchema, FieldLayout, FieldSchema, FieldType, GroupRegistry, UiCardSchema,
+    BodyCardSchema, CardSchema, FieldLayout, FieldSchema, FieldType, GroupRegistry,
+    TitleCardSchema, UiCardSchema,
 };
 
 /// Where a field sits in the type tree. Every type nests at every depth; this
@@ -197,13 +201,15 @@ impl QuillConfig {
 }
 
 /// One card-schema block: an entry of the `schema:` block.
-/// It fixes the key set and each block's outer shape; `fields`, `ui`, `body`,
-/// and `seed` stay raw so their own parsers can report per-block
+/// It fixes the key set and each block's outer shape; `title`, `fields`, `ui`,
+/// `body`, and `seed` stay raw so their own parsers can report per-block
 /// diagnostics.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CardSchemaDef {
-    pub title: Option<String>,
+    pub label: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    pub title: Option<serde_json::Value>,
     pub description: Option<String>,
     pub fields: Option<serde_json::Map<String, serde_json::Value>>,
     pub ui: Option<serde_json::Value>,
@@ -212,7 +218,7 @@ struct CardSchemaDef {
     pub seed: Option<serde_json::Value>,
 }
 
-/// A key written with no value, `body:`, is `Some(Null)`: declared, not absent.
+/// A key written with no value, `body:` or `title:`, is `Some(Null)`: declared, not absent.
 fn present<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<serde_json::Value>, D::Error> {
@@ -303,8 +309,15 @@ pub(crate) const QUILL_SECTION_KEYS: &[&str] = &[
 
 /// The keys of one card schema. A `schema:` entry carrying one of these names
 /// is a card key written one level too high, so none is a card-kind name there.
-pub(crate) const SCHEMA_CARD_KEYS: &[&str] =
-    &["title", "description", "fields", "ui", "body", "seed"];
+pub(crate) const SCHEMA_CARD_KEYS: &[&str] = &[
+    "label",
+    "title",
+    "description",
+    "fields",
+    "ui",
+    "body",
+    "seed",
+];
 
 /// The coercion `target` a one-line `text` refusal names, distinct from the
 /// codec's own decode target so the write surface keys on it.
@@ -1472,26 +1485,24 @@ impl QuillConfig {
         })
     }
 
-    /// Reject a `{field}` token in a `title`: a label is a literal, and nothing
-    /// interpolates it.
-    fn validate_title_literal(
-        title: Option<&str>,
+    /// Reject a `{field}` token in a label, a card's `label` or a field's
+    /// `title`: it is a literal, and nothing interpolates it.
+    fn validate_label_literal(
+        label: Option<&str>,
         owner_label: &str,
         errors: &mut Vec<Diagnostic>,
     ) {
-        let Some(token) = title.and_then(template_token) else {
+        let Some(token) = label.and_then(template_token) else {
             return;
         };
         errors.push(
             Diagnostic::new(
                 Severity::Error,
-                format!(
-                    "{owner_label}: `title` is a literal label; `{token}` is not interpolated."
-                ),
+                format!("{owner_label}: a label is a literal; `{token}` is not interpolated."),
             )
             .with_code("quill::title_template".to_string())
             .with_hint(
-                "Spell the label literally, or drop `title`. A consumer labels a card or \
+                "Spell the label literally, or drop it. A consumer labels a card or \
                  row instance from its own values, in field order."
                     .to_string(),
             ),
@@ -1536,7 +1547,7 @@ impl QuillConfig {
         owner_label: &str,
         errors: &mut Vec<Diagnostic>,
     ) {
-        Self::validate_title_literal(schema.title.as_deref(), owner_label, errors);
+        Self::validate_label_literal(schema.title.as_deref(), owner_label, errors);
         Self::validate_enum_literals(schema, owner_label, errors);
         Self::validate_optional(schema, owner_label, errors);
         Self::validate_blank_in_range(schema, owner_label, errors);
@@ -1569,6 +1580,111 @@ impl QuillConfig {
             let nested = format!("{}[]", owner_label);
             Self::validate_field_constraints(items, &nested, errors);
         }
+    }
+
+    /// A card's label and its declared title. `label:` is the label and a
+    /// `title:` mapping, or a bare `title:`, declares the title; a `title:` of
+    /// text is read as the label.
+    fn parse_card_title(
+        def: &mut CardSchemaDef,
+        label: &str,
+        errors: &mut Vec<Diagnostic>,
+    ) -> (Option<String>, Option<TitleCardSchema>) {
+        const CODE: &str = "quill::invalid_title";
+        let name = def.label.take();
+        let keys = || {
+            format!(
+                "Valid keys under 'title' are: {}.",
+                TITLE_CARD_SCHEMA_KEYS.join(", ")
+            )
+        };
+        let mapping = match def.title.take() {
+            None => return (name, None),
+            Some(serde_json::Value::Null) => return (name, Some(TitleCardSchema::default())),
+            Some(serde_json::Value::String(text)) if name.is_none() => return (Some(text), None),
+            Some(serde_json::Value::Object(mapping)) => mapping,
+            Some(other) => {
+                let (message, hint) = if other.is_string() {
+                    (
+                        format!("'{label}' declares a `label:` and a `title:` of text."),
+                        "A `title:` of text is read as the label. Drop it, or declare the \
+                         title as a mapping, such as `title: { description: … }`."
+                            .to_string(),
+                    )
+                } else {
+                    (
+                        format!("Invalid '{label}.title' block: it is not a mapping."),
+                        keys(),
+                    )
+                };
+                errors.push(
+                    Diagnostic::new(Severity::Error, message)
+                        .with_code(CODE.to_string())
+                        .with_hint(hint),
+                );
+                return (name, None);
+            }
+        };
+        let at = format!("{label}.title");
+        if let Some(key) = mapping
+            .keys()
+            .find(|key| !TITLE_CARD_SCHEMA_KEYS.contains(&key.as_str()))
+        {
+            errors.push(
+                Diagnostic::new(
+                    Severity::Error,
+                    format!("Invalid '{at}' block: `{key}` is not a key."),
+                )
+                .with_code(CODE.to_string())
+                .with_hint(keys()),
+            );
+            return (name, Some(TitleCardSchema::default()));
+        }
+        let reported = errors.len();
+        Self::refuse_blank_keys(&serde_json::Value::Object(mapping.clone()), &at, errors);
+        if errors.len() > reported {
+            return (name, Some(TitleCardSchema::default()));
+        }
+        let mut cell = mapping;
+        cell.insert("type".to_string(), "richtext".into());
+        cell.insert("shape".to_string(), Shape::Line.as_str().into());
+        let cell = QuillValue::from_json(serde_json::Value::Object(cell));
+        let title = match FieldSchema::from_quill_value(TITLE_KEY.to_string(), &cell) {
+            Ok(field) => {
+                Self::validate_field_constraints(&field, &format!("'{at}'"), errors);
+                TitleCardSchema::new(field)
+            }
+            Err(e) => {
+                errors.push(
+                    Diagnostic::new(Severity::Error, format!("Invalid '{at}' block: {e}"))
+                        .with_code(CODE.to_string())
+                        .with_hint(keys()),
+                );
+                TitleCardSchema::default()
+            }
+        };
+        (name, Some(title))
+    }
+
+    /// Refuse a kind that declares its title twice, as the card's and as a
+    /// field: the two would share one address (`main.title`,
+    /// `cards.<kind>[i].title`).
+    fn validate_one_title(label: &str, card: &CardSchema, errors: &mut Vec<Diagnostic>) {
+        if card.title.is_none() || !card.fields.contains_key("title") {
+            return;
+        }
+        errors.push(
+            Diagnostic::new(
+                Severity::Error,
+                format!("'{label}' declares `title:` and a field named `title`."),
+            )
+            .with_code("quill::reserved_field_name".to_string())
+            .with_hint(
+                "Keep `title:`, drop the field, and read `$title` in the plate. A document's \
+                 title fills whichever of the two a quill declares."
+                    .to_string(),
+            ),
+        );
     }
 
     /// Parse a card's `body:` block. Declared, even as a bare `body:`, the
@@ -2125,7 +2241,7 @@ impl QuillConfig {
     }
 
     /// Parse a card's `ui:` block, `label` naming it and `card` the card whose
-    /// `title` a `ui.title` belongs on. The `title` is reported and set aside,
+    /// `label` a `ui.title` belongs in. The `title` is reported and set aside,
     /// so the `groups` beside it still load and the fields referencing them
     /// draw no second error.
     fn parse_card_ui(
@@ -2143,7 +2259,7 @@ impl QuillConfig {
                 )
                 .with_code("quill::invalid_ui".to_string())
                 .with_hint(format!(
-                    "A card's label is `{card}.title`, beside `{card}.description`."
+                    "A card's label is `{card}.label`, beside `{card}.description`."
                 )),
             );
         }
@@ -2187,8 +2303,9 @@ impl QuillConfig {
         match serde_json::from_value::<CardSchemaDef>(value.clone()) {
             Ok(def) => {
                 for (key, value) in value.as_object().into_iter().flatten() {
-                    // A bare `body:` declares the body.
-                    if value.is_null() && key != "body" {
+                    // A bare `body:` declares the body, and a bare `title:` the
+                    // title.
+                    if value.is_null() && key != "body" && key != "title" {
                         errors.push(blank_key(&format!("{label}.{key}")));
                     }
                 }
@@ -2993,13 +3110,16 @@ impl QuillConfig {
             );
         }
 
+        let (main_name, main_title) =
+            Self::parse_card_title(&mut main_def, &main_label, &mut errors);
         let main_description = main_def.description;
         let mut main = CardSchema {
             name: "main".to_string(),
-            title: main_def.title,
+            label: main_name,
             description: main_description,
             fields: main_fields,
             ui: main_ui.or(ui_section),
+            title: main_title,
             body: main_body,
             seed: None,
         };
@@ -3080,12 +3200,16 @@ impl QuillConfig {
                             &mut errors,
                         );
 
+                        let (card_label, card_title) =
+                            Self::parse_card_title(&mut card_def, &label, &mut errors);
+
                         let card = CardSchema {
                             name: card_name.clone(),
-                            title: card_def.title,
+                            label: card_label,
                             description: card_def.description,
                             fields,
                             ui: card_ui,
+                            title: card_title,
                             body: card_body,
                             seed: None,
                         };
@@ -3144,7 +3268,8 @@ impl QuillConfig {
         }
 
         for (label, card) in &labeled {
-            Self::validate_title_literal(card.title.as_deref(), label, &mut errors);
+            Self::validate_label_literal(card.label.as_deref(), label, &mut errors);
+            Self::validate_one_title(label, card, &mut errors);
         }
 
         // An acroform quill prints into a fixed set of boxes: every box from
@@ -3181,6 +3306,23 @@ impl QuillConfig {
                     .with_code("quill::body_unsupported".to_string())
                     .with_hint(
                         "Drop `body:`, or bind the prose to a `text` field with `shape: lines`."
+                            .to_string(),
+                    ),
+                );
+            }
+            if main.title.is_some() {
+                errors.push(
+                    Diagnostic::new(
+                        Severity::Error,
+                        format!(
+                            "'{main_label}' declares `title:`, but the acroform backend fills a \
+                             fixed form from the main card's fields."
+                        ),
+                    )
+                    .with_code("quill::title_unsupported".to_string())
+                    .with_hint(
+                        "Declare the title as a one-line `text` field bound to a box. A \
+                         `title:` of text is read as the label."
                             .to_string(),
                     ),
                 );
@@ -3604,12 +3746,15 @@ fn populate_field_content(
     }
 }
 
-/// Populate every content companion on a card: each field's `default` and each
-/// nested declaration's. The card's `body.example` is imported as a check,
+/// Populate every content companion on a card: its title's, each field's
+/// `default` and each nested declaration's. The card's `body.example` is imported as a check,
 /// any construct the import drops included, and cached nowhere.
 fn populate_card_content(card: &mut CardSchema, label: &str, errors: &mut Vec<Diagnostic>) {
     for (name, field) in card.fields.iter_mut() {
         populate_field_content(field, label, name, errors);
+    }
+    if let Some(title) = card.title.as_mut() {
+        populate_field_content(title.field_mut(), label, TITLE_KEY, errors);
     }
     let Some(example) = card.body.as_ref().and_then(|b| b.example.as_deref()) else {
         return;

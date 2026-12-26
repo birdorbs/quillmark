@@ -26,6 +26,7 @@
         "pattern": "^[a-z_][a-z0-9_]*$",
         "not": {
           "enum": [
+            "label",
             "title",
             "description",
             "fields",
@@ -185,6 +186,10 @@
       "description": "The document's root card.",
       "type": "object",
       "properties": {
+        "label": {
+          "description": "What an editor calls the card, a literal. Absent, a consumer humanizes the name.",
+          "type": "string"
+        },
         "title": {
           "$ref": "#/definitions/card_title"
         },
@@ -208,6 +213,10 @@
       "description": "A card kind: a part someone writes, authored as a `~~~` block with `$kind: <kind>`.",
       "type": "object",
       "properties": {
+        "label": {
+          "description": "What an editor calls the card, a literal. Absent, a consumer humanizes the name.",
+          "type": "string"
+        },
         "title": {
           "$ref": "#/definitions/card_title"
         },
@@ -232,8 +241,28 @@
       "additionalProperties": false
     },
     "card_title": {
-      "description": "The card's label, a literal. Absent, a consumer humanizes the name.",
-      "type": "string"
+      "description": "The card's title, one line of richtext. Declared, even empty, the plate reads it as `$title`; absent, a title a writer types prints nowhere. A string is read as the card's `label`.",
+      "type": ["object", "string", "null"],
+      "properties": {
+        "description": {
+          "description": "What the title says, for the writer.",
+          "type": "string"
+        },
+        "default": {
+          "description": "What prints where the title is blank, in markdown.",
+          "type": "string"
+        },
+        "example": {
+          "description": "A made-up title in markdown, committed by the example document.",
+          "type": "string"
+        },
+        "max": {
+          "description": "The title's cap in characters.",
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
     },
     "card_ui": {
       "description": "Container-level UI hints.",

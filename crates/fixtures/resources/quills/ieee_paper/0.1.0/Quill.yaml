@@ -8,7 +8,7 @@ quill:
   homepage: https://typst.app/universe/package/charged-ieee
 schema:
   main:
-    title: Paper
+    label: Paper
     body:
       description: >-
         The paper's sections. Caption an image, table or code block with a paragraph starting ": "

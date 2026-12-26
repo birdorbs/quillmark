@@ -132,6 +132,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::invalid_name`
 - `quill::invalid_requires`
 - `quill::invalid_schema`
+- `quill::invalid_title`
 - `quill::invalid_ui`
 - `quill::invalid_utf8`
 - `quill::invalid_version`
@@ -172,6 +173,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::table_column_not_leaf`
 - `quill::title_on_items`
 - `quill::title_template`
+- `quill::title_unsupported`
 - `quill::too_many_fields`
 - `quill::unknown_backend_key`
 - `quill::unknown_group`
