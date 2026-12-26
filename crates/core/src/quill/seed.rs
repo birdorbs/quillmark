@@ -20,7 +20,7 @@ use crate::{
 /// absent; the title commits its `$title`, else its `title`, whether or not
 /// the kind declares one; the body commits its `$body`, honored only when the kind enables
 /// bodies. A key naming no schema field is never reached.
-/// The `$quill` / `$kind` system metadata is attached by the caller.
+/// The `$quill` reference and the kind are attached by the caller.
 ///
 /// Every seeded content field commits through [`seeded_rest`], the same strict
 /// write the typed writer uses, so a seeded card is at rest from birth.
@@ -95,7 +95,7 @@ pub(crate) fn seed_main(quill: &Quill) -> Card {
 fn main_with(quill: &Quill, overlay: Option<&SeedOverlay>) -> Card {
     let (mut payload, body) = seed_parts(&quill.config().main, overlay);
     payload.set_quill(main_reference(quill.config()));
-    // The root block carries `$kind: main` alongside `$quill` (see the
+    // The root block carries the kind `main` alongside `$quill` (see the
     // markdown spec); set it so a seeded main card round-trips through
     // `to_markdown()` exactly as the parser emits it.
     payload.set_kind("main");
@@ -112,7 +112,7 @@ pub(crate) fn seed_card_for_kind(
 }
 
 /// Seed a single composable card from its schema and an optional overlay (sets
-/// `$kind`, never `$quill`).
+/// its kind, never `$quill`).
 fn seed_composable(schema: &CardSchema, overlay: Option<&SeedOverlay>) -> Card {
     let (mut payload, body) = seed_parts(schema, overlay);
     payload.set_kind(schema.name.clone());

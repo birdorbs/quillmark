@@ -49,8 +49,8 @@ pub enum PayloadItemWire {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CardWire {
-    /// The block's `$kind` (e.g. `"endorsement"`); empty string when the block
-    /// declares no `$kind`. Kept non-optional to match the binding read shape.
+    /// The card's kind (e.g. `"endorsement"`); empty string when it has
+    /// none. Kept non-optional to match the binding read shape.
     #[serde(default)]
     pub kind: String,
     /// A composable card's `$id`. Omitted on the main card, and on input for
@@ -233,7 +233,7 @@ impl TryFrom<CardWire> for Card {
                 .map_err(|reason| WireError::InvalidQuillReference { value, reason })?;
             payload.set_quill(reference);
         }
-        // No `$kind` check, and none on `$quill`/`$seed` above: all three are
+        // No check of the kind, and none on `$quill`/`$seed` above: all three are
         // positional and belong to `Unchecked::insert_card`
         // (`check_composable_placement`).
         if !wire.kind.is_empty() {

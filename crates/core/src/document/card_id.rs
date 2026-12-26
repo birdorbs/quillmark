@@ -204,9 +204,9 @@ mod tests {
 
     #[test]
     fn a_blank_id_is_no_id() {
-        let fence = |id: &str| format!("~~~\n$kind: item\n$id:{id}\n~~~\n");
+        let fence = |id: &str| format!("# item ::\n\n~~~yaml\n$id:{id}\n~~~\n");
         let md = format!(
-            "~~~\n$quill: q\n~~~\n\n{}\n{}\n{}",
+            "~~~yaml\n$quill: q\n~~~\n\n{}\n{}\n{}",
             fence(""),
             fence(" ~"),
             fence(" null")

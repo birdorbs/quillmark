@@ -59,8 +59,7 @@ const STAR_TAG: &str = "literal *star* tag";
 fn session() -> LiveSession {
     let quill = text_quill();
     let md = format!(
-        "~~~card-yaml\n$quill: plain_quill\n$kind: main\n\
-         subject: \"{SUBJECT}\"\ntags:\n  - \"{STAR_TAG}\"\n  - \"second plain tag\"\n~~~\n"
+        "~~~yaml\n$quill: plain_quill\nsubject: \"{SUBJECT}\"\ntags:\n  - \"{STAR_TAG}\"\n  - \"second plain tag\"\n~~~\n"
     );
     let parsed = Document::parse(&md).expect("parse").document;
     Engine::new()
@@ -188,7 +187,7 @@ schema:
     let quill = common::quill_from_files(&[("Quill.yaml", yaml), ("plate.typ", &plate)]);
     let block = |s: &str| s.lines().map(|l| format!("  {l}\n")).collect::<String>();
     let md = format!(
-        "~~~card-yaml\n$quill: str_quill\n$kind: main\none: |-\n{}many: |-\n{}blank: \"\"\n\
+        "~~~yaml\n$quill: str_quill\none: |-\n{}many: |-\n{}blank: \"\"\n\
          titled: A *bound* of $O(\\frac{{n}}{{2}})$ holds\n~~~\n",
         block(ONE),
         block(MANY),

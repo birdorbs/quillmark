@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::align::{Pairing, Slot, align};
 use super::anchors::{AnchorSelector, content_of};
+use super::assemble::{CardSource, title_of_heading};
 use super::card_id::{self, is_card_id, reminted_warning};
 use super::edit::EditError;
 use super::emit::{canonical_content, emit_payload_fields};
@@ -107,7 +108,7 @@ pub struct DocumentRevised {
     pub warnings: Vec<Diagnostic>,
     /// For each composable card of the revised document, the index of the
     /// stored card it revises, or `None` for an inserted card. A stored card no
-    /// entry names was removed. Only cards of one `$kind` pair, and a card
+    /// entry names was removed. Only cards of one kind pair, and a card
     /// revising a stored one holds its `$id`.
     pub from: Vec<Option<usize>>,
 }
@@ -117,9 +118,9 @@ impl Document {
     /// spell where it can be matched.
     ///
     /// An incoming composable card spelling a stored card's `$id` revises it,
-    /// when both are of one `$kind`; of several spelling one id, the one whose
+    /// when both are of one kind; of several spelling one id, the one whose
     /// text most resembles the stored card's. The rest align to the stored
-    /// cards left by `$kind` and text similarity. A card revising a stored one
+    /// cards left by kind and text similarity. A card revising a stored one
     /// holds its id whatever it spells. An inserted card keeps a valid `$id`
     /// no stored card holds, and mints one otherwise, with a
     /// `parse::card_id_reminted` warning where it spelled one. An aligned
@@ -134,7 +135,7 @@ impl Document {
     ///
     /// `$ext` lands as spelled. A card that omits it keeps the stored one when
     /// it is the main card, when it aligned by id or text, or when it aligned by
-    /// position and the two documents' composable `$kind` sequences are
+    /// position and the two documents' composable kind sequences are
     /// identical, so a card that merely sits where another was never takes
     /// that card's durable key.
     ///
@@ -158,10 +159,10 @@ impl Document {
                     document: incoming,
                     mut warnings,
                 },
-            bodies,
+            sources,
         } = revising;
         let Document { main, cards, .. } = incoming;
-        let mut bodies = bodies.into_iter();
+        let mut sources = sources.into_iter();
 
         let pairs = align_cards(&self.cards, &cards);
         let same_kinds = self
@@ -176,7 +177,7 @@ impl Document {
         let main = revise_card(
             &self.main,
             main,
-            &bodies.next().unwrap_or_default(),
+            &sources.next().unwrap_or_default(),
             (&DocPath::main(), &DocPath::main()),
             true,
             &mut warnings,
@@ -200,7 +201,7 @@ impl Document {
         let mut kept = vec![None; self.cards.len()];
         for (j, mut card) in cards.into_iter().enumerate() {
             let at = DocPath::card(card.kind(), j);
-            let body = bodies.next().unwrap_or_default();
+            let source = sources.next().unwrap_or_default();
             let card = match pairs[j] {
                 Some((i, pairing)) => {
                     kept[i] = Some(j);
@@ -215,7 +216,7 @@ impl Document {
                     revise_card(
                         stored,
                         card,
-                        &body,
+                        &source,
                         places,
                         carry_ext,
                         &mut warnings,
@@ -224,7 +225,10 @@ impl Document {
                 }
                 None => {
                     let nothing = Content::empty();
-                    let _ = revise_body(&nothing, &body, &at.body(), &mut warnings);
+                    if let Some(title) = &source.title {
+                        let _ = revise_body(&nothing, title, &at.title(), &mut warnings);
+                    }
+                    let _ = revise_body(&nothing, &source.body, &at.body(), &mut warnings);
                     if let Some(spelled) = card.id().map(str::to_string) {
                         if !is_card_id(&spelled) || stored_ids.contains(&spelled) {
                             warnings.push(reminted_warning(&spelled).with_path(at.to_string()));
@@ -296,18 +300,33 @@ type Moves = HashMap<DocPath, Vec<Option<usize>>>;
 
 /// `incoming` with `stored`'s anchors carried onto its body and the content
 /// in its fields, and `stored`'s `$ext` when `incoming` omits it and
-/// `carry_ext`. The body revises from `body`, its markdown.
+/// `carry_ext`. The title and the body revise from `source`, their markdown.
 /// `at` is the card's address in the revised document, `from` the stored card's.
 fn revise_card(
     stored: &Card,
     mut incoming: Card,
-    body: &str,
+    source: &CardSource,
     (at, from): (&DocPath, &DocPath),
     carry_ext: bool,
     warnings: &mut Vec<Diagnostic>,
     moves: &mut Moves,
 ) -> Card {
-    if let (Some(held), Some(title)) = (
+    if let (Some(markdown), Some(mut title)) = (&source.title, stored.title()) {
+        let at = at.title();
+        // A `#` line is markdown, whatever its title was read as before.
+        title.codec = quillmark_content::model::Codec::Rich;
+        match revise_body(&title, markdown, &at, warnings) {
+            Ok(Some(revised)) => {
+                let (revised, _) = title_of_heading(revised);
+                incoming.payload_mut().set_title(Some(&revised));
+            }
+            Ok(None) => {}
+            Err(e) => {
+                warnings.push(kept_warning(e, &at));
+                incoming.payload_mut().set_title(Some(&title));
+            }
+        }
+    } else if let (Some(held), Some(title)) = (
         stored.payload().title_value(),
         incoming.payload().title_value(),
     ) {
@@ -326,7 +345,7 @@ fn revise_card(
             .expect("the title was held");
     }
 
-    let revised = revise_body(stored.body(), body, &at.body(), warnings);
+    let revised = revise_body(stored.body(), &source.body, &at.body(), warnings);
     let body = revised.and_then(|revised| match revised {
         Some(revised) => Ok(revised),
         None => {
@@ -391,7 +410,7 @@ fn kept_warning(e: ApplyError, at: &DocPath) -> Diagnostic {
     warning
 }
 
-/// `source`, a body the parse read with its tokens unresolved, revising
+/// `source`, a title or body the parse read with its tokens unresolved, revising
 /// `stored`: [`revised`], and a `parse::dropped_construct` at `at` for each
 /// tag the parse did not report.
 fn revise_body(

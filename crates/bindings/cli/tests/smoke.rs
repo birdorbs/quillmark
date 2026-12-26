@@ -47,7 +47,7 @@ fn warning_doc(dir: &tempfile::TempDir) -> PathBuf {
     let doc = dir.path().join("warning.md");
     std::fs::write(
         &doc,
-        "~~~card-yaml\n$quill: sample_memo\n$kind: main\nreferences: [42]\n~~~\n\none\n",
+        "~~~yaml\n$quill: sample_memo\nreferences: [42]\n~~~\n\none\n",
     )
     .expect("write the input document");
     doc
@@ -61,7 +61,7 @@ fn long_doc(dir: &tempfile::TempDir) -> PathBuf {
         .collect();
     std::fs::write(
         &doc,
-        format!("~~~card-yaml\n$quill: status_report\nproject: Long\nlead: Tester\n~~~\n\n{body}"),
+        format!("~~~yaml\n$quill: status_report\nproject: Long\nlead: Tester\n~~~\n\n{body}"),
     )
     .expect("write the input document");
     doc
@@ -293,7 +293,7 @@ fn a_long_page_renders_png_at_a_lower_ppi() {
 }
 
 /// status_report obliges `project`; `projet` is a typo of it.
-const TYPO_DOC: &str = "~~~card-yaml\n$quill: status_report\nprojet: Hello\n~~~\n\nBody.\n";
+const TYPO_DOC: &str = "~~~yaml\n$quill: status_report\nprojet: Hello\n~~~\n\nBody.\n";
 
 /// A document that is missing or fails to read or parse does not stop the ones
 /// after it being checked, and a location names the file it is in.
@@ -303,11 +303,8 @@ fn check_lists_every_documents_diagnostics() {
     let typo = dir.path().join("typo.md");
     std::fs::write(&typo, TYPO_DOC).expect("write the typo document");
     let bad = dir.path().join("bad.md");
-    std::fs::write(
-        &bad,
-        "~~~card-yaml\n$quill: status_report\nproject: [1\n~~~\n",
-    )
-    .expect("write the malformed document");
+    std::fs::write(&bad, "~~~yaml\n$quill: status_report\nproject: [1\n~~~\n")
+        .expect("write the malformed document");
     let binary = dir.path().join("binary.md");
     std::fs::write(&binary, b"\xff\xfe").expect("write the non-UTF-8 document");
     let missing = dir.path().join("missing.md");
@@ -367,8 +364,7 @@ fn check_regions_reports_reach_and_fails_only_on_a_failed_render() {
 
     let dir = typst_quill("", "#panic(\"PLATE FAILURE\")\n");
     let doc = dir.path().join("doc.md");
-    std::fs::write(&doc, "~~~card-yaml\n$quill: q\n$kind: main\n~~~\n")
-        .expect("write the document");
+    std::fs::write(&doc, "~~~yaml\n$quill: q\n~~~\n").expect("write the document");
     let (quill, doc) = (dir.path().to_str().unwrap(), doc.to_str().unwrap());
     let out = run(&["check", "--regions", quill, doc]);
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -386,11 +382,8 @@ fn a_failed_render_still_names_unclaimed_input() {
          #for card in qm.data.at(\"$cards\") [#qm.ink(card, \"title\")]\n",
     );
     let doc = dir.path().join("typo.md");
-    std::fs::write(
-        &doc,
-        "~~~card-yaml\n$quill: q\n~~~\n\n~~~\n$kind: tsk\ntitle: Ship\n~~~\n",
-    )
-    .expect("write the input document");
+    std::fs::write(&doc, "~~~yaml\n$quill: q\n~~~\n\n# tsk :: Ship\n")
+        .expect("write the input document");
 
     let out = run(&[
         "render",
@@ -467,7 +460,7 @@ fn render_reads_images_beside_the_document_and_no_further() {
     let doc = docs.path().join("doc.md");
     std::fs::write(
         &doc,
-        "~~~\n$quill: q\n~~~\n\n![A photo](photo.png)\n\n![A secret](link.png)\n",
+        "~~~yaml\n$quill: q\n~~~\n\n![A photo](photo.png)\n\n![A secret](link.png)\n",
     )
     .expect("write doc.md");
 

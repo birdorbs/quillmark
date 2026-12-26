@@ -98,7 +98,7 @@ describe('@quillmark/wasm/core surface', () => {
 
   it('exampleDocument commits the declared examples, undefined without one', () => {
     const plain = makeCoreQuill()
-    plain.set('example.md', enc.encode('~~~\n$quill: core_test\ntitle: From the file\n~~~\n'))
+    plain.set('example.md', enc.encode('# From the file\n\n~~~yaml\n$quill: core_test\n~~~\n'))
     expect(Quill.fromTree(plain).exampleDocument()).toBeUndefined()
 
     const tree = makeCoreQuill()
@@ -137,7 +137,7 @@ schema:
     const quill = Quill.fromTree(new Map([['Quill.yaml', enc.encode(yaml)]]))
 
     const doc = Document.parse(
-      '~~~\n$quill: seed_core@1.0.0\n$kind: main\n$seed:\n  note:\n    author: Custom Author\n~~~\n',
+      '~~~yaml\n$quill: seed_core@1.0.0\n$seed:\n  note:\n    author: Custom Author\n~~~\n',
     )
 
     // The per-kind overlay is read off main.seed[kind] (undefined for unknown).
@@ -152,7 +152,7 @@ schema:
     expect(quill.seedCard('missing')).toBeUndefined()
 
     // storeSeedOverlay writes an overlay; main.seed reads it back; remove clears.
-    const doc2 = Document.parse('~~~\n$quill: seed_core@1.0.0\n$kind: main\n~~~\n')
+    const doc2 = Document.parse('~~~yaml\n$quill: seed_core@1.0.0\n~~~\n')
     doc2.storeSeedOverlay('note', { author: 'Written' })
     expect(doc2.main.seed?.note.author).toBe('Written')
     doc2.removeSeedOverlay('note')

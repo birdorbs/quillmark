@@ -30,8 +30,8 @@ schema:
 #[test]
 fn validate_warns_on_unknown_card_kind_naming_the_declared_ones() {
     let quill = quill_from_yaml(SIMPLE);
-    let md = "~~~card-yaml\n$quill: validate_test\n$kind: main\ntitle: \"T\"\n~~~\n\n\
-              ~~~card-yaml\n$kind: ghost\nbody: \"B\"\n~~~\n";
+    let md = "# T\n\n~~~yaml\n$quill: validate_test\n~~~\n\n\
+              # ghost ::\n\n~~~yaml\nbody: \"B\"\n~~~\n";
     let doc = Document::parse(md).unwrap().document;
 
     let diags = quill.validate(&doc);
@@ -83,7 +83,7 @@ schema:
 "#;
 
 fn lenient_doc(fields: &str) -> Document {
-    let md = format!("~~~card-yaml\n$quill: lenient\n$kind: main\n{fields}~~~\n");
+    let md = format!("~~~yaml\n$quill: lenient\n{fields}~~~\n");
     Document::parse(&md).unwrap().document
 }
 

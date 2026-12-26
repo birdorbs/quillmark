@@ -11,7 +11,7 @@ from conftest import RESOURCES_PATH
 
 CORPUS = json.loads((RESOURCES_PATH / "parity" / "parity.json").read_text(encoding="utf-8"))
 SPELLED = [e for e in CORPUS if e["markdown"] is not None]
-FRONTMATTER = "~~~\n$quill: table_demo@0.1.0\n$kind: main\ntitle: Parity\n~~~\n"
+FRONTMATTER = "# Parity\n\n~~~yaml\n$quill: table_demo@0.1.0\n~~~\n"
 
 
 def name(entry):

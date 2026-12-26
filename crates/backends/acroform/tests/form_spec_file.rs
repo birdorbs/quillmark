@@ -7,7 +7,7 @@ use quillmark_fixtures::acroform::{acroform, widget};
 
 mod common;
 
-const DOC: &str = "~~~\n$quill: sample_form\n$kind: main\nfull_name: Dwight Space\n~~~\n";
+const DOC: &str = "~~~yaml\n$quill: sample_form\nfull_name: Dwight Space\n~~~\n";
 
 /// `sample_form`'s tree with `Form.yaml` dropped and `files` added.
 fn sample_form_with(files: &[(&str, &str)]) -> FileTreeNode {

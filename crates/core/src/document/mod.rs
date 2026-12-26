@@ -1,4 +1,4 @@
-//! Parsing and typed in-memory model for Quillmark card-yaml documents.
+//! Parsing and typed in-memory model for Quillmark documents.
 //!
 //! A [`Document`] holds a root [`Card`] plus ordered composable cards. The
 //! format is specified in
@@ -672,6 +672,7 @@ pub use dto::{
 };
 pub use edit::{CardMut, EditError, Unchecked};
 pub use emit::{AnnotatedMarkdown, DocumentAnchor};
+pub(crate) use fences::card_line_for;
 pub use meta::{CardKindError, is_valid_kind_name, validate_composable_kind};
 pub use payload::{MetaKey, Payload, PayloadItem, TITLE_FIELD};
 /// Returned by [`Document::reattach`], so nameable from here.
@@ -695,12 +696,13 @@ pub use write::{
 /// surfaced verbatim to LLM/MCP consumers and to the bindings. The single
 /// source of truth: bindings call in rather than re-stating the rules.
 pub const MARKDOWN_RULES: &str = "Quillmark Markdown rules:
-\u{2022} Block opener and closer are EXACTLY `~~~` (three tildes). The opener's info string is ignored \u{2014} `~~~card-yaml` is accepted and re-emits as a bare `~~~`.
-\u{2022} A blank line must precede every `~~~` block opener (unless it is line 1), and the opener must be at column zero (no leading spaces). An indented `~~~` is an ordinary code block, not a card.
-\u{2022} The first block is the root and MUST contain `$quill: <name>` or `$quill: <name>@<selector>`. Its `$kind` is `main` by position \u{2014} an explicit `$kind: main` is accepted but not required. Every later block is a composable card and MUST declare `$kind: <card_kind>`.
-\u{2022} Reserved `$`-keys: `$quill`, `$kind`, `$id`, `$ext`, `$seed`. User fields use lowercase snake_case.
-\u{2022} A composable card's `$id` line names it across edits: keep it when you edit or move the card, leave it out of a new card (one is minted), and never copy it onto a second card.
-\u{2022} Prose body is the text after a block's closing `~~~`, up to the next opener or EOF. To include a literal fenced code block in prose, use a backtick fence (```); any column-zero `~~~` block is parsed as card metadata.
+\u{2022} A document opens with an optional title line, `# <title>`, then a `~~~yaml` block of fields closed by `~~~`. The block MUST hold `$quill: <name>` or `$quill: <name>@<selector>`. Prose follows it.
+\u{2022} A card opens on a line `# <card_kind> :: <title>`, one `#` at column zero. The title is optional: `# <card_kind> ::`. The card's fields follow in a `~~~yaml` block directly below, which is left out where the card sets none, then its prose, up to the next card or EOF.
+\u{2022} The title goes on the `#` line, never in a `title:` field, and the kind never in `$kind`.
+\u{2022} Headings in prose start at `##`: a plain `#` is only for the document's title and for cards. In a heading that is not a card, write `::` as `\\::`.
+\u{2022} Reserved `$`-keys: `$quill`, `$id`, `$ext`, `$seed`. User fields use lowercase snake_case.
+\u{2022} A card's `$id` line names it across edits: keep it when you edit or move the card, leave it out of a new card (one is minted), and never copy it onto a second card.
+\u{2022} Show code in prose with a backtick fence (```), not `~~~`. When a field's value holds a line of `~~~`, open and close its block with `~~~~`.
 \u{2022} A blank or null value (`field:`, `field: null`, `field: ~`) is the same as omitting the field: it falls back to the field's default, else its blank. `field: \"\"` is kept as written, an explicit empty value.
 \u{2022} Plain-scalar values cannot start with `*` or `&` (YAML alias/anchor markers) and cannot contain `: ` (colon-space). For markdown emphasis, embedded colons, or other special prefixes, quote the value: `field: '**bold**'` or `field: \"Name: subtitle\"`. Multi-line values use `|-`, not multi-line quoted scalars.
 \u{2022} In a body or richtext value, `<qm-span family=\"<family>\">text</qm-span>` sets a run's font family. Pairs nest, the innermost winning and the outer resuming past it. Name only a family the host's font library supplies: any other keeps the surrounding font and warns.
@@ -722,15 +724,15 @@ pub struct Parsed {
 }
 
 /// A parse ahead of a revise: the [`Parsed`] document, its cards unsettled,
-/// and each body's markdown, the main card's first.
+/// and each card's title and text as markdown, the main card's first.
 #[derive(Debug)]
 pub(crate) struct Revising {
     pub parsed: Parsed,
-    pub bodies: Vec<String>,
+    pub sources: Vec<assemble::CardSource>,
 }
 
-/// A single card-yaml block (root or composable). `body` is the [`Content`]
-/// of the prose after the closing fence: the empty content when none follows.
+/// The document itself or one of its cards. `body` is the [`Content`] of its
+/// text: the empty content when it has none.
 /// Markdown is a projection: [`Card::body_markdown`] re-emits it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Card {
@@ -815,7 +817,7 @@ impl Card {
         Some(quillmark_content::markdown::to_markdown(&title))
     }
 
-    /// The card's card-yaml storage as a read view; writes go through the verbs
+    /// The card's fields and metadata as a read view; writes go through the verbs
     /// [`Payload`] names.
     pub fn payload(&self) -> &Payload {
         &self.payload
@@ -1002,8 +1004,8 @@ impl Document {
     pub fn new(quill: QuillReference) -> Self {
         let mut payload = Payload::new();
         payload.set_quill(quill);
-        // Parsed main cards always carry `$kind: main` (the parser normalizes
-        // it in); match that shape so a blank document round-trips equal.
+        // Parsed main cards always carry the kind `main` (the parser sets
+        // it); match that shape so a blank document round-trips equal.
         payload.set_kind("main");
         Self {
             main: Card::from_parts(payload, Content::empty()),
@@ -1012,7 +1014,7 @@ impl Document {
     }
 
     /// Create a `Document` from a pre-built main card and composable cards.
-    /// `main` must carry `$quill`; composable cards must carry `$kind` and must
+    /// `main` must carry `$quill`; composable cards must carry a kind and must
     /// not carry `$quill` or `$seed`.
     ///
     /// The invariants are `debug_assert`s because no caller can break them.
@@ -1026,7 +1028,7 @@ impl Document {
         debug_assert!(main.quill().is_some(), "main card must carry `$quill`");
         debug_assert!(
             cards.iter().all(|c| c.kind().is_some()),
-            "composable cards must carry `$kind`"
+            "composable cards must carry a kind"
         );
         debug_assert!(
             cards.iter().all(|c| c.quill().is_none()),
@@ -1049,7 +1051,7 @@ impl Document {
         dto::from_stored(stored).map_err(serde::de::Error::custom)
     }
 
-    /// Parse card-yaml Markdown into a [`Parsed`]: the [`Document`] plus any
+    /// Parse Quillmark Markdown into a [`Parsed`]: the [`Document`] plus any
     /// non-fatal warnings. The single parse entry; a caller that wants only the
     /// document writes `Document::parse(md)?.document`. Errors on malformed
     /// YAML, a missing root `$quill`, an over-size input, and the other
@@ -1070,18 +1072,18 @@ impl Document {
             .map(|(document, warnings, _)| Parsed { document, warnings })
     }
 
-    /// [`parse_unsettled`](Self::parse_unsettled) for a revise: each body's
-    /// `qm-island` tokens drop silently, the revise resolving them against the
-    /// stored card it aligns the body's card to, and each body's markdown is
-    /// kept for it.
+    /// [`parse_unsettled`](Self::parse_unsettled) for a revise: each title's
+    /// and body's `qm-island` tokens drop silently, the revise resolving them
+    /// against the stored card it aligns theirs to, and its markdown is kept
+    /// for it.
     pub(crate) fn parse_revising(markdown: &str) -> Result<Revising, ParseError> {
-        let (document, warnings, bodies) = assemble::decompose_with_warnings(
+        let (document, warnings, sources) = assemble::decompose_with_warnings(
             markdown,
             quillmark_content::markdown::from_markdown_unresolved,
         )?;
         Ok(Revising {
             parsed: Parsed { document, warnings },
-            bodies,
+            sources,
         })
     }
 

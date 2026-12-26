@@ -25,7 +25,7 @@ use super::{CardSchema, QuillConfig};
 /// consumer that only routes on codes.
 #[derive(Debug, thiserror::Error)]
 pub enum BoundParseError {
-    /// The markdown is not a well-formed card-yaml document.
+    /// The markdown is not a well-formed document.
     #[error(transparent)]
     Parse(#[from] ParseError),
     /// The document is well-formed but declares a different `$quill`
@@ -82,7 +82,7 @@ impl Quill {
     /// mutation**, so a mismatch (`quill::name_mismatch` /
     /// `quill::version_mismatch`) leaves `doc` untouched.
     ///
-    /// The walk covers the main card and every composable card whose `$kind`
+    /// The walk covers the main card and every composable card whose kind
     /// resolves, recursing through array `items` and object `properties`. A
     /// field whose type tree bears no content leaf is outside the walk, and a
     /// value the strict write refuses stays as authored under a `conform::*`
@@ -111,7 +111,7 @@ impl QuillConfig {
             &mut diags,
         );
         for (index, card) in doc.cards_vec_mut().iter_mut().enumerate() {
-            // A card whose `$kind` declares no schema has no declared field to
+            // A card whose kind declares no schema has no declared field to
             // conform: it passes untouched, as the render gate passes it. The
             // kind is copied out so the card is free to be borrowed mutably.
             let Some(kind) = card.kind().map(str::to_string) else {

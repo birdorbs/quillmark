@@ -6,7 +6,7 @@ use quillmark_core::error::{MAX_CARD_COUNT, MAX_FIELD_COUNT};
 
 #[test]
 fn parse_strips_a_bidi_control_from_a_card_body() {
-    let md = "~~~card-yaml\n$quill: t\n$kind: main\n~~~\n\n~~~card-yaml\n$kind: x\n~~~\n\n<!-- c -->trailing\u{202D}text";
+    let md = "~~~yaml\n$quill: t\n~~~\n\n# x ::\n\n<!-- c -->trailing\u{202D}text";
     let doc = Document::parse(md).unwrap().document;
     let body = doc.cards()[0].body_markdown();
     assert!(
@@ -19,7 +19,7 @@ fn parse_strips_a_bidi_control_from_a_card_body() {
 #[test]
 fn per_block_field_count_cap() {
     let block = |count: usize| {
-        let mut s = String::from("~~~card-yaml\n$quill: t\n$kind: main\n");
+        let mut s = String::from("~~~yaml\n$quill: t\n");
         for i in 0..count {
             s.push_str(&format!("f{}: v\n", i));
         }
@@ -45,9 +45,9 @@ fn per_block_field_count_cap() {
 
 #[test]
 fn card_count_cap_is_per_card() {
-    let mut s = String::from("~~~card-yaml\n$quill: t\n$kind: main\n~~~\n");
+    let mut s = String::from("~~~yaml\n$quill: t\n~~~\n");
     for _ in 0..MAX_CARD_COUNT + 1 {
-        s.push_str("\n~~~card-yaml\n$kind: x\n~~~\n\nB.\n");
+        s.push_str("\n# x ::\n\nB.\n");
     }
     let diag = Document::parse(&s).unwrap_err().to_diagnostic();
     assert_eq!(diag.code.as_deref(), Some("parse::too_many_cards"));

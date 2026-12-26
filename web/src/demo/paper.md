@@ -1,6 +1,7 @@
-~~~
+# Kepler's Third Law, From the Planets to the Moons of Jupiter
+
+~~~yaml
 $quill: ieee_paper
-title: Kepler's Third Law, From the Planets to the Moons of Jupiter
 authors:
   - name: Dolores Sitamet
     department: Department of Physics

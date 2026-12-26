@@ -1809,7 +1809,7 @@ impl QuillConfig {
         }
     }
 
-    /// Refuse a card declaring more fields than one card-yaml block carries
+    /// Refuse a card declaring more fields than one fields block carries
     /// ([`MAX_FIELD_COUNT`](crate::error::MAX_FIELD_COUNT)). Seeding builds
     /// one block per card schema, so the cap is the schema's to
     /// meet: past it a quill emits markdown the parser refuses.
@@ -1824,7 +1824,7 @@ impl QuillConfig {
                 Diagnostic::new(
                     Severity::Error,
                     format!(
-                        "'{label}' declares {} fields; a card-yaml block carries at most {max}",
+                        "'{label}' declares {} fields; a fields block carries at most {max}",
                         card.fields.len()
                     ),
                 )
@@ -3158,7 +3158,7 @@ impl QuillConfig {
                                 Diagnostic::new(
                                     Severity::Error,
                                     "Invalid card-kind name 'main': `main` is reserved for the \
-                                     document root, so no card can declare `$kind: main`."
+                                     document root, so no card can be of kind `main`."
                                         .to_string(),
                                 )
                                 .with_code("quill::invalid_card_name".to_string())

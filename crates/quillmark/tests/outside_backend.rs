@@ -81,7 +81,7 @@ fn setup() -> (Engine, Quill) {
 }
 
 fn parse(quill: &Quill, body: &str) -> Document {
-    let source = format!("~~~card-yaml\n$quill: page\n$kind: main\n~~~\n\n{body}\n");
+    let source = format!("~~~yaml\n$quill: page\n~~~\n\n{body}\n");
     quill.parse(&source).expect("parses").document
 }
 

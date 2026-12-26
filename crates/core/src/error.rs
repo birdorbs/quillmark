@@ -28,7 +28,7 @@ pub(crate) use diag_args;
 /// Maximum markdown input size.
 pub const MAX_INPUT_SIZE: usize = quillmark_content::MAX_MARKDOWN_SIZE;
 
-/// Maximum bytes in one card-yaml block.
+/// Maximum bytes in one fields block.
 pub const MAX_YAML_SIZE: usize = 1024 * 1024;
 
 /// Maximum nesting depth for markdown structures (12 levels). Owned by the
@@ -43,7 +43,7 @@ pub use quillmark_content::MAX_JSON_DEPTH;
 /// Maximum card blocks per document.
 pub const MAX_CARD_COUNT: usize = 1000;
 
-/// Maximum user fields per card-yaml block, counted after `$`-key extraction,
+/// Maximum user fields per card, counted after `$`-key extraction,
 /// so system metadata is not charged against it.
 pub const MAX_FIELD_COUNT: usize = 1000;
 
@@ -274,10 +274,10 @@ pub enum ParseError {
     #[error("Input too large: {size} bytes (max: {max} bytes)")]
     InputTooLarge { size: usize, max: usize },
 
-    /// A card-yaml block carries more user fields than [`MAX_FIELD_COUNT`]
+    /// A card carries more user fields than [`MAX_FIELD_COUNT`]
     /// (spec §8), counted after `$`-key extraction. Code
     /// `parse::too_many_fields`.
-    #[error("Too many fields in one card-yaml block: {count} (max: {max})")]
+    #[error("Too many fields in one card: {count} (max: {max})")]
     TooManyFields { count: usize, max: usize },
 
     /// A document carries more composable cards than [`MAX_CARD_COUNT`]
@@ -285,7 +285,7 @@ pub enum ParseError {
     #[error("Too many cards: {count} (max: {max})")]
     TooManyCards { count: usize, max: usize },
 
-    /// A card-yaml block is not a well-formed document structure. The message
+    /// A block is not a well-formed document structure. The message
     /// is minted at the site that refused it. Code `parse::invalid_structure`.
     #[error("{0}")]
     InvalidStructure(String),
@@ -294,8 +294,8 @@ pub enum ParseError {
     #[error("{0}")]
     EmptyInput(String),
 
-    /// The document is missing its root `~~~` card-yaml block, or that block
-    /// does not declare the required `$quill` system metadata.
+    /// The document does not open with its fields block, or that block does not
+    /// declare the required `$quill` system metadata.
     /// Code `parse::missing_quill`.
     #[error("{0}")]
     MissingQuill(String),
@@ -317,31 +317,27 @@ pub enum ParseError {
     #[error("{message}")]
     BodyImport { path: String, message: String },
 
-    /// A card-yaml block's payload reads as YAML but not as a mapping: most
-    /// often code fenced with tildes, since a column-zero `~~~` always opens a
-    /// card.
+    /// A fields block's payload reads as YAML but not as a mapping.
     /// Code `parse::payload_not_mapping`.
-    #[error("{}", payload_not_mapping_message(info.as_deref(), actual))]
+    #[error("the fields block's payload is a YAML {actual}, not a mapping of fields")]
     PayloadNotMapping {
         /// 1-indexed document line of the block's opening fence.
         line: usize,
-        /// The opener's info string (`python` in `~~~python`), when it has one.
-        info: Option<String>,
         /// What the payload reads as: `string`, `number`, `boolean` or
         /// `sequence`.
         actual: &'static str,
     },
 
-    /// A card-yaml block after the root whose payload names no `$kind`: a card
-    /// missing its kind line, or tilde-fenced code whose text reads as a YAML
-    /// mapping.
-    /// Code `parse::missing_kind`.
-    #[error("{}", missing_kind_message(info.as_deref()))]
-    MissingKind {
+    /// A `~~~` block declares `$kind`, which a card's `#` line names.
+    /// Code `parse::kind_in_block`.
+    #[error("a card opens with a `#` line that names its kind, not with `$kind` in a block")]
+    KindInBlock {
         /// 1-indexed document line of the block's opening fence.
         line: usize,
-        /// The opener's info string (`python` in `~~~python`), when it has one.
-        info: Option<String>,
+        /// The kind it declares, when a string.
+        kind: Option<String>,
+        /// The block's own `title`, when a string.
+        title: Option<String>,
     },
 
     #[error("YAML error in {}: {message}", block_label(*block_index))]
@@ -358,66 +354,30 @@ pub enum ParseError {
     },
 }
 
-/// Name of the card-yaml block at `block_index`, by position: the parse failed
-/// before `$kind` was readable.
+/// The fields block of the card at `block_index`, the document's own at 0.
 fn block_label(block_index: usize) -> String {
     match block_index {
-        0 => "the root card-yaml block".to_string(),
-        n => format!("card-yaml block {}", n),
+        0 => "the document's fields block".to_string(),
+        n => format!("the fields block of card {n}"),
     }
 }
 
-fn payload_not_mapping_message(info: Option<&str>, actual: &str) -> String {
-    match info {
-        Some(info) => format!(
-            "`~~~{info}` opens a card-yaml block, not a code block, and its payload is a \
-             YAML {actual}, not a mapping of fields"
-        ),
-        None => format!(
-            "`~~~` opens a card-yaml block, and its payload is a YAML {actual}, not a \
-             mapping of fields"
-        ),
-    }
-}
-
-fn missing_kind_message(info: Option<&str>) -> String {
-    format!(
-        "The `~~~{}` block after the document's root is a card, and its payload names no \
-         `$kind`",
-        info.unwrap_or("")
-    )
-}
-
-fn missing_kind_hint(info: Option<&str>) -> String {
-    format!(
-        "Add a `$kind: <kind>` line naming the card's kind. If the block is code, fence it \
-         with backticks instead: {}",
-        backtick_fence(info)
-    )
-}
-
-/// The backtick opener to write for code fenced as `~~~<info>`: the info
-/// string carries over unless it names the card format or holds a backtick,
-/// which a backtick opener cannot.
-fn backtick_fence(info: Option<&str>) -> String {
-    match info.filter(|i| *i != "card-yaml" && !i.contains('`')) {
-        Some(info) => format!("```{info}"),
-        None => "```".to_string(),
-    }
-}
-
-/// The hint for code fenced with `~~~`: the rule it met and the fence to use.
-fn tilde_code_hint(info: Option<&str>) -> String {
-    match info {
-        Some(_) => format!(
-            "Every column-zero `~~~` fence opens a card-yaml block, whatever its info \
-             string. Fence code with backticks instead: {}",
-            backtick_fence(info)
-        ),
-        None => "Every column-zero `~~~` fence opens a card-yaml block, whose payload is \
-                 `key: value` fields. Fence code with backticks instead: ```"
-            .to_string(),
-    }
+fn kind_in_block_hint(kind: Option<&str>, title: Option<&str>) -> String {
+    let edit = if kind == Some("main") {
+        let title = title.map_or(String::new(), |title| {
+            format!(" Write the title as `# {title}` above the block.")
+        });
+        format!(
+            "Remove `$kind: main`: the block at the top of the file is the document's own.{title}"
+        )
+    } else {
+        format!(
+            "Write `{}` on the line above the block, and remove `$kind`{} from it.",
+            crate::document::card_line_for(kind.unwrap_or("<kind>"), title),
+            title.map_or("", |_| " and `title`"),
+        )
+    };
+    format!("{edit} To show the block as a sample, fence it with backticks: ```yaml")
 }
 
 /// The document a [`ParseError`] points at. Markdown reaches core as a
@@ -439,7 +399,7 @@ impl ParseError {
             ParseError::InvalidQuillReference { .. } => "parse::invalid_quill_reference",
             ParseError::BodyImport { .. } => "parse::body_import",
             ParseError::PayloadNotMapping { .. } => "parse::payload_not_mapping",
-            ParseError::MissingKind { .. } => "parse::missing_kind",
+            ParseError::KindInBlock { .. } => "parse::kind_in_block",
             ParseError::YamlErrorWithLocation { .. } => "parse::yaml_error_with_location",
         }
     }
@@ -471,19 +431,13 @@ impl ParseError {
                 "value" => value,
             },
             // The opener's line rides on the diagnostic's `location`.
-            ParseError::PayloadNotMapping {
+            ParseError::PayloadNotMapping { line: _, actual } => diag_args! { "actual" => actual },
+            ParseError::KindInBlock {
                 line: _,
-                info,
-                actual,
-            } => {
-                let mut args = diag_args! { "actual" => actual };
-                if let Some(info) = info {
-                    args.insert("info".to_string(), serde_json::json!(info));
-                }
-                args
-            }
-            ParseError::MissingKind { line: _, info } => match info {
-                Some(info) => diag_args! { "info" => info },
+                kind,
+                title: _,
+            } => match kind {
+                Some(kind) => diag_args! { "kind" => kind },
                 None => diag_args! {},
             },
             // The coordinates ride on the diagnostic's `location`; `message` is
@@ -512,12 +466,12 @@ impl ParseError {
             ParseError::InvalidQuillReference { .. } => {
                 diag.with_hint(crate::version::quill_ref_hint().to_string())
             }
-            ParseError::PayloadNotMapping { line, info, .. } => diag
+            ParseError::PayloadNotMapping { line, .. } => diag
                 .with_location(Location::new(DOCUMENT_FILE.to_string(), *line as u32, 1))
-                .with_hint(tilde_code_hint(info.as_deref())),
-            ParseError::MissingKind { line, info } => diag
+                .with_hint("A fields block holds `key: value` lines.".to_string()),
+            ParseError::KindInBlock { line, kind, title } => diag
                 .with_location(Location::new(DOCUMENT_FILE.to_string(), *line as u32, 1))
-                .with_hint(missing_kind_hint(info.as_deref())),
+                .with_hint(kind_in_block_hint(kind.as_deref(), title.as_deref())),
             ParseError::YamlErrorWithLocation {
                 line, column, hint, ..
             } => {
@@ -670,12 +624,12 @@ fn parse_error_samples() -> Vec<ParseError> {
         },
         ParseError::PayloadNotMapping {
             line: 7,
-            info: Some("python".into()),
             actual: "string",
         },
-        ParseError::MissingKind {
+        ParseError::KindInBlock {
             line: 7,
-            info: Some("python".into()),
+            kind: Some("note".into()),
+            title: None,
         },
         ParseError::YamlErrorWithLocation {
             message: "x".into(),
@@ -921,9 +875,8 @@ schema:
             ["  ghost: {}\n  sig: nope\n", "  sig:\n    nope: 1\n"]
                 .iter()
                 .flat_map(|overlay| {
-                    let markdown = format!(
-                        "~~~\n$quill: seed_probe@0.1.0\n$kind: main\n$seed:\n{overlay}~~~\n"
-                    );
+                    let markdown =
+                        format!("~~~yaml\n$quill: seed_probe@0.1.0\n$seed:\n{overlay}~~~\n");
                     let doc = crate::document::Document::parse(&markdown)
                         .expect("seed probe parses")
                         .document;
@@ -943,32 +896,37 @@ schema:
         }
         // The tag and drop warnings are minted at assembly, so each sample is a
         // document carrying one.
-        let tagged =
-            crate::document::Document::parse("~~~\n$quill: q\n$kind: main\nother: !env Y\n~~~\n")
-                .expect("tag probe parses");
+        let tagged = crate::document::Document::parse("~~~yaml\n$quill: q\nother: !env Y\n~~~\n")
+            .expect("tag probe parses");
         let sample = tagged
             .warnings
             .iter()
             .find(|d| d.code.as_deref() == Some("parse::unsupported_yaml_tag"))
             .expect("no `parse::unsupported_yaml_tag` sample from the tag probe");
         add("parse::unsupported_yaml_tag", sample.args.clone());
-        let dropped = crate::document::Document::parse(
-            "~~~\n$quill: q\n$kind: main\n~~~\n\n<span>x</span>\n",
-        )
-        .expect("drop probe parses");
+        let dropped =
+            crate::document::Document::parse("~~~yaml\n$quill: q\n~~~\n\n<span>x</span>\n")
+                .expect("drop probe parses");
         let sample = dropped
             .warnings
             .iter()
             .find(|d| d.code.as_deref() == Some(crate::document::DROPPED_CONSTRUCT))
             .expect("no `parse::dropped_construct` sample from the drop probe");
         add(crate::document::DROPPED_CONSTRUCT, sample.args.clone());
+        let headings = crate::document::Document::parse(
+            "~~~yaml\n$quill: q\ntitle: t\n~~~\n\n# x\n\n## note :: x\n\ny\n\n~~~yaml\n~~~\n\n# note :: x {#y}\n",
+        )
+        .expect("heading probe parses");
+        for sample in &headings.warnings {
+            add(sample.code.as_deref().expect("coded"), sample.args.clone());
+        }
         let noncanonical = crate::document::noncanonical_read();
         add(
             crate::document::NONCANONICAL_READ,
             noncanonical.args.clone(),
         );
         let reminted = crate::document::Document::parse(
-            "~~~\n$quill: q\n$kind: main\n~~~\n\n~~~\n$kind: note\n$id: -x\n~~~\n",
+            "~~~yaml\n$quill: q\n~~~\n\n# note ::\n\n~~~yaml\n$id: -x\n~~~\n",
         )
         .expect("remint probe parses");
         let sample = reminted

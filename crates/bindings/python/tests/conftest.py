@@ -81,9 +81,8 @@ def engine():
     return Engine()
 
 
-STATUS_REPORT_MARKDOWN = '''~~~card-yaml
+STATUS_REPORT_MARKDOWN = '''~~~yaml
 $quill: status_report@0.2
-$kind: main
 project: Printer Replacement, Phase 3
 state: at_risk
 lead: Dwight Space
@@ -91,10 +90,7 @@ lead: Dwight Space
 
 The new printer does not fit through the supply room door.
 
-~~~card-yaml
-$kind: milestone
-title: Installation rehearsal
-~~~
+# milestone :: Installation rehearsal
 To be held in the parking lot with a cardboard printer.
 '''
 

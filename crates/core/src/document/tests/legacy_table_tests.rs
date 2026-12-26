@@ -19,8 +19,7 @@ fn summary(row: &mut Value) -> &mut Value {
 /// A row as 0.130 saved it: the body's table and the `summary` field's table
 /// each spelled `headless: true`, with no `head`.
 fn saved_by_0_130() -> Value {
-    let doc =
-        parse("~~~card-yaml\n$quill: q@1.0\n$kind: main\nsummary: x\n~~~\n\n| h |\n|---|\n| c |\n");
+    let doc = parse("~~~yaml\n$quill: q@1.0\nsummary: x\n~~~\n\n| h |\n|---|\n| c |\n");
     let mut row = older_row(&doc, STORAGE_V0_129_0);
     let mut body = json!({
         "islands": [{

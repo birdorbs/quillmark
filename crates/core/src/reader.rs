@@ -125,7 +125,7 @@ impl<'a> TypedReader<'a> {
     }
 
     /// A schema-bound reader for the composable card at `index`. The card's
-    /// `$kind` resolves its [`CardSchema`]; an unknown kind carries no schema, so
+    /// Its kind resolves its [`CardSchema`]; an unknown kind carries no schema, so
     /// every field name on it but the title reads with
     /// [`EditError::UnknownField`] (read such
     /// a card verbatim through [`Card::payload`]).
@@ -167,7 +167,7 @@ pub struct CardReader<'a> {
 }
 
 impl CardReader<'_> {
-    /// The card's `$kind`, if any.
+    /// The card's kind, if any.
     pub fn kind(&self) -> Option<&str> {
         self.card.kind()
     }

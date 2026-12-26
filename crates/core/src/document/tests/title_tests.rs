@@ -147,8 +147,8 @@ fn a_title_field_no_title_can_hold_stays_a_field() {
 
 #[test]
 fn a_stored_title_is_one_line_and_stands_alone() {
-    let mut row = serde_json::to_value(parse("~~~\n$quill: q\ntitle: Hi\n~~~\n")).unwrap();
-    assert_eq!(row["main"]["title"], "Hi");
+    let mut row = serde_json::to_value(parse("# Hi\n\n~~~yaml\n$quill: q\n~~~\n")).unwrap();
+    assert_eq!(row["main"]["title"]["text"], "Hi");
     let load = |row: &Value| serde_json::from_value::<Document>(row.clone());
     assert!(load(&row).is_ok());
 
@@ -167,7 +167,7 @@ fn a_stored_title_is_one_line_and_stands_alone() {
 /// reaches it, and a text verb reaches it as [`Target::Title`].
 #[test]
 fn every_verb_reaches_the_title() {
-    let mut doc = parse("~~~\n$quill: q\n~~~\n");
+    let mut doc = parse("~~~yaml\n$quill: q\n~~~\n");
     doc.unchecked()
         .store_field(None, TITLE_FIELD, json!("The *Long* Night"))
         .unwrap();
@@ -203,7 +203,7 @@ fn every_verb_reaches_the_title() {
 #[test]
 fn a_document_revise_keeps_a_titles_anchor() {
     let mut row =
-        serde_json::to_value(parse("~~~\n$quill: q\ntitle: The Long Night\n~~~\n")).unwrap();
+        serde_json::to_value(parse("# The Long Night\n\n~~~yaml\n$quill: q\n~~~\n")).unwrap();
     row["main"]["title"] = content("The Long Night").to_value();
     row["main"]["title"]["anchors"] = json!([{"id": "c1", "start": 4, "end": 8}]);
     let mut doc: Document = serde_json::from_value(row).unwrap();
@@ -225,10 +225,11 @@ fn a_document_revise_keeps_a_titles_anchor() {
 #[test]
 fn a_document_revise_reads_a_title_as_one_line() {
     for title in ["1. The Long Night", "# one", "- item", "> q"] {
-        let mut row = serde_json::to_value(parse("~~~\n$quill: q\n~~~\n")).unwrap();
+        let mut row = serde_json::to_value(parse("~~~yaml\n$quill: q\n~~~\n")).unwrap();
         row["main"]["title"] = content("Chapter one").to_value();
         let mut doc: Document = serde_json::from_value(row).unwrap();
-        doc.revise(&format!("~~~\n$quill: q\ntitle: \"{title}\"\n~~~\n"))
+        let _ = doc
+            .revise(&format!("# {title}\n\n~~~yaml\n$quill: q\n~~~\n"))
             .unwrap();
         assert_eq!(doc.main().title().unwrap().text, title);
     }
@@ -244,7 +245,7 @@ fn a_blank_title_reports_what_it_held() {
         start: 4,
         end: 8,
     });
-    let mut row = serde_json::to_value(parse("~~~\n$quill: q\n~~~\n")).unwrap();
+    let mut row = serde_json::to_value(parse("~~~yaml\n$quill: q\n~~~\n")).unwrap();
     row["main"]["title"] = anchored.to_value();
     let mut doc: Document = serde_json::from_value(row.clone()).unwrap();
     anchored.text = " ".into();
@@ -267,7 +268,10 @@ fn a_blank_title_reports_what_it_held() {
 /// not read, or content under the codec it names.
 #[test]
 fn a_card_crosses_the_wire_with_its_title() {
-    let doc = parse("~~~\n$quill: q\n~~~\n\n~~~\n$kind: chapter\ntitle: The *Long* Night\n~~~\n");
+    let mut doc = parse("~~~yaml\n$quill: q\n~~~\n\n# chapter ::\n");
+    doc.unchecked()
+        .store_field(Some(0), "title", serde_json::json!("The *Long* Night"))
+        .unwrap();
     let card = &doc.cards()[0];
     let mut wire = serde_json::to_value(crate::document::CardWire::from(card)).unwrap();
     assert_eq!(wire["title"], "The *Long* Night");

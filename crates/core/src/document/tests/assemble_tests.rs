@@ -5,7 +5,7 @@ use super::decompose;
 #[test]
 fn test_size_and_emptiness_refusals_carry_their_codes() {
     let oversized_yaml = format!(
-        "~~~card-yaml\n$quill: test_quill\n$kind: main\ndata: \"{}\"\n~~~\n\nBody",
+        "~~~yaml\n$quill: test_quill\ndata: \"{}\"\n~~~\n\nBody",
         "x".repeat(crate::error::MAX_YAML_SIZE + 1)
     );
     for (input, code) in [
@@ -30,55 +30,55 @@ fn test_size_and_emptiness_refusals_carry_their_codes() {
 /// Each block parses once the one offending line is dropped.
 #[test]
 fn test_structural_violations_are_refused() {
-    let root = "~~~card-yaml\n$quill: test_quill\n$kind: main\n~~~\n\n";
+    let root = "~~~yaml\n$quill: test_quill\n~~~\n\n";
     for (label, markdown) in [
         (
-            "non-main root kind",
-            "~~~card-yaml\n$quill: test_quill\n$kind: other\n~~~".to_string(),
+            "$title in a block",
+            "~~~yaml\n$quill: q\n$title: x\n~~~".to_string(),
         ),
-        ("empty $quill", "~~~card-yaml\n$quill:\n~~~".to_string()),
+        ("empty $quill", "~~~yaml\n$quill:\n~~~".to_string()),
         (
             "$quill on a card",
-            format!("{root}~~~card-yaml\n$quill: second\n$kind: note\n~~~"),
+            format!("{root}# note ::\n\n~~~yaml\n$quill: second\n~~~"),
         ),
         (
             "$seed on a card",
-            format!("{root}~~~card-yaml\n$kind: note\n$seed:\n  a:\n    from: X\n~~~"),
+            format!("{root}# note ::\n\n~~~yaml\n$seed:\n  a:\n    from: X\n~~~"),
         ),
         (
             "unknown $ key on a card",
-            format!("{root}~~~card-yaml\n$foo: bar\n$kind: note\n~~~"),
+            format!("{root}# note ::\n\n~~~yaml\n$foo: bar\n~~~"),
         ),
         (
             "$id on the root",
-            "~~~\n$quill: q@0.1\n$id: x\n~~~\n".to_string(),
+            "~~~yaml\n$quill: q@0.1\n$id: x\n~~~\n".to_string(),
         ),
         (
             "scalar $ext",
-            "~~~card-yaml\n$quill: q\n$kind: main\n$ext: just-a-string\n~~~".to_string(),
+            "~~~yaml\n$quill: q\n$ext: just-a-string\n~~~".to_string(),
         ),
         (
             "scalar $seed",
-            "~~~card-yaml\n$quill: q\n$kind: main\n$seed: just-a-string\n~~~".to_string(),
+            "~~~yaml\n$quill: q\n$seed: just-a-string\n~~~".to_string(),
         ),
         (
             "non-ASCII field name",
-            "~~~card-yaml\n$quill: q\n$kind: main\nタイトル: x\n~~~".to_string(),
+            "~~~yaml\n$quill: q\nタイトル: x\n~~~".to_string(),
         ),
         (
             "field name NFC folds to ASCII",
-            "~~~card-yaml\n$quill: q\n$kind: main\n\u{212A}elvin: v\n~~~".to_string(),
+            "~~~yaml\n$quill: q\n\u{212A}elvin: v\n~~~".to_string(),
         ),
         (
             "field name with a space",
-            "~~~card-yaml\n$quill: q\n$kind: main\nbad name: v\n~~~".to_string(),
+            "~~~yaml\n$quill: q\nbad name: v\n~~~".to_string(),
         ),
     ] {
         let err = decompose(&markdown).expect_err(label);
         assert_eq!(err.code(), "parse::invalid_structure", "{label}: {err}");
     }
-    for kind in ["ITEMS", "123items", "my-items", ""] {
-        let markdown = format!("{root}~~~card-yaml\n$kind: {kind}\n~~~\n\nBody.");
+    for kind in ["ITEMS", "123items", "my-items", "main"] {
+        let markdown = format!("{root}# {kind} ::\n\nBody.");
         let err = decompose(&markdown).unwrap_err();
         assert_eq!(
             err.code(),
@@ -92,10 +92,7 @@ fn test_structural_violations_are_refused() {
 #[test]
 fn test_malformed_quill_reference_carries_code_and_grammar_hint() {
     for reference in ["Resume@2.1.0", "memo@2"] {
-        let err = decompose(&format!(
-            "~~~card-yaml\n$quill: {reference}\n$kind: main\n~~~\n\nBody\n"
-        ))
-        .unwrap_err();
+        let err = decompose(&format!("~~~yaml\n$quill: {reference}\n~~~\n\nBody\n")).unwrap_err();
         let diag = err.to_diagnostic();
         assert_eq!(
             diag.code.as_deref(),
@@ -117,25 +114,37 @@ fn test_malformed_quill_reference_carries_code_and_grammar_hint() {
 fn test_a_missing_root_block_names_the_mistake() {
     for (markdown, expected) in [
         (
-            "```\n$quill: q\ntitle: T\n```\n\nBody\n",
-            &["backtick fence"][..],
-        ),
-        ("  ~~~\n  $quill: q\n  ~~~\n\nBody\n", &["is indented"]),
-        (
-            "---\n$quill: sample_memo\n$kind: main\ntitle: Memo\n---\n\nBody\n",
-            &["Replace the opening `---`", "~~~"],
+            "```\n$quill: q\n```\n\nBody\n",
+            &["line 1 opens a code block", "`~~~yaml`"][..],
         ),
         (
-            "---\ntitle: Memo\n---\n\nBody\n",
-            &["`---` YAML front matter", "add `$quill: <name>`"],
+            "# Memo\n\n  ~~~yaml\n  $quill: q\n  ~~~\n\nBody\n",
+            &["line 3 is indented"],
         ),
         (
-            "$quill: sample_memo\n$kind: main\ntitle: Memo\n",
-            &["missing the `~~~` fence"],
+            "---\n$quill: sample_memo\n---\n\nBody\n",
+            &["Line 1 opens `---` YAML front matter", "as `~~~yaml`"],
+        ),
+        (
+            "# Memo\n\n---\n---\n\nBody\n",
+            &["Line 3 opens `---` YAML front matter"],
+        ),
+        ("$quill: sample_memo\nauthor: Orby\n", &["without a fence"]),
+        (
+            "# note :: N\n\n~~~yaml\n$quill: q\n~~~\n",
+            &["Line 1 opens a card"],
+        ),
+        (
+            "Intro.\n\n~~~yaml\n$quill: q\n~~~\n",
+            &["Line 1 is text", "at line 4"],
+        ),
+        (
+            "~~~yaml\nauthor: Orby\n~~~\n",
+            &["must declare `$quill: <name>`"],
         ),
         (
             "# Hello World\n\nNo payload here.",
-            &["The document must open with"],
+            &["A document opens with an optional `# <title>` line"],
         ),
     ] {
         let err = decompose(markdown).unwrap_err();
@@ -150,7 +159,7 @@ fn test_a_missing_root_block_names_the_mistake() {
 #[test]
 fn test_unclosed_root_fence_names_the_missing_closer_not_the_missing_block() {
     let markdown =
-        "~~~\n$quill: sample_memo@0.3.0\n$kind: main\nsubject: Memo\nfont_size: 12\n\nThe body.\n";
+        "~~~yaml\n$quill: sample_memo@0.3.0\nsubject: Memo\nfont_size: 12\n\nThe body.\n";
     let err = decompose(markdown).unwrap_err();
     let msg = err.to_string();
     assert_eq!(
@@ -158,7 +167,7 @@ fn test_unclosed_root_fence_names_the_missing_closer_not_the_missing_block() {
         Some("parse::missing_quill")
     );
     assert!(
-        msg.contains("Root card-yaml block opened at line 1 is never closed"),
+        msg.contains("fields block opened at line 1 is never closed"),
         "got: {msg}"
     );
     assert!(
@@ -166,7 +175,7 @@ fn test_unclosed_root_fence_names_the_missing_closer_not_the_missing_block() {
         "got: {msg}"
     );
     assert!(
-        !msg.contains("The document must open with"),
+        !msg.contains("A document opens with"),
         "the generic advice restates what the author already wrote: {msg}"
     );
 }
@@ -176,7 +185,7 @@ fn test_unclosed_root_fence_names_the_missing_closer_not_the_missing_block() {
 /// paragraph are prose the parser neither claims nor refuses.
 #[test]
 fn test_dash_blocks_below_the_root_are_body_prose() {
-    let as_card = "~~~card-yaml\n$quill: test_quill\n$kind: main\n~~~\n\nBody.\n\n\
+    let as_card = "~~~yaml\n$quill: test_quill\n~~~\n\nBody.\n\n\
                    ---\n$kind: note\nlabel: a\n---\n\nNote body.";
     let doc = decompose(as_card).expect("a `---` below the root block is CommonMark's");
     assert!(doc.cards().is_empty(), "no card opens on `---`");
@@ -186,7 +195,7 @@ fn test_dash_blocks_below_the_root_are_body_prose() {
         doc.main().body_markdown()
     );
 
-    let as_prose = "~~~card-yaml\n$quill: test_quill\n$kind: main\n~~~\n\nBody.\n\n\
+    let as_prose = "~~~yaml\n$quill: test_quill\n~~~\n\nBody.\n\n\
                     ---\n\nNote: the second break closes nothing.\n\n---\n\nMore body.";
     let doc = decompose(as_prose).expect("thematic breaks are CommonMark's");
     assert!(doc.cards().is_empty());
@@ -203,37 +212,41 @@ fn test_dash_blocks_below_the_root_are_body_prose() {
 #[test]
 fn cards_parse_in_source_order_keeping_kind_and_body() {
     let markdown = "\
-~~~card-yaml
+# Global
+
+~~~yaml
 $quill: test_quill
-$kind: main
-title: Global
 ~~~
 
 Global body.
 
-~~~card-yaml
-$kind: section
+# section ::
+
+~~~yaml
 heading: Introduction
 ~~~
 
 Intro content.
 
-~~~card-yaml
-$kind: item
+# item ::
+
+~~~yaml
 name: Item 1
 ~~~
 
 First item body.
 
-~~~card-yaml
-$kind: item
+# item ::
+
+~~~yaml
 name: Item 2
 ~~~
 
 Second item body.
 
-~~~card-yaml
-$kind: section
+# section ::
+
+~~~yaml
 heading: Conclusion
 ~~~
 
@@ -271,7 +284,7 @@ Conclusion content.
 /// Blank lines between a fence and its neighbours are separators, not body.
 #[test]
 fn test_bodies_shed_their_blank_separators() {
-    let root = "~~~card-yaml\n$quill: q\n$kind: main\n~~~";
+    let root = "~~~yaml\n$quill: q\n~~~";
     for (label, markdown, want) in [
         ("payload at EOF", format!("{root}"), vec![""]),
         (
@@ -286,19 +299,17 @@ fn test_bodies_shed_their_blank_separators() {
         ),
         (
             "body before a card",
-            format!("{root}\n\nbody\n\n~~~card-yaml\n$kind: x\n~~~\n"),
+            format!("{root}\n\nbody\n\n# x ::\n"),
             vec!["body", ""],
         ),
         (
             "card bodies",
-            format!(
-                "{root}\n\n~~~card-yaml\n$kind: a\n~~~\n\nfirst\n\n~~~card-yaml\n$kind: b\n~~~\n\nsecond\n"
-            ),
+            format!("{root}\n\n# a ::\n\nfirst\n\n# b ::\n\nsecond\n"),
             vec!["", "first", "second"],
         ),
         (
             "a code block's own newlines",
-            format!("{root}\n\n```\ncode\n```\n\n\n~~~card-yaml\n$kind: x\n~~~\n"),
+            format!("{root}\n\n```\ncode\n```\n\n\n# x ::\n"),
             vec!["```\ncode\n```", ""],
         ),
     ] {
@@ -312,31 +323,21 @@ fn test_bodies_shed_their_blank_separators() {
 }
 
 #[test]
-fn test_root_without_kind_is_accepted_and_synthesised() {
-    let markdown = "~~~card-yaml
+fn the_roots_kind_is_main_by_position() {
+    let markdown = "# Test
+
+~~~yaml
 $quill: test_quill
-title: Test
 ~~~
 
 Body content.";
 
-    let doc = decompose(markdown).expect("root without $kind should parse");
+    let doc = decompose(markdown).expect("parses");
     assert_eq!(doc.main().kind(), Some("main"));
     assert_eq!(doc.main().quill().unwrap().name.as_str(), "test_quill");
 
     let emitted = doc.to_markdown();
-    assert!(
-        emitted.contains("$kind: main"),
-        "canonical emission should synthesise $kind: main; got: {emitted}"
-    );
-
-    let quill_pos = emitted.find("$quill:").expect("emitted lacks $quill");
-    let kind_pos = emitted.find("$kind:").expect("emitted lacks $kind");
-    let title_pos = emitted.find("title:").expect("emitted lacks title");
-    assert!(
-        quill_pos < kind_pos && kind_pos < title_pos,
-        "canonical order is $quill < $kind < user fields; got: {emitted}"
-    );
+    assert_eq!(emitted.trim_end(), markdown);
 
     let reparsed = decompose(&emitted).expect("emitted form re-parses");
     assert_eq!(doc, reparsed);
@@ -346,8 +347,8 @@ Body content.";
 fn test_over_nested_body_surfaces_body_import_error_at_its_body() {
     let deep = ">".repeat(crate::error::MAX_NESTING_DEPTH + 1);
     let markdown = format!(
-        "~~~card-yaml\n$quill: test_quill\n$kind: main\n~~~\n\n{deep} too deep\n\n\
-         ~~~card-yaml\n$kind: note\n~~~\n\n{deep} too deep\n"
+        "~~~yaml\n$quill: test_quill\n~~~\n\n{deep} too deep\n\n\
+         # note ::\n\n{deep} too deep\n"
     );
     let diag = decompose(&markdown).unwrap_err().to_diagnostic();
     assert_eq!(diag.code.as_deref(), Some("parse::body_import"));
@@ -360,23 +361,24 @@ fn test_over_nested_body_surfaces_body_import_error_at_its_body() {
 
 #[test]
 fn test_canonical_root_with_kind_round_trips_byte_equal() {
-    let canonical = "~~~\n$quill: test_quill\n$kind: main\ntitle: Test\n~~~\n\nBody.\n\n~~~\n$kind: note\n$id: widget\nname: Widget\n~~~\n";
+    let canonical = "# Test\n\n~~~yaml\n$quill: test_quill\n~~~\n\nBody.\n\n# note ::\n\n~~~yaml\n$id: widget\nname: Widget\n~~~\n";
     let doc = decompose(canonical).unwrap();
     assert_eq!(doc.to_markdown(), canonical);
 }
 
 #[test]
 fn test_to_plate_json_with_cards() {
-    let markdown = "~~~card-yaml
+    let markdown = "# Test
+
+~~~yaml
 $quill: sample_memo
-$kind: main
-title: Test
 ~~~
 
 Global body.
 
-~~~card-yaml
-$kind: indorsement
+# indorsement ::
+
+~~~yaml
 for: ORG
 ~~~
 
@@ -388,7 +390,7 @@ Card body here.
     let keys: Vec<&String> = json.as_object().unwrap().keys().collect();
     assert_eq!(keys[0], "$quill");
     assert_eq!(json["$quill"], "sample_memo");
-    assert_eq!(json["title"], "Test");
+    assert_eq!(json["title"]["text"], "Test");
     assert_eq!(json["$body"]["text"], "Global body.");
 
     let cards = json["$cards"].as_array().unwrap();
@@ -417,8 +419,8 @@ fn line_of(markdown: &str, needle: &str) -> u32 {
 #[test]
 fn test_yaml_error_location_is_document_absolute() {
     for markdown in [
-        "# Heading\n\nIntro prose.\n\n~~~\n$quill: sample_memo\n$kind: main\ntitle: Briefing\n\n\nunit: 88th Communications Squadron: Wright-Patterson AFB\n~~~\n\nBody\n",
-        "~~~\n\n# leading comment\n\n$quill: sample_memo\n$kind: main\ntitle: Briefing\n\nunit: 88th Communications Squadron: Wright-Patterson AFB\n~~~\n\nBody\n",
+        "\n\n# Briefing\n\n~~~yaml\n$quill: sample_memo\n\n\nunit: 88th Communications Squadron: Wright-Patterson AFB\n~~~\n\nBody\n",
+        "# Briefing\n\n~~~yaml\n\n# leading comment\n\n$quill: sample_memo\n\nunit: 88th Communications Squadron: Wright-Patterson AFB\n~~~\n\nBody\n",
     ] {
         let diag = decompose(markdown).unwrap_err().to_diagnostic();
 
@@ -445,12 +447,12 @@ fn test_yaml_error_location_is_document_absolute() {
 
 #[test]
 fn test_yaml_error_in_composable_card_names_the_block() {
-    let markdown = "~~~\n$quill: sample_memo\n$kind: main\n~~~\n\nBody\n\n~~~\n$kind: note\n# a comment\nunit: a: b\n~~~\n";
+    let markdown = "~~~yaml\n$quill: sample_memo\n~~~\n\nBody\n\n# note ::\n\n~~~yaml\n# a comment\nunit: a: b\n~~~\n";
     let diag = decompose(markdown).unwrap_err().to_diagnostic();
 
     assert!(
         diag.message
-            .starts_with("YAML error in card-yaml block 1: "),
+            .starts_with("YAML error in the fields block of card 1: "),
         "got: {}",
         diag.message
     );
@@ -465,12 +467,12 @@ fn test_yaml_error_in_composable_card_names_the_block() {
 #[test]
 fn text_past_a_closed_root_value_refuses_at_its_line() {
     for (block, past) in [
-        ("{$kind: note, a: 1}\nb: 2", "b: 2"),
+        ("{c: note, a: 1}\nb: 2", "b: 2"),
         ("[a]\n# c\n- b", "- b"),
         ("\"note\"\nb: 2", "b: 2"),
-        ("{$kind: note}\n...\n[", "["),
+        ("{c: note}\n...\n[", "["),
     ] {
-        let md = format!("~~~\n$quill: q\n~~~\n\n~~~\n{block}\n~~~\n");
+        let md = format!("~~~yaml\n$quill: q\n~~~\n\n# note ::\n\n~~~yaml\n{block}\n~~~\n");
         let diag = decompose(&md).unwrap_err().to_diagnostic();
         assert_eq!(
             diag.code.as_deref(),
@@ -481,7 +483,7 @@ fn text_past_a_closed_root_value_refuses_at_its_line() {
         assert_eq!((loc.line, loc.column), (line_of(&md, past), 1), "{block}");
     }
 
-    let md = "~~~\n$quill: q\n~~~\n\n~~~\n{$kind: note, a: 1} # c\n# d\n...\n# e\n~~~\n";
+    let md = "~~~yaml\n$quill: q\n~~~\n\n# note ::\n\n~~~yaml\n{b: note, a: 1} # c\n# d\n...\n# e\n~~~\n";
     let doc = decompose(md).expect("comments and an end marker may follow the root");
     assert_eq!(
         doc.cards()[0]
@@ -500,7 +502,7 @@ fn two_keys_of_one_text_refuse_at_the_second() {
         ("1: a\n\"1\": b", "\"1\": b"),
         ("o:\n  2: a\n  '2': b\n  z: 1", "'2': b"),
     ] {
-        let md = format!("~~~\n$quill: q\n{block}\n~~~\n");
+        let md = format!("~~~yaml\n$quill: q\n{block}\n~~~\n");
         let diag = decompose(&md).unwrap_err().to_diagnostic();
         assert_eq!(
             diag.code.as_deref(),

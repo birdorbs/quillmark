@@ -21,7 +21,7 @@
   },
   {
     "name": "line.heading",
-    "markdown": "## A heading",
+    "markdown": "### A heading",
     "content": {
       "blocks": [
         {
@@ -44,7 +44,7 @@
   },
   {
     "name": "line.heading.label",
-    "markdown": "## Methods {#sec:m}\n\nSee @sec:m.",
+    "markdown": "### Methods {#sec:m}\n\nSee @sec:m.",
     "content": {
       "blocks": [
         {
@@ -85,7 +85,7 @@
   },
   {
     "name": "line.heading.unnumbered",
-    "markdown": "## Thanks {.unnumbered}",
+    "markdown": "### Thanks {.unnumbered}",
     "content": {
       "blocks": [
         {
@@ -3106,7 +3106,7 @@
   },
   {
     "name": "island.ref",
-    "markdown": "# A {#sec:a}\n\n@{sec:a} and [@sec:a; @sec:a, p. 7]",
+    "markdown": "## A {#sec:a}\n\n@{sec:a} and [@sec:a; @sec:a, p. 7]",
     "content": {
       "blocks": [
         {
@@ -3163,7 +3163,7 @@
   },
   {
     "name": "island.ref.unresolved",
-    "markdown": "# A {#sec:a}\n\nSee [@none, p. 7].",
+    "markdown": "## A {#sec:a}\n\nSee [@none, p. 7].",
     "content": {
       "blocks": [
         {

@@ -862,14 +862,14 @@ fn within_card_ceiling(doc: Document) -> Result<Document, StorageError> {
     Ok(doc)
 }
 
-/// Fold each card naming no `$kind` into the body above it: its fields and
+/// Fold each card naming no kind into the body above it: its fields and
 /// comments as a code block, then its own body. A composable card names its
 /// kind, so this is the one reading of such a stored card that keeps its text.
 /// Its `$ext` drops, since `$ext` never reaches a render and the body does.
 /// Every other card loads untouched.
 fn fold_kindless(mut main: Card, cards: Vec<Card>) -> Result<Document, StorageError> {
     let malformed = |e: &dyn std::fmt::Debug| {
-        StorageError::Malformed(format!("folding a card with no $kind: {e:?}"))
+        StorageError::Malformed(format!("folding a card with no kind: {e:?}"))
     };
     let mut kept: Vec<Card> = Vec::with_capacity(cards.len());
     for card in cards {
@@ -1204,9 +1204,8 @@ mod tests {
     fn sample() -> Document {
         Document::parse(
             "\
-~~~card-yaml
+~~~yaml
 $quill: sample_memo@0.1
-$kind: main
 # a top-level comment
 memo_for:
   - ORG/SYMBOL # inline comment inside a sequence
@@ -1216,8 +1215,9 @@ subject: Subject of the Memorandum
 
 The body of the memorandum.
 
-~~~card-yaml
-$kind: indorsement
+# indorsement ::
+
+~~~yaml
 for: ORG/SYMBOL
 from: ORG/SYMBOL
 ~~~
@@ -1426,7 +1426,7 @@ This body and the metadata above are an indorsement card.
     /// it again writes the same bytes.
     #[test]
     fn a_float_round_trips_through_storage_exactly() {
-        let src = "~~~card-yaml\n$quill: q@1.0\n$kind: main\nrate: 18.990000000000002\n~~~\n";
+        let src = "~~~yaml\n$quill: q@1.0\nrate: 18.990000000000002\n~~~\n";
         let doc = Document::parse(src).unwrap().document;
         let json = serde_json::to_string(&doc).unwrap();
         assert!(json.contains("18.990000000000002"), "{json}");
@@ -1528,12 +1528,12 @@ This body and the metadata above are an indorsement card.
         }
     }
 
-    /// A stored card with no `$kind` folds into the body above it: its fields
+    /// A stored card with no kind folds into the body above it: its fields
     /// and comments as a code block, then its body, whose marks shift with it.
     #[test]
     fn a_stored_kindless_card_folds_into_the_body_above() {
         let parsed = Document::parse(
-            "~~~\n$quill: q@1.0\n~~~\n\nIntro. ![a](a.png)\n\n~~~\n$kind: note\n~~~\n\nNote.\n",
+            "~~~yaml\n$quill: q@1.0\n~~~\n\nIntro. ![a](a.png)\n\n# note ::\n\nNote.\n",
         )
         .unwrap()
         .document;
@@ -1723,7 +1723,7 @@ This body and the metadata above are an indorsement card.
     /// reads from or by a key content has none of, loads as it was saved.
     #[test]
     fn a_map_that_only_looks_like_content_loads_as_saved() {
-        let source = "~~~\n$quill: q\nitem:\n  text: hello\n  blocks: [1, 2]\nextra:\n  text: hello\n  blocks:\n    - id: b0\n      kind: para\n  note: mine\n$seed:\n  note:\n    item:\n      text: a\n      blocks: [b]\n~~~\n";
+        let source = "~~~yaml\n$quill: q\nitem:\n  text: hello\n  blocks: [1, 2]\nextra:\n  text: hello\n  blocks:\n    - id: b0\n      kind: para\n  note: mine\n$seed:\n  note:\n    item:\n      text: a\n      blocks: [b]\n~~~\n";
         let doc = Document::parse(source).unwrap().document;
         let read = Document::from_stored(&serde_json::to_string(&doc).unwrap()).unwrap();
         assert_eq!((read.document, read.warnings), (doc, Vec::new()));

@@ -1,5 +1,5 @@
-//! Assembly of card-yaml blocks into a [`Document`]: the top-level parsing glue
-//! over the fence scanner, the YAML payload parse, and `$` metadata extraction.
+//! Assembly of a file's root and cards into a [`Document`]: the top-level parsing
+//! glue over the scanner, the YAML payload parse, and `$` metadata extraction.
 //!
 //! Both `$` system metadata and user fields become [`PayloadItem`] variants in
 //! one source-ordered list, so a comment attaches to whichever item precedes it
@@ -7,24 +7,30 @@
 
 use crate::error::ParseError;
 use crate::error::{Diagnostic, Severity};
-use crate::path::DocPath;
+use crate::path::{DocPath, DocSeg};
+use crate::quill::Shape;
 use crate::value::{PathSegment, QuillValue};
 
-use super::fences::{UnclosedRoot, find_metadata_blocks};
+use super::fences::{UnclosedRoot, card_line_for, scan_sections};
 use super::meta::{extract_meta_items, meta_key, yaml_type_name};
-use super::payload::{MetaKey, Payload, PayloadItem};
+use super::payload::{Payload, PayloadItem, TITLE_FIELD};
 
 use super::prescan::{NestedComment, PreItem, Refusal, prescan_fence_content};
 use super::{Card, Document};
 use quillmark_content::markdown::{ImportError, Imported};
+use quillmark_content::model::Content;
+
+/// How a document opens, for a message to show.
+const OPENING: &str = "A document opens with an optional `# <title>` line, then its fields:\n\n\
+                       ~~~yaml\n$quill: <name>\n~~~";
 
 /// A `MissingQuill` message naming the specific malformation. LLM authors hit a
-/// few recurring shapes — a bare YAML mapping with no fences, an opener whose
-/// closer is missing or misspelt — where naming the concrete edit converges
-/// faster than generic advice. `unclosed_root` is what the fence scanner saw at
-/// the root position, so a document that *does* open correctly is never told to
+/// few recurring shapes, a bare YAML mapping with no fences or an opener whose
+/// closer is missing or misspelt, where naming the concrete edit converges
+/// faster than generic advice. `unclosed_root` is what the scanner saw at the
+/// root position, so a document that *does* open correctly is never told to
 /// open correctly.
-fn missing_block_message(markdown: &str, unclosed_root: Option<&UnclosedRoot>) -> String {
+fn missing_root_message(markdown: &str, unclosed_root: Option<&UnclosedRoot>) -> String {
     if let Some(UnclosedRoot {
         opener_line,
         near_closer,
@@ -32,7 +38,7 @@ fn missing_block_message(markdown: &str, unclosed_root: Option<&UnclosedRoot>) -
     }) = unclosed_root
     {
         let mut msg = format!(
-            "Root card-yaml block opened at line {} is never closed.",
+            "The document's fields block opened at line {} is never closed.",
             opener_line + 1
         );
         if let Some((line, text)) = near_closer {
@@ -43,114 +49,173 @@ fn missing_block_message(markdown: &str, unclosed_root: Option<&UnclosedRoot>) -
                 line + 1
             ));
         }
-        msg.push_str(" Add a line containing exactly `~~~` (three tildes) ");
-        match last_field {
-            Some(key) => msg.push_str(&format!("after the last field (`{}`), ", key)),
-            None => msg.push_str("after the last field, "),
+        msg.push_str(
+            " Add a line repeating the opening fence, without `yaml`, after the last field",
+        );
+        if let Some(key) = last_field {
+            msg.push_str(&format!(" (`{key}`)"));
         }
-        msg.push_str("before the prose body.");
+        msg.push('.');
         return msg;
     }
 
-    let trimmed = markdown.trim_start();
-
-    let closed_by = |fence: &str| {
-        trimmed
-            .lines()
-            .skip(1)
-            .take_while(|l| !l.trim_end().starts_with(fence))
-            .any(|l| {
-                let l = l.trim_start();
-                l.starts_with("$quill:") || l.starts_with("quill:")
-            })
-    };
-
-    if trimmed.starts_with("---") && trimmed.lines().skip(1).any(|l| l.trim_end() == "---") {
-        if trimmed
-            .lines()
-            .any(|l| l.trim_start().starts_with("$quill:"))
-        {
-            return "Missing required root card-yaml block. Your document opens with \
-                    `---` YAML front matter; card-yaml blocks are fenced with `~~~`. \
-                    Replace the opening `---` and its closing `---` with a line \
-                    containing exactly `~~~` (three tildes)."
-                .to_string();
-        }
-        return "Missing required root card-yaml block. Your document opens with \
-                `---` YAML front matter; card-yaml blocks are fenced with `~~~`, \
-                and the root block declares `$quill: <name>`. Replace the opening \
-                `---` and its closing `---` with a line containing exactly `~~~` \
-                (three tildes), and add `$quill: <name>` inside."
-            .to_string();
-    }
-
-    if trimmed.starts_with("```") && closed_by("```") {
-        return "Missing required root card-yaml block. Your document opens with a \
-                backtick fence; card-yaml blocks are fenced with `~~~` (three \
-                tildes). Replace the opening and closing backtick lines with a \
-                line containing exactly `~~~`."
-            .to_string();
-    }
-
-    let first_line = markdown
+    let mut lines = markdown
         .lines()
-        .find(|l| !l.trim().is_empty())
-        .unwrap_or("");
-    if first_line.trim_start().starts_with("~~~") && first_line.starts_with(char::is_whitespace) {
-        return "Missing required root card-yaml block. Your document's opening \
-                `~~~` is indented; a card-yaml fence starts at column zero. Dedent \
-                the whole block by the opener's indentation, so both fences sit at \
-                column zero and nested fields keep their relative indentation."
-            .to_string();
-    }
-
-    if trimmed.starts_with("$quill:") || trimmed.starts_with("quill:") {
-        return "Missing required root card-yaml block. Your document starts with \
-                YAML metadata but is missing the `~~~` fence. Wrap the \
-                metadata: add a line `~~~` above the `$quill:` line and a \
-                line containing exactly `~~~` (three tildes) below \
-                the last metadata field, before the prose body."
-            .to_string();
-    }
-
-    "Missing required root card-yaml block. The document must open with a \
-     `~~~` block declaring `$quill: <name>`, closed by a line containing \
-     exactly `~~~`."
-        .to_string()
+        .enumerate()
+        .filter(|(_, line)| !line.trim().is_empty())
+        .peekable();
+    let titled = lines
+        .next_if(|(_, line)| line.starts_with("# ") && super::fences::card_line_at(line).is_none());
+    let Some((at, first)) = lines.next().or(titled) else {
+        return OPENING.to_string();
+    };
+    let line = at + 1;
+    let first = first.trim_end();
+    let names_quill = |line: &str| {
+        let line = line.trim_start();
+        line.starts_with("$quill:") || line.starts_with("quill:")
+    };
+    let edit = if first == "---" {
+        format!(
+            "Line {line} opens `---` YAML front matter. Write its opening `---` as `~~~yaml` and \
+             its closing `---` as `~~~`."
+        )
+    } else if names_quill(first) {
+        format!(
+            "Line {line} starts the document's fields without a fence. Add a line `~~~yaml` above \
+             them and a line `~~~` below the last."
+        )
+    } else if first.starts_with([' ', '\t']) && first.trim_start().starts_with("~~~") {
+        format!(
+            "The fence at line {line} is indented, and a fields block starts at column zero. \
+             Dedent the whole block, so nested fields keep their relative indentation."
+        )
+    } else if first.starts_with("~~~") || first.starts_with("```") {
+        format!("The fence at line {line} opens a code block. Write it as `~~~yaml`.")
+    } else if super::fences::card_line_at(first).is_some() {
+        format!("Line {line} opens a card, and the document's own fields come first.")
+    } else if let Some((below, _)) = lines.find(|(_, line)| names_quill(line)) {
+        format!(
+            "Line {line} is text, and only a `# <title>` line may stand above the block that \
+             names the quill, at line {}. Move the text below that block.",
+            below + 1
+        )
+    } else {
+        return format!("The document names no quill. {OPENING}");
+    };
+    format!("The document names no quill. {edit} {OPENING}")
 }
 
 /// Strip exactly one structural separator from the tail of a body slice.
 ///
-/// A body followed by another block ends with that block's required blank line,
+/// A body followed by a card ends with the blank line above the card's line,
 /// exactly one `\n` or `\r\n`, so stripping it leaves only authored content.
-/// The emitter re-adds it via `ensure_blank_before_fence`.
 fn strip_blank_separator(body: &str) -> &str {
-    if let Some(rest) = body.strip_suffix("\r\n") {
-        rest
-    } else if let Some(rest) = body.strip_suffix('\n') {
-        rest
-    } else {
-        body
-    }
+    body.strip_suffix("\r\n")
+        .or_else(|| body.strip_suffix('\n'))
+        .unwrap_or(body)
 }
 
-/// The prose body following `blocks[idx]`: up to the next block's opener, or to
-/// EOF when it is the last one.
-fn body_after(markdown: &str, blocks: &[MetadataBlock], idx: usize) -> String {
-    let start = blocks[idx].end;
-    match blocks.get(idx + 1) {
-        Some(next) => strip_blank_separator(&markdown[start..next.start]).to_string(),
-        None => markdown[start..].to_string(),
-    }
+/// The markdown a card's title reads as: a heading, whose attribute block is no
+/// text of it, with no other block's syntax.
+fn title_source(title: &str) -> String {
+    let title = quillmark_content::markdown::admitting(title, Shape::Line.admit());
+    format!("## {title}")
 }
 
-fn import_card_body(
-    body: &str,
+/// The one line `heading`, a [`title_source`] read as content, holds, and
+/// whether it lost a label.
+pub(super) fn title_of_heading(mut heading: Content) -> (Content, bool) {
+    use quillmark_content::model::BlockKind;
+    let kind = std::mem::replace(&mut heading.blocks[0].kind, BlockKind::Para);
+    let labelled = matches!(
+        kind,
+        BlockKind::Heading { label, unnumbered, .. } if label.is_some() || unnumbered
+    );
+    (heading, labelled)
+}
+
+/// Set `payload`'s title: `line`'s, a title as its `#` line writes it, or the
+/// one its block's `title` field holds, which is warned as such.
+fn read_title(
+    payload: &mut Payload,
+    line: Option<&str>,
+    at: &DocPath,
+    import: Import,
+    warnings: &mut Vec<Diagnostic>,
+) -> Result<Option<String>, ParseError> {
+    let in_block = payload.get(TITLE_FIELD).cloned();
+    payload.lift_title();
+    let path = at.title().to_string();
+    let source = match line {
+        None => None,
+        Some(line) => {
+            let source = title_source(line);
+            let heading = import_at(&source, &at.title(), import, warnings)?;
+            let (title, labelled) = title_of_heading(heading);
+            if labelled {
+                warnings.push(
+                    Diagnostic::new(
+                        Severity::Warning,
+                        "a label on a title's `#` line is dropped".to_string(),
+                    )
+                    .with_code("parse::card_line_label".to_string())
+                    .with_path(path.clone())
+                    .with_hint(
+                        "Only a heading in the text takes a label. Remove the `{…}`, or escape it \
+                         as `\\{…}` to print it."
+                            .to_string(),
+                    ),
+                );
+            }
+            payload.remove(TITLE_FIELD);
+            payload.set_title(Some(&title));
+            payload.title_value().is_some().then_some(source)
+        }
+    };
+    if let Some(value) = in_block {
+        let kept = match source {
+            Some(_) => "and the `#` line's title is the one kept",
+            None => "and is read from it",
+        };
+        let title = value.as_str().unwrap_or("<title>");
+        let line = match at.segs().last() {
+            Some(DocSeg::Card {
+                kind: Some(kind), ..
+            }) => card_line_for(kind, Some(title)),
+            _ => format!("# {title}"),
+        };
+        warnings.push(
+            Diagnostic::new(
+                Severity::Warning,
+                format!(
+                    "a title goes on the `#` line above the block, not in a `title` field, {kept}"
+                ),
+            )
+            .with_code("parse::title_in_block".to_string())
+            .with_path(path)
+            .with_hint(format!(
+                "Write `{line}` above the block, and remove `title`."
+            )),
+        );
+    }
+    Ok(source)
+}
+
+/// A card's title line and text as markdown, for a revise to read again.
+#[derive(Debug, Default)]
+pub(crate) struct CardSource {
+    pub title: Option<String>,
+    pub body: String,
+}
+
+fn import_at(
+    markdown: &str,
     at: &DocPath,
     import: Import,
     warnings: &mut Vec<Diagnostic>,
 ) -> Result<quillmark_content::model::Content, ParseError> {
-    let imported = import(body).map_err(|e| ParseError::BodyImport {
+    let imported = import(markdown).map_err(|e| ParseError::BodyImport {
         path: at.to_string(),
         message: e.to_string(),
     })?;
@@ -158,17 +223,15 @@ fn import_card_body(
     Ok(imported.content)
 }
 
-/// The markdown import a parse reads each body with.
+/// The markdown import a parse reads each title and body with.
 pub(super) type Import = fn(&str) -> Result<Imported, ImportError>;
 
-/// An intermediate representation of one `~~~ … ~~~` card-yaml block.
+/// One fields block as parsed.
 #[derive(Debug)]
 pub(super) struct MetadataBlock {
-    pub(super) start: usize, // Position of the opening `~~~`
-    pub(super) end: usize,   // Position after the closing `~~~`
+    /// The byte its opening fence starts at.
+    pub(super) start: usize,
     pub(super) yaml_value: Option<serde_json::Value>, // Parsed YAML payload as JSON
-    /// The `$kind` it declares.
-    pub(super) kind: Option<String>,
     /// Typed `$` system-metadata payload items in source order.
     pub(super) meta_items: Vec<PayloadItem>,
     /// Pre-scan items (comments + field keys) in source order.
@@ -210,17 +273,15 @@ fn document_position(
     (first_line + source_index, column)
 }
 
-/// Process one recognised card-yaml block into a [`MetadataBlock`].
+/// Parse the fields block opening at `block_start` into a [`MetadataBlock`].
 ///
-/// `block_start` / `block_end` bound the whole block; `content_start` /
-/// `content_end` the content between the fences. `block_index` is used only for
-/// YAML-error location context.
+/// `content_start` and `content_end` bound the content between the fences.
+/// `block_index` is the card's, 0 the root's, for an error to name.
 pub(super) fn build_block(
     markdown: &str,
     block_start: usize,
     content_start: usize,
     content_end: usize,
-    block_end: usize,
     block_index: usize,
 ) -> Result<MetadataBlock, ParseError> {
     let raw_content = &markdown[content_start..content_end];
@@ -245,7 +306,7 @@ pub(super) fn build_block(
     }
     let content = content.to_string();
     let (meta, mut yaml_value) = if content.is_empty() {
-        (super::meta::MetaItems::default(), None)
+        (Vec::new(), None)
     } else {
         let mut parsed = match crate::value::parse_yaml::<serde_json::Value>(&content) {
             Ok(parsed) => parsed,
@@ -285,7 +346,7 @@ pub(super) fn build_block(
         let (message, hint, line, column) = match refusal {
             Refusal::OverBudget { budget } => {
                 return ParseError::InvalidStructure(format!(
-                    "The card-yaml block's comments, tags and numbers spelled other than \
+                    "The fields block's comments, tags and numbers spelled other than \
                      plainly (`0012`, `1.50`) record their nesting paths in more than {} \
                      bytes, each level above them costing its key and a fixed overhead. \
                      Merge the comments, quote the numbers, or move them nearer the top level.",
@@ -294,10 +355,10 @@ pub(super) fn build_block(
             }
             Refusal::PastRoot { line, column } => (
                 "text follows the block's YAML value".to_string(),
-                "A card-yaml block holds one YAML value, which ends where a `{...}`, \
+                "A fields block holds one YAML value, which ends where a `{...}`, \
                  `[...]` or quoted value written as the whole value closes, or at a `...` \
                  line. Write each field as its own `key: value` line, or close the block \
-                 with `~~~` above this text."
+                 above this text."
                     .to_string(),
                 line,
                 column,
@@ -338,10 +399,8 @@ pub(super) fn build_block(
 
     Ok(MetadataBlock {
         start: block_start,
-        end: block_end,
         yaml_value,
-        kind: meta.kind,
-        meta_items: meta.items,
+        meta_items: meta,
         pre_items: pre.items,
         pre_nested_comments: pre.nested_comments,
         unsupported_tags: pre.unsupported_tags,
@@ -369,22 +428,20 @@ fn resolve_core_numbers(value: &mut serde_json::Value, spellings: Vec<(Vec<PathS
 }
 
 /// Decompose markdown into a typed [`Document`], its non-fatal warnings (the
-/// fence scan's, then each card's YAML-tag, title-import and body-import
-/// warnings in card order) and each card's markdown, the main card's first,
-/// every title and body read through `import`. Each card holds the `$id` it spells, or none: the caller
-/// settles them.
+/// scan's, then each card's title-line, YAML-tag and text warnings in card
+/// order) and each card's title and text as markdown, the main card's first,
+/// all read through `import`. Each card holds the `$id` it spells, or none: the
+/// caller settles them.
 pub(super) fn decompose_with_warnings(
     markdown: &str,
     import: Import,
-) -> Result<(Document, Vec<Diagnostic>, Vec<String>), crate::error::ParseError> {
+) -> Result<(Document, Vec<Diagnostic>, Vec<CardSource>), crate::error::ParseError> {
     let markdown = markdown.strip_prefix('\u{FEFF}').unwrap_or(markdown);
 
     if markdown.trim().is_empty() {
-        return Err(crate::error::ParseError::EmptyInput(
-            "Empty markdown input cannot be parsed as a Quillmark Document. \
-             Provide at least a root card-yaml block declaring `$quill: <name>`."
-                .to_string(),
-        ));
+        return Err(crate::error::ParseError::EmptyInput(format!(
+            "Empty markdown input cannot be parsed as a Quillmark Document. {OPENING}"
+        )));
     }
 
     if markdown.len() > crate::error::MAX_INPUT_SIZE {
@@ -394,155 +451,96 @@ pub(super) fn decompose_with_warnings(
         });
     }
 
-    // The first block is the document root; the rest are composable cards.
-    let scan = find_metadata_blocks(markdown)?;
-    let mut blocks = scan.blocks;
-    let warnings = scan.warnings;
-
-    if blocks.is_empty() {
+    let scan = scan_sections(markdown)?;
+    let mut warnings = scan.warnings;
+    if scan.sections.is_empty() {
         return Err(crate::error::ParseError::MissingQuill(
-            missing_block_message(markdown, scan.unclosed_root.as_ref()),
+            missing_root_message(markdown, scan.unclosed_root.as_ref()),
         ));
     }
 
-    let root_mapping = payload_mapping(markdown, &mut blocks[0])?;
-    let root_block = &blocks[0];
-    let has_root_quill = root_block
-        .meta_items
-        .iter()
-        .any(|m| matches!(m, PayloadItem::Quill { .. }));
-    if !has_root_quill {
-        let msg = if root_mapping.contains_key("quill") {
-            "The document's root card-yaml block declares `quill:` without the `$`. \
-             The format is named by the system key `$quill: <name>` \
-             (e.g. `$quill: sample_memo@0.2.0`)."
-        } else {
-            "The document's root card-yaml block must declare `$quill: <name>` \
-             (e.g. `$quill: sample_memo@0.2.0`)."
+    let count = scan.sections.len();
+    let mut read = Vec::with_capacity(count);
+    let mut sources = Vec::with_capacity(count);
+    for (index, section) in scan.sections.into_iter().enumerate() {
+        let at = match &section.kind {
+            Some(kind) => DocPath::card(Some(kind), index - 1),
+            None => DocPath::main(),
         };
-        return Err(ParseError::MissingQuill(msg.to_string()));
+        let mut payload = Payload::new();
+        if let Some(mut block) = section.block {
+            let mapping = payload_mapping(markdown, &mut block)?;
+            check_meta(&block.meta_items, &mapping, section.kind.as_deref())?;
+            warnings.extend(tag_warnings(&at, &block));
+            payload = build_payload(
+                block.meta_items,
+                block.pre_items,
+                block.pre_nested_comments,
+                mapping,
+            )?;
+        }
+        payload.set_kind(section.kind.as_deref().unwrap_or("main"));
+
+        let line = section.title.as_deref();
+        let title = read_title(&mut payload, line, &at, import, &mut warnings)?;
+        let text = &markdown[section.body];
+        let body = match index + 1 < count {
+            true => strip_blank_separator(text),
+            false => text,
+        }
+        .to_string();
+        let content = import_at(&body, &at.body(), import, &mut warnings)?;
+        sources.push(CardSource { title, body });
+        read.push(Card::from_parts(payload, content));
     }
 
-    if root_block
-        .meta_items
-        .iter()
-        .any(|m| matches!(m, PayloadItem::Id { .. }))
-    {
-        return Err(ParseError::InvalidStructure(
-            "The document's root card-yaml block must not declare `$id`: the root \
-             is addressed as `main`, and only a composable card carries an id."
-                .to_string(),
-        ));
-    }
+    let mut read = read.into_iter();
+    let main = read.next().expect("the scan holds a root");
+    let cards = read.collect();
+    Ok((Document { main, cards }, warnings, sources))
+}
 
-    // The root's `$kind` is `main` by position (markdown-spec.md §3.3): an
-    // omitted one is synthesised below; any other value is a parse error.
-    if let Some(other) = root_block.kind.as_deref() {
-        if other != "main" {
+/// Refuse a `$` key that does not belong on its card: the root names the quill
+/// and carries no id, and a card of `kind` neither names a quill nor seeds.
+fn check_meta(
+    items: &[PayloadItem],
+    fields: &serde_json::Map<String, serde_json::Value>,
+    kind: Option<&str>,
+) -> Result<(), ParseError> {
+    let holds = |key: &str| items.iter().any(|item| meta_key(item) == Some(key));
+    let Some(kind) = kind else {
+        if !holds("$quill") {
+            let edit = if fields.contains_key("quill") {
+                "The document's fields declare `quill:` without the `$`. Write it as \
+                 `$quill: <name>`"
+            } else {
+                "The document's fields must declare `$quill: <name>`"
+            };
+            return Err(ParseError::MissingQuill(format!(
+                "{edit} (e.g. `$quill: sample_memo@0.2.0`)."
+            )));
+        }
+        if holds("$id") {
+            return Err(ParseError::InvalidStructure(
+                "The document's fields must not declare `$id`: the document is addressed as \
+                 `main`, and only a card carries an id."
+                    .to_string(),
+            ));
+        }
+        return Ok(());
+    };
+    for (key, why) in [
+        ("$quill", "binds the document to a quill"),
+        ("$seed", "carries seeding overlays"),
+    ] {
+        if holds(key) {
             return Err(ParseError::InvalidStructure(format!(
-                "The document's root card-yaml block has `$kind: {}`, but \
-                 `main` is reserved for the document root. Remove the line \
-                 (the root's kind is `main` by position) or change it to \
-                 `$kind: main`.",
-                other
+                "The `{kind}` card's fields must not declare `{key}`: only the block at the top \
+                 of the file {why}."
             )));
         }
     }
-
-    let root_block = &mut blocks[0];
-    let mut main_payload = build_payload(
-        std::mem::take(&mut root_block.meta_items),
-        std::mem::take(&mut root_block.pre_items),
-        std::mem::take(&mut root_block.pre_nested_comments),
-        root_mapping,
-    )?;
-    main_payload.set_kind("main");
-    let mut warnings = warnings;
-    main_payload.lift_title();
-    warnings.extend(tag_warnings(&DocPath::main(), &blocks[0]));
-
-    let global_body = body_after(markdown, &blocks, 0);
-
-    let main_body = import_card_body(&global_body, &DocPath::main_body(), import, &mut warnings)?;
-    let main = Card::from_parts(main_payload, main_body);
-    let mut bodies = vec![global_body];
-
-    let mut cards: Vec<Card> = Vec::new();
-    for idx in 1..blocks.len() {
-        let block = &blocks[idx];
-
-        // Only the root block binds the document to a quill.
-        if block
-            .meta_items
-            .iter()
-            .any(|m| matches!(m, PayloadItem::Quill { .. }))
-        {
-            return Err(ParseError::InvalidStructure(
-                "A composable card-yaml block must not declare `$quill`: only \
-                 the document's root block binds the document to a quill."
-                    .to_string(),
-            ));
-        }
-
-        // `main` is reserved for the document root.
-        if block.kind.as_deref() == Some("main") {
-            return Err(ParseError::InvalidStructure(
-                "A composable card-yaml block must not declare `$kind: main`: \
-                 `main` is reserved for the document root."
-                    .to_string(),
-            ));
-        }
-
-        // Seeding overlays live on the document root only (like `$quill`).
-        if block.meta_items.iter().any(|m| {
-            matches!(
-                m,
-                PayloadItem::Meta {
-                    key: MetaKey::Seed,
-                    ..
-                }
-            )
-        }) {
-            return Err(ParseError::InvalidStructure(
-                "A composable card-yaml block must not carry `$seed`: only the \
-                 document's root block carries seeding overlays."
-                    .to_string(),
-            ));
-        }
-
-        let block = &mut blocks[idx];
-        let card_mapping = payload_mapping(markdown, block)?;
-        let Some(kind) = block.kind.take() else {
-            return Err(ParseError::MissingKind {
-                line: line_of(markdown, block.start),
-                info: opener_info(markdown, block.start).map(str::to_string),
-            });
-        };
-        let mut card_payload = build_payload(
-            std::mem::take(&mut block.meta_items),
-            std::mem::take(&mut block.pre_items),
-            std::mem::take(&mut block.pre_nested_comments),
-            card_mapping,
-        )
-        .map_err(|e| match e {
-            ParseError::InvalidStructure(msg) => {
-                ParseError::InvalidStructure(format!("Invalid YAML in card block: {}", msg))
-            }
-            other => other,
-        })?;
-        card_payload.set_kind(kind);
-        let base = DocPath::card(card_payload.kind(), cards.len());
-        warnings.extend(tag_warnings(&base, &blocks[idx]));
-
-        card_payload.lift_title();
-        let body = body_after(markdown, &blocks, idx);
-        let card_body = import_card_body(&body, &base.body(), import, &mut warnings)?;
-        bodies.push(body);
-
-        cards.push(Card::from_parts(card_payload, card_body));
-    }
-
-    Ok((Document { main, cards }, warnings, bodies))
+    Ok(())
 }
 
 /// Validate a user field entering the payload from the parse path, mapping a
@@ -571,7 +569,6 @@ fn payload_mapping(
         Some(serde_json::Value::Null) | None => Ok(serde_json::Map::new()),
         Some(other) => Err(ParseError::PayloadNotMapping {
             line: line_of(markdown, block.start),
-            info: opener_info(markdown, block.start).map(str::to_string),
             actual: yaml_type_name(&other),
         }),
     }
@@ -580,13 +577,6 @@ fn payload_mapping(
 /// The 1-indexed line holding byte `pos`.
 fn line_of(markdown: &str, pos: usize) -> usize {
     markdown[..pos].matches('\n').count() + 1
-}
-
-/// The info string on the opening fence at `start`, when it has one.
-fn opener_info(markdown: &str, start: usize) -> Option<&str> {
-    let opener = markdown[start..].lines().next().unwrap_or("");
-    let info = opener.trim_start_matches('~').trim();
-    (!info.is_empty()).then_some(info)
 }
 
 fn build_payload(
@@ -609,17 +599,12 @@ fn build_payload(
 
     let mut items: Vec<PayloadItem> = Vec::new();
 
-    // Whether the key an inline comment trails is `$kind`, which has no item.
-    let mut after_kind = false;
-
     for item in pre_items {
         match item {
             PreItem::Comment { text, inline } => {
-                let inline = inline && !std::mem::take(&mut after_kind);
                 items.push(PayloadItem::Comment { text, inline });
             }
             PreItem::Field { key } => {
-                after_kind = key == "$kind";
                 if key.starts_with('$') {
                     if let Some(meta) = take_meta_item(&mut typed, &key) {
                         items.push(meta);

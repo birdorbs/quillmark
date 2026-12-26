@@ -40,7 +40,7 @@ schema:
 fn empty_document_equals_the_hand_written_two_line_document() {
     let quill = quill_from_yaml(QUILL);
 
-    let parsed = Document::parse("~~~\n$quill: seed_test@1.0\n$kind: main\n~~~\n")
+    let parsed = Document::parse("~~~yaml\n$quill: seed_test@1.0\n~~~\n")
         .expect("the two-line empty document must parse")
         .document;
 
@@ -117,7 +117,7 @@ schema:
     assert_eq!(card.body_markdown(), "");
 
     let doc = Document::parse(
-        "~~~\n$quill: bodyless@1.0\n$kind: main\n$seed:\n  data:\n    $body: Overlay body.\n~~~\n",
+        "~~~yaml\n$quill: bodyless@1.0\n$seed:\n  data:\n    $body: Overlay body.\n~~~\n",
     )
     .expect("doc should parse")
     .document;
@@ -132,7 +132,7 @@ schema:
 }
 
 fn doc_with_seed(seed_block: &str) -> Document {
-    let md = format!("~~~card-yaml\n$quill: seed_test@1.0\n$kind: main\n{seed_block}~~~\n");
+    let md = format!("~~~yaml\n$quill: seed_test@1.0\n{seed_block}~~~\n");
     Document::parse(&md).expect("doc should parse").document
 }
 
@@ -243,7 +243,7 @@ fn a_document_overlay_replaces_the_kind_seed_whole() {
     );
     assert_eq!(card.body_markdown(), "");
 
-    let doc = Document::parse("~~~\n$quill: kind_seed@1.0\n$kind: main\n$seed:\n  note: {}\n~~~\n")
+    let doc = Document::parse("~~~\n$quill: kind_seed@1.0\n$seed:\n  note: {}\n~~~\n")
         .expect("doc should parse")
         .document;
     let empty = doc
@@ -454,7 +454,7 @@ fn an_overlay_seeds_the_title() {
 
     let doc = |title: &str| {
         Document::parse(&format!(
-            "~~~\n$quill: seed_test@1.0\n$seed:\n  note:\n    $title: {title}\n~~~\n"
+            "~~~yaml\n$quill: seed_test@1.0\n$seed:\n  note:\n    $title: {title}\n~~~\n"
         ))
         .unwrap()
         .document

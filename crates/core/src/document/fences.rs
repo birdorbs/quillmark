@@ -1,8 +1,9 @@
-//! Line-oriented fence scanner for card-yaml blocks.
+//! Line-oriented scanner splitting a file into its root and its cards.
 //!
-//! A column-zero `~~~` fence (three or more tildes) opens a card-yaml block
-//! whatever its info string. Openers inside an ordinary CommonMark fenced code
-//! block are literal content, so a backtick fence writes one in prose.
+//! A `# word ::` line at column zero opens a card, and a `yaml` fence on the
+//! next line that is not blank holds its fields; a file opens the same way,
+//! its `# title` line optional. Everything else is text, where either is
+//! literal inside a CommonMark fenced code block.
 //!
 //! Ordinary fences are read inside CommonMark containers, list items and block
 //! quotes: a fence in a container closes where the container does, so a
@@ -10,9 +11,10 @@
 
 use std::borrow::Cow;
 
-use crate::error::ParseError;
-use crate::error::{Diagnostic, Severity};
+use crate::error::{Diagnostic, ParseError, Severity, diag_args};
+use crate::path::DocPath;
 use quillmark_content::markdown::normalize::fence_opener;
+use quillmark_content::markdown::{CardLine, card_line};
 
 use super::assemble::MetadataBlock;
 
@@ -75,24 +77,6 @@ pub(super) fn code_fence_on_line(
                 .then_some((c, n, true))
         }
         None => Some((c, n, false)),
-    }
-}
-
-/// The tilde-run length (`>= 3`) when `line` opens a card-yaml block.
-///
-/// Spec §3.2. The info string is not read: every column-zero tilde fence is a
-/// card, so a language-tagged one is no escape. The opener must be at column
-/// zero — an indented `~~~` is a valid CommonMark code fence, and claiming it
-/// would split at an offset the body renderer disagrees with. A longer run is
-/// accepted and normalised on emit; its closer must be at least as long
-/// (CommonMark fence matching).
-fn card_yaml_opener_run(line: &str) -> Option<usize> {
-    if line.starts_with(' ') {
-        return None;
-    }
-    match code_fence_on_line(line, None) {
-        Some((b'~', run, false)) => Some(run),
-        _ => None,
     }
 }
 
@@ -253,9 +237,9 @@ fn closer_below(
     ((opener_k + 1)..lines.len()).find(|&j| closes(lines.line_text(j)))
 }
 
-/// A card-yaml opener declaring `$quill` that nothing closes. Carried out of
-/// the scan so the `MissingQuill` message names the malformation instead of
-/// describing the shape the author already wrote.
+/// A root fields block that nothing closes. Carried out of the scan so the
+/// `MissingQuill` message names the malformation instead of describing the
+/// shape the author already wrote.
 pub(super) struct UnclosedRoot {
     pub(super) opener_line: usize,
     /// The first all-tilde line below the opener: a run too short to close it,
@@ -266,7 +250,8 @@ pub(super) struct UnclosedRoot {
 }
 
 pub(super) struct FenceScan {
-    pub(super) blocks: Vec<MetadataBlock>,
+    /// The root and each card, or none where the file opens with no root.
+    pub(super) sections: Vec<Section>,
     pub(super) warnings: Vec<Diagnostic>,
     pub(super) unclosed_root: Option<UnclosedRoot>,
 }
@@ -275,10 +260,6 @@ pub(super) struct FenceScan {
 /// line, which is where an author who forgot the closer stopped writing YAML.
 fn payload_lines<'a>(lines: &'a Lines<'a>, opener_k: usize) -> impl Iterator<Item = usize> + 'a {
     ((opener_k + 1)..lines.len()).take_while(|&j| !lines.is_blank(j))
-}
-
-fn declares_quill_beneath(lines: &Lines<'_>, opener_k: usize) -> bool {
-    payload_lines(lines, opener_k).any(|j| lines.line_text(j).trim_start().starts_with("$quill:"))
 }
 
 fn last_field_key(lines: &Lines<'_>, opener_k: usize) -> Option<String> {
@@ -322,20 +303,268 @@ fn near_closer_below(lines: &Lines<'_>, opener_k: usize) -> Option<(usize, Strin
     })
 }
 
-/// Find all card-yaml metadata blocks. A block requires a blank line above it,
-/// so body round-tripping stays stable.
-pub(super) fn find_metadata_blocks(markdown: &str) -> Result<FenceScan, ParseError> {
+/// One card as the scan found it, the root first.
+pub(super) struct Section {
+    /// `None` for the root.
+    pub(super) kind: Option<String>,
+    /// The title as its line writes it, past the `#` or the `::`.
+    pub(super) title: Option<String>,
+    pub(super) block: Option<MetadataBlock>,
+    /// The bytes its text spans, the blank line above the next card included.
+    pub(super) body: std::ops::Range<usize>,
+}
+
+/// The level and text of an ATX heading line, its closing `#`s dropped.
+fn atx_heading(line: &str) -> Option<(usize, &str)> {
+    if !is_atx_heading(line) {
+        return None;
+    }
+    let text = line.trim_start_matches(' ');
+    let level = text.bytes().take_while(|&b| b == b'#').count();
+    let text = text[level..].trim_matches([' ', '\t']);
+    let unclosed = text.trim_end_matches('#');
+    let closed = unclosed.is_empty() || unclosed.ends_with([' ', '\t']);
+    let text = if closed { unclosed.trim_end() } else { text };
+    Some((level, text))
+}
+
+/// The card line at column zero, `# word :: title`, that opens a card.
+pub(super) fn card_line_at(line: &str) -> Option<CardLine<'_>> {
+    match atx_heading(line)? {
+        (1, text) if line.starts_with('#') => card_line(text),
+        _ => None,
+    }
+}
+
+/// The char and run length of a column-zero fence that holds fields where a
+/// `#` line stands above it: `~~~yaml`, a bare `~~~`, or a backtick `yaml`.
+fn fields_opener(line: &str) -> Option<(u8, usize)> {
+    if line.starts_with(' ') {
+        return None;
+    }
+    let (c, run, info) = fence_opener(line)?;
+    let info = info.trim();
+    let yaml = info.eq_ignore_ascii_case("yaml") || info.eq_ignore_ascii_case("yml");
+    (yaml || (c == b'~' && info.is_empty())).then_some((c, run))
+}
+
+/// Whether `text` opens with a line that would hold fields under a `#` line.
+pub(super) fn opens_fields(text: &str) -> bool {
+    text.lines()
+        .next()
+        .is_some_and(|l| fields_opener(l).is_some())
+}
+
+/// The line closing a fence opened at `opener_k`: at column zero, since the
+/// payload is YAML, where an indented `~~~` inside a block scalar is payload.
+fn fence_closer(lines: &Lines<'_>, opener_k: usize, fence: (u8, usize)) -> Option<usize> {
+    closer_below(lines, opener_k, |candidate| {
+        !candidate.starts_with(' ')
+            && matches!(
+                code_fence_on_line(candidate, Some(fence)),
+                Some((_, _, true))
+            )
+    })
+}
+
+/// The refusal of a `$kind` line in the block at `opener_k`, whose lines run to
+/// `closer_k`, or to the first blank one where nothing closes it.
+fn refuse_kind(
+    lines: &Lines<'_>,
+    opener_k: usize,
+    closer_k: Option<usize>,
+) -> Result<(), ParseError> {
+    let end = closer_k.unwrap_or_else(|| {
+        payload_lines(lines, opener_k)
+            .last()
+            .map_or(opener_k, |last| last + 1)
+    });
+    let value = |key: &str| {
+        ((opener_k + 1)..end).find_map(|j| {
+            let value = lines.line_text(j).strip_prefix(key)?.strip_prefix(':')?;
+            Some(crate::value::parse_yaml::<serde_json::Value>(value).unwrap_or_default())
+        })
+    };
+    let Some(kind) = value("$kind") else {
+        return Ok(());
+    };
+    let spelled = |value: serde_json::Value| value.as_str().map(str::to_string);
+    Err(ParseError::KindInBlock {
+        line: opener_k + 1,
+        kind: spelled(kind),
+        title: value("title").and_then(spelled),
+    })
+}
+
+/// The fields block on the first line at or below `k` that is not blank.
+enum Fields {
+    Block(Box<MetadataBlock>),
+    Unclosed(usize),
+    None,
+}
+
+/// The fields block under a `#` line, or at the top of the file, and the line
+/// below it, `k` where there is none.
+fn fields_below(
+    markdown: &str,
+    lines: &Lines<'_>,
+    k: usize,
+    card: usize,
+) -> Result<(Fields, usize), ParseError> {
+    let Some((opener_k, fence)) = (k..lines.len())
+        .find(|&j| !lines.is_blank(j))
+        .and_then(|j| Some((j, fields_opener(lines.line_text(j))?)))
+    else {
+        return Ok((Fields::None, k));
+    };
+    let closer_k = fence_closer(lines, opener_k, fence);
+    refuse_kind(lines, opener_k, closer_k)?;
+    let Some(closer_k) = closer_k else {
+        return Ok((Fields::Unclosed(opener_k), k));
+    };
+    let block = super::assemble::build_block(
+        markdown,
+        lines.line_start(opener_k),
+        lines.line_end_inclusive(opener_k),
+        lines.line_start(closer_k),
+        card,
+    )?;
+    Ok((Fields::Block(Box::new(block)), closer_k + 1))
+}
+
+/// The document's title at the top of the file, a plain `#` line or a line
+/// underlined with `=`, and the line below it.
+fn document_title(lines: &Lines<'_>, k: usize) -> Option<(String, usize)> {
+    let first = lines.line_text(k);
+    if let Some((level, text)) = atx_heading(first) {
+        return (level == 1).then(|| (text.to_string(), k + 1));
+    }
+    if leading_spaces(&expand_tabs(first)) > 3 || opens_block(first) {
+        return None;
+    }
+    let underline = ((k + 1)..lines.len())
+        .take_while(|&j| !lines.is_blank(j))
+        .find(|&j| is_setext_underline(lines.line_text(j)) || opens_block(lines.line_text(j)))?;
+    let title: Vec<&str> = (k..underline).map(|j| lines.line_text(j).trim()).collect();
+    let underlined = lines.line_text(underline).trim_start().starts_with('=');
+    underlined.then(|| (title.join(" "), underline + 1))
+}
+
+/// The address a warning on the text of the last of `sections` takes.
+fn text_path(sections: &[Section]) -> DocPath {
+    let index = sections.len().saturating_sub(1);
+    match sections.last().and_then(|s| s.kind.as_deref()) {
+        Some(kind) => DocPath::card(Some(kind), index - 1).body(),
+        None => DocPath::main_body(),
+    }
+}
+
+/// The warning a heading in the text of the last of `sections` owes where it
+/// was likely meant for a title or a card. `level` counts its `#`s.
+fn heading_warning(
+    sections: &[Section],
+    line: usize,
+    level: usize,
+    text: &str,
+) -> Option<Diagnostic> {
+    let warning = |code: &str, message: String, hint: String| {
+        Diagnostic::new(Severity::Warning, message)
+            .with_code(code.to_string())
+            .with_args(diag_args! { "line" => line })
+            .with_path(text_path(sections).to_string())
+            .with_hint(hint)
+    };
+    if let Some(CardLine { word, title, .. }) = card_line(text)
+        && super::meta::validate_composable_kind(word).is_ok()
+    {
+        let title = Some(title).filter(|title| !title.is_empty());
+        return Some(warning(
+            "parse::card_line_too_deep",
+            format!(
+                "the heading at line {line} is written as a card is, and stays text: a card opens on a single `#` at the start of its line"
+            ),
+            format!(
+                "To open a card, write `{}`. To keep the text, write `\\::`.",
+                card_line_for(word, title)
+            ),
+        ));
+    }
+    if level != 1 {
+        return None;
+    }
+    let untitled = matches!(sections, [Section { title: None, .. }]);
+    let hint = if untitled {
+        "To title the document, move the line above the block at the top of the file. For a heading in the text, write `##`."
+    } else {
+        "To open a card, name its kind: `# <kind> :: <title>`. For a heading in the text, write `##`."
+    };
+    Some(warning(
+        "parse::stray_heading",
+        format!(
+            "the `#` heading at line {line} neither titles the document nor opens a card, so it is a heading in the text"
+        ),
+        hint.to_string(),
+    ))
+}
+
+/// The line opening a card of `kind` titled `title`, a title's markdown.
+pub(crate) fn card_line_for(kind: &str, title: Option<&str>) -> String {
+    match title {
+        Some(title) => format!("# {kind} :: {title}"),
+        None => format!("# {kind} ::"),
+    }
+}
+
+/// Split `markdown` into the document's root and its cards (spec §4).
+pub(super) fn scan_sections(markdown: &str) -> Result<FenceScan, ParseError> {
     let lines = Lines::new(markdown);
-    let mut blocks: Vec<MetadataBlock> = Vec::new();
+    let mut sections: Vec<Section> = Vec::new();
     let mut warnings: Vec<Diagnostic> = Vec::new();
-    let mut unclosed_root: Option<UnclosedRoot> = None;
+
+    let mut k = (0..lines.len()).find(|&j| !lines.is_blank(j)).unwrap_or(0);
+    let mut title = None;
+    if card_line_at(lines.line_text(k)).is_none()
+        && let Some((text, below)) = document_title(&lines, k)
+    {
+        title = Some(text).filter(|text| !text.is_empty());
+        k = below;
+    }
+    let (fields, below) = fields_below(markdown, &lines, k, 0)?;
+    let unclosed_root = match fields {
+        Fields::Block(block) => {
+            let start = byte_at(&lines, below);
+            sections.push(Section {
+                kind: None,
+                title,
+                block: Some(*block),
+                body: start..markdown.len(),
+            });
+            None
+        }
+        Fields::Unclosed(opener_line) => Some(UnclosedRoot {
+            opener_line,
+            near_closer: near_closer_below(&lines, opener_line),
+            last_field: last_field_key(&lines, opener_line),
+        }),
+        Fields::None => None,
+    };
+    if sections.is_empty() {
+        return Ok(FenceScan {
+            sections,
+            warnings,
+            unclosed_root,
+        });
+    }
+    k = below;
+
     // (char, run_len, container_depth, opener_line_index) of an open ordinary
     // code fence.
     let mut open_code_fence: Option<(u8, usize, usize, usize)> = None;
     let mut containers: Vec<Container> = Vec::new();
     let mut in_paragraph = false;
+    // The line and text the open paragraph starts with.
+    let mut paragraph = (0, String::new());
 
-    let mut k: usize = 0;
     while k < lines.len() {
         let text = lines.line_text(k);
         let columns = expand_tabs(text);
@@ -375,66 +604,46 @@ pub(super) fn find_metadata_blocks(markdown: &str) -> Result<FenceScan, ParseErr
             continue;
         }
 
-        if let Some(open_run) = card_yaml_opener_run(text) {
-            // Without a blank line above, the block is delegated to CommonMark
-            // as an ordinary `~~~` code block.
-            let blank_above = k == 0 || lines.is_blank(k - 1);
-            if !blank_above {
+        if let Some(card) = card_line_at(text) {
+            check_kind(card, k + 1)?;
+            let above = byte_at(&lines, k);
+            if let Some(section) = sections.last_mut() {
+                section.body.end = above;
+            }
+            let (fields, below) = fields_below(markdown, &lines, k + 1, sections.len())?;
+            sections.push(Section {
+                kind: Some(card.word.to_string()),
+                title: Some(card.title.to_string()).filter(|title| !title.is_empty()),
+                block: match fields {
+                    Fields::Block(block) => Some(*block),
+                    Fields::Unclosed(_) | Fields::None => None,
+                },
+                body: byte_at(&lines, below)..markdown.len(),
+            });
+            containers.clear();
+            in_paragraph = false;
+            k = below;
+            continue;
+        }
+
+        if let Some((b'~', run, info)) = fence_opener(text).filter(|_| !text.starts_with(' ')) {
+            let closer_k = fence_closer(&lines, k, (b'~', run));
+            refuse_kind(&lines, k, closer_k)?;
+            if closer_k.is_some() && fields_opener(text).is_some() {
                 warnings.push(
                     Diagnostic::new(
                         Severity::Warning,
-                        format!(
-                            "`~~~` card-yaml block at line {} has no blank line above it: it is treated as an ordinary code block, not a card-yaml block. Insert a blank line before it to register it.",
-                            k + 1
-                        ),
+                        format!("the `~~~{}` block at line {} stands under no card's `#` line, so it is code in the text", info.trim(), k + 1),
                     )
-                    .with_code("parse::card_fence_missing_blank".to_string()),
+                    .with_code("parse::unattached_block".to_string())
+                    .with_args(diag_args! { "line" => k + 1 })
+                    .with_path(text_path(&sections).to_string())
+                    .with_hint("To open a card with these fields, write `# <kind> :: <title>` on the line above the block. To show code, fence it with backticks.".to_string()),
                 );
-                open_code_fence = Some((b'~', open_run, 0, k));
-                k += 1;
-                continue;
             }
-
-            // The closer must be a tilde run at least as long as the opener
-            // (CommonMark fence matching) and at column zero (spec §3.2 / D2):
-            // the payload is YAML, where indentation is structural, so an
-            // indented `~~~` inside a block scalar is payload, never a closer.
-            let closer_k = closer_below(&lines, k, |candidate| {
-                !candidate.starts_with(' ')
-                    && matches!(
-                        code_fence_on_line(candidate, Some((b'~', open_run))),
-                        Some((_, _, true))
-                    )
-            });
-            let Some(cj) = closer_k else {
-                // Per CommonMark an unclosed `~~~` fence is an ordinary code
-                // block running to EOF, so delegate rather than erroring. The
-                // end-of-document check below surfaces the warning.
-                if blocks.is_empty() && unclosed_root.is_none() && declares_quill_beneath(&lines, k)
-                {
-                    unclosed_root = Some(UnclosedRoot {
-                        opener_line: k,
-                        near_closer: near_closer_below(&lines, k),
-                        last_field: last_field_key(&lines, k),
-                    });
-                }
-                open_code_fence = Some((b'~', open_run, 0, k));
-                k += 1;
-                continue;
-            };
-
-            let block = super::assemble::build_block(
-                markdown,
-                lines.line_start(k),
-                lines.line_end_inclusive(k),
-                lines.line_start(cj),
-                lines.line_end_inclusive(cj),
-                blocks.len(),
-            )?;
-            blocks.push(block);
-            containers.clear();
+            open_code_fence = Some((b'~', run, 0, k));
             in_paragraph = false;
-            k = cj + 1;
+            k += 1;
             continue;
         }
 
@@ -447,7 +656,21 @@ pub(super) fn find_metadata_blocks(markdown: &str) -> Result<FenceScan, ParseErr
                 open_code_fence = Some((ch, run_len, containers.len(), k));
                 break false;
             }
-            if rest.trim().is_empty() || is_thematic_break(rest) || is_atx_heading(rest) {
+            if interrupting && is_setext_underline(rest) {
+                let level = if rest.trim_start().starts_with('=') {
+                    1
+                } else {
+                    2
+                };
+                let (line, text) = &paragraph;
+                warnings.extend(heading_warning(&sections, *line, level, text));
+                break false;
+            }
+            if rest.trim().is_empty() || is_thematic_break(rest) {
+                break false;
+            }
+            if let Some((level, text)) = atx_heading(rest) {
+                warnings.extend(heading_warning(&sections, k + 1, level, text));
                 break false;
             }
             if leading_spaces(rest) >= 4 {
@@ -457,9 +680,6 @@ pub(super) fn find_metadata_blocks(markdown: &str) -> Result<FenceScan, ParseErr
             // container closes at column zero, so no card turns on them.
             if containers.len() >= crate::error::MAX_NESTING_DEPTH {
                 break true;
-            }
-            if interrupting && is_setext_underline(rest) {
-                break false;
             }
             if let Some(quoted) = quote_content(rest) {
                 containers.push(Container::Quote);
@@ -473,7 +693,12 @@ pub(super) fn find_metadata_blocks(markdown: &str) -> Result<FenceScan, ParseErr
                         });
                         rest = rest.get(marker.width..).unwrap_or("");
                     }
-                    _ => break true,
+                    _ => {
+                        if !interrupting {
+                            paragraph = (k + 1, rest.trim().to_string());
+                        }
+                        break true;
+                    }
                 }
             }
             interrupting = false;
@@ -481,8 +706,7 @@ pub(super) fn find_metadata_blocks(markdown: &str) -> Result<FenceScan, ParseErr
         k += 1;
     }
 
-    // Composable cards are every block after the root (spec §8).
-    let card_count = blocks.len().saturating_sub(1);
+    let card_count = sections.len() - 1;
     if card_count > crate::error::MAX_CARD_COUNT {
         return Err(ParseError::TooManyCards {
             count: card_count,
@@ -490,14 +714,14 @@ pub(super) fn find_metadata_blocks(markdown: &str) -> Result<FenceScan, ParseErr
         });
     }
 
-    // Card-yaml blocks below an unclosed opener were silently shielded, which
-    // is almost never intended.
+    // Cards below an unclosed opener were silently shielded, which is almost
+    // never intended.
     if let Some((_, _, _, opener_line)) = open_code_fence {
         warnings.push(
             Diagnostic::new(
                 Severity::Warning,
                 format!(
-                    "Unclosed fenced code block opened at line {}: end-of-document reached without a matching closing fence. Any `~~~` card-yaml blocks after this line were treated as code and not parsed.",
+                    "Unclosed fenced code block opened at line {}: end-of-document reached without a matching closing fence. Any card below that line was read as code.",
                     opener_line + 1
                 ),
             )
@@ -506,8 +730,37 @@ pub(super) fn find_metadata_blocks(markdown: &str) -> Result<FenceScan, ParseErr
     }
 
     Ok(FenceScan {
-        blocks,
+        sections,
         warnings,
         unclosed_root,
+    })
+}
+
+/// The byte line `k` starts at, or the end of the source past the last.
+fn byte_at(lines: &Lines<'_>, k: usize) -> usize {
+    match k < lines.len() {
+        true => lines.line_start(k),
+        false => lines.source.len(),
+    }
+}
+
+/// Refuse a card line at `line` whose word names no kind a card can have.
+fn check_kind(card: CardLine<'_>, line: usize) -> Result<(), ParseError> {
+    use super::meta::{CardKindError, validate_composable_kind};
+    let CardLine { word, title, .. } = card;
+    let shown = card_line_for(word, Some(title).filter(|title| !title.is_empty()));
+    let escaped = shown.replacen("::", "\\::", 1);
+    validate_composable_kind(word).map_err(|e| {
+        ParseError::InvalidStructure(match e {
+            CardKindError::InvalidName => format!(
+                "Line {line}, `{shown}`, opens a card of kind `{word}`, and a card kind must match \
+                 `[a-z_][a-z0-9_]*`. For a heading in the text, write `#{escaped}`."
+            ),
+            CardKindError::Reserved => format!(
+                "Line {line}, `{shown}`, opens a card of kind `main`, which is reserved for the \
+                 document itself. Title the document with a `# <title>` line at the top of the \
+                 file. For a heading in the text, write `#{escaped}`."
+            ),
+        })
     })
 }

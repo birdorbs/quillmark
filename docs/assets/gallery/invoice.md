@@ -1,4 +1,4 @@
-~~~
+~~~yaml
 $quill: invoice
 number: INV-2026-014
 issued: 2026-02-16
