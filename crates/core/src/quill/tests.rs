@@ -1454,6 +1454,19 @@ fn a_document_revise_leaves_an_older_title_as_written() {
     }
 }
 
+/// A document revise with its own text leaves a `title` field no title can hold
+/// a field, on a kind that reads it as markdown too.
+#[test]
+fn a_document_revise_leaves_a_broken_title_a_field() {
+    let quill = quill_from_yaml(TITLES);
+    let source = "~~~yaml\n$quill: q@1.0\n~~~\n\n# part ::\n\n~~~yaml\ntitle: |-\n  one *two*\n  three\n~~~\n";
+    let mut doc = Document::parse(source).unwrap().document;
+    let held = doc.clone();
+    let markdown = doc.to_markdown();
+    let _ = quill.writer(&mut doc).revise_document(&markdown).unwrap();
+    assert_eq!(doc, held);
+}
+
 /// A `text` title that holds formatting is revised in its plain words: each
 /// anchor holds where it was, one whose words go is reported, and the title's
 /// own words change nothing.
