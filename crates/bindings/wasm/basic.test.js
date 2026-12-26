@@ -375,6 +375,8 @@ describe('Content model: importMarkdown / exportMarkdown', () => {
     expect(applied.steps[0].splice.at).toBe(2)
     expect(doc.main.title.text).toBe('😀! bold')
     expect(doc.main.title.marks).toEqual([{ start: 4, end: 8, type: 'strong' }])
+    const { title } = doc.main
+    expect(doc.removeField(at)).toEqual(title)
   })
 
   it('a step holding a key it does not define is refused and writes nothing', () => {

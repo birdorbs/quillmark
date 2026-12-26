@@ -1609,7 +1609,11 @@ impl Document {
             .remove_field(&field)
             .map_err(|e| edit_error_to_js(&e, &base))?;
         Ok(match removed {
-            Some(v) => serialize_or_throw(v.as_json(), "removeField")?,
+            Some(v) => {
+                let mut v = v.into_json();
+                content::payload_out(&mut v);
+                serialize_or_throw(&v, "removeField")?
+            }
             None => JsValue::UNDEFINED,
         })
     }
