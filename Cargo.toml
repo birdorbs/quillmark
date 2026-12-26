@@ -106,7 +106,7 @@ quillmark-pdf = { version = "0.154.2", path = "crates/quillmark-pdf" }
 # On its own release line: the patches of the docx minor the workspace builds
 # against, since the backend calls items outside docx's semver contract, which
 # change in a minor. A docx release moves it.
-quillmark-docx = { version = "~1.2.0", path = "crates/quillmark-docx", default-features = false }
+quillmark-docx = { version = "~1.2.1", path = "crates/quillmark-docx", default-features = false }
 quillmark-typst = { version = "0.154.2", path = "crates/backends/typst" }
 quillmark-acroform = { version = "0.154.2", path = "crates/backends/acroform" }
 quillmark = { version = "0.154.2", path = "crates/quillmark" }
