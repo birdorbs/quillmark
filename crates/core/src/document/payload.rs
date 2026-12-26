@@ -35,12 +35,12 @@ static TITLE_FIELD_KEY: LazyLock<String> = LazyLock::new(|| TITLE_FIELD.to_strin
 
 /// `value` as a card's title, one line of `richtext` content: `None` inside
 /// where it is null or blank, and `None` for any value a title cannot hold. A
-/// string is markdown, one with a line break in it no title.
+/// string is markdown, and one that [`is_broken`] is no title.
 pub(crate) fn as_title(value: &JsonValue) -> Option<Option<QuillValue>> {
     match value {
         JsonValue::Null => return Some(None),
         JsonValue::String(text) if text.trim().is_empty() => return Some(None),
-        JsonValue::String(text) if text.contains('\n') => return None,
+        JsonValue::String(text) if is_broken(text) => return None,
         _ => {}
     }
     let (title, _) = super::canonical_richtext_value(value, Shape::Line).ok()?;
@@ -48,13 +48,21 @@ pub(crate) fn as_title(value: &JsonValue) -> Option<Option<QuillValue>> {
     Some((!blank).then(|| QuillValue::from_json(title)))
 }
 
-/// A title an older row holds as a string, its words literal and a line end
-/// after them dropped, as a `text` field drops it: `None` where it is blank or
-/// no one line.
+/// `text` without the line end a YAML block scalar leaves after it.
+fn unended(text: &str) -> &str {
+    text.trim_end_matches(['\r', '\n'])
+}
+
+/// Whether a line break stands inside `text`, so that no title holds it.
+pub(crate) fn is_broken(text: &str) -> bool {
+    unended(text).contains('\n')
+}
+
+/// A title an older row holds as a string, its words literal: `None` where it
+/// is blank or [`is_broken`].
 pub(crate) fn literal_title(text: &str) -> Option<Content> {
-    let text = text.trim_end_matches(['\r', '\n']);
-    let title = quillmark_content::markdown::from_plaintext(text);
-    (!text.contains('\n') && !title.is_blank()).then_some(title)
+    let title = quillmark_content::markdown::from_plaintext(unended(text));
+    (!is_broken(text) && !title.is_blank()).then_some(title)
 }
 
 fn title_content(title: &JsonValue) -> Content {

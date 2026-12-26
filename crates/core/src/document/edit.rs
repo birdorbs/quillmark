@@ -789,6 +789,15 @@ pub(crate) fn resolve_field_write(
     base: &crate::path::DocPath,
 ) -> Result<(QuillValue, Vec<Diagnostic>), EditError> {
     check_field_name(name)?;
+    if name == super::TITLE_FIELD
+        && value.as_str().is_some_and(super::payload::is_broken)
+        && let Some(codec) = schema.r#type.codec()
+    {
+        return Err(EditError::FieldNotSingleLine {
+            field: name.to_string(),
+            codec: codec.name().to_string(),
+        });
+    }
     let mut drops = Vec::new();
     let root = base.field(name);
     let stored = QuillConfig::conform_value(value, schema, &root, Leniency::Write, &mut drops)
