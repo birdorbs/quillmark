@@ -406,7 +406,7 @@ A card takes body prose, the Markdown after its fields, only when its kind decla
 
 ### Card-level `seed`
 
-`seed` is what a new card of the kind starts with: values for its fields, and an optional `$title` and `$body`. `main` takes none. It has the same shape as a document's `$seed.<kind>`, so a block copies between the two unchanged.
+`seed` is what a new card of the kind starts with: values for its fields, and an optional `$title` and `$body`. `main` takes none. The title is seeded under `$title` alone: a `title` key names a field, and fails the load on a kind that declares none by that name. `seed` has the same shape as a document's `$seed.<kind>`, so a block copies between the two unchanged.
 
 ```yaml
 schema:

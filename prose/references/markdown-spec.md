@@ -202,7 +202,8 @@ and `card.seed()`. The kind and the title are the card's own, read through
   `$quill`. Each entry is a *sparse
   overlay*: the user fields (plus an optional reserved `$title`, a string or
   title content, and `$body` string) that a newly-added card of that kind starts with (`overlay › absent`, the body
-  `overlay › empty`). Required to be a YAML
+  `overlay › empty`). The title is seeded under `$title` alone; a `title` key
+  names a field. Required to be a YAML
   mapping; scalars and sequences are rejected. Like `$ext` it carries verbatim
   through Markdown and storage DTO round-trips and **never** appears in the
   plate JSON consumed by backends; unlike `$ext` the seeding layer interprets

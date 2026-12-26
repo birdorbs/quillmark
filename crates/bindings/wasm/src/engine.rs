@@ -146,7 +146,8 @@ export interface QuillCardSchema {
     body?: QuillCardBody;
     /** What `seedCard` writes into a new card of this kind where the
      *  document's `$seed` carries no entry for it: the `$seed[kind]` shape, fields plus
-     *  an optional `$title` and `$body`. Never present on `main`. */
+     *  an optional `$title` and `$body`. The title is under `$title` alone;
+     *  a `title` key names a field. Never present on `main`. */
     seed?: Record<string, unknown>;
 }
 
@@ -981,8 +982,9 @@ impl Quill {
 
     /// Seed a starter composable `Card` of the given kind (carries its kind),
     /// committing an optional per-kind seed `overlay`'s fields, `$title` and
-    /// `$body` in place of the kind's own `seed`, else that seed's. `undefined` when `cardKind` is
-    /// not declared in this quill's schema.
+    /// `$body` in place of the kind's own `seed`, else that seed's. The title
+    /// is read under `$title` alone; a `title` key names a field. `undefined`
+    /// when `cardKind` is not declared in this quill's schema.
     ///
     /// Pass `document.seedOverlay(cardKind)` as `overlay` so a card added to a
     /// template-derived document inherits its curated starting values; omit it

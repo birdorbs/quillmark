@@ -17,9 +17,10 @@ use crate::{
 /// Build the seeded `(payload, body)` for one card schema under an optional
 /// document [`SeedOverlay`], which replaces the kind's `seed:` whole. A field
 /// commits that seed's value in declaration order, a present-null reading as
-/// absent; the title commits its `$title`, else its `title`, whether or not
-/// the kind declares one; the body commits its `$body`, honored only when the kind enables
-/// bodies. A key naming no schema field is never reached.
+/// absent; the title commits its `$title`, whether or not the kind declares
+/// one, into a field named `title` where the kind has it; the body commits its
+/// `$body`, honored only when the kind enables bodies. A key naming no schema
+/// field is never reached.
 /// The `$quill` reference and the kind are attached by the caller.
 ///
 /// Every seeded content field commits through [`seeded_rest`], the same strict
@@ -30,7 +31,7 @@ fn seed_parts(schema: &CardSchema, overlay: Option<&SeedOverlay>) -> (Payload, C
         .fields
         .iter()
         .filter_map(|(name, field)| {
-            let value = seed?.value(name)?;
+            let value = seed?.field_value(name)?;
             Some(PayloadItem::Field {
                 key: name.clone(),
                 value: seeded_rest(name, value, field),
@@ -39,7 +40,7 @@ fn seed_parts(schema: &CardSchema, overlay: Option<&SeedOverlay>) -> (Payload, C
         .collect();
     if !schema.fields.contains_key(TITLE_FIELD)
         && let Some(title) = schema.cell(TITLE_FIELD)
-        && let Some(value) = seed.and_then(|seed| seed.value(TITLE_FIELD))
+        && let Some(value) = seed.and_then(SeedOverlay::title_value)
     {
         items.push(PayloadItem::Field {
             key: TITLE_FIELD.to_string(),
