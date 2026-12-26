@@ -290,6 +290,38 @@ fn a_card_crosses_the_wire_with_its_title() {
     assert!(back(&wire).is_err());
 }
 
+/// A card's title is none of the fields its count holds, so a card at the
+/// count with a title parses, saves, loads and crosses the wire.
+#[test]
+fn a_title_is_outside_the_field_count() {
+    let max = crate::error::MAX_FIELD_COUNT;
+    let fields: String = (0..max).map(|i| format!("f{i}: 1\n")).collect();
+    let source = format!(
+        "# T\n\n~~~yaml\n$quill: q\n{fields}~~~\n\n# chapter ::\n\n~~~yaml\ntitle: T\n{fields}~~~\n"
+    );
+    let mut doc = parse(&source);
+    let row = serde_json::to_value(&doc).unwrap();
+    assert_eq!(serde_json::from_value::<Document>(row).unwrap(), doc);
+    assert_eq!(parse(&doc.to_markdown()), doc);
+    let card = &doc.cards()[0];
+    let wire = crate::document::CardWire::from(card);
+    assert_eq!(&Card::try_from(wire).unwrap(), card);
+
+    let mut main = doc.main_mut();
+    let _ = main.remove_field(TITLE_FIELD).unwrap();
+    let _ = main.revise(Target::Title, "Again", None).unwrap();
+    assert!(main.revise(Target::from("late"), "x", None).is_err());
+}
+
+/// A row whose fields hold two titles is no document's.
+#[test]
+fn an_older_row_of_two_titles_does_not_load() {
+    let mut row = stored(STORAGE_V0_154_0, &json!(""));
+    let items = row["main"]["payload"]["items"].as_array_mut().unwrap();
+    items.push(json!({"type": "field", "key": "title", "value": "B"}));
+    assert!(serde_json::from_value::<Document>(row).is_err());
+}
+
 #[test]
 fn the_title_is_an_address() {
     let path = DocPath::card(Some("chapter"), 0).title();

@@ -291,7 +291,7 @@ impl PyQuill {
 
     /// `doc` as an authoring document: every field in the values form (each
     /// content leaf its codec's text), every body as Markdown, each card
-    /// `{kind, fields, body}`. Sparse: an absent or `null` field stays absent. A content
+    /// `{kind, title, fields, body}`. Sparse: an absent or `null` field stays absent. A content
     /// leaf that decodes under neither encoding exports as stored.
     fn to_authoring<'py>(
         &self,
@@ -435,8 +435,8 @@ impl PyQuill {
     }
 
     /// Seed a starter composable card of the given kind (carries its kind),
-    /// committing an optional per-kind seed `overlay`'s fields and `$body` in
-    /// place of the kind's own `seed`, else that seed's; `None` if `card_kind`
+    /// committing an optional per-kind seed `overlay`'s fields, `$title` and
+    /// `$body` in place of the kind's own `seed`, else that seed's; `None` if `card_kind`
     /// is not declared.
     /// Pass `document.seed_overlay(card_kind)` as `overlay` so a card added to a
     /// template-derived document inherits its curated starting values.

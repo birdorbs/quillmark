@@ -308,7 +308,8 @@ pub(crate) const QUILL_SECTION_KEYS: &[&str] = &[
 ];
 
 /// The keys of one card schema. A `schema:` entry carrying one of these names
-/// is a card key written one level too high, so none is a card-kind name there.
+/// is a card key written one level too high, so none is a card-kind name there,
+/// but for a `label` that is no string: a released quill may name a kind so.
 pub(crate) const SCHEMA_CARD_KEYS: &[&str] = &[
     "label",
     "title",
@@ -1814,18 +1815,19 @@ impl QuillConfig {
     /// one block per card schema, so the cap is the schema's to
     /// meet: past it a quill emits markdown the parser refuses.
     ///
-    /// The count is per card and over `fields` alone, which is what a block
-    /// charges: nested `properties`, array `items`, and `variants:` cells all
+    /// The count is per card and over `fields` but its `title`, which is what a
+    /// block charges: nested `properties`, array `items`, and `variants:` cells all
     /// ride inside the one field that declares them.
     fn validate_card_field_count(label: &str, card: &CardSchema, errors: &mut Vec<Diagnostic>) {
         let max = crate::error::MAX_FIELD_COUNT;
-        if card.fields.len() > max {
+        let count =
+            card.fields.len() - usize::from(card.fields.contains_key(crate::document::TITLE_FIELD));
+        if count > max {
             errors.push(
                 Diagnostic::new(
                     Severity::Error,
                     format!(
-                        "'{label}' declares {} fields; a fields block carries at most {max}",
-                        card.fields.len()
+                        "'{label}' declares {count} fields; a fields block carries at most {max}"
                     ),
                 )
                 .with_code("quill::too_many_fields".to_string())
@@ -2752,20 +2754,21 @@ impl QuillConfig {
         for (name, card) in entries {
             if name == "main" {
                 top.insert(name, card);
-            } else if SCHEMA_CARD_KEYS.contains(&name.as_str()) {
+            } else if SCHEMA_CARD_KEYS.contains(&name.as_str())
+                && (name != "label" || card.is_string())
+            {
+                let mut message =
+                    format!("`{name}` is a key of a card, and the `schema:` block holds cards");
+                if name != "label" {
+                    message.push_str(&format!(": no card kind can be named `{name}`"));
+                }
                 errors.push(
-                    Diagnostic::new(
-                        Severity::Error,
-                        format!(
-                            "`{name}` is a key of a card, and the `schema:` block holds cards: \
-                             no card kind can be named `{name}`."
-                        ),
-                    )
-                    .with_code("quill::invalid_card_name".to_string())
-                    .with_hint(format!(
-                        "Move it onto the card it describes, `schema.main.{name}` for the \
+                    Diagnostic::new(Severity::Error, message + ".")
+                        .with_code("quill::invalid_card_name".to_string())
+                        .with_hint(format!(
+                            "Move it onto the card it describes, `schema.main.{name}` for the \
                          document's main card."
-                    )),
+                        )),
                 );
             } else {
                 card_kinds.insert(name, card);
@@ -3971,7 +3974,8 @@ fn single_line_error(label: &str, r#type: &str) -> Diagnostic {
     )
     .with_code("validation::not_single_line".to_string())
     .with_hint(format!(
-        "Reduce the value to one line, or declare `shape: lines` on the `{type}` field."
+        "Reduce the value to one line, or declare `shape: lines` where a `{type}` field holds it. \
+         A title is always one line."
     ))
 }
 

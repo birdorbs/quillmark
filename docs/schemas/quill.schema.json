@@ -26,7 +26,6 @@
         "pattern": "^[a-z_][a-z0-9_]*$",
         "not": {
           "enum": [
-            "label",
             "title",
             "description",
             "fields",
@@ -109,7 +108,26 @@
       },
       "then": {
         "properties": {
-          "typst": false
+          "typst": false,
+          "schema": {
+            "properties": {
+              "main": {
+                "not": {
+                  "required": [
+                    "title"
+                  ],
+                  "properties": {
+                    "title": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -183,7 +201,7 @@
       "additionalProperties": false
     },
     "main": {
-      "description": "The document's root card.",
+      "description": "The document itself.",
       "type": "object",
       "properties": {
         "label": {
@@ -207,7 +225,12 @@
           "$ref": "#/definitions/body"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "$ref": "#/definitions/title_once"
+        }
+      ]
     },
     "card_kind": {
       "description": "A card kind: a part someone writes, opened by a line `# <kind> :: <title>`.",
@@ -234,11 +257,54 @@
           "$ref": "#/definitions/body"
         },
         "seed": {
-          "description": "What a new card of this kind starts with: fields of the kind, plus an optional `$body`.",
+          "description": "What a new card of this kind starts with: fields of the kind, plus an optional `$title` and `$body`.",
           "type": "object"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "$ref": "#/definitions/title_once"
+        }
+      ]
+    },
+    "title_once": {
+      "description": "A described title stands beside no field named `title`, and a plain-text one beside no `label`.",
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "title",
+              "fields"
+            ],
+            "properties": {
+              "title": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "fields": {
+                "type": "object",
+                "required": [
+                  "title"
+                ]
+              }
+            }
+          },
+          {
+            "required": [
+              "title",
+              "label"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      }
     },
     "card_title": {
       "description": "The card's title, one line of richtext. Declared, even empty, the plate reads it as `$title`; absent, a title a writer types prints nowhere. A string is read as the card's `label`.",

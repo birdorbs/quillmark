@@ -17,6 +17,7 @@ use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use indexmap::IndexMap;
+use quillmark_content::markdown::ImportWarning;
 use quillmark_content::model::{Content, ISLAND_SLOT};
 use serde_json::{Map as JsonMap, Value as JsonValue};
 
@@ -74,8 +75,9 @@ fn title_content(title: &JsonValue) -> Content {
 
 /// `title` in the form a field of `schema`'s type reads. A string is that
 /// already. Formatted content for a `text` field is its words without
-/// formatting, an equation or a reference as its source, and any content for
-/// another type but `richtext` its words as a string.
+/// formatting, an equation or a reference as its source, each anchor over the
+/// words it was over, and any content for another type but `richtext` its words
+/// as a string.
 fn title_as<'a>(title: &'a QuillValue, schema: &FieldSchema) -> Cow<'a, QuillValue> {
     use quillmark_content::markdown;
     use quillmark_content::model::Codec;
@@ -101,18 +103,30 @@ fn title_as<'a>(title: &'a QuillValue, schema: &FieldSchema) -> Cow<'a, QuillVal
             let mut alone = Content::empty();
             alone.text = ISLAND_SLOT.to_string();
             alone.islands.push(island.clone());
-            markdown::to_markdown(&alone)
+            markdown::to_markdown(&alone).replace('\n', " ")
         });
-        let words: String = content
-            .text
-            .chars()
-            .map(|ch| match ch {
-                ISLAND_SLOT => islands.next().unwrap_or_default(),
-                ch => ch.to_string(),
-            })
-            .collect();
+        let mut words = String::with_capacity(content.text.len());
+        // Where each character of the title lands in its words, and the end.
+        let mut landed = vec![0];
+        let mut len = 0;
+        for ch in content.text.chars() {
+            if ch == ISLAND_SLOT {
+                let source = islands.next().unwrap_or_default();
+                len += source.chars().count();
+                words.push_str(&source);
+            } else {
+                len += 1;
+                words.push(ch);
+            }
+            landed.push(len);
+        }
         drop(islands);
+        let mut anchors = std::mem::take(&mut content.anchors);
+        for anchor in &mut anchors {
+            (anchor.start, anchor.end) = (landed[anchor.start], landed[anchor.end]);
+        }
         content = markdown::from_plaintext(&words);
+        content.anchors = anchors;
     }
     content.codec = Codec::Plain;
     Cow::Owned(QuillValue::from_json(match schema.r#type {
@@ -252,8 +266,8 @@ pub(crate) fn trim_comment_text(mut text: String) -> String {
 /// Mutation is crate-internal. The invariants an edit must hold — at most one
 /// `$quill` / `$ext` / `$seed`, no duplicate field keys, every field
 /// name matching `[A-Za-z_][A-Za-z0-9_]*`, at most [`MAX_FIELD_COUNT`] user
-/// fields — are not all expressible in the mutators' signatures, so
-/// out-of-crate authoring goes through the verbs that enforce them:
+/// fields beside the title — are not all expressible in the mutators'
+/// signatures, so out-of-crate authoring goes through the verbs that enforce them:
 /// `Card::store_field` / `store_ext` / `store_seed_overlay`,
 /// `Document::set_quill_ref`, and [`TypedWriter`](crate::writer::TypedWriter).
 /// The count is the one a caller cannot check for itself, so the crate-internal
@@ -264,6 +278,7 @@ pub struct Payload {
     title: Option<QuillValue>,
     items: Vec<PayloadItem>,
     nested_comments: Vec<NestedComment>,
+    from_one: Vec<String>,
 }
 
 impl Payload {
@@ -297,6 +312,26 @@ impl Payload {
             title: None,
             items,
             nested_comments,
+            from_one: Vec::new(),
+        }
+    }
+
+    /// The fields whose markdown strings count heading levels from `#`, as
+    /// [`from_markdown_from_one`](quillmark_content::markdown::from_markdown_from_one)
+    /// does, each a value of a row older than
+    /// [`STORAGE_V0_155_0`](super::STORAGE_V0_155_0) no schema has read yet. A
+    /// write of the field takes it off the list.
+    pub(crate) fn from_one(&self) -> &[String] {
+        &self.from_one
+    }
+
+    /// Set [`from_one`](Self::from_one) to the `names` this payload holds.
+    pub(crate) fn set_from_one(&mut self, names: impl IntoIterator<Item = String>) {
+        self.from_one.clear();
+        for name in names {
+            if self.get(&name).is_some() && !self.from_one.contains(&name) {
+                self.from_one.push(name);
+            }
         }
     }
 
@@ -348,6 +383,7 @@ impl Payload {
     /// removes an entry runs it: the new value need not carry the positions the
     /// old one's comments sat at.
     fn prune_nested(&mut self, key: &str) {
+        self.from_one.retain(|name| name != key);
         self.nested_comments.retain(
             |nc| !matches!(nc.container_path.first(), Some(PathSegment::Key(k)) if k == key),
         );
@@ -366,6 +402,7 @@ impl Payload {
         };
         *slot = value;
         let value = slot.as_json().clone();
+        self.from_one.retain(|name| name != key);
         self.nested_comments
             .retain(|nc| match nc.container_path.split_first() {
                 Some((PathSegment::Key(k), rest)) if k == key => holds_container(&value, rest),
@@ -389,6 +426,9 @@ impl Payload {
             return;
         };
         *slot = to.clone();
+        for name in self.from_one.iter_mut().filter(|name| *name == from) {
+            *name = to.clone();
+        }
         for nc in &mut self.nested_comments {
             if matches!(nc.container_path.first(), Some(PathSegment::Key(k)) if k == from) {
                 nc.container_path[0] = PathSegment::Key(to.clone());
@@ -571,17 +611,43 @@ impl Payload {
         self.iter().find(|(k, _)| *k == key).map(|(_, value)| value)
     }
 
+    /// Number of user fields a card's count holds, its title not among them.
+    pub(crate) fn field_count(&self) -> usize {
+        self.keys().filter(|key| *key != TITLE_FIELD).count()
+    }
+
     /// [`get`](Self::get) for a field of `schema`'s type: a title in the form
-    /// that type reads.
+    /// that type reads, and a markdown string that counts
+    /// [from `#`](Self::from_one) as the content it is.
     pub(crate) fn get_as(&self, key: &str, schema: &FieldSchema) -> Option<Cow<'_, QuillValue>> {
         match &self.title {
             Some(title) if key == TITLE_FIELD => Some(title_as(title, schema)),
-            _ => self.get(key).map(Cow::Borrowed),
+            _ => {
+                let read = |value| self.counted(key, value, schema, &mut Vec::new());
+                self.get(key).map(read)
+            }
         }
     }
 
-    /// [`to_index_map`](Self::to_index_map) for a card of `schema`, a title in
-    /// the form its field reads.
+    /// `value`, the field `key`'s, as [`get_as`](Self::get_as) reads it, what
+    /// its markdown drops pushed onto `drops` where it counts
+    /// [from `#`](Self::from_one).
+    pub(crate) fn counted<'a>(
+        &self,
+        key: &str,
+        value: &'a QuillValue,
+        schema: &FieldSchema,
+        drops: &mut Vec<(Vec<PathSegment>, ImportWarning)>,
+    ) -> Cow<'a, QuillValue> {
+        if !self.from_one.iter().any(|name| name == key) {
+            return Cow::Borrowed(value);
+        }
+        let read = crate::reader::read_from_one(value.as_json(), schema, drops);
+        Cow::Owned(QuillValue::from_json(read))
+    }
+
+    /// [`to_index_map`](Self::to_index_map) for a card of `schema`, each value
+    /// as [`get_as`](Self::get_as) reads it.
     pub(crate) fn fields_as(&self, schema: Option<&CardSchema>) -> IndexMap<String, QuillValue> {
         let mut map = self.to_index_map();
         if let (Some(title), Some(field)) = (
@@ -589,6 +655,15 @@ impl Payload {
             schema.and_then(|schema| schema.fields.get(TITLE_FIELD)),
         ) {
             map[TITLE_FIELD] = title_as(title, field).into_owned();
+        }
+        for name in &self.from_one {
+            if let Some(field) = schema.and_then(|schema| schema.fields.get(name))
+                && let Some(value) = map.get_mut(name)
+            {
+                *value = self
+                    .counted(name, value, field, &mut Vec::new())
+                    .into_owned();
+            }
         }
         map
     }
@@ -601,7 +676,7 @@ impl Payload {
     /// The name and the value are the caller's to validate, as
     /// `Card::store_field` does. The count is this payload's own: an append past
     /// [`MAX_FIELD_COUNT`] is [`PayloadViolation::TooManyFields`], and a replace
-    /// never fails.
+    /// never fails, nor does a title.
     pub(crate) fn insert(
         &mut self,
         key: impl Into<String>,
@@ -616,16 +691,13 @@ impl Payload {
             return Ok(self.insert_item(key, value)?.or(old));
         };
         let old = self.remove(TITLE_FIELD);
-        if title.is_some() && old.is_none() {
-            self.check_room()?;
-        }
         self.title = title;
         Ok(old)
     }
 
     /// Refuse a field more than [`MAX_FIELD_COUNT`].
     fn check_room(&self) -> Result<(), PayloadViolation> {
-        let count = self.len() + 1;
+        let count = self.field_count() + 1;
         match count > MAX_FIELD_COUNT {
             true => Err(PayloadViolation::TooManyFields {
                 count,
@@ -646,10 +718,10 @@ impl Payload {
     ) -> Option<(usize, Vec<&'n str>)> {
         let present: std::collections::HashSet<&str> = self.keys().map(String::as_str).collect();
         let mut added: std::collections::HashSet<&'n str> = std::collections::HashSet::new();
-        let mut count = present.len();
+        let mut count = self.field_count();
         let mut past = Vec::new();
         for name in names {
-            if present.contains(name) || !added.insert(name) {
+            if name == TITLE_FIELD || present.contains(name) || !added.insert(name) {
                 continue;
             }
             count += 1;
@@ -686,7 +758,9 @@ impl Payload {
                 }
             }
         }
-        self.check_room()?;
+        if key != TITLE_FIELD {
+            self.check_room()?;
+        }
         self.items.push(PayloadItem::Field { key, value });
         Ok(None)
     }

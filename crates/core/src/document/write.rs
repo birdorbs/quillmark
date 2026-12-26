@@ -477,24 +477,13 @@ impl Card {
     ) -> Result<Receipt, EditError> {
         write(self)?;
         let after = self.read(target)?;
-        let change = diff::diff(&before, &after).map_err(|e| EditError::change(e.into()))?;
-        let applied = change::apply(&before, &change).map_err(EditError::change)?;
-        let dropped_anchors = change::lost_anchors(&before, &after, |_| true);
         let hash = self.hash_now(target, &after);
-        Ok(Receipt {
-            applied: applied.applied,
-            hash,
-            dropped_anchors,
-            moved_anchors: applied.moved,
-            warnings,
-            minted: applied.minted,
-            counted: Counted::Content(Arc::new(before)),
-        })
+        receipt(before, &after, hash, warnings)
     }
 
     /// The hash of `now`, the value at `target`: the one the last write left
     /// there, or `now` hashed.
-    fn hash_now(&self, target: Target<'_>, now: &Content) -> String {
+    pub(super) fn hash_now(&self, target: Target<'_>, now: &Content) -> String {
         let held = match target.field() {
             None => self.hashes.body(),
             Some(name) => self.hashes.field(name),
@@ -616,4 +605,26 @@ fn steps_in(change: &Change) -> usize {
             _ => 1,
         })
         .sum()
+}
+
+/// The receipt of a write that took `before`, the value the caller read, to
+/// `after`, which hashes to `hash`: the change between them, in scalars.
+pub(super) fn receipt(
+    before: Content,
+    after: &Content,
+    hash: String,
+    warnings: Vec<ImportWarning>,
+) -> Result<Receipt, EditError> {
+    let change = diff::diff(&before, after).map_err(|e| EditError::change(e.into()))?;
+    let applied = change::apply(&before, &change).map_err(EditError::change)?;
+    let dropped_anchors = change::lost_anchors(&before, after, |_| true);
+    Ok(Receipt {
+        applied: applied.applied,
+        hash,
+        dropped_anchors,
+        moved_anchors: applied.moved,
+        warnings,
+        minted: applied.minted,
+        counted: Counted::Content(Arc::new(before)),
+    })
 }

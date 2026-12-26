@@ -196,10 +196,11 @@ impl<'a> TypedWriter<'a> {
     /// The hash of the main card's body or a field through its schema: the
     /// base [`revise`](Self::revise) checks. A `richtext` or `text`
     /// field hashes its content however it is stored, ids and anchors
-    /// included, any other type its stored value. A described title stored as
-    /// a string that would open a block, `# one` or `1. x`, hashes anew once
-    /// [`Quill::conform`](crate::quill::Quill::conform) reads it as one line.
-    /// An undeclared name fails with [`EditError::UnknownField`].
+    /// included, any other type its stored value. A title hashes anew once
+    /// [`Quill::conform`](crate::quill::Quill::conform) rests it under its
+    /// kind's codec, where it was stored under the other or the kind's `title`
+    /// field is of a type that holds no text. An undeclared name fails with
+    /// [`EditError::UnknownField`].
     pub fn hash_of<'t>(&self, target: impl Into<Target<'t>>) -> Result<String, EditError> {
         hash_impl(self.doc.main(), Some(&self.config.main), target.into())
     }
@@ -267,7 +268,7 @@ impl<'a> TypedWriter<'a> {
     }
 
     /// A schema-bound writer for the composable card at `index`. The card's
-    /// Its kind resolves its [`CardSchema`]; an unknown kind carries no schema,
+    /// kind resolves its [`CardSchema`]; an unknown kind carries no schema,
     /// so every typed write on it but the title's fails with
     /// [`EditError::UnknownField`] (write such a card opaquely through
     /// [`Unchecked::store_field`](crate::document::Unchecked::store_field)).

@@ -166,7 +166,9 @@ import type {
 	CoreSurface,
 	init as initFn,
 	Quill as RuntimeQuill,
-	Document as RuntimeDocument
+	Document as RuntimeDocument,
+	QuillCardTitle,
+	QuillSchema
 } from '../../../pkg/runtime/runtime.d.ts';
 
 // No gated name is among the module's VALUE exports. `Extract` collapses to
@@ -188,6 +190,11 @@ const fromTree: RuntimeQuill = gated.Quill.fromTree(new Map<string, Uint8Array>(
 const parsed: RuntimeDocument = gated.Document.parse('# Hi');
 void fromTree;
 void parsed;
+
+// A kind's label is a string, and its title what it says of one.
+const { label, title } = {} as QuillSchema[string];
+void (label satisfies string | undefined);
+void (title satisfies QuillCardTitle | undefined);
 
 // A worker session is the live one awaited: the same members, each taking the same
 // arguments and answering the same value or a promise of it.

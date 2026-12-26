@@ -115,7 +115,7 @@ fn test_a_missing_root_block_names_the_mistake() {
     for (markdown, expected) in [
         (
             "```\n$quill: q\n```\n\nBody\n",
-            &["line 1 opens a code block", "`~~~yaml`"][..],
+            &["Line 1 opens a code block", "`~~~yaml`"][..],
         ),
         (
             "# Memo\n\n  ~~~yaml\n  $quill: q\n  ~~~\n\nBody\n",
@@ -129,7 +129,10 @@ fn test_a_missing_root_block_names_the_mistake() {
             "# Memo\n\n---\n---\n\nBody\n",
             &["Line 3 opens `---` YAML front matter"],
         ),
-        ("$quill: sample_memo\nauthor: Orby\n", &["without a fence"]),
+        (
+            "$quill: sample_memo\nauthor: Orby\n",
+            &["outside a `~~~yaml` block"],
+        ),
         (
             "# note :: N\n\n~~~yaml\n$quill: q\n~~~\n",
             &["Line 1 opens a card"],

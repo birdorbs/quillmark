@@ -43,15 +43,13 @@ fn missing_root_message(markdown: &str, unclosed_root: Option<&UnclosedRoot>) ->
         );
         if let Some((line, text)) = near_closer {
             msg.push_str(&format!(
-                " The line `{}` at line {} does not close it: a closing fence is at \
-                 column zero and at least as long as the opener.",
+                " The line `{}` at line {} does not close it: the line that does is at \
+                 column zero and at least as long as the one that opened it.",
                 text,
                 line + 1
             ));
         }
-        msg.push_str(
-            " Add a line repeating the opening fence, without `yaml`, after the last field",
-        );
+        msg.push_str(" Add the block's opening line again, without `yaml`, after the last field");
         if let Some(key) = last_field {
             msg.push_str(&format!(" (`{key}`)"));
         }
@@ -82,16 +80,16 @@ fn missing_root_message(markdown: &str, unclosed_root: Option<&UnclosedRoot>) ->
         )
     } else if names_quill(first) {
         format!(
-            "Line {line} starts the document's fields without a fence. Add a line `~~~yaml` above \
-             them and a line `~~~` below the last."
+            "Line {line} starts the document's fields outside a `~~~yaml` block. Add a line `~~~yaml` \
+             above them and a line `~~~` below the last."
         )
     } else if first.starts_with([' ', '\t']) && first.trim_start().starts_with("~~~") {
         format!(
-            "The fence at line {line} is indented, and a fields block starts at column zero. \
+            "The `~~~` at line {line} is indented, and a fields block starts at column zero. \
              Dedent the whole block, so nested fields keep their relative indentation."
         )
     } else if first.starts_with("~~~") || first.starts_with("```") {
-        format!("The fence at line {line} opens a code block. Write it as `~~~yaml`.")
+        format!("Line {line} opens a code block. Write it as `~~~yaml`.")
     } else if let Some(card) = super::fences::card_line_at(first) {
         let title = Some(card.title).filter(|title| !title.is_empty());
         let escaped = card_line_for(card.word, title).replacen("::", "\\::", 1);
@@ -461,11 +459,12 @@ pub(super) fn build_block(
     };
 
     // Field-count check (spec §8), after `$`-key extraction so the bound is on
-    // user-data fields.
+    // user-data fields. The title is none.
     if let Some(serde_json::Value::Object(ref map)) = yaml_value {
-        if map.len() > crate::error::MAX_FIELD_COUNT {
+        let count = map.len() - usize::from(map.contains_key(TITLE_FIELD));
+        if count > crate::error::MAX_FIELD_COUNT {
             return Err(ParseError::TooManyFields {
-                count: map.len(),
+                count,
                 max: crate::error::MAX_FIELD_COUNT,
             });
         }

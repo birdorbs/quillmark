@@ -468,7 +468,7 @@ class Quill:
     def to_authoring(self, doc: Document) -> dict[str, Any]:
         """Return a document as the JSON `from_authoring` reads."""
     def from_authoring(self, value: dict[str, Any]) -> Document:
-        """Make a document from a dict of `fields`, `body` and `cards`."""
+        """Make a document from a dict of `title`, `fields`, `body` and `cards`."""
     def writer(self, doc: Document) -> Writer:
         """Bind a writer to `doc`."""
     def reader(self, doc: Document) -> Reader:
