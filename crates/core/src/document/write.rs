@@ -39,7 +39,8 @@ pub enum Target<'a> {
     /// The title, an absent one the empty content. A write that leaves it more
     /// than one line is refused.
     Title,
-    /// A richtext field, an absent one the empty content.
+    /// A richtext field, an absent one the empty content. [`TITLE_FIELD`] is
+    /// [`Title`](Self::Title), unless the card holds a field of that name.
     Field(&'a str),
 }
 
@@ -507,7 +508,11 @@ impl Card {
         content: Content,
     ) -> Result<String, EditError> {
         let hash = content_hash(&content);
-        if target == Target::Title && !crate::quill::Shape::Line.admits(&content) {
+        // A `title` field is a value no title holds, which a write may edit.
+        let held = self.payload();
+        let titles = target == Target::Title
+            || target == Target::Field(TITLE_FIELD) && held.get(TITLE_FIELD) == held.title_value();
+        if titles && !crate::quill::Shape::Line.admits(&content) {
             return Err(EditError::FieldNotSingleLine {
                 field: TITLE_FIELD.to_string(),
                 codec: super::edit::CODEC_RICHTEXT.to_string(),

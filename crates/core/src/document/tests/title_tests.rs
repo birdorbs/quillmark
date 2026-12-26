@@ -199,6 +199,53 @@ fn every_verb_reaches_the_title() {
     assert_eq!(doc.main().title(), None);
 }
 
+/// A write that names the title by its field name holds it to one line, and a
+/// `title` field no title holds stays one a write may edit.
+#[test]
+fn a_write_by_name_keeps_the_title_one_line() {
+    let two = quillmark_content::markdown::from_markdown("one\n\ntwo")
+        .unwrap()
+        .content;
+    for source in [
+        "# The *Long* Night\n\n~~~yaml\n$quill: q\n~~~\n",
+        "~~~yaml\n$quill: q\n~~~\n",
+    ] {
+        let doc = parse(source);
+        for text in ["one\n\ntwo", "one\ntwo", "- one", "## one"] {
+            let mut written = doc.clone();
+            let refused = written
+                .main_mut()
+                .revise(Target::Field(TITLE_FIELD), text, None);
+            assert_eq!(
+                refused.unwrap_err().code(),
+                "edit::field_not_single_line",
+                "{text:?}"
+            );
+            assert_eq!(written, doc);
+        }
+        let mut written = doc.clone();
+        assert!(
+            written
+                .main_mut()
+                .replace(Target::Field(TITLE_FIELD), &two, None)
+                .is_err()
+        );
+        assert_eq!(written, doc);
+    }
+
+    let mut doc = parse("~~~yaml\n$quill: q\ntitle: |-\n  one\n\n  two\n~~~\n");
+    let _ = doc
+        .main_mut()
+        .revise(Target::Field(TITLE_FIELD), "one\n\nthree", None)
+        .unwrap();
+    assert_eq!(doc.main().title(), None);
+    let _ = doc
+        .main_mut()
+        .revise(Target::Field(TITLE_FIELD), "one", None)
+        .unwrap();
+    assert_eq!(doc.main().title_markdown().as_deref(), Some("one"));
+}
+
 /// A revise of a document's source keeps the anchors on a title's text that
 /// survives.
 #[test]
