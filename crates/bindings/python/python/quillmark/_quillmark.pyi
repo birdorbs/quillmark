@@ -224,8 +224,7 @@ class Document:
     def main(self) -> dict[str, Any]:
         """The main card, as a dict of `kind`, `quill`, `title`, `payload_items`, `ext`, `seed` and `body`.
 
-        `title` is a content dict, or a string a quill's parse has not read. As a field name,
-        `title` reads and writes it.
+        `title` is a content dict. As a field name, `title` reads and writes it.
         A snapshot: changing it does not change the document.
         """
     @property

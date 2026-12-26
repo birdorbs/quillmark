@@ -9,7 +9,6 @@
 //! `$ext`/`$seed` are opaque mappings that carry no field-name invariant, but
 //! do carry the depth bound.
 
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use quillmark_content::markdown::ImportError;
@@ -1500,7 +1499,7 @@ impl Card {
         if matches!(schema.r#type, FieldType::Text { .. }) {
             let text = committed_text(name, body.into(), schema)?;
             let held = self.payload.get_as(name, schema);
-            let formatted = name == super::TITLE_FIELD && matches!(held, Some(Cow::Owned(_)));
+            let titled = name == super::TITLE_FIELD && self.payload.title_value().is_some();
             let mut before = match held {
                 None => Content::empty(),
                 Some(v) => Codec::Text
@@ -1510,7 +1509,7 @@ impl Card {
             before.codec = Codec::Text.content();
             let revised = Self::revision(&before, &text)?;
             // The title's own words leave its formatting be.
-            if formatted && revised.content == before {
+            if titled && revised.content == before {
                 let hash = self.hash_now(target, &self.read(target)?);
                 return super::write::receipt(before.clone(), &before, hash, Vec::new());
             }

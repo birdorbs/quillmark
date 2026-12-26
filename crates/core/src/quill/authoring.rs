@@ -5,13 +5,15 @@ use serde_json::{Map as JsonMap, Value as JsonValue};
 
 use super::schema::{AUTHORING_KIND_KEY, SchemaCodec, build_transform_schema};
 use super::seed::main_reference;
-use super::{CardSchema, Quill, QuillConfig};
+use super::{CardSchema, FieldSchema, Quill, QuillConfig};
+use crate::document::edit::resolve_field_write;
 use crate::document::{
     Card, Document, EditError, Parsed, TITLE_FIELD, import_body_at, payload::as_title,
 };
 use crate::error::{Diagnostic, Severity};
 use crate::path::DocPath;
 use crate::reader::{Leaves, project_value};
+use crate::value::QuillValue;
 
 /// The code every structural refusal of [`Quill::from_authoring`] carries: a
 /// value whose shape is not the authoring document's.
@@ -93,7 +95,8 @@ impl Quill {
         }
         let main = document.main_card_mut();
         let base = DocPath::main();
-        fill_card(main, root, &base, "", &mut errors, &mut warnings);
+        let schema = Some(&self.config().main);
+        fill_card(main, schema, root, &base, "", &mut errors, &mut warnings);
 
         let cards = match root.get("cards") {
             None | Some(JsonValue::Null) => &[][..],
@@ -134,7 +137,16 @@ impl Quill {
                 }
             };
             let base = DocPath::card(Some(kind), index);
-            fill_card(&mut card, envelope, &base, &at, &mut errors, &mut warnings);
+            let schema = self.config().card_kind(kind);
+            fill_card(
+                &mut card,
+                schema,
+                envelope,
+                &base,
+                &at,
+                &mut errors,
+                &mut warnings,
+            );
             if let Err(e) = document.push_read_card(card) {
                 errors.push(edit_error(&e, &base));
             }
@@ -157,11 +169,7 @@ fn authoring_card(card: &Card, schema: Option<&CardSchema>) -> JsonMap<String, J
     let mut envelope = JsonMap::new();
     let mut fields = JsonMap::new();
     let own_title = schema.is_none_or(|s| !s.fields.contains_key(TITLE_FIELD));
-    if own_title && let Some(title) = card.payload().title_value() {
-        let title = match title.as_json() {
-            JsonValue::String(title) => Some(title.clone()),
-            _ => card.title_markdown(),
-        };
+    if own_title && let Some(title) = card.title_markdown() {
         envelope.insert(TITLE_FIELD.to_string(), title.into());
     }
     let authored = card.payload().fields_as(schema);
@@ -191,9 +199,12 @@ fn authoring_card(card: &Card, schema: Option<&CardSchema>) -> JsonMap<String, J
 }
 
 /// Store an envelope's `title`, `fields` and `body` on `card`. `at` prefixes
-/// the envelope's own keys in a shape error.
+/// the envelope's own keys in a shape error. A `title` among the fields is read
+/// by `schema`, whose field may take its words literally, and the envelope's own
+/// as markdown.
 fn fill_card(
     card: &mut Card,
+    schema: Option<&CardSchema>,
     envelope: &JsonMap<String, JsonValue>,
     base: &DocPath,
     at: &str,
@@ -211,7 +222,11 @@ fn fill_card(
                 ));
                 continue;
             }
-            if let Err(e) = card.store_field(name, value.clone()) {
+            let value = match super::cell(schema, name) {
+                Some(field) if name == TITLE_FIELD => read_title(value, field, base, warnings),
+                _ => QuillValue::from_json(value.clone()),
+            };
+            if let Err(e) = card.store_field(name, value) {
                 errors.push(edit_error(&e, base));
             }
         }
@@ -223,7 +238,9 @@ fn fill_card(
             "is written under `fields` too; keep one",
         )),
         Some(value @ JsonValue::String(_)) if as_title(value).is_some() => {
-            if let Err(e) = card.store_field(TITLE_FIELD, value.clone()) {
+            let field = super::TitleCardSchema::plain();
+            if let Err(e) = card.store_field(TITLE_FIELD, read_title(value, field, base, warnings))
+            {
                 errors.push(edit_error(&e, base));
             }
         }
@@ -248,6 +265,24 @@ fn fill_card(
             &pointer(at, "body"),
             "must be a Markdown string",
         )),
+    }
+}
+
+/// `value` as `field` reads a title, what it drops warned of. One the field
+/// refuses stays as written, for conform to report.
+fn read_title(
+    value: &JsonValue,
+    field: &FieldSchema,
+    base: &DocPath,
+    warnings: &mut Vec<Diagnostic>,
+) -> QuillValue {
+    let value = QuillValue::from_json(value.clone());
+    match resolve_field_write(TITLE_FIELD, &value, field, base) {
+        Ok((title, drops)) => {
+            warnings.extend(drops);
+            title
+        }
+        Err(_) => value,
     }
 }
 

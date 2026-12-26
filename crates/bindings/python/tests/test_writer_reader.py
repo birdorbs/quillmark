@@ -358,9 +358,8 @@ schema:
     assert [line for line in lines if line.startswith("# ")] == [
         "# chapter :: The *Longest* Night",
         "# chapter :: Dawn",
-        "# chapter ::",
+        "# chapter :: Dusk *again*",
     ]
-    assert "title: Dusk *again*" in lines
 
     source = "~~~yaml\n$quill: titled@1.0\n~~~\n\n# formula ::\n\n~~~yaml\ntitle: 2 * 3 * 4\n~~~\n"
     literal = quill.parse(source)

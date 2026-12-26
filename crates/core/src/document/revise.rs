@@ -15,7 +15,7 @@ use super::card_id::{self, is_card_id, reminted_warning};
 use super::edit::EditError;
 use super::emit::{canonical_content, emit_payload_fields};
 use super::write::keeps_ext_islands;
-use super::{Card, Codec, Document, Parsed, Revising, TITLE_FIELD, dropped_constructs};
+use super::{Card, Document, Parsed, Revising, TITLE_FIELD, dropped_constructs};
 use crate::error::{Diagnostic, ParseError, Severity};
 use crate::path::DocPath;
 use crate::value::QuillValue;
@@ -311,18 +311,11 @@ fn revise_card(
     warnings: &mut Vec<Diagnostic>,
     moves: &mut Moves,
 ) -> Card {
-    if let (Some(markdown), Some(mut title)) = (&source.title, stored.title()) {
+    if let (Some(markdown), Some(title)) = (&source.title, stored.title()) {
         let at = at.title();
-        // A `#` line is markdown, whatever its title was read as before. The
-        // kind that read it as plain still does where its words stand.
-        let codec = title.codec;
-        title.codec = quillmark_content::model::Codec::Rich;
         match revise_body(&title, markdown, &at, warnings) {
             Ok(Some(revised)) => {
-                let mut revised = title_of_heading(revised).title;
-                if revised.text == title.text && revised.is_plain() {
-                    revised.codec = codec;
-                }
+                let revised = title_of_heading(revised).title;
                 incoming.payload_mut().set_title(Some(&revised));
             }
             Ok(None) => {}
@@ -336,13 +329,6 @@ fn revise_card(
         incoming.payload().title_value(),
     ) {
         let mut title = title.as_json().clone();
-        if let JsonValue::String(text) = &mut title
-            && held.as_json().is_object()
-            && Codec::of_object(held.as_json()) == Codec::Richtext
-        {
-            let line = crate::quill::Shape::Line.admit();
-            *text = quillmark_content::markdown::admitting(text, line).into_owned();
-        }
         let places = (&at.title(), &from.title());
         revise_value(held.as_json(), &mut title, places, warnings, moves);
         incoming

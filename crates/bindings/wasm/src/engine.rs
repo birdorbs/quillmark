@@ -227,16 +227,15 @@ export type PayloadItem =
  * `$` system entries are hoisted to named fields: `kind`,
  * `id` (the `$id`, composable cards only), `quill` (`$quill`
  * `name@version`, main card only), `ext` (`$ext`), and `seed` (the `$seed`
- * per-kind overlay map, main card only). `title` is the card's title, absent
- * where it has none: one line of `Content`, or a string until a quill's parse or
- * `conform` reads it. `payloadItems` carries user fields
- * and comments in order.
+ * per-kind overlay map, main card only). `title` is the card's title, one line of
+ * `Content`, absent where it has none. `payloadItems` carries user fields and
+ * comments in order.
  */
 export interface Card {
     kind: string;
     id?: string;
     quill?: string;
-    title?: Content | string;
+    title?: Content;
     ext?: Record<string, unknown>;
     seed?: Record<string, unknown>;
     payloadItems: PayloadItem[];

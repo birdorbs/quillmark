@@ -82,7 +82,7 @@ describe('Document JSON DTO: toStored / fromStored', () => {
     const restored = Document.fromStored(doc.toStored())
 
     expect(restored.equals(doc)).toBe(true)
-    expect(restored.main.title).toBe('New Title')
+    expect(restored.main.title.text).toBe('New Title')
     expect(restored.cards[0].kind).toBe('note')
     expect(exportMarkdown(restored.cards[0].body)).toBe('Hello')
   })
@@ -151,8 +151,9 @@ describe('Document editor surface: storeField / removeField', () => {
   it('storeField writes a field and removeField returns it, undefined when absent', () => {
     const doc = Document.parse(TEST_MARKDOWN)
     doc._uncheckedStoreField('title', 'Updated')
-    expect(doc.main.title).toBe('Updated')
-    expect(doc.removeField('title')).toBe('Updated')
+    const { title } = doc.main
+    expect(title.text).toBe('Updated')
+    expect(doc.removeField('title')).toEqual(title)
     expect(doc.main.title).toBeUndefined()
     expect(doc.removeField('title')).toBeUndefined()
   })
@@ -166,7 +167,7 @@ describe('Document editor surface: addresses', () => {
     expect(write(Object.create({ card: 0 }))).toThrow('addr must be a plain object')
     expect(write(Object.defineProperty({}, 'crad', { value: 0 }))).toThrow('unknown key `crad`')
     expect(write(Object.create(Object.assign(Object.create(null), { crad: 0 })))).toThrow('unknown key `crad`')
-    expect(doc.main.title).not.toBe('x')
+    expect(doc.main.title.text).toBe('Test Document')
   })
 
   it('a value whose read throws is refused, and the document stays readable and writable', () => {
@@ -189,7 +190,7 @@ describe('Document editor surface: addresses', () => {
     }
     expect(() => doc.read({ get card() { throw new Error('getter threw') } })).toThrow(/throws: getter threw/)
     doc._uncheckedStoreField('title', 'y')
-    expect(doc.main.title).toBe('y')
+    expect(doc.main.title.text).toBe('y')
   })
 
   it('a number JSON cannot hold is refused, where it would read back as null', () => {

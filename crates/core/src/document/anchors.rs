@@ -317,14 +317,7 @@ impl Document {
                 }
                 Some(out)
             }
-            // A string holds no anchor, and the kind it waits for says how it
-            // reads.
-            [DocSeg::Title]
-                if card
-                    .payload()
-                    .title_value()
-                    .is_some_and(|title| !title.as_json().is_string()) =>
-            {
+            [DocSeg::Title] if card.payload().title_value().is_some() => {
                 let mut title = card.title()?;
                 let before = title.clone();
                 let out = f(&mut title);

@@ -386,6 +386,10 @@ fn a_malformed_declaration_is_refused_by_code() {
             "reserved_field_name",
         ),
         (
+            "  fields:\n    title: { type: date }\n",
+            "reserved_field_name",
+        ),
+        (
             "  fields:\n    f:\n      type: array\n      ui: { layout: table }\n      items:\n        \
              type: object\n        properties:\n          c: { type: array, items: { type: text } }\n",
             "table_column_not_leaf",
@@ -1174,10 +1178,7 @@ fn a_title_reaches_the_plate_where_its_kind_prints_one() {
     let cards = &plate["$cards"];
     assert_eq!(text(&plate["$title"]).as_deref(), Some("The Long Night"));
     assert!(marked(&plate["$title"]));
-    assert_eq!(
-        text(&cards[0]["title"]).as_deref(),
-        Some("The *Long* Night")
-    );
+    assert_eq!(text(&cards[0]["title"]).as_deref(), Some("The Long Night"));
     assert!(!marked(&cards[0]["title"]));
     assert!(marked(&cards[1]["title"]));
     assert!(cards[2].get("title").is_none() && cards[3].get("title").is_none());
@@ -1206,7 +1207,7 @@ fn a_title_a_kind_cannot_use_warns() {
         codes("# A title of more than thirty characters\n\n~~~yaml\n$quill: q@1.0\n~~~\n"),
         one("validation::over_length", "main.title")
     );
-    for title in ["[a]", "{a: 1}", "\"a\\n\\nb\"", "\"![x](y.png)\""] {
+    for title in ["[a]", "{a: 1}", "\"a\\n\\nb\""] {
         let source =
             format!("~~~yaml\n$quill: q@1.0\n~~~\n\n# note ::\n\n~~~yaml\ntitle: {title}\n~~~\n");
         assert_eq!(
@@ -1217,20 +1218,6 @@ fn a_title_a_kind_cannot_use_warns() {
         let doc = quill.parse(&source).unwrap().document;
         assert!(quill.compile_data(&doc, test_date()).is_ok(), "{title}");
     }
-    let object = quill_from_yaml(
-        "quill: { name: q, version: \"1.0.0\", backend: typst, description: d }\n\
-         schema: { main: { fields: { title: { type: object, properties: { a: { type: text } } } } } }\n",
-    );
-    let doc = object
-        .parse("# T\n\n~~~yaml\n$quill: q@1.0\n~~~\n")
-        .unwrap();
-    let diags = object.validate(&doc.document);
-    let codes = diags.iter().map(|d| (d.code.as_deref(), d.path.as_deref()));
-    assert_eq!(
-        codes.collect::<Vec<_>>(),
-        [(Some("validation::type_mismatch"), Some("main.title"))]
-    );
-
     let parsed = quill
         .parse("~~~yaml\n$quill: q@1.0\ntitle: \"a\\n\\nb\"\n~~~\n")
         .unwrap();
@@ -1287,9 +1274,8 @@ schema:
     );
 }
 
-/// A `text` field named `title` prints a string as written, wherever it came
-/// from, and a title that holds formatting by its words: an equation as its
-/// source.
+/// A `text` field named `title` prints its title's words, an equation as its
+/// source, and a string its quill writes there is those words.
 #[test]
 fn a_text_title_prints_a_string_as_written() {
     let quill = quill_from_yaml(TITLES);
@@ -1300,14 +1286,9 @@ fn a_text_title_prints_a_string_as_written() {
         assert!(title.get("marks").is_none() && title.get("islands").is_none());
         title["text"].as_str().unwrap().to_string()
     };
-    let load = |mut row: serde_json::Value, title: serde_json::Value| {
-        row["cards"][0]["title"] = title;
-        Document::from_stored(&row.to_string()).unwrap().document
-    };
     for literal in ["$E=mc^2$", "Vec<T>", "a *b* c", "2 \\* 3 [x](y)", "# one"] {
         let empty = blank().unwrap().document;
-        let row = serde_json::to_value(&empty).unwrap();
-        let mut stored = load(row, literal.into());
+        let mut stored = older_chapter(literal);
         assert_eq!(print(&stored), literal);
         assert_eq!(quill.conform(&mut stored).unwrap(), []);
         assert_eq!(print(&stored), literal);
@@ -1335,7 +1316,10 @@ fn a_text_title_prints_a_string_as_written() {
         raw.unchecked()
             .store_field(Some(0), "title", serde_json::json!(literal))
             .unwrap();
-        assert_eq!(print(&raw), literal);
+        let held = raw.cards()[0].title_markdown().unwrap();
+        let line = format!("~~~yaml\n$quill: q\n~~~\n\n# chapter :: {literal}\n");
+        let line = Document::parse(&line).unwrap().document.cards()[0].title_markdown();
+        assert_eq!(Some(held), line, "with no quill at hand it is markdown");
 
         let mut typed = empty.clone();
         let mut writer = quill.writer(&mut typed);
@@ -1357,8 +1341,7 @@ fn a_text_title_prints_a_string_as_written() {
     .unwrap()
     .content
     .to_value();
-    let row = serde_json::to_value(blank().unwrap().document).unwrap();
-    let mut doc = load(row, formatted.clone());
+    let mut doc = chapter_titled(formatted.clone());
     assert_eq!(print(&doc), "The energy of $E=mc^2$");
     let held = doc.cards()[0].title();
     let mut writer = quill.writer(&mut doc);
@@ -1383,10 +1366,31 @@ fn chapter_titled(title: serde_json::Value) -> Document {
     serde_json::from_value(row).unwrap()
 }
 
-/// A document revise that leaves an unread `text` title alone leaves it as it
-/// was, whatever block its words would open as markdown.
+/// A document of an older row whose `chapter` holds `title` as a string.
+fn older_chapter(title: &str) -> Document {
+    let field = |key: &str, value: &str| serde_json::json!({"type": key, "value": value});
+    let body = quillmark_content::markdown::from_plaintext("Text.").to_value();
+    let row = serde_json::json!({
+        "schema": crate::document::STORAGE_V0_154_0,
+        "main": {
+            "payload": {"items": [field("quill", "q@1.0")]},
+            "body": quillmark_content::markdown::from_plaintext("").to_value(),
+        },
+        "cards": [{
+            "payload": {"items": [
+                field("kind", "chapter"),
+                {"type": "field", "key": "title", "value": title},
+            ]},
+            "body": body,
+        }],
+    });
+    serde_json::from_value(row).unwrap()
+}
+
+/// A document revise that leaves an older row's title alone leaves its words,
+/// whatever block they would open as markdown.
 #[test]
-fn a_document_revise_leaves_an_unread_text_title_as_written() {
+fn a_document_revise_leaves_an_older_title_as_written() {
     let quill = quill_from_yaml(TITLES);
     for title in [
         "1. One",
@@ -1397,12 +1401,14 @@ fn a_document_revise_leaves_an_unread_text_title_as_written() {
         "  indented",
         "a *b*",
     ] {
-        let mut doc = chapter_titled(title.into());
+        let mut doc = older_chapter(title);
+        let held = doc.cards()[0].title();
         let edited = doc.to_markdown().replace("Text.", "Other text.");
         let _ = quill.writer(&mut doc).revise_document(&edited).unwrap();
         let read = quill.reader(&doc);
         let read = read.at(Some(0)).unwrap().get("title").unwrap().unwrap();
         assert_eq!(read.as_str(), Some(title));
+        assert_eq!(doc.cards()[0].title(), held);
     }
 }
 
@@ -1457,10 +1463,9 @@ fn a_formatted_text_title_revises_in_its_words() {
     assert_eq!(receipt.dropped_anchors.len(), 1);
 }
 
-/// A title read as plain text stays so through a revise with no quill at hand
-/// that keeps its words, so the hash stands.
+/// A revise with no quill at hand that keeps a title's words keeps the hash.
 #[test]
-fn an_unbound_revise_keeps_a_plain_titles_codec() {
+fn an_unbound_revise_keeps_a_titles_words() {
     let quill = quill_from_yaml(TITLES);
     let source = "~~~yaml\n$quill: q@1.0\n~~~\n\n# chapter :: Vec\\<T>\n\nText.\n";
     let mut doc = quill.parse(source).unwrap().document;
@@ -1596,29 +1601,23 @@ fn a_conformed_title_is_the_titles_resting_form() {
     assert_eq!(serde_json::to_string(&loaded.document).unwrap(), saved);
 }
 
-/// A quill reads a title by its kind, so one it has read stands on its `#` line
-/// and reads back from there to an equal document.
+/// A title written in a block stands on its `#` line and reads back from there
+/// to an equal document, whatever its kind.
 #[test]
-fn a_read_title_stands_on_its_line_and_reads_back() {
+fn a_blocks_title_stands_on_its_line_and_reads_back() {
     let quill = quill_from_yaml(
         r#"
 quill: { name: q, version: "1.0.0", backend: typst, description: d }
 schema:
   main: { title: { description: t }, fields: {} }
   literal: { fields: { title: { type: text } } }
-  dated: { fields: { title: { type: date } } }
 "#,
     );
     let source = "~~~yaml\n$quill: q@1.0\ntitle: a *b*\n~~~\n\n\
-                  # literal ::\n\n~~~yaml\ntitle: 2 * 3 * 4\n~~~\n\n\
-                  # dated ::\n\n~~~yaml\ntitle: 2026-01-12\n~~~\n";
+                  # literal ::\n\n~~~yaml\ntitle: 2 * 3 * 4\n~~~\n";
     let doc = quill.parse(source).unwrap().document;
     let written = doc.to_markdown();
-    for line in [
-        "# a *b*\n",
-        "# literal :: 2 \\* 3 \\* 4\n",
-        "# dated :: 2026-01-12\n",
-    ] {
+    for line in ["# a *b*\n", "# literal :: 2 \\* 3 \\* 4\n"] {
         assert!(written.contains(line), "{written}");
     }
     let read = quill.parse(&written).unwrap();

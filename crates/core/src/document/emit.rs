@@ -127,7 +127,7 @@ impl Document {
 }
 
 /// A card's `#` line, its fields block and its text, each apart by a blank
-/// line. A title no kind has read yet stays in the block, as the string it is.
+/// line.
 /// A card of no fields writes no block, but where its text opens with code its
 /// card would read as one.
 fn emit_card(out: &mut String, card: &Card, at: &DocPath, anchors: Option<&Anchors>) {
@@ -135,13 +135,8 @@ fn emit_card(out: &mut String, card: &Card, at: &DocPath, anchors: Option<&Ancho
         None => quillmark_content::markdown::to_markdown(content),
         Some(anchors) => annotated(content, &path, anchors),
     };
-    let unread = card
-        .payload()
-        .title_value()
-        .filter(|title| title.as_json().is_string());
     let title = card
         .title()
-        .filter(|_| unread.is_none())
         .map(|title| on_title_line(title, |title| spell(title, at.title())));
     let title = title.as_deref();
     match card.kind().filter(|_| *at != DocPath::main()) {
@@ -157,12 +152,7 @@ fn emit_card(out: &mut String, card: &Card, at: &DocPath, anchors: Option<&Ancho
     }
 
     let mut fields = String::new();
-    emit_items(
-        &mut fields,
-        card.payload(),
-        unread,
-        anchors.map(|a| (at, a)),
-    );
+    emit_items(&mut fields, card.payload(), anchors.map(|a| (at, a)));
     let body = spell(card.body(), at.body());
     if !fields.is_empty() || super::fences::opens_fields(&body) {
         ensure_blank_above(out);
@@ -397,8 +387,23 @@ impl KeyPos {
 
 /// Walk the unified item list and emit each entry. An `inline: true` comment
 /// immediately following a non-comment item is consumed as that item's trailer.
+/// The title leads, its words as they are where it has no formatting.
 pub(super) fn emit_payload_items(out: &mut String, payload: &Payload) {
-    emit_items(out, payload, payload.title_value(), None);
+    if let Some(title) = payload.title() {
+        let words = match title.is_plain() {
+            true => title.text,
+            false => quillmark_content::markdown::to_markdown(&title),
+        };
+        emit_field_at(
+            out,
+            TITLE_FIELD,
+            &words.into(),
+            KeyPos::Line(0),
+            EmitCtx::EMPTY,
+            None,
+        );
+    }
+    emit_items(out, payload, None);
 }
 
 /// The payload's fields alone, without its comments or `$` keys.
@@ -412,45 +417,14 @@ pub(super) fn emit_payload_fields(out: &mut String, payload: &Payload) {
     }
 }
 
-/// [`emit_payload_items`], each content field annotated with its anchors
-/// collected under the card at `annotate`'s path, and `title` below the `$` keys
-/// above the first field.
-fn emit_items(
-    out: &mut String,
-    payload: &Payload,
-    title: Option<&crate::value::QuillValue>,
-    annotate: Option<(&DocPath, &Anchors)>,
-) {
+/// [`emit_payload_items`] without the title, each content field annotated with
+/// its anchors collected under the card at `annotate`'s path.
+fn emit_items(out: &mut String, payload: &Payload, annotate: Option<(&DocPath, &Anchors)>) {
     let items = payload.items();
     let comments = Comments::by_owner(payload.nested_comments());
     let comments_of = |key: &str| comments.get(key).unwrap_or(EmitCtx::EMPTY.comments);
-    let head = items
-        .iter()
-        .position(|item| matches!(item, PayloadItem::Field { .. }))
-        .unwrap_or(items.len());
-    let is_key = |item: &PayloadItem| !matches!(item, PayloadItem::Comment { .. });
-    let title_at = items[..head].iter().rposition(is_key).map_or(0, |last| {
-        let trailed = matches!(
-            items.get(last + 1),
-            Some(PayloadItem::Comment { inline: true, .. })
-        );
-        last + 1 + usize::from(trailed)
-    });
-    let mut title = title.map(|title| title.as_json());
-    let mut emit_title = |out: &mut String| {
-        if let Some(title) = title.take() {
-            let ctx = EmitCtx {
-                project_content: true,
-                ..EmitCtx::EMPTY
-            };
-            emit_field_at(out, TITLE_FIELD, title, KeyPos::Line(0), ctx, None);
-        }
-    };
     let mut i = 0;
     while i < items.len() {
-        if i == title_at {
-            emit_title(out);
-        }
         let trailer = items.get(i + 1).and_then(|next| match next {
             PayloadItem::Comment { text, inline: true } => Some(text.as_str()),
             _ => None,
@@ -490,7 +464,6 @@ fn emit_items(
         }
         i += if consumed_trailer { 2 } else { 1 };
     }
-    emit_title(out);
 }
 
 /// The projection of a content object under the codec it names, or `None`

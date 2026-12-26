@@ -170,14 +170,15 @@ fn a_title_in_a_block_yields_to_its_line() {
     let (title, hint) = read("", "Block");
     assert_eq!(title, "Block");
     assert!(hint.contains("`# note :: Block`"), "{hint}");
-    for (value, title) in [
-        ("a *b*", "a b"),
-        ("'x {#y}'", "x {#y}"),
-        ("'a :: b'", "a :: b"),
+    for (value, title, line) in [
+        ("a *b*", "a b", "a *b*"),
+        ("'a :: b'", "a :: b", r"a \:: b"),
+        ("2 * 3 * 4", "2 * 3 * 4", r"2 \* 3 \* 4"),
+        ("|\n  a *b*", "a b", "a *b*"),
     ] {
         let (text, hint) = read("", value);
         assert_eq!(text, title);
-        assert!(hint.contains("`# note :: <title>`"), "{hint}");
+        assert!(hint.contains(&format!("`# note :: {line}`")), "{hint}");
     }
     for value in ["Block", "[a, b]"] {
         let (title, hint) = read(" Line", value);
@@ -200,19 +201,42 @@ fn a_title_in_a_block_yields_to_its_line() {
     assert!(card.payload().get("title").is_some());
 }
 
-/// A title no kind has read is the string it was written as, in the block, and
-/// reads back as that string.
+/// A `title` in a block reads as it would on its `#` line: the same content, the
+/// same warnings for what one line cannot hold, and written back on that line.
 #[test]
-fn an_unread_title_stays_in_its_block() {
-    let source = "~~~yaml\n$quill: q\ntitle: a *b*\nx: 1\n~~~\n";
-    let doc = parsed(source).document;
-    assert_eq!(doc.to_markdown(), source);
-
-    let source = format!("{ROOT}\n# note ::\n\n~~~yaml\ntitle: 2 * 3 * 4\n# why\nx: 1\n~~~\n");
-    assert_eq!(unnamed(parsed(&source).document).to_markdown(), source);
+fn a_title_in_a_block_reads_as_on_its_line() {
+    for title in [
+        "a *b*",
+        "1. One",
+        "x {#y}",
+        r"Vec\<T>",
+        "![Orby](orby.png) *at* work",
+        "Why $$E = mc^2$$ holds",
+        "&amp; R&D",
+    ] {
+        let line = parsed(&format!(
+            "{ROOT}\n# note :: {title}\n\n~~~yaml\nx: 1\n~~~\n"
+        ));
+        let block = parsed(&format!(
+            "{ROOT}\n# note ::\n\n~~~yaml\ntitle: '{title}'\nx: 1\n~~~\n"
+        ));
+        let mut warnings = warned(&block);
+        assert_eq!(
+            warnings.pop(),
+            Some(("parse::title_in_block", "cards.note[0].title")),
+            "{title}"
+        );
+        assert_eq!(warnings, warned(&line), "{title}");
+        let (line, block) = (unnamed(line.document), unnamed(block.document));
+        assert_eq!(line, block, "{title}");
+        assert_eq!(line.to_markdown(), block.to_markdown());
+    }
 
     let source = "~~~yaml\n# which\n$quill: q # pinned\ntitle: T\n# why\nx: 1\n~~~\n";
-    assert_eq!(parsed(source).document.to_markdown(), source);
+    assert_eq!(
+        parsed(source).document.to_markdown(),
+        "# T\n\n~~~yaml\n# which\n$quill: q # pinned\n# why\nx: 1\n~~~\n"
+    );
 }
 
 /// What one line cannot hold stays in a title as words, and warns.

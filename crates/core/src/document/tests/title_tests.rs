@@ -89,15 +89,17 @@ fn an_older_rows_title_field_is_the_cards_title() {
                 if title.is_object() {
                     assert_eq!(held.to_value(), title, "{schema}");
                 }
-                assert_eq!(
-                    card.title_markdown().as_deref(),
-                    Some("The *Printer* Chronicles"),
-                    "{schema}"
-                );
+                let words = match title.as_str() {
+                    Some(literal) => literal,
+                    None => "The Printer Chronicles",
+                };
+                assert_eq!(held.text, words, "{schema}");
+                assert_eq!(held.is_plain(), title.is_string(), "{schema}");
             }
             let saved = serde_json::to_value(&doc).unwrap();
             assert_eq!(saved["schema"], STORAGE_V0_155_0);
-            assert_eq!(saved["main"]["title"], title);
+            let held = doc.main().title().unwrap().to_value();
+            assert_eq!(saved["main"]["title"], held);
             assert_eq!(saved["main"]["kind"], "main");
             assert_eq!(saved["cards"][0]["kind"], "chapter");
             assert_eq!(
@@ -134,7 +136,13 @@ fn a_title_field_no_title_can_hold_stays_a_field() {
         assert_eq!(doc.main().title(), None);
         assert_eq!(doc.main().payload().get(TITLE_FIELD), None);
     }
-    for other in [json!(2024), json!(["a"]), json!("one\n\ntwo")] {
+    for other in [
+        json!(2024),
+        json!(["a"]),
+        json!("one\n\ntwo"),
+        json!("one\ntwo"),
+        json!("one\n"),
+    ] {
         let doc: Document = serde_json::from_value(stored(STORAGE_V0_154_0, &other)).unwrap();
         assert_eq!(doc.main().title(), None);
         assert_eq!(
@@ -143,6 +151,67 @@ fn a_title_field_no_title_can_hold_stays_a_field() {
         );
         let saved = serde_json::to_value(&doc).unwrap();
         assert_eq!(serde_json::from_value::<Document>(saved).unwrap(), doc);
+    }
+}
+
+/// An older row's title string is its words, whatever markdown would make of
+/// them. They stand through any number of saves and of trips to markdown, and
+/// neither trip spells them otherwise the second time.
+#[test]
+fn an_older_rows_title_string_is_its_words() {
+    for words in [
+        "a *b* c",
+        "Vec<T>",
+        "$x$",
+        "$$x$$",
+        "1. One",
+        "# one",
+        "- x",
+        "> q",
+        "2 \\* 3 [x](y)",
+        "![Orby](orby.png)",
+        "&amp;",
+        "a :: b",
+        "\\::",
+        "{-}",
+        "One {#one}",
+        "[^1]",
+        "\ta\tb",
+        "  led",
+        "trailed  ",
+        "\u{a0}held\u{a0}",
+        "line\u{2028}apart",
+    ] {
+        let doc: Document =
+            serde_json::from_value(stored(STORAGE_V0_154_0, &json!(words))).unwrap();
+        let title = doc.main().title().unwrap();
+        assert_eq!(title, quillmark_content::markdown::from_plaintext(words));
+        assert!(title.is_plain(), "{words:?}");
+
+        let saved = serde_json::to_string(&doc).unwrap();
+        let loaded = Document::from_stored(&saved).unwrap();
+        assert!(
+            !loaded
+                .warnings
+                .iter()
+                .any(|w| w.path.as_deref() == Some("main.title")),
+            "{words:?}"
+        );
+        assert_eq!(loaded.document, doc);
+        assert_eq!(loaded.document.hash(), doc.hash());
+        assert_eq!(serde_json::to_string(&loaded.document).unwrap(), saved);
+
+        let markdown = doc.to_markdown();
+        let mut trip = Document::parse(&markdown).unwrap().document;
+        for _ in 0..3 {
+            assert_eq!(trip.main().title(), Some(title.clone()), "{markdown}");
+            assert_eq!(trip.to_markdown(), markdown);
+            trip = Document::parse(&trip.to_markdown()).unwrap().document;
+        }
+
+        let mut revised = doc.clone();
+        let _ = revised.revise(&markdown).unwrap();
+        assert_eq!(revised.main().title(), Some(title));
     }
 }
 
@@ -312,8 +381,8 @@ fn a_blank_title_reports_what_it_held() {
     assert_eq!(loaded.warnings[0].path.as_deref(), Some("main.title"));
 }
 
-/// A card crosses the wire with its title as it rests: a string its kind has
-/// not read, or content under the codec it names.
+/// A card crosses the wire with its title as content, and one built with a
+/// string is given markdown.
 #[test]
 fn a_card_crosses_the_wire_with_its_title() {
     let mut doc = parse("~~~yaml\n$quill: q\n~~~\n\n# chapter ::\n");
@@ -322,20 +391,21 @@ fn a_card_crosses_the_wire_with_its_title() {
         .unwrap();
     let card = &doc.cards()[0];
     let mut wire = serde_json::to_value(crate::document::CardWire::from(card)).unwrap();
-    assert_eq!(wire["title"], "The *Long* Night");
+    assert_eq!(wire["title"], content("The *Long* Night").to_value());
     let back = |wire: &Value| {
         Card::try_from(serde_json::from_value::<crate::document::CardWire>(wire.clone()).unwrap())
     };
     assert_eq!(&back(&wire).unwrap(), card);
-    for mut title in [content("The *Long* Night"), content("Vec")] {
-        if title.marks.is_empty() {
-            title.codec = quillmark_content::model::Codec::Plain;
-        }
-        wire["title"] = title.to_value();
-        assert_eq!(back(&wire).unwrap().title(), Some(title));
+    wire["title"] = "The *Long* Night".into();
+    assert_eq!(&back(&wire).unwrap(), card);
+    let mut plain = content("Vec");
+    plain.codec = quillmark_content::model::Codec::Plain;
+    wire["title"] = plain.to_value();
+    assert_eq!(back(&wire).unwrap().title(), Some(content("Vec")));
+    for refused in [json!(3), json!("one\n\ntwo")] {
+        wire["title"] = refused;
+        assert!(back(&wire).is_err());
     }
-    wire["title"] = 3.into();
-    assert!(back(&wire).is_err());
 }
 
 /// A card's title is none of the fields its count holds, so a card at the

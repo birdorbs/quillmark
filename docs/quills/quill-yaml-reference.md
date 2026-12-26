@@ -72,7 +72,7 @@ Some paths are never part of a quill: `.git`, `target`, `node_modules` and `out`
 
 `schema:` declares what a document holds, one entry per card: `main`, the document itself, and each [card kind](#card-kinds). Every entry takes the same keys: `fields`, and optionally `label`, `description`, `title` and `body`. A card kind also takes `seed`. A document's first part is `main`, and each card names its kind on the line that opens it.
 
-Field keys are `snake_case` at every depth, and `body` is reserved for the card's own body, as `title` is where the card declares a [`title`](#card-level-title). Fields display in the order they are declared.
+Field keys are `snake_case` at every depth, and `body` is reserved for the card's own body, as `title` is where the card declares a [`title`](#card-level-title). A field named `title` holds the card's title, so it is `text` or `richtext`. Fields display in the order they are declared.
 
 ### Field properties
 

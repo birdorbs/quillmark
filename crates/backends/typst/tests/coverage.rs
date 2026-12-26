@@ -8,7 +8,7 @@ schema:
   main:
     fields:
       name: { type: enum, values: [Pam, Jim] }
-      title: { type: enum, values: [Roster, Register] }
+      heading: { type: enum, values: [Roster, Register] }
       stratifications:
         type: array
         items:
@@ -27,7 +27,7 @@ fn coverage_names_what_claims_reach_and_what_nothing_does() {
 #import "@local/quillmark-helper:0.2.0" as qm
 #set page(width: 400pt, height: 300pt, margin: 20pt)
 #qm.data.name
-#qm.ink(qm.data, "title")
+#qm.ink(qm.data, "heading")
 #let rr = qm.data.stratifications.sorted(key: s => s.year)
 #table(columns: 2, ..rr.map(s => (qm.region(s.at("$path") + "year")[#s.year], [#s.rank])).flatten())
 "#;
@@ -35,7 +35,7 @@ fn coverage_names_what_claims_reach_and_what_nothing_does() {
         &common::quill_with_plate(&common::yaml(SCHEMA), plate),
         &serde_json::json!({
             "name": "Pam",
-            "title": "Roster",
+            "heading": "Roster",
             "stratifications": [
                 { "year": 2027, "rank": "Maj" },
                 { "year": 2026, "rank": "Capt" },
@@ -52,7 +52,7 @@ fn coverage_names_what_claims_reach_and_what_nothing_does() {
         got,
         [
             ("name".to_string(), None),
-            ("title".to_string(), reached("title")),
+            ("heading".to_string(), reached("heading")),
             (
                 "stratifications.0.year".to_string(),
                 reached("stratifications.0.year")
