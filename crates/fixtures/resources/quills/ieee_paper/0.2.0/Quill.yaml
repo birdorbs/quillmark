@@ -1,0 +1,114 @@
+# yaml-language-server: $schema=https://quillmark.dev/schemas/quill.schema.json
+quill:
+  name: ieee_paper
+  version: 0.2.0
+  backend: typst
+  description: A two-column academic paper in IEEE style, with numbered equations, tables, citations and references
+  license: MIT-0
+  homepage: https://typst.app/universe/package/charged-ieee
+  requires: ">=0.155"
+schema:
+  main:
+    label: Paper
+    description: The paper's title block, abstract and references. Its text is in the section cards.
+    title:
+      description: The paper's title.
+      example: Kepler's Third Law, From the Planets to the Moons of Jupiter
+    fields:
+      authors:
+        type: array
+        description: Up to three authors print abreast. Leave out what an author does not need.
+        items:
+          type: object
+          properties:
+            name: { type: text, description: Full name. }
+            department: { type: richtext, description: Department or role. }
+            organization: { type: richtext, description: University or company. }
+            location: { type: richtext, description: City and country. }
+            email: { type: text, description: Prints as a mailto link. }
+        example:
+          - { name: Dolores Sitamet, department: Department of Physics, organization: University of Birdorbs }
+      abstract:
+        type: richtext
+        shape: blocks
+        example: We compare the distances and periods of five planets and four moons, and find that each family keeps Kepler's third law to within 0.2%.
+        description: A brief summary of the paper. Leave blank for none.
+      index_terms:
+        type: array
+        items: { type: richtext }
+        example: [Orbits, Planets, Moons]
+        description: Keywords, printed after the abstract.
+      paper_size:
+        type: enum
+        values: [us_letter, a4]
+        default: us_letter
+        description: Also sets the margins.
+      figure_supplement:
+        type: enum
+        values: [Fig., Figure]
+        default: Fig.
+        description: How the text refers to a figure. Computer-related publications use Figure.
+      bibliography:
+        type: bibliography
+        description: The references as BibTeX entries, the contents of a .bib file.
+        example: |-
+          @book{kepler1619,
+            title={Harmonices Mundi},
+            author={Kepler, Johannes},
+            year=1619
+          }
+          @book{newton1687,
+            title={Philosophiae Naturalis Principia Mathematica},
+            author={Newton, Isaac},
+            year=1687
+          }
+          @book{galilei1610,
+            title={Sidereus Nuncius},
+            author={Galilei, Galileo},
+            year=1610
+          }
+
+  section:
+    label: Section
+    description: One numbered section of the paper. A section titled Acknowledgment prints no number.
+    title:
+      description: The section's heading.
+      example: The law
+    body:
+      description: >-
+        The section's text. Start a subsection with ##, and one below it with ###. Caption an image,
+        table or code block with a paragraph starting ": " right after it. End a subsection's heading,
+        a display equation or a caption with a label, {#sec:id}, {#eq:id}, {#fig:id}, {#tbl:id} or {#lst:id},
+        and refer to it as @fig:id. Cite with [@key], [@key, p. 7] or, in the sentence, @{key}.
+      example: |
+        The farther a planet is from the Sun, the longer its year. Kepler found the exact rule in 1619 [@kepler1619], and @{newton1687} showed that it follows from gravity. With the period $T$ in years and the distance $a$ in astronomical units, it reads
+
+        $$\frac{T^2}{a^3} = 1$$ {#eq:law}
+
+        The same constant holds for **every** body that circles the Sun, from a comet to a gas giant.
+
+        ## Five planets
+
+        | Planet | $a$ | $T$ | $T^2/a^3$ |
+        | :--- | ---: | ---: | ---: |
+        | Mercury | 0.387 | 0.241 | 1.002 |
+        | Venus | 0.723 | 0.615 | 1.001 |
+        | Earth | 1.000 | 1.000 | 1.000 |
+        | Mars | 1.524 | 1.881 | 1.000 |
+        | Jupiter | 5.203 | 11.862 | 0.999 |
+
+        : Distance and period of five planets {#tbl:planets}
+
+        The last column of @tbl:planets stays within 0.2% of the value in @eq:law, over a range of distances of more than thirteen to one.
+
+        ## Why it holds
+
+        A planet on a circular orbit is held there by the pull of the Sun, whose mass is $M$. Setting that pull equal to the force the circle needs gives
+
+        $$\frac{G M}{a^2} = \frac{4 \pi^2 a}{T^2}$$ {#eq:balance}
+
+        and collecting $T$ and $a$ on one side leaves
+
+        $$\frac{T^2}{a^3} = \frac{4 \pi^2}{G M}$$ {#eq:newton}
+
+        The planet's own mass has dropped out. Only the mass at the centre is left, so the four moons that Galileo saw circling Jupiter [@galilei1610] keep a constant of their own, as @eq:law and @eq:newton require.
