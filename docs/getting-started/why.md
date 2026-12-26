@@ -28,7 +28,7 @@ Quillmark is for documents with a set format and many writers: memos, letters, i
 |---|---|
 | Fill in a document | A browser. No code and no account |
 | Make or change a template | YAML, plus [Typst](https://typst.app) or a PDF form. There is no visual designer, but [Claude Code](../quills/claude-code.md) can build one from example PDFs |
-| Put it to work | [A static web host](../app/deploy.mdx) for the editor, or a developer to [call it from code](../integration/index.mdx) |
+| Put it to work | [A static web host](../app/deploy.mdx) for the editor, or a developer to [call it from code](../code/index.mdx) |
 
 ## When it is the wrong tool
 
@@ -42,7 +42,7 @@ Quillmark is pre-1.0: `Quill.yaml`, the document Markdown and every API can chan
 
 - A breaking release ships a [migration guide](https://github.com/birdorbs/quillmark/blob/main/docs/migrations/index.md).
 - A released quill version never changes, and a document pinned to `letter@1.2` keeps rendering on every `1.2.x` patch ([Version a quill](../quills/versioning.md)).
-- Documents stored as [versioned JSON](../integration/index.mdx#store-documents) migrate forward on read. That format is guaranteed only from 1.0.
+- Documents stored as [versioned JSON](../code/index.mdx#store-documents) migrate forward on read. That format is guaranteed only from 1.0.
 
 ## In production
 

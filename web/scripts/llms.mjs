@@ -32,7 +32,7 @@ const topics = [
 	{
 		name: 'code',
 		title: 'Use it from code',
-		pages: ['integration', 'integration/llm', 'embed/editor', 'integration/operations']
+		pages: ['code', 'code/llm', 'embed/editor', 'code/operations']
 	}
 ];
 
