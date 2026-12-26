@@ -343,6 +343,18 @@ fn a_malformed_declaration_is_refused_by_code() {
         ("  ui: { bogus: 1 }\n", "invalid_ui"),
         ("  body: { bogus: 1 }\n", "invalid_body"),
         ("  title: \"{f}\"\n", "title_template"),
+        ("  title: { bogus: 1 }\n", "invalid_title"),
+        ("  label: Memo\n  title: Memo\n", "invalid_title"),
+        ("  title: { default: 47 }\n", "richtext_default_import"),
+        (
+            "  title: { max: 3, default: abcd }\n",
+            "default_over_length",
+        ),
+        ("  title: { default: }\n", "blank_key"),
+        (
+            "  title:\n  fields:\n    title: { type: text }\n",
+            "reserved_field_name",
+        ),
         (
             "  ui: { groups: [a] }\n  fields:\n    f: { type: text, ui: { group: b } }\n",
             "unknown_group",
@@ -814,6 +826,30 @@ fn an_enum_value_outside_its_domain_is_refused_and_a_case_slip_hints_the_member(
     assert!(hint.contains("`red`"), "got: {hint}");
 }
 
+/// `label:` names a kind and `title:` declares its title. A `title:` of text,
+/// how a kind was named before `label:`, still names it and declares nothing.
+#[test]
+fn a_text_title_is_the_label_and_any_other_declares_the_title() {
+    let load = |main: &str| config_with_sections(&main_section(main)).expect(main).main;
+
+    let named = load("  title: Memo\n  fields:\n    title: { type: text }\n");
+    assert_eq!(named.label.as_deref(), Some("Memo"));
+    assert_eq!(named.title, None);
+
+    let bare = load("  label: Memo\n  title:\n");
+    assert_eq!(bare.label.as_deref(), Some("Memo"));
+    assert_eq!(bare.title, Some(TitleCardSchema::default()));
+
+    let described = load("  title: { description: The subject., default: \"A *b*\", max: 9 }\n");
+    let title = described.title.as_ref().expect("a declared title").field();
+    assert_eq!(title.r#type, FieldType::RichText { shape: Shape::Line });
+    assert!(title.default_content.is_some(), "the default is imported");
+    assert_eq!(
+        serde_json::to_value(&described).unwrap()["title"],
+        serde_json::json!({ "description": "The subject.", "default": "A *b*", "max": 9 })
+    );
+}
+
 /// A card is a part someone writes. The loader sees the proxy (no body), never
 /// the fact (whether the kind interleaves), so it advises; and `main` keeps the
 /// key unwarned, a form having no root prose.
@@ -1024,6 +1060,10 @@ fn an_acroform_quill_declares_only_what_a_box_types() {
         (
             "  main:\n    body: {}\n    fields:\n      a: { type: text }\n",
             "quill::body_unsupported",
+        ),
+        (
+            "  main:\n    title:\n    fields:\n      a: { type: text }\n",
+            "quill::title_unsupported",
         ),
         (
             "  main:\n    fields:\n      a: { type: richtext }\n",

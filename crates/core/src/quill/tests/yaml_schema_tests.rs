@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use super::*;
 use crate::quill::config::QUILL_SECTION_KEYS;
-use crate::quill::types::{BODY_CARD_SCHEMA_KEYS, UI_CARD_SCHEMA_KEYS};
+use crate::quill::types::{BODY_CARD_SCHEMA_KEYS, TITLE_CARD_SCHEMA_KEYS, UI_CARD_SCHEMA_KEYS};
 
 const SCHEMA: &str = include_str!("../../../../../docs/schemas/quill.schema.json");
 const FIXTURE_QUILLS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../fixtures/resources/quills");
@@ -65,6 +65,7 @@ fn the_schema_names_every_key_the_loader_reads() {
     let schema = schema();
     assert_eq!(keys(&schema, "quill"), set(QUILL_SECTION_KEYS));
     assert_eq!(keys(&schema, "body"), set(BODY_CARD_SCHEMA_KEYS));
+    assert_eq!(keys(&schema, "card_title"), set(TITLE_CARD_SCHEMA_KEYS));
     assert_eq!(keys(&schema, "card_ui"), set(UI_CARD_SCHEMA_KEYS));
 
     let card = serde_expected(&format!("{HEADER}schema:\n  main:\n    zz: 1\n"));
@@ -220,6 +221,10 @@ fn the_schema_refuses_the_shape_errors_the_loader_refuses() {
         format!("{HEADER}schema:\n  main:\n    seed: {{}}\n"),
         format!("{HEADER}schema:\n  main:\n    body: {{ hidden: true }}\n"),
         format!("{HEADER}schema:\n  main:\n    ui: {{ title: Memo }}\n"),
+        format!("{HEADER}schema:\n  main:\n    title: {{ label: Memo }}\n"),
+        format!("{HEADER}schema:\n  main:\n    title: {{ max: many }}\n"),
+        format!("{HEADER}schema:\n  main:\n    title: [Memo]\n"),
+        format!("{HEADER}schema:\n  main:\n    label: {{}}\n"),
         format!("{HEADER}schema:\n  fields: {{}}\n"),
         format!("{HEADER}schema:\n  main: {{}}\nmain: {{}}\n"),
         format!("{HEADER}schema:\n  main: {{}}\ncard_kinds: {{}}\n"),

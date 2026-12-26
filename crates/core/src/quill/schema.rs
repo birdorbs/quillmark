@@ -183,7 +183,7 @@ fn authoring_envelope(config: &QuillConfig) -> serde_json::Value {
     );
     label(
         &mut root,
-        config.main.title.as_deref(),
+        config.main.label.as_deref(),
         config.main.description.as_deref(),
     );
     root.insert("type".to_string(), "object".into());
@@ -218,7 +218,7 @@ fn authoring_kind(card: &CardSchema) -> serde_json::Value {
     let mut schema = serde_json::Map::new();
     label(
         &mut schema,
-        card.title.as_deref(),
+        card.label.as_deref(),
         card.description.as_deref(),
     );
     schema.insert("type".to_string(), "object".into());
