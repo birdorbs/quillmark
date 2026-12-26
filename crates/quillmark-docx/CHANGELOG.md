@@ -2,10 +2,9 @@
 
 ## v1.2.1 - 2026-12-26
 
-- test: keep only the tests that guard something that matters (#3048)
-- test: trim redundant tests and test helpers (#3039)
-- docs: cut the guides and READMEs to what their reader came for (#3035)
-- docs: set the examples at Birdorbs Paper Company (#3029)
+Nothing to change on upgrade: the writer and its notices are as they were in 1.2.0.
+
+- **The README is shorter**, and says which Typst each major builds against under Versions (#3029, #3035).
 
 ## v1.2.0 - 2026-12-23
 
