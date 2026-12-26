@@ -1593,6 +1593,20 @@ impl Content {
     }
 }
 
+/// The levels of `kinds`, headings holding the count of their `#`s, which
+/// start at `##` where the text has no plain `#`.
+pub(crate) fn count_heading_levels<'a>(kinds: impl Iterator<Item = &'a mut BlockKind>) {
+    let mut levels: Vec<&mut u8> = kinds
+        .filter_map(|kind| match kind {
+            BlockKind::Heading { level, .. } => Some(level),
+            _ => None,
+        })
+        .collect();
+    if levels.iter().all(|level| **level > 1) {
+        levels.iter_mut().for_each(|level| **level -= 1);
+    }
+}
+
 /// Each heading of `kinds`, `text`'s blocks in order, past
 /// [`MAX_HEADING_LEVEL`](crate::MAX_HEADING_LEVEL) made a paragraph, answering
 /// the strong mark over each one's text. A blank one has no text to mark, and

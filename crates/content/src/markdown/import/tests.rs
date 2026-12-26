@@ -94,7 +94,7 @@ fn basic_blocks_import_as_text_line_kinds_and_containers() {
     type Lines = Vec<(LineKind, Vec<Level>)>;
     let cases: Vec<(&str, &str, Lines)> = vec![
         ("one\n\ntwo", "one\ntwo", vec![para(vec![]), para(vec![])]),
-        ("## Title", "Title", vec![(LineKind::heading(2), vec![])]),
+        ("## Title", "Title", vec![(LineKind::heading(1), vec![])]),
         ("> quoted", "quoted", vec![para(quote())]),
         ("", "", vec![para(vec![])]),
         ("---", "", vec![(LineKind::Rule, vec![])]),
@@ -1043,15 +1043,9 @@ fn crlf_imports_as_lf() {
 
 #[test]
 fn a_sixth_level_heading_imports_as_strong_text_and_reports() {
-    let imported = imp("a\n\n###### b *c*\n\nd");
-    let plain = imp("a\n\n**b *c***\n\nd");
-    assert_eq!(imported.content.marks, plain.content.marks);
-    assert!(
-        View::of(&imported.content)
-            .lines
-            .iter()
-            .all(|l| l.kind == LineKind::Para)
-    );
+    let imported = imp("# a\n\n###### b *c*\n\nd");
+    let plain = imp("# a\n\n**b *c***\n\nd");
+    assert_eq!(imported.content, plain.content);
     assert_eq!(
         imported.warnings,
         [ImportWarning {
@@ -1059,9 +1053,33 @@ fn a_sixth_level_heading_imports_as_strong_text_and_reports() {
             count: 1
         }]
     );
-    let blank = imp("######");
+    let blank = imp("# a\n\n######");
     assert_eq!(
-        View::of(&blank.content).lines[0].kind,
+        View::of(&blank.content).lines[1].kind,
         LineKind::heading(crate::MAX_HEADING_LEVEL)
     );
+}
+
+/// A text counts its heading levels from `##`, or from `#` where it holds a
+/// plain one: written either way, and in a container or as a setext heading.
+#[test]
+fn heading_levels_count_from_two_unless_a_plain_one_is_there() {
+    let levels = |md: &str| -> Vec<u8> {
+        let content = imp(md).content;
+        let kinds = content.blocks.iter().map(|b| b.kind.clone());
+        kinds
+            .filter_map(|kind| match kind {
+                BlockKind::Heading { level, .. } => Some(level),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(levels("## a\n\n### b\n\n###### c"), [1, 2, 5]);
+    assert_eq!(levels("### a"), [2]);
+    assert_eq!(levels("a\n---"), [1]);
+    assert_eq!(levels("# a\n\n## b"), [1, 2]);
+    assert_eq!(levels("a\n===\n\n## b"), [1, 2]);
+    assert_eq!(levels("## a\n\n> # b"), [2, 1]);
+    let md = "## a\n\n### b\n\n###### c";
+    assert_eq!(crate::markdown::to_markdown(&imp(md).content), md);
 }

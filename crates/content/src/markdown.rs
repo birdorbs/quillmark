@@ -116,6 +116,37 @@ pub fn from_markdown_unresolved(markdown: &str) -> Result<Imported, ImportError>
     Ok(Imported { content, warnings })
 }
 
+/// A `#` line's text where it opens a card, `word :: title`: the word before
+/// the `::`, the text past it, and the byte the `::` starts at. A `::` written
+/// `\::` opens none.
+pub fn card_line(text: &str) -> Option<CardLine<'_>> {
+    let text_at = text.len() - text.trim_start_matches([' ', '\t']).len();
+    let text = &text[text_at..];
+    let word_end = text
+        .find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-'))
+        .filter(|&end| end > 0)?;
+    let (word, rest) = text.split_at(word_end);
+    let marker = rest.trim_start_matches([' ', '\t']);
+    let title = marker.strip_prefix("::")?;
+    if marker.len() == rest.len() || !(title.is_empty() || title.starts_with([' ', '\t'])) {
+        return None;
+    }
+    Some(CardLine {
+        word,
+        title: title.trim_matches([' ', '\t']),
+        marker: text_at + text.len() - marker.len(),
+    })
+}
+
+/// What [`card_line`] reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CardLine<'a> {
+    pub word: &'a str,
+    /// Markdown, a closing run of `#`s and an attribute block included.
+    pub title: &'a str,
+    pub marker: usize,
+}
+
 /// The literal codec: each blank line a paragraph break and each other `\n`
 /// a hard break, so a run of `\n` past two that counts odd is a hard break
 /// then a paragraph break per pair. Every character is text, never syntax.

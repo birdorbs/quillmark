@@ -782,7 +782,7 @@ fn emit_leaf_block(ctx: &Ctx, range: std::ops::Range<usize>, out: &mut String) {
             label,
             unnumbered,
         } => {
-            for _ in 0..*level {
+            for _ in 0..=*level {
                 out.push('#');
             }
             out.push(' ');
@@ -1225,6 +1225,13 @@ fn render_inline(ctx: &Ctx, i: usize, heading: bool, dollar: bool) -> String {
         let end = md.len();
         md.insert(end - 1, '\\');
         for point in points.iter_mut().filter(|p| **p == end) {
+            *point += 1;
+        }
+    }
+    if heading && let Some(card) = crate::markdown::card_line(&md) {
+        let at = card.marker;
+        md.insert(at, '\\');
+        for point in points.iter_mut().filter(|p| **p > at) {
             *point += 1;
         }
     }

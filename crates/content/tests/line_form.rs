@@ -11,7 +11,7 @@ use quillmark_content::lines::model::{Content, Island, Line, LineKind, Lines, Ma
 use quillmark_content::lines::serial::from_canonical_value;
 use quillmark_content::markdown;
 use quillmark_content::migrate::from_lines;
-use quillmark_content::model::{Content as V2, ISLAND_SLOT, IslandType};
+use quillmark_content::model::{BlockKind, Content as V2, ISLAND_SLOT, IslandType};
 use serde_json::{Value, json};
 
 /// The v1 values a build that still wrote the line form stored: each entry
@@ -76,8 +76,26 @@ fn as_the_line_form_held(mut c: V2) -> V2 {
     c
 }
 
+/// `c` with its heading levels counted from its highest, since the line form
+/// counted a source's `#`s and an import counts a text with no plain `#` from
+/// `##`.
+fn from_its_highest_heading(mut c: V2) -> V2 {
+    let mut levels: Vec<&mut u8> = c
+        .blocks
+        .iter_mut()
+        .filter_map(|block| match &mut block.kind {
+            BlockKind::Heading { level, .. } => Some(level),
+            _ => None,
+        })
+        .collect();
+    let highest = levels.iter().map(|level| **level).min().unwrap_or(1);
+    levels.iter_mut().for_each(|level| **level -= highest - 1);
+    c
+}
+
 /// A stored v1 value reads as the content its source imports to, but for an
-/// equation in a cell, by either door, the same on every read.
+/// equation in a cell and the level headings start at, by either door, the
+/// same on every read.
 #[test]
 fn a_stored_value_migrates_to_what_its_source_imports_to() {
     for (name, md, v1) in corpus() {
@@ -86,9 +104,15 @@ fn a_stored_value_migrates_to_what_its_source_imports_to() {
         assert_eq!(v2.validate(), Ok(()), "{name}");
         assert_eq!(from_lines(&rt), v2, "{name}");
         assert_eq!(V2::from_json(&v1.to_string()).expect(&name), v2, "{name}");
+        // A sixth level migrates to strong text, and its source reads as a fifth.
+        let sixth = |line: &Value| line["attrs"]["level"] == 6;
+        if v1["lines"].as_array().unwrap().iter().any(sixth) {
+            continue;
+        }
+        let imported = markdown::from_markdown(&md).expect(&name).content;
         assert_eq!(
-            as_the_line_form_held(markdown::from_markdown(&md).expect(&name).content),
-            v2,
+            from_its_highest_heading(as_the_line_form_held(imported)),
+            from_its_highest_heading(v2),
             "{name}"
         );
     }

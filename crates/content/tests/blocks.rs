@@ -47,7 +47,7 @@ fn the_read_lists_each_block_with_its_markdown() {
         .into_iter()
         .map(|b| (b.kind, b.markdown))
         .collect();
-    assert_eq!(read[0], ("heading".into(), "# Title".into()));
+    assert_eq!(read[0], ("heading".into(), "## Title".into()));
     assert_eq!(read[1].1, "Alpha **one**.");
     assert_eq!(read[2].1, "- item a");
     assert_eq!(read[4].1, "  - nested c");
