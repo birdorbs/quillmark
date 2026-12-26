@@ -211,13 +211,15 @@ export type PayloadItem =
  * `$` system entries are hoisted to named fields: `kind` (the `$kind`),
  * `id` (the `$id`, composable cards only), `quill` (`$quill`
  * `name@version`, main card only), `ext` (`$ext`), and `seed` (the `$seed`
- * per-kind overlay map, main card only). `payloadItems` carries user fields
+ * per-kind overlay map, main card only). `title` is the card's title, one line
+ * of `Content`, absent where it has none. `payloadItems` carries user fields
  * and comments in order.
  */
 export interface Card {
     kind: string;
     id?: string;
     quill?: string;
+    title?: Content;
     ext?: Record<string, unknown>;
     seed?: Record<string, unknown>;
     payloadItems: PayloadItem[];
@@ -252,7 +254,7 @@ export interface FieldsSet {
 
 /**
  * A card written *into* a document, accepted by `doc.unchecked.insertCard`. Like
- * `Card`, but `body` also takes a markdown `string`, and every field but `kind`
+ * `Card`, but `title` and `body` also take a markdown `string`, and every field but `kind`
  * is optional (defaulting to no payload items and an empty body). A card
  * without an `id` is minted one where it is placed; one whose `id` is not a
  * card id, or is held by another card of the document, is refused.
@@ -261,6 +263,7 @@ export interface CardInput {
     kind: string;
     id?: string;
     quill?: string;
+    title?: Content | string;
     ext?: Record<string, unknown>;
     seed?: Record<string, unknown>;
     payloadItems?: PayloadItem[];
@@ -1053,7 +1056,7 @@ impl Document {
     /// format changes, not on every release.
     #[wasm_bindgen(js_name = currentStorageVersion)]
     pub fn current_storage_version() -> String {
-        quillmark_core::document::STORAGE_V0_154_0.to_string()
+        quillmark_core::document::STORAGE_V0_155_0.to_string()
     }
 
     /// The canonical `$quill` reference grammar as author-facing text: the same
@@ -2437,13 +2440,14 @@ const DOCPATH_TS: &'static str = r#"
  * One segment of a parsed `Diagnostic.path` (see `parseDocPath`). The head
  * carries the document-model root: `main` (only before `body`), a `card`
  * (`kind: null` is the unknown-kind `cards[i]` form), or a `field`; the tail is
- * `field` / `index` / a terminal `body`.
+ * a card's `title`, `field` / `index`, or a terminal `body`.
  */
 export type DocPathSeg =
     | { seg: "main" }
     | { seg: "card"; kind: string | null; index: number }
     | { seg: "field"; name: string }
     | { seg: "index"; index: number }
+    | { seg: "title" }
     | { seg: "body" };
 "#;
 
@@ -3005,6 +3009,9 @@ fn ext_map_to_js(
 fn card_to_js(card: &quillmark_core::document::Card) -> Result<JsValue, JsValue> {
     let mut wire = quillmark_core::document::CardWire::from(card);
     wire.body = card.body().to_value_in(quillmark_content::units::Utf16);
+    wire.title = card
+        .title()
+        .map(|title| title.to_value_in(quillmark_content::units::Utf16));
     for item in &mut wire.payload_items {
         if let quillmark_core::document::PayloadItemWire::Field { value, .. } = item {
             content::payload_out(value);
@@ -3017,7 +3024,16 @@ fn js_to_card(value: &JsValue) -> Result<quillmark_core::document::Card, JsValue
     // A flat `{ kind, fields }` object fails here rather than yielding an empty
     // card. A payload item is an internally tagged enum, read through
     // `deserialize_any` over every key, so its own deny holds without a walk.
-    const KEYS: &[&str] = &["kind", "id", "quill", "ext", "seed", "payloadItems", "body"];
+    const KEYS: &[&str] = &[
+        "kind",
+        "id",
+        "quill",
+        "title",
+        "ext",
+        "seed",
+        "payloadItems",
+        "body",
+    ];
     reject_unknown_keys(value, KEYS, "card", |k| {
         format!(
             "card has unknown field `{k}`; expected a CardInput \
@@ -3031,6 +3047,9 @@ fn js_to_card(value: &JsValue) -> Result<quillmark_core::document::Card, JsValue
             WasmError::from(format!("card must be a Card object: {e}")).to_js_value()
         })?;
     content::payload_in(&mut wire.body, "insertCard")?;
+    if let Some(title) = &mut wire.title {
+        content::payload_in(title, "insertCard")?;
+    }
     for item in &mut wire.payload_items {
         if let quillmark_core::document::PayloadItemWire::Field { value, .. } = item {
             content::payload_in(value, "insertCard")?;

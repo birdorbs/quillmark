@@ -1,4 +1,8 @@
 //! Quill schema and core type definitions.
+use std::sync::LazyLock;
+
+use crate::document::TITLE_FIELD;
+
 use std::collections::HashMap;
 
 use indexmap::IndexMap;
@@ -168,7 +172,16 @@ pub struct BodyCardSchema {
 pub(crate) const TITLE_CARD_SCHEMA_KEYS: &[&str] = &["description", "default", "example", "max"];
 
 /// The name a card's title is declared, addressed and lowered under.
-pub(crate) const TITLE_KEY: &str = "$title";
+pub const TITLE_KEY: &str = "$title";
+
+/// [`CardSchema::cell`] under `schema`, or of a card whose kind declares none:
+/// its title alone.
+pub(crate) fn cell<'a>(schema: Option<&'a CardSchema>, name: &str) -> Option<&'a FieldSchema> {
+    match schema {
+        Some(schema) => schema.cell(name),
+        None => (name == TITLE_FIELD).then(TitleCardSchema::plain),
+    }
+}
 
 /// A card kind's title: declared, the plate reads it as `$title`; absent, a
 /// title a writer types names the card for them alone.
@@ -181,6 +194,12 @@ pub struct TitleCardSchema {
 }
 
 impl TitleCardSchema {
+    /// The cell a title no kind describes is.
+    pub(crate) fn plain() -> &'static FieldSchema {
+        static PLAIN: LazyLock<TitleCardSchema> = LazyLock::new(TitleCardSchema::default);
+        PLAIN.field()
+    }
+
     pub(crate) fn new(mut field: FieldSchema) -> Self {
         field.name = TITLE_KEY.to_string();
         Self {
@@ -389,6 +408,26 @@ impl CardSchema {
             title: None,
             body: None,
             seed: None,
+        }
+    }
+
+    /// Each value this kind declares a card to hold beside its body: its
+    /// fields, then its title under [`TITLE_FIELD`].
+    pub fn cells(&self) -> impl Iterator<Item = (&str, &FieldSchema)> {
+        let title = self.title.as_ref().map(|t| (TITLE_FIELD, t.field()));
+        let fields = self.fields.iter();
+        fields.map(|(name, f)| (name.as_str(), f)).chain(title)
+    }
+
+    /// The schema a value named `name` is read and written through: the
+    /// field's, and for [`TITLE_FIELD`] where no field has that name the
+    /// title's. A title this kind does not declare is one line of `richtext`,
+    /// since every card may carry one.
+    pub fn cell(&self, name: &str) -> Option<&FieldSchema> {
+        match (self.fields.get(name), &self.title) {
+            (None, Some(title)) if name == TITLE_FIELD => Some(title.field()),
+            (None, None) if name == TITLE_FIELD => Some(TitleCardSchema::plain()),
+            (field, _) => field,
         }
     }
 }

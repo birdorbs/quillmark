@@ -431,3 +431,35 @@ schema:
         assert!(load(seed).is_ok(), "{seed}: {:?}", load(seed).err());
     }
 }
+
+/// An overlay names the title as `$title`, or as `title` where no `$title`
+/// stands, and a kind that says nothing of a title takes one.
+#[test]
+fn an_overlay_seeds_the_title() {
+    let quill = quill_from_yaml(QUILL);
+    let seeded = |value| {
+        let card = quill.seed_card("note", Some(&overlay(value))).unwrap();
+        card.title_markdown()
+    };
+    assert_eq!(
+        seeded(json!({"$title": "A *Note*"})).as_deref(),
+        Some("A *Note*")
+    );
+    assert_eq!(seeded(json!({"title": "Plain"})).as_deref(), Some("Plain"));
+    assert_eq!(
+        seeded(json!({"$title": "First", "title": "Second"})).as_deref(),
+        Some("First")
+    );
+    assert_eq!(seeded(json!({"$title": null})), None);
+
+    let doc = |title: &str| {
+        Document::parse(&format!(
+            "~~~\n$quill: seed_test@1.0\n$seed:\n  note:\n    $title: {title}\n~~~\n"
+        ))
+        .unwrap()
+        .document
+    };
+    assert_eq!(quill.validate(&doc("A note")), []);
+    let warned = quill.validate(&doc("{ a: 1 }"));
+    assert_eq!(warned[0].path.as_deref(), Some("$seed.note.$title"));
+}

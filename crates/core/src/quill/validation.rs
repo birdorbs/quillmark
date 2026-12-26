@@ -441,17 +441,16 @@ fn validate_fields_for_card(
     drops: &mut Vec<Diagnostic>,
 ) -> Vec<ValidationError> {
     let mut errors = Vec::new();
-    let mut field_names: Vec<&String> = card.fields.keys().collect();
-    field_names.sort();
+    let mut cells: Vec<(&str, &FieldSchema)> = card.cells().collect();
+    cells.sort_by_key(|(name, _)| *name);
 
-    for field_name in field_names {
-        let schema = &card.fields[field_name];
-        let path = base.field(field_name);
+    for (name, schema) in cells {
+        let path = base.field(name);
         // Absence is never malformed.
-        if let Some(value) = fields.get(field_name) {
+        if let Some(value) = fields.get_as(name, schema) {
             errors.extend(validate_value(
                 schema,
-                value,
+                &value,
                 &path,
                 ValueContext::Document,
                 drops,

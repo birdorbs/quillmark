@@ -242,7 +242,10 @@ impl Document {
             },
             _ => return false,
         };
-        let [DocSeg::Field { name }, tail @ ..] = &path.segs()[1..] else {
+        let [head, tail @ ..] = &path.segs()[1..] else {
+            return false;
+        };
+        let Some(name) = head.key() else {
             return false;
         };
         let Some(value) = card.payload().get(name) else {
@@ -314,7 +317,17 @@ impl Document {
                 }
                 Some(out)
             }
-            [DocSeg::Field { name }, tail @ ..] => {
+            [DocSeg::Title] if card.title().is_some() => {
+                let mut title = card.title()?;
+                let before = title.clone();
+                let out = f(&mut title);
+                if title != before {
+                    card.payload_mut().set_title(Some(&title));
+                }
+                Some(out)
+            }
+            [head, tail @ ..] => {
+                let name = head.key()?;
                 let (_, value) = card
                     .payload_mut()
                     .fields_mut()

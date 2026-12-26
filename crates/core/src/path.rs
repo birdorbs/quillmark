@@ -13,7 +13,7 @@
 //! root   := "main"                          // the main card
 //!         | "cards" "." kind "[" index "]"   // typed card
 //!         | "cards" "[" index "]"            // unknown-kind card (the only bare-index root)
-//! segment:= "." field | "[" index "]" | ".body"
+//! segment:= "." field | "[" index "]" | ".title" | ".body"
 //! kind   := [a-z_][a-z0-9_]*
 //! field  := (plain | escape)*
 //! plain  := any byte other than "." "[" "]" "\"
@@ -32,8 +32,10 @@
 //!
 //! Every document-model path is **rooted**, which makes the grammar total
 //! against a field named for a root: a main field literally named `cards` is
-//! `main.cards`. One residual: a field literally named `body` renders
-//! `<root>.body` and collides with the body terminal, accepted, not guarded.
+//! `main.cards`. A card's title is `<root>.title`, which a field named `title`
+//! shares, since a write of that field writes the title. One residual: a field
+//! literally named `body` renders `<root>.body` and collides with the body
+//! terminal, accepted, not guarded.
 //!
 //! This is the document-model namespace, distinct from the plate-JSON
 //! `data.$cards` array template authors see: sigiled `$cards` is glue delivered
@@ -43,6 +45,7 @@
 //! [`field`](DocPath::field) segment: the one **unrooted** form, verbatim and
 //! never parsed.
 
+use crate::document::TITLE_FIELD;
 use crate::value::PathSegment;
 use std::fmt;
 use std::str::FromStr;
@@ -63,8 +66,22 @@ pub enum DocSeg {
     Field { name: String },
     /// An array index.
     Index { index: usize },
+    /// A card's or the document's title (`.title`), under the root alone. A
+    /// kind declaring a field named `title` reads it there too.
+    Title,
     /// A card or main body (`.body`), always terminal.
     Body,
+}
+
+impl DocSeg {
+    /// The payload key this segment names: a field's own, or the title's.
+    pub fn key(&self) -> Option<&str> {
+        match self {
+            DocSeg::Field { name } => Some(name),
+            DocSeg::Title => Some(TITLE_FIELD),
+            _ => None,
+        }
+    }
 }
 
 /// A canonical document-model path: an ordered [`DocSeg`] list with one
@@ -110,8 +127,12 @@ impl DocPath {
     }
 
     /// This path extended by a field segment. The name is stored verbatim, so
-    /// a config-space prefix (`$seed.<kind>`) can ride as an opaque head.
+    /// a config-space prefix (`$seed.<kind>`) can ride as an opaque head. Under
+    /// a root, `title` is the [title](DocSeg::Title).
     pub fn field(&self, name: &str) -> Self {
+        if name == TITLE_FIELD && matches!(self.segs[..], [DocSeg::Main | DocSeg::Card { .. }]) {
+            return self.title();
+        }
         self.pushing(DocSeg::Field {
             name: name.to_owned(),
         })
@@ -120,6 +141,11 @@ impl DocPath {
     /// This path extended by an array index segment.
     pub fn index(&self, index: usize) -> Self {
         self.pushing(DocSeg::Index { index })
+    }
+
+    /// This path extended by the title segment.
+    pub fn title(&self) -> Self {
+        self.pushing(DocSeg::Title)
     }
 
     /// This path extended by the terminal body segment.
@@ -159,8 +185,8 @@ impl DocPath {
 }
 
 impl fmt::Display for DocPath {
-    /// A `Field` takes a leading `.` unless it heads the path; `Index` and
-    /// `Body` never do; the roots are self-contained heads.
+    /// A `Field` takes a leading `.` unless it heads the path; the roots are
+    /// self-contained heads.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for (i, seg) in self.segs.iter().enumerate() {
             match seg {
@@ -177,6 +203,7 @@ impl fmt::Display for DocPath {
                     write_escaped_field(f, name)?;
                 }
                 DocSeg::Index { index } => write!(f, "[{index}]")?,
+                DocSeg::Title => write!(f, ".{TITLE_FIELD}")?,
                 DocSeg::Body => f.write_str(".body")?,
             }
         }
@@ -373,11 +400,16 @@ fn parse_card_root(segs: &[DocSeg]) -> Option<(DocSeg, &[DocSeg])> {
     }
 }
 
-/// A card-root tail: a lone `body` is the card body, otherwise the scanned
-/// chain stands.
+/// A card-root tail: a lone `body` is the card body and an opening `title` the
+/// title, otherwise the scanned chain stands.
 fn tail_segs(rest: &[DocSeg]) -> Vec<DocSeg> {
     match rest {
         [DocSeg::Field { name }] if name == "body" => vec![DocSeg::Body],
+        [DocSeg::Field { name }, rest @ ..] if name == TITLE_FIELD => {
+            std::iter::once(DocSeg::Title)
+                .chain(rest.iter().cloned())
+                .collect()
+        }
         _ => rest.to_vec(),
     }
 }
@@ -400,7 +432,16 @@ mod tests {
         let addr = || DocPath::main().field("addr");
         let cases = [
             (DocPath::main(), "main"),
-            (DocPath::main().field("title"), "main.title"),
+            (DocPath::main().title(), "main.title"),
+            (
+                DocPath::card(Some("k"), 0).title().field("x"),
+                "cards.k[0].title.x",
+            ),
+            // `title` is the title only under a root.
+            (
+                DocPath::main().field("party").field("title"),
+                "main.party.title",
+            ),
             (
                 DocPath::main().field("recipients").index(0).field("name"),
                 "main.recipients[0].name",

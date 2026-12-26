@@ -292,6 +292,7 @@ fn plate_tail(tail: &[DocSeg]) -> Option<String> {
                 }
                 out.push_str("$body");
             }
+            DocSeg::Title => out.push_str(crate::document::TITLE_FIELD),
             DocSeg::Field { name } => {
                 if name.is_empty()
                     || name.bytes().all(|b| b.is_ascii_digit())

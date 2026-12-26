@@ -88,11 +88,13 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 **A stored row stays readable within a major release, from 1.0.** Before 1.0 the format is still being shaped: a breaking release may change it or retire a tag, and its migration guide says how to rewrite stored rows. From 1.0, within a major:
 
 - the lenient read of a non-canonical value stays, however long ago it was stored;
-- a bound a value is held to only loosens, since a lowered bound makes a stored row unreadable;
+- a bound a stored value is read at only loosens, since a lowered bound makes a stored row unreadable; the bound a write holds to may tighten where the read has a form for what it no longer admits, as a heading of a sixth level reads as a bold line;
 - a legacy tag's reader stays; a tag retires only in a major release, because Quillmark cannot count its hosts' rows;
 - a change to the content encoding stays readable permanently, because content inside an untagged payload value is reachable by no migration hop.
 
 **Adding a built-in vocabulary member, or letting one sit where it could not, is a storage-version event.** Block kinds, container kinds, mark types and island types are closed sets, and a name outside them refuses the row, as an island in a slot does in a build whose slots take none. Projecting an unknown kind as a paragraph would move canonical bytes on a read with no edit. A name under the reserved `x-` prefix is not a member: it rides as written, so a construct that must open in an older build ships under an `x-` name first.
+
+**A card's title answers to the field name `title`.** The title is a slot of its own beside the kind, the fields and the body, one line of formatted content. A read or write of the field `title` reaches it, a row and a source that spell it as a field load it there, and a kind that declares a `title` field reads it as that field's type, so a quill written before titles prints what it printed. A value no title can hold stays a field, for validation to refuse where a silent drop would lose it.
 
 **Closed envelopes, opaque carriers.** An unknown key on a content object refuses at a write's decode, so a newer build's key fails loudly in an older reader. Island props and `x-` attrs are opaque and round-trip untouched, except the key an image names its attachment by: `src`, which the lenient read takes from a `url` stored before 0.153, since that content can sit in an untagged payload value.
 

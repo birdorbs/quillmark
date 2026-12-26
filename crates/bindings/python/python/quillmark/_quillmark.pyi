@@ -222,7 +222,7 @@ class Document:
         """What the parse or load warned of."""
     @property
     def main(self) -> dict[str, Any]:
-        """The main card, as a dict of `kind`, `quill`, `payload_items`, `ext`, `seed` and `body`.
+        """The main card, as a dict of `kind`, `quill`, `title`, `payload_items`, `ext`, `seed` and `body`.
 
         A snapshot: changing it does not change the document.
         """

@@ -12,11 +12,11 @@ use crate::value::{PathSegment, QuillValue};
 
 use super::fences::{UnclosedRoot, find_metadata_blocks};
 use super::meta::{extract_meta_items, meta_key, yaml_type_name};
-use super::payload::{MetaKey, Payload, PayloadItem};
+use super::payload::{MetaKey, Payload, PayloadItem, TITLE_FIELD, as_title};
 
 use super::prescan::{NestedComment, PreItem, Refusal, prescan_fence_content};
 use super::{Card, Document};
-use quillmark_content::markdown::{ImportError, Imported};
+use quillmark_content::markdown::{self, ImportError, Imported};
 
 /// A `MissingQuill` message naming the specific malformation. LLM authors hit a
 /// few recurring shapes — a bare YAML mapping with no fences, an opener whose
@@ -158,7 +158,41 @@ fn import_card_body(
     Ok(imported.content)
 }
 
-/// The markdown import a parse reads each body with.
+/// A card's title and body as written, for a revise to read again.
+#[derive(Debug, Default)]
+pub(crate) struct CardSource {
+    pub title: Option<String>,
+    pub body: String,
+}
+
+/// Make `payload`'s `title` field its title, answering the markdown it was
+/// read from. A value a title cannot hold stays the field.
+fn read_title(
+    payload: &mut Payload,
+    base: &DocPath,
+    import: Import,
+    warnings: &mut Vec<Diagnostic>,
+) -> Option<String> {
+    let written = payload
+        .get(TITLE_FIELD)?
+        .as_str()
+        .map(|text| markdown::admitting(text, crate::quill::Shape::Line.admit()).into_owned());
+    let Some(source) = written else {
+        payload.lift_title();
+        return None;
+    };
+    let imported = import(&source).ok()?;
+    let (title, _) = as_title(&imported.content.to_value())?;
+    payload.lift_title();
+    warnings.extend(super::dropped_constructs(
+        imported.warnings,
+        Some(&base.title()),
+    ));
+    payload.set_title(title.and(Some(&imported.content)));
+    Some(source)
+}
+
+/// The markdown import a parse reads each title and body with.
 pub(super) type Import = fn(&str) -> Result<Imported, ImportError>;
 
 /// An intermediate representation of one `~~~ … ~~~` card-yaml block.
@@ -167,6 +201,8 @@ pub(super) struct MetadataBlock {
     pub(super) start: usize, // Position of the opening `~~~`
     pub(super) end: usize,   // Position after the closing `~~~`
     pub(super) yaml_value: Option<serde_json::Value>, // Parsed YAML payload as JSON
+    /// The `$kind` it declares.
+    pub(super) kind: Option<String>,
     /// Typed `$` system-metadata payload items in source order.
     pub(super) meta_items: Vec<PayloadItem>,
     /// Pre-scan items (comments + field keys) in source order.
@@ -242,8 +278,8 @@ pub(super) fn build_block(
         }
     }
     let content = content.to_string();
-    let (meta_items, mut yaml_value) = if content.is_empty() {
-        (Vec::new(), None)
+    let (meta, mut yaml_value) = if content.is_empty() {
+        (super::meta::MetaItems::default(), None)
     } else {
         let mut parsed = match crate::value::parse_yaml::<serde_json::Value>(&content) {
             Ok(parsed) => parsed,
@@ -338,7 +374,8 @@ pub(super) fn build_block(
         start: block_start,
         end: block_end,
         yaml_value,
-        meta_items,
+        kind: meta.kind,
+        meta_items: meta.items,
         pre_items: pre.items,
         pre_nested_comments: pre.nested_comments,
         unsupported_tags: pre.unsupported_tags,
@@ -366,14 +403,14 @@ fn resolve_core_numbers(value: &mut serde_json::Value, spellings: Vec<(Vec<PathS
 }
 
 /// Decompose markdown into a typed [`Document`], its non-fatal warnings (the
-/// fence scan's, then each card's YAML-tag and body-import warnings in card
-/// order) and each body's markdown, the main card's first, every body read
-/// through `import`. Each card holds the `$id` it spells, or none: the caller
+/// fence scan's, then each card's YAML-tag, title-import and body-import
+/// warnings in card order) and each card's markdown, the main card's first,
+/// every title and body read through `import`. Each card holds the `$id` it spells, or none: the caller
 /// settles them.
 pub(super) fn decompose_with_warnings(
     markdown: &str,
     import: Import,
-) -> Result<(Document, Vec<Diagnostic>, Vec<String>), crate::error::ParseError> {
+) -> Result<(Document, Vec<Diagnostic>, Vec<CardSource>), crate::error::ParseError> {
     let markdown = markdown.strip_prefix('\u{FEFF}').unwrap_or(markdown);
 
     if markdown.trim().is_empty() {
@@ -434,11 +471,7 @@ pub(super) fn decompose_with_warnings(
 
     // The root's `$kind` is `main` by position (markdown-spec.md §3.3): an
     // omitted one is synthesised below; any other value is a parse error.
-    let root_kind = root_block.meta_items.iter().find_map(|m| match m {
-        PayloadItem::Kind { value } => Some(value.as_str()),
-        _ => None,
-    });
-    if let Some(other) = root_kind {
+    if let Some(other) = root_block.kind.as_deref() {
         if other != "main" {
             return Err(ParseError::InvalidStructure(format!(
                 "The document's root card-yaml block has `$kind: {}`, but \
@@ -450,9 +483,6 @@ pub(super) fn decompose_with_warnings(
         }
     }
 
-    // `set_kind` inserts at the canonical position, so canonical input
-    // round-trips byte-equal and non-canonical input converges on first emit
-    // (markdown-spec.md §9).
     let root_block = &mut blocks[0];
     let mut main_payload = build_payload(
         std::mem::take(&mut root_block.meta_items),
@@ -460,17 +490,19 @@ pub(super) fn decompose_with_warnings(
         std::mem::take(&mut root_block.pre_nested_comments),
         root_mapping,
     )?;
-    if main_payload.kind().is_none() {
-        main_payload.set_kind("main");
-    }
+    main_payload.set_kind("main");
     let mut warnings = warnings;
+    let title = read_title(&mut main_payload, &DocPath::main(), import, &mut warnings);
     warnings.extend(tag_warnings(&DocPath::main(), &blocks[0]));
 
     let global_body = body_after(markdown, &blocks, 0);
 
     let main_body = import_card_body(&global_body, &DocPath::main_body(), import, &mut warnings)?;
     let main = Card::from_parts(main_payload, main_body);
-    let mut bodies = vec![global_body];
+    let mut sources = vec![CardSource {
+        title,
+        body: global_body,
+    }];
 
     let mut cards: Vec<Card> = Vec::new();
     for idx in 1..blocks.len() {
@@ -490,11 +522,7 @@ pub(super) fn decompose_with_warnings(
         }
 
         // `main` is reserved for the document root.
-        let kind_is_main = block.meta_items.iter().any(|m| match m {
-            PayloadItem::Kind { value } => value == "main",
-            _ => false,
-        });
-        if kind_is_main {
+        if block.kind.as_deref() == Some("main") {
             return Err(ParseError::InvalidStructure(
                 "A composable card-yaml block must not declare `$kind: main`: \
                  `main` is reserved for the document root."
@@ -521,17 +549,13 @@ pub(super) fn decompose_with_warnings(
 
         let block = &mut blocks[idx];
         let card_mapping = payload_mapping(markdown, block)?;
-        if !block
-            .meta_items
-            .iter()
-            .any(|m| matches!(m, PayloadItem::Kind { .. }))
-        {
+        let Some(kind) = block.kind.take() else {
             return Err(ParseError::MissingKind {
                 line: line_of(markdown, block.start),
                 info: opener_info(markdown, block.start).map(str::to_string),
             });
-        }
-        let card_payload = build_payload(
+        };
+        let mut card_payload = build_payload(
             std::mem::take(&mut block.meta_items),
             std::mem::take(&mut block.pre_items),
             std::mem::take(&mut block.pre_nested_comments),
@@ -543,17 +567,19 @@ pub(super) fn decompose_with_warnings(
             }
             other => other,
         })?;
+        card_payload.set_kind(kind);
         let base = DocPath::card(card_payload.kind(), cards.len());
         warnings.extend(tag_warnings(&base, &blocks[idx]));
 
+        let title = read_title(&mut card_payload, &base, import, &mut warnings);
         let body = body_after(markdown, &blocks, idx);
         let card_body = import_card_body(&body, &base.body(), import, &mut warnings)?;
-        bodies.push(body);
+        sources.push(CardSource { title, body });
 
         cards.push(Card::from_parts(card_payload, card_body));
     }
 
-    Ok((Document { main, cards }, warnings, bodies))
+    Ok((Document { main, cards }, warnings, sources))
 }
 
 /// Validate a user field entering the payload from the parse path, mapping a
@@ -613,19 +639,24 @@ fn build_payload(
     for m in meta_items {
         meta_key(&m).expect(
             "build_payload: meta_items must contain only system variants \
-             ($quill/$kind/$ext/$seed); got a Field or Comment",
+             ($quill/$id/$ext/$seed); got a Field or Comment",
         );
         typed.push(Some(m));
     }
 
     let mut items: Vec<PayloadItem> = Vec::new();
 
+    // Whether the key an inline comment trails is `$kind`, which has no item.
+    let mut after_kind = false;
+
     for item in pre_items {
         match item {
             PreItem::Comment { text, inline } => {
+                let inline = inline && !std::mem::take(&mut after_kind);
                 items.push(PayloadItem::Comment { text, inline });
             }
             PreItem::Field { key } => {
+                after_kind = key == "$kind";
                 if key.starts_with('$') {
                     if let Some(meta) = take_meta_item(&mut typed, &key) {
                         items.push(meta);

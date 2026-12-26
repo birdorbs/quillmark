@@ -11,7 +11,7 @@ from conftest import field, has_field
 
 def test_projection(status_report_md):
     """`main` exposes payload fields but not `$` metadata; `body` is the content
-    dict; `cards` projects each card's kind, fields and body."""
+    dict; `cards` projects each card's kind, title, fields and body."""
     doc = Document.parse(status_report_md)
     assert "Printer" in field(doc.main, "project")
     assert not has_field(doc.main, "$quill")
@@ -19,7 +19,7 @@ def test_projection(status_report_md):
     assert len(doc.cards) == 1
     card = doc.cards[0]
     assert card["kind"] == "milestone"
-    assert field(card, "title") == "Installation rehearsal"
+    assert card["title"]["text"] == "Installation rehearsal"
     assert "parking lot" in card["body"]["text"]
 
 

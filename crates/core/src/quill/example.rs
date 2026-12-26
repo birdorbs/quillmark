@@ -3,7 +3,7 @@
 use serde_json::{Map as JsonMap, Value as JsonValue};
 
 use super::{CardSchema, FieldSchema, FieldType, Quill, VARIANT_DISCRIMINANT_KEY, seed};
-use crate::document::{Document, SeedOverlay};
+use crate::document::{Document, SeedOverlay, TITLE_FIELD};
 use crate::value::QuillValue;
 
 impl Quill {
@@ -37,9 +37,8 @@ impl Quill {
 /// [`example_value`] and the body's example over it. `None` where the card
 /// commits no example.
 fn example_overlay(card: &CardSchema) -> Option<SeedOverlay> {
-    let examples: Vec<(&String, JsonValue)> = card
-        .fields
-        .iter()
+    let examples: Vec<(&str, JsonValue)> = card
+        .cells()
         .filter_map(|(name, field)| Some((name, example_value(field)?)))
         .collect();
     let body = card
@@ -50,14 +49,14 @@ fn example_overlay(card: &CardSchema) -> Option<SeedOverlay> {
     if examples.is_empty() && body.is_none() {
         return None;
     }
-    let mut overlay = card.seed.clone().unwrap_or(SeedOverlay {
-        fields: indexmap::IndexMap::new(),
-        body: None,
-    });
+    let mut overlay = card.seed.clone().unwrap_or_default();
     for (name, value) in examples {
-        overlay
-            .fields
-            .insert(name.clone(), QuillValue::from_json(value));
+        let value = QuillValue::from_json(value);
+        if name == TITLE_FIELD {
+            overlay.title = Some(value);
+        } else {
+            overlay.fields.insert(name.to_string(), value);
+        }
     }
     if let Some(body) = body {
         overlay.body = Some(body.to_string());

@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::align::{Pairing, Slot, align};
 use super::anchors::{AnchorSelector, content_of};
+use super::assemble::CardSource;
 use super::card_id::{self, is_card_id, reminted_warning};
 use super::edit::EditError;
 use super::emit::{canonical_content, emit_payload_fields};
@@ -28,27 +29,21 @@ impl Revising {
     /// imports what the conform after it would.
     pub(crate) fn admitting(mut self, config: &crate::quill::QuillConfig) -> Self {
         let document = &mut self.parsed.document;
-        admit_card(&mut document.main, Some(&config.main.fields));
+        admit_card(&mut document.main, Some(&config.main));
         for card in &mut document.cards {
-            let fields = card
-                .kind()
-                .and_then(|kind| config.card_kind(kind))
-                .map(|schema| &schema.fields);
-            admit_card(card, fields);
+            let schema = card.kind().and_then(|kind| config.card_kind(kind));
+            admit_card(card, schema);
         }
         self
     }
 }
 
-fn admit_card(
-    card: &mut Card,
-    fields: Option<&indexmap::IndexMap<String, crate::quill::FieldSchema>>,
-) {
-    let Some(fields) = fields else {
+fn admit_card(card: &mut Card, schema: Option<&crate::quill::CardSchema>) {
+    let Some(schema) = schema else {
         return;
     };
     for (name, value) in card.payload_mut().fields_mut() {
-        let Some(schema) = fields.get(name) else {
+        let Some(schema) = schema.fields.get(name) else {
             continue;
         };
         let mut json = value.as_json().clone();
@@ -164,10 +159,10 @@ impl Document {
                     document: incoming,
                     mut warnings,
                 },
-            bodies,
+            sources,
         } = revising;
         let Document { main, cards, .. } = incoming;
-        let mut bodies = bodies.into_iter();
+        let mut sources = sources.into_iter();
 
         let pairs = align_cards(&self.cards, &cards);
         let same_kinds = self
@@ -182,7 +177,7 @@ impl Document {
         let main = revise_card(
             &self.main,
             main,
-            bodies.next().as_deref(),
+            &sources.next().unwrap_or_default(),
             (&DocPath::main(), &DocPath::main()),
             true,
             &mut warnings,
@@ -206,7 +201,7 @@ impl Document {
         let mut kept = vec![None; self.cards.len()];
         for (j, mut card) in cards.into_iter().enumerate() {
             let at = DocPath::card(card.kind(), j);
-            let body = bodies.next();
+            let source = sources.next().unwrap_or_default();
             let card = match pairs[j] {
                 Some((i, pairing)) => {
                     kept[i] = Some(j);
@@ -221,7 +216,7 @@ impl Document {
                     revise_card(
                         stored,
                         card,
-                        body.as_deref(),
+                        &source,
                         places,
                         carry_ext,
                         &mut warnings,
@@ -229,9 +224,11 @@ impl Document {
                     )
                 }
                 None => {
-                    if let Some(body) = body {
-                        let _ = revise_body(&Content::empty(), &body, &at.body(), &mut warnings);
+                    let nothing = Content::empty();
+                    if let Some(title) = &source.title {
+                        let _ = revise_body(&nothing, title, &at.title(), &mut warnings);
                     }
+                    let _ = revise_body(&nothing, &source.body, &at.body(), &mut warnings);
                     if let Some(spelled) = card.id().map(str::to_string) {
                         if !is_card_id(&spelled) || stored_ids.contains(&spelled) {
                             warnings.push(reminted_warning(&spelled).with_path(at.to_string()));
@@ -287,7 +284,7 @@ fn slots<'a>(cards: &'a [Card], texts: &'a [String]) -> Vec<Slot<'a>> {
         .collect()
 }
 
-/// The text alignment measures a card by: its fields and body as emitted. Its
+/// The text alignment measures a card by: its title, fields and body as emitted. Its
 /// `$` keys stay out, so a writer that omits `$ext` still spells the card the
 /// stored one did.
 fn card_text(card: &Card) -> String {
@@ -303,21 +300,30 @@ type Moves = HashMap<DocPath, Vec<Option<usize>>>;
 
 /// `incoming` with `stored`'s anchors carried onto its body and the content
 /// in its fields, and `stored`'s `$ext` when `incoming` omits it and
-/// `carry_ext`. The body revises from `source`, its markdown, when given. `at`
-/// is the card's address in the revised document, `from` the stored card's.
+/// `carry_ext`. The title and the body revise from `source`, their markdown.
+/// `at` is the card's address in the revised document, `from` the stored card's.
 fn revise_card(
     stored: &Card,
     mut incoming: Card,
-    source: Option<&str>,
+    source: &CardSource,
     (at, from): (&DocPath, &DocPath),
     carry_ext: bool,
     warnings: &mut Vec<Diagnostic>,
     moves: &mut Moves,
 ) -> Card {
-    let revised = match source {
-        Some(md) => revise_body(stored.body(), md, &at.body(), warnings),
-        None => Ok(None),
-    };
+    if let (Some(markdown), Some(title)) = (&source.title, stored.title()) {
+        let at = at.title();
+        match revise_body(&title, markdown, &at, warnings) {
+            Ok(Some(revised)) => incoming.payload_mut().set_title(Some(&revised)),
+            Ok(None) => {}
+            Err(e) => {
+                warnings.push(kept_warning(e, &at));
+                incoming.payload_mut().set_title(Some(&title));
+            }
+        }
+    }
+
+    let revised = revise_body(stored.body(), &source.body, &at.body(), warnings);
     let body = revised.and_then(|revised| match revised {
         Some(revised) => Ok(revised),
         None => {
@@ -382,7 +388,7 @@ fn kept_warning(e: ApplyError, at: &DocPath) -> Diagnostic {
     warning
 }
 
-/// `source`, a body the parse read with its tokens unresolved, revising
+/// `source`, a title or body the parse read with its tokens unresolved, revising
 /// `stored`: [`revised`], and a `parse::dropped_construct` at `at` for each
 /// tag the parse did not report.
 fn revise_body(

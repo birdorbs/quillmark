@@ -667,12 +667,13 @@ pub use anchors::AnchorSelector;
 pub use base::{HASH_TAG, StaleBase, content_hash, value_hash};
 pub use dto::{
     STORAGE_V0_124_0, STORAGE_V0_129_0, STORAGE_V0_131_0, STORAGE_V0_134_0, STORAGE_V0_135_0,
-    STORAGE_V0_153_0, STORAGE_V0_154_0, StorageError, StoredDocument, peek_storage_version,
+    STORAGE_V0_153_0, STORAGE_V0_154_0, STORAGE_V0_155_0, StorageError, StoredDocument,
+    peek_storage_version,
 };
 pub use edit::{CardMut, EditError, Unchecked};
 pub use emit::{AnnotatedMarkdown, DocumentAnchor};
 pub use meta::{CardKindError, is_valid_kind_name, validate_composable_kind};
-pub use payload::{MetaKey, Payload, PayloadItem};
+pub use payload::{MetaKey, Payload, PayloadItem, TITLE_FIELD};
 /// Returned by [`Document::reattach`], so nameable from here.
 pub use quillmark_content::anchors::Reattached;
 /// Carried by [`EditError::Import`], so nameable from here.
@@ -721,11 +722,11 @@ pub struct Parsed {
 }
 
 /// A parse ahead of a revise: the [`Parsed`] document, its cards unsettled,
-/// and each body's markdown, the main card's first.
+/// and each card's markdown, the main card's first.
 #[derive(Debug)]
 pub(crate) struct Revising {
     pub parsed: Parsed,
-    pub bodies: Vec<String>,
+    pub sources: Vec<assemble::CardSource>,
 }
 
 /// A single card-yaml block (root or composable). `body` is the [`Content`]
@@ -800,6 +801,18 @@ impl Card {
     /// round-trips; never emitted into the plate JSON backends consume.
     pub fn ext(&self) -> Option<&serde_json::Map<String, serde_json::Value>> {
         self.payload.ext()
+    }
+
+    /// The card's title, one line of content; `None` where it has none. A kind
+    /// that declares no title still carries one, for whoever reads the document.
+    pub fn title(&self) -> Option<Content> {
+        self.payload.title()
+    }
+
+    /// The title rendered back to its markdown projection, on one line.
+    pub fn title_markdown(&self) -> Option<String> {
+        let title = self.title().filter(|title| !title.is_blank())?;
+        Some(quillmark_content::markdown::to_markdown(&title))
     }
 
     /// The card's card-yaml storage as a read view; writes go through the verbs
@@ -885,12 +898,16 @@ impl Card {
 /// `Quill.yaml`, via [`SeedOverlay::from_json`], and committed by
 /// [`crate::quill::Quill::seed_card`], a document's overlay replacing its
 /// kind's seed whole.
-/// The reserved inner key `$body` carries the body override; every other user
-/// field becomes an entry, while any other `$`-prefixed key is reserved and
-/// dropped. A present-null entry is kept, and `seed_card` reads it as absent.
-/// Serializes back to the `$seed[<kind>]` shape, `$body` last.
+/// The reserved inner keys `$title` and `$body` carry the title and body
+/// overrides; every other user field becomes an entry, while any other
+/// `$`-prefixed key is reserved and dropped. A present-null entry is kept, and `seed_card` reads it as absent.
+/// Serializes back to the `$seed[<kind>]` shape, `$title` first and `$body`
+/// last.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SeedOverlay {
+    /// Title override, as markdown or a content value. A field override named
+    /// [`TITLE_FIELD`] stands in for an absent one.
+    pub title: Option<crate::value::QuillValue>,
     /// Field-value overrides, keyed by field name.
     pub fields: indexmap::IndexMap<String, crate::value::QuillValue>,
     /// Body override, when the overlay declares a `$body` string.
@@ -909,11 +926,14 @@ impl SeedOverlay {
     fn from_json_map(map: &serde_json::Map<String, serde_json::Value>) -> Self {
         let mut fields = indexmap::IndexMap::new();
         let mut body = None;
+        let mut title = None;
         for (key, value) in map {
             if key == "$body" {
                 if let Some(s) = value.as_str() {
                     body = Some(s.to_string());
                 }
+            } else if key == crate::quill::TITLE_KEY {
+                title = Some(crate::value::QuillValue::from_json(value.clone()));
             } else if key.starts_with('$') {
                 continue;
             } else {
@@ -923,15 +943,33 @@ impl SeedOverlay {
                 );
             }
         }
-        SeedOverlay { fields, body }
+        SeedOverlay {
+            title,
+            fields,
+            body,
+        }
+    }
+
+    /// The override at field `name`, [`TITLE_FIELD`] the title's; a null one
+    /// reads as absent.
+    pub(crate) fn value(&self, name: &str) -> Option<&crate::value::QuillValue> {
+        let title = self.title.as_ref().filter(|_| name == TITLE_FIELD);
+        title
+            .or_else(|| self.fields.get(name))
+            .filter(|value| !value.as_json().is_null())
     }
 }
 
 impl Serialize for SeedOverlay {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
-        let len = self.fields.len() + usize::from(self.body.is_some());
+        let len = self.fields.len()
+            + usize::from(self.title.is_some())
+            + usize::from(self.body.is_some());
         let mut map = serializer.serialize_map(Some(len))?;
+        if let Some(title) = &self.title {
+            map.serialize_entry(crate::quill::TITLE_KEY, title.as_json())?;
+        }
         for (key, value) in &self.fields {
             map.serialize_entry(key, value.as_json())?;
         }
@@ -1031,18 +1069,18 @@ impl Document {
             .map(|(document, warnings, _)| Parsed { document, warnings })
     }
 
-    /// [`parse_unsettled`](Self::parse_unsettled) for a revise: each body's
-    /// `qm-island` tokens drop silently, the revise resolving them against the
-    /// stored card it aligns the body's card to, and each body's markdown is
-    /// kept for it.
+    /// [`parse_unsettled`](Self::parse_unsettled) for a revise: each title's
+    /// and body's `qm-island` tokens drop silently, the revise resolving them
+    /// against the stored card it aligns theirs to, and its markdown is kept
+    /// for it.
     pub(crate) fn parse_revising(markdown: &str) -> Result<Revising, ParseError> {
-        let (document, warnings, bodies) = assemble::decompose_with_warnings(
+        let (document, warnings, sources) = assemble::decompose_with_warnings(
             markdown,
             quillmark_content::markdown::from_markdown_unresolved,
         )?;
         Ok(Revising {
             parsed: Parsed { document, warnings },
-            bodies,
+            sources,
         })
     }
 

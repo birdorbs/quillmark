@@ -1104,3 +1104,52 @@ fn an_acroform_quill_declares_only_what_a_box_types() {
         refused(loads)
     );
 }
+
+/// A kind that says nothing of a title takes one with no warning, and a typed
+/// write of `title` reaches it; a kind declaring a `title` field reads the
+/// title as that field's type.
+#[test]
+fn a_title_fits_every_kind() {
+    let quill = quill_from_yaml(
+        r#"
+quill: { name: q, version: "1.0.0", backend: typst, description: d }
+schema:
+  main:
+    fields:
+      title: { type: text }
+  chapter:
+    fields:
+      speaker: { type: text }
+"#,
+    );
+    let mut doc = Document::parse(
+        "~~~\n$quill: q@1.0\ntitle: The *Printer* Chronicles\n~~~\n\n~~~\n$kind: chapter\ntitle: The *Long* Night\n~~~\n",
+    )
+    .unwrap()
+    .document;
+    assert_eq!(quill.validate(&doc), []);
+    let read = |doc: &Document, card: Option<usize>| {
+        let reader = quill.reader(doc);
+        let value = reader.at(card).unwrap().get("title").unwrap().unwrap();
+        value.as_str().unwrap().to_string()
+    };
+    assert_eq!(read(&doc, None), "The Printer Chronicles");
+    assert_eq!(read(&doc, Some(0)), "The *Long* Night");
+
+    let mut writer = quill.writer(&mut doc);
+    writer
+        .set("title", serde_json::json!("Plain *stars*"))
+        .unwrap();
+    let mut card = writer.card(0).unwrap();
+    card.set("title", serde_json::json!("The *Longest* Night"))
+        .unwrap();
+    assert!(card.set("title", serde_json::json!("one\n\ntwo")).is_err());
+    assert_eq!(
+        doc.main().title_markdown().as_deref(),
+        Some(r"Plain \*stars\*")
+    );
+    assert_eq!(
+        doc.cards()[0].title_markdown().as_deref(),
+        Some("The *Longest* Night")
+    );
+}

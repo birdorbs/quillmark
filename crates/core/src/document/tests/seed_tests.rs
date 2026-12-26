@@ -112,5 +112,5 @@ title: Hi
     for key in ["$ext", "ext", "$seed", "seed"] {
         assert!(!obj.contains_key(key), "plate carries `{key}`: {plate}");
     }
-    assert_eq!(obj.get("title").and_then(|v| v.as_str()), Some("Hi"));
+    assert_eq!(obj["title"]["text"], "Hi");
 }

@@ -110,7 +110,7 @@ describe('@quillmark/wasm/core surface', () => {
 
     const doc = quill.exampleDocument()
     expect(doc.quillRef).toBe('core_test@1.0')
-    expect(field(doc.main, 'title').text).toBe('A made-up title')
+    expect(doc.main.title.text).toBe('A made-up title')
     expect(doc.toMarkdown()).toContain('Made-up prose.')
     expect(quill.schema.main.fields.title.example).toBe('A made-up title')
     expect(quill.schema.main.body.example).toBe('Made-up prose.')

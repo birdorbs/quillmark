@@ -12,6 +12,7 @@ mod multibyte_tests;
 mod properties;
 mod revise_tests;
 mod seed_tests;
+mod title_tests;
 mod transient_tests;
 mod write_tests;
 

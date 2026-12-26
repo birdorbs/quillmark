@@ -28,13 +28,12 @@
 //! `&Document` and `&QuillConfig`, so it cannot cross a lifetime-free binding
 //! boundary; those surfaces construct one per call from the quill handle.
 
-use indexmap::IndexMap;
 use quillmark_content::model::Content;
 
 use crate::document::edit::field_decode;
-use crate::document::{Card, Document, EditError, Target};
+use crate::document::{Card, Document, EditError, TITLE_FIELD, Target};
 use crate::quill::{
-    CalendarDate, CardSchema, FieldSchema, FieldType, QuillConfig, Resolved, resolve_document,
+    CalendarDate, CardSchema, FieldSchema, FieldType, QuillConfig, Resolved, cell, resolve_document,
 };
 use crate::value::{PathSegment, QuillValue};
 
@@ -127,7 +126,8 @@ impl<'a> TypedReader<'a> {
 
     /// A schema-bound reader for the composable card at `index`. The card's
     /// `$kind` resolves its [`CardSchema`]; an unknown kind carries no schema, so
-    /// every field name on it reads with [`EditError::UnknownField`] (read such
+    /// every field name on it but the title reads with
+    /// [`EditError::UnknownField`] (read such
     /// a card verbatim through [`Card::payload`]).
     /// [`EditError::IndexOutOfRange`] when `index` is out of range.
     pub fn card(&self, index: usize) -> Result<CardReader<'_>, EditError> {
@@ -174,10 +174,10 @@ impl CardReader<'_> {
 
     /// Read a field on this card in the values form: the card twin of
     /// [`TypedReader::get`]. Resolves the field against the card's
-    /// [`CardSchema`]; a name the schema does not declare (or any name when the
+    /// [`CardSchema`]; a name the schema does not declare (or any but the title when the
     /// card kind is unknown) reads with [`EditError::UnknownField`].
     pub fn get<'t>(&self, target: impl Into<Target<'t>>) -> Result<Option<QuillValue>, EditError> {
-        read_field(self.card, self.schema.map(|s| &s.fields), target.into())
+        read_field(self.card, self.schema, target.into())
     }
 
     /// Read a content field on this card as its [`Content`]: the card twin
@@ -188,6 +188,7 @@ impl CardReader<'_> {
     ) -> Result<Option<Content>, EditError> {
         match target.into() {
             Target::Body => Ok(Some(self.card.body().clone())),
+            Target::Title => self.get_content_at(TITLE_FIELD, &[]),
             Target::Field(name) => self.get_content_at(name, &[]),
         }
     }
@@ -199,15 +200,16 @@ impl CardReader<'_> {
         name: &str,
         at: &[PathSegment],
     ) -> Result<Option<Content>, EditError> {
-        read_content(self.card, self.schema.map(|s| &s.fields), name, at)
+        read_content(self.card, self.schema, name, at)
     }
 }
 
 /// The shared read dispatch behind [`TypedReader::get`] and [`CardReader::get`].
-/// A `None` schema is an unknown card kind: every name on it is undeclared.
+/// A `None` schema is an unknown card kind: every name on it but the title is
+/// undeclared.
 fn read_field(
     card: &Card,
-    fields_schema: Option<&IndexMap<String, FieldSchema>>,
+    schema: Option<&CardSchema>,
     target: Target<'_>,
 ) -> Result<Option<QuillValue>, EditError> {
     let name = match target {
@@ -216,12 +218,11 @@ fn read_field(
                 card.body_markdown(),
             ))));
         }
+        Target::Title => TITLE_FIELD,
         Target::Field(name) => name,
     };
-    let schema = fields_schema
-        .and_then(|m| m.get(name))
-        .ok_or_else(|| EditError::unknown_field(name))?;
-    let Some(value) = card.payload().get(name) else {
+    let schema = cell(schema, name).ok_or_else(|| EditError::unknown_field(name))?;
+    let Some(value) = card.payload().get_as(name, schema) else {
         return Ok(None);
     };
     let projected = project_value(
@@ -242,13 +243,11 @@ fn read_field(
 /// `array<richtext>` has no single [`Content`] while each of its elements does.
 fn read_content(
     card: &Card,
-    fields_schema: Option<&IndexMap<String, FieldSchema>>,
+    schema: Option<&CardSchema>,
     name: &str,
     at: &[PathSegment],
 ) -> Result<Option<Content>, EditError> {
-    let field = fields_schema
-        .and_then(|m| m.get(name))
-        .ok_or_else(|| EditError::unknown_field(name))?;
+    let field = cell(schema, name).ok_or_else(|| EditError::unknown_field(name))?;
     let leaf = schema_at(field, name, at)?;
     // The codec rides out of the dispatch: it is the declared type's, not the
     // stored shape's.
@@ -260,11 +259,8 @@ fn read_content(
             at: at.to_vec(),
             declared: leaf.r#type.as_str().to_string(),
         })?;
-    let Some(value) = card
-        .payload()
-        .get(name)
-        .and_then(|v| value_at(v.as_json(), at))
-    else {
+    let stored = card.payload().get_as(name, field);
+    let Some(value) = stored.as_ref().and_then(|v| value_at(v.as_json(), at)) else {
         return Ok(None);
     };
     codec

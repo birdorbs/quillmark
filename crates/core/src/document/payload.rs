@@ -1,26 +1,72 @@
 //! Unified payload representation.
 //!
-//! A [`Payload`] carries a card-yaml block's whole YAML content in source order
-//! as [`PayloadItem`] variants: typed `$` system metadata, user fields, and
-//! comments. One source-ordered list is the canonical storage, so a comment
-//! adjacent to a `$` line round-trips through the same mechanism as one
-//! adjacent to a user field.
+//! A [`Payload`] carries a card's kind and title, and its fields block's whole
+//! YAML content in source order as [`PayloadItem`] variants: typed `$` system
+//! metadata, user fields, and comments. One source-ordered list is the
+//! canonical storage, so a comment adjacent to a `$` line round-trips through
+//! the same mechanism as one adjacent to a user field.
 //!
 //! Comments inside a structured value live on the [`Payload`] itself, at paths
 //! whose head segment names the entry that owns them — the form prescan
 //! produces and the storage DTO stores, so neither end converts.
 //!
-//! The map-keyed accessors filter to [`PayloadItem::Field`]; `$` entries have
-//! dedicated typed accessors.
+//! The map-keyed accessors read the title, under [`TITLE_FIELD`], and then
+//! each [`PayloadItem::Field`]; `$` entries have dedicated typed accessors.
+
+use std::borrow::Cow;
+use std::sync::LazyLock;
 
 use indexmap::IndexMap;
+use quillmark_content::markdown::ImportWarning;
+use quillmark_content::model::Content;
 use serde_json::{Map as JsonMap, Value as JsonValue};
 
 use super::edit::PayloadViolation;
 use super::prescan::NestedComment;
 use crate::error::MAX_FIELD_COUNT;
+use crate::quill::{CardSchema, FieldSchema, FieldType, Shape};
 use crate::value::{PathSegment, QuillValue};
 use crate::version::QuillReference;
+
+/// The field name a card's title answers to: a write of it writes the title,
+/// and a read of it reads the title.
+pub const TITLE_FIELD: &str = "title";
+
+static TITLE_FIELD_KEY: LazyLock<String> = LazyLock::new(|| TITLE_FIELD.to_string());
+
+/// `value` as a card's title, one line of `richtext`: a string as markdown and
+/// a content object as it is, `None` inside where the value is blank or null.
+/// `None` for any value a title cannot hold.
+pub(crate) fn as_title(value: &JsonValue) -> Option<(Option<QuillValue>, Vec<ImportWarning>)> {
+    if value.is_null() {
+        return Some((None, Vec::new()));
+    }
+    let (title, warnings) = super::canonical_richtext_value(value, Shape::Line).ok()?;
+    let held = title != Content::empty().to_value();
+    Some((held.then(|| QuillValue::from_json(title)), warnings))
+}
+
+/// `title` in the form a field of `schema`'s type reads: a `text` field its
+/// words without formatting, any other type but `richtext` those words as a
+/// string.
+fn title_as<'a>(title: &'a QuillValue, schema: &FieldSchema) -> Cow<'a, QuillValue> {
+    if matches!(schema.r#type, FieldType::RichText { .. }) {
+        return Cow::Borrowed(title);
+    }
+    let mut content = Content::from_value_lenient(title.as_json())
+        .expect("a title is stored content")
+        .content;
+    let text = || JsonValue::String(quillmark_content::markdown::to_plaintext(&content));
+    let shown = match schema.r#type {
+        FieldType::Text { .. } if content.islands.is_empty() => {
+            content.marks.clear();
+            content.codec = quillmark_content::model::Codec::Plain;
+            content.to_value()
+        }
+        _ => text(),
+    };
+    Cow::Owned(QuillValue::from_json(shown))
+}
 
 /// Which out-of-band system-metadata map a [`PayloadItem::Meta`] carries.
 ///
@@ -57,11 +103,11 @@ impl MetaKey {
         }
     }
 
-    /// Canonical sort rank among typed `$` entries (after `$kind` and `$id`).
+    /// Canonical sort rank among typed `$` entries (after `$id`).
     fn rank(self) -> u8 {
         match self {
-            MetaKey::Ext => 3,
-            MetaKey::Seed => 4,
+            MetaKey::Ext => 2,
+            MetaKey::Seed => 3,
         }
     }
 }
@@ -75,8 +121,6 @@ impl MetaKey {
 pub enum PayloadItem {
     /// `$quill` system metadata, holding the parsed quill reference.
     Quill { reference: QuillReference },
-    /// `$kind` system metadata: the card's kind name.
-    Kind { value: String },
     /// `$id` system metadata: a composable card's id, as spelled. A placed
     /// card's is a [card id](super::card_id::is_card_id) no other card holds.
     Id { value: String },
@@ -125,14 +169,13 @@ impl PayloadItem {
         }
     }
 
-    /// Canonical sort rank for typed `$` entries: `$quill` < `$kind` < `$id` <
-    /// `$ext` < `$seed`. `None` for user fields and comments, which keep source
+    /// Canonical sort rank for typed `$` entries: `$quill` < `$id` < `$ext` <
+    /// `$seed`. `None` for user fields and comments, which keep source
     /// order.
     fn meta_rank(&self) -> Option<u8> {
         match self {
             PayloadItem::Quill { .. } => Some(0),
-            PayloadItem::Kind { .. } => Some(1),
-            PayloadItem::Id { .. } => Some(2),
+            PayloadItem::Id { .. } => Some(1),
             PayloadItem::Meta { key, .. } => Some(key.rank()),
             _ => None,
         }
@@ -146,12 +189,15 @@ pub(crate) fn trim_comment_text(mut text: String) -> String {
     text
 }
 
-/// Ordered, comment-preserving payload of a card-yaml block: a **read view**
-/// onto card-yaml storage, holding `$` entries, user fields, and comments
-/// interleaved in source order.
+/// Ordered, comment-preserving payload of a card: a **read view** onto its
+/// storage, holding its kind, its title, and its fields block's `$` entries,
+/// user fields, and comments interleaved in source order.
+///
+/// A field named [`TITLE_FIELD`] is the title, unless its value is one a title
+/// cannot hold, which stays a field for validation to refuse.
 ///
 /// Mutation is crate-internal. The invariants an edit must hold — at most one
-/// `$quill` / `$kind` / `$ext` / `$seed`, no duplicate field keys, every field
+/// `$quill` / `$ext` / `$seed`, no duplicate field keys, every field
 /// name matching `[A-Za-z_][A-Za-z0-9_]*`, at most [`MAX_FIELD_COUNT`] user
 /// fields — are not all expressible in the mutators' signatures, so
 /// out-of-crate authoring goes through the verbs that enforce them:
@@ -161,19 +207,19 @@ pub(crate) fn trim_comment_text(mut text: String) -> String {
 /// insert holds it rather than delegating it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Payload {
+    kind: Option<String>,
+    title: Option<QuillValue>,
     items: Vec<PayloadItem>,
     nested_comments: Vec<NestedComment>,
 }
 
 impl Payload {
     pub(crate) fn new() -> Self {
-        Self {
-            items: Vec::new(),
-            nested_comments: Vec::new(),
-        }
+        Self::from_items(Vec::new())
     }
 
-    /// No `$` entries, no comments.
+    /// No `$` entries, no comments, each entry a field as it stands, `title`
+    /// included.
     pub(crate) fn from_index_map(map: IndexMap<String, QuillValue>) -> Self {
         let items = map
             .into_iter()
@@ -183,10 +229,7 @@ impl Payload {
     }
 
     pub(crate) fn from_items(items: Vec<PayloadItem>) -> Self {
-        Self {
-            items,
-            nested_comments: Vec::new(),
-        }
+        Self::from_items_with_nested(items, Vec::new())
     }
 
     /// `nested_comments` addresses its owners by the head path segment, which
@@ -197,9 +240,45 @@ impl Payload {
         nested_comments: Vec<NestedComment>,
     ) -> Self {
         Self {
+            kind: None,
+            title: None,
             items,
             nested_comments,
         }
+    }
+
+    /// The field named [`TITLE_FIELD`] made the title, where a title can hold
+    /// its value, with what its import dropped. A comment beside it stays.
+    pub(crate) fn lift_title(&mut self) -> Vec<ImportWarning> {
+        let is_title = |item: &PayloadItem| matches!(item, PayloadItem::Field { key, .. } if key == TITLE_FIELD);
+        let held = self.items.iter().find_map(|item| match item {
+            PayloadItem::Field { value, .. } if is_title(item) => Some(value.as_json()),
+            _ => None,
+        });
+        let Some((title, warnings)) = held.and_then(as_title) else {
+            return Vec::new();
+        };
+        self.take_item(is_title);
+        self.title = title;
+        warnings
+    }
+
+    /// The title, one line of content.
+    pub fn title(&self) -> Option<Content> {
+        self.title.as_ref().map(|title| {
+            Content::from_value_lenient(title.as_json())
+                .expect("a title is stored content")
+                .content
+        })
+    }
+
+    pub(crate) fn title_value(&self) -> Option<&QuillValue> {
+        self.title.as_ref()
+    }
+
+    /// Set the title to `title`, one line of content, or clear it.
+    pub(crate) fn set_title(&mut self, title: Option<&Content>) {
+        self.title = title.and_then(|t| as_title(&t.to_value())?.0);
     }
 
     /// Comments inside this payload's structured values, at paths whose head
@@ -286,10 +365,7 @@ impl Payload {
     }
 
     pub fn kind(&self) -> Option<&str> {
-        self.items.iter().find_map(|i| match i {
-            PayloadItem::Kind { value } => Some(value.as_str()),
-            _ => None,
-        })
+        self.kind.as_deref()
     }
 
     /// The `$id`, if declared: a composable card's id.
@@ -320,18 +396,16 @@ impl Payload {
     }
 
     /// Set or replace the `$quill` entry, at its canonical position (before any
-    /// `$kind` / `$ext` / `$seed`). Comments are untouched.
+    /// `$id` / `$ext` / `$seed`). Comments are untouched.
     pub(crate) fn set_quill(&mut self, reference: QuillReference) {
         self.upsert_meta(PayloadItem::Quill { reference });
     }
 
-    /// Set or replace the `$kind` entry. Same insertion rules as
-    /// [`set_quill`](Self::set_quill).
     pub(crate) fn set_kind(&mut self, kind: impl Into<String>) {
-        self.upsert_meta(PayloadItem::Kind { value: kind.into() });
+        self.kind = Some(kind.into());
     }
 
-    /// Set or replace the `$id` entry, after `$kind`.
+    /// Set or replace the `$id` entry, after `$quill`.
     pub(crate) fn set_id(&mut self, id: impl Into<String>) {
         self.upsert_meta(PayloadItem::Id { value: id.into() });
     }
@@ -349,13 +423,13 @@ impl Payload {
         self.upsert_meta(PayloadItem::Meta { key, value });
     }
 
-    /// Set or replace the `$ext` entry, after `$quill` / `$kind` and before any
+    /// Set or replace the `$ext` entry, after `$quill` / `$id` and before any
     /// user field. Nested comments on a replaced entry are dropped.
     pub(crate) fn set_ext(&mut self, value: JsonMap<String, JsonValue>) {
         self.set_meta(MetaKey::Ext, value);
     }
 
-    /// Set or replace the `$seed` entry, after `$quill` / `$kind` / `$ext` and
+    /// Set or replace the `$seed` entry, after `$quill` / `$id` / `$ext` and
     /// before any user field. Nested comments on a replaced entry are dropped.
     pub(crate) fn set_seed(&mut self, value: JsonMap<String, JsonValue>) {
         self.set_meta(MetaKey::Seed, value);
@@ -408,29 +482,27 @@ impl Payload {
         self.items.insert(insert_at, new);
     }
 
-    /// Iterator over user `(key, &value)` pairs. Excludes `$` entries and
-    /// comments; preserves source order.
+    /// Iterator over user `(key, &value)` pairs, the title first. Excludes
+    /// `$` entries and comments; preserves source order.
     pub fn iter(&self) -> impl Iterator<Item = (&String, &QuillValue)> + '_ {
-        self.items.iter().filter_map(|item| match item {
-            PayloadItem::Field { key, value, .. } => Some((key, value)),
-            _ => None,
-        })
+        let title = self.title.as_ref().map(|title| (&*TITLE_FIELD_KEY, title));
+        title
+            .into_iter()
+            .chain(self.items.iter().filter_map(|item| match item {
+                PayloadItem::Field { key, value, .. } => Some((key, value)),
+                _ => None,
+            }))
     }
 
-    /// Iterator over user field keys.
+    /// Iterator over user field keys, the title's first.
     pub fn keys(&self) -> impl Iterator<Item = &String> + '_ {
-        self.items.iter().filter_map(|item| match item {
-            PayloadItem::Field { key, .. } => Some(key),
-            _ => None,
-        })
+        self.iter().map(|(key, _)| key)
     }
 
-    /// Number of *user-field* items (`$` entries and comments excluded).
+    /// Number of user fields, the title among them (`$` entries and comments
+    /// excluded).
     pub fn len(&self) -> usize {
-        self.items
-            .iter()
-            .filter(|item| matches!(item, PayloadItem::Field { .. }))
-            .count()
+        self.iter().count()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -441,10 +513,29 @@ impl Payload {
     /// [`quill`](Self::quill) / [`kind`](Self::kind) / [`ext`](Self::ext) /
     /// [`seed`](Self::seed).
     pub fn get(&self, key: &str) -> Option<&QuillValue> {
-        self.items.iter().find_map(|item| match item {
-            PayloadItem::Field { key: k, value, .. } if k == key => Some(value),
-            _ => None,
-        })
+        self.iter().find(|(k, _)| *k == key).map(|(_, value)| value)
+    }
+
+    /// [`get`](Self::get) for a field of `schema`'s type: a title in the form
+    /// that type reads.
+    pub(crate) fn get_as(&self, key: &str, schema: &FieldSchema) -> Option<Cow<'_, QuillValue>> {
+        match &self.title {
+            Some(title) if key == TITLE_FIELD => Some(title_as(title, schema)),
+            _ => self.get(key).map(Cow::Borrowed),
+        }
+    }
+
+    /// [`to_index_map`](Self::to_index_map) for a card of `schema`, a title in
+    /// the form its field reads.
+    pub(crate) fn fields_as(&self, schema: Option<&CardSchema>) -> IndexMap<String, QuillValue> {
+        let mut map = self.to_index_map();
+        if let (Some(title), Some(field)) = (
+            &self.title,
+            schema.and_then(|schema| schema.fields.get(TITLE_FIELD)),
+        ) {
+            map[TITLE_FIELD] = title_as(title, field).into_owned();
+        }
+        map
     }
 
     /// Insert or update a user field.
@@ -461,7 +552,32 @@ impl Payload {
         key: impl Into<String>,
         value: QuillValue,
     ) -> Result<Option<QuillValue>, PayloadViolation> {
-        self.insert_item(key.into(), value)
+        let key = key.into();
+        if key != TITLE_FIELD {
+            return self.insert_item(key, value);
+        }
+        let Some((title, _)) = as_title(value.as_json()) else {
+            let old = self.title.take();
+            return Ok(self.insert_item(key, value)?.or(old));
+        };
+        let old = self.remove(TITLE_FIELD);
+        if title.is_some() && old.is_none() {
+            self.check_room()?;
+        }
+        self.title = title;
+        Ok(old)
+    }
+
+    /// Refuse a field more than [`MAX_FIELD_COUNT`].
+    fn check_room(&self) -> Result<(), PayloadViolation> {
+        let count = self.len() + 1;
+        match count > MAX_FIELD_COUNT {
+            true => Err(PayloadViolation::TooManyFields {
+                count,
+                max: MAX_FIELD_COUNT,
+            }),
+            false => Ok(()),
+        }
     }
 
     /// The `names` an insert would land past [`MAX_FIELD_COUNT`], and the count
@@ -491,6 +607,7 @@ impl Payload {
 
     /// Each field, its value open to an edit that keeps the comments nested
     /// inside it: the caller keeps every container those comments name.
+    /// The title is not among them.
     pub(crate) fn fields_mut(&mut self) -> impl Iterator<Item = (&String, &mut QuillValue)> + '_ {
         self.items.iter_mut().filter_map(|item| match item {
             PayloadItem::Field { key, value } => Some((&*key, value)),
@@ -514,13 +631,7 @@ impl Payload {
                 }
             }
         }
-        let count = self.len() + 1;
-        if count > MAX_FIELD_COUNT {
-            return Err(PayloadViolation::TooManyFields {
-                count,
-                max: MAX_FIELD_COUNT,
-            });
-        }
+        self.check_room()?;
         self.items.push(PayloadItem::Field { key, value });
         Ok(None)
     }
@@ -529,6 +640,11 @@ impl Payload {
     /// stays as an own-line comment; other comments and `$` entries are
     /// untouched.
     pub(crate) fn remove(&mut self, key: &str) -> Option<QuillValue> {
+        if key == TITLE_FIELD
+            && let Some(title) = self.title.take()
+        {
+            return Some(title);
+        }
         match self
             .take_item(|item| matches!(item, PayloadItem::Field { key: k, .. } if k == key))?
         {
@@ -540,13 +656,9 @@ impl Payload {
     /// Project the user-field portion into an `IndexMap<String, QuillValue>`.
     /// Comments and `$` entries are dropped. Preserves order.
     pub fn to_index_map(&self) -> IndexMap<String, QuillValue> {
-        let mut map = IndexMap::new();
-        for item in &self.items {
-            if let PayloadItem::Field { key, value, .. } = item {
-                map.insert(key.clone(), value.clone());
-            }
-        }
-        map
+        self.iter()
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect()
     }
 }
 
@@ -561,14 +673,14 @@ mod tests {
     #[test]
     fn meta_setters_insert_in_canonical_order() {
         let mut fm = Payload::new();
-        fm.insert("title", qv("Hi")).unwrap();
+        fm.insert("a", qv("Hi")).unwrap();
         fm.set_seed(JsonMap::new());
         fm.set_ext(JsonMap::new());
-        fm.set_kind("main");
+        fm.set_id("c1");
         fm.set_quill("foo@0.1".parse().unwrap());
         let items = fm.items();
         assert!(matches!(items[0], PayloadItem::Quill { .. }));
-        assert!(matches!(items[1], PayloadItem::Kind { .. }));
+        assert!(matches!(items[1], PayloadItem::Id { .. }));
         assert!(matches!(
             items[2],
             PayloadItem::Meta {
