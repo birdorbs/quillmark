@@ -184,6 +184,9 @@ fn a_title_in_a_block_yields_to_its_line() {
         assert_eq!(title, "Line");
         assert_eq!(hint, "Remove `title` from the block.");
     }
+    let blank = parsed("~~~yaml\n$quill: q\ntitle:\n~~~\n");
+    assert_eq!(warned(&blank), [("parse::title_in_block", "main.title")]);
+    assert!(blank.warnings[0].message.contains("blank"));
 
     let kept = parsed(&format!(
         "{ROOT}\n# note ::\n\n~~~yaml\ntitle: [a, b]\n~~~\n"
@@ -207,6 +210,9 @@ fn an_unread_title_stays_in_its_block() {
 
     let source = format!("{ROOT}\n# note ::\n\n~~~yaml\ntitle: 2 * 3 * 4\n# why\nx: 1\n~~~\n");
     assert_eq!(unnamed(parsed(&source).document).to_markdown(), source);
+
+    let source = "~~~yaml\n# which\n$quill: q # pinned\ntitle: T\n# why\nx: 1\n~~~\n";
+    assert_eq!(parsed(source).document.to_markdown(), source);
 }
 
 /// What one line cannot hold stays in a title as words, and warns.
@@ -216,6 +222,8 @@ fn a_title_line_keeps_an_image_and_an_equation_as_words() {
         ("![Orby](orby.png) *at* work", "Orby at work", "image"),
         ("Why $$E = mc^2$$ holds", "Why $$E = mc^2$$ holds", "math"),
         ("![Orby](orby.png)", "Orby", "image"),
+        ("$$x$$", "$$x$$", "math"),
+        ("$$x$$ tail", "$$x$$ tail", "math"),
     ] {
         let parsed = parsed(&format!(
             "# {line}\n\n~~~yaml\n$quill: q\ntitle: Block\n~~~\n\n# note :: {line}\n"
@@ -237,6 +245,14 @@ fn a_title_line_keeps_an_image_and_an_equation_as_words() {
         assert_eq!(warned(&again), [], "{}", doc.to_markdown());
         assert_eq!(again.document.to_markdown(), doc.to_markdown());
     }
+
+    let marked = parsed(&format!(
+        "# [![Orby](o.png)](https://birdorbs.example/) **![Sun](s.png)** ![](t.png)$x$\n\n{ROOT}"
+    ));
+    assert_eq!(
+        marked.document.main().title_markdown().unwrap(),
+        "[Orby](https://birdorbs.example/) **Sun** $x$"
+    );
 
     let blank = parsed("# ![](orby.png)\n\n~~~yaml\n$quill: q\ntitle: Block\n~~~\n");
     assert_eq!(blank.document.main().title().unwrap().text, "Block");
@@ -420,6 +436,7 @@ fn a_near_fields_block_under_a_card_line_warns() {
         assert!(hints[0].contains(edit), "{hints:?}");
     }
     for block in [
+        "~~~python\na: 1\n~~~",
         "---\n\na: 1\n\n---",
         "---\nwords\n---",
         "Text.\n\n---\na: 1\n---",
@@ -445,37 +462,74 @@ fn a_near_card_line_warns_with_its_form() {
 fn html_shields_a_card_line() {
     for (html, cards) in [
         ("<!--\n\n# note :: N\n\n-->", 0),
+        ("<!--\n# note :: N -->", 0),
+        ("<!-- todo\n\n# note :: N\n\n# note :: M", 0),
         ("<div>\n# note :: N\n</div>", 0),
+        ("<div>\n# note :: N", 0),
+        ("- <!--\n  x\n# note :: N", 1),
         ("<div>\n\n# note :: N\n\n</div>", 1),
         ("<!-- x -->\n# note :: N", 1),
         ("<qm-columns>\n# note :: N", 1),
+        ("<QM-KEEP>\n# note :: N", 1),
+        ("<qm-x/>\n# note :: N", 0),
         ("\u{a0}\n# note :: N", 1),
     ] {
-        let doc = parsed(&format!("{ROOT}\n{html}\n")).document;
-        assert_eq!(doc.cards().len(), cards, "{html}");
+        let parsed = parsed(&format!("{ROOT}\n{html}\n"));
+        assert_eq!(parsed.document.cards().len(), cards, "{html}");
+        let hides = |w: &&Diagnostic| w.code.as_deref() == Some("parse::card_in_html");
+        let hidden = parsed.warnings.iter().filter(hides).count();
+        assert_eq!(hidden, 1 - cards, "{html} {:?}", parsed.warnings);
     }
 }
 
-/// Blocks that never close cost the reader one pass, not one each.
+/// A line that shows nothing parts no `#` line from its fields.
 #[test]
-fn unclosed_blocks_read_in_linear_time() {
+fn a_no_break_space_line_parts_no_fields_from_their_line() {
+    let doc = parsed("\u{a0}\n# T\n\u{a0}\n~~~yaml\n$quill: q\n~~~\n").document;
+    assert_eq!(doc.main().title().unwrap().text, "T");
+    assert_eq!(warned(&parsed(&format!("\u{a0}\n{ROOT}"))), []);
+}
+
+/// The seconds `run` takes, at its best of three.
+fn seconds(run: impl Fn()) -> f64 {
+    let once = || {
+        let start = std::time::Instant::now();
+        run();
+        start.elapsed().as_secs_f64()
+    };
+    (0..3).map(|_| once()).fold(f64::MAX, f64::min)
+}
+
+/// Every block costs the scan its own length, closed or not.
+#[test]
+fn blocks_scan_in_linear_time() {
     for block in [
+        "# note ::\n~~~yaml\na: 1\n~~~\n",
         "# note ::\n~~~yaml\na\n ~~~\n",
         "~~~\na\n ~~~\n",
         "# note ::\n---\na: 1\n",
         "# note ::\n~~~yaml\na: 1\n",
+        "<!--\n# note ::\n",
     ] {
         let time = |n: usize| {
             let markdown = format!("{ROOT}{}", block.repeat(n));
-            let run = || {
-                let start = std::time::Instant::now();
-                let _ = super::super::fences::scan_sections(&markdown);
-                start.elapsed().as_secs_f64()
-            };
-            (0..3).map(|_| run()).fold(f64::MAX, f64::min)
+            seconds(|| drop(super::super::fences::scan_sections(&markdown)))
         };
-        let (small, large) = (time(400), time(6400));
+        let (small, large) = (time(200), time(3200));
         assert!(large < small * 64.0, "{block:?}: {small} {large}");
+    }
+}
+
+/// So does everything a title's line holds.
+#[test]
+fn a_title_line_reads_in_linear_time() {
+    for unit in ["[![a](b.png)](c) ", "![a](b.png) ", "$$a$$ y "] {
+        let time = |n: usize| {
+            let markdown = format!("{ROOT}\n# note :: {}\n", unit.repeat(n));
+            seconds(|| drop(Document::parse(&markdown)))
+        };
+        let (small, large) = (time(100), time(1600));
+        assert!(large < small * 64.0, "{unit:?}: {small} {large}");
     }
 }
 

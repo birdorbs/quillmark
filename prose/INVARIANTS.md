@@ -85,7 +85,7 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **One form is read, and the block that declares `$kind` is refused.** A file in that older form reads as text with its cards lost where nothing refuses it, so the error names the `#` line to write, for a fields block and for any `~~~` block at column zero. Rejected: reading both forms, under which whether a `~~~` block is a card turns on its text, a sample of one form cannot be shown in the other, and a writer that has learned the older form never leaves it.
 
-**A heading that is nearly a card line warns and stays text.** `## finding :: X`, an indented card line, a stray plain `#` and a fields block under no `#` line each have a likely meaning and a literal one. On the file's first line such a heading is the document's title, and draws no warning. The literal one is kept, since a guess would move text into another card; the warning shows the line that opens one. A line that is a card line in all but its kind's spelling is an error, because its fields would print as code.
+**A heading that is nearly a card line warns and stays text.** `## finding :: X`, an indented card line, a stray plain `#` and a fields block under no `#` line each have a likely meaning and a literal one. On the file's first line a level-one heading is the document's title, however near a card line, and draws no warning. The literal one is kept, since a guess would move text into another card; the warning shows the line that opens one. A line that is a card line in all but its kind's spelling is an error, because its fields would print as code.
 
 ## Storage
 

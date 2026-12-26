@@ -124,8 +124,13 @@ fn strip_blank_separator(body: &str) -> &str {
 /// The markdown a card's title reads as: a heading, whose attribute block is no
 /// text of it, with no other block's syntax.
 fn title_source(title: &str) -> String {
-    let title = quillmark_content::markdown::admitting(title, Shape::Line.admit());
-    format!("## {title}")
+    let admitted = quillmark_content::markdown::admitting(title, Shape::Line.admit());
+    // Past the `##`, a `$$` opens no block to escape.
+    let admitted = match admitted.strip_prefix('\\') {
+        Some(rest) if title.starts_with("$$") => rest,
+        _ => &admitted,
+    };
+    format!("## {admitted}")
 }
 
 /// The title a [`title_source`] reads as.
@@ -140,40 +145,56 @@ pub(super) struct ReadTitle {
 /// The one line `heading`, a [`title_source`] read as content, holds: an image
 /// in it is its alt text, and a displayed equation its source.
 pub(super) fn title_of_heading(mut heading: Content) -> ReadTitle {
-    use quillmark_content::change::{Change, Splice, Step, apply};
-    use quillmark_content::model::{BlockKind, ISLAND_SLOT, IslandType};
+    use quillmark_content::model::{BlockKind, HARD_BREAK, ISLAND_SLOT, IslandType};
     let kind = std::mem::replace(&mut heading.blocks[0].kind, BlockKind::Para);
     let labelled = matches!(
         kind,
         BlockKind::Heading { label, unnumbered, .. } if label.is_some() || unnumbered
     );
-    let slots = heading
-        .text
-        .chars()
-        .enumerate()
-        .filter(|&(_, ch)| ch == ISLAND_SLOT);
-    let prop =
-        |props: &serde_json::Value, key: &str| props[key].as_str().unwrap_or_default().to_string();
+    let prop = |props: &serde_json::Value, key: &str| {
+        let text = props[key].as_str().unwrap_or_default();
+        text.replace(['\n', HARD_BREAK, ISLAND_SLOT], " ")
+    };
     let (mut images, mut equations) = (0, 0);
-    let mut steps = Vec::new();
-    for ((at, slot), island) in slots.zip(&heading.islands) {
-        let text = match island.island_type {
-            IslandType::Image => {
+    let mut text = String::with_capacity(heading.text.len());
+    let mut kept = Vec::new();
+    let mut islands = std::mem::take(&mut heading.islands).into_iter();
+    // Where each character of the heading lands in the title, and the end.
+    let mut landed = Vec::with_capacity(heading.text.len() + 1);
+    let mut len = 0;
+    for ch in heading.text.chars() {
+        landed.push(len);
+        let island = (ch == ISLAND_SLOT).then(|| islands.next()).flatten();
+        let words = match island {
+            Some(island) if island.island_type == IslandType::Image => {
                 images += 1;
                 prop(&island.props, "alt")
             }
-            IslandType::Math if island.props["display"] == true => {
+            Some(island)
+                if island.island_type == IslandType::Math && island.props["display"] == true =>
+            {
                 equations += 1;
                 format!("$${}$$", prop(&island.props, "tex"))
             }
-            _ => continue,
+            island => {
+                kept.extend(island);
+                ch.to_string()
+            }
         };
-        steps.push(Step::Splice(Splice::new(at, slot, text)));
+        len += words.chars().count();
+        text.push_str(&words);
     }
-    steps.reverse();
-    if let Ok(applied) = apply(&heading, &Change::new(steps)) {
-        heading = applied.content;
+    landed.push(len);
+    heading.text = text;
+    heading.islands = kept;
+    for mark in &mut heading.marks {
+        (mark.start, mark.end) = (landed[mark.start], landed[mark.end]);
     }
+    heading.marks.retain(|mark| mark.start < mark.end);
+    for anchor in &mut heading.anchors {
+        (anchor.start, anchor.end) = (landed[anchor.start], landed[anchor.end]);
+    }
+    heading.normalize();
     let kept_as_text = [
         (DroppedConstruct::Image, images),
         (DroppedConstruct::Math, equations),
@@ -256,14 +277,25 @@ fn read_title(
                 _ => format!("# {title}"),
             }
         };
+        let remove = "Remove `title` from the block.".to_string();
         let (message, hint) = if source.is_some() {
+            let dropped = match value.as_str() {
+                Some(text) => format!("the block's `title`, `{text}`, is dropped"),
+                None => "the block's `title` is dropped".to_string(),
+            };
             (
-                "the `#` line above the block holds the title, so the block's `title` is dropped",
-                "Remove `title` from the block.".to_string(),
+                format!("the `#` line above the block holds the title, so {dropped}"),
+                remove,
+            )
+        } else if payload.title_value().is_none() && !stays_a_field {
+            (
+                "the block's `title` is blank, so it is no title".to_string(),
+                remove,
             )
         } else if stays_a_field {
             (
-                "`title` names the title, which this value cannot be, so it stays a field",
+                "`title` names the title, which this value cannot be, so it stays a field"
+                    .to_string(),
                 format!(
                     "Write the title as one line of text above the block, `{}`, and remove \
                      `title`.",
@@ -272,7 +304,8 @@ fn read_title(
             )
         } else {
             (
-                "a title goes on the `#` line above the block, and is read from its `title` field",
+                "a title goes on the `#` line above the block, and is read from its `title` field"
+                    .to_string(),
                 format!(
                     "Write `{}` above the block, and remove `title`.",
                     write_above()
@@ -280,7 +313,7 @@ fn read_title(
             )
         };
         warnings.push(
-            Diagnostic::new(Severity::Warning, message.to_string())
+            Diagnostic::new(Severity::Warning, message)
                 .with_code("parse::title_in_block".to_string())
                 .with_path(path)
                 .with_hint(hint),
@@ -368,10 +401,12 @@ fn document_position(
 
 /// Parse the fields block opening at `block_start` into a [`MetadataBlock`].
 ///
-/// `content_start` and `content_end` bound the content between the fences.
+/// `line` is the opener's, 1-indexed, and `content_start` and `content_end`
+/// bound the content between the fences.
 /// `block_index` is the card's, 0 the root's, for an error to name.
 pub(super) fn build_block(
     markdown: &str,
+    line: usize,
     block_start: usize,
     content_start: usize,
     content_end: usize,
@@ -420,7 +455,7 @@ pub(super) fn build_block(
                 });
             }
         };
-        refuse_line_keys(&parsed, markdown[..block_start].lines().count() + 1)?;
+        refuse_line_keys(&parsed, line)?;
         let meta = extract_meta_items(&mut parsed)?;
         (meta, Some(parsed))
     };

@@ -576,6 +576,7 @@ typst: { plate_file: plate.typ }
 schema:
   main: { title: { default: Untitled }, fields: {} }
   chapter: { title: { max: 40 }, fields: {} }
+  formula: { fields: { title: { type: text } } }
 `,
     })
   )
@@ -609,6 +610,15 @@ schema:
       '# chapter :: Dawn',
       '# chapter ::',
     ])
+  })
+
+  it('is literal where its kind reads it as text, and reads back equal', () => {
+    const doc = quill.parse(
+      '~~~yaml\n$quill: titled@1.0\n~~~\n\n# formula ::\n\n~~~yaml\ntitle: 2 * 3 * 4\n~~~\n'
+    )
+    expect(doc.cards[0].title.text).toBe('2 * 3 * 4')
+    expect(doc.toMarkdown()).toContain('# formula :: 2 \\* 3 \\* 4\n')
+    expect(quill.parse(doc.toMarkdown()).toStored()).toBe(doc.toStored())
   })
 })
 

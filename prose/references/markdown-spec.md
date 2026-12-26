@@ -101,8 +101,9 @@ optional. A `#` with no text after it is no title.
   `# Rust \:: paths` is titled "Rust :: paths".
 - No blank line is needed above it. A `#` line ends a paragraph, a list and a
   quote, as in CommonMark. Inside a fenced code block it is code, and inside an
-  HTML block or comment (CommonMark §4.6) it is HTML, but for a block opened by
-  a `qm-*` tag, whose contents are markdown (§6.2).
+  HTML block or comment (CommonMark §4.6) it is HTML, which drops with a
+  `parse::card_in_html` warning. A line of `qm-*` tags opens no such block, since
+  its contents are markdown (§6.2).
 
 A title is one line of formatted text: marks, inline equations and references
 read as they do in a heading, and nothing on the line opens another block, so

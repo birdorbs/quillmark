@@ -122,8 +122,8 @@ pub struct HtmlBlock(html::BlockKind);
 
 impl HtmlBlock {
     /// The block `line` opens, its container prefix removed and any paragraph
-    /// it would continue `interrupted`. A line of `qm-*` tags opens none: an
-    /// import reads what stands under one as blocks of their own.
+    /// it would continue `interrupted`. A line of the carrier's tags opens
+    /// none: an import reads what stands under one as blocks of their own.
     pub fn opening(line: &str, interrupted: bool) -> Option<Self> {
         let kind = html::block_start(line)?;
         if kind == html::BlockKind::Open
@@ -132,8 +132,7 @@ impl HtmlBlock {
             let named = tags
                 .first()
                 .is_some_and(|tag| html::is_block_name(tag.name));
-            let carrier = tags.iter().all(|tag| tag.name.starts_with("qm-"));
-            if carrier || (interrupted && !named) {
+            if carrier::tag_line(line).is_some() || (interrupted && !named) {
                 return None;
             }
         }

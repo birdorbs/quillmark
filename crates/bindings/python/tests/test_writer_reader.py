@@ -330,6 +330,7 @@ typst: { plate_file: plate.typ }
 schema:
   main: { title: { default: Untitled }, fields: {} }
   chapter: { title: { max: 40 }, fields: {} }
+  formula: { fields: { title: { type: text } } }
 """
     )
     (tmp_path / "plate.typ").write_text("")
@@ -360,3 +361,9 @@ schema:
         "# chapter ::",
     ]
     assert "title: Dusk *again*" in lines
+
+    source = "~~~yaml\n$quill: titled@1.0\n~~~\n\n# formula ::\n\n~~~yaml\ntitle: 2 * 3 * 4\n~~~\n"
+    literal = quill.parse(source)
+    assert literal.cards[0]["title"]["text"] == "2 * 3 * 4"
+    assert "# formula :: 2 \\* 3 \\* 4" in literal.to_markdown()
+    assert quill.parse(literal.to_markdown()) == literal

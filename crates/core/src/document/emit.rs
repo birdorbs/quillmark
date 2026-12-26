@@ -413,7 +413,7 @@ pub(super) fn emit_payload_fields(out: &mut String, payload: &Payload) {
 
 /// [`emit_payload_items`], each content field annotated with its anchors
 /// collected under the card at `annotate`'s path, and `title` below the `$` keys
-/// the payload opens with.
+/// above the first field.
 fn emit_items(
     out: &mut String,
     payload: &Payload,
@@ -423,6 +423,18 @@ fn emit_items(
     let items = payload.items();
     let comments = Comments::by_owner(payload.nested_comments());
     let comments_of = |key: &str| comments.get(key).unwrap_or(EmitCtx::EMPTY.comments);
+    let head = items
+        .iter()
+        .position(|item| matches!(item, PayloadItem::Field { .. }))
+        .unwrap_or(items.len());
+    let is_key = |item: &PayloadItem| !matches!(item, PayloadItem::Comment { .. });
+    let title_at = items[..head].iter().rposition(is_key).map_or(0, |last| {
+        let trailed = matches!(
+            items.get(last + 1),
+            Some(PayloadItem::Comment { inline: true, .. })
+        );
+        last + 1 + usize::from(trailed)
+    });
     let mut title = title.map(|title| title.as_json());
     let mut emit_title = |out: &mut String| {
         if let Some(title) = title.take() {
@@ -435,10 +447,7 @@ fn emit_items(
     };
     let mut i = 0;
     while i < items.len() {
-        if matches!(
-            items[i],
-            PayloadItem::Field { .. } | PayloadItem::Comment { .. }
-        ) {
+        if i == title_at {
             emit_title(out);
         }
         let trailer = items.get(i + 1).and_then(|next| match next {

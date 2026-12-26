@@ -29,6 +29,7 @@ An error stops the stage that raises it; a warning never does, and none can be p
 Reading a document: the `#` lines, the fields blocks, limits, body import.
 
 - `parse::body_import`
+- `parse::card_in_html`
 - `parse::card_line_label`
 - `parse::card_line_too_deep`
 - `parse::card_id_reminted`
@@ -506,6 +507,7 @@ A code missing from the table carries no args, and a consumer falls back on its 
 | `parse::unsupported_yaml_tag` | — | code-determined |
 | `parse::dropped_construct` | `construct`, `count` | structured |
 | `parse::card_id_reminted` | `id` | structured |
+| `parse::card_in_html` | `line` | structured |
 | `parse::card_line_label` | — | code-determined |
 | `parse::card_line_too_deep` | `line` | structured |
 | `parse::stray_heading` | `line` | structured |

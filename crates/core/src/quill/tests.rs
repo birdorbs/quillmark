@@ -1175,7 +1175,6 @@ fn a_title_reaches_the_plate_where_its_kind_prints_one() {
     }
 }
 
-/// A heading over YAML that holds one card kind's fields was meant for its card.
 /// A title is held to its `max:`, and one no kind prints that is no line of
 /// text is reported, since nothing else would name it.
 #[test]

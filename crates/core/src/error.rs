@@ -933,7 +933,7 @@ schema:
             .expect("no `parse::dropped_construct` sample from the drop probe");
         add(crate::document::DROPPED_CONSTRUCT, sample.args.clone());
         let headings = crate::document::Document::parse(
-            "~~~yaml\n$quill: q\ntitle: t\n~~~\n\n# x\n\n## note :: x\n\ny\n\n~~~yaml\n~~~\n\n# note :: x {#y}\n",
+            "~~~yaml\n$quill: q\ntitle: t\n~~~\n\n# x\n\n## note :: x\n\ny\n\n~~~yaml\n~~~\n\n# note :: x {#y}\n\n<!--\n# note ::\n-->\n",
         )
         .expect("heading probe parses");
         for sample in &headings.warnings {

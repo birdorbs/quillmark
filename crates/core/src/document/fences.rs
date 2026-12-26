@@ -64,6 +64,12 @@ impl<'a> Lines<'a> {
     }
 }
 
+/// Whether nothing on line `k` shows, a no-break space included: such a line
+/// parts no `#` line from its fields.
+fn shows_nothing(lines: &Lines<'_>, k: usize) -> bool {
+    lines.line_text(k).trim().is_empty()
+}
+
 /// CommonMark's blank line: spaces and tabs alone.
 fn is_blank(text: &str) -> bool {
     text.bytes().all(|b| b == b' ' || b == b'\t')
@@ -447,7 +453,7 @@ fn fields_below(
     card: usize,
 ) -> Result<(Fields, usize), ParseError> {
     let Some((opener_k, fence)) = (k..lines.len())
-        .find(|&j| !lines.is_blank(j))
+        .find(|&j| !shows_nothing(lines, j))
         .and_then(|j| Some((j, fields_opener(lines.line_text(j))?)))
     else {
         return Ok((Fields::None, k));
@@ -459,6 +465,7 @@ fn fields_below(
     };
     let block = super::assemble::build_block(
         markdown,
+        opener_k + 1,
         lines.line_start(opener_k),
         lines.line_end_inclusive(opener_k),
         lines.line_start(closer_k),
@@ -502,9 +509,13 @@ fn near_fields(
     k: usize,
     sections: &[Section],
 ) -> Option<Diagnostic> {
-    let opener_k = (k..lines.len()).find(|&j| !lines.is_blank(j))?;
+    let opener_k = (k..lines.len()).find(|&j| !shows_nothing(lines, j))?;
     let (line, text) = (opener_k + 1, lines.line_text(opener_k));
-    if fields_opener(text).is_none() && matches!(fence_opener(text), Some((b'~', ..))) {
+    let meant = |info: &str| info.trim().is_empty() || info.to_ascii_lowercase().contains("yaml");
+    if fields_opener(text).is_none()
+        && let Some((b'~', _, info)) = fence_opener(text)
+        && meant(info)
+    {
         return Some(unattached_block(
             sections,
             line,
@@ -619,7 +630,9 @@ pub(super) fn scan_sections(markdown: &str) -> Result<FenceScan, ParseError> {
     let mut sections: Vec<Section> = Vec::new();
     let mut warnings: Vec<Diagnostic> = Vec::new();
 
-    let mut k = (0..lines.len()).find(|&j| !lines.is_blank(j)).unwrap_or(0);
+    let mut k = (0..lines.len())
+        .find(|&j| !shows_nothing(&lines, j))
+        .unwrap_or(0);
     let mut closers = Closers::default();
     let mut title = None;
     if let Some(card) = card_line_at(lines.line_text(k)) {
@@ -661,7 +674,7 @@ pub(super) fn scan_sections(markdown: &str) -> Result<FenceScan, ParseError> {
     let mut open_code_fence: Option<(u8, usize, usize, usize)> = None;
     let mut containers: Vec<Container> = Vec::new();
     let mut in_paragraph = false;
-    let mut open_html: Option<(HtmlBlock, usize)> = None;
+    let mut open_html: Option<OpenHtml> = None;
     // The line of a card's own fields opener that no fence closes.
     let mut unclosed_fields: Option<usize> = None;
     // The line and text the open paragraph starts with.
@@ -692,9 +705,13 @@ pub(super) fn scan_sections(markdown: &str) -> Result<FenceScan, ParseError> {
         }
 
         let blank = is_blank(rest);
-        if let Some((html, depth)) = open_html {
-            let ended = matched < depth || (blank && html.ends_at_blank());
-            if ended || html.ends_on(rest) {
+        if let Some(open) = &mut open_html {
+            let ended = matched < open.depth || (blank && open.block.ends_at_blank());
+            if !ended && opens_card(text) {
+                open.hidden.push(k + 1);
+            }
+            if ended || open.block.ends_on(rest) {
+                warnings.extend(open.hidden_cards(&sections, true));
                 open_html = None;
             }
             if !ended {
@@ -800,7 +817,12 @@ pub(super) fn scan_sections(markdown: &str) -> Result<FenceScan, ParseError> {
                 break false;
             }
             if let Some(html) = HtmlBlock::opening(rest, interrupting) {
-                open_html = (!html.ends_on(rest)).then_some((html, containers.len()));
+                open_html = (!html.ends_on(rest)).then(|| OpenHtml {
+                    block: html,
+                    depth: containers.len(),
+                    line: k + 1,
+                    hidden: Vec::new(),
+                });
                 break false;
             }
             if let Some((level, text)) = atx_heading(rest) {
@@ -848,6 +870,10 @@ pub(super) fn scan_sections(markdown: &str) -> Result<FenceScan, ParseError> {
         });
     }
 
+    if let Some(open) = open_html {
+        warnings.extend(open.hidden_cards(&sections, open.block.ends_at_blank()));
+    }
+
     // Cards below an unclosed opener were silently shielded, which is almost
     // never intended.
     if let Some((_, _, _, opener_line)) = open_code_fence {
@@ -868,6 +894,60 @@ pub(super) fn scan_sections(markdown: &str) -> Result<FenceScan, ParseError> {
         warnings,
         unclosed_root,
     })
+}
+
+/// Whether `text` would open a card where it stood outside every block.
+fn opens_card(text: &str) -> bool {
+    card_line_at(text).is_some_and(|card| super::meta::validate_composable_kind(card.word).is_ok())
+}
+
+/// An HTML block that holds the lines below its first.
+struct OpenHtml {
+    block: HtmlBlock,
+    /// How many containers it stands in.
+    depth: usize,
+    /// Its first line, 1-indexed.
+    line: usize,
+    /// The lines in it that would open a card.
+    hidden: Vec<usize>,
+}
+
+impl OpenHtml {
+    /// The warning owed for the cards the block hides, whose text no import
+    /// keeps. `closed` where the block ends above the end of the file, or needs
+    /// no closer.
+    fn hidden_cards(&self, sections: &[Section], closed: bool) -> Option<Diagnostic> {
+        let (&line, more) = self.hidden.split_first()?;
+        let opener = self.line;
+        let cards = match more.len() {
+            0 => format!("the card at line {line} is"),
+            n => format!("the card at line {line} and {n} more below it are"),
+        };
+        let (unclosed, hint) = match (closed, self.block.ends_at_blank()) {
+            (true, true) => (
+                "",
+                "To open the card, leave a blank line above it. Otherwise delete it.",
+            ),
+            (true, false) => (
+                "",
+                "To open the card, close the HTML above it. Otherwise delete it.",
+            ),
+            (false, _) => (
+                ", which never closes",
+                "Close the HTML above the card, as `-->` closes a comment.",
+            ),
+        };
+        let message = format!(
+            "{cards} inside the HTML opened at line {opener}{unclosed}, and no HTML is kept, so a save leaves it out"
+        );
+        Some(
+            Diagnostic::new(Severity::Warning, message)
+                .with_code("parse::card_in_html".to_string())
+                .with_args(diag_args! { "line" => line })
+                .with_path(text_path(sections).to_string())
+                .with_hint(hint.to_string()),
+        )
+    }
 }
 
 /// The byte line `k` starts at, or the end of the source past the last.
