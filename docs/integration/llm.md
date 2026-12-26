@@ -39,7 +39,7 @@ else:
 
 JavaScript has the same calls as `quill.authoringSchema`, `quill.fromAuthoring(reply)` and `quill.validate(doc)`. `to_authoring(doc)` (`toAuthoring`) turns a document back into this JSON, to show the model the document as it stands.
 
-In any other language, the [HTTP API](../app/api.md) answers the same loop, and its `POST /api/link` makes a link that opens the document for a person to finish.
+In any other language, the [HTTP API](../app/api.md) answers the same loop, and with `api.mcp` on its validate also answers [a link](../app/api.md#hand-a-document-to-a-person) that opens the document for a person to finish.
 
 ## What the model gets back
 
