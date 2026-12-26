@@ -85,8 +85,7 @@ impl Quill {
     /// mutation**, so a mismatch (`quill::name_mismatch` /
     /// `quill::version_mismatch`) leaves `doc` untouched.
     ///
-    /// The walk covers the main card, the strings a row older than `0.155.0`
-    /// holds in `$seed`, and every composable card whose kind
+    /// The walk covers the main card and every composable card whose kind
     /// resolves, recursing through array `items` and object `properties`. A
     /// field whose type tree bears no content leaf is outside the walk, and a
     /// value the strict write refuses stays as authored under a `conform::*`
@@ -114,7 +113,6 @@ impl QuillConfig {
             &DocPath::main(),
             &mut diags,
         );
-        self.conform_seed(doc.main_card_mut(), &mut diags);
         for (index, card) in doc.cards_vec_mut().iter_mut().enumerate() {
             // A card whose kind declares no schema has no declared field to
             // conform: it passes untouched, as the render gate passes it. The
@@ -128,29 +126,6 @@ impl QuillConfig {
             conform_card(schema, card, &DocPath::card(Some(&kind), index), &mut diags);
         }
         Ok(diags)
-    }
-}
-
-impl QuillConfig {
-    /// Spell each markdown string an older row's `$seed` holds as the kind it
-    /// seeds reads it: a host hands an overlay on as it stands, so its headings
-    /// count from `##` from here on.
-    fn conform_seed(&self, main: &mut Card, diags: &mut Vec<Diagnostic>) {
-        for (kind, field) in main.payload().seeded_from_one() {
-            let schema = self.card_kind(&kind).and_then(|k| k.fields.get(&field));
-            let held = main.seed().and_then(|seed| seed.get(&kind)?.get(&field));
-            let (Some(schema), Some(held)) = (schema, held) else {
-                continue;
-            };
-            let mut dropped = Vec::new();
-            let value = crate::reader::respell_from_one(held, schema, &mut dropped);
-            let at = DocPath::new().field("$seed").field(&kind).field(&field);
-            for (path, drop) in dropped {
-                let at = path.iter().fold(at.clone(), |at, seg| at.segment(seg));
-                diags.extend(dropped_constructs(vec![drop], Some(&at)));
-            }
-            main.payload_mut().respell_seeded(&kind, &field, value);
-        }
     }
 }
 

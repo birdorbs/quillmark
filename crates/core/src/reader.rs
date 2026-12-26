@@ -28,10 +28,8 @@
 //! `&Document` and `&QuillConfig`, so it cannot cross a lifetime-free binding
 //! boundary; those surfaces construct one per call from the quill handle.
 
-use quillmark_content::markdown::{
-    ImportWarning, from_markdown_admitting, from_markdown_from_one, to_markdown,
-};
-use quillmark_content::model::{Block, BlockKind, Content};
+use quillmark_content::markdown::{ImportWarning, from_markdown_admitting, from_markdown_from_one};
+use quillmark_content::model::Content;
 
 use crate::document::edit::field_decode;
 use crate::document::{Card, Codec, ContentDecodeError, Document, EditError, TITLE_FIELD, Target};
@@ -355,29 +353,6 @@ pub(crate) fn read_from_one(
         };
         drops.extend(read.warnings.into_iter().map(|w| (at.to_vec(), w)));
         Ok(read.content.to_value())
-    });
-    read.expect("no leaf is refused")
-}
-
-/// `value`, as [`read_from_one`] takes one, with each markdown string that holds
-/// a heading spelled to count from `##`, and every other left as it stands.
-pub(crate) fn respell_from_one(
-    value: &serde_json::Value,
-    schema: &FieldSchema,
-    drops: &mut Vec<(Vec<PathSegment>, ImportWarning)>,
-) -> serde_json::Value {
-    let read = map_leaves(value, schema, &mut Vec::new(), &mut |value, schema, at| {
-        let (FieldType::RichText { shape }, Some(text)) = (&schema.r#type, value.as_str()) else {
-            return Ok(value.clone());
-        };
-        let heading = |b: &Block| matches!(b.kind, BlockKind::Heading { .. });
-        match from_markdown_from_one(text, shape.admit()) {
-            Ok(read) if read.content.blocks.iter().any(heading) => {
-                drops.extend(read.warnings.into_iter().map(|w| (at.to_vec(), w)));
-                Ok(to_markdown(&read.content).into())
-            }
-            _ => Ok(value.clone()),
-        }
     });
     read.expect("no leaf is refused")
 }

@@ -43,9 +43,7 @@ use quillmark_content::markdown::ImportError;
 use quillmark_content::model::Content as ContentModel;
 
 use super::meta::validate_composable_kind;
-use super::payload::{
-    MetaKey, Payload, PayloadItem, TITLE_FIELD, as_title, seeded_name, trim_comment_text,
-};
+use super::payload::{MetaKey, Payload, PayloadItem, TITLE_FIELD, as_title, trim_comment_text};
 use super::prescan::NestedComment;
 use super::{Card, Document};
 use crate::quill::TITLE_KEY;
@@ -207,9 +205,8 @@ pub struct PayloadV0_155_0 {
     #[serde(default)]
     pub nested_comments: Vec<NestedCommentV0_124_0>,
     /// The fields holding a markdown string an older tag's row held, whose
-    /// headings count from `#` where this tag's count from `##`, one in a
-    /// `$seed` overlay as `$seed.<kind>.<field>`. Each stays until its field is
-    /// written or a schema reads it.
+    /// headings count from `#` where this tag's count from `##`. Each stays
+    /// until its field is written or a schema reads it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub headings_from_one: Vec<String>,
 }
@@ -537,17 +534,9 @@ fn card_out_of_payload(
             PayloadItemV0_124_0::Id { value } => PayloadItemV0_155_0::Id { value },
             PayloadItemV0_124_0::Ext { value } => PayloadItemV0_155_0::Ext { value },
             PayloadItemV0_124_0::Seed { mut value } => {
-                for (kind, overlay) in value.iter_mut() {
+                for overlay in value.values_mut() {
                     title_out_of_fields(overlay);
                     respell_body(overlay);
-                    let fields = overlay.as_object().into_iter().flatten();
-                    headings_from_one.extend(
-                        fields
-                            .filter(|(field, value)| {
-                                !field.starts_with('$') && holds_heading(value)
-                            })
-                            .map(|(field, _)| seeded_name(kind, field)),
-                    );
                 }
                 PayloadItemV0_155_0::Seed { value }
             }

@@ -389,10 +389,7 @@ fn revise_card(
         .payload()
         .from_one()
         .iter()
-        .filter(|name| {
-            let held = |card: &Card| card.payload().from_one_value(name).cloned();
-            held(stored) == held(&incoming)
-        })
+        .filter(|name| stored.payload().get(name) == incoming.payload().get(name))
         .cloned()
         .collect();
     incoming.payload_mut().set_from_one(from_one);
