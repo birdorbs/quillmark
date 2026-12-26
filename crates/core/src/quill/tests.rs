@@ -1579,6 +1579,92 @@ schema:
     assert_eq!(check(&fresh, &[1, 2]), [vec![1], vec![1, 1]]);
 }
 
+/// A string an older row's `$seed` holds seeds the levels the engine that
+/// stored it printed, once `conform` has read it by its type: through saves on
+/// either side, an edit of another kind's overlay and a revise. A `text` string
+/// is its own characters, and a rewritten overlay counts from `##`.
+#[test]
+fn an_older_rows_seed_keeps_its_heading_levels() {
+    use crate::document::{STORAGE_V0_154_0, SeedOverlay};
+    let quill = quill_from_yaml(
+        r#"
+quill: { name: q, version: "1.0.0", backend: typst, description: d }
+schema:
+  main: { fields: {} }
+  note:
+    fields:
+      intro: { type: richtext, shape: blocks }
+      line: { type: richtext }
+      code: { type: text, shape: lines }
+      parts: { type: array, items: { type: richtext, shape: blocks } }
+  other: { fields: { intro: { type: richtext, shape: blocks } } }
+"#,
+    );
+    let row = serde_json::json!({
+        "schema": STORAGE_V0_154_0,
+        "main": {
+            "payload": {"items": [
+                {"type": "quill", "value": "q@1.0"},
+                {"type": "seed", "value": {"note": {
+                    "intro": "# One\n\n## Two\n\n<span>x</span>",
+                    "line": "## Two",
+                    "code": "## Two",
+                    "parts": ["Two\n---", "plain *words*"],
+                }}},
+            ]},
+            "body": {"text": "", "blocks": [{"id": "b0", "kind": "para"}]},
+        },
+    });
+    let saved = |doc: &Document| -> Document {
+        serde_json::from_str(&serde_json::to_string(doc).unwrap()).unwrap()
+    };
+    let overlay = |doc: &Document| doc.main().seed().unwrap()["note"].clone();
+    let levels = |doc: &Document| {
+        let overlay = SeedOverlay::from_json(&overlay(doc)).unwrap();
+        let mut held = quill.empty_document();
+        let card = quill.seed_card("note", Some(&overlay)).unwrap();
+        held.unchecked().insert_card(None, card).unwrap();
+        let plate = quill.compile_data(&held, test_date()).unwrap();
+        let card = &plate["$cards"][0];
+        assert_eq!(card["code"]["text"], "## Two");
+        assert_eq!(card["line"]["text"], "## Two");
+        [&card["intro"], &card["parts"][0]].map(heading_levels)
+    };
+
+    let mut doc = saved(&Document::from_stored(&row.to_string()).unwrap().document);
+    let other = serde_json::json!({"intro": "## One"});
+    let mut main = doc.main_mut();
+    main.store_seed_overlay("other", other.clone()).unwrap();
+    let _ = doc.revise(&doc.to_markdown()).unwrap();
+    let doc = saved(&doc);
+
+    let mut conformed = doc.clone();
+    let told = quill.conform(&mut conformed).unwrap();
+    let told = told.iter().map(|d| (d.code.as_deref(), d.path.as_deref()));
+    let dropped = (
+        Some(crate::document::DROPPED_CONSTRUCT),
+        Some("$seed.note.intro"),
+    );
+    assert_eq!(told.collect::<Vec<_>>(), [dropped]);
+    assert_eq!(levels(&conformed), [vec![1, 2], vec![2]]);
+    assert_eq!(overlay(&conformed)["parts"][1], "plain *words*");
+    assert_eq!(conformed.main().seed().unwrap()["other"], other);
+    let settled = saved(&conformed);
+    assert_eq!(settled, conformed);
+    assert_eq!(quill.conform(&mut conformed).unwrap(), []);
+    assert_eq!(conformed, settled);
+    let again = quill.parse(&conformed.to_markdown()).unwrap().document;
+    assert_eq!(levels(&again), [vec![1, 2], vec![2]]);
+
+    let mut rewritten = doc.clone();
+    let mut value = overlay(&doc);
+    value["intro"] = "## One".into();
+    let mut main = rewritten.main_mut();
+    main.store_seed_overlay("note", value).unwrap();
+    let _ = quill.conform(&mut rewritten).unwrap();
+    assert_eq!(levels(&rewritten), [vec![1], vec![2]]);
+}
+
 /// A `richtext` field reads a plain `#` as `##` and warns, its text being no
 /// place a card line could stand.
 #[test]

@@ -281,6 +281,16 @@ pub struct Payload {
     from_one: Vec<String>,
 }
 
+/// The name [`Payload::from_one`] gives the field `field` of `kind`'s `$seed`
+/// overlay.
+pub(crate) fn seeded_name(kind: &str, field: &str) -> String {
+    format!("$seed.{kind}.{field}")
+}
+
+fn split_seeded(name: &str) -> Option<(&str, &str)> {
+    name.strip_prefix("$seed.")?.split_once('.')
+}
+
 impl Payload {
     pub(crate) fn new() -> Self {
         Self::from_items(Vec::new())
@@ -320,7 +330,8 @@ impl Payload {
     /// [`from_markdown_from_one`](quillmark_content::markdown::from_markdown_from_one)
     /// does, each a value of a row older than
     /// [`STORAGE_V0_155_0`](super::STORAGE_V0_155_0) no schema has read yet. A
-    /// write of the field takes it off the list.
+    /// field a `$seed` overlay holds is [`seeded_name`]. A write of the field
+    /// takes it off the list.
     pub(crate) fn from_one(&self) -> &[String] {
         &self.from_one
     }
@@ -329,9 +340,46 @@ impl Payload {
     pub(crate) fn set_from_one(&mut self, names: impl IntoIterator<Item = String>) {
         self.from_one.clear();
         for name in names {
-            if self.get(&name).is_some() && !self.from_one.contains(&name) {
+            if self.from_one_value(&name).is_some() && !self.from_one.contains(&name) {
                 self.from_one.push(name);
             }
+        }
+    }
+
+    /// The value `name`, one of [`from_one`](Self::from_one)'s, names.
+    pub(crate) fn from_one_value(&self, name: &str) -> Option<&JsonValue> {
+        match split_seeded(name) {
+            Some((kind, field)) => self.seed()?.get(kind)?.get(field),
+            None => self.get(name).map(QuillValue::as_json),
+        }
+    }
+
+    /// Each field of [`from_one`](Self::from_one) a `$seed` overlay holds, by
+    /// its overlay's kind.
+    pub(crate) fn seeded_from_one(&self) -> Vec<(String, String)> {
+        let names = self.from_one.iter().filter_map(|name| split_seeded(name));
+        names
+            .map(|(kind, field)| (kind.to_string(), field.to_string()))
+            .collect()
+    }
+
+    /// Replace the field `field` of `kind`'s `$seed` overlay with `value`, whose
+    /// headings count from `##` and whose containers are the held value's.
+    pub(crate) fn respell_seeded(&mut self, kind: &str, field: &str, value: JsonValue) {
+        let seed = self.items.iter_mut().find_map(|item| match item {
+            PayloadItem::Meta {
+                key: MetaKey::Seed,
+                value,
+            } => Some(value),
+            _ => None,
+        });
+        if let Some(slot) = seed
+            .and_then(|seed| seed.get_mut(kind))
+            .and_then(|overlay| overlay.get_mut(field))
+        {
+            *slot = value;
+            let name = seeded_name(kind, field);
+            self.from_one.retain(|held| *held != name);
         }
     }
 
@@ -515,7 +563,17 @@ impl Payload {
     /// contain matching positions).
     pub(crate) fn set_meta(&mut self, key: MetaKey, value: JsonMap<String, JsonValue>) {
         self.prune_nested(key.as_str());
+        let held: Vec<(String, Option<JsonValue>)> = std::mem::take(&mut self.from_one)
+            .into_iter()
+            .map(|name| (name.clone(), self.from_one_value(&name).cloned()))
+            .collect();
         self.upsert_meta(PayloadItem::Meta { key, value });
+        let kept = held
+            .into_iter()
+            .filter(|(name, value)| self.from_one_value(name) == value.as_ref())
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>();
+        self.set_from_one(kept);
     }
 
     /// Set or replace the `$ext` entry, after `$quill` / `$id` and before any
@@ -533,7 +591,10 @@ impl Payload {
     /// Remove an out-of-band meta entry, returning the previous map if any.
     /// Any nested comments attached to the entry are dropped.
     pub(crate) fn take_meta(&mut self, want: MetaKey) -> Option<JsonMap<String, JsonValue>> {
-        match self.take_item(|i| matches!(i, PayloadItem::Meta { key, .. } if *key == want))? {
+        let taken = self.take_item(|i| matches!(i, PayloadItem::Meta { key, .. } if *key == want));
+        let names = std::mem::take(&mut self.from_one);
+        self.set_from_one(names);
+        match taken? {
             PayloadItem::Meta { value, .. } => Some(value),
             _ => unreachable!(),
         }
