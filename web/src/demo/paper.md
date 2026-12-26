@@ -1,7 +1,6 @@
-# Kepler's Third Law, From the Planets to the Moons of Jupiter
-
-~~~yaml
+~~~
 $quill: ieee_paper
+title: Kepler's Third Law, From the Planets to the Moons of Jupiter
 authors:
   - name: Dolores Sitamet
     department: Department of Physics
@@ -26,11 +25,11 @@ bibliography: |-
   }
 ~~~
 
-## Introduction
+# Introduction
 
 The farther a planet is from the Sun, the longer its year. Kepler found the exact rule in 1619 [@kepler1619], and @{newton1687} showed that it follows from gravity. This note checks the rule against five planets, and then against the four moons that Galileo saw circling Jupiter [@galilei1610].
 
-## The law {#sec:law}
+# The law {#sec:law}
 
 With the period $T$ in years and the distance $a$ in astronomical units, the third law reads
 
@@ -38,7 +37,7 @@ $$\frac{T^2}{a^3} = 1$$ {#eq:law}
 
 The same constant holds for **every** body that circles the Sun, from a comet to a gas giant.
 
-## Five planets
+# Five planets
 
 | Planet | $a$ | $T$ | $T^2/a^3$ |
 | :--- | ---: | ---: | ---: |
@@ -52,7 +51,7 @@ The same constant holds for **every** body that circles the Sun, from a comet to
 
 The last column of @tbl:planets stays within 0.2% of the value in @eq:law, over a range of distances of more than thirteen to one.
 
-## Why it holds
+# Why it holds
 
 A planet on a circular orbit is held there by the pull of the Sun, whose mass is $M$. Setting that pull equal to the force the circle needs gives
 
@@ -64,7 +63,7 @@ $$\frac{T^2}{a^3} = \frac{4 \pi^2}{G M}$$ {#eq:newton}
 
 The planet's own mass has dropped out. Only the mass at the centre is left, so every family of orbits has a constant of its own.
 
-## Four moons of Jupiter
+# Four moons of Jupiter
 
 Around Jupiter, $M$ in @eq:newton is the mass of Jupiter. We divide by the value for Io, so that the first row reads one.
 
@@ -79,6 +78,6 @@ Around Jupiter, $M$ in @eq:newton is the mass of Jupiter. We divide by the value
 
 @tbl:moons shows the same agreement as @tbl:planets, around a centre about a thousand times lighter than the Sun.
 
-## Conclusion
+# Conclusion
 
 One rule, read from the planets, also describes moons that Kepler's data did not hold. The constant changes with the body at the centre, as @sec:law and @eq:newton require.

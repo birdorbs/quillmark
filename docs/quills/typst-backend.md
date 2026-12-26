@@ -14,8 +14,8 @@ A plate imports the helper as a module, under a name of its choosing. The module
 ```typst
 #import "@local/quillmark-helper:0.2.0" as qm
 
-#qm.ink(qm.data, "title")             // print a field
-#qm.str(qm.data.title).len()          // compute with a text field
+#qm.ink(qm.data, "subject")           // print a field
+#qm.str(qm.data.subject).len()        // compute with a text field
 #qm.data.at("$body", default: "")     // a `$` key, or a key that may be absent
 ```
 
@@ -28,7 +28,7 @@ Whether a key can be absent decides the accessor:
 | Key | Accessor | Why |
 |---|---|---|
 | A field declared in `Quill.yaml` | `qm.data.subtitle` | Always present: the writer's value, else the schema `default:`, else its [blank](#blank-values). |
-| `$kind`, `$body`, `$cards`, `$path` | `qm.data.at("$body", default: "")` | Typst identifiers exclude `$`, and `$body` exists only where the card kind declares a body. |
+| `$kind`, `$title`, `$body`, `$cards`, `$path` | `qm.data.at("$body", default: "")` | Typst identifiers exclude `$`, and `$title` and `$body` exist only where the card kind declares a `title:` and a `body:`. |
 | An undeclared key | `qm.data.at("logo", default: none)` | Nothing fills it. Declare every key the plate reads. |
 
 A declared field is always present, so test its value and put its default in `Quill.yaml`: an `.at(.., default: ..)` on one never fires.
@@ -71,7 +71,7 @@ A filled `date` or `datetime` field is a native `datetime`. A blank one is `none
 }
 ```
 
-In a live preview, a click on the page opens the field that printed it. Ink keeps that link through a function, a loop, a `filter` or `sort`, or a package. A `text` or `richtext` field printed directly (`#qm.data.title`) keeps it too. No other read does: `#qm.data.count`, `#qm.data.issued.display(..)` and `#qm.str(qm.data.subject)` render correctly, no click reaches them, and nothing warns.
+In a live preview, a click on the page opens the field that printed it. Ink keeps that link through a function, a loop, a `filter` or `sort`, or a package. A `text` or `richtext` field printed directly (`#qm.data.subject`) keeps it too. No other read does: `#qm.data.count`, `#qm.data.issued.display(..)` and `#qm.str(qm.data.subject)` render correctly, no click reaches them, and nothing warns.
 
 | Address holds | `qm.ink(x, "<key>")` returns |
 |---|---|
@@ -211,11 +211,11 @@ A box of fixed size can shrink or cut off what it holds, and only the plate know
 
 ```typst
 #context {
-  let title = qm.ink(qm.data, "title")
-  if measure(title, width: 6cm).height > 1cm {
-    qm.warn("title", "This title is too long for its box. Shorten it to fit two lines.")
+  let subject = qm.ink(qm.data, "subject")
+  if measure(subject, width: 6cm).height > 1cm {
+    qm.warn("subject", "This subject is too long for its box. Shorten it to fit two lines.")
   }
-  box(width: 6cm, height: 1cm, clip: true, title)
+  box(width: 6cm, height: 1cm, clip: true, subject)
 }
 ```
 
@@ -322,11 +322,13 @@ Where a plate draws structure itself, such as its own list, it marks it with a h
 
 ## Document title
 
-A PDF's title is the render's `title` option, else the plate's `set document(title: ..)`, else the quill's `description`. To title each document from a field:
+A PDF's title is the render's `title` option, else the plate's `set document(title: ..)`, else the quill's `description`. To name each PDF by its document's title, where `main` declares `title:`:
 
 ```typst
-#set document(title: qm.str(qm.data.subject))
+#set document(title: qm.str(qm.data.at("$title")))
 ```
+
+A text field does as well: `qm.str(qm.data.subject)`. Print the title on the page with `qm.ink(qm.data, "$title")`.
 
 ## Typst version
 

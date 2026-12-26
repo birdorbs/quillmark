@@ -38,7 +38,7 @@ schema:
         description: Who to ask about this report.
 
   milestone:
-    label: Milestone
+    title: Milestone
     description: One milestone and what is left on it.
     body:
       example: To be held in the parking lot with a cardboard printer of equal size.
