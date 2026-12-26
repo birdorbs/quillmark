@@ -68,7 +68,7 @@ limits:
 | Key | Default | Sets |
 |---|---|---|
 | `api.enabled` | `true` | Whether the [HTTP API](api.md) is served |
-| `api.mcp` | `false` | Whether `/api/mcp` answers [assistants](api.md#from-an-assistant) |
+| `api.mcp` | `false` | Whether `/api/mcp` answers [assistants](api.md#from-an-assistant), and validate answers [links](api.md#hand-a-document-to-a-person) |
 | `api.cors_origins` | None | The origins whose browser pages may call the API |
 
 ### Limits

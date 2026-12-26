@@ -42,7 +42,7 @@ npx quillmark build
 
 The editor first shows the quill's made-up example values, for the visitor to replace or clear. To open one quill among several, add its name to the address, as in `?quill=letter`, or its name and version, as in `?quill=letter@1.0`.
 
-A visitor shares what they wrote with **Copy link**. That link carries the whole document after `#`, so anyone who has it can read it.
+A visitor sends what they wrote as the PDF, or as the file **Download editable copy** saves, which **Open file** opens in the app again.
 
 ## More than one quill
 
