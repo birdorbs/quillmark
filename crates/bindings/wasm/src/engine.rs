@@ -122,11 +122,23 @@ export interface QuillFieldSchema {
     shape?: "lines" | "blocks";
 }
 
+/** What a kind says of its title, one line of text. A kind that says nothing
+ *  of it has a title all the same. */
+export interface QuillCardTitle {
+    description?: string;
+    /** What the title is where a card of the kind has none. */
+    default?: string | Content;
+    example?: string | Content;
+    /** The character cap, warned past it as a field's `max` is. */
+    max?: number;
+}
+
 /** Schema entry for the main card or a named card kind. */
 export interface QuillCardSchema {
     /** The kind's label, a literal. Absent, the consumer humanizes the kind
-     *  name. An instance takes its label from its own values. */
-    title?: string;
+     *  name. An instance is labelled by its title. */
+    label?: string;
+    title?: QuillCardTitle;
     description?: string;
     fields: Record<string, QuillFieldSchema>;
     ui?: QuillCardUi;
@@ -134,7 +146,7 @@ export interface QuillCardSchema {
     body?: QuillCardBody;
     /** What `seedCard` writes into a new card of this kind where the
      *  document's `$seed` carries no entry for it: the `$seed[kind]` shape, fields plus
-     *  an optional `$body`. Never present on `main`. */
+     *  an optional `$title` and `$body`. Never present on `main`. */
     seed?: Record<string, unknown>;
 }
 
@@ -968,8 +980,8 @@ impl Quill {
     }
 
     /// Seed a starter composable `Card` of the given kind (carries its kind),
-    /// committing an optional per-kind seed `overlay`'s fields and `$body` in
-    /// place of the kind's own `seed`, else that seed's. `undefined` when `cardKind` is
+    /// committing an optional per-kind seed `overlay`'s fields, `$title` and
+    /// `$body` in place of the kind's own `seed`, else that seed's. `undefined` when `cardKind` is
     /// not declared in this quill's schema.
     ///
     /// Pass `document.seedOverlay(cardKind)` as `overlay` so a card added to a

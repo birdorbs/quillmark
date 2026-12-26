@@ -364,6 +364,18 @@ describe('Content model: importMarkdown / exportMarkdown', () => {
     expect(() => doc.replace({}, { text: '😀', blocks: [{ id: 'b0', kind: 'para' }], marks: [{ start: 1, end: 2, type: 'strong' }] })).toThrow(/inside a character/)
   })
 
+  it('a title counts in UTF-16 as a text does', () => {
+    const doc = Document.parse('# 😀 **bold**\n\n~~~yaml\n$quill: test_quill\n~~~\n')
+    const at = { field: 'title' }
+    const marks = [{ start: 3, end: 7, type: 'strong' }]
+    expect(doc.main.title.marks).toEqual(marks)
+    expect(doc.read(at).marks).toEqual(marks)
+    const { applied } = doc.apply(at, { steps: [{ splice: { at: 2, delete: '', insert: '!' } }] })
+    expect(applied.steps[0].splice.at).toBe(2)
+    expect(doc.main.title.text).toBe('😀! bold')
+    expect(doc.main.title.marks).toEqual([{ start: 4, end: 8, type: 'strong' }])
+  })
+
   it('a step holding a key it does not define is refused and writes nothing', () => {
     const doc = Document.parse('~~~yaml\n$quill: test_quill\n~~~\n\nhello world\n')
     const held = doc.read({})
@@ -749,6 +761,8 @@ schema:
         description: The title
 
   indorsement:
+    label: Endorsement
+    title: { description: Who endorses, default: "The *next* office", max: 40 }
     body:
     description: Indorsement
     fields:
@@ -796,6 +810,14 @@ schema:
     expect(schema.main.fields.title).toBeDefined()
     expect(Object.keys(schema)).toEqual(['main', 'indorsement'])
     expect(schema.indorsement.fields.signature_block).toBeDefined()
+    expect(schema.indorsement.label).toBe('Endorsement')
+    expect(schema.indorsement.title).toEqual({
+      description: 'Who endorses',
+      default: 'The *next* office',
+      max: 40,
+    })
+    expect(schema.main).not.toHaveProperty('label')
+    expect(schema.main).not.toHaveProperty('title')
   })
 
   it('surfaces the load\'s advisory diagnostics on quill.warnings', () => {
