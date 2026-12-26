@@ -62,7 +62,7 @@ An editor running the YAML language server, such as VS Code with the Red Hat YAM
 | `requires` | The oldest Quillmark the quill loads on: `">=MAJOR.MINOR"` or `">=MAJOR.MINOR.PATCH"`. Quote it, since a bare `>` opens a YAML folded scalar |
 | `exclude` | Gitignore patterns for files in the quill's directory that are not part of the quill |
 
-`quill.description` describes the package. The document's own is `main`'s `label` and `description`.
+`quill.description` describes the package. The document's own label and description are `main`'s.
 
 **`exclude`** is a list of quoted gitignore patterns read from the quill root: `"*.pdf"` matches at any depth, `"/notes.md"` at the root alone, `"drafts/"` a directory, and `"!cover.pdf"` keeps a file an earlier pattern left out.
 

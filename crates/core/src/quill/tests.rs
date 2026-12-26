@@ -835,6 +835,11 @@ fn a_text_title_is_the_label_and_any_other_declares_the_title() {
     let named = load("  title: Memo\n  fields:\n    title: { type: text }\n");
     assert_eq!(named.label.as_deref(), Some("Memo"));
     assert_eq!(named.title, None);
+    let (_, warnings) = QuillConfig::from_yaml_with_warnings(&with_header(&main_section(
+        "  title: Memo\n",
+    )))
+    .unwrap();
+    assert_eq!(warnings, [], "a published quill's label loads silently");
 
     let bare = load("  label: Memo\n  title:\n");
     assert_eq!(bare.label.as_deref(), Some("Memo"));
