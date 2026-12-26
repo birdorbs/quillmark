@@ -1105,6 +1105,94 @@ fn an_acroform_quill_declares_only_what_a_box_types() {
     );
 }
 
+const TITLES: &str = r#"
+quill: { name: q, version: "1.0.0", backend: typst, description: d }
+schema:
+  main:
+    title: { default: "Untitled *book*", max: 30 }
+    fields: {}
+  chapter:
+    fields:
+      title: { type: text, default: Untitled }
+  part:
+    fields:
+      title: { type: richtext }
+  note:
+    fields: {}
+"#;
+
+/// A plate reads the title where its kind prints one: a described title as
+/// `$title`, a declared `title` field as that field, and a kind of neither
+/// sort carries none. A blank one prints the default, and `resolve` agrees.
+#[test]
+fn a_title_reaches_the_plate_where_its_kind_prints_one() {
+    let quill = quill_from_yaml(TITLES);
+    let compiled = |title: &str| {
+        let card = |kind: &str| format!("~~~\n$kind: {kind}\n{title}\n~~~\n");
+        let kinds = ["chapter", "part", "note", "stray"].map(card).join("\n");
+        let doc = Document::parse(&format!("~~~\n$quill: q@1.0\n{title}\n~~~\n\n{kinds}"))
+            .unwrap()
+            .document;
+        let plate = quill.compile_data(&doc, test_date()).unwrap();
+        let resolved = quill.resolve(&doc, test_date());
+        assert_eq!(
+            resolved.main.title.as_ref().unwrap().value.as_json(),
+            &plate["$title"]
+        );
+        for (card, plate) in resolved
+            .cards
+            .iter()
+            .zip(plate["$cards"].as_array().unwrap())
+        {
+            assert!(card.title.is_none() && plate.get("$title").is_none());
+            let row = card.fields.iter().find(|row| row.name == "title");
+            assert_eq!(row.map(|r| r.value.as_json()), plate.get("title"));
+        }
+        assert!(plate.get("title").is_none());
+        plate
+    };
+    let text = |plate: &serde_json::Value| plate["text"].as_str().map(str::to_string);
+    let marked = |plate: &serde_json::Value| plate.get("marks").is_some();
+
+    let plate = compiled("title: The *Long* Night");
+    let cards = &plate["$cards"];
+    assert_eq!(text(&plate["$title"]).as_deref(), Some("The Long Night"));
+    assert!(marked(&plate["$title"]));
+    assert_eq!(text(&cards[0]["title"]).as_deref(), Some("The Long Night"));
+    assert!(!marked(&cards[0]["title"]));
+    assert!(marked(&cards[1]["title"]));
+    assert!(cards[2].get("title").is_none() && cards[3].get("title").is_none());
+
+    for blank in ["title: \"\"", "title:", "# none"] {
+        let plate = compiled(blank);
+        let cards = &plate["$cards"];
+        assert_eq!(text(&plate["$title"]).as_deref(), Some("Untitled book"));
+        assert_eq!(text(&cards[0]["title"]).as_deref(), Some("Untitled"));
+        assert_eq!(text(&cards[1]["title"]).as_deref(), Some(""));
+    }
+}
+
+/// A title is held to its `max:`, and one no kind prints that is no line of
+/// text is reported, since nothing else would name it.
+#[test]
+fn a_title_a_kind_cannot_use_warns() {
+    let quill = quill_from_yaml(TITLES);
+    let codes = |source: &str| -> Vec<(Option<String>, Option<String>)> {
+        let doc = Document::parse(source).unwrap().document;
+        let diags = quill.validate(&doc);
+        diags.into_iter().map(|d| (d.code, d.path)).collect()
+    };
+    let one = |code: &str, path: &str| vec![(Some(code.to_string()), Some(path.to_string()))];
+    assert_eq!(
+        codes("~~~\n$quill: q@1.0\ntitle: A title of more than thirty characters\n~~~\n"),
+        one("validation::over_length", "main.title")
+    );
+    assert_eq!(
+        codes("~~~\n$quill: q@1.0\n~~~\n\n~~~\n$kind: note\ntitle: [a]\n~~~\n"),
+        one("validation::unknown_field", "cards.note[0].title")
+    );
+}
+
 /// A kind that says nothing of a title takes one with no warning, and a typed
 /// write of `title` reaches it; a kind declaring a `title` field reads the
 /// title as that field's type.

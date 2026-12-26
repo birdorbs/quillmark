@@ -2475,22 +2475,26 @@ export interface ResolvedField {
 }
 
 /**
- * The main card's resolved rows in declaration order, plus its body row:
- * `null` when the main enables no body.
+ * The main card's resolved rows in declaration order, plus its title row,
+ * `null` when the main describes no title, and its body row, `null` when it
+ * enables no body.
  */
 export interface ResolvedMain {
+    title: ResolvedField | null;
     fields: ResolvedField[];
     body: ResolvedField | null;
 }
 
 /**
  * One composable card's resolved rows in declaration order, with its authored
- * `kind` (an undeclared one included), its document-array `index`, and its
- * body row: `null` when the kind enables no body.
+ * `kind` (an undeclared one included), its document-array `index`, its title
+ * row, `null` when the kind describes no title, and its body row, `null` when
+ * the kind enables no body.
  */
 export interface ResolvedCard {
     kind: string;
     index: number;
+    title: ResolvedField | null;
     fields: ResolvedField[];
     body: ResolvedField | null;
 }
@@ -3218,21 +3222,20 @@ fn plate_to_docpath(addr: &str, kinds: &[Option<&str>]) -> String {
         .unwrap_or_else(|| addr.to_string())
 }
 
-/// A `DocPath` address (from a consumer) → its plate-space form for the backend,
-/// keeping the original when it does not parse or place.
-#[cfg(feature = "render")]
-fn docpath_to_plate(addr: &str, kinds: &[Option<&str>]) -> String {
-    addr.parse::<quillmark_core::path::DocPath>()
-        .ok()
-        .and_then(|p| quillmark_core::region::doc_path_to_plate_addr(&p, kinds))
-        .unwrap_or_else(|| addr.to_string())
-}
-
 #[cfg(feature = "render")]
 impl LiveSession {
     /// Built once per query, never per region.
     fn kinds(&self) -> Vec<Option<&str>> {
         self.card_kinds.iter().map(|k| k.as_deref()).collect()
+    }
+
+    /// A `DocPath` address (from a consumer) → its plate-space form for the
+    /// backend, keeping the original when it does not parse or place.
+    fn docpath_to_plate(&self, addr: &str, kinds: &[Option<&str>]) -> String {
+        addr.parse::<quillmark_core::path::DocPath>()
+            .ok()
+            .and_then(|path| self.inner.plate_addr(&path, kinds))
+            .unwrap_or_else(|| addr.to_string())
     }
 }
 
@@ -3354,7 +3357,7 @@ impl LiveSession {
     #[wasm_bindgen(js_name = fieldBoxes, unchecked_return_type = "FieldRegion[]")]
     pub fn field_boxes(&self, field: &str) -> Result<JsValue, JsValue> {
         let kinds = self.kinds();
-        let plate = docpath_to_plate(field, &kinds);
+        let plate = self.docpath_to_plate(field, &kinds);
         let boxes: Vec<FieldRegion> = quillmark_core::region::regions_to_doc_path(
             self.inner.field_boxes_in(&plate, Utf16),
             &kinds,
@@ -3444,7 +3447,7 @@ impl LiveSession {
     #[wasm_bindgen(js_name = locate)]
     pub fn locate(&self, field: &str, pos: usize) -> Result<Option<Ts<FieldRegion>>, JsValue> {
         let kinds = self.kinds();
-        let plate = docpath_to_plate(field, &kinds);
+        let plate = self.docpath_to_plate(field, &kinds);
         self.inner
             .locate_in(&plate, pos, Utf16)
             .map(|mut r| {

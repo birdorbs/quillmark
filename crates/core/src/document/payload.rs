@@ -526,9 +526,13 @@ impl Payload {
     }
 
     /// [`to_index_map`](Self::to_index_map) for a card of `schema`, a title in
-    /// the form its field reads.
+    /// the form its field reads and a blank one absent, as the render reads it.
     pub(crate) fn fields_as(&self, schema: Option<&CardSchema>) -> IndexMap<String, QuillValue> {
         let mut map = self.to_index_map();
+        if self.title().is_some_and(|title| title.is_blank()) {
+            map.shift_remove(TITLE_FIELD);
+            return map;
+        }
         if let (Some(title), Some(field)) = (
             &self.title,
             schema.and_then(|schema| schema.fields.get(TITLE_FIELD)),

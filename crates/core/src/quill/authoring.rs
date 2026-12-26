@@ -6,10 +6,15 @@ use serde_json::{Map as JsonMap, Value as JsonValue};
 use super::schema::{AUTHORING_KIND_KEY, SchemaCodec, build_transform_schema};
 use super::seed::main_reference;
 use super::{CardSchema, Quill, QuillConfig};
-use crate::document::{Card, Document, EditError, Parsed, import_body_at};
+use crate::document::edit::resolve_field_write;
+use crate::document::{
+    Card, Document, EditError, Parsed, TITLE_FIELD, dropped_constructs, import_body_at,
+    payload::as_title,
+};
 use crate::error::{Diagnostic, Severity};
 use crate::path::DocPath;
 use crate::reader::{Leaves, project_value};
+use crate::value::QuillValue;
 
 /// The code every structural refusal of [`Quill::from_authoring`] carries: a
 /// value whose shape is not the authoring document's.
@@ -24,10 +29,11 @@ impl QuillConfig {
 }
 
 impl Quill {
-    /// `doc` as an authoring document: `{fields, body, cards: [{kind, fields,
-    /// body}]}`, every field in the values form
-    /// ([`TypedReader::get`](crate::reader::TypedReader::get)) and every body
-    /// as Markdown. Sparse, as the values form is: an absent field stays absent, and a
+    /// `doc` as an authoring document: `{title, fields, body, cards: [{kind,
+    /// title, fields, body}]}`, every field in the values form
+    /// ([`TypedReader::get`](crate::reader::TypedReader::get)) and every title
+    /// and body as Markdown, a title under `fields` where the kind declares a
+    /// field of that name. Sparse, as the values form is: an absent field stays absent, and a
     /// field stored as `null` exports absent.
     /// A field the schema does not declare, or any field of a card whose kind
     /// it does not declare, rides verbatim. `body` is present where the kind
@@ -58,7 +64,9 @@ impl Quill {
 
     /// A document from an authoring document, conformed against this quill:
     /// the JSON twin of [`parse`](Self::parse). The document carries this
-    /// quill's `$quill`; a `null` anywhere a value goes is absent.
+    /// quill's `$quill`; a `null` anywhere a value goes is absent. A title is
+    /// read from `title` or from a field of that name, and one written as both
+    /// is refused.
     ///
     /// Field values are stored as written and then conformed, so a value the
     /// schema refuses lands with a `conform::*` warning rather than failing
@@ -79,15 +87,17 @@ impl Quill {
             return Err(errors);
         };
         for key in root.keys() {
-            if !matches!(key.as_str(), "fields" | "body" | "cards") {
+            if !matches!(key.as_str(), "title" | "fields" | "body" | "cards") {
                 errors.push(shape_error(
                     &pointer("", key),
-                    "is not an authoring document key; expected `fields`, `body` or `cards`",
+                    "is not an authoring document key; expected `title`, `fields`, `body` or `cards`",
                 ));
             }
         }
         let main = document.main_card_mut();
-        fill_card(main, root, &DocPath::main(), "", &mut errors, &mut warnings);
+        let schema = Some(&self.config.main);
+        let base = DocPath::main();
+        fill_card(main, schema, root, &base, "", &mut errors, &mut warnings);
 
         let cards = match root.get("cards") {
             None | Some(JsonValue::Null) => &[][..],
@@ -103,10 +113,13 @@ impl Quill {
                 continue;
             };
             for key in envelope.keys() {
-                if !matches!(key.as_str(), AUTHORING_KIND_KEY | "fields" | "body") {
+                if !matches!(
+                    key.as_str(),
+                    AUTHORING_KIND_KEY | "title" | "fields" | "body"
+                ) {
                     errors.push(shape_error(
                         &pointer(&at, key),
-                        "is not a card key; expected `kind`, `fields` or `body`",
+                        "is not a card key; expected `kind`, `title`, `fields` or `body`",
                     ));
                 }
             }
@@ -125,7 +138,15 @@ impl Quill {
                 }
             };
             let base = DocPath::card(Some(kind), index);
-            fill_card(&mut card, envelope, &base, &at, &mut errors, &mut warnings);
+            fill_card(
+                &mut card,
+                self.config.card_kind(kind),
+                envelope,
+                &base,
+                &at,
+                &mut errors,
+                &mut warnings,
+            );
             if let Err(e) = document.push_read_card(card) {
                 errors.push(edit_error(&e, &base));
             }
@@ -143,14 +164,19 @@ impl Quill {
     }
 }
 
-/// One card's `fields` and `body` in the authoring form.
+/// One card's `title`, `fields` and `body` in the authoring form.
 fn authoring_card(card: &Card, schema: Option<&CardSchema>) -> JsonMap<String, JsonValue> {
+    let mut envelope = JsonMap::new();
     let mut fields = JsonMap::new();
-    for (name, value) in card
-        .payload()
-        .iter()
-        .filter(|(_, v)| !v.as_json().is_null())
-    {
+    let own_title = schema.is_none_or(|s| !s.fields.contains_key(TITLE_FIELD));
+    if own_title && let Some(title) = card.title_markdown() {
+        envelope.insert(TITLE_FIELD.to_string(), title.into());
+    }
+    let authored = card.payload().fields_as(schema);
+    for (name, value) in authored.iter().filter(|(_, v)| !v.as_json().is_null()) {
+        if own_title && name == TITLE_FIELD && card.payload().title_value().is_some() {
+            continue;
+        }
         let value = match schema.and_then(|s| s.fields.get(name)) {
             Some(field) => project_value(
                 name,
@@ -164,7 +190,6 @@ fn authoring_card(card: &Card, schema: Option<&CardSchema>) -> JsonMap<String, J
         };
         fields.insert(name.clone(), value);
     }
-    let mut envelope = JsonMap::new();
     envelope.insert("fields".to_string(), JsonValue::Object(fields));
     let body = card.body_markdown();
     if schema.is_some_and(CardSchema::body_enabled) || !body.is_empty() {
@@ -173,10 +198,11 @@ fn authoring_card(card: &Card, schema: Option<&CardSchema>) -> JsonMap<String, J
     envelope
 }
 
-/// Store an envelope's `fields` and `body` on `card`. `at` prefixes the
-/// envelope's own keys in a shape error.
+/// Store an envelope's `title`, `fields` and `body` on `card`. `at` prefixes
+/// the envelope's own keys in a shape error.
 fn fill_card(
     card: &mut Card,
+    schema: Option<&CardSchema>,
     envelope: &JsonMap<String, JsonValue>,
     base: &DocPath,
     at: &str,
@@ -194,10 +220,49 @@ fn fill_card(
                 ));
                 continue;
             }
-            if let Err(e) = card.store_field(name, value.clone()) {
+            // The title rests formatted, so a string for a `text` field of that
+            // name is read as that field reads one before it lands there.
+            let field = schema.and_then(|s| s.fields.get(name));
+            let typed = field.filter(|_| name == TITLE_FIELD).and_then(|field| {
+                let value = QuillValue::from_json(value.clone());
+                resolve_field_write(name, &value, field, base).ok()
+            });
+            let stored = match typed {
+                Some((value, drops)) => {
+                    warnings.extend(drops);
+                    card.store_field(name, value)
+                }
+                None => card.store_field(name, value.clone()),
+            };
+            if let Err(e) = stored {
                 errors.push(edit_error(&e, base));
             }
         }
+    }
+    match envelope.get(TITLE_FIELD) {
+        None | Some(JsonValue::Null) => {}
+        Some(_) if card.payload().get(TITLE_FIELD).is_some() => errors.push(shape_error(
+            &pointer(at, TITLE_FIELD),
+            "is written under `fields` too; keep one",
+        )),
+        Some(value @ JsonValue::String(_)) => match as_title(value) {
+            Some((title, drops)) => {
+                warnings.extend(dropped_constructs(drops, Some(&base.title())));
+                if let Some(title) = title
+                    && let Err(e) = card.store_field(TITLE_FIELD, title)
+                {
+                    errors.push(edit_error(&e, base));
+                }
+            }
+            None => errors.push(shape_error(
+                &pointer(at, TITLE_FIELD),
+                "must be one line of Markdown",
+            )),
+        },
+        Some(_) => errors.push(shape_error(
+            &pointer(at, TITLE_FIELD),
+            "must be a Markdown string",
+        )),
     }
     match envelope.get("body") {
         None | Some(JsonValue::Null) => {}

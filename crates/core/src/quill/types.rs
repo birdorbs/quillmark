@@ -430,6 +430,24 @@ impl CardSchema {
             (field, _) => field,
         }
     }
+
+    /// The key the plate holds the value named `name` at: [`TITLE_KEY`] for a
+    /// title this kind describes, else its name.
+    pub fn plate_key<'a>(&self, name: &'a str) -> &'a str {
+        match self.title {
+            Some(_) if name == TITLE_FIELD => TITLE_KEY,
+            _ => name,
+        }
+    }
+
+    /// The name and schema of the value the plate holds at `key`, a field's or
+    /// a described title's: [`plate_key`](Self::plate_key) reversed.
+    pub fn plate_cell<'k>(&self, key: &'k str) -> Option<(&'k str, &FieldSchema)> {
+        match &self.title {
+            Some(title) if key == TITLE_KEY => Some((TITLE_FIELD, title.field())),
+            _ => self.fields.get(key).map(|field| (key, field)),
+        }
+    }
 }
 
 impl CardSchema {
