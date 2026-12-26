@@ -782,7 +782,7 @@ fn emit_leaf_block(ctx: &Ctx, range: std::ops::Range<usize>, out: &mut String) {
             label,
             unnumbered,
         } => {
-            for _ in 0..=*level {
+            for _ in 0..*level {
                 out.push('#');
             }
             out.push(' ');

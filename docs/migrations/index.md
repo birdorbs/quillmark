@@ -24,7 +24,7 @@ The guides for steps up to 0.133 are in the repository at [v0.140.0](https://git
 
 | Step | What changes |
 |---|---|
-| [0.154 → 0.155](0.154-to-0.155.md) | A document and its cards open on `#` lines, and the old Markdown form fails to parse: a script converts files. Cards have titles. Stored documents move to `@0.155.0`; text has five heading levels. |
+| [0.154 → 0.155](0.154-to-0.155.md) | A document and its cards open on `#` lines, and the old Markdown form fails to parse: a script converts files. Cards have titles. Stored documents move to `@0.155.0`. A body's headings start at `##`, the second level. |
 | [0.153 → 0.154](0.153-to-0.154.md) | Stored documents move to `@0.154.0`; blank `Quill.yaml` keys fail; `set` returns an object; `qmcli` is gone. |
 | [0.152 → 0.153](0.152-to-0.153.md) | An image island's key prop is `src`, where it was `url`; storage writes `quillmark/document@0.153.0`, and a stored `url` loads as `src` with `content::noncanonical_read`. An image's budget counts the bytes its decode allocates, so a 16-bit image costs eight bytes a pixel and one past 25 megapixels draws nothing; `image::too_large` and `image::over_budget` carry `bytes` where they carried `pixels`. An acroform quill that declares a card kind, a `body:`, or a `richtext`, `datetime` or multi-line list field fails to load, since a form is filled on its page alone. |
 | [0.151 → 0.152](0.151-to-0.152.md) | An acroform quill's multiline value ends a line after a hyphen between words and after an en or em dash, so a rendered form can break a line in a new place. A region bound into a card slot the document does not fill is left out of `regions()`, where it crossed under its plate address. |

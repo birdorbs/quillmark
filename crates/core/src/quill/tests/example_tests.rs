@@ -179,6 +179,4 @@ fn a_body_example_is_checked_at_load() {
     let body = "    example: \"<div>x</div>\"\n";
     let errors = config_with_sections(&main_section(&format!("  body:\n{body}"))).expect_err(body);
     assert_eq!(codes(&errors), ["quill::richtext_example_import"]);
-    let sixth = "  body:\n    example: \"# One\\n\\n###### Six\"\n";
-    config_with_sections(&main_section(sixth)).expect("a sixth-level heading reads as bold");
 }

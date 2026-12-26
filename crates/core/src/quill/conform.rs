@@ -7,9 +7,7 @@
 //! the writer refuses, conform leaves the value authored and warns.
 
 use crate::document::edit::resolve_field_write;
-use crate::document::{
-    Card, Document, EditError, Parsed, PayloadItem, TITLE_FIELD, dropped_constructs,
-};
+use crate::document::{Card, Document, EditError, Parsed, PayloadItem, TITLE_FIELD};
 use crate::path::DocPath;
 use crate::quill::config::field_contains_content;
 use crate::{
@@ -78,8 +76,7 @@ impl Quill {
     /// Land `doc`'s declared content fields at their canonical rest, returning
     /// the `conform::*` diagnostics for the values that would not commit, and
     /// a `parse::dropped_construct` at each `richtext` markdown string whose
-    /// import drops a construct, a `parse::stray_heading` at one with a `#`
-    /// heading.
+    /// import drops a construct.
     ///
     /// The document's `$quill` is checked against this quill **before any
     /// mutation**, so a mismatch (`quill::name_mismatch` /
@@ -147,18 +144,10 @@ fn conform_card(schema: &CardSchema, card: &mut Card, base: &DocPath, diags: &mu
         if !field_contains_content(field) {
             continue;
         }
-        let mut dropped = Vec::new();
-        let read = card.payload().counted(name, value, field, &mut dropped);
-        match resolve_field_write(name, &read, field, base) {
+        match resolve_field_write(name, value, field, base) {
             Ok((conformed, drops)) => {
                 if &conformed != value {
                     diags.extend(drops);
-                    for (at, drop) in dropped {
-                        let path = at
-                            .iter()
-                            .fold(base.field(name), |path, seg| path.segment(seg));
-                        diags.extend(dropped_constructs(vec![drop], Some(&path)));
-                    }
                     updates.push((name.clone(), conformed));
                 }
             }
@@ -188,10 +177,7 @@ fn conform_title(
     };
     let rested = match held.as_json().as_str() {
         Some(_) if field_contains_content(field) => {
-            let held = card
-                .payload()
-                .counted(TITLE_FIELD, held, field, &mut Vec::new());
-            match resolve_field_write(TITLE_FIELD, &held, field, base) {
+            match resolve_field_write(TITLE_FIELD, held, field, base) {
                 Ok((title, drops)) => {
                     diags.extend(drops);
                     title.into_json()

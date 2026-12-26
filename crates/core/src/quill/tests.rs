@@ -1480,150 +1480,74 @@ fn heading_levels(value: &serde_json::Value) -> Vec<u8> {
     blocks.filter_map(|block| level(block.kind)).collect()
 }
 
-/// A markdown string in a row older than `0.155.0` counts its headings from
-/// `#`, as the engine that stored it did: read, printed and conformed, through
-/// a save under the newest tag, until a write replaces it. A `text` string is
-/// its own characters.
+/// A row's headings stay at the level it holds, and a markdown string in it
+/// reads as one in any text does: loaded, printed, conformed, revised and saved.
 #[test]
-fn an_older_rows_string_keeps_its_heading_levels() {
-    use crate::document::{STORAGE_V0_154_0, STORAGE_V0_155_0};
+fn a_stored_heading_keeps_its_level() {
+    use crate::document::*;
     let quill = quill_from_yaml(
         r#"
 quill: { name: q, version: "1.0.0", backend: typst, description: d }
 schema:
   main:
+    body: { description: The text. }
     fields:
       intro: { type: richtext, shape: blocks }
-      code: { type: text, shape: lines }
       parts: { type: array, items: { type: richtext, shape: blocks } }
-  note:
-    fields: { intro: { type: richtext, shape: blocks } }
 "#,
     );
+    let levels: Vec<u8> = (1..=6).collect();
+    let heading = |level: &u8| format!("{} H{level}", "#".repeat((*level).into()));
+    let text = levels.iter().map(heading).collect::<Vec<_>>().join("\n\n");
     let field = |key: &str, value: serde_json::Value| serde_json::json!({"type": "field", "key": key, "value": value});
-    let body = serde_json::json!({"text": "", "blocks": [{"id": "b0", "kind": "para"}]});
-    let row = |schema: &str| {
-        serde_json::json!({
-            "schema": schema,
+    let kind = |level: &u8| serde_json::json!({"kind": "heading", "attrs": {"level": level}, "containers": []});
+    let body = serde_json::json!({
+        "text": levels.iter().map(|l| format!("H{l}")).collect::<Vec<_>>().join("\n"),
+        "lines": levels.iter().map(kind).collect::<Vec<_>>(),
+        "marks": [],
+        "islands": [],
+    });
+    for tag in [
+        STORAGE_V0_124_0,
+        STORAGE_V0_129_0,
+        STORAGE_V0_131_0,
+        STORAGE_V0_134_0,
+        STORAGE_V0_135_0,
+        STORAGE_V0_153_0,
+        STORAGE_V0_154_0,
+    ] {
+        let row = serde_json::json!({
+            "schema": tag,
             "main": {"payload": {"items": [
                 {"type": "quill", "value": "q@1.0"},
-                {"type": "seed", "value": {"note": {"$body": "## Seeded"}}},
-                field("intro", "## Two\n\n### Three".into()),
-                field("code", "## Two".into()),
-                field("parts", serde_json::json!(["Two\n---", "# One\n\n## Two"])),
+                field("intro", text.as_str().into()),
+                field("parts", serde_json::json!([text])),
             ]}, "body": body},
-        })
-    };
-    let check = |doc: &Document, intro: &[u8]| {
-        let plate = quill.compile_data(doc, test_date()).unwrap();
-        assert_eq!(heading_levels(&plate["intro"]), intro);
-        assert_eq!(plate["code"]["text"], "## Two");
-        plate["parts"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(heading_levels)
-            .collect::<Vec<_>>()
-    };
-
-    let older = Document::from_stored(&row(STORAGE_V0_154_0).to_string()).unwrap();
-    let mut doc = older.document;
-    assert_eq!(check(&doc, &[2, 3]), [vec![2], vec![1, 2]]);
-    let seeded = doc.main().seed().unwrap()["note"]["$body"]
-        .as_str()
-        .unwrap();
-    assert_eq!(seeded.trim_end(), "### Seeded");
-    let read = quill.reader(&doc).get("intro").unwrap().unwrap();
-    assert_eq!(read.as_str(), Some("### Two\n\n#### Three"));
-
-    let saved = serde_json::to_value(&doc).unwrap();
-    assert_eq!(saved["schema"], STORAGE_V0_155_0);
-    doc = serde_json::from_value(saved).unwrap();
-    assert_eq!(check(&doc, &[2, 3]), [vec![2], vec![1, 2]]);
-
-    let mut revised = doc.clone();
-    let edited = revised.to_markdown().replace("code: ", "# aside\ncode: ");
-    let _ = revised.revise(&edited).unwrap();
-    assert_eq!(check(&revised, &[2, 3]), [vec![2], vec![1, 2]]);
-    let _ = quill.writer(&mut revised).revise_document(&edited).unwrap();
-    assert_eq!(check(&revised, &[2, 3]), [vec![2], vec![1, 2]]);
-
-    let mut conformed = doc.clone();
-    assert_eq!(quill.conform(&mut conformed).unwrap(), []);
-    assert_eq!(check(&conformed, &[2, 3]), [vec![2], vec![1, 2]]);
-    let again = quill.parse(&conformed.to_markdown()).unwrap().document;
-    assert_eq!(check(&again, &[2, 3]), [vec![2], vec![1, 2]]);
-
-    let mut deep = row(STORAGE_V0_154_0);
-    let items = deep["main"]["payload"]["items"].as_array_mut().unwrap();
-    items[4]["value"] = serde_json::json!(["", "## Two\n\n###### Six"]);
-    let mut deep: Document = serde_json::from_value(deep).unwrap();
-    let told = quill.conform(&mut deep).unwrap();
-    let told = told.iter().map(|d| (d.code.as_deref(), d.path.as_deref()));
-    let dropped = (
-        Some(crate::document::DROPPED_CONSTRUCT),
-        Some("main.parts[1]"),
-    );
-    assert_eq!(told.collect::<Vec<_>>(), [dropped]);
-
-    let mut writer = doc.unchecked();
-    let same = serde_json::json!("## Two\n\n### Three");
-    writer.store_field(None, "intro", same).unwrap();
-    check(&doc, &[1, 2]);
-
-    let mut fresh = row(STORAGE_V0_155_0);
-    let items = fresh["main"]["payload"]["items"].as_array_mut().unwrap();
-    items.remove(1);
-    fresh["main"]["kind"] = "main".into();
-    let fresh: Document = serde_json::from_value(fresh).unwrap();
-    assert_eq!(check(&fresh, &[1, 2]), [vec![1], vec![1, 1]]);
+        });
+        let mut doc = Document::from_stored(&row.to_string()).unwrap().document;
+        let check = |doc: &Document| {
+            let plate = quill.compile_data(doc, test_date()).unwrap();
+            for value in [&plate["$body"], &plate["intro"], &plate["parts"][0]] {
+                assert_eq!(heading_levels(value), levels, "{tag}");
+            }
+        };
+        check(&doc);
+        let saved = serde_json::to_string(&doc).unwrap();
+        assert_eq!(serde_json::from_str::<Document>(&saved).unwrap(), doc);
+        let source = doc.to_markdown();
+        let _ = doc.revise(&source).unwrap();
+        check(&doc);
+        assert_eq!(quill.conform(&mut doc).unwrap(), []);
+        check(&doc);
+        assert!(doc.main().body_markdown().contains(&text));
+        check(&quill.parse(&doc.to_markdown()).unwrap().document);
+    }
 }
 
-/// A title an older row holds as a string prints the level it did under a kind
-/// that reads its `title` field as blocks, through a save and a conform.
+/// A plain `#` in a field is a heading like any other, its text being no place
+/// a card line could stand.
 #[test]
-fn an_older_rows_title_keeps_its_heading_level() {
-    let quill = quill_from_yaml(
-        r#"
-quill: { name: q, version: "1.0.0", backend: typst, description: d }
-schema:
-  main: { fields: { title: { type: richtext, shape: blocks } } }
-"#,
-    );
-    let row = serde_json::json!({
-        "schema": crate::document::STORAGE_V0_154_0,
-        "main": {
-            "payload": {"items": [
-                {"type": "quill", "value": "q@1.0"},
-                {"type": "field", "key": "title", "value": "### Three"},
-            ]},
-            "body": {"text": "", "blocks": [{"id": "b0", "kind": "para"}]},
-        },
-    });
-    let mut doc = Document::from_stored(&row.to_string()).unwrap().document;
-    let level = |doc: &Document| {
-        let plate = quill.compile_data(doc, test_date()).unwrap();
-        heading_levels(&plate["title"])
-    };
-    assert_eq!(level(&doc), [3]);
-    let saved = serde_json::to_string(&doc).unwrap();
-    let loaded: Document = serde_json::from_str(&saved).unwrap();
-    assert_eq!(loaded, doc);
-    assert_eq!(level(&loaded), [3]);
-    let mut written = loaded;
-    let mut writer = written.unchecked();
-    writer
-        .store_field(None, "title", serde_json::json!("### Three"))
-        .unwrap();
-    assert_eq!(level(&written), [2]);
-    let _ = quill.conform(&mut doc).unwrap();
-    assert_eq!(level(&doc), [3]);
-}
-
-/// A `richtext` field reads a plain `#` as `##` and warns, its text being no
-/// place a card line could stand.
-#[test]
-fn a_plain_heading_in_a_field_reads_a_level_down_and_warns() {
+fn a_plain_heading_in_a_field_draws_no_warning() {
     let quill = quill_from_yaml(
         r#"
 quill: { name: q, version: "1.0.0", backend: typst, description: d }
@@ -1634,12 +1558,9 @@ schema:
     );
     let source = "~~~yaml\n$quill: q@1.0\nintro: |\n  # note :: One\n\n  ## Two\n~~~\n";
     let parsed = quill.parse(source).unwrap();
-    let told = parsed.warnings.iter();
-    let told = told.map(|d| (d.code.as_deref(), d.path.as_deref()));
-    let stray = (Some(crate::document::STRAY_HEADING), Some("main.intro"));
-    assert_eq!(told.collect::<Vec<_>>(), [stray]);
+    assert_eq!(parsed.warnings, []);
     let intro = parsed.document.main().payload().get("intro").unwrap();
-    assert_eq!(heading_levels(intro.as_json()), [1, 1]);
+    assert_eq!(heading_levels(intro.as_json()), [1, 2]);
 }
 
 /// A card whose fields are none the kind declares may be a YAML sample its line

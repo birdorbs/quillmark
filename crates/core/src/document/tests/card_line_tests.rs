@@ -1,4 +1,4 @@
-use crate::document::{Document, Parsed};
+use crate::document::{Document, Parsed, Target};
 use crate::error::Diagnostic;
 
 const ROOT: &str = "~~~yaml\n$quill: q\n~~~\n";
@@ -411,6 +411,47 @@ fn an_unattached_block_is_code() {
         assert_eq!(body(block).1, [""; 0], "{block:?}");
     }
     assert_eq!(body("~~~yaml\nstray").1, ["parse::unclosed_code_block"]);
+}
+
+/// A stored body may hold a level-one heading, and none it writes as a plain `#`
+/// reads back as a title, a card or a card's fields.
+#[test]
+fn a_level_one_heading_in_a_body_reads_back_as_text() {
+    use quillmark_content::model::{BlockKind, Content};
+    let bodies = [
+        "# rich \\:: T",
+        "# rich \\::",
+        "# Rich \\:: T",
+        "# two words :: T",
+        "# Findings",
+        "# rich \\:: T\n\n```yaml\nstate: x\n```",
+        "# Findings\n\n```yaml\n$quill: q\n```",
+        "# Findings\n\n## Two\n\n###### Six",
+        "#",
+        "# ends \\#",
+        "# ends ::",
+        "# {#sec:x}",
+        "> # rich \\:: T\n>\n> - # Findings",
+    ];
+    for body in bodies {
+        let content = quillmark_content::markdown::from_markdown(body);
+        let content: Content = content.unwrap().content;
+        let level = BlockKind::heading(1);
+        assert!(body.contains('{') || content.blocks.iter().any(|b| b.kind == level));
+        for root in ["", "# T\n\n"] {
+            let source = format!("{root}{ROOT}\n# note ::\n");
+            let mut doc = unnamed(parsed(&source).document);
+            let _ = doc
+                .main_mut()
+                .replace(Target::Body, &content, None)
+                .unwrap();
+            doc.cards_vec_mut()[0].set_body(content.clone());
+            let written = doc.to_markdown();
+            let read = unnamed(parsed(&written).document);
+            assert_eq!(read, doc, "{written}");
+            assert_eq!(read.to_markdown(), written);
+        }
+    }
 }
 
 /// What stands where a card's fields would, and opens as no fields do, is text

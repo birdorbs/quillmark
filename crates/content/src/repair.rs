@@ -617,9 +617,9 @@ fn field(raw: Raw, out: &mut Vec<Repair>, steps: &mut Vec<Step>) -> Content {
         taken.insert(b.id.clone());
         match &mut b.kind {
             BlockKind::Heading { level, label, .. } => {
-                if !(1..=crate::MAX_HEADING_LEVEL).contains(&*level) {
+                if !(1..=6).contains(&*level) {
                     out.push(Repair::Invalid(Invariant::BadHeadingLevel(*level)));
-                    *level = (*level).max(1);
+                    *level = (*level).clamp(1, 6);
                 }
                 if label.as_deref().is_some_and(|l| !crate::attrs::is_label(l)) {
                     out.push(Repair::Invalid(Invariant::BadLabel {
@@ -700,11 +700,6 @@ fn field(raw: Raw, out: &mut Vec<Repair>, steps: &mut Vec<Step>) -> Content {
             b.path.clear();
         }
     }
-
-    marks.extend(crate::model::deep_headings(
-        &text.iter().collect::<String>(),
-        blocks.iter_mut().map(|b| &mut b.kind),
-    ));
 
     let mut start = 0;
     for b in &mut blocks {

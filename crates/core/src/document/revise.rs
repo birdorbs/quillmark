@@ -385,15 +385,6 @@ fn revise_card(
         }
     }
 
-    let from_one: Vec<String> = stored
-        .payload()
-        .from_one()
-        .iter()
-        .filter(|name| stored.payload().get(name) == incoming.payload().get(name))
-        .cloned()
-        .collect();
-    incoming.payload_mut().set_from_one(from_one);
-
     if carry_ext && incoming.ext().is_none() {
         if let Some(ext) = stored.ext() {
             incoming.payload_mut().set_ext(ext.clone());

@@ -76,9 +76,8 @@ fn as_the_line_form_held(mut c: V2) -> V2 {
     c
 }
 
-/// A stored v1 value reads as the content its source imports to with levels
-/// that count `#`s, but for an equation in a cell, by either door, the same on
-/// every read.
+/// A stored v1 value reads as the content its source imports to, but for an
+/// equation in a cell, by either door, the same on every read.
 #[test]
 fn a_stored_value_migrates_to_what_its_source_imports_to() {
     for (name, md, v1) in corpus() {
@@ -87,9 +86,11 @@ fn a_stored_value_migrates_to_what_its_source_imports_to() {
         assert_eq!(v2.validate(), Ok(()), "{name}");
         assert_eq!(from_lines(&rt), v2, "{name}");
         assert_eq!(V2::from_json(&v1.to_string()).expect(&name), v2, "{name}");
-        let imported = markdown::from_markdown_from_one(&md, markdown::Admit::Blocks);
-        let imported = imported.expect(&name).content;
-        assert_eq!(as_the_line_form_held(imported), v2, "{name}");
+        assert_eq!(
+            as_the_line_form_held(markdown::from_markdown(&md).expect(&name).content),
+            v2,
+            "{name}"
+        );
     }
 }
 
