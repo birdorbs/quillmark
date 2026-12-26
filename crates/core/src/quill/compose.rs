@@ -909,10 +909,21 @@ fn validate_unclaimed(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
             .map(|(k, v)| (k.as_str(), v.as_json()))
             .filter(|(name, _)| unclaimed(name))
             .collect();
+        let known = diags.len();
         collect_unknown_keys(&declared, &authored, &path, &mut diags);
+        // A block of no declared field may be a YAML sample a card's line took.
+        let sample = card.kind() != Some("main")
+            && !authored.iter().any(|(name, _)| declared.contains_key(name));
+        for diag in diags[known..].iter_mut().filter(|_| sample) {
+            let hint = diag.hint.take().unwrap_or_default();
+            diag.hint = Some(format!("{hint} {SAMPLE_HINT}"));
+        }
     }
     diags
 }
+
+const SAMPLE_HINT: &str = "In Markdown, a `yaml` block right below a card's `#` line is its fields. \
+     To show it as a sample, put a sentence above it, or an empty `~~~yaml` block.";
 
 /// A mapping's declared fields in declaration order, which breaks a
 /// suggestion tie.

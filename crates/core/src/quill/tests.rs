@@ -1576,13 +1576,13 @@ schema:
     items.remove(1);
     fresh["main"]["kind"] = "main".into();
     let fresh: Document = serde_json::from_value(fresh).unwrap();
-    assert_eq!(check(&fresh, &[1, 2]), [vec![1], vec![1, 2]]);
+    assert_eq!(check(&fresh, &[1, 2]), [vec![1], vec![1, 1]]);
 }
 
-/// A `richtext` field takes a plain `#` as its first level, its text being no
+/// A `richtext` field reads a plain `#` as `##` and warns, its text being no
 /// place a card line could stand.
 #[test]
-fn a_plain_heading_in_a_field_is_its_first_level() {
+fn a_plain_heading_in_a_field_reads_a_level_down_and_warns() {
     let quill = quill_from_yaml(
         r#"
 quill: { name: q, version: "1.0.0", backend: typst, description: d }
@@ -1593,9 +1593,29 @@ schema:
     );
     let source = "~~~yaml\n$quill: q@1.0\nintro: |\n  # note :: One\n\n  ## Two\n~~~\n";
     let parsed = quill.parse(source).unwrap();
-    assert_eq!(parsed.warnings, []);
+    let told = parsed.warnings.iter();
+    let told = told.map(|d| (d.code.as_deref(), d.path.as_deref()));
+    let stray = (Some(crate::document::STRAY_HEADING), Some("main.intro"));
+    assert_eq!(told.collect::<Vec<_>>(), [stray]);
     let intro = parsed.document.main().payload().get("intro").unwrap();
-    assert_eq!(heading_levels(intro.as_json()), [1, 2]);
+    assert_eq!(heading_levels(intro.as_json()), [1, 1]);
+}
+
+/// A card whose fields are none the kind declares may be a YAML sample its line
+/// took, and the warning says how to show one.
+#[test]
+fn an_undeclared_block_hints_at_showing_a_sample() {
+    let quill = quill_from_yaml(TITLES);
+    let hints = |card: &str| -> Vec<bool> {
+        let source = format!("~~~yaml\n$quill: q@1.0\nstray: 1\n~~~\n\n# note ::\n\n{card}\n");
+        let told = quill.validate(&Document::parse(&source).unwrap().document);
+        let unknown = |d: &Diagnostic| d.code.as_deref() == Some("validation::unknown_field");
+        let hints = told.into_iter().filter(unknown).map(|d| d.hint.unwrap());
+        hints.map(|hint| hint.contains("as a sample")).collect()
+    };
+    assert_eq!(hints("```yaml\nhost: a\nport: 1\n```"), [false, true, true]);
+    assert_eq!(hints("~~~yaml\n~~~\n\n```yaml\nhost: a\n```"), [false]);
+    assert_eq!(hints("A sample:\n\n```yaml\nhost: a\n```"), [false]);
 }
 
 /// A value conform makes a title is one as soon as it lands, so a saved row

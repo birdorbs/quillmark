@@ -78,7 +78,8 @@ impl Quill {
     /// Land `doc`'s declared content fields at their canonical rest, returning
     /// the `conform::*` diagnostics for the values that would not commit, and
     /// a `parse::dropped_construct` at each `richtext` markdown string whose
-    /// import drops a construct.
+    /// import drops a construct, a `parse::stray_heading` at one with a `#`
+    /// heading.
     ///
     /// The document's `$quill` is checked against this quill **before any
     /// mutation**, so a mismatch (`quill::name_mismatch` /

@@ -88,7 +88,7 @@ pub enum Loss {
 }
 
 /// The import: `markdown` read cold, its ids minted positionally and no
-/// anchor in it, with an [`ImportWarning`] per construct it dropped: each
+/// anchor in it, a heading's level one less than its `#`s, with an [`ImportWarning`] per construct it dropped: each
 /// dropped opening tag, a `<pre>`, `<script>`, `<style>` or `<textarea>`
 /// block's included, a block holding no other opening tag under its first
 /// where it drops markdown with it, each footnote no reference reads and each
@@ -109,24 +109,21 @@ pub fn from_markdown_admitting(markdown: &str, admit: Admit) -> Result<Imported,
 }
 
 /// [`from_markdown_admitting`] with the level of each heading the count of its
-/// `#`s: the read of a markdown string written where `##` is the second level
-/// in every text.
+/// `#`s: the read of a markdown string written where `##` is the second level.
 pub fn from_markdown_from_one(markdown: &str, admit: Admit) -> Result<Imported, ImportError> {
     let (content, warnings) = import::walk_from_one(&admitting(markdown, admit))?;
     Ok(Imported { content, warnings })
 }
 
-/// Whether [`from_markdown_from_one`] reads the headings of `markdown` a level
-/// deeper than [`from_markdown`] does.
-pub fn counts_from_two(markdown: &str) -> bool {
-    let may = |line: &str| line.contains("##") || line.trim_end().ends_with('-');
-    if !markdown.lines().any(may) {
-        return false;
-    }
-    let read = |walked: Result<(Content, Vec<ImportWarning>), ImportError>| {
-        walked.map(|(content, _)| content.blocks).ok()
-    };
-    read(import::walk(markdown, false)) != read(import::walk_from_one(markdown))
+/// Whether `markdown` holds a heading, which [`from_markdown_from_one`] and
+/// [`from_markdown`] read otherwise.
+pub fn holds_heading(markdown: &str) -> bool {
+    let may = |line: &str| line.contains('#') || line.trim_end().ends_with(['-', '=']);
+    markdown.lines().any(may)
+        && import::walk(markdown, false).is_ok_and(|(content, _)| {
+            let heading = |b: &Block| matches!(b.kind, BlockKind::Heading { .. });
+            content.blocks.iter().any(heading)
+        })
 }
 
 /// [`from_markdown`] with each `qm-island` token dropped silently: the read

@@ -640,7 +640,11 @@ pub(super) fn decompose_with_warnings(
             false => text,
         }
         .to_string();
-        let content = import_at(&body, &at.body(), import, &mut warnings)?;
+        let mut told = Vec::new();
+        let content = import_at(&body, &at.body(), import, &mut told)?;
+        // The scan warned of each plain `#`, by its line.
+        told.retain(|w| w.code.as_deref() != Some(super::STRAY_HEADING));
+        warnings.append(&mut told);
         sources.push(CardSource { title, body });
         read.push(Card::from_parts(payload, content));
     }
