@@ -344,8 +344,12 @@ impl Payload {
             _ => None,
         });
         if let Some(title) = held.and_then(as_title) {
+            let mut names = self.from_one.clone();
+            let read = title.as_ref().is_some_and(|t| t.as_json().is_object());
+            names.retain(|name| name != TITLE_FIELD || !read);
             self.take_item(is_title);
             self.title = title;
+            self.set_from_one(names);
         }
     }
 
@@ -363,11 +367,13 @@ impl Payload {
 
     /// Set the title to `title`, as [`as_title`] rests it.
     pub(crate) fn hold_title(&mut self, title: QuillValue) {
+        self.from_one.retain(|name| name != TITLE_FIELD);
         self.title = Some(title);
     }
 
     /// Set the title to `title`, one line of content, or clear it.
     pub(crate) fn set_title(&mut self, title: Option<&Content>) {
+        self.from_one.retain(|name| name != TITLE_FIELD);
         self.title = title.and_then(|t| as_title(&t.to_value())?);
     }
 
@@ -621,7 +627,9 @@ impl Payload {
     /// [from `#`](Self::from_one) as the content it is.
     pub(crate) fn get_as(&self, key: &str, schema: &FieldSchema) -> Option<Cow<'_, QuillValue>> {
         match &self.title {
-            Some(title) if key == TITLE_FIELD => Some(title_as(title, schema)),
+            Some(title) if key == TITLE_FIELD && !title.as_json().is_string() => {
+                Some(title_as(title, schema))
+            }
             _ => {
                 let read = |value| self.counted(key, value, schema, &mut Vec::new());
                 self.get(key).map(read)
@@ -772,6 +780,7 @@ impl Payload {
         if key == TITLE_FIELD
             && let Some(title) = self.title.take()
         {
+            self.from_one.retain(|name| name != TITLE_FIELD);
             return Some(title);
         }
         match self
