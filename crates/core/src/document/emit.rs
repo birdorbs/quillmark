@@ -180,7 +180,8 @@ fn emit_card(out: &mut String, card: &Card, at: &DocPath, anchors: Option<&Ancho
 pub(super) fn on_title_line(mut title: Content, spell: impl Fn(&Content) -> String) -> String {
     title.blocks[0].kind = quillmark_content::model::BlockKind::heading(1);
     let heading = spell(&title);
-    heading.trim_start_matches('#').trim_start().to_string()
+    let text = heading.trim_start_matches('#');
+    text.strip_prefix(' ').unwrap_or(text).to_string()
 }
 
 /// The tilde fence longer than every one a line of `fields` holds: a reader of

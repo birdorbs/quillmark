@@ -2,11 +2,12 @@ use serde_json::{Value, json};
 
 use super::parse;
 use crate::document::{
-    Card, Document, DocumentRevised, STORAGE_V0_124_0, STORAGE_V0_129_0, STORAGE_V0_131_0,
+    Card, Document, DocumentRevised, Edit, STORAGE_V0_124_0, STORAGE_V0_129_0, STORAGE_V0_131_0,
     STORAGE_V0_134_0, STORAGE_V0_135_0, STORAGE_V0_153_0, STORAGE_V0_154_0, STORAGE_V0_155_0,
     TITLE_FIELD, Target,
 };
 use crate::path::{DocPath, DocSeg};
+use quillmark_content::structural::StructuralEdit;
 
 fn content(markdown: &str) -> quillmark_content::model::Content {
     quillmark_content::markdown::from_markdown(markdown)
@@ -328,4 +329,40 @@ fn the_title_is_an_address() {
     assert_eq!(path.to_string(), "cards.chapter[0].title");
     assert_eq!(path.to_string().parse::<DocPath>().unwrap(), path);
     assert_eq!(path.segs().last(), Some(&DocSeg::Title));
+}
+
+/// A no-break space opening a title is text of it, past the `# ` its line
+/// writes: dropped, `W ::` would open a card.
+#[test]
+fn a_title_keeps_the_no_break_space_it_opens_with() {
+    for source in [
+        "# \u{a0}W ::\n\n~~~yaml\n$quill: q\n~~~\n",
+        "~~~yaml\n$quill: q\n~~~\n\n# note :: \u{a0}W ::\n",
+    ] {
+        let doc = parse(source);
+        assert_eq!(parse(&doc.to_markdown()), doc);
+    }
+}
+
+/// A write that leaves a title blank clears it: the hash is the one a reload
+/// answers, and the change undoes to the title that stood.
+#[test]
+fn a_write_that_blanks_a_title_clears_it() {
+    let doc = parse("# a \u{a0}\n\n~~~yaml\n$quill: q\n~~~\n");
+    let delete = Edit::Structural(StructuralEdit::DeleteRange { start: 0, end: 1 });
+    for edit in [delete, Edit::Revise("\u{a0}")] {
+        let mut cleared = doc.clone();
+        let receipt = cleared.main_mut().write(Target::Title, edit, None).unwrap();
+        assert_eq!(cleared.main().title(), None);
+        let saved = serde_json::to_string(&cleared).unwrap();
+        let loaded = Document::from_stored(&saved).unwrap().document;
+        assert_eq!(loaded.main().hash_of(Target::Title), Ok(receipt.hash));
+        let undo = quillmark_content::change::invert(
+            &receipt.applied,
+            &doc.main().read(Target::Title).unwrap(),
+        );
+        let mut main = cleared.main_mut();
+        main.apply(Target::Title, &undo.unwrap(), None).unwrap();
+        assert_eq!(cleared, doc);
+    }
 }

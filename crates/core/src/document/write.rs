@@ -431,8 +431,14 @@ impl Card {
             applied.dropped = change::lost_anchors(&now, &applied.content, |_| true);
         }
         if target.field() == Some(TITLE_FIELD) && applied.content.is_blank() {
-            applied.dropped = change::lost_anchors(&now, &Content::empty(), |_| true);
+            // A blank title is none, so the write is the one that clears it.
+            let none = Content::empty();
+            let cleared = diff::replace(&now, &none).map_err(|e| EditError::change(e.into()))?;
+            applied = change::apply(&now, &cleared).map_err(EditError::change)?;
+            applied.dropped = change::lost_anchors(&now, &none, |_| true);
             applied.moved = Default::default();
+            applied.content = none;
+            minted = BTreeMap::new();
         }
         let shown = match u {
             Some(u) => {
