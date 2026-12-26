@@ -45,7 +45,7 @@ The document's title is the first line, `# <title>`. It can be left out. The blo
 
 A card opens on a line of its own kind and title, `# milestone :: Installation rehearsal`. The kind is one the quill declares. The title is optional, as in `# milestone ::`, and so is the block, where the card sets no fields. The card's body runs to the next card.
 
-A title is one line of formatted text. The quill decides whether it prints. Either way it names the card for you.
+A title is one line of formatted text. The quill decides whether it prints, and one that prints it as plain text keeps its words without their emphasis or link addresses. Either way it names the card for you.
 
 - **Where `::` follows the first word of a title or a heading**, write `\::`, as in `# Rust \:: Paths`. Without the backslash it reads as a card's line.
 - **To show code**, put it between backtick fences. A `~~~` block away from a `#` line is code too, and warns where it looks like fields. Right under a `#` line, a backtick `yaml` block is read as fields, so put a sentence above a YAML sample there.
