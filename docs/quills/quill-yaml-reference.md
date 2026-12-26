@@ -32,7 +32,7 @@ typst:
 
 A file has three sections: `quill` (required), `schema` and the backend's own section, such as `typst`. Fields are declared on a card, so the document's own fields go under `schema.main.fields`, never at the root.
 
-The file is read strictly: an unknown key, a key with no value or a value of the wrong shape is an error. Only `schema:`, the backend's section and a card's [`body:`](#card-level-body) may stand bare. `npx quillmark check <quill_dir>` reports every error in one pass. Rules it reports with a fix are not listed here.
+The file is read strictly: an unknown key, a key with no value or a value of the wrong shape is an error. Only `schema:`, the backend's section and a card's [`title:`](#card-level-title) and [`body:`](#card-level-body) may stand bare. `npx quillmark check <quill_dir>` reports every error in one pass. Rules it reports with a fix are not listed here.
 
 ## Traps
 
@@ -398,7 +398,7 @@ schema:
 
 A bare `title:` is enough. It takes four keys: `description`, what the title says, and `default`, `example` and `max`, which mean what they mean on a [field](#field-properties). A blank title prints the `default`. A kind that declares `title:` has no field named `title`, and an `acroform` quill declares none.
 
-A `title:` of plain text, `title: Finding`, is read as the kind's `label`.
+A `title:` of plain text, `title: Finding`, is read as the kind's `label`, so it stands beside no `label:`.
 
 ### Card-level `body`
 
@@ -406,7 +406,7 @@ A card takes body prose, the Markdown after its fields, only when its kind decla
 
 ### Card-level `seed`
 
-`seed` is what a new card of the kind starts with: values for its fields and an optional `$body`. `main` takes none. It has the same shape as a document's `$seed.<kind>`, so a block copies between the two unchanged.
+`seed` is what a new card of the kind starts with: values for its fields, and an optional `$title` and `$body`. `main` takes none. It has the same shape as a document's `$seed.<kind>`, so a block copies between the two unchanged.
 
 ```yaml
 schema:
@@ -422,7 +422,7 @@ schema:
 ```
 
 - A seeded value becomes the card's own content: it prints, and later changes to `seed` do not reach existing cards. What renders when nobody answers is a `default`.
-- A document's `$seed.<kind>` replaces it whole, `$body` included; `$seed.<kind>: {}` seeds nothing.
+- A document's `$seed.<kind>` replaces it whole, `$title` and `$body` included; `$seed.<kind>: {}` seeds nothing.
 
 ## `typst` section
 
