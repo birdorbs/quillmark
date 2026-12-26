@@ -141,7 +141,6 @@ fn a_title_field_no_title_can_hold_stays_a_field() {
         json!(["a"]),
         json!("one\n\ntwo"),
         json!("one\ntwo"),
-        json!("one\n"),
     ] {
         let doc: Document = serde_json::from_value(stored(STORAGE_V0_154_0, &other)).unwrap();
         assert_eq!(doc.main().title(), None);
@@ -181,9 +180,12 @@ fn an_older_rows_title_string_is_its_words() {
         "trailed  ",
         "\u{a0}held\u{a0}",
         "line\u{2028}apart",
+        "Vec<T>\n",
+        "a *b*\r\n\n",
     ] {
         let doc: Document =
             serde_json::from_value(stored(STORAGE_V0_154_0, &json!(words))).unwrap();
+        let words = words.trim_end_matches(['\r', '\n']);
         let title = doc.main().title().unwrap();
         assert_eq!(title, quillmark_content::markdown::from_plaintext(words));
         assert!(title.is_plain(), "{words:?}");

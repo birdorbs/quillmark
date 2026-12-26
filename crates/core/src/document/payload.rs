@@ -48,9 +48,11 @@ pub(crate) fn as_title(value: &JsonValue) -> Option<Option<QuillValue>> {
     Some((!blank).then(|| QuillValue::from_json(title)))
 }
 
-/// A title an older row holds as a string, its words literal: `None` where it
-/// is blank or no one line.
+/// A title an older row holds as a string, its words literal and a line end
+/// after them dropped, as a `text` field drops it: `None` where it is blank or
+/// no one line.
 pub(crate) fn literal_title(text: &str) -> Option<Content> {
+    let text = text.trim_end_matches(['\r', '\n']);
     let title = quillmark_content::markdown::from_plaintext(text);
     (!text.contains('\n') && !title.is_blank()).then_some(title)
 }
