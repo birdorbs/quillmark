@@ -20,7 +20,6 @@ curl -X POST localhost:4175/api/render -H 'content-type: application/json' \
 | `GET /api/quills/{ref}` | One quill: the JSON Schema of its document, its blank form and its example |
 | `POST /api/validate` | Checks a document against its quill and returns the diagnostics |
 | `POST /api/render` | Renders a document to PDF, Word, PNG or SVG |
-| `POST /api/link` | Makes a link that opens a document in the app |
 | `GET /healthz` | Whether the render workers are ready |
 
 ## A document
@@ -29,7 +28,7 @@ A request carries its document in one of three forms:
 
 - **JSON**, with `quill` beside it: `{"quill": "letter", "document": {"fields": {…}, "body": "…"}}`. `fields` holds each field's value, `title` and `body` are Markdown, and `cards` lists any cards in order, each `{kind, title, fields, body}`. `GET /api/quills/{ref}` returns its JSON Schema.
 - **Markdown**, which names its own quill in `$quill`. It goes in `document` as a string, or as the whole body under `content-type: text/markdown` with the rest of the request in the query, where `pages` is comma-separated. The query is read only beside a Markdown body: a request key there beside JSON is a `400`.
-- **A link** that [Copy link](index.md#4-send-the-link) or `POST /api/link` made, as a string in `document`. Send all of it: a link that lost a character is a `400`. To read or change a document someone sent you, validate its link and take the document from the answer.
+- **A link** that [validate](#hand-a-document-to-a-person) answered, as a string in `document`, with its images. It stands for the document as it was validated, not for what a person changed since.
 
 ```sh
 curl -X POST 'localhost:4175/api/render?format=png&pages=0' -H 'content-type: text/markdown' \
@@ -66,14 +65,15 @@ Attachments can also ride as multipart, with the JSON in a `request` part and on
 
 ## Hand a document to a person
 
-`POST /api/link` takes a document and answers a `url` that opens it in the app, for a person to review, finish and download:
+With [`api.mcp`](#from-an-assistant) on, `POST /api/validate` also answers a `url` that opens the document in the app, with the images sent beside it, for a person to review, finish and download:
 
-```sh
-curl -X POST localhost:4175/api/link -H 'content-type: application/json' \
-  -d '{"quill": "letter", "name": "Offer for J. Doe", "document": {"fields": {"recipient": "J. Doe"}}}'
+```json
+{ "ok": true, "url": "https://forms.example.org/#d=FMTuE9e-WSBXSmQ5dV5AOw", … }
 ```
 
-The link carries the whole document in its `#doc=` fragment, so the server stores nothing, and anyone holding the link can read the document. A link carries no images, and what the person changes stays in their browser. Once the document's quill version is no longer served, the link opens it in the newest one, with a note. A document with errors still makes a link. `url` is built from the address the request reached, or from `X-Forwarded-Host` and `X-Forwarded-Proto` behind a proxy. With [`web.enabled: false`](config.md#the-web-page), or under `serve --watch`, the route answers `404`.
+The server holds the document in its memory for 24 hours and writes nothing to disk. A restart ends every link, and so does running out of room: links hold 256 MB in all, and the oldest goes first. Behind a load balancer, a link opens only on the server that answered it. Opening a link saves the document in that person's browser, where it stays after the link expires. What they change stays there too.
+
+Anyone who has the link can open the document. A document with errors still gets a `url`; one that does not parse gets none. `url` is built from the address the request reached, or from `X-Forwarded-Host` and `X-Forwarded-Proto` behind a proxy. There is no `url` with [`web.enabled: false`](config.md#the-web-page) or under `serve --watch`.
 
 ## From an assistant
 
@@ -84,7 +84,7 @@ api:
   mcp: true
 ```
 
-Connect the assistant to `http://localhost:4175/api/mcp`, over Streamable HTTP. It gets four tools, `list_quills`, `get_quill`, `validate_document` and `link_document`, which take and answer what the routes above do. It writes the document, checks it and hands over a link; the person reads it in the app, changes what they like and downloads the file. Given a link back, the assistant reads and edits that document. Nothing is stored, and there is no tool that renders.
+Connect the assistant to `http://localhost:4175/api/mcp`, over Streamable HTTP. It gets three tools, `list_quills`, `get_quill` and `validate_document`, which take and answer what the routes above do. It writes the document, checks it and hands over the link the check answers; the person reads it in the app, changes what they like and downloads the file. Given the link back, the assistant reads and edits the document it sent. There is no tool that renders.
 
 The MCP server has no authentication either, so [Deploy](deploy.mdx#who-can-reach-it) applies to it. An assistant that runs in the cloud reaches only a public address.
 
@@ -94,9 +94,9 @@ A failure is `{ ok: false, error: { code, message, hint }, diagnostics }`, and i
 
 | Status | Means |
 |---|---|
-| `400` | The request does not fit: no `document`, a damaged link, or `pages` with PDF or Word, or past the last page |
+| `400` | The request does not fit: no `document`, or `pages` with PDF or Word, or past the last page |
 | `403` | A browser page at an origin `api.cors_origins` does not list |
-| `404` | No such quill is served |
+| `404` | No such quill is served, or the link in `document` has expired |
 | `405` | A method the route does not take |
 | `413` | Past a size limit |
 | `415` | The body is neither JSON, Markdown nor multipart |
