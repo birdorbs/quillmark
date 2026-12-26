@@ -43,6 +43,10 @@ fn admit_card(card: &mut Card, schema: Option<&crate::quill::CardSchema>) {
         return;
     };
     for (name, value) in card.payload_mut().fields_mut() {
+        // A field so named holds what no title can, and one line would make it one.
+        if name == TITLE_FIELD {
+            continue;
+        }
         let Some(schema) = schema.fields.get(name) else {
             continue;
         };
