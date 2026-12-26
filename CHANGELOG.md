@@ -1,5 +1,38 @@
 # Changelog
 
+## v0.155.0 - 2026-12-26
+
+Upgrade path: [0.154 → 0.155](docs/migrations/0.154-to-0.155.md). A document and each of its cards open on a `#` line, over a `~~~yaml` block of fields, so a file reads as Markdown anywhere. The old file form fails to parse, and the guide has a script that converts files once. Cards have titles. A text's headings start at `##`, the second level. Stored documents move to `quillmark/document@0.155.0`, so upgrade every reader of a store before any writer.
+
+**Documents**
+
+- feat(core)!: `# <title>` titles a document and `# <kind> :: <title>` opens a card, over a `~~~yaml` block of fields. A block with `$kind` fails as `parse::kind_in_block`, whose hint is the line to write, and a `~~~` block under no `#` line is code (#3124)
+- feat(core)!: every card can hold a title, one line of formatted text at `card.title`, whatever its kind declares, and the field name `title` reaches it on every verb. An older row's `title` field becomes one: a string keeps its words literally, and rich text keeps its marks and anchors (#3123, #3138, #3141)
+- feat(core)!: a save writes `quillmark/document@0.155.0`, which a 0.154 build refuses, and `Document::hash` moves with the tag; every row 0.154 reads still loads (#3123)
+- feat(core)!: a plain `#` in a file's text is a level 1 heading and warns as `parse::stray_heading`; a heading's level is its number of `#`, as it was (#3137)
+- fix(core)!: a card line hidden in an HTML block warns as `parse::card_in_html`, one with too many `#` as `parse::card_line_too_deep`, and a `title:` in a block as `parse::title_in_block` (#3124, #3126)
+- fix(content): content put in a table cell that a merged cell covers is refused (#3049)
+
+**Quills**
+
+- feat(core)!: `label:` is a kind's display name, and `title:` declares the title its cards carry, which the plate reads as `$title`. A plain-text `title:` is still the label, so a released quill loads unedited (#3122)
+- feat(core)!: a plate sees no `title` its kind does not declare, and a blank title prints the `default:` of a field named `title` (#3123)
+- feat(core)!: a field named `title` is one line of `text` or `richtext`, and any other fails the load as `quill::reserved_field_name` (#3138, #3141)
+- feat(core)!: a kind's `seed` and a document's `$seed` give a title under `$title` alone (#3129)
+
+**Rendering**
+
+- feat(typst): a PDF asks to print at actual size (#3026)
+
+**JavaScript, Python and Rust**
+
+- feat!: `resolve()` answers a title's row beside `fields` and `body`, and `quill.schema` a kind's `label` (#3122, #3123)
+- fix(wasm): `removeField` answers a content value's offsets in UTF-16 (#3138)
+
+**Docs**
+
+- docs: the guides teach the new file form, the examples are Birdorbs companies, and the migration guides up to 0.133 are gone (#3050, #3125)
+
 ## v0.154.2 - 2026-12-23
 
 Messages say one thing once, in plain words. Nothing to change on upgrade: every diagnostic code, field and exit code is as it was, and code that matches on a message's text should match on its `code`.
