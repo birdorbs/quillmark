@@ -49,7 +49,7 @@ def make_quill(tmp_path, yaml_content=QUILL_YAML_CONTENT):
 
 def _md(*lines):
     fields = "".join(f"{line}\n" for line in lines)
-    return f"~~~card-yaml\n$quill: py_validate_smoke\n$kind: main\n{fields}~~~\n"
+    return f"~~~yaml\n$quill: py_validate_smoke\n{fields}~~~\n"
 
 
 def test_validate_forwards_type_mismatch(tmp_path):
@@ -99,7 +99,7 @@ schema:
 
 def _bound_md(*lines):
     fields = "".join(f"{line}\n" for line in lines)
-    return f"~~~card-yaml\n$quill: py_bound_smoke\n$kind: main\n{fields}~~~\n\nBody.\n"
+    return f"~~~yaml\n$quill: py_bound_smoke\n{fields}~~~\n\nBody.\n"
 
 
 def test_parse_lands_both_codecs_at_rest(tmp_path):
@@ -133,7 +133,7 @@ def test_the_wrong_quill_raises_before_any_mutation(tmp_path):
     from quillmark import QuillmarkError
 
     quill = make_quill(tmp_path, BOUND_QUILL_YAML)
-    md = "~~~card-yaml\n$quill: other_quill\n$kind: main\nsubject: hi\n~~~\n\nBody.\n"
+    md = "~~~yaml\n$quill: other_quill\nsubject: hi\n~~~\n\nBody.\n"
 
     with pytest.raises(QuillmarkError) as excinfo:
         quill.parse(md)

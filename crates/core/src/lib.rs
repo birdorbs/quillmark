@@ -1,7 +1,7 @@
 //! # Quillmark Core
 //!
 //! Foundational types for the Quillmark document framework: the
-//! [`document::Document`] model and its `~~~` card-yaml blocks, the
+//! [`document::Document`] model of a titled document and its cards, the
 //! [`quill::Quill`] document format, the [`backend::Backend`] seam output
 //! backends implement, and structured diagnostics carrying source locations.
 //!
@@ -11,14 +11,9 @@
 //! ```no_run
 //! use quillmark_core::document::Document;
 //!
-//! let markdown = "~~~\n$quill: my_quill\n$kind: main\ntitle: Example\n~~~\n\n# Content";
+//! let markdown = "# Example\n\n~~~yaml\n$quill: my_quill\n~~~\n\n## Content";
 //! let doc = Document::parse(markdown).unwrap().document;
-//! let title = doc.main()
-//!     .payload()
-//!     .get("title")
-//!     .and_then(|v| v.as_str())
-//!     .unwrap_or("Untitled");
-//! assert_eq!(title, "Example");
+//! assert_eq!(doc.main().title_markdown().as_deref(), Some("Example"));
 //! ```
 
 pub mod attachment;

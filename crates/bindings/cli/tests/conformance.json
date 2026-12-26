@@ -19,15 +19,15 @@
 		}
 	},
 	"documents": {
-		"right.md": "~~~\n$quill: dated\ndate: 2026-01-02\nclosing: regards\n~~~\n",
-		"wrong.md": "~~~\n$quill: dated\ndate: 2026-13-45\nclosing: cheers\n~~~\n",
-		"good.md": "~~~\n$quill: letter\ntitle: Hello\n~~~\n\nBody.\n",
-		"extra.md": "~~~\n$quill: letter\ntitle: Hello\nnonesuch: 1\n~~~\n\nBody.\n",
-		"other.md": "~~~\n$quill: broken\n~~~\n",
-		"letter/inside.md": "~~~\n$quill: letter\ntitle: Inside\n~~~\n",
+		"right.md": "~~~yaml\n$quill: dated\ndate: 2026-01-02\nclosing: regards\n~~~\n",
+		"wrong.md": "~~~yaml\n$quill: dated\ndate: 2026-13-45\nclosing: cheers\n~~~\n",
+		"good.md": "# Hello\n\n~~~yaml\n$quill: letter\n~~~\n\nBody.\n",
+		"extra.md": "# Hello\n\n~~~yaml\n$quill: letter\nnonesuch: 1\n~~~\n\nBody.\n",
+		"other.md": "~~~yaml\n$quill: broken\n~~~\n",
+		"letter/inside.md": "# Inside\n\n~~~yaml\n$quill: letter\n~~~\n",
 		"photo.png": "text, not a PNG",
-		"pictured.md": "~~~\n$quill: pictured\n~~~\n\n![A photo](photo.png)\n",
-		"sub/escape.md": "~~~\n$quill: pictured\n~~~\n\n![A photo](../photo.png)\n"
+		"pictured.md": "~~~yaml\n$quill: pictured\n~~~\n\n![A photo](photo.png)\n",
+		"sub/escape.md": "~~~yaml\n$quill: pictured\n~~~\n\n![A photo](../photo.png)\n"
 	},
 	"cases": [
 		{ "args": ["render", "letter"], "exit": 0, "ok": true, "files": ["letter.pdf"] },

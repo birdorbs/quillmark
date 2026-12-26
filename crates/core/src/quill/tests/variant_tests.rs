@@ -52,7 +52,7 @@ fn quill() -> Quill {
 }
 
 fn doc(fields: &str) -> Document {
-    let markdown = format!("~~~\n$quill: variant_probe@0.1.0\n$kind: main\n{fields}~~~\n");
+    let markdown = format!("~~~yaml\n$quill: variant_probe@0.1.0\n{fields}~~~\n");
     Document::parse(&markdown)
         .expect("document parses")
         .document
@@ -148,7 +148,7 @@ fn a_name_two_worlds_declare_identically_loads() {
     ))
     .expect("an identically-repeated variant field loads");
     let doc = Document::parse(
-        "~~~\n$quill: variant_probe@0.1.0\n$kind: main\nclassification:\n  value: SECRET\n  controlled_by: SAF/AA\n  declassify_on: 20301231\n~~~\n",
+        "~~~\n$quill: variant_probe@0.1.0\nclassification:\n  value: SECRET\n  controlled_by: SAF/AA\n  declassify_on: 20301231\n~~~\n",
     )
     .expect("parses")
     .document;

@@ -18,6 +18,8 @@ def test_quill_properties(engine):
     assert quill.backend_id == "typst"
 
     assert "fields" in quill.schema["main"]
+    assert quill.schema["milestone"]["label"] == "Milestone"
+    assert "title" not in quill.schema["milestone"]
     assert OutputFormat.PDF in engine.supported_formats(quill)
 
 

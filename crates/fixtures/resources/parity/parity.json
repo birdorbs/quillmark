@@ -3106,13 +3106,13 @@
   },
   {
     "name": "island.ref",
-    "markdown": "# A {#sec:a}\n\n@{sec:a} and [@sec:a; @sec:a, p. 7]",
+    "markdown": "## A {#sec:a}\n\n@{sec:a} and [@sec:a; @sec:a, p. 7]",
     "content": {
       "blocks": [
         {
           "attrs": {
             "label": "sec:a",
-            "level": 1
+            "level": 2
           },
           "id": "b0",
           "kind": "heading"
@@ -3163,13 +3163,13 @@
   },
   {
     "name": "island.ref.unresolved",
-    "markdown": "# A {#sec:a}\n\nSee [@none, p. 7].",
+    "markdown": "## A {#sec:a}\n\nSee [@none, p. 7].",
     "content": {
       "blocks": [
         {
           "attrs": {
             "label": "sec:a",
-            "level": 1
+            "level": 2
           },
           "id": "b0",
           "kind": "heading"

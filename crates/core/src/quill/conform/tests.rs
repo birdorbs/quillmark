@@ -71,7 +71,7 @@ fn parse_bound(quill: &Quill, md: &str) -> (Document, Vec<crate::error::Diagnost
 }
 
 const MD: &str = "\
-~~~card-yaml
+~~~yaml
 $quill: conform_test@1.0.0
 subject: Q3 **results**
 note: a *literal* line
@@ -88,8 +88,9 @@ rows:
 
 Main body.
 
-~~~card-yaml
-$kind: entry
+# entry ::
+
+~~~yaml
 prose: card **body**
 caption: raw *text*
 ~~~
@@ -146,7 +147,7 @@ fn every_content_value_emits_its_source_and_the_bound_door_restores_it() {
     }
     assert!(
         !md.contains("islands"),
-        "a content tree reached card-yaml:\n{md}"
+        "a content tree reached the markdown:\n{md}"
     );
 
     let (back, warnings) = parse_bound(&quill, &md);
@@ -158,7 +159,7 @@ fn every_content_value_emits_its_source_and_the_bound_door_restores_it() {
 fn conform_preserves_comments_and_untouched_bytes() {
     let quill = quill();
     let md = "\
-~~~card-yaml
+~~~yaml
 $quill: conform_test@1.0.0
 # a leading comment
 note: plain text
@@ -184,7 +185,7 @@ Body.
 #[test]
 fn wrong_quill_errors_before_any_mutation() {
     let quill = quill();
-    let md = "~~~card-yaml\n$quill: other_quill\nsubject: hi\n~~~\n\nBody.";
+    let md = "~~~yaml\n$quill: other_quill\nsubject: hi\n~~~\n\nBody.";
     let mut doc = Document::parse(md).expect("transport parse").document;
     let before = bytes(&doc);
     let err = quill.conform(&mut doc).expect_err("name mismatch errors");
@@ -199,7 +200,7 @@ fn wrong_quill_errors_before_any_mutation() {
 #[test]
 fn non_conforming_value_rests_authored_with_a_diagnostic() {
     let quill = quill();
-    let md = "~~~card-yaml\n$quill: conform_test@1.0.0\nsubject: 42\n~~~\n\nBody.";
+    let md = "~~~yaml\n$quill: conform_test@1.0.0\nsubject: 42\n~~~\n\nBody.";
     let (doc, warnings) = parse_bound(&quill, md);
     let diag = warnings
         .iter()
@@ -300,9 +301,8 @@ fn a_0_124_0_row_migrates_then_converges() {
     let (authored, _) = parse_bound(
         &quill,
         "\
-~~~card-yaml
+~~~yaml
 $quill: conform_test@1.0.0
-$kind: main
 subject: Q3 **results**
 note: a *literal* line
 qty: 3
@@ -310,8 +310,9 @@ qty: 3
 
 Main **body**.
 
-~~~card-yaml
-$kind: entry
+# entry ::
+
+~~~yaml
 prose: card **body**
 ~~~
 
@@ -344,8 +345,8 @@ fn revise_document_revises_then_conforms() {
     let md = MD
         .replace("subject: Q3 **results**", "subject: Q4 **results**")
         .replace(
-            "\n~~~card-yaml\n$kind: entry\n",
-            "\n~~~card-yaml\n$kind: entry\nprose: a fresh card\n~~~\n\n~~~card-yaml\n$kind: entry\n",
+            "\n# entry ::\n",
+            "\n# entry ::\n\n~~~yaml\nprose: a fresh card\n~~~\n\n# entry ::\n",
         );
     let stored_id = doc.cards()[0].id().unwrap().to_string();
     let receipt = quill.writer(&mut doc).revise_document(&md).expect("revise");
@@ -395,7 +396,7 @@ fn revise_document_revises_then_conforms() {
 #[test]
 fn a_richtext_string_reports_its_drops_where_it_imports() {
     let quill = quill();
-    let md = "~~~card-yaml\n$quill: conform_test@1.0.0\nsubject: Q3 <span>results</span>\n\
+    let md = "~~~yaml\n$quill: conform_test@1.0.0\nsubject: Q3 <span>results</span>\n\
               note: a <span>literal</span> line\ntags:\n  - one\n  - two <kbd>k</kbd>\n\
               meta:\n  blurb: and <em>this</em>\n~~~\n";
     let drops = |diags: &[crate::error::Diagnostic]| -> Vec<(String, String)> {

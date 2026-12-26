@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 mod common;
 
-const FRONTMATTER: &str = "~~~\n$quill: table_demo@0.1.0\n$kind: main\ntitle: Parity\n~~~\n";
+const FRONTMATTER: &str = "# Parity\n\n~~~yaml\n$quill: table_demo@0.1.0\n~~~\n";
 
 #[test]
 fn every_entry_holds_on_every_surface() {

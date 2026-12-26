@@ -9,9 +9,8 @@ use quillmark_fixtures::pdf::BasePdf;
 
 mod common;
 
-const FILLED: &str = "~~~\n\
+const FILLED: &str = "~~~yaml\n\
 $quill: sample_form\n\
-$kind: main\n\
 full_name: Dwight Space\n\
 comments:\n\
   - First comment line.\n\

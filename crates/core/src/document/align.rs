@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use quillmark_content::delta::{MIN_WORD_SIMILARITY, word_similarity};
 
-/// One composable card as alignment reads it: its `$kind`, the `$id` it
+/// One composable card as alignment reads it: its kind, the `$id` it
 /// spells, and a text to measure similarity over.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Slot<'a> {
@@ -47,7 +47,7 @@ pub(crate) enum Pairing {
 /// For each incoming card, the stored card it revises and how they paired, or
 /// `None` for an inserted card. Stored cards no entry names are removed.
 ///
-/// Only cards of one `$kind` pair. An incoming card spelling a stored card's
+/// Only cards of one kind pair. An incoming card spelling a stored card's
 /// `$id` pairs with it; of several spelling one, the one whose text most
 /// resembles the stored card's, the first at a tie. The rest align by text,
 /// as [`align_by_text`] does. Where the incoming cards spell any stored id,

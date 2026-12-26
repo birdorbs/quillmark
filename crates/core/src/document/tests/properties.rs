@@ -126,7 +126,7 @@ proptest! {
     /// by both import codecs.
     #[test]
     fn the_markdown_loop_settles_on_an_arbitrary_body(body in "[\\PC--\u{FFFC}]{0,1000}") {
-        let Some(doc) = parse_or_skip(&format!("~~~card-yaml\n$quill: q\n~~~\n\n{body}")) else {
+        let Some(doc) = parse_or_skip(&format!("~~~yaml\n$quill: q\n~~~\n\n{body}")) else {
             return Ok(());
         };
 
@@ -190,7 +190,7 @@ proptest! {
         text in arb_lines(),
         k in arb_nested_key()
     ) {
-        let mut doc = parse_or_skip("~~~\n$quill: q\n$kind: main\n~~~\n").expect("a root");
+        let mut doc = parse_or_skip("~~~yaml\n$quill: q\n~~~\n").expect("a root");
         let fields = [
             ("top", json!(text)),
             ("map", json!({ k.clone(): text })),
@@ -235,7 +235,7 @@ fn arb_card() -> impl Strategy<Value = (&'static str, String)> {
 }
 
 fn card_block(kind: &str, body: &str) -> String {
-    format!("\n~~~\n$kind: {kind}\n~~~\n\n{body}\n")
+    format!("\n# {kind} ::\n\n{body}\n")
 }
 
 proptest! {
@@ -254,7 +254,7 @@ proptest! {
         inserted in prop::collection::vec(arb_card(), 0..4),
         order in prop::collection::vec(any::<u32>(), 12),
     ) {
-        let mut src = "~~~\n$quill: q\n~~~\n\nMain.\n".to_string();
+        let mut src = "~~~yaml\n$quill: q\n~~~\n\nMain.\n".to_string();
         for (i, ((kind, words), _)) in stored.iter().enumerate() {
             src.push_str(&card_block(kind, &format!("card{i} {words}")));
         }
@@ -287,7 +287,7 @@ proptest! {
         keyed.sort_by_key(|(n, _)| order[*n]);
         let incoming: Vec<_> = keyed.into_iter().map(|(_, c)| c).collect();
 
-        let mut md = "~~~\n$quill: q\n~~~\n\nMain.\n".to_string();
+        let mut md = "~~~yaml\n$quill: q\n~~~\n\nMain.\n".to_string();
         for (_, kind, body) in &incoming {
             md.push_str(&card_block(kind, body));
         }

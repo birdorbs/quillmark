@@ -33,7 +33,7 @@ schema:
 "#;
 
 fn document(fields: &str) -> Document {
-    let markdown = format!("~~~\n$quill: optional_probe@0.1.0\n$kind: main\n{fields}~~~\n");
+    let markdown = format!("~~~yaml\n$quill: optional_probe@0.1.0\n{fields}~~~\n");
     Document::parse(&markdown).expect("parses").document
 }
 

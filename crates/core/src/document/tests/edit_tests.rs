@@ -5,16 +5,14 @@ use crate::version::QuillReference;
 use std::str::FromStr;
 
 fn make_doc() -> Document {
-    Document::parse(
-        "~~~card-yaml\n$quill: test_quill\n$kind: main\ntitle: Hello\n~~~\n\nBody text.\n",
-    )
-    .unwrap()
-    .document
+    Document::parse("# Hello\n\n~~~yaml\n$quill: test_quill\n~~~\n\nBody text.\n")
+        .unwrap()
+        .document
 }
 
 fn make_doc_with_cards() -> Document {
     Document::parse(
-        "~~~card-yaml\n$quill: test_quill\n$kind: main\ntitle: Hello\n~~~\n\nBody.\n\n~~~card-yaml\n$kind: note\nfoo: bar\n~~~\n\nCard body.\n\n~~~card-yaml\n$kind: summary\n~~~\n",
+        "# Hello\n\n~~~yaml\n$quill: test_quill\n~~~\n\nBody.\n\n# note ::\n\n~~~yaml\nfoo: bar\n~~~\n\nCard body.\n\n# summary ::\n",
     )
     .unwrap()
     .document
@@ -114,7 +112,7 @@ fn test_document_new_blank_canvas() {
     assert!(doc.cards().is_empty());
     assert_eq!(doc.main().body_markdown(), "");
 
-    doc.main_card_mut().store_field("title", "Hello").unwrap();
+    doc.main_card_mut().store_field("author", "Hello").unwrap();
     let mut card = Card::new("note").unwrap();
     card.store_field("qty", 3).unwrap();
     doc.unchecked().insert_card(None, card).unwrap();
@@ -550,11 +548,10 @@ fn a_new_card_takes_no_removed_cards_id_or_keeps_its_own() {
             .collect()
     };
     let write = || {
-        let mut doc = Document::parse(
-            "~~~\n$quill: q\n~~~\n\n~~~\n$kind: note\n~~~\n\nOne.\n\n~~~\n$kind: note\n~~~\n\nTwo.\n",
-        )
-        .unwrap()
-        .document;
+        let mut doc =
+            Document::parse("~~~yaml\n$quill: q\n~~~\n\n# note ::\n\nOne.\n\n# note ::\n\nTwo.\n")
+                .unwrap()
+                .document;
         let mut seen = ids(&doc);
         for body in ["Three.", "Four."] {
             doc.remove_card(0).unwrap();
@@ -563,7 +560,7 @@ fn a_new_card_takes_no_removed_cards_id_or_keeps_its_own() {
             seen.push(doc.unchecked().insert_card(None, card).unwrap());
         }
         doc.remove_card(0).unwrap();
-        let markdown = format!("{}\n~~~\n$kind: note\n~~~\n\nFive.\n", doc.to_markdown());
+        let markdown = format!("{}\n# note ::\n\nFive.\n", doc.to_markdown());
         let receipt = doc.revise(&markdown).unwrap();
         assert_eq!(receipt.from, [Some(0), None]);
         seen.push(ids(&doc)[1].clone());

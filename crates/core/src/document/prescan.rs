@@ -1,4 +1,4 @@
-//! Pre-scan of a card-yaml block's YAML payload to recover what the value parse
+//! Pre-scan of a fields block's YAML payload to recover what the value parse
 //! discards: comments and tags. One pass over the parser's event stream gives
 //! each comment its container and slot, and each tag its node.
 //!

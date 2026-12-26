@@ -145,7 +145,7 @@ schema:
 
 Each `example` is the example file's own value. Describe each field for someone who has never seen the template.
 
-The example file's body is Typst markup and a document's is [Markdown](../authoring/markdown-syntax.md): `*bold*` becomes `**bold**`, `= Heading` becomes `# Heading`, `+ item` becomes `1. item`, `#link("u")[t]` becomes `[t](u)`, `#footnote[..]` becomes `[^1]`, and `#lorem(n)` becomes the words it prints. The same holds inside a `richtext` field. A labelled figure becomes a [caption](../authoring/markdown-syntax.md#figures) with `{#fig:x}`, `@fig:x` stays as it is, `#cite(<key>)` becomes `[@key]`, and the `.bib` file goes in a [`bibliography` field](quill-yaml-reference.md#bibliography). The template's own functions called inline have no Markdown equivalent: leave them out.
+The example file's body is Typst markup and a document's is [Markdown](../authoring/markdown-syntax.md): `*bold*` becomes `**bold**`, `= Heading` becomes `## Heading`, `+ item` becomes `1. item`, `#link("u")[t]` becomes `[t](u)`, `#footnote[..]` becomes `[^1]`, and `#lorem(n)` becomes the words it prints. The same holds inside a `richtext` field. A labelled figure becomes a [caption](../authoring/markdown-syntax.md#figures) with `{#fig:x}`, `@fig:x` stays as it is, `#cite(<key>)` becomes `[@key]`, and the `.bib` file goes in a [`bibliography` field](quill-yaml-reference.md#bibliography). The template's own functions called inline have no Markdown equivalent: leave them out.
 
 ## 4. Call the template from the plate
 
@@ -180,7 +180,7 @@ The plate is the example file `adopt` kept, with each literal replaced by a fiel
 
 ### Entries
 
-A body of repeated calls to the template's own functions, each followed by prose, as a CV's `#work(..)` and `#edu(..)` are, maps to [card kinds](quill-yaml-reference.md#card-kinds): one kind per function, its arguments the card's fields, the prose after the call the card's body. A heading between entries is a `section` kind with a `title` field. The plate walks `qm.data.at("$cards", default: ())` in order and branches on each card's `$kind`.
+A body of repeated calls to the template's own functions, each followed by prose, as a CV's `#work(..)` and `#edu(..)` are, maps to [card kinds](quill-yaml-reference.md#card-kinds): one kind per function, its arguments the card's fields, the prose after the call the card's body. A heading between entries is a `section` kind that declares a [`title`](quill-yaml-reference.md#card-level-title). The plate walks `qm.data.at("$cards", default: ())` in order and branches on each card's `$kind`.
 
 ## 5. Check it against the template
 

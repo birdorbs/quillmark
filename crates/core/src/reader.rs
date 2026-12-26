@@ -28,13 +28,13 @@
 //! `&Document` and `&QuillConfig`, so it cannot cross a lifetime-free binding
 //! boundary; those surfaces construct one per call from the quill handle.
 
-use indexmap::IndexMap;
+use quillmark_content::markdown::from_markdown_admitting;
 use quillmark_content::model::Content;
 
 use crate::document::edit::field_decode;
-use crate::document::{Card, Document, EditError, Target};
+use crate::document::{Card, Codec, ContentDecodeError, Document, EditError, TITLE_FIELD, Target};
 use crate::quill::{
-    CalendarDate, CardSchema, FieldSchema, FieldType, QuillConfig, Resolved, resolve_document,
+    CalendarDate, CardSchema, FieldSchema, FieldType, QuillConfig, Resolved, cell, resolve_document,
 };
 use crate::value::{PathSegment, QuillValue};
 
@@ -126,9 +126,10 @@ impl<'a> TypedReader<'a> {
     }
 
     /// A schema-bound reader for the composable card at `index`. The card's
-    /// `$kind` resolves its [`CardSchema`]; an unknown kind carries no schema, so
-    /// every field name on it reads with [`EditError::UnknownField`] (read such
-    /// a card verbatim through [`Card::payload`]).
+    /// kind resolves its [`CardSchema`]; an unknown kind carries no schema, so
+    /// every field name on it but the title reads with
+    /// [`EditError::UnknownField`] (read such a card verbatim through
+    /// [`Card::payload`]).
     /// [`EditError::IndexOutOfRange`] when `index` is out of range.
     pub fn card(&self, index: usize) -> Result<CardReader<'_>, EditError> {
         let len = self.doc.cards().len();
@@ -167,17 +168,17 @@ pub struct CardReader<'a> {
 }
 
 impl CardReader<'_> {
-    /// The card's `$kind`, if any.
+    /// The card's kind, if any.
     pub fn kind(&self) -> Option<&str> {
         self.card.kind()
     }
 
     /// Read a field on this card in the values form: the card twin of
     /// [`TypedReader::get`]. Resolves the field against the card's
-    /// [`CardSchema`]; a name the schema does not declare (or any name when the
+    /// [`CardSchema`]; a name the schema does not declare (or any but the title when the
     /// card kind is unknown) reads with [`EditError::UnknownField`].
     pub fn get<'t>(&self, target: impl Into<Target<'t>>) -> Result<Option<QuillValue>, EditError> {
-        read_field(self.card, self.schema.map(|s| &s.fields), target.into())
+        read_field(self.card, self.schema, target.into())
     }
 
     /// Read a content field on this card as its [`Content`]: the card twin
@@ -188,6 +189,7 @@ impl CardReader<'_> {
     ) -> Result<Option<Content>, EditError> {
         match target.into() {
             Target::Body => Ok(Some(self.card.body().clone())),
+            Target::Title => self.get_content_at(TITLE_FIELD, &[]),
             Target::Field(name) => self.get_content_at(name, &[]),
         }
     }
@@ -199,15 +201,16 @@ impl CardReader<'_> {
         name: &str,
         at: &[PathSegment],
     ) -> Result<Option<Content>, EditError> {
-        read_content(self.card, self.schema.map(|s| &s.fields), name, at)
+        read_content(self.card, self.schema, name, at)
     }
 }
 
 /// The shared read dispatch behind [`TypedReader::get`] and [`CardReader::get`].
-/// A `None` schema is an unknown card kind: every name on it is undeclared.
+/// A `None` schema is an unknown card kind: every name on it but the title is
+/// undeclared.
 fn read_field(
     card: &Card,
-    fields_schema: Option<&IndexMap<String, FieldSchema>>,
+    schema: Option<&CardSchema>,
     target: Target<'_>,
 ) -> Result<Option<QuillValue>, EditError> {
     let name = match target {
@@ -216,12 +219,11 @@ fn read_field(
                 card.body_markdown(),
             ))));
         }
+        Target::Title => TITLE_FIELD,
         Target::Field(name) => name,
     };
-    let schema = fields_schema
-        .and_then(|m| m.get(name))
-        .ok_or_else(|| EditError::unknown_field(name))?;
-    let Some(value) = card.payload().get(name) else {
+    let schema = cell(schema, name).ok_or_else(|| EditError::unknown_field(name))?;
+    let Some(value) = card.payload().get_as(name, schema) else {
         return Ok(None);
     };
     let projected = project_value(
@@ -242,13 +244,11 @@ fn read_field(
 /// `array<richtext>` has no single [`Content`] while each of its elements does.
 fn read_content(
     card: &Card,
-    fields_schema: Option<&IndexMap<String, FieldSchema>>,
+    schema: Option<&CardSchema>,
     name: &str,
     at: &[PathSegment],
 ) -> Result<Option<Content>, EditError> {
-    let field = fields_schema
-        .and_then(|m| m.get(name))
-        .ok_or_else(|| EditError::unknown_field(name))?;
+    let field = cell(schema, name).ok_or_else(|| EditError::unknown_field(name))?;
     let leaf = schema_at(field, name, at)?;
     // The codec rides out of the dispatch: it is the declared type's, not the
     // stored shape's.
@@ -260,17 +260,28 @@ fn read_content(
             at: at.to_vec(),
             declared: leaf.r#type.as_str().to_string(),
         })?;
-    let Some(value) = card
-        .payload()
-        .get(name)
-        .and_then(|v| value_at(v.as_json(), at))
-    else {
+    let stored = card.payload().get_as(name, field);
+    let Some(value) = stored.as_ref().and_then(|v| value_at(v.as_json(), at)) else {
         return Ok(None);
     };
-    codec
-        .read_content(value)
+    read_leaf(codec, value, leaf)
         .map(Some)
         .map_err(|e| field_decode(name, at, codec, e))
+}
+
+/// `value`, held at a leaf `schema` declares, as content: a markdown string
+/// reads as conform reads it, so `1. One` in a one-line field is that line.
+fn read_leaf(
+    codec: Codec,
+    value: &serde_json::Value,
+    schema: &FieldSchema,
+) -> Result<Content, ContentDecodeError> {
+    match (&schema.r#type, value.as_str()) {
+        (FieldType::RichText { shape }, Some(text)) => from_markdown_admitting(text, shape.admit())
+            .map(|imported| imported.content)
+            .map_err(|e| ContentDecodeError::BadMarkdown(e.to_string())),
+        _ => codec.read_content(value),
+    }
 }
 
 /// How [`project_value`] treats a content leaf.
@@ -284,6 +295,11 @@ pub(crate) enum Leaves {
     /// so importing the projection stores the same value.
     Preserve,
 }
+
+/// What a walk of a value makes of one content leaf, at its path from the
+/// field.
+type OnLeaf<'a> = dyn FnMut(&serde_json::Value, &FieldSchema, &[PathSegment]) -> Result<serde_json::Value, EditError>
+    + 'a;
 
 /// Project `value` through `schema`'s type tree into the values form: every
 /// content leaf to its codec's text, every other node verbatim, descending
@@ -303,18 +319,34 @@ pub(crate) fn project_value(
     leaves: Leaves,
     at: &mut Vec<PathSegment>,
 ) -> Result<serde_json::Value, EditError> {
-    if value.is_null() {
-        return Ok(serde_json::Value::Null);
-    }
-    if let Some(codec) = schema.r#type.codec() {
+    map_leaves(value, schema, at, &mut |value, schema, at| {
+        let Some(codec) = schema.r#type.codec() else {
+            return Ok(value.clone());
+        };
         if leaves == Leaves::Preserve && value.is_string() {
             return Ok(value.clone());
         }
-        return match codec.decode_field(value) {
+        match read_leaf(codec, value, schema) {
             Ok(content) => Ok(serde_json::Value::String(codec.project(&content))),
             Err(_) if leaves == Leaves::Preserve => Ok(value.clone()),
             Err(e) => Err(field_decode(name, at, codec, e)),
-        };
+        }
+    })
+}
+
+/// `value` with `on` run over each content leaf of `schema`'s type tree, a null
+/// aside: the descent of [`project_value`].
+fn map_leaves(
+    value: &serde_json::Value,
+    schema: &FieldSchema,
+    at: &mut Vec<PathSegment>,
+    on: &mut OnLeaf<'_>,
+) -> Result<serde_json::Value, EditError> {
+    if value.is_null() {
+        return Ok(serde_json::Value::Null);
+    }
+    if schema.r#type.codec().is_some() {
+        return on(value, schema, at);
     }
     match (&schema.r#type, value) {
         (FieldType::Array, serde_json::Value::Array(items)) => {
@@ -324,7 +356,7 @@ pub(crate) fn project_value(
             let mut out = Vec::with_capacity(items.len());
             for (index, item) in items.iter().enumerate() {
                 at.push(PathSegment::Index(index));
-                let projected = project_value(name, item, item_schema, leaves, at);
+                let projected = map_leaves(item, item_schema, at, on);
                 at.pop();
                 out.push(projected?);
             }
@@ -332,12 +364,12 @@ pub(crate) fn project_value(
         }
         (FieldType::Object, serde_json::Value::Object(map)) => {
             let props = schema.namespace_props();
-            project_map(name, map, leaves, at, |key| {
+            project_map(map, at, on, |key| {
                 props.and_then(|p| p.get(key)).map(|s| &**s)
             })
         }
         (FieldType::Matrix { .. }, serde_json::Value::Object(map)) => {
-            project_map(name, map, leaves, at, |key| {
+            project_map(map, at, on, |key| {
                 map.get(key)
                     .and_then(|stored| schema.matrix_member(key, stored))
             })
@@ -347,20 +379,19 @@ pub(crate) fn project_value(
         // document carries it. The discriminant declares no cell and rides
         // verbatim.
         (FieldType::Enum { .. }, serde_json::Value::Object(map)) if schema.is_variant_bearing() => {
-            project_map(name, map, leaves, at, |key| schema.variant_field(key))
+            project_map(map, at, on, |key| schema.variant_field(key))
         }
         _ => Ok(value.clone()),
     }
 }
 
-/// The shared object arm of [`project_value`]: every entry projected through the
+/// The shared object arm of [`map_leaves`]: every entry projected through the
 /// schema `cell` resolves for its key, and verbatim where it resolves none (the
 /// schema is a floor, not an allowlist).
 fn project_map<'a>(
-    name: &str,
     map: &serde_json::Map<String, serde_json::Value>,
-    leaves: Leaves,
     at: &mut Vec<PathSegment>,
+    on: &mut OnLeaf<'_>,
     cell: impl Fn(&str) -> Option<&'a FieldSchema>,
 ) -> Result<serde_json::Value, EditError> {
     let mut out = serde_json::Map::with_capacity(map.len());
@@ -369,7 +400,7 @@ fn project_map<'a>(
             None => child.clone(),
             Some(child_schema) => {
                 at.push(PathSegment::Key(key.clone()));
-                let projected = project_value(name, child, child_schema, leaves, at);
+                let projected = map_leaves(child, child_schema, at, on);
                 at.pop();
                 projected?
             }

@@ -46,10 +46,10 @@ const { makeQuill, makeSampleFormQuill, SAMPLE_FORM_MARKDOWN, initBuildSync, exp
 
 initBuildSync(renderBuild, 'render')
 
-const TEST_MARKDOWN = `~~~card-yaml
+const TEST_MARKDOWN = `# Canvas Test
+
+~~~yaml
 $quill: test_quill
-$kind: main
-title: Canvas Test
 ~~~
 
 # Hello canvas
@@ -97,9 +97,8 @@ const ARRAY_PLATE = `#import "@local/quillmark-helper:0.2.0" as qm
 #for r in qm.data.references [ #r \\ ]
 `
 
-const ARRAY_MARKDOWN = `~~~card-yaml
+const ARRAY_MARKDOWN = `~~~yaml
 $quill: array_quill
-$kind: main
 references:
   - First reference line.
   - Second reference line.

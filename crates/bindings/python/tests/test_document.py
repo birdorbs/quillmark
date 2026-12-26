@@ -15,27 +15,26 @@ from conftest import (
 )
 
 
-SIMPLE_MD = "~~~card-yaml\n$quill: test_quill\n$kind: main\ntitle: Hello\nauthor: Alice\n~~~\n\nBody text.\n"
+SIMPLE_MD = "# Hello\n\n~~~yaml\n$quill: test_quill\nauthor: Alice\n~~~\n\nBody text.\n"
 
 MD_WITH_CARDS = """\
-~~~card-yaml
+# Hello
+
+~~~yaml
 $quill: test_quill
-$kind: main
-title: Hello
 ~~~
 
 Body.
 
-~~~card-yaml
-$kind: note
+# note ::
+
+~~~yaml
 foo: bar
 ~~~
 
 Card one.
 
-~~~card-yaml
-$kind: summary
-~~~
+# summary ::
 
 Card two.
 """
@@ -86,7 +85,7 @@ def test_a_composable_card_carries_its_id():
     kept through markdown; a placed card keeps a fresh one and refuses a
     held or malformed one."""
     doc = Document.parse(
-        "~~~\n$quill: q\n~~~\n\n~~~\n$kind: note\n~~~\n\nA note.\n"
+        "~~~yaml\n$quill: q\n~~~\n\n# note ::\n\nA note.\n"
     )
     card_id = doc.cards[0]["id"]
     assert "id" not in doc.main

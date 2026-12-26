@@ -18,7 +18,7 @@ fn make_quill(version: &str) -> quillmark::Quill {
 
 fn doc(quill_ref: &str) -> Document {
     Document::parse(&format!(
-        "~~~card-yaml\n$quill: {}\n$kind: main\n~~~\n\n# Content\n",
+        "~~~yaml\n$quill: {}\n~~~\n\n# Content\n",
         quill_ref
     ))
     .expect("parse failed")

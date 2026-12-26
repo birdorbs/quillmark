@@ -8,9 +8,8 @@ use crate::common;
 #[test]
 fn every_enum_authored_blank_still_renders() {
     let markdown = "\
-~~~card-yaml
+~~~yaml
 $quill: sample_memo@0.2.0
-$kind: main
 letterhead_seal: \"\"
 classification: \"\"
 memo_style: \"\"
@@ -18,8 +17,9 @@ memo_style: \"\"
 
 Body prose.
 
-~~~card-yaml
-$kind: indorsement
+# indorsement ::
+
+~~~yaml
 format: \"\"
 action: \"\"
 ~~~

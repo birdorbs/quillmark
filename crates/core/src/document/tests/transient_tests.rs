@@ -8,8 +8,8 @@ use crate::value::QuillValue;
 
 use super::parse;
 
-const SOURCE: &str = "~~~\n$quill: q\n~~~\n\nThe committee met on Monday to plan the roads budget.\n\n\
-~~~\n$kind: note\n~~~\n\nA note about apples.\n";
+const SOURCE: &str = "~~~yaml\n$quill: q\n~~~\n\nThe committee met on Monday to plan the roads budget.\n\n\
+# note ::\n\nA note about apples.\n";
 
 fn place(content: &Content, quote: &str, id: &str) -> Change {
     let start = content.text[..content.text.find(quote).expect("quote in text")]

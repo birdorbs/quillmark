@@ -25,7 +25,7 @@ The `schema:` block declares what a document holds. `main` is the document itsel
 ```yaml
 schema:
   main:
-    title: Letter
+    label: Letter
     description: A letter from one person to another.
     body:
       example: |
@@ -155,7 +155,7 @@ A **card** is a part of a document a writer can repeat, such as a P.S. Declare e
 
 ```yaml
   postscript:
-    title: P.S.
+    label: P.S.
     description: A short note after the signature.
     body:
       example: |

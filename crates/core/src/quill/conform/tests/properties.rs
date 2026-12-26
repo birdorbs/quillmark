@@ -66,7 +66,7 @@ fn quill() -> Quill {
 }
 
 fn blank_doc() -> Document {
-    Document::parse("~~~card-yaml\n$quill: conform_properties@1.0.0\n~~~\n\nBody.\n")
+    Document::parse("~~~yaml\n$quill: conform_properties@1.0.0\n~~~\n\nBody.\n")
         .expect("blank document parses")
         .document
 }

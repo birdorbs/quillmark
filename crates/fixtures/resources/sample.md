@@ -1,6 +1,7 @@
-~~~
+# The Supply Closet
+
+~~~yaml
 $quill: office_notice
-title: The Supply Closet
 author: Dwight Space
 date: 2026-01-12
 version: 1.0
@@ -10,7 +11,7 @@ summary: >
   on two lines.
 ~~~
 
-# The closet is closed
+## The closet is closed
 
 It stays **closed** until *further notice* and ~~Friday~~ Monday. Head office sells [paper](https://birdorbs.example/) and would like some left to sell.
 
@@ -38,16 +39,18 @@ label_maker: missing   # answers to LABEL MAKER
 
 *Posted at eye level.*
 
-~~~
-$kind: person
+# person ::
+
+~~~yaml
 name: Pam Bézier
 role: Reception
 ~~~
 
 Has the key. Did **not** ask to have the key.
 
-~~~
-$kind: room
+# room ::
+
+~~~yaml
 name: Supply closet
 seats: 0
 ~~~

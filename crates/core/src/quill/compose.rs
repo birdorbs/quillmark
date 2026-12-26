@@ -13,9 +13,9 @@ use super::{
 };
 use crate::normalize::{normalize_document, normalize_field_name};
 use crate::path::DocPath;
-use crate::quill::blank;
+use crate::quill::{TITLE_KEY, blank};
 use crate::{
-    document::{Card, Codec, Document, Payload, SeedOverlay},
+    document::{Card, Codec, Document, Payload, SeedOverlay, TITLE_FIELD},
     error::{Diagnostic, RenderError, Severity},
     value::QuillValue,
     version::Version,
@@ -72,11 +72,14 @@ impl QuillConfig {
         let final_main = Card::from_parts(
             rebuild_payload_with_meta(
                 normalized.main(),
-                plate_fields(ladder_sourced(
+                plate_fields(
                     &self.main,
-                    &normalized.main().payload().to_index_map(),
-                    today,
-                )),
+                    ladder_sourced(
+                        &self.main,
+                        &normalized.main().payload().to_index_map(),
+                        today,
+                    ),
+                ),
             ),
             normalized.main().body().clone(),
         );
@@ -92,13 +95,16 @@ impl QuillConfig {
                 let schema = self.card_kind(card.kind().unwrap_or(""));
                 card_bodies.push(schema.is_some_and(|s| s.body_enabled()));
                 let fields = match schema {
-                    Some(schema) => plate_fields(ladder_sourced(
+                    Some(schema) => plate_fields(
                         schema,
-                        &card.payload().to_index_map(),
-                        today,
-                    )),
+                        ladder_sourced(schema, &card.payload().to_index_map(), today),
+                    ),
                     // No ladder, as `resolved::card_states` leaves it.
-                    None => card.payload().to_index_map(),
+                    None => {
+                        let mut fields = card.payload().to_index_map();
+                        fields.shift_remove(TITLE_FIELD);
+                        fields
+                    }
                 };
                 Card::from_parts(rebuild_payload_with_meta(card, fields), card.body().clone())
             })
@@ -136,13 +142,18 @@ impl QuillConfig {
             Ok(()) => coercion_error(e),
         };
         let coerced_payload = self
-            .coerce_payload(&doc.main().payload().to_index_map())
+            .coerce_payload(&doc.main().payload().fields_as(Some(&self.main)))
             .map_err(refused)?;
 
         let mut coerced_cards: Vec<Card> = Vec::with_capacity(doc.cards().len());
         for card in doc.cards() {
             let coerced_fields = self
-                .coerce_card(card.kind().unwrap_or(""), &card.payload().to_index_map())
+                .coerce_card(
+                    card.kind().unwrap_or(""),
+                    &card
+                        .payload()
+                        .fields_as(card.kind().and_then(|kind| self.card_kind(kind))),
+                )
                 .map_err(refused)?;
             coerced_cards.push(Card::from_parts(
                 rebuild_payload_with_meta(card, coerced_fields),
@@ -277,7 +288,7 @@ impl Quill {
         diags
     }
 
-    /// The **empty document**: a main card carrying `$quill` and `$kind: main`,
+    /// The **empty document**: a main card carrying `$quill` and the kind `main`,
     /// no field committed, no composable card, no body. The type-minimal valid
     /// input, and the document the plate contract binds a plate to
     /// render (`prose/INVARIANTS.md` § "The schema and the render").
@@ -302,7 +313,7 @@ impl Quill {
         seed::seed_main(self)
     }
 
-    /// Seed a starter composable [`Card`] of the given kind (carries `$kind`),
+    /// Seed a starter composable [`Card`] of the given kind (carries its kind),
     /// committing an optional per-kind [`SeedOverlay`]'s fields and body in
     /// place of the kind's own `seed:`, else that seed's; `None` if the kind is
     /// not declared.
@@ -367,7 +378,11 @@ pub(crate) fn seed_overlay_diagnostics(
             }
             continue;
         }
-        let Some(field_schema) = card_schema.fields.get(field) else {
+        let field_schema = match field.as_str() {
+            TITLE_KEY => card_schema.cell(TITLE_FIELD),
+            name => card_schema.fields.get(name),
+        };
+        let Some(field_schema) = field_schema else {
             diags.push(
                 Diagnostic::new(
                     Severity::Warning,
@@ -434,9 +449,9 @@ pub(crate) fn resolve_card_sourced(
 /// raw and the ladder reads it Authored.
 fn conform_card_render(schema: &CardSchema, card: &Card) -> IndexMap<String, QuillValue> {
     let mut coerced: IndexMap<String, QuillValue> = IndexMap::new();
-    for (raw_name, value) in card.payload().to_index_map() {
+    for (raw_name, value) in card.payload().fields_as(Some(schema)) {
         let name = normalize_field_name(&raw_name);
-        let entry = match schema.fields.get(&raw_name) {
+        let entry = match schema.declared_cell(&raw_name) {
             Some(field_schema) => QuillConfig::conform_value(
                 &value,
                 field_schema,
@@ -475,9 +490,9 @@ pub(crate) fn ladder_sourced(
         .iter()
         .map(|(name, value)| (name.clone(), (value.clone(), FieldSource::Authored)))
         .collect();
-    for (name, field_schema) in &schema.fields {
+    for (name, field_schema) in schema.cells() {
         out.insert(
-            name.clone(),
+            name.to_string(),
             resolve_value_sourced(coerced.get(name), field_schema, today),
         );
     }
@@ -485,14 +500,24 @@ pub(crate) fn ladder_sourced(
 }
 
 /// Drop the sources from [`resolve_card_sourced`]'s map: the render plate
-/// consumes the value half only; the resolved-value view keeps both.
+/// consumes the value half only; the resolved-value view keeps both. The title
+/// goes where `schema` prints one: its `title` field, [`TITLE_KEY`] where it
+/// describes one, and nowhere else.
 fn plate_fields(
+    schema: &CardSchema,
     sourced: IndexMap<String, (QuillValue, FieldSource)>,
 ) -> IndexMap<String, QuillValue> {
-    sourced
+    let mut fields: IndexMap<String, QuillValue> = sourced
         .into_iter()
         .map(|(name, (value, _source))| (name, value))
-        .collect()
+        .collect();
+    if !schema.fields.contains_key(TITLE_FIELD) {
+        let title = fields.shift_remove(TITLE_FIELD);
+        if let Some(title) = title.filter(|_| schema.title.is_some()) {
+            fields.shift_insert(0, TITLE_KEY.to_string(), title);
+        }
+    }
+    fields
 }
 
 /// The value half of [`resolve_value_sourced`], discarding the source tag: the
@@ -821,8 +846,8 @@ fn resolve_variant_sourced(
     )
 }
 
-/// Build a [`Payload`] from a coerced/defaulted field map, re-attaching `$quill`
-/// / `$kind` from `source`. Comments are dropped: this payload feeds
+/// Build a [`Payload`] from a coerced/defaulted field map, re-attaching the
+/// `$quill`, kind and `$id` of `source`. Comments are dropped: this payload feeds
 /// backend rendering, not round-trip storage.
 fn rebuild_payload_with_meta(source: &Card, fields: IndexMap<String, QuillValue>) -> Payload {
     let mut payload = Payload::from_index_map(fields);
@@ -841,7 +866,7 @@ fn rebuild_payload_with_meta(source: &Card, fields: IndexMap<String, QuillValue>
 /// Every card of `doc`, the main card first, with the schema its kind resolves
 /// to (`None` for an undeclared kind) and the [`DocPath`] it is reported under.
 ///
-/// A card whose `$kind` has no schema drops the kind segment and stays
+/// A card whose kind has no schema drops the kind segment and stays
 /// `cards[<i>]`; a schema-declared kind qualifies as `cards.<kind>[<i>]`.
 fn schema_cards<'a>(
     config: &'a QuillConfig,
@@ -856,9 +881,10 @@ fn schema_cards<'a>(
     )
 }
 
-/// Report the input no declaration claims: a card whose `$kind` is
-/// undeclared, body prose on a kind that declares no `body:`, and a key no
-/// declaration at its position names. Each renders without the input
+/// Report the input no declaration claims: a card whose kind is undeclared, body
+/// prose on a kind that declares no `body:`, and a key no declaration at its
+/// position names. A title is claimed by every kind.
+/// Each renders without the input
 /// (`prose/INVARIANTS.md` § "The schema and the render"), so each is a warning.
 fn validate_unclaimed(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
     let kinds: Vec<&str> = config.card_kinds.iter().map(|k| k.name.as_str()).collect();
@@ -874,16 +900,30 @@ fn validate_unclaimed(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
         if !schema.body_enabled() && !card.body().is_blank() {
             diags.push(body_disabled_warning(&path.body(), &schema.name));
         }
-        let declared: Declared = schema.fields.iter().map(|(n, f)| (n.as_str(), f)).collect();
+        let titled = card.payload().title_value().is_some();
+        let unclaimed = |name: &str| !(titled && name == TITLE_FIELD);
+        let declared: Declared = schema.cells().filter(|(name, _)| unclaimed(name)).collect();
         let authored: Vec<(&str, &serde_json::Value)> = card
             .payload()
             .iter()
             .map(|(k, v)| (k.as_str(), v.as_json()))
+            .filter(|(name, _)| unclaimed(name))
             .collect();
+        let known = diags.len();
         collect_unknown_keys(&declared, &authored, &path, &mut diags);
+        // A block of no declared field may be a YAML sample a card's line took.
+        let sample = card.kind() != Some("main")
+            && !authored.iter().any(|(name, _)| declared.contains_key(name));
+        for diag in diags[known..].iter_mut().filter(|_| sample) {
+            let hint = diag.hint.take().unwrap_or_default();
+            diag.hint = Some(format!("{hint} {SAMPLE_HINT}"));
+        }
     }
     diags
 }
+
+const SAMPLE_HINT: &str = "In Markdown, a `yaml` block right below a card's `#` line is its fields. \
+     To show it as a sample, put a sentence above it, or an empty `~~~yaml` block.";
 
 /// A mapping's declared fields in declaration order, which breaks a
 /// suggestion tie.
@@ -1179,7 +1219,7 @@ pub(crate) fn unknown_card_warning(path: &DocPath, kind: &str, kinds: &[&str]) -
         "This quill declares no card kinds: remove the card.".to_string()
     } else {
         format!(
-            "Set `$kind` to one of this quill's card kinds: {}.",
+            "Name one of this quill's card kinds on the card's `#` line: {}.",
             quoted_kinds(kinds)
         )
     };
@@ -1358,8 +1398,8 @@ impl QuillConfig {
     ) {
         self.each_plate_card(data, &mut |schema, obj, path| {
             for (key, value) in obj {
-                if let Some(field) = schema.fields.get(key.as_str()) {
-                    each_bibliography(field, value, &path.field(key), each);
+                if let Some((name, field)) = schema.plate_cell(key) {
+                    each_bibliography(field, value, &path.field(name), each);
                 }
             }
         });
@@ -1374,8 +1414,8 @@ impl QuillConfig {
     ) {
         self.each_plate_card(data, &mut |schema, obj, path| {
             for (key, value) in obj {
-                if let Some(field) = schema.fields.get(key.as_str()) {
-                    each_content_leaf(field, value, &path.field(key), &mut |at, codec, leaf| {
+                if let Some((name, field)) = schema.plate_cell(key) {
+                    each_content_leaf(field, value, &path.field(name), &mut |at, codec, leaf| {
                         if let Some(Ok(imported)) = codec.decode_value(leaf) {
                             each(at, &imported.content);
                         }
@@ -1401,10 +1441,10 @@ fn each_card_image<'v>(
     each: &mut dyn FnMut(&DocPath, &str),
 ) {
     for (key, value) in fields {
-        let Some(field) = schema.fields.get(key.as_str()) else {
+        let Some((name, field)) = schema.plate_cell(key) else {
             continue;
         };
-        let at = path.field(key);
+        let at = path.field(name);
         super::image::each_field_image(field, value, &at, each);
         each_content_leaf(field, value, &at, &mut |at, codec, leaf| {
             if codec == Codec::Richtext {
@@ -1549,8 +1589,8 @@ fn validate_cardinality(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic>
     for (schema, card, path) in schema_cards(config, doc) {
         let Some(schema) = schema else { continue };
         let payload = card.payload();
-        for (name, field) in &schema.fields {
-            if let Some(value) = payload.get(name) {
+        for (name, field) in schema.cells() {
+            if let Some(value) = payload.get_as(name, field) {
                 collect_cardinality_diags(field, value.as_json(), &path.field(name), &mut diags);
             }
         }
@@ -1679,9 +1719,9 @@ schema:
         items: { type: richtext, shape: blocks }
 "#,
         );
-        let md = "~~~\n$quill: dc@1.0.0\n$kind: main\nintro: see ![a](a.png)\n~~~\n\n\
+        let md = "~~~yaml\n$quill: dc@1.0.0\nintro: see ![a](a.png)\n~~~\n\n\
                   ![x](x.png) and ![y](y.png)\n\n| a |\n|---|\n| b |\n\n\
-                  ~~~\n$kind: note\nitems:\n  - plain\n  - '![z](z.png)'\nmore: '![s](s.png)'\n~~~\n";
+                  # note ::\n\n~~~yaml\nitems:\n  - plain\n  - '![z](z.png)'\nmore: '![s](s.png)'\n~~~\n";
         let doc = Document::parse(md).expect("parse").document;
 
         assert!(
@@ -1746,10 +1786,10 @@ schema:
 "#,
         )
         .expect("valid quill");
-        let md = "~~~\n$quill: uc@1.0.0\n$kind: main\ntitle: T\n~~~\n\nRoot prose.\n\n\
-                  ~~~\n$kind: stamp\nlabel: L\n~~~\n\nStamp prose.\n\n\
-                  ~~~\n$kind: stamp\n~~~\n\n   \n\n\
-                  ~~~\n$kind: ghost\nnote: g\n~~~\n\nGhost prose.\n";
+        let md = "# T\n\n~~~yaml\n$quill: uc@1.0.0\n~~~\n\nRoot prose.\n\n\
+                  # stamp ::\n\n~~~yaml\nlabel: L\n~~~\n\nStamp prose.\n\n\
+                  # stamp ::\n\n   \n\n\
+                  # ghost ::\n\n~~~yaml\nnote: g\n~~~\n\nGhost prose.\n";
         let doc = Document::parse(md).expect("parse").document;
 
         let plate = config
@@ -1823,11 +1863,11 @@ schema:
 "#,
         )
         .expect("valid quill");
-        let md = "~~~\n$quill: uk@1.0.0\n$kind: main\nsecretery: Jim Helvetica\n\
+        let md = "~~~yaml\n$quill: uk@1.0.0\nsecretery: Jim Helvetica\n\
                   outcome: { value: motion, presenter: P, extra: Z }\nmoved_by: Pam\n\
                   address: { stret: Main }\nrows:\n  - { nme: A }\n\
                   quals:\n  flight_cc: { detial: x }\n~~~\n\n\
-                  ~~~\n$kind: item\npresentr: Kerning Malone\n~~~\n";
+                  # item ::\n\n~~~yaml\npresentr: Kerning Malone\n~~~\n";
         let doc = Document::parse(md).expect("parse").document;
 
         assert!(
@@ -1892,7 +1932,7 @@ schema:
             values: [UNCLASSIFIED, CUI]
           note: { type: text }
 "#,
-            "~~~card-yaml\n$quill: ev@1.0.0\n$kind: main\n~~~\n",
+            "~~~yaml\n$quill: ev@1.0.0\n~~~\n",
         );
         assert_eq!(plate["classification"], "", "{plate}");
         assert_eq!(
@@ -1919,17 +1959,14 @@ schema:
             properties:
               city: { type: text, default: Pgh }
 "#;
-        let absent = plate_of(YAML, "~~~card-yaml\n$quill: ac@1.0.0\n$kind: main\n~~~\n");
+        let absent = plate_of(YAML, "~~~yaml\n$quill: ac@1.0.0\n~~~\n");
         assert_eq!(
             absent["contact"],
             json!({ "name": text(""), "email": text("hi@example.com"), "addr": { "city": text("Pgh") } }),
             "an absent container cuts each cell's own ladder, at every depth; got {absent}"
         );
         // Authoring the empty map is a no-op: the same cells, the same sources.
-        let authored = plate_of(
-            YAML,
-            "~~~card-yaml\n$quill: ac@1.0.0\n$kind: main\ncontact: {}\n~~~\n",
-        );
+        let authored = plate_of(YAML, "~~~yaml\n$quill: ac@1.0.0\ncontact: {}\n~~~\n");
         assert_eq!(
             absent["contact"], authored["contact"],
             "writing `contact: {{}}` must not change what renders; got {authored}"
@@ -1957,7 +1994,7 @@ schema:
         values: [dow, dod]
         default: dow
 "#,
-            "~~~card-yaml\n$quill: dz@1.0.0\n$kind: main\nsigned_on: \"\"\nsubtitle: \"\"\nseal: \"\"\n~~~\n",
+            "~~~yaml\n$quill: dz@1.0.0\nsigned_on: \"\"\nsubtitle: \"\"\nseal: \"\"\n~~~\n",
         );
         assert_eq!(plate["signed_on"], "", "{plate}");
         assert_eq!(plate["subtitle"], text(""), "{plate}");

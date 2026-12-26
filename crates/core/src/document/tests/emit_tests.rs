@@ -18,7 +18,7 @@ fn every_fixture_document_holds_the_codecs_fixed_points() {
         let Ok(src) = std::fs::read_to_string(path) else {
             continue;
         };
-        // A bundled README carries no root card-yaml block, so it is not a
+        // A bundled README carries no root fields block, so it is not a
         // document and has nothing to hold.
         let Ok(a) = Document::parse(&src).map(|p| p.document) else {
             continue;

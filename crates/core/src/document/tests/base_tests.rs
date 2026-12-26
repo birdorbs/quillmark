@@ -61,7 +61,7 @@ fn a_body_revise_lands_under_the_hash_now_and_refuses_a_stale_one() {
 #[test]
 fn a_richtext_field_hashes_its_content_however_it_rests() {
     let config = config();
-    let mut doc = parse("~~~\n$quill: memo@1.0.0\nsubject: Hello *world*\n~~~\n");
+    let mut doc = parse("~~~yaml\n$quill: memo@1.0.0\nsubject: Hello *world*\n~~~\n");
     let as_string = doc.main().hash_of("subject").unwrap();
     assert_eq!(
         as_string,
@@ -98,7 +98,7 @@ fn a_hash_ignores_key_order_and_a_typed_document_hash_ignores_conforming() {
     );
     assert_ne!(value_hash(&json!({"a": 1})), value_hash(&json!({"a": 2})));
     let config = config();
-    let mut doc = parse("~~~\n$quill: memo@1.0.0\nsubject: Hello *world*\n~~~\n\nBody.\n");
+    let mut doc = parse("~~~yaml\n$quill: memo@1.0.0\nsubject: Hello *world*\n~~~\n\nBody.\n");
     let before = TypedWriter::new(&config, &mut doc).hash().unwrap();
     let stored_before = doc.hash();
     config.conform(&mut doc).unwrap();
@@ -110,7 +110,7 @@ fn a_hash_ignores_key_order_and_a_typed_document_hash_ignores_conforming() {
 fn a_document_revise_lands_under_the_hash_now_and_refuses_a_stale_one() {
     let config = config();
     let mut doc =
-        parse("~~~\n$quill: memo@1.0.0\nsubject: Hello\n~~~\n\nAlpha one.\n\nBeta two.\n");
+        parse("~~~yaml\n$quill: memo@1.0.0\nsubject: Hello\n~~~\n\nAlpha one.\n\nBeta two.\n");
     let read = doc.to_markdown_annotated().markdown;
     let mut w = TypedWriter::new(&config, &mut doc);
     let hash = w.hash().unwrap();

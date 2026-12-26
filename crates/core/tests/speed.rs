@@ -28,7 +28,7 @@ fn one_splice_writes_a_long_body_in_time() {
         "{} chars",
         body.chars().count()
     );
-    let mut doc = Document::parse(&format!("~~~\n$quill: q\n~~~\n\n{body}\n"))
+    let mut doc = Document::parse(&format!("~~~yaml\n$quill: q\n~~~\n\n{body}\n"))
         .unwrap()
         .document;
     let at = body.chars().count() / 2;

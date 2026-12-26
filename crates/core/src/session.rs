@@ -220,6 +220,17 @@ impl LiveSession {
         crate::region::field_boxes(self.cached_regions(), field)
     }
 
+    /// The plate-space address of `path`, which the `field`-taking queries
+    /// key on: [`doc_path_to_plate_addr`](crate::region::doc_path_to_plate_addr)
+    /// under the session's quill.
+    pub fn plate_addr(
+        &self,
+        path: &crate::path::DocPath,
+        card_kinds: &[Option<&str>],
+    ) -> Option<String> {
+        crate::region::doc_path_to_plate_addr(&self.config, path, card_kinds)
+    }
+
     /// Each address the current compile fills that a reader could want to
     /// click, and the region address that reaches it, `None` where no click
     /// does: [`crate::region::coverage`] over [`regions`](Self::regions).

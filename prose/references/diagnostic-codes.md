@@ -26,21 +26,26 @@ An error stops the stage that raises it; a warning never does, and none can be p
 
 ## `parse::`
 
-Reading a document: card-yaml, limits, body import.
+Reading a document: the `#` lines, the fields blocks, limits, body import.
 
 - `parse::body_import`
-- `parse::card_fence_missing_blank`
+- `parse::card_in_html`
+- `parse::card_line_label`
+- `parse::card_line_too_deep`
 - `parse::card_id_reminted`
 - `parse::dropped_construct`
 - `parse::empty_input`
 - `parse::input_too_large`
 - `parse::invalid_quill_reference`
 - `parse::invalid_structure`
-- `parse::missing_kind`
+- `parse::kind_in_block`
 - `parse::missing_quill`
 - `parse::payload_not_mapping`
 - `parse::too_many_cards`
 - `parse::too_many_fields`
+- `parse::stray_heading`
+- `parse::title_in_block`
+- `parse::unattached_block`
 - `parse::unclosed_code_block`
 - `parse::unsupported_yaml_tag`
 - `parse::yaml_error_with_location`
@@ -132,6 +137,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::invalid_name`
 - `quill::invalid_requires`
 - `quill::invalid_schema`
+- `quill::invalid_title`
 - `quill::invalid_ui`
 - `quill::invalid_utf8`
 - `quill::invalid_version`
@@ -172,6 +178,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::table_column_not_leaf`
 - `quill::title_on_items`
 - `quill::title_template`
+- `quill::title_unsupported`
 - `quill::too_many_fields`
 - `quill::unknown_backend_key`
 - `quill::unknown_group`
@@ -494,12 +501,18 @@ A code missing from the table carries no args, and a consumer falls back on its 
 | `parse::too_many_cards` | `count`, `max` | structured |
 | `parse::invalid_quill_reference` | `value` | structured, coarser |
 | `parse::yaml_error_with_location` | `blockIndex` | structured, coarser |
-| `parse::payload_not_mapping` | `actual`, `info`? | structured |
-| `parse::missing_kind` | `info`? | structured |
+| `parse::payload_not_mapping` | `actual` | structured |
+| `parse::kind_in_block` | `kind`? | structured |
 | `parse::empty_input` | — | code-determined |
 | `parse::unsupported_yaml_tag` | — | code-determined |
 | `parse::dropped_construct` | `construct`, `count` | structured |
 | `parse::card_id_reminted` | `id` | structured |
+| `parse::card_in_html` | `line` | structured |
+| `parse::card_line_label` | — | code-determined |
+| `parse::card_line_too_deep` | `line` | structured |
+| `parse::stray_heading` | `line` | structured |
+| `parse::title_in_block` | — | code-determined |
+| `parse::unattached_block` | `line` | structured |
 | `content::noncanonical_read` | — | code-determined |
 | `parse::invalid_structure` | — | fallback |
 | `parse::missing_quill` | — | fallback |

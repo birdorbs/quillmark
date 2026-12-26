@@ -26,10 +26,10 @@ fn anchor_card_body(doc: &mut Document, index: usize, word: &str, id: &str) {
     card.overwrite_body(body);
 }
 
-const STORED: &str = "~~~\n$quill: q\nsubject: placeholder\n~~~\n\nMain prose stays here.\n\n\
-~~~\n$kind: note\n$ext:\n  app:\n    key: n1\n~~~\n\nFirst note about apples.\n\n\
-~~~\n$kind: note\n$ext:\n  app:\n    key: n2\n~~~\n\nSecond note about pears.\n\n\
-~~~\n$kind: memo\n~~~\n\nA memo to drop.\n";
+const STORED: &str = "~~~yaml\n$quill: q\nsubject: placeholder\n~~~\n\nMain prose stays here.\n\n\
+# note ::\n\n~~~yaml\n$ext:\n  app:\n    key: n1\n~~~\n\nFirst note about apples.\n\n\
+# note ::\n\n~~~yaml\n$ext:\n  app:\n    key: n2\n~~~\n\nSecond note about pears.\n\n\
+# memo ::\n\nA memo to drop.\n";
 
 fn stored() -> Document {
     let mut doc = parse(STORED);
@@ -63,10 +63,10 @@ fn stored_with_items() -> Document {
 #[test]
 fn aligned_cards_keep_their_anchors_and_the_receipt_names_the_rest() {
     let mut doc = stored();
-    let md = "~~~\n$quill: q\nsubject: The subject line, edited\n~~~\n\nMain prose stays here.\n\n\
-~~~\n$kind: aside\n~~~\n\nAn inserted aside.\n\n\
-~~~\n$kind: note\n~~~\n\nSecond note about pears.\n\n\
-~~~\n$kind: note\n~~~\n\nFirst note about kiwi.\n";
+    let md = "~~~yaml\n$quill: q\nsubject: The subject line, edited\n~~~\n\nMain prose stays here.\n\n\
+# aside ::\n\nAn inserted aside.\n\n\
+# note ::\n\nSecond note about pears.\n\n\
+# note ::\n\nFirst note about kiwi.\n";
     let receipt = doc.revise(md).unwrap();
     assert_eq!(receipt.from, [None, Some(1), Some(0)]);
 
@@ -109,7 +109,8 @@ fn aligned_cards_keep_their_anchors_and_the_receipt_names_the_rest() {
 
 #[test]
 fn an_omitted_ext_carries_when_the_card_aligns_by_text_or_the_kind_sequences_match() {
-    let same = "~~~\n$quill: q\n~~~\n\n~~~\n$kind: note\n~~~\n\nFirst.\n\n~~~\n$kind: note\n~~~\n\nSecond.\n\n~~~\n$kind: memo\n~~~\n";
+    let same =
+        "~~~yaml\n$quill: q\n~~~\n\n# note ::\n\nFirst.\n\n# note ::\n\nSecond.\n\n# memo ::\n";
     let mut doc = stored();
     let _ = doc.revise(same).unwrap();
     let keys: Vec<_> = doc.cards().iter().map(|c| c.ext().cloned()).collect();
@@ -120,21 +121,21 @@ fn an_omitted_ext_carries_when_the_card_aligns_by_text_or_the_kind_sequences_mat
     let main_ext = serde_json::Map::from_iter([("k".to_string(), serde_json::json!(1))]);
     doc.main_mut().store_ext(main_ext.clone()).unwrap();
     let _ = doc
-        .revise("~~~\n$quill: q\n~~~\n\n~~~\n$kind: note\n~~~\n\nFirst note about apples.\n")
+        .revise("~~~yaml\n$quill: q\n~~~\n\n# note ::\n\nFirst note about apples.\n")
         .unwrap();
     assert_eq!(doc.main().ext(), Some(&main_ext));
     assert_eq!(doc.cards()[0].ext().unwrap()["app"]["key"], "n1");
 
     let mut doc = stored();
-    let md = "~~~\n$quill: q\n~~~\n\n~~~\n$kind: note\n~~~\n\nUnrelated words entirely.\n";
+    let md = "~~~yaml\n$quill: q\n~~~\n\n# note ::\n\nUnrelated words entirely.\n";
     assert_eq!(doc.revise(md).unwrap().from, [Some(0)]);
     assert_eq!(doc.cards()[0].ext(), None);
 
     let mut doc = stored();
     let _ = doc
         .revise(
-            "~~~\n$quill: q\n~~~\n\n~~~\n$kind: note\n$ext:\n  app:\n    key: fresh\n~~~\n\n\
-~~~\n$kind: note\n$ext: {}\n~~~\n\n~~~\n$kind: memo\n~~~\n",
+            "~~~yaml\n$quill: q\n~~~\n\n# note ::\n\n~~~yaml\n$ext:\n  app:\n    key: fresh\n~~~\n\n\
+# note ::\n\n~~~yaml\n$ext: {}\n~~~\n\n# memo ::\n",
         )
         .unwrap();
     assert_eq!(doc.cards()[0].ext().unwrap()["app"]["key"], "fresh");
@@ -147,7 +148,7 @@ fn everything_else_lands_as_the_markdown_spells_it() {
     doc.unchecked()
         .store_field(None, "qty", QuillValue::from_json(serde_json::json!(3)))
         .unwrap();
-    let incoming = "~~~\n$quill: other@1.2\n# kept comment\nsubject: plain now\nqty: 4\n~~~\n";
+    let incoming = "~~~yaml\n$quill: other@1.2\n# kept comment\nsubject: plain now\nqty: 4\n~~~\n";
     let _ = doc.revise(incoming).unwrap();
     assert_eq!(doc.quill_reference().to_string(), "other@1.2");
     assert_eq!(
@@ -173,7 +174,7 @@ fn everything_else_lands_as_the_markdown_spells_it() {
 fn a_parse_failure_leaves_the_document_unchanged() {
     let mut doc = stored();
     let before = doc.clone();
-    assert!(doc.revise("~~~\n$kind: note\n~~~\n").is_err());
+    assert!(doc.revise("# note ::\n").is_err());
     assert_eq!(doc, before);
 }
 
@@ -229,9 +230,9 @@ fn a_card_spelling_its_id_revises_its_stored_card() {
     let first = doc.cards()[0].id().unwrap().to_string();
     let second = doc.cards()[1].id().unwrap().to_string();
     let md = format!(
-        "~~~\n$quill: q\n~~~\n\n\
-~~~\n$kind: note\n$id: {second}\n~~~\n\nRewritten from the ground up, a note on pears.\n\n\
-~~~\n$kind: note\n$id: {first}\n~~~\n\nNothing like apples now.\n"
+        "~~~yaml\n$quill: q\n~~~\n\n\
+# note ::\n\n~~~yaml\n$id: {second}\n~~~\n\nRewritten from the ground up, a note on pears.\n\n\
+# note ::\n\n~~~yaml\n$id: {first}\n~~~\n\nNothing like apples now.\n"
     );
     let receipt = doc.revise(&md).unwrap();
     assert_eq!(receipt.from, [Some(1), Some(0)]);
@@ -251,10 +252,10 @@ fn a_new_card_in_a_removed_cards_place_takes_none_of_its_identity() {
     let second = doc.cards()[1].id().unwrap().to_string();
     let memo = doc.cards()[2].id().unwrap().to_string();
     let md = format!(
-        "~~~\n$quill: q\n~~~\n\n\
-~~~\n$kind: note\n$id: {first}\n~~~\n\nFirst note about apples.\n\n\
-~~~\n$kind: note\n~~~\n\nA new note about plums.\n\n\
-~~~\n$kind: memo\n$id: {memo}\n~~~\n\nA memo to drop.\n"
+        "~~~yaml\n$quill: q\n~~~\n\n\
+# note ::\n\n~~~yaml\n$id: {first}\n~~~\n\nFirst note about apples.\n\n\
+# note ::\n\nA new note about plums.\n\n\
+# memo ::\n\n~~~yaml\n$id: {memo}\n~~~\n\nA memo to drop.\n"
     );
     let receipt = doc.revise(&md).unwrap();
     assert_eq!(receipt.from, [Some(0), None, Some(2)]);
@@ -275,8 +276,8 @@ fn a_pasted_copy_of_a_card_is_inserted_with_a_new_id() {
     let mut doc = stored();
     let id = doc.cards()[0].id().unwrap().to_string();
     let card = doc.to_markdown();
-    let copy = format!("~~~\n$kind: note\n$id: {id}\n~~~\n\nA copy, then changed.\n\n");
-    let md = card.replacen("~~~\n$kind: note", &format!("{copy}~~~\n$kind: note"), 1);
+    let copy = format!("# note ::\n\n~~~yaml\n$id: {id}\n~~~\n\nA copy, then changed.\n\n");
+    let md = card.replacen("# note ::", &format!("{copy}# note ::"), 1);
     let receipt = doc.revise(&md).unwrap();
     assert_eq!(&receipt.from[..2], [None, Some(0)]);
     assert_eq!(doc.cards()[1].id(), Some(id.as_str()));
@@ -333,7 +334,7 @@ pub(super) fn titled(content: &Content) -> Content {
 #[test]
 fn an_annotated_read_revises_back_through_its_tags_and_tokens() {
     let mut doc = parse(
-        "~~~\n$quill: memo@1.0.0\n~~~\n\nSee ![a](u.png) and the plan.\n\n~~~\n$kind: note\n~~~\n\nA note.\n",
+        "~~~\n$quill: memo@1.0.0\n~~~\n\nSee ![a](u.png) and the plan.\n\n# note ::\n\nA note.\n",
     );
     let body = titled(&anchored(doc.main().body(), "plan", "p1"));
     doc.main_mut().overwrite_body(body.clone());
@@ -363,9 +364,9 @@ fn an_annotated_read_revises_back_through_its_tags_and_tokens() {
 /// a token reported and an anchor tag silently.
 #[test]
 fn a_tag_naming_nothing_stored_drops_reported_at_its_card() {
-    let mut doc = parse("~~~\n$quill: memo@1.0.0\n~~~\n\nBody.\n");
-    let written = "~~~\n$quill: memo@1.0.0\n~~~\n\nBody <qm-anchor ref=\"x\"></qm-anchor>.\n\n\
-                   ~~~\n$kind: note\n~~~\n\nNew <qm-island ref=\"isl-0\"></qm-island>.\n";
+    let mut doc = parse("~~~yaml\n$quill: memo@1.0.0\n~~~\n\nBody.\n");
+    let written = "~~~yaml\n$quill: memo@1.0.0\n~~~\n\nBody <qm-anchor ref=\"x\"></qm-anchor>.\n\n\
+                   # note ::\n\nNew <qm-island ref=\"isl-0\"></qm-island>.\n";
     let receipt = doc.revise(written).unwrap();
     let reported: Vec<_> = receipt
         .warnings

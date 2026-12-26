@@ -291,7 +291,7 @@ impl PyQuill {
 
     /// `doc` as an authoring document: every field in the values form (each
     /// content leaf its codec's text), every body as Markdown, each card
-    /// `{kind, fields, body}`. Sparse: an absent or `null` field stays absent. A content
+    /// `{kind, title, fields, body}`. Sparse: an absent or `null` field stays absent. A content
     /// leaf that decodes under neither encoding exports as stored.
     fn to_authoring<'py>(
         &self,
@@ -394,7 +394,7 @@ impl PyQuill {
     }
 
     /// The empty document: a main card carrying this quill's `$quill` and
-    /// `$kind: main`, no field committed, no composable card, no body. The
+    /// the kind `main`, no field committed, no composable card, no body. The
     /// type-minimal valid input, and the document a plate is bound to render
     /// (the plate contract). `Document(ref)` is the same document
     /// reached by spelling the reference.
@@ -429,15 +429,16 @@ impl PyQuill {
     }
 
     /// Seed a starter main card (carries `$quill`) from the schema: the
-    /// `$kind: main` card of `seed_document()` alone, as a `Document.main` dict.
+    /// `main` card of `seed_document()` alone, as a `Document.main` dict.
     fn seed_main<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         card_to_pydict(py, &self.inner.seed_main())
     }
 
-    /// Seed a starter composable card of the given kind (carries `$kind`),
-    /// committing an optional per-kind seed `overlay`'s fields and `$body` in
-    /// place of the kind's own `seed`, else that seed's; `None` if `card_kind`
-    /// is not declared.
+    /// Seed a starter composable card of the given kind (carries its kind),
+    /// committing an optional per-kind seed `overlay`'s fields, `$title` and
+    /// `$body` in place of the kind's own `seed`, else that seed's; `None` if `card_kind`
+    /// is not declared. The title is read under `$title` alone; a `title` key
+    /// names a field.
     /// Pass `document.seed_overlay(card_kind)` as `overlay` so a card added to a
     /// template-derived document inherits its curated starting values.
     #[pyo3(signature = (card_kind, overlay=None))]
@@ -540,7 +541,7 @@ impl PyDocument {
     /// advances only when the wire format changes, not on every release.
     #[staticmethod]
     fn current_storage_version() -> &'static str {
-        quillmark_core::document::STORAGE_V0_154_0
+        quillmark_core::document::STORAGE_V0_155_0
     }
 
     /// The Quillmark Markdown rules.
@@ -1138,7 +1139,7 @@ impl PyDocument {
     }
 }
 
-/// The card root at `index`, kind-qualified from the stored `$kind`.
+/// The card root at `index`, kind-qualified from the stored kind.
 fn card_base(doc: &Document, index: usize) -> quillmark_core::path::DocPath {
     quillmark_core::path::DocPath::card(doc.cards().get(index).and_then(|c| c.kind()), index)
 }
@@ -1471,11 +1472,11 @@ impl PyWriter {
 
     /// Replace the bound document with `markdown`, then conform it: a
     /// composable card spelling a stored card's `$id` revises it, the rest
-    /// align to the stored ones by `$kind` and text, and each aligned
+    /// align to the stored ones by kind and text, and each aligned
     /// body and richtext field revises as `revise` does.
     /// Everything else lands as written; an omitted `$ext` keeps the stored one
     /// on the main card, on a card that aligned by id or text, and on one that aligned
-    /// by position only when the `$kind` sequence is unchanged. Returns the
+    /// by position only when the kind sequence is unchanged. Returns the
     /// receipt as a dict: `dropped_anchors`, each anchor the write dropped as
     /// the selector `reattach` takes, read off the stored document; `warnings`,
     /// `Diagnostic` objects, the `conform::*` ones last; and
@@ -1984,8 +1985,8 @@ fn read_value_to_py<'py>(
 }
 
 /// `CardWire`'s serde shape with the two divergences Python's surface owns: the
-/// top-level key is snake_case `payload_items`, and an absent `quill` / `ext` /
-/// `seed` is an explicit `None` rather than a missing key. Item entries match
+/// top-level key is snake_case `payload_items`, and an absent `quill` / `title` /
+/// `ext` / `seed` is an explicit `None` rather than a missing key. Item entries match
 /// the WASM `Card` shape verbatim.
 fn card_to_pydict<'py>(
     py: Python<'py>,
@@ -1997,11 +1998,13 @@ fn card_to_pydict<'py>(
         return Err(PyValueError::new_err("card wire is not a JSON object"));
     };
 
-    // `CardWire` declares the three right after `kind`, so filling them left to
-    // right lands each at its own index and keeps one key order for every card.
-    for (offset, key) in ["quill", "ext", "seed"].into_iter().enumerate() {
+    // `CardWire` declares the four right after `kind` and `id`, so filling them
+    // left to right lands each at its own index and keeps one key order for
+    // every card.
+    let first = 1 + usize::from(map.contains_key("id"));
+    for (offset, key) in ["quill", "title", "ext", "seed"].into_iter().enumerate() {
         if !map.contains_key(key) {
-            map.shift_insert(offset + 1, key.to_string(), serde_json::Value::Null);
+            map.shift_insert(first + offset, key.to_string(), serde_json::Value::Null);
         }
     }
 

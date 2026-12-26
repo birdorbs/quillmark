@@ -108,7 +108,26 @@
       },
       "then": {
         "properties": {
-          "typst": false
+          "typst": false,
+          "schema": {
+            "properties": {
+              "main": {
+                "not": {
+                  "required": [
+                    "title"
+                  ],
+                  "properties": {
+                    "title": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -182,9 +201,13 @@
       "additionalProperties": false
     },
     "main": {
-      "description": "The document's root card.",
+      "description": "The document itself.",
       "type": "object",
       "properties": {
+        "label": {
+          "description": "What an editor calls the card, a literal. Absent, a consumer humanizes the name.",
+          "type": "string"
+        },
         "title": {
           "$ref": "#/definitions/card_title"
         },
@@ -202,12 +225,21 @@
           "$ref": "#/definitions/body"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "$ref": "#/definitions/title_once"
+        }
+      ]
     },
     "card_kind": {
-      "description": "A card kind: a part someone writes, authored as a `~~~` block with `$kind: <kind>`.",
+      "description": "A card kind: a part someone writes, opened by a line `# <kind> :: <title>`.",
       "type": "object",
       "properties": {
+        "label": {
+          "description": "What an editor calls the card, a literal. Absent, a consumer humanizes the name.",
+          "type": "string"
+        },
         "title": {
           "$ref": "#/definitions/card_title"
         },
@@ -225,15 +257,78 @@
           "$ref": "#/definitions/body"
         },
         "seed": {
-          "description": "What a new card of this kind starts with: fields of the kind, plus an optional `$body`.",
+          "description": "What a new card of this kind starts with: fields of the kind, plus an optional `$title` and `$body`. The title goes under `$title` alone; a `title` key names a field.",
           "type": "object"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "$ref": "#/definitions/title_once"
+        }
+      ]
+    },
+    "title_once": {
+      "description": "A described title stands beside no field named `title`, and a plain-text one beside no `label`.",
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "title",
+              "fields"
+            ],
+            "properties": {
+              "title": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "fields": {
+                "type": "object",
+                "required": [
+                  "title"
+                ]
+              }
+            }
+          },
+          {
+            "required": [
+              "title",
+              "label"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      }
     },
     "card_title": {
-      "description": "The card's label, a literal. Absent, a consumer humanizes the name.",
-      "type": "string"
+      "description": "The card's title, one line of richtext. Declared, even empty, the plate reads it as `$title`; absent, a title a writer types prints nowhere. A string is read as the card's `label`.",
+      "type": ["object", "string", "null"],
+      "properties": {
+        "description": {
+          "description": "What the title says, for the writer.",
+          "type": "string"
+        },
+        "default": {
+          "description": "What prints where the title is blank, in markdown.",
+          "type": "string"
+        },
+        "example": {
+          "description": "A made-up title in markdown, committed by the example document.",
+          "type": "string"
+        },
+        "max": {
+          "description": "The title's cap in characters.",
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
     },
     "card_ui": {
       "description": "Container-level UI hints.",
