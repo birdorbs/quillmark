@@ -61,8 +61,8 @@ pub struct CardWire {
     /// main card only. Omitted when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quill: Option<String>,
-    /// The card's title, one line, as it rests: canonical Content-JSON, or a
-    /// string its kind has not read. Omitted when absent.
+    /// The card's title, one line of canonical Content-JSON. A markdown string
+    /// is read as one. Omitted when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<JsonValue>,
     /// The block's opaque `$ext` map, if declared. Omitted when absent.
@@ -257,14 +257,13 @@ impl TryFrom<CardWire> for Card {
 }
 
 /// Check that a title can hold `title`, a [`CardWire::title`], and refuse it as
-/// the typed write does. A string stays one, for the card's kind to read.
+/// the typed write does. A string is markdown of one line.
 fn title_from_wire(title: JsonValue) -> Result<QuillValue, WireError> {
-    let schema = crate::quill::TitleCardSchema::default();
     let title = QuillValue::from_json(title);
-    super::edit::resolve_field_write(
+    let (title, _) = super::edit::resolve_field_write(
         TITLE_FIELD,
         &title,
-        schema.field(),
+        crate::quill::TitleCardSchema::plain(),
         &crate::path::DocPath::new(),
     )?;
     Ok(title)

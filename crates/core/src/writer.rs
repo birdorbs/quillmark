@@ -196,10 +196,7 @@ impl<'a> TypedWriter<'a> {
     /// The hash of the main card's body or a field through its schema: the
     /// base [`revise`](Self::revise) checks. A `richtext` or `text`
     /// field hashes its content however it is stored, ids and anchors
-    /// included, any other type its stored value. A title hashes anew once
-    /// [`Quill::conform`](crate::quill::Quill::conform) rests it under its
-    /// kind's codec, where it was stored under the other or the kind's `title`
-    /// field is of a type that holds no text. An undeclared name fails with
+    /// included, any other type its stored value. An undeclared name fails with
     /// [`EditError::UnknownField`].
     pub fn hash_of<'t>(&self, target: impl Into<Target<'t>>) -> Result<String, EditError> {
         hash_impl(self.doc.main(), Some(&self.config.main), target.into())

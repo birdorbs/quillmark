@@ -235,10 +235,9 @@ User-defined fields sit in the same YAML payload as the `$` metadata keys
 data payload.
 
 - **`title`.** A top-level `title` is the part's title, whose place is the `#`
-  line: it is read as the title with a `parse::title_in_block` warning, and the
-  `#` line's title is the one kept where both are written. A value no title
-  can hold, such as a mapping, stays a field. A title only a quill can read,
-  text or markdown, re-emits as `title` until one has read it.
+  line: it is read as if it stood there (§3.1), with a `parse::title_in_block`
+  warning, and the `#` line's title is the one kept where both are written. A
+  value no title can hold, such as a mapping or two lines, stays a field.
 - **Field names.** Every field name matches `/^[A-Za-z_][A-Za-z0-9_]*$/`. The
   pattern excludes `$`, so a data field name can never collide with any
   `$`-prefixed system key. Lowercase is the canonical, recommended convention,
@@ -993,7 +992,8 @@ backstop for content built without importing.
 ```
 
 - An untitled document has no title line, and an untitled card's line ends at
-  `::`. A title no quill has read stands in the block (§3.4).
+  `::`. A title stands on its line alone, its literal characters escaped as a
+  heading's are.
 - The payload is the typed `$` system metadata, user data fields and YAML
   comments, interleaved in source order. YAML comments (own-line and inline,
   including those adjacent to `$` lines) survive the round-trip. YAML quoting is

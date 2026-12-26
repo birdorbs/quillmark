@@ -1667,11 +1667,35 @@ impl QuillConfig {
         (name, Some(title))
     }
 
-    /// Refuse a kind that declares its title twice, as the card's and as a
+    /// Refuse a field named `title` that is not text, since it holds the card's
+    /// title, and a kind that declares its title twice, as the card's and as a
     /// field: the two would share one address (`main.title`,
     /// `cards.<kind>[i].title`).
     fn validate_one_title(label: &str, card: &CardSchema, errors: &mut Vec<Diagnostic>) {
-        if card.title.is_none() || !card.fields.contains_key("title") {
+        let Some(field) = card.fields.get(crate::document::TITLE_FIELD) else {
+            return;
+        };
+        if !matches!(
+            field.r#type,
+            FieldType::Text { .. } | FieldType::RichText { .. }
+        ) {
+            errors.push(
+                Diagnostic::new(
+                    Severity::Error,
+                    format!(
+                        "'{label}' declares a field named `title` of type `{}`.",
+                        field.r#type.as_str()
+                    ),
+                )
+                .with_code("quill::reserved_field_name".to_string())
+                .with_hint(
+                    "A field named `title` holds the card's title, one line of text. Declare it \
+                     `text` or `richtext`, or rename the field."
+                        .to_string(),
+                ),
+            );
+        }
+        if card.title.is_none() {
             return;
         }
         errors.push(

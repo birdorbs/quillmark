@@ -43,7 +43,9 @@ use quillmark_content::markdown::ImportError;
 use quillmark_content::model::Content as ContentModel;
 
 use super::meta::validate_composable_kind;
-use super::payload::{MetaKey, Payload, PayloadItem, TITLE_FIELD, as_title, trim_comment_text};
+use super::payload::{
+    MetaKey, Payload, PayloadItem, TITLE_FIELD, as_title, literal_title, trim_comment_text,
+};
 use super::prescan::NestedComment;
 use super::{Card, Document};
 use crate::quill::TITLE_KEY;
@@ -187,10 +189,9 @@ pub struct CardV0_155_0 {
     /// into the body above it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
-    /// The title: a content value of one line, or a string no kind has read
-    /// yet, whose reading is the kind's to say.
+    /// The title: a content value of one line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<serde_json::Value>,
+    pub title: Option<StoredContent>,
     pub payload: PayloadV0_155_0,
     pub body: StoredContent,
 }
@@ -484,15 +485,7 @@ impl From<&Card> for CardV0_155_0 {
         };
         CardV0_155_0 {
             kind: card.kind().map(str::to_string),
-            title: card.payload().title_value().map(|title| {
-                let title = title.as_json();
-                match title.is_string() {
-                    true => title.clone(),
-                    false => stored(&card.title().expect("a title is held"))
-                        .content
-                        .to_value(),
-                }
-            }),
+            title: card.title().as_ref().map(stored),
             payload: PayloadV0_155_0::from(card.payload()),
             body: stored(card.body()),
         }
@@ -501,8 +494,8 @@ impl From<&Card> for CardV0_155_0 {
 
 /// The hop out of the payload that held everything: `$kind` leaves the list,
 /// and the `title` of each `$seed` overlay is its `$title`. A field named
-/// `title` stays here, and becomes the card's title as every tag's does, in
-/// [`card_from_stored`].
+/// `title` stays here, a string's words literal in it, and becomes the card's
+/// title as every tag's does, in [`card_from_stored`].
 fn card_out_of_payload(
     payload: PayloadV0_129_0,
     body: StoredContent,
@@ -531,7 +524,14 @@ fn card_out_of_payload(
                 }
                 PayloadItemV0_155_0::Seed { value }
             }
-            PayloadItemV0_124_0::Field { key, value } => PayloadItemV0_155_0::Field { key, value },
+            PayloadItemV0_124_0::Field { key, mut value } => {
+                if key == TITLE_FIELD
+                    && let Some(title) = value.as_str().and_then(literal_title)
+                {
+                    value = title.to_value();
+                }
+                PayloadItemV0_155_0::Field { key, value }
+            }
             PayloadItemV0_124_0::Comment { text, inline } => PayloadItemV0_155_0::Comment {
                 text,
                 inline: inline && !trails_kind,
@@ -963,7 +963,7 @@ impl TryFrom<CardV0_155_0> for Card {
 /// body, and each field holding a content value spelled otherwise.
 fn card_from_stored(mut card: CardV0_155_0) -> Result<(Card, Rewritten), StorageError> {
     let mut rewritten = Rewritten {
-        title: card.title.as_mut().is_some_and(canonicalize_field),
+        title: card.title.as_ref().is_some_and(|title| title.rewritten),
         body: card.body.rewritten,
         fields: Vec::new(),
         seed: false,
@@ -985,14 +985,9 @@ fn card_from_stored(mut card: CardV0_155_0) -> Result<(Card, Rewritten), Storage
     }
     let mut payload = Payload::try_from(card.payload)?;
     validate_dto_payload(&payload)?;
-    let is_blank_content = |title: Option<&serde_json::Value>| {
-        title.is_some_and(|title| title.is_object() && as_title(title) == Some(None))
-    };
-    if is_blank_content(payload.get(TITLE_FIELD).map(QuillValue::as_json))
-        || is_blank_content(card.title.as_ref())
-    {
-        rewritten.title = true;
-    }
+    let blank =
+        |title: &QuillValue| title.as_json().is_object() && as_title(title.as_json()) == Some(None);
+    rewritten.title |= payload.get(TITLE_FIELD).is_some_and(blank);
     payload.lift_title();
     if let Some(title) = card.title {
         if payload.get(TITLE_FIELD).is_some() {
@@ -1000,12 +995,11 @@ fn card_from_stored(mut card: CardV0_155_0) -> Result<(Card, Rewritten), Storage
                 "a card must not carry a title and a `title` field".into(),
             ));
         }
-        if as_title(&title).is_none() {
+        if as_title(&title.content.to_value()).is_none() {
             return Err(StorageError::Malformed("a title must be one line".into()));
         }
-        payload
-            .insert(TITLE_FIELD, QuillValue::from_json(title))
-            .map_err(|v| StorageError::Malformed(v.to_string()))?;
+        payload.set_title(Some(&title.content));
+        rewritten.title |= payload.title().as_ref() != Some(&title.content);
     }
     if let Some(kind) = card.kind {
         payload.set_kind(kind);

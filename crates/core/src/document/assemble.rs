@@ -219,9 +219,8 @@ fn read_title(
 ) -> Result<Option<String>, ParseError> {
     let in_block = payload.get(TITLE_FIELD).cloned();
     let path = at.title().to_string();
-    let mut on_line = None;
-    if let Some(line) = line {
-        let source = title_source(line);
+    let mut read = |text: &str| -> Result<_, ParseError> {
+        let source = title_source(text);
         let heading = import_at(&source, &at.title(), import, warnings)?;
         let read = title_of_heading(heading);
         if read.labelled {
@@ -243,10 +242,20 @@ fn read_title(
             read.kept_as_text,
             Some(&at.title()),
         ));
-        on_line = as_title(&read.title.to_value())
-            .flatten()
-            .map(|title| (title, source));
-    }
+        let title = as_title(&read.title.to_value()).flatten();
+        Ok(title.map(|title| (title, source)))
+    };
+    let on_line = line.map(&mut read).transpose()?.flatten();
+    let above = on_line.is_some();
+    // A block's title of one line is markdown, as its line's is.
+    let spelled = in_block.as_ref().and_then(|value| value.as_str());
+    let spelled = spelled
+        .map(str::trim_end)
+        .filter(|text| !above && !text.contains('\n') && !text.trim().is_empty());
+    let on_line = match spelled {
+        Some(text) => read(text)?,
+        None => on_line,
+    };
     let source = match on_line {
         Some((title, source)) => {
             payload.remove(TITLE_FIELD);
@@ -263,20 +272,17 @@ fn read_title(
             .items()
             .iter()
             .any(|item| matches!(item, PayloadItem::Field { key, .. } if key == TITLE_FIELD));
-        let write_above = || {
-            let title = value
-                .as_str()
-                .filter(|text| reads_as_itself(text))
-                .unwrap_or("<title>");
-            match at.segs().last() {
-                Some(DocSeg::Card {
-                    kind: Some(kind), ..
-                }) => card_line_for(kind, Some(title)),
-                _ => format!("# {title}"),
-            }
+        let title = payload.title().map_or("<title>".to_string(), |title| {
+            super::emit::on_title_line(title, quillmark_content::markdown::to_markdown)
+        });
+        let written = match at.segs().last() {
+            Some(DocSeg::Card {
+                kind: Some(kind), ..
+            }) => card_line_for(kind, Some(&title)),
+            _ => format!("# {title}"),
         };
         let remove = "Remove `title` from the block.".to_string();
-        let (message, hint) = if source.is_some() {
+        let (message, hint) = if above {
             let dropped = match value.as_str() {
                 Some(text) => format!("the block's `title`, `{text}`, is dropped"),
                 None => "the block's `title` is dropped".to_string(),
@@ -297,17 +303,14 @@ fn read_title(
                 format!(
                     "Write the title as one line of text above the block, `{}`, and remove \
                      `title`.",
-                    write_above()
+                    written
                 ),
             )
         } else {
             (
                 "a title goes on the `#` line above the block, and is read from its `title` field"
                     .to_string(),
-                format!(
-                    "Write `{}` above the block, and remove `title`.",
-                    write_above()
-                ),
+                format!("Write `{}` above the block, and remove `title`.", written),
             )
         };
         warnings.push(
@@ -318,12 +321,6 @@ fn read_title(
         );
     }
     Ok(source)
-}
-
-/// Whether `text` needs no escape on a `#` line.
-fn reads_as_itself(text: &str) -> bool {
-    let title = quillmark_content::markdown::from_plaintext(text);
-    super::emit::on_title_line(title, quillmark_content::markdown::to_markdown) == text
 }
 
 /// A card's title line and text as markdown, for a revise to read again.
