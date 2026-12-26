@@ -63,4 +63,4 @@ Each directory's name and version match what its `Quill.yaml` declares. [Version
 
 ## For code as well as people
 
-`npx quillmark serve` runs the same app beside an [HTTP API](api.md) that validates and renders documents, so a script or a service in any language gets the same pages. `build` writes the app without the API.
+`npx quillmark serve` runs the same app beside an [HTTP API](api.md) that validates and renders documents, so a script or a service in any language gets the same pages, and [an assistant](api.md#from-an-assistant) can fill one in. `build` writes the app without the API.
