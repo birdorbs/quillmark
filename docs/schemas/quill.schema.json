@@ -257,7 +257,7 @@
           "$ref": "#/definitions/body"
         },
         "seed": {
-          "description": "What a new card of this kind starts with: fields of the kind, plus an optional `$title` and `$body`.",
+          "description": "What a new card of this kind starts with: fields of the kind, plus an optional `$title` and `$body`. The title goes under `$title` alone; a `title` key names a field.",
           "type": "object"
         }
       },

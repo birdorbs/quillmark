@@ -908,8 +908,8 @@ impl Card {
 /// last.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SeedOverlay {
-    /// Title override, as markdown or a content value. A field override named
-    /// [`TITLE_FIELD`] stands in for an absent one.
+    /// Title override, as markdown or a content value. A kind that declares a
+    /// field named [`TITLE_FIELD`] takes it there, over the field's own.
     pub title: Option<crate::value::QuillValue>,
     /// Field-value overrides, keyed by field name.
     pub fields: indexmap::IndexMap<String, crate::value::QuillValue>,
@@ -953,14 +953,16 @@ impl SeedOverlay {
         }
     }
 
-    /// The override at field `name`, [`TITLE_FIELD`] the title's; a null one
-    /// reads as absent.
-    pub(crate) fn value(&self, name: &str) -> Option<&crate::value::QuillValue> {
-        let title = self.title.as_ref().filter(|_| name == TITLE_FIELD);
-        let held = |value: &&crate::value::QuillValue| !value.as_json().is_null();
-        title
-            .filter(held)
-            .or_else(|| self.fields.get(name).filter(held))
+    /// The title override, a null one reading as absent.
+    pub(crate) fn title_value(&self) -> Option<&crate::value::QuillValue> {
+        self.title.as_ref().filter(|v| !v.as_json().is_null())
+    }
+
+    /// The override a declared field `name` takes, a null one reading as
+    /// absent: one named [`TITLE_FIELD`] takes the title's first.
+    pub(crate) fn field_value(&self, name: &str) -> Option<&crate::value::QuillValue> {
+        let title = self.title_value().filter(|_| name == TITLE_FIELD);
+        title.or_else(|| self.fields.get(name).filter(|v| !v.as_json().is_null()))
     }
 }
 

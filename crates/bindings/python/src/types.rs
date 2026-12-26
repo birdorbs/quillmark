@@ -437,7 +437,8 @@ impl PyQuill {
     /// Seed a starter composable card of the given kind (carries its kind),
     /// committing an optional per-kind seed `overlay`'s fields, `$title` and
     /// `$body` in place of the kind's own `seed`, else that seed's; `None` if `card_kind`
-    /// is not declared.
+    /// is not declared. The title is read under `$title` alone; a `title` key
+    /// names a field.
     /// Pass `document.seed_overlay(card_kind)` as `overlay` so a card added to a
     /// template-derived document inherits its curated starting values.
     #[pyo3(signature = (card_kind, overlay=None))]

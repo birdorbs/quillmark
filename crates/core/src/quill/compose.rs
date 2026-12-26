@@ -378,11 +378,11 @@ pub(crate) fn seed_overlay_diagnostics(
             }
             continue;
         }
-        let name = match field.as_str() {
-            TITLE_KEY => TITLE_FIELD,
-            name => name,
+        let field_schema = match field.as_str() {
+            TITLE_KEY => card_schema.cell(TITLE_FIELD),
+            name => card_schema.fields.get(name),
         };
-        let Some(field_schema) = card_schema.cell(name) else {
+        let Some(field_schema) = field_schema else {
             diags.push(
                 Diagnostic::new(
                     Severity::Warning,
