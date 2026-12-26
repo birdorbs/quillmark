@@ -216,12 +216,12 @@ A host that serves the Worker's script itself passes `worker`, a function return
 
 | To | Read |
 |---|---|
-| Add images, store documents, or handle errors | [Render from code](https://quillmark.dev/integration/) |
+| Add images, store documents, or handle errors | [Render from code](https://quillmark.dev/code/) |
 | Look up a method or an option | The package's commented types, `runtime/runtime.d.ts` and `core/wasm.d.ts` |
 | Render from a terminal | The [`quillmark`](https://www.npmjs.com/package/quillmark) command line |
 | Design a quill of your own beside a live preview | [Create a quill](https://quillmark.dev/quills/creating-quills/) |
 | Fill in a PDF form you already have | [Fill PDF forms](https://quillmark.dev/quills/acroform-backend/) |
-| Have a language model fill documents | [Fill documents from an LLM](https://quillmark.dev/integration/llm/) |
+| Have a language model fill documents | [Fill documents from an LLM](https://quillmark.dev/code/llm/) |
 
 ## Status
 
