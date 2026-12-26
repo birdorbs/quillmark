@@ -32,6 +32,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::document::anchors::value_anchors;
 use crate::document::edit::{overflow_errors, resolve_field_write};
+use crate::document::payload::as_title;
 use crate::document::revise::land_value;
 use crate::document::{
     AnchorSelector, Card, Document, DocumentRevised, EditError, Receipt, Revising, StaleBase,
@@ -572,6 +573,14 @@ fn resolve_over_stored(
     let mut landing = landing.into_json();
     if let Some(stored) = card.payload().get_as(name, schema) {
         land_value(stored.as_json(), value.as_json(), &mut landing)?;
+        // A field that reads no formatting leaves a title's formatting be where
+        // the words it is given are the title's own.
+        if name == TITLE_FIELD
+            && *stored.as_json() == landing
+            && let Some(title) = card.payload().title_value()
+        {
+            landing = title.as_json().clone();
+        }
     }
     Ok((QuillValue::from_json(landing), warnings))
 }
@@ -587,8 +596,10 @@ fn dropped_anchors(
         .iter()
         .map(|(name, value)| (name.as_str(), value))
         .collect();
-    let anchors =
-        |name: &str, value: &QuillValue| value_anchors(value.as_json(), &base.field(name));
+    let anchors = |name: &str, value: &QuillValue| match value.as_json() {
+        title if name == TITLE_FIELD && as_title(title) == Some(None) => Vec::new(),
+        value => value_anchors(value, &base.field(name)),
+    };
     let mut dropped: Vec<AnchorSelector> = card
         .payload()
         .iter()

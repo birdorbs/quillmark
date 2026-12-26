@@ -183,7 +183,7 @@ fn dropped_message(construct: &DroppedConstruct, n: usize) -> (String, String) {
         ),
         DroppedConstruct::HeadingLevel => (
             format!(
-                "markdown import made {} in this field bold text",
+                "markdown import made {} in this field bold text, without a label",
                 some("sixth-level heading", "sixth-level headings")
             ),
             format!(
@@ -722,11 +722,11 @@ pub struct Parsed {
 }
 
 /// A parse ahead of a revise: the [`Parsed`] document, its cards unsettled,
-/// and each card's markdown, the main card's first.
+/// and each body's markdown, the main card's first.
 #[derive(Debug)]
 pub(crate) struct Revising {
     pub parsed: Parsed,
-    pub sources: Vec<assemble::CardSource>,
+    pub bodies: Vec<String>,
 }
 
 /// A single card-yaml block (root or composable). `body` is the [`Content`]
@@ -954,9 +954,10 @@ impl SeedOverlay {
     /// reads as absent.
     pub(crate) fn value(&self, name: &str) -> Option<&crate::value::QuillValue> {
         let title = self.title.as_ref().filter(|_| name == TITLE_FIELD);
+        let held = |value: &&crate::value::QuillValue| !value.as_json().is_null();
         title
-            .or_else(|| self.fields.get(name))
-            .filter(|value| !value.as_json().is_null())
+            .filter(held)
+            .or_else(|| self.fields.get(name).filter(held))
     }
 }
 
@@ -1069,18 +1070,18 @@ impl Document {
             .map(|(document, warnings, _)| Parsed { document, warnings })
     }
 
-    /// [`parse_unsettled`](Self::parse_unsettled) for a revise: each title's
-    /// and body's `qm-island` tokens drop silently, the revise resolving them
-    /// against the stored card it aligns theirs to, and its markdown is kept
-    /// for it.
+    /// [`parse_unsettled`](Self::parse_unsettled) for a revise: each body's
+    /// `qm-island` tokens drop silently, the revise resolving them against the
+    /// stored card it aligns the body's card to, and each body's markdown is
+    /// kept for it.
     pub(crate) fn parse_revising(markdown: &str) -> Result<Revising, ParseError> {
-        let (document, warnings, sources) = assemble::decompose_with_warnings(
+        let (document, warnings, bodies) = assemble::decompose_with_warnings(
             markdown,
             quillmark_content::markdown::from_markdown_unresolved,
         )?;
         Ok(Revising {
             parsed: Parsed { document, warnings },
-            sources,
+            bodies,
         })
     }
 

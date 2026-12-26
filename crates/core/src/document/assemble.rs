@@ -12,11 +12,11 @@ use crate::value::{PathSegment, QuillValue};
 
 use super::fences::{UnclosedRoot, find_metadata_blocks};
 use super::meta::{extract_meta_items, meta_key, yaml_type_name};
-use super::payload::{MetaKey, Payload, PayloadItem, TITLE_FIELD, as_title};
+use super::payload::{MetaKey, Payload, PayloadItem};
 
 use super::prescan::{NestedComment, PreItem, Refusal, prescan_fence_content};
 use super::{Card, Document};
-use quillmark_content::markdown::{self, ImportError, Imported};
+use quillmark_content::markdown::{ImportError, Imported};
 
 /// A `MissingQuill` message naming the specific malformation. LLM authors hit a
 /// few recurring shapes — a bare YAML mapping with no fences, an opener whose
@@ -158,41 +158,7 @@ fn import_card_body(
     Ok(imported.content)
 }
 
-/// A card's title and body as written, for a revise to read again.
-#[derive(Debug, Default)]
-pub(crate) struct CardSource {
-    pub title: Option<String>,
-    pub body: String,
-}
-
-/// Make `payload`'s `title` field its title, answering the markdown it was
-/// read from. A value a title cannot hold stays the field.
-fn read_title(
-    payload: &mut Payload,
-    base: &DocPath,
-    import: Import,
-    warnings: &mut Vec<Diagnostic>,
-) -> Option<String> {
-    let written = payload
-        .get(TITLE_FIELD)?
-        .as_str()
-        .map(|text| markdown::admitting(text, crate::quill::Shape::Line.admit()).into_owned());
-    let Some(source) = written else {
-        payload.lift_title();
-        return None;
-    };
-    let imported = import(&source).ok()?;
-    let (title, _) = as_title(&imported.content.to_value())?;
-    payload.lift_title();
-    warnings.extend(super::dropped_constructs(
-        imported.warnings,
-        Some(&base.title()),
-    ));
-    payload.set_title(title.and(Some(&imported.content)));
-    Some(source)
-}
-
-/// The markdown import a parse reads each title and body with.
+/// The markdown import a parse reads each body with.
 pub(super) type Import = fn(&str) -> Result<Imported, ImportError>;
 
 /// An intermediate representation of one `~~~ … ~~~` card-yaml block.
@@ -410,7 +376,7 @@ fn resolve_core_numbers(value: &mut serde_json::Value, spellings: Vec<(Vec<PathS
 pub(super) fn decompose_with_warnings(
     markdown: &str,
     import: Import,
-) -> Result<(Document, Vec<Diagnostic>, Vec<CardSource>), crate::error::ParseError> {
+) -> Result<(Document, Vec<Diagnostic>, Vec<String>), crate::error::ParseError> {
     let markdown = markdown.strip_prefix('\u{FEFF}').unwrap_or(markdown);
 
     if markdown.trim().is_empty() {
@@ -492,17 +458,14 @@ pub(super) fn decompose_with_warnings(
     )?;
     main_payload.set_kind("main");
     let mut warnings = warnings;
-    let title = read_title(&mut main_payload, &DocPath::main(), import, &mut warnings);
+    main_payload.lift_title();
     warnings.extend(tag_warnings(&DocPath::main(), &blocks[0]));
 
     let global_body = body_after(markdown, &blocks, 0);
 
     let main_body = import_card_body(&global_body, &DocPath::main_body(), import, &mut warnings)?;
     let main = Card::from_parts(main_payload, main_body);
-    let mut sources = vec![CardSource {
-        title,
-        body: global_body,
-    }];
+    let mut bodies = vec![global_body];
 
     let mut cards: Vec<Card> = Vec::new();
     for idx in 1..blocks.len() {
@@ -571,15 +534,15 @@ pub(super) fn decompose_with_warnings(
         let base = DocPath::card(card_payload.kind(), cards.len());
         warnings.extend(tag_warnings(&base, &blocks[idx]));
 
-        let title = read_title(&mut card_payload, &base, import, &mut warnings);
+        card_payload.lift_title();
         let body = body_after(markdown, &blocks, idx);
         let card_body = import_card_body(&body, &base.body(), import, &mut warnings)?;
-        sources.push(CardSource { title, body });
+        bodies.push(body);
 
         cards.push(Card::from_parts(card_payload, card_body));
     }
 
-    Ok((Document { main, cards }, warnings, sources))
+    Ok((Document { main, cards }, warnings, bodies))
 }
 
 /// Validate a user field entering the payload from the parse path, mapping a

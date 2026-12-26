@@ -798,12 +798,12 @@ A single line of body ink.`
       // line's own ink misses, and the same point within a tolerance spanning
       // that clearance lands on the field it is nearest.
       const clear = (y1 - y0) * 2
-      expect(session.positionAt(body.page, (x0 + x1) / 2, y1 + clear)).toBeUndefined()
-      expect(session.positionAt(body.page, (x0 + x1) / 2, y1 + clear, clear * 2).field).toBe(
+      expect(session.positionAt(body.page, (x0 + x1) / 2, y0 - clear)).toBeUndefined()
+      expect(session.positionAt(body.page, (x0 + x1) / 2, y0 - clear, clear * 2).field).toBe(
         'main.body'
       )
-      expect(session.fieldAt(body.page, (x0 + x1) / 2, y1 + clear)).toBeUndefined()
-      expect(session.fieldAt(body.page, (x0 + x1) / 2, y1 + clear, clear * 2)).toBe('main.body')
+      expect(session.fieldAt(body.page, (x0 + x1) / 2, y0 - clear)).toBeUndefined()
+      expect(session.fieldAt(body.page, (x0 + x1) / 2, y0 - clear, clear * 2)).toBe('main.body')
 
       // paint.
       const ctx = new CanvasRenderingContext2D()

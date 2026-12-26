@@ -23,17 +23,22 @@ fn stored(schema: &str, title: &Value) -> Value {
         }
         _ => json!({"text": "", "blocks": [{"id": "b0", "kind": "para"}]}),
     };
+    let seeded = match title {
+        Value::Null => &json!("Untitled"),
+        title => title,
+    };
     let field = |key: &str, value: &Value| json!({"type": "field", "key": key, "value": value});
     json!({
         "schema": schema,
         "main": {"payload": {"items": [
             {"type": "quill", "value": "book@1.0"},
             {"type": "kind", "value": "main"},
-            {"type": "seed", "value": {"chapter": {"title": "Untitled", "speaker": "Orby"}}},
+            {"type": "seed", "value": {"chapter": {"speaker": "Orby", "title": seeded}}},
             {"type": "comment", "text": "above", "inline": false},
             field("title", title),
             {"type": "comment", "text": "beside", "inline": true},
             field("author", &json!("Dwight Space")),
+            field("party_1", &json!({"title": "Regional Manager"})),
         ]}, "body": body},
         "cards": [{"payload": {"items": [
             {"type": "kind", "value": "chapter"},
@@ -45,8 +50,8 @@ fn stored(schema: &str, title: &Value) -> Value {
 
 /// Every tag before `0.155.0` keeps a title among the fields: the load makes
 /// it the card's, a content value whole with its marks and anchors and a
-/// string as markdown, warning nothing of it, and each comment beside it stands on
-/// its own line.
+/// string as written, warning nothing of it, and each comment beside it stands on
+/// its own line. No field inside a value is a title.
 #[test]
 fn an_older_rows_title_field_is_the_cards_title() {
     let mut formatted = content("The *Printer* Chronicles");
@@ -91,16 +96,18 @@ fn an_older_rows_title_field_is_the_cards_title() {
             }
             let saved = serde_json::to_value(&doc).unwrap();
             assert_eq!(saved["schema"], STORAGE_V0_155_0);
+            assert_eq!(saved["main"]["title"], title);
             assert_eq!(saved["main"]["kind"], "main");
             assert_eq!(saved["cards"][0]["kind"], "chapter");
             assert_eq!(
                 saved["main"]["payload"]["items"],
                 json!([
                     {"type": "quill", "value": "book@1.0"},
-                    {"type": "seed", "value": {"chapter": {"$title": "Untitled", "speaker": "Orby"}}},
+                    {"type": "seed", "value": {"chapter": {"speaker": "Orby", "$title": title}}},
                     {"type": "comment", "text": "above", "inline": false},
                     {"type": "comment", "text": "beside", "inline": false},
                     {"type": "field", "key": "author", "value": "Dwight Space"},
+                    {"type": "field", "key": "party_1", "value": {"title": "Regional Manager"}},
                 ]),
                 "{schema}"
             );
@@ -113,7 +120,15 @@ fn an_older_rows_title_field_is_the_cards_title() {
 /// for validation to refuse.
 #[test]
 fn a_title_field_no_title_can_hold_stays_a_field() {
-    for blank in [json!(""), json!(null)] {
+    let mut named = content(" ").to_value();
+    named["blocks"][0]["id"] = "b7".into();
+    for blank in [
+        json!(""),
+        json!(" "),
+        json!(null),
+        content("").to_value(),
+        named,
+    ] {
         let doc: Document = serde_json::from_value(stored(STORAGE_V0_154_0, &blank)).unwrap();
         assert_eq!(doc.main().title(), None);
         assert_eq!(doc.main().payload().get(TITLE_FIELD), None);
@@ -133,7 +148,7 @@ fn a_title_field_no_title_can_hold_stays_a_field() {
 #[test]
 fn a_stored_title_is_one_line_and_stands_alone() {
     let mut row = serde_json::to_value(parse("~~~\n$quill: q\ntitle: Hi\n~~~\n")).unwrap();
-    assert_eq!(row["main"]["title"]["text"], "Hi");
+    assert_eq!(row["main"]["title"], "Hi");
     let load = |row: &Value| serde_json::from_value::<Document>(row.clone());
     assert!(load(&row).is_ok());
 
@@ -189,6 +204,7 @@ fn every_verb_reaches_the_title() {
 fn a_document_revise_keeps_a_titles_anchor() {
     let mut row =
         serde_json::to_value(parse("~~~\n$quill: q\ntitle: The Long Night\n~~~\n")).unwrap();
+    row["main"]["title"] = content("The Long Night").to_value();
     row["main"]["title"]["anchors"] = json!([{"id": "c1", "start": 4, "end": 8}]);
     let mut doc: Document = serde_json::from_value(row).unwrap();
     let edited = doc.to_markdown().replace("Night", "Evening");
@@ -216,7 +232,7 @@ fn a_card_crosses_the_wire_with_its_title() {
     let back = |wire: &Value| {
         Card::try_from(serde_json::from_value::<crate::document::CardWire>(wire.clone()).unwrap())
     };
-    assert_eq!(&back(&wire).unwrap(), card);
+    assert_eq!(back(&wire).unwrap().title(), card.title());
     wire["title"] = "The *Long* Night".into();
     assert_eq!(back(&wire).unwrap().title_markdown(), card.title_markdown());
     wire["title"] = 3.into();

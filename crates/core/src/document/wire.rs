@@ -153,7 +153,7 @@ impl From<&Card> for CardWire {
     fn from(card: &Card) -> Self {
         let kind = card.kind().unwrap_or_default().to_string();
         let mut wire = CardWire::new(kind, card.body().to_value());
-        wire.title = card.payload().title_value().map(|t| t.as_json().clone());
+        wire.title = card.title().map(|title| title.to_value());
         for item in card.payload().items() {
             match item {
                 PayloadItem::Quill { reference } => wire.quill = Some(reference.to_string()),
@@ -223,7 +223,10 @@ impl TryFrom<CardWire> for Card {
                     },
                 )));
             }
-            payload.set_title(Some(&title_from_wire(&title)?));
+            let title = title_from_wire(title)?;
+            payload
+                .insert(TITLE_FIELD, title)
+                .map_err(|v| WireError::Edit(EditError::InvalidPayload(v)))?;
         }
         if let Some(value) = wire.quill {
             let reference = QuillReference::from_str(&value)
@@ -253,16 +256,18 @@ impl TryFrom<CardWire> for Card {
     }
 }
 
-/// Read a [`CardWire::title`] as the typed write reads one.
-fn title_from_wire(title: &JsonValue) -> Result<quillmark_content::model::Content, WireError> {
+/// Check that a title can hold `title`, a [`CardWire::title`], and refuse it as
+/// the typed write does. A string stays one, for the card's kind to read.
+fn title_from_wire(title: JsonValue) -> Result<QuillValue, WireError> {
     let schema = crate::quill::TitleCardSchema::default();
-    let (title, _) = super::edit::resolve_field_write(
+    let title = QuillValue::from_json(title);
+    super::edit::resolve_field_write(
         TITLE_FIELD,
-        &QuillValue::from_json(title.clone()),
+        &title,
         schema.field(),
         &crate::path::DocPath::new(),
     )?;
-    body_from_wire(title.as_json())
+    Ok(title)
 }
 
 /// Read a [`CardWire::body`] into a [`Content`](quillmark_content::model::Content) content. The body is the source

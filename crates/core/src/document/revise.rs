@@ -10,12 +10,11 @@ use std::collections::{HashMap, HashSet};
 
 use super::align::{Pairing, Slot, align};
 use super::anchors::{AnchorSelector, content_of};
-use super::assemble::CardSource;
 use super::card_id::{self, is_card_id, reminted_warning};
 use super::edit::EditError;
 use super::emit::{canonical_content, emit_payload_fields};
 use super::write::keeps_ext_islands;
-use super::{Card, Document, Parsed, Revising, dropped_constructs};
+use super::{Card, Document, Parsed, Revising, TITLE_FIELD, dropped_constructs};
 use crate::error::{Diagnostic, ParseError, Severity};
 use crate::path::DocPath;
 use crate::value::QuillValue;
@@ -159,10 +158,10 @@ impl Document {
                     document: incoming,
                     mut warnings,
                 },
-            sources,
+            bodies,
         } = revising;
         let Document { main, cards, .. } = incoming;
-        let mut sources = sources.into_iter();
+        let mut bodies = bodies.into_iter();
 
         let pairs = align_cards(&self.cards, &cards);
         let same_kinds = self
@@ -177,7 +176,7 @@ impl Document {
         let main = revise_card(
             &self.main,
             main,
-            &sources.next().unwrap_or_default(),
+            &bodies.next().unwrap_or_default(),
             (&DocPath::main(), &DocPath::main()),
             true,
             &mut warnings,
@@ -201,7 +200,7 @@ impl Document {
         let mut kept = vec![None; self.cards.len()];
         for (j, mut card) in cards.into_iter().enumerate() {
             let at = DocPath::card(card.kind(), j);
-            let source = sources.next().unwrap_or_default();
+            let body = bodies.next().unwrap_or_default();
             let card = match pairs[j] {
                 Some((i, pairing)) => {
                     kept[i] = Some(j);
@@ -216,7 +215,7 @@ impl Document {
                     revise_card(
                         stored,
                         card,
-                        &source,
+                        &body,
                         places,
                         carry_ext,
                         &mut warnings,
@@ -225,10 +224,7 @@ impl Document {
                 }
                 None => {
                     let nothing = Content::empty();
-                    if let Some(title) = &source.title {
-                        let _ = revise_body(&nothing, title, &at.title(), &mut warnings);
-                    }
-                    let _ = revise_body(&nothing, &source.body, &at.body(), &mut warnings);
+                    let _ = revise_body(&nothing, &body, &at.body(), &mut warnings);
                     if let Some(spelled) = card.id().map(str::to_string) {
                         if !is_card_id(&spelled) || stored_ids.contains(&spelled) {
                             warnings.push(reminted_warning(&spelled).with_path(at.to_string()));
@@ -300,30 +296,31 @@ type Moves = HashMap<DocPath, Vec<Option<usize>>>;
 
 /// `incoming` with `stored`'s anchors carried onto its body and the content
 /// in its fields, and `stored`'s `$ext` when `incoming` omits it and
-/// `carry_ext`. The title and the body revise from `source`, their markdown.
+/// `carry_ext`. The body revises from `body`, its markdown.
 /// `at` is the card's address in the revised document, `from` the stored card's.
 fn revise_card(
     stored: &Card,
     mut incoming: Card,
-    source: &CardSource,
+    body: &str,
     (at, from): (&DocPath, &DocPath),
     carry_ext: bool,
     warnings: &mut Vec<Diagnostic>,
     moves: &mut Moves,
 ) -> Card {
-    if let (Some(markdown), Some(title)) = (&source.title, stored.title()) {
-        let at = at.title();
-        match revise_body(&title, markdown, &at, warnings) {
-            Ok(Some(revised)) => incoming.payload_mut().set_title(Some(&revised)),
-            Ok(None) => {}
-            Err(e) => {
-                warnings.push(kept_warning(e, &at));
-                incoming.payload_mut().set_title(Some(&title));
-            }
-        }
+    if let (Some(held), Some(title)) = (
+        stored.payload().title_value(),
+        incoming.payload().title_value(),
+    ) {
+        let mut title = title.as_json().clone();
+        let places = (&at.title(), &from.title());
+        revise_value(held.as_json(), &mut title, places, warnings, moves);
+        incoming
+            .payload_mut()
+            .insert(TITLE_FIELD, QuillValue::from_json(title))
+            .expect("the title was held");
     }
 
-    let revised = revise_body(stored.body(), &source.body, &at.body(), warnings);
+    let revised = revise_body(stored.body(), body, &at.body(), warnings);
     let body = revised.and_then(|revised| match revised {
         Some(revised) => Ok(revised),
         None => {
@@ -388,7 +385,7 @@ fn kept_warning(e: ApplyError, at: &DocPath) -> Diagnostic {
     warning
 }
 
-/// `source`, a title or body the parse read with its tokens unresolved, revising
+/// `source`, a body the parse read with its tokens unresolved, revising
 /// `stored`: [`revised`], and a `parse::dropped_construct` at `at` for each
 /// tag the parse did not report.
 fn revise_body(

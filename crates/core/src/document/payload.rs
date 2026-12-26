@@ -17,8 +17,7 @@ use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use indexmap::IndexMap;
-use quillmark_content::markdown::ImportWarning;
-use quillmark_content::model::Content;
+use quillmark_content::model::{Content, ISLAND_SLOT};
 use serde_json::{Map as JsonMap, Value as JsonValue};
 
 use super::edit::PayloadViolation;
@@ -34,38 +33,77 @@ pub const TITLE_FIELD: &str = "title";
 
 static TITLE_FIELD_KEY: LazyLock<String> = LazyLock::new(|| TITLE_FIELD.to_string());
 
-/// `value` as a card's title, one line of `richtext`: a string as markdown and
-/// a content object as it is, `None` inside where the value is blank or null.
-/// `None` for any value a title cannot hold.
-pub(crate) fn as_title(value: &JsonValue) -> Option<(Option<QuillValue>, Vec<ImportWarning>)> {
-    if value.is_null() {
-        return Some((None, Vec::new()));
+/// `value` as a card's title: `None` inside where it is null or blank, and
+/// `None` for any value a title cannot hold, which is one that is no line of
+/// `richtext`. A content object rests in its canonical form. A string rests as
+/// written, since the card's kind says how it reads: as markdown, or as the
+/// literal words of a `text` field named [`TITLE_FIELD`].
+pub(crate) fn as_title(value: &JsonValue) -> Option<Option<QuillValue>> {
+    let blank = match value {
+        JsonValue::Null => true,
+        JsonValue::String(text) => text.trim().is_empty(),
+        _ => false,
+    };
+    if blank {
+        return Some(None);
     }
-    let (title, warnings) = super::canonical_richtext_value(value, Shape::Line).ok()?;
-    let held = title != Content::empty().to_value();
-    Some((held.then(|| QuillValue::from_json(title)), warnings))
+    let (title, _) = super::canonical_richtext_value(value, Shape::Line).ok()?;
+    if value.is_string() {
+        return Some(Some(QuillValue::from_json(value.clone())));
+    }
+    let blank = title_content(&title).is_blank();
+    Some((!blank).then(|| QuillValue::from_json(title)))
 }
 
-/// `title` in the form a field of `schema`'s type reads: a `text` field its
-/// words without formatting, any other type but `richtext` those words as a
-/// string.
+/// A held title as content, a string read as markdown.
+fn title_content(title: &JsonValue) -> Content {
+    let read = match title {
+        JsonValue::String(text) => {
+            quillmark_content::markdown::from_markdown_admitting(text, Shape::Line.admit())
+                .map(|imported| imported.content)
+                .ok()
+        }
+        title => Content::from_value_lenient(title)
+            .map(|read| read.content)
+            .ok(),
+    };
+    read.expect("a held title reads as content")
+}
+
+/// `title` in the form a field of `schema`'s type reads. A string is that
+/// already. Content for a `text` field is its words without formatting, an
+/// equation or a reference as its source, and for any other type but
+/// `richtext` those words as a string.
 fn title_as<'a>(title: &'a QuillValue, schema: &FieldSchema) -> Cow<'a, QuillValue> {
-    if matches!(schema.r#type, FieldType::RichText { .. }) {
+    use quillmark_content::markdown;
+    if title.as_json().is_string() || matches!(schema.r#type, FieldType::RichText { .. }) {
         return Cow::Borrowed(title);
     }
-    let mut content = Content::from_value_lenient(title.as_json())
-        .expect("a title is stored content")
-        .content;
-    let text = || JsonValue::String(quillmark_content::markdown::to_plaintext(&content));
-    let shown = match schema.r#type {
-        FieldType::Text { .. } if content.islands.is_empty() => {
-            content.marks.clear();
-            content.codec = quillmark_content::model::Codec::Plain;
-            content.to_value()
-        }
-        _ => text(),
-    };
-    Cow::Owned(QuillValue::from_json(shown))
+    let mut content = title_content(title.as_json());
+    content.marks.clear();
+    if !content.islands.is_empty() {
+        let mut islands = content.islands.iter().map(|island| {
+            let mut alone = Content::empty();
+            alone.text = ISLAND_SLOT.to_string();
+            alone.islands.push(island.clone());
+            markdown::to_markdown(&alone)
+        });
+        let words: String = content
+            .text
+            .chars()
+            .map(|ch| match ch {
+                ISLAND_SLOT => islands.next().unwrap_or_default(),
+                ch => ch.to_string(),
+            })
+            .collect();
+        drop(islands);
+        content = markdown::from_plaintext(&words);
+    }
+    content.codec = quillmark_content::model::Codec::Plain;
+    Cow::Owned(QuillValue::from_json(match schema.r#type {
+        FieldType::Text { .. } => content.to_value(),
+        _ => JsonValue::String(markdown::to_plaintext(&content)),
+    }))
 }
 
 /// Which out-of-band system-metadata map a [`PayloadItem::Meta`] carries.
@@ -248,37 +286,34 @@ impl Payload {
     }
 
     /// The field named [`TITLE_FIELD`] made the title, where a title can hold
-    /// its value, with what its import dropped. A comment beside it stays.
-    pub(crate) fn lift_title(&mut self) -> Vec<ImportWarning> {
+    /// its value. A comment beside it stays.
+    pub(crate) fn lift_title(&mut self) {
         let is_title = |item: &PayloadItem| matches!(item, PayloadItem::Field { key, .. } if key == TITLE_FIELD);
         let held = self.items.iter().find_map(|item| match item {
             PayloadItem::Field { value, .. } if is_title(item) => Some(value.as_json()),
             _ => None,
         });
-        let Some((title, warnings)) = held.and_then(as_title) else {
-            return Vec::new();
-        };
-        self.take_item(is_title);
-        self.title = title;
-        warnings
+        if let Some(title) = held.and_then(as_title) {
+            self.take_item(is_title);
+            self.title = title;
+        }
     }
 
     /// The title, one line of content.
     pub fn title(&self) -> Option<Content> {
-        self.title.as_ref().map(|title| {
-            Content::from_value_lenient(title.as_json())
-                .expect("a title is stored content")
-                .content
-        })
+        self.title
+            .as_ref()
+            .map(|title| title_content(title.as_json()))
     }
 
+    /// The title as it rests: content, or a string no kind has read yet.
     pub(crate) fn title_value(&self) -> Option<&QuillValue> {
         self.title.as_ref()
     }
 
     /// Set the title to `title`, one line of content, or clear it.
     pub(crate) fn set_title(&mut self, title: Option<&Content>) {
-        self.title = title.and_then(|t| as_title(&t.to_value())?.0);
+        self.title = title.and_then(|t| as_title(&t.to_value())?);
     }
 
     /// Comments inside this payload's structured values, at paths whose head
@@ -526,13 +561,9 @@ impl Payload {
     }
 
     /// [`to_index_map`](Self::to_index_map) for a card of `schema`, a title in
-    /// the form its field reads and a blank one absent, as the render reads it.
+    /// the form its field reads.
     pub(crate) fn fields_as(&self, schema: Option<&CardSchema>) -> IndexMap<String, QuillValue> {
         let mut map = self.to_index_map();
-        if self.title().is_some_and(|title| title.is_blank()) {
-            map.shift_remove(TITLE_FIELD);
-            return map;
-        }
         if let (Some(title), Some(field)) = (
             &self.title,
             schema.and_then(|schema| schema.fields.get(TITLE_FIELD)),
@@ -560,7 +591,7 @@ impl Payload {
         if key != TITLE_FIELD {
             return self.insert_item(key, value);
         }
-        let Some((title, _)) = as_title(value.as_json()) else {
+        let Some(title) = as_title(value.as_json()) else {
             let old = self.title.take();
             return Ok(self.insert_item(key, value)?.or(old));
         };

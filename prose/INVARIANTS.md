@@ -96,6 +96,8 @@ This page does not describe the system. The code, rustdoc, [`docs/`](../docs/) a
 
 **A card's title answers to the field name `title`.** The title is a slot of its own beside the kind, the fields and the body, one line of formatted content. A read or write of the field `title` reaches it, a row and a source that spell it as a field load it there, and a kind that declares a `title` field reads it as that field's type, so a quill written before titles prints what it printed. A value no title can hold stays a field, for validation to report where a silent drop would lose it. A kind that neither describes a title nor declares the field prints none, and says so nowhere: a title organizes a document for its writers too.
 
+**A title given as a string rests as written until conform reads it by its kind.** A row and an unbound source cannot say whether `$E=mc^2$` is an equation or eight characters, so an earlier read would break a `text` field that prints its string literally.
+
 **Closed envelopes, opaque carriers.** An unknown key on a content object refuses at a write's decode, so a newer build's key fails loudly in an older reader. Island props and `x-` attrs are opaque and round-trip untouched, except the key an image names its attachment by: `src`, which the lenient read takes from a `url` stored before 0.153, since that content can sit in an untagged payload value.
 
 **A hash holds within one storage tag.** `Document::hash` digests the tag, so a storage bump moves it for an equal document.

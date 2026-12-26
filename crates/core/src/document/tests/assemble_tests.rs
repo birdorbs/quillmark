@@ -388,7 +388,7 @@ Card body here.
     let keys: Vec<&String> = json.as_object().unwrap().keys().collect();
     assert_eq!(keys[0], "$quill");
     assert_eq!(json["$quill"], "sample_memo");
-    assert_eq!(json["title"]["text"], "Test");
+    assert_eq!(json["title"], "Test");
     assert_eq!(json["$body"]["text"], "Global body.");
 
     let cards = json["$cards"].as_array().unwrap();

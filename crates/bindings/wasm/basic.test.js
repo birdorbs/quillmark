@@ -152,7 +152,7 @@ describe('Document editor surface: storeField / removeField', () => {
     const doc = Document.parse(TEST_MARKDOWN)
     doc._uncheckedStoreField('title', 'Updated')
     expect(doc.main.title.text).toBe('Updated')
-    expect(doc.removeField('title').text).toBe('Updated')
+    expect(doc.removeField('title')).toBe('Updated')
     expect(doc.main.title).toBeUndefined()
     expect(doc.removeField('title')).toBeUndefined()
   })

@@ -6,15 +6,12 @@ use serde_json::{Map as JsonMap, Value as JsonValue};
 use super::schema::{AUTHORING_KIND_KEY, SchemaCodec, build_transform_schema};
 use super::seed::main_reference;
 use super::{CardSchema, Quill, QuillConfig};
-use crate::document::edit::resolve_field_write;
 use crate::document::{
-    Card, Document, EditError, Parsed, TITLE_FIELD, dropped_constructs, import_body_at,
-    payload::as_title,
+    Card, Document, EditError, Parsed, TITLE_FIELD, import_body_at, payload::as_title,
 };
 use crate::error::{Diagnostic, Severity};
 use crate::path::DocPath;
 use crate::reader::{Leaves, project_value};
-use crate::value::QuillValue;
 
 /// The code every structural refusal of [`Quill::from_authoring`] carries: a
 /// value whose shape is not the authoring document's.
@@ -95,9 +92,8 @@ impl Quill {
             }
         }
         let main = document.main_card_mut();
-        let schema = Some(&self.config.main);
         let base = DocPath::main();
-        fill_card(main, schema, root, &base, "", &mut errors, &mut warnings);
+        fill_card(main, root, &base, "", &mut errors, &mut warnings);
 
         let cards = match root.get("cards") {
             None | Some(JsonValue::Null) => &[][..],
@@ -138,15 +134,7 @@ impl Quill {
                 }
             };
             let base = DocPath::card(Some(kind), index);
-            fill_card(
-                &mut card,
-                self.config.card_kind(kind),
-                envelope,
-                &base,
-                &at,
-                &mut errors,
-                &mut warnings,
-            );
+            fill_card(&mut card, envelope, &base, &at, &mut errors, &mut warnings);
             if let Err(e) = document.push_read_card(card) {
                 errors.push(edit_error(&e, &base));
             }
@@ -202,7 +190,6 @@ fn authoring_card(card: &Card, schema: Option<&CardSchema>) -> JsonMap<String, J
 /// the envelope's own keys in a shape error.
 fn fill_card(
     card: &mut Card,
-    schema: Option<&CardSchema>,
     envelope: &JsonMap<String, JsonValue>,
     base: &DocPath,
     at: &str,
@@ -220,21 +207,7 @@ fn fill_card(
                 ));
                 continue;
             }
-            // The title rests formatted, so a string for a `text` field of that
-            // name is read as that field reads one before it lands there.
-            let field = schema.and_then(|s| s.fields.get(name));
-            let typed = field.filter(|_| name == TITLE_FIELD).and_then(|field| {
-                let value = QuillValue::from_json(value.clone());
-                resolve_field_write(name, &value, field, base).ok()
-            });
-            let stored = match typed {
-                Some((value, drops)) => {
-                    warnings.extend(drops);
-                    card.store_field(name, value)
-                }
-                None => card.store_field(name, value.clone()),
-            };
-            if let Err(e) = stored {
+            if let Err(e) = card.store_field(name, value.clone()) {
                 errors.push(edit_error(&e, base));
             }
         }
@@ -245,23 +218,14 @@ fn fill_card(
             &pointer(at, TITLE_FIELD),
             "is written under `fields` too; keep one",
         )),
-        Some(value @ JsonValue::String(_)) => match as_title(value) {
-            Some((title, drops)) => {
-                warnings.extend(dropped_constructs(drops, Some(&base.title())));
-                if let Some(title) = title
-                    && let Err(e) = card.store_field(TITLE_FIELD, title)
-                {
-                    errors.push(edit_error(&e, base));
-                }
+        Some(value @ JsonValue::String(_)) if as_title(value).is_some() => {
+            if let Err(e) = card.store_field(TITLE_FIELD, value.clone()) {
+                errors.push(edit_error(&e, base));
             }
-            None => errors.push(shape_error(
-                &pointer(at, TITLE_FIELD),
-                "must be one line of Markdown",
-            )),
-        },
+        }
         Some(_) => errors.push(shape_error(
             &pointer(at, TITLE_FIELD),
-            "must be a Markdown string",
+            "must be one line of Markdown",
         )),
     }
     match envelope.get("body") {
