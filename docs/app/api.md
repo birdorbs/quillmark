@@ -71,7 +71,7 @@ With [`api.mcp`](#from-an-assistant) on, `POST /api/validate` also answers a `ur
 { "ok": true, "url": "https://forms.example.org/#d=FMTuE9e-WSBXSmQ5dV5AOw", … }
 ```
 
-The server holds the document in its memory for 24 hours and writes nothing to disk. A restart ends every link, and so does running out of room: links hold 256 MB in all, and the oldest goes first. Opening a link saves the document in that person's browser, where it stays after the link expires. What they change stays there too.
+The server holds the document in its memory for 24 hours and writes nothing to disk. A restart ends every link, and so does running out of room: links hold 256 MB in all, and the oldest goes first. Behind a load balancer, a link opens only on the server that answered it. Opening a link saves the document in that person's browser, where it stays after the link expires. What they change stays there too.
 
 Anyone who has the link can open the document. A document with errors still gets a `url`; one that does not parse gets none. `url` is built from the address the request reached, or from `X-Forwarded-Host` and `X-Forwarded-Proto` behind a proxy. There is no `url` with [`web.enabled: false`](config.md#the-web-page) or under `serve --watch`.
 
