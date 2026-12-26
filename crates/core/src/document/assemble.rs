@@ -13,7 +13,7 @@ use crate::value::{PathSegment, QuillValue};
 
 use super::fences::{UnclosedRoot, card_line_for, scan_sections};
 use super::meta::{extract_meta_items, meta_key, yaml_type_name};
-use super::payload::{Payload, PayloadItem, TITLE_FIELD, as_title};
+use super::payload::{Payload, PayloadItem, TITLE_FIELD, as_title, is_broken};
 
 use super::prescan::{NestedComment, PreItem, Refusal, prescan_fence_content};
 use super::{Card, Document};
@@ -251,9 +251,16 @@ fn read_title(
     let spelled = in_block.as_ref().and_then(|value| value.as_str());
     let spelled = spelled
         .map(str::trim_end)
-        .filter(|text| !above && !text.contains('\n') && !text.trim().is_empty());
+        .filter(|text| !above && !is_broken(text) && !text.is_empty());
     let on_line = match spelled {
-        Some(text) => read(text)?,
+        Some(text) => {
+            // A closing run of `#` ends a line, but is text of a YAML string.
+            let (words, run) = text.split_at(text.trim_end_matches('#').len());
+            match !run.is_empty() && (words.is_empty() || words.ends_with([' ', '\t'])) {
+                true => read(&format!("{words}\\{run}"))?,
+                false => read(text)?,
+            }
+        }
         None => on_line,
     };
     let source = match on_line {

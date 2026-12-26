@@ -390,6 +390,10 @@ fn a_malformed_declaration_is_refused_by_code() {
             "reserved_field_name",
         ),
         (
+            "  fields:\n    title: { type: richtext, shape: blocks }\n",
+            "reserved_field_name",
+        ),
+        (
             "  fields:\n    f:\n      type: array\n      ui: { layout: table }\n      items:\n        \
              type: object\n        properties:\n          c: { type: array, items: { type: text } }\n",
             "table_column_not_leaf",
@@ -1364,6 +1368,44 @@ fn chapter_titled(title: serde_json::Value) -> Document {
     let mut row = serde_json::to_value(blank).unwrap();
     row["cards"][0]["title"] = title;
     serde_json::from_value(row).unwrap()
+}
+
+/// A string with a line break in it is no title at any door, on any kind, and a
+/// line end after the words is none of them.
+#[test]
+fn a_title_is_one_line_at_every_door() {
+    let quill = quill_from_yaml(TITLES);
+    let source = "~~~yaml\n$quill: q@1.0\n~~~\n\n# chapter ::\n\n# part ::\n\n# note ::\n";
+    let doc = quill.parse(source).unwrap().document;
+    for (index, kind) in ["chapter", "part", "note"].into_iter().enumerate() {
+        let titled = |doc: &Document| doc.cards()[index].title().map(|title| title.text);
+        for (value, held) in [("one\ntwo", None), ("one\n", Some("one".to_string()))] {
+            let mut set = doc.clone();
+            let mut writer = quill.writer(&mut set);
+            let written = writer.card(index).unwrap().set("title", value);
+            assert_eq!(written.is_ok(), held.is_some(), "{kind}");
+            assert_eq!(titled(&set), held, "{kind}");
+
+            let mut raw = doc.clone();
+            raw.unchecked()
+                .store_field(Some(index), "title", serde_json::json!(value))
+                .unwrap();
+            let warned = quill.conform(&mut raw).unwrap();
+            assert_eq!(titled(&raw), held, "{kind}");
+            let conformed = held.is_some() || kind == "note";
+            assert_eq!(warned.is_empty(), conformed, "{kind}: {warned:?}");
+
+            let key = match kind {
+                "note" => serde_json::json!({"kind": kind, "title": value}),
+                _ => serde_json::json!({"kind": kind, "fields": {"title": value}}),
+            };
+            if let Ok(parsed) = quill.from_authoring(&serde_json::json!({"cards": [key]})) {
+                assert_eq!(parsed.document.cards()[0].title().map(|t| t.text), held);
+            } else {
+                assert_eq!(held, None, "{kind}");
+            }
+        }
+    }
 }
 
 /// A document of an older row whose `chapter` holds `title` as a string.

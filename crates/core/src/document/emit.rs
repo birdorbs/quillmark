@@ -69,8 +69,6 @@ impl Document {
     ///    identity marks and content-only marks do not survive a
     ///    `to_markdown`→`from_markdown` round-trip. The storage DTO is the
     ///    lossless carrier; the guarantee above holds for every other field.
-    ///    A title's codec is its kind's to say, so a title of literal words
-    ///    reads back as literal once a quill conforms it.
     ///
     /// 2. **Emit-idempotent.** `to_markdown` is a pure function of `doc`; two
     ///    calls on the same `doc` return byte-equal strings.
