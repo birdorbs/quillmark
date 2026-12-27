@@ -69,6 +69,10 @@ jobs:
 
       - run: npm ci
 
+      # The home page's demos run in the browser alone, so the build passes when they fail.
+      - name: Open every demo document
+        run: npm run check:demos
+
       # The Typst to Word page imports it, so it is built before the site. A
       # PR checks that it builds; a deploy ships the size-optimized one.
       - name: Build the Typst to Word converter
