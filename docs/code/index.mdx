@@ -225,6 +225,8 @@ with open("people.csv", newline="") as f:
 
 Store a document as `doc.to_stored()` returns it, not as Markdown, and load it with `Document.from_stored(blob)`. JavaScript spells them `toStored` and `fromStored`. The stored form is versioned JSON, which a later release migrates as it loads it. Markdown drops comments attached to text.
 
+Call `quill.conform(doc)` after you load a document, before you store it again. A document stored before 0.155 that never set its title prints the `default:` its quill gives one, and storing it again without `conform` loses that title for good.
+
 The stored form is the document alone. To print the same page again years later, keep four more things:
 
 - **The render date**, since a field left at `today` prints the date of each render. Pass the same date again, or write the date into the field before you store the document.
