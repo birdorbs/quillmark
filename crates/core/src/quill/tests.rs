@@ -964,7 +964,7 @@ fn an_over_long_text_warns_at_its_own_path() {
         found,
         [
             ("document.ssn".to_string(), serde_json::json!(5)),
-            ("main.zip".to_string(), serde_json::json!(7)),
+            ("document.zip".to_string(), serde_json::json!(7)),
             ("document.statements[1]".to_string(), serde_json::json!(4)),
         ],
         "`Exactly a` is 9 characters and `abc   ` renders as 3"
@@ -1430,7 +1430,7 @@ fn older_chapter(title: &str) -> Document {
     let body = quillmark_content::markdown::from_plaintext("Text.").to_value();
     let row = serde_json::json!({
         "schema": crate::document::STORAGE_V0_154_0,
-        "document": {
+        "main": {
             "payload": {"items": [field("quill", "q@1.0")]},
             "body": quillmark_content::markdown::from_plaintext("").to_value(),
         },
@@ -1594,7 +1594,7 @@ schema:
     ] {
         let row = serde_json::json!({
             "schema": tag,
-            "document": {"payload": {"items": [
+            "main": {"payload": {"items": [
                 {"type": "quill", "value": "q@1.0"},
                 field("intro", text.as_str().into()),
                 field("parts", serde_json::json!([text])),
@@ -1693,7 +1693,7 @@ schema:
                   # literal ::\n\n~~~yaml\ntitle: 2 * 3 * 4\n~~~\n";
     let doc = quill.parse(source).unwrap().document;
     let written = doc.to_markdown();
-    for line in ["# a *b*\n", "# literal :: 2 \\* 3 \\* 4\n"] {
+    for line in ["# document :: a *b*\n", "# literal :: 2 \\* 3 \\* 4\n"] {
         assert!(written.contains(line), "{written}");
     }
     let read = quill.parse(&written).unwrap();
@@ -1722,7 +1722,7 @@ fn a_title_reports_what_it_loses() {
     assert_eq!(dropped(&parsed), [Some("document.title".to_string())]);
 
     let mut row = serde_json::to_value(&parsed.document).unwrap();
-    row["document"]["title"]["anchors"] = serde_json::json!([{"id": "c1", "start": 4, "end": 8}]);
+    row["main"]["title"]["anchors"] = serde_json::json!([{"id": "c1", "start": 4, "end": 8}]);
     let mut doc: Document = serde_json::from_value(row).unwrap();
     let set = quill.writer(&mut doc).set("title", "").unwrap();
     assert_eq!(doc.document_card().title(), None);

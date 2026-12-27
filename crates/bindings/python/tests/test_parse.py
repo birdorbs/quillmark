@@ -40,7 +40,7 @@ def test_json_dto_round_trip(status_report_md):
 def test_json_dto_rejects_invalid_input():
     """from_stored rejects an unknown schema tag and malformed JSON."""
     with pytest.raises(QuillmarkError):
-        Document.from_stored('{"schema":"quillmark/document@9.0.0","document":{}}')
+        Document.from_stored('{"schema":"quillmark/document@9.0.0","main":{}}')
     with pytest.raises(QuillmarkError):
         Document.from_stored("not json at all")
 

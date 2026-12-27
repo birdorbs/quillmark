@@ -34,7 +34,7 @@ def test_a_spelling_parses_to_its_content_warning_at_the_body(entry):
 @pytest.mark.parametrize("entry", CORPUS, ids=name)
 def test_stored_content_reads_back(entry):
     stored = json.loads(parse("").to_stored())
-    stored["document"]["body"] = entry["content"]
+    stored["main"]["body"] = entry["content"]
     doc = Document.from_stored(json.dumps(stored))
     assert doc.read() == entry["content"]
     assert Document.from_stored(doc.to_stored()).read() == entry["content"]

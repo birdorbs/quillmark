@@ -147,7 +147,7 @@ fn test_a_missing_root_block_names_the_mistake() {
         ),
         (
             "# Hello World\n\nNo payload here.",
-            &["A document opens with an optional `# <title>` line"],
+            &["A document opens with an optional `# document :: <title>` line"],
         ),
     ] {
         let err = decompose(markdown).unwrap_err();
@@ -326,8 +326,8 @@ fn test_bodies_shed_their_blank_separators() {
 }
 
 #[test]
-fn the_roots_kind_is_main_by_position() {
-    let markdown = "# Test
+fn the_document_cards_kind_is_its_position() {
+    let markdown = "# document :: Test
 
 ~~~yaml
 $quill: test_quill
@@ -367,7 +367,7 @@ fn test_over_nested_body_surfaces_body_import_error_at_its_body() {
 
 #[test]
 fn test_canonical_root_with_kind_round_trips_byte_equal() {
-    let canonical = "# Test\n\n~~~yaml\n$quill: test_quill\n~~~\n\nBody.\n\n# note ::\n\n~~~yaml\n$id: widget\nname: Widget\n~~~\n";
+    let canonical = "# document :: Test\n\n~~~yaml\n$quill: test_quill\n~~~\n\nBody.\n\n# note ::\n\n~~~yaml\n$id: widget\nname: Widget\n~~~\n";
     let doc = decompose(canonical).unwrap();
     assert_eq!(doc.to_markdown(), canonical);
 }

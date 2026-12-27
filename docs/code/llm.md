@@ -46,8 +46,8 @@ In any other language, the [HTTP API](../app/api.md) answers the same loop, and 
 A diagnostic names the field and says what to change:
 
 ```json
-{"severity": "error", "code": "validation::format_violation", "path": "main.due",
- "message": "`main.due` is not a date.",
+{"severity": "error", "code": "validation::format_violation", "path": "document.due",
+ "message": "`document.due` is not a date.",
  "hint": "A date is `YYYY-MM-DD` or `today`.", "args": {"format": "date"}}
 ```
 

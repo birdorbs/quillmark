@@ -10,7 +10,7 @@ Every error and warning is a `Diagnostic` with a stable `code`. Branch on the co
 | `code` | The stable identity to branch on, listed below. A few binding failures carry none |
 | `message` | Human-readable English |
 | `location` | Optional place in the source text: `file`, `line` (1-based), `column` |
-| `path` | Optional field in the document: `main.recipient`, `cards.indorsement[0].author`. The index is the card's position among all the cards, from 0, not among its kind |
+| `path` | Optional field in the document: `document.recipient`, `cards.indorsement[0].author`. The index is the card's position among all the cards, from 0, not among its kind |
 | `hint` | Optional suggestion |
 | `args` | What the message interpolates, by name |
 

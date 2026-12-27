@@ -95,10 +95,10 @@ fn missing_root_message(markdown: &str, unclosed_root: Option<&UnclosedRoot>) ->
         format!("Line {line} opens a code block. Write it as `~~~yaml`.")
     } else if let Some(card) = super::fences::card_line_at(first) {
         let title = Some(card.title).filter(|title| !title.is_empty());
-        let escaped = card_line_for(card.word, title).replacen("::", "\\::", 1);
+        let titling = super::fences::titling(&card_line_for(card.word, title));
         format!(
             "Line {line} opens a card, and the document's own fields come first. To title the \
-             document with these words, write `{escaped}`."
+             document with these words, write `{titling}`."
         )
     } else if let Some((below, _)) = lines.find(|(_, line)| names_quill(line)) {
         format!(

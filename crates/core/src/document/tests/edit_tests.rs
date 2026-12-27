@@ -316,7 +316,7 @@ fn storage_dto_refuses_what_the_parser_refuses() {
     let load = |items: serde_json::Value| {
         serde_json::from_value::<crate::document::Document>(serde_json::json!({
             "schema": "quillmark/document@0.129.0",
-            "document": {"payload": {"items": items}, "body": {"islands": [], "lines": [{"containers": [], "kind": "para"}], "marks": [], "text": ""}},
+            "main": {"payload": {"items": items}, "body": {"islands": [], "lines": [{"containers": [], "kind": "para"}], "marks": [], "text": ""}},
             "cards": []
         }))
     };
@@ -340,31 +340,31 @@ fn storage_dto_refuses_what_the_parser_refuses() {
     for (label, items) in [
         (
             "deep field",
-            serde_json::json!([quill, kind("document"), field("x", deep_value(150))]),
+            serde_json::json!([quill, kind("main"), field("x", deep_value(150))]),
         ),
         (
             "deep $ext",
-            serde_json::json!([quill, kind("document"), {"type": "ext", "value": deep_map}]),
+            serde_json::json!([quill, kind("main"), {"type": "ext", "value": deep_map}]),
         ),
         (
             "bad field name",
-            serde_json::json!([quill, kind("document"), field("bad name", "v".into())]),
+            serde_json::json!([quill, kind("main"), field("bad name", "v".into())]),
         ),
         (
             "multi-line comment",
-            serde_json::json!([quill, kind("document"), {"type": "comment", "text": "hi\ninjected: pwned", "inline": false}]),
+            serde_json::json!([quill, kind("main"), {"type": "comment", "text": "hi\ninjected: pwned", "inline": false}]),
         ),
         (
-            "non-main root kind",
+            "another root kind",
             serde_json::json!([quill, kind("note")]),
         ),
         (
             "repeated $quill",
-            serde_json::json!([quill, kind("document"), quill]),
+            serde_json::json!([quill, kind("main"), quill]),
         ),
         (
             "repeated $kind",
-            serde_json::json!([quill, kind("document"), kind("document")]),
+            serde_json::json!([quill, kind("main"), kind("main")]),
         ),
     ] {
         assert!(load(items).is_err(), "{label} loaded");

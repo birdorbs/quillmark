@@ -961,20 +961,27 @@ fn byte_at(lines: &Lines<'_>, k: usize) -> usize {
 fn check_kind(card: CardLine<'_>, line: usize, first: bool) -> Result<(), ParseError> {
     use super::meta::{CardKindError, validate_composable_kind};
     let CardLine { word, title, .. } = card;
-    let shown = card_line_for(word, Some(title).filter(|title| !title.is_empty()));
-    let escaped = shown.replacen("::", "\\::", 1);
+    let title = Some(title).filter(|title| !title.is_empty());
+    let shown = card_line_for(word, title);
     let keep = match first {
         true => format!(
-            "To title the document with these words, write `# {DOCUMENT_KIND} :: {}`.",
-            escaped.trim_start_matches("# ")
+            "To title the document with these words, write `{}`.",
+            titling(&shown)
         ),
-        false => format!("For a heading in the text, write `{escaped}`."),
+        false => format!(
+            "For a heading in the text, write `{}`.",
+            shown.replacen("::", "\\::", 1)
+        ),
     };
     validate_composable_kind(word).map_err(|e| {
         let (why, hint) = match e {
             CardKindError::InvalidName => (
                 "a card kind must match `[a-z_][a-z0-9_]*`",
                 format!("Write the kind as the quill declares it. {keep}"),
+            ),
+            CardKindError::Reserved if first => (
+                "the document card's kind is `document`",
+                format!("Write `{}`.", card_line_for(DOCUMENT_KIND, title)),
             ),
             CardKindError::Reserved => (
                 "a document has one document card, which opens the file",
@@ -990,4 +997,9 @@ fn check_kind(card: CardLine<'_>, line: usize, first: bool) -> Result<(), ParseE
             hint,
         }
     })
+}
+
+/// The document card's line titled with the words of the `#` line `shown`.
+pub(super) fn titling(shown: &str) -> String {
+    card_line_for(DOCUMENT_KIND, Some(shown.trim_start_matches("# ")))
 }

@@ -1,12 +1,12 @@
 ---
 title: "Write a document"
-description: "Write a Quillmark document by hand: # lines for the title and each card, YAML fields under them, a Markdown body, and the syntax for tables, math, figures, footnotes and citations."
+description: "Write a Quillmark document by hand: # lines for the document and each card, YAML fields under them, a Markdown body, and the syntax for tables, math, figures, footnotes and citations."
 ---
 
 A Quillmark document is a Markdown file. A line starting with one `#` titles the document or opens a card, a part the document can repeat. The `~~~yaml` block under that line holds its fields, and the text after the block is its body. The document's own block names a quill, which decides what fields there are and how the page looks. This one uses a quill for project reports and holds one card:
 
 ```
-# Printer replacement, week 3
+# document :: Printer replacement, week 3
 
 ~~~yaml
 $quill: status_report
@@ -41,13 +41,15 @@ Four mistakes account for most broken documents:
 
 ## Title, fields and cards
 
-The document's title is the first line, `# <title>`. It can be left out. The block that names the quill cannot.
+The file's first card is the document card. Its line is `# document :: <title>`, and a document with no title leaves the line out. The block that names the quill cannot be left out.
+
+A plain `# <title>` on the first line is read the same way, so a file meant for GitHub can show an ordinary title there. Quillmark writes `# document ::` when it saves the file.
 
 A card opens on a line of its own kind and title, `# milestone :: Installation rehearsal`. The kind is one the quill declares. The title is optional, as in `# milestone ::`, and so is the block, where the card sets no fields. The card's body runs to the next card.
 
 A title is one line of formatted text. The quill decides whether it prints, and one that prints it as plain text keeps its words without their emphasis or link addresses. Either way it names the card for you.
 
-- **Where `::` follows the first word of a title or a heading**, write `\::`, as in `# Rust \:: Paths`. Without the backslash it reads as a card's line.
+- **Where `::` follows the first word of a heading or a plain first-line title**, write `\::`, as in `# Rust \:: Paths`. Without the backslash it reads as a card's line. After `# document ::` or a card's kind, the title needs none.
 - **To show code**, put it between backtick fences. A `~~~` block away from a `#` line is code too, and warns where it looks like fields. Right under a `#` line, a backtick `yaml` block is read as fields, so put a sentence above a YAML sample there.
 - **Where a field's value holds a line of `~~~`**, open and close its block with `~~~~`.
 
@@ -228,7 +230,7 @@ A second paragraph.
 
 In a heading, a table cell, a footnote or a one-line field, a newline is a space.
 
-**Headings run from `#`, the first level, to `######`, the sixth.** Two `#` lines are something else: the file's first line is the document's title, and `# kind :: Title` opens a card. A heading ends no card, so `# Next chapter` below a card's text is part of that card.
+**Headings run from `#`, the first level, to `######`, the sixth.** Two `#` lines are something else: a `#` line that opens the file is the document's title, and `# kind :: Title` opens a card. A heading ends no card, so `# Next chapter` below a card's text is part of that card.
 
 **HTML tags drop, with a warning.** The exceptions are the tags on this page. Text inside a dropped inline tag stays. A line that starts with a block tag such as `<div>`, `<center>` or `<details>` takes everything to the next blank line with it, Markdown included, so leave a blank line after the tag:
 

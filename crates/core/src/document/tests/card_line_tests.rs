@@ -31,7 +31,7 @@ fn warned(parsed: &Parsed) -> Vec<(&str, &str)> {
 #[test]
 fn a_document_and_a_card_open_with_a_title_line_and_fields() {
     let markdown = "\
-# The *Printer* Chronicles
+# document :: The *Printer* Chronicles
 
 ~~~yaml
 $quill: book
@@ -78,6 +78,28 @@ Bare.
         unnamed(doc).to_markdown(),
         markdown.replace("Dawn :: again", r"Dawn \:: again")
     );
+}
+
+/// A bare `# title` and an underlined one read as the document card's line
+/// does, and are written as it; an untitled document card writes no line.
+#[test]
+fn the_document_card_is_titled_by_its_line_or_a_bare_heading() {
+    let canon = format!("# document :: Rust \\:: Paths\n\n{ROOT}");
+    for line in [
+        "# document :: Rust :: Paths",
+        "# document :: Rust \\:: Paths",
+        "# Rust \\:: Paths",
+        "Rust \\:: Paths\n===",
+    ] {
+        let parsed = parsed(&format!("{line}\n\n{ROOT}"));
+        assert_eq!(warned(&parsed), [], "{line}");
+        assert_eq!(parsed.document.to_markdown(), canon, "{line}");
+    }
+    for line in ["", "#\n\n", "# document ::\n\n"] {
+        let parsed = parsed(&format!("{line}{ROOT}"));
+        assert_eq!(warned(&parsed), [], "{line}");
+        assert_eq!(parsed.document.to_markdown(), ROOT, "{line}");
+    }
 }
 
 /// The `yaml` fence of either character holds fields, a blank line above it or
@@ -244,7 +266,7 @@ fn a_title_in_a_block_reads_as_on_its_line() {
     let source = "~~~yaml\n# which\n$quill: q # pinned\ntitle: T\n# why\nx: 1\n~~~\n";
     assert_eq!(
         parsed(source).document.to_markdown(),
-        "# T\n\n~~~yaml\n# which\n$quill: q # pinned\n# why\nx: 1\n~~~\n"
+        "# document :: T\n\n~~~yaml\n# which\n$quill: q # pinned\n# why\nx: 1\n~~~\n"
     );
 }
 
@@ -340,8 +362,8 @@ fn a_misplaced_heading_stays_text_and_warns() {
 #[test]
 fn a_card_line_of_no_possible_kind_is_refused_with_its_escape() {
     for (line, escape) in [
-        ("# Rust :: Paths", "`# Rust \\:: Paths`"),
-        ("# document_card :: X", "`# document_card \\:: X`"),
+        ("# Rust :: Paths", "`# document :: Rust :: Paths`"),
+        ("# main :: X", "`# document :: X`"),
     ] {
         let diag = refused(&format!("{line}\n\n{ROOT}"));
         assert_eq!(diag.code.as_deref(), Some("parse::invalid_structure"));
@@ -351,7 +373,8 @@ fn a_card_line_of_no_possible_kind_is_refused_with_its_escape() {
     }
     for (line, escape) in [
         ("# Chapter :: X", "`# Chapter \\:: X`"),
-        ("# document_card ::", "`# document_card \\::`"),
+        ("# main ::", "`# main \\::`"),
+        ("# document :: X", "`# document \\:: X`"),
         ("# 2nd :: X", "`# 2nd \\:: X`"),
     ] {
         let diag = refused(&format!("{ROOT}\n{line}\n"));
@@ -362,7 +385,11 @@ fn a_card_line_of_no_possible_kind_is_refused_with_its_escape() {
     }
 
     let diag = refused(&format!("# note :: X\n\n{ROOT}"));
-    assert!(diag.message.contains("`# note \\:: X`"), "{}", diag.message);
+    assert!(
+        diag.message.contains("`# document :: note :: X`"),
+        "{}",
+        diag.message
+    );
 }
 
 /// A `~~~` block that declares `$kind` is refused wherever it stands, with the
@@ -373,7 +400,7 @@ fn a_block_naming_its_kind_is_refused_with_the_line_to_write() {
         (
             "~~~\n$quill: q\n$kind: main\ntitle: Hi\n~~~\n".to_string(),
             1,
-            "`# Hi`",
+            "`# document :: Hi`",
         ),
         (
             format!("{ROOT}\n~~~card-yaml\n$kind: finding\ntitle: \"SQL injection\"\n~~~\n"),

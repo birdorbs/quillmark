@@ -264,10 +264,10 @@ fn a_0_124_0_row_migrates_then_converges() {
     };
     let legacy = json!({
         "schema": "quillmark/document@0.124.0",
-        "document": {
+        "main": {
             "payload": { "items": [
                 { "type": "quill", "value": "conform_test@1.0.0" },
-                { "type": "kind", "value": "document" },
+                { "type": "kind", "value": "main" },
                 { "type": "field", "key": "subject", "value": "Q3 **results**" },
                 { "type": "field", "key": "note", "value": line("a *literal* line", json!([])) },
                 { "type": "field", "key": "qty", "value": 3 },

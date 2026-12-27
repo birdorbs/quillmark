@@ -1257,6 +1257,66 @@ This body and the metadata above are an indorsement card.
         .document
     }
 
+    /// A row stores the document card as `main`, under every tag, and saves back
+    /// to the bytes it was read from.
+    #[test]
+    fn a_row_stores_the_document_card_as_main() {
+        let doc = sample();
+        let row = serde_json::to_value(&doc).unwrap();
+        assert_eq!(row["main"]["kind"], "main");
+        for schema in [
+            STORAGE_V0_155_0,
+            STORAGE_V0_154_0,
+            STORAGE_V0_153_0,
+            STORAGE_V0_135_0,
+            STORAGE_V0_134_0,
+        ] {
+            let stored = match schema {
+                STORAGE_V0_155_0 => row.clone(),
+                _ => older_row(&doc, schema),
+            };
+            let read: Document = serde_json::from_value(stored).unwrap();
+            assert_eq!(read, doc, "{schema}");
+            assert_eq!(read.document_card().kind(), Some("document"));
+            let saved = serde_json::to_string(&read).unwrap();
+            assert_eq!(saved, serde_json::to_string(&doc).unwrap(), "{schema}");
+        }
+    }
+
+    /// A card kind named `document` was one like any other, so a row may hold
+    /// it, and its card is kept under a kind a card can have.
+    #[test]
+    fn a_stored_card_of_kind_document_is_kept() {
+        let doc = sample();
+        for schema in [STORAGE_V0_155_0, STORAGE_V0_154_0] {
+            let mut row = match schema {
+                STORAGE_V0_155_0 => serde_json::to_value(&doc).unwrap(),
+                _ => older_row(&doc, schema),
+            };
+            match schema {
+                STORAGE_V0_155_0 => row["cards"][0]["kind"] = "document".into(),
+                _ => {
+                    let items = row["cards"][0]["payload"]["items"].as_array_mut().unwrap();
+                    let kind = items.iter_mut().find(|item| item["type"] == "kind");
+                    kind.unwrap()["value"] = "document".into();
+                }
+            }
+            let parsed = from_stored(serde_json::from_value(row).unwrap()).unwrap();
+            let warned = |w: &crate::error::Diagnostic| {
+                w.path.as_deref() == Some("cards.document_[0]")
+                    && w.code.as_deref() == Some(super::super::NONCANONICAL_READ)
+            };
+            assert!(parsed.warnings.iter().any(warned), "{:?}", parsed.warnings);
+            let (card, was) = (&parsed.document.cards()[0], &doc.cards()[0]);
+            assert_eq!(card.kind(), Some("document_"));
+            assert_eq!(card.body(), was.body());
+            assert_eq!(card.id(), was.id());
+            assert_eq!(card.payload().get("from"), was.payload().get("from"));
+            let written = parsed.document.to_markdown();
+            assert_eq!(Document::parse(&written).unwrap().document, parsed.document);
+        }
+    }
+
     /// `overwrite_body` takes a caller's content unchecked, so an invalid
     /// shape reaches the DTO.
     #[test]
@@ -1724,8 +1784,8 @@ This body and the metadata above are an indorsement card.
         assert_eq!(
             at,
             [
-                (Some(super::super::NONCANONICAL_READ), Some("main.body")),
-                (Some(super::super::NONCANONICAL_READ), Some("main.note"))
+                (Some(super::super::NONCANONICAL_READ), Some("document.body")),
+                (Some(super::super::NONCANONICAL_READ), Some("document.note"))
             ]
         );
         let doc = parsed.document;
@@ -1785,7 +1845,7 @@ This body and the metadata above are an indorsement card.
             .collect();
         assert_eq!(
             codes,
-            [(Some(super::super::NONCANONICAL_READ), Some("main.body"))]
+            [(Some(super::super::NONCANONICAL_READ), Some("document.body"))]
         );
         let doc = parsed.document;
         assert_eq!(
@@ -1944,10 +2004,10 @@ This body and the metadata above are an indorsement card.
                 .filter_map(|w| w.path.clone())
                 .collect();
             assert!(
-                paths.iter().any(|p| p == "main.intro"),
+                paths.iter().any(|p| p == "document.intro"),
                 "{schema}: {paths:?}"
             );
-            assert!(paths.iter().any(|p| p == "main"), "{schema}: {paths:?}");
+            assert!(paths.iter().any(|p| p == "document"), "{schema}: {paths:?}");
             let seed = parsed.document.document_card().seed().unwrap();
             let blurb = &seed["note"]["blurb"];
             assert!(

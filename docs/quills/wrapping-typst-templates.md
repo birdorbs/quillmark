@@ -91,7 +91,7 @@ A field name is `snake_case`, so `tax-rate` in the template is `tax_rate` in the
 
 ```yaml
 schema:
-  main:
+  document:
     description: Write a covering note as plain paragraphs, or leave it out.
     body:
       example: |

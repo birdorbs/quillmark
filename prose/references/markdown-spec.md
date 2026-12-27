@@ -49,7 +49,7 @@ Card     = "# " Kind " ::" Title? FieldsBlock? Text
 ### 2.1 Worked Example
 
 ```
-# Flight Plan 12
+# document :: Flight Plan 12
 
 ~~~yaml
 $quill: example@0.1.0
@@ -73,7 +73,7 @@ I have reviewed the contents and officially endorse this flight plan.
 Clear weather.
 ```
 
-The first line is the document's title, and the block under it binds the
+The first line titles the document card, and the block under it binds the
 document to the `example` quill at version `0.1.0`. The second `#` line opens a
 card of kind `endorsement`, titled "Second endorsement". `## Conditions` is a
 heading in that card's text.
@@ -82,9 +82,12 @@ heading in that card's text.
 
 ### 3.1 The `#` Line
 
-**The document's title** is a level-one heading that is the first line of the
-file that is not blank: `# <title>`, or a line underlined with `=`. It is
-optional. A `#` with no text after it is no title.
+**The document card's line** is `# document :: <title>`, the first line of the
+file that is not blank. An untitled document leaves it out; `# document ::`
+reads as no title and is not written back. In its place a file may hold a bare
+level-one heading, `# <title>` or a line underlined with `=`, which reads as the
+title and is written as `# document :: <title>`. A `#` with no text after it is
+no title.
 
 **A card line** is `# <kind> :: <title>`, at column zero, with one `#`:
 
@@ -92,12 +95,13 @@ optional. A `#` with no text after it is no title.
   line, on both sides. The title is everything after that first `::`, so
   `# note :: Dawn :: again` is titled "Dawn :: again". It is optional: `# note ::`
   opens an untitled card.
-- A kind matches `[a-z_][a-z0-9_]*`, and `main` is reserved for the document.
-  A line whose word is any other, `# Chapter :: X` or `# main ::`, is a parse
-  error rather than a heading, on the first line of the file too. Whether a kind names anything a quill declares
+- A kind matches `[a-z_][a-z0-9_]*`. `document` is reserved for the document
+  card, and `main`, its name in a stored row, for no card. A line whose word is
+  no card's kind, `# Chapter :: X`, `# main ::` or a second `# document ::`, is a
+  parse error rather than a heading, on the first line of the file too. Whether a kind names anything a quill declares
   is the schema's question, not the parser's.
-- `\::` keeps a heading a heading, and a title a title: a file that opens with
-  `# Rust \:: paths` is titled "Rust :: paths".
+- `\::` keeps a heading a heading, and a bare title a title: a file that opens
+  with `# Rust \:: paths` is titled "Rust :: paths".
 - No blank line is needed above it. A `#` line ends a paragraph, a list and a
   quote, as in CommonMark. Inside a fenced code block it is code, and inside an
   HTML block or comment (CommonMark §4.6) it is HTML, which drops with a
@@ -180,13 +184,13 @@ In the typed model, the `$` entries are typed variants of the payload-item list
 `MetaKey::Ext` / `MetaKey::Seed`), interleaved in source order with user fields
 and YAML comments, and read through `card.quill()`, `card.id()`, `card.ext()`
 and `card.seed()`. The kind and the title are the card's own, read through
-`card.kind()` and `card.title()`; the root's kind is `main`, by position.
+`card.kind()` and `card.title()`; the root's kind is `document`, by position.
 
 - **`$quill: <name>@<version>`**: binds the document to a quill (see §3.5
   for the version-selector forms). The root must declare it; no card may.
 - **`$id: <card-id>`**: names a card across writes. A card id is 1
   to 64 of `[A-Za-z0-9_-]`, opening with a letter or digit, and unique in the
-  document. The root may not declare it: the root is `main`. A value
+  document. The root may not declare it: the root is `document`. A value
   that is not a string is read as its JSON text, so `$id: 7` is the id `7` and `$id: 0x1F` the id `31`:
   quote an id YAML reads as a number. A null `$id` (`$id:`, `~`) is no `$id`. A card that omits `$id` is
   minted one: `c` and five base32 letters, the first of a fixed sequence that
@@ -283,7 +287,7 @@ data payload.
   dropped with a `parse::unsupported_yaml_tag` warning: on a block value, a
   sequence element, a key, or a node inside a flow collection. The value is
   kept, and the tag does not round-trip. The warning carries the node's rooted
-  `path` (`main.addr.street`, `main.to[0]`), or none under a `$` key, whose
+  `path` (`document.addr.street`, `document.to[0]`), or none under a `$` key, whose
   value has no document address. A core tag (`!!str 5`) takes effect as the
   value is read before it drops.
 
@@ -312,8 +316,8 @@ a layer above Quillmark.
 
 One pass over the lines splits a file into its root and its cards.
 
-1. The first line that is not blank is the document's title where §3.1 reads it
-   as one. The first line below it that is not blank, or that first line itself
+1. The first line that is not blank is the document card's line or a bare title
+   where §3.1 reads it as one. The first line below it that is not blank, or that first line itself
    where it is no title, must open the root's fields block. A document whose
    root has no closed fields block fails with `parse::missing_quill` (§10).
 2. Below it, every card line (§3.1) outside a fenced code block or an HTML

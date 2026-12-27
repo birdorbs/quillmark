@@ -47,7 +47,7 @@ describe('parity.json', () => {
         expect(unblocked(doc.read({}))).toStrictEqual(unblocked(content))
 
         const stored = JSON.parse(doc.toStored())
-        stored.documentCard.body = content
+        stored.main.body = content
         const loaded = Document.fromStored(JSON.stringify(stored))
         expect(loaded.documentCard.body).toStrictEqual(content)
         expect(Document.fromStored(loaded.toStored()).read({})).toStrictEqual(content)

@@ -31,9 +31,9 @@ fn stored(schema: &str, title: &Value) -> Value {
     let field = |key: &str, value: &Value| json!({"type": "field", "key": key, "value": value});
     json!({
         "schema": schema,
-        "document": {"payload": {"items": [
+        "main": {"payload": {"items": [
             {"type": "quill", "value": "book@1.0"},
-            {"type": "kind", "value": "document"},
+            {"type": "kind", "value": "main"},
             {"type": "seed", "value": {"chapter": {"speaker": "Orby", "title": seeded}}},
             {"type": "comment", "text": "above", "inline": false},
             field("title", title),
@@ -99,11 +99,11 @@ fn an_older_rows_title_field_is_the_cards_title() {
             let saved = serde_json::to_value(&doc).unwrap();
             assert_eq!(saved["schema"], STORAGE_V0_155_0);
             let held = doc.document_card().title().unwrap().to_value();
-            assert_eq!(saved["document"]["title"], held);
-            assert_eq!(saved["document"]["kind"], "document");
+            assert_eq!(saved["main"]["title"], held);
+            assert_eq!(saved["main"]["kind"], "main");
             assert_eq!(saved["cards"][0]["kind"], "chapter");
             assert_eq!(
-                saved["document"]["payload"]["items"],
+                saved["main"]["payload"]["items"],
                 json!([
                     {"type": "quill", "value": "book@1.0"},
                     {"type": "seed", "value": {"chapter": {"speaker": "Orby", "$title": title}}},
@@ -228,15 +228,15 @@ fn an_older_rows_title_string_is_its_words() {
 #[test]
 fn a_stored_title_is_one_line_and_stands_alone() {
     let mut row = serde_json::to_value(parse("# Hi\n\n~~~yaml\n$quill: q\n~~~\n")).unwrap();
-    assert_eq!(row["document"]["title"]["text"], "Hi");
+    assert_eq!(row["main"]["title"]["text"], "Hi");
     let load = |row: &Value| serde_json::from_value::<Document>(row.clone());
     assert!(load(&row).is_ok());
 
     let mut two = row.clone();
-    two["document"]["title"] = content("a\n\nb").to_value();
+    two["main"]["title"] = content("a\n\nb").to_value();
     assert!(load(&two).unwrap_err().to_string().contains("one line"));
 
-    row["document"]["payload"]["items"]
+    row["main"]["payload"]["items"]
         .as_array_mut()
         .unwrap()
         .push(json!({"type": "field", "key": "title", "value": 3}));
@@ -334,8 +334,8 @@ fn a_write_by_name_keeps_the_title_one_line() {
 fn a_document_revise_keeps_a_titles_anchor() {
     let mut row =
         serde_json::to_value(parse("# The Long Night\n\n~~~yaml\n$quill: q\n~~~\n")).unwrap();
-    row["document"]["title"] = content("The Long Night").to_value();
-    row["document"]["title"]["anchors"] = json!([{"id": "c1", "start": 4, "end": 8}]);
+    row["main"]["title"] = content("The Long Night").to_value();
+    row["main"]["title"]["anchors"] = json!([{"id": "c1", "start": 4, "end": 8}]);
     let mut doc: Document = serde_json::from_value(row).unwrap();
     let edited = doc.to_markdown().replace("Night", "Evening");
     let DocumentRevised {
@@ -360,7 +360,7 @@ fn a_document_revise_keeps_a_titles_anchor() {
 fn a_document_revise_reads_a_title_as_one_line() {
     for title in ["1. The Long Night", "# one", "- item", "> q"] {
         let mut row = serde_json::to_value(parse("~~~yaml\n$quill: q\n~~~\n")).unwrap();
-        row["document"]["title"] = content("Chapter one").to_value();
+        row["main"]["title"] = content("Chapter one").to_value();
         let mut doc: Document = serde_json::from_value(row).unwrap();
         let _ = doc
             .revise(&format!("# {title}\n\n~~~yaml\n$quill: q\n~~~\n"))
@@ -380,7 +380,7 @@ fn a_blank_title_reports_what_it_held() {
         end: 8,
     });
     let mut row = serde_json::to_value(parse("~~~yaml\n$quill: q\n~~~\n")).unwrap();
-    row["document"]["title"] = anchored.to_value();
+    row["main"]["title"] = anchored.to_value();
     let mut doc: Document = serde_json::from_value(row.clone()).unwrap();
     anchored.text = " ".into();
     (anchored.anchors[0].start, anchored.anchors[0].end) = (0, 1);
@@ -392,7 +392,7 @@ fn a_blank_title_reports_what_it_held() {
     assert_eq!(receipt.dropped_anchors.len(), 1);
     assert!(receipt.moved_anchors.is_empty());
 
-    row["document"]["title"] = anchored.to_value();
+    row["main"]["title"] = anchored.to_value();
     let loaded = Document::from_stored(&row.to_string()).unwrap();
     assert_eq!(loaded.document.document_card().title(), None);
     assert_eq!(loaded.warnings[0].path.as_deref(), Some("document.title"));
@@ -456,7 +456,7 @@ fn a_title_is_outside_the_field_count() {
 #[test]
 fn an_older_row_of_two_titles_does_not_load() {
     let mut row = stored(STORAGE_V0_154_0, &json!(""));
-    let items = row["document"]["payload"]["items"].as_array_mut().unwrap();
+    let items = row["main"]["payload"]["items"].as_array_mut().unwrap();
     items.push(json!({"type": "field", "key": "title", "value": "B"}));
     assert!(serde_json::from_value::<Document>(row).is_err());
 }

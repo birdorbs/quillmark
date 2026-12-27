@@ -195,7 +195,7 @@ export type {
 export type {
 	FieldSource,
 	ResolvedField,
-	ResolvedMain,
+	ResolvedDocumentCard,
 	ResolvedCard,
 	Resolved
 } from '../core/wasm.js';
