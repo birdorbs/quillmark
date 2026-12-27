@@ -3286,13 +3286,18 @@ impl QuillConfig {
 
         // A card is a part someone writes; a bodiless kind is the loader's one
         // view of a row in card costume: an `array<object>` on the parent is
-        // the row's spelling. A warning and not a refusal: the loader sees the proxy, not
-        // the fact — whether a kind interleaves among other kinds is a property
-        // of documents and the plate, and a bodiless positional kind is a card
-        // by the doctrine's first clause. `document` keeps the key unwarned: a form
-        // has no root prose.
+        // the row's spelling. A kind with an `array` field is a section over
+        // rows of its own, so it is not one. A warning and not a refusal: the
+        // loader sees the proxy, not the fact — whether a kind interleaves among
+        // other kinds is a property of documents and the plate, and a bodiless
+        // positional kind is a card by the doctrine's first clause. `document`
+        // keeps the key unwarned: a form has no root prose.
         for card in &card_kinds {
-            if card.body_enabled() {
+            let holds_rows = card
+                .fields
+                .values()
+                .any(|field| matches!(field.r#type, FieldType::Array));
+            if card.body_enabled() || holds_rows {
                 continue;
             }
             warnings.push(

@@ -129,7 +129,7 @@ schema:
       title: { type: text }
   skills:
     fields:
-      items: { type: array, items: { type: text } }
+      name: { type: text }
 "#,
     )]);
 
@@ -882,7 +882,8 @@ fn a_text_title_is_the_label_and_any_other_declares_the_title() {
 
 /// A card is a part someone writes. The loader sees the proxy (no body), never
 /// the fact (whether the kind interleaves), so it advises; and `document` keeps the
-/// key unwarned, a form having no root prose.
+/// key unwarned, a form having no root prose. A kind with an `array` field holds
+/// rows, so it is no row itself.
 #[test]
 fn a_bodiless_card_kind_warns_and_a_bodiless_document_card_does_not() {
     let (_, warnings) = QuillConfig::from_yaml_with_warnings(&with_header(
@@ -893,6 +894,17 @@ fn a_bodiless_card_kind_warns_and_a_bodiless_document_card_does_not() {
   itinerary:
     fields:
       leg: { type: text }
+  experience:
+    fields:
+      jobs:
+        type: array
+        items:
+          type: object
+          properties:
+            company: { type: text }
+  certifications:
+    fields:
+      names: { type: array, items: { type: text } }
   note:
     body:
     fields:

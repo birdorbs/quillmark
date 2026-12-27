@@ -71,7 +71,7 @@ def test_warnings_carry_the_loads_advisories(tmp_path):
         'quill:\n  name: "warn"\n  version: "1.0.0"\n  backend: "typst"\n  description: "W"\n'
         "schema:\n  document:\n    fields:\n      title: { type: text }\n"
         "  skills:\n"
-        "    fields:\n      items: { type: array, items: { type: text } }\n"
+        "    fields:\n      name: { type: text }\n"
     )
 
     quill = Quill.from_path(str(quill_dir))

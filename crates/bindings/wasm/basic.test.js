@@ -847,10 +847,8 @@ schema:
 
   skills:
     fields:
-      items:
-        type: array
-        items:
-          type: text
+      name:
+        type: text
 `
     const quill = Quill.fromTree(
       makeQuill({ name: 'warn_quill', plate: TEST_PLATE, quillYaml: WARNING_QUILL_YAML }),
