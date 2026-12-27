@@ -207,7 +207,7 @@ A footnote, float or `#place` is never claimed from outside. Put the `qm.region`
 
 ## Warn that a value does not fit
 
-A box of fixed size can shrink or cut off what it holds, and only the plate knows. `qm.warn(field, message)` says so: a render prints the message with the field it names, the app's editor shows it at the field, and the document still renders. `field` takes the addresses `qm.region` takes.
+A box of fixed size can shrink or cut off what it holds, and only the plate knows. `qm.warn(field, message)` says so: a render prints the message with the field it names, the app's editor shows it at the field, and the document still renders. `field` takes the addresses `qm.region` takes. The warning is content and fires only where it is placed, so a function joins it to the text it returns: `return qm.warn(..) + value`.
 
 ```typst
 #context {
