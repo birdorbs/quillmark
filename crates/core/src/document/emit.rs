@@ -41,7 +41,7 @@ pub struct DocumentAnchor {
     /// The body or content field holding the anchor.
     pub path: DocPath,
     /// The `$id` of the composable card `path` names; `None` on the document card
-    /// card.
+    /// .
     pub card_id: Option<String>,
     /// The text of the content line the anchor's start sits on, island slots
     /// removed.

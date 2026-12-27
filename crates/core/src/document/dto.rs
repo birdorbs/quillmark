@@ -782,13 +782,13 @@ pub fn from_stored(stored: StoredDocument) -> Result<super::Parsed, StorageError
     }
 }
 
-/// The warning a row owes for a composable card read as
-/// [`RENAMED_DOCUMENT_KIND`]. The host stores the row again, as it does any
+/// The warning a row owes for a composable card, or a `$seed` overlay, read as
+/// of [`RENAMED_DOCUMENT_KIND`]. The host stores the row again, as it does any
 /// other the read rewrote.
 fn renamed_kind() -> crate::error::Diagnostic {
     let mut warning = super::noncanonical_read();
     warning.message = format!(
-        "the kind `{DOCUMENT_KIND}` is the document card's, so a stored card of that kind reads \
+        "the kind `{DOCUMENT_KIND}` is the document card's, so one stored for a card reads \
          as `{RENAMED_DOCUMENT_KIND}`"
     );
     warning.hint = Some(format!(
@@ -798,8 +798,41 @@ fn renamed_kind() -> crate::error::Diagnostic {
     warning
 }
 
-fn document_from_stored(payload: DocumentV0_155_0) -> Result<super::Parsed, StorageError> {
+/// Move the `$seed` overlay for cards of kind `document`, and its comments, to
+/// [`RENAMED_DOCUMENT_KIND`], as its cards are. True where one moved.
+fn rename_seed(payload: &mut PayloadV0_155_0) -> bool {
+    let seed = payload.items.iter_mut().find_map(|item| match item {
+        PayloadItemV0_155_0::Seed { value } => Some(value),
+        _ => None,
+    });
+    let Some(seed) = seed.filter(|seed| !seed.contains_key(RENAMED_DOCUMENT_KIND)) else {
+        return false;
+    };
+    let Some(at) = seed.keys().position(|kind| kind == DOCUMENT_KIND) else {
+        return false;
+    };
+    let overlay = seed.shift_remove(DOCUMENT_KIND).expect("held above");
+    seed.shift_insert(at, RENAMED_DOCUMENT_KIND.to_string(), overlay);
+    for comment in &mut payload.nested_comments {
+        if let [
+            CommentPathSegmentV0_124_0::Key(key),
+            CommentPathSegmentV0_124_0::Key(kind),
+            ..,
+        ] = &mut comment.container_path[..]
+            && key == "$seed"
+            && kind == DOCUMENT_KIND
+        {
+            *kind = RENAMED_DOCUMENT_KIND.to_string();
+        }
+    }
+    true
+}
+
+fn document_from_stored(mut payload: DocumentV0_155_0) -> Result<super::Parsed, StorageError> {
     let mut warnings = Vec::new();
+    if rename_seed(&mut payload.main.payload) {
+        warnings.push(renamed_kind().with_path(crate::path::DocPath::document().to_string()));
+    }
     let (mut main, rewritten) = card_from_stored(payload.main)?;
     warnings.extend(rewritten.warnings(&crate::path::DocPath::document()));
     if main.quill().is_none() {
@@ -1257,8 +1290,8 @@ This body and the metadata above are an indorsement card.
         .document
     }
 
-    /// A row stores the document card as `main`, under every tag, and saves back
-    /// to the bytes it was read from.
+    /// A row stores the document card as `main`, and one of an older tag reads
+    /// equal and saves to the same bytes.
     #[test]
     fn a_row_stores_the_document_card_as_main() {
         let doc = sample();
@@ -1281,6 +1314,20 @@ This body and the metadata above are an indorsement card.
             let saved = serde_json::to_string(&read).unwrap();
             assert_eq!(saved, serde_json::to_string(&doc).unwrap(), "{schema}");
         }
+    }
+
+    /// So is what `$seed` holds for that kind, its comments with it.
+    #[test]
+    fn a_stored_seed_for_kind_document_is_kept() {
+        let source =
+            "~~~yaml\n$quill: q\n$seed:\n  note:\n    a: 1\n  chapter:\n    # why\n    b: 2\n~~~\n";
+        let doc = Document::parse(source).unwrap().document;
+        let row = serde_json::to_string(&doc).unwrap();
+        let row = row.replace("\"chapter\"", "\"document\"");
+        let parsed = from_stored(serde_json::from_str(&row).unwrap()).unwrap();
+        assert_eq!(parsed.warnings.len(), 1, "{:?}", parsed.warnings);
+        let kept = source.replace("chapter", "document_");
+        assert_eq!(parsed.document.to_markdown(), kept);
     }
 
     /// A card kind named `document` was one like any other, so a row may hold

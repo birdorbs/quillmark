@@ -319,8 +319,8 @@ export interface Addr {
 }
 
 /**
- * A card-only address, taken by the card-scoped verbs (`storeExt`, `getExt`, `commitFields`, …). An absent `card` targets the document card
- * card, a string the card holding that `$id`, a number the card at that
+ * A card-only address, taken by the card-scoped verbs (`storeExt`, `getExt`, `commitFields`, …). An absent `card` targets the document card,
+ * a string the card holding that `$id`, a number the card at that
  * index; a present `field` throws.
  */
 export interface CardAddr {
@@ -1704,7 +1704,7 @@ impl Document {
     /// splice over its literal text), and a `parse::dropped_construct` warning
     /// per construct the import dropped, its `path` the address written. An
     /// absent `addr.field` targets the body, an absent `addr.card` the document card
-    /// card.
+    /// .
     ///
     /// `opts` names the hash the writer read (`BaseOptions`): a value that
     /// hashes otherwise throws `edit::stale_base`.

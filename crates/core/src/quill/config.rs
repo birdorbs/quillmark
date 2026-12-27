@@ -291,7 +291,7 @@ impl CoercionError {
 
 /// The sections of a `Quill.yaml`, as its author and the loader spell them. A
 /// quill's backend section is named by its backend id, so none is an id.
-const SECTION_NAMES: &[&str] = &["quill", "schema", "document", "card_kinds"];
+const SECTION_NAMES: &[&str] = &["quill", "schema", "document", "main", "card_kinds"];
 
 /// The keys the `quill:` section reads.
 pub(crate) const QUILL_SECTION_KEYS: &[&str] = &[

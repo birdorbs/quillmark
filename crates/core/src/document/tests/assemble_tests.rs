@@ -77,7 +77,7 @@ fn test_structural_violations_are_refused() {
         let err = decompose(&markdown).expect_err(label);
         assert_eq!(err.code(), "parse::invalid_structure", "{label}: {err}");
     }
-    for kind in ["ITEMS", "123items", "my-items", "document"] {
+    for kind in ["ITEMS", "123items", "my-items", "document", "main"] {
         let markdown = format!("{root}# {kind} ::\n\nBody.");
         let err = decompose(&markdown).unwrap_err();
         assert_eq!(

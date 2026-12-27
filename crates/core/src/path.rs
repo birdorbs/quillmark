@@ -10,7 +10,7 @@
 //!
 //! ```text
 //! path   := root segment*
-//! root   := "document"                          // the document card
+//! root   := "document"                      // the document card
 //!         | "cards" "." kind "[" index "]"   // typed card
 //!         | "cards" "[" index "]"            // unknown-kind card (the only bare-index root)
 //! segment:= "." field | "[" index "]" | ".title" | ".body"

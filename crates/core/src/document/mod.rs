@@ -979,7 +979,7 @@ impl Serialize for SeedOverlay {
 ///
 /// Parse-time warnings are *not* document state: they ride out-of-band on
 /// [`Parsed`] from [`Document::parse`], the single owner. Equality and the
-/// storage DTO therefore cover only structural content (`document` and `cards`).
+/// storage DTO therefore cover only structural content (the document card and `cards`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(into = "StoredDocument", try_from = "StoredDocument")]
 pub struct Document {
@@ -996,7 +996,7 @@ impl Document {
     pub fn new(quill: QuillReference) -> Self {
         let mut payload = Payload::new();
         payload.set_quill(quill);
-        // Parsed main cards always carry the kind `document` (the parser sets
+        // A parsed document card always carries the kind `document` (the parser sets
         // it); match that shape so a blank document round-trips equal.
         payload.set_kind("document");
         Self {

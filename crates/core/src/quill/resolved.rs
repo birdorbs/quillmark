@@ -130,7 +130,7 @@ pub(crate) fn resolve_document(
         .map(|(index, card)| card_states(config, card, index, today))
         .collect();
     Resolved {
-        document_card: document_card,
+        document_card,
         cards,
     }
 }
@@ -369,7 +369,7 @@ schema:
             assert_eq!(
                 row(&states.document_card.fields, name).value.as_json(),
                 &plate[name],
-                "main row `{name}` must be byte-for-byte with the plate"
+                "document-card row `{name}` must be byte-for-byte with the plate"
             );
         }
         assert_eq!(

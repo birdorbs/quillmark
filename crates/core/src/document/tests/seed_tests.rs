@@ -76,10 +76,12 @@ $quill: q@1.0
     );
     let mut card = doc.document_card_mut();
 
-    assert!(matches!(
-        card.store_seed_overlay("document", json!({ "from": "A" })),
-        Err(crate::document::EditError::ReservedKind)
-    ));
+    for kind in ["document", "main"] {
+        assert!(matches!(
+            card.store_seed_overlay(kind, json!({ "from": "A" })),
+            Err(crate::document::EditError::ReservedKind)
+        ));
+    }
     assert!(matches!(
         card.store_seed_overlay("Bad-Kind", json!({ "from": "A" })),
         Err(crate::document::EditError::InvalidKindName(_))

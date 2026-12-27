@@ -563,6 +563,8 @@ fn html_shields_a_card_line() {
         ("<!-- todo\n\n# note :: N\n\n# note :: M", 0),
         ("<div>\n# note :: N\n</div>", 0),
         ("<div>\n# note :: N", 0),
+        ("<main> x\n# note :: N", 0),
+        ("<document> x\n# note :: N", 1),
         ("- <!--\n  x\n# note :: N", 1),
         ("<div>\n\n# note :: N\n\n</div>", 1),
         ("<!-- x -->\n# note :: N", 1),

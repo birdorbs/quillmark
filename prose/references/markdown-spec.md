@@ -979,7 +979,7 @@ backstop for content built without importing.
 `toMarkdown` always emits the **canonical form** of the root and every card:
 
 ```
-# <title>
+# document :: <title>
 
 ~~~yaml
 <payload items in source order>

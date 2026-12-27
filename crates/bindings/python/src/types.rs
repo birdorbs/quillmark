@@ -687,7 +687,7 @@ impl PyDocument {
         Ok(result)
     }
 
-    /// One composable card by index, same dict shape as `document`. An out-of-range
+    /// One composable card by index, same dict shape as `document_card`. An out-of-range
     /// `index` raises `edit::index_out_of_range`.
     fn card<'py>(&self, py: Python<'py>, index: isize) -> PyResult<Bound<'py, PyDict>> {
         let len = self.inner.cards().len();
@@ -949,7 +949,7 @@ impl PyDocument {
     }
 
     /// The `Content` at `field` (`None` the body) on `card` (`None` the document card
-    /// card), an absent field the empty content. Raises `QuillmarkError` on a
+    /// ), an absent field the empty content. Raises `QuillmarkError` on a
     /// bad card index, a malformed field name, or a present field value that is
     /// not content.
     #[pyo3(signature = (field=None, card=None))]
@@ -1169,7 +1169,7 @@ pub(crate) enum CardSel {
 }
 
 /// The index `card` names, a card id resolved to its card's, `None` the document card
-/// card. An id no card holds raises `edit::unknown_card_id`.
+/// . An id no card holds raises `edit::unknown_card_id`.
 fn card_position(doc: &Document, card: Option<CardSel>) -> PyResult<Option<isize>> {
     match card {
         None => Ok(None),

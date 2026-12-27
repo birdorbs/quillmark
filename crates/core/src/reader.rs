@@ -142,7 +142,7 @@ impl<'a> TypedReader<'a> {
     }
 
     /// The document card (`None`) or the composable card at `index`, as one
-    /// [`CardReader`]: the dispatch a binding addressing "main or card" takes.
+    /// [`CardReader`]: the dispatch a binding addressing "the document card or a card" takes.
     /// [`EditError::IndexOutOfRange`] as [`card`](Self::card).
     pub fn at(&self, index: Option<usize>) -> Result<CardReader<'_>, EditError> {
         match index {
