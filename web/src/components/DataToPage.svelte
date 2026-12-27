@@ -207,7 +207,7 @@
 		if (next === view || !quill || !doc) return;
 		if (timer !== undefined) recompile();
 		if (next !== 'Editor' && written[next] !== edits) {
-			texts[next] = next === 'JSON' ? JSON.stringify(quill.toAuthoring(doc), null, 2) : doc.toMarkdown().replace(/^\$(id: .*|kind: main)\n/gm, '');
+			texts[next] = next === 'JSON' ? JSON.stringify(quill.toAuthoring(doc), null, 2) : doc.toMarkdown().replace(/^~~~yaml\n\$id: .*\n~~~\n\n?|^\$id: .*\n/gm, '');
 			written[next] = edits;
 		}
 		view = next;

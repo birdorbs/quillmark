@@ -16,6 +16,7 @@
 		"build": "astro build",
 		"postbuild": "node scripts/llms.mjs",
 		"preview": "astro preview",
+		"check:demos": "node scripts/demos.mjs",
 		"converter": "converter/build.sh"
 	},
 	"devDependencies": {
@@ -27,7 +28,8 @@
 		"astro": "^7.5.2",
 		"starlight-links-validator": "^0.27.2",
 		"svelte": "^5.61.1",
-		"typescript": "^6.0.3"
+		"typescript": "^6.0.3",
+		"vite": "^8.4.2"
 	},
 	"dependencies": {
 		"@quillmark/fonts": "^0.6.1",
