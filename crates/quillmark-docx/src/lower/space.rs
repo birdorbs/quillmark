@@ -1214,19 +1214,9 @@ impl<'a> Flow<'a> {
                 Some(_) => {
                     self.separate(gap);
                     if self.cell.is_none()
-                        && !self.pending.is_empty()
                         && let Some((page, bottom)) = self.bottom
                     {
-                        let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending)
-                            .into_iter()
-                            .partition(|d| d.0 <= page);
-                        self.pending = later;
-                        let here = self.with_flow(due, page, Some(bottom));
-                        if !here.is_empty()
-                            && let Some(Block::Paragraph(p)) = self.out().last_mut()
-                        {
-                            p.content.insert(0, drawing_run(here));
-                        }
+                        self.anchor_in_spacer(page, bottom);
                     }
                 }
                 None => {}
@@ -1252,6 +1242,9 @@ impl<'a> Flow<'a> {
             self.broken = false;
             if let Some(above) = above {
                 self.separate(above);
+                if let Some((page, _)) = rows.top {
+                    self.anchor_in_spacer(page, body.doc.pages[page as usize].setup.margins.top);
+                }
                 if forced && let Some(Block::Paragraph(p)) = self.out().last_mut() {
                     p.props.page_break_before = true;
                 }
@@ -1273,6 +1266,21 @@ impl<'a> Flow<'a> {
         if let Some((page, bottom)) = rows.end {
             self.prev = Some(Prev::Bottom(page, bottom));
             self.bottom = rows.end;
+        }
+    }
+
+    /// Anchors the drawings waiting on `page` or before it in the spacer last
+    /// set, which starts at `top`.
+    fn anchor_in_spacer(&mut self, page: u32, top: f64) {
+        let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending)
+            .into_iter()
+            .partition(|d| d.0 <= page);
+        self.pending = later;
+        let here = self.with_flow(due, page, Some(top));
+        if !here.is_empty()
+            && let Some(Block::Paragraph(p)) = self.out().last_mut()
+        {
+            p.content.insert(0, drawing_run(here));
         }
     }
 
