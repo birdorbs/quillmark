@@ -90,7 +90,10 @@ const PRELUDE: &str = r#"{
     smallcaps: it => { h(hint: "smallcaps", edge: "open"); it; h(hint: "smallcaps", edge: "close") },
     v: it => {
       if type(it.amount) == fraction { h(hint: "fr") } else if type(it.amount) == length {
-        context { let by = it.amount.to-absolute(); if by < 0pt { h(hint: "pull", by: by) } }
+        context {
+          let by = it.amount.to-absolute()
+          if by < 0pt { h(hint: "pull", by: by) } else if not it.at("weak", default: false) { h(hint: "space", by: by) }
+        }
       }
       it
     },

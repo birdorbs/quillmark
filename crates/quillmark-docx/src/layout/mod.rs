@@ -455,6 +455,9 @@ pub enum PointHint {
     /// The block before and the block after are set apart by the room their
     /// region has left.
     Fill,
+    /// A fixed spacing of this much stands between the block before and the
+    /// block after.
+    Space(f64),
     /// A negative spacing pulls the block after it up by this much.
     Pull(f64),
     /// The name a reader without the face should use for `family`.

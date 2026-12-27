@@ -214,6 +214,9 @@ pub(super) enum Entry {
     /// A fractional spacing: the block after takes no measure of the gap
     /// above it, whose height is the room Typst's page break left.
     Fill,
+    /// A fixed spacing this tall, which the block after keeps where a
+    /// fractional one beside it leaves the gap unmeasured.
+    Space(f64),
     /// A negative spacing the document writes pulls the next paragraph or
     /// table up by this much.
     Pull(f64),
@@ -502,6 +505,9 @@ struct Flow<'a> {
     deepest_bottom: Option<(u32, f64)>,
     /// A fractional spacing stands above the next paragraph or table.
     fill: bool,
+    /// The fixed spacings above the next paragraph or table, which stand in
+    /// for a gap a fractional one leaves unmeasured.
+    fixed: f64,
     pending: Vec<(u32, Drawing)>,
     /// The z order of each waiting drawing that moves with the flow.
     flowing: HashSet<u32>,
@@ -643,6 +649,7 @@ impl<'a> Flow<'a> {
             columned: false,
             deepest_bottom: None,
             fill: false,
+            fixed: 0.0,
             pending: Vec::new(),
             flowing: HashSet::new(),
             measured: HashMap::new(),
@@ -742,10 +749,12 @@ impl<'a> Flow<'a> {
                 _ => {}
             },
             Entry::Fill => self.fill = true,
+            Entry::Space(by) => self.fixed += by,
             Entry::Pull(by) => self.pulled += by,
             Entry::Break => {
                 self.broken |= self.body.is_some();
                 self.fill = false;
+                self.fixed = 0.0;
             }
             Entry::Drawing(page, d) => self.pending.push((page, d)),
             Entry::Flowing(page, d) => {
@@ -841,11 +850,12 @@ impl<'a> Flow<'a> {
     }
 
     fn before(&mut self, at: &Placed) -> f64 {
+        let fixed = std::mem::take(&mut self.fixed);
         if std::mem::take(&mut self.fill) {
             return if self.broken {
                 0.0
             } else {
-                self.unmeasured(at)
+                self.unmeasured(at).max(fixed)
             };
         }
         match self.prev {
@@ -1199,8 +1209,11 @@ impl<'a> Flow<'a> {
         if self.cell.is_some() {
             self.flush(None);
         }
+        let fixed = std::mem::take(&mut self.fixed);
         let gap = match (rows.top, self.bottom) {
-            _ if std::mem::take(&mut self.fill) => None,
+            _ if std::mem::take(&mut self.fill) => {
+                (fixed > 0.0 && self.prev.is_some()).then(|| tw(fixed))
+            }
             (Some((page, first)), Some((p, bottom))) if p == page && t.props.float.is_none() => {
                 Some(tw(self.settle_owed(page, first - bottom)))
             }
