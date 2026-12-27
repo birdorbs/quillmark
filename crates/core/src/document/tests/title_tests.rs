@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use super::parse;
 use crate::document::{
     Card, Document, DocumentRevised, Edit, STORAGE_V0_124_0, STORAGE_V0_129_0, STORAGE_V0_131_0,
-    STORAGE_V0_134_0, STORAGE_V0_135_0, STORAGE_V0_153_0, STORAGE_V0_154_0, STORAGE_V0_155_0,
+    STORAGE_V0_134_0, STORAGE_V0_135_0, STORAGE_V0_153_0, STORAGE_V0_154_0, STORAGE_V0_157_0,
     TITLE_FIELD, Target,
 };
 use crate::path::{DocPath, DocSeg};
@@ -97,7 +97,7 @@ fn an_older_rows_title_field_is_the_cards_title() {
                 assert_eq!(held.is_plain(), title.is_string(), "{schema}");
             }
             let saved = serde_json::to_value(&doc).unwrap();
-            assert_eq!(saved["schema"], STORAGE_V0_155_0);
+            assert_eq!(saved["schema"], STORAGE_V0_157_0);
             let held = doc.document_card().title().unwrap().to_value();
             assert_eq!(saved["main"]["title"], held);
             assert_eq!(saved["main"]["kind"], "main");

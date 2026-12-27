@@ -13,7 +13,7 @@
   }),
   index-terms: d.index_terms,
   paper-size: if d.layout.paper_size == "a4" { "a4" } else { "us-letter" },
-  bibliography: if d.bibliography != none { bibliography(d.bibliography) },
+  bibliography: if d.at("$bibliography") != none { bibliography(d.at("$bibliography")) },
   figure-supplement: if d.layout.figure_supplement == "Figure" [Figure] else [Fig.],
 )
 #set table(inset: (x: 8pt, y: 4pt), stroke: (x, y) => if y <= 1 { (top: 0.5pt) },

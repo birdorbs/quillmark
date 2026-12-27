@@ -13,7 +13,7 @@
 //! root   := "document"                      // the document card
 //!         | "cards" "." kind "[" index "]"   // typed card
 //!         | "cards" "[" index "]"            // unknown-kind card (the only bare-index root)
-//! segment:= "." field | "[" index "]" | ".title" | ".body"
+//! segment:= "." field | "[" index "]" | ".title" | ".body" | ".bibliography"
 //! kind   := [a-z_][a-z0-9_]*
 //! field  := (plain | escape)*
 //! plain  := any byte other than "." "[" "]" "\"
@@ -33,7 +33,9 @@
 //! Every document-model path is **rooted**, which makes the grammar total
 //! against a field named for a root: a document-card field literally named `cards` is
 //! `document.cards`. A card's title is `<root>.title`, which a field named `title`
-//! shares, since a write of that field writes the title. One residual: a field
+//! shares, since a write of that field writes the title. The document's
+//! bibliography is `document.bibliography`, which a field of that name reads as
+//! where its quill declares no slot. One residual: a field
 //! literally named `body` renders `<root>.body` and collides with the body
 //! terminal, accepted, not guarded.
 //!
@@ -45,7 +47,7 @@
 //! [`field`](DocPath::field) segment: the one **unrooted** form, verbatim and
 //! never parsed.
 
-use crate::document::TITLE_FIELD;
+use crate::document::{BIBLIOGRAPHY_FIELD, TITLE_FIELD};
 use crate::value::PathSegment;
 use std::fmt;
 use std::str::FromStr;
@@ -69,16 +71,21 @@ pub enum DocSeg {
     /// A card's or the document's title (`.title`), under the root alone. A
     /// kind declaring a field named `title` reads it there too.
     Title,
+    /// The document's bibliography (`.bibliography`), under `document` alone. A
+    /// field of that name reads as it too.
+    Bibliography,
     /// A composable or document card's body (`.body`), always terminal.
     Body,
 }
 
 impl DocSeg {
-    /// The payload key this segment names: a field's own, or the title's.
+    /// The payload key this segment names: a field's own, the title's, or that
+    /// of a field named as the bibliography is.
     pub fn key(&self) -> Option<&str> {
         match self {
             DocSeg::Field { name } => Some(name),
             DocSeg::Title => Some(TITLE_FIELD),
+            DocSeg::Bibliography => Some(BIBLIOGRAPHY_FIELD),
             _ => None,
         }
     }
@@ -108,6 +115,13 @@ impl DocPath {
         }
     }
 
+    /// The bibliography's anchor, `document.bibliography`.
+    pub fn bibliography() -> Self {
+        Self {
+            segs: vec![DocSeg::Document, DocSeg::Bibliography],
+        }
+    }
+
     /// The document card's body anchor, `document.body`.
     pub fn document_body() -> Self {
         Self {
@@ -128,11 +142,15 @@ impl DocPath {
 
     /// This path extended by a field segment. The name is stored verbatim, so
     /// a config-space prefix (`$seed.<kind>`) can ride as an opaque head. Under
-    /// a root, `title` is the [title](DocSeg::Title).
+    /// a root, `title` is the [title](DocSeg::Title), and under `document`,
+    /// `bibliography` is the [bibliography](DocSeg::Bibliography).
     pub fn field(&self, name: &str) -> Self {
         if name == TITLE_FIELD && matches!(self.segs[..], [DocSeg::Document | DocSeg::Card { .. }])
         {
             return self.title();
+        }
+        if name == BIBLIOGRAPHY_FIELD && self.segs == [DocSeg::Document] {
+            return self.pushing(DocSeg::Bibliography);
         }
         self.pushing(DocSeg::Field {
             name: name.to_owned(),
@@ -205,6 +223,7 @@ impl fmt::Display for DocPath {
                 }
                 DocSeg::Index { index } => write!(f, "[{index}]")?,
                 DocSeg::Title => write!(f, ".{TITLE_FIELD}")?,
+                DocSeg::Bibliography => write!(f, ".{BIBLIOGRAPHY_FIELD}")?,
                 DocSeg::Body => f.write_str(".body")?,
             }
         }
@@ -265,7 +284,13 @@ impl FromStr for DocPath {
         // accepted residual collision.
         if matches!(segs.first(), Some(DocSeg::Field { name }) if name == "document") {
             let mut out = vec![DocSeg::Document];
-            out.extend(tail_segs(&segs[1..]));
+            match &segs[1..] {
+                [DocSeg::Field { name }, rest @ ..] if name == BIBLIOGRAPHY_FIELD => {
+                    out.push(DocSeg::Bibliography);
+                    out.extend_from_slice(rest);
+                }
+                rest => out.extend(tail_segs(rest)),
+            }
             return Ok(DocPath { segs: out });
         }
 
@@ -434,6 +459,15 @@ mod tests {
         let cases = [
             (DocPath::document(), "document"),
             (DocPath::document().title(), "document.title"),
+            (DocPath::bibliography(), "document.bibliography"),
+            (
+                DocPath::document().field("bibliography").field("x"),
+                "document.bibliography.x",
+            ),
+            (
+                DocPath::card(Some("k"), 0).field("bibliography"),
+                "cards.k[0].bibliography",
+            ),
             (
                 DocPath::card(Some("k"), 0).title().field("x"),
                 "cards.k[0].title.x",

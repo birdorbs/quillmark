@@ -12,8 +12,9 @@ impl Quill {
     /// content someone keeps is a template.
     ///
     /// It is [`seed_document`](Self::seed_document) with every declared
-    /// `example:` committed as its cell's value and each kind's `body.example`
-    /// as its body, at rest as a seeded document is. A slot declaring none
+    /// `example:` committed as its cell's value, each kind's `body.example`
+    /// as its body and `bibliography.example` as the bibliography, at rest as a
+    /// seeded document is. A slot declaring none
     /// composes one from the slots below it: a typed dictionary from its
     /// properties, an array as one element from its `items`, a typed table
     /// as one row from its columns, a matrix as its roster's first member
@@ -23,12 +24,22 @@ impl Quill {
     ///
     /// `None` where the quill declares no example the document would commit.
     pub fn example_document(&self) -> Option<Document> {
-        let committed = std::cell::Cell::new(false);
-        let document = seed::document_with(self, |card| {
-            let overlay = example_overlay(card)?;
-            committed.set(true);
-            Some(overlay)
-        });
+        let bibliography = self
+            .config()
+            .bibliography
+            .as_ref()
+            .and_then(|b| b.example.clone())
+            .filter(|text| !text.trim().is_empty());
+        let committed = std::cell::Cell::new(bibliography.is_some());
+        let document = seed::document_with(
+            self,
+            |card| {
+                let overlay = example_overlay(card)?;
+                committed.set(true);
+                Some(overlay)
+            },
+            bibliography,
+        );
         committed.get().then_some(document)
     }
 }

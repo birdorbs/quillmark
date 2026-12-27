@@ -1600,7 +1600,7 @@ fn reference(isl: &Island, next: Option<&Island>, draw: Option<Draw<'_>>) -> Str
         }
         let key = escape_string(&item.key);
         if name == Named::Label {
-            let entry = draw.is_some_and(|d| d.index.entry(&item.key).is_some());
+            let entry = draw.is_some_and(|d| d.index.is_entry(&item.key));
             let typed = typed(std::slice::from_ref(item));
             // What is typed holds its own suffix, so a call prints this only
             // beside what it resolves.
@@ -1629,9 +1629,8 @@ fn reference(isl: &Island, next: Option<&Island>, draw: Option<Draw<'_>>) -> Str
                 .unwrap_or(whole.items.len());
             typed(&whole.items[i..end])
         };
-        let bib = draw.and_then(|d| d.index.entry(&item.key)).unwrap_or(0);
         out.push_str(&format!(
-            "#_qm-cite(\"{key}\", \"{form}\", {suffix}, {bib}, {typed})"
+            "#_qm-cite(\"{key}\", \"{form}\", {suffix}, {typed})"
         ));
     }
     if apart {

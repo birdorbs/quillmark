@@ -70,7 +70,7 @@ Some paths are never part of a quill: `.git`, `target`, `node_modules` and `out`
 
 ## `schema` section
 
-`schema:` declares what a document holds, one entry per card: `document`, the document card, and each [card kind](#card-kinds). Every entry takes the same keys: `fields`, and optionally `label`, `description`, `title` and `body`. A card kind also takes `seed`. A document's first card is its document card, and each card after it names its kind on the line that opens it.
+`schema:` declares what a document holds, one entry per card: `document`, the document card, and each [card kind](#card-kinds). Every entry takes the same keys: `fields`, and optionally `label`, `description`, `title` and `body`. `document` also takes [`bibliography`](#bibliography), and a card kind `seed`. A document's first card is its document card, and each card after it names its kind on the line that opens it.
 
 Field keys are `snake_case` at every depth, and `body` is reserved for the card's own body, as `title` is where the card declares a [`title`](#card-level-title). A field named `title` holds the card's title, so it is one line of `text` or `richtext`. Fields display in the order they are declared.
 
@@ -143,7 +143,6 @@ An `example` may sit beside a `default`, and on an optional field. A table's `ex
 | `object` | A map of named `properties` |
 | `matrix` | The held members of a fixed roster ([matrix](#matrix-a-vocabulary-the-author-ticks)) |
 | `image` | A picture the writer supplies, `{src, alt}` ([below](#image)) |
-| `bibliography` | The works a document cites, as BibTeX ([below](#bibliography)) |
 
 ### Choosing among `enum`, `text`, and `richtext`
 
@@ -195,17 +194,6 @@ Bound what the plate cannot draw or the document cannot mean, such as a font siz
 ### Image
 
 An `image` field holds `{src, alt}`. `src` is a relative path such as `images/logo.png`, naming an attachment the host supplies ([key grammar](typst-backend.md#writer-supplied-images)), and `alt` describes the picture. A bare string is read as `src`. A plate draws it with [`qm.image`](typst-backend.md#images). It takes no `default` or `example`, and an `acroform` quill does not support it.
-
-### Bibliography
-
-A `bibliography` field holds BibTeX, the contents of a `.bib` file, and its entries' keys are what the document [cites](../authoring/markdown-syntax.md#references-and-citations):
-
-```yaml
-references: |
-  @book{knuth1984, author = {Knuth, Donald}, title = {The TeXbook}, year = 1984}
-```
-
-A plate draws it with Typst's [`bibliography`](typst-backend.md#papers). An entry that does not read is left out with a warning. An `acroform` quill does not support it.
 
 ## Enums
 
@@ -361,6 +349,26 @@ classification:
   values: [UNCLASSIFIED, CUI, SECRET]
   ui: { blank_title: "(no marking)" }
 ```
+
+## Bibliography
+
+A document has one bibliography, the works its text and its cards [cite](../authoring/markdown-syntax.md#references-and-citations). A quill whose plate draws it declares `bibliography:` on `document`:
+
+```yaml
+schema:
+  document:
+    bibliography:
+      description: The papers and reports the study draws on.
+      example: |
+        @book{knuth1984, author = {Knuth, Donald}, title = {The TeXbook}, year = 1984}
+    body:
+```
+
+A bare `bibliography:` is enough. It takes two keys: `description`, what the document cites, and `example`, made-up works for the [example document](#example). The plate chooses the citation style.
+
+A writer puts the contents of a `.bib` file under `$bibliography` in the document's first block, and the plate reads it as [`$bibliography`](typst-backend.md#papers). An entry that does not read is left out with a warning. Its address is `document.bibliography`, so a quill that declares it has no field named `bibliography`.
+
+Under a quill that declares none, a document keeps its bibliography, which draws a warning, and each citation prints as typed. An `acroform` quill declares none.
 
 ## Card kinds
 

@@ -543,7 +543,7 @@ impl PyDocument {
     /// advances only when the wire format changes, not on every release.
     #[staticmethod]
     fn current_storage_version() -> &'static str {
-        quillmark_core::document::STORAGE_V0_155_0
+        quillmark_core::document::STORAGE_V0_157_0
     }
 
     /// The Quillmark Markdown rules.
@@ -620,6 +620,29 @@ impl PyDocument {
     #[getter]
     fn quill_ref(&self) -> String {
         self.inner.quill_reference().to_string()
+    }
+
+    /// The works the document cites, as BibTeX source: `$bibliography` in its
+    /// markdown. `None` where it has none.
+    #[getter]
+    fn bibliography(&self) -> Option<&str> {
+        self.inner.bibliography()
+    }
+
+    /// The hash of the bibliography, the `base_hash` `set_bibliography` checks.
+    fn bibliography_hash(&self) -> String {
+        self.inner.bibliography_hash()
+    }
+
+    /// Replace the document's bibliography with BibTeX source, stored as given.
+    /// `None` or blank text removes it. `base_hash` is the hash the writer read
+    /// (`bibliography_hash`): a bibliography that hashes otherwise raises
+    /// `edit::stale_base` and is left unchanged.
+    #[pyo3(signature = (text, *, base_hash=None))]
+    fn set_bibliography(&mut self, text: Option<&str>, base_hash: Option<&str>) -> PyResult<()> {
+        self.inner
+            .set_bibliography(text, base_hash)
+            .map_err(|e| convert_edit_error(e, &quillmark_core::path::DocPath::document()))
     }
 
     /// Return a fresh `Document` handle with the same parsed state.

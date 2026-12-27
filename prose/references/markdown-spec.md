@@ -173,8 +173,8 @@ document opening with `---` front matter has no fields block and fails with
 ### 3.3 System Metadata (`$`)
 
 A block's YAML payload may contain **`$`-prefixed reserved keys** that carry
-system metadata. The set is **closed**: only `$quill`, `$id`, `$ext` and
-`$seed` are accepted, and any other `$`-prefixed key is a parse error. `$kind`
+system metadata. The set is **closed**: only `$quill`, `$id`, `$ext`, `$seed`
+and `$bibliography` are accepted, and any other `$`-prefixed key is a parse error. `$kind`
 and `$title` name what the `#` line writes, and their errors say so. These keys
 are read by the same YAML parser that handles the rest of the payload and are
 then taken out of the field set (§3.4).
@@ -183,7 +183,8 @@ In the typed model, the `$` entries are typed variants of the payload-item list
 (`PayloadItem::Quill`, `PayloadItem::Id`, and `PayloadItem::Meta` keyed by
 `MetaKey::Ext` / `MetaKey::Seed`), interleaved in source order with user fields
 and YAML comments, and read through `card.quill()`, `card.id()`, `card.ext()`
-and `card.seed()`. The kind and the title are the card's own, read through
+and `card.seed()`. The bibliography is the document's own, read through
+`document.bibliography()`. The kind and the title are the card's own, read through
 `card.kind()` and `card.title()`; the root's kind is `document`, by position.
 
 - **`$quill: <name>@<version>`**: binds the document to a quill (see §3.5
@@ -218,11 +219,18 @@ and `card.seed()`. The kind and the title are the card's own, read through
   plate JSON consumed by backends; unlike `$ext` the seeding layer interprets
   it. Overlays are validated advisorily by
   `Quill::validate` and never gate render. An empty `$seed: {}` is preserved.
+- **`$bibliography: <BibTeX>`**: the works the document cites, on the **root
+  only**; a card carrying one is a parse error. A string, carried verbatim. A
+  sequence or mapping is a parse error. A null or blank one is no bibliography
+  and is not written back. A backend reads its entries at render, so malformed
+  BibTeX is no parse error. It reaches the plate JSON as `$bibliography` where
+  the quill declares `bibliography:`.
 
 - `$` metadata entries may appear at any position within the payload, and
   may be interleaved with data fields. The emitter preserves source order
   (see §9); newly constructed metadata that does not have a source-order
   is emitted in the canonical key order `$quill`, `$id`, `$ext`, `$seed`.
+  `$bibliography` keeps no position: it is emitted last, below the fields.
 - A duplicate `$key` within a single block is a parse error (a YAML mapping
   cannot carry two entries under the same key).
 - An invalid `$quill` reference is a parse error.
@@ -1061,7 +1069,8 @@ Parse errors include:
   fields with no fence; an indented fence; a fence with another info string; or
   text or a card above the block.
 - The root's fields missing `$quill`.
-- A card's fields declaring `$quill` or `$seed`, or the root's declaring `$id`.
+- A card's fields declaring `$quill`, `$seed` or
+  `$bibliography`, or the root's declaring `$id`.
 - `$kind` in a block (`parse::kind_in_block`), and `$title`.
 - A card line whose word is no card kind (§3.1).
 - A duplicate `$key` within a single block (caught by the YAML parser as a

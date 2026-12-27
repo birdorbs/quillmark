@@ -77,12 +77,9 @@ pub fn generate_lib_typ(
         return Err(e);
     }
     let ink_literal = ink_literal(cg.ink);
-    let bibliographies = wrap_array(
-        index
-            .bibliographies()
-            .iter()
-            .map(|(_, source)| format!("bytes(\"{}\")", escape_string(source)))
-            .collect(),
+    let bibliography = index.bibliography().map_or_else(
+        || "none".to_string(),
+        |source| format!("bytes(\"{}\")", escape_string(source)),
     );
     let offered_literal = wrap_dict(
         families
@@ -107,7 +104,7 @@ pub fn generate_lib_typ(
             + data_literal.len()
             + ink_literal.src.len()
             + offered_literal.len()
-            + bibliographies.len(),
+            + bibliography.len(),
     );
     let mut cursor = 0usize;
     let mut blocks_at = 0usize;
@@ -117,7 +114,7 @@ pub fn generate_lib_typ(
         ("{version}", HELPER_VERSION),
         ("{meta_literal}", meta.meta_literal()),
         ("{offered_literal}", offered_literal.as_str()),
-        ("{bibliographies}", bibliographies.as_str()),
+        ("{bibliography}", bibliography.as_str()),
         ("{content_blocks}", cg.blocks.as_str()),
         ("{data_literal}", data_literal.as_str()),
         ("{ink_literal}", ink_literal.src.as_str()),
@@ -459,15 +456,7 @@ impl<'m> Codegen<'m> {
                 )
             }
             (Lower::Image, _) => self.image_field(path, value),
-            (Lower::Bibliography, _) => {
-                let at = plate_addr_to_doc_path(path, &self.card_kinds);
-                let mut held = self.index.bibliographies().iter();
-                let expr = match held.position(|(p, _)| Some(p) == at.as_ref()) {
-                    Some(n) => format!("_qm-bibliographies.at({n})"),
-                    None => "none".to_string(),
-                };
-                (expr, None)
-            }
+            (Lower::Bibliography, _) => ("_qm-bibliography".to_string(), None),
             (
                 Lower::Native,
                 serde_json::Value::String(_)
@@ -688,7 +677,7 @@ enum Lower<'a> {
     Date(DateKind),
     /// `image`: an attachment reference, drawn through `qm.image`.
     Image,
-    /// `bibliography`: the bytes of its entries that read, `none` where none
+    /// The bibliography: the bytes of its entries that read, `none` where none
     /// does, for a plate's own `bibliography(..)`.
     Bibliography,
     /// The element node, absent where an array declares no `items`.

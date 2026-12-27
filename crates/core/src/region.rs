@@ -167,7 +167,7 @@ pub fn field_boxes(regions: &[RenderedRegion], field: &str) -> Vec<RenderedRegio
 
 use std::collections::HashSet;
 
-use crate::document::TITLE_FIELD;
+use crate::document::{BIBLIOGRAPHY_FIELD, BIBLIOGRAPHY_KEY, TITLE_FIELD};
 use crate::path::{DocPath, DocSeg};
 use crate::quill::{CardSchema, FieldSchema, QuillConfig, TITLE_KEY, VARIANT_DISCRIMINANT_KEY};
 
@@ -252,13 +252,15 @@ fn plate_tail_to_segs(base: DocPath, tail: &str) -> Option<DocPath> {
 
 /// Translate a backend plate-space geometry address into a canonical
 /// [`DocPath`], resolving the per-kind ordinal to the absolute card index via
-/// `card_kinds`. The grammar is what geometry emits: `$body`, `$title`, `<tail>` (document card),
+/// `card_kinds`. The grammar is what geometry emits: `$body`, `$title`, `$bibliography`, `<tail>`
+/// (document card),
 /// and `$cards.<kind>.<ord>.<tail>`. `None` for an address outside it, or one
 /// naming a card the kind list cannot place.
 pub fn plate_addr_to_doc_path(addr: &str, card_kinds: &[Option<&str>]) -> Option<DocPath> {
     match addr {
         "$body" => return Some(DocPath::document_body()),
         TITLE_KEY => return Some(DocPath::document().title()),
+        BIBLIOGRAPHY_KEY => return Some(DocPath::bibliography()),
         _ => {}
     }
     if let Some(rest) = addr.strip_prefix("$cards.") {
@@ -305,6 +307,7 @@ fn plate_tail(schema: Option<&CardSchema>, tail: &[DocSeg]) -> Option<String> {
                 let key = schema.map_or(TITLE_FIELD, |s| s.plate_key(TITLE_FIELD));
                 out.push_str(key);
             }
+            DocSeg::Bibliography => out.push_str(BIBLIOGRAPHY_FIELD),
             DocSeg::Field { name } => {
                 if name.is_empty()
                     || name.bytes().all(|b| b.is_ascii_digit())
@@ -326,7 +329,8 @@ fn plate_tail(schema: Option<&CardSchema>, tail: &[DocSeg]) -> Option<String> {
 /// `references.0`, `cards.<kind>[<abs>].<tail>` → `$cards.<kind>.<ord>.<tail>`),
 /// resolving the absolute card index to its per-kind ordinal via `card_kinds`.
 /// The inverse of [`plate_addr_to_doc_path`], for the `field`-taking queries;
-/// `config` says whether a card's title is its plate's `$title` or its `title`.
+/// `config` says whether a card's title is its plate's `$title` or its `title`,
+/// and the bibliography its `$bibliography` or a field of that name.
 /// `None` when the path is not a geometry address, names a card the kind list
 /// cannot place, or is one plate space cannot spell.
 pub fn doc_path_to_plate_addr(
@@ -336,6 +340,9 @@ pub fn doc_path_to_plate_addr(
 ) -> Option<String> {
     match path.segs() {
         [DocSeg::Document, DocSeg::Body] => Some("$body".to_string()),
+        [DocSeg::Document, DocSeg::Bibliography] if config.bibliography.is_some() => {
+            Some(BIBLIOGRAPHY_KEY.to_string())
+        }
         [DocSeg::Document, tail @ ..] if !tail.is_empty() => {
             plate_tail(Some(&config.document), tail)
         }
@@ -636,10 +643,11 @@ mod tests {
     fn to_doc(addr: &str) -> Option<String> {
         plate_addr_to_doc_path(addr, KINDS).map(|p| p.to_string())
     }
-    /// `document` and `note` describe a title; `annotation` does not.
+    /// `document` declares a title and a bibliography, `note` a title;
+    /// `annotation` neither.
     fn titled() -> QuillConfig {
         QuillConfig::from_yaml(
-            "quill: { name: t, version: 0.1.0, backend: typst, description: t }\nschema:\n  document: { title:, fields: {} }\n  note: { title:, fields: {} }\n  annotation: { fields: { title: { type: text } } }\n",
+            "quill: { name: t, version: 0.1.0, backend: typst, description: t }\nschema:\n  document: { title:, bibliography:, fields: {} }\n  note: { title:, fields: {} }\n  annotation: { fields: { title: { type: text } } }\n",
         )
         .unwrap()
     }
@@ -665,6 +673,7 @@ mod tests {
             ("$cards.note.1.refs.0", "cards.note[2].refs[0]"),
             ("$cards.note.0.addr.city", "cards.note[0].addr.city"),
             ("$title", "document.title"),
+            ("$bibliography", "document.bibliography"),
             ("$cards.note.1.$title", "cards.note[2].title"),
             ("$cards.annotation.0.title", "cards.annotation[1].title"),
         ] {

@@ -11,6 +11,7 @@ use super::{
     CalendarDate, CardSchema, CoercionError, FieldSchema, FieldType, Leniency, MATRIX_HELD_KEY,
     MATRIX_TITLE_KEY, Quill, QuillConfig, TODAY, VARIANT_DISCRIMINANT_KEY, seed,
 };
+use crate::document::BIBLIOGRAPHY_KEY;
 use crate::normalize::{normalize_document, normalize_field_name};
 use crate::path::DocPath;
 use crate::quill::{TITLE_KEY, blank};
@@ -110,8 +111,13 @@ impl QuillConfig {
             })
             .collect();
 
-        Ok(Document::from_parts(final_document_card, cards_resolved)
-            .to_plate_json_gated(self.document.body_enabled(), Some(&card_bodies)))
+        let bibliography = normalized.bibliography().map(str::to_string);
+        let mut data = Document::from_parts(final_document_card, cards_resolved, None)
+            .to_plate_json_gated(self.document.body_enabled(), Some(&card_bodies));
+        if self.bibliography.is_some() {
+            data[BIBLIOGRAPHY_KEY] = bibliography.into();
+        }
+        Ok(data)
     }
 
     /// [`compile_data`](Self::compile_data) behind the `$quill` pairing check.
@@ -169,7 +175,11 @@ impl QuillConfig {
             rebuild_payload_with_meta(doc.document_card(), coerced_payload),
             doc.document_card().body().clone(),
         );
-        let coerced_doc = Document::from_parts(coerced_document_card, coerced_cards);
+        let coerced_doc = Document::from_parts(
+            coerced_document_card,
+            coerced_cards,
+            doc.bibliography().map(str::to_string),
+        );
 
         self.validate_document(&coerced_doc)
             .map_err(|errors| validation_errors(&errors))?;
@@ -898,6 +908,9 @@ fn schema_cards<'a>(
 fn validate_unclaimed(config: &QuillConfig, doc: &Document) -> Vec<Diagnostic> {
     let kinds: Vec<&str> = config.card_kinds.iter().map(|k| k.name.as_str()).collect();
     let mut diags = Vec::new();
+    if config.bibliography.is_none() && doc.bibliography().is_some() {
+        diags.push(bibliography_disabled_warning());
+    }
     for (schema, card, path) in schema_cards(config, doc) {
         let Some(schema) = schema else {
             if let Some(kind) = card.kind() {
@@ -1258,6 +1271,20 @@ pub(crate) fn body_disabled_warning(path: &DocPath, card: &str) -> Diagnostic {
     .with_hint("Remove the body content, or declare `body:` on the card kind.".to_string())
 }
 
+pub(crate) fn bibliography_disabled_warning() -> Diagnostic {
+    Diagnostic::new(
+        Severity::Warning,
+        "The document has a bibliography, but the quill declares no `bibliography:`: it will not \
+         render, and each citation prints as typed."
+            .to_string(),
+    )
+    .with_code("validation::bibliography_disabled".to_string())
+    .with_path(DocPath::bibliography().to_string())
+    .with_hint(
+        "Remove `$bibliography`, or declare `bibliography:` on the quill's `document`.".to_string(),
+    )
+}
+
 /// The `backend::declined_construct` warnings a render of `doc` raises: the
 /// plate a render compiles, defaults and coercion applied. A document that
 /// does not compile draws none.
@@ -1286,25 +1313,6 @@ fn each_content_leaf(
         Some(codec) => f(path, codec, json),
         None => field.each_child(json, path, &mut |child, value, at| {
             each_content_leaf(child, value, at, f)
-        }),
-    }
-}
-
-fn each_bibliography(
-    field: &FieldSchema,
-    value: &serde_json::Value,
-    path: &DocPath,
-    each: &mut dyn FnMut(&DocPath, &str),
-) {
-    match field.r#type {
-        FieldType::Bibliography => {
-            if let Some(source) = value.as_str().filter(|s| !s.trim().is_empty()) {
-                each(path, source);
-            }
-        }
-        _ if field.r#type.is_leaf() => {}
-        _ => field.each_child(value, path, &mut |child, v, at| {
-            each_bibliography(child, v, at, each)
         }),
     }
 }
@@ -1398,22 +1406,6 @@ impl QuillConfig {
             }
         });
         crate::attachment::distinct(keys.iter().map(String::as_str))
-    }
-
-    /// Call `each` on every `bibliography` value of the plate JSON `data` that
-    /// is not blank, with its path, in document order.
-    pub fn each_plate_bibliography(
-        &self,
-        data: &serde_json::Value,
-        each: &mut dyn FnMut(&DocPath, &str),
-    ) {
-        self.each_plate_card(data, &mut |schema, obj, path| {
-            for (key, value) in obj {
-                if let Some((name, field)) = schema.plate_cell(key) {
-                    each_bibliography(field, value, &path.field(name), each);
-                }
-            }
-        });
     }
 
     /// Call `each` on every content field and body of the plate JSON `data`, at

@@ -8,6 +8,7 @@ use quillmark_content::model::{
     BlockKind, Codec, ContainerKind, Content, HARD_BREAK, ISLAND_SLOT, Island, IslandType, MarkKind,
 };
 
+use quillmark_core::document::BIBLIOGRAPHY_KEY;
 use quillmark_core::error::{Diagnostic, Severity};
 use quillmark_core::path::DocPath;
 use quillmark_core::quill::QuillConfig;
@@ -20,9 +21,10 @@ pub struct DocIndex {
     /// The content field holding the first thing in document order each label
     /// sits on.
     labels: HashMap<String, DocPath>,
-    /// Each entry's key, to its field's place in `bibliographies`.
-    keys: HashMap<String, usize>,
-    bibliographies: Vec<(DocPath, String)>,
+    /// The key of each bibliography entry that reads.
+    keys: HashSet<String>,
+    /// Those entries' source, where one reads.
+    bibliography: Option<String>,
 }
 
 /// What a reference's key names. A label wins over a bibliography key.
@@ -35,7 +37,7 @@ pub enum Named {
 
 impl DocIndex {
     pub fn names(&self, key: &str) -> Named {
-        match (self.labels.contains_key(key), self.keys.contains_key(key)) {
+        match (self.labels.contains_key(key), self.keys.contains(key)) {
             (true, _) => Named::Label,
             (false, true) => Named::Entry,
             (false, false) => Named::Nothing,
@@ -50,23 +52,14 @@ impl DocIndex {
     pub fn read(config: &QuillConfig, data: &serde_json::Value) -> (Self, Vec<Diagnostic>) {
         let mut index = DocIndex::default();
         let mut diags = Vec::new();
-        config.each_plate_bibliography(data, &mut |at, source| {
+        if let Some(source) = data.get(BIBLIOGRAPHY_KEY).and_then(|v| v.as_str()) {
             let read = Bibliography::read(source);
-            diags.extend(read.dropped.iter().map(|d| dropped_entry(at, d)));
-            diags.extend(read.fields.iter().map(|f| dropped_field(at, f)));
-            if read.keys.is_empty() {
-                return;
-            }
-            let place = index.bibliographies.len();
-            for key in read.keys {
-                if let Some(&first) = index.keys.get(&key) {
-                    diags.push(shared_key(at, &key, &index.bibliographies[first].0));
-                } else {
-                    index.keys.insert(key, place);
-                }
-            }
-            index.bibliographies.push((at.clone(), read.source));
-        });
+            let at = DocPath::bibliography();
+            diags.extend(read.dropped.iter().map(|d| dropped_entry(&at, d)));
+            diags.extend(read.fields.iter().map(|f| dropped_field(&at, f)));
+            index.bibliography = (!read.keys.is_empty()).then_some(read.source);
+            index.keys = read.keys.into_iter().collect();
+        }
         let mut refs: Vec<(DocPath, String)> = Vec::new();
         config.each_plate_content(data, &mut |at, content| {
             each_label(content, &mut |label| match index.labels.get(label) {
@@ -85,7 +78,7 @@ impl DocIndex {
         });
         for (at, key) in &refs {
             let labelled = index.labels.contains_key(key);
-            let (code, message, hint) = match (labelled, index.keys.contains_key(key)) {
+            let (code, message, hint) = match (labelled, index.keys.contains(key)) {
                 (false, false) => (
                     "ref::unresolved",
                     format!(
@@ -118,20 +111,19 @@ impl DocIndex {
         (index, diags)
     }
 
-    /// Each `bibliography` field holding an entry that reads, with the source
-    /// of those entries.
-    pub fn bibliographies(&self) -> &[(DocPath, String)] {
-        &self.bibliographies
+    /// The source of the bibliography's entries that read, `None` where none
+    /// does.
+    pub fn bibliography(&self) -> Option<&str> {
+        self.bibliography.as_deref()
     }
 
     pub fn label(&self, label: &str) -> Option<&DocPath> {
         self.labels.get(label)
     }
 
-    /// The place in [`bibliographies`](Self::bibliographies) of the first field
-    /// holding an entry under `key`.
-    pub fn entry(&self, key: &str) -> Option<usize> {
-        self.keys.get(key).copied()
+    /// Whether the bibliography holds an entry that reads under `key`.
+    pub fn is_entry(&self, key: &str) -> bool {
+        self.keys.contains(key)
     }
 }
 
@@ -401,17 +393,6 @@ fn duplicate_label(at: &DocPath, label: &str, first: &DocPath) -> Diagnostic {
     .with_hint("Give this one a label of its own.".to_string())
 }
 
-fn shared_key(at: &DocPath, key: &str, first: &DocPath) -> Diagnostic {
-    Diagnostic::new(
-        Severity::Warning,
-        format!("Entry `{key}` repeats a key in `{first}`, whose entry is cited."),
-    )
-    .with_code("bibliography::duplicate_key".to_string())
-    .with_path(at.to_string())
-    .with_arg("key", key.into())
-    .with_hint("Remove one of the two, or give it another key.".to_string())
-}
-
 fn dropped_field(at: &DocPath, dropped: &crate::bibliography::DroppedField) -> Diagnostic {
     let crate::bibliography::DroppedField {
         line,
@@ -467,7 +448,7 @@ mod tests {
     use quillmark_core::quill::{CalendarDate, Quill};
 
     fn quill() -> Quill {
-        let schema = "schema:\n  document:\n    body: {}\n    fields:\n      title: { type: richtext }\n      references: { type: bibliography }\n";
+        let schema = "schema:\n  document:\n    body: {}\n    fields:\n      title: { type: richtext }\n    bibliography:\n";
         crate::test_support::quill(schema, "", &[])
     }
 
@@ -478,13 +459,14 @@ mod tests {
         DocIndex::read(quill.config(), &data).1
     }
 
-    /// Each warning a document of `body` and `references` draws, as its code,
+    /// Each warning a document of `body` and the bibliography `references` draws, as its code,
     /// path and the key or label it names.
     fn warnings(references: &str, body: &str) -> Vec<(String, String, String)> {
         let quill = quill();
         let indented: String = references.lines().map(|l| format!("  {l}\n")).collect();
-        let md =
-            format!("~~~\n$quill: t@0.1\ntitle: On @fig:a\nreferences: |\n{indented}~~~\n\n{body}");
+        let md = format!(
+            "~~~\n$quill: t@0.1\ntitle: On @fig:a\n$bibliography: |\n{indented}~~~\n\n{body}"
+        );
         read(&quill, &md)
             .into_iter()
             .map(|d| {
@@ -522,9 +504,21 @@ mod tests {
         assert_eq!(
             warnings(references, &body),
             vec![
-                at("bibliography::duplicate_key", "document.references", "dup"),
-                at("bibliography::invalid_entry", "document.references", "bad"),
-                at("bibliography::invalid_field", "document.references", "dup"),
+                at(
+                    "bibliography::duplicate_key",
+                    "document.bibliography",
+                    "dup"
+                ),
+                at(
+                    "bibliography::invalid_entry",
+                    "document.bibliography",
+                    "bad"
+                ),
+                at(
+                    "bibliography::invalid_field",
+                    "document.bibliography",
+                    "dup"
+                ),
                 at("label::duplicate", "document.body", "fig:a"),
                 at("ref::unresolved", "document.body", "none"),
                 at("ref::ambiguous", "document.body", "dup"),

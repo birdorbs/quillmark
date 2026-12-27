@@ -135,6 +135,8 @@ export type {
 	QuillFieldSchema,
 	QuillFieldType,
 	QuillCardSchema,
+	QuillDocumentSchema,
+	QuillBibliography,
 	QuillCardTitle,
 	QuillCardBody,
 	QuillFieldUi,

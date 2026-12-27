@@ -60,6 +60,7 @@ Reading a stored content value.
 
 A document checked against its quill's schema.
 
+- `validation::bibliography_disabled`
 - `validation::body_disabled`
 - `validation::cardinality`
 - `validation::coercion_failed`
@@ -86,6 +87,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 
 - `quill::array_missing_items`
 - `quill::array_properties_not_supported`
+- `quill::bibliography_unsupported`
 - `quill::blank_key`: a `Quill.yaml` key written with no value.
 - `quill::blank_out_of_range`
 - `quill::body_unsupported`
@@ -123,6 +125,7 @@ Loading a quill: `Quill.yaml`, its files, its seeds, the `.quill` bundle that ca
 - `quill::invalid_author`
 - `quill::invalid_backend`
 - `quill::invalid_backend_section`
+- `quill::invalid_bibliography`
 - `quill::invalid_body`
 - `quill::invalid_card_kinds`
 - `quill::invalid_card_name`
@@ -240,7 +243,7 @@ Importing a document as JSON: a value that is not its shape. It carries no `path
 
 ## `label::`, `ref::`, `caption::` and `bibliography::`
 
-Warnings of a Typst render about labels, references, captions and bibliography fields. `Quill::validate` does not report them. An unresolved reference draws as it was typed.
+Warnings of a Typst render about labels, references, captions and the bibliography. `Quill::validate` does not report them. An unresolved reference draws as it was typed.
 
 - `bibliography::duplicate_key`
 - `bibliography::invalid_entry`
@@ -453,6 +456,7 @@ A code missing from the table carries no args, and a consumer falls back on its 
 | `validation::held_stored` | — | code-determined |
 | `validation::format_violation` | `format` | structured |
 | `validation::unknown_card` | `allowed`, `card` | structured |
+| `validation::bibliography_disabled` | — | code-determined |
 | `validation::body_disabled` | `card` | structured |
 | `validation::unknown_field` | `field`, `suggestion`?, `container`?, `variant`? | structured |
 | `validation::coercion_failed` | `value`, `target` | structured, coarser |

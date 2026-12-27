@@ -1,4 +1,4 @@
-//! A `bibliography` field's value, BibTeX source, read one entry at a time.
+//! The document's bibliography, BibTeX source, read one entry at a time.
 //!
 //! Typst rejects a whole file for one entry it cannot read, and overflows its
 //! stack on an entry that inherits from itself, so what reaches it is the
@@ -21,7 +21,7 @@ const MAX_REACH: usize = 64;
 /// A key no source spells, for an entry read apart from the rest.
 const NO_KEY: &str = " ";
 
-/// What a `bibliography` field's source holds.
+/// What a bibliography's source holds.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Bibliography {
     /// The entries that read, in order, after the `@string` definitions; empty

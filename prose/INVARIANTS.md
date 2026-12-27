@@ -165,6 +165,8 @@ Rejected:
 
 **Every Typst figure a content figure lowers to has a number.** Journal templates write one `show figure` rule and call `numbering` in it, so a figure with `numbering: none` fails their render. A figure with neither caption nor label lowers to a plain block. Rejected: an unnumbered figure with a caption, which no spelling gives.
 
+**A document has one bibliography, a slot of the document beside its cards.** A key then names one work wherever it is cited, and an author adds a source in one place. The quill declares the slot, and a document's text stays in it under a quill that does not. It is a peer of the document's title and body, not of its fields, which every card kind has. Rejected: a field type, under which a quill declares two and a key can name a work in each; a bibliography per card, which makes a citation's meaning turn on where it stands; and an opaque string in a field, which no editor or citation picker can find.
+
 **A citation is never printed as its year alone.** Typst's `year` form drops the page a writer gives with it, and in a numbered style it prints a year that matches nothing in the bibliography. Rejected: `[-@key]` as the year in parentheses, as Pandoc prints it, since the engine cannot tell an author and year style from a numbered one.
 
 **A body holds only paper constructs whose design is settled.** Every later version has to read what a document stores, so adding one later is cheap and removing one is not. Left out for now: figures side by side with lettered parts, figures of several blocks, a figure kind the writer names, a reference by its number alone, and words before a citation inside its brackets, which Typst has no option for.

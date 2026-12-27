@@ -20,7 +20,11 @@ pub fn normalize_document(doc: crate::document::Document) -> crate::document::Do
     let document_card = normalize_card(doc.document_card());
     let normalized_cards: Vec<Card> = doc.cards().iter().map(normalize_card).collect();
 
-    Document::from_parts(document_card, normalized_cards)
+    Document::from_parts(
+        document_card,
+        normalized_cards,
+        doc.bibliography().map(str::to_string),
+    )
 }
 
 fn normalize_card(card: &Card) -> Card {
@@ -65,7 +69,7 @@ mod tests {
             }
             Card::from_parts(payload, quillmark_content::model::Content::empty())
         };
-        let doc = Document::from_parts(card("document"), vec![card("note")]);
+        let doc = Document::from_parts(card("document"), vec![card("note")], None);
         let normalized = super::normalize_document(doc);
         for card in std::iter::once(normalized.document_card()).chain(normalized.cards()) {
             let keys: Vec<&str> = card.payload().keys().map(String::as_str).collect();

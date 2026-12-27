@@ -569,7 +569,6 @@ fn validate_value(
             super::image::read(value.as_json()),
             super::image::ImageRead::Malformed
         ),
-        FieldType::Bibliography => value.as_str().is_some(),
         FieldType::Integer => value.as_json().is_i64(),
         FieldType::Number => value.as_json().is_number(),
         FieldType::Boolean => value.as_bool().is_some(),
@@ -1056,7 +1055,7 @@ schema:
         p.set_quill("test_quill".parse().unwrap());
         p.set_kind("document");
         let document_card = Card::from_parts(p, quillmark_content::model::Content::empty());
-        Document::from_parts(document_card, cards)
+        Document::from_parts(document_card, cards, None)
     }
 
     fn has_error<F>(errors: &[ValidationError], predicate: F) -> bool

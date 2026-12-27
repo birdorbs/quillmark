@@ -357,13 +357,13 @@
   }
 }
 
-/// Each `bibliography` field's entries that read, as BibTeX.
-#let _qm-bibliographies = {bibliographies}
+/// The bibliography's entries that read, as BibTeX, `none` where none does.
+#let _qm-bibliography = {bibliography}
 
-/// A citation of `key`, an entry of the bibliography at `from`, or `typed`
-/// where the plate draws a bibliography without it.
-#let _qm-cite(key, form, suffix, from, typed) = context {
-  let drawn = query(bibliography).any(b => _qm-bibliographies.at(from) in b.sources)
+/// A citation of `key`, an entry of the bibliography, or `typed` where the
+/// plate does not draw it.
+#let _qm-cite(key, form, suffix, typed) = context {
+  let drawn = query(bibliography).any(b => _qm-bibliography in b.sources)
   if drawn { cite(label(key), form: form, supplement: suffix) } else { typed }
 }
 

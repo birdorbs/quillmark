@@ -5,17 +5,18 @@ use indexmap::IndexMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::document::BIBLIOGRAPHY_FIELD;
 use crate::error::{Diagnostic, Severity, diag_args};
 use crate::path::DocPath;
 use crate::value::QuillValue;
 
 use super::types::{
-    BODY_CARD_SCHEMA_KEYS, Shape, TITLE_CARD_SCHEMA_KEYS, TITLE_KEY, UI_CARD_SCHEMA_KEYS,
-    VARIANT_DISCRIMINANT_KEY,
+    BIBLIOGRAPHY_SCHEMA_KEYS, BODY_CARD_SCHEMA_KEYS, Shape, TITLE_CARD_SCHEMA_KEYS, TITLE_KEY,
+    UI_CARD_SCHEMA_KEYS, VARIANT_DISCRIMINANT_KEY,
 };
 use super::{
-    BodyCardSchema, CardSchema, FieldLayout, FieldSchema, FieldType, GroupRegistry,
-    TitleCardSchema, UiCardSchema,
+    BibliographySchema, BodyCardSchema, CardSchema, FieldLayout, FieldSchema, FieldType,
+    GroupRegistry, TitleCardSchema, UiCardSchema,
 };
 
 /// Where a field sits in the type tree. Every type nests at every depth; this
@@ -148,6 +149,9 @@ pub struct QuillConfig {
     pub description: String,
     /// The entry-point card schema: the `schema:` block's `document`.
     pub document: CardSchema,
+    /// The document's bibliography, `document.bibliography`. A slot of the
+    /// document that no card kind has, so no [`CardSchema`] holds it.
+    pub bibliography: Option<BibliographySchema>,
     /// Named, composable card-kind schemas: every entry of the `schema:`
     /// block but `document`.
     pub card_kinds: Vec<CardSchema>,
@@ -188,6 +192,7 @@ impl QuillConfig {
             name,
             description: String::new(),
             document,
+            bibliography: None,
             card_kinds: Vec::new(),
             backend,
             version,
@@ -202,7 +207,7 @@ impl QuillConfig {
 
 /// One card-schema block: an entry of the `schema:` block.
 /// It fixes the key set and each block's outer shape; `title`, `fields`, `ui`,
-/// `body`, and `seed` stay raw so their own parsers can report per-block
+/// `body`, `seed` and `bibliography` stay raw so their own parsers can report per-block
 /// diagnostics.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -216,9 +221,11 @@ struct CardSchemaDef {
     #[serde(default, deserialize_with = "present")]
     pub body: Option<serde_json::Value>,
     pub seed: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "present")]
+    pub bibliography: Option<serde_json::Value>,
 }
 
-/// A key written with no value, `body:` or `title:`, is `Some(Null)`: declared, not absent.
+/// A key written with no value, `body:`, `title:` or `bibliography:`, is `Some(Null)`: declared, not absent.
 fn present<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<serde_json::Value>, D::Error> {
@@ -434,14 +441,18 @@ impl QuillConfig {
     /// fields and nested properties in declaration order, so a consumer walking
     /// the maps in key order renders the authored layout.
     pub fn schema(&self) -> serde_json::Value {
-        std::iter::once(&self.document)
+        let mut cards = std::iter::once(&self.document)
             .chain(&self.card_kinds)
             .map(|card| {
                 let value = serde_json::to_value(card).expect("CardSchema is always serializable");
                 (card.name.clone(), value)
             })
-            .collect::<serde_json::Map<_, _>>()
-            .into()
+            .collect::<serde_json::Map<_, _>>();
+        if let Some(bibliography) = &self.bibliography {
+            cards["document"][BIBLIOGRAPHY_FIELD] =
+                serde_json::to_value(bibliography).expect("the slot is always serializable");
+        }
+        cards.into()
     }
 
     /// Coerce the document card's user fields.
@@ -922,15 +933,6 @@ impl QuillConfig {
                     }
                 }
             }
-            FieldType::Bibliography => match (json_value.is_string(), mode) {
-                (true, _) | (_, Leniency::Render) => Ok(value.clone()),
-                _ => Err(CoercionError::uncoercible(
-                    path,
-                    json_value,
-                    "bibliography",
-                    "not a string of BibTeX source",
-                )),
-            },
             FieldType::Image => match super::image::read(json_value) {
                 super::image::ImageRead::Blank => Ok(value.clone()),
                 super::image::ImageRead::Answered(r)
@@ -1756,6 +1758,44 @@ impl QuillConfig {
         )
     }
 
+    /// Parse the document's `bibliography:`, which its bare key declares.
+    /// `fields` are the document's, none of which may share its address.
+    fn parse_bibliography(
+        value: Option<&serde_json::Value>,
+        fields: &IndexMap<String, FieldSchema>,
+        label: &str,
+        errors: &mut Vec<Diagnostic>,
+    ) -> Option<BibliographySchema> {
+        let value = value?;
+        if fields.contains_key(BIBLIOGRAPHY_FIELD) {
+            errors.push(
+                Diagnostic::new(
+                    Severity::Error,
+                    format!(
+                        "'{label}' declares `bibliography:` and a field of that name, which \
+                         would share the address `document.bibliography`."
+                    ),
+                )
+                .with_code("quill::reserved_field_name".to_string())
+                .with_hint("Remove the field, or rename it.".to_string()),
+            );
+        }
+        if value.is_null() {
+            return Some(BibliographySchema::default());
+        }
+        let parsed = Self::parse_section(
+            Some(value),
+            &format!("{label}.bibliography"),
+            "quill::invalid_bibliography",
+            &format!(
+                "Valid keys under 'bibliography' are: {}. The plate chooses the citation style.",
+                BIBLIOGRAPHY_SCHEMA_KEYS.join(", ")
+            ),
+            errors,
+        );
+        Some(parsed.unwrap_or_default())
+    }
+
     /// Validate a card's group registry and every card-level field's `ui.group`
     /// reference against it. Nested `ui.group` is already rejected upstream by
     /// [`validate_field_schema_shape`](Self::validate_field_schema_shape), so
@@ -2338,9 +2378,9 @@ impl QuillConfig {
         match serde_json::from_value::<CardSchemaDef>(value.clone()) {
             Ok(def) => {
                 for (key, value) in value.as_object().into_iter().flatten() {
-                    // A bare `body:` declares the body, and a bare `title:` the
-                    // title.
-                    if value.is_null() && key != "body" && key != "title" {
+                    // Each of these is declared by its bare key.
+                    let bare = matches!(key.as_str(), "body" | "title" | BIBLIOGRAPHY_FIELD);
+                    if value.is_null() && !bare {
                         errors.push(blank_key(&format!("{label}.{key}")));
                     }
                 }
@@ -3141,6 +3181,13 @@ impl QuillConfig {
             &mut errors,
         );
 
+        let bibliography = Self::parse_bibliography(
+            document_def.bibliography.as_ref(),
+            &document_fields,
+            &document_label,
+            &mut errors,
+        );
+
         if document_def.seed.is_some() {
             errors.push(
                 Diagnostic::new(
@@ -3248,6 +3295,24 @@ impl QuillConfig {
                             &mut errors,
                         );
 
+                        if card_def.bibliography.is_some() {
+                            errors.push(
+                                Diagnostic::new(
+                                    Severity::Error,
+                                    format!(
+                                        "Invalid '{label}' block: a card kind declares no \
+                                         `bibliography`."
+                                    ),
+                                )
+                                .with_code("quill::invalid_card_schema".to_string())
+                                .with_hint(
+                                    "A document has one bibliography, which every card cites: \
+                                     declare it on `document`."
+                                        .to_string(),
+                                ),
+                            );
+                        }
+
                         let (card_label, card_title) =
                             Self::parse_card_title(&mut card_def, &label, &mut errors);
 
@@ -3342,6 +3407,19 @@ impl QuillConfig {
                          `title:` of text is read as the label."
                             .to_string(),
                     ),
+                );
+            }
+            if bibliography.is_some() {
+                errors.push(
+                    Diagnostic::new(
+                        Severity::Error,
+                        format!(
+                            "'{document_label}' declares `bibliography:`, but the acroform \
+                             backend fills a fixed form, which has no place for a list of works."
+                        ),
+                    )
+                    .with_code("quill::bibliography_unsupported".to_string())
+                    .with_hint("Render the quill with the typst backend.".to_string()),
                 );
             }
             if let Some((owner, declared)) = document
@@ -3472,6 +3550,7 @@ impl QuillConfig {
                 name,
                 description,
                 document,
+                bibliography,
                 card_kinds,
                 backend,
                 version,

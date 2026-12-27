@@ -168,7 +168,7 @@ impl Document {
         let Document {
             document_card,
             cards,
-            ..
+            bibliography,
         } = incoming;
         let mut sources = sources.into_iter();
 
@@ -261,6 +261,7 @@ impl Document {
 
         self.document_card = document_card;
         self.cards = revised_cards;
+        self.bibliography = bibliography;
         DocumentRevised {
             dropped_anchors,
             warnings,

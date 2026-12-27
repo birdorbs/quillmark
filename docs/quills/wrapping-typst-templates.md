@@ -168,7 +168,7 @@ The body's `example`, and any `richtext` field's, is Markdown:
 | `#lorem(n)` | the words it prints |
 | a labeled `#figure` | a [caption](../authoring/markdown-syntax.md#figures) with `{#fig:x}` |
 | `@fig:x` | `@fig:x` |
-| `#cite(<key>)` | `[@key]`, with the `.bib` file in a [`bibliography` field](quill-yaml-reference.md#bibliography) |
+| `#cite(<key>)` | `[@key]`, with the `.bib` file under [`$bibliography`](quill-yaml-reference.md#bibliography) |
 
 Leave out the template's own functions where they are called inside a sentence.
 

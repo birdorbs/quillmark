@@ -7,7 +7,9 @@ use std::collections::BTreeSet;
 
 use super::*;
 use crate::quill::config::QUILL_SECTION_KEYS;
-use crate::quill::types::{BODY_CARD_SCHEMA_KEYS, TITLE_CARD_SCHEMA_KEYS, UI_CARD_SCHEMA_KEYS};
+use crate::quill::types::{
+    BIBLIOGRAPHY_SCHEMA_KEYS, BODY_CARD_SCHEMA_KEYS, TITLE_CARD_SCHEMA_KEYS, UI_CARD_SCHEMA_KEYS,
+};
 
 const SCHEMA: &str = include_str!("../../../../../docs/schemas/quill.schema.json");
 const FIXTURE_QUILLS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../fixtures/resources/quills");
@@ -65,17 +67,16 @@ fn the_schema_names_every_key_the_loader_reads() {
     let schema = schema();
     assert_eq!(keys(&schema, "quill"), set(QUILL_SECTION_KEYS));
     assert_eq!(keys(&schema, "body"), set(BODY_CARD_SCHEMA_KEYS));
+    assert_eq!(keys(&schema, "bibliography"), set(BIBLIOGRAPHY_SCHEMA_KEYS));
     assert_eq!(keys(&schema, "card_title"), set(TITLE_CARD_SCHEMA_KEYS));
     assert_eq!(keys(&schema, "card_ui"), set(UI_CARD_SCHEMA_KEYS));
 
     let card = serde_expected(&format!("{HEADER}schema:\n  document:\n    zz: 1\n"));
-    assert_eq!(keys(&schema, "card_kind"), card);
-    let document_card: BTreeSet<String> = card.into_iter().filter(|k| k != "seed").collect();
-    assert_eq!(
-        keys(&schema, "document"),
-        document_card,
-        "`document` declares no `seed`"
-    );
+    let without = |key: &str| card.iter().filter(|k| *k != key).cloned().collect();
+    let (kind, document): (BTreeSet<String>, BTreeSet<String>) =
+        (without("bibliography"), without("seed"));
+    assert_eq!(keys(&schema, "card_kind"), kind);
+    assert_eq!(keys(&schema, "document"), document);
 
     assert_eq!(
         keys(&schema, "field"),
