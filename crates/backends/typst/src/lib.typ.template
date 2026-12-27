@@ -401,7 +401,7 @@
 /// A string, number or boolean is the content `#<value>` prints; a content
 /// field is its markup block; a date is its `datetime.display(..args)`, the
 /// default display under no pattern; an array is its elements' ink. Blank
-/// content, a blank date, a `none` value and an address that carries no ink (a
+/// content, a blank enum or date, a `none` value and an address that carries no ink (a
 /// typed dictionary, a matrix) give `none`. An address the schema does not have
 /// is a compile error, and so is `args` on any address but a date's.
 #let ink(dict, key, ..args) = {

@@ -473,7 +473,7 @@ impl<'m> Codegen<'m> {
                 serde_json::Value::String(_)
                 | serde_json::Value::Number(_)
                 | serde_json::Value::Bool(_),
-            ) if node.is_some() => {
+            ) if node.is_some() && value.as_str() != Some("") => {
                 let ink = Frag::window(path, format!("[#({access})]"));
                 self.ink.push((path.to_string(), ink.clone()));
                 (lit(value), Some(ink))
@@ -1158,9 +1158,9 @@ mod tests {
         );
     }
 
-    /// Every printable address has one `_qm-ink` entry read off `data`, a blank
-    /// date's answering `none`, an array's is its elements' ink, and every
-    /// dictionary but a matrix carries `$path`. Each scalar entry is windowed on the
+    /// Every printable address but a blank string's has one `_qm-ink` entry read
+    /// off `data`, a blank date's answering `none`, an array's is its elements'
+    /// ink, and every dictionary but a matrix carries `$path`. Each scalar entry is windowed on the
     /// address it prints, the array's beside its elements' rather than around
     /// them.
     #[test]
@@ -1170,6 +1170,7 @@ mod tests {
             "count": { "type": "integer" },
             "due": { "type": ["string", "null"], "format": "date" },
             "tags": { "type": "array", "items": { "type": "string" } },
+            "unit": { "type": "string" },
             "rows": { "type": "array", "items": { "type": "object", "properties": {
                 "org": { "type": "string" },
             }}},
@@ -1181,7 +1182,8 @@ mod tests {
             "subject": "Widgets",
             "count": -3,
             "due": null,
-            "tags": ["a", "b"],
+            "tags": ["a", ""],
+            "unit": "",
             "rows": [{ "org": "AFRL", "$path": "spoofed" }],
             "grid": { "a": { "x": "1" } },
         });
@@ -1199,10 +1201,16 @@ mod tests {
             r#""count": [#(data.at("count"))]"#,
             r#""due": (..args) => none"#,
             r#""rows.0.org": [#(data.at("rows").at(0).at("org"))]"#,
-            r#""tags": ([#(data.at("tags").at(0))], [#(data.at("tags").at(1))],)"#,
-            r#""tags.1": [#(data.at("tags").at(1))]"#,
+            r#""tags": ([#(data.at("tags").at(0))], none,)"#,
+            r#""tags.0": [#(data.at("tags").at(0))]"#,
         ] {
             assert!(table.contains(entry), "{entry} in {table}");
+        }
+        for blank in ["unit", "tags.1"] {
+            assert!(
+                !table.contains(&format!("\"{blank}\":")),
+                "{blank} in {table}"
+            );
         }
         assert!(
             !table.contains("\"rows\":"),
