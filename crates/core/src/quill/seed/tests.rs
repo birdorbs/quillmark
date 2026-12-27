@@ -474,6 +474,7 @@ schema:
   section: { title: { description: x }, seed: { $title: Section Title } }
   aside: { title: { description: x }, seed: { $title: "" } }
   lines: { fields: { title: { type: text } }, seed: { title: "" } }
+  dated: { fields: { title: { type: text, default: Log } }, seed: { title: Log } }
   short: { title: { max: 3 } }
   indorsement: { fields: { from: { type: text } } }
 "#,
@@ -493,6 +494,7 @@ schema:
             Some("Section Title"),
             None,
             None,
+            Some("Log"),
             None,
             None,
         ]
