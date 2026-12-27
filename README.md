@@ -14,10 +14,12 @@
 **Turn data into documents.** Quillmark is a document framework that maps content to layout. Just define the document's fields and how they flow into [Typst](https://typst.app). Your users fill it in with Markdown, JSON, or the [live editor](https://play.quillmark.dev) and get back validated PDF, SVG, PNG, or Word files.
 
 <p>
+<a href="https://play.quillmark.dev/#invoice">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-dark.png">
-  <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-light.png" alt="Left: the invoice quill's Quill.yaml declaring typed line items, then the editor it gives people, filled in, then the validation error a quantity of 'six' raises. Right: the rendered invoice, its line amounts, total, due date and PAID stamp computed by the layout.">
+  <img src="https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-light.png" alt="The Quillmark playground: an invoice's fields on the left, line items in a table, and on the right the finished invoice with its due date, tax and total worked out.">
 </picture>
+</a>
 </p>
 
 The editor and the page both come from one document template, called a **quill**: [see this one's source](https://github.com/birdorbs/quillmark/tree/main/crates/fixtures/resources/quills/invoice/0.1.0).

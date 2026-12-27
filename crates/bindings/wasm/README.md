@@ -2,7 +2,7 @@
 
 **Turn data into documents.** Quillmark makes PDF and Word documents from your JavaScript data, in Node and in the browser. A **quill** is a document template: the fields a document fills in, and how they flow into a layout in [Typst](https://typst.app). Your code fills in the fields, Quillmark checks them, and you get back a PDF, SVG, PNG, or Word file.
 
-![An invoice template's typed fields, the values filled in, the error raised when a quantity is the word "six", and the finished invoice with its totals calculated.](https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-light.png)
+[![The Quillmark playground: an invoice's fields on the left, line items in a table, and on the right the finished invoice with its due date, tax and total worked out.](https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/invoice-hero-light.png)](https://play.quillmark.dev/#invoice)
 
 [Try it in the browser](https://play.quillmark.dev/) or read [why Quillmark](https://quillmark.dev/getting-started/why/).
 
@@ -44,10 +44,9 @@ schema:
 #import "@local/quillmark-helper:0.2.0" as qm
 #let field(..args) = qm.ink(qm.data, ..args)
 
-#set page(width: 8in, height: 4.5in, margin: 0.4in, fill: rgb("#111111"))
-#set text(fill: rgb("#111111"))
+#set page(width: 8in, height: 4.5in, margin: 0.4in)
 
-#rect(width: 100%, height: 100%, fill: white)[
+#rect(width: 100%, height: 100%)[
   #set align(center + horizon)
   #text(13pt, smallcaps[Certificate of Completion])
 
@@ -88,7 +87,7 @@ for (const person of people) {
 
 It writes `Dwight Space.pdf` and `Jim Helvetica.pdf`:
 
-![The certificate made for Dwight Space: 12 hours of Forklift Safety, dated March 14, 2026, from Birdorbs Paper Company, on white paper inside a wide black border.](https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/certificate.png)
+![The certificate made for Dwight Space: 12 hours of Forklift Safety, dated March 14, 2026, from Birdorbs Paper Company, inside a thin black border.](https://raw.githubusercontent.com/birdorbs/quillmark/main/docs/assets/gallery/certificate.png)
 
 For Word files, use `format: "docx"` and a `.docx` name. An `hours` of `"twelve"` stops the script before that certificate renders:
 
