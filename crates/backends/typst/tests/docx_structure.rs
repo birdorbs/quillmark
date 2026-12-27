@@ -180,6 +180,25 @@ fn a_list_items_later_blocks_keep_its_text_indent() {
 }
 
 #[test]
+fn a_list_marker_set_left_of_the_text_hangs_there() {
+    let level = |indent: i32| {
+        let w = render(&format!(
+            "{PAGE}#list(indent: {indent}pt, body-indent: 6pt, [Alpha], [Beta])\n"
+        ));
+        let numbering = w.xml("word/numbering.xml");
+        let numbering = roxmltree::Document::parse(&numbering).expect("well-formed");
+        let ind = numbering
+            .descendants()
+            .find(|n| n.has_tag_name("ind"))
+            .expect("the level's indent");
+        let twips = |name| attr(ind, name).unwrap().parse::<i64>().unwrap();
+        (twips("left"), twips("hanging"))
+    };
+    let (left, hanging) = level(10);
+    assert_eq!(level(-10), (left - 400, hanging));
+}
+
+#[test]
 fn a_list_number_word_cannot_count_is_printed_and_reported() {
     let w = render(&format!(
         "{PAGE}#enum(numbering: \"*\", [First], [Second])\n"
