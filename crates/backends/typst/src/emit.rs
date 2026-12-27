@@ -1105,7 +1105,7 @@ impl<'a> Emit<'a> {
         let alone = self.stands_alone(pos);
         let width = image_width(&isl.props);
         let mark = format!(
-            "_qm-image-mark(false, \"{}\", {alt}, std.image(\"{}\", format: \"{}\", alt: {alt}{}))",
+            "_qm-image-mark(false, \"{}\", std.image(\"{}\", format: \"{}\", alt: {alt}{}))",
             escape_string(draw.field),
             crate::helper::attachment_file(slot),
             format.as_str(),

@@ -268,7 +268,7 @@ An `image` field draws where the plate calls `qm.image`, with any named argument
 #figure(qm.image(qm.data, "photo", width: 100%), caption: [Site photo])
 ```
 
-`qm.image` gives `none` for an unanswered field or a missing attachment. An image whose field has no `alt` warns; `decorative: true` marks a logo or rule that needs none.
+`qm.image` gives `none` for an unanswered field or a missing attachment. An image with no `alt`, in its field or as an argument, warns; `decorative: true` marks a logo or rule that needs none.
 
 A markdown image in a `richtext` field names an attachment too. Alone in its paragraph it draws as a block, sized by the plate's `set image` rules. Beside text it is one em tall.
 

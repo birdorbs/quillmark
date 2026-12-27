@@ -244,12 +244,12 @@
 
 /// An image `body` the helper drew for the address `field`. Decorative, it is
 /// a PDF artifact that needs no alt text, labelled so the Word export keeps it
-/// a picture in its place. Otherwise an image with no alt text (`alt` is
-/// `none`) carries a marker the backend reads as an `image::no_alt` warning.
-#let _qm-image-mark(decorative, field, alt, body) = {
+/// a picture in its place. Otherwise an image with no alt text carries a marker
+/// the backend reads as an `image::no_alt` warning.
+#let _qm-image-mark(decorative, field, body) = {
   if decorative {
     [#pdf.artifact(body)<__qm_decorative__>]
-  } else if alt == none {
+  } else if body.at("alt", default: none) in (none, "") {
     [#metadata((kind: "__qm_alt__", field: field))<__qm_alt__>#body]
   } else {
     body
@@ -426,8 +426,8 @@
 /// Named arguments pass to Typst's `image`: `image(card, "file", width: 100%)`.
 ///
 /// `decorative: true` draws an image that only decorates, as a PDF artifact
-/// with no alt text. Without it, an image whose value holds no alt text warns
-/// `image::no_alt`.
+/// with no alt text. Without it, an image with no alt text, in its value or as
+/// an `alt` argument, warns `image::no_alt`.
 ///
 /// An unanswered image, and one whose attachment the host did not supply or
 /// the session's limits refused, give `none`: a plate that wants a placeholder
