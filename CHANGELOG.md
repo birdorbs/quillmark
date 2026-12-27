@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.155.1 - 2026-12-27
+
+A plain `#` heading in a document's or a card's text is an ordinary level 1 heading and draws no warning. Only `# <kind> ::` opens a card. Nothing to change on upgrade: files read as they did, and stored documents stay `quillmark/document@0.155.0`.
+
+- feat(core): `parse::stray_heading` fires only on a `#` line that holds a `::` and opens no card, such as `# two words :: X`, and the hint on a refused kind keeps the heading's level, `# Chapter \:: X` (#3148)
+- docs: the authoring guides, the Markdown rules for a model and the 0.155 upgrade guide say that a text's headings run from `#` (#3148)
+
 ## v0.155.0 - 2026-12-26
 
 Upgrade path: [0.154 → 0.155](docs/migrations/0.154-to-0.155.md). A document and each of its cards open on a `#` line, over a `~~~yaml` block of fields, so a file reads as Markdown anywhere. The old file form fails to parse, and the guide has a script that converts files once. Cards have titles. A text's headings start at `##`, the second level. Stored documents move to `quillmark/document@0.155.0`, so upgrade every reader of a store before any writer.
