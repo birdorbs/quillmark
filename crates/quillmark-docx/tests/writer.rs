@@ -745,6 +745,32 @@ fn a_spanning_field_opens_in_its_first_entry_and_closes_in_its_last() {
 }
 
 #[test]
+fn a_run_font_names_the_same_family_for_every_script() {
+    let mut styled = run("\u{25a0} \u{25b2} \u{25cf} \u{2713}");
+    styled.props.font = Some("JetBrains Mono".into());
+    let doc = one_section(Blocks::from_paragraphs(vec![Paragraph {
+        props: ParProps::default(),
+        content: vec![Inline::Run(styled)],
+    }]));
+    let text = Package::of(&doc).xml("word/document.xml");
+    let doc = roxmltree::Document::parse(&text).unwrap();
+    let fonts = doc
+        .descendants()
+        .find(|n| local(*n) == "rFonts")
+        .expect("the run names a font");
+    for attr in ["ascii", "hAnsi", "eastAsia", "cs"] {
+        assert_eq!(
+            fonts.attribute((
+                "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+                attr
+            )),
+            Some("JetBrains Mono"),
+            "w:{attr}"
+        );
+    }
+}
+
+#[test]
 fn equal_models_write_equal_bytes() {
     assert_eq!(write_docx(&kitchen()), write_docx(&kitchen()));
 }

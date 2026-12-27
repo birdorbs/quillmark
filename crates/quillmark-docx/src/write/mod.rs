@@ -592,7 +592,15 @@ fn write_run_props(x: &mut Xml, r: &RunProps, in_style: bool) {
         x.val("w:rStyle", s);
     }
     if let Some(f) = &r.font {
-        x.empty("w:rFonts", &[("w:ascii", f), ("w:hAnsi", f), ("w:cs", f)]);
+        x.empty(
+            "w:rFonts",
+            &[
+                ("w:ascii", f),
+                ("w:hAnsi", f),
+                ("w:eastAsia", f),
+                ("w:cs", f),
+            ],
+        );
     }
     let flag = |x: &mut Xml, tag: &str, v: Option<bool>| match v {
         Some(true) => x.empty(tag, &[]),
