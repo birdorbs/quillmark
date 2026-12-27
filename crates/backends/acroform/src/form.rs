@@ -6,8 +6,8 @@
 //! in `fields` names a `schema_field` and derives its kind, options, multiline
 //! and tooltip from the resolved schema, so the two cannot drift; a widget in
 //! `widgets` has no schema field (a signer fills it) and declares its own
-//! `type`. Unknown keys are ignored, so a later minor that only adds keys loads
-//! on any Quillmark release reading its major.
+//! `type`. Unknown keys load, so a later minor that only adds keys loads on any
+//! Quillmark release reading its major, and a check warns of each.
 
 use quillmark_core::error::{Diagnostic, Severity, YamlError};
 use quillmark_core::version::Version;
@@ -177,6 +177,42 @@ impl FormSpec {
             }
         }
         Ok(())
+    }
+
+    /// Each key at the top of a `Form.yaml` or in one of its entries that the
+    /// spec does not have, beside the entry's name.
+    pub fn unknown_keys(bytes: &[u8]) -> Vec<(Option<String>, String)> {
+        const TOP: &[&str] = &["schema", "fields", "widgets"];
+        const BOUND: &[&str] = &["name", "schema_field", "page", "rect", "tooltip", "option"];
+        const UNBOUND: &[&str] = &[
+            "name",
+            "page",
+            "rect",
+            "tooltip",
+            "type",
+            "multiline",
+            "options",
+        ];
+        let Some(form) = std::str::from_utf8(bytes)
+            .ok()
+            .and_then(|text| quillmark_core::value::from_yaml_str::<serde_json::Value>(text).ok())
+        else {
+            return Vec::new();
+        };
+        let unknown = |entry: &serde_json::Value, known: &[&str]| -> Vec<String> {
+            let keys = entry.as_object().into_iter().flatten().map(|(key, _)| key);
+            keys.filter(|key| !known.contains(&key.as_str()))
+                .cloned()
+                .collect()
+        };
+        let mut out: Vec<_> = unknown(&form, TOP).into_iter().map(|k| (None, k)).collect();
+        for (list, known) in [("fields", BOUND), ("widgets", UNBOUND)] {
+            for entry in form[list].as_array().into_iter().flatten() {
+                let name = entry["name"].as_str().map(str::to_string);
+                out.extend(unknown(entry, known).into_iter().map(|k| (name.clone(), k)));
+            }
+        }
+        out
     }
 
     fn field_names(&self) -> impl Iterator<Item = &str> {

@@ -200,3 +200,24 @@ fn a_check_warns_of_each_field_no_box_binds_and_only_those() {
     assert!(short.passes(false));
     assert!(!short.passes(true));
 }
+
+#[test]
+fn a_check_warns_of_each_unknown_form_key() {
+    let spec =
+        fixture_form_yaml().replacen("schema_field: agree", "schema_field: agree\n    comb: 7", 1)
+            + "zzz: 3\n";
+    let quill = Quill::from_tree(sample_form_with(&[("Form.yaml", &spec)])).expect("loads");
+    let check = Engine::new().check(&quill, common::test_date());
+    let named: Vec<&str> = check
+        .diagnostics
+        .iter()
+        .map(|d| {
+            assert_eq!(d.code.as_deref(), Some("acroform::unknown_key"));
+            d.message.as_str()
+        })
+        .collect();
+    assert!(
+        matches!(named[..], [top, entry] if top.contains("`zzz`") && entry.contains("`comb` at `Agree`")),
+        "{named:?}"
+    );
+}

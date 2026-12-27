@@ -353,6 +353,7 @@ Opening an `acroform` quill and binding `Form.yaml`.
 - `acroform::text_overflow`: a value its box on the form cuts off, or shrinks too small to read.
 - `acroform::unbindable_field`
 - `acroform::unencodable_text`: characters outside the form's font, drawn as `?`.
+- `acroform::unknown_key`: a `Form.yaml` key Quillmark does not know, a warning `Engine::check` draws.
 
 ## `pdf::`
 

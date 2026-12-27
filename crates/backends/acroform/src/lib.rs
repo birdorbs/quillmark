@@ -106,6 +106,25 @@ pub fn boxless_fields(source: &Quill) -> Vec<Diagnostic> {
         .collect()
 }
 
+/// A warning for each `Form.yaml` key that is not one, such as a misspelled
+/// `tooltip`.
+pub fn unknown_keys(source: &Quill) -> Vec<Diagnostic> {
+    let Ok(bytes) = form_spec_bytes(source.files()) else {
+        return Vec::new();
+    };
+    FormSpec::unknown_keys(bytes)
+        .into_iter()
+        .map(|(entry, key)| {
+            let at = entry.map_or_else(String::new, |name| format!(" at `{name}`"));
+            Diagnostic::new(
+                Severity::Warning,
+                format!("{FORM_YAML} holds an unknown key `{key}`{at}, which is ignored"),
+            )
+            .with_code("acroform::unknown_key".to_string())
+        })
+        .collect()
+}
+
 struct Form {
     base_pdf: Vec<u8>,
     /// Per page, `/CropBox` ∩ `/MediaBox`: the box hayro rasterizes, whose
