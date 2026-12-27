@@ -88,6 +88,10 @@ impl Quill {
     /// value the strict write refuses stays as authored under a `conform::*`
     /// warning.
     ///
+    /// A title that a row older than titles never set takes the `default:` its
+    /// quill declares. A save forgets which titles those are, so a host conforms
+    /// such a row before it stores it again.
+    ///
     /// An equal value is **not written**: every write path clears the field's
     /// `nested_comments`, so an unguarded conform would strip YAML comments and
     /// move bytes on an untouched document. Idempotent: a second call is a byte
@@ -158,6 +162,7 @@ fn conform_card(schema: &CardSchema, card: &mut Card, base: &DocPath, diags: &mu
         card.payload_mut().replace_keeping_nested(&name, value);
     }
     card.payload_mut().lift_title();
+    card.payload_mut().settle_title(schema.owed_title.as_ref());
 }
 
 /// The `conform::*` diagnostic for a value the strict write refuses: the

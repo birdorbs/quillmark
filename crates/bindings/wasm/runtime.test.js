@@ -574,7 +574,7 @@ describe('A card\'s title', () => {
 quill: { name: titled, version: "1.0.0", backend: typst, description: d }
 typst: { plate_file: plate.typ }
 schema:
-  document: { title: { default: Untitled }, fields: {} }
+  document: { title: { max: 40 }, fields: {} }
   chapter: { title: { max: 40 }, fields: {} }
   formula: { fields: { title: { type: text } } }
 `,
@@ -598,7 +598,7 @@ schema:
     writer.set('title', null)
     expect(doc.documentCard.title).toBeUndefined()
     const { documentCard, cards } = quill.reader(doc).resolve()
-    expect(documentCard.title).toMatchObject({ value: { text: 'Untitled' }, source: 'default' })
+    expect(documentCard.title).toMatchObject({ value: { text: '' } })
     expect(cards[0].title).toMatchObject({ value: { text: 'The Longest Night' }, source: 'authored' })
 
     doc.unchecked.insertCard(quill.seedCard('chapter', { $title: 'Dawn' }))

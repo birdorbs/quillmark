@@ -344,6 +344,11 @@ fn revise_card(
             .insert(TITLE_FIELD, QuillValue::from_json(title))
             .expect("the title was held");
     }
+    // The source spells an owed title as it does a blank one, so a blank there
+    // is no clearing of it.
+    if stored.payload().is_title_owed() && incoming.payload().get(TITLE_FIELD).is_none() {
+        incoming.payload_mut().owe_title();
+    }
 
     let revised = revise_body(stored.body(), &source.body, &at.body(), warnings);
     let body = revised.and_then(|revised| match revised {

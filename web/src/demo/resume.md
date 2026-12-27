@@ -12,12 +12,14 @@ margin: 0.5
 
 ~~~
 $kind: summary
+title: Summary
 ~~~
 
 Operations manager with eleven years in freight and public transit, promoted from the loading dock up. Known for schedules that hold, crews that stay and plain reports. Looking to run a regional network.
 
 ~~~
 $kind: certifications
+title: Certifications
 items:
   - Project Management Professional (PMP)
   - Commercial Driver's License, Class A
@@ -27,6 +29,7 @@ items:
 
 ~~~
 $kind: skills
+title: Skills
 skills:
   - label: Operations
     items: Dispatch, route planning, yard management
@@ -40,6 +43,7 @@ skills:
 
 ~~~
 $kind: experience
+title: Experience
 jobs:
   - company: Birdorbs Transit
     dates: April 2021 – Present
@@ -75,6 +79,7 @@ jobs:
 
 ~~~
 $kind: education
+title: Education
 schools:
   - school: University of Birdorbs
     dates: May 2015
@@ -84,6 +89,7 @@ schools:
 
 ~~~
 $kind: projects
+title: Projects
 projects:
   - name: Open Timetable
     link: opentimetable.example

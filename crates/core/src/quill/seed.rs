@@ -109,7 +109,27 @@ pub(crate) fn seed_card_for_kind(
     overlay: Option<&SeedOverlay>,
 ) -> Option<Card> {
     let schema = quill.config().card_kind(card_kind)?;
-    Some(seed_composable(schema, overlay))
+    Some(new_card(schema, overlay))
+}
+
+/// [`seed_composable`], titled with the kind's label where the plate prints a
+/// title and the seed names none. A blank `$title` names one, so it starts the
+/// card untitled.
+fn new_card(schema: &CardSchema, overlay: Option<&SeedOverlay>) -> Card {
+    let mut card = seed_composable(schema, overlay);
+    let seed = overlay.or(schema.seed.as_ref());
+    let named = seed.is_some_and(|seed| seed.field_value(TITLE_FIELD).is_some());
+    let label = schema.display_label();
+    let fits = |field: &crate::quill::FieldSchema| {
+        field
+            .max
+            .is_none_or(|max| label.chars().count() <= max as usize)
+    };
+    if !named && schema.declared_cell(TITLE_FIELD).is_some_and(fits) {
+        card.payload_mut()
+            .set_title(crate::document::payload::literal_title(&label).as_ref());
+    }
+    card
 }
 
 /// Seed a single composable card from its schema and an optional overlay (sets
@@ -143,7 +163,7 @@ pub(crate) fn document_with(
         .config()
         .card_kinds
         .iter()
-        .map(|schema| seed_composable(schema, overlay(schema).as_ref()))
+        .map(|schema| new_card(schema, overlay(schema).as_ref()))
         .collect();
     Document::from_parts(document_card, cards)
 }
