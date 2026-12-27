@@ -286,6 +286,20 @@ fn a_rule_in_the_flow_is_a_border_kept_with_its_heading_and_a_placed_one_is_a_sh
 }
 
 #[test]
+fn a_drawing_above_a_table_stays_on_the_page_the_table_starts_on() {
+    let w = render(&format!(
+        "{PAGE}#block(height: 60pt, place(top + left, rect(width: 100pt, height: 50pt)[Letterhead]))\n\
+         #table(..range(40).map(i => [Row #i]))\nAfter.\n"
+    ));
+    let pars = w.body();
+    let holder = pars
+        .iter()
+        .position(|p| p.drawings.iter().any(|d| d.text == "Letterhead"));
+    let row = pars.iter().position(|p| p.text == "Row 0");
+    assert!(holder.is_some() && holder < row, "{holder:?} {row:?}");
+}
+
+#[test]
 fn a_page_that_sets_one_of_foreground_and_background_keeps_its_margins() {
     let fg = "foreground: place(top + right, dx: -5pt, dy: 5pt)[DRAFT]";
     let bg = "background: rect(width: 100%, height: 100%, fill: luma(240))";
