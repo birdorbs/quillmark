@@ -11,7 +11,7 @@ let invoice = quillmark_fixtures::quills_path("invoice"); // the latest version'
 
 ## Resources
 
-**Quills** are under `resources/quills/<name>/<version>/`. Each is the one to read for what it shows:
+**Quills** are under `resources/quills/<name>/<version>/`. Each has one version, changed in place. Each is the one to read for what it shows:
 
 | Quill | Shows |
 |---|---|
