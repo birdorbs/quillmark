@@ -1,0 +1,332 @@
+# yaml-language-server: $schema=https://quillmark.dev/schemas/quill.schema.json
+quill:
+  name: classic_resume
+  version: "0.1.0"
+  backend: typst
+  description: A dense one-page resume built section by section, under headings you choose, with skills and certifications set in columns
+  author: Nibs
+  license: Apache-2.0
+  homepage: https://gallery.quillmark.dev/classic_resume/
+
+schema:
+  document:
+    title: Classic resume
+    description: One person's resume. Your name and contact details go at the top. Add a card for each section, in the order you want them to print. A section's heading is yours to change.
+    fields:
+      name:
+        type: richtext
+        example: Justin Fye
+        description: Your name as you want it read. It also names the PDF.
+
+      contacts:
+        type: array
+        items:
+          type: richtext
+        example:
+          - justin.fye@mail.example
+          - (555) 555-0138
+          - linkedin.example/in/justinfye
+          - Serifton, PA
+        description: How to reach you, one per line, most preferred first, such as an email address, a phone number, a profile and your city. Email addresses, web addresses and phone numbers become links.
+
+      font_size:
+        type: number
+        title: Text size
+        min: 8
+        max: 14
+        default: 11.5
+        example: 11.5
+        description: The size of the text in points. To fit one page, try half a point smaller before you cut content.
+        ui: { compact: true }
+
+      margin:
+        type: number
+        min: 0.25
+        max: 1.5
+        default: 0.5
+        example: 0.5
+        description: The margin on all four sides, in inches. Below about 0.4, a printer may clip the edges.
+        ui: { compact: true }
+
+      paper:
+        type: enum
+        values: [us_letter, a4]
+        default: us_letter
+        description: The paper size the resume is printed on.
+
+  summary:
+    title: Summary
+    description: A few lines on who you are and the work you want next. It suits any section that is only text, such as an objective.
+    body:
+      example: Operations manager with eleven years in freight and public transit, promoted from the loading dock up. Known for schedules that hold, crews that stay and plain reports. Looking to run a regional network.
+    fields:
+      title:
+        type: richtext
+        title: Heading
+        default: Summary
+        description: The section's heading. Leave blank to print none, which sets a summary at the top right under your name.
+
+  certifications:
+    title: Certifications
+    description: A short list set in columns. Rename it for awards, languages, clearances or the like.
+    body:
+    fields:
+      title:
+        type: richtext
+        title: Heading
+        default: Certifications
+        description: The section's heading. Leave blank to print none.
+      items:
+        type: array
+        items:
+          type: richtext
+        example:
+          - Project Management Professional (PMP)
+          - Commercial Driver's License, Class A
+          - Lean Six Sigma Green Belt
+          - OSHA 30-Hour, General Industry
+        description: One per line, short enough to fit its column.
+      columns:
+        type: integer
+        min: 1
+        max: 4
+        default: 2
+        description: How many columns the list is set in. Two suit longer items, three suit single words.
+        ui: { compact: true }
+
+  skills:
+    title: Skills
+    description: Your skills in labeled groups, set in columns.
+    body:
+    fields:
+      title:
+        type: richtext
+        title: Heading
+        default: Skills
+        description: The section's heading. Leave blank to print none.
+      skills:
+        type: array
+        title: Groups
+        ui:
+          layout: table
+        items:
+          type: object
+          properties:
+            label:
+              type: richtext
+              description: The group's name, such as Languages. Leave blank to list the skills alone.
+            items:
+              type: richtext
+              title: Skills
+              description: The skills in this group, separated by commas.
+        example:
+          - label: Operations
+            items: Dispatch, route planning, yard management
+          - label: Systems
+            items: SAP, Samsara, Excel, SQL, Power BI
+          - label: People
+            items: Crew scheduling, union relations, coaching
+          - label: Finance
+            items: $6M budgets, carrier contracts, forecasting
+        description: One group per row.
+      columns:
+        type: integer
+        min: 1
+        max: 4
+        default: 2
+        description: How many columns the groups are set in.
+        ui: { compact: true }
+
+  experience:
+    title: Experience
+    description: Your jobs, newest first.
+    body:
+    fields:
+      title:
+        type: richtext
+        title: Heading
+        default: Experience
+        description: The section's heading. Leave blank to print none.
+      jobs:
+        type: array
+        items:
+          type: object
+          properties:
+            company:
+              type: richtext
+              title: Employer
+              description: The employer's name.
+            dates:
+              type: richtext
+              default: ""
+              description: Printed as typed, such as August 2024 – Present. Use one style throughout.
+            role:
+              type: richtext
+              default: ""
+              description: Your job title.
+            location:
+              type: richtext
+              default: ""
+              description: Where it was, such as Pittsburgh, PA or Remote. Leave blank to print none.
+            details:
+              type: richtext
+              shape: blocks
+              default: ""
+              description: What you did, usually as short bullets with the strongest first.
+        example:
+          - company: Birdorbs Transit
+            dates: April 2021 – Present
+            role: Operations Manager
+            location: Serifton, PA
+            details: |-
+              - Run daily service for 84 buses and 190 operators across 22 routes, with a $6M operating budget.
+
+              - Raised on-time arrivals from 78% to 93% in two years by rebuilding the timetable around measured running times.
+
+              - Cut overtime by 31% with a bid-based shift schedule, agreed with the union on the first vote.
+
+              - Lead a team of twelve supervisors; four have since been promoted to manager.
+          - company: Birdorbs & Daughters Freight
+            dates: June 2017 – March 2021
+            role: Dispatch Supervisor
+            location: Minneapolis, MN
+            details: |-
+              - Led nine dispatchers who moved 1,400 loads a week, and brought empty miles down from 19% to 11%.
+
+              - Wrote the winter routing plan that kept every hospital delivery on schedule through the 2019 blizzard.
+
+              - Moved dispatch from whiteboards to a live load board without a day of downtime.
+          - company: Birdorbs Paper Company
+            dates: August 2015 – May 2017
+            role: Warehouse Lead
+            location: Serifton, PA
+            details: |-
+              - Reorganized 40,000 square feet of paper stock by order frequency, which halved average picking time.
+
+              - Trained fourteen seasonal hires a year, with no lost-time injuries.
+        description: One entry per job.
+
+  education:
+    title: Education
+    description: Your schools, newest first.
+    body:
+    fields:
+      title:
+        type: richtext
+        title: Heading
+        default: Education
+        description: The section's heading. Leave blank to print none.
+      schools:
+        type: array
+        items:
+          type: object
+          properties:
+            school:
+              type: richtext
+              description: The school's name.
+            dates:
+              type: richtext
+              default: ""
+              description: Printed as typed, such as May 2024. Use one style throughout.
+            degree:
+              type: richtext
+              default: ""
+              description: The degree and field of study.
+            location:
+              type: richtext
+              default: ""
+              description: Where the school is. Leave blank to print none.
+            details:
+              type: richtext
+              shape: blocks
+              default: ""
+              description: Honors, activities or coursework. Most entries need none.
+        example:
+          - school: University of Birdorbs
+            dates: May 2015
+            degree: B.S. in Supply Chain Management, *cum laude*
+            location: Madison, WI
+        description: One entry per school or degree.
+
+  projects:
+    title: Projects
+    description: Your projects, each with an optional link.
+    body:
+    fields:
+      title:
+        type: richtext
+        title: Heading
+        default: Projects
+        description: The section's heading. Leave blank to print none.
+      projects:
+        type: array
+        items:
+          type: object
+          properties:
+            name:
+              type: richtext
+              description: The project's name.
+            link:
+              type: richtext
+              default: ""
+              description: Where to see it, printed as typed, so leave off https://. Leave blank to print none.
+            details:
+              type: richtext
+              shape: blocks
+              default: ""
+              description: What it is and your part in it, usually as short bullets.
+        example:
+          - name: Open Timetable
+            link: opentimetable.example
+            details: "- Built a free spreadsheet that turns raw GPS logs into realistic running times, now used by a dozen small agencies."
+        description: One entry per project.
+
+  other:
+    title: Another section
+    description: Any other section, such as volunteer work, military service or publications.
+    body:
+    fields:
+      title:
+        type: richtext
+        title: Heading
+        example: Volunteer Work
+        description: The section's heading. Leave blank to print none.
+      entries:
+        type: array
+        items:
+          type: object
+          properties:
+            heading:
+              type: richtext
+              title: Name
+              description: The entry's name, such as an organization or a publication.
+            dates:
+              type: richtext
+              default: ""
+              description: Printed as typed, such as 2019 – Present. Leave blank to print none.
+            subtitle:
+              type: richtext
+              default: ""
+              title: Second line
+              description: A line under the name, such as your role. Leave blank to print none.
+            location:
+              type: richtext
+              default: ""
+              description: Where it was. Leave blank to print none.
+            details:
+              type: richtext
+              shape: blocks
+              default: ""
+              description: What it was and what came of it, usually as short bullets.
+        example:
+          - heading: Serifton Food Bank
+            dates: 2021 – Present
+            subtitle: Route Coordinator
+            location: Serifton, PA
+            details: "- Plan Saturday deliveries to 160 households with eleven volunteer drivers."
+          - heading: Birdorbs Elementary School
+            dates: 2022 – 2024
+            subtitle: Bus Safety Instructor
+            location: Serifton, PA
+            details: "- Taught the bus evacuation drill to every class, twice a year."
+        description: One entry per item.
