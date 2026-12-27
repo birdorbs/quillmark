@@ -32,7 +32,7 @@ To be held in the parking lot with a cardboard printer.
 
 Four mistakes account for most broken documents:
 
-- **Headings in the text start at `##`.** A line with one `#` is the title or a card.
+- **A card's `#` line names its kind**: `# finding :: Loose railing`. Without the `::` it is a heading in the text above it.
 - **Fields go in a `~~~yaml` block** right under the `#` line, closed by `~~~` at the start of a line. `---` front matter does not work.
 - **The `$` is part of the key**: `$quill`.
 - **A newline prints as a line break.** Write each paragraph on one line.
@@ -228,7 +228,7 @@ A second paragraph.
 
 In a heading, a table cell, a footnote or a one-line field, a newline is a space.
 
-**A line with one `#` is no heading of the text.** It titles the document or opens a card, and a stray one warns and prints larger than the headings below it. Headings run from `##`, the second level, to `######`, the sixth.
+**Headings run from `#`, the first level, to `######`, the sixth.** Two `#` lines are something else: the file's first line is the document's title, and `# kind :: Title` opens a card. A heading ends no card, so `# Next chapter` below a card's text is part of that card.
 
 **HTML tags drop, with a warning.** The exceptions are the tags on this page. Text inside a dropped inline tag stays. A line that starts with a block tag such as `<div>`, `<center>` or `<details>` takes everything to the next blank line with it, Markdown included, so leave a blank line after the tag:
 

@@ -116,13 +116,14 @@ meant for one of these lines:
 
 | Written | Warning |
 |---|---|
-| A level-one heading below the root's fields | `parse::stray_heading` |
+| A `#` heading with a `::` whose words are no kind: `# two words :: X` | `parse::stray_heading` |
 | A card line indented, inside a list or quote, underlined, or with more than one `#`: `## finding :: X` | `parse::card_line_too_deep` |
 
-A heading's level is its number of `#`, so a body's headings run from `##`,
-level two, to `######`. A stray `#` keeps level one. A `richtext` field and a
-markdown imported on its own hold no such lines, and a `#` there draws no
-warning. Export writes a heading with as many `#` as its level.
+A heading's level is its number of `#`, one to six, in every text. A `#` line
+that is neither the title nor a card line is a level-one heading of the text it
+stands in, a card's included, and ends no card. A `richtext` field and a
+markdown imported on its own hold no title or card lines, so a `#` there is
+always a heading. Export writes a heading with as many `#` as its level.
 
 ### 3.2 The Fields Block
 
@@ -1002,9 +1003,8 @@ backstop for content built without importing.
   with one as long.
 - A card with an empty payload has no block, unless its text opens with a block
   its line would read as its fields; an empty block then stands above the text.
-- A text's headings are written one `#` deeper than their level, so a level-one
-  heading is `##` (§6.2). A heading that would read as a card line spells its
-  `::` as `\::`.
+- A text's heading is written with as many `#` as its level (§6.2). One that
+  would read as a card line spells its `::` as `\::`.
 
 **Empty containers.** An empty mapping emits as `key: {}` and an empty
 sequence as `key: []`, at every nesting level and under `$ext` / `$seed`
