@@ -1121,6 +1121,34 @@ impl Document {
         self.card_index(id).map(|index| &self.cards[index])
     }
 
+    /// Where a title an older row never set still waits for its quill's
+    /// `default:`: 0 for the document card, else a card's index past it. A
+    /// binding that hands the document to another memory carries it beside the
+    /// stored row, which does not hold it.
+    #[doc(hidden)]
+    pub fn owed_titles(&self) -> Vec<usize> {
+        std::iter::once(&self.document_card)
+            .chain(&self.cards)
+            .enumerate()
+            .filter(|(_, card)| card.payload().is_title_owed())
+            .map(|(at, _)| at)
+            .collect()
+    }
+
+    /// Mark the titles [`owed_titles`](Self::owed_titles) answered.
+    #[doc(hidden)]
+    pub fn owe_titles(&mut self, owed: &[usize]) {
+        for &at in owed {
+            let card = match at.checked_sub(1) {
+                None => Some(&mut self.document_card),
+                Some(index) => self.cards.get_mut(index),
+            };
+            if let Some(card) = card {
+                card.payload_mut().owe_title();
+            }
+        }
+    }
+
     pub(crate) fn root_mut(&mut self) -> &mut Card {
         &mut self.document_card
     }

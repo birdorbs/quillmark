@@ -142,6 +142,28 @@ describe('WorkerEngine', () => {
     }
   })
 
+  it('prints the title an older row never set, conformed or not', async () => {
+    const quillYaml = QUILL_YAML.replace('type: text', 'type: text\n        default: Untitled')
+    const quill = Quill.fromTree(makeQuill({ plate: PLATE, quillYaml }))
+    const body = { text: '', blocks: [{ id: 'b0', kind: 'para' }], marks: [], islands: [] }
+    const items = [{ type: 'quill', value: 'test_quill@1.0' }, { type: 'kind', value: 'main' }]
+    const row = { schema: 'quillmark/document@0.154.0', main: { payload: { items }, body }, cards: [] }
+    const [old, conformed] = [0, 1].map(() => Document.fromStored(JSON.stringify(row)))
+    quill.conform(conformed)
+    expect(conformed.documentCard.title.text).toBe('Untitled')
+
+    const svg = async (door) => (await door.render({ format: 'svg' })).artifacts
+    const saved = Document.fromStored(old.toStored())
+    for (const engine of [new Engine(), engineOver().engine]) {
+      const want = (await engine.render(quill, conformed, { format: 'svg' })).artifacts
+      expect((await engine.render(quill, old, { format: 'svg' })).artifacts).toEqual(want)
+      const session = await engine.open(quill, saved)
+      expect(await svg(session)).not.toEqual(want)
+      await session.update(old)
+      expect(await svg(session)).toEqual(want)
+    }
+  })
+
   it('sends a quill once, and reads both handles before its first await', async () => {
     const { engine, workers } = engineOver()
     const quill = typstQuill()

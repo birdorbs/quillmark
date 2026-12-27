@@ -1271,6 +1271,24 @@ impl Document {
         serde_json::to_string(&self.inner).expect("Document serialization is infallible")
     }
 
+    /// [`toStored`](Document::to_stored) for the render build's memory, which a
+    /// stored row alone would reach without the titles an older row is owed.
+    #[wasm_bindgen(js_name = _toCrossing, skip_typescript)]
+    pub fn to_crossing(&self) -> String {
+        let owed = self.inner.owed_titles();
+        format!("{}\n{}", serde_json::json!(owed), self.to_stored())
+    }
+
+    #[wasm_bindgen(js_name = _fromCrossing, skip_typescript)]
+    pub fn from_crossing(crossing: &str) -> Result<Document, JsValue> {
+        let malformed = || WasmError::from("not a document crossing".to_string()).to_js_value();
+        let (owed, stored) = crossing.split_once('\n').ok_or_else(malformed)?;
+        let owed: Vec<usize> = serde_json::from_str(owed).map_err(|_| malformed())?;
+        let mut doc = Document::from_stored(stored)?;
+        doc.inner.owe_titles(&owed);
+        Ok(doc)
+    }
+
     #[wasm_bindgen(js_name = clone)]
     pub fn clone_doc(&self) -> Document {
         Document {

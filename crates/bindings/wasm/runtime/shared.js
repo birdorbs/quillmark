@@ -105,7 +105,7 @@ export function backendTrap(err, mod) {
 }
 
 /**
- * Run `fn` on a transient clone of `docJson` in `mod`'s memory, then free it. A
+ * Run `fn` on a transient clone of `docJson`, a `_toCrossing()`, in `mod`'s memory, then free it. A
  * call that throws can leave the clone borrowed, so its `free()` throws too, and
  * the error in flight is the one that propagates.
  * @param {any} mod
@@ -114,7 +114,7 @@ export function backendTrap(err, mod) {
  * @returns {any}
  */
 export function withDocClone(mod, docJson, fn) {
-	const backendDoc = mod.Document.fromStored(docJson);
+	const backendDoc = mod.Document._fromCrossing(docJson);
 	let result;
 	try {
 		result = fn(backendDoc);

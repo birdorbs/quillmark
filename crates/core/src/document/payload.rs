@@ -333,6 +333,10 @@ impl Payload {
         self.title_owed = TitleOwed(true);
     }
 
+    pub(crate) fn is_title_owed(&self) -> bool {
+        self.title_owed.0
+    }
+
     /// Settle an owed title at `title`, where there is one.
     pub(crate) fn settle_title(&mut self, title: Option<&QuillValue>) {
         if self.title_owed.0 {

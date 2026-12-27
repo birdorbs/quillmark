@@ -249,7 +249,7 @@ export class WorkerEngine {
 		return connection.call({
 			op: 'render',
 			quill: connection.quill(quill),
-			doc: doc.toStored(),
+			doc: doc._toCrossing(),
 			options: posted,
 			today,
 			attachments: attachments ?? undefined
@@ -271,7 +271,7 @@ export class WorkerEngine {
 			op: 'open',
 			session,
 			quill: connection.quill(quill),
-			doc: doc.toStored(),
+			doc: doc._toCrossing(),
 			today,
 			attachments: attachments ?? undefined
 		});
@@ -382,7 +382,7 @@ export class WorkerSession {
 	/** @param {any} doc */
 	async update(doc) {
 		requireLocalDoc(doc, 'session.update(doc)');
-		const stored = doc.toStored();
+		const stored = doc._toCrossing();
 		if (!this.#compiling) return this.#post(stored);
 		if (this.#held) this.#held.doc = stored;
 		else {
