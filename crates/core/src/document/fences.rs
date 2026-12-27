@@ -567,7 +567,7 @@ fn text_path(sections: &[Section]) -> DocPath {
 }
 
 /// The warning a heading in the text of the last of `sections` owes where it
-/// was likely meant for a title or a card. `level` counts its `#`s.
+/// was likely meant for a card. `level` counts its `#`s.
 fn heading_warning(
     sections: &[Section],
     line: usize,
@@ -596,23 +596,13 @@ fn heading_warning(
             ),
         ));
     }
-    if level != 1 {
+    if level != 1 || !format!(" {text} ").contains(" :: ") {
         return None;
     }
-    let untitled = matches!(sections, [Section { title: None, .. }]);
-    let hint = if format!(" {text} ").contains(" :: ") {
-        "To open a card, write `# <kind> :: <title>`, its kind one word of lowercase letters, digits and `_`. For a heading in the text, write `##`."
-    } else if untitled {
-        "To title the document, move the line above the block at the top of the file. For a heading in the text, write `##`."
-    } else {
-        "To open a card, name its kind: `# <kind> :: <title>`. For a heading in the text, write `##`."
-    };
     Some(warning(
         "parse::stray_heading",
-        format!(
-            "the `#` heading at line {line} neither titles the document nor opens a card, so it is a level-one heading in the text"
-        ),
-        hint.to_string(),
+        format!("the `#` line at line {line} opens no card, so it is a heading in the text"),
+        "To open a card, write `# <kind> :: <title>`, its kind one word of lowercase letters, digits and `_`. To keep the heading, write `\\::`.".to_string(),
     ))
 }
 
@@ -967,7 +957,7 @@ fn check_kind(card: CardLine<'_>, line: usize, first: bool) -> Result<(), ParseE
     let escaped = shown.replacen("::", "\\::", 1);
     let keep = match first {
         true => format!("To title the document with these words, write `{escaped}`."),
-        false => format!("For a heading in the text, write `#{escaped}`."),
+        false => format!("For a heading in the text, write `{escaped}`."),
     };
     validate_composable_kind(word).map_err(|e| {
         let (why, hint) = match e {

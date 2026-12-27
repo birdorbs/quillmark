@@ -285,8 +285,8 @@ fn a_title_line_keeps_an_image_and_an_equation_as_words() {
     assert_eq!(blank.document.main().title().unwrap().text, "Block");
 }
 
-/// A heading that is no title and no card is text, and a warning says what it
-/// was likely meant for.
+/// A heading that is no title and no card is text, and one written as a card is
+/// warns.
 #[test]
 fn a_misplaced_heading_stays_text_and_warns() {
     let first = |text: &str| {
@@ -298,13 +298,6 @@ fn a_misplaced_heading_stays_text_and_warns() {
             .map(|(code, _)| code.to_string());
         codes.zip(hints).next()
     };
-    let (code, hint) = first("# Findings").unwrap();
-    assert_eq!(code, "parse::stray_heading");
-    assert!(hint.contains("move the line above"), "{hint}");
-    for text in ["Findings\n===", "> # Findings", "- # Findings"] {
-        let (code, _) = first(text).unwrap_or_else(|| panic!("{text:?}"));
-        assert_eq!(code, "parse::stray_heading", "{text:?}");
-    }
     for text in [
         "## finding :: X",
         " # finding :: X",
@@ -317,6 +310,10 @@ fn a_misplaced_heading_stays_text_and_warns() {
         assert!(hint.contains("`# finding :: X`"), "{hint}");
     }
     for text in [
+        "# Findings",
+        "Findings\n===",
+        "> # Findings",
+        "- # Findings",
         "## Findings",
         "## Rust :: paths",
         "## finding \\:: X",
@@ -327,12 +324,8 @@ fn a_misplaced_heading_stays_text_and_warns() {
     }
 
     let after = parsed(&format!("# T\n\n{ROOT}\n# note ::\n\n# Findings\n"));
-    assert_eq!(
-        warned(&after),
-        [("parse::stray_heading", "cards.note[0].body")]
-    );
-    let hint = after.warnings[0].hint.as_deref().unwrap();
-    assert!(hint.contains("name its kind"), "{hint}");
+    assert_eq!(warned(&after), []);
+    assert_eq!(after.document.cards().len(), 1);
 }
 
 #[test]
@@ -348,9 +341,9 @@ fn a_card_line_of_no_possible_kind_is_refused_with_its_escape() {
         assert!(hint.contains(escape), "{hint}");
     }
     for (line, escape) in [
-        ("# Chapter :: X", "`## Chapter \\:: X`"),
-        ("# main ::", "`## main \\::`"),
-        ("# 2nd :: X", "`## 2nd \\:: X`"),
+        ("# Chapter :: X", "`# Chapter \\:: X`"),
+        ("# main ::", "`# main \\::`"),
+        ("# 2nd :: X", "`# 2nd \\:: X`"),
     ] {
         let diag = refused(&format!("{ROOT}\n{line}\n"));
         assert_eq!(diag.code.as_deref(), Some("parse::invalid_structure"));

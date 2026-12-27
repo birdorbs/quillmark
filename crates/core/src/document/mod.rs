@@ -689,7 +689,7 @@ pub const MARKDOWN_RULES: &str = "Quillmark Markdown rules:
 \u{2022} A document opens with an optional title line, `# <title>`, then a `~~~yaml` block of fields closed by `~~~`. The block MUST hold `$quill: <name>` or `$quill: <name>@<selector>`. Prose follows it.
 \u{2022} A card opens on a line `# <card_kind> :: <title>`, one `#` at column zero. The title is optional: `# <card_kind> ::`. The card's fields follow in a `~~~yaml` block directly below, which is left out where the card sets none, then its prose, up to the next card or EOF. Write `<card_kind>` exactly as the quill declares it, in lowercase.
 \u{2022} The title goes on the `#` line, never in a `title:` field, and the kind never in `$kind`. Never put `---` around fields.
-\u{2022} Headings in a body or a richtext value start at `##`: a plain `#` is only for the document's title and for cards. In a title, and in a heading that is not a card, write `::` as `\\::`.
+\u{2022} Headings in a body or a richtext value run from `#`, the largest, to `######`. Only a `#` line with `<card_kind> ::` opens a card: any other is a heading, and what follows it stays in the card it stands in. In a title, and in a heading that is not a card, write `::` as `\\::`.
 \u{2022} Reserved `$`-keys: `$quill`, `$id`, `$ext`, `$seed`. User fields use lowercase snake_case.
 \u{2022} A card's `$id` line names it across edits: keep it when you edit or move the card, leave it out of a new card (one is minted), and never copy it onto a second card.
 \u{2022} Show code in prose with a backtick fence (```), not `~~~`. Right below a `#` line a backtick `yaml` block is that line's fields, so put a sentence above a YAML sample there.
