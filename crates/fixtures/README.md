@@ -15,7 +15,7 @@ let invoice = quillmark_fixtures::quills_path("invoice"); // the latest version'
 
 | Quill | Shows |
 |---|---|
-| `status_report` | Card kinds, an enum mapped to words and a color. Read this one first |
+| `status_report` | Cards gathered into a table, an enum mapped to words and a color. Read this one first |
 | `invoice` | Amounts computed from a table of rows, `variants:`, bundled fonts |
 | `staff_profile` | Richtext shapes, an open matrix, capped arrays |
 | `table_demo` | A Markdown table in the body |
