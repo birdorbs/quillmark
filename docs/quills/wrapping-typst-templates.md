@@ -5,7 +5,7 @@ description: "Turn a Typst template you already have into a Quillmark quill with
 
 Turn a Typst template you already have into a quill, so people who don't write Typst can fill it in. The template runs as its author wrote it. The `quillmark` plugin for Claude Code can [take these steps for you](claude-code.md#from-a-typst-template).
 
-Writers get fields and a [Markdown](../authoring/markdown-syntax.md) body, which holds text, figures, tables, equations and citations. Repeated calls such as a CV's jobs become [cards](#repeated-entries). Theorems, drawings and Typst code inside the text [have no Markdown form](../authoring/markdown-syntax.md#what-a-body-cannot-hold), so documents that rely on them are easier to write in Typst.
+Writers get fields and a [Markdown](../authoring/markdown-syntax.md) body, which holds figures, tables, equations, footnotes, cross-references and citations. Repeated calls such as a CV's jobs become [cards](#repeated-entries). A few things, such as theorems and drawings, [have no Markdown form](../authoring/markdown-syntax.md#what-a-body-cannot-hold).
 
 ## The example
 
