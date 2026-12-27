@@ -30,8 +30,9 @@ permissions:
 
 # Allow only one concurrent deployment, skipping runs queued between the run
 # in-progress and latest queued. Do not cancel in-progress runs so deploys finish.
+# A PR's runs queue apart, since a newer run in a group cancels a deploy waiting in it.
 concurrency:
-  group: pages
+  group: ${{ github.event_name == 'pull_request' && format('docs-{0}', github.ref) || 'pages' }}
   cancel-in-progress: false
 
 jobs:
