@@ -916,7 +916,7 @@ impl<'a> Emit<'a> {
                 }
                 if unnumbered {
                     self.out
-                        .push_str(&format!("#heading(level: {level}, numbering: none)["));
+                        .push_str(&format!("#heading(depth: {level}, numbering: none)["));
                 } else {
                     self.out.push_str(&"=".repeat(level as usize));
                     self.out.push(' ');
@@ -1989,6 +1989,16 @@ mod tests {
             "Hello 🎉 World 🚀",
             "مرحبا بالعالم",
         ]
+    }
+
+    /// `level` would override the plate's `set heading(offset: ..)`, which a
+    /// numbered heading's markup follows.
+    #[test]
+    fn an_unnumbered_heading_is_as_deep_as_a_numbered_one() {
+        assert_eq!(
+            emit("## A {.unnumbered}").markup,
+            "#heading(depth: 2, numbering: none)[A]\n\n"
+        );
     }
 
     #[test]
