@@ -22,6 +22,7 @@ let invoice = quillmark_fixtures::quills_path("invoice"); // the latest version'
 | `numbered_letter` | Word export hints |
 | `sample_memo` | A large vendored package, form widgets and a repeated indorsement card |
 | `ieee_paper` | A wrapped Typst Universe template, its sections cards with printed titles |
+| `classic_resume` | A resume built a card at a time, over a vendored package with its fonts. A copy of [the gallery's](https://gallery.quillmark.dev/classic_resume/) |
 | `sample_form` | A PDF form, with no plate |
 
 `quill_names` walks the directory for the sweeps in `quiver_test.rs`, so a quill added here is rendered without being named anywhere.

@@ -31,6 +31,7 @@ The paper company's examples come from its Serifton branch, 12 Kestrel Business 
 | Pam Bézier | Reception, and the point of contact for the supply closet |
 | Kerning Malone | Accounting |
 | Ms. Ligature | Head office |
+| Justin Fye | Operations Manager, Birdorbs Transit |
 | Dolores Sitamet | Physics, University of Birdorbs |
 
 A new person is a pun on typesetting.
