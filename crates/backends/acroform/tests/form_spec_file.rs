@@ -200,3 +200,17 @@ fn a_check_warns_of_each_field_no_box_binds_and_only_those() {
     assert!(short.passes(false));
     assert!(!short.passes(true));
 }
+
+#[test]
+fn a_check_warns_of_an_unknown_form_key() {
+    let bound = "schema_field: agree";
+    let spec = fixture_form_yaml().replacen(bound, &format!("{bound}\n    comb: 7"), 1);
+    let quill = Quill::from_tree(sample_form_with(&[("Form.yaml", &spec)])).expect("loads");
+    let check = Engine::new().check(&quill, common::test_date());
+    assert!(
+        matches!(&check.diagnostics[..], [d] if d.code.as_deref() == Some("acroform::unknown_key")
+            && d.message.contains("comb")),
+        "{:?}",
+        check.diagnostics
+    );
+}

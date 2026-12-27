@@ -46,10 +46,11 @@ fn push_unique(out: &mut Vec<Diagnostic>, diagnostics: impl IntoIterator<Item = 
 
 impl Engine {
     /// Check `quill` alone: its load warnings and backend files, an acroform
-    /// quill's fields no box binds (`acroform::field_without_box`), then each
-    /// canonical document rendered in the backend's first format — the empty
-    /// document, the blank form ([`Quill::seed_document`]) and the example
-    /// where the quill declares one. Every diagnostic on the example is an
+    /// quill's unknown `Form.yaml` keys (`acroform::unknown_key`) and fields no
+    /// box binds (`acroform::field_without_box`), then each canonical document
+    /// rendered in the backend's first format — the empty document, the blank
+    /// form ([`Quill::seed_document`]) and the example where the quill declares
+    /// one. Every diagnostic on the example is an
     /// error, a warning included: its values are the author's own.
     ///
     /// Codes it adds: `check::document_failed` for a canonical document that
@@ -63,6 +64,7 @@ impl Engine {
         }
         #[cfg(feature = "acroform")]
         if quill.backend_id() == "acroform" {
+            push_unique(&mut out, quillmark_acroform::unknown_keys(quill));
             push_unique(&mut out, quillmark_acroform::boxless_fields(quill));
         }
         if quill.files().get_file(EXAMPLE_FILE).is_some() {
