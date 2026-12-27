@@ -15,13 +15,14 @@ let invoice = quillmark_fixtures::quills_path("invoice"); // the latest version'
 
 | Quill | Shows |
 |---|---|
-| `status_report` | Card kinds, an enum mapped to words and a color. Read this one first |
+| `status_report` | Cards gathered into a table, an enum mapped to words and a color. Read this one first |
 | `invoice` | Amounts computed from a table of rows, `variants:`, bundled fonts |
 | `staff_profile` | Richtext shapes, an open matrix, capped arrays |
 | `table_demo` | A Markdown table in the body |
 | `numbered_letter` | Word export hints |
 | `sample_memo` | A large vendored package, form widgets and a repeated indorsement card |
 | `ieee_paper` | A wrapped Typst Universe template, its sections cards with printed titles |
+| `classic_resume` | A resume built a card at a time, over a vendored package with its fonts. A copy of [the gallery's](https://gallery.quillmark.dev/classic_resume/) |
 | `sample_form` | A PDF form, with no plate |
 
 `quill_names` walks the directory for the sweeps in `quiver_test.rs`, so a quill added here is rendered without being named anywhere.

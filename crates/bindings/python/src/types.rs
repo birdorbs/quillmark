@@ -369,7 +369,9 @@ impl PyQuill {
     /// Land `doc`'s declared content fields at their canonical rest **in
     /// place**, returning the `conform::*` diagnostic dicts for values that would
     /// not commit. The read-repair verb for a document that arrived without
-    /// `parse` (`Document.parse`, `Document.from_stored`).
+    /// `parse` (`Document.parse`, `Document.from_stored`). It also writes the
+    /// title a row stored before 0.155 never set, where the quill has a
+    /// `default:` for it, so conform such a row before storing it again.
     ///
     /// Idempotent and a byte no-op on an already-canonical document, comments
     /// included. A value the strict write refuses stays as authored with a

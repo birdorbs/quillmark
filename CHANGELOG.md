@@ -1,11 +1,30 @@
 # Changelog
 
-## v0.155.1 - 2026-12-27
+## v0.156.0 - 2026-12-27
 
-A plain `#` heading in a document's or a card's text is an ordinary level 1 heading and draws no warning. Only `# <kind> ::` opens a card. Nothing to change on upgrade: files read as they did, and stored documents stay `quillmark/document@0.155.0`.
+Upgrade path: [0.155 → 0.156](docs/migrations/0.155-to-0.156.md). The main card is the document card: a quill declares `schema.document` where it declared `schema.main`, addresses start at `document`, and a document's title is written `# document :: Title`. A plain `#` in a text is an ordinary level 1 heading. A blank title prints nothing. Every quill needs the rename, released versions included. Stored documents stay `quillmark/document@0.155.0`, but a row stored before 0.155 that never set its title loses its quill's default for good if it is stored again without `quill.conform`, so conform each row as you load it.
 
-- feat(core): `parse::stray_heading` fires only on a `#` line that holds a `::` and opens no card, such as `# two words :: X`, and the hint on a refused kind keeps the heading's level, `# Chapter \:: X` (#3148)
-- docs: the authoring guides, the Markdown rules for a model and the 0.155 upgrade guide say that a text's headings run from `#` (#3148)
+**Documents**
+
+- feat(core)!: a save writes a document's title as `# document :: <title>`, as every card's is written, and an untitled document writes no `#` line. A bare `# <title>` on a file's first line still reads as the title, and 0.155 refuses a file that opens on the new line (#3151)
+- feat(core): a plain `#` heading in a document's or a card's text draws no warning. `parse::stray_heading` fires only on a `#` line that holds a `::` and opens no card, such as `# two words :: X` (#3148)
+- feat(core)!: a blank title prints nothing, where it printed the `default:` of a field named `title`. A row stored by 0.154 or older that never set its title still prints that default, and `quill.conform` writes it into the document (#3156)
+- refactor(core)!: an address starts at `document` where it started at `main`, in diagnostics, regions and every verb that takes one, and the document card's kind is `document` (#3151)
+- refactor(core)!: a stored card of a kind named `document` loads as `document_`, with a `content::noncanonical_read` warning (#3151)
+
+**Quills**
+
+- refactor(core)!: `schema.document` declares the document card. `schema.main` fails the load as `quill::invalid_card_name`, whose hint is the edit, and no card kind can be named `document` (#3151)
+- feat(core)!: a `default:` under a kind's `title:` fails the load as `quill::invalid_title`, and one on a field named `title` is left out of `quill.schema` (#3156)
+- feat(core)!: a card seeded by `seedCard` or `seedDocument`, of a kind that prints a title, starts with its seed's `$title`, or else its kind's label (#3156)
+
+**JavaScript, Python and Rust**
+
+- refactor!: `doc.main` is `doc.documentCard` in JavaScript and `doc.document_card` in Python, and the names built on it follow; the guide has the tables (#3151)
+
+**Word export**
+
+- fix(typst): Word export comes from quillmark-docx 1.2.2, which keeps the document's font on symbols such as ■ and ✓ in LibreOffice set to Japanese or Chinese (#3144)
 
 ## v0.155.0 - 2026-12-26
 

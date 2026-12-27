@@ -126,8 +126,6 @@ export interface QuillFieldSchema {
  *  of it has a title all the same. */
 export interface QuillCardTitle {
     description?: string;
-    /** What the title is where a card of the kind has none. */
-    default?: string | Content;
     example?: string | Content;
     /** The character cap, warned past it as a field's `max` is. */
     max?: number;
@@ -902,6 +900,10 @@ impl Quill {
     /// commit. The read-repair verb for a document that arrived through the
     /// transport input path (`Document.parse`, `fromStored`, a stored row).
     ///
+    /// It also writes the title a row stored before 0.155 never set, where the
+    /// quill has a `default:` for it. The row cannot be told apart once it is
+    /// stored again, so conform it before `toStored`.
+    ///
     /// Idempotent: an equal value is not rewritten, so YAML comments and stored
     /// bytes survive. A value the strict write refuses stays as authored with a
     /// diagnostic. Throws when `doc` declares a different `$quill`, before any
@@ -988,6 +990,9 @@ impl Quill {
     /// Pass `document.seedOverlay(cardKind)` as `overlay` so a card added to a
     /// template-derived document inherits its curated starting values; omit it
     /// for a card carrying the kind's seed alone.
+    ///
+    /// A card of a kind that prints a title starts with one: the seed's
+    /// `$title`, else the kind's label. A `$title` of `""` starts it untitled.
     #[wasm_bindgen(js_name = seedCard, unchecked_return_type = "Card | undefined")]
     pub fn seed_card(
         &self,
@@ -1264,6 +1269,24 @@ impl Document {
     pub fn to_stored(&self) -> String {
         // Infallible: derived `Serialize` into a `String` buffer, no `io::Write`.
         serde_json::to_string(&self.inner).expect("Document serialization is infallible")
+    }
+
+    /// [`toStored`](Document::to_stored) for the render build's memory, which a
+    /// stored row alone would reach without the titles an older row is owed.
+    #[wasm_bindgen(js_name = _toCrossing, skip_typescript)]
+    pub fn to_crossing(&self) -> String {
+        let owed = self.inner.owed_titles();
+        format!("{}\n{}", serde_json::json!(owed), self.to_stored())
+    }
+
+    #[wasm_bindgen(js_name = _fromCrossing, skip_typescript)]
+    pub fn from_crossing(crossing: &str) -> Result<Document, JsValue> {
+        let malformed = || WasmError::from("not a document crossing".to_string()).to_js_value();
+        let (owed, stored) = crossing.split_once('\n').ok_or_else(malformed)?;
+        let owed: Vec<usize> = serde_json::from_str(owed).map_err(|_| malformed())?;
+        let mut doc = Document::from_stored(stored)?;
+        doc.inner.owe_titles(&owed);
+        Ok(doc)
     }
 
     #[wasm_bindgen(js_name = clone)]

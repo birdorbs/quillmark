@@ -518,7 +518,8 @@ impl Card {
                 codec: super::edit::CODEC_RICHTEXT.to_string(),
             });
         }
-        if content != *before {
+        // A blank written over an owed title clears it, though both read blank.
+        if content != *before || titles && self.payload().is_title_owed() {
             match target.field() {
                 Some(name) => {
                     self.payload_mut()

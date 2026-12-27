@@ -236,6 +236,17 @@ pub(crate) fn trim_comment_text(mut text: String) -> String {
     text
 }
 
+/// Memory of where a title came from, which no save writes, so two cards that
+/// differ in it alone are equal.
+#[derive(Debug, Clone, Copy)]
+struct TitleOwed(bool);
+
+impl PartialEq for TitleOwed {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
 /// Ordered, comment-preserving payload of a card: a **read view** onto its
 /// storage, holding its kind, its title, and its fields block's `$` entries,
 /// user fields, and comments interleaved in source order.
@@ -256,6 +267,9 @@ pub(crate) fn trim_comment_text(mut text: String) -> String {
 pub struct Payload {
     kind: Option<String>,
     title: Option<QuillValue>,
+    /// Whether a row older than titles never set this one, so that its quill's
+    /// `default:` is owed it ([`owe_title`](Self::owe_title)).
+    title_owed: TitleOwed,
     items: Vec<PayloadItem>,
     nested_comments: Vec<NestedComment>,
 }
@@ -289,6 +303,7 @@ impl Payload {
         Self {
             kind: None,
             title: None,
+            title_owed: TitleOwed(false),
             items,
             nested_comments,
         }
@@ -304,7 +319,28 @@ impl Payload {
         });
         if let Some(title) = held.and_then(as_title) {
             self.take_item(is_title);
-            self.title = title;
+            self.write_title(title);
+        }
+    }
+
+    fn write_title(&mut self, title: Option<QuillValue>) {
+        self.title = title;
+        self.title_owed = TitleOwed(false);
+    }
+
+    /// Mark the title one an older row never set.
+    pub(crate) fn owe_title(&mut self) {
+        self.title_owed = TitleOwed(true);
+    }
+
+    pub(crate) fn is_title_owed(&self) -> bool {
+        self.title_owed.0
+    }
+
+    /// Settle an owed title at `title`. Where there is none it stays owed.
+    pub(crate) fn settle_title(&mut self, title: Option<&QuillValue>) {
+        if self.title_owed.0 && title.is_some() {
+            self.write_title(title.cloned());
         }
     }
 
@@ -322,12 +358,12 @@ impl Payload {
 
     /// Set the title to `title`, as [`as_title`] rests it.
     pub(crate) fn hold_title(&mut self, title: QuillValue) {
-        self.title = Some(title);
+        self.write_title(Some(title));
     }
 
     /// Set the title to `title`, one line of content, or clear it.
     pub(crate) fn set_title(&mut self, title: Option<&Content>) {
-        self.title = title.and_then(|t| as_title(&t.to_value())?);
+        self.write_title(title.and_then(|t| as_title(&t.to_value())?));
     }
 
     /// Comments inside this payload's structured values, at paths whose head
@@ -580,14 +616,22 @@ impl Payload {
     }
 
     /// [`to_index_map`](Self::to_index_map) for a card of `schema`, each value
-    /// as [`get_as`](Self::get_as) reads it.
+    /// as [`get_as`](Self::get_as) reads it, and an owed title as
+    /// [`settle_title`](Self::settle_title) would write it.
     pub(crate) fn fields_as(&self, schema: Option<&CardSchema>) -> IndexMap<String, QuillValue> {
         let mut map = self.to_index_map();
-        if let (Some(title), Some(field)) = (
-            &self.title,
-            schema.and_then(|schema| schema.fields.get(TITLE_FIELD)),
-        ) {
-            map[TITLE_FIELD] = title_as(title, field).into_owned();
+        let Some(field) = schema.and_then(|schema| schema.fields.get(TITLE_FIELD)) else {
+            return map;
+        };
+        let owed = schema.and_then(|schema| schema.owed_title.as_ref());
+        if let Some(title) = self.title.as_ref().or(owed.filter(|_| self.title_owed.0)) {
+            let title = title_as(title, field).into_owned();
+            match map.get_mut(TITLE_FIELD) {
+                Some(held) => *held = title,
+                None => {
+                    map.shift_insert(0, TITLE_FIELD.to_string(), title);
+                }
+            }
         }
         map
     }
@@ -612,10 +656,11 @@ impl Payload {
         }
         let Some(title) = as_title(value.as_json()) else {
             let old = self.title.take();
+            self.title_owed = TitleOwed(false);
             return Ok(self.insert_item(key, value)?.or(old));
         };
         let old = self.remove(TITLE_FIELD);
-        self.title = title;
+        self.write_title(title);
         Ok(old)
     }
 
@@ -693,10 +738,11 @@ impl Payload {
     /// stays as an own-line comment; other comments and `$` entries are
     /// untouched.
     pub(crate) fn remove(&mut self, key: &str) -> Option<QuillValue> {
-        if key == TITLE_FIELD
-            && let Some(title) = self.title.take()
-        {
-            return Some(title);
+        if key == TITLE_FIELD {
+            self.title_owed = TitleOwed(false);
+            if let Some(title) = self.title.take() {
+                return Some(title);
+            }
         }
         match self
             .take_item(|item| matches!(item, PayloadItem::Field { key: k, .. } if k == key))?

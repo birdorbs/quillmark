@@ -169,7 +169,7 @@ pub struct BodyCardSchema {
 }
 
 /// The keys a card's `title:` mapping takes.
-pub(crate) const TITLE_CARD_SCHEMA_KEYS: &[&str] = &["description", "default", "example", "max"];
+pub(crate) const TITLE_CARD_SCHEMA_KEYS: &[&str] = &["description", "example", "max"];
 
 /// The name a card's title is declared, addressed and lowered under.
 pub const TITLE_KEY: &str = "$title";
@@ -187,7 +187,8 @@ pub(crate) fn cell<'a>(schema: Option<&'a CardSchema>, name: &str) -> Option<&'a
 /// title a writer types names the card for them alone.
 ///
 /// It is a one-line `richtext` cell, and [`field`](Self::field) is its schema,
-/// so its `default:`, `example:` and `max:` mean what they mean on a field.
+/// so its `example:` and `max:` mean what they mean on a field. It takes no
+/// `default:`: a blank title prints nothing.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TitleCardSchema {
     field: Box<FieldSchema>,
@@ -207,8 +208,8 @@ impl TitleCardSchema {
         }
     }
 
-    /// The title as the cell it is: `description`, `default`, `example` and
-    /// `max`, over a one-line `richtext`.
+    /// The title as the cell it is: `description`, `example` and `max`, over a
+    /// one-line `richtext`.
     pub fn field(&self) -> &FieldSchema {
         &self.field
     }
@@ -236,15 +237,12 @@ impl Serialize for TitleCardSchema {
             #[serde(skip_serializing_if = "Option::is_none")]
             description: Option<&'a str>,
             #[serde(skip_serializing_if = "Option::is_none")]
-            default: Option<&'a QuillValue>,
-            #[serde(skip_serializing_if = "Option::is_none")]
             example: Option<&'a QuillValue>,
             #[serde(skip_serializing_if = "Option::is_none")]
             max: Option<u32>,
         }
         Out {
             description: self.field.description.as_deref(),
-            default: self.field.default.as_ref(),
             example: self.field.example.as_ref(),
             max: self.field.max,
         }
@@ -393,6 +391,11 @@ pub struct CardSchema {
     /// Always absent on `document`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seed: Option<crate::document::SeedOverlay>,
+    /// The `default:` of a field named `title`, as a title rests: what a title
+    /// an older row never set becomes. It is taken off the field at load, so
+    /// nothing prints it and no schema shows it.
+    #[serde(skip)]
+    pub(crate) owed_title: Option<QuillValue>,
 }
 
 impl CardSchema {
@@ -408,7 +411,26 @@ impl CardSchema {
             title: None,
             body: None,
             seed: None,
+            owed_title: None,
         }
+    }
+
+    /// What an editor calls this kind: its `label`, else its name humanized.
+    pub fn display_label(&self) -> String {
+        if let Some(label) = self
+            .label
+            .as_deref()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+        {
+            return label.to_string();
+        }
+        let spaced = self.name.replace('_', " ");
+        let spaced = spaced.trim();
+        let mut chars = spaced.chars();
+        chars.next().map_or(String::new(), |first| {
+            first.to_uppercase().chain(chars).collect()
+        })
     }
 
     /// Each value this kind declares a card to hold beside its body: its

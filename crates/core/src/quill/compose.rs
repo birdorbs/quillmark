@@ -325,6 +325,8 @@ impl Quill {
     /// for the kind (`doc.document_card().seed().and_then(|m| m.get(card_kind)).and_then(SeedOverlay::from_json)`)
     /// so a card spawned into a template-derived document inherits its curated
     /// starting values, and `None` for a card carrying the kind's seed alone.
+    /// A kind that prints a title starts with one: the seed's `$title`, else the
+    /// kind's label, and a blank `$title` starts it untitled.
     pub fn seed_card(&self, card_kind: &str, overlay: Option<&SeedOverlay>) -> Option<Card> {
         seed::seed_card_for_kind(self, card_kind, overlay)
     }

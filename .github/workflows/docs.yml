@@ -14,7 +14,10 @@ on:
       - '.github/workflows/docs.yml'
       # Included into pages, or pages themselves, which the build checks.
       - 'prose/references/**'
-      - 'crates/fixtures/resources/quills/status_report/**'
+      # The home page's demos.
+      - 'crates/fixtures/resources/quills/classic_resume/**'
+      - 'crates/fixtures/resources/quills/ieee_paper/**'
+      - 'crates/fixtures/resources/quills/invoice/**'
       # The Typst to Word page's converter compiles the export.
       - 'crates/quillmark-docx/**'
       - 'Cargo.lock'

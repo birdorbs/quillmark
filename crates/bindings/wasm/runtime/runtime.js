@@ -314,7 +314,7 @@ export class Engine {
 	 * Materialize the backend-memory clones for `quill` + `doc` and run `fn`
 	 * against the backend. Every verb that takes a document calls this.
 	 *
-	 * OWNERSHIP WINDOW: both caller handles are snapshotted (`doc.toStored()`,
+	 * OWNERSHIP WINDOW: both caller handles are snapshotted (`doc._toCrossing()`,
 	 * and `quill.toTree()` on a clone-cache miss) BEFORE the first await. The backend load below is a real suspension point, so reading the
 	 * handles after it would race a caller that `free()`s them as soon as this
 	 * call returns its promise ("null pointer passed to rust"). Each verb
@@ -333,7 +333,7 @@ export class Engine {
 	async #withClones(method, quill, doc, fn) {
 		this.#formatsOf(quill, method);
 		requireLocalDoc(doc, method);
-		const docJson = doc.toStored();
+		const docJson = doc._toCrossing();
 		const quillTree = this.#quillClones.has(quill) ? null : quill.toTree();
 		const { mod, engine } = await this.#resolveBuild();
 		// The cached quill clone is intentionally not freed. `fn` MUST be
@@ -480,7 +480,7 @@ export async function typstWorkspace(engine, quill, doc, options, today) {
 export class LiveSession {
 	/**
 	 * @param {object} inner the render build's LiveSession, whose members the delegations below name
-	 * @param {{ Document: { fromStored(json: string): any } }} mod the session's backend build, used to materialize `update` documents in its linear memory
+	 * @param {{ Document: { _fromCrossing(json: string): any } }} mod the session's backend build, used to materialize `update` documents in its linear memory
 	 */
 	constructor(inner, mod) {
 		this.#inner = inner;
@@ -510,7 +510,7 @@ export class LiveSession {
 	 */
 	update(doc) {
 		requireLocalDoc(doc, 'session.update(doc)');
-		const docJson = doc.toStored();
+		const docJson = doc._toCrossing();
 		return this.#guarded(() =>
 			withDocClone(this.#mod, docJson, (backendDoc) => this.#inner.update(backendDoc))
 		);

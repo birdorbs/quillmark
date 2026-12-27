@@ -33,7 +33,7 @@ Quillmark is for documents with a set format and many writers: memos, letters, i
 ## When it is the wrong tool
 
 - A one-off document with a free layout is quicker in a word processor, or in Typst itself.
-- A document whose body needs a template's own functions, theorems or drawings should stay a Typst project. A quill's body is Markdown ([When to wrap, and when not to](../quills/wrapping-typst-templates.md#when-to-wrap-and-when-not-to)).
+- A document with theorems, drawings or Typst code in its text is easier in Typst. A quill's body is Markdown ([What a body cannot hold](../authoring/markdown-syntax.md#what-a-body-cannot-hold)).
 - An app that needs accounts, approvals or electronic signatures built in. Quillmark has none: you add them around it.
 
 ## Stability

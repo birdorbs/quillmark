@@ -1,6 +1,6 @@
 import * as invoice from './invoice';
 import paperMarkdown from './paper.md?raw';
-import reportMarkdown from './report.md?raw';
+import resumeMarkdown from './resume.md?raw';
 
 export interface DemoDocument {
 	name: string;
@@ -18,15 +18,17 @@ const quills = '../../../crates/fixtures/resources/quills/';
 const text = import.meta.glob<string>(
 	[
 		'../../../crates/fixtures/resources/quills/ieee_paper/0.1.0/**/*.{yaml,typ,toml}',
-		'../../../crates/fixtures/resources/quills/status_report/0.2.0/*.{yaml,typ}'
+		'../../../crates/fixtures/resources/quills/classic_resume/0.1.0/**/*.{yaml,typ,toml}'
 	],
 	{ query: '?raw', import: 'default', eager: true }
 );
-const fonts = import.meta.glob<string>('../../../crates/fixtures/resources/quills/ieee_paper/0.1.0/assets/fonts/*.otf', {
-	query: '?url',
-	import: 'default',
-	eager: true
-});
+const fonts = import.meta.glob<string>(
+	[
+		'../../../crates/fixtures/resources/quills/ieee_paper/0.1.0/assets/fonts/*.otf',
+		'../../../crates/fixtures/resources/quills/classic_resume/0.1.0/packages/ttq-classic-resume/fonts/*.ttf'
+	],
+	{ query: '?url', import: 'default', eager: true }
+);
 
 function under(dir: string, entries: Record<string, string>): Record<string, string> {
 	const root = `${quills}${dir}/`;
@@ -52,9 +54,9 @@ export const documents: DemoDocument[] = [
 		atText: true
 	},
 	{
-		name: 'Report',
-		files: under('status_report/0.2.0', text),
-		assets: {},
-		markdown: reportMarkdown
+		name: 'Resume',
+		files: under('classic_resume/0.1.0', text),
+		assets: under('classic_resume/0.1.0', fonts),
+		markdown: resumeMarkdown
 	}
 ];

@@ -1637,7 +1637,12 @@ impl QuillConfig {
                     format!("Invalid '{at}' block: `{key}` is not a key."),
                 )
                 .with_code(CODE.to_string())
-                .with_hint(keys()),
+                .with_hint(match key.as_str() {
+                    "default" => "A blank title prints nothing. Drop `default:`; a card kind's \
+                                  `seed: { $title: … }` titles its new cards."
+                        .to_string(),
+                    _ => keys(),
+                }),
             );
             return (name, Some(TitleCardSchema::default()));
         }
@@ -2419,7 +2424,11 @@ impl QuillConfig {
         let dates = [(2000, 1, 1), (2000, 1, 2)]
             .map(|(y, m, d)| super::CalendarDate::new(y, m, d).expect("a calendar day"));
         for (name, value) in obj.into_iter().flatten() {
-            let redundant = if name == "$body" {
+            let redundant = if name == crate::document::TITLE_FIELD {
+                // A blank one starts a card with no title, where none starts it
+                // with the kind's label.
+                false
+            } else if name == "$body" {
                 match value {
                     serde_json::Value::Null => true,
                     serde_json::Value::String(md) => crate::document::import_body(md)
@@ -3151,6 +3160,7 @@ impl QuillConfig {
             Self::parse_card_title(&mut document_def, &document_label, &mut errors);
         let document_description = document_def.description;
         let mut document = CardSchema {
+            owed_title: None,
             name: "document".to_string(),
             label: document_name,
             description: document_description,
@@ -3242,6 +3252,7 @@ impl QuillConfig {
                             Self::parse_card_title(&mut card_def, &label, &mut errors);
 
                         let card = CardSchema {
+                            owed_title: None,
                             name: card_name.clone(),
                             label: card_label,
                             description: card_def.description,
@@ -3463,6 +3474,9 @@ impl QuillConfig {
         for card in &mut card_kinds {
             let label = section(&card.name);
             populate_card_content(card, &label, &mut errors);
+        }
+        for card in std::iter::once(&mut document).chain(&mut card_kinds) {
+            take_owed_title(card);
         }
 
         for (index, seed, unparsed) in kind_seeds {
@@ -3812,6 +3826,19 @@ fn populate_card_content(card: &mut CardSchema, label: &str, errors: &mut Vec<Di
         .with_code("quill::richtext_example_import".to_string())
         .with_hint("Write the example as markdown a body holds as written.".to_string()),
     );
+}
+
+/// Take the `default:` off a field named `title`, to
+/// [`owed_title`](CardSchema::owed_title).
+fn take_owed_title(card: &mut CardSchema) {
+    let Some(field) = card.fields.get_mut(crate::document::TITLE_FIELD) else {
+        return;
+    };
+    field.default = None;
+    card.owed_title = field
+        .default_content
+        .take()
+        .and_then(|title| crate::document::payload::as_title(title.as_json())?);
 }
 
 /// Compute the canonical-content form of a richtext-bearing `default`,
