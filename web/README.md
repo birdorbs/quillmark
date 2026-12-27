@@ -20,6 +20,7 @@ With Node 24 or later:
 npm ci
 npm run converter   # build converter/pkg/, which the Typst to Word page imports; once, and after a change to the export
 npm run dev      # sync, then serve at :4321
+npm run check:demos # open every demo document over the installed packages, fail on an error or a warning
 npm run build    # sync, build into dist/, fail on a broken internal link, then write llms.txt and its topic files
 ```
 

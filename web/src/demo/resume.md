@@ -1,4 +1,4 @@
-~~~
+~~~yaml
 $quill: classic_resume@0.1
 name: Justin Fye
 contacts:
@@ -10,16 +10,13 @@ font_size: 11.5
 margin: 0.5
 ~~~
 
-~~~
-$kind: summary
-title: Summary
-~~~
+# summary :: Summary
 
 Operations manager with eleven years in freight and public transit, promoted from the loading dock up. Known for schedules that hold, crews that stay and plain reports. Looking to run a regional network.
 
-~~~
-$kind: certifications
-title: Certifications
+# certifications :: Certifications
+
+~~~yaml
 items:
   - Project Management Professional (PMP)
   - Commercial Driver's License, Class A
@@ -27,9 +24,9 @@ items:
   - OSHA 30-Hour, General Industry
 ~~~
 
-~~~
-$kind: skills
-title: Skills
+# skills :: Skills
+
+~~~yaml
 skills:
   - label: Operations
     items: Dispatch, route planning, yard management
@@ -41,9 +38,9 @@ skills:
     items: $6M budgets, carrier contracts, forecasting
 ~~~
 
-~~~
-$kind: experience
-title: Experience
+# experience :: Experience
+
+~~~yaml
 jobs:
   - company: Birdorbs Transit
     dates: April 2021 – Present
@@ -77,9 +74,9 @@ jobs:
       - Trained fourteen seasonal hires a year, with no lost-time injuries.
 ~~~
 
-~~~
-$kind: education
-title: Education
+# education :: Education
+
+~~~yaml
 schools:
   - school: University of Birdorbs
     dates: May 2015
@@ -87,18 +84,18 @@ schools:
     location: Madison, WI
 ~~~
 
-~~~
-$kind: projects
-title: Projects
+# projects :: Projects
+
+~~~yaml
 projects:
   - name: Open Timetable
     link: opentimetable.example
     details: "- Built a free spreadsheet that turns raw GPS logs into realistic running times, now used by a dozen small agencies."
 ~~~
 
-~~~
-$kind: other
-title: Volunteer Work
+# other :: Volunteer Work
+
+~~~yaml
 entries:
   - heading: Serifton Food Bank
     dates: 2021 – Present
