@@ -167,7 +167,9 @@ fn a_row_breaks_across_pages_in_word_where_it_does_in_typst() {
         "#set page(width: 200pt, height: 200pt, margin: 20pt)\n\
          #table(columns: 2, rows: (auto, auto, 20pt, auto),\n\
          table.header[H][H], [Short], [#lorem(60)], [fixed], [row],\n\
-         table.cell(breakable: false)[whole], [row])\n\
+         table.cell(breakable: false)[whole], [row],\n\
+         ..([held], [tight]).map(block.with(breakable: false)),\n\
+         block(breakable: false)[loose], [row])\n\
          #block(breakable: false, table(columns: 1, [kept]))\n",
     );
     let xml = w.xml("word/document.xml");
@@ -194,6 +196,8 @@ fn a_row_breaks_across_pages_in_word_where_it_does_in_typst() {
     assert_eq!(kept("Short"), Some(false), "{rows:?}");
     assert_eq!(kept("fixed"), Some(true), "{rows:?}");
     assert_eq!(kept("whole"), Some(true), "{rows:?}");
+    assert_eq!(kept("held"), Some(true), "{rows:?}");
+    assert_eq!(kept("loose"), Some(false), "{rows:?}");
     assert_eq!(kept("kept"), Some(true), "{rows:?}");
     assert!(!w.has("docx::ink_dropped"), "{:?}", w.codes);
 }
