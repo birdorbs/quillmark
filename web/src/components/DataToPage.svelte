@@ -86,7 +86,7 @@
 	function toText(): void {
 		if (!atText || placed || !surface.offsetWidth) return;
 		const pane = surface.querySelector('.qm-editor');
-		const text = pane?.querySelector('.ProseMirror :is(h1, h2)');
+		const text = pane?.querySelector('.qm-card:not(.qm-document)');
 		if (!pane || !text) return;
 		placed = true;
 		pane.scrollTop += text.getBoundingClientRect().top - pane.getBoundingClientRect().top - 16;

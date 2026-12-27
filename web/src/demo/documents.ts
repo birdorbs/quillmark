@@ -17,14 +17,14 @@ export interface DemoDocument {
 const quills = '../../../crates/fixtures/resources/quills/';
 const text = import.meta.glob<string>(
 	[
-		'../../../crates/fixtures/resources/quills/ieee_paper/0.1.0/**/*.{yaml,typ,toml}',
+		'../../../crates/fixtures/resources/quills/ieee_paper/0.2.0/**/*.{yaml,typ,toml}',
 		'../../../crates/fixtures/resources/quills/classic_resume/0.1.0/**/*.{yaml,typ,toml}'
 	],
 	{ query: '?raw', import: 'default', eager: true }
 );
 const fonts = import.meta.glob<string>(
 	[
-		'../../../crates/fixtures/resources/quills/ieee_paper/0.1.0/assets/fonts/*.otf',
+		'../../../crates/fixtures/resources/quills/ieee_paper/0.2.0/assets/fonts/*.otf',
 		'../../../crates/fixtures/resources/quills/classic_resume/0.1.0/packages/ttq-classic-resume/fonts/*.ttf'
 	],
 	{ query: '?url', import: 'default', eager: true }
@@ -48,8 +48,8 @@ export const documents: DemoDocument[] = [
 	},
 	{
 		name: 'Paper',
-		files: under('ieee_paper/0.1.0', text),
-		assets: under('ieee_paper/0.1.0', fonts),
+		files: under('ieee_paper/0.2.0', text),
+		assets: under('ieee_paper/0.2.0', fonts),
 		markdown: paperMarkdown,
 		atText: true
 	},
